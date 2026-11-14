@@ -86,15 +86,24 @@ impl Sqlserver {
         Ok((Self { client }, version))
     }
 }
+/// The server's own answer keeps its error number; profile data decides what it means.
+fn answer(error: tiberius::error::Error) -> Error {
+    match error {
+        tiberius::error::Error::Server(token) => {
+            kyubi_sql_sink::answered(token.code(), token.message())
+        }
+        error => failure(error),
+    }
+}
 impl Sqlserver {
     async fn execute(&mut self, query: String) -> Result<(), Error> {
         self.client
             .simple_query(query)
             .await
-            .map_err(failure)?
+            .map_err(answer)?
             .into_results()
             .await
-            .map_err(failure)?;
+            .map_err(answer)?;
         Ok(())
     }
 }
@@ -108,10 +117,10 @@ impl Database for Sqlserver {
             .client
             .simple_query(sql)
             .await
-            .map_err(failure)?
+            .map_err(answer)?
             .into_row()
             .await
-            .map_err(failure)?;
+            .map_err(answer)?;
         Ok(row.and_then(|r| r.get::<&str, _>(0).map(str::to_owned)))
     }
 }

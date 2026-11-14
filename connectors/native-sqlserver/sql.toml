@@ -10,6 +10,8 @@ verify_after = "SELECT evidence FROM {table} WHERE log_id='{log}' AND position='
 true_literal = "1"
 false_literal = "0"
 replay = "exact"
+# Never accepted (truncated, conversion, overflow, null, constraint): https://learn.microsoft.com/en-us/sql/relational-databases/errors-events/database-engine-events-and-errors
+refused_codes = ["8152", "2628", "245", "8115", "515", "547"]
 text_types = ["identity_log", "position"]
 string_prefix = "N"
 

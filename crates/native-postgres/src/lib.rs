@@ -119,13 +119,20 @@ impl Postgres {
         Ok((Self { client, task }, version))
     }
 }
+/// The server's own answer keeps its SQLSTATE; profile data decides what it means.
+fn answer(error: tokio_postgres::Error) -> Error {
+    match error.as_db_error() {
+        Some(db) => kyubi_sql_sink::answered(db.code().code(), db.message()),
+        None => failure(error),
+    }
+}
 #[async_trait]
 impl Database for Postgres {
     async fn statement(&mut self, sql: &str) -> Result<(), Error> {
-        self.client.batch_execute(sql).await.map_err(failure)
+        self.client.batch_execute(sql).await.map_err(answer)
     }
     async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
-        let rows = self.client.simple_query(sql).await.map_err(failure)?;
+        let rows = self.client.simple_query(sql).await.map_err(answer)?;
         Ok(rows.iter().find_map(|r| {
             if let tokio_postgres::SimpleQueryMessage::Row(r) = r {
                 r.get(0).map(str::to_owned)

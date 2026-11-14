@@ -95,27 +95,62 @@ pub trait Database: Send {
     }
     /// Abort failed work; a disconnected session must be discarded by its owner.
     async fn rollback(&mut self) {}
+    /// Whether this error means the far side will never accept the row (profile data).
+    fn refused(&self, _error: &Error) -> bool {
+        false
+    }
+}
+/// A far-side answer with its own code; the driver reports it, profile data classifies it.
+pub fn answered(code: impl std::fmt::Display, reason: impl std::fmt::Display) -> Error {
+    Error::Answered {
+        code: code.to_string(),
+        reason: reason.to_string(),
+    }
 }
 /// Persist the batch in input order. A lost commit acknowledgement is safe to replay.
+/// A row the far side will never accept (by profile data) is reported as refused after
+/// the rows before it are committed, so nothing else in the batch is held back by it.
 pub async fn deliver(
     database: &mut dyn Database,
     log: &LogId,
     envelopes: Vec<Envelope>,
 ) -> Result<SeqId, Error> {
     let through = envelopes.last().ok_or(Error::Protocol)?.id();
-    database.begin().await?;
-    for envelope in envelopes {
-        let row = Row::from_envelope(log, &envelope);
+    match transaction(database, log, &envelopes).await {
+        Ok(()) => Ok(through),
+        Err((index, error)) if index < envelopes.len() && database.refused(&error) => {
+            if index > 0 {
+                transaction(database, log, &envelopes[..index])
+                    .await
+                    .map_err(|(_, error)| error)?;
+            }
+            Err(Error::Refused {
+                at: envelopes[index].id(),
+                reason: error.to_string(),
+            })
+        }
+        Err((_, error)) => Err(error),
+    }
+}
+/// One transaction; a failure names the row index (the batch length for commit).
+async fn transaction(
+    database: &mut dyn Database,
+    log: &LogId,
+    envelopes: &[Envelope],
+) -> Result<(), (usize, Error)> {
+    database.begin().await.map_err(|e| (envelopes.len(), e))?;
+    for (index, envelope) in envelopes.iter().enumerate() {
+        let row = Row::from_envelope(log, envelope);
         if let Err(error) = database.put(&row).await {
             database.rollback().await;
-            return Err(error);
+            return Err((index, error));
         }
     }
     if let Err(error) = database.commit().await {
         database.rollback().await;
-        return Err(error);
+        return Err((envelopes.len(), error));
     }
-    Ok(through)
+    Ok(())
 }
 
 /// Package-owned documents passed explicitly; no registry of adapter identities.
@@ -777,6 +812,8 @@ mod tests {
         rows: Vec<(String, String, String)>,
         fail_put: bool,
         fail_commit: bool,
+        refuse_position: Option<&'static str>,
+        refuse_code: &'static str,
     }
     #[async_trait]
     impl Database for Transaction {
@@ -792,6 +829,9 @@ mod tests {
             if self.fail_put {
                 return Err(Error::Io);
             }
+            if self.refuse_position == Some(row.position.as_str()) {
+                return Err(answered(self.refuse_code, "value too long for column"));
+            }
             self.rows
                 .push((row.log.clone(), row.position.clone(), row.evidence.clone()));
             Ok(())
@@ -806,7 +846,49 @@ mod tests {
         }
         async fn rollback(&mut self) {
             self.events.push("rollback");
+            self.rows.clear();
         }
+        fn refused(&self, error: &Error) -> bool {
+            matches!(error, Error::Answered { code, .. } if code == "22001")
+        }
+    }
+    #[tokio::test]
+    async fn a_row_never_accepted_is_refused_after_the_rows_before_it_commit() {
+        let log = kyubi_core::testing::sample_log();
+        let mut db = Transaction {
+            refuse_position: Some("3"),
+            refuse_code: "22001",
+            ..Default::default()
+        };
+        let error = deliver(&mut db, &log, kyubi_core::testing::sealed_chain(&log, 4))
+            .await
+            .unwrap_err();
+        let Error::Refused { at, reason } = error else {
+            panic!("refusal expected, got {error}")
+        };
+        assert_eq!(at.get(), 3);
+        assert!(reason.contains("value too long") && reason.contains("22001"));
+        assert_eq!(
+            db.rows.iter().map(|r| r.1.as_str()).collect::<Vec<_>>(),
+            ["1", "2"]
+        );
+        assert_eq!(
+            db.events,
+            [
+                "begin", "put", "put", "put", "rollback", "begin", "put", "put", "commit"
+            ]
+        );
+        // An unknown code is "try again": nothing refused, nothing committed.
+        let mut db = Transaction {
+            refuse_position: Some("1"),
+            refuse_code: "08006",
+            ..Default::default()
+        };
+        let error = deliver(&mut db, &log, kyubi_core::testing::sealed_chain(&log, 2))
+            .await
+            .unwrap_err();
+        assert!(matches!(error, Error::Answered { .. }));
+        assert!(db.rows.is_empty());
     }
     #[test]
     fn identifiers_cannot_be_sql_fragments() {

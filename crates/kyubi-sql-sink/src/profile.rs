@@ -61,6 +61,24 @@ pub struct SqlPlan {
     pub replay: String,
     /// Optional HTTP execution/row format choice, interpreted by the HTTP transport.
     pub http: Option<HttpPlan>,
+    /// Far-side codes meaning a row is never accepted (exact, or a prefix ending in `*`).
+    /// Anything else is "try again". Each profile names the public page its codes come from.
+    #[serde(default)]
+    pub refused_codes: Vec<String>,
+}
+impl SqlPlan {
+    /// Whether the far side's coded answer means the row is never accepted.
+    pub fn refuses(&self, error: &Error) -> bool {
+        let Error::Answered { code, .. } = error else {
+            return false;
+        };
+        self.refused_codes
+            .iter()
+            .any(|known| match known.strip_suffix('*') {
+                Some(prefix) => code.starts_with(prefix),
+                None => code == known,
+            })
+    }
 }
 /// A SQL-over-HTTP transport choice, independent of any server identity.
 #[derive(Clone, serde::Deserialize)]
@@ -326,6 +344,9 @@ impl<D: Database> Database for Planned<D> {
         if let Some(sql) = &self.plan.rollback {
             let _ = self.driver.statement(sql).await;
         }
+    }
+    fn refused(&self, error: &Error) -> bool {
+        self.plan.refuses(error)
     }
 }
 #[derive(serde::Deserialize)]
@@ -885,5 +906,17 @@ replay="may-repeat"
         assert_eq!(json["position"].as_u64(), Some(u64::MAX));
         assert_eq!(json["value_i64"].as_i64(), Some(i64::MIN));
         assert!(json["value_bool"].is_null());
+    }
+    #[test]
+    fn refused_codes_are_profile_data_exact_or_prefix() {
+        let mut plan: SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        assert!(plan.refuses(&crate::answered("22021", "invalid byte sequence")));
+        assert!(plan.refuses(&crate::answered("23502", "null value")));
+        assert!(!plan.refuses(&crate::answered("23505", "duplicate key")));
+        assert!(!plan.refuses(&crate::answered("08006", "connection failure")));
+        assert!(!plan.refuses(&Error::Io));
+        plan.refused_codes.clear();
+        assert!(!plan.refuses(&crate::answered("22021", "anything")));
     }
 }

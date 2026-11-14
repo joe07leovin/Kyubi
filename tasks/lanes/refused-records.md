@@ -41,5 +41,32 @@ Check: python tools/build_setup.py -- cargo fmt --check; clippy -D warnings; car
 the crates touched. Say exactly which tests you could not run and why.
 
 ## Result
-(builder: commit per part; per "What breaks" line, what happens and the test that proves it;
-"assumed" is not accepted.)
+Part 1 (set aside, alarm, stop after a limit, resend):
+- Contract: `Outcome::Refused { at, reason }` (records before `at` confirmed, `at` never accepted;
+  session stays open). `Error::Refused`/`Error::Answered`; anything else stays "try again".
+  The host's own size refusal (record larger than the request budget) uses the same path.
+- Store: `SetAsideStore` (core) implemented by `FilePositions` beside the position (same hashed
+  name, `.aside/`): one sealed file per record (label, seq, cause, envelope, SHA-256), written
+  once by sequence; size limit; durable stop marker. `kyubi status` reads it (count, first cause,
+  STOPPED). `kyubi kokonoe resend <destination>` resends, removes confirmed ones, lifts the stop.
+- Settings: `config/set-aside.toml` (refusals in a row, store bytes), replaced per site/destination
+  by `kokonoe/set-aside.toml`. One `DeliveryStopped` alarm (critical) into the run's alarm hand-off.
+- SQL: drivers keep the server's code (`answered`); `refused_codes` in each profile (with its
+  public page) decides "never accepted"; rows before it commit, the batch reports the refusal.
+What breaks, part 1 (all in `conformance::refusals`, called from the shared `contract`, run
+unchanged by template-sink, postgres, mysql, sqlserver, webhook, influxdb, kafka, mqtt json and
+sparkplug and the installed fixture; all pass here on Linux):
+- load 10,000 / every 100th refused: 9,900 arrive once in order, 100 set aside, position 10,000.
+- refuses everything (limit 3): 2 set aside, third stops, one alarm, position stays 2 across
+  more turns and a restart; limit 1: nothing set aside, position None, one alarm. Resend → continues.
+- far side down: three failed turns, nothing set aside, no stop/alarm, then delivers to the head.
+- kill between set aside and position: `CrashOnce` store loses the save; after restart position 10,
+  record 5 set aside once, 1-4 and 6-10 arrive.
+- month of running: store sized for two records; third → "set-aside store is full" stop, one alarm.
+- Also: tests/server.rs (refusal keeps the session open, cause redacted), position.rs unit test
+  (sealed once, seal break detected, limit, summaries), sql-sink `a_row_never_accepted...`,
+  profile `refused_codes...`, kyubi-config `shipped_and_site_set_aside_settings_load`.
+- Not changed: the MQTT test fixture now gives each log its own state folder, as the host does.
+  Sparkplug refuses to close a session that never published; the refusal scenarios ignore
+  close results only where nothing reached the package.
+Tutorial: docs/tutorials/refused-records.md.

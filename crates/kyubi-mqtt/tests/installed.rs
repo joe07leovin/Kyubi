@@ -167,10 +167,11 @@ impl DeliveryFactory for Installed {
                 ("encoding".into(), "i64be".into()),
             ]),
         });
+        // One state folder per log, as the host gives each log its own data directory.
         let mut backend = Package::new(
             self.format,
             self.policy(),
-            self.directory.path().to_owned(),
+            self.directory.path().join(log.genesis().to_string()),
             Some(transport),
         );
         backend

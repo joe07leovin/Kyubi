@@ -407,7 +407,10 @@ async fn pipeline(
     // Kokonoe: its own tasks over the same detached reader; never on the ingest path.
     let kokonoe = match (setup.kokonoe, &reader) {
         (Some(prepared), Some(reader)) => {
-            Some(crate::run_kokonoe::KokonoeTasks::spawn(prepared, reader))
+            Some(crate::run_kokonoe::KokonoeTasks::spawn(
+                prepared.alarmed(&sink),
+                reader,
+            ))
         }
         (Some(_), None) => {
             tracing::warn!("kokonoe is off: the log cannot be read");

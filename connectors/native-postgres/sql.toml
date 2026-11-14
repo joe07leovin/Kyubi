@@ -10,6 +10,8 @@ verify_after = "SELECT evidence FROM {table} WHERE log_id='{log}' AND position='
 true_literal = "1"
 false_literal = "0"
 replay = "exact"
+# Never accepted (data exception, not-null, check): https://www.postgresql.org/docs/16/errcodes-appendix.html
+refused_codes = ["22*", "23502", "23514"]
 text_types = ["identity_log", "position"]
 string_prefix = ""
 

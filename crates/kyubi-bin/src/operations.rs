@@ -584,9 +584,21 @@ pub(crate) fn status(config: &Path, json_output: bool) -> Result<()> {
         crate::log_view::now(),
         Duration::from_millis(policy.ui.freshness_ms.get()),
     );
+    // Read from the store itself, so it is shown even while nothing runs.
+    let aside = crate::run_kokonoe::positions(&crate::state::dir(config).join(crate::run_kokonoe::DIR))
+        .set_aside_summaries()
+        .map_err(|e| anyhow!("{e}"))?;
     if json_output {
         let mut value = encode(&snapshot);
         value["freshness"] = format!("{freshness:?}").into();
+        value["setAside"] = aside
+            .iter()
+            .map(|(name, s)| {
+                serde_json::json!({"destination": name, "count": s.count,
+                    "firstCause": s.first_cause, "stopped": s.stopped})
+            })
+            .collect::<Vec<_>>()
+            .into();
         println!("{value}");
         return Ok(());
     }
@@ -651,6 +663,19 @@ pub(crate) fn status(config: &Path, json_output: bool) -> Result<()> {
             f.diagnostic
                 .as_ref()
                 .map_or(String::new(), |s| format!(" | {s}"))
+        );
+    }
+    for (name, summary) in &aside {
+        println!(
+            "  {name}: {} record(s) set aside, never accepted{}{}",
+            summary.count,
+            summary
+                .first_cause
+                .as_ref()
+                .map_or(String::new(), |cause| format!(" | first cause: {cause}")),
+            summary.stopped.as_ref().map_or(String::new(), |reason| format!(
+                " | STOPPED, waiting for a person: {reason}"
+            ))
         );
     }
     if freshness != Freshness::Fresh {

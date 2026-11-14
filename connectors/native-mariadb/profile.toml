@@ -28,6 +28,8 @@ put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ('{log}','{positio
 true_literal = "true"
 false_literal = "false"
 replay = "exact"
+# Never accepted (too long, wrong value, out of range, null, check): https://mariadb.com/kb/en/mariadb-error-codes/
+refused_codes = ["1406", "1366", "1264", "1048", "1292", "4025"]
 verify_before = "SELECT evidence FROM {table} WHERE log_id='{log}' AND position='{position}' LIMIT 1"
 verify_after = "SELECT evidence FROM {table} WHERE log_id='{log}' AND position='{position}' LIMIT 1"
 begin = "START TRANSACTION"

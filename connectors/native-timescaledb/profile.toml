@@ -28,6 +28,8 @@ put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ('{log}','{positio
 true_literal = "true"
 false_literal = "false"
 replay = "exact"
+# Never accepted (data exception, not-null, check): https://www.postgresql.org/docs/16/errcodes-appendix.html
+refused_codes = ["22*", "23502", "23514"]
 verify_before = "SELECT evidence FROM {table} WHERE log_id='{log}' AND position='{position}' LIMIT 1"
 verify_after = "SELECT evidence FROM {table} WHERE log_id='{log}' AND position='{position}' LIMIT 1"
 begin = "BEGIN"

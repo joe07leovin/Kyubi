@@ -1077,4 +1077,10 @@ pub enum KokonoeCommand {
         #[arg(long)]
         replica: PathBuf,
     },
+    /// Resend records a destination never accepted, after the cause is fixed, and let a
+    /// stopped destination continue.
+    Resend {
+        /// Destination connection id, as `status` names it.
+        destination: String,
+    },
 }

@@ -17,6 +17,8 @@ use kyubi_core::{
 pub use kyubi_process::data;
 use kyubi_process::{Admission, ManagedChild, ProcessSpec};
 pub use position::FilePositions;
+mod refusal;
+pub use refusal::{ResendReport, resend};
 use serde::Serialize;
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tokio::io::AsyncWriteExt;
@@ -45,6 +47,27 @@ pub enum Error {
     /// Resources could not be released.
     #[error("delivery resource shutdown failed")]
     Shutdown,
+    /// The destination will never accept this record; every earlier one in the batch
+    /// was confirmed. Anything not declared this way is "try again".
+    #[error("destination never accepts record {at}: {reason}")]
+    Refused {
+        /// Sequence of the refused record.
+        at: SeqId,
+        /// Credential-redacted cause from the package (or the host's own size limit).
+        reason: String,
+    },
+    /// Stopped after refusals or a full set-aside store; waits for a person.
+    #[error("stopped, waiting for a person: {0}")]
+    Stopped(String),
+    /// The far side answered with its own error code. Only package data decides whether
+    /// that code means "never accepted"; otherwise it is "try again".
+    #[error("{reason} (code {code})")]
+    Answered {
+        /// The far side's code, as its driver reports it.
+        code: String,
+        /// One plain line from the far side.
+        reason: String,
+    },
 }
 
 impl Error {
@@ -344,11 +367,18 @@ impl Session {
             .ok_or(Error::Protocol)?
             .id()
             .get();
+        let first = expected + 1 - envelopes.len() as u64;
         match self
             .exchange(Operation::Deliver { envelopes }, None)
             .await?
         {
             Outcome::Delivered { through } if through == expected => Ok(()),
+            Outcome::Refused { at, reason } if (first..=expected).contains(&at) => {
+                Err(Error::Refused {
+                    at: SeqId::new(at).map_err(|_| Error::Protocol)?,
+                    reason: Error::destination(reason, &self.secrets).to_string(),
+                })
+            }
             _ => Err(Error::Protocol),
         }
     }
@@ -481,6 +511,7 @@ pub struct ProcessSink {
     position: Option<SeqId>,
     observer: Option<Arc<dyn kyubi_core::operations::PublishObserver>>,
     log: Option<LogId>,
+    refusals: refusal::Refusals,
 }
 impl ProcessSink {
     /// Bind the injected factory and position store to one declared destination identity.
@@ -501,7 +532,28 @@ impl ProcessSink {
             position: None,
             observer: None,
             log: None,
+            refusals: refusal::Refusals::default(),
         })
+    }
+    /// Keep records the destination never accepts beside the position, within `policy`.
+    /// Without a store, the first refusal stops the destination (nothing is skipped).
+    pub fn setting_aside(
+        mut self,
+        store: Arc<dyn kyubi_core::adapter_sink::SetAsideStore>,
+        policy: kyubi_core::adapter_sink::SetAsidePolicy,
+    ) -> Self {
+        self.refusals.store = Some(store);
+        self.refusals.policy = Some(policy);
+        self
+    }
+    /// Where the one alarm goes when this destination stops.
+    pub fn alarmed(mut self, alarms: Arc<dyn kyubi_core::AlarmSink>) -> Self {
+        self.refusals.alarms = Some(alarms);
+        self
+    }
+    /// Why this destination stopped and waits for a person, if it did.
+    pub fn stopped(&self) -> Option<&str> {
+        self.refusals.stopped.as_deref()
     }
     /// Observe only actual destination progress, never speculative configuration status.
     pub fn observed(mut self, observer: Arc<dyn kyubi_core::operations::PublishObserver>) -> Self {
@@ -558,6 +610,11 @@ impl ProcessSink {
             if let Some(observer) = &self.observer {
                 observer.delivered(self.position);
             }
+            self.refusals
+                .bind(&self.destination, log.log(), self.observer.as_deref())?;
+        }
+        if let Some(reason) = &self.refusals.stopped {
+            return Err(Error::Stopped(reason.clone()));
         }
         let from = match self.position {
             Some(id) => id.next().map_err(|_| Error::Protocol)?,
@@ -595,7 +652,18 @@ impl ProcessSink {
                 .saturating_sub(comma);
             let encoded = match kyubi_process::encode_bounded(&bytes, remaining) {
                 Ok(encoded) => encoded,
-                Err(_) if batch.is_empty() => return Err(Error::Protocol),
+                // No package can ever take a record larger than its whole request budget.
+                Err(_) if batch.is_empty() => {
+                    drop(replay);
+                    return self
+                        .refused(
+                            log,
+                            from,
+                            id,
+                            "record is larger than the destination's request budget".into(),
+                        )
+                        .await;
+                }
                 Err(_) => break,
             };
             used += comma + encoded.len();
@@ -608,11 +676,18 @@ impl ProcessSink {
         };
         kyubi_core::adapter_sink::decode_batch(&batch, &self.policy)
             .map_err(|_| Error::Protocol)?;
+        drop(replay);
         let started = std::time::Instant::now();
-        let ack = session.deliver(batch).await?;
+        let ack = match session.deliver(batch).await {
+            Err(Error::Refused { at, reason }) if from <= at && at <= through => {
+                return self.refused(log, from, at, reason).await;
+            }
+            result => result?,
+        };
         if ack != through {
             return Err(Error::Protocol);
         }
+        self.refusals.in_row = 0;
         self.positions
             .save(&self.destination, log.log(), ack)
             .map_err(|error| Error::Detail(error.to_string()))?;
@@ -623,6 +698,70 @@ impl ProcessSink {
             observer.acknowledged(started.elapsed());
         }
         Ok(true)
+    }
+}
+impl ProcessSink {
+    /// Records before `at` are confirmed. Set `at` aside and move past it, or stop.
+    async fn refused(
+        &mut self,
+        log: &mut dyn LogReplay,
+        from: SeqId,
+        at: SeqId,
+        reason: String,
+    ) -> Result<bool, Error> {
+        if at > from {
+            // Records were accepted before this one, so the refusals are no longer in a row.
+            let before = SeqId::new(at.get() - 1).map_err(|_| Error::Protocol)?;
+            self.save(log.log(), before)?;
+            self.refusals.in_row = 0;
+        }
+        let envelope = log
+            .replay(at)
+            .next()
+            .await
+            .ok_or(Error::Protocol)?
+            .map_err(|error| Error::Detail(error.to_string()))?;
+        if envelope.id() != at {
+            return Err(Error::Protocol);
+        }
+        self.refusals.set_aside(
+            &self.destination,
+            log.log(),
+            envelope,
+            &reason,
+            self.observer.as_deref(),
+        )?;
+        self.save(log.log(), at)?;
+        Ok(true)
+    }
+    fn save(&mut self, log: &LogId, through: SeqId) -> Result<(), Error> {
+        self.positions
+            .save(&self.destination, log, through)
+            .map_err(|error| Error::Detail(error.to_string()))?;
+        self.position = Some(through);
+        if let Some(observer) = &self.observer {
+            observer.delivered(Some(through));
+        }
+        Ok(())
+    }
+    /// Stopped: deliver nothing until a person resumes it (see `resend`), or shutdown.
+    async fn parked(
+        &mut self,
+        log: &LogId,
+        shutdown: &mut kyubi_core::BoxFuture<'static, ()>,
+    ) -> bool {
+        if let Some(observer) = &self.observer {
+            observer.link(kyubi_core::operations::LinkState::Down);
+        }
+        loop {
+            tokio::select! {
+                _ = &mut *shutdown => return false,
+                _ = tokio::time::sleep(Duration::from_millis(self.policy.retry_ms.get())) => {}
+            }
+            if self.refusals.resumed(&self.destination, log) {
+                return true;
+            }
+        }
     }
 }
 #[async_trait]
@@ -642,7 +781,16 @@ impl Sink for ProcessSink {
         if let Some(observer) = &self.observer {
             observer.link(kyubi_core::operations::LinkState::Connecting);
         }
+        self.refusals
+            .bind(&self.destination, log.log(), self.observer.as_deref())
+            .map_err(|error| SinkError::Delivery(Box::new(error)))?;
         loop {
+            if let Some(reason) = self.refusals.stopped.clone() {
+                self.failed(&Error::Stopped(reason));
+                if !self.parked(log.log(), &mut shutdown).await {
+                    return Ok(());
+                }
+            }
             let opened = tokio::select! { _=&mut shutdown=>return Ok(()), opened=self.factory.open(log.log())=>opened };
             if let Err(error) = &opened {
                 self.failed(error);
@@ -669,6 +817,10 @@ impl Sink for ProcessSink {
                             result=&mut turn => (result, false),
                         }
                     };
+                    if stopping && matches!(result, Ok(Err(Error::Stopped(_)))) {
+                        let _ = session.close().await;
+                        return Ok(());
+                    }
                     if stopping {
                         result
                             .map_err(|_| SinkError::Delivery(Box::new(Error::Timeout)))?
@@ -680,6 +832,11 @@ impl Sink for ProcessSink {
                         Ok(Ok(false)) => {
                             tokio::select! {_=&mut shutdown=>{return self.finish(log,&mut *session).await;},_=tokio::time::sleep(Duration::from_millis(self.policy.idle_ms.get()))=>{}}
                         }
+                        Ok(Err(error @ Error::Stopped(_))) => {
+                            self.failed(&error);
+                            let _ = session.close().await;
+                            break;
+                        }
                         Ok(Err(error)) => {
                             self.failed(&error);
                             break;
@@ -690,6 +847,9 @@ impl Sink for ProcessSink {
                         }
                     }
                 }
+            }
+            if self.refusals.stopped.is_some() {
+                continue;
             }
             if let Some(observer) = &self.observer {
                 observer.link(kyubi_core::operations::LinkState::Down);

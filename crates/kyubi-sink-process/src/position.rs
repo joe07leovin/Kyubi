@@ -1,29 +1,168 @@
-use kyubi_core::{AdapterError, LogId, SeqId, adapter_sink::PositionStore};
+use kyubi_core::{
+    AdapterError, LogId, SeqId,
+    adapter_sink::{PositionStore, SetAsideError, SetAsideRecord, SetAsideStore, SetAsideSummary},
+};
 use sha2::{Digest, Sha256};
 use std::{
     io::{Read, Write},
-    path::PathBuf,
+    num::NonZeroU64,
+    path::{Path, PathBuf},
 };
 
 /// Atomic independent destination progress. Hash-bound filenames never use user paths.
+/// Records a destination never accepts are kept beside the position, under the same name.
 pub struct FilePositions {
     directory: PathBuf,
 }
+const ASIDE: &str = "aside";
+const SEAL: &[u8] = b"kyubi/set-aside/v1\0";
+const STOPPED: &str = "stopped";
+const NAME: &str = "destination";
+const RECORD: &str = "record";
 impl FilePositions {
     /// Capture the composition-owned progress directory, outside the live log.
     pub fn new(directory: PathBuf) -> Self {
         Self { directory }
     }
-    fn path(&self, destination: &str, log: &LogId) -> PathBuf {
+    fn key(destination: &str, log: &LogId) -> kyubi_core::Hash32 {
         let mut hash = Sha256::new();
         hash.update(b"kyubi/sink-position/v1\0");
         hash.update((destination.len() as u64).to_be_bytes());
         hash.update(destination.as_bytes());
         hash.update(log.genesis().as_bytes());
-        self.directory.join(format!(
-            "{}.position",
-            kyubi_core::Hash32::from_bytes(hash.finalize().into())
-        ))
+        kyubi_core::Hash32::from_bytes(hash.finalize().into())
+    }
+    fn path(&self, destination: &str, log: &LogId) -> PathBuf {
+        self.directory
+            .join(format!("{}.position", Self::key(destination, log)))
+    }
+    fn aside(&self, destination: &str, log: &LogId) -> PathBuf {
+        self.directory
+            .join(format!("{}.{ASIDE}", Self::key(destination, log)))
+    }
+    /// Write a whole file durably, or leave the old one.
+    fn write(directory: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        std::fs::create_dir_all(directory)?;
+        let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
+        temporary.write_all(bytes)?;
+        temporary.as_file().sync_all()?;
+        kyubi_fs::rename(temporary.path(), path)?;
+        kyubi_fs::sync_dir(directory)
+    }
+    fn records(directory: &Path) -> std::io::Result<Vec<(u64, PathBuf, u64)>> {
+        let entries = match std::fs::read_dir(directory) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        let mut records = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some(RECORD) {
+                continue;
+            }
+            if let Some(seq) = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .and_then(|s| s.parse::<u64>().ok())
+            {
+                records.push((seq, path, entry.metadata()?.len()));
+            }
+        }
+        records.sort_by_key(|(seq, ..)| *seq);
+        Ok(records)
+    }
+    /// Sealed bytes: fixed label, sequence, cause, envelope, then SHA-256 over all of it.
+    fn encode(record: &SetAsideRecord) -> Vec<u8> {
+        let mut bytes = SEAL.to_vec();
+        bytes.extend(record.seq.get().to_be_bytes());
+        bytes.extend((record.cause.len() as u64).to_be_bytes());
+        bytes.extend(record.cause.as_bytes());
+        bytes.extend((record.envelope.len() as u64).to_be_bytes());
+        bytes.extend(&record.envelope);
+        let seal: [u8; 32] = Sha256::digest(&bytes).into();
+        bytes.extend(seal);
+        bytes
+    }
+    fn decode(bytes: &[u8]) -> Option<SetAsideRecord> {
+        let (body, seal) = bytes.split_at_checked(bytes.len().checked_sub(32)?)?;
+        if Sha256::digest(body).as_slice() != seal {
+            return None;
+        }
+        let rest = body.strip_prefix(SEAL)?;
+        let take = |rest: &mut &[u8], n: usize| -> Option<Vec<u8>> {
+            let (head, tail) = rest.split_at_checked(n)?;
+            *rest = tail;
+            Some(head.to_vec())
+        };
+        let number = |rest: &mut &[u8]| -> Option<u64> {
+            Some(u64::from_be_bytes(take(rest, 8)?.try_into().ok()?))
+        };
+        let mut rest = rest;
+        let seq = SeqId::new(number(&mut rest)?).ok()?;
+        let length = usize::try_from(number(&mut rest)?).ok()?;
+        let cause = String::from_utf8(take(&mut rest, length)?).ok()?;
+        let length = usize::try_from(number(&mut rest)?).ok()?;
+        let envelope = take(&mut rest, length)?;
+        rest.is_empty().then_some(SetAsideRecord {
+            seq,
+            envelope,
+            cause,
+        })
+    }
+    fn summarise(directory: &Path) -> Result<SetAsideSummary, SetAsideError> {
+        let records = Self::records(directory)?;
+        let first_cause = match records.first() {
+            Some((_, path, _)) => Some(
+                Self::decode(&std::fs::read(path)?)
+                    .map_or_else(|| "set-aside record is damaged".into(), |r| r.cause),
+            ),
+            None => None,
+        };
+        let stopped = match std::fs::read(directory.join(STOPPED)) {
+            Ok(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.into()),
+        };
+        Ok(SetAsideSummary {
+            count: records.len() as u64,
+            first_cause,
+            stopped,
+        })
+    }
+    /// Every destination with records set aside or a stop, named as configured. Read only.
+    pub fn set_aside_summaries(&self) -> Result<Vec<(String, SetAsideSummary)>, SetAsideError> {
+        let entries = match std::fs::read_dir(&self.directory) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e.into()),
+        };
+        let mut summaries = Vec::new();
+        for entry in entries {
+            let path = entry?.path();
+            if path.extension().and_then(|e| e.to_str()) != Some(ASIDE) || !path.is_dir() {
+                continue;
+            }
+            let name = std::fs::read_to_string(path.join(NAME)).unwrap_or_default();
+            let summary = Self::summarise(&path)?;
+            if summary.count > 0 || summary.stopped.is_some() {
+                summaries.push((name, summary));
+            }
+        }
+        summaries.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(summaries)
+    }
+    /// Bytes the set-aside records of one destination take now.
+    pub fn set_aside_bytes(&self, destination: &str, log: &LogId) -> u64 {
+        Self::records(&self.aside(destination, log))
+            .map_or(0, |records| records.iter().map(|(.., n)| n).sum())
+    }
+    fn named(directory: &Path, destination: &str) -> std::io::Result<()> {
+        if !directory.join(NAME).is_file() {
+            Self::write(directory, &directory.join(NAME), destination.as_bytes())?;
+        }
+        Ok(())
     }
 }
 impl PositionStore for FilePositions {
@@ -44,13 +183,121 @@ impl PositionStore for FilePositions {
             .and_then(|p| p.acked()))
     }
     fn save(&self, destination: &str, log: &LogId, through: SeqId) -> Result<(), AdapterError> {
-        std::fs::create_dir_all(&self.directory)?;
         let position = kyubi_core::KokonoePosition::new(log, Some(through));
-        let mut temporary = tempfile::NamedTempFile::new_in(&self.directory)?;
-        temporary.write_all(&position.to_bytes())?;
-        temporary.as_file().sync_all()?;
-        kyubi_fs::rename(temporary.path(), &self.path(destination, log))?;
-        kyubi_fs::sync_dir(&self.directory)?;
+        Self::write(
+            &self.directory,
+            &self.path(destination, log),
+            &position.to_bytes(),
+        )?;
         Ok(())
+    }
+}
+impl SetAsideStore for FilePositions {
+    fn put(
+        &self,
+        destination: &str,
+        log: &LogId,
+        record: &SetAsideRecord,
+        limit: NonZeroU64,
+    ) -> Result<bool, SetAsideError> {
+        let directory = self.aside(destination, log);
+        let path = directory.join(format!("{:020}.{RECORD}", record.seq.get()));
+        if path.is_file() {
+            return Ok(false);
+        }
+        let bytes = Self::encode(record);
+        let used: u64 = Self::records(&directory)?.iter().map(|(.., n)| n).sum();
+        if used.saturating_add(bytes.len() as u64) > limit.get() {
+            return Err(SetAsideError::Full);
+        }
+        Self::named(&directory, destination)?;
+        Self::write(&directory, &path, &bytes)?;
+        Ok(true)
+    }
+    fn list(&self, destination: &str, log: &LogId) -> Result<Vec<SetAsideRecord>, SetAsideError> {
+        Self::records(&self.aside(destination, log))?
+            .into_iter()
+            .map(|(seq, path, _)| {
+                Self::decode(&std::fs::read(&path)?)
+                    .filter(|r| r.seq.get() == seq)
+                    .ok_or_else(|| {
+                        SetAsideError::Storage(
+                            format!("{}: set-aside record is damaged", path.display()).into(),
+                        )
+                    })
+            })
+            .collect()
+    }
+    fn remove(&self, destination: &str, log: &LogId, seq: SeqId) -> Result<(), SetAsideError> {
+        let directory = self.aside(destination, log);
+        match std::fs::remove_file(directory.join(format!("{:020}.{RECORD}", seq.get()))) {
+            Ok(()) => kyubi_fs::sync_dir(&directory)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+        Ok(())
+    }
+    fn summary(&self, destination: &str, log: &LogId) -> Result<SetAsideSummary, SetAsideError> {
+        Self::summarise(&self.aside(destination, log))
+    }
+    fn stop(&self, destination: &str, log: &LogId, reason: &str) -> Result<bool, SetAsideError> {
+        let directory = self.aside(destination, log);
+        if directory.join(STOPPED).is_file() {
+            return Ok(false);
+        }
+        Self::named(&directory, destination)?;
+        Self::write(&directory, &directory.join(STOPPED), reason.as_bytes())?;
+        Ok(true)
+    }
+    fn resume(&self, destination: &str, log: &LogId) -> Result<(), SetAsideError> {
+        let directory = self.aside(destination, log);
+        match std::fs::remove_file(directory.join(STOPPED)) {
+            Ok(()) => kyubi_fs::sync_dir(&directory)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+        Ok(())
+    }
+}
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    #[test]
+    fn set_aside_is_sealed_once_limited_and_shown_by_name() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = FilePositions::new(directory.path().to_owned());
+        let log = kyubi_core::testing::sample_log();
+        let record = |seq: u64| SetAsideRecord {
+            seq: SeqId::new(seq).unwrap(),
+            envelope: vec![7; 10],
+            cause: "too long".into(),
+        };
+        let limit = NonZeroU64::new(1000).unwrap();
+        assert!(store.put("db", &log, &record(4), limit).unwrap());
+        assert!(!store.put("db", &log, &record(4), limit).unwrap(), "once");
+        let one = store.set_aside_bytes("db", &log);
+        assert!(matches!(
+            store.put("db", &log, &record(5), NonZeroU64::new(one + 1).unwrap()),
+            Err(SetAsideError::Full)
+        ));
+        assert!(store.stop("db", &log, "limit").unwrap());
+        assert!(!store.stop("db", &log, "limit").unwrap(), "one stop");
+        let summaries = store.set_aside_summaries().unwrap();
+        assert_eq!(summaries.len(), 1);
+        assert_eq!(summaries[0].0, "db");
+        assert_eq!(summaries[0].1.count, 1);
+        assert_eq!(summaries[0].1.first_cause.as_deref(), Some("too long"));
+        assert_eq!(summaries[0].1.stopped.as_deref(), Some("limit"));
+        assert_eq!(store.list("db", &log).unwrap(), vec![record(4)]);
+        // A changed byte breaks the seal; the record is reported, never silently used.
+        let path = store.aside("db", &log).join(format!("{:020}.{RECORD}", 4));
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes[SEAL.len() + 20] ^= 1;
+        std::fs::write(&path, bytes).unwrap();
+        assert!(store.list("db", &log).is_err());
+        store.remove("db", &log, SeqId::new(4).unwrap()).unwrap();
+        store.resume("db", &log).unwrap();
+        assert!(store.set_aside_summaries().unwrap().is_empty());
     }
 }

@@ -73,12 +73,19 @@ impl Mysql {
         Ok((Self { connection }, version))
     }
 }
+/// The server's own answer keeps its error number; profile data decides what it means.
+fn answer(error: mysql_async::Error) -> Error {
+    match error {
+        mysql_async::Error::Server(server) => kyubi_sql_sink::answered(server.code, server.message),
+        error => failure(error),
+    }
+}
 #[async_trait]
 impl Database for Mysql {
     async fn statement(&mut self, sql: &str) -> Result<(), Error> {
-        self.connection.query_drop(sql).await.map_err(failure)
+        self.connection.query_drop(sql).await.map_err(answer)
     }
     async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
-        self.connection.query_first(sql).await.map_err(failure)
+        self.connection.query_first(sql).await.map_err(answer)
     }
 }

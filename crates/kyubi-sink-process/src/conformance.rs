@@ -226,14 +226,12 @@ fn record(number: u64) -> kyubi_core::Record {
     })
 }
 fn config(path: &Path, mode: LogMode) -> WalConfig {
-    WalConfig::builder(
-        path,
-        sample_log(),
-        mode,
-        Arc::new(RecordingAlarms::default()),
-    )
-    .build()
-    .unwrap()
+    config_for(path, sample_log(), mode)
+}
+fn config_for(path: &Path, log: kyubi_core::LogId, mode: LogMode) -> WalConfig {
+    WalConfig::builder(path, log, mode, Arc::new(RecordingAlarms::default()))
+        .build()
+        .unwrap()
 }
 fn sink<F: Fixture + 'static>(
     fixture: Arc<F>,
@@ -370,6 +368,458 @@ pub async fn contract<F: Fixture + 'static>(
     assert_private(healthy.directory());
     wal.close().await.unwrap();
     replica.close().await.unwrap();
+    refusals(fixture).await;
+}
+
+/// The package's real session; the far side's answer for chosen records becomes "never
+/// accepted". Earlier records of the batch reach the package first, as the contract says.
+struct Refusing {
+    session: Box<dyn Delivery>,
+    policy: DeliveryPolicy,
+    refuse: Arc<dyn Fn(u64) -> bool + Send + Sync>,
+}
+#[async_trait]
+impl Delivery for Refusing {
+    async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
+        let ids: Vec<_> = kyubi_core::adapter_sink::decode_batch(&envelopes, &self.policy)
+            .map_err(|_| Error::Protocol)?
+            .iter()
+            .map(Envelope::id)
+            .collect();
+        let Some(index) = ids.iter().position(|id| (self.refuse)(id.get())) else {
+            return self.session.deliver(envelopes).await;
+        };
+        if index > 0 {
+            let mut envelopes = envelopes;
+            envelopes.truncate(index);
+            self.session.deliver(envelopes).await?;
+        }
+        Err(Error::Refused {
+            at: ids[index],
+            reason: "far side never accepts this record".into(),
+        })
+    }
+    async fn maintain(&mut self) -> Result<(), Error> {
+        self.session.maintain().await
+    }
+    async fn close(&mut self) -> Result<(), Error> {
+        self.session.close().await
+    }
+}
+/// Wrap every session the package opens; the host sees only the contract.
+struct RefusingFactory<F> {
+    fixture: Arc<F>,
+    refuse: Mutex<Arc<dyn Fn(u64) -> bool + Send + Sync>>,
+}
+impl<F> RefusingFactory<F> {
+    fn new(fixture: Arc<F>, refuse: impl Fn(u64) -> bool + Send + Sync + 'static) -> Arc<Self> {
+        Arc::new(Self {
+            fixture,
+            refuse: Mutex::new(Arc::new(refuse)),
+        })
+    }
+    fn refuse(&self, refuse: impl Fn(u64) -> bool + Send + Sync + 'static) {
+        *self.refuse.lock().unwrap() = Arc::new(refuse);
+    }
+}
+#[async_trait]
+impl<F: Fixture + 'static> DeliveryFactory for RefusingFactory<F> {
+    async fn open(&self, log: &kyubi_core::LogId) -> Result<Box<dyn Delivery>, Error> {
+        Ok(Box::new(Refusing {
+            session: self.fixture.open(log).await?,
+            policy: self.fixture.policy(),
+            refuse: self.refuse.lock().unwrap().clone(),
+        }))
+    }
+}
+/// Position store that loses power once, right after a chosen record was set aside.
+struct CrashOnce {
+    inner: FilePositions,
+    at: u64,
+    crashed: Mutex<bool>,
+}
+impl PositionStore for CrashOnce {
+    fn load(
+        &self,
+        destination: &str,
+        log: &kyubi_core::LogId,
+    ) -> Result<Option<SeqId>, kyubi_core::AdapterError> {
+        self.inner.load(destination, log)
+    }
+    fn save(
+        &self,
+        destination: &str,
+        log: &kyubi_core::LogId,
+        through: SeqId,
+    ) -> Result<(), kyubi_core::AdapterError> {
+        let mut crashed = self.crashed.lock().unwrap();
+        if through.get() == self.at && !*crashed {
+            *crashed = true;
+            return Err("power lost before the position moved".into());
+        }
+        self.inner.save(destination, log, through)
+    }
+}
+async fn sealed(path: &Path, name: &str, count: u64) -> WalWriter<Sealing> {
+    let log = kyubi_core::LogId::raw(kyubi_core::EdgeId::new(name).unwrap());
+    let mut wal = WalWriter::<Sealing>::open(config_for(path, log, LogMode::Sealing))
+        .await
+        .unwrap();
+    let numbers: Vec<u64> = (1..=count).collect();
+    for chunk in numbers.chunks(500) {
+        wal.append(chunk.iter().copied().map(record).collect())
+            .await
+            .unwrap();
+    }
+    wal
+}
+fn aside_policy(
+    refusals_in_row: u32,
+    store_bytes: u64,
+) -> kyubi_core::adapter_sink::SetAsidePolicy {
+    kyubi_core::adapter_sink::SetAsidePolicy {
+        refusals_in_row: refusals_in_row.try_into().unwrap(),
+        store_bytes: store_bytes.try_into().unwrap(),
+    }
+}
+fn refusing_sink<F: Fixture + 'static>(
+    factory: Arc<RefusingFactory<F>>,
+    positions: Arc<dyn PositionStore>,
+    store: Arc<FilePositions>,
+    policy: kyubi_core::adapter_sink::SetAsidePolicy,
+    alarms: &RecordingAlarms,
+) -> ProcessSink {
+    let delivery = factory.fixture.policy();
+    ProcessSink::new("refusing".into(), delivery, factory, positions)
+        .unwrap()
+        .setting_aside(store, policy)
+        .alarmed(Arc::new(alarms.clone()))
+}
+/// Drive turns until the head, a stop, or a failure; return the last result.
+async fn drive(
+    sink: &mut ProcessSink,
+    log: &mut dyn kyubi_core::LogReplay,
+    session: &mut dyn Delivery,
+) -> Result<(), Error> {
+    while sink.turn(log, session).await? {}
+    Ok(())
+}
+
+/// Records the far side never accepts: set aside, counted, limited, resent. Every package
+/// runs this unchanged against its own real session; only the far side's answer is chosen.
+pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
+    use kyubi_core::adapter_sink::SetAsideStore;
+    let directory = tempfile::tempdir().unwrap();
+    let store_at = |name: &str| Arc::new(FilePositions::new(directory.path().join(name)));
+    let skipped_before = fixture.confirmed().len();
+
+    // Load: 10,000 records, every 100th refused; the rest arrive in order, counts match.
+    let wal = sealed(&directory.path().join("load"), "refusal-load", 10_000).await;
+    let mut log = wal.reader();
+    let factory = RefusingFactory::new(fixture.clone(), |seq| seq % 100 == 0);
+    let store = store_at("load-positions");
+    let alarms = RecordingAlarms::default();
+    let mut load = refusing_sink(
+        factory.clone(),
+        store.clone(),
+        store.clone(),
+        aside_policy(2, 64 << 20),
+        &alarms,
+    );
+    let mut session = factory.open(log.log()).await.unwrap();
+    drive(&mut load, &mut log, &mut *session).await.unwrap();
+    session.close().await.unwrap();
+    drop(session);
+    assert_eq!(load.position().unwrap().get(), 10_000);
+    let arrived: Vec<u64> = fixture.confirmed()[skipped_before..]
+        .iter()
+        .map(|s| s.get())
+        .collect();
+    assert_eq!(
+        arrived,
+        (1..=10_000).filter(|n| n % 100 != 0).collect::<Vec<_>>(),
+        "every accepted record arrives once, in order"
+    );
+    let aside = store.list("refusing", log.log()).unwrap();
+    assert_eq!(
+        aside.iter().map(|r| r.seq.get()).collect::<Vec<_>>(),
+        (1..=100).map(|n| n * 100).collect::<Vec<_>>()
+    );
+    let summary = store.summary("refusing", log.log()).unwrap();
+    assert_eq!(summary.count, 100);
+    assert_eq!(
+        summary.first_cause.as_deref(),
+        Some("far side never accepts this record")
+    );
+    assert!(summary.stopped.is_none() && alarms.alarms().is_empty());
+    // A person fixed the cause: the set-aside records are resent and leave the store.
+    factory.refuse(|_| false);
+    let report = crate::resend(&*factory, &*store, "refusing", log.log())
+        .await
+        .unwrap();
+    assert_eq!(
+        (report.delivered, report.refused, report.resumed),
+        (100, 0, true)
+    );
+    assert_eq!(store.summary("refusing", log.log()).unwrap().count, 0);
+    drop(log);
+    wal.close().await.unwrap();
+
+    // Far side refuses everything: stop at the limit, one alarm, position does not move.
+    let wal = sealed(&directory.path().join("all"), "refusal-all", 20).await;
+    let mut log = wal.reader();
+    let factory = RefusingFactory::new(fixture.clone(), |_| true);
+    let store = store_at("all-positions");
+    let alarms = RecordingAlarms::default();
+    let mut all = refusing_sink(
+        factory.clone(),
+        store.clone(),
+        store.clone(),
+        aside_policy(3, 64 << 20),
+        &alarms,
+    );
+    let mut session = factory.open(log.log()).await.unwrap();
+    assert!(matches!(
+        drive(&mut all, &mut log, &mut *session).await,
+        Err(Error::Stopped(_))
+    ));
+    let stopped_at = all.position();
+    assert_eq!(
+        stopped_at.map(SeqId::get),
+        Some(2),
+        "two set aside, the third stops"
+    );
+    assert!(matches!(
+        all.turn(&mut log, &mut *session).await,
+        Err(Error::Stopped(_))
+    ));
+    // Nothing reached the far side; a package may refuse to close an unused session.
+    let _ = session.close().await;
+    drop(session);
+    drop(all);
+    // After a restart it still waits for a person: no delivery, no second alarm.
+    let mut restarted = refusing_sink(
+        factory.clone(),
+        store.clone(),
+        store.clone(),
+        aside_policy(3, 64 << 20),
+        &alarms,
+    );
+    let mut session = factory.open(log.log()).await.unwrap();
+    assert!(matches!(
+        restarted.turn(&mut log, &mut *session).await,
+        Err(Error::Stopped(_))
+    ));
+    // Nothing reached the far side; a package may refuse to close an unused session.
+    let _ = session.close().await;
+    drop(session);
+    assert_eq!(store.load("refusing", log.log()).unwrap(), stopped_at);
+    assert_eq!(alarms.alarms().len(), 1, "one alarm");
+    assert!(matches!(
+        &alarms.alarms()[0].kind,
+        kyubi_core::AlarmKind::DeliveryStopped { destination, .. } if destination == "refusing"
+    ));
+    let summary = store.summary("refusing", log.log()).unwrap();
+    assert_eq!(summary.count, 2, "nothing is deleted");
+    assert!(summary.stopped.is_some());
+    // A setting of 1 stops on the first refusal: nothing set aside, position unmoved.
+    let first = store_at("first-positions");
+    let alarms_first = RecordingAlarms::default();
+    let mut once = refusing_sink(
+        factory.clone(),
+        first.clone(),
+        first.clone(),
+        aside_policy(1, 64 << 20),
+        &alarms_first,
+    );
+    let mut session = factory.open(log.log()).await.unwrap();
+    assert!(matches!(
+        drive(&mut once, &mut log, &mut *session).await,
+        Err(Error::Stopped(_))
+    ));
+    // Nothing reached the far side; a package may refuse to close an unused session.
+    let _ = session.close().await;
+    drop(session);
+    assert_eq!(once.position(), None);
+    assert_eq!(first.summary("refusing", log.log()).unwrap().count, 0);
+    assert_eq!(alarms_first.alarms().len(), 1);
+    // Cause fixed: resend clears the store and the stop; delivery continues to the head.
+    factory.refuse(|_| false);
+    let report = crate::resend(&*factory, &*store, "refusing", log.log())
+        .await
+        .unwrap();
+    assert_eq!((report.delivered, report.resumed), (2, true));
+    let mut resumed = refusing_sink(
+        factory.clone(),
+        store.clone(),
+        store.clone(),
+        aside_policy(3, 64 << 20),
+        &alarms,
+    );
+    let mut session = factory.open(log.log()).await.unwrap();
+    drive(&mut resumed, &mut log, &mut *session).await.unwrap();
+    session.close().await.unwrap();
+    drop(session);
+    assert_eq!(resumed.position().map(SeqId::get), Some(20));
+    assert_eq!(
+        store.summary("refusing", log.log()).unwrap(),
+        Default::default()
+    );
+    drop(log);
+    wal.close().await.unwrap();
+
+    // Far side down (not refusing): nothing confirmed, nothing set aside, retried as before.
+    let wal = sealed(&directory.path().join("down"), "refusal-down", 4).await;
+    let mut log = wal.reader();
+    let factory = RefusingFactory::new(fixture.clone(), |_| false);
+    let store = store_at("down-positions");
+    let alarms = RecordingAlarms::default();
+    let mut down = refusing_sink(
+        factory.clone(),
+        store.clone(),
+        store.clone(),
+        aside_policy(1, 64 << 20),
+        &alarms,
+    );
+    let mut session = factory.open(log.log()).await.unwrap();
+    fixture.available(false);
+    for _ in 0..3 {
+        let attempt = tokio::time::timeout(
+            Duration::from_millis(40),
+            down.turn(&mut log, &mut *session),
+        )
+        .await;
+        assert!(!matches!(attempt, Ok(Ok(_))));
+    }
+    fixture.available(true);
+    let _ = session.close().await;
+    drop(session);
+    assert_eq!(
+        store.summary("refusing", log.log()).unwrap(),
+        Default::default()
+    );
+    assert!(down.stopped().is_none() && alarms.alarms().is_empty());
+    let mut session = factory.open(log.log()).await.unwrap();
+    let mut down = refusing_sink(
+        factory.clone(),
+        store.clone(),
+        store.clone(),
+        aside_policy(1, 64 << 20),
+        &alarms,
+    );
+    drive(&mut down, &mut log, &mut *session).await.unwrap();
+    session.close().await.unwrap();
+    drop(session);
+    assert_eq!(down.position().map(SeqId::get), Some(4));
+    drop(log);
+    wal.close().await.unwrap();
+
+    // Killed between "set aside" and "position moved": nothing lost, nothing set aside twice.
+    let before = fixture.confirmed().len();
+    let wal = sealed(&directory.path().join("kill"), "refusal-kill", 10).await;
+    let mut log = wal.reader();
+    let factory = RefusingFactory::new(fixture.clone(), |seq| seq == 5);
+    let store = store_at("kill-positions");
+    let crashing: Arc<dyn PositionStore> = Arc::new(CrashOnce {
+        inner: FilePositions::new(directory.path().join("kill-positions")),
+        at: 5,
+        crashed: Mutex::new(false),
+    });
+    let alarms = RecordingAlarms::default();
+    let mut killed = refusing_sink(
+        factory.clone(),
+        crashing.clone(),
+        store.clone(),
+        aside_policy(5, 64 << 20),
+        &alarms,
+    );
+    let mut session = factory.open(log.log()).await.unwrap();
+    assert!(drive(&mut killed, &mut log, &mut *session).await.is_err());
+    let _ = session.close().await;
+    drop(session);
+    drop(killed);
+    assert_eq!(
+        store.load("refusing", log.log()).unwrap().map(SeqId::get),
+        Some(4)
+    );
+    let mut restarted = refusing_sink(
+        factory.clone(),
+        crashing,
+        store.clone(),
+        aside_policy(5, 64 << 20),
+        &alarms,
+    );
+    let mut session = factory.open(log.log()).await.unwrap();
+    drive(&mut restarted, &mut log, &mut *session)
+        .await
+        .unwrap();
+    session.close().await.unwrap();
+    drop(session);
+    assert_eq!(restarted.position().map(SeqId::get), Some(10));
+    let aside = store.list("refusing", log.log()).unwrap();
+    assert_eq!(
+        aside.iter().map(|r| r.seq.get()).collect::<Vec<_>>(),
+        vec![5]
+    );
+    let mut arrived: Vec<u64> = fixture.confirmed()[before..]
+        .iter()
+        .map(|s| s.get())
+        .collect();
+    arrived.dedup();
+    assert_eq!(arrived, vec![1, 2, 3, 4, 6, 7, 8, 9, 10], "no record lost");
+    drop(log);
+    wal.close().await.unwrap();
+
+    // A month of refusals: the store has a size limit; when full, stop and alarm.
+    let wal = sealed(&directory.path().join("full"), "refusal-full", 10).await;
+    let mut log = wal.reader();
+    let factory = RefusingFactory::new(fixture.clone(), |_| true);
+    let store = store_at("full-positions");
+    let alarms = RecordingAlarms::default();
+    // Room for exactly two sealed records of this size.
+    let probe = store_at("probe");
+    let probe_log = wal.reader();
+    let envelope = {
+        use futures_util::StreamExt;
+        kyubi_core::LogReplay::replay(&probe_log, SeqId::FIRST)
+            .next()
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    probe
+        .put(
+            "probe",
+            log.log(),
+            &kyubi_core::adapter_sink::SetAsideRecord {
+                seq: envelope.id(),
+                envelope: envelope.to_bytes(),
+                cause: "far side never accepts this record".into(),
+            },
+            u64::MAX.try_into().unwrap(),
+        )
+        .unwrap();
+    let one = probe.set_aside_bytes("probe", log.log());
+    let mut full = refusing_sink(
+        factory.clone(),
+        store.clone(),
+        store.clone(),
+        aside_policy(1000, one * 2 + one / 2),
+        &alarms,
+    );
+    let mut session = factory.open(log.log()).await.unwrap();
+    assert!(matches!(
+        drive(&mut full, &mut log, &mut *session).await,
+        Err(Error::Stopped(reason)) if reason.contains("full")
+    ));
+    let _ = session.close().await;
+    drop(session);
+    assert_eq!(full.position().map(SeqId::get), Some(2));
+    assert_eq!(store.summary("refusing", log.log()).unwrap().count, 2);
+    assert_eq!(alarms.alarms().len(), 1);
+    drop(probe_log);
+    drop(log);
+    wal.close().await.unwrap();
 }
 /// Inspect fixture-owned state, never real application state or user credentials.
 pub fn assert_private(directory: &Path) {
@@ -410,6 +860,7 @@ pub async fn context_contract(
             );
         }
         session.close().await.unwrap();
+        drop(session);
     }
     rows
 }

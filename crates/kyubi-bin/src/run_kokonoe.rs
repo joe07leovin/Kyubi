@@ -18,7 +18,46 @@ use tokio_util::sync::CancellationToken;
 pub(crate) const DIR: &str = "kokonoe";
 pub(crate) struct Prepared {
     sinks: Vec<(String, kyubi_sink_process::ProcessSink)>,
+    hosts: Vec<(String, Arc<kyubi_sink_process::Host>)>,
+    root: PathBuf,
     bound: Duration,
+}
+impl Prepared {
+    /// After a person fixed the cause: resend one destination's set-aside records and,
+    /// when none is refused any more, lift its stop. Same composition as a running delivery.
+    pub async fn resend(
+        &self,
+        destination: &str,
+        log: &kyubi_core::LogId,
+    ) -> Result<kyubi_sink_process::ResendReport> {
+        let (_, host) = self
+            .hosts
+            .iter()
+            .find(|(id, _)| id == destination)
+            .with_context(|| format!("No enabled destination named {destination}"))?;
+        Ok(kyubi_sink_process::resend(&**host, &positions(&self.root), destination, log).await?)
+    }
+    /// Send the one alarm of a destination that stops to the run's alarm hand-off.
+    pub fn alarmed(mut self, alarms: &Arc<dyn kyubi_core::AlarmSink>) -> Self {
+        self.sinks = self
+            .sinks
+            .into_iter()
+            .map(|(id, sink)| (id, sink.alarmed(alarms.clone())))
+            .collect();
+        self
+    }
+}
+/// Positions and set-aside records of every destination, under one delivery state folder.
+pub(crate) fn positions(root: &Path) -> kyubi_sink_process::FilePositions {
+    kyubi_sink_process::FilePositions::new(root.join("positions"))
+}
+/// The site's set-aside settings file in the delivery state folder, if any.
+pub(crate) fn set_aside_settings(root: &Path) -> Result<Option<String>> {
+    match std::fs::read_to_string(root.join(kyubi_config::installed_sinks::SET_ASIDE_FILE)) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
 }
 #[derive(Clone)]
 pub(crate) struct Pinned {
@@ -107,13 +146,16 @@ impl Pinned {
             settings.runtime.max_source_workers,
         )?);
         let mut sinks = vec![];
+        let mut hosts = vec![];
         let mut bound = Duration::from_millis(self.policy.shutdown_slack_ms.get());
         let mappings = mapping_rows(&self.configured, &self.mappings, &self.channels.context)?;
+        let site = set_aside_settings(&root)?;
         for launch in launches {
             let id = launch.connection.id.clone();
-            let positions: Arc<dyn PositionStore> = Arc::new(
-                kyubi_sink_process::FilePositions::new(root.join("positions")),
-            );
+            let store = Arc::new(positions(&root));
+            let positions: Arc<dyn PositionStore> = store.clone();
+            let aside = kyubi_config::installed_sinks::set_aside(site.as_deref(), &id)
+                .context("set-aside settings are invalid")?;
             let (host, policy) = host(
                 &self.edge,
                 launch,
@@ -126,18 +168,26 @@ impl Pinned {
                 Duration::from_millis(policy.ack_timeout_ms.get())
                     .saturating_add(Duration::from_millis(self.policy.shutdown_slack_ms.get())),
             );
+            let host = Arc::new(host);
+            hosts.push((id.clone(), host.clone()));
             let mut sink = kyubi_sink_process::ProcessSink::new(
                 id.clone(),
                 policy,
-                Arc::new(host),
+                host,
                 positions.clone(),
-            )?;
+            )?
+            .setting_aside(store, aside);
             if let Some(metrics) = &self.metrics {
                 sink = sink.observed(metrics.face(&id));
             }
             sinks.push((id, sink));
         }
-        Ok(Prepared { sinks, bound })
+        Ok(Prepared {
+            sinks,
+            hosts,
+            root,
+            bound,
+        })
     }
 }
 fn mapping_rows(
@@ -354,6 +404,52 @@ impl Drop for KokonoeTasks {
 
 #[cfg(test)]
 mod tests;
+
+/// `kyubi kokonoe resend <destination>`: resend set-aside records after the cause is fixed.
+pub(crate) fn resend_command(
+    config: &Path,
+    destination: &str,
+    credentials: Arc<dyn CredentialProvider>,
+) -> Result<()> {
+    let channels = crate::workspace::load(config)?;
+    let edge = channels.edge_id(None)?;
+    let destinations = channels
+        .kokonoe
+        .clone()
+        .context("No enabled installed destinations configured")?;
+    let prepared = Pinned::capture(
+        &destinations,
+        &channels,
+        &crate::workspace::sources(&channels),
+        &edge,
+        config,
+    )?
+    .with_credentials(credentials)?
+    .build()?;
+    let log = kyubi_core::LogId::raw(edge);
+    let report = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(prepared.resend(destination, &log))?;
+    println!(
+        "{destination}: {} resent and confirmed | {} still refused{}",
+        report.delivered,
+        report.refused,
+        report
+            .cause
+            .as_ref()
+            .map_or(String::new(), |cause| format!(" ({cause})"))
+    );
+    println!(
+        "{destination}: {}",
+        if report.resumed {
+            "delivery continues"
+        } else {
+            "still stopped; fix the cause and resend again"
+        }
+    );
+    Ok(())
+}
 
 #[cfg(test)]
 mod context_mapping_tests {
