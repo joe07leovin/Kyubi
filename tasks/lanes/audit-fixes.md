@@ -29,6 +29,10 @@ One commit per finding; no other audit work is included.
 - Finding 14: Linux CI now runs the three Python smoke/cleanup/build-setup suites.
   Workflow execution itself remains a GitHub CI check, not a local claim.
 
+- Finding 13: CI and `make test-kat` use one comparison driver for all four
+  independent scripts; the three existing business fixtures are unchanged, and
+  the full canonical/WAL/command/source output is frozen in `kat-v1.txt`.
+
 ## Validation and unavailable checks
 
 Final scoped check results will be recorded here before completion.
