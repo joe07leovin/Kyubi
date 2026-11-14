@@ -1,5 +1,5 @@
 # 023 — Sources are told "sealed up to here"
-Status: BUILT
+Status: DONE
 
 First: 022 (names leave the code) is built and reviewed before this task starts. Do not start
 this while 022 is not DONE.
@@ -81,4 +81,12 @@ Found after the review, 2026-11-14 morning (reviewer; fix before 024 continues):
   Find why a restarted feed source ends in Budget or Configuration, fix it in the source or
   the host (not by loosening the smoke case), and add the failing sequence to the shared
   source suite. Evidence folders on the laptop: kyubi-smoke-g17_waqw, kyubi-smoke-epzqd9fe.
+Re-checked 2026-11-14 10:50 after the builder's fix 0d88a84: DONE
+- `native-postgres` (loopback, fed by both template sources) PASS three runs in a row, short and
+  deep; it failed five of six before. template-source, template-source-queue and native-mysql PASS.
+- Baseline of main at 9e1ef33, run in five pieces on the laptop: fmt, workspace clippy -D
+  warnings, the guard, and 1,817 tests pass. Two tests time out when the laptop is busy and
+  pass alone: four cases in kyubi-source-process tests/session.rs (30 of 30 alone, twice) and
+  native-http-json `every_sap_part_reads_its_records_exactly_through_next_links` ("plugin
+  process timed out"). Timing-sensitive tests, on the clean-up list.
 
