@@ -426,3 +426,46 @@ async fn receive_window_acknowledgements_allow_more_than_one_window() {
     .await
     .unwrap();
 }
+
+#[test]
+fn unknown_type_keeps_casdu_and_all_object_addresses() {
+    for (vsq, objects, expected) in [
+        (2, vec![2, 0, 0, 42, 1, 0, 0, 43], vec![2, 1]),
+        (0x82, vec![1, 0, 0, 42, 43], vec![1, 2]),
+    ] {
+        let mut bytes = vec![200, vsq, 3, 0, 7, 0];
+        bytes.extend(objects);
+        let codec::Asdu::Unknown { casdu, ioas } = codec::asdu(&bytes, 0).unwrap() else {
+            panic!("unknown type must retain its addresses");
+        };
+        assert_eq!(casdu, 7);
+        assert_eq!(ioas, expected);
+    }
+}
+
+#[tokio::test]
+async fn unknown_selected_type_reports_loss_and_keeps_the_link_running() {
+    let server = simulator::start(simulator::Mode::UnknownSelected).await;
+    let (_dir, mut native) = open(draft(&server.address), SourcePurpose::Collect).await;
+    let mut events = Vec::new();
+    for _ in 0..3 {
+        events.extend(until(&mut native, |e| matches!(e, WireEvent::Reading { .. })).await);
+    }
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e, WireEvent::Loss { cause }
+        if *cause == GapCause::EncodeFailure.code()))
+            .count(),
+        1
+    );
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e, WireEvent::Loss { .. }))
+            .count(),
+        1
+    );
+    assert!(!events.iter().any(|e| matches!(e, WireEvent::Notice { .. })));
+    assert_eq!(server.starts.load(Ordering::SeqCst), 1);
+}

@@ -124,3 +124,28 @@ counts as a loss on a selected point (the simulator may send a type the package 
 decode for an address that is selected, or the address is read wrongly from an unknown
 type), fix it, and show that test passing. Finding 3 stays open until then.
 
+
+## IEC 104 follow-up to laptop re-check 2026-11-14 11:40
+
+Branch: `main-work/iec104-audit-fix`, from origin/main `5cad80b`.
+The healthy shared-suite fixture (`Mode::Unknown`) sent type 200 at CASDU 1 / IOA 1,
+which is precisely its selected point. Reporting EncodeFailure was correct, but
+that deliberately bad reading cannot be ordinary reference traffic. The old fix
+changed the unit-test expectation without separating the healthy contract fixture.
+
+Restored the undecoded-address/loss fix. Healthy Unknown/UnknownReconnect fixtures
+now send the undecoded object at unselected IOA 2; a separate UnknownSelected mode
+keeps the original IOA 1 fault and proves exactly one EncodeFailure, no notice or
+reconnect, followed by continuing readings. The original healthy/no-gap and real
+reconnect tests remain unchanged. The shared qualification runner and its checks
+were not altered or weakened.
+
+Validation: `cargo test --locked -p kyubi-iec104 --lib` passed all 22 tests;
+`cargo clippy --locked -p kyubi-iec104 --all-targets -- -D warnings` passed; scoped
+format and diff checks passed. The exact requested installed test was attempted:
+`cargo test --locked -p kyubi-iec104 --test conformance iec104_package_passes_unchanged_shared_suite -- --exact`.
+It cannot reach collection here: shared installed conformance rejects this host's
+WAL directory with `Open(UnsafeStorage { filesystem: "overlay", ... })`. A disposable
+Docker named volume also reports overlayfs, so it supplies no trusted alternative.
+No unsafe-storage override was used. **The full installed test is not claimed as
+passing; it still needs a laptop run on trusted local/block storage.**
