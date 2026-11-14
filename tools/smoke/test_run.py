@@ -7,13 +7,34 @@ import runpy
 import tempfile
 import tomllib
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 RUN = runpy.run_path(str(Path(__file__).with_name("run.py")))
 
 
 class Contract(unittest.TestCase):
+    def test_main_distinguishes_pass_skip_and_failure(self):
+        for outcomes, expected in (([None, None], 0),
+                                   ([RUN["Skip"]("missing tool"), None], 2),
+                                   ([RuntimeError("broken fixture"), None], 1),
+                                   ([RUN["Skip"]("missing tool"), RuntimeError("broken fixture")], 1)):
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                connector = root / "connectors" / "fixture"
+                connector.mkdir(parents=True)
+                (connector / "smoke.toml").write_text('[[case]]\nid = "fixture"\n')
+                evidence = Mock(path=root, owner="fixture-owner")
+                storage = dict(expire=Mock(), Evidence=Mock(return_value=evidence))
+                execute = Mock(side_effect=outcomes)
+                with patch.dict(RUN["main"].__globals__, ROOT=root, STORAGE=storage,
+                                trim_build=Mock(), build_contract=Mock(),
+                                validate_images=Mock(), execute=execute), \
+                     patch("sys.argv", ["run.py", "--no-build"]), \
+                     contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(RUN["main"](), expected)
+                self.assertEqual(execute.call_count, 2)
+
     def test_declared_contract_target_and_build_deduplication(self):
         with tempfile.TemporaryDirectory() as directory:
             artifact = Path(directory) / "contract"

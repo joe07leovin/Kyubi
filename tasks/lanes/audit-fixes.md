@@ -21,6 +21,11 @@ One commit per finding; no other audit work is included.
 - Finding 15: plant probe claims explicit loss only after its fault check actually
   observed loss; external endpoint/container reads no longer claim that proof.
 
+- Finding 6: smoke returns 0 for all PASS, 1 for any FAIL, or distinct code 2
+  for SKIP without failure. A regression test covers all three and FAIL priority.
+  Current eMaint tutorial already expects real PASS (POST reads landed on main),
+  so the obsolete SKIP example cited by the audit is no longer present.
+
 ## Validation and unavailable checks
 
 Final scoped check results will be recorded here before completion.
