@@ -69,3 +69,16 @@ Verdict: DONE (reviewed 2026-11-14 on the laptop, commit 15cad0c)
 - Reviewer's note, not a fault of this task: six tests failed in my review folder until its
   files had Unix line endings (the Python fixture and the saved screens are compared byte
   for byte). The repository needs a line-ending rule; it is on the clean-up list.
+Found after the review, 2026-11-14 morning (reviewer; fix before 024 continues):
+- Destination smoke cases feed from `connectors/template-source/smoke.toml`, which now has two
+  cases, so every such case also runs the queue source through its cut, kill and restart.
+  `native-postgres` (loopback) then failed three runs out of four with "deadline elapsed".
+  The collector log shows the feed, not the destination: `device template-source: source
+  operation rejected: Budget` in one run and `device template-source-queue: source
+  configuration error: ... Configuration` after three `connect failed` lines in another,
+  each ending in DeviceFailed. `native-mysql` and `native-sqlserver` passed in the same batch,
+  so it is a race, not a constant. My review ran the two source cases alone and missed it.
+  Find why a restarted feed source ends in Budget or Configuration, fix it in the source or
+  the host (not by loosening the smoke case), and add the failing sequence to the shared
+  source suite. Evidence folders on the laptop: kyubi-smoke-g17_waqw, kyubi-smoke-epzqd9fe.
+
