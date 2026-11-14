@@ -38,6 +38,11 @@ One commit per finding; no other audit work is included.
   requires the exact name in libtest listing before execution, because `--exact`
   alone also returns success for zero tests. Existing broader checks are retained.
 
+- Finding 3: unsupported IEC 104 ASDUs retain CASDU and object addresses; a
+  selected address emits EncodeFailure loss without dropping the live link.
+  Unselected objects remain ignored. Tests cover selected/unselected loss,
+  reconnect, and sequential/nonsequential unknown object addresses.
+
 ## Validation and unavailable checks
 
 Final scoped check results will be recorded here before completion.
