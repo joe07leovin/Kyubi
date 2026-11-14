@@ -3,6 +3,10 @@
 Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
+## 2026-11-14
+- Sources that take from a queue are told how far the log is sealed, so a crash loses nothing
+  and repeats nothing. (023)
+
 ## 2026-11-13
 - Decided, from our OT engineer's answers: tags are confirmed by pattern (one machine, then
   the rest), and a reader for Siemens project exports moves up. (WANT 2a3a3c2)

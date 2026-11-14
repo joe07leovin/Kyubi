@@ -1,5 +1,5 @@
 # 023 — Sources are told "sealed up to here"
-Status: BUILT
+Status: DONE
 
 First: 022 (names leave the code) is built and reviewed before this task starts. Do not start
 this while 022 is not DONE.
@@ -56,3 +56,16 @@ Outside: crates/kyubi-tui/tests/support/operate_fixture.rs — absent timestamp 
 Limits: native Windows and disposable loopback peers verified; physical devices and Linux not exercised. Non-replay sources retain their previous semantics; no destination, business reader or history implementation changed.
 
 ## Review
+Verdict: DONE (reviewed 2026-11-14 on the laptop, commit 15cad0c)
+- fmt, workspace clippy -D warnings, the guard, and tests of every touched crate pass, plus the
+  source packages merged on 2026-11-13 (push, plant, Telegraf, HTTP push, BACnet, DNP3,
+  Mitsubishi MC, MTConnect) unchanged.
+- Smoke PASS, short and deep: template-source, template-source-queue ("40 / 44 readings, none
+  missing, none twice" after a cut and a hard stop), and older sources HTTP push and BACnet.
+  The tutorial is that queue case; its output matches.
+- Design as briefed: a batch and its position are sealed in one append, the package is told
+  only after that seal, and on Open the position comes from the log (record type 16); no
+  second store. A package that does not declare it runs as before.
+- Reviewer's note, not a fault of this task: six tests failed in my review folder until its
+  files had Unix line endings (the Python fixture and the saved screens are compared byte
+  for byte). The repository needs a line-ending rule; it is on the clean-up list.

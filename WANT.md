@@ -104,6 +104,12 @@ reading the value back.
   Telegraf in Docker) and for systems that can only post JSON (field names by setup data). A
   sender that goes quiet is logged as one outage; an unparseable line is refused with its
   cause and the rest kept; may repeat after a crash, never skips (until 2a3a3d)
+- Sources are told "sealed up to here": a source that takes from a queue, table or file
+  attaches its own position to a batch; Kyubi seals the readings and that position together
+  and only then tells the source, which confirms to the far side no further; after a restart
+  the position comes from the log itself, with no second bookmark. Proven with a loopback
+  queue through a cut and a hard stop: nothing missing, nothing twice. A source that does
+  not declare it runs as before. The queue, table and file adapters do not use it yet
 - Business systems as profiles (merged 2026-11-13): one generic reader for systems that
   answer JSON over HTTP, with openMAINT, Tulip, SAP (equipment, orders, costs), IBM Maximo and
   a plain REST profile as folders of data, each passing the shared business suite against a
