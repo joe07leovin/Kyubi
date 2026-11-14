@@ -48,6 +48,15 @@ Check: python tools/build_setup.py -- cargo fmt --check; clippy -D warnings; car
 the crates touched, with KYUBI_TEST_PLUGIN_PYTHON set so process tests do not skip. Say
 exactly which tests you could not run and why.
 
+## Added 2026-11-14 16:15 (reviewer)
+One place for waiting and retrying. The growing-wait logic of part 2 goes into one shared
+piece that takes its numbers from settings and its time from an injected clock, with no
+knowledge of sources, so the destination host can use the same piece next. Promote the
+OPC UA backoff to that piece and make OPC UA use it; do not write a second one. Leave the
+destination host itself alone (another branch is changing it).
+"Reading-rate floor" means a lowest allowed interval between reads, never a minimum number
+of readings. A configuration below it is refused at load, not silently slowed.
+
 ## Result
 (builder: commit per part; per "What breaks" line, what happens and the test that proves it;
 "assumed" is not accepted.)
