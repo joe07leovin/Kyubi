@@ -103,7 +103,7 @@ pub(crate) fn encode(s: &Snapshot) -> Value {
     "append_us":s.append.map(micros),"worst_append_us":s.worst_append.map(micros),"append_failures":s.append_failures,
     "storage":s.storage,"raw_head":s.raw_head.map(SeqId::get),"decision":decision_json(&s.decision),
     "sources":s.sources.iter().map(|d|json!({"diagnostic": d.diagnostic,"next_try_ms":d.next_try.map(TimestampMs::get),"device":d.device.as_str(),"peer_versions":d.peer_versions,"down_since_ms":d.down_since.map(TimestampMs::get),"sealed_through_ms":d.sealed_through.map(TimestampMs::get),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
-    "faces":s.faces.iter().map(|f|json!({"name":f.name,"peer_versions":f.peer_versions,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic})).collect::<Vec<_>>()})
+    "faces":s.faces.iter().map(|f|json!({"name":f.name,"peer_versions":f.peer_versions,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic,"state":f.state,"next_try_ms":f.next_try.map(TimestampMs::get)})).collect::<Vec<_>>()})
 }
 fn number(v: &Value, k: &str) -> Result<u64> {
     v[k].as_u64()
@@ -277,6 +277,12 @@ peer_versions: peers(d)?,
                     } else {
                         Some(text(f, "diagnostic")?.into())
                     },
+                    state: if f["state"].is_null() {
+                        None
+                    } else {
+                        Some(text(f, "state")?.into())
+                    },
+                    next_try: opt_time(f, "next_try_ms")?,
                 })
             })
             .collect::<Result<_>>()?,
@@ -348,6 +354,8 @@ impl Inputs {
                     puback: sample.puback,
                     puback_at: sample.puback_at,
                     diagnostic,
+                    state: sample.state.map(str::to_owned),
+                    next_try: sample.next_try,
                 }
             })
             .collect();
@@ -672,6 +680,14 @@ pub(crate) fn status(config: &Path, json_output: bool) -> Result<()> {
                 .as_ref()
                 .map_or(String::new(), |s| format!(" | {s}"))
         );
+        if let Some(state) = &f.state {
+            println!(
+                "  {}: {state}{}",
+                f.name,
+                f.next_try
+                    .map_or(String::new(), |at| format!(" | next try {}", at.get()))
+            );
+        }
     }
     for (name, summary) in &aside {
         println!(

@@ -387,7 +387,182 @@ pub async fn contract<F: Fixture + 'static>(
     slow(fixture.clone()).await;
     outage(fixture.clone()).await;
     together(fixture.clone()).await;
+    restarts(fixture.clone()).await;
+    month(fixture.clone());
     load(fixture).await;
+}
+
+/// A month of running: at one try per ceiling wait a month of outage is 43,200 tries; this
+/// runs more than that, then pushes every counter to its end. Nothing grows without a limit.
+pub fn month<F: Fixture + 'static>(fixture: Arc<F>) {
+    let directory = tempfile::tempdir().unwrap();
+    let host = host();
+    let positions = Arc::new(FilePositions::new(directory.path().join("positions")));
+    let mut sink = ProcessSink::new(
+        "month".into(),
+        fixture.policy(),
+        host.clone(),
+        fixture,
+        positions.clone(),
+    )
+    .unwrap();
+    let highest = Duration::from_millis(host.wait_max_ms.get())
+        .mul_f64(1.0 + f64::from(host.wait_spread_percent) / 100.0);
+    for _ in 0..50_000 {
+        assert!(sink.next_wait(&Error::Timeout) <= highest);
+    }
+    assert_eq!(sink.failures(), 50_000);
+    // Counters saturate instead of wrapping into "healthy" or panicking.
+    sink.failures = u32::MAX;
+    assert!(sink.next_wait(&Error::Timeout) <= highest);
+    assert_eq!(sink.failures(), u32::MAX);
+    sink.successes = u32::MAX;
+    sink.confirmed_in_time();
+    assert!(sink.batch_size() <= sink.policy.batch_records.get());
+    // A cause of any size is kept at the setting's size.
+    let kept = host.kept_output_bytes.get();
+    let cause = crate::supervise::bounded("x".repeat(10 << 20), kept);
+    assert!(cause.len() <= kept + '…'.len_utf8());
+    // The bookmark stays one small file however often it is saved.
+    let log = sample_log();
+    for at in 1..=500 {
+        positions
+            .set("month", &log, Some(SeqId::new(at).unwrap()))
+            .unwrap();
+    }
+    let files: Vec<_> = walk(directory.path());
+    assert_eq!(files.len(), 1, "{files:?}");
+    assert!(std::fs::metadata(&files[0]).unwrap().len() < 4096);
+}
+fn walk(path: &Path) -> Vec<std::path::PathBuf> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(path).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files.extend(walk(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}
+
+/// A factory whose every open panics: the destination task dies at every start.
+struct Panicking;
+#[async_trait]
+impl DeliveryFactory for Panicking {
+    async fn open(&self, _log: &kyubi_core::LogId) -> Result<Box<dyn Delivery>, Error> {
+        panic!("package task panicked on purpose");
+    }
+}
+
+/// A destination task that panics at every start: restarts stop at the hourly limit with
+/// one alarm and a stop that waits for a person; another destination is not affected.
+pub async fn restarts<F: Fixture + 'static>(fixture: Arc<F>) {
+    use kyubi_core::adapter_sink::SetAsideStore;
+    let directory = tempfile::tempdir().unwrap();
+    let records = 30;
+    let wal = sealed(&directory.path().join("log"), "restarts", records).await;
+    let mut host = host();
+    host.restarts_per_hour = 3.try_into().unwrap();
+    let store = Arc::new(FilePositions::new(directory.path().join("positions")));
+    let alarms = RecordingAlarms::default();
+    let watched = Arc::new(Watched::default());
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let shutdown = move || -> kyubi_core::BoxFuture<'static, ()> {
+        let mut stopped = stopped.clone();
+        Box::pin(async move {
+            let _ = stopped.wait_for(|stop| *stop).await;
+        })
+    };
+    let mut broken =
+        crate::Supervisor::new("broken".into(), wal.reader().log().clone(), host.clone())
+            .stopping(store.clone())
+            .alarmed(Arc::new(alarms.clone()))
+            .observed(watched.clone());
+    let mut healthy =
+        crate::Supervisor::new("healthy".into(), wal.reader().log().clone(), host.clone())
+            .stopping(store.clone())
+            .alarmed(Arc::new(alarms.clone()));
+    let before = fixture.confirmed().len();
+    let log_id = wal.reader().log().clone();
+    let (broken_store, broken_host, broken_policy) =
+        (store.clone(), host.clone(), fixture.policy());
+    let start_broken = move || {
+        ProcessSink::new(
+            "broken".into(),
+            broken_policy.clone(),
+            broken_host.clone(),
+            Arc::new(Panicking),
+            broken_store.clone(),
+        )
+    };
+    let (healthy_store, healthy_host, healthy_fixture) =
+        (store.clone(), host.clone(), fixture.clone());
+    let start_healthy = move || {
+        ProcessSink::new(
+            "healthy".into(),
+            healthy_fixture.policy(),
+            healthy_host.clone(),
+            healthy_fixture.clone(),
+            healthy_store.clone(),
+        )
+    };
+    let mut broken_log = wal.reader();
+    let mut healthy_log = wal.reader();
+    let watch = async {
+        let started = std::time::Instant::now();
+        while !(fixture.confirmed().len() >= before + records as usize
+            && store.summary("broken", &log_id).unwrap().stopped.is_some())
+        {
+            assert!(
+                started.elapsed() < Duration::from_secs(60),
+                "restarts never settled"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // Keep running a while: a stopped destination is not started again.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        stop.send(true).unwrap();
+    };
+    let (broken_end, healthy_end, ()) = tokio::join!(
+        broken.run(start_broken, &mut broken_log, shutdown.clone()),
+        healthy.run(start_healthy, &mut healthy_log, shutdown.clone()),
+        watch,
+    );
+    assert_eq!(
+        broken.starts(),
+        4,
+        "the first start and three restarts, then no more"
+    );
+    assert_eq!(alarms.alarms().len(), 1, "one alarm");
+    let cause = store
+        .summary("broken", broken_log.log())
+        .unwrap()
+        .stopped
+        .unwrap();
+    assert!(cause.contains("restarted 3 times"), "{cause}");
+    assert!(cause.contains("panicked on purpose"), "{cause}");
+    assert!(matches!(
+        watched.states.lock().unwrap().last(),
+        Some(kyubi_core::operations::DestinationState::Stopped { .. })
+    ));
+    assert_eq!(broken_end.and_then(|end| end.position), None);
+    assert_eq!(
+        healthy.starts(),
+        1,
+        "the other destination was never restarted"
+    );
+    let healthy_end = healthy_end.unwrap();
+    assert!(healthy_end.clean);
+    assert_eq!(healthy_end.position.map(SeqId::get), Some(records));
+    let sent: Vec<u64> = fixture.confirmed()[before..]
+        .iter()
+        .map(|s| s.get())
+        .collect();
+    assert_eq!(sent, (1..=records).collect::<Vec<_>>());
+    drop((broken_log, healthy_log));
+    wal.close().await.unwrap();
 }
 
 /// The package's real factory behind a far side that can be switched off. While it is off,

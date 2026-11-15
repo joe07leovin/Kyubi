@@ -19,8 +19,10 @@ use kyubi_process::{Admission, ManagedChild, ProcessSpec};
 pub use position::FilePositions;
 mod refusal;
 pub use refusal::{ResendReport, resend};
+mod supervise;
 use serde::Serialize;
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
+pub use supervise::{Finished, Supervisor};
 use tokio::io::AsyncWriteExt;
 
 /// Diagnostics retain causes; private settings and credentials are never formatted.
@@ -136,6 +138,7 @@ pub struct Host {
     context: bool,
     configuration: Configuration,
     admission: Arc<Admission>,
+    kept: Option<std::num::NonZeroUsize>,
 }
 fn context_support(manifest: &kyubi_core::adapter::AdapterManifest) -> Result<bool, Error> {
     let enabled = manifest.sink.as_ref().is_some_and(|d| {
@@ -232,7 +235,14 @@ impl Host {
             context,
             configuration,
             admission,
+            kept: None,
         })
+    }
+    /// Keep the last `bytes` of each child's error output and show them, redacted, with
+    /// the cause of a failure. Without this the output is discarded.
+    pub fn keeping(mut self, bytes: std::num::NonZeroUsize) -> Self {
+        self.kept = Some(bytes);
+        self
     }
     /// Validate using the same reviewed artifact without delivering or altering progress.
     pub async fn validate(&self) -> Result<(), Error> {
@@ -274,8 +284,12 @@ impl Host {
             .admission
             .acquire()
             .map_err(|error| Error::io(&specification.executable, error))?;
-        let mut child = ManagedChild::spawn(&specification, permit)
-            .map_err(|error| Error::io(&specification.executable, error))?;
+        let (mut child, tail) = match self.kept {
+            Some(kept) => ManagedChild::spawn_keeping(&specification, permit, kept)
+                .map(|(child, tail)| (child, Some(tail))),
+            None => ManagedChild::spawn(&specification, permit).map(|child| (child, None)),
+        }
+        .map_err(|error| Error::io(&specification.executable, error))?;
         let stdin = child
             .get()
             .map_err(|error| Error::io(&specification.executable, error))?
@@ -298,6 +312,7 @@ impl Host {
             path: specification.executable,
             secrets: self.configuration.credentials.clone(),
             policy: self.configuration.policy.clone(),
+            tail,
         })
     }
 }
@@ -305,6 +320,14 @@ impl Host {
 impl DeliveryFactory for Host {
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
         let mut session = self.spawn(Some(log))?;
+        match self.open_session(&mut session, log).await {
+            Ok(()) => Ok(Box::new(session)),
+            Err(error) => Err(session.explained(error).await),
+        }
+    }
+}
+impl Host {
+    async fn open_session(&self, session: &mut Session, log: &LogId) -> Result<(), Error> {
         let outcome = session
             .exchange(
                 Operation::Open {
@@ -332,7 +355,7 @@ impl DeliveryFactory for Host {
             })?;
             session.peers = versions;
         }
-        Ok(Box::new(session))
+        Ok(())
     }
 }
 struct Session {
@@ -345,6 +368,7 @@ struct Session {
     input: framing::PrivateInput<tokio::process::ChildStdout>,
     next: u64,
     policy: DeliveryPolicy,
+    tail: Option<kyubi_process::ErrorTail>,
 }
 #[derive(Serialize)]
 struct PrivateOperation<'a> {
@@ -360,6 +384,31 @@ struct PrivateRequest<'a> {
     operation: PrivateOperation<'a>,
 }
 impl Session {
+    /// Add the package's kept error output to a failure that ended or broke the exchange.
+    /// Answers the host acts on (refused, timeout, version mismatch) are left as they are.
+    async fn explained(&mut self, error: Error) -> Error {
+        let Some(tail) = &self.tail else {
+            return error;
+        };
+        if !matches!(
+            error,
+            Error::Io | Error::Protocol | Error::Destination | Error::Shutdown | Error::Detail(_)
+        ) {
+            return error;
+        }
+        // A child that just failed may still be writing its last words.
+        if let Ok(child) = self.child.get() {
+            let _ = tokio::time::timeout(Duration::from_millis(100), child.wait()).await;
+        }
+        let output = tail.text();
+        if output.is_empty() {
+            return error;
+        }
+        Error::destination(
+            format!("{error}; package error output: {output}"),
+            &self.secrets,
+        )
+    }
     async fn deliver_run(&mut self, envelopes: Vec<Vec<u8>>) -> Result<(), Error> {
         let expected = kyubi_core::adapter_sink::decode_batch(&envelopes, &self.policy)
             .map_err(|_| Error::Protocol)?
@@ -441,6 +490,27 @@ impl Delivery for Session {
         &self.peers
     }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
+        match self.deliver_all(envelopes).await {
+            Ok(through) => Ok(through),
+            Err(error) => Err(self.explained(error).await),
+        }
+    }
+
+    async fn maintain(&mut self) -> Result<(), Error> {
+        match self.maintain_once().await {
+            Ok(()) => Ok(()),
+            Err(error) => Err(self.explained(error).await),
+        }
+    }
+    async fn close(&mut self) -> Result<(), Error> {
+        match self.close_once().await {
+            Ok(()) => Ok(()),
+            Err(error) => Err(self.explained(error).await),
+        }
+    }
+}
+impl Session {
+    async fn deliver_all(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
         let decoded = kyubi_core::adapter_sink::decode_batch(&envelopes, &self.policy)
             .map_err(|_| Error::Protocol)?;
         let through = decoded.last().ok_or(Error::Protocol)?.id();
@@ -463,7 +533,7 @@ impl Delivery for Session {
         Ok(through)
     }
 
-    async fn maintain(&mut self) -> Result<(), Error> {
+    async fn maintain_once(&mut self) -> Result<(), Error> {
         if matches!(
             self.exchange(Operation::Maintain {}, None).await?,
             Outcome::Maintained {}
@@ -473,7 +543,7 @@ impl Delivery for Session {
             Err(Error::Protocol)
         }
     }
-    async fn close(&mut self) -> Result<(), Error> {
+    async fn close_once(&mut self) -> Result<(), Error> {
         if !matches!(
             self.exchange(Operation::Close {}, None).await?,
             Outcome::Closed {}
@@ -979,6 +1049,11 @@ impl Sink for ProcessSink {
                 }
             }
             if let Some(reason) = self.refusals.stopped.clone() {
+                if let Some(observer) = &self.observer {
+                    observer.state(&kyubi_core::operations::DestinationState::Stopped {
+                        cause: reason.clone(),
+                    });
+                }
                 self.failed(&Error::Stopped(reason));
                 if !self.parked(log.log(), &mut shutdown).await {
                     return Ok(());

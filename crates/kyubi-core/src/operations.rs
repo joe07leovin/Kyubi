@@ -71,6 +71,33 @@ pub enum DestinationState {
         cause: String,
     },
 }
+impl DestinationState {
+    /// One plain word for `status`.
+    pub fn word(&self) -> &'static str {
+        match self {
+            Self::Delivering => "delivering",
+            Self::Waiting { .. } => "waiting",
+            Self::Down { .. } => "down",
+            Self::Stopped { .. } => "stopped",
+        }
+    }
+    /// The cause, when there is one.
+    pub fn cause(&self) -> Option<&str> {
+        match self {
+            Self::Delivering => None,
+            Self::Waiting { cause, .. } | Self::Down { cause, .. } | Self::Stopped { cause } => {
+                Some(cause)
+            }
+        }
+    }
+    /// Time until the next try, while waiting or down.
+    pub fn next_try(&self) -> Option<Duration> {
+        match self {
+            Self::Waiting { next_try, .. } | Self::Down { next_try, .. } => Some(*next_try),
+            Self::Delivering | Self::Stopped { .. } => None,
+        }
+    }
+}
 /// Last observed adapter state and local observation time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LinkSample {
@@ -164,6 +191,10 @@ pub struct FaceStatus {
     pub puback_at: Option<TimestampMs>,
     /// Missing/corrupt position evidence is distinct from zero backlog.
     pub diagnostic: Option<String>,
+    /// Delivering, waiting, down or stopped; absent before the first report.
+    pub state: Option<String>,
+    /// Local wall time of the next try while waiting or down.
+    pub next_try: Option<TimestampMs>,
 }
 /// Most recent runtime decision, resolved from its sealed raw record.
 #[derive(Debug, Clone, PartialEq, Eq)]
