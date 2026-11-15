@@ -99,6 +99,17 @@ impl Refusals {
         Ok(())
     }
     fn stop(&mut self, destination: &str, log: &LogId, at: SeqId, cause: String) -> Error {
+        self.stop_at(destination, log, Some(at), cause)
+    }
+    /// Stop durably, raise the one alarm, and wait for a person. `at` names the record
+    /// the stop is about, when there is one.
+    pub(crate) fn stop_at(
+        &mut self,
+        destination: &str,
+        log: &LogId,
+        at: Option<SeqId>,
+        cause: String,
+    ) -> Error {
         let first = match &self.store {
             Some(store) => match store.stop(destination, log, &cause) {
                 Ok(first) => first,
@@ -115,7 +126,7 @@ impl Refusals {
                 },
                 location: AlarmSite::Record(RecordRef {
                     log: log.clone(),
-                    seq: at,
+                    seq: at.unwrap_or(SeqId::FIRST),
                 }),
                 raised_at: TimestampMs::new(
                     std::time::SystemTime::now()

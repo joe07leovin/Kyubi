@@ -153,6 +153,10 @@ impl FilePositions {
         summaries.sort_by(|a, b| a.0.cmp(&b.0));
         Ok(summaries)
     }
+    /// Where one destination's bookmark lives; for inspection and fault tests only.
+    pub fn bookmark_path(&self, destination: &str, log: &LogId) -> PathBuf {
+        self.path(destination, log)
+    }
     /// Bytes the set-aside records of one destination take now.
     pub fn set_aside_bytes(&self, destination: &str, log: &LogId) -> u64 {
         Self::records(&self.aside(destination, log))
@@ -165,31 +169,58 @@ impl FilePositions {
         Ok(())
     }
 }
-impl PositionStore for FilePositions {
-    fn load(&self, destination: &str, log: &LogId) -> Result<Option<SeqId>, AdapterError> {
-        // Fixed-size, sealed position format; oversized/corrupt evidence replays from start.
+impl FilePositions {
+    /// Read the bookmark file exactly. Missing is `None`; anything else that is not a
+    /// whole bookmark for this log is an error with a plain cause.
+    fn read(&self, destination: &str, log: &LogId) -> Result<Option<Option<SeqId>>, AdapterError> {
         let path = self.path(destination, log);
-        let mut file = match std::fs::File::open(path) {
+        let mut file = match std::fs::File::open(&path) {
             Ok(file) => file,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(e.into()),
+            Err(e) => return Err(format!("bookmark {} cannot be read: {e}", path.display()).into()),
         };
+        let expected = kyubi_core::KokonoePosition::new(log, None).to_bytes().len();
         let mut bytes = Vec::new();
         Read::by_ref(&mut file)
-            .take((kyubi_core::KokonoePosition::new(log, None).to_bytes().len() + 1) as u64)
-            .read_to_end(&mut bytes)?;
-        Ok(kyubi_core::KokonoePosition::from_bytes(&bytes, log)
-            .ok()
-            .and_then(|p| p.acked()))
+            .take((expected + 1) as u64)
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("bookmark {} cannot be read: {e}", path.display()))?;
+        kyubi_core::KokonoePosition::from_bytes(&bytes, log)
+            .map(|position| Some(position.acked()))
+            .map_err(|cause| format!("bookmark {} is not usable: {cause}", path.display()).into())
     }
-    fn save(&self, destination: &str, log: &LogId, through: SeqId) -> Result<(), AdapterError> {
-        let position = kyubi_core::KokonoePosition::new(log, Some(through));
+    /// A person's choice of where a destination continues; `None` is the beginning.
+    pub fn set(
+        &self,
+        destination: &str,
+        log: &LogId,
+        at: Option<SeqId>,
+    ) -> Result<(), AdapterError> {
+        let position = kyubi_core::KokonoePosition::new(log, at);
         Self::write(
             &self.directory,
             &self.path(destination, log),
             &position.to_bytes(),
         )?;
         Ok(())
+    }
+}
+impl PositionStore for FilePositions {
+    fn load(&self, destination: &str, log: &LogId) -> Result<Option<SeqId>, AdapterError> {
+        Ok(self.read(destination, log)?.flatten())
+    }
+    fn bookmark(
+        &self,
+        destination: &str,
+        log: &LogId,
+    ) -> Result<kyubi_core::adapter_sink::Bookmark, AdapterError> {
+        Ok(match self.read(destination, log)? {
+            None => kyubi_core::adapter_sink::Bookmark::New,
+            Some(at) => kyubi_core::adapter_sink::Bookmark::At(at),
+        })
+    }
+    fn save(&self, destination: &str, log: &LogId, through: SeqId) -> Result<(), AdapterError> {
+        self.set(destination, log, Some(through))
     }
 }
 impl SetAsideStore for FilePositions {

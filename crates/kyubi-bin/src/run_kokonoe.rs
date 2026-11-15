@@ -53,7 +53,11 @@ pub(crate) fn positions(root: &Path) -> kyubi_sink_process::FilePositions {
 }
 /// The site's set-aside settings file in the delivery state folder, if any.
 pub(crate) fn set_aside_settings(root: &Path) -> Result<Option<String>> {
-    match std::fs::read_to_string(root.join(kyubi_config::installed_sinks::SET_ASIDE_FILE)) {
+    site_settings(root, kyubi_config::installed_sinks::SET_ASIDE_FILE)
+}
+/// A site's replacement for one shipped settings file, in the delivery state folder.
+pub(crate) fn site_settings(root: &Path, name: &str) -> Result<Option<String>> {
+    match std::fs::read_to_string(root.join(name)) {
         Ok(text) => Ok(Some(text)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.into()),
@@ -150,12 +154,16 @@ impl Pinned {
         let mut bound = Duration::from_millis(self.policy.shutdown_slack_ms.get());
         let mappings = mapping_rows(&self.configured, &self.mappings, &self.channels.context)?;
         let site = set_aside_settings(&root)?;
+        let site_host = site_settings(&root, kyubi_config::installed_sinks::DESTINATION_HOST_FILE)?;
         for launch in launches {
             let id = launch.connection.id.clone();
             let store = Arc::new(positions(&root));
             let positions: Arc<dyn PositionStore> = store.clone();
             let aside = kyubi_config::installed_sinks::set_aside(site.as_deref(), &id)
                 .context("set-aside settings are invalid")?;
+            let host_policy =
+                kyubi_config::installed_sinks::destination_host(site_host.as_deref(), &id)
+                    .context("destination-host settings are invalid")?;
             let (host, policy) = host(
                 &self.edge,
                 launch,
@@ -173,6 +181,7 @@ impl Pinned {
             let mut sink = kyubi_sink_process::ProcessSink::new(
                 id.clone(),
                 policy,
+                host_policy,
                 host,
                 positions.clone(),
             )?
@@ -405,6 +414,56 @@ impl Drop for KokonoeTasks {
 #[cfg(test)]
 mod tests;
 
+/// `kyubi kokonoe bookmark <destination> <beginning|now|SEQ>`: a person's choice after a
+/// bookmark could not be trusted. Writes the bookmark, then lets the destination continue.
+pub(crate) fn bookmark_command(config: &Path, destination: &str, from: &str) -> Result<()> {
+    use kyubi_core::adapter_sink::SetAsideStore as _;
+    let channels = crate::workspace::load(config)?;
+    let destinations = channels
+        .kokonoe
+        .clone()
+        .context("No enabled installed destinations configured")?;
+    ensure!(
+        destinations.iter().any(|d| d.id == destination),
+        "No enabled destination named {destination}"
+    );
+    let log = kyubi_core::LogId::raw(channels.edge_id(None)?);
+    let head = || -> Result<Option<kyubi_core::SeqId>> {
+        use kyubi_core::LogReplay as _;
+        let reader = crate::log_view::open(&channels.log_dir())?;
+        Ok(reader
+            .checked_head()
+            .map_err(|e| anyhow::anyhow!("the log head could not be read: {e}"))?
+            .map(|h| h.id()))
+    };
+    let at = match from {
+        "beginning" => None,
+        "now" => head()?,
+        number => {
+            let at = kyubi_core::SeqId::new(number.parse().with_context(|| {
+                format!("{number} is not beginning, now or a record number")
+            })?)?;
+            ensure!(
+                Some(at) <= head()?,
+                "record {at} is after the last sealed record"
+            );
+            Some(at)
+        }
+    };
+    let root = std::path::absolute(crate::state::dir(config).join(DIR))?;
+    let store = positions(&root);
+    store
+        .set(destination, &log, at)
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    store
+        .resume(destination, &log)
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    println!(
+        "{destination}: continues after record {} ({from})",
+        at.map_or(0, kyubi_core::SeqId::get)
+    );
+    Ok(())
+}
 /// `kyubi kokonoe resend <destination>`: resend set-aside records after the cause is fixed.
 pub(crate) fn resend_command(
     config: &Path,

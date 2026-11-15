@@ -241,6 +241,9 @@ fn run() -> anyhow::Result<()> {
         Some(Command::Kokonoe(cli::KokonoeCommand::Run { replica })) => {
             replica::run_command(&cli.config, replica, credentials.clone())
         }
+        Some(Command::Kokonoe(cli::KokonoeCommand::Bookmark { destination, from })) => {
+            run_kokonoe::bookmark_command(&cli.config, destination, from)
+        }
         Some(Command::Kokonoe(cli::KokonoeCommand::Resend { destination })) => {
             run_kokonoe::resend_command(&cli.config, destination, credentials.clone())
         }

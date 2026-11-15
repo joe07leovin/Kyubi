@@ -233,12 +233,26 @@ fn config_for(path: &Path, log: kyubi_core::LogId, mode: LogMode) -> WalConfig {
         .build()
         .unwrap()
 }
+/// The shipped host settings, with waits shortened so the scenarios finish quickly.
+pub fn host() -> kyubi_core::adapter_sink::HostPolicy {
+    let mut host = kyubi_config::installed_sinks::destination_host(None, "contract").unwrap();
+    host.wait_initial_ms = 1.try_into().unwrap();
+    host.wait_max_ms = 20.try_into().unwrap();
+    host
+}
 fn sink<F: Fixture + 'static>(
     fixture: Arc<F>,
     destination: &str,
     positions: Arc<dyn PositionStore>,
 ) -> ProcessSink {
-    ProcessSink::new(destination.into(), fixture.policy(), fixture, positions).unwrap()
+    ProcessSink::new(
+        destination.into(),
+        fixture.policy(),
+        host(),
+        fixture,
+        positions,
+    )
+    .unwrap()
 }
 
 /// Fault, restart, order, independent progress, concurrent ingestion and replica scenarios.
@@ -368,7 +382,201 @@ pub async fn contract<F: Fixture + 'static>(
     assert_private(healthy.directory());
     wal.close().await.unwrap();
     replica.close().await.unwrap();
-    refusals(fixture).await;
+    refusals(fixture.clone()).await;
+    bookmarks(fixture).await;
+}
+
+/// A log whose head cannot be read until told otherwise; replay is the real log's.
+struct Unreadable<'a> {
+    log: &'a mut dyn kyubi_core::LogReplay,
+    broken: bool,
+}
+impl kyubi_core::LogReplay for Unreadable<'_> {
+    fn log(&self) -> &kyubi_core::LogId {
+        self.log.log()
+    }
+    fn replay(
+        &self,
+        from: SeqId,
+    ) -> futures_util::stream::BoxStream<'_, Result<Envelope, kyubi_core::LogStoreError>> {
+        self.log.replay(from)
+    }
+    fn head(&self) -> Option<kyubi_core::ChainHead> {
+        self.checked_head().ok().flatten()
+    }
+    fn checked_head(&self) -> Result<Option<kyubi_core::ChainHead>, kyubi_core::LogStoreError> {
+        if self.broken {
+            return Err(kyubi_core::LogStoreError::Storage(
+                "disk read failed".into(),
+            ));
+        }
+        self.log.checked_head()
+    }
+}
+
+/// A bookmark that exists but cannot be trusted never means "start again": the destination
+/// stops and waits; a person chooses where it continues. A missing one follows the setting.
+pub async fn bookmarks<F: Fixture + 'static>(fixture: Arc<F>) {
+    use kyubi_core::adapter_sink::{SetAsideStore, StartPoint};
+    let directory = tempfile::tempdir().unwrap();
+    let wal = sealed(&directory.path().join("log"), "bookmark-faults", 6).await;
+    let mut log = wal.reader();
+    let other = kyubi_core::LogId::raw(kyubi_core::EdgeId::new("another-log").unwrap());
+    let foreign = kyubi_core::KokonoePosition::new(&other, Some(SeqId::new(2).unwrap()));
+    let ahead = kyubi_core::KokonoePosition::new(log.log(), Some(SeqId::new(99).unwrap()));
+    let random: Vec<u8> = (0..ahead.to_bytes().len())
+        .map(|i| (i as u8).wrapping_mul(97).wrapping_add(13))
+        .collect();
+    let cases: Vec<(&str, Option<Vec<u8>>)> = vec![
+        ("truncated", Some(ahead.to_bytes()[..10].to_vec())),
+        ("random bytes", Some(random)),
+        ("1 MB", Some(vec![7; 1 << 20])),
+        ("another log", Some(foreign.to_bytes().to_vec())),
+        ("ahead of the log", Some(ahead.to_bytes().to_vec())),
+        ("unreadable", None),
+    ];
+    for (case, bytes) in cases {
+        let store = Arc::new(FilePositions::new(directory.path().join(case)));
+        let path = store.bookmark_path("bookmarked", log.log());
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        match bytes {
+            Some(bytes) => std::fs::write(&path, bytes).unwrap(),
+            // A folder where the file should be cannot be read as a bookmark.
+            None => std::fs::create_dir(&path).unwrap(),
+        }
+        let alarms = RecordingAlarms::default();
+        let make = || {
+            ProcessSink::new(
+                "bookmarked".into(),
+                fixture.policy(),
+                host(),
+                fixture.clone(),
+                store.clone(),
+            )
+            .unwrap()
+            .setting_aside(store.clone(), aside_policy(10, 1 << 20))
+            .alarmed(Arc::new(alarms.clone()))
+        };
+        let before = fixture.confirmed().len();
+        let mut session = fixture.open(log.log()).await.unwrap();
+        for _ in 0..2 {
+            let mut sink = make();
+            let result = sink.turn(&mut log, &mut *session).await;
+            assert!(
+                matches!(&result, Err(Error::Stopped(cause)) if cause.contains("bookmark")),
+                "{case}: {result:?}"
+            );
+        }
+        assert_eq!(fixture.confirmed().len(), before, "{case}: nothing resent");
+        assert_eq!(alarms.alarms().len(), 1, "{case}: one alarm");
+        assert!(
+            store
+                .summary("bookmarked", log.log())
+                .unwrap()
+                .stopped
+                .is_some()
+        );
+        // The person chooses: continue after record 4.
+        if path.is_dir() {
+            std::fs::remove_dir(&path).unwrap();
+        }
+        store
+            .set("bookmarked", log.log(), Some(SeqId::new(4).unwrap()))
+            .unwrap();
+        store.resume("bookmarked", log.log()).unwrap();
+        let mut sink = make();
+        while sink.turn(&mut log, &mut *session).await.unwrap() {}
+        let _ = session.close().await;
+        drop(session);
+        let sent: Vec<u64> = fixture.confirmed()[before..]
+            .iter()
+            .map(|s| s.get())
+            .collect();
+        assert_eq!(sent, [5, 6], "{case}: only what the person chose");
+    }
+
+    // A missing bookmark is a new destination; with `start = now` it begins after the head.
+    let store = Arc::new(FilePositions::new(directory.path().join("new")));
+    let mut now = host();
+    now.start = StartPoint::Now;
+    let before = fixture.confirmed().len();
+    let mut sink = ProcessSink::new(
+        "new".into(),
+        fixture.policy(),
+        now,
+        fixture.clone(),
+        store.clone(),
+    )
+    .unwrap();
+    let mut session = fixture.open(log.log()).await.unwrap();
+    assert!(!sink.turn(&mut log, &mut *session).await.unwrap());
+    assert_eq!(
+        store.load("new", log.log()).unwrap().map(SeqId::get),
+        Some(6)
+    );
+    assert_eq!(fixture.confirmed().len(), before);
+    let _ = session.close().await;
+    drop(session);
+
+    // A head that cannot be read is retried, never taken as an empty log.
+    let store = Arc::new(FilePositions::new(directory.path().join("head")));
+    let before = fixture.confirmed().len();
+    let mut sink = ProcessSink::new(
+        "head".into(),
+        fixture.policy(),
+        host(),
+        fixture.clone(),
+        store.clone(),
+    )
+    .unwrap();
+    let mut session = fixture.open(log.log()).await.unwrap();
+    let mut broken = Unreadable {
+        log: &mut log,
+        broken: true,
+    };
+    for _ in 0..3 {
+        assert!(matches!(
+            sink.turn(&mut broken, &mut *session).await,
+            Err(Error::Detail(cause)) if cause.contains("head")
+        ));
+    }
+    assert!(sink.stopped().is_none());
+    assert_eq!(fixture.confirmed().len(), before);
+    broken.broken = false;
+    while sink.turn(&mut broken, &mut *session).await.unwrap() {}
+    assert_eq!(sink.position().map(SeqId::get), Some(6));
+    let _ = session.close().await;
+    drop(session);
+
+    // Killed during a save: a reader only ever sees the old or the new bookmark.
+    let store = Arc::new(FilePositions::new(directory.path().join("kill")));
+    let path = store.bookmark_path("kill", log.log());
+    store.save("kill", log.log(), SeqId::FIRST).unwrap();
+    // What a save interrupted before its rename leaves behind: a partial temporary file.
+    std::fs::write(path.with_file_name(".tmpKILLED"), &ahead.to_bytes()[..9]).unwrap();
+    assert_eq!(store.load("kill", log.log()).unwrap(), Some(SeqId::FIRST));
+    let writer = {
+        let store = store.clone();
+        let log = log.log().clone();
+        std::thread::spawn(move || {
+            for n in 1..=300 {
+                store.save("kill", &log, SeqId::new(n).unwrap()).unwrap();
+            }
+        })
+    };
+    let mut last = 0;
+    while !writer.is_finished() {
+        let seen = store.load("kill", log.log()).unwrap().unwrap().get();
+        assert!(seen >= last, "old or new, never broken or backwards");
+        last = seen;
+    }
+    writer.join().unwrap();
+    assert_eq!(
+        store.load("kill", log.log()).unwrap().map(SeqId::get),
+        Some(300)
+    );
+    drop(log);
+    wal.close().await.unwrap();
 }
 
 /// The package's real session; the far side's answer for chosen records becomes "never
@@ -490,7 +698,7 @@ fn refusing_sink<F: Fixture + 'static>(
     alarms: &RecordingAlarms,
 ) -> ProcessSink {
     let delivery = factory.fixture.policy();
-    ProcessSink::new("refusing".into(), delivery, factory, positions)
+    ProcessSink::new("refusing".into(), delivery, host(), factory, positions)
         .unwrap()
         .setting_aside(store, policy)
         .alarmed(Arc::new(alarms.clone()))

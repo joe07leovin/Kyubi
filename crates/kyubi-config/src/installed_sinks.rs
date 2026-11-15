@@ -5,26 +5,43 @@ pub const DEFAULTS: &str = include_str!("../../../config/sink-process-defaults.t
 pub const SET_ASIDE: &str = include_str!("../../../config/set-aside.toml");
 /// File name a site uses, in the delivery state folder, to replace [`SET_ASIDE`].
 pub const SET_ASIDE_FILE: &str = "set-aside.toml";
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SetAsideFile {
-    refusals_in_row: std::num::NonZeroU32,
-    store_bytes: std::num::NonZeroU64,
-    #[serde(default)]
-    destinations: std::collections::BTreeMap<String, kyubi_core::adapter_sink::SetAsidePolicy>,
+/// Shipped handling of every destination on a bad day.
+pub const DESTINATION_HOST: &str = include_str!("../../../config/destination-host.toml");
+/// File name a site uses, in the delivery state folder, to replace [`DESTINATION_HOST`].
+pub const DESTINATION_HOST_FILE: &str = "destination-host.toml";
+/// One settings document for every destination: top-level values, and under
+/// `[destinations.<id>]` the values one destination changes. The site's text replaces the
+/// shipped text when present.
+fn per_destination<T: serde::de::DeserializeOwned>(
+    shipped: &str,
+    site: Option<&str>,
+    destination: &str,
+) -> Result<T, crate::input::TomlInputError> {
+    let text = site.unwrap_or(shipped);
+    let mut document: toml::Table = crate::input::parse_toml(text)?;
+    let overrides = match document.remove("destinations") {
+        Some(toml::Value::Table(mut all)) => all.remove(destination),
+        Some(_) => return Err(crate::input::TomlInputError::schema()),
+        None => None,
+    };
+    if let Some(toml::Value::Table(values)) = overrides {
+        document.extend(values);
+    }
+    crate::input::parse_toml(&toml::to_string(&document).unwrap_or_default())
 }
 /// The set-aside policy for one destination: the site's file if present, else the shipped one.
 pub fn set_aside(
     site: Option<&str>,
     destination: &str,
 ) -> Result<kyubi_core::adapter_sink::SetAsidePolicy, crate::input::TomlInputError> {
-    let file: SetAsideFile = crate::input::parse_toml(site.unwrap_or(SET_ASIDE))?;
-    Ok(file.destinations.get(destination).cloned().unwrap_or(
-        kyubi_core::adapter_sink::SetAsidePolicy {
-            refusals_in_row: file.refusals_in_row,
-            store_bytes: file.store_bytes,
-        },
-    ))
+    per_destination(SET_ASIDE, site, destination)
+}
+/// The host policy for one destination: the site's file if present, else the shipped one.
+pub fn destination_host(
+    site: Option<&str>,
+    destination: &str,
+) -> Result<kyubi_core::adapter_sink::HostPolicy, crate::input::TomlInputError> {
+    per_destination(DESTINATION_HOST, site, destination)
 }
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
@@ -49,5 +66,18 @@ mod tests {
             100
         );
         assert!(super::set_aside(Some("refusals_in_row = 0\nstore_bytes = 1\n"), "x").is_err());
+        let host = super::destination_host(None, "any").unwrap();
+        assert_eq!(host.start, kyubi_core::adapter_sink::StartPoint::Beginning);
+        let site = format!(
+            "{}\n[destinations.db]\nstart = \"now\"\n",
+            super::DESTINATION_HOST
+        );
+        let db = super::destination_host(Some(&site), "db").unwrap();
+        assert_eq!(db.start, kyubi_core::adapter_sink::StartPoint::Now);
+        assert_eq!(
+            db.slow_tries, host.slow_tries,
+            "unnamed settings keep the file's values"
+        );
+        assert!(super::destination_host(Some("start = \"later\""), "x").is_err());
     }
 }

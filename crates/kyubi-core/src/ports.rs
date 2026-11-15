@@ -95,6 +95,12 @@ pub trait LogReplay: Send {
 
     /// The last stored envelope, or `None` for an empty log.
     fn head(&self) -> Option<ChainHead>;
+
+    /// The head, where a failed read is an error and never "empty". Stores whose head
+    /// cannot fail to read keep the default.
+    fn checked_head(&self) -> Result<Option<ChainHead>, LogStoreError> {
+        Ok(self.head())
+    }
 }
 
 /// Supplies independent read handles to concurrent consumers of one log.
@@ -113,6 +119,9 @@ impl<T: LogReplay + ?Sized> LogReplay for Box<T> {
     }
     fn head(&self) -> Option<ChainHead> {
         (**self).head()
+    }
+    fn checked_head(&self) -> Result<Option<ChainHead>, LogStoreError> {
+        (**self).checked_head()
     }
 }
 

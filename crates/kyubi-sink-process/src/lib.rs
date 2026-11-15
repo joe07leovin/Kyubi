@@ -512,20 +512,24 @@ pub struct ProcessSink {
     observer: Option<Arc<dyn kyubi_core::operations::PublishObserver>>,
     log: Option<LogId>,
     refusals: refusal::Refusals,
+    host: kyubi_core::adapter_sink::HostPolicy,
 }
 impl ProcessSink {
     /// Bind the injected factory and position store to one declared destination identity.
     pub fn new(
         destination: String,
         policy: DeliveryPolicy,
+        host: kyubi_core::adapter_sink::HostPolicy,
         factory: Arc<dyn DeliveryFactory>,
         positions: Arc<dyn PositionStore>,
     ) -> Result<Self, Error> {
         if destination.is_empty() || destination.chars().any(char::is_control) {
             return Err(Error::Protocol);
         }
+        host.validate(policy.batch_records).map_err(Error::Detail)?;
         Ok(Self {
             destination,
+            host,
             policy,
             factory,
             positions,
@@ -599,19 +603,7 @@ impl ProcessSink {
                 return Err(Error::Protocol);
             }
         } else {
-            self.position = self
-                .positions
-                .load(&self.destination, log.log())
-                .map_err(|error| Error::Detail(error.to_string()))?;
-            self.log = Some(log.log().clone());
-            if self.position > log.head().map(|head| head.id()) {
-                self.position = None;
-            }
-            if let Some(observer) = &self.observer {
-                observer.delivered(self.position);
-            }
-            self.refusals
-                .bind(&self.destination, log.log(), self.observer.as_deref())?;
+            self.bind(log)?;
         }
         if let Some(reason) = &self.refusals.stopped {
             return Err(Error::Stopped(reason.clone()));
@@ -701,6 +693,63 @@ impl ProcessSink {
     }
 }
 impl ProcessSink {
+    /// Read the bookmark once. Only a missing bookmark is a new destination, which starts
+    /// where the settings say. Damaged, unreadable, another log's, or ahead of the log:
+    /// stop with the cause and wait for a person. A head that cannot be read is retried.
+    fn bind(&mut self, log: &dyn LogReplay) -> Result<(), Error> {
+        use kyubi_core::adapter_sink::{Bookmark, StartPoint};
+        let head = log
+            .checked_head()
+            .map_err(|error| Error::Detail(format!("log head could not be read: {error}")))?
+            .map(|head| head.id());
+        self.refusals
+            .bind(&self.destination, log.log(), self.observer.as_deref())?;
+        let bookmark = self.positions.bookmark(&self.destination, log.log());
+        self.log = Some(log.log().clone());
+        if self.refusals.stopped.is_some() {
+            self.position = bookmark.ok().and_then(|b| match b {
+                Bookmark::At(at) => at,
+                Bookmark::New => None,
+            });
+            return Ok(());
+        }
+        let cause = match bookmark {
+            Err(error) => Some(error.to_string()),
+            Ok(Bookmark::At(at)) if at > head => Some(format!(
+                "bookmark {} is ahead of the log, whose last record is {}",
+                at.map_or(0, SeqId::get),
+                head.map_or(0, SeqId::get)
+            )),
+            Ok(Bookmark::At(at)) => {
+                self.position = at;
+                None
+            }
+            Ok(Bookmark::New) => {
+                self.position = match self.host.start {
+                    StartPoint::Beginning => None,
+                    StartPoint::Now => {
+                        if let Some(head) = head {
+                            self.save(log.log(), head)?;
+                        }
+                        head
+                    }
+                };
+                None
+            }
+        };
+        if let Some(cause) = cause {
+            return Err(self.refusals.stop_at(
+                &self.destination,
+                log.log(),
+                None,
+                format!("{cause}; choose where it continues with `kyubi kokonoe bookmark`"),
+            ));
+        }
+        if let Some(observer) = &self.observer {
+            observer.delivered(self.position);
+        }
+        Ok(())
+    }
     /// Records before `at` are confirmed. Set `at` aside and move past it, or stop.
     async fn refused(
         &mut self,
@@ -759,6 +808,8 @@ impl ProcessSink {
                 _ = tokio::time::sleep(Duration::from_millis(self.policy.retry_ms.get())) => {}
             }
             if self.refusals.resumed(&self.destination, log) {
+                // A person may have chosen a new bookmark; read it again.
+                self.log = None;
                 return true;
             }
         }
@@ -774,17 +825,21 @@ impl Sink for ProcessSink {
         log: &mut dyn LogReplay,
         mut shutdown: kyubi_core::BoxFuture<'static, ()>,
     ) -> Result<(), SinkError> {
-        self.position = self
-            .positions
-            .load(&self.destination, log.log())
-            .map_err(SinkError::Position)?;
+        self.log = None;
         if let Some(observer) = &self.observer {
             observer.link(kyubi_core::operations::LinkState::Connecting);
         }
-        self.refusals
-            .bind(&self.destination, log.log(), self.observer.as_deref())
-            .map_err(|error| SinkError::Delivery(Box::new(error)))?;
         loop {
+            if self.log.is_none() {
+                match self.bind(log) {
+                    Ok(()) | Err(Error::Stopped(_)) => {}
+                    Err(error) => {
+                        self.failed(&error);
+                        tokio::select! {_=&mut shutdown=>return Ok(()),_=tokio::time::sleep(Duration::from_millis(self.policy.retry_ms.get()))=>{}}
+                        continue;
+                    }
+                }
+            }
             if let Some(reason) = self.refusals.stopped.clone() {
                 self.failed(&Error::Stopped(reason));
                 if !self.parked(log.log(), &mut shutdown).await {

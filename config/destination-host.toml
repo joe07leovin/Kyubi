@@ -1,0 +1,28 @@
+# How the host treats every destination on a bad day. Times are milliseconds.
+# A site replaces this file with destination-host.toml in the delivery state folder (kokonoe/).
+# Where a destination with no bookmark starts: "beginning" or "now".
+start = "beginning"
+# A batch that runs out of time is tried again with half as many records, down to this.
+min_batch_records = 1
+# Confirmed batches in a row before the batch size doubles back towards the package's size.
+grow_after = 4
+# Timeouts of a single record before the destination stops and alarms (it is not set aside).
+slow_tries = 5
+# Waits after failures grow from the first to the longest, times the multiplier,
+# plus a random share so destinations that come back together do not retry together.
+wait_initial_ms = 1000
+wait_max_ms = 60000
+wait_multiplier = 2
+wait_spread_percent = 50
+# Failures in a row after which the destination is down: one outage record, light probes.
+down_after = 5
+# Ceiling of records per second to one destination, so catch-up after an outage is paced.
+records_per_second = 20000
+# Restarts of a destination whose task ended, per rolling hour, before it stops and alarms.
+restarts_per_hour = 10
+# Bytes of a package's error output kept and shown with its cause.
+kept_output_bytes = 4096
+
+# One destination can differ, by its connection id; unnamed settings keep the values above:
+# [destinations.my-database]
+# start = "now"
