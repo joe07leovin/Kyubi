@@ -87,3 +87,18 @@ async fn confirmed_context_remap_replay_and_join_share_the_installed_contract() 
     );
     kyubi_sql_sink::qualification::context(fixture).await;
 }
+
+#[tokio::test]
+async fn hostile_values_are_stored_exactly_or_refused_never_run() {
+    kyubi_sql_sink::qualification::hostile(fixture(None)).await;
+}
+
+#[tokio::test]
+async fn data_profiles_hostile() {
+    kyubi_sql_sink::qualification::profiles(
+        Path::new(env!("CARGO_BIN_EXE_native-postgres")),
+        &native_postgres::DOCUMENTS,
+        "hostile",
+    )
+    .await;
+}

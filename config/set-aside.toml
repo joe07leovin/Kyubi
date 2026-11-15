@@ -1,0 +1,10 @@
+# What happens to a record a destination never accepts (it is set aside beside the position).
+# A site replaces this file with set-aside.toml in the delivery state folder (kokonoe/).
+# Refusals in a row that stop the destination and raise one alarm; 1 stops on the first.
+refusals_in_row = 10
+# Largest total size of set-aside records per destination; when full, stop and alarm.
+store_bytes = 268435456
+
+# One destination can differ, by its connection id:
+# [destinations.my-database]
+# refusals_in_row = 1

@@ -138,14 +138,21 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                 Operation::Deliver { envelopes } if opened => {
                     let decoded = kyubi_core::adapter_sink::decode_batch(&envelopes, &policy)
                         .map_err(|_| Error::Protocol)?;
+                    let first = decoded.first().ok_or(Error::Protocol)?.id();
                     let through = decoded.last().ok_or(Error::Protocol)?.id();
-                    backend.deliver(decoded).await.and_then(|ack| {
-                        if ack == through {
-                            Ok(Outcome::Delivered { through: ack.get() })
-                        } else {
-                            Err(Error::Protocol)
+                    match backend.deliver(decoded).await {
+                        Ok(ack) if ack == through => Ok(Outcome::Delivered { through: ack.get() }),
+                        // A record the far side never accepts is an answer, not a failure:
+                        // the session stays open and the host decides what happens next.
+                        Err(Error::Refused { at, reason }) if first <= at && at <= through => {
+                            Ok(Outcome::Refused {
+                                at: at.get(),
+                                reason: Error::destination(reason, &secrets).to_string(),
+                            })
                         }
-                    })
+                        Ok(_) | Err(Error::Refused { .. }) => Err(Error::Protocol),
+                        Err(error) => Err(error),
+                    }
                 }
                 Operation::Maintain {} if opened => {
                     backend.maintain().await.map(|()| Outcome::Maintained {})
@@ -168,7 +175,9 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                 match kyubi_process::encode_private(&reply, policy.response_bytes.get()) {
                     Ok(bytes) => break bytes,
                     Err(_) => match &mut reply.outcome {
-                        Outcome::Rejected { reason } if !reason.is_empty() => {
+                        Outcome::Rejected { reason } | Outcome::Refused { reason, .. }
+                            if !reason.is_empty() =>
+                        {
                             let mut end = reason.len() / 2;
                             while !reason.is_char_boundary(end) {
                                 end -= 1;

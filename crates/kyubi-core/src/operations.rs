@@ -31,6 +31,8 @@ pub trait PublishObserver: LinkObserver {
     fn failure(&self, _reason: &str) {}
     /// Contiguous destination-confirmed progress, after durable storage.
     fn delivered(&self, _through: Option<SeqId>) {}
+    /// Records set aside as never accepted, their first cause, and a stop that waits for a person.
+    fn set_aside(&self, _summary: &crate::adapter_sink::SetAsideSummary) {}
     /// Last broker actually connected; excludes credentials and client secrets.
     fn broker(&self, _address: &str) {}
     /// A correlated destination confirmation, measured from publish submission with a monotonic clock.

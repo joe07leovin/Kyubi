@@ -2,7 +2,7 @@
 use async_trait::async_trait;
 use kyubi_core::{connection_setup::SetupDraft, credentials::CredentialValues};
 use kyubi_sink_process::Error;
-use kyubi_sql_sink::{Connect, Database, credential, failure};
+use kyubi_sql_sink::{Connect, Database, Param, credential, failure};
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 /// Reviewed package metadata.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
@@ -86,20 +86,67 @@ impl Sqlserver {
         Ok((Self { client }, version))
     }
 }
+/// The server's own answer keeps its error number; profile data decides what it means.
+fn answer(error: tiberius::error::Error) -> Error {
+    match error {
+        tiberius::error::Error::Server(token) => {
+            kyubi_sql_sink::answered(token.code(), token.message())
+        }
+        error => failure(error),
+    }
+}
 impl Sqlserver {
     async fn execute(&mut self, query: String) -> Result<(), Error> {
         self.client
             .simple_query(query)
             .await
-            .map_err(failure)?
+            .map_err(answer)?
             .into_results()
             .await
-            .map_err(failure)?;
+            .map_err(answer)?;
         Ok(())
     }
 }
+/// Values travel as RPC parameters (@P1 …), as exact text the server converts.
+fn values(params: &[Param]) -> Vec<Option<String>> {
+    params
+        .iter()
+        .map(|p| match p {
+            Param::Null => None,
+            Param::Bool(b) => Some(if *b { "1" } else { "0" }.into()),
+            other => other.text(),
+        })
+        .collect()
+}
 #[async_trait]
 impl Database for Sqlserver {
+    fn binds(&self) -> bool {
+        true
+    }
+    async fn execute(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
+        let values = values(params);
+        let values: Vec<&dyn tiberius::ToSql> =
+            values.iter().map(|v| v as &dyn tiberius::ToSql).collect();
+        self.client
+            .execute(sql, &values)
+            .await
+            .map(|_| ())
+            .map_err(answer)
+    }
+    async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
+        let values = values(params);
+        let values: Vec<&dyn tiberius::ToSql> =
+            values.iter().map(|v| v as &dyn tiberius::ToSql).collect();
+        let row = self
+            .client
+            .query(sql, &values)
+            .await
+            .map_err(answer)?
+            .into_row()
+            .await
+            .map_err(answer)?;
+        Ok(row.and_then(|r| r.get::<&str, _>(0).map(str::to_owned)))
+    }
     async fn statement(&mut self, sql: &str) -> Result<(), Error> {
         self.execute(sql.into()).await
     }
@@ -108,10 +155,10 @@ impl Database for Sqlserver {
             .client
             .simple_query(sql)
             .await
-            .map_err(failure)?
+            .map_err(answer)?
             .into_row()
             .await
-            .map_err(failure)?;
+            .map_err(answer)?;
         Ok(row.and_then(|r| r.get::<&str, _>(0).map(str::to_owned)))
     }
 }

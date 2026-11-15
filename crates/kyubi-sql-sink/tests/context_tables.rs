@@ -3,8 +3,26 @@
 use kyubi_sql_sink::{Row, context_layout, layout::Layout, profile::SqlPlan};
 #[test]
 fn context_remap_replay_and_point_time_join_are_layout_independent() {
-    let plan: SqlPlan =
+    let mut plan: SqlPlan =
         toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+    // The independent database binds `?`; the shipped profile's own placeholders differ.
+    plan.values = kyubi_sql_sink::values::ValuePlan::Bound {
+        placeholder: "?".into(),
+    };
+    let json = |params: Vec<kyubi_sql_sink::Param>| -> Vec<serde_json::Value> {
+        use kyubi_sql_sink::Param;
+        params
+            .into_iter()
+            .map(|p| match p {
+                Param::Null => serde_json::Value::Null,
+                Param::Text(s) => s.into(),
+                Param::Integer(i) => i.into(),
+                Param::Unsigned(u) => u.into(),
+                Param::Float(f) => f.into(),
+                Param::Bool(b) => i64::from(b).into(),
+            })
+            .collect()
+    };
     for text in [
         include_str!("../layouts/context.toml"),
         include_str!("../layouts/context-renamed.toml"),
@@ -21,18 +39,35 @@ fn context_remap_replay_and_point_time_join_are_layout_independent() {
             *evidence.last().unwrap().hash(),
             late,
         ));
-        let mut sql = context_layout::prepare(&layout, "fixture", &plan).unwrap();
-        sql.push(format!(
-            "CREATE TABLE {} ({})",
-            layout.table("fixture").unwrap(),
-            layout.definitions(&plan.types).unwrap()
+        let mut sql: Vec<(String, Vec<serde_json::Value>)> =
+            context_layout::prepare(&layout, "fixture", &plan)
+                .unwrap()
+                .into_iter()
+                .map(|q| (q, vec![]))
+                .collect();
+        sql.push((
+            format!(
+                "CREATE TABLE {} ({})",
+                layout.table("fixture").unwrap(),
+                layout.definitions(&plan.types).unwrap()
+            ),
+            vec![],
         ));
         for _ in 0..2 {
             for envelope in &evidence {
                 let row = Row::from_envelope(&log, envelope);
-                sql.extend(context_layout::statements(&layout, "fixture", &plan, &row).unwrap());
+                sql.extend(
+                    context_layout::statements(&layout, "fixture", &plan, &row)
+                        .unwrap()
+                        .into_iter()
+                        .map(|(q, p)| (q, json(p))),
+                );
                 if row.context.is_none() {
-                    sql.push(format!("INSERT INTO {} ({}) SELECT {} WHERE NOT EXISTS (SELECT 1 FROM {} WHERE {}='{}' AND {}='{}')",layout.table("fixture").unwrap(),layout.names(),layout.sql_values(&row,&plan).unwrap(),layout.table("fixture").unwrap(),layout.key(kyubi_sql_sink::layout::Field::EvidenceLog).unwrap(),row.log,layout.key(kyubi_sql_sink::layout::Field::EvidencePosition).unwrap(),row.position));
+                    let mut params = layout.sql_params(&row, &plan).unwrap();
+                    let marks = vec!["?"; params.len()].join(",");
+                    params.push(kyubi_sql_sink::Param::Text(row.log.clone()));
+                    params.push(kyubi_sql_sink::Param::Text(row.position.clone()));
+                    sql.push((format!("INSERT INTO {} ({}) SELECT {marks} WHERE NOT EXISTS (SELECT 1 FROM {} WHERE {}=? AND {}=?)",layout.table("fixture").unwrap(),layout.names(),layout.table("fixture").unwrap(),layout.key(kyubi_sql_sink::layout::Field::EvidenceLog).unwrap(),layout.key(kyubi_sql_sink::layout::Field::EvidencePosition).unwrap()), json(params)));
                 }
             }
         }
@@ -65,7 +100,7 @@ fn context_remap_replay_and_point_time_join_are_layout_independent() {
             p("valid_to"),
             p("measure")
         );
-        let mut child=std::process::Command::new(std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap()).args(["-c","import sys,json,sqlite3; s=json.load(sys.stdin); c=sqlite3.connect(':memory:'); [c.execute(q) for q in s['sql']]; assert c.execute(s['query']).fetchall()==[(21,),(23,)]; print('PASS temporal join and replay')"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().unwrap();
+        let mut child=std::process::Command::new(std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap()).args(["-c","import sys,json,sqlite3; s=json.load(sys.stdin); c=sqlite3.connect(':memory:'); [c.execute(q,p) for q,p in s['sql']]; assert c.execute(s['query']).fetchall()==[(21,),(23,)]; print('PASS temporal join and replay')"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().unwrap();
         use std::io::Write;
         child
             .stdin

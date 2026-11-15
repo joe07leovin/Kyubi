@@ -16,6 +16,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 #[derive(Default)]
 struct Native {
     fail: bool,
+    refuse: bool,
     opened: bool,
     maintained: bool,
     closed: bool,
@@ -46,7 +47,13 @@ impl Backend for Native {
         }
         Ok(())
     }
-    async fn deliver(&mut self, _: Vec<Envelope>) -> Result<SeqId, Error> {
+    async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
+        if self.refuse {
+            return Err(Error::Refused {
+                at: envelopes[1].id(),
+                reason: "value too long for column PRIVATE-CREDENTIAL-CANARY".into(),
+            });
+        }
         Err(Error::Protocol)
     }
     async fn maintain(&mut self) -> Result<(), Error> {
@@ -131,4 +138,51 @@ async fn native_server_accepts_private_open_and_correlated_lifecycle_without_ech
     let (result, native) = task.await.unwrap();
     result.unwrap();
     assert!(native.opened && native.maintained && native.closed);
+}
+
+#[tokio::test]
+async fn a_record_never_accepted_is_an_answer_and_the_session_stays_open() {
+    let policy: DeliveryPolicy = toml::from_str(kyubi_config::installed_sinks::DEFAULTS).unwrap();
+    let log = kyubi_core::testing::sample_log();
+    let envelopes: Vec<Vec<u8>> = kyubi_core::testing::sealed_chain(&log, 3)
+        .iter()
+        .map(Envelope::to_bytes)
+        .collect();
+    let settings = serde_json::json!({"adapter":"fixture", "values":{"token":"fixture:token"}});
+    let input: String = [
+        serde_json::json!({"op":"open", "log":log.to_string(), "settings":settings, "mappings":[], "credentials":{"token":"PRIVATE-CREDENTIAL-CANARY"}}),
+        serde_json::json!({"op":"deliver", "envelopes":envelopes}),
+        serde_json::json!({"op":"maintain"}),
+        serde_json::json!({"op":"close"}),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, operation)| {
+        format!(
+            "{}\n",
+            serde_json::json!({"version":1, "request_id":index + 1, "operation":operation})
+        )
+    })
+    .collect();
+    let mut native = Native {
+        refuse: true,
+        ..Native::default()
+    };
+    let mut output = vec![];
+    server::serve(input.as_bytes(), &mut output, &mut native, policy)
+        .await
+        .unwrap();
+    let replies: Vec<Reply> = output
+        .split(|b| *b == b'\n')
+        .filter(|line| !line.is_empty())
+        .map(|line| serde_json::from_slice(line).unwrap())
+        .collect();
+    let Outcome::Refused { at, reason } = &replies[1].outcome else {
+        panic!("refusal expected, got {:?}", replies[1].outcome)
+    };
+    assert_eq!(*at, 2);
+    assert!(reason.contains("value too long") && !reason.contains("PRIVATE-CREDENTIAL-CANARY"));
+    assert_eq!(replies[2].outcome, Outcome::Maintained {});
+    assert_eq!(replies[3].outcome, Outcome::Closed {});
+    assert!(native.maintained && native.closed);
 }

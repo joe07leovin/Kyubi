@@ -1,4 +1,5 @@
 //! Temporal context shares one neutral projection and layout across SQL and HTTP destinations.
+use crate::values::{Binder, Param};
 use crate::{
     Error, Row,
     layout::Layout,
@@ -206,17 +207,6 @@ pub fn documents(
     }
     Ok(output)
 }
-fn quote(value: &str, plan: &SqlPlan) -> String {
-    format!("{}'{}'", plan.string_prefix, value.replace('\'', "''"))
-}
-fn literal(value: &Value, plan: &SqlPlan) -> Result<String, Error> {
-    match value {
-        Value::Null => Ok("NULL".into()),
-        Value::String(s) => Ok(quote(s, plan)),
-        Value::Number(n) => Ok(n.to_string()),
-        _ => Err(Error::Protocol),
-    }
-}
 /// Render dialect-owned creation statements without making a network request.
 pub fn prepare(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Vec<String>, Error> {
     let Some(template) = &plan.context_prepare else {
@@ -264,13 +254,14 @@ pub fn prepare(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Vec<String
     Ok(statements)
 }
 /// Close changed/removed members and open new meanings inside the evidence transaction.
-/// Physical identifiers come exclusively from the selected layout.
+/// Physical identifiers come exclusively from the selected layout; every value goes
+/// through the profile's value plan (bound, or the dialect's escaping function).
 pub fn statements(
     layout: &Layout,
     base: &str,
     plan: &SqlPlan,
     row: &Row,
-) -> Result<Vec<String>, Error> {
+) -> Result<Vec<(String, Vec<Param>)>, Error> {
     let Some(snapshot) = &row.context else {
         return Ok(vec![]);
     };
@@ -291,7 +282,17 @@ pub fn statements(
         let members: Vec<_> = rows.iter().filter(|r| r.entity == table.entity).collect();
         for closed in snapshot.closed.iter().filter(|r| r.entity == table.entity) {
             let end = closed.valid_to.ok_or(Error::Protocol)?;
-            statements.push(format!("UPDATE {name} SET {to}={end} WHERE {log}={} AND {id}={} AND {version}={} AND ({to} IS NULL OR {to}={end})",quote(&row.log,plan),quote(&closed.id,plan),quote(&closed.version,plan)));
+            let mut b = Binder::new(plan);
+            let text = |v: &str| Param::Text(v.into());
+            let sql = format!(
+                "UPDATE {name} SET {to}={} WHERE {log}={} AND {id}={} AND {version}={} AND ({to} IS NULL OR {to}={})",
+                b.value(Param::Integer(end))?,
+                b.value(text(&row.log))?,
+                b.value(text(&closed.id))?,
+                b.value(text(&closed.version))?,
+                b.value(Param::Integer(end))?,
+            );
+            statements.push((sql, b.params));
         }
         for member in members {
             let values = values(&row.log, member)?;
@@ -301,13 +302,27 @@ pub fn statements(
                 .cloned()
                 .collect::<Vec<_>>()
                 .join(",");
+            let mut b = Binder::new(plan);
             let literals = table
                 .columns
                 .keys()
-                .map(|k| literal(values.get(k).ok_or(Error::Protocol)?, plan))
+                .map(|k| {
+                    let value = values.get(k).cloned().ok_or(Error::Protocol)?;
+                    if value.is_boolean() {
+                        return Err(Error::Protocol);
+                    }
+                    b.value(Param::from_value(value, false)?)
+                })
                 .collect::<Result<Vec<_>, Error>>()?
                 .join(",");
-            statements.push(format!("INSERT INTO {name} ({names}) SELECT {literals} WHERE NOT EXISTS (SELECT 1 FROM {name} WHERE {log}={} AND {id}={} AND {version}={})",quote(&row.log,plan),quote(&member.id,plan),quote(&member.version,plan)));
+            let text = |v: &str| Param::Text(v.into());
+            let sql = format!(
+                "INSERT INTO {name} ({names}) SELECT {literals} WHERE NOT EXISTS (SELECT 1 FROM {name} WHERE {log}={} AND {id}={} AND {version}={})",
+                b.value(text(&row.log))?,
+                b.value(text(&member.id))?,
+                b.value(text(&member.version))?,
+            );
+            statements.push((sql, b.params));
         }
     }
     Ok(statements)

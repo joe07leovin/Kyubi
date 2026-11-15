@@ -132,6 +132,14 @@ pub enum AlarmKind {
         /// What failed, for the operator.
         reason: String,
     },
+    /// A destination stopped after records it never accepts, or because its
+    /// set-aside store is full. It waits for a person; nothing is deleted.
+    DeliveryStopped {
+        /// The destination that stopped.
+        destination: String,
+        /// What stopped it, for the operator.
+        reason: String,
+    },
     /// A value from a device could not be re-encoded for storage, so it is
     /// missing from the log; an `EncodeFailure` gap records the span (ADR 0008).
     EncodeFailure {
@@ -152,6 +160,7 @@ impl AlarmKind {
             | AlarmKind::AcknowledgedDataLost { .. }
             | AlarmKind::DurabilityLost { .. }
             | AlarmKind::DeviceFailed { .. }
+            | AlarmKind::DeliveryStopped { .. }
             | AlarmKind::ServerCertificateRejected { .. }
             | AlarmKind::ClientCertificateExpired { .. } => Severity::Critical,
             AlarmKind::TornTailQuarantined { .. }

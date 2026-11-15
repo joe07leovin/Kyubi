@@ -161,6 +161,15 @@ pub enum Outcome {
         /// Last contiguous confirmed sequence.
         through: u64,
     },
+    /// The destination will never accept the record `at`. Every record of the batch
+    /// before it was confirmed; nothing after it was sent. A package says this only
+    /// when retrying cannot help; anything it is unsure of stays a failure (try again).
+    Refused {
+        /// Sequence of the record the destination never accepts.
+        at: u64,
+        /// One plain, credential-redacted line naming the destination's cause.
+        reason: String,
+    },
     /// Session maintenance completed; this never advances delivery progress.
     Maintained {},
     /// Resources released.
@@ -203,6 +212,80 @@ pub fn decode_batch(
         records.push(next);
     }
     Ok(records)
+}
+/// Host-owned handling of records a destination never accepts. Settings, not code:
+/// shipped defaults live in `config/set-aside.toml`, a site overrides them per destination.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetAsidePolicy {
+    /// Refusals in a row that stop the destination; 1 stops on the first refusal.
+    pub refusals_in_row: std::num::NonZeroU32,
+    /// Largest total size of set-aside records kept for one destination, in bytes.
+    pub store_bytes: NonZeroU64,
+}
+/// One record a destination never accepted, kept beside its position.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SetAsideRecord {
+    /// Sealed sequence of the refused record.
+    pub seq: SeqId,
+    /// Exact sealed envelope bytes.
+    pub envelope: Vec<u8>,
+    /// First cause the destination gave.
+    pub cause: String,
+}
+/// What `status` shows for one destination's set-aside store.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SetAsideSummary {
+    /// Records currently set aside.
+    pub count: u64,
+    /// Cause of the earliest record still set aside.
+    pub first_cause: Option<String>,
+    /// Why the destination stopped, while it waits for a person.
+    pub stopped: Option<String>,
+}
+/// Why a record could not be set aside.
+#[derive(Debug)]
+pub enum SetAsideError {
+    /// The store reached its size limit; the destination must stop.
+    Full,
+    /// Storage failed.
+    Storage(crate::AdapterError),
+}
+impl std::fmt::Display for SetAsideError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Full => f.write_str("set-aside store is full"),
+            Self::Storage(error) => write!(f, "set-aside store failed: {error}"),
+        }
+    }
+}
+impl std::error::Error for SetAsideError {}
+impl From<std::io::Error> for SetAsideError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Storage(error.into())
+    }
+}
+/// Durable store for never-accepted records, injected beside the position store.
+pub trait SetAsideStore: Send + Sync {
+    /// Keep one refused record. Keeping the same sequence again changes nothing and
+    /// returns false, so a restart between this and the position never doubles it.
+    fn put(
+        &self,
+        destination: &str,
+        log: &LogId,
+        record: &SetAsideRecord,
+        limit: NonZeroU64,
+    ) -> Result<bool, SetAsideError>;
+    /// Every record still set aside, in sequence order.
+    fn list(&self, destination: &str, log: &LogId) -> Result<Vec<SetAsideRecord>, SetAsideError>;
+    /// Forget one record after the destination confirmed it.
+    fn remove(&self, destination: &str, log: &LogId, seq: SeqId) -> Result<(), SetAsideError>;
+    /// Count, first cause and stop state.
+    fn summary(&self, destination: &str, log: &LogId) -> Result<SetAsideSummary, SetAsideError>;
+    /// Record the stop durably. Returns false when it was already stopped.
+    fn stop(&self, destination: &str, log: &LogId, reason: &str) -> Result<bool, SetAsideError>;
+    /// A person resumes the destination.
+    fn resume(&self, destination: &str, log: &LogId) -> Result<(), SetAsideError>;
 }
 /// Independent durable progress, injected by composition and advanced after confirmation only.
 pub trait PositionStore: Send + Sync {

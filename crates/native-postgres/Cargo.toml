@@ -23,6 +23,8 @@ tokio = { workspace = true, features = ["net", "io-std", "macros", "rt-multi-thr
 tokio-util = { workspace = true, features = ["codec"] }
 futures-util = { workspace = true, features = ["sink"] }
 tokio-postgres = "0.7"
+bytes.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 postgres-native-tls = "0.5"
 native-tls = "0.2"
 [dev-dependencies]

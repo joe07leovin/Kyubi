@@ -1,4 +1,4 @@
-"""TDS 7.3 simple-batch simulator with real packet framing and commit receipts."""
+"""TDS 7.3 simulator (SQL batches and parameter RPCs) with real packet framing and commit receipts."""
 import asyncio
 from pathlib import Path
 import runpy
@@ -35,6 +35,50 @@ def result(value):
     return metadata+row+DONE
 
 
+def nvarchar(payload, at):
+    """One RPC value: NULL, NVARCHAR(4000) or PLP NVARCHAR(MAX), as text."""
+    kind = payload[at]
+    if kind == 0x1F:
+        return None, at+1
+    if kind != 0xE7:
+        raise ValueError('text parameters only')
+    size = struct.unpack('<H', payload[at+1:at+3])[0]
+    at += 3+5  # max length, collation
+    if size != 0xFFFF:
+        length = struct.unpack('<H', payload[at:at+2])[0]
+        if length == 0xFFFF:
+            return None, at+2
+        return payload[at+2:at+2+length].decode('utf-16le'), at+2+length
+    total = struct.unpack('<Q', payload[at:at+8])[0]
+    at += 8
+    if total == 0xFFFFFFFFFFFFFFFF:
+        return None, at
+    raw = b''
+    while True:
+        chunk = struct.unpack('<I', payload[at:at+4])[0]
+        at += 4
+        if chunk == 0:
+            return raw.decode('utf-16le'), at
+        raw += payload[at:at+chunk]
+        at += chunk
+
+
+def rpc(payload):
+    """sp_executesql: the statement, its declaration, then each @Pn value apart from the SQL."""
+    at = struct.unpack('<I', payload[:4])[0]
+    switch, procedure, _ = struct.unpack('<HHH', payload[at:at+6])
+    if switch != 0xFFFF or procedure != 10:
+        raise ValueError('sp_executesql only')
+    at += 6
+    values = []
+    while at < len(payload):
+        name = payload[at+1:at+1+2*payload[at]].decode('utf-16le')
+        at += 1+2*payload[at]+1  # name, status flags
+        value, at = nvarchar(payload, at)
+        values.append((name, value))
+    return values[0][1], [value for _, value in values[2:]]
+
+
 async def handle(reader, writer, store, version, limit):
     kind, _ = await read(reader, limit)
     if kind != 18:
@@ -52,6 +96,11 @@ async def handle(reader, writer, store, version, limit):
         kind, payload = await read(reader, limit)
         if kind == 6:  # attention, cancelled request
             return
+        if kind == 3:  # parameter RPC
+            query, params = rpc(payload)
+            value = await store.query(COMMON['bind'](query, params, '@P'), staged)
+            writer.write(packets(result(value) if value is not None else DONE)); await writer.drain()
+            continue
         if kind != 1:
             raise ValueError('SQL batches only')
         header_size = struct.unpack('<I', payload[:4])[0]
