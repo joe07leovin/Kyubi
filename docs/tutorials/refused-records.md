@@ -90,13 +90,21 @@ Expect `test result: ok. 1 passed`.
   my-database: 3 record(s) set aside, never accepted | first cause: value too long for type character varying(256) (code 22001)
 ```
 
-A stopped destination adds:
+A stopped destination shows the whole line below (one line; with the shipped limit of 10,
+nine records were set aside and the tenth refusal in a row stopped it):
 
 ```text
- | STOPPED, waiting for a person: 10 refusals in a row; record 5120 refused: ...
+  my-database: 9 record(s) set aside, never accepted | first cause: value too long for type character varying(256) (code 22001) | STOPPED, waiting for a person: 10 refusals in a row; record 5120 refused: value too long for type character varying(256) (code 22001)
 ```
 
-and the run log shows the one critical alarm for it. When you have fixed the cause (for
+With a limit of 1 nothing is set aside and the line reads:
+
+```text
+  my-database: 0 record(s) set aside, never accepted | STOPPED, waiting for a person: 1 refusals in a row; record 5120 refused: value too long for type character varying(256) (code 22001)
+```
+
+A full tray reads `... | STOPPED, waiting for a person: set-aside store is full; record 5120
+refused: <cause>`. The run log shows the one critical alarm for it. When you have fixed the cause (for
 example widened the column), resend:
 
 ```powershell
