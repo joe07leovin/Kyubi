@@ -383,7 +383,133 @@ pub async fn contract<F: Fixture + 'static>(
     wal.close().await.unwrap();
     replica.close().await.unwrap();
     refusals(fixture.clone()).await;
-    bookmarks(fixture).await;
+    bookmarks(fixture.clone()).await;
+    slow(fixture).await;
+}
+
+/// The package's real session behind a far side that takes `per_record` for each record
+/// before it confirms the batch. A batch cut off by the deadline reached nobody.
+struct Slow {
+    session: Box<dyn Delivery>,
+    per_record: Duration,
+}
+#[async_trait]
+impl Delivery for Slow {
+    async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
+        let records = u32::try_from(envelopes.len()).unwrap();
+        tokio::time::sleep(self.per_record * records).await;
+        self.session.deliver(envelopes).await
+    }
+    async fn maintain(&mut self) -> Result<(), Error> {
+        self.session.maintain().await
+    }
+    async fn close(&mut self) -> Result<(), Error> {
+        self.session.close().await
+    }
+}
+
+/// Far side slow: batches shrink, progress never stops, nothing is resent. One record that
+/// can never finish in time stops the destination with one alarm and is not set aside.
+pub async fn slow<F: Fixture + 'static>(fixture: Arc<F>) {
+    use kyubi_core::adapter_sink::SetAsideStore;
+    let directory = tempfile::tempdir().unwrap();
+    let records = 12;
+    let wal = sealed(&directory.path().join("log"), "slow-far-side", records).await;
+    let mut log = wal.reader();
+    // Long enough for a package's own round trip on top of the far side's time.
+    let deadline = 1000;
+    let mut policy = fixture.policy();
+    policy.ack_timeout_ms = deadline.try_into().unwrap();
+    let store = Arc::new(FilePositions::new(directory.path().join("slow")));
+    let alarms = RecordingAlarms::default();
+    let mut sink = ProcessSink::new(
+        "slow".into(),
+        policy.clone(),
+        host(),
+        fixture.clone(),
+        store.clone(),
+    )
+    .unwrap()
+    .setting_aside(store.clone(), aside_policy(10, 1 << 20))
+    .alarmed(Arc::new(alarms.clone()));
+    let before = fixture.confirmed().len();
+    // Each record takes just under the deadline: only a batch of one finishes in time.
+    let per_record = Duration::from_millis(deadline * 3 / 5);
+    let mut smallest = usize::MAX;
+    let mut timeouts = 0;
+    while sink.position().map_or(0, SeqId::get) < records {
+        let mut session = Slow {
+            session: fixture.open(log.log()).await.unwrap(),
+            per_record,
+        };
+        loop {
+            match sink.turn(&mut log, &mut session).await {
+                Ok(true) => smallest = smallest.min(sink.batch_size()),
+                Ok(false) => break,
+                Err(Error::Timeout) => {
+                    timeouts += 1;
+                    break;
+                }
+                Err(error) => panic!("progress stopped: {error}"),
+            }
+        }
+        let _ = session.close().await;
+    }
+    assert_eq!(smallest, 1, "batches shrank to one record");
+    assert!(timeouts >= 1);
+    let sent: Vec<u64> = fixture.confirmed()[before..]
+        .iter()
+        .map(|s| s.get())
+        .collect();
+    assert_eq!(sent, (1..=records).collect::<Vec<_>>(), "nothing resent");
+    assert!(alarms.alarms().is_empty() && sink.stopped().is_none());
+
+    // One record that can never finish in time: stop after the stated tries, one alarm.
+    let wal_stuck = sealed(&directory.path().join("stuck-log"), "slow-stuck", 3).await;
+    let mut stuck_log = wal_stuck.reader();
+    let store = Arc::new(FilePositions::new(directory.path().join("stuck")));
+    let alarms = RecordingAlarms::default();
+    let mut sink = ProcessSink::new(
+        "stuck".into(),
+        policy,
+        host(),
+        fixture.clone(),
+        store.clone(),
+    )
+    .unwrap()
+    .setting_aside(store.clone(), aside_policy(10, 1 << 20))
+    .alarmed(Arc::new(alarms.clone()));
+    let tries = host().slow_tries.get();
+    let mut stopped = false;
+    for _ in 0..(tries + 10) {
+        let mut session = Slow {
+            session: fixture.open(stuck_log.log()).await.unwrap(),
+            per_record: Duration::from_millis(deadline * 2),
+        };
+        let result = sink.turn(&mut stuck_log, &mut session).await;
+        let _ = session.close().await;
+        match result {
+            Err(Error::Timeout) => {}
+            Err(Error::Stopped(cause)) => {
+                assert!(cause.contains("record 1"), "{cause}");
+                stopped = true;
+                break;
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    assert!(stopped, "stops after the stated tries");
+    assert_eq!(sink.position(), None);
+    assert_eq!(alarms.alarms().len(), 1);
+    assert_eq!(
+        store.summary("stuck", stuck_log.log()).unwrap().count,
+        0,
+        "not set aside"
+    );
+    drop(stuck_log);
+    wal_stuck.close().await.unwrap();
+    drop(log);
+    wal.close().await.unwrap();
 }
 
 /// A log whose head cannot be read until told otherwise; replay is the real log's.

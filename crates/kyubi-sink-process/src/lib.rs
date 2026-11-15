@@ -513,6 +513,12 @@ pub struct ProcessSink {
     log: Option<LogId>,
     refusals: refusal::Refusals,
     host: kyubi_core::adapter_sink::HostPolicy,
+    /// Current batch size: halves after a timeout, doubles back after successes.
+    batch: usize,
+    /// Confirmed batches since the size last changed.
+    successes: u32,
+    /// Timeouts in a row of one record at the smallest batch.
+    slow: u32,
 }
 impl ProcessSink {
     /// Bind the injected factory and position store to one declared destination identity.
@@ -528,6 +534,9 @@ impl ProcessSink {
         }
         host.validate(policy.batch_records).map_err(Error::Detail)?;
         Ok(Self {
+            batch: policy.batch_records.get(),
+            successes: 0,
+            slow: 0,
             destination,
             host,
             policy,
@@ -625,7 +634,7 @@ impl ProcessSink {
         let mut used = kyubi_process::encode_private(&empty, self.policy.request_bytes.get())
             .map_err(|_| Error::Protocol)?
             .len();
-        while batch.len() < self.policy.batch_records.get() {
+        while batch.len() < self.batch {
             let Some(next) = replay.next().await else {
                 break;
             };
@@ -670,15 +679,21 @@ impl ProcessSink {
             .map_err(|_| Error::Protocol)?;
         drop(replay);
         let started = std::time::Instant::now();
-        let ack = match session.deliver(batch).await {
-            Err(Error::Refused { at, reason }) if from <= at && at <= through => {
+        let count = batch.len();
+        let deadline = Duration::from_millis(self.policy.ack_timeout_ms.get());
+        let ack = match tokio::time::timeout(deadline, session.deliver(batch)).await {
+            Ok(Err(Error::Refused { at, reason })) if from <= at && at <= through => {
                 return self.refused(log, from, at, reason).await;
             }
-            result => result?,
+            Err(_) | Ok(Err(Error::Timeout)) => {
+                return Err(self.timed_out(log.log(), from, count));
+            }
+            Ok(result) => result?,
         };
         if ack != through {
             return Err(Error::Protocol);
         }
+        self.confirmed_in_time();
         self.refusals.in_row = 0;
         self.positions
             .save(&self.destination, log.log(), ack)
@@ -749,6 +764,47 @@ impl ProcessSink {
             observer.delivered(self.position);
         }
         Ok(())
+    }
+    /// A batch ran out of time: try again with half as many records, down to the smallest.
+    /// One record that still does not finish after the stated tries stops the destination;
+    /// it was not refused, so it is not set aside.
+    fn timed_out(&mut self, log: &LogId, from: SeqId, count: usize) -> Error {
+        let smallest = self.host.min_batch_records.get();
+        self.successes = 0;
+        if count > smallest {
+            self.batch = (count / 2).max(smallest);
+            self.slow = 0;
+            return Error::Timeout;
+        }
+        self.slow = self.slow.saturating_add(1);
+        if self.slow >= self.host.slow_tries.get() {
+            return self.refusals.stop_at(
+                &self.destination,
+                log,
+                Some(from),
+                format!(
+                    "record {from} was not confirmed within {} ms in {} tries",
+                    self.policy.ack_timeout_ms, self.slow
+                ),
+            );
+        }
+        Error::Timeout
+    }
+    /// A confirmed batch: after enough in a row, grow back towards the package's size.
+    fn confirmed_in_time(&mut self) {
+        self.slow = 0;
+        self.successes = self.successes.saturating_add(1);
+        if self.successes >= self.host.grow_after.get() {
+            self.successes = 0;
+            self.batch = self
+                .batch
+                .saturating_mul(2)
+                .min(self.policy.batch_records.get());
+        }
+    }
+    /// Current batch size, for status and tests.
+    pub fn batch_size(&self) -> usize {
+        self.batch
     }
     /// Records before `at` are confirmed. Set `at` aside and move past it, or stop.
     async fn refused(
@@ -860,8 +916,11 @@ impl Sink for ProcessSink {
                 }
                 loop {
                     let (result, stopping) = {
+                        // The confirmation deadline is enforced inside `turn`, where a timeout
+                        // shrinks the batch; this outer bound only guards local reads and saves.
                         let turn = tokio::time::timeout(
-                            Duration::from_millis(self.policy.ack_timeout_ms.get()),
+                            Duration::from_millis(self.policy.ack_timeout_ms.get())
+                                .saturating_mul(2),
                             self.turn(log, &mut *session),
                         );
                         tokio::pin!(turn);
