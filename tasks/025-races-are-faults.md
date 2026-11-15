@@ -107,3 +107,13 @@ Fixes:
    next event as soon as the last is confirmed, about 150 readings a second on one channel;
    every reading is followed by one "sealed through" record, so the log holds 29,049
    readings and 29,049 receipts; the smoke check re-reads the whole log on every poll.
+   CORRECTION 07:45, read this first: I was wrong to say this commit breaks the case. A third
+   run of 573044d FAILED both forms while I sampled `kyubi status --json` every 14 s
+   (baseline-573044d-FAIL-when-status-polled.log). The same binary sealed about 150 readings
+   a second, like the newer ones. So the case was already on the edge and loses a little
+   more often after this commit. The fault to find is not in this commit: a `read --since 1
+   --json` of about 40,000 records takes over 120 s while the collector is sealing 300
+   records a second, and 6 s for 58,000 records when nothing is writing. Find why a live
+   read is that slow (it is a product fault, a person reading the log of a busy site hits
+   it), fix it there, and give the smoke check a way to read only what is new. Do not raise
+   the 120 s limit.
