@@ -53,6 +53,21 @@ Check: python tools/build_setup.py -- cargo fmt --check; clippy -D warnings;
 docs/tutorials/024-context-as-tables.md extended with a site-owned table, run against the
 PostgreSQL simulator. The reviewer runs the real servers.
 
+## Added 2026-11-15 22:45 (owner): derived from the schema, normalised by default
+- The tables are derived from the declared schema, not written by hand: by default one table
+  per thing type (its own attributes, one key), one table per relation type between two
+  types (the two keys, plus the relation's own attributes), readings refer to points by key
+  only. No attribute is stored twice; no repeating groups; every non-key column depends on
+  the whole key (third normal form). A change in the schema changes the derived tables with
+  no hand edit.
+- The layout may then rename, select or merge for a site (for example a site's existing
+  wide table), but anything that breaks the normal form is an explicit, named choice in the
+  layout, never the default.
+- Tests: from a test schema with four types and two relations, the derived tables, keys and
+  joins are as above; adding an attribute or a relation in the schema changes the derived
+  tables; a layout that would store one attribute in two tables without saying so is
+  refused with the cause.
+
 ## Result
 (builder: commit per part; per "What breaks" line, what happens and the test; "assumed" is
 not accepted.)
