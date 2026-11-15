@@ -114,7 +114,7 @@ fn read_only_commands_leave_a_fresh_edge_untouched() {
 }
 
 #[test]
-fn read_only_commands_leave_the_legacy_layout_untouched_and_still_read_it() {
+fn commands_refuse_the_legacy_layout_and_leave_it_untouched() {
     let dir = edge();
     legacy(dir.path());
     let before = snapshot(dir.path());
@@ -123,11 +123,11 @@ fn read_only_commands_leave_the_legacy_layout_untouched_and_still_read_it() {
         assert_unchanged(dir.path(), &before, args);
     }
     let shown = kyubi(dir.path(), &["model", "show", "--json"]);
-    assert!(shown.status.success(), "{shown:?}");
-    let text = String::from_utf8(shown.stdout).unwrap();
+    assert!(!shown.status.success(), "{shown:?}");
+    let said = String::from_utf8(shown.stderr).unwrap();
     assert!(
-        text.contains("ns=3;s=TK201.Level"),
-        "the legacy mapping is read: {text}"
+        said.contains("kyubi state migrate"),
+        "the legacy mapping is refused with the way out: {said}"
     );
 }
 

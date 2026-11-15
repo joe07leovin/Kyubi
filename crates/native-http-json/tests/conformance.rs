@@ -131,8 +131,7 @@ fn every_profile_passes_the_shared_suite() -> Result<(), String> {
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     // One reviewed install serves every child run; it lives until they end.
-    let installed_root = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let artifact = common::install(installed_root.path())?;
+    let artifact = common::artifact()?;
     let mut runs = Vec::new();
     let mut failures = Vec::new();
     for name in common::profiles()? {
@@ -155,7 +154,7 @@ fn every_profile_passes_the_shared_suite() -> Result<(), String> {
             let mut command = std::process::Command::new(&exe);
             command
                 .env(SUITE, format!("{name}:{index}"))
-                .env(common::INSTALLED, &artifact)
+                .env(common::INSTALLED, &artifact.path)
                 .args(["--exact", "--skip", DRIVER])
                 .stdout(std::process::Stdio::piped())
                 .stderr(std::process::Stdio::piped());

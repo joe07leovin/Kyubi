@@ -47,11 +47,25 @@ def expand(value, variables):
     return value
 
 
-def command(argv, *, timeout=None, **kwargs):
-    result = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True,
-                            encoding="utf-8", errors="replace",
-                            timeout=timeout or POLICY["command_seconds"], **kwargs)
+def failure_output(*parts):
+    for part in parts:
+        if part:
+            print(part.decode("utf-8", "replace") if isinstance(part, bytes) else part,
+                  end="", flush=True)
+
+
+def command(argv, *, timeout=None, report_failure=True, **kwargs):
+    try:
+        result = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True,
+                                encoding="utf-8", errors="replace",
+                                timeout=timeout or POLICY["command_seconds"], **kwargs)
+    except subprocess.TimeoutExpired as error:
+        if report_failure:
+            failure_output(error.stdout, error.stderr)
+        raise
     if result.returncode:
+        if report_failure:
+            failure_output(result.stdout, result.stderr)
         raise RuntimeError(f"{Path(argv[0]).name} exited {result.returncode}: {result.stderr.strip()}")
     return result.stdout
 
@@ -322,11 +336,27 @@ def qualify_sources(plan, variables, cli, fixture_environment):
         raise RuntimeError("Shared source capability/WAL/outage contract failed; see " + str(log))
 
 
+def review_digest(reviewed):
+    return next(line.removeprefix("Review digest: ") for line in reviewed.splitlines()
+                if line.startswith("Review digest: "))
+
+
+def configure_workspace(cli, work):
+    """Use the normal reviewed settings port only in this disposable workspace."""
+    candidate = Path(work) / "workspace-settings.toml"
+    cli("settings", "export", candidate)
+    document = tomllib.loads(candidate.read_text(encoding="utf-8"))
+    for group, values in POLICY["workspace_settings"].items():
+        document["policy"][group].update(values)
+    candidate.write_text("\n".join(key + " = " + VALUE(value) for key, value in document.items()) + "\n", encoding="utf-8")
+    digest = review_digest(cli("settings", "review", candidate))
+    cli("settings", "import", candidate, "--review", digest)
+
+
 def apply_candidate(document, path, cli):
     path.write_text("\n".join(key + " = " + VALUE(value) for key, value in document.items()) + "\n", encoding="utf-8")
     reviewed = cli("connections", "review", path)
-    digest = next(line.removeprefix("Review digest: ") for line in reviewed.splitlines()
-                  if line.startswith("Review digest: "))
+    digest = review_digest(reviewed)
     cli("connections", "apply", path, "--confirm", digest, "--trust-runtime")
 
 
@@ -373,6 +403,17 @@ def reading_floor(snapshot, checkpoint, selected):
     if any(epochs.get(device) is None or epochs[device] <= checkpoint for device in selected):
         return None
     return max((epochs[device] for device in selected), default=checkpoint)
+
+
+def acknowledged_by(snapshot, destination):
+    """The destination's acknowledged log position in a status snapshot, or None."""
+    return next((face.get("acknowledged") for face in snapshot.get("faces", [])
+                 if face.get("name") == destination), None)
+
+
+def covers(acknowledged, current):
+    """Whether an acknowledged position reaches every record of a fixed snapshot."""
+    return acknowledged is not None and acknowledged >= max((row["record"] for row in current), default=0)
 
 
 def check_delivery(case, current, events):
@@ -430,6 +471,7 @@ def execute(case, shape, variables):
             environment.update(expand(item.get("environment", {}), variables))
         def cli(*args):
             return command([variables["binary"], "--config", str(config), *map(str, args)], env=environment)
+        configure_workspace(cli, variables["work"])
         simulations=[]
         version_labels={}
         for item in plan:
@@ -476,10 +518,13 @@ def execute(case, shape, variables):
                     return False
                 counts = fresh_counts(current, floor)
                 expected = sum(len(item.get("channels", [])) for item in plan)
+                acknowledged = acknowledged_by(snapshot, case["id"])
                 (Path(variables["work"]) / f"observe-{turn}.json").write_text(json.dumps(dict(
                     checkpoint=checkpoint, worker_floor=floor, head=max((row["record"] for row in current), default=0),
                     counts=counts, minimum=minimum, expected=expected,
-                    delivery_head=max((r["record"] for r in fence[1]), default=0) if fence else None)), encoding="utf-8")
+                    # The fixed snapshot the receipts must cover; not the destination's position.
+                    target_head=max((r["record"] for r in fence[1]), default=0) if fence else None,
+                    acknowledged=acknowledged)), encoding="utf-8")
                 if len(counts) != expected or any(counts[key] < minimum for key in counts):
                     return False
                 fence = snapshot_target(fence, current, floor)
@@ -488,6 +533,9 @@ def execute(case, shape, variables):
                     relevant = {row["record"] for row in current
                                 if row["kind"] in case["consumed_kinds"]}
                     if not relevant.issubset(receipts(variables)):
+                        return False
+                    # The acknowledged position follows what the far side confirmed.
+                    if not covers(acknowledged, current):
                         return False
                 for item in snapshot.get("sources", []) + snapshot.get("faces", []):
                     owner = item.get("device", item.get("name"))
@@ -773,7 +821,7 @@ def check_failures(case, variables, cli, owned, environment):
 
 def trim_build():
     try:
-        command([sys.executable, str(ROOT / "tools/trim_build.py")], timeout=POLICY["build_seconds"])
+        command([sys.executable, str(ROOT / "tools/trim_build.py")], timeout=POLICY["build_seconds"], report_failure=False)
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         lines = str(error).splitlines()
         print("WARNING: build cleanup deferred: " + (lines[-1] if lines else type(error).__name__), flush=True)

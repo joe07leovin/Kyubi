@@ -43,7 +43,7 @@ jobs:
       - name: Smoke runner and build setup tests
         env:
           KYUBI_TEST_CLEANUP_DOCKER: "1"
-        run: python3 -m unittest tools/smoke/test_run.py tools/smoke/test_cleanup.py tools/test_build_setup.py
+        run: python3 -m unittest tools/smoke/test_run.py tools/smoke/test_cleanup.py tools/test_build_setup.py tools/test_repeat_load.py
 
       - name: Format
         run: cargo fmt --all --check

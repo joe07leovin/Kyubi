@@ -1,5 +1,0 @@
-# Frozen behavior for v1-v4 revisions; never follow future shipped defaults.
-[supervision]
-control_queue = 4
-readiness_poll_ms = 20
-reap_interval_ms = 100

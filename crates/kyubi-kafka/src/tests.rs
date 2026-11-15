@@ -111,3 +111,56 @@ async fn broker_outage_keeps_the_declared_window_outstanding_until_confirmation(
         backend.close().await.unwrap();
     }
 }
+
+/// A real broker with topic auto-creation off has only the topics an operator made. When the
+/// context stream is not one of them, a batch holding a context snapshot can never be confirmed:
+/// say so at once, naming the topic, and send nothing, rather than publish the batch's readings
+/// again on every retry while the acknowledged position stays where it was.
+#[tokio::test]
+async fn a_missing_context_topic_fails_the_batch_at_once_and_sends_nothing() {
+    let stream = kyubi_sink_process::context_publication::Layout::load("layout.toml")
+        .unwrap()
+        .stream;
+    let cluster = MockCluster::new(1).unwrap();
+    cluster.create_topic("evidence", 1, 1).unwrap();
+    cluster
+        .topic_error(
+            &stream,
+            rdkafka::types::RDKafkaRespErr::RD_KAFKA_RESP_ERR_UNKNOWN_TOPIC_OR_PART,
+        )
+        .unwrap();
+    let declaration = declaration().unwrap();
+    let mut settings = SetupDraft {
+        adapter: declaration.id,
+        values: declaration
+            .fields
+            .iter()
+            .map(|field| (field.id.clone(), field.default.clone().unwrap_or_default()))
+            .collect(),
+    };
+    settings.values.extend([
+        ("brokers".into(), cluster.bootstrap_servers()),
+        ("topic".into(), "evidence".into()),
+        ("security_protocol".into(), "plaintext".into()),
+    ]);
+    let mut policy = policy().unwrap();
+    policy.ack_timeout_ms = 20_000.try_into().unwrap();
+    let mut backend = Producer::new(policy);
+    let evidence = kyubi_core::testing::context::evidence();
+    backend
+        .open(sample_log(), settings, vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    let observer = backend.producer.as_ref().unwrap().clone();
+    let error = tokio::time::timeout(Duration::from_secs(5), backend.deliver(evidence))
+        .await
+        .expect("a batch that can never be confirmed must fail before the message timeout")
+        .unwrap_err();
+    assert!(error.to_string().contains(&stream), "{error}");
+    assert_eq!(
+        observer.in_flight_count(),
+        0,
+        "nothing of the batch was sent"
+    );
+    backend.close().await.unwrap();
+}

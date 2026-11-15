@@ -1978,13 +1978,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kyubi-api"
-version = "0.1.0"
-dependencies = [
- "kyubi-core",
-]
-
-[[package]]
 name = "kyubi-bin"
 version = "0.1.0"
 dependencies = [
@@ -1995,8 +1988,6 @@ dependencies = [
  "crossterm 0.28.1",
  "futures-core",
  "indicatif",
- "kyubi-api",
- "kyubi-checks",
  "kyubi-config",
  "kyubi-context",
  "kyubi-core",
@@ -2023,13 +2014,6 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
-]
-
-[[package]]
-name = "kyubi-checks"
-version = "0.1.0"
-dependencies = [
- "kyubi-core",
 ]
 
 [[package]]
@@ -2176,6 +2160,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-engine-api"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "kyubi-fins"
 version = "0.1.0"
 dependencies = [
@@ -2195,6 +2191,37 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "kyubi-front-door"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "hyper",
+ "hyper-util",
+ "kyubi-core",
+ "kyubi-engine-api",
+ "kyubi-http-authorization",
+ "kyubi-process",
+ "kyubi-security",
+ "rand 0.8.8",
+ "reqwest",
+ "rsa",
+ "rustls-pemfile 2.2.0",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls 0.26.6",
+ "toml",
+ "tower",
+ "x509-cert",
+ "zeroize",
 ]
 
 [[package]]

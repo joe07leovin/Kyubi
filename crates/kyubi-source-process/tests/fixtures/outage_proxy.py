@@ -3,13 +3,14 @@ import io
 import os
 from pathlib import Path
 import subprocess
-import runpy
 import sys
 import threading
 import time
 
 marker, poll, close_ms, program, *arguments = sys.argv[1:]
-native_path = runpy.run_path(str(Path(__file__).resolve().parents[4] / "tools/smoke/storage.py"))["native_path"]
+# Reuse the path helper without initializing runpy on the Describe deadline.
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools/smoke"))
+from storage import native_path
 marker = native_path(marker)
 poll = float(poll)
 close_seconds = int(close_ms) / 1000

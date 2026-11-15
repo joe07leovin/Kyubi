@@ -55,8 +55,8 @@ use rust_xlsxwriter::{
 };
 
 const HOW_TO: &str = "How to";
-/// The sheet name of workbooks written before the Tags layout; read for its version line only.
-const HOW_TO_OLD: &str = "Instructions";
+/// The first sheet of workbooks an earlier development version wrote; such workbooks are refused.
+const OBSOLETE_HOW_TO: &str = "Instructions";
 const TAGS: &str = "Tags";
 const EQUIPMENT_SUMMARY: &str = "Equipment summary";
 /// The Equipment summary's answer column, headed as on the Tags sheet.
@@ -243,6 +243,11 @@ pub enum MappingXlsxError {
     /// A sheet is missing.
     #[error("the workbook has no `{0}` sheet")]
     MissingSheet(&'static str),
+    /// The workbook was written by an earlier development version.
+    #[error(
+        "the workbook has an `Instructions` sheet instead of `How to`: it was written by an earlier development version; export the mapping again with this version"
+    )]
+    Obsolete,
     /// A sheet has no cells at all.
     #[error("the `{0}` sheet is empty; its header row must name the columns")]
     EmptySheet(&'static str),
@@ -1885,7 +1890,10 @@ pub fn read_workbook(
             .find(|n| n.eq_ignore_ascii_case(wanted))
             .cloned()
     };
-    if let Some(name) = find(HOW_TO).or_else(|| find(HOW_TO_OLD))
+    if find(HOW_TO).is_none() && find(OBSOLETE_HOW_TO).is_some() {
+        return Err(MappingXlsxError::Obsolete);
+    }
+    if let Some(name) = find(HOW_TO)
         && let Some(version) = schema_version_in(&book.worksheet_range(&name)?)?
     {
         version.check()?;

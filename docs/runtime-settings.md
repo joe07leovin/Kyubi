@@ -37,9 +37,12 @@ The settings file is an explicitly reviewed candidate, **not a second live
 source** or an automatically watched override. The existing repository is the
 single desired-policy revision authority. File import and TUI edits call the
 same validation/update action; both produce the same revision/audit history.
-No existing revision bytes are rewritten. Current version-four documents include
-all host groups. Version-one/two/three documents use strict frozen compatibility
-definitions described below.
+No existing revision bytes are rewritten. Current documents (version 7) include
+every group. Documents of versions 1 to 6, and stored revisions written by those
+earlier development layouts, are refused with "written by an earlier development
+version": export a new file with `kyubi settings export`, or move `settings.db`
+aside and enter the settings again. Notes below about frozen compatibility for
+older versions describe earlier builds; they no longer apply.
 
 The store is `settings.db` in the selected workspace state directory, including
 an explicit `--state` override. It contains bounded, immutable numeric policy
@@ -207,18 +210,14 @@ The cache supplements verified WAL reads; it is not evidence storage. Reducing
 read slack assumes the source/receive-time skew fits the chosen allowance and
 can narrow historical lookup coverage. Original evidence remains unchanged.
 
-Old stored revisions have no recovery group. The reader first verifies their
-original hashes, then interprets the omitted group using the frozen historical
-`config/runtime-v1-recovery.toml` definition. It never uses current deployment
-defaults to repair an old record. Changing defaults for a new workspace cannot
-change the interpretation of an old revision. Reads preserve exact original
-bytes/digests; a subsequent edit appends a complete child revision. Missing or
-invalid fields inside any declared group still fail validation.
+Stored revisions without every current group are refused as written by an
+earlier development version; they are never repaired with frozen or current
+defaults. Reads preserve exact original bytes/digests; a subsequent edit appends
+a complete child revision. Missing or invalid fields inside any declared group
+still fail validation.
 
-Current settings documents use version 6 and require all current groups.
-Version 1/2/3 documents remain supported with frozen semantics and their
-original expected revision; stale revision checks still apply. A v2 document
-missing recovery or v3 document missing planning is rejected. Older binaries
+Current settings documents use version 7 and require all current groups.
+Documents of versions 1 to 6 are refused. Older binaries
 cannot interpret the new policy schema: upgrade/restart the collector and TUI
 together; no backward-binary compatibility is claimed for newly written fields.
 

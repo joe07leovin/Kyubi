@@ -67,16 +67,24 @@ fn is_legacy(config: &Path, state: &Path) -> bool {
     from != state && holds_state(&from) && !holds_state(state)
 }
 
-/// The stored mapping file (the base name of its bundles, history, proposals and lock): in the
-/// state folder, or beside `config` while the older layout is still in use. A pure lookup: it
-/// writes nothing, so every read-only command can call it. `kyubi state migrate` does the move.
+/// The stored mapping file (the base name of its bundles, history, proposals and lock), always in
+/// the state folder. A pure lookup: it writes nothing, so every read-only command can call it.
 pub fn store(config: &Path) -> PathBuf {
+    dir(config).join(STORE)
+}
+
+/// Refuses to go on while files an earlier version kept beside `config` are still there and the
+/// state folder has none: they are never used in place. `kyubi state migrate` moves them.
+pub fn refuse_old_layout(config: &Path) -> anyhow::Result<()> {
     let state = dir(config);
     if is_legacy(config, &state) {
-        legacy_dir(config).join(STORE)
-    } else {
-        state.join(STORE)
+        anyhow::bail!(
+            "state files from an earlier version are beside {}, where they are no longer read; run `kyubi state migrate` to move them into {}",
+            config.display(),
+            state.display()
+        );
     }
+    Ok(())
 }
 
 /// `kyubi state migrate`: moves the files an earlier version kept beside `config` into the
@@ -157,6 +165,26 @@ mod tests {
         let mut again = Vec::new();
         migrate(&config.join("channels.toml"), &state, &mut again);
         assert!(again.is_empty());
+    }
+
+    #[test]
+    fn old_layout_is_refused_until_migrated_and_never_read_in_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config").join("channels.toml");
+        let state = dir.path().join("state");
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        std::fs::write(
+            &config,
+            format!("[edge]\nid='state-fixture'\nstate_dir={state:?}\n"),
+        )
+        .unwrap();
+        std::fs::write(config.with_file_name("mapping.csv"), "old").unwrap();
+        assert_eq!(store(&config), state.join(STORE));
+        let refused = refuse_old_layout(&config).unwrap_err().to_string();
+        assert!(refused.contains("kyubi state migrate"), "{refused}");
+        migrate(&config, &state, &mut Vec::new());
+        refuse_old_layout(&config).unwrap();
+        assert_eq!(std::fs::read(store(&config)).unwrap(), b"old");
     }
 
     #[test]

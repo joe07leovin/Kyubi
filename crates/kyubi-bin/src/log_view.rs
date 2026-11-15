@@ -479,6 +479,9 @@ enum What {
         last_seen: TimestampMs,
     },
     Other(String),
+    /// An approved context snapshot. Destinations publish it apart from the sealed evidence
+    /// stream (or not at all when it has no assets), so JSON gives it its own kind.
+    Context(String),
     /// A `GapRecovery`: shown with `--gaps`, beside the gaps it closes.
     Recovery(String),
 }
@@ -494,7 +497,7 @@ impl Line {
     fn of(envelope: &Envelope, names: &Names, policy: InspectionPolicy) -> Self {
         let id = envelope.id();
         match envelope.record() {
-            Record::ContextSnapshot(s)=>Self {id,time:Some(kyubi_core::TimestampMs::new(s.valid_from)),what:What::Other(format!("Context {}: {} assets, {} points",s.version,s.assets.len(),s.points.len()))},
+            Record::ContextSnapshot(s)=>Self {id,time:Some(kyubi_core::TimestampMs::new(s.valid_from)),what:What::Context(format!("Context {}: {} assets, {} points",s.version,s.assets.len(),s.points.len()))},
             Record::RawPayload(reading) => {
                 let (name, mapped_unit) = names.name_of(&reading.channel);
                 Self {
@@ -632,14 +635,14 @@ impl Line {
             What::Reading { name, plc, .. } | What::Gap { name, plc, .. } => {
                 name.to_lowercase().contains(&part) || plc.to_lowercase().contains(&part)
             }
-            What::Other(_) | What::Recovery(_) => false,
+            What::Other(_) | What::Context(_) | What::Recovery(_) => false,
         }
     }
 
     fn name(&self) -> &str {
         match &self.what {
             What::Reading { name, .. } | What::Gap { name, .. } => name,
-            What::Other(_) | What::Recovery(_) => "",
+            What::Other(_) | What::Context(_) | What::Recovery(_) => "",
         }
     }
 }
@@ -1015,7 +1018,7 @@ fn write_line_with_words(
                 )
             )
         )?,
-        What::Other(text) | What::Recovery(text) => {
+        What::Other(text) | What::Context(text) | What::Recovery(text) => {
             writeln!(out, "{:>8}  {time}  {text}", line.id.get())?
         }
     }
@@ -1078,6 +1081,10 @@ fn json_of_with_words(
         }
         What::Other(text) | What::Recovery(text) => {
             fields.insert("kind".to_owned(), "other".into());
+            fields.insert("text".to_owned(), text.clone().into());
+        }
+        What::Context(text) => {
+            fields.insert("kind".to_owned(), "context".into());
             fields.insert("text".to_owned(), text.clone().into());
         }
     }
@@ -1294,6 +1301,25 @@ mod tests {
                 .quality_error
                 .is_none()
         );
+    }
+    /// A context snapshot is not sealed evidence a destination puts on its evidence stream, so a
+    /// reader of `read --json` must be able to tell it from lifecycle records.
+    #[test]
+    fn a_context_snapshot_has_its_own_json_kind_and_the_same_text() {
+        let envelopes = kyubi_core::testing::context::evidence();
+        let context = &envelopes[0];
+        assert!(matches!(context.record(), Record::ContextSnapshot(_)));
+        let line = Line::of(
+            context,
+            &Names::default(),
+            kyubi_core::configuration::InspectionPolicy::default(),
+        );
+        let json = json_of_with_words(&line, &Default::default());
+        assert_eq!(json["kind"], "context");
+        assert!(json["text"].as_str().unwrap().starts_with("Context "));
+        let mut output = Vec::new();
+        write_line_with_words(&mut output, &line, 10, false, &Default::default()).unwrap();
+        assert!(String::from_utf8(output).unwrap().contains("Context "));
     }
     #[test]
     fn injected_quality_words_reach_human_and_json_readers() {
