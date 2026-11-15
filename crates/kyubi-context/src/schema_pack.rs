@@ -376,7 +376,7 @@ impl Catalog {
 /// One captured schema; immutable and safe to share between readers.
 #[derive(Clone, Debug)]
 pub struct Engine {
-    dictionary: crate::dictionary_pack::Dictionary,
+    pub(crate) dictionary: crate::dictionary_pack::Dictionary,
     naming: crate::naming_pack::Naming,
     /// Resolved metadata, including columns and declared roles.
     pub pack: SchemaPack,
@@ -633,6 +633,10 @@ impl Engine {
     }
 }
 impl ContextResolver for Engine {
+    fn relationships(&self, kind: &str) -> Vec<kyubi_core::context::RelationshipRule> {
+        self.dictionary.ontology.relationships(kind)
+    }
+
     fn expected(&self, kind: &str) -> Vec<kyubi_core::context::Expectation> {
         self.dictionary.ontology.expected(kind)
     }

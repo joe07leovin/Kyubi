@@ -100,6 +100,11 @@ pub struct ContextError {
 
 /// Schema resolution seam consumed by collectors, publishing, rules and proposals.
 pub trait ContextResolver: Send + Sync {
+    /// Explicit inheritance and containment assertions, with pack evidence.
+    fn relationships(&self, _kind: &str) -> Vec<RelationshipRule> {
+        Vec::new()
+    }
+
     /// Expectations from the selected dictionary, with their original evidence.
     fn expected(&self, _kind: &str) -> Vec<Expectation> {
         Vec::new()
@@ -174,9 +179,46 @@ pub struct ExpectedSignal {
     /// Optional pack-defined signal category.
     pub sort: Option<String>,
 }
+/// Pack-declared bounds on the number of matching members.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cardinality {
+    /// Smallest permitted count.
+    pub min: usize,
+    /// Largest permitted count; absent means unbounded.
+    pub max: Option<usize>,
+}
+/// Structural relationship; its spoken name is supplied by a pack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RelationshipKind {
+    /// A specialization inherits its parent's constraints and attributes.
+    Inherits,
+    /// A thing contains another thing.
+    Contains,
+}
+/// One declared relationship, retaining its source for explanations.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RelationshipRule {
+    /// Declaring type.
+    pub kind: String,
+    /// Related type.
+    pub target: String,
+    /// Structural interpretation.
+    pub relationship: RelationshipKind,
+    /// Optional bounds on related members.
+    pub cardinality: Option<Cardinality>,
+    /// Original statement.
+    pub sentence: String,
+    /// Originating pack.
+    pub source: String,
+}
 /// A dictionary statement, never an inferred fact about equipment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Expectation {
+    /// At most one alternative may be present, independently of member counts.
+    pub exclusive: bool,
+    /// Optional explicit count constraint from the dictionary grammar.
+    pub cardinality: Option<Cardinality>,
     /// Declaring machine kind.
     pub kind: String,
     /// Structural expectation strength.

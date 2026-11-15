@@ -23,11 +23,13 @@ measure = "signal_property"
 sort = "signal_sort"
 
 [grammar]
+not_both = "and"
 condition = "if it has"
 one_of = "one of"
 separator = "or"
 sort = "as"
 verbs = [
+  { "text" = "must not have both", "action" = "exclusive" },
   { "text" = "must have", "action" = "required" },
   { "text" = "usually has", "action" = "usual" },
   { "text" = "can have", "action" = "allowed" },
@@ -35,6 +37,13 @@ verbs = [
   { "text" = "is a", "action" = "parent" },
   { "text" = "has part", "action" = "part" },
 ]
+
+[grammar.cardinalities.one]
+min = 1
+max = 1
+
+[grammar.cardinalities.many]
+min = 1
 
 [[equipment_classes]]
 name = "tank"

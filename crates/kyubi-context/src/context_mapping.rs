@@ -227,6 +227,18 @@ pub fn snapshot(
         })
         .cloned()
         .collect();
+    let prohibited: Vec<_> =
+        crate::mapping_evidence::check_equipment_rules(&engine.dictionary.ontology, &confirmed)
+            .into_iter()
+            .filter(|finding| {
+                finding.kind == crate::mapping_evidence::EquipmentRuleKind::PresentCannotHave
+            })
+            .collect();
+    if !prohibited.is_empty() {
+        return Err(format!(
+            "Confirmed context violates dictionary constraints: {prohibited:?}"
+        ));
+    }
     let checked = check(engine, configured, &confirmed)
         .map_err(|e| format!("Invalid confirmed context: {e:?}"))?;
     let by_channel: BTreeMap<_, _> = configured

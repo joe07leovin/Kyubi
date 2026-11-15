@@ -83,5 +83,11 @@ PostgreSQL simulator. The reviewer runs the real servers.
   natural key the mapping names (for example the equipment tag), never Kyubi's ids.
 
 ## Result
-(builder: commit per part; per "What breaks" line, what happens and the test; "assumed" is
-not accepted.)
+Rules part: pack-defined member counts and exclusions; inherited relationship assertions
+are exposed through ContextResolver. Contradicting inherited counts/exclusions are refused
+with source sentences; prohibited confirmed mappings are refused before projection.
+Checks: core/context suites PASS; dictionary fixtures 19 PASS; formatting and touched-crate
+Clippy with warnings denied PASS. No dependency or Rust pin changes.
+Tutorial: initial dictionary fixture in docs/tutorials/024-context-as-tables.md exercised.
+Remaining: generic shapes, derived tables, existing-table mapping, simulator tutorial,
+shared sink failure/load/security cases and full-workspace gate. Not BUILT.

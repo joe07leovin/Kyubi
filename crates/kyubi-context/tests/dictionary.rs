@@ -403,3 +403,223 @@ fn context_rows_use_confirmed_dictionary_meanings_and_leave_guesses_unknown() {
     row.status = "suggested".into();
     assert!(build(row).points.is_empty());
 }
+
+fn counted(sentence: &str) -> String {
+    let mut value: toml::Value = toml::from_str(&child(sentence)).unwrap();
+    value["grammar"].as_table_mut().unwrap().insert(
+        "cardinalities".into(),
+        toml::from_str::<toml::Value>("[exactly_one]\nmin = 1\nmax = 1\n[at_least_two]\nmin = 2\n")
+            .unwrap(),
+    );
+    toml::to_string(&value).unwrap()
+}
+
+#[test]
+fn pack_declared_counts_reach_resolver_and_mapping_checks() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
+    std::fs::write(
+        dir.path().join("company.toml"),
+        counted("pump must have exactly_one flow"),
+    )
+    .unwrap();
+    let dictionary =
+        Dictionary::load(dir.path(), &["ONT-001".into(), "company".into()], budget()).unwrap();
+    let rules = dictionary.ontology.expected("pump");
+    let count = rules.iter().find_map(|rule| rule.cardinality).unwrap();
+    assert_eq!(count.min, 1);
+    assert_eq!(count.max, Some(1));
+    let point = RawMappingRow {
+        device: "fixture".into(),
+        equipment: "one".into(),
+        equipment_class: "pump".into(),
+        signal_property: "flow".into(),
+        status: "confirmed".into(),
+        ..Default::default()
+    };
+    assert!(check_equipment_rules(&dictionary.ontology, std::slice::from_ref(&point)).is_empty());
+    assert_eq!(
+        check_equipment_rules(&dictionary.ontology, &[point.clone(), point]).len(),
+        1
+    );
+}
+
+#[test]
+fn inherited_incompatible_counts_name_both_sentences() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
+    let mut value: toml::Value =
+        toml::from_str(&counted("vessel must have exactly_one flow")).unwrap();
+    value["sentences"]
+        .as_array_mut()
+        .unwrap()
+        .push("tank must have at_least_two flow".into());
+    std::fs::write(
+        dir.path().join("company.toml"),
+        toml::to_string(&value).unwrap(),
+    )
+    .unwrap();
+    let cause =
+        Dictionary::load(dir.path(), &["ONT-001".into(), "company".into()], budget()).unwrap_err();
+    assert!(
+        cause.contains("vessel must have exactly_one flow"),
+        "{cause}"
+    );
+    assert!(
+        cause.contains("tank must have at_least_two flow"),
+        "{cause}"
+    );
+}
+
+#[test]
+fn malformed_count_bounds_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
+    std::fs::write(
+        dir.path().join("company.toml"),
+        counted("pump must have exactly_one flow").replace("max = 1", "max = 0"),
+    )
+    .unwrap();
+    let cause =
+        Dictionary::load(dir.path(), &["ONT-001".into(), "company".into()], budget()).unwrap_err();
+    assert!(cause.contains("invalid cardinality"), "{cause}");
+}
+
+#[test]
+fn exclusion_counts_alternatives_not_repeated_members() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
+    std::fs::write(
+        dir.path().join("company.toml"),
+        child("pump must not have both flow and pressure"),
+    )
+    .unwrap();
+    let d = Dictionary::load(dir.path(), &["ONT-001".into(), "company".into()], budget()).unwrap();
+    let point = |measure: &str| RawMappingRow {
+        device: "fixture".into(),
+        equipment: "one".into(),
+        equipment_class: "pump".into(),
+        signal_property: measure.into(),
+        status: "confirmed".into(),
+        ..Default::default()
+    };
+    assert!(check_equipment_rules(&d.ontology, &[point("flow"), point("flow")]).is_empty());
+    assert_eq!(
+        check_equipment_rules(&d.ontology, &[point("flow"), point("pressure")]).len(),
+        1
+    );
+}
+
+#[test]
+fn inherited_exclusion_cannot_be_overridden_by_required_members() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
+    let mut value: toml::Value =
+        toml::from_str(&child("vessel must not have both flow and pressure")).unwrap();
+    value["sentences"].as_array_mut().unwrap().extend([
+        "tank must have flow".into(),
+        "tank must have pressure".into(),
+    ]);
+    std::fs::write(
+        dir.path().join("company.toml"),
+        toml::to_string(&value).unwrap(),
+    )
+    .unwrap();
+    let cause =
+        Dictionary::load(dir.path(), &["ONT-001".into(), "company".into()], budget()).unwrap_err();
+    for sentence in [
+        "vessel must not have both flow and pressure",
+        "tank must have flow",
+        "tank must have pressure",
+    ] {
+        assert!(cause.contains(sentence), "{cause}");
+    }
+}
+
+#[test]
+fn structural_rules_and_counts_are_available_through_the_resolver() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
+    std::fs::write(
+        dir.path().join("company.toml"),
+        child("vessel has part one pump"),
+    )
+    .unwrap();
+    let d = Dictionary::load(dir.path(), &["ONT-001".into(), "company".into()], budget()).unwrap();
+    let port: &dyn ContextResolver = &d.ontology;
+    let rules = port.relationships("tank");
+    assert!(rules.iter().any(|rule| rule.target == "vessel"
+        && rule.relationship == kyubi_core::context::RelationshipKind::Inherits));
+    let part = rules.iter().find(|rule| rule.target == "pump").unwrap();
+    assert_eq!(part.cardinality.unwrap().max, Some(1));
+    assert_eq!(part.sentence, "vessel has part one pump");
+    assert!(
+        Dictionary::default()
+            .ontology
+            .relationships("unknown")
+            .is_empty()
+    );
+}
+
+#[test]
+fn prohibited_confirmed_context_is_refused_before_projection() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
+    std::fs::write(
+        dir.path().join("company.toml"),
+        child("pump must not have both flow and pressure"),
+    )
+    .unwrap();
+    let dictionary =
+        Dictionary::load(dir.path(), &["ONT-001".into(), "company".into()], budget()).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context");
+    let engine = kyubi_context::schema_pack::Catalog::load(&root.join("schema"), budget())
+        .unwrap()
+        .select(&kyubi_context::schema_pack::Selection {
+            packs: vec!["isa95".into()],
+            ..Default::default()
+        })
+        .unwrap()
+        .with_dictionary(dictionary);
+    let rows: Vec<_> = ["flow", "pressure"]
+        .into_iter()
+        .map(|measure| RawMappingRow {
+            device: "fixture".into(),
+            equipment: "one".into(),
+            equipment_class: "pump".into(),
+            address: measure.into(),
+            signal_property: measure.into(),
+            status: "confirmed".into(),
+            ..Default::default()
+        })
+        .collect();
+    let cause =
+        kyubi_context::context_mapping::snapshot(&engine, &[], &rows, "approved".into(), 1000)
+            .unwrap_err();
+    assert!(cause.contains("violates dictionary constraints"), "{cause}");
+    assert!(cause.contains("flow | pressure"), "{cause}");
+}
+
+#[test]
+fn inherited_component_count_conflicts_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
+    let mut value: toml::Value =
+        toml::from_str(&counted("vessel has part exactly_one pump")).unwrap();
+    value["sentences"]
+        .as_array_mut()
+        .unwrap()
+        .push("tank has part at_least_two pump".into());
+    std::fs::write(
+        dir.path().join("company.toml"),
+        toml::to_string(&value).unwrap(),
+    )
+    .unwrap();
+    let cause =
+        Dictionary::load(dir.path(), &["ONT-001".into(), "company".into()], budget()).unwrap_err();
+    assert!(
+        cause.contains("vessel has part exactly_one pump"),
+        "{cause}"
+    );
+    assert!(cause.contains("tank has part at_least_two pump"), "{cause}");
+}
