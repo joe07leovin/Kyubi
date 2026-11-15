@@ -179,3 +179,13 @@ The specifically requested Docker suite was the explicit ignored-test run above.
 Unrun/blocked checks and the unresolved security findings remain exactly those in
 parts 1–2; Windows itself and actual elapsed-month execution were not performed.
 All three parts are delivered on main-work/honest-checks; main was not pushed.
+
+### Final accounting correction
+The final clean-checkout missing-runtime run exposed a summary-label bug: failed
+executions were counted as failures but omitted from "tests run". The gate already
+failed closed. The common summary now includes both passed and failed executions,
+with a regression for four failed executions and two ignored tests. Successful
+run totals are unchanged. Delivered a small follow-up correction commit instead
+of rewriting any pushed part commit; this is one extra commit beyond the three
+part commits requested. The complete missing-runtime simulator now reports four
+run, four failed, zero ignored. Tool checks still report 30 run, two ignored.

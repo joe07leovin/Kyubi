@@ -1,5 +1,8 @@
 """Regression cases for fail-closed check accounting; no services needed."""
 import datetime
+import collections
+import contextlib
+import io
 import importlib.util
 from pathlib import Path
 import unittest
@@ -14,6 +17,11 @@ class Accounting(unittest.TestCase):
         actual = checks.outcomes('test reading ... ok\ntest broker ... ignored, needs broker\n')
         checks.verify(['reading', 'broker'], actual, {'reading': 'ok', 'broker': 'ignored'})
         self.assertEqual(actual['broker'][1], 'needs broker')
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured):
+            checks.report_counts(collections.Counter(ok=0, FAILED=4, ignored=2))
+        self.assertEqual(captured.getvalue(), 'CHECKED: 4 tests run; 2 ignored with reason; 4 failed\n')
+
 
     def test_renamed_deleted_filtered_or_unexecuted_expected_tests_fail(self):
         for actual in [{}, {'renamed': ('ok', '')}, {'reading': ('ignored', 'missing runtime')}]:

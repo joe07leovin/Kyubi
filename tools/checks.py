@@ -51,6 +51,11 @@ def verify(listed, actual, required):
         raise RuntimeError('tests failed')
 
 
+def report_counts(counts):
+    executed = counts['ok'] + counts['FAILED']
+    print(f'CHECKED: {executed} tests run; {counts["ignored"]} ignored with reason; {counts["FAILED"]} failed')
+
+
 def python_tests(plan, suite):
     import unittest
     sys.path.insert(0, str(ROOT))
@@ -88,7 +93,7 @@ def python_tests(plan, suite):
 
     result = unittest.TextTestRunner(stream=sys.stdout, verbosity=2, resultclass=Result).run(loaded)
     counts = collections.Counter(status for status, _ in actual.values())
-    print(f'CHECKED: {counts["ok"]} tests run; {counts["ignored"]} ignored with reason; {counts["FAILED"]} failed')
+    report_counts(counts)
     required = {entry['name']: entry['status'] for entry in plan['expected_python'] if suite in entry['suites']}
     verify(listed, actual, required)
     if not result.wasSuccessful() or not counts['ok']:
@@ -149,7 +154,7 @@ def tests(plan, suite):
         if selected.get('docs'):
             run(['cargo', 'test', '--locked', '--doc', *selected['docs']], cwd=ROOT)
     finally:
-        print(f'CHECKED: {counts["ok"]} tests run; {counts["ignored"]} ignored with reason; {counts["FAILED"]} failed')
+        report_counts(counts)
 
 
 def check_expiry(policy, today=None):
