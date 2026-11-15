@@ -1,5 +1,5 @@
 # Refused records and safe database values
-Status: BUILT
+Status: REDO
 
 Branch: main-work/refused-records, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/refused-records.md and build it.`
@@ -97,3 +97,28 @@ servers are unproven; smoke run (needs Docker for SQL cases); Windows. kyubi-bin
 `workspace_cli::ingress_component_file_uses_shared_review_reopen_and_stale_protection` fails
 here with and without this lane ("cannot tell who is importing": no user name in this container).
 Tutorial: docs/tutorials/refused-records.md.
+
+## Review (2026-11-15, on the laptop, joined with main 69ee4b3)
+Verdict: REDO, small. The branch merges onto main without conflict; fmt and workspace
+clippy -D warnings pass; `cargo test --workspace` here: 1,857 pass, 3 fail, 6 ignored. The
+refusal scenarios, the set-aside store and the bound values all pass on real storage,
+including the SQL, Kafka, MQTT and webhook packages. Not yet run by me: the smoke set and
+the real database servers; I run those after these fixes.
+Fixes:
+1. Three tests fail on the joined tree and pass on main (69ee4b3):
+   - kyubi-config tests/setup.rs `candidates_survive_checkout_line_endings_without_
+     accepting_metadata_changes`: setup.rs:39, `Invalid("descriptor schema is invalid")`.
+   - kyubi-gateway tests/configuration_input.rs `describe_pins_a_verified_workspace_and_
+     exposes_its_captured_driver_policy` (line 154, `before.status.success()`) and
+     `describe_consumes_reviewed_byte_budget_and_preserves_digest_after_reopen` (line 46,
+     "invalid configuration syntax or schema at line 14, column 1").
+   Main moved under you (old file formats are refused now; two front-door crates exist).
+   Merge origin/main, find which of your files these tests now read as a descriptor or a
+   configuration (suspect: the new config/set-aside.toml, or a `[values]` table in a
+   profile), and fix it where it is. Do not loosen either test.
+2. Run `cargo test --workspace` before BUILT, not only the crates you touched; name every
+   test your storage refuses. Run `tools/smoke/run.py` for the cases that need no Docker.
+   The smoke case native-dnp3 is a known open fault on main (a slow live read): report it,
+   do not fix it here.
+3. Say in Result what a person sees in `kyubi status` for a stopped destination, word for
+   word, and add that to the tutorial if it is not there.
