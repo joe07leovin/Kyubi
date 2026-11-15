@@ -10,6 +10,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_BUILD_JOBS: "2"
   RUSTFLAGS: -D warnings
 
 jobs:
@@ -65,12 +67,22 @@ jobs:
       - name: Python package fixture runtime
         run: echo "KYUBI_TEST_PLUGIN_PYTHON=$(command -v python3)" >> "$GITHUB_ENV"
 
+      - name: Independent Parquet readback runtime
+        run: |
+          python3 - <<'PYTHON'
+          import os, subprocess, sys, tomllib
+          version = tomllib.load(open('.github/checks.toml', 'rb'))['python_fixtures']['duckdb']
+          subprocess.check_call([sys.executable, '-m', 'pip', 'install', 'duckdb==' + version])
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              env.write(f'KYUBI_PARQUET_DUCKDB_PYTHON={sys.executable}\n')
+          PYTHON
+
       - uses: Swatinem/rust-cache@v2
 
       - name: Smoke runner and build setup tests
         env:
           KYUBI_TEST_CLEANUP_DOCKER: "1"
-        run: python3 -m unittest tools/smoke/test_run.py tools/smoke/test_cleanup.py tools/test_build_setup.py tools/tests/test_checks.py
+        run: python3 tools/checks.py tests tools
 
       - name: Format
         run: cargo fmt --all --check

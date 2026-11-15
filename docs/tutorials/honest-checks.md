@@ -57,3 +57,7 @@ probe prints three `CAUGHT` lines for an advisory, a GPL dependency, and histori
 token/private-key canaries. It never changes this repository's history. Expired
 exceptions fail before a scan; changing a reviewed test-value file invalidates its
 byte-pinned exception.
+
+`python3 tools/checks.py tests tools-local` checks the tool tests too: expect
+30 run, two ignored with their reasons, zero failed. The checkout regression clones
+its fixture with both automatic line-ending settings and requires identical bytes.

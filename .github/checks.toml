@@ -1259,3 +1259,181 @@ reason = "Only unpublished first-party workspace packages are outside third-part
 added = "2026-11-15"
 expires = "2027-02-15"
 scope = "workspace-licensing"
+
+[suites.tools]
+python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.test_build_setup", "tools.tests.test_checks", "tools.tests.test_line_endings"]
+
+[suites.tools-local]
+python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.test_build_setup", "tools.tests.test_checks", "tools.tests.test_line_endings"]
+
+[suites.tools-windows]
+python_modules = ["tools.tests.test_checks", "tools.tests.test_line_endings"]
+
+[[expected_python]]
+name = "tools.smoke.test_run.Contract.test_all_cases_are_data_and_have_a_real_readiness_and_inventory"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_run.Contract.test_declared_contract_target_and_build_deduplication"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_run.Contract.test_delivery_waits_for_a_fixed_fresh_snapshot_while_the_live_head_advances"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_run.Contract.test_expansion_preserves_embedded_data_braces"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_run.Contract.test_housekeeping_failure_warns_once_and_does_not_stop_smoke"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_run.Contract.test_main_distinguishes_pass_skip_and_failure"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_run.Contract.test_only_declared_identical_refreshes_can_repeat"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_run.Contract.test_receipts_do_not_admit_partial_lines"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_run.Contract.test_recovered_tail_and_previous_worker_cannot_satisfy_restart"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_run.Contract.test_refresh_policy_cannot_hide_missing_or_reordered_new_records"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_run.Contract.test_replay_preserves_metric_evidence_and_reports_ambiguity"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_run.Contract.test_restart_counts_only_new_records_even_when_old_names_differ"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_run.Contract.test_runner_does_not_name_an_adapter_or_protocol"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_run.Contract.test_shared_config_uses_current_sections_and_empty_selections"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_cleanup.Cleanup.test_container_cleanup_removes_own_anonymous_volume_and_preserves_foreign"
+status = "ignored"
+suites = ["tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_cleanup.Cleanup.test_container_cleanup_removes_own_anonymous_volume_and_preserves_foreign"
+status = "ok"
+suites = ["tools"]
+
+[[expected_python]]
+name = "tools.smoke.test_cleanup.Cleanup.test_link_to_foreign_folder_is_refused"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_cleanup.Cleanup.test_pass_removes_own_evidence_failure_retains_and_expiry_spares_foreign_and_active"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_cleanup.Cleanup.test_process_fault_proxy_observes_a_deep_marker_and_reaps_its_child"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_cleanup.Cleanup.test_shared_rehearsal_context_removes_success_and_keeps_failed_evidence"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_cleanup.Cleanup.test_standalone_main_exits_nonzero_for_lock_and_protected_limit"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_cleanup.Cleanup.test_success_removes_deep_paths"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_cleanup.Cleanup.test_trim_only_stale_workspace_artifacts_and_never_a_running_build"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.smoke.test_cleanup.ImageAdmission.test_unpinned_and_latest_images_are_refused_before_any_docker_command"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.test_build_setup.BuildSetup.test_compiler_path_cannot_shadow_child_path"
+status = "ignored"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.test_build_setup.BuildSetup.test_missing_tools_are_named_before_a_build_starts"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.test_build_setup.BuildSetup.test_prior_task_and_temporary_tools_are_not_a_build_dependency"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.test_build_setup.BuildSetup.test_python_child_uses_the_checked_interpreter"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_checks.Accounting.test_exception_expires_and_cannot_hide_missing_metadata"
+status = "ok"
+suites = ["tools", "tools-local", "tools-windows"]
+
+[[expected_python]]
+name = "tools.tests.test_checks.Accounting.test_ignored_without_reason_duplicate_and_failed_tests_fail"
+status = "ok"
+suites = ["tools", "tools-local", "tools-windows"]
+
+[[expected_python]]
+name = "tools.tests.test_checks.Accounting.test_records_executed_and_ignored_reasons"
+status = "ok"
+suites = ["tools", "tools-local", "tools-windows"]
+
+[[expected_python]]
+name = "tools.tests.test_checks.Accounting.test_renamed_deleted_filtered_or_unexecuted_expected_tests_fail"
+status = "ok"
+suites = ["tools", "tools-local", "tools-windows"]
+
+[[expected_python]]
+name = "tools.tests.test_line_endings.LineEndings.test_real_attributes_keep_source_lf_binary_exact_and_frozen_answers_crlf"
+status = "ok"
+suites = ["tools", "tools-local", "tools-windows"]
+
+[python_fixtures]
+# MIT; independent Parquet readback oracle, never shipped in the runtime.
+duckdb = "2.0.0"

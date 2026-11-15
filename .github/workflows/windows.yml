@@ -12,6 +12,8 @@ jobs:
     env:
       KYUBI_SKIP_DOCKER_TESTS: '1'
       CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      CARGO_BUILD_JOBS: "2"
       RUSTFLAGS: -D warnings
     steps:
       - name: Preserve snapshot line endings
@@ -26,6 +28,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
+      - name: Check accounting and checkout bytes
+        run: python tools/checks.py tests tools-windows
       - name: Native build
         id: build
         run: cargo build --locked -p kyubi-bin -p kyubi-gateway

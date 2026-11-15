@@ -1,5 +1,5 @@
 # Checks that cannot pass by doing nothing, and a scan of what we depend on
-Status: BRIEF
+Status: BUILT — dependency gate remains red; unresolved findings in Result
 
 Branch: main-work/honest-checks, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/honest-checks.md and build it.`
@@ -154,3 +154,28 @@ binaries were not executed after that failure. This corrects the provisional
 were not run. Full source/destination storage qualification needs supported storage.
 The security command intentionally exits nonzero for the remaining nine advisory
 IDs and seven MPL dependencies above: this is not a green security qualification.
+
+### Part 3 — checkout bytes and final checks
+Added the repository-wide LF rule for text, explicit binary preservation and four
+named CRLF exceptions: context-010/baseline.toml, company-schema.toml, mapping.csv,
+and context-011/capture.json. These frozen pre-migration answers retain -text and
+their original bytes. Ran `git add --renormalize .` once: no tracked payload needed
+changing (all other text was already LF); no golden output was rewritten.
+A real Git clone regression proves identical source/fixture/snapshot/binary bytes
+with core.autocrlf=true and false, including all four CRLF answers. Both OS workflows
+run that check. The shared command now also delegates Python execution to unittest,
+reports every ignore reason, and checks exact Python test names/statuses from data;
+Linux and Windows tool steps use it. Added the pinned MIT DuckDB test oracle setup
+in Linux CI because independent Parquet verification now requires that runtime.
+
+Final checks: `tests tools-local` PASS — 30 run, 2 ignored with reasons, 0 failed;
+line-ending clone regression PASS; scoped all-target Clippy over all ten touched
+crates PASS; `python tools/build_setup.py -- cargo fmt --check` PASS; diff check PASS.
+On a separate clean checkout of part 2, `tests simulator` PASS (4 run), security
+executes both scanners and FAILS only dependency policy as documented (history 4
+named test matches, working files 3, zero unexcepted); checkout stays clean.
+No broad or ignored/full-workspace test run was substituted for these checks.
+The specifically requested Docker suite was the explicit ignored-test run above.
+Unrun/blocked checks and the unresolved security findings remain exactly those in
+parts 1–2; Windows itself and actual elapsed-month execution were not performed.
+All three parts are delivered on main-work/honest-checks; main was not pushed.

@@ -1,16 +1,30 @@
-crates/kyubi-connectors/src/opcua/setup.toml text eol=lf
-crates/kyubi-connectors/src/opcua/setup-base.toml text eol=lf
-crates/kyubi-connectors/src/opcua/sdk-activation.txt text eol=lf
-crates/kyubi-opcua-common/src/native-sdk-policy.toml text eol=lf
-crates/kyubi-connectors/tests/fixtures/setup-pre-sdk-sharing.toml text eol=lf
+# Text has the same LF bytes on every checkout, independent of core.autocrlf.
+* text=auto eol=lf
+*.rs text eol=lf
+*.py text eol=lf
+*.ps1 text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+*.snap text eol=lf
 
-# These fixtures pin exact pre-migration bytes, including CSV and topic line endings.
-testdata/context-010/* -text whitespace=cr-at-eol
-testdata/context-010/*.bin binary
-testdata/context-010/*.xlsx binary
+# Binary fixtures and assets must never undergo line-ending conversion.
+*.bin binary
+*.xlsx binary
+*.zip binary
+*.gz binary
+*.parquet binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
 
-# Naming captures also pin their exact pre-migration bytes across checkouts.
-testdata/context-011/*.json -text whitespace=cr-at-eol
-
-# Offline benchmark bytes and baselines are reproducible on every host.
-context/bench/** text eol=lf
+# Frozen pre-migration answers must retain their exact original CRLF bytes.
+# -text preserves those bytes in both the repository and every checkout.
+/testdata/context-010/baseline.toml -text whitespace=cr-at-eol
+/testdata/context-010/company-schema.toml -text whitespace=cr-at-eol
+/testdata/context-010/mapping.csv -text whitespace=cr-at-eol
+/testdata/context-011/capture.json -text whitespace=cr-at-eol

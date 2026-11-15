@@ -51,8 +51,54 @@ def verify(listed, actual, required):
         raise RuntimeError('tests failed')
 
 
+def python_tests(plan, suite):
+    import unittest
+    sys.path.insert(0, str(ROOT))
+    selected = plan['suites'][suite]
+    loaded = unittest.defaultTestLoader.loadTestsFromNames(selected['python_modules'])
+
+    def names(node):
+        if isinstance(node, unittest.TestSuite):
+            return [name for child in node for name in names(child)]
+        return [node.id()]
+
+    listed = names(loaded)
+    if len(listed) != len(set(listed)):
+        raise RuntimeError("duplicate Python test identifiers; check the module selection/imports")
+    actual = {}
+
+    class Result(unittest.TextTestResult):
+        def addSuccess(self, test):
+            super().addSuccess(test)
+            actual[test.id()] = ('ok', '')
+
+        def addFailure(self, test, error):
+            super().addFailure(test, error)
+            actual[test.id()] = ('FAILED', '')
+
+        def addError(self, test, error):
+            super().addError(test, error)
+            actual[test.id()] = ('FAILED', '')
+
+        def addSkip(self, test, reason):
+            super().addSkip(test, reason)
+            if not reason:
+                raise RuntimeError('ignored Python test has no reason: ' + test.id())
+            actual[test.id()] = ('ignored', reason)
+
+    result = unittest.TextTestRunner(stream=sys.stdout, verbosity=2, resultclass=Result).run(loaded)
+    counts = collections.Counter(status for status, _ in actual.values())
+    print(f'CHECKED: {counts["ok"]} tests run; {counts["ignored"]} ignored with reason; {counts["FAILED"]} failed')
+    required = {entry['name']: entry['status'] for entry in plan['expected_python'] if suite in entry['suites']}
+    verify(listed, actual, required)
+    if not result.wasSuccessful() or not counts['ok']:
+        raise RuntimeError('Python tests failed or no tests ran')
+
+
 def tests(plan, suite):
     selected = plan['suites'][suite]
+    if 'python_modules' in selected:
+        return python_tests(plan, suite)
     metadata = json.loads(run(['cargo', 'metadata', '--no-deps', '--format-version=1'], cwd=ROOT, capture_output=True).stdout)
     packages = {p['id']: p for p in metadata['packages']}
     seen = set()
@@ -171,6 +217,11 @@ def security(plan):
         name = entry if isinstance(entry, str) else entry.get('id', entry.get('crate'))
         if not any(e['name'] == name and e.get('scope') == 'advisory' for e in plan.get('exceptions', [])):
             raise RuntimeError('undated advisory exception: ' + str(name))
+    if policy['licenses'].get('exceptions'):
+        raise RuntimeError('licence exceptions are not permitted; use the permissive allowlist')
+    if policy['licenses'].get('private', {}).get('ignore') and not any(
+            entry.get('scope') == 'workspace-licensing' for entry in plan.get('exceptions', [])):
+        raise RuntimeError('unpublished-workspace licence scope requires a dated policy entry')
     failures = []
     dependency = subprocess.run(['cargo', 'deny', '--locked', '--config', 'deny.toml', 'check'], cwd=ROOT)
     if dependency.returncode:
