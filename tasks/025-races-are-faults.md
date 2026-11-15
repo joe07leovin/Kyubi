@@ -100,3 +100,10 @@ Fixes:
    Evidence: C:/Users/User/Documents/ChatGPT/025-evidence/dnp3-regression. Find the cause,
    fix it there, and run the full no-Docker smoke set before BUILT, not only the cases named
    in the Brief. My review missed it for the same reason: I ran one batch, not the full set.
+   Second sample at 06:45: 573044d passes again (2 of 2 builds, 4 forms); 9dfbf2b and later
+   fail 4 of 4 builds. The commit changed only two product files (the range decoder and the
+   serde_json dependency of kyubi-core), so the mechanism is not known: do not assume it.
+   What the kept log shows (read-all.json in the evidence folder): the simulator sends the
+   next event as soon as the last is confirmed, about 150 readings a second on one channel;
+   every reading is followed by one "sealed through" record, so the log holds 29,049
+   readings and 29,049 receipts; the smoke check re-reads the whole log on every poll.

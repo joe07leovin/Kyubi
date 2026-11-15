@@ -18,11 +18,15 @@ Nothing new is built until the top five are FIXED.
 | 9 | One garbled reply and a machine is never read again until a restart by hand. | WAITING | cloud builder |
 | 10 | A command with no clear answer locks its target with no time limit. | WAITING | cloud builder |
 | 11 | Many tests skip themselves silently when one setting is missing; a green run may prove less than it looks. | WAITING | reviewer checks |
-| 12 | No scan of the libraries we use for known holes, and no scan for passwords in the repository. | WAITING | reviewer, light job |
+| 12 | No scan of the libraries we use for known holes, and no scan for passwords in the repository. Built 2026-11-15 on a branch: no real password in the history; the library scan is red, see 30 to 32. | DOING | cloud branch, waits for the reviewer |
 | 13 | Context tables have kinds and fields fixed in code. | WAITING | laptop builder, after the stress tool |
 | 14 | One device type can silently lose a kind of reading it does not understand (IEC 104). | WAITING | a fix exists, unchecked |
 | 15 | About 12 finished branches wait for the reviewer's check on the laptop. | DOING | reviewer |
 | 29 | After a restart with readings still to send, the MQTT own-names destination published the newest reading first, then the older ones, then the newest again (real broker, deep run, 2026-11-15: 375, 414, 376 ... 413, 414 on one state topic). A reader of that topic sees time run backwards. Nothing was lost. Evidence: C:/Users/User/Documents/ChatGPT/review-logs/kafka-position/own-names-fail. | WAITING | destination host job, then the stress tool must catch it |
+| 30 | The OPC UA library is under the MPL-2.0 licence; our rule allows permissive licences only. Commercial use is allowed, changes to its own files must be published. Owner decides: a named exception, or replace the library. | WAITING | owner |
+| 31 | Known weakness in the RSA library used when Kyubi creates certificates (RUSTSEC-2023-0071). The fixed version needs the certificate code changed. | WAITING | own job |
+| 32 | Five known weaknesses in certificate checking inside the MQTT client library, still present in its newest release. Affects MQTT over encrypted links. Needs a replacement or a patched client, then the broker cases again. | WAITING | own job |
+| 33 | A source that is told how far the log is sealed gets one extra record per reading, so its log grows twice as fast as its data (seen with DNP3: 29,049 readings, 29,049 receipts in three minutes). | WAITING | with 5, log size |
 | 16 | Rules, cloud copy and multi-site are not built yet; their bad-day behaviour is undefined. | WAITING | later, with those features |
 
 ## From the design review (2026-11-14, read of the code; the stress tool must confirm each)
