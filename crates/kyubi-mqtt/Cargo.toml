@@ -30,12 +30,14 @@ crc32c.workspace = true
 futures-core.workspace = true
 prost.workspace = true
 rumqttc.workspace = true
+kyubi-security.workspace = true
 kyubi-core.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "io-std"] }
 tracing.workspace = true
 
 [dev-dependencies]
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 kyubi-mapping-csv.workspace = true
 kyubi-mapping-xlsx.workspace = true
 rust_xlsxwriter.workspace = true

@@ -4,6 +4,11 @@ all-features = true
 [advisories]
 git-fetch-with-cli = true
 ignore = [
+    { id = "RUSTSEC-2026-0049", reason = "rumqttc error type only; verification on patched 0.103.16; see .github/checks.toml" },
+    { id = "RUSTSEC-2026-0098", reason = "rumqttc error type only; verification on patched 0.103.16; see .github/checks.toml" },
+    { id = "RUSTSEC-2026-0099", reason = "rumqttc error type only; verification on patched 0.103.16; see .github/checks.toml" },
+    { id = "RUSTSEC-2026-0104", reason = "rumqttc error type only; verification on patched 0.103.16; see .github/checks.toml" },
+    { id = "RUSTSEC-2026-0382", reason = "rumqttc error type only; verification on patched 0.103.16; see .github/checks.toml" },
     { id = "RUSTSEC-2023-0071", reason = "OPC UA library only; see .github/checks.toml" },
 ]
 [licenses]

@@ -2443,6 +2443,7 @@ dependencies = [
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
  "kyubi-process",
+ "kyubi-security",
  "kyubi-sink-process",
  "kyubi-wal",
  "proptest",
@@ -2458,6 +2459,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "tokio-rustls",
  "toml",
  "tracing",
 ]

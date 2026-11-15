@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use rumqttc::tokio_rustls::rustls;
+
 use crate::{BrokerAddr, KokonoeTransportError};
 
 use crate::transport::MqttKokonoeTransport;
@@ -63,10 +65,79 @@ impl TlsOptions {
         self
     }
 
-    pub(crate) fn ca_pem(&self) -> &[u8] {
-        &self.ca_pem
+    /// The client's TLS settings with the crypto provider named here, never the
+    /// process default: a build that compiles more than one provider must not
+    /// change, or stop, the broker check. Broker certificates are checked by
+    /// rustls against the given authorities only.
+    pub(crate) fn client_config(&self) -> Result<std::sync::Arc<rustls::ClientConfig>, String> {
+        use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
+        let mut roots = rustls::RootCertStore::empty();
+        let authorities = CertificateDer::pem_slice_iter(&self.ca_pem)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| "the broker CA file is not PEM certificates".to_owned())?;
+        roots.add_parsable_certificates(authorities);
+        if roots.is_empty() {
+            return Err("the broker CA file holds no usable certificate".into());
+        }
+        let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let builder = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|e| e.to_string())?
+            .with_root_certificates(roots);
+        let mut config = match &self.client_auth_pem {
+            None => builder.with_no_client_auth(),
+            Some((cert, key)) => {
+                let chain = CertificateDer::pem_slice_iter(cert)
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|_| {
+                        "the client certificate file is not PEM certificates".to_owned()
+                    })?;
+                if chain.is_empty() {
+                    return Err("the client certificate file holds no certificate".into());
+                }
+                let key = PrivateKeyDer::from_pem_slice(key)
+                    .map_err(|_| "the client key is not a PEM private key".to_owned())?;
+                builder
+                    .with_client_auth_cert(chain, key)
+                    .map_err(|e| format!("the client certificate and key were refused: {e}"))?
+            }
+        };
+        // Each connection is a full handshake: no session secret outlives it.
+        config.resumption = rustls::client::Resumption::disabled();
+        Ok(std::sync::Arc::new(config))
     }
 
+    /// Reads the broker CA and, for mutual TLS, the client certificate through the
+    /// shared bounded certificate reader: each file is at most `limit` bytes and
+    /// must be PEM certificates whose names hold no control characters. The key
+    /// must be a PEM private key. Nothing is read past the limit.
+    pub fn from_files(
+        ca: &std::path::Path,
+        client: Option<(&std::path::Path, Vec<u8>)>,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<Self, kyubi_security::Error> {
+        use kyubi_security::{Encoding, Material};
+        let read = |path: &std::path::Path| -> Result<Vec<u8>, kyubi_security::Error> {
+            let material = Material::read(path, limit)?;
+            material.inspect(Encoding::Pem)?;
+            Ok(material.bytes().to_vec())
+        };
+        let mut options = Self::new(read(ca)?);
+        if let Some((cert, key)) = client {
+            use rustls::pki_types::{PrivateKeyDer, pem::PemObject};
+            if key.len() > limit.get() {
+                return Err(kyubi_security::Error::Budget);
+            }
+            PrivateKeyDer::from_pem_slice(&key).map_err(|_| kyubi_security::Error::Material)?;
+            options = options.with_client_auth(read(cert)?, key);
+        }
+        options
+            .client_config()
+            .map_err(kyubi_security::Error::Profile)?;
+        Ok(options)
+    }
+
+    #[cfg(test)]
     pub(crate) fn client_auth_pem(&self) -> Option<&(Vec<u8>, Vec<u8>)> {
         self.client_auth_pem.as_ref()
     }
