@@ -1,5 +1,5 @@
 # Sources and writes that cannot hurt a machine or get stuck
-Status: BUILT
+Status: REDO
 
 Branch: main-work/source-safety, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/source-safety.md and build it.`
@@ -159,3 +159,35 @@ proof of real filesystem crash durability.
 
 Part commits: `4adafd2` (reading rate), `30936ab` (shared retry and source recovery),
 and the final branch commit (uncertain target release). No commits were pushed to main.
+
+## Review (2026-11-15, on the laptop, joined with main 69ee4b3)
+Verdict: REDO. The three parts do what the Brief asked and 400 tests pass here on real
+storage (core, config, source-process with the log-backed and outage cases, command, the
+front door). It cannot merge yet:
+1. `cargo test -p kyubi-bin` was never run: 17 of its tests fail, 12 of them with "Source
+   ...: policy.device_address is required to share the read budget across connections"
+   (run_reload, workspace catalog, package setup, package browse). The same refusal will
+   hit every smoke case, every tutorial and every existing workspace.
+2. Do not make a person type the device a second time. The device identity comes from what
+   the connection already says: each package declares, as data, which of its settings name
+   the device (endpoint host, serial port, unit). `policy.device_address` stays as an
+   optional override for the cases that cannot be derived (a gateway in front of several
+   devices). A connection whose identity can be neither derived nor read is refused with
+   the plain cause. Two connections that derive the same identity share one budget.
+3. Catch up with main first: `git merge origin/main`. These joins are needed; I have done
+   them once, so they are known to work:
+   - Cargo.toml: keep main's two front-door lines and your `url` line.
+   - crates/kyubi-config/src/lib.rs: main has deleted every old-version reader (V1..V6,
+     legacy_packages, extend_*): take main's side in all three conflicts; do not re-add
+     fault_controls to old versions. A stored revision without it is Obsolete, as main
+     already does for the others. Remove what then becomes unused.
+   - crates/kyubi-source-process/tests/session.rs: keep your device line and main's
+     `recovery: defaults.recovery`.
+   - crates/kyubi-front-door lists every SourceStatus field on purpose: add `diagnostic`
+     and `next_try` to wire.rs (as "diagnostic" and "next_try_ms") and to fake.rs.
+4. Before BUILT run every test of the workspace that your storage allows, name each one it
+   refuses, and run `tools/smoke/run.py` for the cases that need no Docker. The smoke case
+   native-dnp3 is a known open fault on main (a slow live read): report it, do not fix it
+   here and do not count it against this branch.
+5. The tutorial and every `connectors/*/smoke.toml` work unchanged after 2. If one must
+   change, say which and why.
