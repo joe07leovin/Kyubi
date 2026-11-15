@@ -4,6 +4,10 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-15
+- The front door exists as its own piece: one entrance that checks who is asking and what
+  they may do, limits and times every call, and hands every change and refusal to the
+  engine to record. It answers against a pretend engine only; the real engine is not
+  connected yet. (tasks/lanes/front-door.md, docs/tutorials/front-door.md)
 - Kafka on a real broker delivers to the end again: a missing context topic is refused at
   once with a plain cause instead of stalling. Kafka and MQTT also have smoke cases that need
   no Docker. (tasks/known-holes.md 3)
