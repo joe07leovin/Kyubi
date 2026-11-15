@@ -4,6 +4,12 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-15
+- A reading a destination refuses for good no longer blocks delivery: it is set aside with
+  one alarm, and after a set number in a row the destination stops and waits for a person;
+  database values are sent as parameters, never as text inside a command. After a restart,
+  no destination announces a newer value before the older ones still to send. Proven on
+  the real Kafka, MQTT, PostgreSQL, MySQL, MariaDB, SQL Server, TimescaleDB and InfluxDB
+  servers. (tasks/lanes/refused-records.md, tasks/lanes/order-after-restart.md)
 - A test that fails once is treated as a fault: seven causes behind "fails only when the
   laptop is busy" are fixed and each proven fifty times under load. Reading the log of a
   busy site takes seconds again, not minutes; settings with numbers are read the same

@@ -189,6 +189,15 @@ fn open(t: &Fake, file: &PositionFile) -> KokonoePublisher<Fake, Enc> {
     .unwrap()
 }
 
+/// The destination already confirmed records up to `n`.
+fn confirmed(file: &PositionFile, n: u64) {
+    file.save(&kyubi_core::KokonoePosition::new(
+        &sample_log(),
+        Some(kyubi_core::SeqId::new(n).unwrap()),
+    ))
+    .unwrap();
+}
+
 async fn turns(p: &mut KokonoePublisher<Fake, Enc>, log: &mut InMemoryLogStore, n: usize) {
     for _ in 0..n {
         p.turn(log).await;
@@ -196,7 +205,7 @@ async fn turns(p: &mut KokonoePublisher<Fake, Enc>, log: &mut InMemoryLogStore, 
 }
 
 #[tokio::test]
-async fn resume_from_record_1_does_not_move_the_retained_value_backwards() {
+async fn resume_from_record_1_publishes_the_log_in_order() {
     let dir = tempfile::tempdir().unwrap();
     // No position file: resume from record 1 although 1..=3 are in the log.
     let file = PositionFile::new(dir.path().join("kokonoe.pos"));
@@ -205,15 +214,11 @@ async fn resume_from_record_1_does_not_move_the_retained_value_backwards() {
     let mut p = open(&t, &file);
     turns(&mut p, &mut log, 5).await;
 
-    // Birth retains the latest (3); the replay of 1..=3 is never retained.
+    // Nothing is confirmed, so birth announces nothing ahead of the stream;
+    // each record becomes the retained latest when the stream reaches it.
     assert_eq!(
         t.state_publishes(),
-        [
-            ("3".into(), true),
-            ("1".into(), false),
-            ("2".into(), false),
-            ("3".into(), false)
-        ]
+        [("1".into(), true), ("2".into(), true), ("3".into(), true)]
     );
     assert_eq!(p.persisted().map(|s| s.get()), Some(3));
 
@@ -221,6 +226,23 @@ async fn resume_from_record_1_does_not_move_the_retained_value_backwards() {
     log.append(vec![value(4000)]).await.unwrap();
     turns(&mut p, &mut log, 3).await;
     assert_eq!(t.state_publishes().last(), Some(&("4".into(), true)));
+}
+
+#[tokio::test]
+async fn a_restart_with_a_backlog_never_announces_a_record_ahead_of_older_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
+    // Stopped with 2..=3 sealed but only 1 confirmed by the destination.
+    confirmed(&file, 1);
+    let mut log = log_with(3).await;
+    let t = Fake::default();
+    let mut p = open(&t, &file);
+    turns(&mut p, &mut log, 5).await;
+    // Birth repeats the confirmed latest (1); the backlog follows in order.
+    assert_eq!(
+        t.state_publishes(),
+        [("1".into(), true), ("2".into(), true), ("3".into(), true)]
+    );
 }
 
 #[tokio::test]
@@ -251,6 +273,7 @@ async fn birth_on_a_new_session_only_and_status_online_with_offline_will() {
     let dir = tempfile::tempdir().unwrap();
     let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = log_with(2).await;
+    confirmed(&file, 2);
     let t = Fake::default();
     let mut p = open(&t, &file).with_status(STATUS);
     assert_eq!(
@@ -278,6 +301,7 @@ async fn a_fresh_process_births_at_startup_even_with_the_session_kept() {
     let dir = tempfile::tempdir().unwrap();
     let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = log_with(2).await;
+    confirmed(&file, 2);
     let t = Fake::default();
     // The broker kept the session: the first connect reports `true`.
     t.broker.lock().unwrap().sessions.push_back(true);
@@ -294,20 +318,12 @@ async fn a_gap_as_the_newest_event_is_what_the_rebuilt_view_publishes() {
     let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = log_with(2).await;
     log.append(vec![gap(3000)]).await.unwrap();
+    confirmed(&file, 3);
     let t = Fake::default();
     let mut p = open(&t, &file);
     turns(&mut p, &mut log, 5).await;
-    // Birth retains the gap, never the last good value (2); the replay of
-    // 1..=3 is not retained.
-    assert_eq!(
-        t.state_publishes(),
-        [
-            ("gap3".into(), true),
-            ("1".into(), false),
-            ("2".into(), false),
-            ("gap3".into(), false)
-        ]
-    );
+    // Birth retains the gap, never the last good value (2).
+    assert_eq!(t.state_publishes(), [("gap3".into(), true)]);
 }
 
 #[test]
@@ -397,6 +413,7 @@ async fn json_rebuild_uses_the_captured_history_batch() {
     let fake = Fake::default();
     let dir = tempfile::tempdir().unwrap();
     let file = PositionFile::new(dir.path().join("batch.pos"));
+    confirmed(&file, 5);
     let settings = kyubi_mqtt::MqttSettings {
         view_rebuild_records: 2,
         ..Default::default()

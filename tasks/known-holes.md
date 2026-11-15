@@ -17,10 +17,10 @@ Done, in the product:
 - [x] Timing faults: seven causes fixed; live log read no longer slow; numbers read the
       same however Kyubi is built
 - [x] Working rules: every task proves load, failure and attack behaviour
+- [x] Refused records set aside; safe database values
+- [x] Order kept after a restart
 
 Built, waiting for inspection on the laptop, in this order:
-- [ ] Refused records set aside; safe database values
-- [ ] Order kept after a restart
 - [ ] Safe reading of machines
 - [ ] Library weaknesses, with the library and password scan
 - [ ] Destinations on a bad day (must catch up with main; not signed off by its builder)
@@ -40,10 +40,10 @@ Next, in this order:
 | 2 | Store and forward is proven only on a tiny fake outage, not on a real server stopped for minutes or hours. | WAITING | stress tool |
 | 2b | Many sources and many destinations at once have never been run under load: does one flooding source or one dead destination hurt the others? | WAITING | stress tool, second stage |
 | 3 | On a real Kafka broker the "sent up to here" bookmark stalled. Cause: the broker lacked the context topic and Kafka never confirms a record for a topic that is not there. Now checked first, fails at once with a plain cause. Real broker: short and deep runs pass (2026-11-15). | FIXED | merged |
-| 4 | One reading a destination refuses for good blocks that destination forever. Decided: set aside, alarm, stop after a limit. | WAITING | cloud builder |
+| 4 | One reading a destination refused for good blocked that destination forever. Now it is set aside with one alarm and delivery continues; after a set number in a row the destination stops and waits for a person; a command resends the set-aside ones. Proven on every destination package and on the real PostgreSQL, MySQL, MariaDB, SQL Server, TimescaleDB and InfluxDB servers (2026-11-15). | FIXED | merged |
 | 5 | The sealed log is never trimmed or compressed. The disk fills, then reading stops. | WAITING | design first, then a task |
 | 6 | Nothing stops a setting that asks a machine controller for data far too often. | WAITING | cloud builder |
-| 7 | Values are put into database commands as text. No test tries a hostile value. | WAITING | cloud builder |
+| 7 | Values were put into database commands as text. Now every shipped database profile sends them as parameters, and a profile that cannot is refused when it loads; hostile values are stored exactly or refused, never run. CSV exports keep formula-like cells as text. | FIXED | merged |
 | 8 | Tests failed when the laptop was busy. Seven causes found and fixed in task 025, each proven 50 of 50 under load. | FIXED | task 025 |
 | 9 | One garbled reply and a machine is never read again until a restart by hand. | WAITING | cloud builder |
 | 10 | A command with no clear answer locks its target with no time limit. | WAITING | cloud builder |
@@ -52,7 +52,7 @@ Next, in this order:
 | 13 | Context tables have kinds and fields fixed in code. | WAITING | laptop builder, after the stress tool |
 | 14 | One device type can silently lose a kind of reading it does not understand (IEC 104). | WAITING | a fix exists, unchecked |
 | 15 | About 12 finished branches wait for the reviewer's check on the laptop. | DOING | reviewer |
-| 29 | After a restart with readings still to send, the MQTT own-names destination published the newest reading first, then the older ones, then the newest again (real broker, deep run, 2026-11-15: 375, 414, 376 ... 413, 414 on one state topic). A reader of that topic sees time run backwards. Nothing was lost. Evidence: C:/Users/User/Documents/ChatGPT/review-logs/kafka-position/own-names-fail. | WAITING | destination host job, then the stress tool must catch it |
+| 29 | After a restart with readings still to send, an MQTT destination published the newest reading first. Cause: at start it announced the latest value it held, including ones the broker had not confirmed. Now the latest waits until the backlog reaches it; every destination package checks this rule. Real broker, short and deep, pass (2026-11-15). | FIXED | merged |
 | 30 | The OPC UA library is under the MPL-2.0 licence; our rule allows permissive licences only. Decided 2026-11-15 (the owner left it to the reviewer): a named exception for that library only; Kyubi never changes its files; a review date in the scan's exception list. PLC4X stays the fallback. | DECIDED | scan branch adds the entry |
 | 31 | Known weakness in the RSA library used when Kyubi creates certificates (RUSTSEC-2023-0071). The fixed version needs the certificate code changed. | WAITING | own job |
 | 32 | Five known weaknesses in certificate checking inside the MQTT client library, still present in its newest release. Affects MQTT over encrypted links. Needs a replacement or a patched client, then the broker cases again. | WAITING | own job |

@@ -85,6 +85,60 @@ pub trait Fixture: DeliveryFactory {
     fn confirmed(&self) -> Vec<SeqId>;
     /// Package-owned state root, inspected for the private credential canary.
     fn directory(&self) -> &Path;
+    /// Everything the far side received, in arrival order, per topic or key. `None` only
+    /// for a far side that keeps no arrival order (a table holding one row per record);
+    /// the restart scenario then checks completeness through [`Self::confirmed`].
+    fn received(&self) -> Option<Vec<Received>> {
+        None
+    }
+}
+/// One message as the far side received it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Received {
+    /// The topic or key it arrived on.
+    pub key: String,
+    /// The log sequence it carries.
+    pub sequence: u64,
+    /// What must be identical when the same record arrives again.
+    pub evidence: Vec<u8>,
+}
+/// The order rule for every destination: on one topic or key, a record arrives for the
+/// first time only after every record before it in the log, and a record that arrives
+/// again is byte-identical to its first copy (an at-least-once repeat, never a change).
+/// Every `expected` sequence arrives. Returns a cause instead of panicking so callers
+/// can test the rule itself.
+pub fn forward_only(received: &[Received], expected: &[u64]) -> Result<(), String> {
+    let mut seen: std::collections::BTreeMap<&str, std::collections::BTreeMap<u64, &[u8]>> =
+        Default::default();
+    for message in received {
+        let key = seen.entry(&message.key).or_default();
+        match key.get(&message.sequence) {
+            Some(first) if *first != message.evidence.as_slice() => {
+                return Err(format!(
+                    "{} sequence {} arrived again changed",
+                    message.key, message.sequence
+                ));
+            }
+            Some(_) => {}
+            None => {
+                if let Some((newest, _)) = key.last_key_value()
+                    && *newest > message.sequence
+                {
+                    return Err(format!(
+                        "{} sequence {} arrived after {}",
+                        message.key, message.sequence, newest
+                    ));
+                }
+                key.insert(message.sequence, &message.evidence);
+            }
+        }
+    }
+    let arrived: std::collections::BTreeSet<u64> =
+        seen.values().flat_map(|k| k.keys().copied()).collect();
+    match expected.iter().find(|s| !arrived.contains(s)) {
+        Some(missing) => Err(format!("sequence {missing} never arrived")),
+        None => Ok(()),
+    }
 }
 /// Direct backend session exercises exactly the same decode/confirmation contract as server dispatch.
 pub struct BackendSession {
@@ -363,6 +417,7 @@ pub async fn contract<F: Fixture + 'static>(
             .collect::<Vec<_>>(),
         (1..=6).collect::<Vec<_>>()
     );
+    restart_with_backlog(&fixture, &mut wal, &positions).await;
     assert_private(replica_fixture.directory());
     assert_private(fixture.directory());
     assert_private(healthy.directory());
@@ -821,6 +876,54 @@ pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
     drop(log);
     wal.close().await.unwrap();
 }
+/// Stop with a backlog the destination took but did not confirm, start again while
+/// newer readings arrive, and check what the far side received across both runs.
+async fn restart_with_backlog<F: Fixture + 'static>(
+    fixture: &Arc<F>,
+    wal: &mut WalWriter<Sealing>,
+    positions: &Arc<dyn PositionStore>,
+) {
+    let mut log = wal.reader();
+    let before = positions.load("first", log.log()).unwrap().unwrap().get();
+    wal.append((before + 1..=before + 6).map(record).collect())
+        .await
+        .unwrap();
+    let mut stopping = sink(fixture.clone(), "first", positions.clone());
+    let mut session = fixture.open(log.log()).await.unwrap();
+    fixture.available(false);
+    let _ = tokio::time::timeout(
+        Duration::from_millis(200),
+        stopping.turn(&mut log, &mut *session),
+    )
+    .await;
+    // Stopped with readings still to send: no clean close, nothing more confirmed.
+    drop(session);
+    drop(stopping);
+    assert_eq!(
+        positions.load("first", log.log()).unwrap().unwrap().get(),
+        before
+    );
+    fixture.available(true);
+    wal.append(vec![record(before + 7), record(before + 8)])
+        .await
+        .unwrap();
+    let head = before + 8;
+    let mut started = sink(fixture.clone(), "first", positions.clone());
+    let mut session = fixture.open(log.log()).await.unwrap();
+    while started.position().map_or(0, SeqId::get) < head {
+        assert!(started.turn(&mut log, &mut *session).await.unwrap());
+    }
+    session.close().await.unwrap();
+    let expected: Vec<u64> = (1..=head).collect();
+    match fixture.received() {
+        Some(received) => forward_only(&received, &expected).unwrap(),
+        None => {
+            let confirmed: std::collections::BTreeSet<u64> =
+                fixture.confirmed().iter().map(|s| s.get()).collect();
+            assert!(expected.iter().all(|s| confirmed.contains(s)));
+        }
+    }
+}
 /// Inspect fixture-owned state, never real application state or user credentials.
 pub fn assert_private(directory: &Path) {
     for entry in std::fs::read_dir(directory).unwrap() {
@@ -863,4 +966,44 @@ pub async fn context_contract(
         drop(session);
     }
     rows
+}
+
+#[cfg(test)]
+mod order_rule {
+    use super::{Received, forward_only};
+    fn at(key: &str, sequence: u64, evidence: &str) -> Received {
+        Received {
+            key: key.into(),
+            sequence,
+            evidence: evidence.into(),
+        }
+    }
+    #[test]
+    fn a_newer_record_ahead_of_an_older_one_is_refused() {
+        let seen = [at("t", 1, "a"), at("t", 3, "c"), at("t", 2, "b")];
+        assert_eq!(
+            forward_only(&seen, &[1, 2, 3]).unwrap_err(),
+            "t sequence 2 arrived after 3"
+        );
+    }
+    #[test]
+    fn an_identical_repeat_is_allowed_and_a_changed_one_is_not() {
+        let repeat = [at("t", 1, "a"), at("t", 2, "b"), at("t", 1, "a")];
+        assert!(forward_only(&repeat, &[1, 2]).is_ok());
+        let changed = [at("t", 1, "a"), at("t", 1, "x")];
+        assert!(
+            forward_only(&changed, &[1])
+                .unwrap_err()
+                .contains("changed")
+        );
+    }
+    #[test]
+    fn keys_are_independent_and_a_missing_record_is_named() {
+        let seen = [at("a", 2, "b"), at("b", 1, "a")];
+        assert!(forward_only(&seen, &[1, 2]).is_ok());
+        assert_eq!(
+            forward_only(&seen, &[1, 2, 3]).unwrap_err(),
+            "sequence 3 never arrived"
+        );
+    }
 }

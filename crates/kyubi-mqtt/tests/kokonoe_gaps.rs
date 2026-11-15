@@ -230,18 +230,20 @@ async fn a_restart_births_the_gap_not_an_older_backfill_and_routes_the_recovery(
     ])
     .await
     .unwrap();
-    // A fresh process with no position rebuilds the retained view and
-    // resolves the recovery from the original sealed gap during replay.
+    // A restart with 1..=3 confirmed rebuilds the retained view from them and
+    // resolves the recovery from the original sealed gap.
+    file.save(&kyubi_core::KokonoePosition::new(
+        &sample_log(),
+        Some(SeqId::new(3).unwrap()),
+    ))
+    .unwrap();
     let t = Fake::default();
     let mut p = open(&t, &file);
     turns(&mut p, &mut log, 5).await;
     assert_eq!(
         summary(&t.sent()),
         [
-            (STATE, 2, true), // birth: the gap
-            (STATE, 1, false),
-            (STATE, 2, false),
-            (STATE, 3, false),
+            (STATE, 2, true), // birth: the gap, not the older backfill (3)
             (RECOVERY, 4, false),
         ]
     );
