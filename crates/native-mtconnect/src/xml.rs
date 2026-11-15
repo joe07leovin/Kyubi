@@ -23,15 +23,12 @@ pub struct Document {
     pub items: Vec<String>,
     pub observations: Vec<Observation>,
 }
-fn attrs(e: &BytesStart<'_>, reader: &Reader<&[u8]>) -> Result<BTreeMap<String, String>, E> {
+fn attrs(e: &BytesStart<'_>) -> Result<BTreeMap<String, String>, E> {
     let mut out = BTreeMap::new();
     for attr in e.attributes() {
         let attr = attr.map_err(config)?;
-        let name = std::str::from_utf8(attr.key.as_ref())
-            .map_err(config)?
-            .to_owned();
-        let value = attr
-            .decode_and_unescape_value(reader.decoder())
+        let name = attr.key.as_ref().to_owned();
+        let value = quick_xml::escape::unescape(&attr.value)
             .map_err(config)?
             .into_owned();
         if out.insert(name, value).is_some() {
@@ -61,10 +58,8 @@ pub fn decode(body: &[u8], maximum: usize) -> Result<Document, E> {
                 if completed {
                     return Err(E::Configuration);
                 }
-                let a = attrs(e, &reader)?;
-                let name = std::str::from_utf8(e.local_name().as_ref())
-                    .map_err(config)?
-                    .to_owned();
+                let a = attrs(e)?;
+                let name = e.local_name().as_ref().to_owned();
                 let is_empty =
                     body.get(reader.buffer_position().saturating_sub(2) as usize) == Some(&b'/');
                 if observation.is_some() {
@@ -163,14 +158,14 @@ pub fn decode(body: &[u8], maximum: usize) -> Result<Document, E> {
             }
             Event::Text(e) => {
                 if let Some((_, obs)) = &mut observation {
-                    let text = e.decode().map_err(config)?;
+                    let text = e.as_ref();
                     obs.value
-                        .push_str(&quick_xml::escape::unescape(&text).map_err(config)?);
+                        .push_str(&quick_xml::escape::unescape(text).map_err(config)?);
                 }
             }
             Event::GeneralRef(e) => {
                 if let Some((_, obs)) = &mut observation {
-                    let name = e.decode().map_err(config)?;
+                    let name = e.as_ref();
                     let text = format!("&{name};");
                     obs.value
                         .push_str(&quick_xml::escape::unescape(&text).map_err(config)?);
@@ -180,7 +175,7 @@ pub fn decode(body: &[u8], maximum: usize) -> Result<Document, E> {
             }
             Event::CData(e) => {
                 if let Some((_, obs)) = &mut observation {
-                    obs.value.push_str(&e.decode().map_err(config)?);
+                    obs.value.push_str(e.as_ref());
                 }
             }
             Event::DocType(_) => return Err(E::Unsupported),

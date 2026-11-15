@@ -1184,3 +1184,78 @@ commands = [{ args = ["-p", "kyubi-source-process", "--test", "session"], filter
 [suites.simulator]
 timeout_seconds = 180
 commands = [{ args = ["-p", "kyubi-source-process", "--test", "session"], filter = "credentials_v2" }]
+
+[[exceptions]]
+name = "simulator-curl-auth-user-0"
+reason = "Literal demo-key/demo-secret or simulated-session-token for an in-repo simulator, never a service credential."
+added = "2026-11-15"
+expires = "2027-02-15"
+scope = "history"
+fingerprint = "1898821aa1655a24d8542f1c26cfe0ba6a62a465:docs/tutorials/adapter-native-tulip.md:curl-auth-user:83"
+
+[[exceptions]]
+name = "simulator-curl-auth-header-1"
+reason = "Literal demo-key/demo-secret or simulated-session-token for an in-repo simulator, never a service credential."
+added = "2026-11-15"
+expires = "2027-02-15"
+scope = "history"
+fingerprint = "1898821aa1655a24d8542f1c26cfe0ba6a62a465:docs/tutorials/adapter-native-emaint.md:curl-auth-header:106"
+
+[[exceptions]]
+name = "simulator-curl-auth-user-2"
+reason = "Literal demo-key/demo-secret or simulated-session-token for an in-repo simulator, never a service credential."
+added = "2026-11-15"
+expires = "2027-02-15"
+scope = "history"
+fingerprint = "9ad8fd3b2ffe894aa7eafa7c00cbb7bd8f4a9299:docs/tutorials/adapter-native-tulip.md:curl-auth-user:74"
+
+[[exceptions]]
+name = "local-tls-test-key"
+reason = "Public disposable TLS fixture key, trusted only by the loopback TLS tests."
+added = "2026-11-15"
+expires = "2027-02-15"
+scope = "history"
+fingerprint = "3e750e094dc8f093d463fe15f27fe235c1a70ff5:crates/kyubi-ingest-json/tests/fixtures/tls/server-key.pem:private-key:1"
+
+[[exceptions]]
+name = "working-test-value-adapter-native-tulip"
+reason = "Exact file bytes containing the named simulator test value above; changing the file invalidates this exception."
+added = "2026-11-15"
+expires = "2027-02-15"
+scope = "working"
+path = "docs/tutorials/adapter-native-tulip.md"
+rule = "curl-auth-user"
+sha256 = "8ba759392e3fcbff2fe1fd95cfd86a25add5af7b6ac12da396a765e111318303"
+
+[[exceptions]]
+name = "working-test-value-adapter-native-emaint"
+reason = "Exact file bytes containing the named simulator test value above; changing the file invalidates this exception."
+added = "2026-11-15"
+expires = "2027-02-15"
+scope = "working"
+path = "docs/tutorials/adapter-native-emaint.md"
+rule = "curl-auth-header"
+sha256 = "ae6e65754c8206425508864c2c038e0f4ed2620eb6a9de4a473989153dd41430"
+
+[[exceptions]]
+name = "working-test-value-server-key"
+reason = "Exact file bytes containing the named simulator test value above; changing the file invalidates this exception."
+added = "2026-11-15"
+expires = "2027-02-15"
+scope = "working"
+path = "crates/kyubi-ingest-json/tests/fixtures/tls/server-key.pem"
+rule = "private-key"
+sha256 = "184c3cb49576f2971b70e1f86178d2c8c011421384c0796c5e2107bd3b99997a"
+
+[security_tools]
+cargo_deny = "0.20.2"
+gitleaks = "8.30.1"
+cargo_deny_linux_sha256 = "9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f"
+gitleaks_linux_sha256 = "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+
+[[exceptions]]
+name = "unpublished-first-party-licensing"
+reason = "Only unpublished first-party workspace packages are outside third-party licence checking; this does not grant any licence or exempt a registry dependency."
+added = "2026-11-15"
+expires = "2027-02-15"
+scope = "workspace-licensing"

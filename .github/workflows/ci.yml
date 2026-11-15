@@ -19,9 +19,36 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       # The Docker-backed tests (OPC UA against opc-plc, ADR 0008) must
       # always run here; skipping them is only allowed on a developer machine.
+      - name: Pinned security tools
+        run: |
+          python3 - <<'PYTHON'
+          import os, tomllib
+          policy = tomllib.load(open('.github/checks.toml', 'rb'))['security_tools']
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              for name, value in policy.items():
+                  env.write(f'{name.upper()}={value}\n')
+          PYTHON
+      - name: Install verified scanner binaries
+        run: |
+          curl -fLsS "https://github.com/EmbarkStudios/cargo-deny/releases/download/$CARGO_DENY/cargo-deny-$CARGO_DENY-x86_64-unknown-linux-musl.tar.gz" -o /tmp/cargo-deny.tar.gz
+          echo "$CARGO_DENY_LINUX_SHA256  /tmp/cargo-deny.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/cargo-deny.tar.gz -C /tmp
+          install "/tmp/cargo-deny-$CARGO_DENY-x86_64-unknown-linux-musl/cargo-deny" "$HOME/.cargo/bin/cargo-deny"
+          curl -fLsS "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS/gitleaks_${GITLEAKS}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          echo "$GITLEAKS_LINUX_SHA256  /tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          install /tmp/gitleaks "$HOME/.cargo/bin/gitleaks"
+      - name: Dependency and repository security policy
+        run: python3 tools/checks.py security
+      - name: Hostile policy probes
+        if: ${{ !cancelled() }}
+        run: python3 tools/tests/security_probe.py
+
       - name: Docker tests are not skipped
         run: |
           if [ -n "${KYUBI_SKIP_DOCKER_TESTS:-}" ]; then

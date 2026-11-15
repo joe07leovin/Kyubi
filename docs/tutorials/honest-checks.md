@@ -39,3 +39,21 @@ a renamed, deleted, unexecuted or unexpectedly ignored required test fails the c
 `tests rehearsals` needs the explicit preview and broker rehearsal settings.
 A full local run also needs a supported local filesystem for sealed-log recovery;
 an unsupported filesystem is an error, never a successful skip.
+
+For dependency and secret checks, install the scanner versions recorded in
+`.github/checks.toml` (the Linux workflow downloads and verifies their recorded
+archive hashes), then run:
+
+```sh
+python3 tools/checks.py security
+python3 tools/tests/security_probe.py
+```
+
+Security checks require complete Git history and scan both history and working
+files. The current dependency gate exits nonzero for unresolved findings listed in
+`tasks/lanes/honest-checks.md`; it must stay red until they are resolved. The
+secrets summaries have zero unexcepted findings. The disposable hostile-branch
+probe prints three `CAUGHT` lines for an advisory, a GPL dependency, and historical
+token/private-key canaries. It never changes this repository's history. Expired
+exceptions fail before a scan; changing a reviewed test-value file invalidates its
+byte-pinned exception.

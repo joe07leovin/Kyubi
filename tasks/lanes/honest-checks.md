@@ -83,3 +83,74 @@ Could not execute Docker fixtures (Docker unavailable), Windows, configured brok
 preview rehearsals (no supplied setup), or real WAL crash/recovery/Parquet runs on
 supported storage (only overlay available). Compile checking includes their targets.
 Tutorial: `docs/tutorials/honest-checks.md`, simulator steps run as written.
+
+### Part 2 — dependency and secret policy
+Added `deny.toml` (all targets/features, deny advisories and non-allowlisted licences,
+report duplicate versions, crates.io only) and `.gitleaks.toml` extending the MIT
+scanner's standard rules. `python tools/checks.py security` runs both checks even
+when dependency policy fails, scans all local refs/history and tracked/unignored
+working files, refuses shallow history and checks every exception's reason/dates.
+Scanner versions and Linux archive SHA-256 pins are data beside the workflows.
+Linux checks out full history, verifies/installs those binaries, runs the command
+and the disposable hostile-branch probes. No history was rewritten.
+
+Dependency scan findings and disposition (RustSec database
+`4ef2df8e806a65e2f1ecc14f56f51249062b23d6`):
+- Fixed calamine 0.37 -> 0.38 (RUSTSEC-2026-0436); moved the remaining quick-xml
+  0.38 user to the existing workspace 0.42 (RUSTSEC-2026-0194/0195). The parser
+  migration retains raw attribute/text unescaping rather than adding normalization.
+- Fixed tiberius 0.12 -> 0.13: removes rustls 0.21, webpki 0.101, pemfile 1 and
+  tokio-rustls 0.24, including RUSTSEC-2026-0346/0349 and the old webpki findings.
+- STILL FAILING, not waived: RSA 0.9.10 RUSTSEC-2023-0071. Its fixed 0.10 uses
+  a different signature/randomness generation than the existing certificate builder;
+  no compatible lock-only upgrade exists. Certificate-generation migration remains.
+- STILL FAILING, not waived: webpki 0.102.8 through the latest rumqttc 0.25.1:
+  RUSTSEC-2026-0049, 0098, 0099, 0104, 0382. Upstream pins that incompatible
+  generation; replacing/patching the client needs transport qualification.
+- STILL FAILING maintenance advisories, not waived: paste (2024-0436) through
+  ratatui/tui-textarea; rustls-pemfile 2 (2025-0134) through current TLS consumers;
+  unsafe-libyaml (2024-0449) through async-opcua's serde_yaml. Replacing their
+  owning libraries is not a compatible dependency update.
+- STILL FAILING licences, not waived: MPL-2.0 on async-opcua, -client, -core,
+  -crypto, -macros, -nodes and -types. No permissive replacement was introduced;
+  replacing that SDK is a separate adapter implementation, and its licence cannot
+  be changed here. GPL/LGPL/AGPL and MPL remain outside the allowlist.
+- The initial 54 unpublished first-party licence diagnostics are scoped out by
+  the existing publish=false ownership boundary, with a named dated policy entry;
+  no first-party licence was invented and registry dependencies are still checked.
+  Path-only workspace dependencies are exempt from wildcard version diagnostics;
+  external wildcard requirements remain denied. Sources pass.
+- Duplicate-version warnings are reported, as requested, for base64, block-buffer,
+  const-oid, cpufeatures, crossterm, crypto-common, digest, fallible-iterator,
+  foldhash, getrandom, hashbrown, heck, hmac, itertools, linux-raw-sys, lru,
+  num-bigint, r-efi, rand, rand_chacha, rand_core, rustix, rustls-webpki, sha2,
+  socket2, syn, unicode-width, wasi and windows-sys. No unqualified major-version
+  migrations were made just to suppress these warnings.
+
+Secrets: four history matches: Tulip's literal demo-key/demo-secret in two commits,
+eMaint's literal simulated-session-token, and the public disposable TLS fixture
+private key. Three working-tree matches are the same test values. Each history
+exception pins the exact commit/path/rule/line fingerprint; each working exception
+pins path/rule plus whole-file SHA-256. Names, causes and added/expiry dates are
+recorded in `.github/checks.toml`; all expire 2027-02-15. No real secret was found,
+no broad scanner allowlist added, no history rewritten. Both secret scans PASS with
+zero unexcepted findings. New/changed values fail; old exceptions expire closed.
+
+Actual hostile runs: `python tools/tests/security_probe.py` PASS: known RSA advisory
+caught with nonzero status; GPL-3.0-only dependency caught with nonzero status;
+a token and private key committed on a disposable hostile branch, then removed
+from HEAD, still caught in history with nonzero status. Date regression advances
+past expiry and fails. These probes use temporary repositories, not this history.
+
+Validation: scoped all-target Clippy on the three upgrade consumers PASS; workbook
+suite PASS (36 tests), XML unit tests PASS (3), native wire/sequence-hole probes
+PASS (2). Native installed source contract FAILS on overlay; SQL destination suite
+has 5 pass, 1 FAIL on overlay. No product storage policy was bypassed. Python tool
+regressions PASS (31 tests, 2 explicit ignores: Windows semantics and Docker cleanup).
+The Docker daemon is available: the named Docker run was attempted and its six
+browse tests FAIL because the pinned image download is Forbidden; later Docker
+binaries were not executed after that failure. This corrects the provisional
+"Docker unavailable" wording in part 1. Windows and real SQL-server/TLS integration
+were not run. Full source/destination storage qualification needs supported storage.
+The security command intentionally exits nonzero for the remaining nine advisory
+IDs and seven MPL dependencies above: this is not a green security qualification.

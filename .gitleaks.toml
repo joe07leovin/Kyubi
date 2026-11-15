@@ -1,0 +1,5 @@
+title = "Repository and complete-history secret checks"
+[extend]
+useDefault = true
+# No broad path, commit, or token allowlists. Exact test-value exceptions are
+# reviewed in .github/checks.toml and checked by tools/checks.py after scanning.

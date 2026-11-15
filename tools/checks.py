@@ -117,15 +117,102 @@ def check_expiry(policy, today=None):
             raise RuntimeError(f'exception outside its dates: {exception["name"]}')
 
 
+def secret_scan(args, scope, exceptions):
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix='kyubi-scan-report-') as temp:
+        report = Path(temp) / 'findings.json'
+        result = subprocess.run(['gitleaks', *args, '--config', str(ROOT / '.gitleaks.toml'),
+                                 '--redact', '--report-format=json', '--report-path', str(report)],
+                                cwd=ROOT, text=True, capture_output=True)
+        if result.returncode not in (0, 1) or not report.exists():
+            raise RuntimeError('secret scanner did not complete: ' + result.stderr)
+        findings = json.loads(report.read_text()) or []
+        failures = []
+        for finding in findings:
+            matched = None
+            for exception in exceptions:
+                if exception.get('scope') != scope:
+                    continue
+                if scope == 'history':
+                    matches = exception['fingerprint'] == finding['Fingerprint']
+                else:
+                    file = Path(finding['File'])
+                    relative = file.relative_to(args[1]).as_posix()
+                    import hashlib
+                    matches = (relative == exception['path'] and finding['RuleID'] == exception['rule']
+                               and hashlib.sha256(file.read_bytes()).hexdigest() == exception['sha256'])
+                if matches:
+                    matched = exception
+                    break
+            if matched:
+                print(f'TEST VALUE {scope}: {matched["name"]}; expires {matched["expires"]}')
+            else:
+                failures.append(f'{finding["RuleID"]}: {finding["File"]}:{finding["StartLine"]}')
+        print(f'SECRETS {scope}: {len(findings)} findings; {len(failures)} unexcepted')
+        if failures:
+            raise RuntimeError('unreviewed secret matches: ' + '; '.join(failures))
+
+
+def security(plan):
+    import shutil
+    import tempfile
+    check_expiry(plan)
+    versions = plan['security_tools']
+    for args, version in [(['cargo', 'deny', '--version'], versions['cargo_deny']),
+                          (['gitleaks', 'version'], versions['gitleaks'])]:
+        reported = run(args, cwd=ROOT, capture_output=True).stdout.strip()
+        if version not in reported.split():
+            raise RuntimeError(f'install pinned scanner {args[0]} {version}; found {reported}')
+    if run(['git', 'rev-parse', '--is-shallow-repository'], cwd=ROOT, capture_output=True).stdout.strip() != 'false':
+        raise RuntimeError('history scan requires a full checkout (fetch-depth: 0)')
+    # No advisory ignore can be introduced without a matching dated policy entry.
+    policy = tomllib.loads((ROOT / 'deny.toml').read_text())
+    for entry in policy['advisories'].get('ignore', []):
+        name = entry if isinstance(entry, str) else entry.get('id', entry.get('crate'))
+        if not any(e['name'] == name and e.get('scope') == 'advisory' for e in plan.get('exceptions', [])):
+            raise RuntimeError('undated advisory exception: ' + str(name))
+    failures = []
+    dependency = subprocess.run(['cargo', 'deny', '--locked', '--config', 'deny.toml', 'check'], cwd=ROOT)
+    if dependency.returncode:
+        failures.append('dependency policy failed')
+    try:
+        secret_scan(['git', '--log-opts=--all'], 'history', plan.get('exceptions', []))
+    except RuntimeError as error:
+        failures.append(str(error))
+    # Scan tracked and unignored working files, including additions, without
+    # traversing build/state folders. Symlinks contribute their committed text.
+    files = run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=ROOT, capture_output=True).stdout.split('\0')
+    with tempfile.TemporaryDirectory(prefix='kyubi-secret-scan-') as temp:
+        for name in set(files) - {''}:
+            src = ROOT / name
+            if src.is_file() or src.is_symlink():
+                dest = Path(temp) / name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                if src.is_symlink():
+                    dest.write_text(os.readlink(src))
+                else:
+                    shutil.copyfile(src, dest)
+        try:
+            secret_scan(['dir', temp], 'working', plan.get('exceptions', []))
+        except RuntimeError as error:
+            failures.append(str(error))
+    if failures:
+        raise RuntimeError('; '.join(failures))
+    print('CHECKED: dependency policy; complete local history; tracked and unignored working files')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('check', choices=['tests'])
+    parser.add_argument('check', choices=['tests', 'security'])
     parser.add_argument('suite', nargs='?', default='local')
     args = parser.parse_args()
     try:
         plan = tomllib.loads(PLANS.read_text())
         check_expiry(plan)
-        tests(plan, args.suite)
+        if args.check == "tests":
+            tests(plan, args.suite)
+        else:
+            security(plan)
     except (RuntimeError, OSError, KeyError, ValueError, subprocess.TimeoutExpired) as error:
         print(f'CHECK FAILED: {error}', file=sys.stderr)
         return 1
