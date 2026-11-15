@@ -1,0 +1,1186 @@
+# Checked selections. Expectations are reviewed data, never rewritten by the runner.
+[suites.local]
+timeout_seconds = 180
+commands = [{ args = ["-p", "kyubi-source-process", "--test", "session"] }, { args = ["-p", "kyubi-ingest-json", "--test", "plugin", "--test", "http_read", "--test", "openmaint_plugin", "--test", "receipt"] }]
+[suites.ci]
+timeout_seconds = 600
+commands = [{ args = ["--all-features"] }]
+docs = ["--all-features"]
+[suites.docker]
+timeout_seconds = 600
+commands = [{ args = ["-p", "kyubi-connectors", "--test", "browse", "--test", "opc_plc", "--test", "read_only", "--test", "reconnect", "--test", "security", "--test", "subscribe", "--test", "history_probe"], ignored = true }]
+[suites.lifecycle]
+timeout_seconds = 600
+commands = [{ args = ["-p", "kyubi-source-process", "--lib", "--test", "session"] }, { args = ["-p", "kyubi-bin", "--bin", "kyubi"], filter = "run_recovery" }]
+[suites.windows-storage]
+timeout_seconds = 600
+commands = [{ args = ["-p", "kyubi-gateway", "-p", "kyubi-opcua-write", "-p", "kyubi-opcua-common", "-p", "kyubi-command-mqtt", "-p", "kyubi-command", "-p", "kyubi-core", "-p", "kyubi-fs", "-p", "kyubi-wal", "-p", "kyubi-mqtt"] }]
+[suites.windows-cli]
+timeout_seconds = 600
+commands = [{ args = ["-p", "kyubi-bin", "-p", "kyubi-connectors", "-p", "kyubi-tui", "--lib", "--bins"] }, { args = ["-p", "kyubi-bin", "--test", "workspace_cli", "--test", "command_audit"] }]
+[suites.rehearsals]
+timeout_seconds = 600
+commands = [{ args = ["-p", "kyubi-bin", "--bin", "kyubi"], ignored = true, filter = "configured_business_preview_reads_fixture_through_the_adapter_process" }, { args = ["-p", "kyubi-gateway", "--test", "configuration_input"], ignored = true, filter = "configured_broker_dispatch_uses_reviewed_settings" }]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "source_diagnostics_use_host_scope_without_confusing_process_admission_with_device_health"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "subscription_drains_ready_batches_without_polling_delay"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "capability_subscription_preserves_gaps_and_drains_inflight_and_queued_data_on_stop"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "capability_subscription_admits_lossless_type_change_only_on_the_selected_address"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "capability_factories_supply_owned_discovery_history_and_setup_sessions"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "capability_discovery_preserves_issues_and_refuses_invalid_metadata_or_combined_page_overflow"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "capability_history_refuses_out_of_span_data_and_discovery_refuses_foreign_names"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "capability_discovery_keeps_limit_evidence_and_refuses_contradictory_completion"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "capability_history_stall_does_not_serialize_the_live_session"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "real_source_process_has_bounded_lifecycle_exact_values_and_no_ambient_environment"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "bad_correlation_unknown_selection_encoding_and_oversize_frames_close_the_session"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "repeated_updates_for_one_selected_channel_are_preserved_without_coalescing"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "close_reply_does_not_hide_an_unsuccessful_child_exit"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "cancelling_an_exchange_terminates_and_reaps_before_readmission"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "source_port_drains_admitted_batch_before_shutdown_and_preserves_times"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "source_port_rejects_bad_correlation_with_gap_and_terminal_error"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "source_port_cancels_stalled_read_without_a_spurious_configuration_error"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "source_port_reconnects_after_real_child_exit_and_keeps_gap_evidence"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "source_port_restart_emits_prior_reading_downtime_before_new_values"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "credentials_v2_delivers_private_open_and_reuses_captured_snapshot_after_reconnect"
+status = "ok"
+suites = ["simulator", "fixtures", "ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "credentials_v2_wrong_identity_or_declaration_never_receives_open"
+status = "ok"
+suites = ["simulator", "fixtures", "ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "credentials_v2_failed_authentication_and_frame_budget_are_redacted_and_reaped"
+status = "ok"
+suites = ["simulator", "fixtures", "ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "credentials_v2_cancelled_private_open_reaps_and_cannot_reuse_session"
+status = "ok"
+suites = ["simulator", "fixtures", "ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "repeated_source_loss_is_one_gap_then_bounded_heartbeats_and_one_recovery"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "shared_qualification_requires_a_real_process_outage_and_sealed_recovery"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "partial_recovery_restores_status_and_the_next_outage_keeps_the_missing_gap"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "oversized_position_is_refused_with_its_cause"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "malformed_position_is_refused_with_its_cause"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "positioned_subscription_confirms_before_stop_and_after_final_drain_before_close"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-source-process"
+target = "session"
+name = "malformed_position_is_terminal_in_the_normal_source_path"
+status = "ok"
+suites = ["ci", "local", "lifecycle"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "snapshot"
+name = "arrays_single_objects_and_custom_fields_preserve_original_entity_bytes"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "snapshot"
+name = "ambiguity_missing_identity_wrong_shape_and_limits_fail_closed"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "snapshot"
+name = "generic_snapshot_uses_the_shared_retention_and_traversal_action"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "receipt"
+name = "exact_ack_and_repeated_ack_preserve_sealed_reference"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "receipt"
+name = "mismatched_identity_or_content_cannot_acknowledge_retained_bytes"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "receipt"
+name = "malformed_or_non_durable_acknowledgements_fail_closed"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "receipt"
+name = "duplicate_fields_trailing_documents_and_byte_overflow_are_rejected"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "receipt"
+name = "native_receipt_matches_python_outbox_recovery_without_changing_its_format"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "mapping"
+name = "vendor_and_generic_documents_share_selection_renaming_and_nested_output"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "mapping"
+name = "missing_null_wrong_type_duplicate_keys_and_invalid_json_are_distinct"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "mapping"
+name = "ambiguous_destinations_bad_pointers_and_unknown_configuration_are_refused"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "mapping"
+name = "output_amplification_and_all_document_budgets_are_enforced"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "mapping"
+name = "configuration_digest_root_selection_and_numeric_types_are_explicit"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "mapping"
+name = "selected_subtrees_cannot_exceed_the_combined_output_depth_budget"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "delivery"
+name = "exact_authenticated_submission_and_known_or_ambiguous_replies"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "delivery"
+name = "lost_reply_and_pre_cancelled_attempt_never_claim_success"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "delivery"
+name = "recovery_retains_partial_page_and_only_commits_after_the_last_receipt"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "delivery"
+name = "cancellation_after_sender_completion_retains_unacknowledged_bytes"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "delivery"
+name = "in_flight_cancellation_is_uncertain_and_releases_request_capacity"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "openmaint_plugin"
+name = "extracted_vendor_plugin_preserves_pre_extraction_payloads_profile_and_cursor"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "outbox"
+name = "native_reopen_preserves_exact_bytes_and_requires_all_immutable_receipts"
+status = "ok"
+suites = ["fixtures", "ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "outbox"
+name = "owner_binding_budget_and_corruption_fail_without_discarding_the_page"
+status = "ok"
+suites = ["fixtures", "ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "outbox"
+name = "bounded_scan_and_sqlite_full_leave_no_partial_page_or_cursor_advance"
+status = "ok"
+suites = ["fixtures", "ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "outbox"
+name = "duplicate_scan_uses_unique_byte_budget_and_accepts_non_cmms_identities"
+status = "ok"
+suites = ["fixtures", "ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "outbox"
+name = "python_and_native_share_owner_fencing_and_recover_in_both_directions"
+status = "ok"
+suites = ["fixtures", "ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "outbox"
+name = "outbox_process_helper"
+status = "ignored"
+suites = ["fixtures", "ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "outbox"
+name = "process_exit_releases_owner_and_preserves_committed_page_then_ack"
+status = "ok"
+suites = ["fixtures", "ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "http_read"
+name = "bytes_headers_and_encoded_components_stay_on_the_configured_origin"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "http_read"
+name = "redirects_and_authentication_failures_are_never_retried_or_followed"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "http_read"
+name = "declared_chunked_header_and_encoding_limits_fail_closed"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "http_read"
+name = "timeout_capacity_and_cancellation_are_bounded_without_a_queue"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "http_read"
+name = "configuration_and_manually_constructed_plans_cannot_bypass_target_guards"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "http_read"
+name = "oversized_query_and_invalid_trust_configuration_fail_before_network"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "http_read"
+name = "tls_requires_explicit_trust_and_a_matching_server_identity"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "http_read"
+name = "native_http_and_rust_hosted_vendor_plugin_match_the_legacy_submission"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "http_read"
+name = "a_declared_post_read_sends_exactly_its_body_and_content_type"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "http_read"
+name = "an_undeclared_or_mismatched_body_is_refused_before_network"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "http_read"
+name = "an_over_limit_body_and_an_unbounded_declaration_are_refused"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "http_read"
+name = "post_reads_follow_no_redirect_and_are_never_retried"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "http_read"
+name = "post_read_proxy_probe_child"
+status = "ignored"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "http_read"
+name = "post_reads_ignore_proxy_variables"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "contract"
+name = "independent_known_answers_and_exact_bytes"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "contract"
+name = "malformed_conflicting_and_ambiguous_inputs_are_rejected"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "plugin_server"
+name = "one_shot_server_correlates_and_refuses_ambiguous_or_oversized_requests"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "plugin"
+name = "read_requests_have_stable_wire_bytes_and_bounded_serialization"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "plugin"
+name = "reply_validation_rejects_wrong_operation_version_identity_and_ambiguity"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "plugin"
+name = "capabilities_never_grant_mutations_and_oversized_runtime_limits_do_not_panic"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "plugin"
+name = "python_fixture_proves_language_neutral_exchange_and_environment_isolation"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "plugin"
+name = "process_timeout_capacity_oversize_exit_and_wrong_reply_fail_closed"
+status = "ok"
+suites = ["fixtures", "ci", "local"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "plugin_read"
+name = "read_plan_has_separate_relative_components_without_authority_or_mutation_fields"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "plugin_read"
+name = "plan_and_cursor_budgets_are_checked"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "plugin_read"
+name = "page_retains_original_entity_bytes_hashes_and_scoped_identity"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "plugin_read"
+name = "plugin_cannot_submit_another_source_resource_or_active_profile"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "plugin_read"
+name = "aggregate_payload_and_shared_page_conflict_rules_cannot_be_bypassed"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "field_report"
+name = "rejected_field_does_not_hide_good_or_unknown_fields"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "field_report"
+name = "duplicate_keys_and_unanchored_formats_are_never_guessed"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "traversal"
+name = "recovery_precedes_reads_and_final_retained_page_does_not_restart_polling"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-ingest-json"
+target = "traversal"
+name = "failed_delivery_never_polls_and_cursor_cycles_are_rejected_before_staging"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "native-http-json"
+target = "answer_key"
+name = "frozen_fixtures_give_the_same_records_plan_and_cursor"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "native-http-json"
+target = "answer_key"
+name = "live_python_connector_and_native_package_agree"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "native-http-json"
+target = "answer_key"
+name = "refusals_match_the_earlier_connector"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "native-http-json"
+target = "answer_key"
+name = "pages_cards_and_ordered_workflow_instances_over_http"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "native-http-json"
+target = "answer_key"
+name = "preview_reads_one_page_without_delivery"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "native-http-json"
+target = "answer_key"
+name = "expired_session_fails_visibly_once_without_retry_or_echo"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "native-http-json"
+target = "answer_key"
+name = "endpoint_outside_rest_v3_is_refused_before_any_request"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-wal"
+target = "crash"
+name = "crash_child"
+status = "ignored"
+suites = ["ci", "windows-storage"]
+
+[[expected]]
+package = "kyubi-wal"
+target = "crash"
+name = "killed_mid_batch_loses_only_the_unacknowledged_batch"
+status = "ok"
+suites = ["ci", "windows-storage"]
+
+[[expected]]
+package = "kyubi-wal"
+target = "crash"
+name = "killed_mid_batch_after_a_whole_frame_keeps_it_at_least_once"
+status = "ok"
+suites = ["ci", "windows-storage"]
+
+[[expected]]
+package = "kyubi-wal"
+target = "crash"
+name = "killed_mid_rollover_before_the_rename"
+status = "ok"
+suites = ["ci", "windows-storage"]
+
+[[expected]]
+package = "kyubi-wal"
+target = "crash"
+name = "killed_mid_rollover_before_the_directory_sync"
+status = "ok"
+suites = ["ci", "windows-storage"]
+
+[[expected]]
+package = "kyubi-wal"
+target = "crash"
+name = "killed_at_random_moments_never_loses_an_acknowledged_batch"
+status = "ok"
+suites = ["ci", "windows-storage"]
+
+[[expected]]
+package = "kyubi-bin"
+target = "parquet_export"
+name = "exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "browse"
+name = "finds_the_known_nodes_from_objects_with_their_encodings"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "browse"
+name = "finds_the_known_nodes_from_objects_with_their_encodings"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "browse"
+name = "follows_continuation_points_to_the_same_result"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "browse"
+name = "follows_continuation_points_to_the_same_result"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "browse"
+name = "stops_at_max_depth_and_says_so"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "browse"
+name = "stops_at_max_depth_and_says_so"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "browse"
+name = "stops_at_max_nodes_and_says_so"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "browse"
+name = "stops_at_max_nodes_and_says_so"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "browse"
+name = "stopping_early_releases_the_open_continuation_point"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "browse"
+name = "stopping_early_releases_the_open_continuation_point"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "browse"
+name = "reads_engineering_units_and_range_with_only_browse_and_read"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "browse"
+name = "reads_engineering_units_and_range_with_only_browse_and_read"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "opc_plc"
+name = "connects_reads_and_browses_through_the_recording_proxy"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "opc_plc"
+name = "connects_reads_and_browses_through_the_recording_proxy"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "opc_plc"
+name = "localhost_reaches_a_server_listening_on_127_0_0_1_only"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "opc_plc"
+name = "localhost_reaches_a_server_listening_on_127_0_0_1_only"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "read_only"
+name = "the_whole_lifecycle_sends_only_allowed_requests_with_security_none"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "read_only"
+name = "the_whole_lifecycle_sends_only_allowed_requests_with_security_none"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "read_only"
+name = "the_whole_lifecycle_sends_only_allowed_requests_with_sign_and_encrypt"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "read_only"
+name = "the_whole_lifecycle_sends_only_allowed_requests_with_sign_and_encrypt"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "a_network_cut_is_gaps_then_the_same_session_again"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "a_network_cut_is_gaps_then_the_same_session_again"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "silently_dropped_packets_are_gaps_then_a_new_session"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "silently_dropped_packets_are_gaps_then_a_new_session"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "a_dead_session_is_dropped_within_15_s_without_a_delete"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "a_dead_session_is_dropped_within_15_s_without_a_delete"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "a_subscription_the_server_ended_is_replaced_on_the_same_session"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "a_subscription_the_server_ended_is_replaced_on_the_same_session"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "a_server_restart_rebuilds_the_subscription_by_namespace_uri"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "a_server_restart_rebuilds_the_subscription_by_namespace_uri"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "the_watchdog_recovers_a_reactivated_session_that_does_not_publish"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "the_watchdog_recovers_a_reactivated_session_that_does_not_publish"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "a_pause_under_the_dead_session_bound_is_only_latency"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "a_pause_under_the_dead_session_bound_is_only_latency"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "shutdown_closes_the_session_and_ends_the_stream"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "shutdown_closes_the_session_and_ends_the_stream"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "shutdown_while_down_records_a_final_gap"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "reconnect"
+name = "shutdown_while_down_records_a_final_gap"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "security"
+name = "sign_and_encrypt_connects_once_the_server_certificate_is_trusted"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "security"
+name = "sign_and_encrypt_connects_once_the_server_certificate_is_trusted"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "security"
+name = "a_rejected_server_certificate_raises_one_critical_alarm_per_device"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "security"
+name = "a_rejected_server_certificate_raises_one_critical_alarm_per_device"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "security"
+name = "a_trusted_certificate_that_has_expired_is_refused"
+status = "ok"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "security"
+name = "a_trusted_certificate_for_another_host_is_refused"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "security"
+name = "a_trusted_certificate_for_another_host_is_refused"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "security"
+name = "a_busy_stream_does_not_delay_the_client_certificate_expiry"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "security"
+name = "a_busy_stream_does_not_delay_the_client_certificate_expiry"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "subscribe"
+name = "changed_values_arrive_each_once"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "subscribe"
+name = "changed_values_arrive_each_once"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "subscribe"
+name = "unchanged_values_send_nothing"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "subscribe"
+name = "unchanged_values_send_nothing"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "subscribe"
+name = "a_slow_consumer_produces_a_counted_gap_never_silence"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "subscribe"
+name = "a_slow_consumer_produces_a_counted_gap_never_silence"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "history_probe"
+name = "opc_plc_does_not_support_history_read"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "history_probe"
+name = "opc_plc_does_not_support_history_read"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "history_probe"
+name = "wrapper_reports_not_supported_and_sends_no_history_update"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "history_probe"
+name = "wrapper_reports_not_supported_and_sends_no_history_update"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "history_probe"
+name = "opc_plc_tags_are_detected_as_no_history"
+status = "ignored"
+suites = ["ci"]
+
+[[expected]]
+package = "kyubi-connectors"
+target = "history_probe"
+name = "opc_plc_tags_are_detected_as_no_history"
+status = "ok"
+suites = ["docker"]
+
+[[expected]]
+package = "kyubi-bin"
+target = "kyubi"
+name = "business_preview::tests::configured_business_preview_reads_fixture_through_the_adapter_process"
+status = "ignored"
+suites = ["ci", "windows-cli"]
+
+[[expected]]
+package = "kyubi-bin"
+target = "kyubi"
+name = "business_preview::tests::configured_business_preview_reads_fixture_through_the_adapter_process"
+status = "ok"
+suites = ["rehearsals"]
+
+[[expected]]
+package = "kyubi-gateway"
+target = "configuration_input"
+name = "configured_broker_dispatch_uses_reviewed_settings"
+status = "ignored"
+suites = ["ci", "windows-storage"]
+
+[[expected]]
+package = "kyubi-gateway"
+target = "configuration_input"
+name = "configured_broker_dispatch_uses_reviewed_settings"
+status = "ok"
+suites = ["rehearsals"]
+
+[suites.fixtures]
+timeout_seconds = 180
+commands = [{ args = ["-p", "kyubi-source-process", "--test", "session"], filter = "credentials_v2" }, { args = ["-p", "kyubi-ingest-json", "--test", "plugin", "--test", "http_read", "--test", "openmaint_plugin", "--test", "receipt", "--test", "outbox"] }]
+
+[suites.simulator]
+timeout_seconds = 180
+commands = [{ args = ["-p", "kyubi-source-process", "--test", "session"], filter = "credentials_v2" }]

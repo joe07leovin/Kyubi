@@ -156,7 +156,8 @@ fn duplicate_scan_uses_unique_byte_budget_and_accepts_non_cmms_identities() {
     assert_eq!(other.next_pending().unwrap().unwrap().body, body);
 }
 fn python(path: &Path, script: &str, args: &[&Path]) -> Option<std::process::Output> {
-    let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")?;
+    let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
+        .unwrap_or_else(|| panic!("set KYUBI_TEST_PLUGIN_PYTHON to the fixture Python executable"));
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let output = Command::new(executable)
         .args(["-I", "-c", script])
@@ -174,10 +175,10 @@ fn python(path: &Path, script: &str, args: &[&Path]) -> Option<std::process::Out
 }
 #[test]
 fn python_and_native_share_owner_fencing_and_recover_in_both_directions() {
-    if std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").is_none() {
-        eprintln!("Python outbox fixture not configured");
-        return;
-    }
+    assert!(
+        std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").is_some(),
+        "set KYUBI_TEST_PLUGIN_PYTHON to the fixture Python executable"
+    );
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("outbox.db");
     let source = dir.path().join("submission.json");
@@ -209,7 +210,7 @@ sys.path.insert(0,sys.argv[1])
 from kyubi_connector.outbox import Outbox
 with Outbox(sys.argv[2],scope='plant-a',instance='cmms-1'):
     env=dict(os.environ,KYUBI_OUTBOX_CHILD_PATH=sys.argv[2],KYUBI_OUTBOX_CHILD_MODE='busy')
-    subprocess.run([sys.argv[3],'--exact','outbox_process_helper'],env=env,check=True,timeout=30)
+    subprocess.run([sys.argv[3],'--ignored','--exact','outbox_process_helper'],env=env,check=True,timeout=30)
 "#,
         &[&executable],
     )
@@ -270,10 +271,10 @@ with Outbox(sys.argv[2],scope='plant-a',instance='cmms-1') as box:
 }
 
 #[test]
+#[ignore = "child entrypoint; exercised by the parent crash tests"]
 fn outbox_process_helper() {
-    let Some(path) = std::env::var_os("KYUBI_OUTBOX_CHILD_PATH") else {
-        return;
-    };
+    let path = std::env::var_os("KYUBI_OUTBOX_CHILD_PATH")
+        .unwrap_or_else(|| panic!("child entrypoint requires its parent fixture environment"));
     let path = Path::new(&path);
     match std::env::var("KYUBI_OUTBOX_CHILD_MODE").unwrap().as_str() {
         "busy" => assert!(matches!(
@@ -300,7 +301,7 @@ fn process_exit_releases_owner_and_preserves_committed_page_then_ack() {
     let path = dir.path().join("outbox.db");
     for mode in ["stage-exit", "ack-exit"] {
         let output = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "outbox_process_helper"])
+            .args(["--ignored", "--exact", "outbox_process_helper"])
             .env("KYUBI_OUTBOX_CHILD_PATH", &path)
             .env("KYUBI_OUTBOX_CHILD_MODE", mode)
             .output()

@@ -1,0 +1,43 @@
+"""Regression cases for fail-closed check accounting; no services needed."""
+import datetime
+import importlib.util
+from pathlib import Path
+import unittest
+
+spec = importlib.util.spec_from_file_location('checks', Path(__file__).parents[1] / 'checks.py')
+checks = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(checks)
+
+
+class Accounting(unittest.TestCase):
+    def test_records_executed_and_ignored_reasons(self):
+        actual = checks.outcomes('test reading ... ok\ntest broker ... ignored, needs broker\n')
+        checks.verify(['reading', 'broker'], actual, {'reading': 'ok', 'broker': 'ignored'})
+        self.assertEqual(actual['broker'][1], 'needs broker')
+
+    def test_renamed_deleted_filtered_or_unexecuted_expected_tests_fail(self):
+        for actual in [{}, {'renamed': ('ok', '')}, {'reading': ('ignored', 'missing runtime')}]:
+            with self.assertRaises(RuntimeError):
+                checks.verify(list(actual), actual, {'reading': 'ok'})
+        with self.assertRaises(RuntimeError):
+            checks.verify(['reading'], {}, {})
+
+    def test_ignored_without_reason_duplicate_and_failed_tests_fail(self):
+        for output in ['test x ... ignored\n', 'test x ... ok\ntest x ... ok\n']:
+            with self.assertRaises(RuntimeError):
+                checks.outcomes(output)
+        with self.assertRaises(RuntimeError):
+            checks.verify(['x'], {'x': ('FAILED', '')}, {})
+
+    def test_exception_expires_and_cannot_hide_missing_metadata(self):
+        policy = {'exceptions': [dict(name='fixture', reason='test only', added='2026-11-14', expires='2026-12-14')]}
+        checks.check_expiry(policy, datetime.date(2026, 11, 15))
+        for day in [datetime.date(2026, 11, 13), datetime.date(2026, 12, 15)]:
+            with self.assertRaises(RuntimeError):
+                checks.check_expiry(policy, day)
+        with self.assertRaises(RuntimeError):
+            checks.check_expiry({'exceptions': [dict(name='missing reason')]})
+
+
+if __name__ == '__main__':
+    unittest.main()

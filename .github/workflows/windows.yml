@@ -33,13 +33,10 @@ jobs:
         run: cargo clippy --locked -p kyubi-gateway -p kyubi-opcua-write -p kyubi-opcua-common -p kyubi-command-mqtt -p kyubi-command -p kyubi-core -p kyubi-fs -p kyubi-wal -p kyubi-mqtt -p kyubi-connectors -p kyubi-bin --all-targets -- -D warnings
       - name: Storage, recovery, process crash and publisher tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: cargo test --locked --no-fail-fast -p kyubi-gateway -p kyubi-opcua-write -p kyubi-opcua-common -p kyubi-command-mqtt -p kyubi-command -p kyubi-core -p kyubi-fs -p kyubi-wal -p kyubi-mqtt
+        run: python tools/checks.py tests windows-storage
       - name: CLI and connector unit tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: cargo test --locked -p kyubi-bin -p kyubi-connectors -p kyubi-tui --lib --bins
-      - name: Workspace selection and mapping activation
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: cargo test --locked -p kyubi-bin --test workspace_cli --test command_audit
+        run: python tools/checks.py tests windows-cli
       - name: CLI smoke test
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ./target/debug/kyubi.exe --help

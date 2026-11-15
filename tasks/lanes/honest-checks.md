@@ -49,3 +49,37 @@ crate touched. Say exactly what you could not run and why.
 ## Result
 (builder: commit per part; the list of tests that used to skip; every finding of the two
 scans and what was done with it; "assumed" is not accepted.)
+
+### Part 1 — no silent skip
+Missing Python now panics with the setting's name in source-process session and
+credential fixtures, ingest plugin/HTTP TLS/openMAINT/receipt/outbox fixtures and
+the native HTTP answer key. Their assertions and fixture interfaces are retained.
+The optional independent Parquet DuckDB verification now requires its interpreter.
+Docker tests in browse, opc_plc, read_only, reconnect, security and subscribe are
+explicitly ignored, with the named `python tools/checks.py tests docker` command;
+existing ignored history probes run in that command too. Invoking a Docker fixture
+with the skip switch set now fails. Three child entrypoints (WAL crash, outbox,
+proxy probe) are ignored and their parents explicitly select them with --ignored;
+missing parent environment fails. Configured preview and broker dispatch are
+ignored rehearsals selected by `tests rehearsals`. The profile-suite recursion
+exclusion already names its parent; its unreachable green guard now asserts instead.
+Other returns inspected in every crate and tools are normal control flow, cleanup,
+closed network peers, or explicit unittest skips with reasons; smoke SKIP stays exit 2.
+
+`tools/checks.py tests <suite>` builds selected test binaries, lists exact names,
+checks every listed outcome, prints executed/ignored/failed counts and ignore
+reasons, and rejects missing or changed required tests from `.github/checks.toml`.
+Linux, Windows and nightly test jobs use it. Expectations enumerate the affected
+integration targets; filters and explicit ignored suites are data. Existing soak
+and source-conformance opt-ins keep their named harnesses.
+
+Recorded Linux runs: fixtures PASS (34 run, 2 ignored parent-driven entrypoints),
+simulator PASS (4 run), missing-Python probe FAIL as required (exit 101, plain cause),
+accounting regressions PASS (4 tests, including renamed/deleted and expired exception).
+Full source session run: 29 pass, 1 FAIL — real sealed recovery refuses filesystem
+"overlay" at its disposable temp path. This failure is preserved and not waived.
+Scoped all-target Clippy on all seven touched crates PASS; formatting PASS.
+Could not execute Docker fixtures (Docker unavailable), Windows, configured broker/
+preview rehearsals (no supplied setup), or real WAL crash/recovery/Parquet runs on
+supported storage (only overlay available). Compile checking includes their targets.
+Tutorial: `docs/tutorials/honest-checks.md`, simulator steps run as written.

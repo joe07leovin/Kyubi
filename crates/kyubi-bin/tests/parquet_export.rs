@@ -101,7 +101,10 @@ async fn exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file() 
             .success()
     );
 
-    if let Some(python) = std::env::var_os("KYUBI_PARQUET_DUCKDB_PYTHON") {
+    {
+        let python = std::env::var_os("KYUBI_PARQUET_DUCKDB_PYTHON").unwrap_or_else(|| {
+            panic!("set KYUBI_PARQUET_DUCKDB_PYTHON to Python with duckdb installed")
+        });
         let check = Command::new(python)
             .args([
                 "-c",

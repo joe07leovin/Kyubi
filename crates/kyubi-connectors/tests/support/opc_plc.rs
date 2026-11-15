@@ -3,8 +3,8 @@
 //! tests that restart or pause the server.
 //!
 //! No Docker is a failure, not a silent skip: without it [`shared`] panics
-//! and says why. `KYUBI_SKIP_DOCKER_TESTS=1` skips explicitly, with a
-//! warning; CI refuses to run with it set.
+//! and says why. Docker tests are explicitly ignored in their test metadata;
+//! the named Docker command runs them. A skip environment switch makes them fail.
 //!
 //! The shared container belongs to the test binary's parent process
 //! (`cargo test`, or the shell when a binary is run directly). The first
@@ -124,32 +124,21 @@ impl OpcPlc {
     }
 }
 
-/// Whether the Docker tests are skipped explicitly; warns if so.
-fn skipped() -> bool {
-    let skip = std::env::var_os(SKIP_VARIABLE).is_some_and(|v| v == "1");
-    if skip {
-        eprintln!(
-            "WARNING: {SKIP_VARIABLE}=1: skipping a test that needs opc-plc in Docker. \
-             CI never skips it."
-        );
-    }
-    skip
+/// An invoked Docker test must execute, even when explicitly selected.
+fn require_enabled() {
+    assert!(
+        std::env::var_os(SKIP_VARIABLE).is_none(),
+        "unset KYUBI_SKIP_DOCKER_TESTS before running the named Docker suite"
+    );
 }
 
 /// The `opc-plc` shared by every test binary of this `cargo test` run,
-/// started by the first that needs it. `None` when the Docker tests are
-/// skipped explicitly; the test then returns early. Never restart or pause
+/// started by the first that needs it. Missing prerequisites panic. Never restart or pause
 /// it: other tests and binaries use it.
 ///
 /// Panics when Docker is not available or the server does not start.
 pub fn shared() -> Option<&'static OpcPlc> {
-    assert!(
-        cfg!(unix) || std::env::var_os(SKIP_VARIABLE).is_some(),
-        "Windows Docker fixtures require KYUBI_SKIP_DOCKER_TESTS=1; Linux CI covers Docker"
-    );
-    if skipped() {
-        return None;
-    }
+    require_enabled();
     static PLC: OnceLock<OpcPlc> = OnceLock::new();
     Some(PLC.get_or_init(start_shared))
 }
@@ -171,13 +160,7 @@ pub fn private_with(docker_options: &[&str], plc_args: &[&str]) -> Option<OpcPlc
 /// Like [`private_with`], from `image` (one built on [`IMAGE`], such as
 /// [`faketime_image`]).
 pub fn private_image(image: &str, docker_options: &[&str], plc_args: &[&str]) -> Option<OpcPlc> {
-    assert!(
-        cfg!(unix) || std::env::var_os(SKIP_VARIABLE).is_some(),
-        "Windows Docker fixtures require KYUBI_SKIP_DOCKER_TESTS=1; Linux CI covers Docker"
-    );
-    if skipped() {
-        return None;
-    }
+    require_enabled();
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .and_then(|l| l.local_addr())
         .map(|a| a.port())

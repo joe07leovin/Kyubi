@@ -254,6 +254,7 @@ fn ordinary_gateway_toml_cannot_supply_internal_verified_operating_state() {
 }
 
 /// Explicit failure rehearsal only; ordinary scoped gates do not start Docker.
+#[ignore = "broker dispatch rehearsal; run python tools/checks.py tests rehearsals with fixture settings"]
 #[tokio::test]
 async fn configured_broker_dispatch_uses_reviewed_settings() {
     use kyubi_core::command_execution::{ExecutionEvent, ExecutionResult};
@@ -271,12 +272,8 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
         time::{Duration, Instant, SystemTime, UNIX_EPOCH},
     };
     use tokio::io::AsyncReadExt as _;
-    let Some(broker) = std::env::var_os("KYUBI_TEST_WRITE_OWNER_BROKER") else {
-        eprintln!(
-            "Explicit broker dispatch rehearsal not selected; no runtime qualification claimed."
-        );
-        return;
-    };
+    let broker = std::env::var_os("KYUBI_TEST_WRITE_OWNER_BROKER")
+        .unwrap_or_else(|| panic!("set KYUBI_TEST_WRITE_OWNER_BROKER for this explicit rehearsal"));
     let root = std::path::PathBuf::from(std::env::var_os("KYUBI_TEST_WRITE_OWNER_OUT").unwrap());
     assert!(
         !root.exists(),

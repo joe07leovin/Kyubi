@@ -154,6 +154,7 @@ fn check_outage(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn a_network_cut_is_gaps_then_the_same_session_again() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::shared() else {
@@ -214,6 +215,7 @@ async fn a_network_cut_is_gaps_then_the_same_session_again() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn silently_dropped_packets_are_gaps_then_a_new_session() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::shared() else {
@@ -309,6 +311,7 @@ async fn silently_dropped_packets_are_gaps_then_a_new_session() {
 /// windows, and a 30 s close), a black-holed session is found dead within
 /// 15 s, and dropped without a `DeleteSubscriptions` or `CloseSession`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn a_dead_session_is_dropped_within_15_s_without_a_delete() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::shared() else {
@@ -410,6 +413,7 @@ async fn a_dead_session_is_dropped_within_15_s_without_a_delete() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn a_subscription_the_server_ended_is_replaced_on_the_same_session() {
     let _limit = support::limit::time_limit();
     support::trace::init();
@@ -487,6 +491,7 @@ async fn a_subscription_the_server_ended_is_replaced_on_the_same_session() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn a_server_restart_rebuilds_the_subscription_by_namespace_uri() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::private() else {
@@ -555,6 +560,7 @@ async fn a_server_restart_rebuilds_the_subscription_by_namespace_uri() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn the_watchdog_recovers_a_reactivated_session_that_does_not_publish() {
     let _limit = support::limit::time_limit();
     // Without the publish trigger after a reactivation, the library's bug
@@ -611,6 +617,7 @@ async fn the_watchdog_recovers_a_reactivated_session_that_does_not_publish() {
 /// slow, not stalled (ADR 0013, step 6): no gap, no new subscription, no
 /// new session, and every value comes once it answers again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn a_pause_under_the_dead_session_bound_is_only_latency() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::private() else {
@@ -680,6 +687,7 @@ async fn a_pause_under_the_dead_session_bound_is_only_latency() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn shutdown_closes_the_session_and_ends_the_stream() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::shared() else {
@@ -742,6 +750,7 @@ async fn shutdown_closes_the_session_and_ends_the_stream() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn shutdown_while_down_records_a_final_gap() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::shared() else {

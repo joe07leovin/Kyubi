@@ -77,6 +77,7 @@ fn trust(rejected: &Path, pki: &Path) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn sign_and_encrypt_connects_once_the_server_certificate_is_trusted() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::shared() else {
@@ -103,6 +104,7 @@ async fn sign_and_encrypt_connects_once_the_server_certificate_is_trusted() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn a_rejected_server_certificate_raises_one_critical_alarm_per_device() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::shared() else {
@@ -220,6 +222,7 @@ fn a_trusted_certificate_that_has_expired_is_refused() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn a_trusted_certificate_for_another_host_is_refused() {
     let _limit = support::limit::time_limit();
     // Its certificate names only the container's own host name, not
@@ -244,6 +247,7 @@ async fn a_trusted_certificate_for_another_host_is_refused() {
 /// a consumer slower than the server leaves readings waiting at every turn
 /// of the session loop, and the check still comes first.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn a_busy_stream_does_not_delay_the_client_certificate_expiry() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::shared() else {

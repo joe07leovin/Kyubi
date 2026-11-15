@@ -25,6 +25,7 @@ use tracing::{Event, Level, Metadata, Subscriber};
 const OPC_PLC_NAMESPACE: &str = "http://microsoft.com/Opc/OpcPlc/";
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn connects_reads_and_browses_through_the_recording_proxy() {
     let _limit = support::limit::time_limit();
     let errors = record_errors();
@@ -200,6 +201,7 @@ impl Subscriber for ErrorRecorder {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn localhost_reaches_a_server_listening_on_127_0_0_1_only() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::shared() else {
