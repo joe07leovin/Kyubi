@@ -176,6 +176,26 @@ class Contract(unittest.TestCase):
         self.assertEqual(restarted, (5, [{"record": 5}, {"record": 6}]))
         self.assertEqual(capture(None, [{"record": 7}], 5), (5, [{"record": 7}]))
 
+    def test_a_context_record_is_not_expected_on_the_evidence_stream(self):
+        # A destination publishes a context snapshot apart from sealed evidence, or not at all.
+        current = [{"kind": "other", "record": 1}, {"kind": "context", "record": 2},
+                   {"kind": "reading", "record": 3}]
+        for path in (ROOT / "connectors").glob("*/smoke.toml"):
+            for case in tomllib.loads(path.read_text())["case"]:
+                if "feed" in case:
+                    self.assertNotIn("context", case["consumed_kinds"], case["id"])
+        relevant = {row["record"] for row in current if row["kind"] in ("reading", "gap", "other")}
+        self.assertTrue(relevant.issubset({1, 3}))
+
+    def test_the_acknowledged_position_must_cover_the_target(self):
+        status = {"faces": [{"name": "other-destination", "acknowledged": 9},
+                            {"name": "destination", "acknowledged": 40}]}
+        current = [{"record": n} for n in range(1, 44)]
+        self.assertEqual(RUN["acknowledged_by"](status, "destination"), 40)
+        self.assertFalse(RUN["covers"](40, current))
+        self.assertTrue(RUN["covers"](43, current))
+        self.assertFalse(RUN["covers"](RUN["acknowledged_by"]({"faces": []}, "destination"), current))
+
     def test_only_declared_identical_refreshes_can_repeat(self):
         rows = [{"kind":"reading", "record":1}, {"kind":"reading", "record":2}]
         messages = [{"sequence":1,"payload":[1]}, {"sequence":2,"payload":[2]}, {"sequence":1,"payload":[1]}]

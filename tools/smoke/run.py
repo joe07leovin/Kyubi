@@ -405,6 +405,17 @@ def reading_floor(snapshot, checkpoint, selected):
     return max((epochs[device] for device in selected), default=checkpoint)
 
 
+def acknowledged_by(snapshot, destination):
+    """The destination's acknowledged log position in a status snapshot, or None."""
+    return next((face.get("acknowledged") for face in snapshot.get("faces", [])
+                 if face.get("name") == destination), None)
+
+
+def covers(acknowledged, current):
+    """Whether an acknowledged position reaches every record of a fixed snapshot."""
+    return acknowledged is not None and acknowledged >= max((row["record"] for row in current), default=0)
+
+
 def check_delivery(case, current, events):
     policy = case.get("duplicates", "reject")
     if policy not in ("reject", "identical-state", "identical-evidence"):
@@ -507,10 +518,13 @@ def execute(case, shape, variables):
                     return False
                 counts = fresh_counts(current, floor)
                 expected = sum(len(item.get("channels", [])) for item in plan)
+                acknowledged = acknowledged_by(snapshot, case["id"])
                 (Path(variables["work"]) / f"observe-{turn}.json").write_text(json.dumps(dict(
                     checkpoint=checkpoint, worker_floor=floor, head=max((row["record"] for row in current), default=0),
                     counts=counts, minimum=minimum, expected=expected,
-                    delivery_head=max((r["record"] for r in fence[1]), default=0) if fence else None)), encoding="utf-8")
+                    # The fixed snapshot the receipts must cover; not the destination's position.
+                    target_head=max((r["record"] for r in fence[1]), default=0) if fence else None,
+                    acknowledged=acknowledged)), encoding="utf-8")
                 if len(counts) != expected or any(counts[key] < minimum for key in counts):
                     return False
                 fence = snapshot_target(fence, current, floor)
@@ -519,6 +533,9 @@ def execute(case, shape, variables):
                     relevant = {row["record"] for row in current
                                 if row["kind"] in case["consumed_kinds"]}
                     if not relevant.issubset(receipts(variables)):
+                        return False
+                    # The acknowledged position follows what the far side confirmed.
+                    if not covers(acknowledged, current):
                         return False
                 for item in snapshot.get("sources", []) + snapshot.get("faces", []):
                     owner = item.get("device", item.get("name"))
