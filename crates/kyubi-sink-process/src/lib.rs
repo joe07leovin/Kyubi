@@ -519,6 +519,12 @@ pub struct ProcessSink {
     successes: u32,
     /// Timeouts in a row of one record at the smallest batch.
     slow: u32,
+    /// The shared wait-and-retry piece, from the host settings.
+    wait: kyubi_core::retry::Backoff,
+    /// Failures in a row; at `down_after` the destination is down.
+    failures: u32,
+    /// Earliest start of the next batch under the records-per-second ceiling.
+    paced_until: tokio::time::Instant,
 }
 impl ProcessSink {
     /// Bind the injected factory and position store to one declared destination identity.
@@ -533,7 +539,17 @@ impl ProcessSink {
             return Err(Error::Protocol);
         }
         host.validate(policy.batch_records).map_err(Error::Detail)?;
+        let wait = kyubi_core::retry::Backoff::new(
+            Duration::from_millis(host.wait_initial_ms.get()),
+            Duration::from_millis(host.wait_max_ms.get()),
+            kyubi_core::retry::Jitter::percent(host.wait_spread_percent)
+                .ok_or_else(|| Error::Detail("wait_spread_percent exceeds 100".into()))?,
+            host.wait_multiplier,
+        );
         Ok(Self {
+            wait,
+            failures: 0,
+            paced_until: tokio::time::Instant::now(),
             batch: policy.batch_records.get(),
             successes: 0,
             slow: 0,
@@ -578,7 +594,70 @@ impl ProcessSink {
         if let Some(observer) = &self.observer {
             observer.failure(&reason);
         }
-        eprintln!("{}: {reason}", self.destination);
+        if self.failures < self.host.down_after.get() {
+            eprintln!("{}: {reason}", self.destination);
+        }
+    }
+    /// Count a failure and choose the wait before the next try through the shared retry
+    /// piece. The failure that makes the destination down writes the one outage record.
+    fn next_wait(&mut self, error: &Error) -> Duration {
+        use kyubi_core::operations::DestinationState;
+        self.failures = self.failures.saturating_add(1);
+        let next_try = self.wait.next_delay();
+        let cause = error.to_string();
+        let down = self.failures >= self.host.down_after.get();
+        if self.failures == self.host.down_after.get() {
+            eprintln!(
+                "{}: outage: down after {} failures in a row: {cause}",
+                self.destination, self.failures
+            );
+            if let Some(observer) = &self.observer {
+                observer.outage(&cause);
+            }
+        }
+        if let Some(observer) = &self.observer {
+            observer.state(&if down {
+                DestinationState::Down { cause, next_try }
+            } else {
+                DestinationState::Waiting { cause, next_try }
+            });
+        }
+        next_try
+    }
+    /// The far side answered: end an outage with its one recovery record.
+    fn answered(&mut self) {
+        if self.failures == 0 {
+            return;
+        }
+        if self.failures >= self.host.down_after.get() {
+            eprintln!(
+                "{}: recovered after {} failures",
+                self.destination, self.failures
+            );
+            if let Some(observer) = &self.observer {
+                observer.recovered();
+            }
+        }
+        self.failures = 0;
+        self.wait.reset();
+        if let Some(observer) = &self.observer {
+            observer.state(&kyubi_core::operations::DestinationState::Delivering);
+        }
+    }
+    /// Hold the next batch until the records-per-second ceiling allows it. Old records
+    /// after an outage are paced too, so a catch-up never floods the far side.
+    async fn pace(&mut self, records: usize) {
+        let now = tokio::time::Instant::now();
+        if self.paced_until > now {
+            tokio::time::sleep_until(self.paced_until).await;
+        }
+        let spacing =
+            Duration::from_secs_f64(records as f64 / self.host.records_per_second.get() as f64);
+        self.paced_until = self.paced_until.max(now) + spacing;
+    }
+    /// Failures in a row so far.
+    pub fn failures(&self) -> u32 {
+        self.failures
     }
     async fn finish(
         &mut self,
@@ -678,8 +757,9 @@ impl ProcessSink {
         kyubi_core::adapter_sink::decode_batch(&batch, &self.policy)
             .map_err(|_| Error::Protocol)?;
         drop(replay);
-        let started = std::time::Instant::now();
         let count = batch.len();
+        self.pace(count).await;
+        let started = std::time::Instant::now();
         let deadline = Duration::from_millis(self.policy.ack_timeout_ms.get());
         let ack = match tokio::time::timeout(deadline, session.deliver(batch)).await {
             Ok(Err(Error::Refused { at, reason })) if from <= at && at <= through => {
@@ -693,6 +773,7 @@ impl ProcessSink {
         if ack != through {
             return Err(Error::Protocol);
         }
+        self.answered();
         self.confirmed_in_time();
         self.refusals.in_row = 0;
         self.positions
@@ -891,7 +972,8 @@ impl Sink for ProcessSink {
                     Ok(()) | Err(Error::Stopped(_)) => {}
                     Err(error) => {
                         self.failed(&error);
-                        tokio::select! {_=&mut shutdown=>return Ok(()),_=tokio::time::sleep(Duration::from_millis(self.policy.retry_ms.get()))=>{}}
+                        let wait = self.next_wait(&error);
+                        tokio::select! {_=&mut shutdown=>return Ok(()),_=tokio::time::sleep(wait)=>{}}
                         continue;
                     }
                 }
@@ -903,11 +985,15 @@ impl Sink for ProcessSink {
                 }
             }
             let opened = tokio::select! { _=&mut shutdown=>return Ok(()), opened=self.factory.open(log.log())=>opened };
+            let mut last = None;
             if let Err(error) = &opened {
                 self.failed(error);
             }
             if let Err(error @ Error::Compatibility(_)) = opened {
                 return Err(SinkError::Delivery(Box::new(error)));
+            }
+            if let Err(error) = opened.as_ref() {
+                last = Some(error.to_string());
             }
             if let Ok(mut session) = opened {
                 if let Some(observer) = &self.observer {
@@ -944,6 +1030,7 @@ impl Sink for ProcessSink {
                     match result {
                         Ok(Ok(true)) => {}
                         Ok(Ok(false)) => {
+                            self.answered();
                             tokio::select! {_=&mut shutdown=>{return self.finish(log,&mut *session).await;},_=tokio::time::sleep(Duration::from_millis(self.policy.idle_ms.get()))=>{}}
                         }
                         Ok(Err(error @ Error::Stopped(_))) => {
@@ -953,10 +1040,12 @@ impl Sink for ProcessSink {
                         }
                         Ok(Err(error)) => {
                             self.failed(&error);
+                            last = Some(error.to_string());
                             break;
                         }
                         Err(_) => {
                             self.failed(&Error::Timeout);
+                            last = Some(Error::Timeout.to_string());
                             break;
                         }
                     }
@@ -968,7 +1057,10 @@ impl Sink for ProcessSink {
             if let Some(observer) = &self.observer {
                 observer.link(kyubi_core::operations::LinkState::Down);
             }
-            tokio::select! {_=&mut shutdown=>return Ok(()),_=tokio::time::sleep(Duration::from_millis(self.policy.retry_ms.get()))=>{}}
+            let wait = self.next_wait(&Error::Detail(
+                last.unwrap_or_else(|| "destination session ended".into()),
+            ));
+            tokio::select! {_=&mut shutdown=>return Ok(()),_=tokio::time::sleep(wait)=>{}}
         }
     }
 }

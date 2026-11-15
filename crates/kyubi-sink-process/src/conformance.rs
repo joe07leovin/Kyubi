@@ -384,7 +384,261 @@ pub async fn contract<F: Fixture + 'static>(
     replica.close().await.unwrap();
     refusals(fixture.clone()).await;
     bookmarks(fixture.clone()).await;
-    slow(fixture).await;
+    slow(fixture.clone()).await;
+    outage(fixture.clone()).await;
+    together(fixture.clone()).await;
+    load(fixture).await;
+}
+
+/// The package's real factory behind a far side that can be switched off. While it is off,
+/// every open is refused without reaching the package; each open is one try (one child).
+struct Outage<F> {
+    fixture: Arc<F>,
+    down: std::sync::atomic::AtomicBool,
+    opens: std::sync::atomic::AtomicU64,
+}
+impl<F> Outage<F> {
+    fn new(fixture: Arc<F>, down: bool) -> Arc<Self> {
+        Arc::new(Self {
+            fixture,
+            down: down.into(),
+            opens: 0.into(),
+        })
+    }
+    fn set_down(&self, down: bool) {
+        self.down.store(down, std::sync::atomic::Ordering::SeqCst);
+    }
+    fn opens(&self) -> u64 {
+        self.opens.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+#[async_trait]
+impl<F: Fixture> DeliveryFactory for Outage<F> {
+    async fn open(&self, log: &kyubi_core::LogId) -> Result<Box<dyn Delivery>, Error> {
+        self.opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if self.down.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(Error::Detail("far side is not answering".into()));
+        }
+        self.fixture.open(log).await
+    }
+}
+/// What `status` would be told: states, outage and recovery records, confirmed progress.
+#[derive(Debug, Default)]
+struct Watched {
+    states: Mutex<Vec<kyubi_core::operations::DestinationState>>,
+    outages: std::sync::atomic::AtomicU32,
+    recoveries: std::sync::atomic::AtomicU32,
+    through: std::sync::atomic::AtomicU64,
+}
+impl kyubi_core::operations::LinkObserver for Watched {
+    fn link(&self, _state: kyubi_core::operations::LinkState) {}
+}
+impl kyubi_core::operations::PublishObserver for Watched {
+    fn delivered(&self, through: Option<SeqId>) {
+        self.through.store(
+            through.map_or(0, SeqId::get),
+            std::sync::atomic::Ordering::SeqCst,
+        );
+    }
+    fn state(&self, state: &kyubi_core::operations::DestinationState) {
+        self.states.lock().unwrap().push(state.clone());
+    }
+    fn outage(&self, _cause: &str) {
+        self.outages
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    fn recovered(&self) {
+        self.recoveries
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    fn acknowledged(&self, _elapsed: Duration) {}
+}
+impl Watched {
+    fn through(&self) -> u64 {
+        self.through.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    /// The waits chosen so far, in order.
+    fn waits(&self) -> Vec<Duration> {
+        use kyubi_core::operations::DestinationState::{Down, Waiting};
+        self.states
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|state| match state {
+                Waiting { next_try, .. } | Down { next_try, .. } => Some(*next_try),
+                _ => None,
+            })
+            .collect()
+    }
+}
+/// Run a destination until `done` holds (checked every few milliseconds), then shut it down.
+async fn run_until(
+    sink: &mut ProcessSink,
+    log: &mut dyn kyubi_core::LogReplay,
+    limit: Duration,
+    mut done: impl FnMut() -> bool,
+) {
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let shutdown: kyubi_core::BoxFuture<'static, ()> = Box::pin(async move {
+        let _ = stopped.await;
+    });
+    let watch = async move {
+        let started = std::time::Instant::now();
+        while !done() {
+            assert!(started.elapsed() < limit, "not done within {limit:?}");
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        let _ = stop.send(());
+    };
+    let (result, ()) = tokio::join!(sink.run(log, shutdown), watch);
+    result.unwrap();
+}
+
+/// Far side down for 500 tries: the waits grow to the ceiling, every try is one open (no
+/// extra child), the outage and the recovery are recorded once each, and nothing is lost.
+pub async fn outage<F: Fixture + 'static>(fixture: Arc<F>) {
+    let directory = tempfile::tempdir().unwrap();
+    let wal = sealed(&directory.path().join("log"), "outage", 20).await;
+    let mut log = wal.reader();
+    let outage = Outage::new(fixture.clone(), true);
+    let watched = Arc::new(Watched::default());
+    let host = host();
+    let mut sink = ProcessSink::new(
+        "outage".into(),
+        fixture.policy(),
+        host.clone(),
+        outage.clone(),
+        Arc::new(FilePositions::new(directory.path().join("positions"))),
+    )
+    .unwrap()
+    .observed(watched.clone());
+    let before = fixture.confirmed().len();
+    let tries = 500;
+    let probe = outage.clone();
+    run_until(&mut sink, &mut log, Duration::from_secs(120), || {
+        probe.opens() >= tries
+    })
+    .await;
+    assert_eq!(outage.opens(), tries, "one open per try, nothing else");
+    let waits = watched.waits();
+    assert_eq!(waits.len() as u64, tries, "one wait per try");
+    // The shared piece adds its spread on top of the base wait, which stops at the ceiling.
+    let ceiling = Duration::from_millis(host.wait_max_ms.get());
+    let highest = ceiling.mul_f64(1.0 + f64::from(host.wait_spread_percent) / 100.0);
+    assert!(waits.iter().all(|wait| *wait <= highest));
+    assert!(
+        waits[waits.len() - 100..]
+            .iter()
+            .all(|wait| *wait >= ceiling),
+        "the waits reached the ceiling"
+    );
+    assert_eq!(watched.outages.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(
+        watched.recoveries.load(std::sync::atomic::Ordering::SeqCst),
+        0
+    );
+    outage.set_down(false);
+    let seen = watched.clone();
+    run_until(&mut sink, &mut log, Duration::from_secs(60), || {
+        seen.through() >= 20
+    })
+    .await;
+    assert_eq!(watched.outages.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(
+        watched.recoveries.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "one recovery record"
+    );
+    let sent: Vec<u64> = fixture.confirmed()[before..]
+        .iter()
+        .map(|s| s.get())
+        .collect();
+    assert_eq!(sent, (1..=20).collect::<Vec<_>>());
+    drop(log);
+    wal.close().await.unwrap();
+}
+
+/// Three destinations fail at the same moment: their first tries are spread, not together.
+pub async fn together<F: Fixture + 'static>(fixture: Arc<F>) {
+    let directory = tempfile::tempdir().unwrap();
+    let wal = sealed(&directory.path().join("log"), "together", 2).await;
+    let mut host = host();
+    host.wait_initial_ms = 200.try_into().unwrap();
+    host.wait_max_ms = 400.try_into().unwrap();
+    host.wait_spread_percent = 100;
+    let mut first = Vec::new();
+    for name in ["one", "two", "three"] {
+        let mut log = wal.reader();
+        let outage = Outage::new(fixture.clone(), true);
+        let watched = Arc::new(Watched::default());
+        let mut sink = ProcessSink::new(
+            name.into(),
+            fixture.policy(),
+            host.clone(),
+            outage.clone(),
+            Arc::new(FilePositions::new(directory.path().join(name))),
+        )
+        .unwrap()
+        .observed(watched.clone());
+        let seen = watched.clone();
+        run_until(&mut sink, &mut log, Duration::from_secs(10), || {
+            !seen.waits().is_empty()
+        })
+        .await;
+        first.push(watched.waits()[0]);
+    }
+    assert!(
+        first[0] != first[1] || first[1] != first[2],
+        "first tries are spread: {first:?}"
+    );
+    assert!(first.iter().all(|wait| *wait <= Duration::from_millis(400)));
+    wal.close().await.unwrap();
+}
+
+/// 100,000 records behind an outage: after the far side returns all arrive once, in order,
+/// and the catch-up stays at or under the records-per-second ceiling.
+pub async fn load<F: Fixture + 'static>(fixture: Arc<F>) {
+    let directory = tempfile::tempdir().unwrap();
+    let records = 100_000;
+    let wal = sealed(&directory.path().join("log"), "load", records).await;
+    let mut log = wal.reader();
+    let outage = Outage::new(fixture.clone(), true);
+    let watched = Arc::new(Watched::default());
+    let mut host = host();
+    host.records_per_second = 50_000.try_into().unwrap();
+    let mut sink = ProcessSink::new(
+        "load".into(),
+        fixture.policy(),
+        host.clone(),
+        outage.clone(),
+        Arc::new(FilePositions::new(directory.path().join("positions"))),
+    )
+    .unwrap()
+    .observed(watched.clone());
+    let before = fixture.confirmed().len();
+    let probe = outage.clone();
+    run_until(&mut sink, &mut log, Duration::from_secs(30), || {
+        probe.opens() >= 10
+    })
+    .await;
+    outage.set_down(false);
+    let started = std::time::Instant::now();
+    let seen = watched.clone();
+    run_until(&mut sink, &mut log, Duration::from_secs(1200), || {
+        seen.through() >= records
+    })
+    .await;
+    let elapsed = started.elapsed();
+    let batch = fixture.policy().batch_records.get() as u64;
+    let least =
+        Duration::from_secs_f64((records - batch) as f64 / host.records_per_second.get() as f64);
+    assert!(elapsed >= least, "paced: {elapsed:?} < {least:?}");
+    let sent = fixture.confirmed();
+    let sent = &sent[before..];
+    assert_eq!(sent.len() as u64, records, "each record once");
+    assert!(sent.iter().map(|s| s.get()).eq(1..=records), "in order");
+    drop(log);
+    wal.close().await.unwrap();
 }
 
 /// The package's real session behind a far side that takes `per_record` for each record

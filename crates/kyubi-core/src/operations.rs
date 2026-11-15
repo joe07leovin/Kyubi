@@ -33,12 +33,43 @@ pub trait PublishObserver: LinkObserver {
     fn failure(&self, _reason: &str) {}
     /// Contiguous destination-confirmed progress, after durable storage.
     fn delivered(&self, _through: Option<SeqId>) {}
+    /// Where the destination is: delivering, waiting for its next try, down, or stopped.
+    fn state(&self, _state: &DestinationState) {}
+    /// The destination counts as down: once per outage.
+    fn outage(&self, _cause: &str) {}
+    /// The destination came back after an outage: once per outage.
+    fn recovered(&self) {}
     /// Records set aside as never accepted, their first cause, and a stop that waits for a person.
     fn set_aside(&self, _summary: &crate::adapter_sink::SetAsideSummary) {}
     /// Last broker actually connected; excludes credentials and client secrets.
     fn broker(&self, _address: &str) {}
     /// A correlated destination confirmation, measured from publish submission with a monotonic clock.
     fn acknowledged(&self, elapsed: Duration);
+}
+/// A destination's state for `status`: what it does, why, and when it tries next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DestinationState {
+    /// Delivering or idle at the head.
+    Delivering,
+    /// A failure; the next try is after `next_try`.
+    Waiting {
+        /// The last failure.
+        cause: String,
+        /// Time until the next try.
+        next_try: Duration,
+    },
+    /// Down after repeated failures; one light probe per wait.
+    Down {
+        /// The last failure.
+        cause: String,
+        /// Time until the next probe.
+        next_try: Duration,
+    },
+    /// Stopped; waits for a person.
+    Stopped {
+        /// Why.
+        cause: String,
+    },
 }
 /// Last observed adapter state and local observation time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
