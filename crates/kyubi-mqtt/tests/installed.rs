@@ -20,12 +20,15 @@ use std::{
     },
 };
 type Publications = Arc<Mutex<Vec<(String, Vec<u8>, bool)>>>;
+/// What the broker keeps retained per topic; it outlives a broker restart.
+type Retained = Arc<Mutex<std::collections::BTreeMap<String, Vec<u8>>>>;
 struct Fake {
     available: Arc<AtomicBool>,
     acks: VecDeque<PublishToken>,
     next: u64,
     session: bool,
     publications: Publications,
+    retained: Retained,
 }
 #[async_trait]
 impl KokonoeTransport for Fake {
@@ -59,6 +62,14 @@ impl KokonoeTransport for Fake {
     ) -> Result<PublishToken, KokonoeTransportError> {
         if !self.available.load(Ordering::SeqCst) {
             return Err(KokonoeTransportError::NotConnected);
+        }
+        if retain {
+            let mut kept = self.retained.lock().unwrap();
+            if payload.is_empty() {
+                kept.remove(topic);
+            } else {
+                kept.insert(topic.into(), payload.clone());
+            }
         }
         self.publications
             .lock()
@@ -95,6 +106,10 @@ struct Installed {
     available: Arc<AtomicBool>,
     confirmed: Arc<Mutex<Vec<SeqId>>>,
     publications: Publications,
+    retained: Retained,
+    /// Extra mapped channels (`line-0`, `line-1`, ...) for the order tests.
+    lines: usize,
+    batch: usize,
 }
 impl Installed {
     fn new(format: Format) -> Arc<Self> {
@@ -113,7 +128,17 @@ impl Installed {
             available: Arc::new(AtomicBool::new(true)),
             confirmed: Arc::default(),
             publications: Arc::default(),
+            retained: Arc::default(),
+            lines: 0,
+            batch: 2,
         })
+    }
+    /// A JSON destination with `lines` mapped channels taking `batch` records per delivery.
+    fn lines(lines: usize, batch: usize) -> Arc<Self> {
+        let mut installed = Arc::into_inner(Self::new(Format::Json)).unwrap();
+        installed.lines = lines;
+        installed.batch = batch;
+        Arc::new(installed)
     }
 }
 #[async_trait]
@@ -149,6 +174,7 @@ impl DeliveryFactory for Installed {
             next: 0,
             session: false,
             publications: self.publications.clone(),
+            retained: self.retained.clone(),
         };
         let mut mappings = conformance::mappings();
         let row = kyubi_core::testing::context::snapshot("fixture", 1000, "temperature");
@@ -167,6 +193,23 @@ impl DeliveryFactory for Installed {
                 ("encoding".into(), "i64be".into()),
             ]),
         });
+        mappings.extend((0..self.lines).map(|line| {
+            let context = kyubi_core::context::ResolvedContext {
+                path: kyubi_core::context::Path::Raw(format!("load/line-{line}")),
+                topic: format!("load/line-{line}"),
+                owner: Some("load".into()),
+                name: Some(format!("line-{line}")),
+                role: None,
+                edition: None,
+            };
+            kyubi_core::adapter_sink::MappingRow {
+                channel: line_channel(line).id().to_string(),
+                fields: std::collections::BTreeMap::from([
+                    ("context".into(), serde_json::to_string(&context).unwrap()),
+                    ("encoding".into(), "f64be".into()),
+                ]),
+            }
+        }));
         let mut backend = Package::new(
             self.format,
             self.policy(),
@@ -189,7 +232,7 @@ impl Fixture for Installed {
     }
     fn policy(&self) -> kyubi_core::adapter_sink::DeliveryPolicy {
         let mut policy = package::policy().unwrap();
-        policy.batch_records = 2.try_into().unwrap();
+        policy.batch_records = self.batch.try_into().unwrap();
         policy.idle_ms = 1.try_into().unwrap();
         policy
     }
@@ -202,6 +245,45 @@ impl Fixture for Installed {
     fn directory(&self) -> &Path {
         self.directory.path()
     }
+    fn received(&self) -> Option<Vec<conformance::Received>> {
+        Some(received(&self.publications.lock().unwrap()))
+    }
+}
+/// The stream a subscriber reads: JSON state topics and Sparkplug DDATA (a Sparkplug birth
+/// is its own message type and topic, never the stream that carries the backlog).
+fn received(publications: &[(String, Vec<u8>, bool)]) -> Vec<conformance::Received> {
+    use kyubi_mqtt::sparkplug_proto::property_value::Value;
+    use prost::Message as _;
+    let mut out = vec![];
+    for (topic, payload, _) in publications {
+        if topic.contains("/DDATA/") {
+            let decoded = kyubi_mqtt::sparkplug_proto::decode(payload).unwrap();
+            for metric in decoded.metrics {
+                let evidence = metric.encode_to_vec();
+                let name = format!("{topic}/{:?}/{:?}", metric.name, metric.alias);
+                let props = metric.properties.unwrap_or_default();
+                for (key, value) in props.keys.iter().zip(props.values) {
+                    if let ("seq", Some(Value::LongValue(seq))) = (key.as_str(), value.value) {
+                        out.push(conformance::Received {
+                            key: name.clone(),
+                            sequence: seq,
+                            evidence: evidence.clone(),
+                        });
+                    }
+                }
+            }
+        } else if topic.ends_with("/state") && !payload.is_empty() {
+            let value: serde_json::Value = serde_json::from_slice(payload).unwrap();
+            if let Some(seq) = value.get("seq").and_then(serde_json::Value::as_u64) {
+                out.push(conformance::Received {
+                    key: topic.clone(),
+                    sequence: seq,
+                    evidence: payload.clone(),
+                });
+            }
+        }
+    }
+    out
 }
 #[tokio::test]
 async fn installed_json_delivery_contract() {
@@ -296,4 +378,263 @@ async fn context_honors_the_same_selection_and_clears_previous_retained_ownershi
                 .all(|(_, body, retain)| body.is_empty() && *retain)
         );
     }
+}
+
+// A restart never makes a subscriber see time run backwards: the order tests below play
+// the host (deliver from its confirmed position, drop the session on a failure or a cut)
+// over several mapped channels and check everything the broker received.
+fn line_channel(line: usize) -> kyubi_core::SourceChannel {
+    kyubi_core::SourceChannel {
+        device: kyubi_core::DeviceId::new("device").unwrap(),
+        adapter: "fixture".into(),
+        address: kyubi_core::ChannelAddress::new(format!("line-{line}")).unwrap(),
+        encoding: kyubi_core::PayloadEncoding::F64Be,
+    }
+}
+/// `count` live readings, round robin over `lines` channels, sealed in one log.
+fn readings(log: &LogId, lines: usize, count: u64) -> Vec<kyubi_core::Envelope> {
+    let mut chain = kyubi_core::Chain::new(log.clone());
+    (1..=count)
+        .map(|n| {
+            chain
+                .append(kyubi_core::Record::RawPayload(kyubi_core::RawReading {
+                    channel: line_channel(n as usize % lines),
+                    payload: kyubi_core::Payload::from((n as f64).to_be_bytes().to_vec()),
+                    t_wall: kyubi_core::TimestampMs::new(n as i64),
+                    t_origin: Some(kyubi_core::TimestampMs::new(n as i64)),
+                    t_mono: kyubi_core::MonoNs::new(n),
+                    run: kyubi_core::RunId::new(1),
+                    source_quality: None,
+                    source_id: None,
+                    late: None,
+                }))
+                .unwrap()
+        })
+        .collect()
+}
+/// The host side: the confirmed position and a way to cut a delivery short.
+struct Host {
+    installed: Arc<Installed>,
+    log: LogId,
+    confirmed: usize,
+}
+impl Host {
+    fn new(installed: Arc<Installed>) -> Self {
+        Self {
+            installed,
+            log: LogId::raw(kyubi_core::EdgeId::new("order-after-restart").unwrap()),
+            confirmed: 0,
+        }
+    }
+    /// Delivers `log[confirmed..until]` in one session. `cut` returns how long the next
+    /// delivery may run before the process is killed (`None`: let it finish). Returns
+    /// whether it reached `until`; on a failure or a cut the session is dropped unclosed.
+    async fn run(
+        &mut self,
+        log: &[kyubi_core::Envelope],
+        until: usize,
+        mut cut: impl FnMut() -> Option<std::time::Duration>,
+    ) -> bool {
+        let Ok(mut session) = self.installed.open(&self.log).await else {
+            return false;
+        };
+        while self.confirmed < until {
+            let end = (self.confirmed + self.installed.batch).min(until);
+            let batch = log[self.confirmed..end]
+                .iter()
+                .map(kyubi_core::Envelope::to_bytes)
+                .collect();
+            let outcome = match cut() {
+                Some(after) => tokio::time::timeout(after, session.deliver(batch))
+                    .await
+                    .unwrap_or(Err(Error::Timeout)),
+                None => session.deliver(batch).await,
+            };
+            match outcome {
+                Ok(through) => {
+                    assert_eq!(through, log[end - 1].id());
+                    self.confirmed = end;
+                }
+                Err(_) => return false,
+            }
+        }
+        session.close().await.unwrap();
+        true
+    }
+}
+fn assert_in_order(installed: &Installed, log: &[kyubi_core::Envelope]) {
+    let expected: Vec<u64> = log.iter().map(|e| e.id().get()).collect();
+    conformance::forward_only(&installed.received().unwrap(), &expected).unwrap();
+}
+/// The broker keeps, per line, the newest reading of the log.
+fn assert_retained_newest(installed: &Installed, log: &[kyubi_core::Envelope], lines: usize) {
+    let retained = installed.retained.lock().unwrap();
+    let newest: Vec<u64> = (0..lines)
+        .map(|line| {
+            let topic = retained
+                .keys()
+                .find(|t| t.contains(&format!("line-{line}/")) && t.ends_with("/state"))
+                .unwrap();
+            serde_json::from_slice::<serde_json::Value>(&retained[topic]).unwrap()["seq"]
+                .as_u64()
+                .unwrap()
+        })
+        .collect();
+    for (line, seq) in newest.iter().enumerate() {
+        let last = log
+            .iter()
+            .rev()
+            .find(|e| e.id().get() as usize % lines == line)
+            .unwrap();
+        assert_eq!(*seq, last.id().get(), "line-{line}");
+    }
+}
+/// Stop with readings taken but not confirmed: the broker goes away during a delivery
+/// and the process stops without a clean close.
+async fn stop_with_backlog(host: &mut Host, log: &[kyubi_core::Envelope]) {
+    let mut session = host.installed.open(&host.log).await.unwrap();
+    host.installed.available(false);
+    let end = (host.confirmed + host.installed.batch).min(log.len());
+    let batch = log[host.confirmed..end]
+        .iter()
+        .map(kyubi_core::Envelope::to_bytes)
+        .collect();
+    assert!(session.deliver(batch).await.is_err());
+    drop(session);
+    host.installed.available(true);
+}
+
+#[tokio::test]
+async fn load_ten_thousand_behind_at_a_restart_keeps_order_per_channel() {
+    const LINES: usize = 4;
+    let installed = Installed::lines(LINES, 256);
+    let mut host = Host::new(installed.clone());
+    let log = readings(&host.log, LINES, 10_200);
+    assert!(host.run(&log, 200, || None).await);
+    stop_with_backlog(&mut host, &log).await;
+    assert_eq!(host.confirmed, 200, "nothing more was confirmed");
+    let started = std::time::Instant::now();
+    assert!(host.run(&log, log.len(), || None).await);
+    println!("caught up 10,000 records in {:?}", started.elapsed());
+    assert_in_order(&installed, &log);
+    assert_retained_newest(&installed, &log, LINES);
+}
+
+#[tokio::test]
+async fn five_kills_at_random_moments_keep_order_and_lose_nothing() {
+    const LINES: usize = 3;
+    let installed = Installed::lines(LINES, 16);
+    let mut host = Host::new(installed.clone());
+    let log = readings(&host.log, LINES, 4_000);
+    // A seeded generator: the seed is printed so a failure can be replayed.
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos() as u64
+        | 1;
+    println!("kill seed {seed}");
+    let mut state = seed;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for kill in 0..5 {
+        let at = next() % 40;
+        let mut deliveries = 0;
+        let before = host.confirmed;
+        let ran = host
+            .run(&log, log.len(), || {
+                deliveries += 1;
+                (deliveries > at).then(|| std::time::Duration::from_micros(next() % 3_000))
+            })
+            .await;
+        assert!(!ran, "kill {kill} happened before the end of the log");
+        assert!(host.confirmed >= before);
+    }
+    assert!(host.run(&log, log.len(), || None).await);
+    assert_in_order(&installed, &log);
+    assert_retained_newest(&installed, &log, LINES);
+}
+
+#[tokio::test]
+async fn the_broker_restarting_while_kyubi_catches_up_keeps_order_and_retained_state() {
+    const LINES: usize = 3;
+    let installed = Installed::lines(LINES, 32);
+    let mut host = Host::new(installed.clone());
+    let log = readings(&host.log, LINES, 1_200);
+    assert!(host.run(&log, 100, || None).await);
+    stop_with_backlog(&mut host, &log).await;
+    // Catching up: the broker restarts twice part way (it keeps its retained messages);
+    // each time Kyubi reconnects to a new session and announces what was confirmed.
+    for until in [400, 800] {
+        assert!(host.run(&log, until, || None).await);
+        stop_with_backlog(&mut host, &log).await;
+    }
+    assert!(host.run(&log, log.len(), || None).await);
+    assert_in_order(&installed, &log);
+    assert_retained_newest(&installed, &log, LINES);
+}
+
+#[tokio::test]
+async fn a_foreign_retained_message_newer_or_older_than_the_log_is_never_read_and_is_replaced() {
+    const LINES: usize = 2;
+    let installed = Installed::lines(LINES, 32);
+    let mut host = Host::new(installed.clone());
+    let log = readings(&host.log, LINES, 300);
+    assert!(host.run(&log, 50, || None).await);
+    stop_with_backlog(&mut host, &log).await;
+    // Someone else left messages on Kyubi's topics: one claims a sequence far past the log,
+    // one an older sequence, and one is not JSON at all.
+    let topics: Vec<String> = installed
+        .retained
+        .lock()
+        .unwrap()
+        .keys()
+        .filter(|t| t.ends_with("/state"))
+        .cloned()
+        .collect();
+    assert_eq!(topics.len(), LINES);
+    for (topic, body) in topics.iter().zip([
+        br#"{"seq":999999999,"value":"newer"}"#.to_vec(),
+        br#"{"seq":1,"value":"older"}"#.to_vec(),
+    ]) {
+        installed
+            .retained
+            .lock()
+            .unwrap()
+            .insert(topic.clone(), body);
+    }
+    installed
+        .retained
+        .lock()
+        .unwrap()
+        .insert("kokonoe/foreign/state".into(), vec![0xff, 0x00, b'{']);
+    let published = installed.publications.lock().unwrap().len();
+    assert!(host.run(&log, log.len(), || None).await);
+    // Kyubi never subscribes to its own topics, so foreign content cannot steer it: what
+    // it published is in order and complete, and its own retained state replaced theirs.
+    assert_in_order(&installed, &log);
+    assert!(installed.publications.lock().unwrap().len() > published);
+    assert_retained_newest(&installed, &log, LINES);
+}
+
+#[tokio::test]
+async fn a_month_of_running_keeps_what_is_remembered_per_topic_bounded() {
+    const LINES: usize = 4;
+    let installed = Installed::lines(LINES, 256);
+    let mut host = Host::new(installed.clone());
+    let log = readings(&host.log, LINES, 30_000);
+    // Many restarts over a long log: the evidence kept across a restart is one latest per
+    // channel (plus unresolved gaps and the last context), never the history.
+    for until in (5_000..=30_000).step_by(5_000) {
+        assert!(host.run(&log, until, || None).await);
+        let kept: i64 = rusqlite::Connection::open(installed.directory.path().join("evidence.db"))
+            .unwrap()
+            .query_row("SELECT count(*) FROM evidence", [], |row| row.get(0))
+            .unwrap();
+        assert!(kept as usize <= LINES, "{kept} records kept after {until}");
+    }
+    assert_in_order(&installed, &log);
 }

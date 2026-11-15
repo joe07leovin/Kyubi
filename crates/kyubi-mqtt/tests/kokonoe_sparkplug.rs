@@ -504,6 +504,10 @@ async fn sparkplug_rebuild_uses_the_captured_history_batch() {
     let fake = Fake::default();
     let dir = tempfile::tempdir().unwrap();
     let file = PositionFile::new(dir.path().join("batch.pos"));
+    let head = kyubi_core::LogReplay::head(&log.store).unwrap().id();
+    // The rebuild reads what the destination confirmed, in batches.
+    file.save(&kyubi_core::KokonoePosition::new(&sample_log(), Some(head)))
+        .unwrap();
     let settings = kyubi_mqtt::MqttSettings {
         view_rebuild_records: 2,
         ..Default::default()

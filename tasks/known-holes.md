@@ -22,7 +22,7 @@ Nothing new is built until the top five are FIXED.
 | 13 | Context tables have kinds and fields fixed in code. | WAITING | laptop builder, after the stress tool |
 | 14 | One device type can silently lose a kind of reading it does not understand (IEC 104). | WAITING | a fix exists, unchecked |
 | 15 | About 12 finished branches wait for the reviewer's check on the laptop. | DOING | reviewer |
-| 29 | After a restart with readings still to send, the MQTT own-names destination published the newest reading first, then the older ones, then the newest again (real broker, deep run, 2026-11-15: 375, 414, 376 ... 413, 414 on one state topic). A reader of that topic sees time run backwards. Nothing was lost. Evidence: C:/Users/User/Documents/ChatGPT/review-logs/kafka-position/own-names-fail. | WAITING | destination host job, then the stress tool must catch it |
+| 29 | After a restart with readings still to send, the MQTT own-names destination published the newest reading first, then the older ones, then the newest again (real broker, deep run, 2026-11-15: 375, 414, 376 ... 413, 414 on one state topic). A reader of that topic sees time run backwards. Nothing was lost. Evidence: C:/Users/User/Documents/ChatGPT/review-logs/kafka-position/own-names-fail. | DOING | fixed on branch main-work/order-after-restart (start announces only what the destination confirmed); real-broker deep run owed |
 | 16 | Rules, cloud copy and multi-site are not built yet; their bad-day behaviour is undefined. | WAITING | later, with those features |
 
 ## From the design review (2026-11-14, read of the code; the stress tool must confirm each)
