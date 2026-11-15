@@ -26,7 +26,6 @@ impl std::error::Error for SetupDocumentError {}
 pub struct Declaration {
     model: SetupDeclaration,
     digest: Hash32,
-    legacy_bindings: [Hash32; 2],
 }
 impl Declaration {
     /// Form model shared by CLI and TUI.
@@ -38,9 +37,7 @@ impl Declaration {
         self.digest
     }
     fn accepts_binding(&self, binding: &str) -> bool {
-        std::iter::once(self.digest)
-            .chain(self.legacy_bindings)
-            .any(|digest| binding == digest.to_string())
+        binding == self.digest.to_string()
     }
 }
 /// Unique implementation identities for already-authorized setup registrations.
@@ -112,10 +109,6 @@ fn admitted(
     Ok(Declaration {
         model,
         digest: declaration_digest(bytes),
-        legacy_bindings: [
-            declaration_hash(bytes, None),
-            declaration_hash(bytes, Some(b"\r\n")),
-        ],
     })
 }
 fn text(bytes: &[u8], max_bytes: std::num::NonZeroUsize) -> Result<&str, SetupDocumentError> {
@@ -175,22 +168,15 @@ pub fn installed_declaration(
 /// Normalize CRLF to LF for portable metadata identity. All other bytes remain
 /// significant. This is not a package signature or execution permission.
 pub fn declaration_digest(bytes: &[u8]) -> Hash32 {
-    declaration_hash(bytes, Some(b"\n"))
-}
-fn declaration_hash(bytes: &[u8], newline: Option<&[u8]>) -> Hash32 {
     let mut hash = Sha256::new();
     hash.update(b"kyubi/setup-declaration/v1\0");
-    if let Some(newline) = newline {
-        for line in bytes.split_inclusive(|byte| *byte == b'\n') {
-            if let Some(body) = line.strip_suffix(b"\n") {
-                hash.update(body.strip_suffix(b"\r").unwrap_or(body));
-                hash.update(newline);
-            } else {
-                hash.update(line);
-            }
+    for line in bytes.split_inclusive(|byte| *byte == b'\n') {
+        if let Some(body) = line.strip_suffix(b"\n") {
+            hash.update(body.strip_suffix(b"\r").unwrap_or(body));
+            hash.update(b"\n");
+        } else {
+            hash.update(line);
         }
-    } else {
-        hash.update(bytes);
     }
     Hash32::from_bytes(hash.finalize().into())
 }

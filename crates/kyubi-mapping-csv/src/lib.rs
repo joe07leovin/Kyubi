@@ -14,10 +14,17 @@ use kyubi_context::mapping_schema::{
 /// The first cell of the first row of a file this adapter wrote: the schema version is in the
 /// second cell, `kyubi_mapping_schema,1.0`. The header is the row below.
 pub const VERSION_KEY: &str = "kyubi_mapping_schema";
-const LEGACY_VERSION_KEY: &str = "\x73elvedge_mapping_schema";
-
-fn is_version_key(value: &str) -> bool {
-    value.eq_ignore_ascii_case(VERSION_KEY) || value.eq_ignore_ascii_case(LEGACY_VERSION_KEY)
+/// Whether `value` is this format's version key. Another `…_mapping_schema` key is a file an
+/// earlier development version wrote: refused, never read.
+fn is_version_key(value: &str) -> Result<bool, MappingCsvError> {
+    if value.eq_ignore_ascii_case(VERSION_KEY) {
+        return Ok(true);
+    }
+    let lower = value.to_ascii_lowercase();
+    if lower.ends_with("_mapping_schema") {
+        return Err(MappingCsvError::Obsolete(value.to_owned()));
+    }
+    Ok(false)
 }
 
 /// Columns a file cannot do without: they name the tag in every problem message.
@@ -49,6 +56,11 @@ pub enum MappingCsvError {
     /// The file is from a schema version this build does not read.
     #[error(transparent)]
     Schema(#[from] SchemaVersionError),
+    /// The file was written by an earlier development version, with another version key.
+    #[error(
+        "the first row starts with `{0}`, written by an earlier development version; export the mapping again with this version"
+    )]
+    Obsolete(String),
     /// A line of a naming-rules file says something a rule cannot.
     #[error(
         "naming rule for {0:?}: select a declared meaning and a status (suggested, confirmed or ignore)"
@@ -223,7 +235,11 @@ pub fn read_export_metadata(bytes: &[u8]) -> Result<Option<ExportMetadata>, Mapp
         .rev()
         .find(|&i| record.get(i).is_some_and(|s| !s.trim().is_empty()))
         .map_or(0, |i| i + 1);
-    if !record.get(0).is_some_and(|s| is_version_key(s.trim())) || meaningful <= 2 {
+    let versioned = match record.get(0) {
+        Some(first) => is_version_key(first.trim())?,
+        None => false,
+    };
+    if !versioned || meaningful <= 2 {
         return Ok(None);
     }
     if meaningful != 6
@@ -270,7 +286,11 @@ fn split_version(text: &str) -> Result<(Option<SchemaVersion>, &str), MappingCsv
         .trim_end_matches('\r')
         .split([',', ';', '\t'])
         .map(|c| c.trim().trim_matches('"').trim());
-    if !cells.next().is_some_and(is_version_key) {
+    let versioned = match cells.next() {
+        Some(first) => is_version_key(first)?,
+        None => false,
+    };
+    if !versioned {
         return Ok((None, text));
     }
     let given = cells.next().unwrap_or("");
@@ -560,20 +580,30 @@ mod tests {
             }],
         ] {
             let bytes = write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap();
+            assert_eq!(
+                read_export_metadata(&bytes).unwrap(),
+                Some(metadata.clone())
+            );
+            assert_eq!(
+                read_mapping(&schema_fixture::schema(), &bytes)
+                    .unwrap()
+                    .len(),
+                rows.len()
+            );
+            // A file an earlier development version wrote is refused, never read.
             let previous = String::from_utf8(bytes.clone()).unwrap().replacen(
                 VERSION_KEY,
-                LEGACY_VERSION_KEY,
+                "old_mapping_schema",
                 1,
             );
-            for input in [bytes.as_slice(), previous.as_bytes()] {
-                assert_eq!(read_export_metadata(input).unwrap(), Some(metadata.clone()));
-                assert_eq!(
-                    read_mapping(&schema_fixture::schema(), input)
-                        .unwrap()
-                        .len(),
-                    rows.len()
-                );
-            }
+            assert!(matches!(
+                read_export_metadata(previous.as_bytes()),
+                Err(MappingCsvError::Obsolete(_))
+            ));
+            assert!(matches!(
+                read_mapping(&schema_fixture::schema(), previous.as_bytes()),
+                Err(MappingCsvError::Obsolete(_))
+            ));
         }
         assert!(
             read_export_metadata(&write_mapping(&schema_fixture::schema(), &[]).unwrap())

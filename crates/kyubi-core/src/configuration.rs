@@ -560,6 +560,11 @@ pub enum ConfigurationError {
     /// Invalid schema, values or revision integrity.
     #[error("configuration values or revision integrity are invalid")]
     Invalid,
+    /// Written in an earlier development layout that is no longer read or upgraded.
+    #[error(
+        "configuration was written by an earlier development version and is no longer read; export a new settings file with `kyubi settings export`, or move the settings database aside and enter the settings again"
+    )]
+    Obsolete,
     /// Required store is unreadable/missing; never substitute shipped values.
     #[error("configuration database is unavailable; no fallback was selected")]
     Unavailable,

@@ -72,7 +72,7 @@ Five refactors that close most of them. Each needs a short plan shown to the own
 | R1 | The engine lives inside the command-line program (27,000 lines). Move it into a library that takes its log, clock and secrets store from outside, so each can be swapped and tested. | WAITING | hardest; the stress tool must exist first |
 | R2 | "Save a file safely" is hand-written about 9 times and one copy already skips a step; bookmarks are stored by two separate pieces of code. One safe-save, one bookmark store. | WAITING | also hole 17 |
 | R3 | Every package copies its own start-up, retry and life-cycle code (19 copies of start-up alone). One shared package runtime. | WAITING | also holes 9, 19 |
-| R4 | Settings files are read in three different ways and old file formats are still accepted in many places. One reader; refuse old formats. | DOING | a cloud branch waits for review |
+| R4 | Settings files were read in different ways and old file formats were still accepted in many places. Old formats are now refused with a plain message naming the way out; two empty crates and a dead runner are gone (merged 2026-11-15: 960 tests, 71 smoke cases). Still open: settings files read in three places (see R5). | FIXED in part | merged |
 | R5 | Limits, scoring weights and small helpers fixed in code or copied (dates 5 times, hex 13). Limits become settings; helpers get one home. | WAITING | also hole 13 |
 | R6 | The command line grew one command at a time: 21 top-level commands, three pairs that do the same thing, verbs that differ from one to the next, most working on files beside a stopped engine. One tree, one set of verbs, every command through the front door. Owner asked 2026-11-14. | WAITING | part of the front door, step 5 |
 

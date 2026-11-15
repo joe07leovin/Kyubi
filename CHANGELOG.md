@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-15
+- Files written by earlier development versions are no longer read in place: settings,
+  state and mapping files of an old layout are refused with a plain message that names the
+  command to move them. About a thousand lines of old-format code are gone. (tasks/known-holes.md R4)
 - The front door exists as its own piece: one entrance that checks who is asking and what
   they may do, limits and times every call, and hands every change and refusal to the
   engine to record. It answers against a pretend engine only; the real engine is not
