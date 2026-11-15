@@ -82,9 +82,19 @@ impl Factory {
                 purpose,
                 InvocationPurpose::Collect | InvocationPurpose::History
             ) {
-                let address = controls
+                controls
                     .validate_source(&instance.id, &instance.policy)
                     .map_err(|e| SourceError::Configuration(e.into()))?;
+                let address = kyubi_core::device_identity::address(
+                    &host.package.manifest.setup,
+                    settings.ok_or_else(|| {
+                        SourceError::Configuration(
+                            "Device identity requires captured connection settings".into(),
+                        )
+                    })?,
+                    instance.policy.device_address.as_deref(),
+                )
+                .map_err(|e| SourceError::Configuration(e.into()))?;
                 host.read_gate = Some(
                     self.budgets
                         .register(address, instance.policy.interval_ms)

@@ -75,7 +75,7 @@ fn fixture_with_admission(
         "digest":"11".repeat(32),"bytes":1,"manifest":{
             "format_version":1,"id":"source-fixture","version":"1.0.0","publisher":"Fixture only",
             "contract":"source-v3","protocols":["fixture"],"platforms":["portable"],"resources":"signals","capabilities":["read","browse"],
-            "setup":{"id":"source-fixture","label":"Fixture","description":"Not a network adapter",
+            "setup":{"device_identity":[{"field":"endpoint","kind":"network_host"}],"id":"source-fixture","label":"Fixture","description":"Not a network adapter",
                 "fields":[{"id":"endpoint","label":"Endpoint","help":"Fixture","required":true,"max_bytes":128,"kind":{"type":"text"}}],"actions":[]},
             "entry":{"kind":"runtime","runtime":"fixture-python","artifact":"source.py","arguments":[]},
             "files":[{"path":"source.py","sha256":"22".repeat(32),"bytes":1}]
@@ -1639,7 +1639,9 @@ async fn host_controls_fifty_process_connections_share_one_device_budget() {
         let mut definition = capability_definition();
         definition.connection.id = format!("connection-{n}");
         definition.connection.policy.interval_ms = control_ms(10);
-        definition.connection.policy.device_address = Some(
+        definition.connection.policy.device_address = None;
+        definition.connection.settings.values.insert(
+            "endpoint".into(),
             if n % 2 == 0 {
                 "tcp://PLC.Example.:502/path"
             } else {

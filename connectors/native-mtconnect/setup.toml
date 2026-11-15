@@ -1,3 +1,4 @@
+device_identity = [{ field = "endpoint", kind = "network_host" }]
 id = "native-mtconnect"
 label = "MTCONNECT read-only source"
 description = "Read-only protocol observations; no device writes or control operations"

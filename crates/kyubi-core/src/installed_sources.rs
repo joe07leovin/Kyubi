@@ -14,7 +14,8 @@ use std::{
 #[serde(deny_unknown_fields)]
 pub struct SourcePolicy {
     /// Physical device address for host-wide pacing; independent of connection ID.
-    /// Required for live collection. Ports and URI paths do not split a network device.
+    /// Optional override; otherwise derived from the pinned package's declared settings.
+    /// Ports and URI paths do not split a network device.
     pub device_address: Option<String>,
     /// Host-owned historical recovery budgets, captured with this connection.
     pub recovery: RecoveryReadPolicy,

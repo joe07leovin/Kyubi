@@ -443,7 +443,7 @@ mod tests {
             "digest":"11".repeat(32), "bytes":1, "manifest": {
                 "format_version":1,"id":"independent-source","version":"1.0.0","publisher":"fixture",
                 "contract":"source-v3","protocols":["fixture"],"platforms":["portable"],"resources":"signals","capabilities":["read"],
-                "setup":{"id":"independent-source","label":"Fixture","description":"No device",
+                "setup":{"device_identity":[{"field":"endpoint","kind":"network_host"}],"id":"independent-source","label":"Fixture","description":"No device",
                     "fields":[{"id":"endpoint","label":"Endpoint","help":"Fixture","required":true,"max_bytes":128,"kind":{"type":"text"}}],"actions":[]},
                 "entry":{"kind":"native","artifact":"source","arguments":[]},
                 "files":[{"path":"source","sha256":"22".repeat(32),"bytes":1}]
@@ -477,6 +477,20 @@ mod tests {
             }],
         };
         let admission = crate::bootstrap_policy().unwrap().admission;
+        let mut missing_identity = package.clone();
+        missing_identity.manifest.setup.device_identity.clear();
+        let desired = candidate.sources("unchanged settings".into());
+        let cause = kyubi_integration::sources::validate(
+            &desired,
+            std::slice::from_ref(&missing_identity),
+            admission,
+        )
+        .unwrap_err();
+        assert!(cause.contains("Source source-a") && cause.contains("cannot be derived"));
+        let mut overridden = desired.clone();
+        overridden.connections[0].policy.device_address = Some("gateway-device-a".into());
+        kyubi_integration::sources::validate(&overridden, &[missing_identity], admission).unwrap();
+        assert_eq!(candidate.connections[0].policy.device_address, None);
         let encoded = toml::to_string(&candidate).unwrap();
         assert!(encoded.contains("[[source]]"));
         assert!(!encoded.contains("[[connections]]"));

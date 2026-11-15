@@ -924,7 +924,7 @@ mod tests {
             "protocols":["fixture"], "platforms":[format!("{}-{}",std::env::consts::OS,std::env::consts::ARCH)],
             "resources":"signals", "capabilities":["read"],
             "performance":serde_json::from_str::<serde_json::Value>(include_str!("../../../testdata/source-rating.json")).unwrap(),
-            "setup":{"id":"reload-fixture","label":"Inert fixture","description":"No process is started by revision validation","fields":[{"id":"endpoint","label":"Endpoint","help":"Inert validation target","required":true,"max_bytes":128,"kind":{"type":"text"}}],"actions":[]},
+            "setup":{"device_identity":[{"field":"endpoint","kind":"network_host"}],"id":"reload-fixture","label":"Inert fixture","description":"No process is started by revision validation","fields":[{"id":"endpoint","label":"Endpoint","help":"Inert validation target","required":true,"max_bytes":128,"kind":{"type":"text"}}],"actions":[]},
             "entry":{"kind":"native","artifact":"fixture.bin","arguments":[]},
             "files":[{"path":"fixture.bin","sha256":hash(artifact).to_string(),"bytes":artifact.len()}]
         });

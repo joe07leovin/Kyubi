@@ -61,6 +61,7 @@ impl ConfigurationSettingsOwner for AppearanceOwner {
         let field_limit = NonZeroUsize::new(self.input_limit.get() / draft.values.len())
             .ok_or("Appearance form cannot fit the configured input budget")?;
         Ok(SetupAdapter {
+            device_identity: Vec::new(),
             id: OWNER.into(), label: "Kyubi appearance".into(),
             description: "Branding, domain colors and semantic colors. Saved to workspace tui.toml; reopen Kyubi to activate. RGB: [red, green, blue]; named semantic colors also supported.".into(),
             fields: draft.values.into_iter().map(|(id, value)| {

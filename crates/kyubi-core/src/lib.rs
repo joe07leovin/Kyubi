@@ -135,3 +135,6 @@ pub mod fault_control;
 
 /// Shared clock-injected retry scheduling and bounded admission.
 pub mod retry;
+
+/// Package-declared physical device identity from captured settings.
+pub mod device_identity;

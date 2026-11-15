@@ -36,6 +36,7 @@ impl Installed {
             toml::from_str(include_str!("../../../config/sink-process-defaults.toml")).unwrap();
         policy.batch_records = 2.try_into().unwrap();
         let setup = SetupAdapter {
+            device_identity: Vec::new(),
             id: "unregistered-fixture".into(),
             label: "Unregistered fixture".into(),
             description: "Private process qualification".into(),

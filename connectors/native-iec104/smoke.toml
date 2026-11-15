@@ -1,6 +1,6 @@
 [[case]]
 id = "iec104"
-policy = { interval_ms = 50 }
+policy = { interval_ms = 100 }
 artifact = "{root}/target/debug/kyubi-iec104-adapter{suffix}"
 manifest_command = ["{root}/target/debug/kyubi-iec104-adapter{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "kyubi-iec104"], ["cargo", "build", "--locked", "-p", "kyubi-iec104", "--example", "iec104_smoke_fixture"]]

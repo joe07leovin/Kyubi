@@ -147,8 +147,13 @@ async fn configured_hello_limits_reach_the_real_endpoint_discovery_socket() {
 
 #[test]
 fn shared_native_sdk_keeps_the_existing_read_descriptor_bytes() {
+    let declaration = kyubi_connectors::opcua::SETUP_DECLARATION;
+    // Device identity is the intentional new package metadata. Every pre-existing
+    // descriptor byte remains covered by the frozen pre-sharing answer.
+    let identity = "device_identity = [{ field = \"endpoint\", kind = \"network_host\" }]\n";
+    assert_eq!(declaration.matches(identity).count(), 1);
     assert_eq!(
-        kyubi_connectors::opcua::SETUP_DECLARATION.as_bytes(),
+        declaration.replacen(identity, "", 1).as_bytes(),
         include_bytes!("fixtures/setup-pre-sdk-sharing.toml")
     );
 }

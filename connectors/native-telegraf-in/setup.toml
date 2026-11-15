@@ -1,3 +1,4 @@
+device_identity = [{ field = "listen", kind = "network_host" }]
 id = "native-telegraf-in"
 label = "Telegraf line protocol"
 description = "Read-only HTTP ingress with bounded admission and sealed-through handoff"

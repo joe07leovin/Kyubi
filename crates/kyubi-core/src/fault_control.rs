@@ -61,7 +61,7 @@ impl FaultControls {
         self,
         id: &str,
         p: &crate::installed_sources::SourcePolicy,
-    ) -> Result<String, String> {
+    ) -> Result<(), String> {
         if p.interval_ms < self.min_read_interval_ms {
             return Err(format!(
                 "Source {id}: read interval {} ms is below host minimum {} ms; choose a slower interval",
@@ -73,7 +73,10 @@ impl FaultControls {
                 "Source {id}: reconnect wait exceeds host maximum fault wait"
             ));
         }
-        canonical_device_address(p.device_address.as_deref().ok_or_else(|| format!("Source {id}: policy.device_address is required to share the read budget across connections"))?)
+        if let Some(address) = &p.device_address {
+            canonical_device_address(address)?;
+        }
+        Ok(())
     }
 }
 
@@ -107,10 +110,11 @@ pub fn canonical_device_address(value: &str) -> Result<String, String> {
         Some(url::Host::Ipv4(ip)) => Ok(ip.to_string()),
         Some(url::Host::Ipv6(ip)) => Ok(ip_key(ip.into())),
         Some(url::Host::Domain(name)) => {
-            if let Ok(url::Host::Ipv4(ip)) = url::Host::parse(name) {
-                return Ok(ip.to_string());
-            }
-            let name = name.trim_end_matches('.').to_ascii_lowercase();
+            let name = match url::Host::parse(name).map_err(|_| invalid())? {
+                url::Host::Ipv4(ip) => return Ok(ip.to_string()),
+                url::Host::Ipv6(ip) => return Ok(ip_key(ip.into())),
+                url::Host::Domain(name) => name.trim_end_matches('.').to_ascii_lowercase(),
+            };
             if name.is_empty() {
                 Err(invalid())
             } else {
