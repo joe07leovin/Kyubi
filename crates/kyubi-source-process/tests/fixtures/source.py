@@ -14,6 +14,9 @@ loss_reads = 0
 purpose = "collect"
 offered = None
 
+if delay := os.environ.get("KYUBI_TEST_STARTUP_DELAY_MS"):
+    time.sleep(int(delay) / 1000)
+
 
 def preparation_digest():
     if mode == "capabilities-setup-uncertain":
@@ -104,7 +107,16 @@ for line in sys.stdin:
     elif kind == "read" and mode.startswith("capabilities-events"):
         channel = dict(channels[0])
         if mode == "capabilities-events-read-delay" and not stopped:
-            time.sleep(0.1)
+            from pathlib import Path
+            marker = os.environ.get("KYUBI_TEST_READ_STARTED")
+            if marker:
+                Path(marker).touch()
+                release = Path(os.environ["KYUBI_TEST_READ_RELEASE"])
+                # Parent owns the overall test deadline and kills this fixture on cancellation.
+                while not release.exists():
+                    time.sleep(0.001)
+            else:
+                time.sleep(0.1)
         sample = {"channel": channel, "payload": list((99 if stopped else 7).to_bytes(8, "big")), "source_time_ms": 123, "quality": 1, "status": 0}
         if mode == "capabilities-events-partial" and not stopped:
             loss_reads += 1

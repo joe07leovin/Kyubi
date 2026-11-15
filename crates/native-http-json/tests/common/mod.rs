@@ -13,6 +13,7 @@ use kyubi_ingest_json::{
 use native_http_json::{Profile, RestSettings, host, simulator};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, Weak};
 
 /// Fixture-only credential values, resolved instead of the environment.
 pub const SECRETS: &[(&str, &str)] = &[
@@ -93,6 +94,37 @@ pub fn install(root: &Path) -> Result<PathBuf, String> {
     Ok(installed.artifact)
 }
 
+/// Immutable code shared by overlapping fixtures; their mutable state stays separate.
+pub struct Artifact {
+    pub root: tempfile::TempDir,
+    pub path: PathBuf,
+}
+
+/// A weak cache does not keep temporary installs alive after their last owner.
+#[derive(Default)]
+pub struct ArtifactCache(Mutex<Weak<Artifact>>);
+impl ArtifactCache {
+    pub fn get(&self) -> Result<Arc<Artifact>, String> {
+        let mut cached = self
+            .0
+            .lock()
+            .map_err(|_| "Fixture artifact cache poisoned")?;
+        if let Some(artifact) = cached.upgrade() {
+            return Ok(artifact);
+        }
+        let root = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let path = install(root.path())?;
+        let artifact = Arc::new(Artifact { root, path });
+        *cached = Arc::downgrade(&artifact);
+        Ok(artifact)
+    }
+}
+
+pub fn artifact() -> Result<Arc<Artifact>, String> {
+    static CACHE: ArtifactCache = ArtifactCache(Mutex::new(Weak::new()));
+    CACHE.get()
+}
+
 pub struct Rig {
     pub runtime: tokio::runtime::Runtime,
     server: tokio::task::JoinHandle<Result<(), String>>,
@@ -104,6 +136,7 @@ pub struct Rig {
     pub root: tempfile::TempDir,
     /// Requests the simulator received.
     pub requests: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    _artifact: Option<Arc<Artifact>>,
 }
 impl Drop for Rig {
     fn drop(&mut self) {
@@ -124,11 +157,14 @@ impl Rig {
         let dir = connectors().join(name);
         let profile = Profile::load(&dir)?;
         let root = tempfile::tempdir().map_err(|e| e.to_string())?;
-        // A child run uses the package its parent installed once for all
-        // profile parts; any other run installs into its own state.
-        let artifact = match std::env::var_os(INSTALLED) {
-            Some(artifact) => PathBuf::from(artifact),
-            None => install(root.path())?,
+        // Child profiles use their parent's install. Parent cases share that
+        // same immutable owner instead of flooding disk with private code copies.
+        let (artifact, owner) = match std::env::var_os(INSTALLED) {
+            Some(artifact) => (PathBuf::from(artifact), None),
+            None => {
+                let owner = artifact()?;
+                (owner.path.clone(), Some(owner))
+            }
         };
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(limits.runtime_threads.get())
@@ -206,6 +242,7 @@ impl Rig {
             endpoint,
             root,
             requests,
+            _artifact: owner,
         })
     }
 

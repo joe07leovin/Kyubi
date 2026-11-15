@@ -7,6 +7,8 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 POLICY = tomllib.loads(Path(__file__).with_name('smoke-broker.toml').read_text())
+# The context stream is a topic of its own; a broker without auto-creation needs it made too.
+CONTEXT = tomllib.loads((ROOT/'config/publication-layout.toml').read_text())['context']['stream']
 
 def run(*args, timeout=None):
     result = subprocess.run(list(args), capture_output=True, text=True, timeout=timeout or POLICY['command_seconds'])
@@ -42,7 +44,8 @@ while True:
             print(run('docker','logs',owner), file=sys.stderr, flush=True)
             raise
         time.sleep(POLICY['poll_seconds'])
-print('Topic ready; starting independent consumer', flush=True)
+run('docker','exec',owner,'rpk','topic','create',CONTEXT,'--partitions','1','--brokers',f"127.0.0.1:{POLICY['internal_port']}",timeout=POLICY['probe_seconds'])
+print('Topics ready; starting independent consumer', flush=True)
 observer = ROOT / 'target/debug/examples' / ('kafka_smoke_consumer.exe' if sys.platform == 'win32' else 'kafka_smoke_consumer')
 child = subprocess.Popen([str(observer),f'127.0.0.1:{port}',owner,receipts],stdout=subprocess.PIPE,text=True)
 if child.stdout.readline().strip() != 'READY':

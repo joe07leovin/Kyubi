@@ -46,8 +46,18 @@ fn candidates_survive_checkout_line_endings_without_accepting_metadata_changes()
                 let mut hash = Sha256::new();
                 hash.update(b"kyubi/setup-declaration/v1\0");
                 hash.update(original.as_bytes());
-                let legacy = kyubi_core::Hash32::from_bytes(hash.finalize().into()).to_string();
-                let candidate = encoded.replace(&declarations[0].digest().to_string(), &legacy);
+                let raw = kyubi_core::Hash32::from_bytes(hash.finalize().into()).to_string();
+                let current = declarations[0].digest().to_string();
+                // A digest over un-normalized line endings is an old development binding: refused.
+                if raw != current {
+                    let old = encoded.replace(&current, &raw);
+                    for declaration in &declarations {
+                        assert!(
+                            DraftDocument::parse(old.as_bytes(), declaration, limit()).is_err()
+                        );
+                    }
+                }
+                let candidate = encoded.clone();
                 for declaration in &declarations {
                     assert_eq!(
                         DraftDocument::parse(candidate.as_bytes(), declaration, limit())

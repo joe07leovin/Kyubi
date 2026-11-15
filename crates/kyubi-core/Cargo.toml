@@ -12,6 +12,7 @@ test-support = ["dep:proptest"]
 
 [dependencies]
 serde.workspace = true
+serde_json.workspace = true
 zeroize.workspace = true
 async-trait.workspace = true
 crc32c.workspace = true
@@ -26,8 +27,6 @@ proc-macro2 = { version = "1", features = ["span-locations"] }
 cargo_metadata.workspace = true
 regex.workspace = true
 proptest.workspace = true
-# Tests only: verify wire and configuration representations.
-serde_json.workspace = true
 # Enables test-support for this crate's own integration tests.
 kyubi-core = { path = ".", features = ["test-support"] }
 tokio.workspace = true

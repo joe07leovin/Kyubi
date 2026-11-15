@@ -1,0 +1,482 @@
+//! Plain request and reply values shared by every engine client.
+use kyubi_core::{Alarm, Envelope, Hash32, LogId, operations::Snapshot};
+use serde::{Deserialize, Serialize};
+use std::num::{NonZeroU64, NonZeroUsize};
+
+/// One independently granted capability group; grants come from deployment data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Group {
+    /// Observe existing engine evidence.
+    Look,
+    /// Control the runtime lifecycle.
+    Run,
+    /// Review connection, installation and local preparation changes.
+    SetUp,
+    /// Review names, mapping and model changes.
+    Context,
+    /// Submit commands through the existing approval and execution gateway.
+    Act,
+    /// Review bounded exports, imports and verification jobs.
+    MoveData,
+}
+/// Errors are fixed categories, never vendor, credential or engine diagnostic strings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Error {
+    /// No accepted identity.
+    #[error("Login required or credential not accepted")]
+    Unauthorized,
+    /// The role lacks the requested group.
+    #[error("Your role does not allow this group")]
+    Forbidden,
+    /// Bounded caller admission exhausted.
+    #[error("Too many calls; try later")]
+    TryLater,
+    /// Operation exceeds its deadline; no automatic retry is implied.
+    #[error("The call did not complete within its time limit")]
+    Timeout,
+    /// Resource or page budget exceeded.
+    #[error("The requested data exceeds the configured limit")]
+    Budget,
+    /// Invalid JSON or request value.
+    #[error("The request is not valid")]
+    InvalidRequest,
+    /// A reviewed digest is missing, belongs to another caller/group, or expired.
+    #[error("Review this exact change before applying it")]
+    UnknownReview,
+    /// The reviewed version is no longer current.
+    #[error("The engine state changed; review again")]
+    Conflict,
+    /// The required gateway approval or policy was not verified.
+    #[error("Separate command approval is required")]
+    ApprovalRequired,
+    /// A command's signed lifetime has ended.
+    #[error("The command has expired")]
+    Expired,
+    /// Unknown job/resource; also used to hide another caller's jobs.
+    #[error("The requested resource was not found")]
+    NotFound,
+    /// Capability deliberately not implemented/installed.
+    #[error("This capability is not available")]
+    Unsupported,
+    /// Engine unavailable; no raw implementation error crosses the boundary.
+    #[error("The engine is unavailable")]
+    Unavailable,
+    /// Audit handoff refused; changes must not proceed.
+    #[error("The engine cannot accept the audit record; the result is not confirmed")]
+    AuditUnavailable,
+}
+impl Error {
+    /// Complete fixed error vocabulary, also used to admit transport reply budgets.
+    pub const ALL: &'static [Self] = &[
+        Self::Unauthorized,
+        Self::Forbidden,
+        Self::TryLater,
+        Self::Timeout,
+        Self::Budget,
+        Self::InvalidRequest,
+        Self::UnknownReview,
+        Self::Conflict,
+        Self::ApprovalRequired,
+        Self::Expired,
+        Self::NotFound,
+        Self::Unsupported,
+        Self::Unavailable,
+        Self::AuditUnavailable,
+    ];
+}
+/// Validated neutral identity/resource name; deployment bounds its encoded length.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Name(String);
+impl Name {
+    /// Printable, unambiguous identifier; not a file path or executable.
+    pub fn new(value: impl Into<String>) -> Result<Self, Error> {
+        let value = value.into();
+        if value.is_empty()
+            || value == "."
+            || value == ".."
+            || !value
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+        {
+            return Err(Error::InvalidRequest);
+        }
+        Ok(Self(value))
+    }
+    /// Original identifier.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+impl TryFrom<String> for Name {
+    type Error = Error;
+    fn try_from(v: String) -> Result<Self, Error> {
+        Self::new(v)
+    }
+}
+impl From<Name> for String {
+    fn from(v: Name) -> Self {
+        v.0
+    }
+}
+/// Exact reviewed content digest, not an approval token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Digest(pub Hash32);
+impl TryFrom<String> for Digest {
+    type Error = Error;
+    fn try_from(v: String) -> Result<Self, Error> {
+        v.parse().map(Self).map_err(|_| Error::InvalidRequest)
+    }
+}
+impl From<Digest> for String {
+    fn from(v: Digest) -> Self {
+        v.0.to_string()
+    }
+}
+/// A canonical existing log identity, never a filesystem path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct LogName(pub LogId);
+impl TryFrom<String> for LogName {
+    type Error = Error;
+    fn try_from(v: String) -> Result<Self, Error> {
+        v.parse().map(Self).map_err(|_| Error::InvalidRequest)
+    }
+}
+impl From<LogName> for String {
+    fn from(v: LogName) -> Self {
+        v.0.to_string()
+    }
+}
+/// Every call includes an identity authenticated by the composition boundary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Caller {
+    /// None only for explicitly configured local anonymous access/refusal auditing.
+    pub person: Option<Name>,
+    /// The deployment-selected role, never a client-supplied grant list.
+    pub role: Option<Name>,
+}
+impl Caller {
+    /// No authenticated principal. Never invent a person for a forged token.
+    pub fn anonymous() -> Self {
+        Self {
+            person: None,
+            role: None,
+        }
+    }
+}
+/// A bounded page request, never an unbounded log stream.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReadLog {
+    /// Engine-owned continuation; None starts at since.
+    pub cursor: Option<Name>,
+    /// Exact log scope.
+    pub log: LogName,
+    /// First sequence requested, inclusive.
+    pub since: NonZeroU64,
+    /// Maximum records; backend must also enforce the supplied byte budget.
+    pub limit: NonZeroUsize,
+}
+/// Budget passed through to the engine; the caller must not receive a larger reply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReadBudget {
+    /// Maximum items in a page or collection in the reply.
+    pub items: NonZeroUsize,
+    /// Maximum encoded response bytes.
+    pub bytes: NonZeroUsize,
+}
+/// Group-one queries are observational only, including job progress.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+pub enum LookQuery {
+    /// Existing operational snapshot, not an inferred healthy state.
+    Status {},
+    /// Engine health.
+    Health {},
+    /// Per-reader/destination lag.
+    Lag {},
+    /// Bounded alarm page.
+    Alarms {
+        /// Opaque engine-owned continuation.
+        after: Option<Name>,
+        /// Maximum alarms.
+        limit: NonZeroUsize,
+    },
+    /// Bounded sealed evidence page.
+    ReadLog {
+        /// Exact requested scope and page.
+        query: ReadLog,
+    },
+}
+/// A bounded engine-owned page; continuation cannot expose a local path.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Page<T> {
+    /// Ordered page values.
+    pub items: Vec<T>,
+    /// Engine continuation, if more values exist.
+    pub next: Option<Name>,
+}
+/// Engine-observed readiness, separate from HTTP listener availability.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HealthState {
+    /// Ready.
+    Healthy,
+    /// Work continues with a known problem.
+    Degraded,
+    /// Engine unavailable.
+    Unavailable,
+}
+/// The health response contains no fabricated measurements.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Health {
+    /// Observed engine state.
+    pub state: HealthState,
+    /// Observation time from the engine's clock.
+    pub at_ms: i64,
+}
+/// Lag belongs to the engine's observed reader/destination.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lag {
+    /// Reader/resource identity.
+    pub reader: Name,
+    /// None when the position cannot be established.
+    pub records: Option<u64>,
+}
+/// Canonical evidence, retained byte-for-byte; the engine verifies its source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LogEntry {
+    /// Exact canonical envelope bytes.
+    pub envelope: Vec<u8>,
+}
+impl LogEntry {
+    /// Capture already sealed evidence; does not append or acknowledge anything.
+    pub fn from_envelope(envelope: &Envelope) -> Self {
+        Self {
+            envelope: envelope.to_bytes(),
+        }
+    }
+}
+/// Reuses the existing operational/alarm shapes rather than defining a second engine status.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LookReply {
+    /// Existing status snapshot.
+    Status(Box<Snapshot>),
+    /// Engine health.
+    Health(Health),
+    /// Bounded lag observations.
+    Lag(Vec<Lag>),
+    /// Bounded alarm page.
+    Alarms(Page<Alarm>),
+    /// Bounded canonical log evidence.
+    Log(Page<LogEntry>),
+}
+/// A reference to engine-owned candidate data; never an arbitrary local file path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Artifact {
+    /// Engine-owned resource.
+    pub id: Name,
+    /// Exact content digest reviewed.
+    pub digest: Digest,
+}
+/// Engine-owned review result, scoped to its caller/group, version and expiry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Review {
+    /// Exact proposal digest.
+    pub digest: Digest,
+    /// Exclusive engine-clock expiry.
+    pub expires_at_ms: i64,
+    /// Existing sealed approvals still required before applying.
+    pub approval_required: bool,
+}
+/// Reviews that need long work return an engine-owned handle too.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", content = "value", rename_all = "snake_case")]
+pub enum ReviewResult {
+    /// Exact review is ready; this is still not an approval.
+    Ready(Review),
+    /// Progress and the eventual review result belong to the engine.
+    Job(JobHandle),
+}
+/// An existing approval record, which the engine must resolve and verify itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalRef {
+    /// Approval's existing log.
+    pub log: LogName,
+    /// Existing sequence, never a caller assertion of approval.
+    pub sequence: NonZeroU64,
+}
+/// Apply is distinct from review. Knowledge of a digest never authorizes execution.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Apply {
+    /// Caller/group/version-bound reviewed digest.
+    pub digest: Digest,
+    /// References, not signatures/permissions minted by the door.
+    pub approvals: Vec<ApprovalRef>,
+}
+/// Runtime changes remain segregated from setup and commands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RunChange {
+    /// Start an existing reviewed profile.
+    Start {
+        /// Engine profile.
+        profile: Name,
+    },
+    /// Stop an existing runtime instance.
+    Stop {
+        /// Engine instance.
+        instance: Name,
+    },
+    /// Reload an existing candidate.
+    Reload {
+        /// Candidate data.
+        candidate: Artifact,
+    },
+}
+/// Setup resource categories; values/configuration remain engine-owned artifacts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SetupResource {
+    /// Connections.
+    Connections,
+    /// Installed packages.
+    Adapters,
+    /// Deployment settings.
+    Settings,
+    /// Certificate preparation/trust.
+    Certificates,
+}
+/// Setup proposal; no direct connect/install/trust operation is exposed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupChange {
+    /// Resource category.
+    pub resource: SetupResource,
+    /// Exact engine-owned candidate.
+    pub candidate: Artifact,
+}
+/// Context resource categories, independent of vocabularies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ContextResource {
+    /// Names.
+    Names,
+    /// Mapping.
+    Mapping,
+    /// Plant model.
+    Model,
+}
+/// Context proposal; no vocabulary or schema is embedded in this boundary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContextChange {
+    /// Category.
+    pub resource: ContextResource,
+    /// Exact candidate.
+    pub candidate: Artifact,
+}
+/// Data movement uses reviewed engine-owned artifacts and existing log identities.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+pub enum MoveChange {
+    /// Export a bounded range to an existing destination.
+    Export {
+        /// Existing evidence scope.
+        query: ReadLog,
+        /// Engine-owned destination.
+        destination: Name,
+    },
+    /// Import already supplied evidence.
+    Import {
+        /// Exact candidate.
+        candidate: Artifact,
+    },
+    /// Verify an existing log through an engine-owned job.
+    Verify {
+        /// Existing log.
+        log: LogName,
+    },
+}
+/// Handle for engine-owned work. Dropping the caller never cancels it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JobHandle {
+    /// Engine-owned identity, scoped to the requesting caller.
+    pub id: Name,
+}
+/// Bounded progress, never a door-owned task or progress history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Progress {
+    /// Queued by engine.
+    Queued,
+    /// Units completed; total may not be known.
+    Running {
+        /// Completed units.
+        completed: u64,
+        /// Known total, if any.
+        total: Option<u64>,
+    },
+    /// Engine completed the job.
+    Complete {
+        /// Optional engine-owned result artifact.
+        result: Option<Artifact>,
+    },
+    /// Typed failure; no raw diagnostics.
+    Failed {
+        /// Fixed cause.
+        error: Error,
+    },
+}
+/// Audit phase, without submitted documents, tokens or credential references.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    /// Review proposal.
+    Review,
+    /// Apply exact review.
+    Apply,
+    /// Read/progress query.
+    Read,
+    /// Boundary rejected input before a caller could be identified.
+    Transport,
+}
+/// Audit decisions handed to the engine; the door keeps no audit log/buffer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case", deny_unknown_fields)]
+pub enum AuditDecision {
+    /// An authenticated change request is about to be submitted.
+    ChangeRequested,
+    /// A fixed refusal, including parser/admission failures.
+    Refused {
+        /// Fixed reason only.
+        error: Error,
+    },
+}
+/// Every change attempt and refusal is qualified by the known identity, never raw submitted data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Audit {
+    /// Authenticated identity, or explicit unknown principal.
+    pub caller: Caller,
+    /// None if no route/group was established.
+    pub group: Option<Group>,
+    /// Read/review/apply/transport phase.
+    pub phase: Phase,
+    /// Decision without submitted bytes.
+    pub decision: AuditDecision,
+}

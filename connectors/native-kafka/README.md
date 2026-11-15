@@ -21,6 +21,11 @@ It reports a batch delivered only after every broker delivery report succeeds. R
 republish confirmed data if progress was not saved: consumers should deduplicate by log/sequence.
 There is no transaction spanning the destination broker and local progress file.
 
+Approved context goes to its own topic, `kyubi-context` (the `[context] stream` of
+`config/publication-layout.toml`). Create it beside the evidence topic on a broker without
+automatic topic creation. If it is missing, the first batch holding context fails at once with
+"context topic `kyubi-context` is missing on the broker", and nothing of that batch is sent.
+
 TLS uses the configured public CA file. SASL supports PLAIN and SCRAM-SHA-256/512.
 Username/password fields contain registered credential references only; resolved values travel
 through the private Open frame and are never included in diagnostics or package state.

@@ -32,21 +32,10 @@ impl Document {
             return Err(ConfigurationError::Capacity);
         }
         let text = std::str::from_utf8(bytes).map_err(|_| ConfigurationError::Invalid)?;
-        let mut value: toml::Value =
-            toml::from_str(text).map_err(|_| ConfigurationError::Invalid)?;
-        if let Some(version @ (1..=6)) = value.get("version").and_then(toml::Value::as_integer) {
-            let policy = value.get("policy").ok_or(ConfigurationError::Invalid)?;
-            let body = serde_json::to_vec(policy).map_err(|_| ConfigurationError::Invalid)?;
-            let policy = crate::decode_legacy_policy(
-                &body,
-                u32::try_from(version).map_err(|_| ConfigurationError::Invalid)?,
-            )?;
-            let table = value.as_table_mut().ok_or(ConfigurationError::Invalid)?;
-            table.insert(
-                "policy".into(),
-                toml::Value::try_from(policy).map_err(|_| ConfigurationError::Invalid)?,
-            );
-            table.insert("version".into(), toml::Value::Integer(i64::from(VERSION)));
+        let value: toml::Value = toml::from_str(text).map_err(|_| ConfigurationError::Invalid)?;
+        // Documents of earlier development layouts are refused, never upgraded.
+        if let Some(1..=6) = value.get("version").and_then(toml::Value::as_integer) {
+            return Err(ConfigurationError::Obsolete);
         }
         let document: Self = value.try_into().map_err(|_| ConfigurationError::Invalid)?;
         document.expected()?;

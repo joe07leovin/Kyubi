@@ -10,7 +10,6 @@ pub use settings::LegacyMqttSettings;
 pub use settings::{DEFAULT_SETTINGS, MqttSettings, MqttSettingsOwner, SETTINGS_DECLARATION};
 mod position;
 mod publisher;
-mod runner;
 mod sparkplug;
 pub mod sparkplug_proto;
 mod transport;
@@ -21,9 +20,6 @@ pub use position::{PositionFile, PositionLoad};
 pub use publisher::{
     KokonoeEncoder, KokonoePublisher, MAX_ACK_TIMEOUT, MAX_WINDOW, MIN_ACK_TIMEOUT,
     OutgoingMessage, PublisherConfig, PublisherConfigError,
-};
-pub use runner::{
-    FaceReport, FaceTiming, JsonStart, StateSizes, run_json_face, run_sparkplug_face,
 };
 pub use sparkplug::{BdSeqFile, SparkplugPublisher};
 pub use transport::MqttKokonoeTransport;

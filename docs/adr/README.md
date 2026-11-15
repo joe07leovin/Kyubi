@@ -109,10 +109,9 @@ out of composition: workspace orchestration, operations I/O and source supervisi
 still have substantial implementation in kyubi-bin. Follow current ownership rules
 for future passes; this audit does not refactor or certify SOLID across the codebase.
 
-The [API crate](../../crates/kyubi-api/src/lib.rs) and
-[checks crate](../../crates/kyubi-checks/src/lib.rs) are placeholders despite
-historical comments saying they were built in earlier milestones. No implemented
-HTTP rows service or fast/slow validation engine was found there. Canonical check
+There is no API crate and no checks crate: the empty placeholders that once
+stood for them were removed. No HTTP rows service or fast/slow validation engine
+exists. Canonical check
 record types and ports alone do not implement that service or workflow.
 
 Business records use the raw WAL; outbox SQLite is recovery state. Settings SQLite
