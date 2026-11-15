@@ -90,3 +90,13 @@ Fixes:
    line runs unchanged.
 5. `fixture_startup_uses_the_declared_exchange_budget...` returns early and passes when the
    plugin Python is not set. A missing need is a failure with a plain cause, not a pass.
+6. Added 2026-11-15 05:10, the most important one: this commit breaks the DNP3 smoke case.
+   `native-dnp3` short and deep PASS on 573044d and FAIL on 9dfbf2b (and on main), every
+   time, also with the 573044d tools/smoke on the newer binaries, so it is the program, not
+   the harness. Symptom: `kyubi read --since 1 --json` exceeds its 120 s limit while the
+   collector runs; the same read on the kept state with no collector takes 6 s for 58,126
+   records; the log grows by about 390 records a second with `interval_ms = 100`.
+   Reproduce: build, then `tools/smoke/run.py --no-build --case native-dnp3` (no Docker).
+   Evidence: C:/Users/User/Documents/ChatGPT/025-evidence/dnp3-regression. Find the cause,
+   fix it there, and run the full no-Docker smoke set before BUILT, not only the cases named
+   in the Brief. My review missed it for the same reason: I ran one batch, not the full set.
