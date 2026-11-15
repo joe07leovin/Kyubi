@@ -15,31 +15,31 @@ RUN = runpy.run_path(str(Path(__file__).with_name("run.py")))
 
 
 class Contract(unittest.TestCase):
-    def test_fixture_readiness_policy_uses_reviewed_settings_and_preserves_other_fields(self):
-        with tempfile.TemporaryDirectory() as directory:
-            calls = []
-            digest = "11" * 32
-            original = dict(version=7, expected_revision="22" * 32,
-                            policy=dict(runtime=dict(handover_timeout_ms=10000),
-                                        storage=dict(untouched=17)))
-            def cli(*args):
-                calls.append(args)
-                path = Path(args[2])
-                if args[1] == "export":
-                    path.write_text("\n".join(key + " = " + RUN["VALUE"](value) for key, value in original.items()))
-                elif args[1] == "review":
-                    return "Review digest: " + digest
-                elif args[1] == "import":
-                    self.assertEqual(args[3:], ("--review", digest))
-                return ""
-            RUN["configure_workspace"](cli, directory)
-            stored = tomllib.loads((Path(directory) / "workspace-settings.toml").read_text())
-            expected = RUN["POLICY"]["workspace_settings"]["runtime"]["handover_timeout_ms"]
-            self.assertEqual(expected, round(RUN["POLICY"]["deadline_seconds"] * 1000))
-            self.assertEqual(stored["policy"]["runtime"]["handover_timeout_ms"], expected)
-            self.assertEqual(stored["policy"]["storage"], original["policy"]["storage"])
-            self.assertEqual(stored["expected_revision"], original["expected_revision"])
-            self.assertEqual([call[1] for call in calls], ["export", "review", "import"])
+    def test_exact_number_feature_cannot_leak_into_shared_serde_codecs(self):
+        for path in [ROOT / "Cargo.toml", *(ROOT / "crates").glob("*/Cargo.toml")]:
+            document = tomllib.loads(path.read_text(encoding="utf-8"))
+            groups = [document, document.get("workspace", {})]
+            groups.extend(document.get("target", {}).values())
+            for group in groups:
+                for section in ("dependencies", "dev-dependencies", "build-dependencies"):
+                    for name, dependency in group.get(section, {}).items():
+                        if isinstance(dependency, dict) and dependency.get("package", name) == "serde_json":
+                            self.assertNotIn("arbitrary_precision", dependency.get("features", []),
+                                             f"{path}: keep exact numbers at the payload boundary; this feature changes unrelated codecs")
+
+    def test_smoke_uses_shipping_readiness_without_a_fixture_override(self):
+        self.assertNotIn("workspace_settings", RUN["POLICY"])
+        shipped = tomllib.loads((ROOT / "config/runtime-defaults.toml").read_text())
+        source = tomllib.loads((ROOT / "config/source-process-defaults.toml").read_text())
+        self.assertGreaterEqual(shipped["runtime"]["handover_timeout_ms"], source["request_timeout_ms"])
+
+    def test_incremental_read_requests_start_after_the_previous_observed_record(self):
+        cli = Mock(side_effect=['{"record":17}\n{"record":19}\n', '{"record":20}\n', ''])
+        first = RUN["rows"](cli, 17)
+        second = RUN["rows"](cli, first[-1]["record"] + 1)
+        third = RUN["rows"](cli, second[-1]["record"] + 1)
+        self.assertEqual([r["record"] for r in first + second + third], [17, 19, 20])
+        self.assertEqual([call.args[2] for call in cli.call_args_list], ["17", "20", "21"])
 
     def test_failed_command_keeps_both_output_streams(self):
         output = io.StringIO()

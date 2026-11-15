@@ -13,7 +13,7 @@ use std::time::Duration;
 use anyhow::{Context as _, anyhow};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_core::{
-    Alarm, AlarmSink, ChannelId, DataGap, Envelope, GapCause, Limit, PayloadEncoding, QualityClass,
+    Alarm, AlarmSink, ChannelId, DataGap, Envelope, GapCause, PayloadEncoding, QualityClass,
     Record, RecoveryOutcome, SeqId, SourceChannel, TimestampMs,
 };
 
@@ -910,28 +910,22 @@ fn collect_with_policy(
     Ok((ring.into(), Shown { last_seen: seen }))
 }
 
-/// Walks the records after `after` in batches, calling `each` with the line (if the selection takes
-/// it) and the record's id. A record without a time of its own takes the time of the one before.
+/// Walk one durable snapshot, including while the collector keeps appending. A record without
+/// a time of its own takes the time of the one before. Do not refresh the head between batches:
+/// that chases a busy writer and repeats verification of the prefix for each batch.
 fn scan(
     reader: &WalReader,
     names: &Names,
     selection: &Selection,
-    mut after: Option<SeqId>,
+    after: Option<SeqId>,
     cutoff: Option<TimestampMs>,
     policy: InspectionPolicy,
     each: &mut dyn FnMut(Option<Line>, SeqId),
 ) -> anyhow::Result<()> {
-    let limit = Limit::new(Limit::MAX).map_err(|e| anyhow!("{e}"))?;
     let mut carried: Option<TimestampMs> = None;
-    loop {
-        let batch = reader
-            .rows_since_blocking(after, limit)
-            .map_err(read_failure)?;
-        let Some(last) = batch.last().map(Envelope::id) else {
-            return Ok(());
-        };
-        for envelope in &batch {
-            let line = Line::of(envelope, names, policy);
+    reader
+        .visit_since_blocking(after, |envelope| {
+            let line = Line::of(&envelope, names, policy);
             let time = line.time.or(carried);
             carried = time;
             let recent = cutoff.is_none_or(|c| time.is_some_and(|t| t >= c));
@@ -942,9 +936,9 @@ fn scan(
                     .as_deref()
                     .is_none_or(|part| line.matches_tag(part));
             each(wanted.then_some(line), envelope.id());
-        }
-        after = Some(last);
-    }
+            true
+        })
+        .map_err(read_failure)
 }
 
 fn read_failure(error: kyubi_core::ReadError) -> anyhow::Error {
@@ -1274,6 +1268,71 @@ mod tests {
         )
         .unwrap();
         String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn live_read_finishes_at_its_opening_snapshot_and_next_read_sees_the_new_tail() {
+        let directory = tempfile::tempdir().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let log = LogId::raw(EdgeId::new("live-read").unwrap());
+        let config = WalConfig::builder(directory.path(), log, LogMode::Sealing, Arc::new(NoAlarms))
+            .build()
+            .unwrap();
+        let mut writer = runtime
+            .block_on(WalWriter::<Sealing>::open(config))
+            .unwrap();
+        runtime
+            .block_on(writer.append(vec![
+                reading("point", 1.0, 1, None),
+                reading("point", 2.0, 2, None),
+            ]))
+            .unwrap();
+        runtime.block_on(writer.record_acked_head()).unwrap();
+        let reader = open(directory.path()).unwrap();
+        let mut seen = Vec::new();
+        scan(
+            &reader,
+            &Names::default(),
+            &Selection::default(),
+            None,
+            None,
+            InspectionPolicy::default(),
+            &mut |_, id| {
+                seen.push(id.get());
+                if seen.len() == 1 {
+                    runtime
+                        .block_on(writer.append(vec![reading("point", 3.0, 3, None)]))
+                        .unwrap();
+                    runtime.block_on(writer.record_acked_head()).unwrap();
+                }
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            seen,
+            [1, 2],
+            "A finite read must not chase the writer's new head"
+        );
+        let mut next = Vec::new();
+        scan(
+            &reader,
+            &Names::default(),
+            &Selection::default(),
+            Some(SeqId::new(2).unwrap()),
+            None,
+            InspectionPolicy::default(),
+            &mut |_, id| next.push(id.get()),
+        )
+        .unwrap();
+        assert_eq!(
+            next,
+            [3],
+            "Incremental reads must neither repeat nor lose the new tail"
+        );
+        runtime.block_on(writer.close()).unwrap();
     }
 
     #[test]

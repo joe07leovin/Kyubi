@@ -70,6 +70,7 @@ fn review(
     let review =
         kyubi_integration::sources::review(&candidate, &text, &head, &packages, policy.admission)
             .map_err(anyhow::Error::msg)?;
+    review.desired.validate_readiness(policy.runtime.handover_timeout_ms).map_err(anyhow::Error::msg)?;
     let launches = kyubi_config::installed_sources::resolve_all(
         &crate::state::dir(config),
         &review.desired,

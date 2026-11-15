@@ -713,15 +713,16 @@ async fn fixture_startup_uses_the_declared_exchange_budget_without_weakening_liv
     let timing = fixture_timing();
     assert!(timing.startup_delay_ms > timing.live_response_ms);
     assert!(timing.startup_delay_ms < source_policy().request_timeout_ms);
-    let Some((host, pool)) = fixture_environment(
+    let (host, pool) = fixture_environment(
         "valid",
         BTreeMap::from([(
             "KYUBI_TEST_STARTUP_DELAY_MS".into(),
             timing.startup_delay_ms.to_string().into(),
         )]),
-    ) else {
-        return;
-    };
+    )
+    .expect(
+        "Set KYUBI_TEST_PLUGIN_PYTHON to a compatible Python executable for the startup regression",
+    );
     let mut session = host.start().await.unwrap();
     session
         .open(

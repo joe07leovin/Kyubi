@@ -2,7 +2,10 @@
 # never fall back to this file. Runtime changes require collector restart.
 [runtime]
 max_source_workers = 256
-handover_timeout_ms = 10000
+# Whole Describe/Open/peer-version/first-reading lifecycle, not one exchange.
+# The existing 90 s discovery/lifecycle budget allows startup and several bounded
+# exchanges; individual exchange deadlines remain unchanged.
+handover_timeout_ms = 90000
 reload_interval_ms = 1000
 runtime_input_max_bytes = 67108864
 import_history_scan = 128

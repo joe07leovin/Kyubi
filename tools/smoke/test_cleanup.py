@@ -34,6 +34,39 @@ class ImageAdmission(unittest.TestCase):
 
 
 class Cleanup(unittest.TestCase):
+    def test_invalid_limits_refuse_cleanup_before_removing_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            evidence = STORAGE["Evidence"](temporary)
+            evidence.finish(False)
+            for seconds, size in [(-1, 1), (float("nan"), 1), (1, 0), (1, -1), (1, "bad")]:
+                with self.assertRaisesRegex(ValueError, "Evidence retention and size limits"):
+                    STORAGE["expire"](seconds, temporary, size)
+                self.assertTrue(evidence.path.exists())
+
+    def test_size_budget_evicts_oldest_inactive_evidence_even_before_expiry(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            old, new, active = [STORAGE["Evidence"](temporary) for _ in range(3)]
+            for index, evidence in enumerate((old, new, active)):
+                (evidence.path / "payload").write_bytes(bytes(1024))
+                marker = evidence.path / ".smoke-owner.json"
+                data = json.loads(marker.read_text())
+                data["created"] = time.time() + index
+                marker.write_text(json.dumps(data))
+            old.finish(False)
+            new.finish(False)
+            try:
+                size = lambda path: sum(info.st_size for _, directory, info in STORAGE["inventory"](path) if not directory)
+                budget = size(new.path) + size(active.path)
+                STORAGE["expire"](86400, temporary, budget)
+                self.assertFalse(old.path.exists())
+                self.assertTrue(new.path.exists())
+                self.assertTrue(active.path.exists())
+                with self.assertRaisesRegex(RuntimeError, "active or unreadable evidence was preserved"):
+                    STORAGE["expire"](86400, temporary, 1)
+                self.assertTrue(active.path.exists())
+            finally:
+                active.finish(True)
+
     def test_process_fault_proxy_observes_a_deep_marker_and_reaps_its_child(self):
         runner = runpy.run_path(str(HERE / "run.py"))
         with tempfile.TemporaryDirectory() as temporary:

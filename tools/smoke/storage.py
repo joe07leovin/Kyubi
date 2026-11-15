@@ -1,6 +1,7 @@
 """Owned smoke evidence and nonblocking file leases (also used by build cleanup)."""
 from contextlib import contextmanager
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -8,9 +9,18 @@ import stat
 import sys
 import tempfile
 import time
+import tomllib
 import uuid
 
 WORKSPACE = str(Path(__file__).resolve().parents[2])
+
+
+def policy():
+    return tomllib.loads(Path(__file__).with_name("settings.toml").read_text(encoding="utf-8"))
+
+
+def evidence_parent():
+    return (Path(WORKSPACE) / policy()["evidence_directory"]).resolve()
 
 
 def native_path(path):
@@ -89,7 +99,12 @@ def inventory(path):
 
 class Evidence:
     def __init__(self, parent=None):
-        self.parent = Path(parent or tempfile.gettempdir()).resolve()
+        self.limits = policy() if parent is None else None
+        self.parent = Path(parent).resolve() if parent is not None else evidence_parent()
+        self.parent.mkdir(parents=True, exist_ok=True)
+        if parent is None:
+            limits = policy()
+            expire(limits["evidence_retention_seconds"], self.parent, limits["build_limit_bytes"])
         self.path = Path(tempfile.mkdtemp(prefix="kyubi-smoke-", dir=self.parent))
         self.owner = "kyubi-smoke-" + uuid.uuid4().hex
         self.lock = lease(self.path / ".smoke-lock")
@@ -98,6 +113,11 @@ class Evidence:
             "owner": self.owner, "created": time.time(), "directory": self.path.name,
             "workspace": WORKSPACE,
         }), encoding="utf-8")
+
+    def enforce(self):
+        """Check between completed cases/runs, while active evidence remains leased."""
+        if self.limits is not None:
+            expire(self.limits["evidence_retention_seconds"], self.parent, self.limits["build_limit_bytes"])
 
     def finish(self, passed):
         if self.lock is not None:
@@ -108,8 +128,18 @@ class Evidence:
             shutil.rmtree(native_path(self.path))
 
 
-def expire(retention_seconds, parent=None):
-    parent = Path(parent or tempfile.gettempdir()).resolve()
+def expire(retention_seconds, parent=None, limit_bytes=None):
+    if parent is None:
+        parent = evidence_parent()
+        if limit_bytes is None:
+            limit_bytes = policy()["build_limit_bytes"]
+    parent = Path(parent).resolve()
+    if (type(retention_seconds) not in (int, float) or not math.isfinite(retention_seconds)
+            or retention_seconds < 0 or (limit_bytes is not None
+            and (type(limit_bytes) is not int or limit_bytes <= 0))):
+        raise ValueError("Evidence retention and size limits must be finite nonnegative time and positive integer bytes")
+    owned = []
+    total = 0
     for path in parent.glob("kyubi-smoke-*"):
         try:
             if linked(path) or not path.is_dir():
@@ -119,10 +149,23 @@ def expire(retention_seconds, parent=None):
                     or not marker["owner"].startswith("kyubi-smoke-")):
                 continue
             uuid.UUID(hex=marker["owner"].removeprefix("kyubi-smoke-"))
-            if time.time() - marker["created"] <= retention_seconds:
+            size = sum(info.st_size for _, directory, info in inventory(path) if not directory)
+            total += size
+            owned.append((marker["created"], path, size))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue  # Active, foreign or unreadable evidence is never a cleanup target.
+    for created, path, size in sorted(owned):
+        if time.time() - created <= retention_seconds and (limit_bytes is None or total <= limit_bytes):
+            continue
+        try:
+            # Resolve again before any recursive deletion: only immediate, owned children.
+            if path.resolve().parent != parent or linked(path):
                 continue
             with lease(path / ".smoke-lock"):
                 plain_tree(path)
             shutil.rmtree(native_path(path))
-        except (OSError, ValueError, KeyError, TypeError):
-            continue  # Active, foreign or unreadable evidence is never a cleanup target.
+            total -= size
+        except (OSError, ValueError):
+            continue
+    if limit_bytes is not None and total > limit_bytes:
+        raise RuntimeError(f"Evidence exceeds {limit_bytes} bytes; active or unreadable evidence was preserved in {parent}")

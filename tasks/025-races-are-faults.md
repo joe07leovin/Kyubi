@@ -1,5 +1,5 @@
 # 025 — A test that fails once is a fault
-Status: REDO
+Status: BUILT
 
 Do this before the REDO of 024.
 
@@ -46,20 +46,21 @@ Check:
   docs/adapter-starter-kit.md.
 
 ## Result
-Commit: task 025 (this commit).
-| Case | Before: runs/failures | Confirmed cause / change | After: runs/failures |
+
+Commit: task 025 (this commit); Windows checks PASS: fmt, affected all-target Clippy -D warnings, workspace 1856/0 (6 explicitly ignored), 45 Python tests (Docker cleanup excluded), final settings recheck; full local smoke 38/0, 76 forms.
+
+| Case | Before runs/failures | Confirmed cause / change | After runs/failures |
 |---|---|---|---|
-| Discovery / setup Protocol errors | AP source 1/1 (3 cases); clean LF + actual push-source combination control 1/1 (the exact 2 reported bin cases, no added load) | Tagged replies buffer float hints as Number maps with arbitrary_precision; deserialize through Number, retaining f64 API/wire/validation. Existing serde_json moved from dev to runtime dependency. | Main CRLF + AP source 50/0 (ipj92_1j), setup 50/0 (ql9mx45m); fixed LF + actual bin/push-source invocation 50/0 (r3xdgd8_/kyubi-smoke-n8r5_y86). Pre-fix CRLF without push-source: 14 tests PASS; independent CRLF cause unconfirmed. |
-| Shutdown/drain ordering | 50/4 (bsn0y38e) | Fixture's 20 ms timer could precede the first admitted read; handshake now forces read/shutdown/reply order, preserving all 3 event assertions | 50/0 (so7k33k2) |
-| Source fixture startup / qualification | 8/3 (7und4l26), then 8/4 (8siiouj6) | Fixture-only 3 s exchange / 20 s whole-case caps were below the existing declared 10 s / 90 s budgets; now reuse those data authorities. Forced 3.5 s startup regression; live latency stays 3 s and cancellation/drain assertions unchanged. Defer unused HTTP/runpy initialization. | Default and AP suites PASS; full AP suite 50/0 (ipj92_1j) |
-| Business profile / REST smoke | SAP 50/0; contract 1/1 with 2 timed-out parents (l_rlc7o4); REST smoke 2/2 (oy4yqoo2) | Parallel fixtures repeatedly installed private executable copies; share immutable artifact ownership with bounded Weak lifetime, keeping mutable state private. Shipping plugin/RPC limits unchanged. | Full native suite PASS; contract/profile suites 5/0 (pwrra32s), REST both path shapes 5/0 (exl8arh6), SAP 50/0 (w5kngzbb) |
-| Shared sink suite | 50/0 (1p4tdgth) | No sink change needed | Same 50/0 |
-| Template source smoke | 50/1 (8btdv7vu) | Whole readiness inherited 10 s while one RPC permits 10 s; disposable workspace imports the existing harness's 90 s lifecycle budget through reviewed settings; shipping defaults unchanged | 50/0 (e18tsfs3), short and deep paths |
-| Queue smoke / execution pause | Earlier source and queue batches each 50/1, run 45 paused about 13,300 s against a 600 s cap (e60ggc9o, eszwd_7b) | Retain failures; temporary Windows awake request through owned cleanup, restore caller state on exit; no power-plan/display setting change | Queue 50/0 (y_edekrw), short/deep, independent replay/loss/order assertions retained |
-Runner: tools/repeat-load.py / .toml; named Cargo/smoke cases, bounded owned CPU/disk load, progress and every failed output retained; dead load workers invalidate a batch. No retries added.
-Gates: fmt PASS; affected core/source/bin/native all-target Clippy -D warnings PASS; core suite including adapter guard, default/AP source suites, package setup and native suites PASS; 24 Python regressions PASS.
-Evidence: all names above have kyubi-smoke- prefix in TEMP; baseline failures/policies copied to kyubi-smoke-c8r3c034/index.json; LF checkout provenance/controls in kyubi-smoke-r3xdgd8_. User edits, demo state, credentials and user WALs untouched.
-Tutorial: nothing for a plant user to try; runner command in docs/adapter-starter-kit.md. Docker and native non-Windows gates excluded from this pass.
+| Discovery / setup / configuration combinations | AP source 1/1; exact LF bin+push 1/1; config+gateway+push 1/1 (3 tests) | Global arbitrary_precision changes buffered numbers and TOML serialization. Removed the feature; exact JSON numbers and the prior payload spelling stay adapter-owned; shared slice selection reused. | Source capabilities 50/0; configuration combination 50/0; historical LF+push 50/0 retained. |
+| Shutdown/drain ordering | 50/4 | Fixture timer preceded the first admitted read; handshake forces read/shutdown/reply ordering. | Historical fixed run 50/0; current workspace suite PASS. |
+| Source startup / qualification | 8/3 then 8/4 | Fixture caps were below declared exchange/lifecycle budgets; unused imports deferred. Missing plugin Python now fails plainly rather than skipping. | Historical AP suite 50/0; current source suite PASS; missing-prerequisite negative check PASS. |
+| Business profile / REST smoke | SAP 50/0; contract 1/1 with 2 timed-out parents; REST 2/2 | Parallel fixtures copied executables repeatedly; immutable artifact ownership shared with bounded Weak lifetime, mutable sessions private. | Historical profile/contract 5/0, REST 5/0, SAP 50/0 retained; current workspace PASS. |
+| Whole readiness / template | 50/1 | Several exchanges/startup shared one 10 s cap. Shipped whole lifecycle now uses the existing 90 s discovery budget; exchange stays 10 s. Load/review rejects whole below exchange; repair access remains available; timeout cause survives rollback status and sealed audit. Smoke-only override removed. | Historical template 50/0; current budget/repair/timeout-status regressions PASS; full local smoke PASS. |
+| Queue / execution pause / sink | Queue and source batches each 50/1; sink 50/0 | Temporary Windows awake request covers owned cleanup, then restores caller state; no power-plan change. | Historical queue 50/0 and sink 50/0; current workspace PASS. |
+| Busy live WAL read | DNP3 2/2, each read exceeded 120 s | CLI chased refreshed heads and rescanned prefixes; reuse one verified snapshot visitor. Smoke polls incrementally. Regression forces append and ACKED publication during the read. | Snapshot 50/0; DNP3 short/deep PASS; 41,117 ordered records in 12.15 s while collecting under load, 120 s unchanged; zero missing/repeated/reordered. |
+Evidence: readable before index C:/Users/User/Documents/ChatGPT/025-evidence/before/index.json; after index C:/Users/User/Documents/ChatGPT/025-evidence/after/index.json (includes full smoke index). Run cleanup before allocation/after each case uses 24 h retention and existing 32 GiB cap; active/foreign/linked evidence preserved.
+Tutorial: nothing for a plant user to try (fault/harness repair); unchanged developer command in docs/adapter-starter-kit.md now finds compatible Python from the old launcher.
+Limits: Windows disposable fixtures only; Docker/external credentialed servers and non-Windows excluded. Independent CRLF cause unconfirmed; per-reading receipt bloat remains a separate task.
 
 ## Review
 Verdict: REDO (small). The four causes are real and fixed; five loose ends remain.

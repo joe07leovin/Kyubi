@@ -328,6 +328,9 @@ def qualify_sources(plan, variables, cli, fixture_environment):
     path = Path(variables["work"]) / "qualification.json"
     path.write_text(json.dumps(cases), encoding="utf-8")
     environment = dict(fixture_environment, KYUBI_SOURCE_CONFORMANCE_CASES=str(path), KYUBI_TEST_PLUGIN_PYTHON=sys.executable)
+    # The shared qualification requires disposable state beneath its temporary root.
+    # Keep that guard while allowing the parent evidence directory to be configured.
+    environment.update({key: str(variables["work"]) for key in ("TEMP", "TMP", "TMPDIR")})
     result = subprocess.run([str(CONTRACT), "--include-ignored", "--nocapture"], cwd=ROOT, env=environment,
                             capture_output=True, timeout=POLICY["command_seconds"])
     log = Path(variables["work"]) / "qualification.log"
@@ -339,18 +342,6 @@ def qualify_sources(plan, variables, cli, fixture_environment):
 def review_digest(reviewed):
     return next(line.removeprefix("Review digest: ") for line in reviewed.splitlines()
                 if line.startswith("Review digest: "))
-
-
-def configure_workspace(cli, work):
-    """Use the normal reviewed settings port only in this disposable workspace."""
-    candidate = Path(work) / "workspace-settings.toml"
-    cli("settings", "export", candidate)
-    document = tomllib.loads(candidate.read_text(encoding="utf-8"))
-    for group, values in POLICY["workspace_settings"].items():
-        document["policy"][group].update(values)
-    candidate.write_text("\n".join(key + " = " + VALUE(value) for key, value in document.items()) + "\n", encoding="utf-8")
-    digest = review_digest(cli("settings", "review", candidate))
-    cli("settings", "import", candidate, "--review", digest)
 
 
 def apply_candidate(document, path, cli):
@@ -372,8 +363,8 @@ def start_simulator(case, variables, owned, suffix="simulator"):
     return child
 
 
-def rows(cli):
-    return [json.loads(line) for line in cli("read", "--since", "1", "--json").splitlines() if line.strip()]
+def rows(cli, since=1):
+    return [json.loads(line) for line in cli("read", "--since", str(since), "--json").splitlines() if line.strip()]
 
 
 def receipt_events(variables):
@@ -471,7 +462,6 @@ def execute(case, shape, variables):
             environment.update(expand(item.get("environment", {}), variables))
         def cli(*args):
             return command([variables["binary"], "--config", str(config), *map(str, args)], env=environment)
-        configure_workspace(cli, variables["work"])
         simulations=[]
         version_labels={}
         for item in plan:
@@ -506,12 +496,17 @@ def execute(case, shape, variables):
             wait(lambda: POLICY["collector_ready_line"] in collector.path.read_text(encoding="utf-8", errors="replace"), [collector])
             checkpoint = max((row["record"] for row in (first or [])), default=0)
             fence = None
+            incremental = []
+            next_record = checkpoint + 1
             def observed():
-                nonlocal fence
+                nonlocal fence, next_record
                 snapshot = json.loads(cli("status", "--json"))
                 if any((source.get("link") or {}).get("state") == "failed" for source in snapshot.get("sources", [])):
                     raise AssertionError(f"source failed; see {collector.path}")
-                current = rows(cli)
+                incremental.extend(rows(cli, next_record))
+                if incremental:
+                    next_record = incremental[-1]["record"] + 1
+                current = list(incremental)  # A fence owns an immutable observation.
                 selected = [item["id"] for item in plan if item.get("channels")]
                 floor = reading_floor(snapshot, checkpoint, selected)
                 if floor is None:
@@ -871,6 +866,7 @@ def main():
                     listener.bind(("127.0.0.1", 0))
                     current["port"] = listener.getsockname()[1]
                 execute(case, shape, current)
+                evidence.enforce()
                 evidence.finish(True)
                 print(f"PASS {case['id']}/{shape}", flush=True)
             except Skip as error:

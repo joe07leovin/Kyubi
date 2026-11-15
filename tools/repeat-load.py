@@ -9,6 +9,7 @@ from pathlib import Path
 import runpy
 import sys
 import time
+runpy.run_path(str(Path(__file__).with_name("python_runtime.py")))["ensure"]()
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -117,6 +118,7 @@ def run(policy, name, prepare=True):
                         print("FIRST FAILURE (full output: " + str(child.path) + "): " + output.read(policy["output_preview_bytes"]).decode("utf-8", "replace"), flush=True)
                 summary = dict(case=name, runs=len(results), failures=sum(r["exit"] != 0 for r in results), first_failure=first, results=results)
                 (evidence.path / "result.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+                evidence.enforce()
                 print(f"{name}: runs={summary['runs']} failures={summary['failures']} evidence={evidence.path}", flush=True)
             return int(any(r["exit"] != 0 for r in results))
         finally:

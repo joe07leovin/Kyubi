@@ -93,12 +93,30 @@ The runner prepares the existing Cargo/smoke artifacts before starting load.
 Choose the case and counts, deadlines and pressure in `tools/repeat-load.toml`.
 `prevent_sleep` holds a temporary Windows system-awake request for the batch;
 the display and power plan stay as configured, and exit releases the request.
-`source-feature-suite` and `setup-feature` also exercise the JSON feature
-combination enabled when push-source packages share the build.
+`source-feature-suite`, `setup-feature` and `configuration-combination` exercise
+the actual packages built together, including push sources. Exact JSON numbers
+use raw slices at the input boundary, without enabling a global Serde number feature.
 `setup-combination` selects the CLI and push-source library together in one
 Cargo invocation, so their actual dependency feature union is exercised.
-It prints runs, failures and the first failing output. Its owned temporary evidence
-folder retains each run's output and completed-run progress in `result.json`; a
-timeout is a failure. A stopped load worker invalidates the batch. Completion or
+It prints runs, failures and the first failing output. Its owned evidence folder
+retains each run's output and completed-run progress in `result.json`; a
+timeout is a failure. `tools/smoke/settings.toml` selects `evidence_directory`
+(relative to the checkout, or an absolute shared review folder). Both runners use
+it, so logs are readable outside sandbox TEMP. Before allocating a run they remove
+only this checkout's marked, inactive evidence: expired folders first, then oldest
+folders until `build_limit_bytes` is met (the existing storage limit, also used by
+build cleanup). The budget is checked again after each completed case/repeat.
+Active, linked, foreign and unreadable state is preserved; if the
+limit cannot be met the run fails plainly. Save evidence you need beyond retention
+outside the owned run folders. A stopped load worker invalidates the batch. Completion or
 Ctrl+C invokes the smoke runner's owned-process cleanup. This is a developer
 rehearsal, with no plant configuration or production log involved.
+
+The bootstrap accepts Python 3.11 or newer. If `python` is older it checks
+`KYUBI_TEST_PLUGIN_PYTHON`, the Python launcher and normal installed runtimes, then
+relaunches the same command. A missing compatible interpreter names that prerequisite.
+The smoke runner uses shipped readiness settings: a whole startup has 90 seconds
+for process discovery, open, peer versions and the first selected readings; each
+exchange keeps its own 10-second limit. An incompatible shorter whole budget is
+refused when loading/reviewing configuration. Live reads finish at one sealed head;
+smoke polls resume after the last observed record instead of re-reading the log.

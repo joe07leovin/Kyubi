@@ -54,6 +54,7 @@ class Repeat(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             class Evidence:
                 path = Path(directory)
+                def enforce(self): pass
                 def finish(self, success):
                     self.success = success
             class Process:

@@ -261,6 +261,20 @@ impl SourceCandidate {
     }
 }
 impl InstalledSources {
+    /// The enclosing readiness deadline must admit at least one complete adapter exchange.
+    /// Individual request budgets remain connection-owned; this does not extend any request.
+    pub fn validate_readiness(&self, whole_ms: NonZeroU64) -> Result<(), String> {
+        for connection in &self.connections {
+            if whole_ms < connection.policy.request_timeout_ms {
+                return Err(format!(
+                    "Source {} readiness budget {} ms is below its exchange budget {} ms",
+                    connection.id, whole_ms, connection.policy.request_timeout_ms
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// Capture the exact runtime associated with each source before starting or
     /// replacing workers. Unrelated runtime edits do not alter other sources;
     /// a missing reviewed runtime is an error, never a native-entry fallback.
