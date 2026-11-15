@@ -173,7 +173,7 @@ fn package_factory(
                 )
             })
         },
-    )))
+    ).with_fault_controls(policy.fault_controls)))
 }
 
 /// An error for a person: the message and its causes on one line, without the operating system's

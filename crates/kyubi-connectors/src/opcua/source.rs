@@ -66,7 +66,6 @@ use tokio::time::Instant;
 
 use super::backfill::BackfillChannel;
 use super::backfill_hub::BackfillHub;
-use super::backoff::Backoff;
 use super::browse::browse;
 use super::certificate::ClientCertificate;
 use super::config::OpcUaDevice;
@@ -74,6 +73,7 @@ use super::history_support::HistoryCapabilities;
 use super::session::{ReadOnlySession, SessionError, SessionEvents};
 use super::subscription::DeviceSubscription;
 use crate::clock::Clock;
+use kyubi_core::retry::Backoff;
 
 /// The OPC UA connector for one device.
 pub struct OpcUaSource {
@@ -777,7 +777,11 @@ impl Driver {
         &mut self,
         shutdown: &mut Shutdown,
     ) -> Option<(ReadOnlySession, SessionEvents)> {
-        let mut backoff = Backoff::new(&self.device.reconnect);
+        let mut backoff = Backoff::doubling(
+            self.device.reconnect.initial,
+            self.device.reconnect.max,
+            self.device.reconnect.jitter,
+        );
         let mut reported = false;
         loop {
             if let Some(observer) = &self.link_observer {

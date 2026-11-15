@@ -150,6 +150,7 @@ pub(crate) fn prepare_setup(
             crate::run_business::Profile::read(path, &settings, ingress, credentials.clone())
         })
         .transpose()?;
+    settings.fault_controls.validate_sources(&channels.installed).map_err(anyhow::Error::msg)?;
     let installed = kyubi_config::installed_sources::resolve_all(
         &crate::state::dir(config),
         &channels.installed,
@@ -703,6 +704,12 @@ async fn feed<S: Source + 'static>(
 
                     state.sealed_through.store(position.at.get(), Ordering::Release);
                     if let Err(error)=receipt.sealed(position) {return terminal(&state,&log,alarms.as_ref(),error);}
+                    continue;
+                }
+                if matches!(&event, SourceEvent::Lifecycle(e) if matches!(e.transition, kyubi_core::source_lifecycle::SourceTransition::ReadFailed {..})) {
+                    if let Err(error) = crate::run_reload::seal_source_batch(&batches, event.into_records()).await {
+                        return terminal(&state, &log, alarms.as_ref(), kyubi_core::SourceError::Configuration(format!("Source failure record was not sealed: {error}").into()));
+                    }
                     continue;
                 }
                 if let SourceEvent::Reading(reading) = &event {
@@ -1703,6 +1710,22 @@ mod tests {
         assert!(matches!(outcome, FeedOutcome::Terminal(_)));
         assert_eq!(state.word(), "failed");
         assert_eq!(logged.try_recv().unwrap(), Record::DataGap(gap));
+    }
+    #[tokio::test]
+    async fn source_failure_is_sealed_before_retry_and_crash_limit_raises_one_alarm() {
+        use kyubi_core::{ActorId, Hash32, RecordRef};
+        use kyubi_core::source_lifecycle::*;
+        let event = SourceLifecycle {by:ActorId::new("test").unwrap(),device:DeviceId::new("fixture").unwrap(),origin:Hash32::from_bytes([1;32]),selected:Hash32::from_bytes([2;32]),history:SourceHistory::Legacy,at:TimestampMs::new(0),transition:SourceTransition::ReadFailed{next_try:TimestampMs::new(100)}};
+        let source=FakeSource::new(vec![],vec![FakeEvent::Lifecycle(event),FakeEvent::FailTerminal("Source crash restart limit (2 per hour) reached; source stopped".into())]);
+        let alarms=kyubi_core::testing::RecordingAlarms::new();
+        let (audit,mut requests)=mpsc::channel(1);
+        let task=tokio::spawn(feed(source,device_state("fixture"),mpsc::channel(1).0,audit,CancellationToken::new(),raw_log(),Arc::new(alarms.clone())));
+        let request=requests.recv().await.unwrap();
+        assert!(matches!(&request.events[0],Record::SourceLifecycle(e) if matches!(e.transition,SourceTransition::ReadFailed{..})));
+        assert!(!task.is_finished());assert!(alarms.alarms().is_empty());
+        request.sealed.send(RecordRef{log:raw_log(),seq:SeqId::FIRST}).unwrap();
+        assert!(matches!(task.await.unwrap(),FeedOutcome::Terminal(_)));
+        assert_eq!(alarms.alarms().len(),1);
     }
 }
 

@@ -593,7 +593,7 @@ fn preview_with_policy(
                 BusinessExecutionEvent::Intent { approval, baseline } => {
                     e.links.extend([approval.clone(), baseline.record.clone()]);
                 }
-                BusinessExecutionEvent::Outcome { previous, .. } => e.links.push(previous.clone()),
+                BusinessExecutionEvent::ManualCheckRequired {previous} | BusinessExecutionEvent::Outcome { previous, .. } => e.links.push(previous.clone()),
                 BusinessExecutionEvent::Confirmed { previous, evidence } => {
                     e.links.extend([previous.clone(), evidence.record.clone()]);
                 }
@@ -718,6 +718,9 @@ fn preview_with_policy(
             e.at = Some(r.at());
             e.summary = r.to_string();
             match r.event() {
+                ExecutionEvent::ManualCheckRequired {id,previous} => {
+                    e.command = Some(id.as_str().into()); e.links.push(previous.clone());
+                }
                 ExecutionEvent::Attempt {
                     id,
                     approval,

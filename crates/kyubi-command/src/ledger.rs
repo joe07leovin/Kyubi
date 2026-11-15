@@ -35,7 +35,7 @@ pub enum CommandState {
     Executing,
     /// Server accepted; normal-source confirmation is pending.
     AwaitingReadback,
-    /// Outcome is uncertain; target ownership remains held.
+    /// Outcome is uncertain; the claim may be released only by durable manual-check evidence.
     Uncertain,
     /// Normal-source read-back confirmed the requested value.
     Confirmed,
@@ -162,7 +162,8 @@ impl Ledger {
         };
         let (id, previous) = match audit.event() {
             ExecutionEvent::Attempt { id, approval, .. } => (id, approval),
-            ExecutionEvent::Result { id, previous, .. }
+            ExecutionEvent::ManualCheckRequired { id, previous }
+            | ExecutionEvent::Result { id, previous, .. }
             | ExecutionEvent::Confirmed { id, previous, .. } => (id, previous),
             ExecutionEvent::IngressRefused { .. } => return Ok(()),
         };
@@ -177,6 +178,22 @@ impl Ledger {
         }
         let channel = entry.request.target().id();
         match audit.event() {
+            ExecutionEvent::ManualCheckRequired { .. } => {
+                if !matches!(
+                    entry.state,
+                    CommandState::Executing
+                        | CommandState::AwaitingReadback
+                        | CommandState::Uncertain
+                ) || self.active.get(&channel) != Some(id)
+                    || entry.started_at.is_none_or(|at| audit.at() < at)
+                {
+                    return Err(CoordinatorError::InvalidHistory(
+                        "invalid uncertain target release",
+                    ));
+                }
+                entry.state = CommandState::Uncertain;
+                self.active.remove(&channel);
+            }
             ExecutionEvent::Attempt { baseline, .. } => {
                 if entry.state != CommandState::Approved
                     || self.active.contains_key(&channel)
@@ -273,4 +290,18 @@ impl crate::journal::Projection for Ledger {
     fn apply(&mut self, envelope: &Envelope) -> Result<(), CoordinatorError> {
         Ledger::apply(self, envelope)
     }
+}
+
+// One timeout policy for device and business claims, anchored to durable intent.
+pub(crate) fn claim_expired(
+    state: CommandState,
+    started: Option<TimestampMs>,
+    now: TimestampMs,
+    timeout: std::num::NonZeroU64,
+) -> bool {
+    matches!(
+        state,
+        CommandState::Uncertain | CommandState::AwaitingReadback
+    ) && started
+        .is_some_and(|at| i128::from(now.get()) - i128::from(at.get()) >= i128::from(timeout.get()))
 }

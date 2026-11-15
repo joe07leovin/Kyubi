@@ -974,3 +974,179 @@ async fn default_business_budget_does_not_multiply_payload_limit_by_command_coun
         Err(CoordinatorError::ParameterCapacity)
     ));
 }
+
+#[tokio::test]
+async fn uncertain_business_timeout_releases_once_and_never_redispatches_on_replay() {
+    use kyubi_command::business::BusinessWriteOutcome;
+    let mut c = BusinessCoordinator::open(InMemoryLogStore::new(f::log()), limits())
+        .await
+        .unwrap();
+    c.submit(request("one")).await.unwrap();
+    assert!(
+        c.begin(
+            request("one").id(),
+            Some(&policy()),
+            &state(),
+            gateway(),
+            timeout()
+        )
+        .await
+        .unwrap()
+        .1
+        .is_some()
+    );
+    let at = c.active()[0].2;
+    c.finish(
+        request("one").id(),
+        BusinessWriteOutcome::Uncertain,
+        gateway(),
+        at,
+    )
+    .await
+    .unwrap();
+    let timeout = std::num::NonZeroU64::new(100).unwrap();
+    assert!(
+        c.release_uncertain(TimestampMs::new(at.get() + 99), timeout, gateway())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let mut c = BusinessCoordinator::open(c.into_store(), limits())
+        .await
+        .unwrap();
+    assert_eq!(
+        c.release_uncertain(TimestampMs::new(at.get() + 100), timeout, gateway())
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(c.active().is_empty());
+    assert!(
+        c.release_uncertain(TimestampMs::new(at.get() + 101), timeout, gateway())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let mut c = BusinessCoordinator::open(c.into_store(), limits())
+        .await
+        .unwrap();
+    assert!(c.active().is_empty());
+    assert_eq!(
+        c.lookup(request("one").id()).unwrap().state,
+        CommandState::Uncertain
+    );
+    assert!(
+        c.begin(
+            request("one").id(),
+            Some(&policy()),
+            &state(),
+            gateway(),
+            kyubi_command::WriteTimeout::from_millis(50).unwrap()
+        )
+        .await
+        .unwrap()
+        .1
+        .is_none()
+    );
+    c.submit(request("two")).await.unwrap();
+    assert!(
+        c.begin(
+            request("two").id(),
+            Some(&policy()),
+            &state(),
+            gateway(),
+            kyubi_command::WriteTimeout::from_millis(50).unwrap()
+        )
+        .await
+        .unwrap()
+        .1
+        .is_some()
+    );
+}
+
+#[tokio::test]
+async fn awaiting_business_readback_releases_as_uncertain_without_a_second_attempt() {
+    use kyubi_command::business::BusinessWriteOutcome;
+    let mut c = BusinessCoordinator::open(InMemoryLogStore::new(f::log()), limits())
+        .await
+        .unwrap();
+    c.submit(request("one")).await.unwrap();
+    assert!(
+        c.begin(
+            request("one").id(),
+            Some(&policy()),
+            &state(),
+            gateway(),
+            timeout()
+        )
+        .await
+        .unwrap()
+        .1
+        .is_some()
+    );
+    let at = c.active()[0].2;
+    c.finish(
+        request("one").id(),
+        BusinessWriteOutcome::Accepted { receipt: None },
+        gateway(),
+        TimestampMs::new(at.get() + 50),
+    )
+    .await
+    .unwrap();
+    let mut c = BusinessCoordinator::open(c.into_store(), limits())
+        .await
+        .unwrap();
+    assert_eq!(
+        c.release_uncertain(
+            TimestampMs::new(at.get() + 100),
+            std::num::NonZeroU64::new(100).unwrap(),
+            gateway()
+        )
+        .await
+        .unwrap()[0]
+            .state,
+        CommandState::Uncertain
+    );
+    assert!(c.active().is_empty());
+    assert!(
+        c.begin(
+            request("one").id(),
+            Some(&policy()),
+            &state(),
+            gateway(),
+            timeout()
+        )
+        .await
+        .unwrap()
+        .1
+        .is_none()
+    );
+    assert!(
+        c.confirm(
+            request("one").id(),
+            &confirmation(),
+            &Verifier,
+            gateway(),
+            TimestampMs::new(at.get() + 101),
+            NonZeroU32::new(5000).unwrap()
+        )
+        .await
+        .unwrap()
+        .is_none()
+    );
+    c.submit(request("two")).await.unwrap();
+    assert!(
+        c.begin(
+            request("two").id(),
+            Some(&policy()),
+            &state(),
+            gateway(),
+            timeout()
+        )
+        .await
+        .unwrap()
+        .1
+        .is_some()
+    );
+}

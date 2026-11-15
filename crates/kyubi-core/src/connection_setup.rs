@@ -99,6 +99,9 @@ pub struct SetupField {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetupAdapter {
+    /// Existing settings that name the device; empty requires an explicit policy override.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub device_identity: Vec<crate::device_identity::Part>,
     /// Stable dispatch identity, not a protocol enum owned by the UI.
     pub id: String,
     /// Human-readable adapter name.
@@ -201,6 +204,7 @@ impl SetupAdapter {
         {
             return Err("Invalid adapter setup declaration");
         }
+        crate::device_identity::validate(&self.device_identity, &self.fields)?;
         Ok(())
     }
     /// Local required/byte checks. Host adapters still validate types/policy.

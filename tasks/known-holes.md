@@ -19,9 +19,9 @@ Done, in the product:
 - [x] Working rules: every task proves load, failure and attack behaviour
 - [x] Refused records set aside; safe database values
 - [x] Order kept after a restart
+- [x] Safe reading of machines
 
 Built, waiting for inspection on the laptop, in this order:
-- [ ] Safe reading of machines
 - [ ] Library weaknesses, with the library and password scan
 - [ ] Destinations on a bad day (must catch up with main; not signed off by its builder)
 
@@ -42,11 +42,11 @@ Next, in this order:
 | 3 | On a real Kafka broker the "sent up to here" bookmark stalled. Cause: the broker lacked the context topic and Kafka never confirms a record for a topic that is not there. Now checked first, fails at once with a plain cause. Real broker: short and deep runs pass (2026-11-15). | FIXED | merged |
 | 4 | One reading a destination refused for good blocked that destination forever. Now it is set aside with one alarm and delivery continues; after a set number in a row the destination stops and waits for a person; a command resends the set-aside ones. Proven on every destination package and on the real PostgreSQL, MySQL, MariaDB, SQL Server, TimescaleDB and InfluxDB servers (2026-11-15). | FIXED | merged |
 | 5 | The sealed log is never trimmed or compressed. The disk fills, then reading stops. | WAITING | design first, then a task |
-| 6 | Nothing stops a setting that asks a machine controller for data far too often. | WAITING | cloud builder |
+| 6 | Nothing stopped a setting that asks a machine controller for data far too often. Now there is a lowest read interval per machine (a setting, 100 ms by default), shared by every connection to that machine; the machine is recognised from the address already entered; a setting below it is refused, never quietly slowed. | FIXED | merged 2026-11-15 |
 | 7 | Values were put into database commands as text. Now every shipped database profile sends them as parameters, and a profile that cannot is refused when it loads; hostile values are stored exactly or refused, never run. CSV exports keep formula-like cells as text. | FIXED | merged |
 | 8 | Tests failed when the laptop was busy. Seven causes found and fixed in task 025, each proven 50 of 50 under load. | FIXED | task 025 |
-| 9 | One garbled reply and a machine is never read again until a restart by hand. | WAITING | cloud builder |
-| 10 | A command with no clear answer locks its target with no time limit. | WAITING | cloud builder |
+| 9 | One garbled reply and a machine was never read again until a restart by hand. Now it is tried again after a set wait; waits after faults grow to a ceiling; a package that keeps crashing stops after a set number of restarts per hour with one alarm. | FIXED | merged 2026-11-15 |
+| 10 | A command with no clear answer locked its target with no time limit. Now the target is freed after a set time; the command stays marked uncertain, is never sent again, and one record asks a person to check the machine. | FIXED | merged 2026-11-15 |
 | 11 | Many tests skip themselves silently when one setting is missing; a green run may prove less than it looks. | WAITING | reviewer checks |
 | 12 | No scan of the libraries we use for known holes, and no scan for passwords in the repository. Built 2026-11-15 on a branch: no real password in the history; the library scan is red, see 30 to 32. | DOING | cloud branch, waits for the reviewer |
 | 13 | Context tables have kinds and fields fixed in code. | WAITING | laptop builder, after the stress tool |

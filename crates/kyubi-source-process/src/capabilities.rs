@@ -31,6 +31,8 @@ type Resolve = dyn Fn(&PackageInstance, Option<&SetupDraft>, InvocationPurpose) 
 /// Composition supplies verified launch resolution, never a protocol dispatch table.
 #[derive(Clone)]
 pub struct Factory {
+    controls: Option<kyubi_core::fault_control::FaultControls>,
+    budgets: std::sync::Arc<crate::pacing::Budgets>,
     resolve: std::sync::Arc<Resolve>,
 }
 impl Factory {
@@ -46,8 +48,19 @@ impl Factory {
         + 'static,
     ) -> Self {
         Self {
+            controls: None,
+            budgets: Default::default(),
             resolve: std::sync::Arc::new(resolve),
         }
+    }
+
+    /// Install one host policy and shared device-address budget for every capability.
+    pub fn with_fault_controls(
+        mut self,
+        controls: kyubi_core::fault_control::FaultControls,
+    ) -> Self {
+        self.controls = Some(controls);
+        self
     }
 
     pub(crate) fn host(
@@ -56,12 +69,38 @@ impl Factory {
         settings: Option<&SetupDraft>,
         purpose: InvocationPurpose,
     ) -> Result<Host, SourceError> {
-        let host = (self.resolve)(instance, settings, purpose)?;
+        let mut host = (self.resolve)(instance, settings, purpose)?;
         if host.package.manifest.id != instance.adapter
             || host.package.manifest.version != instance.version
             || host.package.digest != instance.digest
         {
             return Err(failure(Error::Configuration));
+        }
+        if let Some(controls) = self.controls {
+            host.controls = Some(controls);
+            if matches!(
+                purpose,
+                InvocationPurpose::Collect | InvocationPurpose::History
+            ) {
+                controls
+                    .validate_source(&instance.id, &instance.policy)
+                    .map_err(|e| SourceError::Configuration(e.into()))?;
+                let address = kyubi_core::device_identity::address(
+                    &host.package.manifest.setup,
+                    settings.ok_or_else(|| {
+                        SourceError::Configuration(
+                            "Device identity requires captured connection settings".into(),
+                        )
+                    })?,
+                    instance.policy.device_address.as_deref(),
+                )
+                .map_err(|e| SourceError::Configuration(e.into()))?;
+                host.read_gate = Some(
+                    self.budgets
+                        .register(address, instance.policy.interval_ms)
+                        .map_err(failure)?,
+                );
+            }
         }
         Ok(host)
     }

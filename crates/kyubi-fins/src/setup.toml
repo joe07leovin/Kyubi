@@ -1,5 +1,6 @@
 format_version=1
 [adapter]
+device_identity = [{ field = "endpoint", kind = "network_host" }]
 id="fins"
 label="FINS polling connection"
 description="Read-only UDP/TCP for CJ/CS/CP; no security is supplied by FINS"

@@ -83,6 +83,17 @@ pub fn validate(
             })
             .ok_or("Pinned adapter package is not installed")?;
         package.manifest.validate_credentials()?;
+        if connection.enabled
+            && connection.resource == ResourceKind::Signals
+            && !connection.channels.is_empty()
+        {
+            kyubi_core::device_identity::address(
+                &package.manifest.setup,
+                &connection.settings,
+                connection.policy.device_address.as_deref(),
+            )
+            .map_err(|cause| format!("Source {}: {cause}", connection.id))?;
+        }
         if package.manifest.resources != connection.resource {
             return Err("Connection resource does not match its pinned package".into());
         }

@@ -130,6 +130,8 @@ impl FakeEngine {
                 sealed_through: Some(at),
                 peer_versions: vec![],
                 down_since: None,
+                diagnostic: None,
+                next_try: None,
                 device: device.clone(),
                 epoch: Some(RunId::new(1)),
                 link: Some(LinkSample {

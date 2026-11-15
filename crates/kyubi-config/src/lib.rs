@@ -157,6 +157,7 @@ pub fn runtime_digest(policy: &ConfigurationPolicy) -> Result<Hash32, Configurat
         policy.planning,
         policy.collector,
         policy.supervision,
+        policy.fault_controls,
         policy.storage,
         policy.ingress,
         policy.publishing,
@@ -434,7 +435,7 @@ mod obsolete_tests {
         .map(<[u8]>::to_vec)
         .into();
         let current = serde_json::to_value(bootstrap_policy().unwrap()).unwrap();
-        for missing in ["inspection", "packages"] {
+        for missing in ["inspection", "packages", "fault_controls"] {
             let mut body = current.clone();
             body.as_object_mut().unwrap().remove(missing);
             old.push(serde_json::to_vec(&body).unwrap());

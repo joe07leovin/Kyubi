@@ -24,6 +24,7 @@ use tokio::sync::{Mutex, mpsc, watch};
 type Coordinator = CommandCoordinator<WalWriter<Sealing>>;
 #[derive(Clone)]
 struct Shared {
+    uncertain_release_ms: std::num::NonZeroU64,
     config: Arc<Config>,
     policy: kyubi_core::configuration::GatewayPolicy,
     digest: Hash32,
@@ -145,6 +146,7 @@ pub(crate) async fn run(
     .await?
     .with_topics(config.topics.clone(), &config.edge)?;
     let shared = Shared {
+        uncertain_release_ms: settings.fault_controls.uncertain_release_ms,
         config: Arc::new(config),
         policy,
         digest,
@@ -511,6 +513,20 @@ async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> 
         tokio::time::interval(Duration::from_millis(shared.policy.readback_poll_ms.get()));
     loop {
         tokio::select! { _=stop.changed()=>break, _=tick.tick()=>{} }
+        let released = shared
+            .coordinator
+            .lock()
+            .await
+            .release_uncertain(now(), shared.uncertain_release_ms, actor.clone())
+            .await?;
+        for receipt in released {
+            // The durable manual-check record carries the reason; result publication
+            // continues to say Uncertain, never successful or failed.
+            eprintln!(
+                "{}: uncertain target released; a person must check the machine; command will not be resent",
+                receipt.latest
+            );
+        }
         let latest = {
             let mut observations = shared.observations.lock().await;
             if observations.refresh(&shared.config).is_err() {
@@ -574,7 +590,7 @@ async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> 
                     .finish(
                         &id,
                         WriteOutcome::Uncertain,
-                        "normal-source confirmation deadline expired; claim retained",
+                        "normal-source confirmation deadline expired; uncertain until manual check",
                         actor.clone(),
                         now(),
                     )

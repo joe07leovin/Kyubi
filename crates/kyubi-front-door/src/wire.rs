@@ -170,6 +170,8 @@ impl Serialize for Source<'_> {
             sealed_through: _,
             peer_versions: _,
             down_since: _,
+            diagnostic: _,
+            next_try: _,
             device: _,
             epoch: _,
             link: _,
@@ -184,6 +186,8 @@ impl Serialize for Source<'_> {
         m.serialize_entry("peer_versions", &v.peer_versions)?;
         m.serialize_entry("link", &v.link.as_ref().map(Link))?;
         m.serialize_entry("down_since_ms", &v.down_since.map(|v| v.get()))?;
+        m.serialize_entry("diagnostic", &v.diagnostic)?;
+        m.serialize_entry("next_try_ms", &v.next_try.map(|v| v.get()))?;
         m.serialize_entry("sealed_through_ms", &v.sealed_through.map(|v| v.get()))?;
         m.serialize_entry("received_values", &v.received_values)?;
         m.serialize_entry("payload_bytes", &v.payload_bytes)?;

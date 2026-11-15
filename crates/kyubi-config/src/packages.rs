@@ -593,6 +593,7 @@ mod tests {
             sink: None,
             capabilities: vec![ReadCapability::Read],
             setup: SetupAdapter {
+                device_identity: Vec::new(),
                 id: id.into(),
                 label: "Fixture".into(),
                 description: "Not an executable adapter".into(),

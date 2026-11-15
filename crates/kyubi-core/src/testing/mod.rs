@@ -62,6 +62,8 @@ pub async fn collect<T>(mut stream: BoxStream<'_, T>) -> Vec<T> {
 /// One scripted event of a [`FakeSource`].
 #[derive(Debug, Clone)]
 pub enum FakeEvent {
+    /// Yield a host lifecycle observation.
+    Lifecycle(crate::source_lifecycle::SourceLifecycle),
     /// Yield this reading.
     Reading(RawReading),
     /// Yield this gap.
@@ -152,6 +154,7 @@ impl Stream for FakeRun<'_> {
                     self.events.pop_front();
                     continue;
                 }
+                Some(FakeEvent::Lifecycle(event)) => Ok(SourceEvent::Lifecycle(event.clone())),
                 Some(FakeEvent::Reading(reading)) => Ok(SourceEvent::Reading(reading.clone())),
                 Some(FakeEvent::Gap(gap)) => Ok(SourceEvent::Gap(gap.clone())),
                 Some(FakeEvent::Fail(message)) => Err(SourceError::Receive(message.clone().into())),

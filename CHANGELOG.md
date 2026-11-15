@@ -4,6 +4,12 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-15
+- Kyubi can no longer be set to read a machine too often: a lowest read interval per machine,
+  shared by every connection to it, recognised from the address already entered. After a
+  fault it waits longer each time; a garbled reply is retried later instead of never; a
+  package that keeps crashing stops with one alarm; an unanswered write frees its target
+  after a set time and is never sent twice. (tasks/lanes/source-safety.md,
+  docs/tutorials/source-safety.md)
 - A reading a destination refuses for good no longer blocks delivery: it is set aside with
   one alarm, and after a set number in a row the destination stops and waits for a person;
   database values are sent as parameters, never as text inside a command. After a restart,

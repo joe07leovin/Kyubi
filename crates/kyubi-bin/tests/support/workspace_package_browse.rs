@@ -42,7 +42,7 @@ pub(super) fn installed_fixture_mode(mode: &str) -> (tempfile::TempDir, PathBuf)
         "contract":"source-v3","protocols":["fixture"],"platforms":["portable"],"resources":"signals",
         "performance":serde_json::from_str::<serde_json::Value>(include_str!("../../../../testdata/source-rating.json")).unwrap(),
         "capabilities":["read","browse","history","setup"],
-        "setup":{"id":"source-fixture","label":"Fixture","description":"No network or device writes",
+        "setup":{"device_identity":[{"field":"endpoint","kind":"network_host"}],"id":"source-fixture","label":"Fixture","description":"No network or device writes",
             "fields":[{"id":"endpoint","label":"Endpoint","help":"Fixture endpoint","required":true,"max_bytes":128,"kind":{"type":"text"}}],"actions":[{"id":"prepare","label":"Review fixture preparation"}]},
         "channel_setup":{"id":"source-fixture-channel","label":"Read options","description":"Fixture-owned options",
             "fields":[{"id":"read_option","label":"Read option","help":"Opaque fixture option","required":false,"max_bytes":128,"kind":{"type":"text"}}],"actions":[]},

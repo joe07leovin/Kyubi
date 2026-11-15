@@ -52,6 +52,9 @@ fn form(config: &Path, package: &InstalledAdapter) -> anyhow::Result<SetupAdapte
     for field in &mut schema.fields {
         field.id = format!("{PREFIX}{}", field.id);
     }
+    for part in &mut schema.device_identity {
+        part.field = format!("{PREFIX}{}", part.field);
+    }
     schema.fields.insert(
         0,
         SetupField {

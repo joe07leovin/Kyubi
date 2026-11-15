@@ -876,6 +876,7 @@ mod context_contract_tests {
             connection_setup::SetupAdapter,
         };
         let setup = SetupAdapter {
+            device_identity: Vec::new(),
             id: "fixture".into(),
             label: "Fixture".into(),
             description: "Fixture".into(),

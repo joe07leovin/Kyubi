@@ -84,6 +84,11 @@ pub enum BusinessExecutionResult {
 /// Typed lifecycle transition referring to the original business request.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BusinessExecutionEvent {
+    /// Free an uncertain target after its timeout; preserve the request as uncertain.
+    ManualCheckRequired {
+        /// Immediately preceding execution evidence.
+        previous: RecordRef,
+    },
     /// Claim resource ownership before returning data to the action adapter.
     Intent {
         /// Sealed independent approval.
@@ -124,7 +129,8 @@ impl BusinessExecutionRecord {
     ) -> Result<Self, ValueError> {
         let (previous, evidence) = match &event {
             BusinessExecutionEvent::Intent { approval, baseline } => (approval, Some(baseline)),
-            BusinessExecutionEvent::Outcome { previous, .. } => (previous, None),
+            BusinessExecutionEvent::Outcome { previous, .. }
+            | BusinessExecutionEvent::ManualCheckRequired { previous } => (previous, None),
             BusinessExecutionEvent::Confirmed { previous, evidence } => (previous, Some(evidence)),
         };
         if request.log.kind != LogKind::Write
@@ -166,6 +172,10 @@ impl BusinessExecutionRecord {
         self.request.encode(enc);
         enc.text(self.by.as_str()).i64(self.at.get());
         match &self.event {
+            BusinessExecutionEvent::ManualCheckRequired { previous } => {
+                enc.u8(4);
+                previous.encode(enc);
+            }
             BusinessExecutionEvent::Intent { approval, baseline } => {
                 enc.u8(1);
                 approval.encode(enc);
@@ -238,6 +248,7 @@ impl BusinessExecutionRecord {
                 };
                 BusinessExecutionEvent::Outcome { previous, result }
             }
+            4 => BusinessExecutionEvent::ManualCheckRequired { previous },
             3 => BusinessExecutionEvent::Confirmed {
                 previous,
                 evidence: BusinessEvidence::decode(dec)?,
@@ -250,6 +261,9 @@ impl BusinessExecutionRecord {
 impl std::fmt::Display for BusinessExecutionRecord {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let state = match &self.event {
+            BusinessExecutionEvent::ManualCheckRequired { .. } => {
+                "uncertain; target released; a person must check the machine; command will not be resent"
+            }
             BusinessExecutionEvent::Intent { .. } => "execution intent",
             BusinessExecutionEvent::Outcome { result, .. } => match result {
                 BusinessExecutionResult::Accepted(_) => "accepted; awaiting readback",

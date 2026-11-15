@@ -34,6 +34,8 @@ impl CertificateSubject {
                 declaration.validate()?;
                 let mut adapter = declaration.adapter;
                 adapter.fields.retain(|field| field.id.starts_with(PREFIX));
+                // This is a subject-only form, not a connection/device declaration.
+                adapter.device_identity.clear();
                 adapter.actions.clear();
                 Ok(adapter)
             })

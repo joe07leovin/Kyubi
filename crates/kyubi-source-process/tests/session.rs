@@ -75,7 +75,7 @@ fn fixture_with_admission(
         "digest":"11".repeat(32),"bytes":1,"manifest":{
             "format_version":1,"id":"source-fixture","version":"1.0.0","publisher":"Fixture only",
             "contract":"source-v3","protocols":["fixture"],"platforms":["portable"],"resources":"signals","capabilities":["read","browse"],
-            "setup":{"id":"source-fixture","label":"Fixture","description":"Not a network adapter",
+            "setup":{"device_identity":[{"field":"endpoint","kind":"network_host"}],"id":"source-fixture","label":"Fixture","description":"Not a network adapter",
                 "fields":[{"id":"endpoint","label":"Endpoint","help":"Fixture","required":true,"max_bytes":128,"kind":{"type":"text"}}],"actions":[]},
             "entry":{"kind":"runtime","runtime":"fixture-python","artifact":"source.py","arguments":[]},
             "files":[{"path":"source.py","sha256":"22".repeat(32),"bytes":1}]
@@ -179,6 +179,7 @@ fn capability_definition() -> kyubi_core::adapter_capabilities::SourceDefinition
             settings: settings(),
             channels: vec![selected()],
             policy: SourcePolicy {
+                device_address: Some("fixture://local".into()),
                 recovery: defaults.recovery,
                 interval_ms: ms(1),
                 reconnect_ms: ms(1),
@@ -1574,5 +1575,312 @@ async fn malformed_position_is_terminal_in_the_normal_source_path() {
             );
             break;
         }
+    }
+}
+
+fn controlled_factory(
+    mode: &'static str,
+    environment: BTreeMap<std::ffi::OsString, std::ffi::OsString>,
+    controls: kyubi_core::fault_control::FaultControls,
+) -> kyubi_source_process::Factory {
+    let pool = Arc::new(Admission::new(NonZeroUsize::new(2).unwrap()).unwrap());
+    kyubi_source_process::Factory::new(move |_, _, _| {
+        fixture_with_admission(mode, environment.clone(), pool.clone())
+            .map(|p| p.0)
+            .ok_or_else(|| kyubi_core::SourceError::Configuration("fixture unavailable".into()))
+    })
+    .with_fault_controls(controls)
+}
+fn fast_controls() -> kyubi_core::fault_control::FaultControls {
+    kyubi_core::fault_control::FaultControls {
+        min_read_interval_ms: control_ms(10),
+        max_fault_wait_ms: control_ms(40),
+        malformed_retry_ms: control_ms(120),
+        restart_limit_per_hour: std::num::NonZeroU32::new(2).unwrap(),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn host_controls_refuse_a_profile_below_the_floor_without_clamping() {
+    use kyubi_core::adapter_capabilities::SourceFactory;
+    let factory = controlled_factory("repeat", BTreeMap::new(), fast_controls());
+    let mut definition = capability_definition();
+    assert_eq!(definition.connection.policy.interval_ms.get(), 1);
+    let error = match factory.source(&definition, source_context()) {
+        Ok(_) => panic!("below-floor profile accepted"),
+        Err(e) => e,
+    };
+    assert!(
+        format!("{error}: {}", std::error::Error::source(&error).unwrap())
+            .contains("below host minimum 10 ms")
+    );
+    assert_eq!(definition.connection.policy.interval_ms.get(), 1);
+    definition.connection.policy.interval_ms = control_ms(20);
+    assert!(factory.source(&definition, source_context()).is_ok());
+}
+
+fn control_ms(value: u64) -> NonZeroU64 {
+    NonZeroU64::new(value).unwrap()
+}
+
+#[tokio::test]
+async fn host_controls_fifty_process_connections_share_one_device_budget() {
+    use futures_util::StreamExt;
+    use kyubi_core::adapter_capabilities::SourceFactory;
+    let pool = Arc::new(Admission::new(NonZeroUsize::new(50).unwrap()).unwrap());
+    let factory = kyubi_source_process::Factory::new(move |_, _, _| {
+        fixture_with_admission("repeat", BTreeMap::new(), pool.clone())
+            .map(|p| p.0)
+            .ok_or_else(|| kyubi_core::SourceError::Configuration("fixture unavailable".into()))
+    })
+    .with_fault_controls(fast_controls());
+    let mut sources = Vec::new();
+    for n in 0..50 {
+        let mut definition = capability_definition();
+        definition.connection.id = format!("connection-{n}");
+        definition.connection.policy.interval_ms = control_ms(10);
+        definition.connection.policy.device_address = None;
+        definition.connection.settings.values.insert(
+            "endpoint".into(),
+            if n % 2 == 0 {
+                "tcp://PLC.Example.:502/path"
+            } else {
+                "plc.example:123"
+            }
+            .into(),
+        );
+        let mut source = factory.source(&definition, source_context()).unwrap();
+        source.connect().await.unwrap();
+        sources.push(source);
+    }
+    let start = tokio::time::Instant::now();
+    futures_util::future::join_all(sources.iter_mut().map(|source| async {
+        let mut events = source.run(Box::pin(std::future::pending()));
+        assert!(matches!(
+            events.next().await.unwrap().unwrap(),
+            kyubi_core::SourceEvent::Reading(_)
+        ));
+    }))
+    .await;
+    assert!(start.elapsed() >= Duration::from_millis(490));
+}
+
+#[test]
+fn host_controls_hostile_intervals_are_refused_without_rewriting() {
+    let baseline = capability_definition().connection.policy;
+    let host = kyubi_config::bootstrap_policy().unwrap();
+    for interval in [
+        serde_json::json!(0),
+        serde_json::json!(-1),
+        serde_json::json!(1),
+        serde_json::json!(u64::MAX),
+    ] {
+        let mut value = serde_json::to_value(&baseline).unwrap();
+        value["interval_ms"] = interval;
+        let refused = serde_json::from_value::<kyubi_core::installed_sources::SourcePolicy>(value)
+            .map(|p| {
+                p.validate(host.admission).is_err()
+                    || host.fault_controls.validate_source("hostile", &p).is_err()
+            })
+            .unwrap_or(true);
+        assert!(refused);
+    }
+}
+
+#[derive(Debug, Default)]
+struct RetryStatus(std::sync::Mutex<Vec<(Option<String>, Option<kyubi_core::TimestampMs>)>>);
+impl kyubi_core::operations::LinkObserver for RetryStatus {
+    fn link(&self, _: kyubi_core::operations::LinkState) {}
+    fn retry(&self, cause: Option<&str>, next: Option<kyubi_core::TimestampMs>) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((cause.map(str::to_owned), next));
+    }
+}
+#[tokio::test]
+async fn host_controls_malformed_data_seals_one_failed_record_and_retries_later() {
+    terminal_fault_recovers("malformed-once").await;
+    terminal_fault_recovers("wrong-protocol-once").await;
+}
+async fn terminal_fault_recovers(mode: &'static str) {
+    use futures_util::StreamExt;
+    use kyubi_core::{SourceEvent, adapter_capabilities::SourceFactory, source_lifecycle::*};
+    let dir = tempfile::tempdir().unwrap();
+    let factory = controlled_factory(
+        mode,
+        BTreeMap::from([(
+            "KYUBI_TEST_DISCONNECT_MARKER".into(),
+            dir.path().join("marker").into_os_string(),
+        )]),
+        fast_controls(),
+    );
+    let mut definition = capability_definition();
+    definition.connection.policy.interval_ms = control_ms(10);
+    let status = Arc::new(RetryStatus::default());
+    let mut context = source_context();
+    context.observer = status.clone();
+    context.lifecycle = Some(SourceLifecycle {
+        by: kyubi_core::ActorId::new("test").unwrap(),
+        device: DeviceId::new(&definition.connection.id).unwrap(),
+        origin: kyubi_core::Hash32::from_bytes([1; 32]),
+        selected: kyubi_core::Hash32::from_bytes([2; 32]),
+        history: SourceHistory::Legacy,
+        at: kyubi_core::TimestampMs::new(0),
+        transition: SourceTransition::Opened,
+    });
+    let log = context.log.clone();
+    let mut store = kyubi_core::testing::InMemoryLogStore::new(log);
+    let mut source = factory.source(&definition, context).unwrap();
+    source.connect().await.unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let mut events = source.run(Box::pin(async {
+        let _ = stopped.await;
+    }));
+    let mut failures = 0;
+    let mut failed_at = None;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match events.next().await.unwrap() {
+                Err(e) => {
+                    assert!(matches!(e, kyubi_core::SourceError::MalformedData(_)));
+                    failed_at = Some(tokio::time::Instant::now());
+                }
+                Ok(SourceEvent::Lifecycle(event))
+                    if matches!(event.transition, SourceTransition::ReadFailed { .. }) =>
+                {
+                    failures += 1;
+                    kyubi_core::LogStore::append(
+                        &mut store,
+                        vec![kyubi_core::Record::SourceLifecycle(event)],
+                    )
+                    .await
+                    .unwrap();
+                }
+                Ok(SourceEvent::Reading(_)) => {
+                    assert!(failed_at.unwrap().elapsed() >= Duration::from_millis(120));
+                    break;
+                }
+                Ok(_) => {}
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(failures, 1);
+    let samples = status.0.lock().unwrap().clone();
+    assert!(samples.iter().any(|(cause, next)| {
+        cause
+            .as_ref()
+            .is_some_and(|s| s.contains("MalformedDocument") || s.contains("protocol mismatch"))
+            && next.is_some()
+    }));
+    assert_eq!(samples.last().unwrap(), &(None, None));
+    let _ = stop.send(());
+    while let Some(event) = events.next().await {
+        event.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn host_controls_crash_loop_stops_at_the_hourly_restart_limit() {
+    use futures_util::StreamExt;
+    use kyubi_core::adapter_capabilities::SourceFactory;
+    let factory = controlled_factory("crash-always", BTreeMap::new(), fast_controls());
+    let mut definition = capability_definition();
+    definition.connection.policy.interval_ms = control_ms(10);
+    let status = Arc::new(RetryStatus::default());
+    let mut context = source_context();
+    context.observer = status.clone();
+    let mut source = factory.source(&definition, context).unwrap();
+    source.connect().await.unwrap();
+    let mut events = source.run(Box::pin(std::future::pending()));
+    let mut crashes = 0;
+    let mut stopped = 0;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(event) = events.next().await {
+            match event {
+                Err(kyubi_core::SourceError::ProcessCrashed(_)) => crashes += 1,
+                Err(error) => {
+                    assert!(error.is_terminal());
+                    assert!(
+                        std::error::Error::source(&error)
+                            .unwrap()
+                            .to_string()
+                            .contains("2 per hour")
+                    );
+                    stopped += 1;
+                }
+                Ok(_) => {}
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(crashes, 3); // Initial child and exactly two allowed restarts.
+    assert_eq!(stopped, 1);
+    let samples = status.0.lock().unwrap();
+    assert!(
+        samples
+            .last()
+            .unwrap()
+            .0
+            .as_ref()
+            .unwrap()
+            .contains("source stopped")
+    );
+    assert!(samples.last().unwrap().1.is_none());
+}
+
+#[tokio::test]
+async fn host_controls_hundred_transient_failures_keep_one_outage_and_recover_all_readings() {
+    use futures_util::StreamExt;
+    use kyubi_core::{SourceEvent, adapter_capabilities::SourceFactory};
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("attempts");
+    let controls = kyubi_core::fault_control::FaultControls {
+        min_read_interval_ms: control_ms(1),
+        max_fault_wait_ms: control_ms(4),
+        ..fast_controls()
+    };
+    let factory = controlled_factory(
+        "down-hundred",
+        BTreeMap::from([(
+            "KYUBI_TEST_DISCONNECT_MARKER".into(),
+            marker.clone().into_os_string(),
+        )]),
+        controls,
+    );
+    let mut definition = capability_definition();
+    definition.connection.policy.interval_ms = control_ms(1);
+    definition.connection.policy.outage_heartbeat_ms = control_ms(60000);
+    let mut source = factory.source(&definition, source_context()).unwrap();
+    source.connect().await.unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let mut events = source.run(Box::pin(async {
+        let _ = stopped.await;
+    }));
+    let mut gaps = 0;
+    tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            match events.next().await.unwrap() {
+                Ok(SourceEvent::Gap(_)) => gaps += 1,
+                Ok(SourceEvent::Reading(r)) => {
+                    assert_eq!(r.payload.as_bytes(), &[255; 8]);
+                    break;
+                }
+                Err(e) => assert!(!e.is_terminal()),
+                Ok(_) => {}
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(gaps, 1);
+    assert_eq!(std::fs::read_to_string(marker).unwrap(), "100");
+    let _ = stop.send(());
+    while let Some(e) = events.next().await {
+        e.unwrap();
     }
 }

@@ -851,3 +851,26 @@ async fn invalid_or_oversized_engine_replies_are_refused_without_partial_output(
         assert_eq!(app.usage().calls, 0);
     }
 }
+
+#[test]
+fn source_retry_cause_and_next_try_are_preserved_in_status_json() {
+    let evidence = engine()
+        .cases()
+        .unwrap()
+        .into_iter()
+        .find_map(|case| match case.expected {
+            LookReply::Status(snapshot) => Some(snapshot),
+            _ => None,
+        })
+        .unwrap();
+    let mut snapshot = evidence;
+    snapshot.sources[0].diagnostic = Some("Malformed data; retry scheduled".into());
+    snapshot.sources[0].next_try = Some(kyubi_core::TimestampMs::new(12345));
+    let value =
+        serde_json::to_value(crate::wire::Reply::Look(LookReply::Status(snapshot))).unwrap();
+    assert_eq!(
+        value["sources"][0]["diagnostic"],
+        "Malformed data; retry scheduled"
+    );
+    assert_eq!(value["sources"][0]["next_try_ms"], 12345);
+}
