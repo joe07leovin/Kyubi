@@ -4,6 +4,36 @@ One page. Every hole we know of, worst first. Marks: FIXED, DOING, WAITING.
 Kyubi works on a good day; this list is what we do not yet know or handle on a bad day.
 Nothing new is built until the top five are FIXED.
 
+## Checklist (kept current; the stored copy of what the owner sees in reports)
+
+Goal: first make Kyubi safe on a bad day, then restructure so a web screen is possible.
+Way of working since 2026-11-15: nothing new starts while finished pieces wait for
+inspection; one piece in motion at a time.
+
+Done, in the product:
+- [x] Kafka delivery no longer stalls (real broker)
+- [x] Front door, first half (pretend engine only)
+- [x] Old file formats refused with a clear message
+- [x] Timing faults: seven causes fixed; live log read no longer slow; numbers read the
+      same however Kyubi is built
+- [x] Working rules: every task proves load, failure and attack behaviour
+
+Built, waiting for inspection on the laptop, in this order:
+- [ ] Refused records set aside; safe database values
+- [ ] Order kept after a restart
+- [ ] Safe reading of machines
+- [ ] Library weaknesses, with the library and password scan
+- [ ] Destinations on a bad day (must catch up with main; not signed off by its builder)
+
+Next, in this order:
+- [ ] Stress tool, stage one
+- [ ] Log trimming and compression (design shown to the owner first)
+- [ ] Site identity for multi-site (design shown to the owner first)
+- [ ] Engine out of the command-line program
+- [ ] Kyubi as a service
+- [ ] Front door on the real engine, with the new command shape
+- [ ] Web screen
+
 | # | Hole, in plain words | Mark | Where it gets fixed |
 |---|---|---|---|
 | 1 | No tool to test load, long runs, outages and kills. Without it nothing can be called done. | WAITING | stress tool, next task |
@@ -14,7 +44,7 @@ Nothing new is built until the top five are FIXED.
 | 5 | The sealed log is never trimmed or compressed. The disk fills, then reading stops. | WAITING | design first, then a task |
 | 6 | Nothing stops a setting that asks a machine controller for data far too often. | WAITING | cloud builder |
 | 7 | Values are put into database commands as text. No test tries a hostile value. | WAITING | cloud builder |
-| 8 | Tests failed when the laptop was busy. Four causes found and fixed, each 50 of 50 under load; one was a real decode fault, not timing. Five loose ends sent back. | DOING | laptop builder, 025 REDO |
+| 8 | Tests failed when the laptop was busy. Seven causes found and fixed in task 025, each proven 50 of 50 under load. | FIXED | task 025 |
 | 9 | One garbled reply and a machine is never read again until a restart by hand. | WAITING | cloud builder |
 | 10 | A command with no clear answer locks its target with no time limit. | WAITING | cloud builder |
 | 11 | Many tests skip themselves silently when one setting is missing; a green run may prove less than it looks. | WAITING | reviewer checks |
@@ -23,12 +53,13 @@ Nothing new is built until the top five are FIXED.
 | 14 | One device type can silently lose a kind of reading it does not understand (IEC 104). | WAITING | a fix exists, unchecked |
 | 15 | About 12 finished branches wait for the reviewer's check on the laptop. | DOING | reviewer |
 | 29 | After a restart with readings still to send, the MQTT own-names destination published the newest reading first, then the older ones, then the newest again (real broker, deep run, 2026-11-15: 375, 414, 376 ... 413, 414 on one state topic). A reader of that topic sees time run backwards. Nothing was lost. Evidence: C:/Users/User/Documents/ChatGPT/review-logs/kafka-position/own-names-fail. | WAITING | destination host job, then the stress tool must catch it |
-| 30 | The OPC UA library is under the MPL-2.0 licence; our rule allows permissive licences only. Commercial use is allowed, changes to its own files must be published. Owner decides: a named exception, or replace the library. | WAITING | owner |
+| 30 | The OPC UA library is under the MPL-2.0 licence; our rule allows permissive licences only. Decided 2026-11-15 (the owner left it to the reviewer): a named exception for that library only; Kyubi never changes its files; a review date in the scan's exception list. PLC4X stays the fallback. | DECIDED | scan branch adds the entry |
 | 31 | Known weakness in the RSA library used when Kyubi creates certificates (RUSTSEC-2023-0071). The fixed version needs the certificate code changed. | WAITING | own job |
 | 32 | Five known weaknesses in certificate checking inside the MQTT client library, still present in its newest release. Affects MQTT over encrypted links. Needs a replacement or a patched client, then the broker cases again. | WAITING | own job |
 | 33 | A source that is told how far the log is sealed gets one extra record per reading, so its log grows twice as fast as its data (seen with DNP3: 29,049 readings, 29,049 receipts in three minutes). | WAITING | with 5, log size |
-| 34 | Reading the log while Kyubi is writing fast is very slow: 40,000 records took over two minutes with a source sealing 300 records a second, and 6 seconds for 58,000 when nothing was writing. Found through the DNP3 smoke case, which fails or passes on timing. A person looking at a busy site would wait minutes. | DOING | laptop builder, 025 fix 6 |
-| 35 | Some settings and descriptions with numbers in them are refused when all of Kyubi is built together, and accepted when a piece is built alone (setup descriptors, gateway configuration). The same cause as the discovery fault fixed in task 025, in more places. Found 2026-11-15 by running every test in one go. | DOING | laptop builder, 025 fix 7 |
+| 34 | Reading the log while Kyubi wrote fast was very slow (over two minutes for 40,000 records). The read chased the growing end and re-checked the start each time. Now one pass: 41,117 records in 12 s under load, nothing missing or repeated. | FIXED | task 025 |
+| 35 | Some settings with numbers were refused when all of Kyubi was built together. One optional feature of the JSON library leaked into every piece; it is removed and exact numbers stay inside the one adapter that needs them. | FIXED | task 025 |
+| 36 | The smoke harness picks a port with a TCP probe and gives it to a UDP simulator. When Windows has reserved that UDP port (it does after Docker has run), the BACnet case fails before it starts. | WAITING | with the stress tool |
 | 16 | Rules, cloud copy and multi-site are not built yet; their bad-day behaviour is undefined. | WAITING | later, with those features |
 
 ## From the design review (2026-11-14, read of the code; the stress tool must confirm each)

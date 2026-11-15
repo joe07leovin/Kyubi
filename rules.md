@@ -48,3 +48,8 @@
    as parameters, never glued into a statement. A reading rate toward a device has a cap that
    is data. The Brief names the failure cases; the Result says per case what happens and which
    test proves it. "Assumed" is REDO. A task with no such path says so in Result.
+15. What Kyubi is built from. A new dependency has a permissive licence (MIT, Apache-2.0, BSD
+   and the like) and no known advisory; anything else is a named exception with a reason and
+   a review date in the scan's exception list, decided by the owner or the reviewer, never
+   by the builder. No code copied from a vendor SDK. A package says in its own description
+   what it is built on.

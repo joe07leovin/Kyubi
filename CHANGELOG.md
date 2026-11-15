@@ -4,6 +4,13 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-15
+- A test that fails once is treated as a fault: seven causes behind "fails only when the
+  laptop is busy" are fixed and each proven fifty times under load. Reading the log of a
+  busy site takes seconds again, not minutes; settings with numbers are read the same
+  however Kyubi is built; a source gets 90 seconds to become ready, and a setting below one
+  exchange is refused. (tasks/025-races-are-faults.md)
+- Decision: the OPC UA library keeps its MPL-2.0 licence as a named exception, for that
+  library only, on the condition that Kyubi never changes its files. (tasks/known-holes.md 30)
 - Files written by earlier development versions are no longer read in place: settings,
   state and mapping files of an old layout are refused with a plain message that names the
   command to move them. About a thousand lines of old-format code are gone. (tasks/known-holes.md R4)
