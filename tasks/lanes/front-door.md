@@ -1,5 +1,5 @@
 # Front door: one entrance for the command line, the web app and the cloud
-Status: BRIEF
+Status: BUILT (real-engine integration excluded)
 
 Branch: main-work/front-door, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/front-door.md and build it.`
@@ -113,3 +113,13 @@ matched and missing login returned 401; Ctrl+C stopped the example cleanly.
 Could not run: Windows execution (Linux environment), real-engine conformance or
 process/service deployment checks (real-engine/service wiring explicitly excluded).
 No crate test was skipped. The 31-day clock test is simulated, not elapsed wall time.
+
+### Part 4 — decision record
+Added `docs/adr/0043-engine-front-door.md`: the six capabilities, caller-qualified
+review/apply and command safety obligations, engine ownership, bounded boundary,
+audit handoff, and decisions left to integration/deployment. This is one page of
+contract direction, not a claim of a connected engine. Documentation-only part;
+no additional execution check applies. Validation limits remain those listed above.
+
+Delivered as four implementation commits on main-work/front-door. No changes to
+kyubi-bin, kyubi-wal, hosts, existing callers or real machine state; main not pushed.
