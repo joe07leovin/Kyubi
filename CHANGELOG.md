@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-15
+- Kafka on a real broker delivers to the end again: a missing context topic is refused at
+  once with a plain cause instead of stalling. Kafka and MQTT also have smoke cases that need
+  no Docker. (tasks/known-holes.md 3)
 - Owner decisions of 2026-11-14, now the rule for every task: load, failure and hostile-input
   behaviour are proven inside the task, not later (rules.md 14); a Brief names what breaks,
   what only grows and what "done" will not cover; "Done means" lists seven points and every

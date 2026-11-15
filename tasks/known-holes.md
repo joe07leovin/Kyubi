@@ -9,7 +9,7 @@ Nothing new is built until the top five are FIXED.
 | 1 | No tool to test load, long runs, outages and kills. Without it nothing can be called done. | WAITING | stress tool, next task |
 | 2 | Store and forward is proven only on a tiny fake outage, not on a real server stopped for minutes or hours. | WAITING | stress tool |
 | 2b | Many sources and many destinations at once have never been run under load: does one flooding source or one dead destination hurt the others? | WAITING | stress tool, second stage |
-| 3 | On a real Kafka broker the "sent up to here" bookmark stalls. | DOING | cloud builder |
+| 3 | On a real Kafka broker the "sent up to here" bookmark stalled. Cause: the broker lacked the context topic and Kafka never confirms a record for a topic that is not there. Now checked first, fails at once with a plain cause. Real broker: short and deep runs pass (2026-11-15). | FIXED | merged |
 | 4 | One reading a destination refuses for good blocks that destination forever. Decided: set aside, alarm, stop after a limit. | WAITING | cloud builder |
 | 5 | The sealed log is never trimmed or compressed. The disk fills, then reading stops. | WAITING | design first, then a task |
 | 6 | Nothing stops a setting that asks a machine controller for data far too often. | WAITING | cloud builder |
@@ -22,6 +22,7 @@ Nothing new is built until the top five are FIXED.
 | 13 | Context tables have kinds and fields fixed in code. | WAITING | laptop builder, after the stress tool |
 | 14 | One device type can silently lose a kind of reading it does not understand (IEC 104). | WAITING | a fix exists, unchecked |
 | 15 | About 12 finished branches wait for the reviewer's check on the laptop. | DOING | reviewer |
+| 29 | After a restart with readings still to send, the MQTT own-names destination published the newest reading first, then the older ones, then the newest again (real broker, deep run, 2026-11-15: 375, 414, 376 ... 413, 414 on one state topic). A reader of that topic sees time run backwards. Nothing was lost. Evidence: C:/Users/User/Documents/ChatGPT/review-logs/kafka-position/own-names-fail. | WAITING | destination host job, then the stress tool must catch it |
 | 16 | Rules, cloud copy and multi-site are not built yet; their bad-day behaviour is undefined. | WAITING | later, with those features |
 
 ## From the design review (2026-11-14, read of the code; the stress tool must confirm each)
