@@ -4,6 +4,7 @@ import contextlib
 import io
 from pathlib import Path
 import runpy
+import subprocess
 import tempfile
 import tomllib
 import unittest
@@ -14,6 +15,56 @@ RUN = runpy.run_path(str(Path(__file__).with_name("run.py")))
 
 
 class Contract(unittest.TestCase):
+    def test_fixture_readiness_policy_uses_reviewed_settings_and_preserves_other_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            calls = []
+            digest = "11" * 32
+            original = dict(version=7, expected_revision="22" * 32,
+                            policy=dict(runtime=dict(handover_timeout_ms=10000),
+                                        storage=dict(untouched=17)))
+            def cli(*args):
+                calls.append(args)
+                path = Path(args[2])
+                if args[1] == "export":
+                    path.write_text("\n".join(key + " = " + RUN["VALUE"](value) for key, value in original.items()))
+                elif args[1] == "review":
+                    return "Review digest: " + digest
+                elif args[1] == "import":
+                    self.assertEqual(args[3:], ("--review", digest))
+                return ""
+            RUN["configure_workspace"](cli, directory)
+            stored = tomllib.loads((Path(directory) / "workspace-settings.toml").read_text())
+            expected = RUN["POLICY"]["workspace_settings"]["runtime"]["handover_timeout_ms"]
+            self.assertEqual(expected, round(RUN["POLICY"]["deadline_seconds"] * 1000))
+            self.assertEqual(stored["policy"]["runtime"]["handover_timeout_ms"], expected)
+            self.assertEqual(stored["policy"]["storage"], original["policy"]["storage"])
+            self.assertEqual(stored["expected_revision"], original["expected_revision"])
+            self.assertEqual([call[1] for call in calls], ["export", "review", "import"])
+
+    def test_failed_command_keeps_both_output_streams(self):
+        output = io.StringIO()
+        result = subprocess.CompletedProcess(["fixture"], 7, "test evidence\n", "cause\n")
+        with patch("subprocess.run", return_value=result), contextlib.redirect_stdout(output):
+            with self.assertRaisesRegex(RuntimeError, "exited 7: cause"):
+                RUN["command"](["fixture"])
+        self.assertEqual(output.getvalue(), "test evidence\ncause\n")
+
+    def test_timed_out_command_keeps_partial_bytes_and_original_error(self):
+        output = io.StringIO()
+        error = subprocess.TimeoutExpired(["fixture"], 1, output=b"partial \xff\n", stderr=b"cause\n")
+        with patch("subprocess.run", side_effect=error), contextlib.redirect_stdout(output):
+            with self.assertRaises(subprocess.TimeoutExpired) as caught:
+                RUN["command"](["fixture"])
+        self.assertIs(caught.exception, error)
+        self.assertEqual(output.getvalue(), "partial \ufffd\ncause\n")
+
+    def test_successful_command_returns_exact_output_without_printing_it(self):
+        output = io.StringIO()
+        result = subprocess.CompletedProcess(["fixture"], 0, '{"exact":true}\n', "")
+        with patch("subprocess.run", return_value=result), contextlib.redirect_stdout(output):
+            self.assertEqual(RUN["command"](["fixture"]), result.stdout)
+        self.assertEqual(output.getvalue(), "")
+
     def test_main_distinguishes_pass_skip_and_failure(self):
         for outcomes, expected in (([None, None], 0),
                                    ([RUN["Skip"]("missing tool"), None], 2),
@@ -56,9 +107,8 @@ class Contract(unittest.TestCase):
     def test_housekeeping_failure_warns_once_and_does_not_stop_smoke(self):
         for error in ("Cargo lock busy", "limit cannot be met\nprotected artifacts retained"):
             output = io.StringIO()
-            def failed(*args, **kwargs):
-                raise RuntimeError(error)
-            with patch.dict(RUN["trim_build"].__globals__, command=failed), contextlib.redirect_stdout(output):
+            result = subprocess.CompletedProcess(["fixture"], 1, "cleanup diagnostic\n", error)
+            with patch("subprocess.run", return_value=result), contextlib.redirect_stdout(output):
                 RUN["trim_build"]()
                 continued = True
             self.assertTrue(continued)
