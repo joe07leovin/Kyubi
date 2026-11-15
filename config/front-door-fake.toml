@@ -1,0 +1,8 @@
+# Simulator fixture only; never a real engine configuration.
+at_ms = 1763140000000
+rows = 2
+lag_records = 3
+audit_entries = 4096
+jobs = 8
+job_steps = 20
+job_step_ms = 10

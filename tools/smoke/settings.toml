@@ -16,3 +16,9 @@ build_limit_bytes = 34359738368
 
 # Maximum distinct durable business revision keys in the disposable smoke log.
 business_capacity = 10000
+
+# Disposable workspaces use the harness's 90 s readiness budget for the whole
+# Describe/Open/peer-version/first-reading lifecycle, not one 10 s RPC budget.
+# Shipping defaults and adapter request/transport deadlines are unchanged.
+[workspace_settings.runtime]
+handover_timeout_ms = 90000

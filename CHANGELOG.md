@@ -3,6 +3,27 @@
 Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
+## 2026-11-15
+- Files written by earlier development versions are no longer read in place: settings,
+  state and mapping files of an old layout are refused with a plain message that names the
+  command to move them. About a thousand lines of old-format code are gone. (tasks/known-holes.md R4)
+- The front door exists as its own piece: one entrance that checks who is asking and what
+  they may do, limits and times every call, and hands every change and refusal to the
+  engine to record. It answers against a pretend engine only; the real engine is not
+  connected yet. (tasks/lanes/front-door.md, docs/tutorials/front-door.md)
+- Kafka on a real broker delivers to the end again: a missing context topic is refused at
+  once with a plain cause instead of stalling. Kafka and MQTT also have smoke cases that need
+  no Docker. (tasks/known-holes.md 3)
+- Owner decisions of 2026-11-14, now the rule for every task: load, failure and hostile-input
+  behaviour are proven inside the task, not later (rules.md 14); a Brief names what breaks,
+  what only grows and what "done" will not cover; "Done means" lists seven points and every
+  kind of test, and one "no" is REDO. (tasks/README.md)
+- One page lists every known hole, worst first: tasks/known-holes.md. Decided there: a record
+  a destination refuses for good is set aside with an alarm and the destination stops after a
+  limit; the engine moves out of the command line behind one front door for the command
+  line, the web app and the cloud; commands become "thing, then action" with the verbs list,
+  show, review, apply.
+
 ## 2026-11-14
 - Fixed from the audit: HTTP push and DNP3 confirm only after sealing; start-up refuses a
   mapping it cannot read instead of publishing with none; log recovery refuses damage that

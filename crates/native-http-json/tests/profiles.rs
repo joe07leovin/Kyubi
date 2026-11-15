@@ -525,6 +525,7 @@ const ODATA_MAPPING: &str = r#"{"version":1,"fields":[
 
 #[test]
 fn every_sap_part_reads_its_records_exactly_through_next_links() -> Result<(), String> {
+    let _artifact = common::artifact()?;
     let dir = common::connectors().join("native-sap");
     let profile = Profile::load(&dir)?;
     let mut checked = 0;
@@ -586,6 +587,38 @@ fn every_sap_part_reads_its_records_exactly_through_next_links() -> Result<(), S
     }
     if checked != 5 {
         return Err(format!("{checked} SAP parts read"));
+    }
+    Ok(())
+}
+
+#[test]
+fn concurrent_fixtures_share_code_until_the_last_owner_closes() -> Result<(), String> {
+    let cache = common::ArtifactCache::default();
+    let start = std::sync::Barrier::new(2);
+    let (first, second) = std::thread::scope(|scope| {
+        let acquire = || {
+            start.wait();
+            cache.get()
+        };
+        let first = scope.spawn(acquire);
+        let second = scope.spawn(acquire);
+        (first.join(), second.join())
+    });
+    let first = first.map_err(|_| "Fixture thread failed")??;
+    let second = second.map_err(|_| "Fixture thread failed")??;
+    if !std::sync::Arc::ptr_eq(&first, &second) {
+        return Err("Concurrent fixtures installed separate program copies".into());
+    }
+    let root = first.root.path().to_path_buf();
+    let path = first.path.clone();
+    let weak = std::sync::Arc::downgrade(&first);
+    drop(first);
+    if !path.is_file() {
+        return Err("Program removed while another fixture still owns it".into());
+    }
+    drop(second);
+    if weak.upgrade().is_some() || root.exists() {
+        return Err("Fixture program survived its last owner".into());
     }
     Ok(())
 }

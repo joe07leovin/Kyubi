@@ -79,3 +79,26 @@ included. See [the business rehearsal](tutorials/020-business-template.md).
    template/review/apply`. Installation is explicit code trust, not authentication
    of an unverified publisher. Other languages implement the same bounded process
    messages and credentials/confirmation rules; they do not need engine changes.
+
+## Reproduce timing failures under load
+
+Repeat an existing gate while owned CPU and bounded disk workers compete with it.
+The declared cases below need no Docker servers:
+
+```powershell
+python tools/build_setup.py -- python tools/repeat-load.py --case source-capabilities
+```
+
+The runner prepares the existing Cargo/smoke artifacts before starting load.
+Choose the case and counts, deadlines and pressure in `tools/repeat-load.toml`.
+`prevent_sleep` holds a temporary Windows system-awake request for the batch;
+the display and power plan stay as configured, and exit releases the request.
+`source-feature-suite` and `setup-feature` also exercise the JSON feature
+combination enabled when push-source packages share the build.
+`setup-combination` selects the CLI and push-source library together in one
+Cargo invocation, so their actual dependency feature union is exercised.
+It prints runs, failures and the first failing output. Its owned temporary evidence
+folder retains each run's output and completed-run progress in `result.json`; a
+timeout is a failure. A stopped load worker invalidates the batch. Completion or
+Ctrl+C invokes the smoke runner's owned-process cleanup. This is a developer
+rehearsal, with no plant configuration or production log involved.

@@ -16,3 +16,19 @@ consumed_kinds = ["reading", "gap", "other"]
 settings = { "brokers" = "127.0.0.1:{port}", "topic" = "evidence", "security_protocol" = "plaintext" }
 
 failure_checks = [{ id = "missing-topic", settings = { topic = "missing-evidence" }, expect = "UNKNOWN_TOPIC|UnknownTopic|Unknown topic|does not exist|missing" }]
+
+# The same delivery without Docker: a loopback broker (the client library's mock cluster) fed by
+# the template source. The evidence and context topics are made up front, as on a real broker.
+# No failure check here: applying a changed candidate re-tests the
+# template's queue source, which can stall after a run (see the Docker case for the missing topic).
+[[case]]
+id = "kafka-loopback"
+artifact = "{root}/target/debug/kyubi-kafka-adapter{suffix}"
+manifest_command = ["{root}/target/debug/kyubi-kafka-adapter{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/template-source/smoke.toml"
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "kyubi-kafka"], ["cargo", "build", "--locked", "-p", "kyubi-kafka", "--example", "kafka_smoke_consumer"], ["cargo", "build", "--locked", "-p", "kyubi-kafka", "--example", "kafka_loopback_broker"]]
+simulator_command = ["{python}", "{root}/connectors/native-kafka/loopback_broker.py", "{owner}", "{receipts}"]
+ready_line = "READY brokers=(?P<brokers>[^\\r\\n]+)"
+consumed_kinds = ["reading", "gap", "other"]
+settings = { "brokers" = "{brokers}", "topic" = "evidence", "security_protocol" = "plaintext" }
+

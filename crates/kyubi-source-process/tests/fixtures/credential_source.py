@@ -4,11 +4,12 @@ import os
 import sys
 import time
 import urllib.error
-import urllib.request
 
 sys.stdin.reconfigure(encoding="utf-8")
 sys.stdout.reconfigure(encoding="utf-8")
 mode = sys.argv[1]
+# Keep HTTP initialization out of unrelated identity/security startup tests.
+assert mode == "network" or "urllib.request" not in sys.modules
 requirements = [{"field": "token", "purpose": "token", "value_max_bytes": 512}]
 settings = None
 channels = []
@@ -17,6 +18,7 @@ token = None
 def read_endpoint():
     if mode != "network":
         return 42
+    import urllib.request
     # Loopback test server only; never use fixture credentials on an external host.
     endpoint = settings["values"]["endpoint"]
     if not endpoint.startswith("http://127.0.0.1:"):

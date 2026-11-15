@@ -1,0 +1,8 @@
+//! Caller-qualified engine capabilities. No transport, I/O, execution driver or
+//! runtime ownership. A review is a proposal, never a signature or permission.
+mod types;
+pub use types::*;
+mod ports;
+pub use ports::*;
+/// Reusable, transport-independent contract checks for controlled engine fixtures.
+pub mod conformance;

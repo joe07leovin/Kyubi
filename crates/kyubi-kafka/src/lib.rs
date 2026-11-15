@@ -101,6 +101,12 @@ pub struct Producer {
     log: Option<LogId>,
     policy: DeliveryPolicy,
     context_layout: Option<kyubi_sink_process::context_publication::Layout>,
+    /// Bound for one topic metadata lookup, fixed at Open.
+    metadata_timeout: std::time::Duration,
+    /// The broker has the context stream topic; checked once per session, before first use.
+    context_ready: bool,
+    /// The native client's last error, shared with its callbacks.
+    diagnostics: QuietContext,
 }
 impl Producer {
     /// Capture the same budgets emitted in the package manifest.
@@ -111,6 +117,9 @@ impl Producer {
             log: None,
             policy,
             context_layout: None,
+            metadata_timeout: std::time::Duration::ZERO,
+            context_ready: false,
+            diagnostics: QuietContext::default(),
         }
     }
     fn config(
@@ -185,13 +194,12 @@ impl Backend for Producer {
             .cloned()
             .ok_or(Error::Protocol)?;
         let context = QuietContext::default();
+        self.diagnostics = context.clone();
         self.producer = Some(
             config
-                .create_with_context(context.clone())
+                .create_with_context(context)
                 .map_err(|error| Error::Detail(error.to_string()))?,
         );
-        let producer = self.producer.as_ref().ok_or(Error::Protocol)?.clone();
-        let topic = self.topic.clone();
         #[derive(serde::Deserialize)]
         #[serde(deny_unknown_fields)]
         struct ConnectionPolicy {
@@ -204,29 +212,17 @@ impl Backend for Producer {
         .map_err(|_| Error::Protocol)?;
         // The metadata attempt uses at most half the enclosing exchange so its
         // own failure can be returned before the host's confirmation deadline.
-        let timeout = std::time::Duration::from_millis(
+        self.metadata_timeout = std::time::Duration::from_millis(
             connection
                 .metadata_timeout_ms
                 .get()
                 .min(self.policy.ack_timeout_ms.get().div_ceil(2)),
         );
-        tokio::task::spawn_blocking(move || {
-            let metadata = producer
-                .client()
-                .fetch_metadata(Some(&topic), timeout)
-                .map_err(|error| context.failure(error))?;
-            let found = metadata
-                .topics()
-                .iter()
-                .find(|item| item.name() == topic)
-                .ok_or_else(|| Error::Detail("destination topic is missing".into()))?;
-            if let Some(error) = found.error() {
-                return Err(Error::Detail(format!("{error:?}")));
-            }
-            Ok::<_, Error>(())
+        self.context_ready = false;
+        self.require_topic(self.topic.clone(), |_| {
+            "destination topic is missing".into()
         })
-        .await
-        .map_err(|error| Error::Detail(error.to_string()))??;
+        .await?;
         self.context_layout = Some(kyubi_sink_process::context_publication::Layout::load(
             "layout.toml",
         )?);
@@ -234,6 +230,26 @@ impl Backend for Producer {
         Ok(())
     }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
+        if !self.context_ready
+            && envelopes
+                .iter()
+                .any(|e| matches!(e.record(), Record::ContextSnapshot(_)))
+        {
+            // A topic the broker does not have never confirms: fail before sending any record.
+            let stream = self
+                .context_layout
+                .as_ref()
+                .ok_or(Error::Protocol)?
+                .stream
+                .clone();
+            self.require_topic(stream, |stream| {
+                format!(
+                    "context topic `{stream}` is missing on the broker; create it beside the evidence topic"
+                )
+            })
+            .await?;
+            self.context_ready = true;
+        }
         let producer = self.producer.as_ref().ok_or(Error::Protocol)?;
         let through = envelopes.last().ok_or(Error::Protocol)?.id();
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
@@ -289,7 +305,35 @@ impl Backend for Producer {
     async fn close(&mut self) -> Result<(), Error> {
         self.producer = None;
         self.log = None;
+        self.context_ready = false;
         Ok(())
+    }
+}
+impl Producer {
+    /// The broker has `topic` without error; `missing` words the cause when it does not.
+    async fn require_topic(
+        &self,
+        topic: String,
+        missing: impl FnOnce(&str) -> String + Send + 'static,
+    ) -> Result<(), Error> {
+        let producer = self.producer.as_ref().ok_or(Error::Protocol)?.clone();
+        let diagnostics = self.diagnostics.clone();
+        let timeout = self.metadata_timeout;
+        tokio::task::spawn_blocking(move || {
+            let metadata = producer
+                .client()
+                .fetch_metadata(Some(&topic), timeout)
+                .map_err(|error| diagnostics.failure(error))?;
+            let Some(found) = metadata.topics().iter().find(|item| item.name() == topic) else {
+                return Err(Error::Detail(missing(&topic)));
+            };
+            if let Some(error) = found.error() {
+                return Err(Error::Detail(format!("{error:?}: {}", missing(&topic))));
+            }
+            Ok::<_, Error>(())
+        })
+        .await
+        .map_err(|error| Error::Detail(error.to_string()))?
     }
 }
 

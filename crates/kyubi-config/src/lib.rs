@@ -15,304 +15,30 @@ pub mod packages;
 pub mod setup;
 pub mod workspace_snapshot;
 
-// Stored policy layouts are decoded strictly before adding frozen historical behavior.
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct V1Policy {
-    runtime: RuntimePolicy,
-    ui: UiPolicy,
-    security: SecurityPolicy,
-    repository: RepositoryPolicy,
-}
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct V2Policy {
-    runtime: RuntimePolicy,
-    ui: UiPolicy,
-    security: SecurityPolicy,
-    repository: RepositoryPolicy,
-    recovery: RecoveryPolicy,
-}
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct V3Policy {
-    runtime: RuntimePolicy,
-    ui: UiPolicy,
-    security: SecurityPolicy,
-    repository: RepositoryPolicy,
-    recovery: RecoveryPolicy,
-    planning: PlanningPolicy,
-}
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct FrozenHost {
-    admission: AdmissionPolicy,
-    collector: CollectorPolicy,
-    storage: StoragePolicy,
-    ingress: IngressPolicy,
-    presentation: PresentationPolicy,
-    publishing: PublishingPolicy,
-    gateway: GatewayPolicy,
-}
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct V4Policy {
-    runtime: RuntimePolicy,
-    ui: UiPolicy,
-    security: SecurityPolicy,
-    repository: RepositoryPolicy,
-    recovery: RecoveryPolicy,
-    planning: PlanningPolicy,
-    admission: AdmissionPolicy,
-    collector: CollectorPolicy,
-    storage: StoragePolicy,
-    ingress: IngressPolicy,
-    presentation: PresentationPolicy,
-    publishing: PublishingPolicy,
-    gateway: GatewayPolicy,
-}
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct V5Policy {
-    runtime: RuntimePolicy,
-    ui: UiPolicy,
-    security: SecurityPolicy,
-    repository: RepositoryPolicy,
-    recovery: RecoveryPolicy,
-    planning: PlanningPolicy,
-    admission: AdmissionPolicy,
-    collector: CollectorPolicy,
-    storage: StoragePolicy,
-    ingress: IngressPolicy,
-    presentation: PresentationPolicy,
-    publishing: PublishingPolicy,
-    gateway: GatewayPolicy,
-    supervision: SupervisionPolicy,
-}
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct V6Policy {
-    runtime: RuntimePolicy,
-    ui: UiPolicy,
-    security: SecurityPolicy,
-    repository: RepositoryPolicy,
-    recovery: RecoveryPolicy,
-    planning: PlanningPolicy,
-    admission: AdmissionPolicy,
-    collector: CollectorPolicy,
-    storage: StoragePolicy,
-    ingress: IngressPolicy,
-    presentation: PresentationPolicy,
-    publishing: PublishingPolicy,
-    gateway: GatewayPolicy,
-    supervision: SupervisionPolicy,
-    inspection: InspectionPolicy,
-}
-fn legacy_packages(admission: AdmissionPolicy) -> Result<PackagesPolicy, ConfigurationError> {
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Frozen {
-        packages: PackagesPolicy,
-    }
-    let frozen: Frozen = toml::from_str(include_str!("../../../config/runtime-v6-packages.toml"))
-        .map_err(|_| ConfigurationError::Invalid)?;
-    // Newly introduced budgets fit the already-approved legacy envelope. Existing
-    // values are never expanded or rewritten, even on smaller deployments.
-    let mut packages = frozen.packages;
-    packages.installed_bytes = packages.installed_bytes.min(admission.max_database_bytes);
-    packages.package_bytes = packages.package_bytes.min(packages.installed_bytes);
-    packages.document_bytes = packages
-        .document_bytes
-        .min(packages.package_bytes)
-        .min(admission.max_capacity);
-    packages.copy_chunk_bytes = packages
-        .copy_chunk_bytes
-        .min(packages.package_bytes)
-        .min(admission.max_capacity);
-    packages.scan_entries = packages.scan_entries.min(admission.max_capacity);
-    packages.files = packages.files.min(packages.scan_entries);
-    packages.versions = packages.versions.min(admission.max_capacity);
-    Ok(packages)
-}
-fn extend_v6(old: V6Policy) -> Result<ConfigurationPolicy, ConfigurationError> {
-    let policy = ConfigurationPolicy {
-        runtime: old.runtime,
-        ui: old.ui,
-        security: old.security,
-        repository: old.repository,
-        recovery: old.recovery,
-        planning: old.planning,
-        admission: old.admission,
-        collector: old.collector,
-        storage: old.storage,
-        ingress: old.ingress,
-        presentation: old.presentation,
-        publishing: old.publishing,
-        gateway: old.gateway,
-        supervision: old.supervision,
-        inspection: old.inspection,
-        packages: legacy_packages(old.admission)?,
-    };
-    policy.validate()?;
-    Ok(policy)
-}
-fn legacy_inspection() -> Result<InspectionPolicy, ConfigurationError> {
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Frozen {
-        inspection: InspectionPolicy,
-    }
-    let frozen: Frozen = toml::from_str(include_str!("../../../config/runtime-v5-inspection.toml"))
-        .map_err(|_| ConfigurationError::Invalid)?;
-    Ok(frozen.inspection)
-}
-fn extend_v5(old: V5Policy) -> Result<ConfigurationPolicy, ConfigurationError> {
-    let policy = ConfigurationPolicy {
-        runtime: old.runtime,
-        ui: old.ui,
-        security: old.security,
-        repository: old.repository,
-        recovery: old.recovery,
-        planning: old.planning,
-        collector: old.collector,
-        admission: old.admission,
-        storage: old.storage,
-        ingress: old.ingress,
-        presentation: old.presentation,
-        publishing: old.publishing,
-        gateway: old.gateway,
-        supervision: old.supervision,
-        inspection: legacy_inspection()?,
-        packages: legacy_packages(old.admission)?,
-    };
-    policy.validate()?;
-    Ok(policy)
-}
-fn legacy_supervision() -> Result<SupervisionPolicy, ConfigurationError> {
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Frozen {
-        supervision: SupervisionPolicy,
-    }
-    let frozen: Frozen =
-        toml::from_str(include_str!("../../../config/runtime-v4-supervision.toml"))
-            .map_err(|_| ConfigurationError::Invalid)?;
-    Ok(frozen.supervision)
-}
-fn extend_v4(old: V4Policy) -> Result<ConfigurationPolicy, ConfigurationError> {
-    let policy = ConfigurationPolicy {
-        runtime: old.runtime,
-        ui: old.ui,
-        security: old.security,
-        repository: old.repository,
-        recovery: old.recovery,
-        planning: old.planning,
-        admission: old.admission,
-        collector: old.collector,
-        storage: old.storage,
-        ingress: old.ingress,
-        presentation: old.presentation,
-        publishing: old.publishing,
-        gateway: old.gateway,
-        supervision: legacy_supervision()?,
-        inspection: legacy_inspection()?,
-        packages: legacy_packages(old.admission)?,
-    };
-    policy.validate()?;
-    Ok(policy)
-}
-fn extend_host(old: V3Policy) -> Result<ConfigurationPolicy, ConfigurationError> {
-    let frozen: FrozenHost = toml::from_str(include_str!("../../../config/runtime-v3-host.toml"))
-        .map_err(|_| ConfigurationError::Invalid)?;
-    let policy = ConfigurationPolicy {
-        runtime: old.runtime,
-        ui: old.ui,
-        security: old.security,
-        repository: old.repository,
-        recovery: old.recovery,
-        planning: old.planning,
-        collector: frozen.collector,
-        admission: frozen.admission,
-        storage: frozen.storage,
-        ingress: frozen.ingress,
-        presentation: frozen.presentation,
-        publishing: frozen.publishing,
-        gateway: frozen.gateway,
-        supervision: legacy_supervision()?,
-        inspection: legacy_inspection()?,
-        packages: legacy_packages(frozen.admission)?,
-    };
-    policy.validate()?;
-    Ok(policy)
-}
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LegacyRecovery {
-    recovery: RecoveryPolicy,
-}
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LegacyPlanning {
-    planning: PlanningPolicy,
-}
-
-pub(crate) fn decode_legacy_policy(
-    body: &[u8],
-    version: u32,
-) -> Result<ConfigurationPolicy, ConfigurationError> {
-    if version == 6 {
-        return extend_v6(serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?);
-    }
-    if version == 5 {
-        return extend_v5(serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?);
-    }
-    if version == 4 {
-        return extend_v4(serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?);
-    }
-    if version == 3 {
-        return extend_host(serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?);
-    }
-    let old = match version {
-        1 => {
-            let old: V1Policy =
-                serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?;
-            let frozen: LegacyRecovery =
-                toml::from_str(include_str!("../../../config/runtime-v1-recovery.toml"))
-                    .map_err(|_| ConfigurationError::Invalid)?;
-            V2Policy {
-                runtime: old.runtime,
-                ui: old.ui,
-                security: old.security,
-                repository: old.repository,
-                recovery: frozen.recovery,
-            }
-        }
-        2 => serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?,
-        _ => return Err(ConfigurationError::Invalid),
-    };
-    let frozen: LegacyPlanning =
-        toml::from_str(include_str!("../../../config/runtime-v2-planning.toml"))
-            .map_err(|_| ConfigurationError::Invalid)?;
-    extend_host(V3Policy {
-        runtime: old.runtime,
-        ui: old.ui,
-        security: old.security,
-        repository: old.repository,
-        recovery: old.recovery,
-        planning: frozen.planning,
-    })
-}
 pub(crate) fn decode_policy(body: &[u8]) -> Result<ConfigurationPolicy, ConfigurationError> {
-    if let Ok(policy) = serde_json::from_slice::<ConfigurationPolicy>(body) {
-        policy.validate()?;
-        return Ok(policy);
+    match serde_json::from_slice::<ConfigurationPolicy>(body) {
+        Ok(policy) => {
+            policy.validate()?;
+            Ok(policy)
+        }
+        Err(_) if obsolete(body) => Err(ConfigurationError::Obsolete),
+        Err(_) => Err(ConfigurationError::Invalid),
     }
-    decode_legacy_policy(body, 6)
-        .or_else(|_| decode_legacy_policy(body, 5))
-        .or_else(|_| decode_legacy_policy(body, 4))
-        .or_else(|_| decode_legacy_policy(body, 3))
-        .or_else(|_| decode_legacy_policy(body, 2))
-        .or_else(|_| decode_legacy_policy(body, 1))
+}
+/// A revision an earlier development layout wrote: every section it has is a current section,
+/// but some current section is missing. It is refused, never upgraded.
+fn obsolete(body: &[u8]) -> bool {
+    let Ok(serde_json::Value::Object(old)) = serde_json::from_slice(body) else {
+        return false;
+    };
+    let Some(serde_json::Value::Object(current)) = bootstrap_policy()
+        .ok()
+        .and_then(|policy| serde_json::to_value(policy).ok())
+    else {
+        return false;
+    };
+    old.keys().all(|key| current.contains_key(key))
+        && current.keys().any(|key| !old.contains_key(key))
 }
 
 /// Apply a numeric candidate using the same typed policy validation as full documents.
@@ -694,341 +420,67 @@ impl ConfigurationRepository for Database {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod compatibility_tests {
+mod obsolete_tests {
+    use super::*;
+    /// Revisions written by development layouts 1 to 6 are refused with a clear cause.
     #[test]
-    fn v6_policy_retains_bytes_and_uses_frozen_package_limits() {
-        let policy = super::bootstrap_policy().unwrap();
-        let mut old = serde_json::to_value(policy).unwrap();
-        old.as_object_mut().unwrap().remove("packages");
-        let bytes = serde_json::to_vec(&old).unwrap();
-        let decoded = super::decode_legacy_policy(&bytes, 6).unwrap();
-        assert_eq!(
-            decoded.packages,
-            super::legacy_packages(policy.admission).unwrap()
+    fn earlier_development_revisions_are_refused_not_upgraded() {
+        let mut old: Vec<Vec<u8>> = [
+            &include_bytes!("../tests/fixtures/policy-v1.json")[..],
+            &include_bytes!("../tests/fixtures/policy-v2.json")[..],
+            &include_bytes!("../tests/fixtures/policy-v3.json")[..],
+            &include_bytes!("../tests/fixtures/policy-v4.json")[..],
+        ]
+        .map(<[u8]>::to_vec)
+        .into();
+        let current = serde_json::to_value(bootstrap_policy().unwrap()).unwrap();
+        for missing in ["inspection", "packages"] {
+            let mut body = current.clone();
+            body.as_object_mut().unwrap().remove(missing);
+            old.push(serde_json::to_vec(&body).unwrap());
+        }
+        for body in &old {
+            assert_eq!(decode_policy(body), Err(ConfigurationError::Obsolete));
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.db");
+        let db = Database::open(&path, bootstrap_policy().unwrap(), TimestampMs::new(1)).unwrap();
+        let first = db.snapshot().unwrap();
+        let hash = digest(None, &first.by, first.at, &old[3]);
+        db.db
+            .execute(
+                "UPDATE revisions SET digest=?,body=?",
+                params![hash.to_string(), old[3]],
+            )
+            .unwrap();
+        db.db
+            .execute("UPDATE desired SET digest=?", params![hash.to_string()])
+            .unwrap();
+        assert_eq!(db.snapshot(), Err(ConfigurationError::Obsolete));
+    }
+    #[test]
+    fn current_revisions_still_decode_and_unknown_or_duplicate_ones_are_invalid() {
+        let policy = bootstrap_policy().unwrap();
+        let modern = serde_json::to_string(&policy).unwrap();
+        assert_eq!(decode_policy(modern.as_bytes()), Ok(policy));
+        let duplicate = modern.replace(
+            "\"live_queue\":1024",
+            "\"live_queue\":1024,\"live_queue\":17",
         );
-        let mut retained = serde_json::to_value(decoded).unwrap();
-        retained.as_object_mut().unwrap().remove("packages");
-        assert_eq!(retained, old);
-        let mut invalid = old;
-        invalid
+        assert_ne!(duplicate, modern);
+        assert_eq!(
+            decode_policy(duplicate.as_bytes()),
+            Err(ConfigurationError::Invalid)
+        );
+        let mut unknown = serde_json::to_value(policy).unwrap();
+        unknown
             .as_object_mut()
             .unwrap()
             .insert("unknown_packages".into(), serde_json::json!({}));
-        assert!(super::decode_legacy_policy(&serde_json::to_vec(&invalid).unwrap(), 6).is_err());
-    }
-    #[test]
-    fn v6_small_deployment_keeps_its_original_admission_envelope() {
-        let policy = super::bootstrap_policy().unwrap();
-        let mut old = serde_json::to_value(policy).unwrap();
-        old.as_object_mut().unwrap().remove("packages");
-        old["admission"]["max_database_bytes"] = serde_json::json!(134217728);
-        let decoded = super::decode_legacy_policy(&serde_json::to_vec(&old).unwrap(), 6).unwrap();
-        assert_eq!(decoded.admission.max_database_bytes.get(), 134217728);
-        assert_eq!(decoded.packages.installed_bytes.get(), 134217728);
-        assert_eq!(decoded.packages.package_bytes.get(), 134217728);
-        decoded.validate().unwrap();
-        let mut retained = serde_json::to_value(decoded).unwrap();
-        retained.as_object_mut().unwrap().remove("packages");
-        assert_eq!(retained, old);
-    }
-    use super::*;
-    #[test]
-    fn v4_revision_bytes_custom_values_and_hash_survive_supervision_extension() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("settings.db");
-        let db = Database::open(&path, bootstrap_policy().unwrap(), TimestampMs::new(1)).unwrap();
-        let first = db.snapshot().unwrap();
-        let original = include_bytes!("../tests/fixtures/policy-v4.json").to_vec();
-        let old_hash = digest(None, &first.by, first.at, &original);
-        db.db
-            .execute(
-                "UPDATE revisions SET digest=?,body=?",
-                params![old_hash.to_string(), original],
-            )
-            .unwrap();
-        db.db
-            .execute("UPDATE desired SET digest=?", params![old_hash.to_string()])
-            .unwrap();
-        drop(db);
-        let mut seed = bootstrap_policy().unwrap();
-        seed.supervision.control_queue = std::num::NonZeroUsize::new(9).unwrap();
-        seed.supervision.readiness_poll_ms = std::num::NonZeroU64::new(73).unwrap();
-        let mut db = Database::open(&path, seed, TimestampMs::new(2)).unwrap();
-        let old = db.snapshot().unwrap();
-        assert_eq!(old.revision, old_hash);
-        assert_eq!(old.policy.runtime.live_queue.get(), 19);
-        assert_eq!(old.policy.supervision.control_queue.get(), 4);
-        assert_eq!(old.policy.supervision.readiness_poll_ms.get(), 20);
-        assert_eq!(old.policy.supervision.reap_interval_ms.get(), 100);
-        let mut next = old.policy;
-        next.supervision.control_queue = std::num::NonZeroUsize::new(2).unwrap();
-        assert_ne!(
-            runtime_digest(&old.policy).unwrap(),
-            runtime_digest(&next).unwrap()
-        );
-        let saved = db
-            .update(
-                old_hash,
-                next,
-                ActorId::new("supervision-test").unwrap(),
-                TimestampMs::new(3),
-            )
-            .unwrap();
-        assert_eq!(saved.parent, Some(old_hash));
-        let retained: Vec<u8> = db
-            .db
-            .query_row(
-                "SELECT body FROM revisions WHERE digest=?",
-                params![old_hash.to_string()],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(retained, original);
         assert_eq!(
-            db.history(saved.revision, std::num::NonZeroUsize::new(2).unwrap())
-                .unwrap(),
-            vec![saved, old]
+            decode_policy(&serde_json::to_vec(&unknown).unwrap()),
+            Err(ConfigurationError::Invalid)
         );
-    }
-    #[test]
-    fn v3_revision_keeps_exact_values_and_uses_frozen_host_defaults() {
-        let original = include_bytes!("../tests/fixtures/policy-v3.json");
-        let old = decode_policy(original).unwrap();
-        assert_eq!(old.planning.skew_margin_ms, 0);
-        assert_eq!(old.planning.max_age_ms.get(), 86400000);
-        assert_eq!(old.recovery.job_capacity.get(), 4);
-        assert_eq!(old.collector.slow_append_ms.get(), 1000);
-        let mut body = serde_json::to_value(old).unwrap();
-        for key in [
-            "admission",
-            "collector",
-            "storage",
-            "ingress",
-            "presentation",
-            "publishing",
-            "gateway",
-            "supervision",
-            "inspection",
-            "packages",
-        ] {
-            body.as_object_mut().unwrap().remove(key);
-        }
-        assert_eq!(
-            body,
-            serde_json::from_slice::<serde_json::Value>(original).unwrap()
-        );
-        let duplicate = String::from_utf8(original.to_vec()).unwrap().replace(
-            "\"skew_margin_ms\":0",
-            "\"skew_margin_ms\":0,\"skew_margin_ms\":1",
-        );
-        assert_ne!(duplicate.as_bytes(), original);
-        assert!(decode_policy(duplicate.as_bytes()).is_err());
-    }
-    #[test]
-    fn duplicate_settings_are_rejected_in_modern_and_legacy_revisions() {
-        let policy = bootstrap_policy().unwrap();
-        let modern = serde_json::to_string(&policy).unwrap();
-        let old = include_str!("../tests/fixtures/policy-v1.json").to_owned();
-        for body in [modern, old] {
-            let duplicate = body.replace(
-                "\"live_queue\":1024",
-                "\"live_queue\":1024,\"live_queue\":17",
-            );
-            assert_ne!(duplicate, body);
-            assert_eq!(
-                decode_policy(duplicate.as_bytes()),
-                Err(ConfigurationError::Invalid)
-            );
-        }
-    }
-    #[test]
-    fn v2_recovery_customisations_and_original_bytes_survive_planning_extension() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("settings.db");
-        let db = Database::open(&path, bootstrap_policy().unwrap(), TimestampMs::new(1)).unwrap();
-        let first = db.snapshot().unwrap();
-        let original = include_bytes!("../tests/fixtures/policy-v2.json").to_vec();
-        let old_hash = digest(None, &first.by, first.at, &original);
-        db.db
-            .execute(
-                "UPDATE revisions SET digest=?,body=?",
-                params![old_hash.to_string(), original],
-            )
-            .unwrap();
-        db.db
-            .execute("UPDATE desired SET digest=?", params![old_hash.to_string()])
-            .unwrap();
-        drop(db);
-        let mut seed = bootstrap_policy().unwrap();
-        seed.planning.skew_margin_ms = 0;
-        let db = Database::open(&path, seed, TimestampMs::new(2)).unwrap();
-        let snapshot = db.snapshot().unwrap();
-        assert_eq!(snapshot.revision, old_hash);
-        assert_eq!(snapshot.policy.planning.max_age_ms.get(), 604800000);
-        assert_eq!(snapshot.policy.planning.skew_margin_ms, 5000);
-        assert_eq!(snapshot.policy.planning.chunk_span_ms.get(), 3600000);
-        assert_eq!(snapshot.policy.planning.max_chunks.get(), 10000);
-        let mut interpreted = serde_json::to_value(snapshot.policy).unwrap();
-        for key in [
-            "admission",
-            "collector",
-            "storage",
-            "ingress",
-            "presentation",
-            "publishing",
-            "gateway",
-            "supervision",
-            "inspection",
-            "packages",
-        ] {
-            interpreted.as_object_mut().unwrap().remove(key);
-        }
-        interpreted.as_object_mut().unwrap().remove("planning");
-        assert_eq!(
-            interpreted,
-            serde_json::from_slice::<serde_json::Value>(&original).unwrap()
-        );
-        let retained: Vec<u8> = db
-            .db
-            .query_row(
-                "SELECT body FROM revisions WHERE digest=?",
-                params![old_hash.to_string()],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(retained, original);
-    }
-    #[test]
-    fn old_revision_bytes_and_hash_survive_with_frozen_recovery_semantics() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("settings.db");
-        let db = Database::open(&path, bootstrap_policy().unwrap(), TimestampMs::new(1)).unwrap();
-        let first = db.snapshot().unwrap();
-        let original = include_bytes!("../tests/fixtures/policy-v1.json").to_vec();
-        let old_hash = digest(None, &first.by, first.at, &original);
-        db.db
-            .execute(
-                "UPDATE revisions SET digest=?,body=?",
-                params![old_hash.to_string(), original],
-            )
-            .unwrap();
-        db.db
-            .execute("UPDATE desired SET digest=?", params![old_hash.to_string()])
-            .unwrap();
-        drop(db);
-        let mut different_seed = bootstrap_policy().unwrap();
-        different_seed.recovery.rescan_ms = std::num::NonZeroU64::new(77).unwrap();
-        let mut reopened = Database::open(&path, different_seed, TimestampMs::new(2)).unwrap();
-        let old = reopened.snapshot().unwrap();
-        assert_eq!(old.revision, old_hash);
-        let expected_recovery = RecoveryPolicy {
-            rescan_ms: std::num::NonZeroU64::new(2000).unwrap(),
-            settle_ms: std::num::NonZeroU64::new(5000).unwrap(),
-            job_capacity: std::num::NonZeroUsize::new(1024).unwrap(),
-            recent_per_channel: std::num::NonZeroUsize::new(50000).unwrap(),
-            read_slack_ms: std::num::NonZeroU64::new(60000).unwrap(),
-            timestamp_probe_records: std::num::NonZeroU32::new(1001).unwrap(),
-            live_busy_percent: std::num::NonZeroU32::new(50).unwrap(),
-        };
-        assert_eq!(old.policy.recovery, expected_recovery);
-        let mut interpreted = serde_json::to_value(old.policy).unwrap();
-        interpreted.as_object_mut().unwrap().remove("recovery");
-        for key in [
-            "admission",
-            "collector",
-            "storage",
-            "ingress",
-            "presentation",
-            "publishing",
-            "gateway",
-            "supervision",
-            "inspection",
-            "packages",
-        ] {
-            interpreted.as_object_mut().unwrap().remove(key);
-        }
-        interpreted.as_object_mut().unwrap().remove("planning");
-        assert_eq!(
-            interpreted,
-            serde_json::from_slice::<serde_json::Value>(&original).unwrap()
-        );
-        let retained: Vec<u8> = reopened
-            .db
-            .query_row(
-                "SELECT body FROM revisions WHERE digest=?",
-                params![old_hash.to_string()],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(retained, original);
-        let mut policy = old.policy;
-        policy.recovery.job_capacity = std::num::NonZeroUsize::new(3).unwrap();
-        let next = reopened
-            .update(
-                old_hash,
-                policy,
-                ActorId::new("upgrade-test").unwrap(),
-                TimestampMs::new(3),
-            )
-            .unwrap();
-        assert_eq!(next.parent, Some(old_hash));
-        assert_eq!(
-            reopened
-                .history(next.revision, std::num::NonZeroUsize::new(10).unwrap())
-                .unwrap(),
-            vec![next, old]
-        );
-    }
-    #[test]
-    fn v5_revision_bytes_hash_and_custom_values_survive_inspection_extension() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("settings.db");
-        let mut policy = bootstrap_policy().unwrap();
-        policy.presentation.read_last = std::num::NonZeroUsize::new(7).unwrap();
-        let db = Database::open(&path, policy, TimestampMs::new(1)).unwrap();
-        let first = db.snapshot().unwrap();
-        let mut old = serde_json::to_value(policy).unwrap();
-        old.as_object_mut().unwrap().remove("inspection");
-        old.as_object_mut().unwrap().remove("packages");
-        let original = serde_json::to_vec(&old).unwrap();
-        let old_hash = digest(None, &first.by, first.at, &original);
-        db.db
-            .execute(
-                "UPDATE revisions SET digest=?,body=?",
-                params![old_hash.to_string(), original],
-            )
-            .unwrap();
-        db.db
-            .execute("UPDATE desired SET digest=?", params![old_hash.to_string()])
-            .unwrap();
-        drop(db);
-        let mut future_seed = policy;
-        future_seed.inspection.page_records = std::num::NonZeroUsize::new(1).unwrap();
-        let mut db = Database::open(&path, future_seed, TimestampMs::new(2)).unwrap();
-        let old = db.snapshot().unwrap();
-        assert_eq!(old.revision, old_hash);
-        assert_eq!(old.policy.presentation.read_last.get(), 7);
-        assert_eq!(old.policy.inspection.page_records.get(), 50);
-        let mut next = old.policy;
-        next.inspection.page_records = std::num::NonZeroUsize::new(2).unwrap();
-        let saved = db
-            .update(
-                old_hash,
-                next,
-                ActorId::new("inspection-test").unwrap(),
-                TimestampMs::new(3),
-            )
-            .unwrap();
-        assert_eq!(saved.parent, Some(old_hash));
-        let retained: Vec<u8> = db
-            .db
-            .query_row(
-                "SELECT body FROM revisions WHERE digest=?",
-                params![old_hash.to_string()],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(retained, original);
     }
 }
 

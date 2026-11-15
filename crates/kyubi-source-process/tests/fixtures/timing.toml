@@ -1,0 +1,5 @@
+# Preserve the former live-response assertion budget independently of process startup.
+live_response_ms = 3000
+# A legal interpreter startup above that short cap, below the existing normal
+# exchange budget in config/source-process-defaults.toml.
+startup_delay_ms = 3500
