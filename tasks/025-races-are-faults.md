@@ -1,5 +1,5 @@
 # 025 — A test that fails once is a fault
-Status: BUILT
+Status: REDO
 
 Do this before the REDO of 024.
 
@@ -62,3 +62,31 @@ Evidence: all names above have kyubi-smoke- prefix in TEMP; baseline failures/po
 Tutorial: nothing for a plant user to try; runner command in docs/adapter-starter-kit.md. Docker and native non-Windows gates excluded from this pass.
 
 ## Review
+Verdict: REDO (small). The four causes are real and fixed; five loose ends remain.
+Ran on the laptop 2026-11-15: fmt, clippy -D warnings (core, source-process, native-http-json),
+their tests with the plugin Python set (about 300, guard included), 37 Python tests, the two
+reported kyubi-bin cases built together with push-source (14/14), and source-capabilities
+50/0 under load through the runner. Not run by me: the template and queue smoke batches, the
+business batches, the full kyubi-bin suite. Logs: C:/Users/User/Documents/ChatGPT/025-evidence/review.
+Done means: 1 partly (above); 2 no (fixes 1, 2); 3 no (fix 4); 4 yes; 5 no (fix 3); 6 below; 7 n/a.
+Does not cover: Docker real-server cases, non-Windows, races outside source, sink and smoke
+fixtures. My Brief was wrong on case a: it was a decode fault from built-together features,
+not timing, and I had kept no log; the logs are now in 025-evidence.
+Fixes:
+1. Readiness budget. Shipped `runtime.handover_timeout_ms` is 10 s and covers several
+   exchanges that may each take 10 s; the smoke workspace now sets 90 s, so smoke no longer
+   runs the shipped number. Decide it in the shipped data (Brief step 3): either 10 s is
+   right and smoke uses it, or it changes in config/runtime-defaults.toml with the reason in
+   Result. Add a load-time check that the whole-readiness budget is not below one exchange
+   budget, and a test that a readiness timeout shows its plain cause.
+2. Evidence the reviewer can read. Every kyubi-smoke-* folder named in Result is "access
+   denied" outside your sandbox. The runner writes evidence where the reviewer can open it
+   (a setting), and Result names the before and after index files there.
+3. Evidence does not grow without a limit: 133 kyubi-smoke-* folders are in TEMP now. Reuse
+   the existing size limit in tools/smoke/settings.toml; say what is trimmed and when.
+4. The command in docs/adapter-starter-kit.md fails as written on this laptop (`python` is
+   3.8; tomllib is missing). build_setup.py and the runner find a Python that is new enough
+   (the plugin Python setting, or `py -3`) or say plainly which to use; then the documented
+   line runs unchanged.
+5. `fixture_startup_uses_the_declared_exchange_budget...` returns early and passes when the
+   plugin Python is not set. A missing need is a failure with a plain cause, not a pass.
