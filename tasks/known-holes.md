@@ -28,6 +28,7 @@ Nothing new is built until the top five are FIXED.
 | 32 | Five known weaknesses in certificate checking inside the MQTT client library, still present in its newest release. Affects MQTT over encrypted links. Needs a replacement or a patched client, then the broker cases again. | WAITING | own job |
 | 33 | A source that is told how far the log is sealed gets one extra record per reading, so its log grows twice as fast as its data (seen with DNP3: 29,049 readings, 29,049 receipts in three minutes). | WAITING | with 5, log size |
 | 34 | Reading the log while Kyubi is writing fast is very slow: 40,000 records took over two minutes with a source sealing 300 records a second, and 6 seconds for 58,000 when nothing was writing. Found through the DNP3 smoke case, which fails or passes on timing. A person looking at a busy site would wait minutes. | DOING | laptop builder, 025 fix 6 |
+| 35 | Some settings and descriptions with numbers in them are refused when all of Kyubi is built together, and accepted when a piece is built alone (setup descriptors, gateway configuration). The same cause as the discovery fault fixed in task 025, in more places. Found 2026-11-15 by running every test in one go. | DOING | laptop builder, 025 fix 7 |
 | 16 | Rules, cloud copy and multi-site are not built yet; their bad-day behaviour is undefined. | WAITING | later, with those features |
 
 ## From the design review (2026-11-14, read of the code; the stress tool must confirm each)

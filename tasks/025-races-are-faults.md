@@ -117,3 +117,16 @@ Fixes:
    read is that slow (it is a product fault, a person reading the log of a busy site hits
    it), fix it there, and give the smoke check a way to read only what is new. Do not raise
    the 120 s limit.
+7. Added 2026-11-15 10:05: the fault you fixed for discovery ranges has more places. On main
+   (69ee4b3), three tests pass alone and fail as soon as kyubi-push-source is in the same
+   build (so also under `cargo test --workspace`):
+   `cargo test -p kyubi-config -p kyubi-gateway -p kyubi-push-source --test setup --test
+   configuration_input` gives kyubi-config tests/setup.rs `candidates_survive_checkout_line_
+   endings_without_accepting_metadata_changes` ("descriptor schema is invalid") and two in
+   kyubi-gateway tests/configuration_input.rs ("invalid configuration syntax or schema at
+   line 14, column 1"); without `-p kyubi-push-source` all 13 pass. Logs:
+   C:/Users/User/Documents/ChatGPT/025-evidence/built-together. Fix the class, not three
+   places: find every type that decodes a number through a buffered path (tagged, untagged,
+   flattened) and make it independent of which features share the build, or stop the
+   feature leaking (one place that owns exact-number parsing). Add the built-together
+   combination to the checks so `cargo test --workspace` is the gate.
