@@ -272,10 +272,8 @@ async fn oversized_query_and_invalid_trust_configuration_fail_before_network() {
 #[tokio::test]
 async fn tls_requires_explicit_trust_and_a_matching_server_identity() {
     use tokio::io::AsyncBufReadExt;
-    let Some(python) = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON") else {
-        eprintln!("TLS fixture not configured; set KYUBI_TEST_PLUGIN_PYTHON");
-        return;
-    };
+    let python = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
+        .unwrap_or_else(|| panic!("set KYUBI_TEST_PLUGIN_PYTHON to the fixture Python executable"));
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     for (certificate, explicit_trust, success) in [
         ("server.pem", false, false),
@@ -407,10 +405,8 @@ async fn tls_requires_explicit_trust_and_a_matching_server_identity() {
 async fn native_http_and_rust_hosted_vendor_plugin_match_the_legacy_submission() {
     use kyubi_ingest_json::plugin::read::{PageBinding, PageLimits};
     use kyubi_ingest_json::plugin_host::{PluginHost, ProcessLimits, ProcessSpec};
-    let Some(python) = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON") else {
-        eprintln!("native openMAINT flow fixture not configured; set KYUBI_TEST_PLUGIN_PYTHON");
-        return;
-    };
+    let python = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
+        .unwrap_or_else(|| panic!("set KYUBI_TEST_PLUGIN_PYTHON to the fixture Python executable"));
     fn hex(bytes: &[u8]) -> String {
         bytes.iter().map(|byte| format!("{byte:02x}")).collect()
     }
@@ -851,10 +847,10 @@ async fn post_reads_follow_no_redirect_and_are_never_retried() {
 
 /// Runs only as the child of the proxy test, with proxy variables set.
 #[tokio::test]
+#[ignore = "child entrypoint; exercised by post_reads_ignore_proxy_variables"]
 async fn post_read_proxy_probe_child() {
-    let Ok(base) = std::env::var("KYUBI_TEST_PROXY_PROBE_BASE") else {
-        return;
-    };
+    let base = std::env::var("KYUBI_TEST_PROXY_PROBE_BASE")
+        .unwrap_or_else(|_| panic!("proxy probe requires its parent fixture environment"));
     let reader = HttpReadTransport::new(post_config(base), limits()).unwrap();
     reader
         .read(&post_plan(QUERY))
@@ -873,6 +869,7 @@ async fn post_reads_ignore_proxy_variables() {
         .args([
             "--exact",
             "post_read_proxy_probe_child",
+            "--ignored",
             "--test-threads",
             "1",
         ])

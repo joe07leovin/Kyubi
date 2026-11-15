@@ -12,7 +12,7 @@ name = "native-mtconnect"
 path = "src/main.rs"
 [dependencies]
 kyubi-ingest-json.workspace = true
-quick-xml = "0.38"
+quick-xml.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 kyubi-plant-source = { path = "../kyubi-plant-source" }
 kyubi-core.workspace = true

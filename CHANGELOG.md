@@ -4,6 +4,11 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-15
+- Tests can no longer pass by skipping themselves; the libraries Kyubi uses and the whole
+  history are scanned for known weaknesses, disallowed licences and passwords, with every
+  exception named and dated. Kyubi's own certificates use the fixed RSA library; MQTT
+  certificate checks are refused with a plain cause for expired, wrong-name, unknown and
+  too-long chains. (tasks/lanes/honest-checks.md, tasks/lanes/known-weaknesses.md)
 - Kyubi can no longer be set to read a machine too often: a lowest read interval per machine,
   shared by every connection to it, recognised from the address already entered. After a
   fault it waits longer each time; a garbled reply is retried later instead of never; a

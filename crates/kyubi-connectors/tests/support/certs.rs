@@ -4,24 +4,9 @@
 //! already expired, or one that expires within a minute.
 
 use std::path::{Path, PathBuf};
-use std::str::FromStr;
 use std::time::SystemTime;
 
-use rsa::RsaPrivateKey;
-use rsa::pkcs1v15::{Signature, SigningKey};
-use rsa::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
-use rsa::sha2::Sha256;
-use x509_cert::builder::{Builder, CertificateBuilder, Profile};
-use x509_cert::der::asn1::{Ia5String, ObjectIdentifier, OctetString};
-use x509_cert::der::{Decode, Encode};
-use x509_cert::ext::pkix::name::GeneralName;
-use x509_cert::ext::pkix::{
-    BasicConstraints, ExtendedKeyUsage, KeyUsage, KeyUsages, SubjectAltName,
-};
-use x509_cert::name::Name;
-use x509_cert::serial_number::SerialNumber;
-use x509_cert::spki::SubjectPublicKeyInfoOwned;
-use x509_cert::time::{Time, Validity};
+use kyubi_security::issue::{Identity, KeyUsages, Request};
 
 /// A certificate and its key, written as files.
 pub struct ServerCertificate {
@@ -103,65 +88,31 @@ fn certificate(
     not_before: SystemTime,
     not_after: SystemTime,
 ) -> ServerCertificate {
-    let key = RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).expect("an RSA key");
-    let public = key
-        .to_public_key()
-        .to_public_key_der()
-        .expect("the public key");
-    let spki = SubjectPublicKeyInfoOwned::from_der(public.as_bytes()).expect("its key info");
-    let validity = Validity {
-        not_before: Time::try_from(not_before).expect("a time"),
-        not_after: Time::try_from(not_after).expect("a time"),
-    };
-    let subject = Name::from_str(subject).expect("a name");
-    let signer = SigningKey::<Sha256>::new(key.clone());
-    let mut builder = CertificateBuilder::new(
-        Profile::Manual {
-            issuer: Some(subject.clone()),
-        },
-        SerialNumber::from(7u32),
-        validity,
-        subject,
-        spki,
-        &signer,
-    )
-    .expect("a certificate builder");
-    builder
-        .add_extension(&BasicConstraints {
+    let mut dns = hosts.to_vec();
+    dns.push("localhost");
+    let identity = Identity::issue(
+        &Request {
+            subject,
+            not_before,
+            not_after,
+            serial: 7,
             ca: false,
-            path_len_constraint: None,
-        })
-        .expect("basic constraints");
-    builder
-        .add_extension(&KeyUsage(
-            KeyUsages::DigitalSignature
+            key_usage: KeyUsages::DigitalSignature
                 | KeyUsages::NonRepudiation
                 | KeyUsages::KeyEncipherment
                 | KeyUsages::DataEncipherment
                 | KeyUsages::KeyCertSign,
-        ))
-        .expect("key usage");
-    builder
-        .add_extension(&ExtendedKeyUsage(vec![
             // Server and client authentication.
-            ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.1"),
-            ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.2"),
-        ]))
-        .expect("extended key usage");
-    let mut names = vec![GeneralName::UniformResourceIdentifier(
-        Ia5String::new(application_uri).expect("a URI"),
-    )];
-    for host in hosts.iter().chain(&["localhost"]) {
-        names.push(GeneralName::DnsName(Ia5String::new(*host).expect("a name")));
-    }
-    names.push(GeneralName::IpAddress(
-        OctetString::new([127u8, 0, 0, 1]).expect("an address"),
-    ));
-    builder
-        .add_extension(&SubjectAltName(names))
-        .expect("alternative names");
-    let certificate = builder.build::<Signature>().expect("a signed certificate");
-    let der = certificate.to_der().expect("DER");
+            extended: &["1.3.6.1.5.5.7.3.1", "1.3.6.1.5.5.7.3.2"],
+            dns: &dns,
+            ips: &[std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)],
+            uris: &[application_uri],
+        },
+        2048,
+        None,
+    )
+    .expect("a signed certificate");
+    let der = identity.certificate_der().to_vec();
     let thumbprint = opcua::crypto::X509::from_der(&der)
         .expect("readable by the library")
         .thumbprint()
@@ -170,7 +121,7 @@ fn certificate(
     let cert = dir.join("cert.der");
     let key_path = dir.join("key.pem");
     std::fs::write(&cert, &der).expect("write the certificate");
-    let pem = key.to_pkcs8_pem(LineEnding::LF).expect("PEM");
+    let pem = identity.private_key_pem().expect("PEM");
     std::fs::write(&key_path, pem.as_bytes()).expect("write the key");
     ServerCertificate {
         cert,

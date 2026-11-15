@@ -129,10 +129,8 @@ fn native_receipt_matches_python_outbox_recovery_without_changing_its_format() {
         io::Write,
         process::{Command, Stdio},
     };
-    let Some(python) = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON") else {
-        eprintln!("Python outbox compatibility fixture not configured");
-        return;
-    };
+    let python = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
+        .unwrap_or_else(|| panic!("set KYUBI_TEST_PLUGIN_PYTHON to the fixture Python executable"));
     let receipt = fixture();
     decode(&receipt).unwrap();
     let script = r#"

@@ -279,7 +279,8 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
             allowed.insert(CONTEXT.into());
         }
         if adapter == "kyubi-mqtt" {
-            allowed.extend([PROCESS.into(), SINK.into()]);
+            // Broker certificate files go through the shared bounded reader.
+            allowed.extend([PROCESS.into(), SINK.into(), SECURITY.into()]);
         }
         if matches!(adapter, "kyubi-fins" | "kyubi-iec104") {
             allowed.extend(["kyubi-source-process".into(), FS.into()]);

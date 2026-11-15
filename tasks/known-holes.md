@@ -10,6 +10,14 @@ Goal: first make Kyubi safe on a bad day, then restructure so a web screen is po
 Way of working since 2026-11-15: nothing new starts while finished pieces wait for
 inspection; one piece in motion at a time.
 
+Killer features (the owner's core asks; never pushed back without asking):
+1. Context and database shape as data: types, relations (WANT 2a3a3b: is a, has part, must
+   have, can have, must not have, how many), tables derived and normalised, written into a
+   site's own schema with its own keys. Being built (cloud), started 2026-11-15.
+2. Generic first: a vendor is a profile over a generic reader, never code. Rule, enforced in review.
+3. Safe on a bad day: nothing lost, doubled or reordered through outages and crashes; the
+   stress tool proves it. 11 holes closed; stress tool next on the laptop.
+
 Done, in the product:
 - [x] Kafka delivery no longer stalls (real broker)
 - [x] Front door, first half (pretend engine only)
@@ -20,9 +28,9 @@ Done, in the product:
 - [x] Refused records set aside; safe database values
 - [x] Order kept after a restart
 - [x] Safe reading of machines
+- [x] Library weaknesses, with the library and password scan
 
 Built, waiting for inspection on the laptop, in this order:
-- [ ] Library weaknesses, with the library and password scan
 - [ ] Destinations on a bad day (must catch up with main; not signed off by its builder)
 
 Next, in this order:
@@ -47,15 +55,15 @@ Next, in this order:
 | 8 | Tests failed when the laptop was busy. Seven causes found and fixed in task 025, each proven 50 of 50 under load. | FIXED | task 025 |
 | 9 | One garbled reply and a machine was never read again until a restart by hand. Now it is tried again after a set wait; waits after faults grow to a ceiling; a package that keeps crashing stops after a set number of restarts per hour with one alarm. | FIXED | merged 2026-11-15 |
 | 10 | A command with no clear answer locked its target with no time limit. Now the target is freed after a set time; the command stays marked uncertain, is never sent again, and one record asks a person to check the machine. | FIXED | merged 2026-11-15 |
-| 11 | Many tests skip themselves silently when one setting is missing; a green run may prove less than it looks. | WAITING | reviewer checks |
-| 12 | No scan of the libraries we use for known holes, and no scan for passwords in the repository. Built 2026-11-15 on a branch: no real password in the history; the library scan is red, see 30 to 32. | DOING | cloud branch, waits for the reviewer |
+| 11 | Many tests skipped themselves silently when a setting or tool was missing, and still counted as passed. Now a missing need fails with a plain cause, or the test is set aside with its reason and run by a named command; a check counts what ran. | FIXED | merged 2026-11-15 |
+| 12 | No scan of the libraries we use, and none for passwords in the repository. Now both run from one command: no real password anywhere in the history; every exception is named and dated. Still flagged: three small unmaintained libraries (paste, rustls-pemfile, unsafe-libyaml), each pulled in by a larger one. | FIXED in part | merged 2026-11-15 |
 | 13 | Context tables have kinds and fields fixed in code. | WAITING | laptop builder, after the stress tool |
 | 14 | One device type can silently lose a kind of reading it does not understand (IEC 104). | WAITING | a fix exists, unchecked |
 | 15 | About 12 finished branches wait for the reviewer's check on the laptop. | DOING | reviewer |
 | 29 | After a restart with readings still to send, an MQTT destination published the newest reading first. Cause: at start it announced the latest value it held, including ones the broker had not confirmed. Now the latest waits until the backlog reaches it; every destination package checks this rule. Real broker, short and deep, pass (2026-11-15). | FIXED | merged |
-| 30 | The OPC UA library is under the MPL-2.0 licence; our rule allows permissive licences only. Decided 2026-11-15 (the owner left it to the reviewer): a named exception for that library only; Kyubi never changes its files; a review date in the scan's exception list. PLC4X stays the fallback. | DECIDED | scan branch adds the entry |
-| 31 | Known weakness in the RSA library used when Kyubi creates certificates (RUSTSEC-2023-0071). The fixed version needs the certificate code changed. | WAITING | own job |
-| 32 | Five known weaknesses in certificate checking inside the MQTT client library, still present in its newest release. Affects MQTT over encrypted links. Needs a replacement or a patched client, then the broker cases again. | WAITING | own job |
+| 30 | The OPC UA library is under the MPL-2.0 licence. Decided 2026-11-15: a named, dated exception for its seven crates only; Kyubi never changes their files; the scan refuses any licence exception without such a decision. | DECIDED, in the scan | merged 2026-11-15 |
+| 31 | A known weakness in the RSA library (timing). Kyubi's own certificate maker now uses the fixed version. The OPC UA library still uses the old one, and there it can in principle be timed by a peer posing as the server, one try per connection: dated exception until that library updates; never patched by us. | FIXED for our code | merged 2026-11-15 |
+| 32 | Five known weaknesses in certificate checking inside the MQTT client. Not reachable: the old checker is only linked for one error type; broker certificates are checked by the fixed version. Dated exceptions until the client drops the old one. Also fixed on the way: a crash on the first encrypted connect in some builds, and certificate names with control characters were not refused. | FIXED, not reachable | merged 2026-11-15 |
 | 33 | A source that is told how far the log is sealed gets one extra record per reading, so its log grows twice as fast as its data (seen with DNP3: 29,049 readings, 29,049 receipts in three minutes). | WAITING | with 5, log size |
 | 34 | Reading the log while Kyubi wrote fast was very slow (over two minutes for 40,000 records). The read chased the growing end and re-checked the start each time. Now one pass: 41,117 records in 12 s under load, nothing missing or repeated. | FIXED | task 025 |
 | 35 | Some settings with numbers were refused when all of Kyubi was built together. One optional feature of the JSON library leaked into every piece; it is removed and exact numbers stay inside the one adapter that needs them. | FIXED | task 025 |

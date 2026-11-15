@@ -14,10 +14,8 @@ fn hex(bytes: &[u8]) -> String {
 }
 #[tokio::test]
 async fn extracted_vendor_plugin_preserves_pre_extraction_payloads_profile_and_cursor() {
-    let Some(python) = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON") else {
-        eprintln!("openMAINT process conformance not configured; set KYUBI_TEST_PLUGIN_PYTHON");
-        return;
-    };
+    let python = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
+        .unwrap_or_else(|| panic!("set KYUBI_TEST_PLUGIN_PYTHON to the fixture Python executable"));
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()

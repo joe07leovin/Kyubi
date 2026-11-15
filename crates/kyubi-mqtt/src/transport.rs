@@ -205,11 +205,10 @@ impl MqttKokonoeTransport {
                         .into(),
                 )
             })?;
-            options.set_transport(Transport::Tls(TlsConfiguration::Simple {
-                ca: tls.ca_pem().to_vec(),
-                alpn: None,
-                client_auth: tls.client_auth_pem().cloned(),
-            }));
+            let config = tls
+                .client_config()
+                .map_err(|cause| KokonoeTransportError::Tls(cause.into()))?;
+            options.set_transport(Transport::Tls(TlsConfiguration::Rustls(config)));
         }
 
         Ok(options)

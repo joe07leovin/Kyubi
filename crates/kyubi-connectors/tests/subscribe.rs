@@ -89,6 +89,7 @@ async fn subscribe(connected: &Connected, device: &OpcUaDevice) -> DeviceSubscri
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn changed_values_arrive_each_once() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::shared() else {
@@ -174,6 +175,7 @@ async fn changed_values_arrive_each_once() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn unchanged_values_send_nothing() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::shared() else {
@@ -208,6 +210,7 @@ async fn unchanged_values_send_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn a_slow_consumer_produces_a_counted_gap_never_silence() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::shared() else {

@@ -126,9 +126,10 @@ kyubi_ingest_json::business_contract_tests!(Suite::new());
 /// no suite data, a skip has no reason, or a skip names no shared case.
 #[test]
 fn every_profile_passes_the_shared_suite() -> Result<(), String> {
-    if std::env::var_os(SUITE).is_some() {
-        return Ok(());
-    }
+    assert!(
+        std::env::var_os(SUITE).is_none(),
+        "profile driver must run only in the parent"
+    );
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     // One reviewed install serves every child run; it lives until they end.
     let artifact = common::artifact()?;

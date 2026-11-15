@@ -66,10 +66,10 @@ fn storage() -> FaultyStorage {
 /// The child: appends 3-record batches forever, each continuing from the
 /// head, printing `ACK` after each. Does nothing in a normal test run.
 #[test]
+#[ignore = "child entrypoint; exercised by the parent crash tests"]
 fn crash_child() {
-    let Ok(dir) = std::env::var(DIR) else {
-        return;
-    };
+    let dir = std::env::var_os(DIR)
+        .unwrap_or_else(|| panic!("child entrypoint requires its parent fixture environment"));
     let fault = std::env::var(FAULT).unwrap_or_default();
     let arm_after: u64 = std::env::var(ARM_AFTER)
         .ok()
@@ -119,7 +119,13 @@ enum Line {
 fn spawn(dir: &Path, fault: &str, arm_after: u64) -> (Child, Receiver<Line>) {
     let guard = fork_guard();
     let mut child = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "crash_child", "--nocapture", "--test-threads=1"])
+        .args([
+            "--ignored",
+            "--exact",
+            "crash_child",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env(DIR, dir)
         .env(FAULT, fault)
         .env(ARM_AFTER, arm_after.to_string())

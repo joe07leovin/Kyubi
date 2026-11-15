@@ -58,7 +58,8 @@ fn fixture_with_admission(
     environment: BTreeMap<std::ffi::OsString, std::ffi::OsString>,
     pool: Arc<Admission>,
 ) -> Option<(Host, Arc<Admission>)> {
-    let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")?;
+    let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
+        .unwrap_or_else(|| panic!("set KYUBI_TEST_PLUGIN_PYTHON to the fixture Python executable"));
     let nz = |n| NonZeroUsize::new(n).unwrap();
     let limits = Limits {
         request_timeout_ms: source_policy().request_timeout_ms,
@@ -1078,7 +1079,8 @@ fn credential_fixture(
     request_bytes: usize,
 ) -> Option<(Host, Arc<Admission>)> {
     use kyubi_core::credentials::SecretValue;
-    let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")?;
+    let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
+        .unwrap_or_else(|| panic!("set KYUBI_TEST_PLUGIN_PYTHON to the fixture Python executable"));
     let nz = |n| NonZeroUsize::new(n).unwrap();
     let package: InstalledAdapter=serde_json::from_value(serde_json::json!({
         "digest":"11".repeat(32), "bytes":1, "manifest": {
