@@ -1,5 +1,6 @@
 //! Shared local certificate lifecycle and credential resolution. No protocol, network or UI logic.
 pub mod credentials;
+pub mod issue;
 use kyubi_core::connection_setup::{SetupReport, SetupReview};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -109,13 +110,13 @@ impl Material {
         certs
             .into_iter()
             .map(|certificate| {
-                let subject = certificate.tbs_certificate.subject.to_string();
-                let issuer = certificate.tbs_certificate.issuer.to_string();
+                let subject = certificate.tbs_certificate().subject().to_string();
+                let issuer = certificate.tbs_certificate().issuer().to_string();
                 if subject.chars().chain(issuer.chars()).any(char::is_control) {
                     return Err(Error::Material);
                 }
-                let before = certificate.tbs_certificate.validity.not_before;
-                let after = certificate.tbs_certificate.validity.not_after;
+                let before = certificate.tbs_certificate().validity().not_before;
+                let after = certificate.tbs_certificate().validity().not_after;
                 let millis = |value: std::time::Duration| {
                     i64::try_from(value.as_millis()).map_err(|_| Error::Material)
                 };
@@ -124,8 +125,8 @@ impl Material {
                     issuer,
                     sha256: fingerprint(&certificate.to_der().map_err(|_| Error::Material)?),
                     is_ca: certificate
-                        .tbs_certificate
-                        .get::<x509_cert::ext::pkix::BasicConstraints>()
+                        .tbs_certificate()
+                        .get_extension::<x509_cert::ext::pkix::BasicConstraints>()
                         .map_err(|_| Error::Material)?
                         .is_some_and(|(_, value)| value.ca),
                     not_before_ms: millis(before.to_unix_duration())?,

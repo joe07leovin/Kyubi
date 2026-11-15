@@ -25,10 +25,6 @@ use tokio_rustls::{
 };
 use zeroize::Zeroizing;
 
-fn invalid<E>(_: E) -> kyubi_security::Error {
-    kyubi_security::Error::Material
-}
-
 pub(crate) fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -75,74 +71,35 @@ impl CertificateProfile for Profile {
         Encoding::Der
     }
     fn generate_identity(&self, days: NonZeroU32) -> Result<(), kyubi_security::Error> {
-        use rsa::{
-            RsaPrivateKey,
-            pkcs1v15::{Signature, SigningKey},
-            pkcs8::{EncodePrivateKey, EncodePublicKey},
-            sha2::Sha256,
-        };
-        use x509_cert::{
-            builder::{Builder, CertificateBuilder, Profile as XProfile},
-            der::{Decode, Encode, asn1::ObjectIdentifier},
-            ext::pkix::{BasicConstraints, ExtendedKeyUsage, KeyUsage, KeyUsages},
-            name::Name,
-            serial_number::SerialNumber,
-            spki::SubjectPublicKeyInfoOwned,
-            time::{Time, Validity},
-        };
+        use kyubi_security::issue::{Identity, KeyUsages, Request};
         const RSA_BITS: usize = 2048; // Cryptographic profile invariant, not a deployment knob.
         const SECONDS_PER_DAY: u64 = 86400;
-        let key = RsaPrivateKey::new(&mut rand::rngs::OsRng, RSA_BITS).map_err(invalid)?;
-        let public = key.to_public_key().to_public_key_der().map_err(invalid)?;
-        let spki = SubjectPublicKeyInfoOwned::from_der(public.as_bytes()).map_err(invalid)?;
-        let subject: Name = "CN=Kyubi IEC 104 client".parse().map_err(invalid)?;
         let start = SystemTime::now();
         let end = start
             .checked_add(Duration::from_secs(u64::from(days.get()) * SECONDS_PER_DAY))
             .ok_or(kyubi_security::Error::Material)?;
-        let validity = Validity {
-            not_before: Time::try_from(start).map_err(invalid)?,
-            not_after: Time::try_from(end).map_err(invalid)?,
-        };
-        let signer = SigningKey::<Sha256>::new(key.clone());
-        let serial: u64 = rand::random();
-        let mut builder = CertificateBuilder::new(
-            XProfile::Manual {
-                issuer: Some(subject.clone()),
-            },
-            SerialNumber::from(serial.max(1)),
-            validity,
-            subject,
-            spki,
-            &signer,
-        )
-        .map_err(invalid)?;
-        builder
-            .add_extension(&BasicConstraints {
+        let identity = Identity::issue(
+            &Request {
+                subject: "CN=Kyubi IEC 104 client",
+                not_before: start,
+                not_after: end,
+                serial: 0,
                 ca: false,
-                path_len_constraint: None,
-            })
-            .map_err(invalid)?;
-        builder
-            .add_extension(&KeyUsage(
-                KeyUsages::DigitalSignature | KeyUsages::KeyEncipherment,
-            ))
-            .map_err(invalid)?;
-        builder
-            .add_extension(&ExtendedKeyUsage(vec![
-                ObjectIdentifier::new("1.3.6.1.5.5.7.3.2").map_err(invalid)?,
-            ]))
-            .map_err(invalid)?;
-        let der = builder
-            .build::<Signature>()
-            .map_err(invalid)?
-            .to_der()
-            .map_err(invalid)?;
-        let encoded_key = key.to_pkcs8_der().map_err(invalid)?;
+                key_usage: KeyUsages::DigitalSignature | KeyUsages::KeyEncipherment,
+                extended: &["1.3.6.1.5.5.7.3.2"],
+                dns: &[],
+                ips: &[],
+                uris: &[],
+            },
+            RSA_BITS,
+            None,
+        )?;
+        let der = identity.certificate_der();
+        let encoded_key = identity.private_key_der()?;
         let paths = self.identity().ok_or(kyubi_security::Error::Unsupported)?;
         for (path, bytes) in [
-            (&paths.private_key, encoded_key.as_bytes()),
-            (&paths.certificate, der.as_slice()),
+            (&paths.private_key, encoded_key.as_slice()),
+            (&paths.certificate, der),
         ] {
             let mut file = std::fs::OpenOptions::new()
                 .write(true)

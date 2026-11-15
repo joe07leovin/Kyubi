@@ -21,6 +21,7 @@
 *.pdf binary
 *.woff binary
 *.woff2 binary
+*.der binary
 
 # Frozen pre-migration answers must retain their exact original CRLF bytes.
 # -text preserves those bytes in both the repository and every checkout.

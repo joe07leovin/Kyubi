@@ -62,13 +62,7 @@ fn declared_file_values_reach_der_without_subject_injection_and_existing_materia
     create_client_certificate(&next, &edge, 7, true).unwrap();
     let parsed =
         Certificate::from_der(&std::fs::read(dir.path().join("own/cert.der")).unwrap()).unwrap();
-    let attributes: Vec<_> = parsed
-        .tbs_certificate
-        .subject
-        .0
-        .iter()
-        .flat_map(|rdn| rdn.0.iter())
-        .collect();
+    let attributes: Vec<_> = parsed.tbs_certificate().subject().iter().collect();
     assert_eq!(
         attributes.len(),
         5,

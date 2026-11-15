@@ -3,7 +3,9 @@
 all-features = true
 [advisories]
 git-fetch-with-cli = true
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2023-0071", reason = "OPC UA library only; see .github/checks.toml" },
+]
 [licenses]
 allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib", "CC0-1.0", "Unlicense", "BSL-1.0", "0BSD", "CDLA-Permissive-2.0"]
 confidence-threshold = 0.8

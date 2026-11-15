@@ -1186,6 +1186,13 @@ timeout_seconds = 180
 commands = [{ args = ["-p", "kyubi-source-process", "--test", "session"], filter = "credentials_v2" }]
 
 [[exceptions]]
+name = "RUSTSEC-2023-0071"
+reason = "rsa 0.9 remains only inside the OPC UA library (async-opcua 0.19), which this lane may not touch; Kyubi's own certificate builder uses rsa 0.10. Reachable in principle: the OPC UA client decrypts the server's OpenSecureChannel reply with its private key before the signature can be checked, so a peer posing as the server could time decryptions, one per connection attempt. Remove when async-opcua moves to rsa 0.10."
+added = "2026-11-15"
+expires = "2027-02-15"
+scope = "advisory"
+
+[[exceptions]]
 name = "simulator-curl-auth-user-0"
 reason = "Literal demo-key/demo-secret or simulated-session-token for an in-repo simulator, never a service credential."
 added = "2026-11-15"

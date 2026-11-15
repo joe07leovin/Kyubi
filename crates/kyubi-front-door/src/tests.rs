@@ -678,69 +678,29 @@ async fn several_tokens_for_one_person_share_the_same_rate_and_concurrency_budge
     assert_eq!(app.usage().caller_slots, 2);
 }
 fn certificate() -> (String, String, Vec<u8>) {
-    use rsa::{RsaPrivateKey, pkcs1v15::SigningKey, pkcs8::EncodePrivateKey, sha2::Sha256};
-    use x509_cert::{
-        builder::{Builder, CertificateBuilder, Profile},
-        der::{Encode, EncodePem, asn1::OctetString},
-        ext::pkix::{
-            BasicConstraints, ExtendedKeyUsage, KeyUsage, KeyUsages, SubjectAltName,
-            name::GeneralName,
-        },
-        name::Name as CertificateName,
-        serial_number::SerialNumber,
-        spki::SubjectPublicKeyInfoOwned,
-        time::{Time as CertificateTime, Validity},
-    };
-    let key = RsaPrivateKey::new(&mut rand::thread_rng(), 2048).unwrap();
-    let signer = SigningKey::<Sha256>::new(key.clone());
-    let subject = "CN=localhost".parse::<CertificateName>().unwrap();
+    use kyubi_security::issue::{Identity, KeyUsages, Request};
     let now = std::time::SystemTime::now();
-    let start = now - std::time::Duration::from_secs(3600);
-    let end = now + std::time::Duration::from_secs(86400);
-    let mut builder = CertificateBuilder::new(
-        Profile::Manual {
-            issuer: Some(subject.clone()),
+    let identity = Identity::issue(
+        &Request {
+            subject: "CN=localhost",
+            not_before: now - std::time::Duration::from_secs(3600),
+            not_after: now + std::time::Duration::from_secs(86400),
+            serial: 1,
+            ca: false,
+            key_usage: KeyUsages::DigitalSignature | KeyUsages::KeyEncipherment,
+            extended: &["1.3.6.1.5.5.7.3.1"],
+            dns: &[],
+            ips: &[std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)],
+            uris: &[],
         },
-        SerialNumber::from(1u32),
-        Validity {
-            not_before: CertificateTime::try_from(start).unwrap(),
-            not_after: CertificateTime::try_from(end).unwrap(),
-        },
-        subject,
-        SubjectPublicKeyInfoOwned::from_key(key.to_public_key()).unwrap(),
-        &signer,
+        2048,
+        None,
     )
     .unwrap();
-    builder
-        .add_extension(&BasicConstraints {
-            ca: false,
-            path_len_constraint: None,
-        })
-        .unwrap();
-    builder
-        .add_extension(&KeyUsage(
-            KeyUsages::DigitalSignature | KeyUsages::KeyEncipherment,
-        ))
-        .unwrap();
-    builder
-        .add_extension(&ExtendedKeyUsage(vec![
-            x509_cert::der::asn1::ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.1"),
-        ]))
-        .unwrap();
-    builder
-        .add_extension(&SubjectAltName(vec![GeneralName::IpAddress(
-            OctetString::new([127, 0, 0, 1]).unwrap(),
-        )]))
-        .unwrap();
-    let certificate = builder.build::<rsa::pkcs1v15::Signature>().unwrap();
     (
-        certificate
-            .to_pem(x509_cert::der::pem::LineEnding::LF)
-            .unwrap(),
-        key.to_pkcs8_pem(rsa::pkcs8::LineEnding::LF)
-            .unwrap()
-            .to_string(),
-        certificate.to_der().unwrap(),
+        identity.certificate_pem().unwrap(),
+        identity.private_key_pem().unwrap().to_string(),
+        identity.certificate_der().to_vec(),
     )
 }
 #[tokio::test]

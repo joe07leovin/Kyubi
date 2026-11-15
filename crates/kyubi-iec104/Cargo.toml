@@ -22,9 +22,6 @@ toml.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["net", "io-util", "io-std", "time", "sync"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
-rsa.workspace = true
-rand.workspace = true
-x509-cert = { workspace = true, features = ["hazmat"] }
 zeroize.workspace = true
 
 [dev-dependencies]
