@@ -68,6 +68,20 @@ PostgreSQL simulator. The reviewer runs the real servers.
   tables; a layout that would store one attribute in two tables without saying so is
   refused with the cause.
 
+## Added 2026-11-15 23:10 (owner): the relationship rules come first, and they are already decided
+- WANT.md 2a3a3b is the owner's decided grammar: `is a`, `has part`, and the verbs must have /
+  usually has / can have / must not have, `one of`, then how many and not both. Today only
+  six `parent` links exist in ontology/ont-001.json and the ISA-95 levels are a plain list.
+  Build that grammar as data packs first (the dictionary as packs, read through
+  ContextResolver; children add and never contradict; a contradicting pack is refused).
+- The derived tables follow it: has part -> a relation (link) table or a key on the child;
+  is a -> the child type shares the parent's attributes; how many (one) -> a column, (many)
+  -> its own table; must not have -> a mapping that tries it is refused with the cause.
+- Mapping into a site's own schema (part 2) also: read the site's tables, columns, types and
+  keys from the database itself; propose a mapping (names and types matched) that a person
+  reviews and approves, stored as settings; write the site's own keys, looked up by a
+  natural key the mapping names (for example the equipment tag), never Kyubi's ids.
+
 ## Result
 (builder: commit per part; per "What breaks" line, what happens and the test; "assumed" is
 not accepted.)
