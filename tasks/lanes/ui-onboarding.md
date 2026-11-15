@@ -1,5 +1,5 @@
 # Side task — the new-site screen only
-Status: REDO
+Status: BUILT
 
 This replaces tasks/lanes/ui-mockup.md, which is stopped: rewriting the whole mockup made it
 harder to use each time (owner: "every pass it is making it even more confusing"). From now
@@ -81,6 +81,82 @@ Check:
   accepted.
 
 ## Result
+Changed: `docs/designs/kyubi-ui-v3.html` (copy of v2; only new-site setup changed). v2 and kyubi-ui.html unchanged.
+Open `kyubi-ui-v3.html` from the file system; "New site" (top bar) starts the Ask conversation.
+
+Walk-throughs (scripted with Playwright on file://; 0 console errors, 0 page errors):
+1. Ask, start to "reading": New site · type a name · Continue · ✦ Use your suggestion · Continue ·
+   ✦ Use your suggestion · Continue · ✦ Use your suggestion · Continue · ✦ Use your suggestion ·
+   Continue · Sign and apply → "Kyubi is reading from Line 1 PLC, Line 2 PLC."
+2. Form, start to "reading": New site · Use the form instead · type a name · Next: Schema · Use ·
+   Next: In · Use · Next: Tag names · Use · Next: Out · Use · Next: Check and start · Sign and apply
+   → same "reading" line.
+3. Uploaded schema: at Schema, Upload a schema (card) · Upload a file · (optional: ISA-88, ISA-5.1,
+   back to ISA-95; Add it on "Area") · Accept the comparison · Continue. Continue stays disabled
+   until Accept; the step summary reads "Upload a schema · compared with ISA-95, accepted".
+4. PLC over a secured connection (REDO fix 6). At In, with Line 1 PLC selected:
+   col-e-01 · OPC UA · Create · (Save the file) · Yes, trust it · Test ·
+   The owner has accepted it, test again · Browse (optional) · Continue.
+   What a person sees at each moment they might stop and wonder:
+   - Arriving at In: step 1 "Kyubi at the plant" is marked; beside Continue, "Next: pick the plant computer Kyubi runs on".
+   - After col-e-01: step 1 ticks, step 2 "Sources" is marked; "Next: pick the adapter that reads Line 1 PLC".
+   - After OPC UA: the form opens with a Address and port ticked (filled from the device) and b "Kyubi's identity" marked; "Next: create Kyubi's identity for this source".
+   - After Create: b ticks and the page scrolls to c "The device's identity", marked, with the fingerprint and "Does this match …?"; "Next: say whether the fingerprint matches".
+   - After Yes, trust it: c ticks, d "Test" is marked; "Next: test Line 1 PLC".
+   - After Test: d shows "waiting for the device owner" (blue), the owner's three steps, and its own button "The owner has accepted it, test again"; "Next: Line 1 PLC's owner accepts Kyubi's identity, then test again".
+   - After the owner's button: d ticks with "reading · 15 points"; e "Choose points" is marked with Browse; Continue is enabled and no "Next:" line shows.
+5. Tags: at Tag names (after In's suggestion), Confirm all the sure ones (20) → "20 confirmed" in one
+   action. Rename: ✎ on DB12.S102 · type "Capper C-102 · Speed" · Save (or click an offered name)
+   → "✎ changed". Also scripted: sort by any column, open a row (sources, live value, Ask someone →
+   "r33 said … because …"), tick-all + Confirm selected.
+Clicks from "New site" to "reading", every suggestion accepted: 11 with Ask, 12 with the form
+(typing the name is not a click).
+Text scan of 49 states of every step (both flows, every adapter form, each schema and standard):
+no percentage, no file path, no JSON content, no digest. Two exceptions, see questions 1–2.
+v2 vs v3: diff is CSS for new class names, the setup functions, and one shared helper (below);
+85 other screens and states (every page and tab for Sites A–E, Add a source, Add a destination)
+render byte-identical in v2 and v3.
+Outside setup, needed for setup: `AD()` also looks up two push adapters (Telegraf, HTTP push) kept in
+a setup-only list `PUSH_IN`, so In, Settings and Home show nothing new.
+Choices made: pairing the plant computer (v2's cards, unchanged) sits at the top of In, since only
+six steps are listed; "kind of site" is gone from Name. Out cards show where a destination is, not its
+address (the lake's address was a path); the "Receives topics …" line is gone from setup's Out.
+Known gap: after Sign and apply, Home's tag counts come from v2's apply (96 filler tags etc.), not
+the 28 tags shown in setup.
+Questions:
+1. Step 3b asks for the device's fingerprint, the Don't forbids a hash. Shown only there, in four
+   groups ("4F2A 9C71 0BE3 58D6"). Keep, or show it another way?
+2. Adapter names "HTTP JSON" and "MQTT JSON" appear on the In and Out cards (same names as Settings).
+   Rename them everywhere, or leave?
+3. Home for an empty site still lists v2's five steps ("Site, Schema, Ingress adapters, Names and
+   model, Egress adapters"). Update it to the six when Home is redesigned?
+4. Telegraf and HTTP push exist in setup only. Add them to Settings → Adapters and In?
+5. Out has no database adapter yet, so the "host, database, table, login" form has nothing to attach
+   to. Add one (e.g. PostgreSQL, WANT 2a3a7) in a later pass?
+6. Pairing at the top of In: fine, or its own step?
+
+REDO fixes (Review below), only the In and Tag names steps of `kyubi-ui-v3.html` changed:
+1. In order: address and port, Kyubi's identity, the device's identity, Test, then Browse and choose points
+   (Test no longer needs Browse; until Browse, everything is read). 2. A "Next: …" line beside Continue, Next,
+   Test and Sign on every setup step whenever it is disabled. 3. Each source form is lettered small steps:
+   done ✓, current marked, later quiet; after Create the page lands on c, the device's identity (the brief's
+   b: the address became step a). 4. Waiting shows the owner's steps and a separate "The owner has accepted it,
+   test again". 5. In opens with step 1 "Kyubi at the plant"; sources are step 2 and stay quiet until it is picked.
+7. Tag names opens on All, doubtful rows on top; chips stay. 8. Why leads with what the source says: "tag name"
+   for OPC UA, else "program" and its comment; an opened row shows the live value beside "Used in the program"
+   (block, network and the program line). 9. When every tag of one machine is confirmed, "Patterns Kyubi sees"
+   lists `DBnn.GCxxx → <machine> · Good count · reading · N more tags`, with Show me the tags (filters) and Apply
+   the pattern (rows show "✓ by pattern", Why shows the pattern, undo stays); tags fitting none are counted.
+   10. Ask someone offers The machine builder, Maintenance, Engineering, The operator, then the answer and one
+   sentence of why. 11. Each S7 or Modbus source gets one line above the table: it carries no tag names; first
+   thing to try: point Kyubi at the PLC project.
+Checked with Playwright on file://, 0 console errors: both flows to "reading", the secured PLC above, a new
+Modbus source by the form, tags (Maintenance answer, 20 sure confirmed, a pattern shown and applied), Sign.
+Other pages and the Add a source / Add a destination forms render the same as v2. Clicks from New site to
+"reading" with every suggestion accepted: still 11 with Ask, 12 with the form.
+Choices: the mockup has two PLCs, so a pattern fits one more tag, not 62. Patterns key on the letters of the
+address and the kind (S is both Speed and State). Question: should a pattern also be offered for the doubtful
+rows it resolves (it is today), or only for rows Kyubi was sure of?
 
 ## Review
 Verdict: REDO, first look by the owner and the reviewer, 2026-11-13 (v3 at c1b28ea)
