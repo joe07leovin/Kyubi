@@ -1,0 +1,853 @@
+//! Complete boundary tests use the same guarded listener/handler as production.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::*;
+use fake::{FakeEngine, FakeSettings};
+use kyubi_core::credentials::{CredentialError, CredentialProvider, SecretValue};
+use kyubi_engine_api::*;
+use std::{
+    collections::BTreeMap,
+    num::{NonZeroU64, NonZeroUsize},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+const ALICE: &str = "ALICE_TEST_TOKEN_DO_NOT_LOG";
+const BOB: &str = "BOB_TEST_TOKEN_DO_NOT_LOG";
+struct Secrets(BTreeMap<String, String>);
+impl Secrets {
+    fn new() -> Self {
+        Self(BTreeMap::from([
+            ("test:alice".into(), ALICE.into()),
+            ("test:bob".into(), BOB.into()),
+        ]))
+    }
+}
+impl CredentialProvider for Secrets {
+    fn resolve(
+        &self,
+        reference: &str,
+        limit: NonZeroUsize,
+    ) -> Result<SecretValue, CredentialError> {
+        SecretValue::new(
+            self.0
+                .get(reference)
+                .ok_or(CredentialError::Unavailable)?
+                .clone(),
+            limit,
+        )
+    }
+}
+#[derive(Default)]
+struct Time(AtomicU64);
+impl Clock for Time {
+    fn now_ms(&self) -> u64 {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+fn settings() -> settings::Settings {
+    let mut s = settings::Settings::bundled().unwrap();
+    s.bind = "127.0.0.1:0".parse().unwrap();
+    s.identities = vec![
+        settings::Identity {
+            person: Name::new("alice").unwrap(),
+            role: Name::new("operator").unwrap(),
+            reference: "test:alice".into(),
+        },
+        settings::Identity {
+            person: Name::new("bob").unwrap(),
+            role: Name::new("observer").unwrap(),
+            reference: "test:bob".into(),
+        },
+    ];
+    s
+}
+fn caller(person: &str) -> Caller {
+    Caller {
+        person: Some(Name::new(person).unwrap()),
+        role: Some(
+            Name::new(if person == "alice" {
+                "operator"
+            } else {
+                "observer"
+            })
+            .unwrap(),
+        ),
+    }
+}
+fn engine() -> Arc<FakeEngine> {
+    FakeEngine::new(FakeSettings::bundled().unwrap()).unwrap()
+}
+async fn request(
+    app: &Application,
+    path: &str,
+    token: Option<&str>,
+    body: &str,
+) -> axum::response::Response {
+    use tower::ServiceExt;
+    let mut request = axum::http::Request::builder()
+        .method("POST")
+        .uri(path)
+        .header("content-type", "application/json");
+    if let Some(token) = token {
+        request = request.header(
+            "authorization",
+            kyubi_http_authorization::bearer(token).unwrap(),
+        );
+    }
+    app.router()
+        .oneshot(
+            request
+                .body(axum::body::Body::from(body.to_owned()))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+}
+#[tokio::test]
+async fn public_engine_contract_suite_runs_unchanged_over_all_five_fake_views() {
+    let engine = engine();
+    let cfg = settings();
+    let budget = ReadBudget {
+        items: cfg.limits.page_items,
+        bytes: cfg.limits.reply_bytes,
+    };
+    conformance::look(
+        engine.as_ref(),
+        &caller("alice"),
+        budget,
+        &engine.cases().unwrap(),
+    )
+    .await
+    .unwrap();
+    conformance::unknown_review(
+        engine.as_ref(),
+        &caller("alice"),
+        Digest(kyubi_core::Hash32::from_bytes([99; 32])),
+    )
+    .await
+    .unwrap();
+}
+#[tokio::test]
+async fn thousand_http_look_requests_throttle_one_person_while_another_is_served() {
+    let engine = engine();
+    let app = Application::with_clock(
+        settings(),
+        engine.ports(),
+        &Secrets::new(),
+        Arc::new(Time::default()),
+    )
+    .unwrap();
+    let mut accepted = 0;
+    let mut refused = 0;
+    for _ in 0..1000 {
+        let response = request(&app, "/v1/look", Some(ALICE), r#"{"operation":"health"}"#).await;
+        match response.status().as_u16() {
+            200 => accepted += 1,
+            429 => {
+                let bytes = axum::body::to_bytes(response.into_body(), 4096)
+                    .await
+                    .unwrap();
+                assert!(String::from_utf8_lossy(&bytes).contains("try later"));
+                refused += 1;
+            }
+            other => panic!("unexpected {other}"),
+        }
+    }
+    assert_eq!(accepted, 100);
+    assert_eq!(refused, 900);
+    assert_eq!(
+        request(&app, "/v1/look", Some(BOB), r#"{"operation":"health"}"#)
+            .await
+            .status(),
+        200
+    );
+    assert_eq!(engine.audit_calls(), 900);
+    assert_eq!(engine.audits().unwrap().len(), 900);
+    assert_eq!(app.usage().caller_slots, 2);
+    assert_eq!(app.usage().calls, 0);
+    assert_eq!(engine.read_calls(), 101);
+}
+
+struct Live {
+    address: std::net::SocketAddr,
+    monitor: Application,
+    stop: Option<tokio::sync::oneshot::Sender<()>>,
+    task: Option<tokio::task::JoinHandle<Result<(), settings::StartError>>>,
+}
+impl Drop for Live {
+    fn drop(&mut self) {
+        if let Some(task) = &self.task {
+            task.abort();
+        }
+    }
+}
+impl Live {
+    async fn new(settings: settings::Settings, engine: Arc<FakeEngine>, secrets: &Secrets) -> Self {
+        let server = Server::bind(settings, engine.ports(), secrets)
+            .await
+            .unwrap();
+        let address = server.local_addr().unwrap();
+        let monitor = server.monitor();
+        let (stop, stopped) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(server.serve(async {
+            let _ = stopped.await;
+        }));
+        Self {
+            address,
+            monitor,
+            stop: Some(stop),
+            task: Some(task),
+        }
+    }
+    fn url(&self, path: &str) -> String {
+        format!("http://{}{path}", self.address)
+    }
+    async fn shutdown(mut self) {
+        let _ = self.stop.take().unwrap().send(());
+        self.task.take().unwrap().await.unwrap().unwrap();
+    }
+}
+fn client() -> reqwest::Client {
+    reqwest::Client::builder().no_proxy().build().unwrap()
+}
+async fn wait_for(mut condition: impl FnMut() -> bool) {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !condition() {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+async fn raw(address: std::net::SocketAddr, bytes: &[u8]) -> Vec<u8> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
+        socket.write_all(bytes).await.unwrap();
+        let mut response = Vec::new();
+        socket.read_to_end(&mut response).await.unwrap();
+        response
+    })
+    .await
+    .unwrap()
+}
+#[tokio::test]
+async fn all_look_views_work_over_the_real_listener_with_exact_evidence_and_caller() {
+    let engine = engine();
+    let live = Live::new(settings(), engine.clone(), &Secrets::new()).await;
+    let client = client();
+    for case in engine.cases().unwrap() {
+        let response = client
+            .post(live.url("/v1/look"))
+            .bearer_auth(ALICE)
+            .json(&case.query)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        let value: serde_json::Value = response.json().await.unwrap();
+        match case.expected {
+            LookReply::Status(s) => {
+                assert_eq!(value["raw_head"], s.raw_head.map(|n| n.get()).unwrap());
+                assert_eq!(value["sealed_values"], s.sealed_values);
+                assert_eq!(value["sealed_payload_bytes"], s.sealed_payload_bytes);
+                assert_eq!(value["sources"][0]["device"], s.sources[0].device.as_str());
+                assert_eq!(value["sources"][0]["peer_versions"], serde_json::json!([]));
+            }
+            LookReply::Health(h) => {
+                assert_eq!(value, serde_json::to_value(h).unwrap());
+            }
+            LookReply::Lag(l) => {
+                assert_eq!(value, serde_json::to_value(l).unwrap());
+            }
+            LookReply::Alarms(p) => {
+                assert_eq!(value["items"].as_array().unwrap().len(), p.items.len());
+                assert!(
+                    value["items"][0]["kind"]
+                        .as_str()
+                        .unwrap()
+                        .contains("Historical simulator alarm")
+                );
+            }
+            LookReply::Log(p) => {
+                assert_eq!(value, serde_json::to_value(&p).unwrap());
+                for row in p.items {
+                    kyubi_core::Envelope::decode(&row.envelope).unwrap();
+                }
+            }
+        }
+    }
+    assert_eq!(engine.last_caller().unwrap(), Some(caller("alice")));
+    assert_eq!(engine.audit_calls(), 0);
+    let response = client
+        .get(live.url("/health"))
+        .bearer_auth(ALICE)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let first = LookQuery::ReadLog {
+        query: ReadLog {
+            cursor: None,
+            log: LogName(kyubi_core::testing::sample_log()),
+            since: std::num::NonZeroU64::MIN,
+            limit: NonZeroUsize::MIN,
+        },
+    };
+    let value: Page<LogEntry> = client
+        .post(live.url("/v1/look"))
+        .bearer_auth(ALICE)
+        .json(&first)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let second = LookQuery::ReadLog {
+        query: ReadLog {
+            cursor: value.next,
+            log: LogName(kyubi_core::testing::sample_log()),
+            since: std::num::NonZeroU64::MIN,
+            limit: NonZeroUsize::MIN,
+        },
+    };
+    let next: Page<LogEntry> = client
+        .post(live.url("/v1/look"))
+        .bearer_auth(ALICE)
+        .json(&second)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        kyubi_core::Envelope::decode(&next.items[0].envelope)
+            .unwrap()
+            .id()
+            .get(),
+        2
+    );
+    live.shutdown().await;
+}
+#[tokio::test]
+async fn every_hostile_request_is_refused_and_audited_without_submitted_secrets() {
+    let engine = engine();
+    let mut cfg = settings();
+    cfg.roles.insert(Name::new("no-access").unwrap(), vec![]);
+    cfg.identities[1].role = Name::new("no-access").unwrap();
+    let app = Application::new(cfg, engine.ports(), &Secrets::new()).unwrap();
+    for (path, token, input, status) in [
+        ("/v1/look", None, r#"{"operation":"status"}"#, 401),
+        (
+            "/v1/look",
+            Some("FORGED_TEST_TOKEN"),
+            r#"{"operation":"status"}"#,
+            401,
+        ),
+        ("/v1/look", Some(BOB), r#"{"operation":"status"}"#, 403),
+        ("/v1/look", Some(ALICE), "{", 400),
+        (
+            "/v1/look",
+            Some(ALICE),
+            r#"{"operation":"status","write":true}"#,
+            400,
+        ),
+        ("/v1/../look", Some(ALICE), r#"{"operation":"status"}"#, 400),
+        (
+            "/v1/%2e%2e/look",
+            Some(ALICE),
+            r#"{"operation":"status"}"#,
+            400,
+        ),
+    ] {
+        let before = engine.audit_calls();
+        assert_eq!(request(&app, path, token, input).await.status(), status);
+        assert_eq!(engine.audit_calls(), before + 1);
+    }
+    let huge = "x".repeat(10 * 1024 * 1024);
+    let before = engine.audit_calls();
+    assert_eq!(
+        request(&app, "/v1/look", Some(ALICE), &huge).await.status(),
+        413
+    );
+    assert_eq!(engine.audit_calls(), before + 1);
+    let never = Apply {
+        digest: Digest(kyubi_core::Hash32::from_bytes([0; 32])),
+        approvals: vec![],
+    };
+    assert_eq!(
+        request(
+            &app,
+            "/v1/run/apply",
+            Some(ALICE),
+            &serde_json::to_string(&never).unwrap()
+        )
+        .await
+        .status(),
+        409
+    );
+    let audits = engine.audits().unwrap();
+    assert!(audits.iter().any(|a| a.decision
+        == AuditDecision::Refused {
+            error: Error::UnknownReview
+        }));
+    let captured = serde_json::to_string(&audits).unwrap();
+    for secret in [ALICE, BOB, "FORGED_TEST_TOKEN"] {
+        assert!(!captured.contains(secret));
+    }
+    assert_eq!(engine.read_calls(), 0);
+    assert_eq!(engine.review_calls(), 1);
+    assert_eq!(
+        request(
+            &app,
+            "/v1/act/apply",
+            Some(ALICE),
+            &serde_json::to_string(&never).unwrap()
+        )
+        .await
+        .status(),
+        501
+    );
+    assert_eq!(engine.review_calls(), 1); // No command driver or acting implementation exists.
+}
+#[tokio::test]
+async fn malformed_wire_headers_and_dot_paths_are_audited_before_the_engine_is_called() {
+    let engine = engine();
+    let live = Live::new(settings(), engine.clone(), &Secrets::new()).await;
+    let invalid = format!(
+        "GET /health HTTP/1.1\r\nHost: local\r\nAuthorization: Bearer {ALICE}\rBROKEN\r\n\r\n"
+    );
+    let response = raw(live.address, invalid.as_bytes()).await;
+    assert!(response.starts_with(b"HTTP/1.1 400"));
+    let dot = format!(
+        "POST /v1/../look HTTP/1.1\r\nHost: local\r\nAuthorization: Bearer {ALICE}\r\nContent-Length: 0\r\n\r\n"
+    );
+    assert!(
+        raw(live.address, dot.as_bytes())
+            .await
+            .starts_with(b"HTTP/1.1 400")
+    );
+    wait_for(|| engine.audit_calls() >= 2).await;
+    assert_eq!(engine.read_calls(), 0);
+    assert!(
+        engine
+            .audits()
+            .unwrap()
+            .iter()
+            .all(|a| matches!(a.decision, AuditDecision::Refused { .. }))
+    );
+    assert_eq!(
+        client()
+            .get(live.url("/health"))
+            .bearer_auth(ALICE)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    live.shutdown().await;
+}
+#[tokio::test]
+async fn ten_megabyte_network_body_is_refused_and_listener_remains_usable() {
+    let engine = engine();
+    let live = Live::new(settings(), engine.clone(), &Secrets::new()).await;
+    let client = client();
+    let result = client
+        .post(live.url("/v1/look"))
+        .bearer_auth(ALICE)
+        .body(vec![b'x'; 10 * 1024 * 1024])
+        .send()
+        .await;
+    if let Ok(response) = result {
+        assert_eq!(response.status(), 413);
+    }
+    wait_for(|| {
+        engine.audits().unwrap().iter().any(|a| {
+            a.decision
+                == AuditDecision::Refused {
+                    error: Error::Budget,
+                }
+        })
+    })
+    .await;
+    assert_eq!(engine.read_calls(), 0);
+    assert_eq!(
+        client
+            .get(live.url("/health"))
+            .bearer_auth(ALICE)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    live.shutdown().await;
+}
+#[tokio::test]
+async fn a_hung_engine_call_times_out_and_another_caller_still_works() {
+    let engine = engine();
+    engine.hang_for(Some(Name::new("alice").unwrap())).unwrap();
+    let mut cfg = settings();
+    cfg.limits.call_timeout_ms = NonZeroU64::new(20).unwrap();
+    let live = Live::new(cfg, engine.clone(), &Secrets::new()).await;
+    let client = client();
+    let response = client
+        .get(live.url("/health"))
+        .bearer_auth(ALICE)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 504);
+    assert!(response.text().await.unwrap().contains("time limit"));
+    assert_eq!(live.monitor.usage().calls, 0);
+    assert_eq!(
+        client
+            .get(live.url("/health"))
+            .bearer_auth(BOB)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert!(engine.audits().unwrap().iter().any(|a| a.decision
+        == AuditDecision::Refused {
+            error: Error::Timeout
+        }));
+    live.shutdown().await;
+}
+#[tokio::test]
+async fn aborting_the_door_does_not_stop_engine_owned_work_or_expose_a_foreign_job() {
+    let engine = engine();
+    let job = engine.start_job(caller("alice")).unwrap();
+    let mut live = Live::new(settings(), engine.clone(), &Secrets::new()).await;
+    let response = client()
+        .post(live.url("/v1/jobs/progress"))
+        .bearer_auth(BOB)
+        .json(&job)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 404);
+    live.task.as_ref().unwrap().abort();
+    assert!(live.task.take().unwrap().await.is_err());
+    let owner = caller("alice");
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if matches!(
+                engine.progress(&owner, &job).await.unwrap(),
+                Progress::Complete { .. }
+            ) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        engine.progress(&caller("bob"), &job).await,
+        Err(Error::NotFound)
+    );
+    wait_for(|| live.monitor.usage().io_tasks == 0).await;
+}
+#[tokio::test]
+async fn unavailable_or_full_audit_capture_refuses_changes_and_never_grows_a_buffer() {
+    let mut limits = FakeSettings::bundled().unwrap();
+    limits.audit_entries = NonZeroUsize::new(4).unwrap();
+    let engine = FakeEngine::new(limits).unwrap();
+    let app = Application::with_clock(
+        settings(),
+        engine.ports(),
+        &Secrets::new(),
+        Arc::new(Time::default()),
+    )
+    .unwrap();
+    engine.refuse_audits(true);
+    let input = r#"{"operation":"start","profile":"demo"}"#;
+    assert_eq!(
+        request(&app, "/v1/run/review", Some(ALICE), input)
+            .await
+            .status(),
+        503
+    );
+    assert_eq!(engine.review_calls(), 0);
+    engine.refuse_audits(false);
+    for _ in 0..1000 {
+        let response = request(&app, "/v1/look", Some("unrecognized-token"), "{}").await;
+        assert!(matches!(response.status().as_u16(), 401 | 503));
+    }
+    assert_eq!(engine.audits().unwrap().len(), 4);
+    assert_eq!(app.usage().caller_slots, 2);
+    assert_eq!(app.usage().calls, 0);
+    assert_eq!(engine.review_calls(), 0);
+}
+#[tokio::test]
+async fn completed_http_tasks_are_reaped_under_sustained_connections() {
+    let engine = engine();
+    let mut cfg = settings();
+    cfg.limits.calls_per_window = std::num::NonZeroU32::new(2000).unwrap();
+    let maximum = cfg.limits.connections.get();
+    let live = Live::new(cfg, engine, &Secrets::new()).await;
+    let client = client();
+    for _ in 0..1000 {
+        assert_eq!(
+            client
+                .get(live.url("/health"))
+                .bearer_auth(ALICE)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            200
+        );
+        assert!(live.monitor.usage().io_tasks <= maximum + 1);
+    }
+    wait_for(|| live.monitor.usage().io_tasks == 0).await;
+    assert_eq!(live.monitor.usage().connections, 0);
+    live.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_slow_flood_cannot_take_the_other_callers_engine_slots() {
+    let engine = engine();
+    engine.hang_for(Some(Name::new("alice").unwrap())).unwrap();
+    let mut cfg = settings();
+    cfg.limits.call_timeout_ms = NonZeroU64::new(1000).unwrap();
+    let expected = cfg.limits.per_caller.get();
+    let app = Application::new(cfg, engine.ports(), &Secrets::new()).unwrap();
+    let mut calls = tokio::task::JoinSet::new();
+    for _ in 0..expected + 4 {
+        let app = app.clone();
+        calls.spawn(async move {
+            request(&app, "/v1/look", Some(ALICE), r#"{"operation":"health"}"#)
+                .await
+                .status()
+        });
+    }
+    wait_for(|| app.usage().calls == expected).await;
+    assert_eq!(
+        request(&app, "/v1/look", Some(BOB), r#"{"operation":"health"}"#)
+            .await
+            .status(),
+        200
+    );
+    assert_eq!(app.usage().calls, expected);
+    calls.abort_all();
+    while calls.join_next().await.is_some() {}
+    assert_eq!(app.usage().calls, 0);
+}
+#[tokio::test]
+async fn several_tokens_for_one_person_share_the_same_rate_and_concurrency_budget() {
+    let engine = engine();
+    let mut cfg = settings();
+    cfg.identities.push(settings::Identity {
+        person: Name::new("alice").unwrap(),
+        role: Name::new("operator").unwrap(),
+        reference: "test:alice-second".into(),
+    });
+    let mut secrets = Secrets::new();
+    secrets
+        .0
+        .insert("test:alice-second".into(), "SECOND_ALICE_TEST_TOKEN".into());
+    let app =
+        Application::with_clock(cfg, engine.ports(), &secrets, Arc::new(Time::default())).unwrap();
+    for _ in 0..100 {
+        assert_eq!(
+            request(&app, "/v1/look", Some(ALICE), r#"{"operation":"health"}"#)
+                .await
+                .status(),
+            200
+        );
+    }
+    assert_eq!(
+        request(
+            &app,
+            "/v1/look",
+            Some("SECOND_ALICE_TEST_TOKEN"),
+            r#"{"operation":"health"}"#
+        )
+        .await
+        .status(),
+        429
+    );
+    assert_eq!(app.usage().caller_slots, 2);
+}
+fn certificate() -> (String, String, Vec<u8>) {
+    use rsa::{RsaPrivateKey, pkcs1v15::SigningKey, pkcs8::EncodePrivateKey, sha2::Sha256};
+    use x509_cert::{
+        builder::{Builder, CertificateBuilder, Profile},
+        der::{Encode, EncodePem, asn1::OctetString},
+        ext::pkix::{
+            BasicConstraints, ExtendedKeyUsage, KeyUsage, KeyUsages, SubjectAltName,
+            name::GeneralName,
+        },
+        name::Name as CertificateName,
+        serial_number::SerialNumber,
+        spki::SubjectPublicKeyInfoOwned,
+        time::{Time as CertificateTime, Validity},
+    };
+    let key = RsaPrivateKey::new(&mut rand::thread_rng(), 2048).unwrap();
+    let signer = SigningKey::<Sha256>::new(key.clone());
+    let subject = "CN=localhost".parse::<CertificateName>().unwrap();
+    let now = std::time::SystemTime::now();
+    let start = now - std::time::Duration::from_secs(3600);
+    let end = now + std::time::Duration::from_secs(86400);
+    let mut builder = CertificateBuilder::new(
+        Profile::Manual {
+            issuer: Some(subject.clone()),
+        },
+        SerialNumber::from(1u32),
+        Validity {
+            not_before: CertificateTime::try_from(start).unwrap(),
+            not_after: CertificateTime::try_from(end).unwrap(),
+        },
+        subject,
+        SubjectPublicKeyInfoOwned::from_key(key.to_public_key()).unwrap(),
+        &signer,
+    )
+    .unwrap();
+    builder
+        .add_extension(&BasicConstraints {
+            ca: false,
+            path_len_constraint: None,
+        })
+        .unwrap();
+    builder
+        .add_extension(&KeyUsage(
+            KeyUsages::DigitalSignature | KeyUsages::KeyEncipherment,
+        ))
+        .unwrap();
+    builder
+        .add_extension(&ExtendedKeyUsage(vec![
+            x509_cert::der::asn1::ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.1"),
+        ]))
+        .unwrap();
+    builder
+        .add_extension(&SubjectAltName(vec![GeneralName::IpAddress(
+            OctetString::new([127, 0, 0, 1]).unwrap(),
+        )]))
+        .unwrap();
+    let certificate = builder.build::<rsa::pkcs1v15::Signature>().unwrap();
+    (
+        certificate
+            .to_pem(x509_cert::der::pem::LineEnding::LF)
+            .unwrap(),
+        key.to_pkcs8_pem(rsa::pkcs8::LineEnding::LF)
+            .unwrap()
+            .to_string(),
+        certificate.to_der().unwrap(),
+    )
+}
+#[tokio::test]
+async fn real_tls_requires_the_pinned_fixture_certificate_and_still_requires_login() {
+    let dir = tempfile::tempdir().unwrap();
+    let (certificate, key, der) = certificate();
+    let cert_path = dir.path().join("public.pem");
+    std::fs::write(&cert_path, certificate).unwrap();
+    let mut cfg = settings();
+    cfg.tls = Some(settings::Tls {
+        certificate: cert_path,
+        private_key_reference: "test:key".into(),
+    });
+    let mut secrets = Secrets::new();
+    secrets.0.insert("test:key".into(), key);
+    let engine = engine();
+    let live = Live::new(cfg, engine.clone(), &secrets).await;
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .add_root_certificate(reqwest::Certificate::from_der(&der).unwrap())
+        .build()
+        .unwrap();
+    let url = format!("https://{}/health", live.address);
+    assert_eq!(client.get(&url).send().await.unwrap().status(), 401);
+    assert_eq!(
+        client
+            .get(&url)
+            .bearer_auth(ALICE)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert!(
+        super::tests::client()
+            .get(&url)
+            .bearer_auth(ALICE)
+            .send()
+            .await
+            .is_err()
+    );
+    let reads = engine.read_calls();
+    let plaintext = b"GET /health HTTP/1.1\r\nHost: local\r\n\r\n";
+    let response = raw(live.address, plaintext).await;
+    assert!(!response.starts_with(b"HTTP/1.1 200"));
+    assert_eq!(engine.read_calls(), reads);
+    live.shutdown().await;
+}
+
+#[tokio::test]
+async fn insecure_remote_start_is_refused_before_any_listener_is_opened() {
+    let engine = engine();
+    let mut cfg = settings();
+    cfg.bind = "0.0.0.0:0".parse().unwrap();
+    assert!(matches!(
+        Server::bind(cfg.clone(), engine.ports(), &Secrets::new()).await,
+        Err(settings::StartError::RemoteSecurity)
+    ));
+    cfg.tls = Some(settings::Tls {
+        certificate: "does-not-need-to-exist.pem".into(),
+        private_key_reference: "test:key".into(),
+    });
+    cfg.login_required = false;
+    assert!(matches!(
+        Server::bind(cfg, engine.ports(), &Secrets::new()).await,
+        Err(settings::StartError::RemoteSecurity)
+    ));
+}
+
+struct BadRead {
+    oversized: bool,
+}
+#[async_trait::async_trait]
+impl Look for BadRead {
+    async fn look(&self, _: &Caller, _: LookQuery, budget: ReadBudget) -> Result<LookReply, Error> {
+        if self.oversized {
+            Ok(LookReply::Lag(vec![Lag {
+                reader: Name::new("x".repeat(budget.bytes.get()))?,
+                records: None,
+            }]))
+        } else {
+            Ok(LookReply::Health(Health {
+                state: HealthState::Healthy,
+                at_ms: 0,
+            }))
+        }
+    }
+}
+#[tokio::test]
+async fn invalid_or_oversized_engine_replies_are_refused_without_partial_output() {
+    for (oversized, query, status) in [
+        (false, r#"{"operation":"status"}"#, 503),
+        (true, r#"{"operation":"lag"}"#, 413),
+    ] {
+        let engine = engine();
+        let mut ports = engine.ports();
+        ports.look = Arc::new(BadRead { oversized });
+        let app = Application::new(settings(), ports, &Secrets::new()).unwrap();
+        let response = request(&app, "/v1/look", Some(ALICE), query).await;
+        assert_eq!(response.status(), status);
+        let bytes = axum::body::to_bytes(response.into_body(), settings().limits.reply_bytes.get())
+            .await
+            .unwrap();
+        let error: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert!(error.get("error").is_some());
+        assert_eq!(engine.audits().unwrap().len(), 1);
+        assert_eq!(app.usage().calls, 0);
+    }
+}

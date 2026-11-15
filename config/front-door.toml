@@ -9,6 +9,7 @@ header_bytes = 16384
 header_count = 64
 connections = 128
 in_flight = 32
+per_caller = 4
 call_timeout_ms = 2000
 connection_timeout_ms = 5000
 tls_handshake_ms = 2000

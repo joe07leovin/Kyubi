@@ -80,6 +80,27 @@ struct Status<'a>(&'a Snapshot);
 impl Serialize for Status<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let v = self.0;
+        // A future engine field must be handled here rather than silently omitted.
+        let Snapshot {
+            storage: _,
+            version: _,
+            instance: _,
+            at: _,
+            phase: _,
+            sealed_values: _,
+            sealed_payload_bytes: _,
+            sealed_gaps: _,
+            values_rate: _,
+            payload_rate: _,
+            append: _,
+            worst_append: _,
+            append_failures: _,
+            raw_head: _,
+            sources: _,
+            faces: _,
+            decision: _,
+        } = v;
+
         let mut m = s.serialize_map(None)?;
         m.serialize_entry("version", &v.version)?;
         m.serialize_entry("instance", &v.instance.get())?;
@@ -145,6 +166,18 @@ struct Source<'a>(&'a SourceStatus);
 impl Serialize for Source<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let v = self.0;
+        let SourceStatus {
+            sealed_through: _,
+            peer_versions: _,
+            down_since: _,
+            device: _,
+            epoch: _,
+            link: _,
+            received_values: _,
+            payload_bytes: _,
+            last_received: _,
+        } = v;
+
         let mut m = s.serialize_map(None)?;
         m.serialize_entry("device", v.device.as_str())?;
         m.serialize_entry("epoch", &v.epoch.map(|v| v.get()))?;
@@ -172,6 +205,18 @@ struct Face<'a>(&'a FaceStatus);
 impl Serialize for Face<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let v = self.0;
+        let FaceStatus {
+            peer_versions: _,
+            name: _,
+            broker: _,
+            link: _,
+            acknowledged: _,
+            backlog_records: _,
+            puback: _,
+            puback_at: _,
+            diagnostic: _,
+        } = v;
+
         let mut m = s.serialize_map(None)?;
         m.serialize_entry("name", &v.name)?;
         m.serialize_entry("peer_versions", &v.peer_versions)?;

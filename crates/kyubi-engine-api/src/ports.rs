@@ -1,4 +1,6 @@
 //! Capability segregation: possession of Look grants no mutation method.
+//! Futures must yield rather than block the caller thread. Cancelling a call
+//! cannot cancel already accepted engine-owned work or its audit ownership.
 use crate::*;
 use async_trait::async_trait;
 use kyubi_core::command::CommandRequest;

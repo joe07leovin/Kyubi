@@ -42,6 +42,8 @@ pub struct Limits {
     pub connections: NonZeroUsize,
     /// Concurrent engine calls; admission never queues.
     pub in_flight: NonZeroUsize,
+    /// Per-person concurrent calls, shared by all their tokens.
+    pub per_caller: NonZeroUsize,
     /// Complete request/body/engine deadline.
     pub call_timeout_ms: NonZeroU64,
     /// Maximum lifetime of one connection, including incomplete framing.
@@ -127,6 +129,7 @@ impl Settings {
         // 8192 is the HTTP parser API's physical minimum, not a deployment choice.
         if l.header_bytes.get() < 8192
             || l.in_flight > l.connections
+            || l.per_caller > l.in_flight
             || l.connections.get() > tokio::sync::Semaphore::MAX_PERMITS
             || l.reply_bytes.get() < l.body_bytes.get()
             || l.reply_bytes.get() < crate::wire::minimum_error_bytes()?

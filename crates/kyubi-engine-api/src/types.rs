@@ -173,6 +173,8 @@ impl Caller {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReadLog {
+    /// Engine-owned continuation; None starts at since.
+    pub cursor: Option<Name>,
     /// Exact log scope.
     pub log: LogName,
     /// First sequence requested, inclusive.

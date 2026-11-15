@@ -50,8 +50,10 @@ struct Shared {
     limiter: Limiter,
     clock: Arc<dyn Clock>,
     calls: Arc<Semaphore>,
+    people: Vec<Arc<Semaphore>>,
     connections: Arc<Semaphore>,
     io_tasks: Arc<std::sync::atomic::AtomicUsize>,
+    active_connections: Arc<std::sync::atomic::AtomicUsize>,
 }
 /// Ephemeral admission observations only; no engine work is retained in the door.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +90,12 @@ impl Application {
     ) -> Result<Self, StartError> {
         settings.validate()?;
         let identities = Identities::capture(&settings, provider)?;
+        if identities.slots() > 1 && settings.limits.per_caller == settings.limits.in_flight {
+            return Err(StartError::Settings);
+        }
+        let people = (0..identities.slots())
+            .map(|_| Arc::new(Semaphore::new(settings.limits.per_caller.get())))
+            .collect();
         let limiter = Limiter::new(
             identities.slots(),
             settings.limits.calls_per_window,
@@ -104,8 +112,10 @@ impl Application {
                 limiter,
                 clock,
                 calls,
+                people,
                 connections,
                 io_tasks: Default::default(),
+                active_connections: Default::default(),
             }),
         })
     }
@@ -121,8 +131,10 @@ impl Application {
             caller_slots: self.shared.identities.slots(),
             calls: self.shared.settings.limits.in_flight.get()
                 - self.shared.calls.available_permits(),
-            connections: self.shared.settings.limits.connections.get()
-                - self.shared.connections.available_permits(),
+            connections: self
+                .shared
+                .active_connections
+                .load(std::sync::atomic::Ordering::Relaxed),
             io_tasks: self
                 .shared
                 .io_tasks
@@ -170,7 +182,7 @@ impl Server {
         let mut tasks = JoinSet::new();
         loop {
             let permit = tokio::select! {biased;()=&mut shutdown=>break,_ = tasks.join_next(),if !tasks.is_empty()=>continue,p=self.application.shared.connections.clone().acquire_owned()=>p.map_err(|_|StartError::Listener)?};
-            let socket = tokio::select! {biased;()=&mut shutdown=>break,result=self.listener.accept()=>result.map_err(|_|StartError::Listener)?.0};
+            let socket = tokio::select! {biased;()=&mut shutdown=>break,_ = tasks.join_next(),if !tasks.is_empty()=>continue,result=self.listener.accept()=>result.map_err(|_|StartError::Listener)?.0};
             let shared = self.application.shared.clone();
             let router = self.application.router();
             let tls = self.tls.clone();
@@ -178,8 +190,15 @@ impl Server {
                 .io_tasks
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let retained = Retained(shared.io_tasks.clone());
+            shared
+                .active_connections
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let active = Active {
+                _permit: permit,
+                count: shared.active_connections.clone(),
+            };
             tasks.spawn(async move {
-                let _permit = permit;
+                let _active = active;
                 let lifetime =
                     Duration::from_millis(shared.settings.limits.connection_timeout_ms.get());
                 let work = async {
@@ -228,6 +247,16 @@ impl Server {
         )
         .await;
         Ok(())
+    }
+}
+struct Active {
+    _permit: tokio::sync::OwnedSemaphorePermit,
+    count: Arc<std::sync::atomic::AtomicUsize>,
+}
+impl Drop for Active {
+    fn drop(&mut self) {
+        self.count
+            .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
     }
 }
 struct Retained(Arc<std::sync::atomic::AtomicUsize>);
@@ -303,17 +332,25 @@ async fn handle(State(shared): State<Arc<Shared>>, request: Request) -> Response
     let mut caller = Caller::anonymous();
     let mut group = None;
     let mut phase = Phase::Transport;
-    let result = async {
+    let result = crate::deadline::limit(shared.settings.limits.call_timeout_ms, async {
         let identity = shared.identities.caller(request.headers())?;
         caller = identity.0;
         if request.uri().query().is_some() {
             return Err(Error::InvalidRequest);
         }
+        shared.limiter.admit(identity.1, shared.clock.now_ms())?;
         let selected = route(request.uri().path(), request.method())?;
         group = Some(selected.0);
         phase = selected.1;
         rights::check(&shared.settings.roles, &caller, selected.0)?;
-        shared.limiter.admit(identity.1, shared.clock.now_ms())?;
+
+        let _person = shared
+            .people
+            .get(identity.1)
+            .ok_or(Error::Unauthorized)?
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| Error::TryLater)?;
         let _permit = shared
             .calls
             .clone()
@@ -338,8 +375,7 @@ async fn handle(State(shared): State<Arc<Shared>>, request: Request) -> Response
         {
             return Err(Error::Budget);
         }
-        let work = dispatch(&shared, &caller, selected, request);
-        let reply = crate::deadline::limit(shared.settings.limits.call_timeout_ms, work).await??;
+        let reply = dispatch(&shared, &caller, selected, request).await?;
         if let Reply::Resources(page) = &reply
             && page.items.len() > shared.settings.limits.page_items.get()
         {
@@ -347,8 +383,9 @@ async fn handle(State(shared): State<Arc<Shared>>, request: Request) -> Response
         }
         kyubi_process::encode_bounded(&reply, shared.settings.limits.reply_bytes.get())
             .map_err(|_| Error::Budget)
-    }
-    .await;
+    })
+    .await
+    .and_then(|value| value);
     match result {
         Ok(bytes) => (
             StatusCode::OK,
@@ -439,8 +476,22 @@ async fn dispatch(
         let reply = if matches!(query, LookQuery::Health {}) {
             crate::health::read(shared.engine.look.as_ref(), caller, budget).await?
         } else {
-            shared.engine.look.look(caller, query, budget).await?
+            shared
+                .engine
+                .look
+                .look(caller, query.clone(), budget)
+                .await?
         };
+        if !matches!(
+            (&query, &reply),
+            (LookQuery::Status {}, LookReply::Status(_))
+                | (LookQuery::Health {}, LookReply::Health(_))
+                | (LookQuery::Lag {}, LookReply::Lag(_))
+                | (LookQuery::Alarms { .. }, LookReply::Alarms(_))
+                | (LookQuery::ReadLog { .. }, LookReply::Log(_))
+        ) {
+            return Err(Error::Unavailable);
+        }
         validate_reply(&reply, budget)?;
         return Ok(Reply::Look(reply));
     }
@@ -496,6 +547,18 @@ async fn dispatch(
     }
 }
 fn validate_reply(reply: &LookReply, budget: ReadBudget) -> Result<(), Error> {
+    if let LookReply::Status(snapshot) = reply
+        && [
+            snapshot.values_rate.as_ref(),
+            snapshot.payload_rate.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|r| !r.per_second.is_finite())
+    {
+        return Err(Error::Unavailable);
+    }
+
     let count = match reply {
         LookReply::Status(s) => s.sources.len().max(s.faces.len()),
         LookReply::Alarms(p) => p.items.len(),

@@ -5,9 +5,16 @@ pub(crate) async fn limit<F: Future>(
     milliseconds: NonZeroU64,
     work: F,
 ) -> Result<F::Output, Error> {
-    tokio::time::timeout(Duration::from_millis(milliseconds.get()), work)
+    let deadline = tokio::time::Instant::now()
+        .checked_add(Duration::from_millis(milliseconds.get()))
+        .ok_or(Error::Budget)?;
+    let result = tokio::time::timeout_at(deadline, work)
         .await
-        .map_err(|_| Error::Timeout)
+        .map_err(|_| Error::Timeout)?;
+    if tokio::time::Instant::now() >= deadline {
+        return Err(Error::Timeout);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

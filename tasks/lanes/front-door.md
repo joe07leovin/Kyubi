@@ -83,3 +83,33 @@ Unit checks cover remote security refusal, unchanged invalid limits, 1,000 calls
 with independent caller admission, 31 days without new limiter slots, and hung-work
 deadline. Formatting and scoped all-target Clippy pass. Network, TLS, hostile input
 and engine lifetime checks follow in part 3; no real-engine wiring is claimed.
+
+### Part 3 — executable evidence
+Built the opt-in in-crate fake, simulator example, and `docs/tutorials/front-door.md`.
+The public conformance suite runs unchanged against its five known observations;
+real-listener tests compare status, caller identity, log continuation and canonical
+log bytes. The engine-api cursor is engine-owned, not door pagination state.
+Tests exposed and fixed per-person concurrency isolation, idle completed-task
+reaping, strict request/reply matching and bounded whole-call output handling.
+
+| What breaks | Evidence and result |
+| --- | --- |
+| 1,000 reads in one second | `thousand_http_look_requests_throttle_one_person_while_another_is_served`: 100 accepted, 900 typed TryLater refusals, other person accepted; two fixed person slots. `a_slow_flood_cannot_take_the_other_callers_engine_slots` also preserves capacity during hung reads. Multiple tokens share person budgets. |
+| Slow/hung engine | `a_hung_engine_call_times_out_and_another_caller_still_works`: bounded 504, slots released, other caller succeeds. Deadline unit check covers configured timing. |
+| Door killed | `aborting_the_door_does_not_stop_engine_owned_work_or_expose_a_foreign_job`: abort the complete server task, engine-owned job completes, foreign caller gets NotFound. This is component cancellation, not an OS process-kill deployment test. |
+| Hostile requests | `every_hostile_request_is_refused_and_audited_without_submitted_secrets` covers missing/forged tokens, denied group, broken/extra JSON, dot paths, 10 MB body and unreviewed apply. Raw-listener tests cover newline header, dot path and actual 10 MB upload; listener remains usable. No command driver is connected. |
+| Long-running bounds | Limiter unit check advances 31 days without slot growth. `completed_http_tasks_are_reaped_under_sustained_connections` opens 1,000 connections and observes zero retained tasks afterward. `unavailable_or_full_audit_capture_refuses_changes_and_never_grows_a_buffer` fills the bounded engine capture and fails closed. No real month-long soak was run. |
+
+Additional live TLS tests verify certificate trust and login, with remote insecure
+start refused before binding. Wrong-shaped and oversized engine replies are refused
+without partial output. The fake's audit capture proves bounded handoff, not durable
+engine sealing; that remains an engine contract obligation.
+
+Validation: both crates with all features: 18 door tests, 3 contract tests and one
+compile-fail documentation test pass; no ignored tests. Scoped all-target/all-feature
+Clippy with `-D warnings` and `python tools/build_setup.py -- cargo fmt --check` pass.
+The documented simulator commands were run against the live listener: health/status
+matched and missing login returned 401; Ctrl+C stopped the example cleanly.
+Could not run: Windows execution (Linux environment), real-engine conformance or
+process/service deployment checks (real-engine/service wiring explicitly excluded).
+No crate test was skipped. The 31-day clock test is simulated, not elapsed wall time.

@@ -13,3 +13,10 @@ pub mod settings;
 mod wire;
 pub use limiter::Clock;
 pub use server::{Application, Engine, Server, Usage};
+
+/// Explicit simulator/test support, with no real engine wiring.
+#[cfg(any(test, feature = "test-support"))]
+pub mod fake;
+
+#[cfg(test)]
+mod tests;
