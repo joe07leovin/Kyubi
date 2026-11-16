@@ -1,0 +1,57 @@
+# Nexo, first piece: site identity, the outbound link, a verified copy, and the sites view
+Status: BRIEF
+
+Branch: main-work/nexo-link, from origin/main. One commit per part. Never push to main.
+Prompt: `Read rules.md and tasks/lanes/nexo-link.md and build it.`
+
+## Brief
+Goal: WANT item 5, first piece (owner 2026-11-16: "Nexo is a must, that's where it all comes
+together"; first cloud AWS). Many plants send their sealed logs to one Nexo, which verifies
+them and shows every site in one view.
+Covers: site identity, the plant-to-Nexo link as a Kokonoe destination, Nexo's verified
+per-site copy, enrolment of a box, the "sites" view through the front door. Does not cover:
+the archive to S3 (next piece), cloud destinations fed from the copy, rules, Ask, the web
+screen, AWS deployment templates (a later step), commands from the cloud.
+Build on: kyubi-wal (sealing, hash chain, verified import and fork rejection already exist:
+`kyubi replica import`), the egress host and its bookmark (the link is one more destination),
+kyubi-security (certificates, the bounded reader), kyubi-engine-api and kyubi-front-door (the
+Look group answers "sites"), docs/adr/0004 and 0042, WANT item 5, the edge/cloud decisions.
+Decided with the owner:
+- One program: Nexo is the same Kyubi binary in a central role chosen by settings, with no
+  sources; no second codebase.
+- The plant only calls out: HTTPS on port 443, mutual TLS, one certificate per box.
+- Enrolment: Nexo issues a one-time code; the box sends it with its certificate request; a
+  person in Nexo approves the box before any data is accepted; a box can be revoked.
+- Every reading carries its site. The site id is set at enrolment; records written before
+  belong to the box's own site, so old logs stay readable. No change that breaks reading an
+  existing log.
+- Nexo accepts a batch only if it continues that site's seal chain exactly; a gap, a fork or a
+  changed record is refused and recorded, never patched.
+Change:
+1. Site identity in the record identity and in every destination's output, as data where it is
+   a name (no fixed field names in shared code).
+2. The link: an installed destination package (generic, no cloud vendor in shared code) that
+   sends sealed records in order and moves its bookmark only on Nexo's confirmation.
+3. Nexo role: receives, verifies, appends to a per-site copy on its own disk, confirms; keeps
+   per-site status (last record, last contact, delay, refusals).
+4. Enrolment and revocation, with every approval recorded with who and when.
+5. Front door Look gains "sites": each site with its status; the same answer shape a single
+   plant gives for itself, so one web screen serves both.
+What breaks (each needs a test; the stress tool runs the link like any destination):
+- load: 3 sites x 100,000 records into one Nexo: all arrive once, in order, per site.
+- far side: Nexo down for a long time, slow, or restarting: the plant keeps sealing, resends
+  from the bookmark, nothing lost or doubled; a site's delay is visible in Nexo.
+- kill: the plant or Nexo killed mid-batch, many times: the copy still verifies.
+- hostile: a forged certificate, a revoked box, a replayed old batch, a batch from site A
+  claiming site B, a changed record, an oversized body: each refused and recorded.
+- a month of running: per-site state is bounded; nothing grows without a limit in memory.
+Settings, not code: Nexo address, certificates, limits, retry waits, site names.
+Don't: open any inbound port at the plant; trust a batch before its chain checks; put AWS (or
+any vendor) in shared code; build the archive or deployment here.
+Check: python tools/build_setup.py -- cargo fmt --check; clippy -D warnings;
+`cargo test --workspace` (name every test your storage refuses); the no-Docker smoke; a
+tutorial docs/tutorials/nexo-link.md: one Nexo and two plant boxes on one machine, enrol,
+approve, send, see both sites, kill one link, watch it resume.
+
+## Result
+(builder: commit per part; per "What breaks" line, what happens and the test.)
