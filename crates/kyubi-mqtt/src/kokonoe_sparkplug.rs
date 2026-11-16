@@ -23,14 +23,14 @@ use crate::kokonoe_payload::{
 use crate::kokonoe_topic::PointPath;
 use kyubi_context::mapping::UnitOfMeasure;
 use kyubi_context::mapping_suggest::suggest_segment;
+use kyubi_core::ChannelId;
+use kyubi_core::Envelope;
 use kyubi_core::PayloadEncoding;
-use kyubi_core::channel::ChannelId;
-use kyubi_core::envelope::Envelope;
-use kyubi_core::id::SeqId;
-use kyubi_core::log::{LogId, RecordRef};
-use kyubi_core::reading::{LateDelivery, QualityClass, RawReading};
-use kyubi_core::record::Record;
-use kyubi_core::time::TimestampMs;
+use kyubi_core::Record;
+use kyubi_core::SeqId;
+use kyubi_core::TimestampMs;
+use kyubi_core::{LateDelivery, QualityClass, RawReading};
+use kyubi_core::{LogId, RecordRef};
 
 /// The Sparkplug B topic namespace.
 pub const NAMESPACE: &str = "spBv1.0";
@@ -812,12 +812,12 @@ use crate::schema_fixture;
 mod tests {
     use super::*;
 
-    use kyubi_core::chain::Chain;
-    use kyubi_core::channel::{ChannelAddress, DeviceId, SourceChannel};
-    use kyubi_core::gap::{DataGap, GapCause};
-    use kyubi_core::log::EdgeId;
-    use kyubi_core::reading::Payload as Bytes;
-    use kyubi_core::time::{MonoNs, RunId};
+    use kyubi_core::Chain;
+    use kyubi_core::EdgeId;
+    use kyubi_core::Payload as Bytes;
+    use kyubi_core::{ChannelAddress, DeviceId, SourceChannel};
+    use kyubi_core::{DataGap, GapCause};
+    use kyubi_core::{MonoNs, RunId};
 
     fn log() -> LogId {
         LogId::raw(EdgeId::new("pbg-salts-edge01").unwrap())

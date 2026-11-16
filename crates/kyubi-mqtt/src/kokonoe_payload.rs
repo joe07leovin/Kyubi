@@ -23,14 +23,14 @@
 //! backfilled value replaces it only if its source time is at or after it.
 
 use crate::kokonoe_topic::PointPath;
+use kyubi_core::Envelope;
+use kyubi_core::GapCause;
 use kyubi_core::PayloadEncoding;
-use kyubi_core::envelope::Envelope;
-use kyubi_core::gap::GapCause;
-use kyubi_core::gap_recovery::{GapRecovery, NotRecoverableReason, PartialReason, RecoveryOutcome};
-use kyubi_core::log::{LogId, RecordRef};
-use kyubi_core::reading::{LateDelivery, QualityClass, RawReading};
-use kyubi_core::record::Record;
-use kyubi_core::time::TimestampMs;
+use kyubi_core::Record;
+use kyubi_core::TimestampMs;
+use kyubi_core::{GapRecovery, NotRecoverableReason, PartialReason, RecoveryOutcome};
+use kyubi_core::{LateDelivery, QualityClass, RawReading};
+use kyubi_core::{LogId, RecordRef};
 
 /// The payload schema version, the `schemaVersion` key.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -499,7 +499,7 @@ impl Decoded {
 }
 
 fn decode(encoding: PayloadEncoding, bytes: &[u8]) -> Decoded {
-    use kyubi_core::channel::ScalarValue;
+    use kyubi_core::ScalarValue;
     if let Some(value) = encoding.decode_scalar(bytes) {
         return match value {
             ScalarValue::Float32(value) => {

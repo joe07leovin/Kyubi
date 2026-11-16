@@ -1,5 +1,5 @@
 //! A neutral, lossless projection of the fields actually supplied to a sink.
-use kyubi_core::{Envelope, PayloadEncoding, Record, channel::ScalarValue};
+use kyubi_core::{Envelope, PayloadEncoding, Record, ScalarValue};
 /// Queryable fields; absent source/context information stays absent.
 #[derive(Debug, Clone)]
 pub struct Readable {

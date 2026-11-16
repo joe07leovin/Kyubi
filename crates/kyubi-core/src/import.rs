@@ -1,7 +1,7 @@
 //! The import rules (ADR 0004): which envelopes of an incoming batch are
 //! already stored, which are new, and when a batch must be rejected.
 //!
-//! Every [`LogImport`](crate::ports::LogImport) implementation applies these
+//! Every [`LogImport`](crate::LogImport) implementation applies these
 //! rules through [`plan_import`], so they are written once.
 
 use crate::chain::{ChainHead, verify, verify_from};

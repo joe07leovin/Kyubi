@@ -58,7 +58,7 @@ impl Envelope {
         self.id
     }
 
-    /// Hash of the previous envelope; the log's [`LogId::genesis`](crate::log::LogId::genesis) for the first.
+    /// Hash of the previous envelope; the log's [`LogId::genesis`](crate::LogId::genesis) for the first.
     pub fn prev_hash(&self) -> &Hash32 {
         &self.prev_hash
     }

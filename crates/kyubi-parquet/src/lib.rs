@@ -6,8 +6,8 @@ use arrow_array::{
     TimestampMillisecondArray, UInt8Array, UInt64Array, builder::FixedSizeBinaryBuilder,
 };
 use kyubi_core::{
-    ChannelId, Envelope, Hash32, LogReplay, LogStoreError, PayloadEncoding, Record, SeqId,
-    channel::ScalarValue,
+    ChannelId, Envelope, Hash32, LogReplay, LogStoreError, PayloadEncoding, Record, ScalarValue,
+    SeqId,
 };
 use parquet::{arrow::ArrowWriter, file::properties::WriterProperties};
 

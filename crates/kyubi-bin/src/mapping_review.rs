@@ -116,7 +116,7 @@ struct BinMappingApply {
     edge_name: Option<String>,
 }
 
-impl kyubi_core::ports::MappingApply for BinMappingApply {
+impl kyubi_core::MappingApply for BinMappingApply {
     fn apply(
         &self,
         draft: &[u8],
@@ -317,7 +317,7 @@ mod tests {
 
         let change = make_change("draft.csv", 1);
         let result =
-            kyubi_core::ports::MappingApply::apply(&applier, &csv, &open_digest, change.clone());
+            kyubi_core::MappingApply::apply(&applier, &csv, &open_digest, change.clone());
         assert!(result.is_ok(), "first import should succeed: {result:?}");
         assert_eq!(result.unwrap(), 1);
 
@@ -357,18 +357,18 @@ mod tests {
 
         // First commit goes through normally.
         let change1 = make_change("draft.csv", 1);
-        kyubi_core::ports::MappingApply::apply(&applier, &csv, &open_digest, change1).unwrap();
+        kyubi_core::MappingApply::apply(&applier, &csv, &open_digest, change1).unwrap();
 
         // Now another commit lands; digest changed.
         let second_open_digest = head_digest(&store).unwrap();
         // Commit a second time with the new digest (simulate another process).
         let change2 = make_change("draft2.csv", 1);
-        kyubi_core::ports::MappingApply::apply(&applier, &csv, &second_open_digest, change2)
+        kyubi_core::MappingApply::apply(&applier, &csv, &second_open_digest, change2)
             .unwrap();
 
         // Try to apply with the stale open_digest from before the first commit.
         let change3 = make_change("draft3.csv", 1);
-        let result = kyubi_core::ports::MappingApply::apply(&applier, &csv, &open_digest, change3);
+        let result = kyubi_core::MappingApply::apply(&applier, &csv, &open_digest, change3);
         assert!(
             matches!(result, Err(MappingApplyError::StaleBase { .. })),
             "stale base must be refused: {result:?}"

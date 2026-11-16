@@ -58,7 +58,7 @@ pub enum Screen {
     /// Configured storage paths, independent of the collector's runtime health.
     Storage {
         /// Effective paths captured when the panel opened.
-        paths: Option<kyubi_core::ports::WorkspaceStoragePaths>,
+        paths: Option<kyubi_core::WorkspaceStoragePaths>,
         /// Filesystem result, or None while the worker is running.
         check: Option<Result<String, String>>,
     },
@@ -168,11 +168,11 @@ pub enum BusinessPreviewState {
 /// Unsaved connection preview form.
 #[derive(Debug, Clone, Default)]
 pub struct ConnectionPreviewForm {
-    pub(crate) draft: kyubi_core::ports::ConnectionPreviewDraft,
+    pub(crate) draft: kyubi_core::ConnectionPreviewDraft,
     pub(crate) field: usize,
     pub(crate) pending: bool,
     pub(crate) result: Option<Result<String, String>>,
-    pub(crate) review: Option<kyubi_core::ports::ConnectionReview>,
+    pub(crate) review: Option<kyubi_core::ConnectionReview>,
 }
 
 impl ConnectionPreviewForm {

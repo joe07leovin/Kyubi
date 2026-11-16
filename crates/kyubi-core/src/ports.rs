@@ -148,7 +148,7 @@ pub trait LogStore: LogReplay {
 pub trait LogImport: LogReplay {
     /// Verifies `envelopes` against this log and stores the new ones durably.
     ///
-    /// Applies the rules of [`plan_import`](crate::import::plan_import):
+    /// Applies the rules of [`plan_import`](crate::plan_import):
     /// re-sends with matching hashes are no-ops, a different hash at a stored
     /// id is a fork, and everything else must continue the chain. On a fork
     /// the store also raises an [`Alarm`]. Returns only after the new
@@ -213,7 +213,7 @@ pub trait RowReader: Send + Sync {
 ///
 /// `raise` must never block and never fail: an implementation hands the alarm
 /// off through a bounded queue and counts what it has to drop. Collapsing of
-/// repeats is done with [`Collapser`](crate::alarm::Collapser).
+/// repeats is done with [`Collapser`](crate::Collapser).
 pub trait AlarmSink: Send + Sync {
     /// Raises `alarm`. Returns immediately.
     fn raise(&self, alarm: Alarm);

@@ -119,7 +119,7 @@ pub enum ChainFault {
         found: SeqId,
     },
     /// `prev_hash` does not match the previous envelope's hash
-    /// (or the log's [`LogId::genesis`](crate::log::LogId::genesis) for its first envelope).
+    /// (or the log's [`LogId::genesis`](crate::LogId::genesis) for its first envelope).
     #[error("expected prev_hash {expected}, found {found}")]
     BrokenLink {
         /// Hash the link should point to.
@@ -211,7 +211,7 @@ pub enum DecodeError {
 /// Cause reported by an adapter, kept opaque so core stays free of adapter types.
 pub type AdapterError = Box<dyn std::error::Error + Send + Sync + 'static>;
 
-/// Failure of a [`Source`](crate::ports::Source).
+/// Failure of a [`Source`](crate::Source).
 #[derive(Debug, thiserror::Error)]
 pub enum SourceError {
     /// Far-side data was malformed; retry on the host's long wait.
@@ -268,7 +268,7 @@ impl SourceError {
     }
 }
 
-/// Failure of a [`LogStore`](crate::ports::LogStore).
+/// Failure of a [`LogStore`](crate::LogStore).
 #[derive(Debug, thiserror::Error)]
 pub enum LogStoreError {
     /// The underlying storage failed. For `append`, nothing from the batch was stored.
@@ -285,7 +285,7 @@ pub enum LogStoreError {
     Chain(#[from] ChainError),
 }
 
-/// Failure of a [`LogImport`](crate::ports::LogImport). On any error, nothing
+/// Failure of a [`LogImport`](crate::LogImport). On any error, nothing
 /// from the batch was stored and the head is unchanged.
 #[derive(Debug, thiserror::Error)]
 pub enum ImportError {
@@ -314,7 +314,7 @@ pub enum ImportError {
     Corrupt(#[from] EnvelopeError),
 }
 
-/// Failure of a [`RowReader`](crate::ports::RowReader).
+/// Failure of a [`RowReader`](crate::RowReader).
 #[derive(Debug, thiserror::Error)]
 pub enum ReadError {
     /// The underlying storage failed.
@@ -325,7 +325,7 @@ pub enum ReadError {
     Corrupt(#[from] EnvelopeError),
 }
 
-/// Failure of a [`Sink`](crate::ports::Sink) that it cannot recover from.
+/// Failure of a [`Sink`](crate::Sink) that it cannot recover from.
 #[derive(Debug, thiserror::Error)]
 pub enum SinkError {
     /// Destination did not confirm an orderly delivery or shutdown.
@@ -336,7 +336,7 @@ pub enum SinkError {
     Position(#[source] AdapterError),
 }
 
-/// Error from [`MappingApply::apply`](crate::ports::MappingApply::apply).
+/// Error from [`MappingApply::apply`](crate::MappingApply::apply).
 #[derive(Debug, thiserror::Error)]
 pub enum MappingApplyError {
     /// The stored mapping differs from the exported base; re-export and start again.
