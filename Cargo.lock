@@ -2046,11 +2046,14 @@ dependencies = [
  "kyubi-config",
  "kyubi-context",
  "kyubi-core",
+ "kyubi-engine-api",
+ "kyubi-front-door",
  "kyubi-fs",
  "kyubi-ingest-json",
  "kyubi-integration",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
+ "kyubi-nexo",
  "kyubi-parquet",
  "kyubi-process",
  "kyubi-security",
@@ -2064,6 +2067,7 @@ dependencies = [
  "sha2 0.11.0",
  "tempfile",
  "termtree",
+ "thiserror",
  "tokio",
  "tokio-util",
  "toml",
@@ -2483,6 +2487,28 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "kyubi-nexo"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "getrandom 0.4.3",
+ "kyubi-core",
+ "kyubi-engine-api",
+ "kyubi-fs",
+ "kyubi-process",
+ "kyubi-security",
+ "kyubi-wal",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "toml",
+ "tracing",
 ]
 
 [[package]]

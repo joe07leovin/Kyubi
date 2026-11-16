@@ -12,6 +12,10 @@ name = "kyubi"
 path = "src/main.rs"
 
 [dependencies]
+kyubi-nexo = { path = "../kyubi-nexo" }
+kyubi-front-door.workspace = true
+kyubi-engine-api.workspace = true
+thiserror.workspace = true
 kyubi-context.workspace = true
 kyubi-fs.workspace = true
 kyubi-security.workspace = true

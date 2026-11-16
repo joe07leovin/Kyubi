@@ -11,7 +11,7 @@ use kyubi_core::{Alarm, AlarmSink, ImportReceipt, LogImport as _, LogReplay as _
 use kyubi_wal::{Importing, LogMode, WalConfig, WalReader, WalWriter};
 use tokio_util::sync::CancellationToken;
 
-struct ImportAlarms;
+pub(crate) struct ImportAlarms;
 impl AlarmSink for ImportAlarms {
     fn raise(&self, alarm: Alarm) {
         tracing::error!(?alarm, "replica import alarm");

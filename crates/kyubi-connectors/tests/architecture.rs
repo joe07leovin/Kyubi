@@ -25,13 +25,14 @@ const SINK_DATA: &str = "kyubi-sql-sink";
 const PLANT_SOURCE: &str = "kyubi-plant-source";
 const PUSH_SOURCE: &str = "kyubi-push-source";
 const COMMAND: &str = "kyubi-command";
-const NEW: [&str; 6] = [
+const NEW: [&str; 7] = [
     "kyubi-opcua-common",
     "kyubi-opcua-write",
     "kyubi-command-mqtt",
     "kyubi-gateway",
     "kyubi-engine-api",
     "kyubi-front-door",
+    "kyubi-nexo",
 ];
 const ADAPTERS: &[&str] = &[
     "kyubi-wal",

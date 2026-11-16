@@ -86,3 +86,13 @@ helpers replace the duplicate response/depth readers. Neutral link/enrolment por
 admission are prepared for the central owner. CSR proof/issuer policy and secret Debug tests
 pass. Architecture and both-format codec properties pass; the installed network checks are
 recorded with the complete receiver below. Status remains BRIEF for the remaining parts.
+
+Part 3: the same binary now has a settings-selected central role with no sources. One bounded
+owned worker retains accepted work through HTTP cancellation, persists a quota-limited registry,
+and imports original bytes through the existing verified WAL importer. Per-box copies never
+reseal or repair gaps/forks. Status includes durable head, contact, reading age and refusals.
+Three sites × 100,000 records, hostile chains, recovery/retry, month-long simulated contact and
+invitation/decision quota tests pass against the shared verified-memory fixture. Actual disk test
+`kyubi-nexo::tests::wal_copy_preserves_site_chain_through_restart` is refused for UnsafeStorage
+(overlay) and is reserved for the laptop. Approval/revocation primitives are integrated here so
+the receiver never exposes an unauthenticated interim import path. Status remains BRIEF.
