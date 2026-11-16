@@ -55,6 +55,16 @@ knowledge to the host, weaken "position moves only after exact confirmation".
 Check: python tools/build_setup.py -- cargo fmt --check; clippy -D warnings; cargo test for
 the crates touched, with KYUBI_TEST_PLUGIN_PYTHON set. Say exactly what you could not run.
 
+## Added 2026-11-16 (reviewer): catch up, then finish
+Main has moved a long way since this branch was made (refused records, order after a restart,
+safe reading of machines, the scans, the timing fixes are all merged). Do this, in order:
+1. `git merge origin/main`. The two branches this one started from are now merged on main in
+   their final form: where they conflict, take main's version of their code and keep only
+   this branch's own four parts.
+2. Make it build, then run `cargo test --workspace` (name every test your storage refuses)
+   and `tools/smoke/run.py` for the cases that need no Docker.
+3. Fill in Result per "What breaks" line and set Status: BUILT. Push.
+
 ## Result
 (builder: commit per part; per "What breaks" line, what happens and the test that proves it;
 "assumed" is not accepted.)
