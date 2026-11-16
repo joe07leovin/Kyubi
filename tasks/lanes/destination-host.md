@@ -1,5 +1,5 @@
 # The destination host finishes its job list
-Status: REDO
+Status: BUILT
 
 Branch: main-work/destination-host. It starts from main-work/refused-records with
 main-work/source-safety merged in (text merge only, not yet compiled: make it build first and
@@ -163,6 +163,68 @@ KYUBI_SKIP_DOCKER_TESTS=1, KYUBI_TEST_PLUGIN_PYTHON=python3):
     tests/smoke_server.py rebinds its port without SO_REUSEADDR ("Address already in use" on
     the resumed simulator). Not changed here.
 - Not run: the tutorial, step by step after the merge.
+
+### REDO fixes (2026-11-16, Linux container, not the Windows laptop)
+Commits: `754d896b` merge main, `5a672c3b` load at the shipped batch, `d18ae470` tutorial,
+`003348db` revision test, `3a630411` disk work off the async workers, `bac29f58` its contract test.
+
+Fix 1, load on Windows. Measured on Linux (I have no Windows machine; a turn's parts are named so
+the laptop can compare). MQTT JSON, load at batches of 2 (50,000 turns, 437 s of turn time):
+per turn 1.3 ms replay start, 6.6 ms package round trip, 0.9 ms bookmark save, pace 0. All three
+are per batch, so this was the test, not the product: at the package's shipped batch of 256 the
+same 100,000 records take 391 turns (per turn 19 ms replay, 48 ms round trip, 1.1 ms save) and the
+whole case finishes in 35 s. The Windows run (about 30 ms a turn, 1,500 s) is the same 50,000
+turns with a slower save and pipe, so at the shipped batch it is about 391 turns.
+- `load` now runs twice: at the package's shipped batch (100,000 records, limit 1,200 s, not
+  raised) and at the fixture's own small batch (4,000 records, limit 300 s). Both are data in
+  crates/kyubi-sink-process/src/conformance-load.toml, not code.
+- A fixture gives its shipped-size copy through a new `Fixture::shipped()` (default: itself).
+  MQTT JSON and Sparkplug, Kafka and the test package return a copy at the batch in their own
+  delivery declaration; the SQL, InfluxDB and webhook fixtures already run at it.
+- Linux times: shipped 34.7 s, small 18.5 s (before fix 3); 29.8 s and 17.7 s after it.
+
+Fix 2, merge main. Three conflicts resolved as the Review said: adapter_sink.rs keeps main's
+`select_revision` and this branch's `load` doc; position.rs has `read`/`set` and
+`select_revision` in `impl PositionStore for FilePositions`, resetting with
+`self.set(destination, log, None)` before the revision file; lib.rs calls `select_revision`
+before `bind` when the package has a revision. One change beyond that, so part 1 still holds: a
+destination with no bookmark and no revision file only records the revision; it does not write a
+"beginning" bookmark, so its `start` setting decides (otherwise every context package would start
+at the beginning even with `start = "now"`). A bookmark from before revisions, or a changed
+revision, still replays from the beginning. Test:
+`position::tests::a_new_revision_replays_but_a_new_destination_keeps_its_start_setting`.
+
+Fix 3, disk work off the async workers. Every bookmark read and save, revision choice, set-aside
+put, stop marker and the stopped-destination poll inside `turn`/`run` (and the supervisor's stop)
+now runs through one helper, `refusal::on_disk`, on Tokio's blocking pool. The order is unchanged:
+a batch is confirmed, then saved, and the position moves only after the save is on disk. A save is
+held by the destination until it lands. If a turn is cut off (its outer timeout) during the save,
+the next turn or bind finishes that save first, so saves never land out of order or backwards.
+The bookmark format is unchanged.
+- Test: `slow_disk` in the shared contract (run by every package). A store takes 2 s per save. The
+  worker keeps running other work during the save (at least 20 ticks of 5 ms counted while saving),
+  a turn cut off mid-save leaves the position unmoved, and the next turn finishes the save and sends
+  1..=4 once and in order. Against the code before fix 3 it fails ("the save outlasts the cut").
+- Turn time measured on Linux only, whole load cases before and after: shipped batch 34.7 s to
+  29.8 s, small batch 18.5 s to 17.7 s. Not measured on Windows: no Windows machine here.
+
+Checks run (CARGO_INCREMENTAL=0, CARGO_BUILD_JOBS=2, KYUBI_SKIP_DOCKER_TESTS=1,
+KYUBI_TEST_PLUGIN_PYTHON=/usr/bin/python3, USER=root; debug info off, CARGO_PROFILE_*_DEBUG=0,
+because the full workspace with debug info does not fit this container's disk):
+- `cargo fmt --all --check` clean; clippy `-D warnings --all-targets --all-features` on
+  kyubi-sink-process, kyubi-mqtt, kyubi-kafka, kyubi-core clean.
+- `cargo test --workspace --no-fail-fast`: 283 test binaries, 1,913 passed, 1 failed, 37
+  ignored. The failure is `parquet_export::exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file`:
+  "set KYUBI_PARQUET_DUCKDB_PYTHON to Python with duckdb installed". With duckdb installed and
+  that variable set it passes on its own. No test was refused for lack of disk in this run.
+- `tools/smoke/run.py`: 74 PASS, 0 FAIL. Skipped: 22 Docker cases and native-openmaint-real
+  short and deep (need a real openMAINT server). Stress cases: template-store-forward PASS (after
+  fetching the pinned Toxiproxy 2.13.0 into .build-tools, SHA-256 checked); plant-store-forward-server
+  and plant-position-regression skipped (Docker). plant-store-forward FAILS twice the same way:
+  "Source test exceeded readiness deadline; previous revision retained". origin/main (`4d5cdde4`)
+  fails the same way in the same container, so it was failing before this branch. It is in the source
+  test path (kyubi-bin connections.rs), which this lane does not touch. Not fixed here.
+- Not run: the tutorial step by step; any Windows measurement.
 
 ## Review (2026-11-16, on the Windows laptop)
 Verdict: REDO, two things.
