@@ -49,7 +49,7 @@ impl SourceMessageId {
     /// Creates an id. Fails unless `value` is 1 to 64 printable ASCII characters.
     ///
     /// # Errors
-    /// The message identity is empty.
+    /// The identity is not 1–64 printable ASCII bytes without whitespace.
     pub fn new(value: impl Into<String>) -> Result<Self, ValueError> {
         let value = value.into();
         let valid = (1..=Self::MAX_LEN).contains(&value.len())

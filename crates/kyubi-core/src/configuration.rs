@@ -337,7 +337,7 @@ impl ConfigurationPolicy {
     /// Validate the complete snapshot against operator admission budgets and fixed representations.
     ///
     /// # Errors
-    /// The candidate settings exceed admission limits or contain invalid paths, budgets or policy combinations.
+    /// Policy values exceed admission ceilings or violate representation limits or cross-field bounds.
     pub fn validate(&self) -> Result<(), ConfigurationError> {
         // Three bits are reserved by the bounded host queue implementation.
         // This is representability, not the operator-selected capacity default.
@@ -596,7 +596,7 @@ pub trait ConfigurationRepository {
     /// Compare-and-swap a complete policy and retain actor/time/parent provenance.
     ///
     /// # Errors
-    /// The store cannot persist the settings.
+    /// The expected revision is stale, the policy or provenance is invalid, or the store cannot persist the new snapshot.
     fn update(
         &mut self,
         expected: Hash32,

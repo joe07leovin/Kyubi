@@ -155,7 +155,7 @@ impl BusinessActionRequest {
     /// Vendor schema validation and local authorization remain separate checks.
     ///
     /// # Errors
-    /// The target, context, requested payload or action identity is invalid.
+    /// The common command context is invalid or the parameter bytes exceed the payload limit.
     pub fn new(
         id: CommandId,
         target: BusinessTarget,

@@ -389,7 +389,7 @@ impl InstalledSources {
             if whole_ms < connection.policy.request_timeout_ms {
                 return Err(SourceConfigError::Readiness {
                     id: connection.id.clone(),
-                    whole_ms: whole_ms,
+                    whole_ms,
                     exchange_ms: connection.policy.request_timeout_ms,
                 });
             }
@@ -432,7 +432,7 @@ impl InstalledSources {
                             .iter()
                             .find(|runtime| &runtime.id == id)
                             .cloned()
-                            .ok_or_else(|| SourceConfigError::CapturedRuntime)
+                            .ok_or(SourceConfigError::CapturedRuntime)
                     })
                     .transpose()?;
                 Ok(crate::adapter_capabilities::SourceDefinition {

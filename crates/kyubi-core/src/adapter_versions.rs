@@ -210,7 +210,7 @@ impl Compatibility {
                 return Err(VersionError::UnsupportedPeer {
                     label: peer.label.clone(),
                     version: version.clone(),
-                    accepted: accepted,
+                    accepted,
                 });
             }
         }

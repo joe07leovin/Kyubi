@@ -56,7 +56,7 @@ impl ImportPlan {
 /// Chain error indexes are positions in `batch`.
 ///
 /// # Errors
-/// The batch does not extend the verified local chain or contains invalid evidence.
+/// Stored-hash lookup fails, a replay conflicts with a stored hash, or new envelopes do not continue the local chain with consecutive ids and predecessor hashes.
 pub fn plan_import<F>(
     log: &LogId,
     head: Option<ChainHead>,

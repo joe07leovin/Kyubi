@@ -23,7 +23,7 @@ impl EdgeId {
     /// Creates an edge id. Fails unless `value` follows the format above.
     ///
     /// # Errors
-    /// The derived log name is empty.
+    /// The id is not 1–64 lowercase ASCII letters, digits or hyphens, or starts or ends with a hyphen.
     pub fn new(value: impl Into<String>) -> Result<Self, ValueError> {
         let value = value.into();
         let valid = (1..=Self::MAX_LEN).contains(&value.len())

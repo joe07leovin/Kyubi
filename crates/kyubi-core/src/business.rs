@@ -15,7 +15,7 @@ impl IdentityPart {
     /// Accepts 1–512 UTF-8 bytes without control characters.
     ///
     /// # Errors
-    /// The identity part is empty or contains control characters.
+    /// The identity part is empty, exceeds 512 UTF-8 bytes, or contains control characters.
     pub fn new(value: impl Into<String>) -> Result<Self, BusinessError> {
         let value = value.into();
         if value.is_empty() || value.len() > 512 || value.chars().any(char::is_control) {
@@ -226,7 +226,7 @@ impl PageGate {
     /// Marks only an exact expected durable identity/content receipt.
     ///
     /// # Errors
-    /// The receipt does not name a pending delivery key.
+    /// The receipt does not match an expected identity and content key.
     pub fn acknowledge(&mut self, receipt: DeliveryKey) -> Result<(), BusinessError> {
         let (_, accepted) = self
             .pending
@@ -396,7 +396,7 @@ impl BusinessObservation {
     /// Validates content and snapshot revision without normalization or I/O.
     ///
     /// # Errors
-    /// The business identity, layout, payload, or declared digest is invalid.
+    /// The payload exceeds its byte limit, or the content digest or content-based revision differs from the computed hash.
     pub fn validate(&self) -> Result<(), BusinessError> {
         if content_digest(self.operation, self.payload_kind, &self.payload)? != self.content_digest
         {

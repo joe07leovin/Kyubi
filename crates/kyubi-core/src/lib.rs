@@ -1,3 +1,9 @@
+#![deny(
+    missing_debug_implementations,
+    clippy::allow_attributes_without_reason,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc
+)]
 //! Kyubi Lite domain core.
 //!
 //! Holds the domain types (channels, readings, gaps, records, envelopes, the

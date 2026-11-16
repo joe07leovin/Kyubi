@@ -215,7 +215,7 @@ impl SourceRating {
     /// Refuse unusable or overflowing declarations without imposing a host rate.
     ///
     /// # Errors
-    /// The source rating exceeds the declared throughput or frame bounds.
+    /// The conditions text is empty or contains controls, or the total warmup and measurement duration overflows.
     pub fn validate(&self) -> Result<(), ManifestError> {
         if self.conditions.trim().is_empty()
             || self.conditions.chars().any(char::is_control)
@@ -348,7 +348,7 @@ impl AdapterManifest {
     /// protocol declarations and setup; no adapter is registered by this builder.
     ///
     /// # Errors
-    /// The native inventory is empty, duplicated, or disagrees with its package identity.
+    /// The artifact filename is not a portable single component, its digest is not lowercase SHA-256, or its declared size is zero.
     pub fn native(
         setup: SetupAdapter,
         file: PackageFile,

@@ -176,7 +176,7 @@ impl FakeSource {
     /// Discover this fixture's declared channels.
     ///
     /// # Errors
-    /// The fake source is configured to fail discovery.
+    /// This fixture always returns its declared channels and never returns an error.
     pub async fn browse(&mut self) -> Result<Vec<SourceChannel>, SourceError> {
         Ok(self.channels.clone())
     }

@@ -105,7 +105,7 @@ impl Chain {
 /// fails at index 0 with [`ChainFault::BrokenLink`].
 ///
 /// # Errors
-/// An envelope has an invalid seal, log identity, sequence, or predecessor from genesis.
+/// A sequence is not the expected next id, a predecessor hash differs from the expected chain position, or the sequence overflows.
 pub fn verify<I>(log: &LogId, envelopes: I) -> Result<Option<ChainHead>, ChainError>
 where
     I: IntoIterator,
@@ -121,7 +121,7 @@ where
 /// failure, with its index in `envelopes` and its id.
 ///
 /// # Errors
-/// An envelope fails to continue `head` with the expected identity, sequence or seal.
+/// A sequence or predecessor hash does not continue `head`, or the sequence overflows.
 pub fn verify_from<I>(head: ChainHead, envelopes: I) -> Result<ChainHead, ChainError>
 where
     I: IntoIterator,

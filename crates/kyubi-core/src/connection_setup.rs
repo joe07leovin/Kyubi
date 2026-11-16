@@ -584,6 +584,27 @@ fn unique_settings_values<'de, D: serde::Deserializer<'de>>(
     deserializer.deserialize_map(Values)
 }
 
+impl From<String> for SetupError {
+    fn from(message: String) -> Self {
+        Self::Refused(message)
+    }
+}
+impl From<&'static str> for SetupError {
+    fn from(message: &'static str) -> Self {
+        Self::Declaration(message)
+    }
+}
+
+// Provider causes remain available through Error::source, but Debug must not
+// expose a parser's captured document or credential-bearing input.
+impl std::fmt::Debug for SetupError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SetupError")
+            .field("message", &self.to_string())
+            .finish_non_exhaustive()
+    }
+}
+
 #[cfg(test)]
 mod settings_value_tests {
     use super::*;
@@ -633,26 +654,5 @@ mod settings_value_tests {
             serde_json::from_slice::<SetupDraft>(&serde_json::to_vec(&old).unwrap()).unwrap(),
             old
         );
-    }
-}
-
-impl From<String> for SetupError {
-    fn from(message: String) -> Self {
-        Self::Refused(message)
-    }
-}
-impl From<&'static str> for SetupError {
-    fn from(message: &'static str) -> Self {
-        Self::Declaration(message)
-    }
-}
-
-// Provider causes remain available through Error::source, but Debug must not
-// expose a parser's captured document or credential-bearing input.
-impl std::fmt::Debug for SetupError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SetupError")
-            .field("message", &self.to_string())
-            .finish_non_exhaustive()
     }
 }

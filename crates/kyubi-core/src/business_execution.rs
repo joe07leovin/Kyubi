@@ -24,7 +24,7 @@ impl BusinessEvidence {
     /// Extracts bounded metadata after checking the observation's content hash.
     ///
     /// # Errors
-    /// The observation or execution evidence is inconsistent with its declared identity.
+    /// The reference is not in a raw log or the observation fails payload/digest validation.
     pub fn from_observation(value: &BusinessActionObservation) -> Result<Self, ValueError> {
         if value.record.log.kind != LogKind::Raw || value.observation.validate().is_err() {
             return Err(ValueError::InvalidBusiness);
@@ -126,7 +126,7 @@ impl BusinessExecutionRecord {
     /// Validates bounded identities and cross-log reference shape.
     ///
     /// # Errors
-    /// The execution event contains invalid evidence.
+    /// The actor, write-log references, reference ordering, or raw evidence scope/time is invalid.
     pub fn new(
         request: RecordRef,
         by: ActorId,
