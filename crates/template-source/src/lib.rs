@@ -11,6 +11,7 @@ use tokio::{
     time::{Duration, timeout},
 };
 use tokio_util::codec::{Framed, LinesCodec, LinesCodecError};
+mod simulator_ledger;
 
 /// Replace these fixture settings in the adjacent connectors policy, not in code.
 #[derive(serde::Deserialize)]
@@ -351,6 +352,9 @@ pub async fn simulate(listener: TcpListener, version: String) -> Result<(), Stri
     }
     let policy = policy()?;
     let confirmed = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let witness = std::sync::Arc::new(std::sync::Mutex::new(
+        simulator_ledger::Witness::environment()?,
+    ));
     loop {
         let (socket, _) = listener.accept().await.map_err(|e| e.to_string())?;
         let hello = serde_json::to_string(&vec![
@@ -367,6 +371,7 @@ pub async fn simulate(listener: TcpListener, version: String) -> Result<(), Stri
         let limit = policy.frame_bytes.get();
         let confirmed = confirmed.clone();
         let queue_records = policy.queue_records.get();
+        let witness = witness.clone();
         tokio::spawn(async move {
             let mut stream = Framed::new(socket, LinesCodec::new_with_max_length(limit));
             if stream.send(hello).await.is_err() {
@@ -430,6 +435,9 @@ pub async fn simulate(listener: TcpListener, version: String) -> Result<(), Stri
                     if stream.send(reply).await.is_err() {
                         break;
                     }
+                    if value < queue_records {
+                        record_sent(&witness, value + 1, true);
+                    }
                     continue;
                 }
                 if request != "read" {
@@ -442,8 +450,29 @@ pub async fn simulate(listener: TcpListener, version: String) -> Result<(), Stri
                 if stream.send(reply).await.is_err() {
                     break;
                 }
+                record_sent(&witness, value, false);
             }
         });
+    }
+}
+fn record_sent(
+    witness: &std::sync::Mutex<Option<simulator_ledger::Witness>>,
+    value: u64,
+    queue: bool,
+) {
+    let outcome = witness
+        .lock()
+        .map_err(|_| "Simulator witness lock failed".to_owned())
+        .and_then(|mut witness| {
+            witness
+                .as_mut()
+                .map_or(Ok(()), |w| w.sent(value, queue).map_err(|e| e.to_string()))
+        });
+    if let Err(cause) = outcome {
+        // Only the explicitly instrumented disposable simulator reaches this path.
+        // A measurement failure ends the fixture; it must never look like a pass.
+        eprintln!("Simulator witness failed: {cause}");
+        std::process::exit(1);
     }
 }
 /// Standard server or disposable simulator; replace only package-specific behavior.

@@ -1,0 +1,104 @@
+# Development-only resource limits. Percent CPU is one logical core = 100%.
+default_scenario = "cycles"
+poll_seconds = 0.5
+catchup_seconds = 90
+warmup_seconds = 30
+random_seed = 2611
+restart_reserve_seconds = 3
+minimum_free_bytes = 2147483648
+minimum_free_disk_bytes = 2147483648
+maximum_processes = 128
+# Counts include sent, sealed, record identities and delivery attempts.
+# Admits the two-hour case at its declared rate; disk/free-space gates still apply.
+maximum_records = 100000000
+maximum_line_bytes = 1048576
+tail_lines_per_poll = 10000
+cleanup_seconds = 15
+seconds_per_day = 86400
+cpu_percent_scale = 100
+long_test_threads = "2"
+verify_records_pattern = "(?m)^Records: ([0-9]+)$"
+prevent_sleep = true
+
+[budget]
+# Initial measured envelope, not a production capacity promise.
+offered_values_per_second = 20000
+collector_peak_bytes = 536870912
+collector_cpu_percent = 200
+# Whole owned runtime tree, including package processes and launch overhead.
+runtime_peak_bytes = 1073741824
+runtime_cpu_percent = 400
+
+[length.short]
+seconds = 180
+[length.long]
+seconds = 7200
+
+[pressure]
+# Compose the existing repeat runner/load workers; no second load generator.
+runs = 1
+short_timeout_seconds = 600
+long_timeout_seconds = 10800
+
+# Fractions sum to one. Five seeded kills in load, outage and catch-up.
+[[phase]]
+name = "load"
+fraction = 0.25
+available = true
+kills = 5
+[[phase]]
+name = "outage-1"
+fraction = 0.08
+available = false
+kills = 2
+[[phase]]
+name = "reconnect-1"
+fraction = 0.04
+available = true
+kills = 0
+[[phase]]
+name = "outage-2"
+fraction = 0.08
+available = false
+kills = 2
+[[phase]]
+name = "reconnect-2"
+fraction = 0.04
+available = true
+kills = 0
+[[phase]]
+name = "outage-3"
+fraction = 0.08
+available = false
+kills = 1
+[[phase]]
+name = "catch-up"
+fraction = 0.43
+available = true
+kills = 5
+
+[toxiproxy]
+version = "2.13.0"
+license = "MIT"
+source = "https://github.com/Shopify/toxiproxy/releases/tag/v2.13.0"
+license_source = "https://github.com/Shopify/toxiproxy/blob/v2.13.0/LICENSE"
+advisories = "https://osv.dev/list?q=github.com%2FShopify%2Ftoxiproxy%2Fv2"
+
+[toxiproxy.windows-amd64]
+path = ".build-tools/026/toxiproxy-server.exe"
+url = "https://github.com/Shopify/toxiproxy/releases/download/v2.13.0/toxiproxy-server-windows-amd64.exe"
+sha256 = "04b710eefd7690c89f7cc67289e3e14618f1ff3c26e4a5f752a34a879b895bab"
+[toxiproxy.linux-amd64]
+path = ".build-tools/026/toxiproxy-server"
+url = "https://github.com/Shopify/toxiproxy/releases/download/v2.13.0/toxiproxy-server-linux-amd64"
+sha256 = "bf529e8bb9a05cd293f45a3f1d0aa66ff9469680dcdca7e0ebeae21f1b83de89"
+[toxiproxy.linux-arm64]
+path = ".build-tools/026/toxiproxy-server"
+url = "https://github.com/Shopify/toxiproxy/releases/download/v2.13.0/toxiproxy-server-linux-arm64"
+sha256 = "9a7e2db359153772f26f9382adf5cd7305ee9d4cb2d4956922b5df38fe16c37e"
+
+[scenario.cycles]
+description = "Load, three outages/reconnects and catch-up, five kills per main phase"
+[scenario.destination-down]
+description = "Destination unavailable for the entire measured run, then recover and count"
+phase = [{ name = "outage", fraction = 1.0, available = false, kills = 5 }]

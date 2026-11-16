@@ -1,0 +1,33 @@
+[[case]]
+id = "template-store-forward"
+source = "template-source-queue"
+destination = "template-sink"
+offered_values_per_second = 10
+minimum_initial_readings = 1
+producer_replays = true
+fixture = "Existing finite replay queue and durable receipt sink; one replay channel (the template contract's declared limit), no replacement generator."
+
+[case.source_override]
+environment = { KYUBI_SIMULATOR_LEDGER = "{work}/sent.jsonl", KYUBI_SIMULATOR_CHANNEL = "template-source-queue/counter", KYUBI_SIMULATOR_LEDGER_BYTES = "536870912", KYUBI_ADAPTER_DATA_DIRECTORY = "{work}/fixture-data" }
+policy = { interval_ms = 100 }
+
+[case.source_override.runtime_documents."policy.toml"]
+source = "connectors/template-source/policy.toml"
+replacements = { "queue_records = 10000" = "queue_records = 1000000000" }
+
+[[case.prepare_documents]]
+directory = "{work}/fixture-data"
+source = "connectors/template-source"
+replacements = { "queue_records = 10000" = "queue_records = 1000000000" }
+
+[case.route]
+setting = "endpoint"
+upstream = "{endpoint}"
+replacement = "{proxy_endpoint}"
+
+[[case.toxics]]
+name = "measured-latency"
+type = "latency"
+stream = "downstream"
+toxicity = 1.0
+attributes = { latency = 2, jitter = 0 }

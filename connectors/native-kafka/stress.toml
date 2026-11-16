@@ -1,0 +1,116 @@
+# One unchanged source package and one unchanged destination package.
+[[case]]
+id = "plant-store-forward"
+source_finished = true
+source_claims = true
+source = "opcua"
+destination = "kafka-loopback"
+offered_values_per_second = 2000
+minimum_initial_readings = 2000
+source_duplicates = "identical-state"
+producer_replays = true
+fixture = "asyncua 2.1.0 reference server; librdkafka in-memory MockCluster, not a durable real broker. Process pause preserves broker state; not a broker-restart qualification."
+
+[case.destination_override]
+duplicates = "identical-evidence"
+
+[case.source_override]
+simulator_command = ["{python}", "{root}/connectors/native-opcua/tests/rehearsal.py", "--serve", "{work}/reference-server", "--port", "{port}", "--stress", "{work}/source-profile.json"]
+channels_file = "{work}/channels.json"
+policy = { interval_ms = 100, request_bytes = 1000000, response_bytes = 1000000 }
+
+[case.source_profile]
+points = 2000
+maximum_monitored_items = 100000
+point_prefix = "Counter-"
+source = "opcua"
+period_seconds = 1.0
+control_poll_seconds = 0.05
+ledger = "{work}/sent.jsonl"
+ledger_bytes = 4294967296
+inventory = "{work}/channels.json"
+start = "{work}/start"
+stop = "{work}/stop"
+finished = "{work}/finished"
+claims = "{work}/claims.json"
+channel_settings = { sampling_interval_ms = "100", queue_size = "200" }
+
+# Real broker uses the existing pinned image and independent consumer. It is optional
+# on the laptop but selects the same count/phase/resource checks, not another harness.
+[[case]]
+id = "plant-store-forward-server"
+source_finished = true
+source_claims = true
+source = "opcua"
+destination = "kafka"
+offered_values_per_second = 2000
+minimum_initial_readings = 2000
+source_duplicates = "identical-state"
+producer_replays = true
+fixture = "asyncua 2.1.0; Redpanda v24.3.18 (the existing Kafka-protocol server, one CPU/1 GiB). Substitute reason: existing pinned smoke broker and independent librdkafka consumer; not proof against Apache Kafka."
+down_commands = [["docker", "pause", "{owner}"]]
+up_commands = [["docker", "unpause", "{owner}"]]
+
+[case.destination_override]
+duplicates = "identical-evidence"
+
+[case.source_override]
+simulator_command = ["{python}", "{root}/connectors/native-opcua/tests/rehearsal.py", "--serve", "{work}/reference-server", "--port", "{port}", "--stress", "{work}/source-profile.json"]
+channels_file = "{work}/channels.json"
+policy = { interval_ms = 100, request_bytes = 1000000, response_bytes = 1000000 }
+
+[case.source_profile]
+points = 2000
+maximum_monitored_items = 100000
+point_prefix = "Counter-"
+source = "opcua"
+period_seconds = 1.0
+control_poll_seconds = 0.05
+ledger = "{work}/sent.jsonl"
+ledger_bytes = 4294967296
+inventory = "{work}/channels.json"
+start = "{work}/start"
+stop = "{work}/stop"
+finished = "{work}/finished"
+claims = "{work}/claims.json"
+channel_settings = { sampling_interval_ms = "100", queue_size = "200" }
+
+# Isolate the pre-existing position fault if the many-point setup cannot start.
+# This is a one-point regression, explicitly not the many-point qualification.
+[[case]]
+id = "plant-position-regression"
+source_finished = true
+source_claims = true
+source = "opcua"
+destination = "kafka"
+offered_values_per_second = 10
+minimum_initial_readings = 1
+source_duplicates = "identical-state"
+producer_replays = true
+fixture = "One-point regression only; existing pinned Redpanda v24.3.18 server and independent consumer. Isolates destination progress from the separate many-point readiness failure; not load qualification."
+down_commands = [["docker", "pause", "{owner}"]]
+up_commands = [["docker", "unpause", "{owner}"]]
+
+[case.destination_override]
+duplicates = "identical-evidence"
+
+[case.source_override]
+simulator_command = ["{python}", "{root}/connectors/native-opcua/tests/rehearsal.py", "--serve", "{work}/reference-server", "--port", "{port}", "--stress", "{work}/source-profile.json"]
+channels_file = "{work}/channels.json"
+policy = { interval_ms = 100 }
+
+[case.source_profile]
+points = 1
+maximum_monitored_items = 1000
+point_prefix = "Counter-"
+source = "opcua"
+period_seconds = 0.1
+control_poll_seconds = 0.05
+ledger = "{work}/sent.jsonl"
+ledger_bytes = 536870912
+inventory = "{work}/channels.json"
+start = "{work}/start"
+stop = "{work}/stop"
+finished = "{work}/finished"
+claims = "{work}/claims.json"
+channel_settings = { sampling_interval_ms = "100", queue_size = "200" }

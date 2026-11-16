@@ -1,5 +1,5 @@
 # 026 — Stress tool, stage one: store and forward on a bad day
-Status: BRIEF
+Status: BUILT
 
 Do this before the REDO of 024.
 
@@ -67,5 +67,19 @@ Check:
 - Tutorial: docs/tutorials/026-stress.md, how to run a case and read its result.
 
 ## Result
+Commit: this task commit; submitted for review, not a claim that the runtime qualifies at every load.
+Changed: data-declared stress runner reuses smoke/repeat workers, Toxiproxy and owned cleanup; owner-approved bounded passive sent witnesses share one format; UDP port allocation fixed.
+Scoped gates PASS: fmt; affected source all-target Clippy and consumer-example Clippy (-D warnings); source tests 6; adapter guard 1; Python 62 (one Docker-cleanup fixture excluded) + outgoing-witness tests 2.
+Integration PASS: unchanged real-broker and BACnet smoke, short/deep; WAL verify in completed stress runs. Table memory/CPU = collector peaks; package/tree peaks and bytes/day are in JSON.
+| Case | Sent / sealed / delivered unique (raw) | Lost / repeats (all records) / reordered | Values/s | MiB / CPU% | Catch-up s | Bytes/value | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| Template, three outages/15 kills | 1358 / 1358 / 1358 (1367) | 0 / 17 / 0 | 6.97 | 24.89 / 265.96 | 2.46 | 373.42 | FAIL CPU budget |
+| Template, whole-run outage/5 kills | 1622 / 1622 / 1622 (1622) | 0 / 0 / 0 | 7.98 | 25.31 / 248.93 | 17.59 | 369.03 | FAIL CPU budget |
+| Real broker, one point/15 kills | 863 / 845 / 845 (845) | 18 / 0 / 0 | 3.96 | 25.55 / 119.32 | 1.83 | 241.47 | FAIL before-seal loss |
+| Many-point pair, 2000 points | Not measured: connection readiness timed out before collection | — | — | — | — | — | FAIL setup; cause unconfirmed |
+| Template under existing CPU/disk pressure, 15 kills | 1030 / 1030 / 1030 (1136) | 0 / 212 / 0 | 4.98 | 24.53 / 157.58 | 11.19 | 375.47 | PASS; identical declared repeats |
+Tool negatives PASS: dishonest sent claims, one dropped receipt, order/changed-repeat/injection/bounds, low-memory refusal, documented lagging position; tutorial: docs/tutorials/026-stress.md.
+Evidence: ../kyubi-evidence/026/index.json links bounded results, policies, logs and raw runs; actual old Kafka position fault NOT reproduced on current main, no cause or product fix claimed.
+Limits: hours-long and non-Windows runs not completed; 2000-point load not qualified; no real PLC, many-pair, hostile-input system or cloud qualification (outside stage one); budgets/deadlines were not relaxed to pass.
 
 ## Review

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Independent simulator sent-value witness (one object per UTF-8 line)",
+  "type": "object",
+  "required": ["channel", "value"],
+  "additionalProperties": false,
+  "properties": {
+    "channel": {"type": "string", "minLength": 1},
+    "value": {},
+    "replayed": {"type": "boolean", "description": "A retransmission of a previously witnessed queue event, never inferred from Kyubi confirmation."}
+  }
+}

@@ -58,6 +58,7 @@ owner's design.
 - `kyubi replica` — import acknowledged sealed data into a local replica.
 - `kyubi settings` — show or revise runtime settings.
 - `python tools/smoke/run.py` — smoke-test every installed package against a simulator.
+- `python tools/build_setup.py -- python tools/stress/run.py --case template-store-forward` — count store-and-forward delivery through load, outages and owned collector kills; [rehearsal guide](docs/tutorials/026-stress.md).
 
 ## Guides
 
