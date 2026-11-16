@@ -74,7 +74,8 @@ $env:KYUBI_TEST_PLUGIN_PYTHON = $python
 ```
 
 This installs a small destination package and runs it as a real process. The run takes a
-while (the slowest check sends 100,000 records two at a time). Expect:
+while (the slowest check sends 100,000 records at the package's own batch size, then
+4,000 more two at a time). Expect:
 
 ```text
 test hostile_package_replies_and_error_output_stay_bounded ... ok
@@ -95,7 +96,9 @@ What that run checked, in plain words:
 3. A far side down for 500 tries: the waits reach the ceiling, each try is one attempt and
    nothing more, one outage line and one recovery line, nothing lost.
 4. Three destinations failing at the same moment: their next tries are spread apart.
-5. 100,000 records behind an outage: all arrive once, in order, no faster than the pace.
+5. 100,000 records behind an outage, sent at the package's own batch size, and 4,000 sent
+   two at a time: all arrive once, in order, no faster than the pace, each within its
+   time limit.
 6. A destination that crashes at every start, beside a healthy one: three restarts, then a
    stop with one alarm; the healthy one delivers everything and is never restarted.
 7. A month of running: counters stop at their limit instead of wrapping, waits stay under
