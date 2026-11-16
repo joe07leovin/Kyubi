@@ -359,4 +359,30 @@ mod tests {
         store.resume("db", &log).unwrap();
         assert!(store.set_aside_summaries().unwrap().is_empty());
     }
+    #[test]
+    fn a_new_revision_replays_but_a_new_destination_keeps_its_start_setting() {
+        use kyubi_core::adapter_sink::Bookmark;
+        let directory = tempfile::tempdir().unwrap();
+        let store = FilePositions::new(directory.path().to_owned());
+        let log = kyubi_core::testing::sample_log();
+        store.select_revision("db", &log, "one").unwrap();
+        assert_eq!(store.bookmark("db", &log).unwrap(), Bookmark::New, "new");
+        store.save("db", &log, SeqId::new(7).unwrap()).unwrap();
+        store.select_revision("db", &log, "one").unwrap();
+        assert_eq!(
+            store.bookmark("db", &log).unwrap(),
+            Bookmark::At(Some(SeqId::new(7).unwrap()))
+        );
+        store.select_revision("db", &log, "two").unwrap();
+        assert_eq!(
+            store.bookmark("db", &log).unwrap(),
+            Bookmark::At(None),
+            "replays"
+        );
+        // A bookmark from before revisions were recorded also replays.
+        let other = FilePositions::new(directory.path().join("other"));
+        other.save("db", &log, SeqId::new(3).unwrap()).unwrap();
+        other.select_revision("db", &log, "one").unwrap();
+        assert_eq!(other.bookmark("db", &log).unwrap(), Bookmark::At(None));
+    }
 }
