@@ -438,12 +438,19 @@ class Exercise:
             ledger.close()
 
 
-def run(case, length="short", binary=None, no_build=False, policy=None, scenario=None):
+def run_policy(case, length, policy=None, scenario=None):
     policy = copy.deepcopy(policy or POLICY)
     policy["warmup_seconds"] = case.get("warmup_seconds", policy["warmup_seconds"])
+    policy["length"][length]["seconds"] = case.get("length_seconds", {}).get(length, policy["length"][length]["seconds"])
+    policy["restart_reserve_seconds"] = case.get("restart_reserve_seconds", policy["restart_reserve_seconds"])
     scenario = scenario or case.get("scenario", policy["default_scenario"])
     policy["phase"] = policy["scenario"][scenario].get("phase", policy["phase"])
     validate(policy, case, length)
+    return policy, scenario
+
+
+def run(case, length="short", binary=None, no_build=False, policy=None, scenario=None):
+    policy, scenario = run_policy(case, length, policy, scenario)
     try:
         import psutil
     except ImportError as error:

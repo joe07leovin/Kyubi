@@ -1,5 +1,5 @@
 # 027 — Two findings of the stress tool: declared loss, and 2,000 points
-Status: STUCK
+Status: BUILT
 
 ## Brief
 Goal: WANT "Never break" and 2a3b2. The stress tool's first runs (task 026, known holes 37
@@ -38,19 +38,28 @@ Check: fmt; clippy -D warnings; `cargo test --workspace` (RUST_TEST_THREADS=2 on
 no-Docker smoke; the stress cases re-run with their new results in Result; tutorial
 docs/tutorials/026-stress.md updated where the result changes.
 
+## Owner decision (supersedes the timed-gap and 20,000-point requirements above)
+A gap means possible loss between the last sealed reading and the next sealed
+reading of each channel it names, by order, not time. Count sent values of that
+channel strictly after its last sealed value and before its first value after
+restart as declared. No clock widening or log-format change. Update the gap
+documentation, rerun 2,000 points, commit, fill Result and set BUILT. The
+20,000-point load and recovery of in-flight values after restart belong to a new
+task and must be listed in Result. CPU-on-restart (39) and log size (40) stay outside scope.
+
 ## Result
-Commit: this commit; partial implementation, not BUILT.
-Changed: timestamped bounded sent witnesses, indexed gap correlation, per-missing-value evidence, fixed-prefix readback, separate counting drain, honest partial/failure output; late queued sends remain witnessed after generation stops.
-Changed: shared reviewed All/Any readiness (All preserves old serialized revisions), named quiet points, timed CLI stages; native subscription budgets per exchange, indexed selection/history membership, stop intake before draining.
-Diagnosis: 4 x 500 monitored items completed in <1 s; later 3,500–4,000-item Publish arrays exceeded the default 1,000-entry decoder cap. Explicit size profiles restore 2,000-point readiness (4.496 s); 20,000-point readiness measured 30.430–37.740 s, without raising 90 s.
-Frame check: 20,000 neutral mappings encode to 10,640,379 bytes; real package decoder now accepts them under its declared 16 MiB cap (existing host ceiling), with delivery batch limits unchanged.
-Checks: fmt PASS; six affected crates Clippy -D warnings PASS; workspace 1,915 PASS, 35 ignored; final data-only destination-cap change scoped suite 7 PASS; Python stress 31 PASS, smoke 33 PASS/1 platform skip, passive witness 2 PASS; normal CLI partial-readiness regression PASS.
-Smoke: 74 ordinary PASS/24 Docker skips initially; two stale business contract failures resolved by rebuilding declared artifacts and both paths PASS (76 ordinary paths total). Stress batch FAIL; nothing ignored or unqualified is claimed as a pass.
-Complete isolated 2,000-point run: sent 61,500; sealed/unique-delivered 40,343; declared lost 10,551; unexplained 10,606; unexpected 0; source repeats 0; identical permitted destination retransmissions 576; order errors 0; WAL verifies 52,361 records.
-Independent complete prior run also failed the same gap-coverage check (10,988 unexplained), confirmed again read-only. Example: last sealed value 72 received at 16:20:17.030 UTC; missing 73 sent at 16:20:13.829; the sealed gap starts at that later receive time. No timestamp widening or source-clock trust was added.
-20,000 points: witnessed readiness kill sealed zero records; next start observes all points. Measured collector/runtime peaks 432,594,944/706,289,664 bytes satisfy memory caps; two full load attempts remain Prepared at shutdown and time out. Their counts are incomplete, not qualified loss totals.
-Positive controls: real-broker one-point case PASS, 782/772/772 sent/sealed/delivered, 10 declared, zero unexplained; template case 1,338/1,338/1,338, zero unexplained, but fails the existing CPU cap. CPU-on-restart (39) and log size (40) remain outside scope.
-STUCK: receive-time gaps cannot account for every earlier sent but still unsealed value at a kill; the strict check fails repeatedly. Deciding auditable in-flight uncertainty evidence must preserve existing gap meaning and the Brief's no-WAL-format-change constraint; the large handover failure also remains unresolved. Do not mark this task BUILT.
-Tutorial: docs/tutorials/026-stress.md updated; durable review evidence in ../kyubi-evidence/027 (including failed attempts). Historical 18 losses lack send timestamps and cannot be retroactively classified; long-form and other-OS qualification not run.
+Commit: this commit, follow-up to f4bcbe6; BUILT against the owner decision above, awaiting review.
+Changed: gap coverage uses each channel's neighbouring sealed values and their independent send ordinals; timestamps and numeric value comparisons do not decide membership. Prior readiness, per-exchange budgets and size-profile fixes are retained.
+Implementation: indexed per-channel reading order and bounded derived gap rows; overlapping gaps count missing values once. Open edges stop at captured sends; unwitnessed/ambiguous anchors cannot excuse loss. Destination loss, changed repeats, foreign receipts and reordering still fail.
+Documentation: core gap/record comments, ADR 0007, ADR 0015's unchanged history-query hints, and docs/tutorials/026-stress.md now distinguish possible ordered loss from clock metadata. No log encoding, clock widening or recovery code changed.
+Focused gates: 38 stress-tool tests PASS (clock independence, arbitrary values, overlaps, interleaving, open edges, hostile names, outside-gap and destination losses); cargo fmt --check PASS; core Clippy --all-targets -D warnings PASS; fixed gap-code tests 3 PASS, pinned Windows toolchain, two jobs/threads, no ignored tests.
+Archived evidence recheck: original witness opened read-only; same 61,500 sent and 40,343 sealed/delivered now classify all 21,157 missing as declared, zero silent loss; shared comparator PASS. Original evidence unchanged.
+Fresh 2,000-point rerun: readiness 6.204 s and 5.081 s (90 s unchanged); all 15 seeded kills, three outages/reconnects, and complete catch-up/counting ran against the existing source simulator and loopback destination.
+Counts: sent 191,500; sealed/unique-delivered 150,845; declared lost 40,655; silently lost 0. Claimed sends match; unexpected/unknown receipts/ambiguous sends/source repeats/changed repeats/order errors all 0; 576 identical destination retransmissions permitted by the existing case policy.
+Integrity/position PASS: independently received final prefix and acknowledged head both cover record 176,870; verify checks all 176,870 records, Hash chain OK; no post-seal loss or catch-up timeout.
+Timing data: observed 11–13 s debug starts cannot fit the former 9 s load slots. Only this local profile now declares 500 s and a 15 s restart reserve; five kills per main phase remain. The initial shorter attempt was unqualified, preserved; readiness deadlines, other profiles and long-run duration are unchanged.
+Resource caveat: full stress command exits FAIL solely for the existing collector CPU cap (340.52% > 200%); no budget was raised. Collector/runtime peaks 66,191,360/155,680,768 bytes satisfy memory caps. CPU-on-restart (39) and log size (40) remain outside scope.
+Deferred to a new task: 20,000-point load and its unresolved handover timeout; recovering in-flight values after restart. This task accounts for declared loss, it does not recover those values. No 20,000-point end-to-end or long/other-OS qualification is claimed.
+Evidence/tutorial: ../kyubi-evidence/027/order-decision (result, verification, readiness, effective policy, commands, per-missing-value gaps and focused logs); docs/tutorials/026-stress.md contains exact rerun commands and the CPU caveat. Prior whole-workspace/ordinary smoke evidence remains in ../kyubi-evidence/027.
 
 ## Review

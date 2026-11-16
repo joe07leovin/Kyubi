@@ -55,9 +55,14 @@ OPC Foundation stack it ships answers `HistoryRead` with
   `backfill.chunk_values` values per request (default 1000), following
   continuation points. On stop or error, continuation points are
   released (`releaseContinuationPoints = true`).
-- **Span:** the gap is in receive time (`last_seen` → `detected_at`);
-  history is in source time. The request widens it by
+- **Query hints:** gap coverage is possible loss between neighbouring sealed
+  readings by channel order ([owner amendment in ADR 0007](0007-connector-events-and-shutdown.md)).
+  The existing receive-time metadata (`last_seen` → `detected_at`) remains a
+  history-query hint, not the definition of loss coverage. History is in source
+  time. The existing request code widens that hint by
   `backfill.skew_margin` (default 5 s) each side; dedupe drops the overlap.
+  This amendment changes no request or log encoding. Recovering in-flight values
+  after a restart is a separate task; ordered loss accounting does not recover them.
 - **Rate limit, live first:** one request in flight per device, at most
   `backfill.max_requests_per_s` (default 2). Backfill pauses while the
   live queue (source → WAL) is above half full, and never shares its

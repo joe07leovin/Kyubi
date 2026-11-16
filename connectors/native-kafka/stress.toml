@@ -4,6 +4,11 @@
 # bounded bursts explicitly (20,000 entries, 1 MB message, 16 transport chunks).
 [[case]]
 id = "plant-store-forward"
+# Observed Windows debug starts take 11-13 s. A 500 s run gives each
+# two-kill outage 40 s, enough for two 15 s restart reserves; five kills
+# still run in each main phase. The 90 s readiness deadline is unchanged.
+length_seconds = { short = 500 }
+restart_reserve_seconds = 15
 source_finished = true
 source_claims = true
 source = "opcua"

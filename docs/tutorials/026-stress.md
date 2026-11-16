@@ -62,11 +62,16 @@ python tools/build_setup.py -- python tools/stress/run.py --case template-store-
 ```
 
 Open `result.json` in the printed folder. `in_log` and `unique_at_destination` must
-agree. Missing sent readings count as `declared_lost` only when their independently
-witnessed send time is inside a sealed gap for that same channel. `silently_lost`
+agree. A gap means possible loss between the last sealed reading and the next
+sealed reading of its channel, by order. Missing sent values strictly after the
+last sealed value and before the next sealed value count as `declared_lost`.
+The tool matches those anchors to the independent sent ledger and compares send
+positions, not timestamps or the numeric size of values. `silently_lost`
 (also named `lost`) and `out_of_order` must be zero. `missing.jsonl` names each absent
 reading and its covering gap record, or says `silent`; `gaps_covering_no_sent` shows
-gaps covering no witnessed send. Older witnesses without times cannot excuse a loss.
+gaps covering no witnessed send. Open edges extend only through the captured sent
+ledger; an unwitnessed or ambiguous neighbouring value cannot excuse a loss.
+Send times remain diagnostic; older witnesses without times still supply order.
 If `counting_complete` is false, counts are interim evidence, not a loss qualification.
 If readback lags during warm-up, the tool freezes the sealed head at the deadline
 and confirms that fixed prefix within its separate counting budget. Readings sealed
@@ -92,6 +97,15 @@ The many-point pair and its optional real-server counterpart use the **same tool
 python tools/build_setup.py -- python tools/stress/run.py --case plant-store-forward --no-build
 python tools/build_setup.py --docker -- python tools/stress/run.py --case plant-store-forward-server --no-build
 ```
+
+The local 2,000-point profile measures for 500 seconds: observed debug restarts
+take 11–13 seconds, so its data declares a 15-second restart reserve. All 15 kills
+remain; the device readiness deadline is unchanged. Small-fixture defaults stay
+unchanged, and the case's two-hour form retains its original duration.
+The completed local run sealed and independently delivered 150,845 of 191,500
+witnessed values; the remaining 40,655 were declared by ordered gaps. Silent loss,
+post-seal loss and reordering were zero. The command still printed `FAIL` for the
+existing collector CPU cap; the result preserves that separate resource failure.
 
 The second command requires running Docker and the declared pinned server image.
 Its case names Redpanda as a Kafka-protocol substitute; the first uses the client
@@ -126,11 +140,10 @@ covers separate readiness and drain deadlines; it does not enlarge either deadli
 The destination's initial neutral mapping snapshot also exceeds 8 MiB at this size;
 its declared frame cap uses the existing 16 MiB host ceiling. Delivery batches keep
 their separate record limit.
-Current laptop qualification remains blocked: both point counts become ready, but
-the many-point kill run has confirmed sends outside sealed gaps, and the larger
-run times out during configuration handover. Its incomplete counts are not a loss
-qualification. A send can precede the last reading's receive time while still being
-unsealed at a kill; the tool reports it unexplained rather than moving the gap.
+The 20,000-point load run and recovery of in-flight values after restart are deferred
+to a separate task. Earlier large runs timed out during configuration handover;
+their incomplete counts are not a loss qualification. Ordered gap coverage accounts
+for possible loss without moving any clock or changing the log format.
 Connection policy `readiness = "all"` preserves the existing default. An explicitly
 reviewed `readiness = "any"` lets responding selected points establish a live source;
 the connection test names unseen points as **not yet observed**, not ready. Runtime

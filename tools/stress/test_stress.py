@@ -15,6 +15,17 @@ COUNT = RUN["COUNT"]
 
 
 class Counting(unittest.TestCase):
+    def test_case_duration_and_restart_reserve_are_captured_without_changing_defaults(self):
+        case = next(case for case in RUN["cases"]() if "length_seconds" in case)
+        original = copy.deepcopy(RUN["POLICY"])
+        configured, _ = RUN["run_policy"](case, "short")
+        self.assertEqual(configured["length"]["short"]["seconds"], case["length_seconds"]["short"])
+        self.assertEqual(configured["restart_reserve_seconds"], case["restart_reserve_seconds"])
+        self.assertEqual(sum(phase["kills"] for phase in configured["phase"]), 15)
+        self.assertEqual(RUN["POLICY"], original)
+        long, _ = RUN["run_policy"](case, "long")
+        self.assertEqual(long["length"]["long"], original["length"]["long"])
+
     def test_integrity_failure_is_not_hidden_by_an_unrelated_resource_failure(self):
         result = dict(counting_complete=True, silently_lost=3, budget_error="CPU budget exceeded")
         cause = RUN["failure_cause"](result)
@@ -68,46 +79,104 @@ class Counting(unittest.TestCase):
         self.fixture(sent=(1, 2), sealed=(1, 2), delivered=(1, 2))
         self.assertFalse(self.ledger.compare(claimed_sent=3)["passed"])
 
-    def gap(self, record=4, channel="source/point", start=10, end=20):
+    def gap(self, record=2, channel="source/point", start=10, end=20):
         self.ledger.sealed(dict(record=record, kind="gap", name=channel,
                                 last_seen_ms=start, time_ms=end))
 
-    def test_missing_send_inside_its_channel_gap_is_declared_once(self):
-        self.fixture(sealed=(1, 3), delivered=(1, 3))
-        self.ledger.db.execute("UPDATE sent SET time_ms=15 WHERE value='2'")
-        self.gap()
-        self.gap(5)
-        self.gap(6, "other")
+    def test_missing_send_between_sealed_values_is_declared_once_for_overlapping_gaps(self):
+        for value in (1, 2, 3):
+            self.ledger.sent(dict(channel="source/point", value=value))
+        for sequence, value in ((1, 1), (4, 3)):
+            self.ledger.sealed(dict(record=sequence, kind="reading", name="source/point", value=value))
+            self.ledger.delivered(dict(sequence=sequence))
+        self.gap(2)
+        self.gap(3)
+        self.gap(5, "other")
         result = self.ledger.compare()
         self.assertTrue(result["passed"])
         self.assertEqual((result["declared_lost"], result["silently_lost"], result["lost"]), (1, 0, 0))
         self.assertEqual((result["sealed_gaps"], result["gaps_covering_no_sent"]), (3, 1))
         self.assertEqual(list(self.ledger.missing()), [dict(channel="source/point", value=2,
-                         time_ms=15, gap_record=4, classification="declared")])
+                         time_ms=None, gap_record=2, classification="declared")])
 
-    def test_wrong_channel_outside_span_or_missing_clock_cannot_hide_loss(self):
+    def test_wrong_channel_or_gap_outside_reading_order_cannot_hide_loss(self):
         self.fixture(sealed=(1, 3), delivered=(1, 3))
         self.gap(channel="other")
-        for clock in (None, 10, 21):
-            self.ledger.db.execute("UPDATE sent SET time_ms=? WHERE value='2'", (clock,))
-            result = self.ledger.compare()
-            self.assertFalse(result["passed"])
-            self.assertEqual((result["declared_lost"], result["silently_lost"]), (0, 1))
-        self.gap(5)
-        self.ledger.db.execute("UPDATE sent SET time_ms=20 WHERE value='2'")
-        self.assertTrue(self.ledger.compare()["passed"])
-
-    def test_gap_never_excuses_a_destination_drop(self):
-        self.fixture(delivered=(1, 3))
-        self.ledger.db.execute("UPDATE sent SET time_ms=15")
-        self.gap()
+        self.gap(4)  # After the next sealed value, not over the missing value.
         result = self.ledger.compare()
         self.assertFalse(result["passed"])
         self.assertEqual((result["declared_lost"], result["silently_lost"]), (0, 1))
 
-    def test_invalid_gap_span_and_send_clock_fail_explicitly(self):
-        with self.assertRaisesRegex(ValueError, "gap time span"):
-            self.gap(start=30, end=20)
+    def test_clocks_and_numeric_value_order_do_not_define_possible_loss(self):
+        for value, clock in ((900, 30), (-5, 5), (1, 1)):
+            self.ledger.sent(dict(channel="source/point", value=value, time_ms=clock))
+        for sequence, value in ((1, 900), (3, 1)):
+            self.ledger.sealed(dict(record=sequence, kind="reading", name="source/point", value=value))
+            self.ledger.delivered(dict(sequence=sequence))
+        self.gap(start=100, end=10)  # Receive clock moved backwards; order did not.
+        result = self.ledger.compare()
+        self.assertTrue(result["passed"])
+        self.assertEqual((result["declared_lost"], result["silently_lost"]), (1, 0))
+
+    def test_interleaved_channels_keep_their_own_gap_anchors(self):
+        for channel in ("source/point", "other"):
+            for value in (1, 2, 3):
+                self.ledger.sent(dict(channel=channel, value=value))
+        for sequence, channel, value in ((1, "source/point", 1), (2, "other", 1),
+                                         (4, "other", 3), (5, "source/point", 3)):
+            self.ledger.sealed(dict(record=sequence, kind="reading", name=channel, value=value))
+            self.ledger.delivered(dict(sequence=sequence))
+        self.gap(3)
+        result = self.ledger.compare()
+        self.assertEqual((result["declared_lost"], result["silently_lost"]), (1, 1))
+        self.assertFalse(result["passed"])
+
+    def test_open_gap_edges_extend_only_through_captured_sends(self):
+        self.fixture(sealed=(1,), delivered=(1,))
+        self.gap()
+        self.assertEqual(self.ledger.compare()["declared_lost"], 2)
+        self.ledger.sealed(dict(record=4, kind="reading", name="source/point", value=3))
+        self.ledger.delivered(dict(sequence=4))
+        self.ledger.sent(dict(channel="source/point", value=4))
+        result = self.ledger.compare()
+        self.assertEqual((result["declared_lost"], result["silently_lost"]), (1, 1))
+
+    def test_unwitnessed_neighbour_cannot_be_skipped_for_an_older_anchor(self):
+        self.fixture(sealed=(1,), delivered=(1,))
+        self.ledger.sealed(dict(record=2, kind="reading", name="source/point", value=99))
+        self.ledger.delivered(dict(sequence=2))
+        self.gap(3)
+        self.ledger.sealed(dict(record=4, kind="reading", name="source/point", value=3))
+        self.ledger.delivered(dict(sequence=4))
+        result = self.ledger.compare()
+        self.assertEqual((result["declared_lost"], result["gaps_covering_no_sent"]), (0, 0))
+
+    def test_gap_before_first_reading_accounts_for_earlier_captured_sends(self):
+        self.fixture(sealed=(3,), delivered=(3,))
+        self.gap(1)
+        result = self.ledger.compare()
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["declared_lost"], 2)
+
+    def test_ambiguous_anchor_does_not_establish_a_loss_window(self):
+        self.fixture(sealed=(1, 3), delivered=(1, 3))
+        self.ledger.sent(dict(channel="source/point", value=1))
+        self.gap()
+        result = self.ledger.compare()
+        self.assertFalse(result["passed"])
+        self.assertEqual((result["declared_lost"], result["ambiguous_sent"]), (0, 1))
+
+    def test_gap_never_excuses_a_destination_drop(self):
+        self.fixture(delivered=(1, 3))
+        self.ledger.db.execute("UPDATE sent SET time_ms=15")
+        self.gap(4)
+        result = self.ledger.compare()
+        self.assertFalse(result["passed"])
+        self.assertEqual((result["declared_lost"], result["silently_lost"]), (0, 1))
+
+    def test_invalid_clock_metadata_is_still_refused(self):
+        with self.assertRaisesRegex(ValueError, "gap clock metadata"):
+            self.gap(start="30", end=20)
         with self.assertRaisesRegex(ValueError, "sent-ledger"):
             self.ledger.sent(dict(channel="a", value=1, time_ms="15"))
 
@@ -150,10 +219,15 @@ class Counting(unittest.TestCase):
 
     def test_internal_sql_never_interpolates_a_source_name(self):
         name = "a'); DROP TABLE sent; --"
-        self.ledger.sent(dict(channel=name, value=1))
-        self.ledger.sealed(dict(record=1, kind="reading", name=name, value=1))
-        self.ledger.delivered(dict(sequence=1))
-        self.assertTrue(self.ledger.compare()["passed"])
+        for value in (1, 2, 3):
+            self.ledger.sent(dict(channel=name, value=value))
+        for value in (1, 3):
+            self.ledger.sealed(dict(record=value, kind="reading", name=name, value=value))
+            self.ledger.delivered(dict(sequence=value))
+        self.gap(channel=name)
+        result = self.ledger.compare()
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["declared_lost"], 1)
 
     def test_counter_budget_fails_plainly(self):
         self.ledger.maximum = 1

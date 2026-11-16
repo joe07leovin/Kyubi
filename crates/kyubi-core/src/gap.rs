@@ -1,4 +1,4 @@
-//! Data gaps: spans in which no valid data exists for a channel (ADR 0007).
+//! Data gaps: possible loss between neighbouring sealed readings by channel order (ADR 0007).
 
 use crate::channel::ChannelId;
 use crate::encoding::{Decoder, Encoder};
@@ -52,16 +52,19 @@ impl GapCause {
     }
 }
 
-/// No valid data exists for `channel` between `last_seen` and `detected_at`.
+/// Possible loss between the last sealed reading and the next sealed reading
+/// of `channel`, by log order, not by time. Existing readings remain valid.
 ///
-/// It does not refer to any earlier record; it records an absence. A
-/// source hands one over as [`SourceEvent::Gap`](crate::SourceEvent),
-/// and it is stored as [`Record::DataGap`](crate::Record).
+/// The neighbouring records are resolved from the channel's sealed order; their
+/// references are not stored here. Until a next reading exists the gap is open.
+/// `last_seen` and `detected_at` retain their clock metadata; they do not bound
+/// possible loss. A source hands this over as [`SourceEvent::Gap`](crate::SourceEvent),
+/// stored as [`Record::DataGap`](crate::Record), with the existing encoding unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DataGap {
-    /// Channel with no data.
+    /// Channel whose ordered reading sequence may have missing values.
     pub channel: ChannelId,
-    /// Why there is no data.
+    /// Why values may be missing.
     pub cause: GapCause,
     /// Receive time of the channel's last reading before the gap. If none
     /// was received in this run, when the source started waiting for it.
