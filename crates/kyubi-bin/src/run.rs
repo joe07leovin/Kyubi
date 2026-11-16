@@ -173,6 +173,7 @@ pub(crate) fn prepare_setup(
         state_dir: crate::state::dir(config),
         log_dir: channels.log_dir(),
         edge,
+        site: channels.site.clone(),
         installed: channels
             .installed
             .definitions(settings.security)
@@ -198,6 +199,7 @@ pub(crate) struct Setup {
     state_dir: PathBuf,
     log_dir: PathBuf,
     edge: EdgeId,
+    site: Option<EdgeId>,
     installed: Vec<kyubi_core::adapter_capabilities::SourceDefinition>,
     installed_channels: Vec<SourceChannel>,
     names: Names,
@@ -312,6 +314,7 @@ async fn pipeline(
         LogMode::Sealing,
         sink.clone(),
     )
+    .site(setup.site.clone())
     .policy(setup.settings.storage)
     .max_batch_bytes(if setup.business.is_some() {
         runtime_policy.business_batch_bytes.get()

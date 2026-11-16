@@ -8,6 +8,7 @@ recovery = "_recovery"
 equipment = "_meta"
 status = "_status"
 [keys]
+site = "site"
 cause = "cause"
 conflicts = "conflicts"
 detected_at = "detectedAt"
@@ -41,6 +42,7 @@ groups = { asset = { entity = "asset", single = true }, points = { entity = "poi
 stream = "kyubi-context"
 root = "kyubi/context"
 [context.keys]
+site = "site"
 point_identity = "pointId"
 log = "log"
 sequence = "sequence"

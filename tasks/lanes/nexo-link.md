@@ -68,4 +68,13 @@ All new code here follows these; the reviewer checks each:
 - Numbers that are limits are settings or named constants with a comment saying why.
 
 ## Result
-(builder: commit per part; per "What breaks" line, what happens and the test.)
+Part 1: site attribution is covered by each new envelope's hash; legacy bytes and genesis
+remain unchanged and old records resolve to their box's site. Captured `[edge] site` selects
+new attribution. Record identities, sealed destination evidence, configurable SQL/JSON,
+MQTT/Sparkplug, context messages and Parquet carry it. Batch admission reserves its bytes.
+Checks: 143 core unit tests, 81 MQTT unit tests, 26 SQL unit tests, Parquet unit test pass;
+`enrolled_site_survives_restart_without_rewriting_earlier_records` passes using the existing
+WAL fault fixture. Site mutation and truncation are refused by
+`site_is_sealed_without_rewriting_legacy_evidence`. Clippy all targets on the seven touched
+crates passes. Full-workspace, smoke and end-to-end link checks remain for the complete build.
+Status stays BRIEF while parts 2–5 and the tutorial are being built.

@@ -1086,6 +1086,7 @@ placeholder="$"
         let log = kyubi_core::testing::sample_log();
         let envelope = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
         let mut row = Row {
+            site: log.edge.to_string(),
             context: None,
             log_name: log.to_string(),
             log: "abc".into(),

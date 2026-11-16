@@ -28,6 +28,7 @@ pub fn system_clock() -> Clock {
 pub struct WalConfig {
     pub(crate) dir: PathBuf,
     pub(crate) log: LogId,
+    pub(crate) site: Option<kyubi_core::EdgeId>,
     pub(crate) mode: LogMode,
     pub(crate) max_segment_bytes: u64,
     pub(crate) max_batch_records: usize,
@@ -74,6 +75,7 @@ impl WalConfig {
         WalConfigBuilder(WalConfig {
             dir: dir.into(),
             log,
+            site: None,
             mode,
             max_segment_bytes: policy.segment_bytes.get() as u64,
             max_batch_records: policy.batch_records.get(),
@@ -122,6 +124,12 @@ pub struct WalConfigBuilder(WalConfig);
 pub struct ConfigError(&'static str);
 
 impl WalConfigBuilder {
+    /// Site identity captured from the approved enrolment; does not rewrite earlier records.
+    pub fn site(mut self, site: Option<kyubi_core::EdgeId>) -> Self {
+        self.0.site = site;
+        self
+    }
+
     /// Inject captured host budgets. Explicit builder calls made afterward take precedence.
     pub fn policy(mut self, policy: kyubi_core::configuration::StoragePolicy) -> Self {
         self.0.max_segment_bytes = policy.segment_bytes.get() as u64;
@@ -207,6 +215,13 @@ impl WalConfigBuilder {
         let c = self.0;
         if c.max_batch_records == 0 {
             return Err(ConfigError("max_batch_records must be at least 1"));
+        }
+        if c.site.as_ref().is_some_and(|s| {
+            (1 + 4 + s.as_str().len()).saturating_mul(c.max_batch_records) >= c.max_batch_bytes
+        }) {
+            return Err(ConfigError(
+                "max_batch_bytes must hold the site attribution and record data",
+            ));
         }
         if c.max_batch_bytes == 0 {
             return Err(ConfigError("max_batch_bytes must be at least 1"));

@@ -120,6 +120,14 @@ fn batch(log: &str, envelopes: &[Envelope], layout: &Layout) -> Result<RecordBat
     }
     Ok(RecordBatch::try_from_iter_with_nullable([
         field!(
+            layout.column("site"),
+            false,
+            StringArray::from_iter_values(envelopes.iter().map(|e| {
+                e.assigned_site()
+                    .map_or_else(|| log.split('/').next().unwrap_or(log), |s| s.as_str())
+            }))
+        ),
+        field!(
             layout.column("evidence_log"),
             false,
             StringArray::from_iter_values(envelopes.iter().map(|_| log))

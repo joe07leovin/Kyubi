@@ -134,7 +134,7 @@ pub fn encode_with_layout(
         log: log.clone(),
         seq: envelope.id(),
     };
-    let (kind, json) = match envelope.record() {
+    let (kind, mut json) = match envelope.record() {
         Record::RawPayload(reading) => (
             MessageKind::State,
             value_json(reading, &record_ref, ctx, layout),
@@ -156,6 +156,12 @@ pub fn encode_with_layout(
         ),
         _ => return None,
     };
+    json.pop();
+    json.push_str(&format!(
+        ",{}:{}}}",
+        quote(layout.key("site")),
+        quote(envelope.site(log).as_str())
+    ));
     Some(KokonoeMessage { kind, json })
 }
 

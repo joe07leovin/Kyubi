@@ -119,7 +119,7 @@ pub(crate) async fn import(
         if envelope.id() > head.id() {
             break;
         }
-        let size = kyubi_wal::framed_len(envelope.record());
+        let size = kyubi_wal::framed_len(envelope.record()) + envelope.stored_size() - kyubi_core::Envelope::stored_len(envelope.record());
         ensure!(
             size <= max_bytes,
             "sealed envelope exceeds configured import batch bytes"

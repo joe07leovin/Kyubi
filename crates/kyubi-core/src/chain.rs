@@ -85,11 +85,26 @@ impl Chain {
 
     /// Seals `record` as the next envelope and advances the head.
     pub fn append(&mut self, record: Record) -> Result<Envelope, ValueError> {
+        self.append_at_site(record, None)
+    }
+
+    /// Continue the same chain with site attribution captured at enrolment.
+    ///
+    /// # Errors
+    /// Returns the sequence overflow error when the chain cannot advance.
+    pub fn append_at_site(
+        &mut self,
+        record: Record,
+        site: Option<&crate::EdgeId>,
+    ) -> Result<Envelope, ValueError> {
         let (id, prev_hash) = match self.head {
             None => (SeqId::FIRST, self.log.genesis()),
             Some(head) => (head.id.next()?, head.hash),
         };
-        let envelope = Envelope::seal(id, prev_hash, record);
+        let envelope = match site {
+            Some(site) => Envelope::seal_at_site(id, prev_hash, record, site.clone()),
+            None => Envelope::seal(id, prev_hash, record),
+        };
         self.head = Some(ChainHead::of(&envelope));
         Ok(envelope)
     }

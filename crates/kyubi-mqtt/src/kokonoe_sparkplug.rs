@@ -617,6 +617,10 @@ impl SparkplugFace {
             }
             _ => return None,
         };
+        metric.properties.push(prop(
+            self.layout.key("site"),
+            PropertyValue::String(Some(envelope.site(&self.log).to_string())),
+        ));
         self.identify(&mut metric, channel);
         let latest = Latest::of(envelope.record())?;
         let late = matches!(

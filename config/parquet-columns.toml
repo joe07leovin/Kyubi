@@ -1,4 +1,5 @@
 [columns]
+site = "site"
 evidence_log = "log"
 sequence = "record"
 evidence_hash = "hash"
