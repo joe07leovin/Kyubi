@@ -1,0 +1,8 @@
+# Disposable rehearsal budgets; keys and state are generated only in its owned directory.
+rsa_bits = 2048
+validity_days = 3650
+poll_seconds = 0.2
+request_seconds = 10
+certificate_bytes = 65536
+receipt_bytes = 536870912
+kill_cycles = 10

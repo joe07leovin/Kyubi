@@ -24,6 +24,7 @@ zeroize.workspace = true
 tokio = { workspace = true, features = ["io-std", "rt-multi-thread", "macros", "fs"] }
 [dev-dependencies]
 kyubi-front-door.workspace = true
+kyubi-nexo = { path = "../kyubi-nexo", features = ["test-support"] }
 tempfile.workspace = true
 rusqlite.workspace = true
 

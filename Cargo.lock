@@ -4441,6 +4441,7 @@ dependencies = [
  "kyubi-engine-api",
  "kyubi-front-door",
  "kyubi-http-sink",
+ "kyubi-nexo",
  "kyubi-process",
  "kyubi-security",
  "kyubi-sink-process",

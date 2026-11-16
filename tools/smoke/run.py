@@ -72,13 +72,14 @@ def command(argv, *, timeout=None, report_failure=True, **kwargs):
 
 
 class Owned:
-    def __init__(self, argv, path, *, env=None):
+    def __init__(self, argv, path, *, env=None, same_group=False):
         self.path = path
         self.output = path.open("wb")
         self.tree = None
+        self.same_group = same_group
         self.process = subprocess.Popen(argv, cwd=ROOT, stdin=subprocess.PIPE,
                                         stdout=self.output, stderr=subprocess.STDOUT, env=env,
-                                        start_new_session=os.name != "nt",
+                                        start_new_session=os.name != "nt" and not same_group,
                                         creationflags=(0x08000000 | 0x4) if os.name == "nt" else 0)  # CREATE_NO_WINDOW | CREATE_SUSPENDED.
         if os.name == "nt":
             try:
@@ -97,7 +98,10 @@ class Owned:
             if self.tree:
                 self.tree.close()
             elif self.process.poll() is None:
-                os.killpg(self.process.pid, signal.SIGKILL)
+                if self.same_group:
+                    self.process.kill()
+                else:
+                    os.killpg(self.process.pid, signal.SIGKILL)
             self.process.wait(timeout=POLICY["command_seconds"])
         finally:
             self.process.stdin.close()
@@ -496,6 +500,13 @@ def execute(case, shape, variables, exercise=None):
             for argv in expand(item.get("prepare_commands", []), variables):
                 command(argv, timeout=POLICY["prepare_seconds"])
             simulator=start_simulator(item, variables, owned)
+            for name, material in expand(item.get("environment_files", {}), variables).items():
+                # Disposable fixture credentials are generated locally, never committed or printed.
+                with Path(material["path"]).open("rb") as source:
+                    value = source.read(material["max_bytes"] + 1)
+                if len(value) > material["max_bytes"]:
+                    raise ValueError("Fixture credential exceeds its declared byte budget")
+                environment[name] = value.decode("utf-8")
             if item.get("channels_file"):
                 item["channels"] = json.loads(Path(expand(item["channels_file"], variables)).read_text(encoding="utf-8"))
             if exercise:

@@ -96,3 +96,15 @@ invitation/decision quota tests pass against the shared verified-memory fixture.
 `kyubi-nexo::tests::wal_copy_preserves_site_chain_through_restart` is refused for UnsafeStorage
 (overlay) and is reserved for the laptop. Approval/revocation primitives are integrated here so
 the receiver never exposes an unauthenticated interim import path. Status remains BRIEF.
+
+Part 4: one-use hashed invitations, verified CSR proof, explicit human approval and revocation
+are exercised through real mTLS and the installed package. Human decisions retain actor/time;
+box certificates grant no administration. The disposable fixture's OpenSSL requests, two-box
+enrolment/approval, captured site boundary, sites query and revocation pass against the shipping
+central binary. Tests `installed_link_mtls_confirmation_outage_and_reconnect_keep_exact_evidence`,
+`successful_http_with_wrong_seal_never_confirms_delivery` and
+`tls_forgery_cross_site_revocation_and_oversized_body_are_refused` pass, including persisted
+refusal counts. `installed_link_passes_the_shared_destination_contract` is refused by
+UnsafeStorage on overlay. Shared smoke and repeated central/plant hard-kill recipes are supplied;
+actual disk rehearsal is refused at mapping-history creation, not bypassed. Status stays BRIEF
+while final sites/compatibility checks and complete gate results are recorded.
