@@ -1,4 +1,4 @@
-| 38 | Kyubi did not become ready with 2,000 OPC UA points. Cause: a decoder cap on large Publish messages. Now 2,000 points are ready in 4.5 s and 20,000 in about 35 s, within the 90 s limit. | FIXED | task 027 |
+# Known holes
 
 One page. Every hole we know of, worst first. Marks: FIXED, DOING, WAITING.
 Kyubi works on a good day; this list is what we do not yet know or handle on a bad day.
@@ -72,8 +72,8 @@ Next, in this order:
 | 34 | Reading the log while Kyubi wrote fast was very slow (over two minutes for 40,000 records). The read chased the growing end and re-checked the start each time. Now one pass: 41,117 records in 12 s under load, nothing missing or repeated. | FIXED | task 025 |
 | 35 | Some settings with numbers were refused when all of Kyubi was built together. One optional feature of the JSON library leaked into every piece; it is removed and exact numbers stay inside the one adapter that needs them. | FIXED | task 025 |
 | 36 | The smoke harness picks a port with a TCP probe and gives it to a UDP simulator. When Windows has reserved that UDP port (it does after Docker has run), the BACnet case fails before it starts. | WAITING | with the stress tool |
-| 37 | A machine whose readings are not kept on its side (no history) loses what it sends while Kyubi is down. Kyubi seals a gap for each outage, so the loss is declared, but the stress tool cannot yet tell declared loss inside a gap from silent loss: 18 of 863 readings across 15 kills on OPC UA to Kafka. | WAITING | stress tool, next small change |
-| 38 | With 2,000 OPC UA points Kyubi does not become ready within its 90-second limit. Large plants have tens of thousands. | WAITING | own task |
+| 37 | Readings lost during a crash looked silent. Fixed: a gap now means possible loss between the last and next sealed reading of each channel, by order; the 2,000-point crash run has zero silent loss. | FIXED | task 027 |
+| 38 | Kyubi did not become ready with 2,000 OPC UA points. Cause: a decoder cap on large Publish messages. Now 2,000 points are ready in 4.5 s and 20,000 in about 35 s, within the 90 s limit. | FIXED | task 027 |
 | 39 | Kyubi's processor use peaks at about 250 % around each restart (budget 200 %), probably the start-up check of the whole log (see 23). | WAITING | with 23 |
 | 40 | The log takes about 370 bytes per reading: at 5,000 readings a second, roughly 160 GB a day. Compression and trimming (5) are essential, not a nice-to-have. | WAITING | with 5 |
 | 41 | Readings already sent by a machine but not yet sealed are lost when Kyubi crashes (about 3 s behind at 2,000 points). Declared, not silent, but avoidable: after a restart, ask the OPC UA server to resend what its subscription still holds. | WAITING | own task |
