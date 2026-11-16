@@ -6,7 +6,11 @@
 //! dev-dependency only; production builds never include it.
 
 // Test-only module: fixtures and assertions panic by design.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "Test fixtures and contract assertions deliberately panic on failure"
+)]
 
 mod alarms;
 pub mod command;

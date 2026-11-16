@@ -1,5 +1,8 @@
 //! Shared confirmed/unsure/remap evidence used by destination contract tests.
-#![allow(clippy::unwrap_used)]
+#![expect(
+    clippy::unwrap_used,
+    reason = "Test fixtures and contract assertions deliberately panic on failure"
+)]
 use crate::context::{Knowledge, Level, Path, PointMeaning, ResolvedContext};
 use crate::context_rows::Snapshot;
 use crate::*;

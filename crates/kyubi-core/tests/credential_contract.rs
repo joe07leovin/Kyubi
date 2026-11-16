@@ -1,5 +1,4 @@
 //! Credential declaration compatibility; no environment or secret provider I/O.
-#![allow(clippy::unwrap_used)]
 use kyubi_core::{adapter::AdapterManifest, adapter_source::SourceReply};
 
 #[test]

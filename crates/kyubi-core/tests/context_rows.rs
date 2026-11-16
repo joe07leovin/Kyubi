@@ -1,5 +1,4 @@
 //! Effective context is deterministic and cannot overwrite past meaning.
-#![allow(clippy::unwrap_used)]
 use kyubi_core::{Envelope, Record, testing::context::*};
 #[test]
 fn remap_closes_only_changed_point_and_roundtrips_sealed_evidence() {

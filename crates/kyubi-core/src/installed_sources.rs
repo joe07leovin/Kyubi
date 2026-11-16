@@ -77,7 +77,6 @@ impl SourceReadiness {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod readiness_tests {
     use super::*;
 

@@ -1,7 +1,10 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "Fixture construction deliberately panics on invalid test data"
+)]
 //! Behaviour of the test fakes that are not covered by the contract suite.
 
 // Test-only file: fixture helpers may panic on invalid constants.
-#![allow(clippy::unwrap_used)]
 
 use std::task::{Context, Poll, Waker};
 

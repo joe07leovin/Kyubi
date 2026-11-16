@@ -1,3 +1,7 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "Fixture construction deliberately panics on invalid test data"
+)]
 //! Known-answer tests that freeze canonical encoding v1 (ADR 0002) and the
 //! envelope storage form (ADR 0003).
 //!
@@ -15,7 +19,6 @@
 //! encoding version, not an updated constant.
 
 // Test-only file: fixture helpers may panic on invalid constants.
-#![allow(clippy::unwrap_used)]
 
 use std::num::NonZeroU64;
 

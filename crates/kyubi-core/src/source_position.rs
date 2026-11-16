@@ -78,7 +78,6 @@ pub fn last_sealed<'a>(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use crate::{EdgeId, Envelope, LogId, LogReplay, LogStore, Record, testing::InMemoryLogStore};
