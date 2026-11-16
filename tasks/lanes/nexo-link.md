@@ -54,5 +54,18 @@ Check: python tools/build_setup.py -- cargo fmt --check; clippy -D warnings;
 tutorial docs/tutorials/nexo-link.md: one Nexo and two plant boxes on one machine, enrol,
 approve, send, see both sites, kill one link, watch it resume.
 
+## Code rules for this piece (owner 2026-11-16, from the Rust guidelines audit)
+All new code here follows these; the reviewer checks each:
+- Errors are typed (enums or structs with Display and Error), never `Result<_, String>` or
+  `Box<dyn Error>` in a public signature; keep the cause (`#[source]`/`#[from]`), never
+  `map_err(|_| ...)`.
+- Lint overrides are `#[expect(lint, reason = "...")]`, never a bare `#[allow]`.
+- Every public type implements Debug (secrets redact, with a test); public fallible functions
+  have a `# Errors` doc section, panicking ones `# Panics`.
+- No blocking file or network work on async workers (`spawn_blocking` or an owned task).
+- Time comes from one injected clock, never `SystemTime::now()` in logic.
+- No glob re-exports and no re-exports of other crates' items; one public path per item.
+- Numbers that are limits are settings or named constants with a comment saying why.
+
 ## Result
 (builder: commit per part; per "What breaks" line, what happens and the test.)
