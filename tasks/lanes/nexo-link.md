@@ -6,7 +6,8 @@ Prompt: `Read rules.md and tasks/lanes/nexo-link.md and build it.`
 
 ## Brief
 Goal: WANT item 5, first piece (owner 2026-11-16: "Nexo is a must, that's where it all comes
-together"; first cloud AWS). Many plants send their sealed logs to one Nexo, which verifies
+together"). Cloud-agnostic: nothing may depend on one cloud; AWS is only the first place
+it is tried, later. Many plants send their sealed logs to one Nexo, which verifies
 them and shows every site in one view.
 Covers: site identity, the plant-to-Nexo link as a Kokonoe destination, Nexo's verified
 per-site copy, enrolment of a box, the "sites" view through the front door. Does not cover:
