@@ -4,6 +4,10 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-16
+- No silent loss under crashes: with 2,000 points and repeated crashes, every reading Kyubi
+  missed lies inside a recorded gap, and the stress tool now tells declared loss from silent
+  loss. 2,000 OPC UA points become ready in 4.5 seconds, 20,000 in about 35.
+  (tasks/027-stress-findings.md)
 - A stress tool counts every reading from the machine, into the sealed log and out to the
   destination, through load, outages and repeated crashes, and fails on any loss, doubling or
   reordering, or on going over a stated memory and processor budget. Its first runs found

@@ -1,5 +1,5 @@
 # 027 — Two findings of the stress tool: declared loss, and 2,000 points
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: WANT "Never break" and 2a3b2. The stress tool's first runs (task 026, known holes 37
@@ -63,3 +63,16 @@ Deferred to a new task: 20,000-point load and its unresolved handover timeout; r
 Evidence/tutorial: ../kyubi-evidence/027/order-decision (result, verification, readiness, effective policy, commands, per-missing-value gaps and focused logs); docs/tutorials/026-stress.md contains exact rerun commands and the CPU caveat. Prior whole-workspace/ordinary smoke evidence remains in ../kyubi-evidence/027.
 
 ## Review
+Verdict: DONE (2026-11-16). Checked on the laptop at 2a5355a: fmt; workspace clippy
+-D warnings; `cargo test --workspace` 1,916 pass, 0 fail, 35 ignored; no-Docker smoke, which
+now includes the short stress forms. My own 2,000-point run: sent 195,500, sealed 156,654,
+delivered 156,654, declared lost 38,846, silently lost 0, out of order 0, 512 identical
+permitted repeats. Silent loss is gone; every missing reading lies between two sealed
+readings of its channel with a gap between them.
+Done means: 1 yes; 2 yes (load, kills, the tool's own negatives); 3 yes (tutorial updated);
+4 yes; 5 yes; 6 below; 7 yes.
+Still red, known, not caused by this task: every stress case fails the collector CPU budget
+(hole 39), so the smoke set is red until 39 is fixed; read its counts, not its verdict.
+Does not cover, now known holes: 20,000-point load (42), recovering in-flight readings after
+a restart (41), the stress tool reading Kyubi's status file while Kyubi writes it on Windows
+("Permission denied", 43). The 18 losses of task 026 cannot be classified after the fact.

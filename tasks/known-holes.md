@@ -1,4 +1,4 @@
-# Known holes
+| 38 | Kyubi did not become ready with 2,000 OPC UA points. Cause: a decoder cap on large Publish messages. Now 2,000 points are ready in 4.5 s and 20,000 in about 35 s, within the 90 s limit. | FIXED | task 027 |
 
 One page. Every hole we know of, worst first. Marks: FIXED, DOING, WAITING.
 Kyubi works on a good day; this list is what we do not yet know or handle on a bad day.
@@ -76,6 +76,9 @@ Next, in this order:
 | 38 | With 2,000 OPC UA points Kyubi does not become ready within its 90-second limit. Large plants have tens of thousands. | WAITING | own task |
 | 39 | Kyubi's processor use peaks at about 250 % around each restart (budget 200 %), probably the start-up check of the whole log (see 23). | WAITING | with 23 |
 | 40 | The log takes about 370 bytes per reading: at 5,000 readings a second, roughly 160 GB a day. Compression and trimming (5) are essential, not a nice-to-have. | WAITING | with 5 |
+| 41 | Readings already sent by a machine but not yet sealed are lost when Kyubi crashes (about 3 s behind at 2,000 points). Declared, not silent, but avoidable: after a restart, ask the OPC UA server to resend what its subscription still holds. | WAITING | own task |
+| 42 | With 20,000 points Kyubi becomes ready but cannot keep up with the load in the stress case. | WAITING | own task |
+| 43 | On Windows the stress tool can fail reading Kyubi's status file while Kyubi writes it (Permission denied). | WAITING | stress tool, small |
 | 16 | Rules, cloud copy and multi-site are not built yet; their bad-day behaviour is undefined. | WAITING | later, with those features |
 
 ## From the design review (2026-11-14, read of the code; the stress tool must confirm each)
