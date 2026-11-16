@@ -180,6 +180,7 @@ fn capability_definition() -> kyubi_core::adapter_capabilities::SourceDefinition
             settings: settings(),
             channels: vec![selected()],
             policy: SourcePolicy {
+                readiness: Default::default(),
                 device_address: Some("fixture://local".into()),
                 recovery: defaults.recovery,
                 interval_ms: ms(1),

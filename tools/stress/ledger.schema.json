@@ -7,6 +7,7 @@
   "properties": {
     "channel": {"type": "string", "minLength": 1},
     "value": {},
+    "time_ms": {"type": "integer", "description": "Actual send wall time in Unix milliseconds, on the same clock as the collector receive times. Missing timestamps cannot prove declared loss."},
     "replayed": {"type": "boolean", "description": "A retransmission of a previously witnessed queue event, never inferred from Kyubi confirmation."}
   }
 }

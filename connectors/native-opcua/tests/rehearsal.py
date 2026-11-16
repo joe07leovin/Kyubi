@@ -117,12 +117,20 @@ async def serve(directory, port=0, stress=None):
     index = await server.register_namespace(namespace)
     equipment = await server.nodes.objects.add_object(ua.NodeId("Fixture", index), "Fixture")
     nodes = []
+    created_at = time.monotonic()
     points = stress["points"] if stress else 1
     for ordinal in range(points):
+        if stress and stress.get("nodes_per_group") and ordinal % stress["nodes_per_group"] == 0:
+            group = stress["group_prefix"] + str(ordinal // stress["nodes_per_group"])
+            parent = await equipment.add_object(ua.NodeId(group, index), group)
+            print(f"Fixture creation: {ordinal}/{points} points in {time.monotonic()-created_at:.3f}s", flush=True)
+        elif not stress or not stress.get("nodes_per_group"):
+            parent = equipment
         name = stress["point_prefix"] + str(ordinal) if stress else "Counter"
-        node = await equipment.add_variable(ua.NodeId(name, index), name, ua.Variant(0, ua.VariantType.UInt64))
+        node = await parent.add_variable(ua.NodeId(name, index), name, ua.Variant(0, ua.VariantType.UInt64))
         nodes.append((node, f"nsu={namespace};s={name}"))
     if stress:
+        print(f"Fixture created {points} points in {time.monotonic()-created_at:.3f}s", flush=True)
         inventory = [{"protocol": {"namespace": "opcua"}, "address": address, "encoding": "u64be",
                       "settings": stress["channel_settings"]} for _, address in nodes]
         Path(stress["inventory"]).write_text(json.dumps(inventory), encoding="utf-8")
@@ -141,12 +149,13 @@ async def serve(directory, port=0, stress=None):
                 await node.write_value(ua.Variant(value, ua.VariantType.UInt64))
             await asyncio.sleep(stress["period_seconds"] if stress else 0.1)
         if ledger:
-            ledger.close()
+            ledger.checkpoint()
             Path(stress["finished"]).touch()
             # Keep the same server alive with static final values until owned cleanup;
-            # "finished" closes measurement, it must not look like a fixture crash.
+            # pending Publish responses are still real sends after generation ends.
             while not (directory / "stop").exists():
                 await asyncio.sleep(stress["control_poll_seconds"])
+            ledger.close()
 
 
 def rehearse(root):

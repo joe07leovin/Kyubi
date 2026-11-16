@@ -1007,10 +1007,8 @@ impl Driver {
         };
 
         self.withdraw_backfill();
-        // Close the session; hand over what was received, before and while
-        // closing.
-        let _ = self.hand_over(&mut subscription).await;
         if let Served::Unresponsive = served {
+            let _ = self.hand_over(&mut subscription).await;
             // Nothing more is asked of it. What it still delivers is
             // counted, on the side, then its event loop is stopped, which
             // drops the dead connection.
@@ -1034,8 +1032,11 @@ impl Driver {
             observer();
         }
         let close_deadline = Instant::now() + self.device.timeouts.session_close;
+        // Stop intake before draining. Draining first lets a fast publisher refill
+        // the bounded queue while the consumer is backpressured, so shutdown can
+        // spend its whole deadline consuming new data instead of closing. The
+        // already-received queue remains ours after the session's poller stops.
         let closed = session.close().await;
-        let _ = self.hand_over(&mut subscription).await;
         match closed {
             // Closed: the events end on their own.
             Ok(()) => {
@@ -1176,24 +1177,21 @@ impl Driver {
     }
 
     /// Creates the subscription, resolving channels by namespace URI.
-    /// Bounded by `timeouts.connect` and by the session going dead; the
-    /// error says whether the session answered.
+    /// Every service exchange is bounded by `timeouts.connect`; session death
+    /// cancels the whole selection. The host owns the whole readiness deadline.
     async fn subscribe(
         &mut self,
         session: &ReadOnlySession,
         alive: &Alive,
     ) -> Result<DeviceSubscription, Answer> {
         let created = tokio::select! {
-            created = tokio::time::timeout(
-                self.device.timeouts.connect,
-                DeviceSubscription::create(
+            created = DeviceSubscription::create(
                     session,
                     &self.device,
                     self.run,
                     self.clock.clone(),
                     &self.last_seen,
-                ),
-            ) => created.ok(),
+                ) => Some(created),
             () = alive.dead() => None,
         };
         match created {
@@ -1221,6 +1219,7 @@ impl Driver {
         let detected = tokio::select! {
             detected = tokio::time::timeout(self.device.timeouts.connect, async {
                 let namespaces = session.namespaces().await?;
+                let monitored: std::collections::HashSet<_> = self.gap_channels.iter().copied().collect();
                 let tags: Vec<(ChannelId, opcua::types::NodeId)> = self
                     .device
                     .channels
@@ -1228,7 +1227,7 @@ impl Driver {
                     .filter_map(|c| {
                         let id = c.source_channel(&self.device.id).id();
                         let node = namespaces.node_id(&c.node).ok()?;
-                        self.gap_channels.contains(&id).then_some((id, node))
+                        monitored.contains(&id).then_some((id, node))
                     })
                     .collect();
                 self.history.detect_with_limit(session, &tags, self.device.read_limits.history_tags_per_read).await.map(|()| tags)

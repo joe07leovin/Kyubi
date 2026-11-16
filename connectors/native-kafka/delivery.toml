@@ -1,5 +1,7 @@
 batch_records = 256
-request_bytes = 8388608
+# A 20,000-point neutral Open snapshot is over 8 MiB before any delivery.
+# Use the existing host ceiling; batches remain bounded separately by batch_records.
+request_bytes = 16777216
 response_bytes = 16384
 in_flight = 64
 ack_timeout_ms = 30000

@@ -99,6 +99,11 @@ impl Live {
         if selected.is_empty() {
             return Err(SourceFailure::Configuration);
         }
+        let configured: std::collections::HashSet<_> = device
+            .channels
+            .iter()
+            .map(|native| native.source_channel(&device.id))
+            .collect();
         let mut addresses = BTreeMap::new();
         let mut ids = BTreeMap::new();
         for wire in selected {
@@ -108,10 +113,7 @@ impl Live {
             let channel = wire
                 .source_channel(&device.id)
                 .map_err(|_| SourceFailure::Configuration)?;
-            if !device
-                .channels
-                .iter()
-                .any(|native| native.source_channel(&device.id) == channel)
+            if !configured.contains(&channel)
                 || addresses
                     .insert(wire.address.clone(), wire.clone())
                     .is_some()

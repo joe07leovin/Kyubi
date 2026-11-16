@@ -589,7 +589,7 @@ impl SourceFactory {
             let state = Arc::new(DeviceState::with_channels(
                 id.clone(),
                 channels.iter().map(SourceChannel::id),
-            ));
+            ).with_readiness(definition.connection.policy.readiness));
             let by = kyubi_core::ActorId::new("run")?;
             let context = self.clone();
             let observed = state.clone();

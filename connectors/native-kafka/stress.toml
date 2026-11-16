@@ -1,4 +1,7 @@
 # One unchanged source package and one unchanged destination package.
+# The reference server emits Publish arrays beyond the requested per-response
+# notification count. The 2,000-point case saw 3,500-4,000 entries: admit its
+# bounded bursts explicitly (20,000 entries, 1 MB message, 16 transport chunks).
 [[case]]
 id = "plant-store-forward"
 source_finished = true
@@ -18,6 +21,7 @@ duplicates = "identical-evidence"
 simulator_command = ["{python}", "{root}/connectors/native-opcua/tests/rehearsal.py", "--serve", "{work}/reference-server", "--port", "{port}", "--stress", "{work}/source-profile.json"]
 channels_file = "{work}/channels.json"
 policy = { interval_ms = 100, request_bytes = 1000000, response_bytes = 1000000 }
+settings = { endpoint = "{endpoint}", browse_root = "{browse_root}", security_mode = "none", acknowledge_insecure = "true", sdk_max_array_length = "20000", sdk_max_chunk_count = "16", sdk_max_message_size = "1000000" }
 
 [case.source_profile]
 points = 2000
@@ -25,6 +29,61 @@ maximum_monitored_items = 100000
 point_prefix = "Counter-"
 source = "opcua"
 period_seconds = 1.0
+control_poll_seconds = 0.05
+ledger = "{work}/sent.jsonl"
+ledger_bytes = 4294967296
+inventory = "{work}/channels.json"
+start = "{work}/start"
+stop = "{work}/stop"
+finished = "{work}/finished"
+claims = "{work}/claims.json"
+channel_settings = { sampling_interval_ms = "100", queue_size = "200" }
+
+[[case]]
+id = "plant-scale-20000"
+readiness_kill_marker = "{work}/first-monitored-item"
+scenario = "steady"
+# The CLI command encloses the independent 90 s readiness and 90 s drain
+# deadlines plus review/install I/O for a ~4 MB selection. The previous 120 s
+# parent killed this lifecycle before it could report its own stage outcome.
+# Neither inner device/exchange deadline nor the 90 s readiness gate is raised.
+command_seconds = 300
+# All-channel readiness measured 37.7 s at this size. Use the same 90 s ceiling
+# as the host, rather than the small-case tool's 30 s first-data wait.
+warmup_seconds = 90
+source_finished = true
+source_claims = true
+source = "opcua"
+destination = "kafka-loopback"
+offered_values_per_second = 4000
+minimum_initial_readings = 20000
+minimum_initial_channels = 20000
+source_duplicates = "identical-state"
+producer_replays = true
+fixture = "20,000 selected points changing every 5 seconds (4,000 nominal values/s); asyncua 2.1.0 and librdkafka MockCluster. Steady scale case; repeated kills are measured separately."
+host_policy = { "admission.max_capacity" = 8388608 }
+
+[case.destination_override]
+duplicates = "identical-evidence"
+
+[case.source_override]
+simulator_command = ["{python}", "{root}/connectors/native-opcua/tests/rehearsal.py", "--serve", "{work}/reference-server", "--port", "{port}", "--stress", "{work}/source-profile.json"]
+channels_file = "{work}/channels.json"
+# Open contains the declared selection (~3.9 MB); reply pages stay at 1 MB.
+policy = { interval_ms = 100, channels = 20000, request_bytes = 8388608, response_bytes = 1000000 }
+# At 20,000 points a Publish may contain several ticks; 100,000 entries are
+# admitted but the 128 chunks / <8 MiB message and 256 MiB queue caps remain finite.
+settings = { endpoint = "{endpoint}", browse_root = "{browse_root}", security_mode = "none", acknowledge_insecure = "true", sdk_max_array_length = "100000", sdk_max_chunk_count = "128", sdk_max_message_size = "8388480" }
+
+[case.source_profile]
+points = 20000
+readiness_marker = "{work}/first-monitored-item"
+nodes_per_group = 500
+group_prefix = "Group-"
+maximum_monitored_items = 100000
+point_prefix = "Counter-"
+source = "opcua"
+period_seconds = 5.0
 control_poll_seconds = 0.05
 ledger = "{work}/sent.jsonl"
 ledger_bytes = 4294967296
@@ -58,6 +117,7 @@ duplicates = "identical-evidence"
 simulator_command = ["{python}", "{root}/connectors/native-opcua/tests/rehearsal.py", "--serve", "{work}/reference-server", "--port", "{port}", "--stress", "{work}/source-profile.json"]
 channels_file = "{work}/channels.json"
 policy = { interval_ms = 100, request_bytes = 1000000, response_bytes = 1000000 }
+settings = { endpoint = "{endpoint}", browse_root = "{browse_root}", security_mode = "none", acknowledge_insecure = "true", sdk_max_array_length = "20000", sdk_max_chunk_count = "16", sdk_max_message_size = "1000000" }
 
 [case.source_profile]
 points = 2000

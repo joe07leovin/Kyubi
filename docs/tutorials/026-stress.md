@@ -61,8 +61,17 @@ To keep the destination down for the entire measured run, then recover it and co
 python tools/build_setup.py -- python tools/stress/run.py --case template-store-forward --scenario destination-down --no-build
 ```
 
-Open `result.json` in the printed folder. `sent`, `in_log` and
-`unique_at_destination` must agree; `lost` and `out_of_order` must be zero. An explicitly
+Open `result.json` in the printed folder. `in_log` and `unique_at_destination` must
+agree. Missing sent readings count as `declared_lost` only when their independently
+witnessed send time is inside a sealed gap for that same channel. `silently_lost`
+(also named `lost`) and `out_of_order` must be zero. `missing.jsonl` names each absent
+reading and its covering gap record, or says `silent`; `gaps_covering_no_sent` shows
+gaps covering no witnessed send. Older witnesses without times cannot excuse a loss.
+If `counting_complete` is false, counts are interim evidence, not a loss qualification.
+If readback lags during warm-up, the tool freezes the sealed head at the deadline
+and confirms that fixed prefix within its separate counting budget. Readings sealed
+later cannot rescue a source that missed the readiness deadline.
+An explicitly
 declared at-least-once destination may repeat identical evidence: `at_destination`
 counts attempts and `destination_repeats` reports them. A changed repeat fails.
 `producer_replays` counts witnessed queue retransmissions, not new generated readings.
@@ -74,6 +83,8 @@ package, plus the whole owned runtime tree (Windows memory includes process high
 marks). It reports maximum backlog, fenced recovery windows, actual readings/second, and WAL bytes per
 reading/day. CPU uses one logical core = 100%; memory peaks have the stated sampling
 interval. `verify.log` must say `Hash chain: OK`.
+At the end, the existing fixture stop port ends generation while its transport stays
+available; reviewed intake closure then drains already-offered data before counting.
 
 The many-point pair and its optional real-server counterpart use the **same tool**:
 
@@ -89,18 +100,43 @@ not proof of durable broker restart. Neither case may hide the known position fa
 if independent receipts cover the prefix but the acknowledged position does not,
 the result says `position_fault` and the command fails. Other losses stay visible too.
 
-Current laptop findings: the many-point case times out in connection readiness before
-collection; it is not a completed load measurement. The unchanged original real-broker
-smoke passes both path layouts, so the older progress fault was not reproduced on current
-main. The documented lagging observation is retained as a failing regression fixture.
-An additional one-point case isolates that check from the setup limit:
+The original many-point timeout followed a 1,000-element SDK decoder limit: the
+reference server emitted 2,000–4,000 notifications in one array despite a smaller
+requested response count. Case data now admits bounded bursts explicitly; neither
+the per-exchange nor the host's 90-second readiness deadline is raised. The unchanged
+original real-broker smoke did not reproduce the older position fault; its documented
+lagging observation remains a failing regression fixture. Isolate that check with:
 
 ```powershell
 python tools/build_setup.py --docker -- python tools/stress/run.py --case plant-position-regression --no-build
 ```
 
-Its observed progress covered the received data, but the sent witness found notifications
-missing across collector kills. A loss, a resource violation or inability to start is a
+The larger scale case uses 20,000 points changing every five seconds (4,000 nominal
+values/s), explicitly sized request/decoder bounds, and a grouped simulator address
+space. It witnesses a hard stop during setup, starts the same candidate normally,
+then measures steady collection with every selected channel required:
+
+```powershell
+python tools/build_setup.py -- python tools/stress/run.py --case plant-scale-20000 --no-build
+```
+
+`readiness.log` reports open, first-readiness and close outcomes; `commands.jsonl`
+separates CLI-stage time from device readiness. The enclosing large-case CLI budget
+covers separate readiness and drain deadlines; it does not enlarge either deadline.
+The destination's initial neutral mapping snapshot also exceeds 8 MiB at this size;
+its declared frame cap uses the existing 16 MiB host ceiling. Delivery batches keep
+their separate record limit.
+Current laptop qualification remains blocked: both point counts become ready, but
+the many-point kill run has confirmed sends outside sealed gaps, and the larger
+run times out during configuration handover. Its incomplete counts are not a loss
+qualification. A send can precede the last reading's receive time while still being
+unsealed at a kill; the tool reports it unexplained rather than moving the gap.
+Connection policy `readiness = "all"` preserves the existing default. An explicitly
+reviewed `readiness = "any"` lets responding selected points establish a live source;
+the connection test names unseen points as **not yet observed**, not ready. Runtime
+activation follows the same choice, and still requires a live session and real data.
+
+A silent loss, a resource violation or inability to start is a
 failed qualification; the tool does not label these outcomes successful.
 
 For the same workload over hours:

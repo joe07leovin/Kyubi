@@ -115,6 +115,7 @@ def wait(check, children=()):
             result = check()
             if result:
                 return result
+            last = "deadline elapsed"
         except (RuntimeError, json.JSONDecodeError, OSError) as error:
             last = str(error)
         time.sleep(POLICY["poll_seconds"])
@@ -208,7 +209,7 @@ def collect_builds(cases, variables, check_prerequisites=True):
                          *[arg for package in sorted(packages) for arg in ("-p", package)]]
 
 
-def install(case, variables, cli):
+def install(case, variables, cli, exercise=None):
     caller_variables = variables
     artifact = Path(expand(case["artifact"], variables))
     package = Path(variables["work"]) / (case["id"] + "-package")
@@ -273,6 +274,8 @@ def install(case, variables, cli):
         selected["runtime"] = runtime_id
         profile = next(item for item in document["runtime"] if item["id"] == runtime_id)
         profile["arguments"] = case["runtime"]["arguments"]
+    if exercise:
+        exercise.qualify(item=case, document=document, candidate=candidate, variables=variables)
     apply_candidate(document, candidate, cli)
     caller_variables["installed_artifact"] = str(Path(variables["state"]) / "adapter-packages" / "objects" / review["package"]["digest"] / manifest["entry"]["artifact"])
     return [rule["label"] for rule in manifest.get("compatibility", {}).get("speaks", [])]
@@ -346,10 +349,14 @@ def review_digest(reviewed):
 
 
 def apply_candidate(document, path, cli):
-    path.write_text("\n".join(key + " = " + VALUE(value) for key, value in document.items()) + "\n", encoding="utf-8")
+    write_candidate(document, path)
     reviewed = cli("connections", "review", path)
     digest = review_digest(reviewed)
     cli("connections", "apply", path, "--confirm", digest, "--trust-runtime")
+
+
+def write_candidate(document, path):
+    path.write_text("\n".join(key + " = " + VALUE(value) for key, value in document.items()) + "\n", encoding="utf-8")
 
 
 def start_simulator(case, variables, owned, suffix="simulator"):
@@ -486,7 +493,19 @@ def execute(case, shape, variables, exercise=None):
         for item in plan:
             environment.update(expand(item.get("environment", {}), variables))
         def cli(*args):
-            return command([variables["binary"], "--config", str(config), *map(str, args)], env=environment)
+            started = time.monotonic()
+            try:
+                result = command([variables["binary"], "--config", str(config), *map(str, args)], env=environment,
+                                 timeout=variables.get("command_seconds"))
+                if args[:2] in (("connections", "apply"), ("connections", "test")):
+                    with (Path(variables["work"]) / "readiness.log").open("a", encoding="utf-8") as output:
+                        output.write(result)
+                return result
+            finally:
+                with (Path(variables["work"]) / "commands.jsonl").open("a", encoding="utf-8") as output:
+                    output.write(json.dumps(dict(operation=list(map(str, args[:2])), seconds=time.monotonic()-started)) + "\n")
+        if exercise:
+            exercise.configure(cli, variables)
         simulations=[]
         version_labels={}
         for item in plan:
@@ -500,7 +519,7 @@ def execute(case, shape, variables, exercise=None):
                 item["channels"] = json.loads(Path(expand(item["channels_file"], variables)).read_text(encoding="utf-8"))
             if exercise:
                 exercise.prepare(item, variables)
-            version_labels[item["id"]] = install(item, variables, cli)
+            version_labels[item["id"]] = install(item, variables, cli, exercise)
             simulations.append((item, dict(variables), simulator))
         if exercise:
             return exercise.run(case, variables, cli, environment, simulations, owned)

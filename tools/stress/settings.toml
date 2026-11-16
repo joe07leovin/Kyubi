@@ -2,6 +2,9 @@
 default_scenario = "cycles"
 poll_seconds = 0.5
 catchup_seconds = 90
+# Independent read/count drain starts after the collector stops; it must not
+# inherit a destination catch-up deadline that has already expired.
+counting_seconds = 120
 warmup_seconds = 30
 random_seed = 2611
 restart_reserve_seconds = 3
@@ -102,3 +105,7 @@ description = "Load, three outages/reconnects and catch-up, five kills per main 
 [scenario.destination-down]
 description = "Destination unavailable for the entire measured run, then recover and count"
 phase = [{ name = "outage", fraction = 1.0, available = false, kills = 5 }]
+
+[scenario.steady]
+description = "Selected-channel scale/readiness measurement without repeated restarts"
+phase = [{ name = "steady", fraction = 1.0, available = true, kills = 0 }]

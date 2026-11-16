@@ -12,32 +12,37 @@ class Ledger:
         self.repeat_field = repeat_field
         self.channel_limit, self.guard = channel_limit, guard
         for table, columns in {
-            "sent": "channel TEXT, value TEXT",
+            "sent": "channel TEXT, value TEXT, time_ms INTEGER",
             "sealed": "sequence INTEGER UNIQUE, channel TEXT, value TEXT",
             "delivered": "sequence INTEGER, stamp TEXT",
             "records": "sequence INTEGER UNIQUE, kind TEXT",
+            "gaps": "sequence INTEGER UNIQUE, channel TEXT, start_ms INTEGER, end_ms INTEGER",
         }.items():
             # Only these immutable internal identifiers, never input names, enter SQL.
             self.db.execute(f"CREATE TABLE {table} (ordinal INTEGER PRIMARY KEY, {columns})")
         self.db.execute("CREATE INDEX sent_key ON sent(channel,value)")
+        self.db.execute("CREATE INDEX sent_time ON sent(channel,time_ms)")
         self.db.execute("CREATE INDEX sealed_key ON sealed(channel,value)")
         self.db.execute("CREATE INDEX delivered_key ON delivered(sequence)")
+        self.db.execute("CREATE INDEX gap_span ON gaps(channel,start_ms,end_ms)")
 
     def insert(self, table, row):
         self.total += 1
         if self.total > self.maximum:
             raise RuntimeError("Counting record budget exhausted; evidence kept")
         statements = {
-            "sent": "INSERT INTO sent(channel,value) VALUES (?,?)",
+            "sent": "INSERT INTO sent(channel,value,time_ms) VALUES (?,?,?)",
             "sealed": "INSERT INTO sealed(sequence,channel,value) VALUES (?,?,?)",
             "delivered": "INSERT INTO delivered(sequence,stamp) VALUES (?,?)",
             "records": "INSERT INTO records(sequence,kind) VALUES (?,?)",
+            "gaps": "INSERT INTO gaps(sequence,channel,start_ms,end_ms) VALUES (?,?,?,?)",
         }
         self.db.execute(statements[table], row)
 
     def sent(self, row):
-        if (set(row) - {"channel", "value", "replayed"} or not isinstance(row["channel"], str)
-                or not row["channel"] or type(row.get("replayed", False)) is not bool):
+        if (set(row) - {"channel", "value", "replayed", "time_ms"} or not isinstance(row["channel"], str)
+                or not row["channel"] or type(row.get("replayed", False)) is not bool
+                or ("time_ms" in row and type(row["time_ms"]) is not int)):
             raise ValueError("Invalid simulator sent-ledger record")
         key = (row["channel"], self.key(row["value"]))
         if row.get("replayed", False):
@@ -48,7 +53,7 @@ class Ledger:
             if self.total > self.maximum:
                 raise RuntimeError("Counting record budget exhausted; evidence kept")
         else:
-            self.insert("sent", key)
+            self.insert("sent", (*key, row.get("time_ms")))
 
     @staticmethod
     def key(value):
@@ -58,6 +63,11 @@ class Ledger:
         self.insert("records", (row["record"], row["kind"]))
         if row["kind"] == "reading":
             self.insert("sealed", (row["record"], row["name"], self.key(row["value"])))
+        elif row["kind"] == "gap":
+            start, end = row["last_seen_ms"], row["time_ms"]
+            if type(start) is not int or type(end) is not int or end < start:
+                raise ValueError("Invalid sealed gap time span")
+            self.insert("gaps", (row["record"], row["name"], start, end))
 
     def delivered(self, row):
         value = row.get(self.repeat_field)
@@ -72,6 +82,11 @@ class Ledger:
         # A producer ledger itself must have unique event keys, or loss is not decidable.
         ambiguous = self.db.execute("SELECT count(*) FROM (SELECT 1 FROM sent GROUP BY channel,value HAVING count(*)>1)").fetchone()[0]
         lost_seal = self.db.execute("SELECT count(*) FROM sent s WHERE NOT EXISTS (SELECT 1 FROM sealed l WHERE l.channel=s.channel AND l.value=s.value)").fetchone()[0]
+        # Gaps use the collector's receive clock. Compare the independent actual
+        # send clock, never an untrusted device/source timestamp or value order.
+        # No timestamp means no proof: older witnesses remain conservatively lost.
+        declared = self.db.execute("SELECT count(*) FROM sent s WHERE NOT EXISTS (SELECT 1 FROM sealed l WHERE l.channel=s.channel AND l.value=s.value) AND EXISTS (SELECT 1 FROM gaps g WHERE g.channel=s.channel AND s.time_ms>g.start_ms AND s.time_ms<=g.end_ms)").fetchone()[0]
+        empty_gaps = self.db.execute("SELECT count(*) FROM gaps g WHERE NOT EXISTS (SELECT 1 FROM sent s WHERE s.channel=g.channel AND s.time_ms>g.start_ms AND s.time_ms<=g.end_ms)").fetchone()[0]
         lost_delivery = self.db.execute("SELECT count(*) FROM sealed l WHERE NOT EXISTS (SELECT 1 FROM delivered d WHERE d.sequence=l.sequence)").fetchone()[0]
         unexpected = self.db.execute("SELECT count(*) FROM sealed l WHERE NOT EXISTS (SELECT 1 FROM sent s WHERE s.channel=l.channel AND s.value=l.value)").fetchone()[0]
         unknown_receipts = self.db.execute("SELECT count(*) FROM delivered d WHERE NOT EXISTS (SELECT 1 FROM records r WHERE r.sequence=d.sequence)").fetchone()[0]
@@ -97,14 +112,17 @@ class Ledger:
                     order += int(position < previous.get(channel, position))
                     previous[channel] = position
         result = dict(sent=counts["sent"], in_log=counts["sealed"], at_destination=counts["delivered"],
-                      lost=lost_seal + lost_delivery, lost_before_seal=lost_seal,
+                      lost=lost_seal - declared + lost_delivery, lost_before_seal=lost_seal,
+                      declared_lost=declared, silently_lost=lost_seal - declared + lost_delivery,
+                      sealed_gaps=self.db.execute("SELECT count(*) FROM gaps").fetchone()[0],
+                      gaps_covering_no_sent=empty_gaps,
                       lost_after_seal=lost_delivery, doubled=duplicates + repeats,
                       source_repeats=duplicates, destination_repeats=repeats,
                       producer_replays=self.sent_replays, sent_attempts=counts["sent"] + self.sent_replays,
                       changed_repeats=changed_repeats,
                       unique_at_destination=self.db.execute("SELECT count(DISTINCT d.sequence) FROM delivered d JOIN sealed l ON l.sequence=d.sequence").fetchone()[0],
                       out_of_order=order, unexpected=unexpected, unknown_receipts=unknown_receipts, ambiguous_sent=ambiguous)
-        result["passed"] = not (lost_seal or lost_delivery or order or unexpected or unknown_receipts or ambiguous
+        result["passed"] = not (result["silently_lost"] or order or unexpected or unknown_receipts or ambiguous
                                 or (duplicates and not source_repeats) or (repeats and not destination_repeats) or changed_repeats)
         result["passed"] &= not self.sent_replays or producer_replays
         if claimed_sent is not None:
@@ -115,8 +133,24 @@ class Ledger:
     def close(self):
         self.db.close()
 
+    def missing(self):
+        """One bounded streamed explanation per absent reading, never a result array."""
+        query = "SELECT s.channel,s.value,s.time_ms,(SELECT g.sequence FROM gaps g WHERE g.channel=s.channel AND s.time_ms>g.start_ms AND s.time_ms<=g.end_ms ORDER BY g.sequence LIMIT 1) FROM sent s WHERE NOT EXISTS (SELECT 1 FROM sealed l WHERE l.channel=s.channel AND l.value=s.value) ORDER BY s.ordinal"
+        for channel, value, clock, gap in self.db.execute(query):
+            if self.guard:
+                self.guard()
+            yield dict(channel=channel, value=json.loads(value), time_ms=clock,
+                       gap_record=gap, classification="declared" if gap is not None else "silent")
+
     def head(self):
         return self.db.execute("SELECT coalesce(max(sequence),0) FROM records").fetchone()[0]
+
+    def initial_ready(self, readings, channels, through=None):
+        """Check a fixed sealed prefix; later data cannot repair late readiness."""
+        total, distinct = self.db.execute(
+            "SELECT count(*),count(DISTINCT channel) FROM sealed WHERE sequence<=?",
+            (self.head() if through is None else through,)).fetchone()
+        return total >= readings and distinct >= channels
 
     def prefix_delivered(self, through, kinds):
         placeholders = ",".join("?" for _ in kinds)

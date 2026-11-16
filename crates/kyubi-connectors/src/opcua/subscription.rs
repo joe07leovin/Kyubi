@@ -120,7 +120,12 @@ impl DeviceSubscription {
         clock: Arc<dyn Clock>,
         last_seen: &HashMap<ChannelId, TimestampMs>,
     ) -> Result<Self, SessionError> {
-        let namespaces = session.namespaces().await?;
+        let namespaces = service_call(
+            device.timeouts.connect,
+            "NamespaceArray",
+            session.namespaces(),
+        )
+        .await?;
         let started = clock.wall();
         let mut channels: Vec<Channel> = device
             .channels
@@ -160,9 +165,12 @@ impl DeviceSubscription {
             max_keep_alive_count: device.read_limits.subscription_keep_alive_count.get(),
             lifetime_count: device.subscription_lifetime_count,
         };
-        let id = session
-            .create_subscription(requested, Notifications { inbox, clock, run })
-            .await?;
+        let id = service_call(
+            device.timeouts.connect,
+            "CreateSubscription",
+            session.create_subscription(requested, Notifications { inbox, clock, run }),
+        )
+        .await?;
         let revised = session.revised_subscription(id).unwrap_or(requested);
         if revised == requested {
             tracing::debug!(device = %device.id, ?revised, "subscription created");
@@ -184,9 +192,12 @@ impl DeviceSubscription {
             // failed against `opc-plc` (ADR 0013, step 9).
             let mut results = Vec::with_capacity(requests.len());
             for batch in requests.chunks(device.read_limits.monitored_items_per_call.get()) {
-                match session
-                    .create_monitored_items(id, TimestampsToReturn::Source, batch.to_vec())
-                    .await
+                match service_call(
+                    device.timeouts.connect,
+                    "CreateMonitoredItems",
+                    session.create_monitored_items(id, TimestampsToReturn::Source, batch.to_vec()),
+                )
+                .await
                 {
                     Ok(created) => results.extend(created),
                     Err(e) => {
@@ -401,6 +412,21 @@ impl DeviceSubscription {
     }
 }
 
+/// The configured service budget applies once per exchange, not once to an
+/// arbitrarily large selection. The host still owns the whole readiness deadline.
+async fn service_call<T>(
+    budget: Duration,
+    step: &'static str,
+    call: impl std::future::Future<Output = Result<T, SessionError>>,
+) -> Result<T, SessionError> {
+    tokio::time::timeout(budget, call)
+        .await
+        .map_err(|_| SessionError::TimedOut {
+            step,
+            after: budget,
+        })?
+}
+
 fn gap(
     channel: ChannelId,
     cause: GapCause,
@@ -565,6 +591,38 @@ mod tests {
     use kyubi_core::PayloadEncoding;
 
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn service_budget_is_per_exchange_not_the_whole_selection() {
+        let budget = Duration::from_millis(10);
+        for _ in 0..3 {
+            assert!(
+                service_call(budget, "CreateMonitoredItems", async {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                    Ok(())
+                })
+                .await
+                .is_ok()
+            );
+        }
+        assert!(matches!(
+            service_call(
+                budget,
+                "CreateMonitoredItems",
+                std::future::pending::<Result<(), SessionError>>()
+            )
+            .await,
+            Err(SessionError::TimedOut {
+                step: "CreateMonitoredItems",
+                ..
+            })
+        ));
+        assert!(
+            service_call(budget, "CreateMonitoredItems", async { Ok(()) })
+                .await
+                .is_ok()
+        );
+    }
 
     #[test]
     fn revised_delivery_sizing_uses_captured_policy_and_preserves_explicit_counts() {

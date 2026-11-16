@@ -9,10 +9,14 @@ use std::{
     num::{NonZeroU64, NonZeroUsize},
 };
 
-/// Captured source-process budgets. Missing fields are errors, never live defaults.
+/// Captured source-process budgets. Missing budgets are errors, never live defaults.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourcePolicy {
+    /// Required first observations before activation. Existing configurations
+    /// retain their all-selected contract; partial readiness is explicit review data.
+    #[serde(default, skip_serializing_if = "SourceReadiness::is_all")]
+    pub readiness: SourceReadiness,
     /// Physical device address for host-wide pacing; independent of connection ID.
     /// Optional override; otherwise derived from the pinned package's declared settings.
     /// Ports and URI paths do not split a network device.
@@ -45,6 +49,51 @@ pub struct SourcePolicy {
     pub cursor_bytes: NonZeroUsize,
     /// Parser nesting levels provided to the child runtime.
     pub json_depth: NonZeroUsize,
+}
+
+/// Protocol-neutral source readiness, independent of connection/session attestation.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceReadiness {
+    /// Every selected channel must have produced a reading.
+    #[default]
+    All,
+    /// A selected channel may establish readiness; unseen channels stay explicit.
+    Any,
+}
+impl SourceReadiness {
+    /// Preserve the serialized meaning and revision bindings of existing policies.
+    pub const fn is_all(&self) -> bool {
+        matches!(self, Self::All)
+    }
+    /// Never admit an empty or foreign observation as partial readiness.
+    pub const fn satisfied(self, selected: usize, observed: usize) -> bool {
+        observed > 0
+            && match self {
+                Self::All => observed >= selected,
+                Self::Any => true,
+            }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod readiness_tests {
+    use super::*;
+
+    #[test]
+    fn all_is_preserved_and_partial_readiness_requires_an_explicit_choice() {
+        assert!(SourceReadiness::default().is_all());
+        assert!(!SourceReadiness::All.satisfied(20_000, 19_999));
+        assert!(SourceReadiness::All.satisfied(20_000, 20_000));
+        assert!(!SourceReadiness::Any.satisfied(20_000, 0));
+        assert!(SourceReadiness::Any.satisfied(20_000, 1));
+        assert_eq!(
+            serde_json::to_string(&SourceReadiness::Any).unwrap(),
+            "\"any\""
+        );
+        assert!(serde_json::from_str::<SourceReadiness>("\"majority\"").is_err());
+    }
 }
 impl SourcePolicy {
     /// Apply the existing operator-selected global admission ceiling to each field.

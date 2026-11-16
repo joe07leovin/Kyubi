@@ -15,6 +15,14 @@ COUNT = RUN["COUNT"]
 
 
 class Counting(unittest.TestCase):
+    def test_integrity_failure_is_not_hidden_by_an_unrelated_resource_failure(self):
+        result = dict(counting_complete=True, silently_lost=3, budget_error="CPU budget exceeded")
+        cause = RUN["failure_cause"](result)
+        self.assertTrue(cause.startswith("3 readings are not explained by sealed gaps"))
+        self.assertIn("CPU budget exceeded", cause)
+        result["counting_complete"] = False
+        self.assertEqual(RUN["failure_cause"](result), "CPU budget exceeded")
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -35,6 +43,15 @@ class Counting(unittest.TestCase):
         self.assertTrue(result["passed"])
         self.assertEqual([result[k] for k in ("sent", "in_log", "at_destination", "lost", "doubled", "out_of_order")], [3, 3, 3, 0, 0, 0])
 
+    def test_readback_lag_can_confirm_the_deadline_prefix_but_later_data_cannot(self):
+        self.fixture(sent=(1, 2), sealed=(1,), delivered=(1,))
+        self.assertFalse(self.ledger.initial_ready(2, 2, through=2))
+        self.ledger.sealed(dict(record=2, kind="reading", name="second", value=1))
+        self.assertTrue(self.ledger.initial_ready(2, 2, through=2))
+        self.ledger.sealed(dict(record=3, kind="reading", name="late", value=1))
+        self.assertFalse(self.ledger.initial_ready(3, 3, through=2))
+        self.assertTrue(self.ledger.initial_ready(3, 3, through=3))
+
     def test_simulator_claims_more_than_arrives_at_the_log(self):
         self.fixture(sealed=(1, 3), delivered=(1, 3))
         result = self.ledger.compare()
@@ -50,6 +67,49 @@ class Counting(unittest.TestCase):
     def test_simulator_sending_fewer_than_it_claims_is_not_a_success(self):
         self.fixture(sent=(1, 2), sealed=(1, 2), delivered=(1, 2))
         self.assertFalse(self.ledger.compare(claimed_sent=3)["passed"])
+
+    def gap(self, record=4, channel="source/point", start=10, end=20):
+        self.ledger.sealed(dict(record=record, kind="gap", name=channel,
+                                last_seen_ms=start, time_ms=end))
+
+    def test_missing_send_inside_its_channel_gap_is_declared_once(self):
+        self.fixture(sealed=(1, 3), delivered=(1, 3))
+        self.ledger.db.execute("UPDATE sent SET time_ms=15 WHERE value='2'")
+        self.gap()
+        self.gap(5)
+        self.gap(6, "other")
+        result = self.ledger.compare()
+        self.assertTrue(result["passed"])
+        self.assertEqual((result["declared_lost"], result["silently_lost"], result["lost"]), (1, 0, 0))
+        self.assertEqual((result["sealed_gaps"], result["gaps_covering_no_sent"]), (3, 1))
+        self.assertEqual(list(self.ledger.missing()), [dict(channel="source/point", value=2,
+                         time_ms=15, gap_record=4, classification="declared")])
+
+    def test_wrong_channel_outside_span_or_missing_clock_cannot_hide_loss(self):
+        self.fixture(sealed=(1, 3), delivered=(1, 3))
+        self.gap(channel="other")
+        for clock in (None, 10, 21):
+            self.ledger.db.execute("UPDATE sent SET time_ms=? WHERE value='2'", (clock,))
+            result = self.ledger.compare()
+            self.assertFalse(result["passed"])
+            self.assertEqual((result["declared_lost"], result["silently_lost"]), (0, 1))
+        self.gap(5)
+        self.ledger.db.execute("UPDATE sent SET time_ms=20 WHERE value='2'")
+        self.assertTrue(self.ledger.compare()["passed"])
+
+    def test_gap_never_excuses_a_destination_drop(self):
+        self.fixture(delivered=(1, 3))
+        self.ledger.db.execute("UPDATE sent SET time_ms=15")
+        self.gap()
+        result = self.ledger.compare()
+        self.assertFalse(result["passed"])
+        self.assertEqual((result["declared_lost"], result["silently_lost"]), (0, 1))
+
+    def test_invalid_gap_span_and_send_clock_fail_explicitly(self):
+        with self.assertRaisesRegex(ValueError, "gap time span"):
+            self.gap(start=30, end=20)
+        with self.assertRaisesRegex(ValueError, "sent-ledger"):
+            self.ledger.sent(dict(channel="a", value=1, time_ms="15"))
 
     def test_queue_retransmission_must_be_witnessed_and_declared(self):
         self.fixture()
@@ -131,6 +191,42 @@ class Counting(unittest.TestCase):
 
 
 class Boundaries(unittest.TestCase):
+    def test_readiness_kill_is_witnessed_owned_and_cannot_reuse_a_stale_marker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            marker = root/"marker"
+            exercise = RUN["Exercise"](dict(id="case", fixture="fixture", source="source",
+                readiness_kill_marker=str(marker)), {}, RUN["POLICY"], "short", Mock(path=root), Mock())
+            child = Mock()
+            def witness(check, children):
+                self.assertEqual(children, [child])
+                marker.touch()
+                self.assertTrue(check())
+            variables = dict(binary="binary", config=root/"config", state=root/"state")
+            with patch.dict(RUN["SMOKE"], Owned=Mock(return_value=child), wait=witness):
+                exercise.qualify(dict(id="source"), {}, root/"candidate", variables)
+                child.stop.assert_called_once()
+                self.assertEqual(exercise.summary["readiness_kill"]["sealed_records"], 0)
+                with self.assertRaisesRegex(RuntimeError, "already exists"):
+                    exercise.qualify(dict(id="source"), {}, root/"candidate", variables)
+
+    def test_host_size_budget_is_reviewed_through_the_existing_settings_cli(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            def invoke(*args):
+                if args[:2] == ("settings", "export"):
+                    Path(args[2]).write_text('version=7\nexpected_revision="base"\n[policy.admission]\nmax_capacity=1000000\n')
+                if args[:2] == ("settings", "review"):
+                    document = RUN["tomllib"].loads(Path(args[2]).read_text())
+                    self.assertEqual(document["policy"]["admission"]["max_capacity"], 8388608)
+                    return "Review digest: exact-candidate\n"
+                return ""
+            cli = Mock(side_effect=invoke)
+            exercise = RUN["Exercise"](dict(id="fixture", fixture="fixture", host_policy={"admission.max_capacity":8388608}), {},
+                                       RUN["POLICY"], "short", Mock(), Mock())
+            exercise.configure(cli, dict(work=path))
+            self.assertEqual(cli.call_args.args, ("settings", "import", path/"host-settings.toml", "--review", "exact-candidate"))
+
     def test_pressure_composes_existing_workers_once_and_does_not_recurse(self):
         capture = Mock(return_value=0)
         with patch.dict(RUN["main"].__globals__, cases=lambda: [dict(id="fixture")]), \

@@ -337,16 +337,22 @@ async fn probe(
                     let sources = services.source.clone();
                     let captured = definition.clone();
                     let mut source = tokio::task::spawn_blocking(move || sources.source(&captured, context)).await??;
+                    let selected_count = unseen.len();
+                    let required = definition.connection.policy.readiness;
                     let readiness = async {
+                    let opened = std::time::Instant::now();
                     if let Err(error) = source.connect().await
                         && error.is_terminal() { return Err(error.into()); }
+                    println!("Source {} opened in {:.3}s; waiting for {:?} selected-channel readiness.", definition.connection.id,opened.elapsed().as_secs_f64(),required);
                     let (stop, stopped) = tokio::sync::oneshot::channel();
                     let mut events = source.run(Box::pin(async move { let _ = stopped.await; }));
                     let mut replayable=false;
-                    while !unseen.is_empty() {
+                    while !required.satisfied(selected_count, selected_count-unseen.len()) {
                         let item = std::future::poll_fn(|cx| events.as_mut().poll_next(cx)).await.context("Source ended before all selected channels were read")?;
                         match item {
-                            Ok(SourceEvent::Reading(reading)) => { unseen.remove(&reading.channel.id()); },
+                            Ok(SourceEvent::Reading(reading)) => {
+                                unseen.remove(&reading.channel.id());
+                            },
                             Ok(SourceEvent::Batch {events,..}) => {
                                 for event in events {if let SourceEvent::Reading(reading)=event {unseen.remove(&reading.channel.id());}}
                                 replayable=true;
@@ -359,11 +365,13 @@ async fn probe(
                     }
                     ensure!(observed.snapshot().link.is_some_and(|link| link.state == LinkState::Up),
                         "Readings arrived but the source did not attest a live device session; nothing activated");
+                    println!("Source {} readiness in {:.3}s: {} of {} selected channels observed.", definition.connection.id,opened.elapsed().as_secs_f64(),selected_count-unseen.len(),selected_count);
                     Ok::<_, anyhow::Error>((stop, events, replayable))
                     };
                     let (stop, mut events, replayable) = tokio::time::timeout(
                         Duration::from_millis(policy.runtime.handover_timeout_ms.get()), readiness,
-                    ).await.context("Source test exceeded readiness deadline; previous revision retained")??;
+                    ).await.with_context(|| format!("Source test exceeded readiness deadline; {} of {} selected channels unread: {}; previous revision retained", unseen.len(), selected_count,
+                        definition.connection.channels.iter().filter(|wire|wire.source_channel(&device).is_ok_and(|channel|unseen.contains(&channel.id()))).map(|wire|wire.address.as_str()).collect::<Vec<_>>().join(", ")))??;
                     if replayable {
                         drop(stop);drop(events);drop(source);
                         println!("Tested source {}: replayable batch received; disconnected without acknowledging new items. Full selected-channel readiness is checked during collection. Nothing collected or activated.",definition.connection.id);
@@ -371,11 +379,18 @@ async fn probe(
                     }
                     let _ = stop.send(());
                     tokio::time::timeout(Duration::from_millis(policy.runtime.handover_timeout_ms.get()), async {
-                        while let Some(item) = std::future::poll_fn(|cx| events.as_mut().poll_next(cx)).await { item?; }
+                        while let Some(item) = std::future::poll_fn(|cx| events.as_mut().poll_next(cx)).await {
+                            if let SourceEvent::Reading(reading)=item? {unseen.remove(&reading.channel.id());}
+                        }
                         Ok::<_, anyhow::Error>(())
                     }).await.context("Source test drain/close deadline exceeded; previous revision retained")??;
-                    println!("Tested source {}: {} selected channels received and adapter closed. Nothing collected or activated.",
-                        definition.connection.id, definition.connection.channels.len());
+                    println!("Tested source {}: {} of {} selected channels received and adapter closed (readiness: {:?}). Nothing collected or activated.",
+                        definition.connection.id, selected_count-unseen.len(), selected_count, required);
+                    for wire in &definition.connection.channels {
+                        if wire.source_channel(&device).is_ok_and(|channel|unseen.contains(&channel.id())) {
+                            println!("Not yet observed: {} (partial readiness was explicitly selected; this channel is not confirmed ready)", wire.address);
+                        }
+                    }
                 }
                 Ok::<_, anyhow::Error>(())
             };

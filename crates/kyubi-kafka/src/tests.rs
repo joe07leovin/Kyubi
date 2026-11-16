@@ -2,7 +2,79 @@
 use super::*;
 use kyubi_core::testing::{sample_log, sealed_chain};
 use rdkafka::mocking::MockCluster;
-use std::time::Duration;
+use std::{collections::BTreeMap, time::Duration};
+
+#[tokio::test]
+async fn twenty_thousand_neutral_mappings_fit_the_real_open_frame() {
+    use kyubi_core::{
+        adapter_sink::{Operation, Request, VERSION},
+        context::{Path, ResolvedContext},
+    };
+    let cluster = MockCluster::new(1).unwrap();
+    cluster.create_topic("evidence", 1, 1).unwrap();
+    let declaration = declaration().unwrap();
+    let mut settings = SetupDraft {
+        adapter: declaration.id,
+        values: declaration
+            .fields
+            .iter()
+            .map(|field| (field.id.clone(), field.default.clone().unwrap_or_default()))
+            .collect(),
+    };
+    settings.values.extend([
+        ("brokers".into(), cluster.bootstrap_servers()),
+        ("topic".into(), "evidence".into()),
+        ("security_protocol".into(), "plaintext".into()),
+    ]);
+    let mappings: Vec<_> = (0..20_000)
+        .map(|point| {
+            let address = format!("opaque://equipment/line/point-{point:032}");
+            let context = ResolvedContext {
+                path: Path::Raw(address.clone()),
+                topic: address.clone(),
+                owner: Some("collector".into()),
+                name: Some(address.clone()),
+                role: None,
+                edition: None,
+            };
+            MappingRow {
+                channel: format!("{point:064x}"),
+                fields: BTreeMap::from([
+                    ("device".into(), "collector".into()),
+                    ("address".into(), address),
+                    ("encoding".into(), "u64be".into()),
+                    ("context".into(), serde_json::to_string(&context).unwrap()),
+                ]),
+            }
+        })
+        .collect();
+    let mut open = serde_json::to_value(Request {
+        version: VERSION,
+        request_id: 1,
+        operation: Operation::Open {
+            log: sample_log().to_string(),
+            settings,
+            mappings,
+        },
+    })
+    .unwrap();
+    open["operation"]["credentials"] = serde_json::json!({});
+    let mut input = serde_json::to_vec(&open).unwrap();
+    input.push(b'\n');
+    println!("20,000-point Open: {} bytes", input.len());
+    let close = Request {
+        version: VERSION,
+        request_id: 2,
+        operation: Operation::Close {},
+    };
+    serde_json::to_writer(&mut input, &close).unwrap();
+    input.push(b'\n');
+    let policy = policy().unwrap();
+    let mut backend = Producer::new(policy.clone());
+    kyubi_sink_process::server::serve(input.as_slice(), tokio::io::sink(), &mut backend, policy)
+        .await
+        .unwrap();
+}
 
 #[tokio::test(start_paused = true)]
 async fn queue_full_after_confirmation_keeps_order_and_window() {
