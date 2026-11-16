@@ -129,6 +129,11 @@ pub trait Delivery: Send {
 /// Session factory; each destination and retry owns a separate mutable session.
 #[async_trait]
 pub trait DeliveryFactory: Send + Sync {
+    /// Fingerprint of reviewed data selections; executable-only upgrades keep their progress.
+    fn revision(&self) -> Option<String> {
+        None
+    }
+
     /// Open a session for exactly this sealed log.
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error>;
 }
@@ -318,6 +323,29 @@ impl Host {
 }
 #[async_trait]
 impl DeliveryFactory for Host {
+    fn revision(&self) -> Option<String> {
+        if !self.context {
+            return None;
+        }
+        use sha2::{Digest, Sha256};
+        let manifest = &self.configuration.package.manifest;
+        let mut hash = Sha256::new();
+        for (key, path) in &manifest.data {
+            hash.update((key.len() as u64).to_be_bytes());
+            hash.update(key.as_bytes());
+            if let Some(file) = manifest.files.iter().find(|file| &file.path == path) {
+                hash.update(file.sha256.as_bytes());
+            }
+        }
+        for (key, value) in &self.configuration.settings.values {
+            hash.update((key.len() as u64).to_be_bytes());
+            hash.update(key.as_bytes());
+            hash.update((value.len() as u64).to_be_bytes());
+            hash.update(value.as_bytes());
+        }
+        Some(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    }
+
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
         let mut session = self.spawn(Some(log))?;
         match self.open_session(&mut session, log).await {
@@ -761,6 +789,11 @@ impl ProcessSink {
                 return Err(Error::Protocol);
             }
         } else {
+            if let Some(revision) = self.factory.revision() {
+                self.positions
+                    .select_revision(&self.destination, log.log(), &revision)
+                    .map_err(|e| Error::Detail(e.to_string()))?;
+            }
             self.bind(log)?;
         }
         if let Some(reason) = &self.refusals.stopped {

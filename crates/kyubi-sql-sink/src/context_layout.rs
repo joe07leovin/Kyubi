@@ -5,16 +5,47 @@ use crate::{
     layout::Layout,
     profile::{SqlPlan, render},
 };
-use kyubi_core::context_rows::{Entity, Projection, Snapshot};
+use kyubi_core::context_rows::{Projection, Snapshot};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+/// How a site-owned table represents changes. Managed tables retain their existing behavior.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum History {
+    /// Each meaning is inserted; the next start implies the preceding end.
+    #[default]
+    AppendOnly,
+    /// Close the preceding meaning by updating its end column.
+    CloseByUpdate,
+    /// Keep one mutable row per identity.
+    CurrentState,
+}
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 /// One entity projection; every destination identifier is reviewed layout data.
 pub struct Table {
+    /// Selected destination columns populated by reviewed natural-key lookups.
+    #[serde(default)]
+    pub lookups: BTreeMap<String, crate::site_mapping::Lookup>,
+    /// Logical type key for every selected column, supplied by the layout.
+    #[serde(default)]
+    pub types: BTreeMap<String, String>,
+    /// Reference attribute to the selected target type.
+    #[serde(default)]
+    pub references: BTreeMap<String, String>,
+    /// Logical columns composing the destination's unique key.
+    pub keys: Vec<String>,
+    /// Named, explicit reason for duplicating attributes across selections.
+    pub denormalization: Option<String>,
+    /// The destination owns this table; never issue DDL for it.
+    #[serde(default)]
+    pub existing: bool,
+    /// Explicit update modes require UPDATE permission at connect.
+    #[serde(default)]
+    pub history: History,
     /// Logical row family.
-    pub entity: Entity,
+    pub entity: String,
     /// SQL identifier template over the configured evidence table.
     pub table: String,
     /// JSON collection and Influx measurement name.
@@ -23,13 +54,16 @@ pub struct Table {
     pub columns: BTreeMap<String, String>,
 }
 impl Table {
+    pub(crate) fn type_key(&self, role: &str) -> &str {
+        self.types.get(role).map(String::as_str).unwrap_or("")
+    }
     fn key(&self, role: &str) -> Result<&str, Error> {
         self.columns
             .get(role)
             .map(String::as_str)
             .ok_or_else(|| Error::Detail(format!("Context layout is missing required role {role}")))
     }
-    fn name(&self, base: &str) -> Result<String, Error> {
+    pub(crate) fn name(&self, base: &str) -> Result<String, Error> {
         let name = render(
             &self.table,
             &BTreeMap::from([("table".into(), base.into())]),
@@ -58,15 +92,16 @@ pub fn validate(layout: &Layout) -> Result<(), Error> {
             "Context layout requires one unconditional point identity column".into(),
         ));
     }
-    let mut entities = BTreeSet::new();
     let mut tables = BTreeSet::new();
     let mut documents = BTreeSet::new();
+    let mut attributes = BTreeMap::new();
+    let entities: BTreeSet<_> = layout.context.iter().map(|t| t.entity.as_str()).collect();
     for table in &layout.context {
-        if !entities.insert(table.entity)
+        if table.entity.is_empty()
             || !tables.insert(table.name("")?)
             || !documents.insert(&table.document)
         {
-            return Err(Error::Protocol);
+            return Err(Error::Detail("Duplicate or empty context selection".into()));
         }
         crate::table(&table.document)?;
         if layout.json_metadata.contains_key(&table.document)
@@ -75,82 +110,126 @@ pub fn validate(layout: &Layout) -> Result<(), Error> {
                 .iter()
                 .any(|c| c.name == table.document || c.json_scope == table.document)
         {
-            return Err(Error::Protocol);
+            return Err(Error::Detail(
+                "Context document shadows reading metadata".into(),
+            ));
         }
         let mut columns = BTreeSet::new();
         for (role, column) in &table.columns {
             crate::table(column)?;
-            if !columns.insert(column)
-                || !matches!(
-                    role.as_str(),
-                    "log"
-                        | "id"
-                        | "version"
-                        | "edition"
-                        | "valid_from"
-                        | "valid_to"
-                        | "signature"
-                        | "label"
-                        | "level"
-                        | "kind"
-                        | "parent"
-                        | "child"
-                        | "asset"
-                        | "measure"
-                        | "unit"
-                        | "sort"
-                )
+            if role.contains('.')
+                && table
+                    .denormalization
+                    .as_ref()
+                    .is_none_or(|reason| reason.trim().is_empty())
             {
-                return Err(Error::Protocol);
+                return Err(Error::Detail(format!(
+                    "Table {}: merged attribute {role} requires a named denormalization",
+                    table.table
+                )));
+            }
+            if !columns.insert(column) || !table.types.contains_key(role) {
+                return Err(Error::Detail(format!(
+                    "Table {}: duplicate column or missing type for {role}",
+                    table.table
+                )));
+            }
+            if ![
+                "log",
+                "id",
+                "version",
+                "edition",
+                "valid_from",
+                "valid_to",
+                "signature",
+            ]
+            .contains(&role.as_str())
+                && attributes
+                    .insert((&table.entity, role), &table.table)
+                    .is_some()
+                && table
+                    .denormalization
+                    .as_ref()
+                    .is_none_or(|reason| reason.trim().is_empty())
+            {
+                return Err(Error::Detail(format!(
+                    "Type {}: attribute {role} stored twice without a named denormalization",
+                    table.entity
+                )));
             }
         }
-        for role in [
-            "log",
-            "id",
-            "version",
-            "edition",
-            "valid_from",
-            "valid_to",
-            "signature",
-        ] {
-            table.key(role)?;
-        }
-        let roles: &[&str] = match table.entity {
-            Entity::Asset => &["label", "level", "kind"],
-            Entity::Part => &["parent", "child"],
-            Entity::Point => &["asset", "label", "measure", "unit", "sort"],
+        let required: &[&str] = if table.existing {
+            &["id", "valid_from"]
+        } else {
+            &[
+                "log",
+                "id",
+                "version",
+                "edition",
+                "valid_from",
+                "valid_to",
+                "signature",
+            ]
         };
-        for role in roles {
+        for role in required {
             table.key(role)?;
         }
-        let expected: BTreeSet<_> = [
-            "log",
-            "id",
-            "version",
-            "edition",
-            "valid_from",
-            "valid_to",
-            "signature",
-        ]
-        .into_iter()
-        .chain(roles.iter().copied())
-        .collect();
-        if table
-            .columns
-            .keys()
-            .map(String::as_str)
-            .collect::<BTreeSet<_>>()
-            != expected
+        if table.existing && table.history != History::AppendOnly {
+            table.key("valid_to")?;
+        }
+        if table.keys.is_empty()
+            || table.keys.iter().collect::<BTreeSet<_>>().len() != table.keys.len()
         {
-            return Err(Error::Protocol);
+            return Err(Error::Detail(format!(
+                "Table {}: empty or duplicate keys",
+                table.table
+            )));
+        }
+        for key in &table.keys {
+            table.key(key)?;
+        }
+        for (role, lookup) in &table.lookups {
+            table.key(role)?;
+            lookup.validate()?;
+        }
+        for (field, target) in &table.references {
+            table.key(field)?;
+            if !entities.contains(target.as_str()) {
+                return Err(Error::Detail(format!(
+                    "Table {}: reference {field} has no join path to {target}",
+                    table.table
+                )));
+            }
         }
     }
-    if entities
-        != [Entity::Asset, Entity::Part, Entity::Point]
-            .into_iter()
-            .collect()
-    {
-        return Err(Error::Protocol);
+    let root = layout
+        .context_root
+        .as_deref()
+        .ok_or_else(|| Error::Detail("Context layout requires a reading join type".into()))?;
+    if !entities.contains(root) {
+        return Err(Error::Detail(format!(
+            "No selected table for reading join type {root}"
+        )));
+    }
+    let mut reached = BTreeSet::from([root]);
+    loop {
+        let before = reached.len();
+        for table in &layout.context {
+            for target in table.references.values() {
+                if reached.contains(table.entity.as_str()) || reached.contains(target.as_str()) {
+                    reached.insert(table.entity.as_str());
+                    reached.insert(target.as_str());
+                }
+            }
+        }
+        if reached.len() == before {
+            break;
+        }
+    }
+    if let Some(missing) = entities.difference(&reached).next() {
+        return Err(Error::Detail(format!(
+            "Type {missing}: no join path to readings"
+        )));
     }
     Ok(())
 }
@@ -177,6 +256,33 @@ fn values(log: &str, row: &Projection) -> Result<BTreeMap<String, Value>, Error>
     ]));
     Ok(values)
 }
+fn selected_values(
+    table: &Table,
+    log: &str,
+    row: &Projection,
+    snapshot: &Snapshot,
+) -> Result<BTreeMap<String, Value>, Error> {
+    let mut result = values(log, row)?;
+    for role in table.columns.keys().filter(|role| role.contains('.')) {
+        let (reference, attribute) = role.split_once('.').ok_or(Error::Protocol)?;
+        let target = snapshot
+            .schema
+            .get(&row.entity)
+            .and_then(|d| d.references.get(reference))
+            .and_then(|target| snapshot.schema.get(target));
+        if !target.is_some_and(|definition| definition.attributes.contains_key(attribute)) {
+            return Err(Error::Detail(format!(
+                "Table {}: unknown merged selector {role}",
+                table.table
+            )));
+        }
+        result.insert(
+            role.clone(),
+            json!(crate::site_mapping::attribute(role, row, snapshot)),
+        );
+    }
+    Ok(result)
+}
 /// Current and closed rows in the same layout-selected document shape.
 pub fn documents(
     tables: &[Table],
@@ -190,7 +296,7 @@ pub fn documents(
     for table in tables {
         let mut objects = Vec::new();
         for row in rows.iter().filter(|r| r.entity == table.entity) {
-            let values = values(log, row)?;
+            let values = selected_values(table, log, row, snapshot)?;
             let object: Map<_, _> = table
                 .columns
                 .iter()
@@ -209,6 +315,7 @@ pub fn documents(
 }
 /// Render dialect-owned creation statements without making a network request.
 pub fn prepare(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Vec<String>, Error> {
+    plan.identifiers(layout, base)?;
     let Some(template) = &plan.context_prepare else {
         return Ok(vec![]);
     };
@@ -222,16 +329,14 @@ pub fn prepare(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Vec<String
     }
     let mut statements = Vec::new();
     for table in &layout.context {
+        if table.existing {
+            continue;
+        }
         let definitions = table
             .columns
             .iter()
             .map(|(role, name)| {
-                let key = match role.as_str() {
-                    "valid_from" | "valid_to" => "clock",
-                    "log" | "id" | "version" => "identity_log",
-                    "label" | "kind" | "level" | "measure" | "unit" | "sort" => "text",
-                    _ => "short_text",
-                };
+                let key = table.type_key(role);
                 Ok(format!(
                     "{name} {}",
                     plan.types.get(key).ok_or(Error::Protocol)?
@@ -246,7 +351,12 @@ pub fn prepare(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Vec<String
                 ("context_definitions".into(), definitions),
                 (
                     "context_keys".into(),
-                    [table.key("log")?, table.key("id")?, table.key("version")?].join(","),
+                    table
+                        .keys
+                        .iter()
+                        .map(|key| table.key(key))
+                        .collect::<Result<Vec<_>, Error>>()?
+                        .join(","),
                 ),
             ]),
         )?);
@@ -271,31 +381,120 @@ pub fn statements(
         ));
     }
     snapshot.validate().map_err(Error::Detail)?;
-    let rows = snapshot.rows();
     let mut statements = Vec::new();
     for table in &layout.context {
         let name = table.name(base)?;
-        let log = table.key("log")?;
-        let id = table.key("id")?;
-        let version = table.key("version")?;
-        let to = table.key("valid_to")?;
-        let members: Vec<_> = rows.iter().filter(|r| r.entity == table.entity).collect();
+        if table.existing
+            && table.history != History::CloseByUpdate
+            && snapshot
+                .closed
+                .iter()
+                .any(|r| r.entity == table.entity && r.valid_to == Some(r.valid_from))
+            && !table.columns.contains_key("sequence")
+        {
+            return Err(Error::Detail(format!(
+                "Table {name}: equal-time changes require a sequence column in this history mode"
+            )));
+        }
+        let expression =
+            |role: &str, member: &Projection, b: &mut Binder<'_>| -> Result<String, Error> {
+                if role == "sequence" {
+                    return b.value(Param::Unsigned(
+                        row.position.parse().map_err(crate::failure)?,
+                    ));
+                }
+                if let Some(lookup) = table.lookups.get(role) {
+                    return lookup.expression(lookup.input(member, snapshot)?, b);
+                }
+                let value = selected_values(table, &row.log, member, snapshot)?
+                    .get(role)
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                b.value(Param::from_value(value, false)?)
+            };
+        let predicate =
+            |keys: &[String], member: &Projection, b: &mut Binder<'_>| -> Result<String, Error> {
+                keys.iter()
+                    .map(|role| {
+                        Ok(format!(
+                            "{}={}",
+                            table.key(role)?,
+                            expression(role, member, b)?
+                        ))
+                    })
+                    .collect::<Result<Vec<_>, Error>>()
+                    .map(|parts| parts.join(" AND "))
+            };
+        let identity: Vec<_> = ["log", "id"]
+            .into_iter()
+            .filter(|k| table.columns.contains_key(*k))
+            .map(str::to_owned)
+            .collect();
+        let members = members(table, snapshot)?;
         for closed in snapshot.closed.iter().filter(|r| r.entity == table.entity) {
             let end = closed.valid_to.ok_or(Error::Protocol)?;
-            let mut b = Binder::new(plan);
-            let text = |v: &str| Param::Text(v.into());
-            let sql = format!(
-                "UPDATE {name} SET {to}={} WHERE {log}={} AND {id}={} AND {version}={} AND ({to} IS NULL OR {to}={})",
-                b.value(Param::Integer(end))?,
-                b.value(text(&row.log))?,
-                b.value(text(&closed.id))?,
-                b.value(text(&closed.version))?,
-                b.value(Param::Integer(end))?,
-            );
-            statements.push((sql, b.params));
+            if table.existing && table.history == History::AppendOnly {
+                continue;
+            } else {
+                let to = table.key("valid_to")?;
+                let mut b = Binder::new(plan);
+                let end_value = b.value(Param::Integer(end))?;
+                let keys = if table.history == History::CurrentState && table.existing {
+                    identity.clone()
+                } else {
+                    table.keys.clone()
+                };
+                let mut filter = predicate(&keys, closed, &mut b)?;
+                if table.existing && table.history == History::CurrentState {
+                    if let Some(version) = table.columns.get("version") {
+                        filter.push_str(&format!(
+                            " AND {version}={}",
+                            b.value(Param::Text(closed.version.clone()))?
+                        ));
+                    }
+                    if let Some(sequence) = table.columns.get("sequence") {
+                        filter.push_str(&format!(
+                            " AND {sequence}<{}",
+                            b.value(Param::Unsigned(
+                                row.position.parse().map_err(crate::failure)?
+                            ))?
+                        ));
+                    }
+                }
+                let from = table.key("valid_from")?;
+                let start = b.value(Param::Integer(closed.valid_from))?;
+                let repeated = b.value(Param::Integer(end))?;
+                statements.push((format!("UPDATE {name} SET {to}={end_value} WHERE {filter} AND {from}={start} AND ({to} IS NULL OR {to}={repeated})"),b.params));
+            }
         }
-        for member in members {
-            let values = values(&row.log, member)?;
+        for member in &members {
+            if table.existing && table.history == History::CurrentState {
+                let mut b = Binder::new(plan);
+                let assignments = table
+                    .columns
+                    .iter()
+                    .filter(|(role, _)| !identity.contains(role))
+                    .map(|(role, column)| {
+                        Ok(format!("{column}={}", expression(role, member, &mut b)?))
+                    })
+                    .collect::<Result<Vec<_>, Error>>()?
+                    .join(",");
+                let filter = predicate(&identity, member, &mut b)?;
+                let from = table.key("valid_from")?;
+                let time = b.value(Param::Integer(member.valid_from))?;
+                let guard = if let Some(sequence) = table.columns.get("sequence") {
+                    let next = b.value(Param::Unsigned(
+                        row.position.parse().map_err(crate::failure)?,
+                    ))?;
+                    format!("({from}<{time} OR ({from}={time} AND {sequence}<={next}))")
+                } else {
+                    format!("{from}<={time}")
+                };
+                statements.push((
+                    format!("UPDATE {name} SET {assignments} WHERE {filter} AND {guard}"),
+                    b.params,
+                ));
+            }
             let names = table
                 .columns
                 .values()
@@ -306,23 +505,16 @@ pub fn statements(
             let literals = table
                 .columns
                 .keys()
-                .map(|k| {
-                    let value = values.get(k).cloned().ok_or(Error::Protocol)?;
-                    if value.is_boolean() {
-                        return Err(Error::Protocol);
-                    }
-                    b.value(Param::from_value(value, false)?)
-                })
+                .map(|role| expression(role, member, &mut b))
                 .collect::<Result<Vec<_>, Error>>()?
                 .join(",");
-            let text = |v: &str| Param::Text(v.into());
-            let sql = format!(
-                "INSERT INTO {name} ({names}) SELECT {literals} WHERE NOT EXISTS (SELECT 1 FROM {name} WHERE {log}={} AND {id}={} AND {version}={})",
-                b.value(text(&row.log))?,
-                b.value(text(&member.id))?,
-                b.value(text(&member.version))?,
-            );
-            statements.push((sql, b.params));
+            let keys = if table.existing && table.history == History::CurrentState {
+                &identity
+            } else {
+                &table.keys
+            };
+            let filter = predicate(keys, member, &mut b)?;
+            statements.push((format!("INSERT INTO {name} ({names}) SELECT {literals} WHERE NOT EXISTS (SELECT 1 FROM {name} WHERE {filter})"),b.params));
         }
     }
     Ok(statements)
@@ -380,4 +572,107 @@ pub fn influx(tables: &[Table], log: &str, snapshot: &Snapshot) -> Result<String
         }
     }
     Ok(lines)
+}
+
+fn members(table: &Table, snapshot: &Snapshot) -> Result<Vec<Projection>, Error> {
+    let mut members: Vec<_> = snapshot
+        .rows()
+        .into_iter()
+        .filter(|row| row.entity == table.entity)
+        .collect();
+    if table.existing && table.history == History::AppendOnly {
+        for closed in snapshot
+            .closed
+            .iter()
+            .filter(|row| row.entity == table.entity)
+        {
+            if !members.iter().any(|member| member.id == closed.id) {
+                table.key("valid_to").map_err(|_| {
+                    Error::Detail(format!(
+                        "Table {}: append-only removal requires a valid_to tombstone column",
+                        table.table
+                    ))
+                })?;
+                let mut tombstone = closed.clone();
+                tombstone.valid_from = closed.valid_to.ok_or(Error::Protocol)?;
+                tombstone.version = snapshot.version.clone();
+                members.push(tombstone);
+            }
+        }
+    }
+    Ok(members)
+}
+
+/// Read back destination-owned meanings before their evidence can be confirmed.
+/// Existing newer current-state rows are valid when replaying older sealed evidence.
+pub fn confirmations(
+    layout: &Layout,
+    base: &str,
+    plan: &SqlPlan,
+    row: &Row,
+) -> Result<Vec<(String, Vec<Param>)>, Error> {
+    let Some(snapshot) = &row.context else {
+        return Ok(vec![]);
+    };
+    let mut queries = Vec::new();
+    for table in layout.context.iter().filter(|t| t.existing) {
+        let mut selected = members(table, snapshot)?;
+        if table.history != History::AppendOnly {
+            selected.extend(
+                snapshot
+                    .closed
+                    .iter()
+                    .filter(|r| r.entity == table.entity)
+                    .cloned(),
+            );
+        }
+        for member in &selected {
+            let values = selected_values(table, &row.log, member, snapshot)?;
+            let mut binder = Binder::new(plan);
+            let mut filters = Vec::new();
+            let mut identity = Vec::new();
+            for (role, column) in &table.columns {
+                if role == "sequence" || (role == "valid_to" && member.valid_to.is_none()) {
+                    continue;
+                }
+                let value = values.get(role).cloned().unwrap_or(Value::Null);
+                let filter = if let Some(lookup) = table.lookups.get(role) {
+                    format!(
+                        "{column}={}",
+                        lookup.expression(lookup.input(member, snapshot)?, &mut binder)?
+                    )
+                } else if value.is_null() {
+                    format!("{column} IS NULL")
+                } else {
+                    format!(
+                        "{column}={}",
+                        binder.value(Param::from_value(value, false)?)?
+                    )
+                };
+                if ["log", "id"].contains(&role.as_str()) {
+                    identity.push(filter.clone());
+                }
+                filters.push(filter);
+            }
+            let mut filter = filters.join(" AND ");
+            if table.history == History::CurrentState {
+                let time = binder.value(Param::Integer(member.valid_from))?;
+                let from = table.key("valid_from")?;
+                let newer = if let Some(sequence) = table.columns.get("sequence") {
+                    let position = binder.value(Param::Unsigned(
+                        row.position.parse().map_err(crate::failure)?,
+                    ))?;
+                    format!("({from}>{time} OR ({from}={time} AND {sequence}>{position}))")
+                } else {
+                    format!("{from}>{time}")
+                };
+                filter = format!("({filter}) OR ({} AND {newer})", identity.join(" AND "));
+            }
+            queries.push((
+                format!("SELECT COUNT(*) FROM {} WHERE {filter}", table.name(base)?),
+                binder.params,
+            ));
+        }
+    }
+    Ok(queries)
 }

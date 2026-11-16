@@ -1,5 +1,5 @@
 # 024 — Context arrives in the database as tables
-Status: REDO
+Status: DONE
 
 First: start this only when 023 (sealed-through) is BUILT, committed and pushed. 023 need not
 be reviewed yet; if its review comes back REDO, finish that before continuing here.
@@ -101,3 +101,8 @@ Baseline of main with real servers in Docker, one case at a time, 2026-11-14: PA
 deep for mqtt-json, mqtt-sparkplug, mqtt-own-names, PostgreSQL, TimescaleDB, MySQL, MariaDB,
 SQL Server, InfluxDB and Telegraf; FAIL for kafka (item 7). No container or volume left behind.
 
+Done 2026-11-16 on tasks/lanes/context-shape.md (Review items 1 to 6, plus writing into a
+site's own tables); item 7 was done on main 2026-11-15. Checked on the laptop: workspace
+1,911 pass / 0 fail; no-Docker smoke 72 pass / 0 fail; the tutorial step by step (one
+command now runs through tools/build_setup.py so it works with an older default Python);
+real PostgreSQL, MySQL, SQL Server, MariaDB, TimescaleDB, InfluxDB and MQTT short and deep.

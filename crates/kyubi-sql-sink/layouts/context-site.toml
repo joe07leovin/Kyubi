@@ -1,0 +1,201 @@
+existing = true
+context_root = "point"
+table = "{table}_custom_context_readings"
+[json_metadata]
+log = "log_name"
+sequence = "evidence_position"
+evidence = "evidence"
+[influx]
+measurement = "kyubi_readings"
+evidence_measurement = "kyubi_evidence"
+evidence_field = "evidence"
+time = "source_time"
+fallback_time = "observed_time"
+
+[[column]]
+name = "custom_log_id"
+field = "evidence_log"
+type = "text"
+sql_type = "identity_log"
+json_scope = ""
+influx_name = "custom_log"
+tag = true
+
+[[column]]
+name = "custom_position"
+field = "evidence_position"
+type = "unsigned"
+sql_type = "position"
+json_scope = ""
+json_text = true
+influx_name = "custom_position"
+tag = true
+
+[[column]]
+name = "custom_kind"
+field = "record_kind"
+type = "signed"
+sql_type = "record_kind"
+json_scope = "readable"
+
+[[column]]
+name = "custom_source_time_ms"
+field = "source_time"
+type = "signed"
+sql_type = "clock"
+json_scope = "readable"
+unit = "milliseconds"
+
+[[column]]
+name = "custom_observed_time_ms"
+field = "observed_time"
+type = "signed"
+sql_type = "clock"
+json_scope = "readable"
+unit = "milliseconds"
+
+[[column]]
+name = "custom_device"
+field = "device"
+type = "text"
+sql_type = "short_text"
+json_scope = "readable"
+
+[[column]]
+name = "custom_point"
+field = "point"
+type = "text"
+sql_type = "address"
+json_scope = "readable"
+
+[[column]]
+name = "custom_value_type"
+field = "encoding"
+type = "text"
+sql_type = "encoding"
+json_scope = "readable"
+
+[[column]]
+name = "custom_value_i64"
+field = "signed_value"
+type = "signed"
+sql_type = "signed"
+json_scope = "readable"
+
+[[column]]
+name = "custom_value_u64"
+field = "unsigned_value"
+type = "unsigned"
+sql_type = "unsigned"
+json_scope = "readable"
+
+[[column]]
+name = "custom_value_f64"
+field = "floating_value"
+type = "float"
+sql_type = "float"
+json_scope = "readable"
+
+[[column]]
+name = "custom_value_bool"
+field = "boolean_value"
+type = "boolean"
+sql_type = "boolean"
+json_scope = "readable"
+
+[[column]]
+name = "custom_value_text"
+field = "text_value"
+type = "text"
+sql_type = "text"
+json_scope = "readable"
+
+[[column]]
+name = "custom_quality"
+field = "quality"
+type = "signed"
+sql_type = "code"
+json_scope = "readable"
+
+[[column]]
+name = "custom_native_status"
+field = "native_status"
+type = "signed"
+sql_type = "status"
+json_scope = "readable"
+
+[[column]]
+name = "custom_point_id"
+field = "point_identity"
+lookup_source = "point"
+lookup = {table="signal_keys", key="site_key", natural="tag", source="point", approved_by="tutorial owner"}
+type = "text"
+sql_type = "short_text"
+
+[[context]]
+existing = true
+entity = "asset"
+lookups = {id={table="equipment_keys", key="site_key", natural="tag", source="label", approved_by="tutorial owner"}}
+keys = ["log", "id", "version"]
+types = {log="identity_log", id="identity_log", version="identity_log", edition="short_text", valid_from="clock", valid_to="clock", signature="short_text", label="text", level="text", kind="text"}
+references = {}
+
+table = "{table}_custom_assets"
+document = "custom_custom_assets"
+[context.columns]
+log = "custom_log"
+id = "custom_id"
+version = "custom_version"
+edition = "custom_edition"
+valid_from = "custom_valid_from"
+valid_to = "custom_valid_to"
+signature = "custom_signature"
+label = "custom_label"
+level = "custom_level"
+kind = "custom_kind"
+
+[[context]]
+existing = true
+entity = "part"
+lookups = {id={table="part_keys", key="site_key", natural="tag", source="child.label", approved_by="tutorial owner"}, parent={table="equipment_keys", key="site_key", natural="tag", source="parent.label", approved_by="tutorial owner"}, child={table="equipment_keys", key="site_key", natural="tag", source="child.label", approved_by="tutorial owner"}}
+keys = ["log", "id", "version"]
+types = {log="identity_log", id="identity_log", version="identity_log", edition="short_text", valid_from="clock", valid_to="clock", signature="short_text", parent="short_text", child="short_text"}
+references = {parent="asset", child="asset"}
+
+table = "{table}_custom_parts"
+document = "custom_custom_parts"
+[context.columns]
+log = "custom_log"
+id = "custom_id"
+version = "custom_version"
+edition = "custom_edition"
+valid_from = "custom_valid_from"
+valid_to = "custom_valid_to"
+signature = "custom_signature"
+parent = "custom_parent"
+child = "custom_child"
+
+[[context]]
+existing = true
+entity = "point"
+lookups = {id={table="signal_keys", key="site_key", natural="tag", source="label", approved_by="tutorial owner"}, asset={table="equipment_keys", key="site_key", natural="tag", source="asset.label", approved_by="tutorial owner"}}
+keys = ["log", "id", "version"]
+types = {log="identity_log", id="identity_log", version="identity_log", edition="short_text", valid_from="clock", valid_to="clock", signature="short_text", asset="short_text", label="text", measure="text", unit="text", sort="text"}
+references = {asset="asset"}
+
+table = "{table}_custom_points"
+document = "custom_custom_points"
+[context.columns]
+log = "custom_log"
+id = "custom_id"
+version = "custom_version"
+edition = "custom_edition"
+valid_from = "custom_valid_from"
+valid_to = "custom_valid_to"
+signature = "custom_signature"
+asset = "custom_asset"
+label = "custom_label"
+measure = "custom_measure"
+unit = "custom_unit"
+sort = "custom_sort"
+

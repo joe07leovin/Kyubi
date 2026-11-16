@@ -351,6 +351,16 @@ impl HostPolicy {
 }
 /// Independent durable progress, injected by composition and advanced after confirmation only.
 pub trait PositionStore: Send + Sync {
+    /// Select a reviewed delivery layout revision. Changed revisions replay the same sealed path.
+    fn select_revision(
+        &self,
+        _destination: &str,
+        _log: &LogId,
+        _revision: &str,
+    ) -> Result<(), crate::AdapterError> {
+        Ok(())
+    }
+
     /// The confirmed position. Missing is `None`; a bookmark that exists but cannot be
     /// read, is damaged or belongs to another log is an error, never "start again".
     fn load(&self, destination: &str, log: &LogId) -> Result<Option<SeqId>, crate::AdapterError>;

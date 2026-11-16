@@ -1,3 +1,14 @@
+catalog_bytes = 1048576
+identifier_bytes = 128
+# Read-only destination structure and permissions: https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/catalog-views-transact-sql
+catalog_tables = "SELECT CONCAT('[',STRING_AGG(CONCAT(CHAR(34),STRING_ESCAPE(name,'json'),CHAR(34)),','),']') FROM sys.tables WHERE schema_id=SCHEMA_ID()"
+catalog_columns = "SELECT c.name,CONCAT(t.name,CASE WHEN t.name IN ('varchar','nvarchar','char','nchar','varbinary','binary') THEN CONCAT('(',CASE WHEN c.max_length=-1 THEN 'max' ELSE CONVERT(varchar,CASE WHEN t.name IN ('nvarchar','nchar') THEN c.max_length/2 ELSE c.max_length END) END,')') WHEN t.name IN ('decimal','numeric') THEN CONCAT('(',c.precision,',',c.scale,')') WHEN t.name IN ('datetime2','time','datetimeoffset') THEN CONCAT('(',c.scale,')') ELSE '' END) AS type FROM sys.columns c JOIN sys.types t ON t.user_type_id=c.user_type_id WHERE c.object_id=OBJECT_ID({table_name}) FOR JSON PATH"
+catalog_keys = "SELECT CONCAT('[',STRING_AGG(cols,','),']') FROM (SELECT CONCAT('[',STRING_AGG(CONCAT(CHAR(34),STRING_ESCAPE(c.name,'json'),CHAR(34)),','),']') cols FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id=i.object_id AND ic.index_id=i.index_id JOIN sys.columns c ON c.object_id=ic.object_id AND c.column_id=ic.column_id WHERE i.object_id=OBJECT_ID({table_name}) AND i.is_unique=1 AND i.has_filter=0 AND ic.key_ordinal>0 GROUP BY i.index_id) k"
+update_permission = "SELECT CASE WHEN HAS_PERMS_BY_NAME({table_name},'OBJECT','UPDATE')=1 THEN '1' ELSE '0' END"
+prepare_existing = []
+catalog_aliases = { integer="int", numeric="decimal" }
+catalog_widening = { int=["bigint"] }
+evidence_columns = {log_id="identity_log",position="position",evidence="evidence"}
 version_query = "SELECT CAST(SERVERPROPERTY('ProductVersion') AS VARCHAR(128))"
 context_prepare = "IF OBJECT_ID(N'{context_table}', N'U') IS NULL CREATE TABLE {context_table} ({context_definitions}, PRIMARY KEY({context_keys}))"
 prepare = ["IF OBJECT_ID(N'{table}', N'U') IS NULL CREATE TABLE {table} (log_id VARCHAR(128) COLLATE Latin1_General_100_BIN2 NOT NULL, position VARCHAR(20) COLLATE Latin1_General_100_BIN2 NOT NULL, evidence VARCHAR(MAX) COLLATE Latin1_General_100_BIN2 NOT NULL, PRIMARY KEY(log_id,position))", "IF OBJECT_ID(N'{readings}', N'U') IS NULL CREATE TABLE {readings} ({definitions}, PRIMARY KEY({keys}))"]
@@ -21,6 +32,7 @@ mode = "bound"
 placeholder = "@P"
 
 [types]
+evidence="VARCHAR(MAX)"
 identity_log = "VARCHAR(128) NOT NULL"
 position = "VARCHAR(20) NOT NULL"
 record_kind = "INT NOT NULL"

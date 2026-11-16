@@ -1,6 +1,10 @@
 //! Shared sealed-row identity and transaction orchestration. Drivers own SQL dialects.
 /// Shared temporal context projection using reviewed layout identifiers.
 pub mod context_layout;
+/// Default normalized table derivation.
+pub mod derive;
+/// Validation of destination-owned tables through reviewed catalog queries.
+pub mod existing;
 pub mod layout;
 pub mod readable;
 use async_trait::async_trait;
@@ -8,6 +12,8 @@ use kyubi_core::{Envelope, LogId, SeqId};
 use kyubi_sink_process::Error;
 pub use readable::Readable;
 pub mod profile;
+/// Reviewed site-owned key mappings.
+pub mod site_mapping;
 pub mod values;
 pub use values::Param;
 
@@ -54,7 +60,6 @@ pub fn hex(bytes: &[u8]) -> String {
 /// The reviewed table is an unqualified ASCII identifier, never a SQL fragment.
 pub fn table(value: &str) -> Result<&str, Error> {
     if value.is_empty()
-        || value.len() > 63
         || !value
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_')
@@ -67,6 +72,10 @@ pub fn table(value: &str) -> Result<&str, Error> {
 /// Small transaction port: implementations must compare replayed evidence exactly.
 #[async_trait]
 pub trait Database: Send {
+    /// Prepare row-dependent schema before the batch transaction (DDL may commit implicitly).
+    async fn preflight(&mut self, _row: &Row) -> Result<(), Error> {
+        Ok(())
+    }
     /// Execute a profile-owned statement over this existing session.
     async fn statement(&mut self, _sql: &str) -> Result<(), Error> {
         Err(Error::Protocol)
@@ -160,6 +169,12 @@ async fn transaction(
     log: &LogId,
     envelopes: &[Envelope],
 ) -> Result<(), (usize, Error)> {
+    for (index, envelope) in envelopes.iter().enumerate() {
+        database
+            .preflight(&Row::from_envelope(log, envelope))
+            .await
+            .map_err(|e| (index, e))?;
+    }
     database.begin().await.map_err(|e| (envelopes.len(), e))?;
     for (index, envelope) in envelopes.iter().enumerate() {
         let row = Row::from_envelope(log, envelope);
@@ -394,12 +409,16 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         _: Vec<kyubi_core::adapter_sink::MappingRow>,
         credentials: kyubi_core::credentials::CredentialValues,
     ) -> Result<(), Error> {
-        self.validate(settings.clone()).await?;
+        self.validate(settings.clone())
+            .await
+            .map_err(|error| Error::Detail(format!("Destination settings: {error}")))?;
         if self.profile.is_none() {
             self.profile = self.documents.sql_plan().map_err(failure)?;
         }
         let (database, version) = if let Some(plan) = &self.profile {
-            D::connect_profile(&settings, &credentials, plan).await?
+            D::connect_profile(&settings, &credentials, plan)
+                .await
+                .map_err(|error| Error::Detail(format!("Destination connection: {error}")))?
         } else {
             D::connect(&settings, &credentials).await?
         };
@@ -425,7 +444,10 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         compatibility
             .check_peer(&self.peers)
             .map_err(Error::Detail)?;
-        database.prepare().await?;
+        database
+            .prepare()
+            .await
+            .map_err(|error| Error::Detail(format!("Destination table preparation: {error}")))?;
         self.database = Some(database);
         self.log = Some(log);
         Ok(())
@@ -1053,7 +1075,19 @@ mod tests {
             assert!(table(value).is_err());
         }
         assert!(table("evidence_1").is_ok());
-        assert!(table(&"a".repeat(64)).is_err());
+        let mut plan: crate::profile::SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let layout = crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        let name = "a".repeat(plan.identifier_bytes.unwrap().get() + 1);
+        assert!(table(&name).is_ok());
+        assert!(
+            plan.identifiers(&layout, &name)
+                .unwrap_err()
+                .to_string()
+                .contains("profile limit")
+        );
+        plan.identifier_bytes = std::num::NonZeroUsize::new(layout.table(&name).unwrap().len());
+        plan.identifiers(&layout, &name).unwrap();
     }
     #[tokio::test]
     async fn ordered_rows_keep_stable_keys_across_sessions() {

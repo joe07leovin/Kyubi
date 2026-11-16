@@ -1,0 +1,129 @@
+# Store and forward on a bad day
+
+This is a delivery rehearsal, like counting numbered parcels at dispatch, in a
+warehouse and at the recipient. A green connection alone proves none of those counts.
+Only disposable simulators and their owned processes are affected. No plant access,
+credentials or existing workspace is used.
+
+## Prepare
+
+Use Python 3.11 or later through the existing build bootstrap. Install the development
+measurement dependency into the ignored cache:
+
+```powershell
+python tools/build_setup.py -- python -m pip install --no-deps --only-binary=:all: --target .build-tools/python-modules -r tools/stress/requirements.txt
+```
+
+The template case needs the pinned Toxiproxy binary. Its download URL, destination and
+SHA-256 are in `tools/stress/settings.toml`, under your OS/architecture. Download that
+exact file to that destination. The runner verifies its hash before executing it; a
+missing or changed binary fails with the required path and hash. Toxiproxy is an
+[MIT-licensed upstream tool](https://github.com/Shopify/toxiproxy/tree/v2.13.0), not a
+Kyubi proxy. Measurements use
+[BSD-licensed psutil](https://github.com/giampaolo/psutil/blob/release-7.2.2/LICENSE).
+
+PowerShell downloads from that declaration without repeating the pinned values:
+
+```powershell
+$faultTool = python tools/build_setup.py -- python tools/stress/toxiproxy.py | Select-Object -Last 1 | ConvertFrom-Json
+New-Item -ItemType Directory -Force (Split-Path $faultTool.path) | Out-Null
+Invoke-WebRequest $faultTool.url -OutFile $faultTool.path
+if ((Get-FileHash $faultTool.path -Algorithm SHA256).Hash.ToLower() -ne $faultTool.sha256) { throw 'Fault tool checksum mismatch' }
+```
+
+The plant pair also uses `tools/batch-demo/requirements.txt`; install that existing
+reference-server dependency file into the same ignored module cache on a clean machine.
+
+## Try it
+
+From the checkout in PowerShell:
+
+```powershell
+python tools/build_setup.py -- python tools/stress/run.py --case template-store-forward
+```
+
+The command builds only the declared source and destination, installs reviewed copies,
+pauses the destination three times and kills/restarts only its own collector five times
+in each main phase. It prints `START`, phase progress and then
+`PASS stress template-store-forward/short; evidence ...` when counts and budgets hold.
+On this laptop delivery counts matched but sampled CPU exceeded the declared two-core
+limit; that correctly prints `FAIL`, with `budget_error` in the result.
+A fresh state is allocated
+each time. Once built, the same case through the normal smoke entry point is:
+
+```powershell
+python tools/build_setup.py -- python tools/smoke/run.py --no-build --case template-store-forward
+```
+
+To keep the destination down for the entire measured run, then recover it and count:
+
+```powershell
+python tools/build_setup.py -- python tools/stress/run.py --case template-store-forward --scenario destination-down --no-build
+```
+
+Open `result.json` in the printed folder. `sent`, `in_log` and
+`unique_at_destination` must agree; `lost` and `out_of_order` must be zero. An explicitly
+declared at-least-once destination may repeat identical evidence: `at_destination`
+counts attempts and `destination_repeats` reports them. A changed repeat fails.
+`producer_replays` counts witnessed queue retransmissions, not new generated readings.
+The append-only sent witness format is `tools/stress/ledger.schema.json`; the witness
+has its own byte cap. It never uses Kyubi's confirmation as its sent count.
+
+The same result reports sampled peak memory/CPU separately for the collector and each
+package, plus the whole owned runtime tree (Windows memory includes process high-water
+marks). It reports maximum backlog, fenced recovery windows, actual readings/second, and WAL bytes per
+reading/day. CPU uses one logical core = 100%; memory peaks have the stated sampling
+interval. `verify.log` must say `Hash chain: OK`.
+
+The many-point pair and its optional real-server counterpart use the **same tool**:
+
+```powershell
+python tools/build_setup.py -- python tools/stress/run.py --case plant-store-forward --no-build
+python tools/build_setup.py --docker -- python tools/stress/run.py --case plant-store-forward-server --no-build
+```
+
+The second command requires running Docker and the declared pinned server image.
+Its case names Redpanda as a Kafka-protocol substitute; the first uses the client
+library's in-memory mock cluster. A process pause preserves that mock's state and is
+not proof of durable broker restart. Neither case may hide the known position fault:
+if independent receipts cover the prefix but the acknowledged position does not,
+the result says `position_fault` and the command fails. Other losses stay visible too.
+
+Current laptop findings: the many-point case times out in connection readiness before
+collection; it is not a completed load measurement. The unchanged original real-broker
+smoke passes both path layouts, so the older progress fault was not reproduced on current
+main. The documented lagging observation is retained as a failing regression fixture.
+An additional one-point case isolates that check from the setup limit:
+
+```powershell
+python tools/build_setup.py --docker -- python tools/stress/run.py --case plant-position-regression --no-build
+```
+
+Its observed progress covered the received data, but the sent witness found notifications
+missing across collector kills. A loss, a resource violation or inability to start is a
+failed qualification; the tool does not label these outcomes successful.
+
+For the same workload over hours:
+
+```powershell
+python tools/build_setup.py -- python tools/stress/run.py --case template-store-forward --length long --no-build
+```
+
+Add `--pressure` to run the same case under the existing repeat runner's bounded CPU
+and disk workers. Its workload comes from `tools/repeat-load.toml`; the stress policy
+declares one run and its outer deadline, so this is not fifty hidden retries.
+
+Case rates, points, witness limits, phase moments and duplicate policies are data in
+`connectors/*/stress.toml`; durations, CPU/memory budgets and free-memory/disk floors
+are in `tools/stress/settings.toml`. The long run holds the existing awake lease,
+sets `RUST_TEST_THREADS=2`, and refuses low memory before starting. Low memory, low
+disk, exhausted evidence budgets, a dead fixture or missed scheduled kills fail
+visibly; nothing is automatically restarted to disguise them.
+
+The full smoke command includes the short stress cases; selecting a named ordinary
+smoke case keeps that check scoped. Docker remains optional and an unavailable declared
+prerequisite prints `SKIP`, never `PASS`. Result folders share the smoke runner's
+configured neutral evidence directory and its existing retention/size cleanup.
+Copy evidence you need beyond retention outside the owned run folders. The named long
+form and its refusal paths are implemented; a completed hours-long qualification has not
+been run on this laptop in this pass.

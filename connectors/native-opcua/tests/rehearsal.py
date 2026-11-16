@@ -87,7 +87,7 @@ def independent_history(package, directory, definition):
         process.stdout.close()
 
 
-async def serve(directory, port=0):
+async def serve(directory, port=0, stress=None):
     from asyncua import Server, ua
     from asyncua.server.history import HistoryDict
 
@@ -116,16 +116,37 @@ async def serve(directory, port=0):
     namespace = "urn:kyubi:disposable-native-fixture"
     index = await server.register_namespace(namespace)
     equipment = await server.nodes.objects.add_object(ua.NodeId("Fixture", index), "Fixture")
-    node = await equipment.add_variable(ua.NodeId("Counter", index), "Counter", ua.Variant(0, ua.VariantType.UInt64))
+    nodes = []
+    points = stress["points"] if stress else 1
+    for ordinal in range(points):
+        name = stress["point_prefix"] + str(ordinal) if stress else "Counter"
+        node = await equipment.add_variable(ua.NodeId(name, index), name, ua.Variant(0, ua.VariantType.UInt64))
+        nodes.append((node, f"nsu={namespace};s={name}"))
+    if stress:
+        inventory = [{"protocol": {"namespace": "opcua"}, "address": address, "encoding": "u64be",
+                      "settings": stress["channel_settings"]} for _, address in nodes]
+        Path(stress["inventory"]).write_text(json.dumps(inventory), encoding="utf-8")
+    ledger = runpy.run_path(str(Path(__file__).with_name("sent_witness.py")))["SentWitness"](server, stress, nodes) if stress else None
     async with server:
-        await server.historize_node_data_change(node, count=1000)
+        if not stress:
+            await server.historize_node_data_change(nodes[0][0], count=1000)
         (directory / "ready.json").write_text(json.dumps({"endpoint": endpoint, "address": f"nsu={namespace};s=Counter", "browse_root": f"nsu={namespace};s=Fixture"}), encoding="utf-8")
-        print(f"READY endpoint={endpoint} address=nsu={namespace};s=Counter browse_root=nsu={namespace};s=Fixture", flush=True)
+        print(f"READY endpoint={endpoint} address={nodes[0][1]} browse_root=nsu={namespace};s=Fixture", flush=True)
         value = 0
         while not (directory / "stop").exists():
+            if stress and Path(stress["stop"]).exists():
+                break
             value += 1
-            await node.write_value(ua.Variant(value, ua.VariantType.UInt64))
-            await asyncio.sleep(0.1)
+            for node, address in nodes:
+                await node.write_value(ua.Variant(value, ua.VariantType.UInt64))
+            await asyncio.sleep(stress["period_seconds"] if stress else 0.1)
+        if ledger:
+            ledger.close()
+            Path(stress["finished"]).touch()
+            # Keep the same server alive with static final values until owned cleanup;
+            # "finished" closes measurement, it must not look like a fixture crash.
+            while not (directory / "stop").exists():
+                await asyncio.sleep(stress["control_poll_seconds"])
 
 
 def rehearse(root):
@@ -203,8 +224,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serve", type=Path)
     parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--stress", type=Path, help="Owned measurement profile; reuses this simulator's counter loop")
     arguments = parser.parse_args()
     if arguments.serve:
-        asyncio.run(serve(arguments.serve, arguments.port))
+        asyncio.run(serve(arguments.serve, arguments.port,
+                          json.loads(arguments.stress.read_text(encoding="utf-8")) if arguments.stress else None))
     else:
         rehearse(Path(__file__).resolve().parents[3])

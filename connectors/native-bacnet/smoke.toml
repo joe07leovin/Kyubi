@@ -1,4 +1,5 @@
 [[case]]
+transport = "udp"
 probe_clock = false
 probe_fault = "bad"
 probe_receipt_audit = false

@@ -14,6 +14,7 @@ import socket
 import subprocess
 import sys
 import time
+runpy.run_path(str(Path(__file__).resolve().parents[1] / "python_runtime.py"))["ensure"]()
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -232,7 +233,7 @@ def install(case, variables, cli):
             if Path(key).name!=key:
                 raise RuntimeError("Smoke document key must be one filename")
             text=(ROOT / document["source"]).read_text(encoding="utf-8")
-            for before,after in document.get("replacements", {}).items():
+            for before,after in expand(document.get("replacements", {}), variables).items():
                 if before not in text: raise RuntimeError("Smoke replacement did not match its default")
                 text=text.replace(before,after)
             raw=text.encode("utf-8")
@@ -355,7 +356,8 @@ def start_simulator(case, variables, owned, suffix="simulator"):
     if "simulator_command" not in case:
         return
     child = Owned(expand(case["simulator_command"], variables),
-                  Path(variables["work"]) / (case["id"] + "-" + suffix + ".log"))
+                  Path(variables["work"]) / (case["id"] + "-" + suffix + ".log"),
+                  env=dict(os.environ, **expand(case.get("environment", {}), variables)))
     owned.append(child)
     pattern = re.compile(case["ready_line"])
     match = wait(lambda: pattern.search(child.path.read_text(encoding="utf-8", errors="replace")), [child])
@@ -407,17 +409,21 @@ def covers(acknowledged, current):
     return acknowledged is not None and acknowledged >= max((row["record"] for row in current), default=0)
 
 
-def check_delivery(case, current, events):
-    policy = case.get("duplicates", "reject")
+def duplicate_field(policy):
     if policy not in ("reject", "identical-state", "identical-evidence"):
         raise RuntimeError("unknown declared duplicate policy")
+    return {"reject": None, "identical-state": "payload", "identical-evidence": "evidence"}[policy]
+
+
+def check_delivery(case, current, events):
+    policy = case.get("duplicates", "reject")
+    field = duplicate_field(policy)
     seen = {}
     for event in events:
         sequence = event["sequence"]
         if sequence in seen:
             if policy == "reject":
                 raise RuntimeError("duplicate consumed sequence across restart")
-            field="evidence" if policy=="identical-evidence" else "payload"
             if event.get(field) is None or event[field] != seen[sequence].get(field):
                 raise RuntimeError("repeated state changed the sealed payload")
         else:
@@ -437,14 +443,33 @@ def check_delivery(case, current, events):
     return dict(unique=len(seen),replayed=len(events)-len(seen),policy=policy)
 
 
-def execute(case, shape, variables):
+def available_port(transport="tcp"):
+    """Ask the OS for a bindable port in the simulator's actual transport.
+
+    On Windows exclusive bind also rejects reserved/in-use addresses. A TCP probe
+    says nothing about a UDP reservation. The fixture must still bind before use.
+    """
+    kind = {"tcp": socket.SOCK_STREAM, "udp": socket.SOCK_DGRAM}[transport]
+    with socket.socket(socket.AF_INET, kind) as listener:
+        if os.name == "nt":
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        listener.bind(("127.0.0.1", 0))
+        return listener.getsockname()[1]
+
+
+def execute(case, shape, variables, exercise=None):
     owned = []
     cleanup = []
     try:
         plan = []
         if "feed" in case:
             document = tomllib.loads((ROOT / case["feed"]).read_text())
-            plan.extend(document["case"])
+            plan.extend(item for item in document["case"]
+                        if "source_case" not in case or item["id"] == case["source_case"])
+            if not plan:
+                raise ValueError("Declared source case not found")
+        if exercise:
+            plan = exercise.plan(plan)
         plan.append(case)
         for item in plan:
             prerequisites(item, variables)
@@ -465,16 +490,20 @@ def execute(case, shape, variables):
         simulations=[]
         version_labels={}
         for item in plan:
-            with socket.socket() as listener:
-                listener.bind(("127.0.0.1", 0))
-                variables["port"] = listener.getsockname()[1]
+            variables["port"] = available_port(item.get("transport", "tcp"))
             # Cleanup declarations refer only to this case's random ownership id.
             cleanup.extend(expand(item.get("cleanup_commands", []), variables))
             for argv in expand(item.get("prepare_commands", []), variables):
                 command(argv, timeout=POLICY["prepare_seconds"])
             simulator=start_simulator(item, variables, owned)
-            simulations.append((item, dict(variables), simulator))
+            if item.get("channels_file"):
+                item["channels"] = json.loads(Path(expand(item["channels_file"], variables)).read_text(encoding="utf-8"))
+            if exercise:
+                exercise.prepare(item, variables)
             version_labels[item["id"]] = install(item, variables, cli)
+            simulations.append((item, dict(variables), simulator))
+        if exercise:
+            return exercise.run(case, variables, cli, environment, simulations, owned)
         if "names" in case:
             exercise_names(case, variables, cli, owned, environment)
             return
@@ -822,6 +851,20 @@ def trim_build():
         print("WARNING: build cleanup deferred: " + (lines[-1] if lines else type(error).__name__), flush=True)
 
 
+def stress_cases():
+    return [dict(case, manifest=str(manifest.relative_to(ROOT)))
+            for manifest in sorted((ROOT / "connectors").glob("*/stress.toml"))
+            for case in tomllib.loads(manifest.read_text(encoding="utf-8"))["case"]]
+
+
+def run_stress(case, binary, no_build):
+    stress = runpy.run_path(str(ROOT / "tools/stress/run.py"))
+    try:
+        return stress["run"](case, "short", binary, no_build)
+    except stress["SMOKE"]["Skip"] as error:
+        raise Skip(str(error)) from error
+
+
 def main():
     global PREBUILT
     parser = argparse.ArgumentParser(description=__doc__)
@@ -838,14 +881,21 @@ def main():
     cases = [case for manifest in sorted((ROOT / "connectors").glob("*/smoke.toml"))
              for case in tomllib.loads(manifest.read_text(encoding="utf-8"))["case"]
              if not args.case or case["id"] == args.case]
+    stresses = [case for case in stress_cases() if not args.case or case["id"] == args.case]
     for case in cases:
         validate_images(case)
+    stress_builds = []
+    for item in stresses:
+        for name in (item["source"], item["destination"]):
+            stress_builds.extend(case for manifest in sorted((ROOT / "connectors").glob("*/smoke.toml"))
+                                 for case in tomllib.loads(manifest.read_text(encoding="utf-8"))["case"] if case["id"] == name)
     if not PREBUILT:
-        collect_builds(cases, variables, check_prerequisites=not args.build_only)
+        collect_builds(cases + stress_builds, variables, check_prerequisites=not args.build_only)
     if args.build_only:
         if BATCH_COMMAND:
             command(BATCH_COMMAND, timeout=POLICY["build_seconds"])
-        for case in cases:
+        for case in cases + stress_builds:
+            build(case, variables)
             build_contract(case)
         print("Built declared smoke artifacts", flush=True)
         return 0
@@ -862,9 +912,7 @@ def main():
             work = evidence.path
             current = dict(variables, work=work, owner=evidence.owner)
             try:
-                with socket.socket() as listener:
-                    listener.bind(("127.0.0.1", 0))
-                    current["port"] = listener.getsockname()[1]
+                current["port"] = available_port(case.get("transport", "tcp"))
                 execute(case, shape, current)
                 evidence.enforce()
                 evidence.finish(True)
@@ -880,6 +928,13 @@ def main():
                 print(f"FAIL {case['id']}/{shape}: {reason}; evidence {work}", flush=True)
             finally:
                 evidence.finish(False)
+    for case in stresses:
+        found = True
+        try:
+            failures += run_stress(case, args.binary, args.no_build)
+        except Skip as error:
+            skips += 1
+            print(f"SKIP stress {case['id']}/short: {error}", flush=True)
     if not found:
         parser.error("no matching declared cases")
     return 1 if failures else (2 if skips else 0)

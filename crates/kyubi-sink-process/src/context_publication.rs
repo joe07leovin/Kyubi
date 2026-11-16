@@ -1,6 +1,6 @@
 //! One layout-owned keyed context document per asset, shared by broker packages.
 use crate::Error;
-use kyubi_core::{Envelope, LogId, Record, context_rows::Entity};
+use kyubi_core::{Envelope, LogId, Record};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -8,12 +8,28 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layout {
+    /// The selection that determines each retained/keyed document's identity.
+    pub root_group: String,
+    /// Named selections from declared thing/relation types.
+    pub groups: BTreeMap<String, Group>,
     /// Literal context topic root; transports may use just the generated key.
     pub root: String,
     /// Separate keyed stream name, keeping sealed-evidence consumers unchanged.
     pub stream: String,
     /// Logical structural slot to destination JSON spelling.
     pub keys: BTreeMap<String, String>,
+}
+/// One selected collection in a context document.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Group {
+    /// Pack-defined type.
+    pub entity: String,
+    /// Attribute referencing the document owner; absent selects the owner itself.
+    pub reference: Option<String>,
+    /// Render a single row (or null) instead of an array.
+    #[serde(default)]
+    pub single: bool,
 }
 #[derive(Deserialize)]
 struct Document {
@@ -48,6 +64,13 @@ impl Layout {
         {
             return Err(Error::Protocol);
         }
+        let root = self.groups.get(&self.root_group).ok_or(Error::Protocol)?;
+        if !root.single
+            || root.reference.is_some()
+            || self.groups.values().any(|g| g.entity.is_empty())
+        {
+            return Err(Error::Protocol);
+        }
         for k in [
             "point_identity",
             "log",
@@ -56,24 +79,18 @@ impl Layout {
             "valid_from",
             "valid_to",
             "edition",
-            "asset",
-            "parts",
-            "points",
             "closed",
             "deleted",
             "id",
-            "label",
-            "level",
-            "kind",
-            "parent",
-            "child",
-            "measure",
-            "unit",
-            "sort",
             "fields",
             "entity",
         ] {
             if !self.keys.contains_key(k) {
+                return Err(Error::Protocol);
+            }
+        }
+        for name in self.groups.keys() {
+            if !self.keys.contains_key(name) {
                 return Err(Error::Protocol);
             }
         }
@@ -83,12 +100,7 @@ impl Layout {
         Ok(match value {
             Value::Object(map) => Value::Object(
                 map.into_iter()
-                    .map(|(k, v)| {
-                        Ok((
-                            self.keys.get(&k).ok_or(Error::Protocol)?.clone(),
-                            self.rename(v)?,
-                        ))
-                    })
+                    .map(|(k, v)| Ok((self.keys.get(&k).cloned().unwrap_or(k), self.rename(v)?)))
                     .collect::<Result<_, Error>>()?,
             ),
             Value::Array(rows) => Value::Array(
@@ -119,58 +131,104 @@ impl Layout {
     ) -> Result<Vec<(String, String, Vec<u8>)>, Error> {
         snapshot.validate().map_err(Error::Detail)?;
         let current = snapshot.rows();
-        let ids: BTreeSet<_> = snapshot
-            .assets
+        let root = self.groups.get(&self.root_group).ok_or(Error::Protocol)?;
+        let ids: BTreeSet<_> = current
             .iter()
-            .map(|a| a.id.as_str())
-            .chain(
-                snapshot
+            .chain(&snapshot.closed)
+            .filter(|r| r.entity == root.entity)
+            .map(|r| r.id.as_str())
+            .collect();
+        ids.into_iter()
+            .map(|id| {
+                let belongs = |row: &kyubi_core::context_rows::Projection, group: &Group| {
+                    row.entity == group.entity
+                        && group.reference.as_ref().map_or(row.id == id, |field| {
+                            row.fields.get(field).and_then(Option::as_deref) == Some(id)
+                        })
+                };
+                let present = current.iter().any(|r| belongs(r, root));
+                let closed: Vec<_> = snapshot
                     .closed
                     .iter()
-                    .filter(|r| r.entity == Entity::Asset)
-                    .map(|r| r.id.as_str()),
-            )
-            .collect();
-        let assets: BTreeMap<_, _> = current
-            .iter()
-            .filter(|r| r.entity == Entity::Asset)
-            .map(|r| (r.id.as_str(), r))
-            .collect();
-        let mut points: BTreeMap<&str, Vec<_>> = BTreeMap::new();
-        let mut parts: BTreeMap<&str, Vec<_>> = BTreeMap::new();
-        let mut closed: BTreeMap<&str, Vec<_>> = BTreeMap::new();
-        for row in &current {
-            match row.entity {
-                Entity::Point => {
-                    if let Some(Some(owner)) = row.fields.get("asset") {
-                        points.entry(owner).or_default().push(row);
+                    .filter(|row| self.groups.values().any(|group| belongs(row, group)))
+                    .collect();
+                let mut value = serde_json::Map::from_iter([
+                    ("log".into(), json!(log.genesis().to_string())),
+                    ("sequence".into(), json!(sequence.get())),
+                    ("version".into(), json!(snapshot.version)),
+                    ("valid_from".into(), json!(snapshot.valid_from)),
+                    ("closed".into(), json!(closed)),
+                    ("deleted".into(), json!(!present)),
+                ]);
+                for (name, group) in &self.groups {
+                    let members: Vec<_> = current.iter().filter(|r| belongs(r, group)).collect();
+                    if group.single && members.len() > 1 {
+                        return Err(Error::Detail(format!(
+                            "Context group {name} expected one row"
+                        )));
                     }
+                    value.insert(
+                        name.clone(),
+                        if group.single {
+                            json!(members.first())
+                        } else {
+                            json!(members)
+                        },
+                    );
                 }
-                Entity::Part => {
-                    if let Some(Some(parent)) = row.fields.get("parent") {
-                        parts.entry(parent).or_default().push(row);
-                    }
-                }
-                Entity::Asset => {}
-            }
-        }
-        for row in &snapshot.closed {
-            let owner = match row.entity {
-                Entity::Asset => Some(row.id.as_str()),
-                Entity::Point => row.fields.get("asset").and_then(Option::as_deref),
-                Entity::Part => row.fields.get("parent").and_then(Option::as_deref),
-            };
-            if let Some(owner) = owner {
-                closed.entry(owner).or_default().push(row);
-            }
-        }
-        ids.into_iter().map(|id| {
-            let asset=assets.get(id);
-            let points=points.get(id).map(Vec::as_slice).unwrap_or_default();
-            let parts=parts.get(id).map(Vec::as_slice).unwrap_or_default();
-            let closed=closed.get(id).map(Vec::as_slice).unwrap_or_default();
-            let value=self.rename(json!({"log":log.genesis().to_string(),"sequence":sequence.get(),"version":snapshot.version,"valid_from":snapshot.valid_from,"asset":asset,"points":points,"parts":parts,"closed":closed,"deleted":asset.is_none()}))?;
-            let key=format!("{}/{id}",log.genesis());let topic=format!("{}/{key}",self.root);Ok((key,topic,serde_json::to_vec(&value).map_err(|e|Error::Detail(e.to_string()))?))
-        }).collect()
+                let value = self.rename(Value::Object(value))?;
+                let key = format!("{}/{id}", log.genesis());
+                let topic = format!("{}/{key}", self.root);
+                Ok((
+                    key,
+                    topic,
+                    serde_json::to_vec(&value).map_err(|e| Error::Detail(e.to_string()))?,
+                ))
+            })
+            .collect()
     }
+}
+
+/// Select admitted source identities and their declared upstream reference closure.
+/// Relations use their declared directed endpoints; unrelated source members stay excluded.
+pub fn admitted(
+    snapshot: &kyubi_core::context_rows::Snapshot,
+    channels: &BTreeSet<String>,
+) -> kyubi_core::context_rows::Snapshot {
+    let mut ids = channels.clone();
+    let rows = snapshot.rows();
+    loop {
+        let before = ids.len();
+        for row in rows.iter().chain(&snapshot.closed) {
+            let Some(definition) = snapshot.schema.get(&row.entity) else {
+                continue;
+            };
+            if definition.endpoints.last().is_some_and(|target| {
+                row.fields
+                    .get(target)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|id| ids.contains(id))
+            }) {
+                ids.insert(row.id.clone());
+            }
+            if ids.contains(&row.id) {
+                for reference in definition.references.keys() {
+                    if let Some(Some(id)) = row.fields.get(reference) {
+                        ids.insert(id.clone());
+                    }
+                }
+            }
+        }
+        if ids.len() == before {
+            break;
+        }
+    }
+    let mut selected = snapshot.clone();
+    selected.things.retain(|thing| ids.contains(&thing.id));
+    selected.current = rows
+        .into_iter()
+        .filter(|row| ids.contains(&row.id))
+        .collect();
+    selected.closed.retain(|row| ids.contains(&row.id));
+    selected
 }

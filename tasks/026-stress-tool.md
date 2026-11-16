@@ -1,5 +1,5 @@
 # 026 — Stress tool, stage one: store and forward on a bad day
-Status: BRIEF
+Status: DONE
 
 Do this before the REDO of 024.
 
@@ -50,6 +50,13 @@ Also, from the reviews of 2026-11-15:
   before it starts; a run killed for low memory is reported, never restarted by itself.
 - Real servers are named and pinned in data; a substitute product (Redpanda for Kafka) is
   stated with its reason.
+Borrow, do not build (owner 2026-11-16): network faults between Kyubi and a destination
+(latency, a dropped or half-open connection, a slow link, an outage) come from Toxiproxy
+(MIT, Windows and Linux binaries, version and checksum pinned in data); stops, pauses and
+kills come from Docker and the process tools already used; machines from the existing
+simulators. The only new code is the case data, the orchestration and the counting
+(sent == sealed == delivered, in order, none doubled). No proxy, load generator or fault
+injector of our own.
 Don't: fix the Kafka fault here (it is on a lane); add retries or longer limits to make a
 case pass; put a protocol name in the tool; touch tools/local-demo.ps1 or data/.
 Check:
@@ -60,5 +67,37 @@ Check:
 - Tutorial: docs/tutorials/026-stress.md, how to run a case and read its result.
 
 ## Result
+Commit: this task commit; submitted for review, not a claim that the runtime qualifies at every load.
+Changed: data-declared stress runner reuses smoke/repeat workers, Toxiproxy and owned cleanup; owner-approved bounded passive sent witnesses share one format; UDP port allocation fixed.
+Scoped gates PASS: fmt; affected source all-target Clippy and consumer-example Clippy (-D warnings); source tests 6; adapter guard 1; Python 62 (one Docker-cleanup fixture excluded) + outgoing-witness tests 2.
+Integration PASS: unchanged real-broker and BACnet smoke, short/deep; WAL verify in completed stress runs. Table memory/CPU = collector peaks; package/tree peaks and bytes/day are in JSON.
+| Case | Sent / sealed / delivered unique (raw) | Lost / repeats (all records) / reordered | Values/s | MiB / CPU% | Catch-up s | Bytes/value | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| Template, three outages/15 kills | 1358 / 1358 / 1358 (1367) | 0 / 17 / 0 | 6.97 | 24.89 / 265.96 | 2.46 | 373.42 | FAIL CPU budget |
+| Template, whole-run outage/5 kills | 1622 / 1622 / 1622 (1622) | 0 / 0 / 0 | 7.98 | 25.31 / 248.93 | 17.59 | 369.03 | FAIL CPU budget |
+| Real broker, one point/15 kills | 863 / 845 / 845 (845) | 18 / 0 / 0 | 3.96 | 25.55 / 119.32 | 1.83 | 241.47 | FAIL before-seal loss |
+| Many-point pair, 2000 points | Not measured: connection readiness timed out before collection | — | — | — | — | — | FAIL setup; cause unconfirmed |
+| Template under existing CPU/disk pressure, 15 kills | 1030 / 1030 / 1030 (1136) | 0 / 212 / 0 | 4.98 | 24.53 / 157.58 | 11.19 | 375.47 | PASS; identical declared repeats |
+Tool negatives PASS: dishonest sent claims, one dropped receipt, order/changed-repeat/injection/bounds, low-memory refusal, documented lagging position; tutorial: docs/tutorials/026-stress.md.
+Evidence: ../kyubi-evidence/026/index.json links bounded results, policies, logs and raw runs; actual old Kafka position fault NOT reproduced on current main, no cause or product fix claimed.
+Limits: hours-long and non-Windows runs not completed; 2000-point load not qualified; no real PLC, many-pair, hostile-input system or cloud qualification (outside stage one); budgets/deadlines were not relaxed to pass.
 
 ## Review
+Verdict: DONE (2026-11-16). The tool does its job: it counts what the machine sent, what
+Kyubi sealed and what arrived, and it fails when it should (its own negative cases pass).
+Ran by me on the laptop, exactly as the tutorial says: template-store-forward short:
+sent 1,321 = sealed 1,321 = delivered 1,321, 0 lost, 0 out of order, 18 identical repeats,
+FAIL on the CPU budget, as in Result. Read the evidence of the other cases.
+Done means: 1 yes (the tool's tests and my run); 2 yes for a test tool (its own negatives,
+real broker, kills, outages); 3 yes; 4 yes (Toxiproxy, psutil pinned; no tool of our own);
+5 yes (evidence trimmed by the existing limit); 6 below; 7 yes.
+What the tool found (each now a known hole, not a fault of this task):
+- 37: OPC UA to Kafka with 15 kills: 18 of 863 readings never sealed. The log holds 16 gap
+  records, one per restart, so the loss looks declared, not silent. The tool does not yet
+  tell "inside a sealed gap" from "silent loss"; until it does, every such case reads FAIL.
+- 38: 2,000 OPC UA points: Kyubi does not become ready within its 90 s readiness limit.
+- 39: the collector peaks at 250 % CPU (budget 200 %) around restarts; likely the start-up
+  check of the whole log (hole 23).
+- 40: about 370 bytes per reading in the log: at 5,000 readings a second that is roughly
+  160 GB a day. Log compression and trimming (hole 5) is not optional.
+Does not cover: hours-long runs, non-Windows, many pairs at once, hostile input, real PLCs.

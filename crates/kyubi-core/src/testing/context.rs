@@ -40,15 +40,103 @@ pub fn snapshot(version: &str, at: i64, measure: &str) -> Snapshot {
         measure: Knowledge::Sure(measure.into()),
         sort: Knowledge::Unsure,
     };
+    use crate::context_rows::{Definition, Thing, identity};
+    use std::collections::BTreeMap;
     let mut snapshot = Snapshot::new(version.into(), at);
-    snapshot
-        .add(
+    for (name, attributes, references, endpoints, acyclic) in [
+        (
+            "asset",
+            vec![("label", "text"), ("level", "text"), ("kind", "text")],
+            vec![],
+            vec![],
+            false,
+        ),
+        (
+            "part",
+            vec![("parent", "short_text"), ("child", "short_text")],
+            vec![("parent", "asset"), ("child", "asset")],
+            vec!["parent", "child"],
+            true,
+        ),
+        (
+            "point",
+            vec![
+                ("asset", "short_text"),
+                ("label", "text"),
+                ("measure", "text"),
+                ("unit", "text"),
+                ("sort", "text"),
+            ],
+            vec![("asset", "asset")],
+            vec![],
+            false,
+        ),
+    ] {
+        snapshot.schema.insert(
+            name.into(),
+            Definition {
+                attributes: attributes
+                    .into_iter()
+                    .map(|(k, v)| (k.into(), v.into()))
+                    .collect(),
+                references: references
+                    .into_iter()
+                    .map(|(k, v)| (k.into(), v.into()))
+                    .collect(),
+                endpoints: endpoints.into_iter().map(str::to_owned).collect(),
+                acyclic,
+            },
+        );
+    }
+    let outer = identity(["line", "2"]);
+    let owner = identity(["line", "2", "asset", "tank"]);
+    let thing = |entity: &str, id: String, fields: Vec<(&str, Option<String>)>| Thing {
+        entity: entity.into(),
+        id,
+        fields: fields
+            .into_iter()
+            .map(|(k, v)| (k.into(), v))
+            .collect::<BTreeMap<_, _>>(),
+    };
+    snapshot.things = vec![
+        thing(
+            "asset",
+            outer.clone(),
+            vec![
+                ("label", Some("2".into())),
+                ("level", Some("line".into())),
+                ("kind", None),
+            ],
+        ),
+        thing(
+            "asset",
+            owner.clone(),
+            vec![
+                ("label", Some("tank".into())),
+                ("level", Some("asset".into())),
+                ("kind", meaning.kind.value().cloned()),
+            ],
+        ),
+        thing(
+            "part",
+            identity([&outer, &owner]),
+            vec![("parent", Some(outer)), ("child", Some(owner.clone()))],
+        ),
+        thing(
+            "point",
             channel().id().to_string(),
-            &context,
-            &meaning,
-            Some("Cel".into()),
-        )
-        .unwrap();
+            vec![
+                ("asset", Some(owner)),
+                ("label", context.name.clone()),
+                ("measure", meaning.measure.value().cloned()),
+                ("unit", Some("Cel".into())),
+                ("sort", None),
+            ],
+        ),
+    ];
+    snapshot
+        .things
+        .sort_by(|a, b| (&a.entity, &a.id).cmp(&(&b.entity, &b.id)));
     snapshot
 }
 /// One ordinary reading of a point, without inventing any context on the record.

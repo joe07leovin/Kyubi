@@ -47,6 +47,7 @@ enum Action {
     Forbidden,
     Parent,
     Part,
+    Exclusive,
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -57,6 +58,9 @@ struct Verb {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Grammar {
+    not_both: Option<String>,
+    #[serde(default)]
+    cardinalities: BTreeMap<String, kyubi_core::context::Cardinality>,
     verbs: Vec<Verb>,
     condition: String,
     one_of: String,
@@ -275,6 +279,14 @@ impl Dictionary {
         {
             return Err(format!("{source}: incomplete grammar table"));
         }
+        for (word, bounds) in &grammar.cardinalities {
+            if !valid(word) || bounds.max.is_some_and(|max| max < bounds.min) {
+                return Err(format!("{source}: invalid cardinality {word}"));
+            }
+        }
+        if grammar.not_both.as_ref().is_some_and(|word| !valid(word)) {
+            return Err(format!("{source}: invalid exclusion separator"));
+        }
         let mut verbs = BTreeSet::new();
         for verb in &grammar.verbs {
             if !valid(&verb.text) || !verbs.insert(&verb.text) {
@@ -320,8 +332,19 @@ impl Dictionary {
         {
             return Err(bad("unknown condition"));
         }
+        let (what, cardinality) = grammar
+            .cardinalities
+            .iter()
+            .filter(|_| !what.starts_with(&format!("{} ", grammar.one_of)))
+            .filter_map(|(word, bounds)| {
+                what.strip_prefix(&format!("{word} "))
+                    .map(|rest| (word.len(), rest, *bounds))
+            })
+            .max_by_key(|(length, _, _)| *length)
+            .map_or((what, None), |(_, rest, bounds)| (rest, Some(bounds)));
         if matches!(verb.action, Action::Parent | Action::Part) {
-            if condition.is_some()
+            if (matches!(verb.action, Action::Parent) && cardinality.is_some())
+                || condition.is_some()
                 || !(if self.ontology.has_class(kind) {
                     self.ontology.has_class(what)
                 } else {
@@ -366,17 +389,53 @@ impl Dictionary {
             {
                 term.parts.push(what.into());
             }
+            self.ontology
+                .structural
+                .push(kyubi_core::context::RelationshipRule {
+                    kind: kind.into(),
+                    target: what.into(),
+                    relationship: if matches!(verb.action, Action::Parent) {
+                        kyubi_core::context::RelationshipKind::Inherits
+                    } else {
+                        kyubi_core::context::RelationshipKind::Contains
+                    },
+                    cardinality,
+                    sentence: sentence.into(),
+                    source: source.into(),
+                });
             return Ok(());
         }
         if !self.ontology.has_class(kind) {
             return Err(bad("expectations require a machine kind"));
         }
-        let alternatives = what
-            .strip_prefix(&format!("{} ", grammar.one_of))
-            .map_or_else(
-                || vec![what],
-                |many| many.split(&format!(" {} ", grammar.separator)).collect(),
-            );
+        if cardinality.is_some() && matches!(verb.action, Action::Forbidden) {
+            return Err(bad("a prohibition cannot declare a positive count"));
+        }
+        if cardinality.is_some_and(|bounds| bounds.max == Some(0))
+            && matches!(verb.action, Action::Required)
+        {
+            return Err(bad("required membership contradicts a zero maximum"));
+        }
+        let exclusive = matches!(verb.action, Action::Exclusive);
+        if exclusive && cardinality.is_some() {
+            return Err(bad("exclusion cannot carry a member count"));
+        }
+        let alternatives = if exclusive {
+            let separator = grammar
+                .not_both
+                .as_ref()
+                .ok_or_else(|| bad("missing exclusion separator"))?;
+            what.split(&format!(" {separator} ")).collect::<Vec<_>>()
+        } else {
+            what.strip_prefix(&format!("{} ", grammar.one_of))
+                .map_or_else(
+                    || vec![what],
+                    |many| many.split(&format!(" {} ", grammar.separator)).collect(),
+                )
+        };
+        if exclusive && alternatives.len() < 2 {
+            return Err(bad("exclusion requires at least two alternatives"));
+        }
         let mut signals = Vec::new();
         for target in alternatives {
             let (measure, sort) = target
@@ -397,11 +456,20 @@ impl Dictionary {
         let effect = match verb.action {
             Action::Required => ExpectationEffect::Required,
             Action::Usual => ExpectationEffect::Usual,
-            Action::Allowed => ExpectationEffect::Allowed,
+            Action::Allowed | Action::Exclusive => ExpectationEffect::Allowed,
             Action::Forbidden => ExpectationEffect::Forbidden,
             _ => return Err(bad("invalid expectation verb")),
         };
+        if signals
+            .iter()
+            .enumerate()
+            .any(|(i, target)| signals[..i].contains(target))
+        {
+            return Err(bad("duplicate alternative"));
+        }
         self.ontology.statements.push(Expectation {
+            exclusive,
+            cardinality,
             kind: kind.into(),
             effect,
             alternatives: signals,
@@ -441,9 +509,78 @@ impl Dictionary {
                 .iter()
                 .filter(|rule| ancestors.contains(rule.kind.as_str()))
                 .collect();
+            let structural: Vec<_> = ontology
+                .structural
+                .iter()
+                .filter(|rule| ancestors.contains(rule.kind.as_str()))
+                .collect();
+            for (index, left) in structural.iter().enumerate() {
+                for right in &structural[index + 1..] {
+                    if left.target == right.target
+                        && left.relationship == right.relationship
+                        && let (Some(a), Some(b)) = (left.cardinality, right.cardinality)
+                        && (a.max.is_some_and(|max| b.min > max)
+                            || b.max.is_some_and(|max| a.min > max))
+                    {
+                        return Err(format!(
+                            "{} contradicts {}",
+                            fail(&left.source, &left.sentence, "relationship count"),
+                            fail(&right.source, &right.sentence, "relationship count")
+                        ));
+                    }
+                }
+            }
+            for exclusion in rules.iter().filter(|rule| rule.exclusive) {
+                let required: Vec<_> = rules
+                    .iter()
+                    .filter(|rule| {
+                        !rule.exclusive
+                            && rule.effect == ExpectationEffect::Required
+                            && (rule.condition.is_none() || rule.condition == exclusion.condition)
+                    })
+                    .collect();
+                let forced: Vec<_> = exclusion
+                    .alternatives
+                    .iter()
+                    .filter_map(|target| {
+                        required.iter().find(|rule| {
+                            rule.alternatives.len() == 1 && rule.alternatives[0] == *target
+                        })
+                    })
+                    .collect();
+                if forced.len() > 1 {
+                    let causes = forced
+                        .iter()
+                        .map(|rule| fail(&rule.source, &rule.sentence, "required"))
+                        .collect::<Vec<_>>()
+                        .join("; ");
+                    return Err(format!(
+                        "{} contradicts {causes}",
+                        fail(&exclusion.source, &exclusion.sentence, "exclusive")
+                    ));
+                }
+            }
+            for (index, left) in rules.iter().enumerate() {
+                for right in &rules[index + 1..] {
+                    if left.alternatives != right.alternatives || left.condition != right.condition
+                    {
+                        continue;
+                    }
+                    if let (Some(a), Some(b)) = (left.cardinality, right.cardinality)
+                        && (a.max.is_some_and(|max| b.min > max)
+                            || b.max.is_some_and(|max| a.min > max))
+                    {
+                        return Err(format!(
+                            "{} contradicts {}",
+                            fail(&left.source, &left.sentence, "count"),
+                            fail(&right.source, &right.sentence, "count")
+                        ));
+                    }
+                }
+            }
             for positive in rules
                 .iter()
-                .filter(|r| r.effect != ExpectationEffect::Forbidden)
+                .filter(|r| !r.exclusive && r.effect != ExpectationEffect::Forbidden)
             {
                 let forbidden: Vec<_> = rules
                     .iter()
@@ -471,7 +608,9 @@ impl Dictionary {
         }
         // Existing evidence/checking APIs consume a compiled projection, never another parser.
         for rule in &self.ontology.statements {
-            if rule.condition.is_some()
+            if rule.exclusive
+                || rule.cardinality.is_some()
+                || rule.condition.is_some()
                 || rule.alternatives.len() != 1
                 || rule.alternatives[0].sort.is_some()
             {
@@ -497,6 +636,13 @@ impl Dictionary {
     }
 }
 impl ContextResolver for Ontology {
+    fn relationships(&self, kind: &str) -> Vec<kyubi_core::context::RelationshipRule> {
+        self.structural
+            .iter()
+            .filter(|rule| self.is_a(kind, &rule.kind))
+            .cloned()
+            .collect()
+    }
     fn resolve(
         &self,
         _fields: &BTreeMap<String, String>,
@@ -529,6 +675,8 @@ impl ContextResolver for Ontology {
         .into_iter()
         .flat_map(|(effect, rules)| {
             rules.into_iter().map(move |rule| Expectation {
+                exclusive: false,
+                cardinality: None,
                 kind: rule.origin,
                 effect,
                 alternatives: vec![ExpectedSignal {

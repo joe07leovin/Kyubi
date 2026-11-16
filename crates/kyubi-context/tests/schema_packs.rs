@@ -70,14 +70,23 @@ fn contract(engine: Engine) {
     )
     .unwrap();
     assert_eq!(
-        snapshot.points.len(),
-        usize::from(!resolved.path.components().is_empty() && resolved.owner.is_some())
+        snapshot
+            .things
+            .iter()
+            .filter(|t| t.entity == "point")
+            .count(),
+        usize::from(
+            !resolved.path.components().is_empty()
+                && resolved.owner.is_some()
+                && engine.pack.projection.contains_key("point")
+        )
     );
     assert!(
         snapshot
-            .points
+            .things
             .iter()
-            .all(|p| p.measure.is_none() && p.sort.is_none())
+            .filter(|p| p.entity == "point")
+            .all(|p| p.fields["measure"].is_none() && p.fields["sort"].is_none())
     );
     let mut unsure = row.clone();
     unsure.status = "suggested".into();
@@ -90,7 +99,7 @@ fn contract(engine: Engine) {
             1000
         )
         .unwrap()
-        .points
+        .things
         .is_empty()
     );
     let mut bad = row.clone();
