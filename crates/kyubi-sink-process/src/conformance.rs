@@ -283,7 +283,11 @@ fn config(path: &Path, mode: LogMode) -> WalConfig {
     config_for(path, sample_log(), mode)
 }
 fn config_for(path: &Path, log: kyubi_core::LogId, mode: LogMode) -> WalConfig {
+    // A dense index: every turn starts a replay at the bookmark, and the scenarios run
+    // packages at batches of two, so the default stride would rescan up to a megabyte
+    // per two records. The log and its format are the shipped ones.
     WalConfig::builder(path, log, mode, Arc::new(RecordingAlarms::default()))
+        .index_stride(16)
         .build()
         .unwrap()
 }
@@ -920,6 +924,7 @@ pub async fn slow<F: Fixture + 'static>(fixture: Arc<F>) {
     // Each record takes just under the deadline: only a batch of one finishes in time.
     let per_record = Duration::from_millis(deadline * 3 / 5);
     let mut smallest = usize::MAX;
+    let mut grew = false;
     let mut timeouts = 0;
     while sink.position().map_or(0, SeqId::get) < records {
         let mut session = Slow {
@@ -928,7 +933,10 @@ pub async fn slow<F: Fixture + 'static>(fixture: Arc<F>) {
         };
         loop {
             match sink.turn(&mut log, &mut session).await {
-                Ok(true) => smallest = smallest.min(sink.batch_size()),
+                Ok(true) => {
+                    smallest = smallest.min(sink.batch_size());
+                    grew |= smallest == 1 && sink.batch_size() > 1;
+                }
                 Ok(false) => break,
                 Err(Error::Timeout) => {
                     timeouts += 1;
@@ -940,6 +948,7 @@ pub async fn slow<F: Fixture + 'static>(fixture: Arc<F>) {
         let _ = session.close().await;
     }
     assert_eq!(smallest, 1, "batches shrank to one record");
+    assert!(grew, "batches grow back after confirmed batches");
     assert!(timeouts >= 1);
     let sent: Vec<u64> = fixture.confirmed()[before..]
         .iter()
@@ -1696,7 +1705,9 @@ pub fn assert_private(directory: &Path) {
         } else {
             assert!(
                 !String::from_utf8_lossy(&std::fs::read(entry.path()).unwrap())
-                    .contains("PRIVATE-CREDENTIAL-CANARY")
+                    .contains("PRIVATE-CREDENTIAL-CANARY"),
+                "credential in {}",
+                entry.path().display()
             );
         }
     }

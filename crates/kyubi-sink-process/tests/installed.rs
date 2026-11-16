@@ -257,5 +257,6 @@ async fn hostile_package_replies_and_error_output_stay_bounded() {
     assert!(cause.contains("package error output"), "{cause}");
     assert!(cause.contains("cannot reach the far side"), "{cause}");
     assert!(!cause.contains("PRIVATE-CREDENTIAL-CANARY"), "{cause}");
+    assert!(cause.contains("[redacted]"), "{cause}");
     assert!(cause.len() < kept + 200, "{} bytes", cause.len());
 }

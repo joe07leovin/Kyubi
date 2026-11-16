@@ -761,6 +761,38 @@ mod tests {
         let decoded = decode(&legacy).unwrap();
         assert!(decoded.sources[0].diagnostic.is_none());assert!(decoded.sources[0].next_try.is_none());
     }
+    #[test]
+    fn destination_state_cause_and_next_try_survive_the_status_cache() {
+        use crate::ops_metrics::LinkMetrics;
+        use kyubi_core::{adapter_sink::PublishObserver, operations::DestinationState};
+        let metrics = LinkMetrics::default();
+        metrics.state(&DestinationState::Down {
+            cause: "far side is not answering".into(),
+            next_try: std::time::Duration::from_secs(60),
+        });
+        let sample = metrics.snapshot();
+        assert_eq!(sample.state, Some("down"));
+        assert_eq!(sample.diagnostic.as_deref(), Some("far side is not answering"));
+        let next = sample.next_try.unwrap().get() - crate::log_view::now().get();
+        assert!((55_000..=60_000).contains(&next), "{next}");
+        let face = FaceStatus {
+            peer_versions: vec![], name: "db".into(), broker: None, link: None, acknowledged: None,
+            backlog_records: None, puback: None, puback_at: None, diagnostic: sample.diagnostic,
+            state: sample.state.map(str::to_owned), next_try: sample.next_try,
+        };
+        let snapshot = Snapshot {
+            storage: None, version: 1, instance: SeqId::FIRST, at: TimestampMs::new(10), phase: Phase::Running,
+            sealed_values: 0, sealed_payload_bytes: 0, sealed_gaps: 0, values_rate: None, payload_rate: None,
+            append: None, worst_append: None, append_failures: 0, raw_head: None, faces: vec![face], decision: None,
+            sources: vec![],
+        };
+        assert_eq!(decode(&encode(&snapshot)).unwrap(), snapshot);
+        let mut legacy = encode(&snapshot);
+        legacy["faces"][0].as_object_mut().unwrap().remove("state");
+        legacy["faces"][0].as_object_mut().unwrap().remove("next_try_ms");
+        let decoded = decode(&legacy).unwrap();
+        assert!(decoded.faces[0].state.is_none() && decoded.faces[0].next_try.is_none());
+    }
     fn fixture() -> (
         tempfile::TempDir,
         kyubi_wal::WalWriter<kyubi_wal::Sealing>,

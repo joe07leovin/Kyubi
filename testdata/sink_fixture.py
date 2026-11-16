@@ -8,7 +8,7 @@ for line in sys.stdin:
     if mode=='noise':
         sys.stderr.write('x'*(10*1024*1024)+'\nlast words: disk on fire\n'); sys.stderr.flush()
     if mode=='dies' and name=='open':
-        sys.stderr.write('cannot reach the far side with '+op.get('settings',{}).get('values',{}).get('token','')+' PRIVATE-CREDENTIAL-CANARY\n'); sys.stderr.flush(); sys.exit(3)
+        sys.stderr.write('cannot reach the far side with '+(op.get('credentials') or {}).get('token','')+'\n'); sys.stderr.flush(); sys.exit(3)
     if mode=='huge' and name=='deliver':
         print(json.dumps({'version':1,'request_id':request['request_id'],'outcome':{'result':'rejected','reason':'y'*(32*1024*1024)}}),flush=True); continue
     if mode=='malformed' and name=='deliver':
