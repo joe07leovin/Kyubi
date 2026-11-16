@@ -144,6 +144,7 @@ fn find<'a>(report: &'a BrowseReport, id: &str) -> Option<&'a BrowsedVariable> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn finds_the_known_nodes_from_objects_with_their_encodings() {
     let _limit = support::limit::time_limit();
     let Some((report, requests)) = run(&limits("i=85", 10, 10_000), BrowseOptions::default()).await
@@ -171,6 +172,7 @@ async fn finds_the_known_nodes_from_objects_with_their_encodings() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn follows_continuation_points_to_the_same_result() {
     let _limit = support::limit::time_limit();
     let root = limits(&plc_node("OpcPlc"), 10, 10_000);
@@ -193,6 +195,7 @@ async fn follows_continuation_points_to_the_same_result() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn stops_at_max_depth_and_says_so() {
     let _limit = support::limit::time_limit();
     let telemetry = plc_node("Telemetry");
@@ -236,6 +239,7 @@ fn browse_next_releases(requests: &Recorded) -> Vec<bool> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn stops_at_max_nodes_and_says_so() {
     let _limit = support::limit::time_limit();
     let Some((report, requests)) = run(&limits("i=85", 10, 25), paging(5, 4)).await else {
@@ -257,6 +261,7 @@ async fn stops_at_max_nodes_and_says_so() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn stopping_early_releases_the_open_continuation_point() {
     let _limit = support::limit::time_limit();
     // 27 Variables and more below Scalar_Static, five references per
@@ -273,6 +278,7 @@ async fn stopping_early_releases_the_open_continuation_point() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn reads_engineering_units_and_range_with_only_browse_and_read() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::shared() else {

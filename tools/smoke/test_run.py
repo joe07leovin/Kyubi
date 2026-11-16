@@ -4,6 +4,7 @@ import contextlib
 import io
 from pathlib import Path
 import runpy
+import subprocess
 import tempfile
 import tomllib
 import unittest
@@ -14,6 +15,56 @@ RUN = runpy.run_path(str(Path(__file__).with_name("run.py")))
 
 
 class Contract(unittest.TestCase):
+    def test_exact_number_feature_cannot_leak_into_shared_serde_codecs(self):
+        for path in [ROOT / "Cargo.toml", *(ROOT / "crates").glob("*/Cargo.toml")]:
+            document = tomllib.loads(path.read_text(encoding="utf-8"))
+            groups = [document, document.get("workspace", {})]
+            groups.extend(document.get("target", {}).values())
+            for group in groups:
+                for section in ("dependencies", "dev-dependencies", "build-dependencies"):
+                    for name, dependency in group.get(section, {}).items():
+                        if isinstance(dependency, dict) and dependency.get("package", name) == "serde_json":
+                            self.assertNotIn("arbitrary_precision", dependency.get("features", []),
+                                             f"{path}: keep exact numbers at the payload boundary; this feature changes unrelated codecs")
+
+    def test_smoke_uses_shipping_readiness_without_a_fixture_override(self):
+        self.assertNotIn("workspace_settings", RUN["POLICY"])
+        shipped = tomllib.loads((ROOT / "config/runtime-defaults.toml").read_text())
+        source = tomllib.loads((ROOT / "config/source-process-defaults.toml").read_text())
+        self.assertGreaterEqual(shipped["runtime"]["handover_timeout_ms"], source["request_timeout_ms"])
+
+    def test_incremental_read_requests_start_after_the_previous_observed_record(self):
+        cli = Mock(side_effect=['{"record":17}\n{"record":19}\n', '{"record":20}\n', ''])
+        first = RUN["rows"](cli, 17)
+        second = RUN["rows"](cli, first[-1]["record"] + 1)
+        third = RUN["rows"](cli, second[-1]["record"] + 1)
+        self.assertEqual([r["record"] for r in first + second + third], [17, 19, 20])
+        self.assertEqual([call.args[2] for call in cli.call_args_list], ["17", "20", "21"])
+
+    def test_failed_command_keeps_both_output_streams(self):
+        output = io.StringIO()
+        result = subprocess.CompletedProcess(["fixture"], 7, "test evidence\n", "cause\n")
+        with patch("subprocess.run", return_value=result), contextlib.redirect_stdout(output):
+            with self.assertRaisesRegex(RuntimeError, "exited 7: cause"):
+                RUN["command"](["fixture"])
+        self.assertEqual(output.getvalue(), "test evidence\ncause\n")
+
+    def test_timed_out_command_keeps_partial_bytes_and_original_error(self):
+        output = io.StringIO()
+        error = subprocess.TimeoutExpired(["fixture"], 1, output=b"partial \xff\n", stderr=b"cause\n")
+        with patch("subprocess.run", side_effect=error), contextlib.redirect_stdout(output):
+            with self.assertRaises(subprocess.TimeoutExpired) as caught:
+                RUN["command"](["fixture"])
+        self.assertIs(caught.exception, error)
+        self.assertEqual(output.getvalue(), "partial \ufffd\ncause\n")
+
+    def test_successful_command_returns_exact_output_without_printing_it(self):
+        output = io.StringIO()
+        result = subprocess.CompletedProcess(["fixture"], 0, '{"exact":true}\n', "")
+        with patch("subprocess.run", return_value=result), contextlib.redirect_stdout(output):
+            self.assertEqual(RUN["command"](["fixture"]), result.stdout)
+        self.assertEqual(output.getvalue(), "")
+
     def test_main_distinguishes_pass_skip_and_failure(self):
         for outcomes, expected in (([None, None], 0),
                                    ([RUN["Skip"]("missing tool"), None], 2),
@@ -56,9 +107,8 @@ class Contract(unittest.TestCase):
     def test_housekeeping_failure_warns_once_and_does_not_stop_smoke(self):
         for error in ("Cargo lock busy", "limit cannot be met\nprotected artifacts retained"):
             output = io.StringIO()
-            def failed(*args, **kwargs):
-                raise RuntimeError(error)
-            with patch.dict(RUN["trim_build"].__globals__, command=failed), contextlib.redirect_stdout(output):
+            result = subprocess.CompletedProcess(["fixture"], 1, "cleanup diagnostic\n", error)
+            with patch("subprocess.run", return_value=result), contextlib.redirect_stdout(output):
                 RUN["trim_build"]()
                 continued = True
             self.assertTrue(continued)
@@ -125,6 +175,26 @@ class Contract(unittest.TestCase):
         restarted = capture(fence, [{"record": 5}, {"record": 6}], 5)
         self.assertEqual(restarted, (5, [{"record": 5}, {"record": 6}]))
         self.assertEqual(capture(None, [{"record": 7}], 5), (5, [{"record": 7}]))
+
+    def test_a_context_record_is_not_expected_on_the_evidence_stream(self):
+        # A destination publishes a context snapshot apart from sealed evidence, or not at all.
+        current = [{"kind": "other", "record": 1}, {"kind": "context", "record": 2},
+                   {"kind": "reading", "record": 3}]
+        for path in (ROOT / "connectors").glob("*/smoke.toml"):
+            for case in tomllib.loads(path.read_text())["case"]:
+                if "feed" in case:
+                    self.assertNotIn("context", case["consumed_kinds"], case["id"])
+        relevant = {row["record"] for row in current if row["kind"] in ("reading", "gap", "other")}
+        self.assertTrue(relevant.issubset({1, 3}))
+
+    def test_the_acknowledged_position_must_cover_the_target(self):
+        status = {"faces": [{"name": "other-destination", "acknowledged": 9},
+                            {"name": "destination", "acknowledged": 40}]}
+        current = [{"record": n} for n in range(1, 44)]
+        self.assertEqual(RUN["acknowledged_by"](status, "destination"), 40)
+        self.assertFalse(RUN["covers"](40, current))
+        self.assertTrue(RUN["covers"](43, current))
+        self.assertFalse(RUN["covers"](RUN["acknowledged_by"]({"faces": []}, "destination"), current))
 
     def test_only_declared_identical_refreshes_can_repeat(self):
         rows = [{"kind":"reading", "record":1}, {"kind":"reading", "record":2}]

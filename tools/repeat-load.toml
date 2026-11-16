@@ -1,0 +1,59 @@
+runs = 50
+# A temporary Windows execution request; no power-plan or display change.
+prevent_sleep = true
+run_timeout_seconds = 600
+poll_seconds = 0.1
+ready_timeout_seconds = 30
+cpu_workers = 4
+cpu_period_seconds = 0.1
+cpu_duty = 0.75
+cpu_block_bytes = 65536
+disk_block_bytes = 4096
+disk_pause_seconds = 0.001
+output_preview_bytes = 8192
+
+[case.source-capabilities]
+prepare = ["cargo", "test", "--locked", "-p", "kyubi-source-process", "--test", "session", "--no-run"]
+command = ["cargo", "test", "--locked", "-p", "kyubi-source-process", "--test", "session", "capability_"]
+[case.source-suite]
+prepare = ["cargo", "test", "--locked", "-p", "kyubi-source-process", "--tests", "--no-run"]
+command = ["cargo", "test", "--locked", "-p", "kyubi-source-process", "--tests"]
+[case.source-feature-suite]
+prepare = ["cargo", "test", "--locked", "-p", "kyubi-source-process", "-p", "kyubi-push-source", "--tests", "--no-run"]
+command = ["cargo", "test", "--locked", "-p", "kyubi-source-process", "-p", "kyubi-push-source", "--tests"]
+[case.sink-suite]
+prepare = ["cargo", "test", "--locked", "-p", "kyubi-sink-process", "--tests", "--no-run"]
+command = ["cargo", "test", "--locked", "-p", "kyubi-sink-process", "--tests"]
+[case.source-outage]
+prepare = ["cargo", "test", "--locked", "-p", "kyubi-source-process", "--test", "session", "--no-run"]
+command = ["cargo", "test", "--locked", "-p", "kyubi-source-process", "--test", "session", "shared_qualification_requires_a_real_process_outage_and_sealed_recovery"]
+[case.setup]
+prepare = ["cargo", "test", "--locked", "-p", "kyubi-bin", "--bin", "kyubi", "--no-run"]
+command = ["cargo", "test", "--locked", "-p", "kyubi-bin", "--bin", "kyubi", "workspace::ui::package_"]
+[case.setup-feature]
+prepare = ["cargo", "test", "--locked", "-p", "kyubi-bin", "-p", "kyubi-push-source", "--lib", "--bin", "kyubi", "--no-run"]
+command = ["cargo", "test", "--locked", "-p", "kyubi-bin", "-p", "kyubi-push-source", "--lib", "--bin", "kyubi", "workspace::ui::package_"]
+[case.configuration-combination]
+prepare = ["cargo", "test", "--locked", "-p", "kyubi-config", "-p", "kyubi-gateway", "-p", "kyubi-push-source", "--test", "setup", "--test", "configuration_input", "--no-run"]
+command = ["cargo", "test", "--locked", "-p", "kyubi-config", "-p", "kyubi-gateway", "-p", "kyubi-push-source", "--test", "setup", "--test", "configuration_input"]
+[case.live-read-snapshot]
+prepare = ["cargo", "test", "--locked", "-p", "kyubi-bin", "--bin", "kyubi", "--no-run"]
+command = ["cargo", "test", "--locked", "-p", "kyubi-bin", "--bin", "kyubi", "live_read_finishes_at_its_opening_snapshot"]
+[case.setup-combination]
+prepare = ["cargo", "test", "--locked", "-p", "kyubi-bin", "-p", "kyubi-push-source", "--lib", "--bin", "kyubi", "--no-run"]
+command = ["cargo", "test", "--locked", "-p", "kyubi-bin", "-p", "kyubi-push-source", "--lib", "--bin", "kyubi", "workspace::ui::package_"]
+[case.business-profiles]
+prepare = ["cargo", "test", "--locked", "-p", "native-http-json", "--test", "profiles", "--no-run"]
+command = ["cargo", "test", "--locked", "-p", "native-http-json", "--test", "profiles", "every_sap_part_reads_its_records_exactly_through_next_links"]
+[case.business-suite]
+prepare = ["cargo", "test", "--locked", "-p", "native-http-json", "--test", "profiles", "--test", "conformance", "--no-run"]
+command = ["cargo", "test", "--locked", "-p", "native-http-json", "--test", "profiles", "--test", "conformance", "--", "--nocapture"]
+[case.template]
+prepare = ["python", "tools/smoke/run.py", "--build-only", "--case", "template-source"]
+command = ["python", "tools/smoke/run.py", "--no-build", "--case", "template-source"]
+[case.queue]
+prepare = ["python", "tools/smoke/run.py", "--build-only", "--case", "template-source-queue"]
+command = ["python", "tools/smoke/run.py", "--no-build", "--case", "template-source-queue"]
+[case.business-smoke]
+prepare = ["python", "tools/smoke/run.py", "--build-only", "--case", "native-rest-business"]
+command = ["python", "tools/smoke/run.py", "--no-build", "--case", "native-rest-business"]

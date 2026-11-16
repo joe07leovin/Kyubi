@@ -1,5 +1,5 @@
 # 025 — A test that fails once is a fault
-Status: BRIEF
+Status: DONE
 
 Do this before the REDO of 024.
 
@@ -47,4 +47,34 @@ Check:
 
 ## Result
 
+Commit: task 025 (this commit); Windows checks PASS: fmt, affected all-target Clippy -D warnings, workspace 1856/0 (6 explicitly ignored), 45 Python tests (Docker cleanup excluded), final settings recheck; full local smoke 38/0, 76 forms.
+
+| Case | Before runs/failures | Confirmed cause / change | After runs/failures |
+|---|---|---|---|
+| Discovery / setup / configuration combinations | AP source 1/1; exact LF bin+push 1/1; config+gateway+push 1/1 (3 tests) | Global arbitrary_precision changes buffered numbers and TOML serialization. Removed the feature; exact JSON numbers and the prior payload spelling stay adapter-owned; shared slice selection reused. | Source capabilities 50/0; configuration combination 50/0; historical LF+push 50/0 retained. |
+| Shutdown/drain ordering | 50/4 | Fixture timer preceded the first admitted read; handshake forces read/shutdown/reply ordering. | Historical fixed run 50/0; current workspace suite PASS. |
+| Source startup / qualification | 8/3 then 8/4 | Fixture caps were below declared exchange/lifecycle budgets; unused imports deferred. Missing plugin Python now fails plainly rather than skipping. | Historical AP suite 50/0; current source suite PASS; missing-prerequisite negative check PASS. |
+| Business profile / REST smoke | SAP 50/0; contract 1/1 with 2 timed-out parents; REST 2/2 | Parallel fixtures copied executables repeatedly; immutable artifact ownership shared with bounded Weak lifetime, mutable sessions private. | Historical profile/contract 5/0, REST 5/0, SAP 50/0 retained; current workspace PASS. |
+| Whole readiness / template | 50/1 | Several exchanges/startup shared one 10 s cap. Shipped whole lifecycle now uses the existing 90 s discovery budget; exchange stays 10 s. Load/review rejects whole below exchange; repair access remains available; timeout cause survives rollback status and sealed audit. Smoke-only override removed. | Historical template 50/0; current budget/repair/timeout-status regressions PASS; full local smoke PASS. |
+| Queue / execution pause / sink | Queue and source batches each 50/1; sink 50/0 | Temporary Windows awake request covers owned cleanup, then restores caller state; no power-plan change. | Historical queue 50/0 and sink 50/0; current workspace PASS. |
+| Busy live WAL read | DNP3 2/2, each read exceeded 120 s | CLI chased refreshed heads and rescanned prefixes; reuse one verified snapshot visitor. Smoke polls incrementally. Regression forces append and ACKED publication during the read. | Snapshot 50/0; DNP3 short/deep PASS; 41,117 ordered records in 12.15 s while collecting under load, 120 s unchanged; zero missing/repeated/reordered. |
+Evidence: readable before index C:/Users/User/Documents/ChatGPT/025-evidence/before/index.json; after index C:/Users/User/Documents/ChatGPT/025-evidence/after/index.json (includes full smoke index). Run cleanup before allocation/after each case uses 24 h retention and existing 32 GiB cap; active/foreign/linked evidence preserved.
+Tutorial: nothing for a plant user to try (fault/harness repair); unchanged developer command in docs/adapter-starter-kit.md now finds compatible Python from the old launcher.
+Limits: Windows disposable fixtures only; Docker/external credentialed servers and non-Windows excluded. Independent CRLF cause unconfirmed; per-reading receipt bloat remains a separate task.
+
 ## Review
+Verdict: DONE (2026-11-15). All seven fixes are in and seen by me.
+Ran on the laptop in a second, clean checkout: fmt; workspace clippy -D warnings, all
+targets and features; `cargo test --workspace` 1,856 pass, 0 fail, 6 ignored (the three
+built-together tests included); 45 Python tests; the full smoke set without Docker 70 pass,
+2 fail, 28 skip; native-dnp3 short and deep pass in 72 s (was over 5 minutes, or a timeout);
+the documented runner command with this laptop's default Python 3.8. Evidence and the
+before/after indexes are readable. Logs: C:/Users/User/Documents/ChatGPT/review-logs/025-redo.
+Done means: 1 yes; 2 yes (unit, smoke, 50-run load batches, hostile values, no loss or
+repeat in a live read); 3 developer command only, followed; 4 yes; 5 yes; 6 below; 7 yes.
+Does not cover: real servers in Docker; non-Windows; one receipt record per reading still
+doubles a consuming source's log (known hole 33).
+Found by this review, not caused by this task: native-bacnet smoke fails when Windows has
+reserved the UDP port the harness picked with a TCP probe (WinError 10013; known hole 36).
+Small: the evidence folder setting is named after this task (../025-evidence); rename it.
+The seven fixes asked for in the first review are in the history of this file.

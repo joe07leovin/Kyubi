@@ -598,6 +598,7 @@ fn admit_packages(config: &Path, active: &Channels, collection: &Collection) -> 
         use kyubi_core::adapter::PackageRepository as _;
         let policy = crate::settings::effective(config)?;
         let state = crate::state::dir(config);
+        active.installed.validate_readiness(policy.runtime.handover_timeout_ms).map_err(anyhow::Error::msg)?;
         let repository =
             kyubi_config::packages::DirectoryPackages::in_state(&state, policy.packages)
                 .map_err(anyhow::Error::msg)?;

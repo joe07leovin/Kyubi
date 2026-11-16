@@ -16,6 +16,7 @@ measurement_ms = 5000
 conditions = "Local simulated driver; one scalar; explicit host polling interval of 100 ms; warmed JVM and test-profile host; local NTFS WAL. Real driver and hardware qualification is separate."
 
 [setup]
+device_identity = [{ field = "endpoint", kind = "network_host" }]
 id = "kyubi-plc4x-java"
 label = "Apache PLC4X drivers"
 description = "Read-only declared-address collection; driver capabilities vary."

@@ -123,27 +123,8 @@ impl JsonSnapshot {
         .map_err(|_| SnapshotError::Invalid)
     }
 }
-fn select<'a>(mut value: &'a RawValue, path: &[String]) -> Result<&'a RawValue, SnapshotError> {
-    for segment in path {
-        value = match value.get().as_bytes().first() {
-            Some(b'{') => {
-                let fields: BTreeMap<String, &RawValue> =
-                    serde_json::from_str(value.get()).map_err(|_| SnapshotError::Invalid)?;
-                *fields.get(segment).ok_or(SnapshotError::Invalid)?
-            }
-            Some(b'[') => {
-                let index: usize = segment.parse().map_err(|_| SnapshotError::Invalid)?;
-                if index.to_string() != *segment {
-                    return Err(SnapshotError::Invalid);
-                }
-                let values: Vec<&RawValue> =
-                    serde_json::from_str(value.get()).map_err(|_| SnapshotError::Invalid)?;
-                *values.get(index).ok_or(SnapshotError::Invalid)?
-            }
-            _ => return Err(SnapshotError::Invalid),
-        };
-    }
-    Ok(value)
+fn select<'a>(value: &'a RawValue, path: &[String]) -> Result<&'a RawValue, SnapshotError> {
+    kyubi_process::json::select(value, path).ok_or(SnapshotError::Invalid)
 }
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()

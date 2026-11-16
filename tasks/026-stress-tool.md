@@ -1,0 +1,64 @@
+# 026 — Stress tool, stage one: store and forward on a bad day
+Status: BRIEF
+
+Do this before the REDO of 024.
+
+## Brief
+Goal: WANT 2a3b2. One tool, the same for every package, proves that under load, through an
+outage and a kill, every reading that went in arrives once and in order (store and forward),
+and writes down what Kyubi used. It is the safety net for moving the engine out of the CLI.
+Covers: one source and one destination at a time, against the package's simulator and, where
+a Docker case exists, its real server. Does not cover: many sources and destinations
+together (stage two), hostile input (next task), real PLCs, the cloud copy.
+Build on: tools/repeat-load.py and its load workers (025), tools/smoke/run.py and each
+package's smoke.toml, the shared outage contract, `kyubi verify`, operations.json for
+backlog. Nothing new beside them; no test code in any package.
+Change:
+1. A stress case is data in the package's smoke.toml (or beside it): which source, which
+   destination, rate, how long, when to stop the destination, when to kill Kyubi.
+2. The run, the same for every case:
+   load: the simulator changes thousands of points fast for the stated time;
+   outage: the destination is stopped while readings keep arriving, then started;
+   kill: Kyubi is killed during the outage and during catch-up, then started;
+   count: what the simulator sent == what the log holds == what the destination holds, per
+   channel, in order, none doubled; `kyubi verify` passes.
+   A destination that can only say "at least once" declares it in data and the tool then
+   checks "none lost, repeats only of the declared kind".
+3. Measured and written to one result file per case: values per second kept up with, peak
+   memory and CPU of Kyubi and of each package, backlog at its worst, time to catch up,
+   log bytes per reading and per day at that rate.
+4. A budget file (data): memory and CPU Kyubi may use at a stated rate. The run fails above it.
+5. Two lengths from the same case: short (minutes) in every smoke run, long (hours) by a
+   named command. The long form holds the awake lease from 025.
+6. First cases: OPC UA in with Kafka out (the open position fault, tasks/024 Review item 7,
+   must show as a failure here before anything is fixed: if the tool passes, the tool is
+   wrong), and the template source with the template sink.
+What breaks:
+- load: rate above what the pair keeps up with: backlog grows, nothing lost, the result says
+  the rate it sustained.
+- far side: destination down for the whole short run; down then up three times.
+- kill: at a random moment in each phase, five times; counts still match.
+- the tool itself: a simulator that sends fewer than it claims, a destination that drops one
+  record on purpose (a test double): the tool reports the loss. A tool that cannot fail is REDO.
+- a month of running: result and evidence folders are trimmed by the existing size limit.
+Settings, not code: rates, durations, moments, budgets, which cases are short or long.
+Also, from the reviews of 2026-11-15:
+- Ports: the harness gives each simulator a port for its own protocol (UDP for UDP), and a
+  port Windows has reserved is never handed out (known hole 36: BACnet failed on WinError 10013).
+- Rename the evidence folder setting from task 025 (../025-evidence) to a neutral name.
+- The laptop has 16 GB: the long form runs with RUST_TEST_THREADS=2 and checks free memory
+  before it starts; a run killed for low memory is reported, never restarted by itself.
+- Real servers are named and pinned in data; a substitute product (Redpanda for Kafka) is
+  stated with its reason.
+Don't: fix the Kafka fault here (it is on a lane); add retries or longer limits to make a
+case pass; put a protocol name in the tool; touch tools/local-demo.ps1 or data/.
+Check:
+- fmt, clippy -D warnings and tests for anything touched; the adapter-agnostic guard.
+- `python tools/smoke/run.py` short form includes the two cases; Docker stays optional.
+- Result table per case: sent, in log, at destination, lost, doubled, out of order, rate,
+  memory, CPU, catch-up time, bytes per reading.
+- Tutorial: docs/tutorials/026-stress.md, how to run a case and read its result.
+
+## Result
+
+## Review

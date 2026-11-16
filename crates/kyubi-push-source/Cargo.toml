@@ -14,7 +14,7 @@ kyubi-source-process.workspace = true
 kyubi-process.workspace = true
 async-trait.workspace = true
 serde.workspace = true
-serde_json = { workspace = true, features = ["raw_value", "arbitrary_precision"] }
+serde_json.workspace = true
 toml.workspace = true
 tokio = { workspace = true, features = ["net", "io-util", "io-std", "sync", "time", "macros", "rt-multi-thread"] }
 axum = "0.8"

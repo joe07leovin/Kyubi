@@ -11,6 +11,24 @@ SCRIPT = Path(__file__).with_name("build_setup.py")
 
 
 class BuildSetup(unittest.TestCase):
+    def test_old_python_relaunches_with_a_compatible_interpreter_and_preserves_arguments(self):
+        runtime = runpy.run_path(str(SCRIPT.with_name("python_runtime.py")))
+        with patch.object(runtime["sys"], "version_info", (3, 8)), \
+             patch.dict(runtime["ensure"].__globals__, candidates=lambda: iter([["old"], ["compatible"]])), \
+             patch("subprocess.run", side_effect=[SimpleNamespace(returncode=1), SimpleNamespace(returncode=0)]), \
+             patch("subprocess.call", return_value=7) as execute:
+            with self.assertRaises(SystemExit) as result:
+                runtime["ensure"]()
+            self.assertEqual(result.exception.code, 7)
+            self.assertEqual(execute.call_args.args[0], ["compatible"] + runtime["sys"].argv)
+
+    def test_no_compatible_python_names_the_prerequisite(self):
+        runtime = runpy.run_path(str(SCRIPT.with_name("python_runtime.py")))
+        with patch.object(runtime["sys"], "version_info", (3, 8)), \
+             patch.dict(runtime["ensure"].__globals__, candidates=lambda: iter([])):
+            with self.assertRaisesRegex(SystemExit, "KYUBI_TEST_PLUGIN_PYTHON"):
+                runtime["ensure"]()
+
     @unittest.skipUnless(os.name == "nt", "Windows environment-name semantics")
     def test_compiler_path_cannot_shadow_child_path(self):
         setup = runpy.run_path(str(SCRIPT))

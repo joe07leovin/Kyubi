@@ -1,3 +1,4 @@
+device_identity = [{ field = "endpoint", kind = "network_host" }]
 # Replace identity, endpoint fields and help with this package's actual settings.
 id = "template-source"
 label = "Source starter template"

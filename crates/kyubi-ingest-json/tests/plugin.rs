@@ -108,10 +108,8 @@ fn capabilities_never_grant_mutations_and_oversized_runtime_limits_do_not_panic(
 fn process_host(configured: ProcessLimits) -> Option<PluginHost> {
     // Rust-only users need no Python installation. The explicit conformance
     // gate sets this path and exercises every child-process assertion below.
-    let Some(executable) = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON") else {
-        eprintln!("Python process conformance not configured; set KYUBI_TEST_PLUGIN_PYTHON");
-        return None;
-    };
+    let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
+        .unwrap_or_else(|| panic!("set KYUBI_TEST_PLUGIN_PYTHON to the fixture Python executable"));
     Some(
         PluginHost::new(
             ProcessSpec {
@@ -131,9 +129,8 @@ fn process_host(configured: ProcessLimits) -> Option<PluginHost> {
 }
 #[tokio::test]
 async fn python_fixture_proves_language_neutral_exchange_and_environment_isolation() {
-    let Some(host) = process_host(limits()) else {
-        return;
-    };
+    let host = process_host(limits())
+        .unwrap_or_else(|| panic!("required Python fixture must be configured"));
     let manifest = host.describe("describe").await.unwrap();
     assert_eq!(manifest.plugin_id.as_str(), "fixture-vendor");
     let params = json!({"nested":{"source":"cmms","unicode":"héllo","integer":u64::MAX}});
@@ -204,9 +201,8 @@ async fn process_timeout_capacity_oversize_exit_and_wrong_reply_fail_closed() {
     use std::future::Future;
     let mut configured = limits();
     configured.timeout_ms = NonZeroU64::new(500).unwrap();
-    let Some(host) = process_host(configured) else {
-        return;
-    };
+    let host = process_host(configured)
+        .unwrap_or_else(|| panic!("required Python fixture must be configured"));
     {
         let params = json!({"mode":"timeout"});
         let mut pending = std::pin::pin!(host.call("slow", Operation::PlanRead, &params));

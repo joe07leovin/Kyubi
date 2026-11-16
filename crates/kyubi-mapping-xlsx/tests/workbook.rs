@@ -1182,3 +1182,17 @@ fn hidden_export_context_round_trips_even_without_tags_and_legacy_is_optional() 
 
 #[path = "../../kyubi-context/tests/support/schema.rs"]
 mod schema_fixture;
+
+#[test]
+fn a_workbook_from_an_earlier_development_version_is_refused() {
+    let mut book = Workbook::new();
+    for name in ["Instructions", "Tags", "Technical"] {
+        book.add_worksheet().set_name(name).unwrap();
+    }
+    let error = read_xlsx(&schema_fixture::schema(), &book.save_to_buffer().unwrap()).unwrap_err();
+    assert!(matches!(error, MappingXlsxError::Obsolete), "{error}");
+    assert!(
+        error.to_string().contains("export the mapping again"),
+        "{error}"
+    );
+}

@@ -87,6 +87,27 @@ impl Fixture for Installed {
     fn directory(&self) -> &Path {
         self.directory.path()
     }
+    fn received(&self) -> Option<Vec<conformance::Received>> {
+        // The simulator's durable receipts, one line per request it took, in arrival order.
+        let receipts = match std::fs::read_to_string(self.directory.path().join("receipts.jsonl")) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => panic!("{e}"),
+        };
+        Some(
+            receipts
+                .lines()
+                .map(|line| {
+                    let value: serde_json::Value = serde_json::from_str(line).unwrap();
+                    conformance::Received {
+                        key: String::new(),
+                        sequence: value["sequence"].as_u64().unwrap(),
+                        evidence: line.as_bytes().to_vec(),
+                    }
+                })
+                .collect(),
+        )
+    }
 }
 #[tokio::test]
 async fn copied_sink_passes_unchanged_delivery_suite() {

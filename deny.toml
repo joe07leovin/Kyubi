@@ -1,0 +1,37 @@
+# Full target/feature graph, including build and development dependencies.
+[graph]
+all-features = true
+[advisories]
+git-fetch-with-cli = true
+ignore = [
+    { id = "RUSTSEC-2026-0049", reason = "rumqttc error type only; verification on patched 0.103.16; see .github/checks.toml" },
+    { id = "RUSTSEC-2026-0098", reason = "rumqttc error type only; verification on patched 0.103.16; see .github/checks.toml" },
+    { id = "RUSTSEC-2026-0099", reason = "rumqttc error type only; verification on patched 0.103.16; see .github/checks.toml" },
+    { id = "RUSTSEC-2026-0104", reason = "rumqttc error type only; verification on patched 0.103.16; see .github/checks.toml" },
+    { id = "RUSTSEC-2026-0382", reason = "rumqttc error type only; verification on patched 0.103.16; see .github/checks.toml" },
+    { id = "RUSTSEC-2023-0071", reason = "OPC UA library only; see .github/checks.toml" },
+]
+[licenses]
+allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib", "CC0-1.0", "Unlicense", "BSL-1.0", "0BSD", "CDLA-Permissive-2.0"]
+confidence-threshold = 0.8
+# Owner decision 2026-11-15 (left to the reviewer): the OPC UA library keeps MPL-2.0,
+# for these crates only, and Kyubi never changes their files. Dated in .github/checks.toml.
+exceptions = [
+    { name = "async-opcua", allow = ["MPL-2.0"] },
+    { name = "async-opcua-client", allow = ["MPL-2.0"] },
+    { name = "async-opcua-core", allow = ["MPL-2.0"] },
+    { name = "async-opcua-crypto", allow = ["MPL-2.0"] },
+    { name = "async-opcua-macros", allow = ["MPL-2.0"] },
+    { name = "async-opcua-nodes", allow = ["MPL-2.0"] },
+    { name = "async-opcua-types", allow = ["MPL-2.0"] },
+]
+[licenses.private]
+ignore = true # Unpublished first-party workspace; no third-party licence waiver.
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

@@ -281,7 +281,11 @@ impl<T: KokonoeTransport> Package<T> {
                 }
                 _ => None,
             };
+            // Only confirmed records can be announced at a restart (the view is
+            // rebuilt up to the confirmed position), so the latest kept per
+            // channel is the latest confirmed one; later records are kept whole.
             if let (Some(channel), Some(candidate)) = (channel, Latest::of(envelope.record()))
+                && *seq <= through
                 && replaces_latest(latest.get(&channel).map(|(_, l)| l), &candidate)
             {
                 latest.insert(channel, (*seq, candidate));

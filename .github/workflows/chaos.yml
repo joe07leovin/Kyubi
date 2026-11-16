@@ -13,6 +13,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_BUILD_JOBS: "2"
 
 jobs:
   chaos:
@@ -39,8 +41,7 @@ jobs:
         # in their own crate. Cross-package rate qualification is a separate fixture.
         run: |
           mkdir -p chaos-logs
-          cargo test --locked -p kyubi-source-process --lib --test session -- --nocapture > chaos-logs/package-sessions.log 2>&1
-          cargo test --locked -p kyubi-bin --bin kyubi run_recovery -- --nocapture > chaos-logs/recovery.log 2>&1
+          python3 tools/checks.py tests lifecycle > chaos-logs/checked-tests.log 2>&1
 
       - name: Upload logs
         if: failure()

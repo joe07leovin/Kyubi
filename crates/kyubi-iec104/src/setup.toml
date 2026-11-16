@@ -1,5 +1,6 @@
 format_version = 1
 [adapter]
+device_identity = [{ field = "endpoints", kind = "network_host", first_before = "," }]
 id = "iec104"
 label = "IEC 104 connection"
 description = "Read-only spontaneous events and general interrogation"

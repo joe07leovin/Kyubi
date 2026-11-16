@@ -3,6 +3,95 @@ use super::*;
 use crate::cli::SettingsCommand;
 
 #[test]
+fn loading_refuses_a_readiness_deadline_below_a_connection_exchange() {
+    use kyubi_core::connection_setup::SetupDraft;
+    use kyubi_core::installed_sources::*;
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("channels.toml");
+    let source = InstalledConnection {
+        resource: Default::default(),
+        id: "readiness-check".into(),
+        adapter: "fixture".into(),
+        version: "1".into(),
+        digest: "00".repeat(32),
+        runtime: None,
+        enabled: false,
+        settings: SetupDraft {
+            adapter: "fixture".into(),
+            values: Default::default(),
+        },
+        channels: Vec::new(),
+        policy: toml::from_str(include_str!(
+            "../../../../config/source-process-defaults.toml"
+        ))
+        .unwrap(),
+    };
+    #[derive(serde::Serialize)]
+    struct File {
+        edge: Edge,
+        source: Vec<InstalledConnection>,
+    }
+    #[derive(serde::Serialize)]
+    struct Edge {
+        id: &'static str,
+        state_dir: std::path::PathBuf,
+    }
+    std::fs::write(
+        &config,
+        toml::to_string(&File {
+            edge: Edge {
+                id: "readiness-check",
+                state_dir: dir.path().join("state"),
+            },
+            source: vec![source.clone()],
+        })
+        .unwrap(),
+    )
+    .unwrap();
+    let initial = load(&config).unwrap();
+    assert!(initial.policy.runtime.handover_timeout_ms >= source.policy.request_timeout_ms);
+    let mut policy = initial.policy;
+    policy.runtime.handover_timeout_ms =
+        std::num::NonZeroU64::new(source.policy.request_timeout_ms.get() - 1).unwrap();
+    assert!(
+        replace(&config, initial.revision, policy, None)
+            .unwrap_err()
+            .to_string()
+            .contains("below its exchange budget")
+    );
+    // Refuse a pre-existing combination at startup, while retaining read-only/repair access.
+    let mut database =
+        kyubi_config::Database::open(&path(&config), bootstrap(), crate::log_view::now()).unwrap();
+    let invalid = database
+        .update(
+            initial.revision,
+            policy,
+            kyubi_core::ActorId::new("fixture").unwrap(),
+            crate::log_view::now(),
+        )
+        .unwrap();
+    let error = load(&config).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("readiness-check readiness budget")
+    );
+    assert!(error.to_string().contains("below its exchange budget"));
+    assert_eq!(effective(&config).unwrap(), policy);
+    command(
+        &config,
+        &SettingsCommand::Set {
+            name: "runtime.handover_timeout_ms".into(),
+            value: initial.policy.runtime.handover_timeout_ms.get(),
+            expect: invalid.revision.to_string(),
+            by: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(load(&config).unwrap().policy, initial.policy);
+}
+
+#[test]
 fn exported_file_review_import_reopen_and_stale_tui_edit_use_one_authority() {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("channels.toml");

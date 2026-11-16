@@ -149,6 +149,47 @@ impl Fixture for Installed {
     fn directory(&self) -> &Path {
         self.directory.path()
     }
+    fn received(&self) -> Option<Vec<conformance::Received>> {
+        use rdkafka::{
+            ClientConfig, Message, Offset, TopicPartitionList,
+            consumer::{BaseConsumer, Consumer},
+            error::KafkaError,
+        };
+        // An independent reader of the topic, from its first offset to its end.
+        let consumer: BaseConsumer = ClientConfig::new()
+            .set("bootstrap.servers", &self.cluster.brokers)
+            .set("group.id", "order-readback")
+            .set("enable.auto.commit", "false")
+            .set("enable.partition.eof", "true")
+            .create()
+            .unwrap();
+        let mut partitions = TopicPartitionList::new();
+        partitions
+            .add_partition_offset("evidence", 0, Offset::Beginning)
+            .unwrap();
+        consumer.assign(&partitions).unwrap();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let mut received = vec![];
+        loop {
+            assert!(
+                std::time::Instant::now() < until,
+                "Kafka readback did not reach the end"
+            );
+            match consumer.poll(std::time::Duration::from_millis(50)) {
+                Some(Err(KafkaError::PartitionEOF(_))) => return Some(received),
+                Some(message) => {
+                    let message = message.unwrap();
+                    let payload = message.payload().unwrap();
+                    received.push(conformance::Received {
+                        key: String::from_utf8_lossy(message.key().unwrap_or_default()).into(),
+                        sequence: kyubi_core::Envelope::decode(payload).unwrap().id().get(),
+                        evidence: payload.to_vec(),
+                    });
+                }
+                None => {}
+            }
+        }
+    }
 }
 #[tokio::test]
 async fn installed_kafka_delivery_contract() {

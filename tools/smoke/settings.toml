@@ -11,6 +11,8 @@ collector_ready_line = "Running; stop with"
 outage_seconds = 4
 outage_heartbeat_ms = 500
 evidence_retention_seconds = 86400
+# Relative to the checkout, outside sandbox TEMP; configurable for a shared review folder.
+evidence_directory = "../025-evidence/runs"
 build_stale_seconds = 86400
 build_limit_bytes = 34359738368
 

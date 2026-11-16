@@ -287,7 +287,7 @@ pub fn identity(bytes: &[u8]) -> String {
     kyubi_core::Hash32::from_bytes(Sha256::digest(bytes).into()).to_string()
 }
 /// Serialize an observation under the package sample byte limit.
-pub fn payload(value: &serde_json::Value, p: &Policy) -> Result<Vec<u8>, Issue> {
+pub fn payload(value: &impl serde::Serialize, p: &Policy) -> Result<Vec<u8>, Issue> {
     kyubi_process::encode_bounded(value, p.sample_bytes.get())
         .map_err(|_| Issue::new(0, "sample_byte_budget"))
 }

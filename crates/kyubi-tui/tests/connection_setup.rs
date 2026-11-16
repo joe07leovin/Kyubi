@@ -11,6 +11,7 @@ fn key(code: KeyCode) -> KeyEvent {
 }
 fn adapter() -> SetupAdapter {
     SetupAdapter {
+        device_identity: Vec::new(),
         id: "independent-crm".into(),
         label: "Business fixture".into(),
         description: "Read-only fixture adapter".into(),

@@ -3,6 +3,51 @@
 Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
+## 2026-11-15
+- Tests can no longer pass by skipping themselves; the libraries Kyubi uses and the whole
+  history are scanned for known weaknesses, disallowed licences and passwords, with every
+  exception named and dated. Kyubi's own certificates use the fixed RSA library; MQTT
+  certificate checks are refused with a plain cause for expired, wrong-name, unknown and
+  too-long chains. (tasks/lanes/honest-checks.md, tasks/lanes/known-weaknesses.md)
+- Kyubi can no longer be set to read a machine too often: a lowest read interval per machine,
+  shared by every connection to it, recognised from the address already entered. After a
+  fault it waits longer each time; a garbled reply is retried later instead of never; a
+  package that keeps crashing stops with one alarm; an unanswered write frees its target
+  after a set time and is never sent twice. (tasks/lanes/source-safety.md,
+  docs/tutorials/source-safety.md)
+- A reading a destination refuses for good no longer blocks delivery: it is set aside with
+  one alarm, and after a set number in a row the destination stops and waits for a person;
+  database values are sent as parameters, never as text inside a command. After a restart,
+  no destination announces a newer value before the older ones still to send. Proven on
+  the real Kafka, MQTT, PostgreSQL, MySQL, MariaDB, SQL Server, TimescaleDB and InfluxDB
+  servers. (tasks/lanes/refused-records.md, tasks/lanes/order-after-restart.md)
+- A test that fails once is treated as a fault: seven causes behind "fails only when the
+  laptop is busy" are fixed and each proven fifty times under load. Reading the log of a
+  busy site takes seconds again, not minutes; settings with numbers are read the same
+  however Kyubi is built; a source gets 90 seconds to become ready, and a setting below one
+  exchange is refused. (tasks/025-races-are-faults.md)
+- Decision: the OPC UA library keeps its MPL-2.0 licence as a named exception, for that
+  library only, on the condition that Kyubi never changes its files. (tasks/known-holes.md 30)
+- Files written by earlier development versions are no longer read in place: settings,
+  state and mapping files of an old layout are refused with a plain message that names the
+  command to move them. About a thousand lines of old-format code are gone. (tasks/known-holes.md R4)
+- The front door exists as its own piece: one entrance that checks who is asking and what
+  they may do, limits and times every call, and hands every change and refusal to the
+  engine to record. It answers against a pretend engine only; the real engine is not
+  connected yet. (tasks/lanes/front-door.md, docs/tutorials/front-door.md)
+- Kafka on a real broker delivers to the end again: a missing context topic is refused at
+  once with a plain cause instead of stalling. Kafka and MQTT also have smoke cases that need
+  no Docker. (tasks/known-holes.md 3)
+- Owner decisions of 2026-11-14, now the rule for every task: load, failure and hostile-input
+  behaviour are proven inside the task, not later (rules.md 14); a Brief names what breaks,
+  what only grows and what "done" will not cover; "Done means" lists seven points and every
+  kind of test, and one "no" is REDO. (tasks/README.md)
+- One page lists every known hole, worst first: tasks/known-holes.md. Decided there: a record
+  a destination refuses for good is set aside with an alarm and the destination stops after a
+  limit; the engine moves out of the command line behind one front door for the command
+  line, the web app and the cloud; commands become "thing, then action" with the verbs list,
+  show, review, apply.
+
 ## 2026-11-14
 - Fixed from the audit: HTTP push and DNP3 confirm only after sealing; start-up refuses a
   mapping it cannot read instead of publishing with none; log recovery refuses damage that

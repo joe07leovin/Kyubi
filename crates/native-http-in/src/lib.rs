@@ -2,6 +2,7 @@
 use kyubi_core::{adapter_source::*, connection_setup::SetupDraft};
 use kyubi_push_source::{Batch, Codec, Documents, Issue, Observation, Policy, config};
 use std::collections::BTreeSet;
+mod json;
 /// Immutable package descriptors.
 pub static DOCUMENTS: Documents = Documents {
     setup: include_str!("../../../connectors/native-http-in/setup.toml"),
@@ -47,12 +48,20 @@ fn valid_pointer(s: &str) -> bool {
     }
     true
 }
-fn depth(value: &serde_json::Value) -> usize {
-    match value {
-        serde_json::Value::Array(v) => 1 + v.iter().map(depth).max().unwrap_or(0),
-        serde_json::Value::Object(v) => 1 + v.values().map(depth).max().unwrap_or(0),
-        _ => 0,
-    }
+fn select<'a>(
+    raw: &'a serde_json::value::RawValue,
+    pointer: &str,
+) -> Option<&'a serde_json::value::RawValue> {
+    let segments = if pointer.is_empty() {
+        Vec::new()
+    } else {
+        pointer
+            .strip_prefix('/')?
+            .split('/')
+            .map(|s| s.replace("~1", "/").replace("~0", "~"))
+            .collect()
+    };
+    kyubi_process::json::select(raw, &segments)
 }
 impl Codec for JsonPush {
     /// Supply immutable package metadata.
@@ -107,56 +116,82 @@ impl Codec for JsonPush {
         let mut payload_bytes = 0usize;
         for (index, raw) in records.iter().enumerate() {
             let at = index + 1;
-            let record: serde_json::Value = serde_json::from_str(raw.get())
-                .map_err(|_| Issue::new(at, "invalid_json_record"))?;
-            let one = (|| -> Result<Observation, Issue> {
-                if depth(&record) > p.json_depth.get() {
-                    return Err(Issue::new(at, "json_depth_budget"));
-                }
-                let name = record
-                    .pointer(setting(s, "name_pointer"))
-                    .and_then(serde_json::Value::as_str)
-                    .filter(|n| !n.is_empty())
-                    .ok_or_else(|| Issue::new(at, "name_pointer_requires_string"))?;
-                let value = record
-                    .pointer(setting(s, "value_pointer"))
-                    .ok_or_else(|| Issue::new(at, "value_pointer_missing"))?;
-                let time = if setting(s, "time_pointer").is_empty() {
-                    None
-                } else {
-                    match record.pointer(setting(s, "time_pointer")) {
-                        None | Some(serde_json::Value::Null) => None,
-                        Some(v) => Some(
-                            v.as_i64()
-                                .ok_or_else(|| Issue::new(at, "time_requires_integer_unix_ms"))?,
-                        ),
+            let one =
+                (|| -> Result<Observation, Issue> {
+                    if !json::Exact(raw)
+                        .within_depth(p.json_depth.get())
+                        .map_err(|_| Issue::new(at, "invalid_json_record"))?
+                    {
+                        return Err(Issue::new(at, "json_depth_budget"));
                     }
-                };
-                let quality = if setting(s, "quality_pointer").is_empty() {
-                    None
-                } else {
-                    match record.pointer(setting(s, "quality_pointer")) {
-                        None | Some(serde_json::Value::Null) => None,
-                        Some(v) => {
-                            let q = v
-                                .as_u64()
-                                .and_then(|n| u8::try_from(n).ok())
-                                .filter(|n| kyubi_core::QualityClass::from_code(*n).is_some())
-                                .ok_or_else(|| Issue::new(at, "quality_requires_code_1_2_3"))?;
-                            Some(q)
+                    let name = select(raw, setting(s, "name_pointer"))
+                        .and_then(|v| serde_json::from_str::<String>(v.get()).ok())
+                        .filter(|n| !n.is_empty())
+                        .ok_or_else(|| Issue::new(at, "name_pointer_requires_string"))?;
+                    let value = select(raw, setting(s, "value_pointer"))
+                        .ok_or_else(|| Issue::new(at, "value_pointer_missing"))?;
+                    let time =
+                        if setting(s, "time_pointer").is_empty() {
+                            None
+                        } else {
+                            match select(raw, setting(s, "time_pointer")) {
+                                None => None,
+                                Some(v) if v.get() == "null" => None,
+                                Some(v) => Some(v.get().parse::<i64>().ok().ok_or_else(|| {
+                                    Issue::new(at, "time_requires_integer_unix_ms")
+                                })?),
+                            }
+                        };
+                    let quality = if setting(s, "quality_pointer").is_empty() {
+                        None
+                    } else {
+                        match select(raw, setting(s, "quality_pointer")) {
+                            None => None,
+                            Some(v) if v.get() == "null" => None,
+                            Some(v) => {
+                                let q = v
+                                    .get()
+                                    .parse::<u8>()
+                                    .ok()
+                                    .filter(|n| kyubi_core::QualityClass::from_code(*n).is_some())
+                                    .ok_or_else(|| Issue::new(at, "quality_requires_code_1_2_3"))?;
+                                Some(q)
+                            }
                         }
+                    };
+                    // Alphabetical fields retain the previous Value object's exact compact bytes.
+                    #[derive(serde::Serialize)]
+                    struct Payload<'a> {
+                        identity: String,
+                        point: &'a str,
+                        quality: Option<u8>,
+                        record: json::Exact<'a>,
+                        source_time_ms: Option<i64>,
+                        value: json::Exact<'a>,
+                        wire_json: &'a str,
                     }
-                };
-                let payload=kyubi_push_source::payload(&serde_json::json!({"identity":kyubi_push_source::identity(raw.get().as_bytes()),"point":name,"value":value,"source_time_ms":time,"quality":quality,"record":record,"wire_json":raw.get()}),p).map_err(|e|Issue::new(at,e.cause))?;
-                Ok(Observation {
-                    position: at,
-                    point: name.into(),
-                    payload,
-                    source_time_ms: time,
-                    quality,
-                    status: None,
-                })
-            })();
+                    let payload = kyubi_push_source::payload(
+                        &Payload {
+                            identity: kyubi_push_source::identity(raw.get().as_bytes()),
+                            point: &name,
+                            quality,
+                            record: json::Exact(raw),
+                            source_time_ms: time,
+                            value: json::Exact(value),
+                            wire_json: raw.get(),
+                        },
+                        p,
+                    )
+                    .map_err(|e| Issue::new(at, e.cause))?;
+                    Ok(Observation {
+                        position: at,
+                        point: name,
+                        payload,
+                        source_time_ms: time,
+                        quality,
+                        status: None,
+                    })
+                })();
             match one {
                 Ok(row) => {
                     payload_bytes = payload_bytes.saturating_add(row.payload.len());
@@ -187,11 +222,49 @@ mod tests {
         let wire=br#"{"meta":{"a/b":"temperature"},"data":{"x~y":123456789012345678901234567890},"time_ms":7,"quality":2,"unmapped":{"text":"original"}}"#;
         let b = JsonPush::parse(&s, wire, "", &policy().unwrap()).unwrap();
         assert!(b.errors.is_empty());
+        let exact: &serde_json::value::RawValue =
+            serde_json::from_slice(&b.readings[0].payload).unwrap();
+        assert_eq!(
+            select(exact, "/value").unwrap().get(),
+            "123456789012345678901234567890"
+        );
+        assert_eq!(
+            select(exact, "/record/data/x~0y").unwrap().get(),
+            "123456789012345678901234567890"
+        );
         let v: serde_json::Value = serde_json::from_slice(&b.readings[0].payload).unwrap();
-        assert_eq!(v["value"].to_string(), "123456789012345678901234567890");
         assert_eq!(v["wire_json"], std::str::from_utf8(wire).unwrap());
         assert_eq!(v["record"]["unmapped"]["text"], "original");
         assert_eq!(b.readings[0].quality, Some(2));
+        let expected_record = r#"{"data":{"x~y":123456789012345678901234567890},"meta":{"a/b":"temperature"},"quality":2,"time_ms":7,"unmapped":{"text":"original"}}"#;
+        let expected = format!(
+            "{{\"identity\":\"{}\",\"point\":\"temperature\",\"quality\":2,\"record\":{},\"source_time_ms\":7,\"value\":123456789012345678901234567890,\"wire_json\":{}}}",
+            kyubi_push_source::identity(wire),
+            expected_record,
+            serde_json::to_string(std::str::from_utf8(wire).unwrap()).unwrap()
+        );
+        assert_eq!(
+            b.readings[0].payload,
+            expected.as_bytes(),
+            "The existing sealed payload format must stay byte-identical"
+        );
+    }
+    #[test]
+    fn invalid_unicode_is_refused_as_json_before_serialization_admission() {
+        let result = JsonPush::parse(
+            &settings(),
+            br#"{"name":"temperature","value":"\ud800"}"#,
+            "",
+            &policy().unwrap(),
+        );
+        let issue = match result {
+            Err(issue) => issue,
+            Ok(batch) => {
+                assert!(batch.readings.is_empty());
+                batch.errors.into_iter().next().unwrap()
+            }
+        };
+        assert!(issue.cause.starts_with("invalid_json"));
     }
     #[test]
     fn malformed_time_and_quality_do_not_remove_valid_siblings() {

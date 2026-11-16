@@ -1,0 +1,618 @@
+//! Axum routes over capability ports; bounded socket, parser, body, call and reply lifetimes.
+use crate::{
+    audit, encryption,
+    identity::Identities,
+    limiter::{Clock, Limiter, Monotonic},
+    rights,
+    settings::{Settings, StartError},
+    wire::Reply,
+};
+use axum::{
+    Router,
+    body::to_bytes,
+    extract::{Request, State},
+    http::{Method, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::any,
+};
+use hyper_util::{
+    rt::{TokioIo, TokioTimer},
+    service::TowerToHyperService,
+};
+use kyubi_core::credentials::CredentialProvider;
+use kyubi_engine_api::*;
+use std::{future::Future, net::SocketAddr, sync::Arc, time::Duration};
+use tokio::{net::TcpListener, sync::Semaphore, task::JoinSet};
+/// Composition supplies each capability independently; absent groups stay unavailable.
+#[derive(Clone)]
+pub struct Engine {
+    /// Read-only observations.
+    pub look: Arc<dyn Look>,
+    /// Immediate bounded engine-owned audit handoff.
+    pub audit: Arc<dyn AuditSink>,
+    /// Engine-owned progress, if installed.
+    pub jobs: Option<Arc<dyn Jobs>>,
+    /// Runtime lifecycle changes.
+    pub run: Option<Arc<dyn Run>>,
+    /// Reviewed local preparation.
+    pub setup: Option<Arc<dyn SetUp>>,
+    /// Reviewed context proposals.
+    pub context: Option<Arc<dyn Context>>,
+    /// Existing command safety boundary; never a driver.
+    pub act: Option<Arc<dyn Act>>,
+    /// Reviewed movement/verification.
+    pub move_data: Option<Arc<dyn MoveData>>,
+}
+struct Shared {
+    settings: Settings,
+    engine: Engine,
+    identities: Identities,
+    limiter: Limiter,
+    clock: Arc<dyn Clock>,
+    calls: Arc<Semaphore>,
+    people: Vec<Arc<Semaphore>>,
+    connections: Arc<Semaphore>,
+    io_tasks: Arc<std::sync::atomic::AtomicUsize>,
+    active_connections: Arc<std::sync::atomic::AtomicUsize>,
+}
+/// Ephemeral admission observations only; no engine work is retained in the door.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Usage {
+    /// Fixed configured person slots.
+    pub caller_slots: usize,
+    /// Active calls.
+    pub calls: usize,
+    /// Active connections, including parser/TLS work.
+    pub connections: usize,
+    /// Retained I/O task entries, including completed entries awaiting reaping.
+    pub io_tasks: usize,
+}
+/// Authenticated routing can be embedded or tested without opening a socket.
+#[derive(Clone)]
+pub struct Application {
+    shared: Arc<Shared>,
+}
+impl Application {
+    /// Capture settings and credential hashes. No engine call or socket is opened.
+    pub fn new(
+        settings: Settings,
+        engine: Engine,
+        provider: &dyn CredentialProvider,
+    ) -> Result<Self, StartError> {
+        Self::with_clock(settings, engine, provider, Arc::new(Monotonic::new()))
+    }
+    /// Same boundary with an injected monotonic limiter clock.
+    pub fn with_clock(
+        settings: Settings,
+        engine: Engine,
+        provider: &dyn CredentialProvider,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self, StartError> {
+        settings.validate()?;
+        let identities = Identities::capture(&settings, provider)?;
+        if identities.slots() > 1 && settings.limits.per_caller == settings.limits.in_flight {
+            return Err(StartError::Settings);
+        }
+        let people = (0..identities.slots())
+            .map(|_| Arc::new(Semaphore::new(settings.limits.per_caller.get())))
+            .collect();
+        let limiter = Limiter::new(
+            identities.slots(),
+            settings.limits.calls_per_window,
+            settings.limits.window_ms,
+            clock.now_ms(),
+        );
+        let calls = Arc::new(Semaphore::new(settings.limits.in_flight.get()));
+        let connections = Arc::new(Semaphore::new(settings.limits.connections.get()));
+        Ok(Self {
+            shared: Arc::new(Shared {
+                settings,
+                engine,
+                identities,
+                limiter,
+                clock,
+                calls,
+                people,
+                connections,
+                io_tasks: Default::default(),
+                active_connections: Default::default(),
+            }),
+        })
+    }
+    /// The same routed checks used by the live server; the guarded listener is the public entrance.
+    pub(crate) fn router(&self) -> Router {
+        Router::new()
+            .fallback(any(handle))
+            .with_state(self.shared.clone())
+    }
+    /// Counts stay bounded by captured settings; no token or audit entry is exposed.
+    pub fn usage(&self) -> Usage {
+        Usage {
+            caller_slots: self.shared.identities.slots(),
+            calls: self.shared.settings.limits.in_flight.get()
+                - self.shared.calls.available_permits(),
+            connections: self
+                .shared
+                .active_connections
+                .load(std::sync::atomic::Ordering::Relaxed),
+            io_tasks: self
+                .shared
+                .io_tasks
+                .load(std::sync::atomic::Ordering::Relaxed),
+        }
+    }
+}
+/// Listener ownership is separate from engine ownership. Dropping it aborts only door I/O.
+pub struct Server {
+    application: Application,
+    listener: TcpListener,
+    tls: Option<tokio_rustls::TlsAcceptor>,
+}
+impl Server {
+    /// Validate security and load TLS before binding. Remote plaintext/login bypasses fail here.
+    pub async fn bind(
+        settings: Settings,
+        engine: Engine,
+        provider: &dyn CredentialProvider,
+    ) -> Result<Self, StartError> {
+        settings.validate()?;
+        let tls = encryption::capture(&settings, provider)?;
+        let application = Application::new(settings.clone(), engine, provider)?;
+        let listener = TcpListener::bind(settings.bind)
+            .await
+            .map_err(|_| StartError::Listener)?;
+        Ok(Self {
+            application,
+            listener,
+            tls,
+        })
+    }
+    /// Clone an admission monitor, without an engine control or transport bypass.
+    pub fn monitor(&self) -> Application {
+        self.application.clone()
+    }
+    /// Actual listener address, including a kernel-selected test port.
+    pub fn local_addr(&self) -> Result<SocketAddr, StartError> {
+        self.listener.local_addr().map_err(|_| StartError::Listener)
+    }
+    /// Serve one-request connections with bounded admission and total lifetime.
+    /// Engine jobs survive shutdown/cancellation; no engine shutdown port is held.
+    pub async fn serve(self, shutdown: impl Future<Output = ()> + Send) -> Result<(), StartError> {
+        let mut shutdown = std::pin::pin!(shutdown);
+        let mut tasks = JoinSet::new();
+        loop {
+            let permit = tokio::select! {biased;()=&mut shutdown=>break,_ = tasks.join_next(),if !tasks.is_empty()=>continue,p=self.application.shared.connections.clone().acquire_owned()=>p.map_err(|_|StartError::Listener)?};
+            let socket = tokio::select! {biased;()=&mut shutdown=>break,_ = tasks.join_next(),if !tasks.is_empty()=>continue,result=self.listener.accept()=>result.map_err(|_|StartError::Listener)?.0};
+            let shared = self.application.shared.clone();
+            let router = self.application.router();
+            let tls = self.tls.clone();
+            shared
+                .io_tasks
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let retained = Retained(shared.io_tasks.clone());
+            shared
+                .active_connections
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let active = Active {
+                _permit: permit,
+                count: shared.active_connections.clone(),
+            };
+            tasks.spawn(async move {
+                let _active = active;
+                let lifetime =
+                    Duration::from_millis(shared.settings.limits.connection_timeout_ms.get());
+                let work = async {
+                    if let Some(tls) = tls {
+                        match tokio::time::timeout(
+                            Duration::from_millis(shared.settings.limits.tls_handshake_ms.get()),
+                            tls.accept(socket),
+                        )
+                        .await
+                        {
+                            Ok(Ok(stream)) => connection(stream, router, shared.clone()).await,
+                            _ => {
+                                let _ = audit::submit(
+                                    shared.engine.audit.as_ref(),
+                                    &Caller::anonymous(),
+                                    None,
+                                    Phase::Transport,
+                                    AuditDecision::Refused {
+                                        error: Error::InvalidRequest,
+                                    },
+                                );
+                            }
+                        }
+                    } else {
+                        connection(socket, router, shared.clone()).await;
+                    }
+                };
+                if tokio::time::timeout(lifetime, work).await.is_err() {
+                    let _ = audit::submit(
+                        shared.engine.audit.as_ref(),
+                        &Caller::anonymous(),
+                        None,
+                        Phase::Transport,
+                        AuditDecision::Refused {
+                            error: Error::Timeout,
+                        },
+                    );
+                }
+                retained
+            });
+        }
+        tasks.abort_all();
+        let _ = tokio::time::timeout(
+            Duration::from_millis(self.application.shared.settings.limits.shutdown_ms.get()),
+            async { while tasks.join_next().await.is_some() {} },
+        )
+        .await;
+        Ok(())
+    }
+}
+struct Active {
+    _permit: tokio::sync::OwnedSemaphorePermit,
+    count: Arc<std::sync::atomic::AtomicUsize>,
+}
+impl Drop for Active {
+    fn drop(&mut self) {
+        self.count
+            .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+struct Retained(Arc<std::sync::atomic::AtomicUsize>);
+impl Drop for Retained {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+async fn connection<S>(socket: S, router: Router, shared: Arc<Shared>)
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
+    let result = hyper::server::conn::http1::Builder::new()
+        .keep_alive(false)
+        .max_buf_size(shared.settings.limits.header_bytes.get())
+        .max_headers(shared.settings.limits.header_count.get())
+        .timer(TokioTimer::new())
+        .header_read_timeout(Duration::from_millis(
+            shared.settings.limits.call_timeout_ms.get(),
+        ))
+        .serve_connection(TokioIo::new(socket), TowerToHyperService::new(router))
+        .await;
+    if let Err(failure) = result {
+        let _ = audit::submit(
+            shared.engine.audit.as_ref(),
+            &Caller::anonymous(),
+            None,
+            Phase::Transport,
+            AuditDecision::Refused {
+                error: if failure.is_timeout() {
+                    Error::Timeout
+                } else {
+                    Error::InvalidRequest
+                },
+            },
+        );
+    }
+}
+fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
+    if path.contains('%') || path.contains('\\') || path.split('/').any(|s| matches!(s, "." | ".."))
+    {
+        return Err(Error::InvalidRequest);
+    }
+    if (path == "/health" || path == "/v1/look")
+        && (method == Method::GET || method == Method::POST)
+    {
+        return Ok((Group::Look, Phase::Read));
+    }
+    if path == "/v1/jobs/progress" && method == Method::POST {
+        return Ok((Group::Look, Phase::Read));
+    }
+    let parts: Vec<_> = path.split('/').collect();
+    if parts.len() != 4 || parts[1] != "v1" || method != Method::POST {
+        return Err(Error::NotFound);
+    }
+    let group = match parts[2] {
+        "run" => Group::Run,
+        "set-up" => Group::SetUp,
+        "context" => Group::Context,
+        "act" => Group::Act,
+        "move-data" => Group::MoveData,
+        _ => return Err(Error::NotFound),
+    };
+    let phase = match parts[3] {
+        "review" => Phase::Review,
+        "apply" => Phase::Apply,
+        "inspect" if matches!(group, Group::SetUp | Group::Context) => Phase::Read,
+        _ => return Err(Error::NotFound),
+    };
+    Ok((group, phase))
+}
+async fn handle(State(shared): State<Arc<Shared>>, request: Request) -> Response {
+    let mut caller = Caller::anonymous();
+    let mut group = None;
+    let mut phase = Phase::Transport;
+    let result = crate::deadline::limit(shared.settings.limits.call_timeout_ms, async {
+        let identity = shared.identities.caller(request.headers())?;
+        caller = identity.0;
+        if request.uri().query().is_some() {
+            return Err(Error::InvalidRequest);
+        }
+        shared.limiter.admit(identity.1, shared.clock.now_ms())?;
+        let selected = route(request.uri().path(), request.method())?;
+        group = Some(selected.0);
+        phase = selected.1;
+        rights::check(&shared.settings.roles, &caller, selected.0)?;
+
+        let _person = shared
+            .people
+            .get(identity.1)
+            .ok_or(Error::Unauthorized)?
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| Error::TryLater)?;
+        let _permit = shared
+            .calls
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| Error::TryLater)?;
+        if request
+            .headers()
+            .iter()
+            .any(|(_, v)| v.as_bytes().iter().any(|b| matches!(b, b'\r' | b'\n')))
+        {
+            return Err(Error::InvalidRequest);
+        }
+        if request
+            .headers()
+            .get(header::CONTENT_LENGTH)
+            .is_some_and(|v| {
+                v.to_str()
+                    .ok()
+                    .and_then(|v| v.parse::<usize>().ok())
+                    .is_none_or(|n| n > shared.settings.limits.body_bytes.get())
+            })
+        {
+            return Err(Error::Budget);
+        }
+        let reply = dispatch(&shared, &caller, selected, request).await?;
+        if let Reply::Resources(page) = &reply
+            && page.items.len() > shared.settings.limits.page_items.get()
+        {
+            return Err(Error::Budget);
+        }
+        kyubi_process::encode_bounded(&reply, shared.settings.limits.reply_bytes.get())
+            .map_err(|_| Error::Budget)
+    })
+    .await
+    .and_then(|value| value);
+    match result {
+        Ok(bytes) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            bytes,
+        )
+            .into_response(),
+        Err(error) => {
+            let error = audit::submit(
+                shared.engine.audit.as_ref(),
+                &caller,
+                group,
+                phase,
+                AuditDecision::Refused { error },
+            )
+            .err()
+            .unwrap_or(error);
+            refusal(error)
+        }
+    }
+}
+fn refusal(error: Error) -> Response {
+    let status = match error {
+        Error::Unauthorized => StatusCode::UNAUTHORIZED,
+        Error::Forbidden => StatusCode::FORBIDDEN,
+        Error::TryLater => StatusCode::TOO_MANY_REQUESTS,
+        Error::Budget => StatusCode::PAYLOAD_TOO_LARGE,
+        Error::Timeout => StatusCode::GATEWAY_TIMEOUT,
+        Error::NotFound => StatusCode::NOT_FOUND,
+        Error::Unsupported => StatusCode::NOT_IMPLEMENTED,
+        Error::UnknownReview | Error::Conflict | Error::ApprovalRequired | Error::Expired => {
+            StatusCode::CONFLICT
+        }
+        Error::Unavailable | Error::AuditUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+        Error::InvalidRequest => StatusCode::BAD_REQUEST,
+    };
+    (status, axum::Json(crate::wire::error_value(error))).into_response()
+}
+fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, Error> {
+    serde_json::from_slice(bytes).map_err(|_| Error::InvalidRequest)
+}
+async fn dispatch(
+    shared: &Shared,
+    caller: &Caller,
+    (group, phase): (Group, Phase),
+    request: Request,
+) -> Result<Reply, Error> {
+    let path = request.uri().path().to_owned();
+    let method = request.method().clone();
+    let bytes = to_bytes(request.into_body(), shared.settings.limits.body_bytes.get())
+        .await
+        .map_err(|_| Error::Budget)?;
+    let budget = ReadBudget {
+        items: shared.settings.limits.page_items,
+        bytes: shared.settings.limits.reply_bytes,
+    };
+    if path == "/v1/jobs/progress" {
+        let job: JobHandle = decode(&bytes)?;
+        return shared
+            .engine
+            .jobs
+            .as_ref()
+            .ok_or(Error::Unsupported)?
+            .progress(caller, &job)
+            .await
+            .map(Reply::Progress);
+    }
+    if group == Group::Look {
+        let query = if method == Method::GET {
+            if !bytes.is_empty() {
+                return Err(Error::InvalidRequest);
+            }
+            if path == "/health" {
+                LookQuery::Health {}
+            } else {
+                LookQuery::Status {}
+            }
+        } else {
+            decode(&bytes)?
+        };
+        match &query {
+            LookQuery::Alarms { limit, .. } if *limit > budget.items => return Err(Error::Budget),
+            LookQuery::ReadLog { query } if query.limit > budget.items => {
+                return Err(Error::Budget);
+            }
+            _ => {}
+        }
+        let reply = if matches!(query, LookQuery::Health {}) {
+            crate::health::read(shared.engine.look.as_ref(), caller, budget).await?
+        } else {
+            shared
+                .engine
+                .look
+                .look(caller, query.clone(), budget)
+                .await?
+        };
+        if !matches!(
+            (&query, &reply),
+            (LookQuery::Status {}, LookReply::Status(_))
+                | (LookQuery::Health {}, LookReply::Health(_))
+                | (LookQuery::Lag {}, LookReply::Lag(_))
+                | (LookQuery::Alarms { .. }, LookReply::Alarms(_))
+                | (LookQuery::ReadLog { .. }, LookReply::Log(_))
+        ) {
+            return Err(Error::Unavailable);
+        }
+        validate_reply(&reply, budget)?;
+        return Ok(Reply::Look(reply));
+    }
+    if phase == Phase::Read {
+        return match group {
+            Group::SetUp => shared
+                .engine
+                .setup
+                .as_ref()
+                .ok_or(Error::Unsupported)?
+                .inspect(caller, decode(&bytes)?, budget)
+                .await
+                .map(Reply::Resources),
+            Group::Context => shared
+                .engine
+                .context
+                .as_ref()
+                .ok_or(Error::Unsupported)?
+                .inspect(caller, decode(&bytes)?, budget)
+                .await
+                .map(Reply::Resources),
+            _ => Err(Error::Unsupported),
+        };
+    }
+    // A successful handoff is required before submitting a change. Engine apply
+    // remains responsible for sealing intent and atomically checking the review.
+    audit::submit(
+        shared.engine.audit.as_ref(),
+        caller,
+        Some(group),
+        phase,
+        AuditDecision::ChangeRequested,
+    )?;
+    macro_rules! change {
+        ($port:expr,$input:expr) => {{
+            let port = $port.as_ref().ok_or(Error::Unsupported)?;
+            if phase == Phase::Apply {
+                port.apply(caller, decode::<Apply>(&bytes)?)
+                    .await
+                    .map(Reply::Job)
+            } else {
+                port.review(caller, $input).await.map(Reply::Review)
+            }
+        }};
+    }
+    match group {
+        Group::Run => change!(shared.engine.run, decode::<RunChange>(&bytes)?),
+        Group::SetUp => change!(shared.engine.setup, decode::<SetupChange>(&bytes)?),
+        Group::Context => change!(shared.engine.context, decode::<ContextChange>(&bytes)?),
+        Group::MoveData => change!(shared.engine.move_data, decode::<MoveChange>(&bytes)?),
+        Group::Act => change!(shared.engine.act, command(caller, &bytes)?),
+        Group::Look => Err(Error::Unsupported),
+    }
+}
+fn validate_reply(reply: &LookReply, budget: ReadBudget) -> Result<(), Error> {
+    if let LookReply::Status(snapshot) = reply
+        && [
+            snapshot.values_rate.as_ref(),
+            snapshot.payload_rate.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|r| !r.per_second.is_finite())
+    {
+        return Err(Error::Unavailable);
+    }
+
+    let count = match reply {
+        LookReply::Status(s) => s.sources.len().max(s.faces.len()),
+        LookReply::Alarms(p) => p.items.len(),
+        LookReply::Lag(p) => p.len(),
+        LookReply::Log(p) => p.items.len(),
+        _ => 0,
+    };
+    if count > budget.items.get() {
+        return Err(Error::Budget);
+    }
+    Ok(())
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CommandWire {
+    id: String,
+    device: String,
+    adapter: String,
+    address: String,
+    value: i16,
+    issued_at_ms: i64,
+    expires_at_ms: i64,
+    reason: String,
+    policy: Digest,
+}
+fn command(caller: &Caller, bytes: &[u8]) -> Result<kyubi_core::command::CommandRequest, Error> {
+    use kyubi_core::{
+        ActorId, ChannelAddress, DeviceId, PayloadEncoding, SourceChannel, TimestampMs,
+        command::{CommandContext, CommandId, CommandRequest},
+    };
+    let v: CommandWire = decode(bytes)?;
+    let person = caller.person.as_ref().ok_or(Error::Unauthorized)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_millis()).ok())
+        .ok_or(Error::Unavailable)?;
+    CommandRequest::new(
+        CommandId::new(v.id).map_err(|_| Error::InvalidRequest)?,
+        SourceChannel {
+            device: DeviceId::new(v.device).map_err(|_| Error::InvalidRequest)?,
+            adapter: v.adapter,
+            address: ChannelAddress::new(v.address).map_err(|_| Error::InvalidRequest)?,
+            encoding: PayloadEncoding::I16Be,
+        },
+        v.value,
+        CommandContext {
+            by: ActorId::new(person.as_str()).map_err(|_| Error::InvalidRequest)?,
+            issued_at: TimestampMs::new(v.issued_at_ms),
+            received_at: TimestampMs::new(now),
+            expires_at: TimestampMs::new(v.expires_at_ms),
+            reason: v.reason,
+            policy: v.policy.0,
+        },
+    )
+    .map_err(|_| Error::InvalidRequest)
+}

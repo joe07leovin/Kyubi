@@ -6,6 +6,7 @@ use std::{
 };
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
+pub mod json;
 mod storage;
 pub use storage::fingerprint_directory;
 

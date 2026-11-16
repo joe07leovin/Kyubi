@@ -25,18 +25,18 @@ const SINK_DATA: &str = "kyubi-sql-sink";
 const PLANT_SOURCE: &str = "kyubi-plant-source";
 const PUSH_SOURCE: &str = "kyubi-push-source";
 const COMMAND: &str = "kyubi-command";
-const NEW: [&str; 4] = [
+const NEW: [&str; 6] = [
     "kyubi-opcua-common",
     "kyubi-opcua-write",
     "kyubi-command-mqtt",
     "kyubi-gateway",
+    "kyubi-engine-api",
+    "kyubi-front-door",
 ];
 const ADAPTERS: &[&str] = &[
     "kyubi-wal",
     "kyubi-parquet",
     "kyubi-connectors",
-    "kyubi-checks",
-    "kyubi-api",
     "kyubi-ingest-json",
     "kyubi-source-process",
     "kyubi-mapping-csv",
@@ -279,7 +279,8 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
             allowed.insert(CONTEXT.into());
         }
         if adapter == "kyubi-mqtt" {
-            allowed.extend([PROCESS.into(), SINK.into()]);
+            // Broker certificate files go through the shared bounded reader.
+            allowed.extend([PROCESS.into(), SINK.into(), SECURITY.into()]);
         }
         if matches!(adapter, "kyubi-fins" | "kyubi-iec104") {
             allowed.extend(["kyubi-source-process".into(), FS.into()]);

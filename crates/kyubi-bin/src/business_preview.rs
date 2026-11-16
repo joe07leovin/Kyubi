@@ -390,11 +390,10 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::unwrap_used)]
+    #[ignore = "configured business preview; run python tools/checks.py tests rehearsals with fixture settings"]
+#[allow(clippy::unwrap_used)]
     fn configured_business_preview_reads_fixture_through_the_adapter_process() {
-        let Some(config) = std::env::var_os("KYUBI_TEST_BUSINESS_PREVIEW_CONFIG") else {
-            return;
-        };
+        let config = std::env::var_os("KYUBI_TEST_BUSINESS_PREVIEW_CONFIG").unwrap_or_else(|| panic!("set KYUBI_TEST_BUSINESS_PREVIEW_CONFIG for this explicit rehearsal"));
         let summary = preview(Path::new(&config)).unwrap();
         assert!(summary.summary.contains("demo-plant/maint-assets"));
         assert!(summary.summary.contains("More pages available."));

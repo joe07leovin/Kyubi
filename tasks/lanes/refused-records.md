@@ -97,3 +97,40 @@ servers are unproven; smoke run (needs Docker for SQL cases); Windows. kyubi-bin
 `workspace_cli::ingress_component_file_uses_shared_review_reopen_and_stale_protection` fails
 here with and without this lane ("cannot tell who is importing": no user name in this container).
 Tutorial: docs/tutorials/refused-records.md.
+After review (2026-11-15, Linux container, branch joined with origin/main 7d776ce):
+- `kyubi status` for a stopped destination, word for word (one line; shipped limit 10, nine
+  set aside, the tenth refusal in a row stopped it):
+  `  my-database: 9 record(s) set aside, never accepted | first cause: value too long for type character varying(256) (code 22001) | STOPPED, waiting for a person: 10 refusals in a row; record 5120 refused: value too long for type character varying(256) (code 22001)`
+  With a limit of 1: `  my-database: 0 record(s) set aside, never accepted | STOPPED, waiting for a person: 1 refusals in a row; record 5120 refused: <cause>`.
+  A full tray: `... | STOPPED, waiting for a person: set-aside store is full; record <seq> refused: <cause>`.
+  (operations.rs status line, refusal.rs causes.) The tutorial now shows these whole lines.
+- `cargo test --workspace --no-fail-fast`: 1,858 pass, 4 fail, 6 ignored. Three are the
+  built-together fault on main (task 025 fix 7): I ran `cargo test -p kyubi-config
+  -p kyubi-gateway -p kyubi-push-source --test setup --test configuration_input` on pure
+  origin/main and on this branch, same three failures on both. The fourth,
+  kyubi-bin workspace_cli `ingress_component_file_uses_shared_review_reopen_and_stale_
+  protection`, is this container having no USER: it passes with USER set.
+- What my storage refuses: nothing; the first smoke attempt ran out of disk (build output),
+  cleared with `cargo clean` and rerun.
+- Smoke (`tools/smoke/run.py`, USER set, KYUBI_SKIP_DOCKER_TESTS=1): 69 PASS, 28 SKIP (Docker
+  cases, PLC4X jar, asyncua module, openmaint-real), 3 FAIL: native-dnp3 short and deep (the
+  known slow live read on main, `read --since 1` over 120 s) and template-names/short once
+  ("configuration database is busy" from its names watcher; deep passed). Rerun three times:
+  template-names/short failed once more, passed twice. This branch changes no configuration
+  database code; not yet reproduced on main by me.
+
+## Review (2026-11-15, on the laptop, joined with main 69ee4b3) — corrected 10:10
+Verdict: not REDO for the reason I gave at 09:25. I was wrong: the three failing tests
+(kyubi-config tests/setup.rs, two in kyubi-gateway tests/configuration_input.rs) fail on
+main itself whenever kyubi-push-source is in the same build, and on a branch that touches
+none of this. They are a fault on main (task 025, fix 7), not yours. Ignore my fix 1.
+What stands: the branch merges onto main without conflict; fmt and workspace clippy
+-D warnings pass; `cargo test --workspace` here on real storage: 1,857 pass, those 3 fail,
+6 ignored. The refusal scenarios, the set-aside store and the bound values all pass,
+including the SQL, Kafka, MQTT and webhook packages.
+Still to do, by the reviewer: the smoke set and the real database servers. Then it merges.
+Still asked of you, small, no hurry:
+1. Say in Result what a person sees in `kyubi status` for a stopped destination, word for
+   word, and add that to the tutorial if it is not there.
+2. From now on run `cargo test --workspace` before BUILT and name what your storage refuses.
+Status stays BUILT for the reviewer's remaining checks.

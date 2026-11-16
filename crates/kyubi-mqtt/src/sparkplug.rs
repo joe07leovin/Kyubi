@@ -31,7 +31,7 @@ use tokio::time::{Instant, sleep, timeout};
 
 use crate::position::PositionFile;
 use crate::publisher::{
-    PublisherConfig, PublisherConfigError, publish_bounded, read_batch, wait_tokens,
+    PublisherConfig, PublisherConfigError, publish_bounded, read_batch, read_confirmed, wait_tokens,
 };
 use crate::sparkplug_proto::encode;
 
@@ -271,7 +271,9 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
     async fn rebuild_view(&mut self, log: &mut dyn LogReplay) -> bool {
         let mut from = SeqId::FIRST;
         loop {
-            let batch = match read_batch(log, from, self.view_rebuild_records).await {
+            let batch = match read_confirmed(log, from, self.persisted, self.view_rebuild_records)
+                .await
+            {
                 Ok(b) => b,
                 Err(err) => {
                     tracing::warn!(error = %err, "kokonoe sparkplug could not rebuild its view; retrying");

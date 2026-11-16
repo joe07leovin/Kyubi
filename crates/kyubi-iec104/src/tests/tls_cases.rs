@@ -1,13 +1,8 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
 use kyubi_core::adapter_capabilities::SetupContext;
+use kyubi_security::issue::{Identity, KeyUsages, Request};
 use kyubi_security::{Encoding, Material};
-use rsa::{
-    RsaPrivateKey,
-    pkcs1v15::{Signature, SigningKey},
-    pkcs8::{EncodePrivateKey, EncodePublicKey},
-    sha2::Sha256,
-};
 use std::{
     path::Path,
     sync::{Arc, atomic::AtomicUsize},
@@ -20,101 +15,72 @@ use tokio_rustls::{
         pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer},
     },
 };
-use x509_cert::{
-    builder::{Builder, CertificateBuilder, Profile},
-    der::{
-        Decode, Encode,
-        asn1::{Ia5String, ObjectIdentifier, OctetString},
-    },
-    ext::pkix::{
-        BasicConstraints, ExtendedKeyUsage, KeyUsage, KeyUsages, SubjectAltName, name::GeneralName,
-    },
-    name::Name,
-    serial_number::SerialNumber,
-    spki::SubjectPublicKeyInfoOwned,
-    time::{Time, Validity},
-};
-struct Identity {
-    cert: Vec<u8>,
-    key: RsaPrivateKey,
-    name: Name,
-}
 fn certificate(name: &str, issuer: Option<&Identity>) -> Identity {
-    let key = RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).unwrap();
-    let name: Name = format!("CN={name}").parse().unwrap();
-    let signer = SigningKey::<Sha256>::new(issuer.map_or(&key, |i| &i.key).clone());
-    let public = key.to_public_key().to_public_key_der().unwrap();
-    let spki = SubjectPublicKeyInfoOwned::from_der(public.as_bytes()).unwrap();
-    let start = SystemTime::now() - Duration::from_secs(60);
-    let end = SystemTime::now() + Duration::from_secs(86400);
-    let mut builder = CertificateBuilder::new(
-        Profile::Manual {
-            issuer: Some(issuer.map_or(&name, |i| &i.name).clone()),
+    let subject = format!("CN={name}");
+    let leaf = issuer.is_some();
+    Identity::issue(
+        &Request {
+            subject: &subject,
+            not_before: SystemTime::now() - Duration::from_secs(60),
+            not_after: SystemTime::now() + Duration::from_secs(86400),
+            serial: 0,
+            ca: !leaf,
+            key_usage: if leaf {
+                KeyUsages::DigitalSignature | KeyUsages::KeyEncipherment
+            } else {
+                KeyUsages::KeyCertSign | KeyUsages::CRLSign
+            },
+            extended: if leaf {
+                &["1.3.6.1.5.5.7.3.1", "1.3.6.1.5.5.7.3.2"]
+            } else {
+                &[]
+            },
+            dns: if leaf { &["localhost"] } else { &[] },
+            ips: if leaf {
+                &[std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)]
+            } else {
+                &[]
+            },
+            uris: &[],
         },
-        SerialNumber::from(rand::random::<u64>().max(1)),
-        Validity {
-            not_before: Time::try_from(start).unwrap(),
-            not_after: Time::try_from(end).unwrap(),
-        },
-        name.clone(),
-        spki,
-        &signer,
+        2048,
+        issuer,
     )
-    .unwrap();
-    builder
-        .add_extension(&BasicConstraints {
-            ca: issuer.is_none(),
-            path_len_constraint: None,
-        })
-        .unwrap();
-    builder
-        .add_extension(&KeyUsage(if issuer.is_none() {
-            KeyUsages::KeyCertSign | KeyUsages::CRLSign
-        } else {
-            KeyUsages::DigitalSignature | KeyUsages::KeyEncipherment
-        }))
-        .unwrap();
-    if issuer.is_some() {
-        builder
-            .add_extension(&ExtendedKeyUsage(vec![
-                ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.1"),
-                ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.2"),
-            ]))
-            .unwrap();
-        builder
-            .add_extension(&SubjectAltName(vec![
-                GeneralName::DnsName(Ia5String::new("localhost").unwrap()),
-                GeneralName::IpAddress(OctetString::new([127, 0, 0, 1]).unwrap()),
-            ]))
-            .unwrap();
-    }
-    Identity {
-        cert: builder.build::<Signature>().unwrap().to_der().unwrap(),
-        key,
-        name,
-    }
+    .unwrap()
 }
 fn install(directory: &Path, client: &Identity, ca: &Identity) {
+    install_files(
+        directory,
+        client.certificate_der(),
+        &client.private_key_der().unwrap(),
+        ca.certificate_der(),
+    );
+}
+fn install_files(directory: &Path, certificate: &[u8], key: &[u8], ca: &[u8]) {
     let pki = directory.join("pki");
     std::fs::create_dir_all(pki.join("own/private")).unwrap();
     std::fs::create_dir_all(pki.join("trusted")).unwrap();
-    std::fs::write(pki.join("own/cert.der"), &client.cert).unwrap();
-    std::fs::write(
-        pki.join("own/private/key.der"),
-        client.key.to_pkcs8_der().unwrap().as_bytes(),
-    )
-    .unwrap();
+    std::fs::write(pki.join("own/cert.der"), certificate).unwrap();
+    std::fs::write(pki.join("own/private/key.der"), key).unwrap();
     kyubi_fs::owner_only(&pki.join("own/private/key.der")).unwrap();
-    std::fs::write(pki.join("trusted/ca.der"), &ca.cert).unwrap();
+    std::fs::write(pki.join("trusted/ca.der"), ca).unwrap();
 }
 async fn tls_server(
     server: &Identity,
     ca: &Identity,
     tls12: bool,
 ) -> (simulator::Server, Arc<AtomicUsize>) {
+    tls_server_trusting(server, ca.certificate_der(), tls12).await
+}
+/// A TLS 104 server presenting `server`, accepting clients that chain to `trusted`.
+async fn tls_server_trusting(
+    server: &Identity,
+    trusted: &[u8],
+    tls12: bool,
+) -> (simulator::Server, Arc<AtomicUsize>) {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mut roots = rustls::RootCertStore::empty();
-    roots.add(CertificateDer::from(ca.cert.clone())).unwrap();
+    roots.add(CertificateDer::from(trusted.to_vec())).unwrap();
     let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
         Arc::new(roots),
         provider.clone(),
@@ -131,9 +97,9 @@ async fn tls_server(
         .unwrap()
         .with_client_cert_verifier(verifier)
         .with_single_cert(
-            vec![CertificateDer::from(server.cert.clone())],
+            vec![CertificateDer::from(server.certificate_der().to_vec())],
             PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
-                server.key.to_pkcs8_der().unwrap().as_bytes().to_vec(),
+                server.private_key_der().unwrap().to_vec(),
             )),
         )
         .unwrap();
@@ -217,6 +183,56 @@ async fn mutual_tls12_and_tls13_read_but_wrong_client_or_server_is_refused() {
     }
 }
 #[tokio::test]
+async fn identities_made_before_and_after_the_rsa_change_load_and_are_accepted() {
+    use kyubi_security::CertificateProfile;
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src/tests/fixtures/identity-made-before-rsa-0.10");
+    let made = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(made.path().join("own/private")).unwrap();
+    let profile = crate::tls::Profile {
+        directory: made.path().to_owned(),
+        binding: "test".into(),
+    };
+    profile
+        .generate_identity(std::num::NonZeroU32::new(30).unwrap())
+        .unwrap();
+    let ca = certificate("good CA", None);
+    let server_cert = certificate("server", Some(&ca));
+    for (label, directory) in [
+        ("made before", fixture),
+        ("made now", made.path().to_owned()),
+    ] {
+        let certificate = std::fs::read(directory.join("own/cert.der")).unwrap();
+        let key = std::fs::read(directory.join("own/private/key.der")).unwrap();
+        // Loads: the profile's own checks accept it.
+        let material = Material::read(
+            &directory.join("own/cert.der"),
+            security().certificate_bytes,
+        )
+        .unwrap();
+        profile.validate_identity(&material).unwrap();
+        // Accepted: a peer that trusts this certificate completes mutual TLS with it.
+        let (server, refused) = tls_server_trusting(&server_cert, &certificate, false).await;
+        let mut d = draft(&server.address);
+        d.values.insert("transport".into(), "tls".into());
+        d.values.insert("t0_ms".into(), "2000".into());
+        let (dir, mut native) = open(d, SourcePurpose::Collect).await;
+        install_files(dir.path(), &certificate, &key, ca.certificate_der());
+        let events = until(&mut native, |e| {
+            matches!(e, WireEvent::Reading { .. } | WireEvent::Loss { .. })
+        })
+        .await;
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, WireEvent::Reading { .. })),
+            "{label}: {events:?}"
+        );
+        native.shutdown().await.unwrap();
+        assert_eq!(refused.load(Ordering::SeqCst), 0, "{label}");
+    }
+}
+#[tokio::test]
 async fn setup_identity_and_ca_require_exact_review_and_keep_receipts() {
     let dir = tempfile::tempdir().unwrap();
     let mut native = package::Native::new(dir.path().to_owned(), "test".into(), security());
@@ -281,7 +297,7 @@ async fn setup_identity_and_ca_require_exact_review_and_keep_receipts() {
     assert!(!material.inspect(Encoding::Der).unwrap()[0].is_ca);
     let ca = certificate("owner verified CA", None);
     let ca_path = dir.path().join("import.der");
-    std::fs::write(&ca_path, &ca.cert).unwrap();
+    std::fs::write(&ca_path, ca.certificate_der()).unwrap();
     d.values
         .insert("server_ca".into(), ca_path.display().to_string());
     let reply = native
@@ -315,7 +331,10 @@ async fn setup_identity_and_ca_require_exact_review_and_keep_receipts() {
     assert!(
         dir.path()
             .join("pki/trusted")
-            .join(format!("{}.der", kyubi_security::fingerprint(&ca.cert)))
+            .join(format!(
+                "{}.der",
+                kyubi_security::fingerprint(ca.certificate_der())
+            ))
             .exists()
     );
     assert!(

@@ -1,6 +1,7 @@
 format_version = 1
 
 [adapter]
+device_identity = [{ field = "endpoint", kind = "network_host" }]
 id = "opcua"
 label = "OPC UA"
 description = "Read-only discovery · Sign and encrypt · Anonymous login · Reviewed connection activation"

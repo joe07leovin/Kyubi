@@ -75,7 +75,7 @@ fn invalid_documents_never_receive_defaults() {
 }
 
 #[test]
-fn legacy_files_receive_frozen_compatibility_but_missing_current_settings_are_rejected() {
+fn earlier_development_files_are_refused_and_missing_current_settings_are_rejected() {
     let dir = tempfile::tempdir().unwrap();
     let db = Database::open(
         &dir.path().join("settings.db"),
@@ -91,29 +91,35 @@ fn legacy_files_receive_frozen_compatibility_but_missing_current_settings_are_re
         .unwrap()
         .replace("version = 7", "version = 3");
     assert_eq!(
-        Document::parse(v3.as_bytes()).unwrap().policy,
-        snapshot.policy
+        Document::parse(v3.as_bytes()).unwrap_err(),
+        ConfigurationError::Obsolete
     );
     let no_host = modern.split("[policy.collector]").next().unwrap();
     assert!(Document::parse(no_host.as_bytes()).is_err());
     let incomplete = modern.split("[policy.planning]").next().unwrap();
     assert!(Document::parse(incomplete.as_bytes()).is_err());
     let v2 = incomplete.replace("version = 7", "version = 2");
-    let upgraded_v2 = Document::parse(v2.as_bytes()).unwrap();
-    assert_eq!(upgraded_v2.policy, snapshot.policy);
+    assert_eq!(
+        Document::parse(v2.as_bytes()).unwrap_err(),
+        ConfigurationError::Obsolete
+    );
     let old = modern
         .split("[policy.recovery]")
         .next()
         .unwrap()
         .replace("version = 7", "version = 1");
-    let upgraded = Document::parse(old.as_bytes()).unwrap();
-    assert_eq!(upgraded.expected().unwrap(), snapshot.revision);
-    assert_eq!(upgraded.policy, snapshot.policy);
-    assert!(upgraded.encode().unwrap().contains("version = 7"));
+    assert_eq!(
+        Document::parse(old.as_bytes()).unwrap_err(),
+        ConfigurationError::Obsolete
+    );
+    assert_eq!(
+        Document::parse(modern.as_bytes()).unwrap().policy,
+        snapshot.policy
+    );
 }
 
 #[test]
-fn supervision_documents_are_strict_and_v4_uses_frozen_compatibility() {
+fn supervision_documents_are_strict_and_v4_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let db = Database::open(
         &dir.path().join("settings.db"),
@@ -168,13 +174,14 @@ fn supervision_documents_are_strict_and_v4_uses_frozen_compatibility() {
     value["policy"].as_table_mut().unwrap().remove("inspection");
     value["version"] = toml::Value::Integer(4);
     value["policy"].as_table_mut().unwrap().remove("packages");
-    let old = Document::parse(toml::to_string(&value).unwrap().as_bytes()).unwrap();
-    assert_eq!(old.policy.supervision.control_queue.get(), 4);
-    assert!(old.encode().unwrap().contains("version = 7"));
+    assert_eq!(
+        Document::parse(toml::to_string(&value).unwrap().as_bytes()).unwrap_err(),
+        ConfigurationError::Obsolete
+    );
 }
 
 #[test]
-fn inspection_documents_are_strict_and_v5_uses_frozen_values() {
+fn inspection_documents_are_strict_and_v5_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let db = Database::open(
         &dir.path().join("settings.db"),
@@ -219,13 +226,14 @@ fn inspection_documents_are_strict_and_v5_uses_frozen_values() {
     assert!(Document::parse(toml::to_string(&value).unwrap().as_bytes()).is_err());
     value["version"] = toml::Value::Integer(5);
     value["policy"].as_table_mut().unwrap().remove("packages");
-    let legacy = Document::parse(toml::to_string(&value).unwrap().as_bytes()).unwrap();
-    assert_eq!(legacy.policy.inspection, snapshot.policy.inspection);
-    assert!(legacy.encode().unwrap().contains("version = 7"));
+    assert_eq!(
+        Document::parse(toml::to_string(&value).unwrap().as_bytes()).unwrap_err(),
+        ConfigurationError::Obsolete
+    );
 }
 
 #[test]
-fn package_policy_file_and_numeric_editor_preserve_validation_and_v6_migration() {
+fn package_policy_file_and_numeric_editor_preserve_validation_and_v6_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("settings.db");
     let mut db = Database::open(&path, bootstrap_policy().unwrap(), TimestampMs::new(1)).unwrap();
@@ -277,7 +285,8 @@ fn package_policy_file_and_numeric_editor_preserve_validation_and_v6_migration()
     }
     value["version"] = toml::Value::Integer(6);
     value["policy"].as_table_mut().unwrap().remove("packages");
-    let old = Document::parse(toml::to_string(&value).unwrap().as_bytes()).unwrap();
-    assert_eq!(old.policy.packages, before.policy.packages);
-    assert_eq!(old.policy.runtime, before.policy.runtime);
+    assert_eq!(
+        Document::parse(toml::to_string(&value).unwrap().as_bytes()).unwrap_err(),
+        ConfigurationError::Obsolete
+    );
 }

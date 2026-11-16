@@ -37,6 +37,7 @@ fn install(root: &Path, version: &str) -> InstalledConnection {
             bytes: script.len() as u64,
         }, version: version.into() },
         SetupAdapter {
+            device_identity: Vec::new(),
             id: "upgrade-fixture".into(),
             label: "Upgrade fixture".into(),
             description: "Disposable delivery qualification".into(),

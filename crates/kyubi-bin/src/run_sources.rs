@@ -162,6 +162,15 @@ pub(crate) struct Handle {
     pub states: States,
     stop: CancellationToken,
 }
+#[derive(Debug)]
+pub(crate) struct ReadinessTimeout;
+impl std::fmt::Display for ReadinessTimeout {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("replacement source readiness timed out")
+    }
+}
+impl std::error::Error for ReadinessTimeout {}
+
 impl Handle {
     async fn request(&self, change: Change, done: oneshot::Receiver<()>) -> Result<()> {
         tokio::select! {biased;()=self.stop.cancelled()=>return Err(anyhow!("run is stopping")),sent=self.commands.send(change)=>sent.map_err(|_|anyhow!("source supervisor stopped"))?};
@@ -204,7 +213,7 @@ impl Handle {
         };
         tokio::time::timeout(within, wait)
             .await
-            .map_err(|_| anyhow!("replacement source readiness timed out"))?
+            .map_err(|_| anyhow::Error::new(ReadinessTimeout))?
     }
 }
 pub(crate) fn channel(
@@ -543,6 +552,28 @@ mod tests {
     use super::*;
     use kyubi_core::{EdgeId, LogId, LogStore, SeqId, TimestampMs};
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
+    #[tokio::test(start_paused = true)]
+    async fn readiness_timeout_has_a_typed_plain_cause_for_status() {
+        let (handle, _supervisor) =
+            channel(CancellationToken::new(), crate::settings::bootstrap()).unwrap();
+        let error = handle
+            .ready(
+                &[DeviceId::new("silent-source").unwrap()],
+                Duration::from_millis(1),
+            )
+            .await
+            .unwrap_err();
+        assert!(error.is::<ReadinessTimeout>());
+        assert_eq!(error.to_string(), "replacement source readiness timed out");
+        assert_eq!(
+            crate::run_reload::readiness_cause(&error),
+            "replacement source readiness timed out"
+        );
+        assert!(
+            !crate::run_reload::readiness_cause(&anyhow!("untrusted source payload"))
+                .contains("untrusted")
+        );
+    }
     #[tokio::test(start_paused = true)]
     async fn captured_supervision_bounds_queue_and_observes_readiness_cadence() {
         let mut policy = crate::settings::bootstrap();

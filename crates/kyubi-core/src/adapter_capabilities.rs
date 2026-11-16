@@ -122,7 +122,30 @@ pub struct DiscoveryHints {
     /// Original engineering unit text, interpreted by the existing unit model.
     pub unit: Option<String>,
     /// Inclusive finite engineering range, ordered lower then upper.
+    #[serde(default, deserialize_with = "deserialize_range")]
     pub range: Option<[f64; 2]>,
+}
+
+// Internally tagged envelopes buffer fields through Serde's Content. With
+// serde_json/arbitrary_precision enabled by another consumer, floating numbers
+// in that buffer use Number's representation rather than a primitive f64.
+// Decode numbers through their own visitor; the public type and wire stay fixed.
+fn deserialize_range<'de, D>(deserializer: D) -> Result<Option<[f64; 2]>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let range = Option::<[serde_json::Number; 2]>::deserialize(deserializer)?;
+    range
+        .map(|[min, max]| {
+            let finite = |number: serde_json::Number| {
+                number
+                    .as_f64()
+                    .filter(|value| value.is_finite())
+                    .ok_or_else(|| serde::de::Error::custom("Invalid discovery range number"))
+            };
+            Ok([finite(min)?, finite(max)?])
+        })
+        .transpose()
 }
 impl DiscoveryHints {
     /// Empty hints add no wire fields for adapters that cannot provide them.

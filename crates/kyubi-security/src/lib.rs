@@ -1,5 +1,6 @@
 //! Shared local certificate lifecycle and credential resolution. No protocol, network or UI logic.
 pub mod credentials;
+pub mod issue;
 use kyubi_core::connection_setup::{SetupReport, SetupReview};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -109,13 +110,19 @@ impl Material {
         certs
             .into_iter()
             .map(|certificate| {
-                let subject = certificate.tbs_certificate.subject.to_string();
-                let issuer = certificate.tbs_certificate.issuer.to_string();
-                if subject.chars().chain(issuer.chars()).any(char::is_control) {
+                let tbs = certificate.tbs_certificate();
+                // Judge the names by their values, not their printed form: printing
+                // escapes control characters, so they would never be seen there.
+                if [tbs.subject(), tbs.issuer()]
+                    .into_iter()
+                    .any(name_has_control)
+                {
                     return Err(Error::Material);
                 }
-                let before = certificate.tbs_certificate.validity.not_before;
-                let after = certificate.tbs_certificate.validity.not_after;
+                let subject = tbs.subject().to_string();
+                let issuer = tbs.issuer().to_string();
+                let before = certificate.tbs_certificate().validity().not_before;
+                let after = certificate.tbs_certificate().validity().not_after;
                 let millis = |value: std::time::Duration| {
                     i64::try_from(value.as_millis()).map_err(|_| Error::Material)
                 };
@@ -124,8 +131,8 @@ impl Material {
                     issuer,
                     sha256: fingerprint(&certificate.to_der().map_err(|_| Error::Material)?),
                     is_ca: certificate
-                        .tbs_certificate
-                        .get::<x509_cert::ext::pkix::BasicConstraints>()
+                        .tbs_certificate()
+                        .get_extension::<x509_cert::ext::pkix::BasicConstraints>()
                         .map_err(|_| Error::Material)?
                         .is_some_and(|(_, value)| value.ca),
                     not_before_ms: millis(before.to_unix_duration())?,
@@ -136,6 +143,29 @@ impl Material {
             })
             .collect()
     }
+}
+/// Whether any attribute of `name` holds a control character. A value that is
+/// not a text type is printed as hex, so it cannot carry one to a screen.
+fn name_has_control(name: &x509_cert::name::Name) -> bool {
+    use x509_cert::der::{Tag, Tagged};
+    name.iter().any(|attribute| {
+        let value = &attribute.value;
+        let bytes = value.value();
+        match value.tag() {
+            Tag::BmpString => {
+                let units = bytes
+                    .chunks(2)
+                    .map(|pair| u16::from_be_bytes([pair[0], *pair.get(1).unwrap_or(&0)]));
+                char::decode_utf16(units).any(|c| c.map_or(true, char::is_control))
+            }
+            Tag::Utf8String
+            | Tag::PrintableString
+            | Tag::Ia5String
+            | Tag::VisibleString
+            | Tag::TeletexString => String::from_utf8_lossy(bytes).chars().any(char::is_control),
+            _ => false,
+        }
+    })
 }
 /// Certificate representation supplied by the profile, not guessed from a URL.
 #[derive(Clone, Copy)]

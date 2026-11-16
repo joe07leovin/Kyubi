@@ -36,6 +36,7 @@ fn candidate(root: &Path, id: &str) -> std::path::PathBuf {
         sink: None,
         capabilities: vec![ReadCapability::Read],
         setup: SetupAdapter {
+            device_identity: Vec::new(),
             id: id.into(),
             label: "Inert fixture".into(),
             description: "Not a driver qualification".into(),

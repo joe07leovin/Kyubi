@@ -78,6 +78,7 @@ fn now() -> TimestampMs {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn the_whole_lifecycle_sends_only_allowed_requests_with_security_none() {
     let _limit = support::limit::time_limit();
     let Some(plc) = opc_plc::private() else {
@@ -92,6 +93,7 @@ async fn the_whole_lifecycle_sends_only_allowed_requests_with_security_none() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Docker opc-plc; run python tools/checks.py tests docker"]
 async fn the_whole_lifecycle_sends_only_allowed_requests_with_sign_and_encrypt() {
     let _limit = support::limit::time_limit();
     let files = tempfile::tempdir().unwrap();

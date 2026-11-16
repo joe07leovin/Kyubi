@@ -16,11 +16,21 @@ pub(crate) fn path(config: &Path) -> PathBuf {
     crate::state::dir(config).join(FILE)
 }
 pub(crate) fn load(config: &Path) -> anyhow::Result<ConfigurationSnapshot> {
-    crate::channels::Channels::load(config)?;
-    Ok(
+    let (channels, snapshot) = desired(config)?;
+    channels
+        .installed
+        .validate_readiness(snapshot.policy.runtime.handover_timeout_ms)
+        .map_err(anyhow::Error::msg)?;
+    Ok(snapshot)
+}
+// Configuration repair must remain available when source readiness admission fails.
+// The policy repository still validates its own schema, ranges and revision.
+fn desired(config: &Path) -> anyhow::Result<(crate::channels::Channels, ConfigurationSnapshot)> {
+    let channels = crate::channels::Channels::load(config)?;
+    let snapshot =
         kyubi_config::Database::open(&path(config), bootstrap(), crate::log_view::now())?
-            .snapshot()?,
-    )
+            .snapshot()?;
+    Ok((channels, snapshot))
 }
 pub(crate) fn existing(config: &Path) -> anyhow::Result<Option<ConfigurationSnapshot>> {
     existing_at(&crate::state::dir(config))
@@ -35,7 +45,7 @@ pub(crate) fn existing_at(state: &Path) -> anyhow::Result<Option<ConfigurationSn
     }
 }
 pub(crate) fn command(config: &Path, args: &crate::cli::SettingsCommand) -> anyhow::Result<()> {
-    let current = load(config)?;
+    let (_, current) = desired(config)?;
     match args {
         crate::cli::SettingsCommand::Export { file } => {
             use std::io::Write as _;
@@ -155,7 +165,7 @@ pub(crate) fn update(
     value: u64,
     by: Option<&str>,
 ) -> anyhow::Result<ConfigurationSnapshot> {
-    let current = load(config)?;
+    let (_, current) = desired(config)?;
     anyhow::ensure!(
         current.revision == expected,
         "Configuration changed; reload and review before saving"
@@ -172,8 +182,15 @@ fn replace(
     by: Option<&str>,
 ) -> anyhow::Result<ConfigurationSnapshot> {
     policy.validate()?;
-    crate::channels::Channels::load(config)?;
+    let channels = crate::channels::Channels::load(config)?;
     let _lock = crate::mapping_export::lock_destination(&crate::state::store(config))?;
+    let collection = crate::workspace::capture(config, &crate::state::store(config))?;
+    collection
+        .installed
+        .as_ref()
+        .unwrap_or(&channels.installed)
+        .validate_readiness(policy.runtime.handover_timeout_ms)
+        .map_err(anyhow::Error::msg)?;
     let mut store =
         kyubi_config::Database::open(&path(config), bootstrap(), crate::log_view::now())?;
     let next = store.update(

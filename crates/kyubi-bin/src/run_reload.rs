@@ -267,6 +267,13 @@ fn rejection_reason(error: &anyhow::Error) -> &'static str {
         "candidate validation failed or fixed runtime settings changed; active snapshot kept"
     }
 }
+pub(crate) fn readiness_cause(error: &anyhow::Error) -> &'static str {
+    if error.is::<crate::run_sources::ReadinessTimeout>() {
+        "replacement source readiness timed out"
+    } else {
+        "replacement failed readiness or candidate was superseded"
+    }
+}
 struct Candidate {
     context:Option<kyubi_core::context_rows::Snapshot>,
     channels: crate::channels::Channels,
@@ -642,14 +649,16 @@ pub(crate) async fn serve(
                 }
             } else {None};
             if stop.is_cancelled() {break;}
-            if ready.is_err() {
+            if let Err(error) = ready {
                 sources.stop_devices(wanted).await?;
-                watch.audit(&snapshot,ActivationOutcome::Failed,"replacement failed readiness or candidate was superseded; restoring previous workers",Some(watch.snapshot.digest),&sender,&stop).await?;
+                let failure=format!("{}; restoring previous workers",readiness_cause(&error));
+                watch.audit(&snapshot,ActivationOutcome::Failed,&failure,Some(watch.snapshot.digest),&sender,&stop).await?;
                 sources.start(rollback_workers).await?;
                 let restored=sources.ready(&rollback_ids,watch.readiness_timeout).await.is_ok();
                 if stop.is_cancelled() {break;}
                 let reason=if restored {"previous worker configuration restored and ready"} else {"previous worker configuration selected; readiness remains degraded"};
-                watch.audit(&snapshot,ActivationOutcome::Restored,reason,Some(watch.snapshot.digest),&sender,&stop).await?;
+                let reason=format!("{}; {reason}",readiness_cause(&error));
+                watch.audit(&snapshot,ActivationOutcome::Restored,&reason,Some(watch.snapshot.digest),&sender,&stop).await?;
                 kokonoe=match watch.publication.as_ref().map(|p|p.build()).transpose() {Ok(old)=>old.map(|p|crate::run_kokonoe::KokonoeTasks::spawn(p,&reader)),Err(_)=>{tracing::error!("rollback publication unavailable; raw collection continues");None}};
                 continue;
             }
@@ -924,7 +933,7 @@ mod tests {
             "protocols":["fixture"], "platforms":[format!("{}-{}",std::env::consts::OS,std::env::consts::ARCH)],
             "resources":"signals", "capabilities":["read"],
             "performance":serde_json::from_str::<serde_json::Value>(include_str!("../../../testdata/source-rating.json")).unwrap(),
-            "setup":{"id":"reload-fixture","label":"Inert fixture","description":"No process is started by revision validation","fields":[{"id":"endpoint","label":"Endpoint","help":"Inert validation target","required":true,"max_bytes":128,"kind":{"type":"text"}}],"actions":[]},
+            "setup":{"device_identity":[{"field":"endpoint","kind":"network_host"}],"id":"reload-fixture","label":"Inert fixture","description":"No process is started by revision validation","fields":[{"id":"endpoint","label":"Endpoint","help":"Inert validation target","required":true,"max_bytes":128,"kind":{"type":"text"}}],"actions":[]},
             "entry":{"kind":"native","artifact":"fixture.bin","arguments":[]},
             "files":[{"path":"fixture.bin","sha256":hash(artifact).to_string(),"bytes":artifact.len()}]
         });
@@ -1142,6 +1151,73 @@ log_dir={:?}
         let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
         assert_ne!(watch.snapshot.digest, candidate.digest);
         assert!(watch.prepare(&candidate).is_ok());
+    }
+    #[tokio::test]
+    async fn readiness_timeout_is_sealed_and_retained_in_the_status_cache() {
+        let (dir, watch) = fixture();
+        let state = watch.state.clone();
+        let stop = CancellationToken::new();
+        let (sources, _supervisor) =
+            crate::run_sources::channel(stop.clone(), crate::settings::bootstrap()).unwrap();
+        let error = sources
+            .ready(
+                &[kyubi_core::DeviceId::new("silent-source").unwrap()],
+                Duration::from_millis(1),
+            )
+            .await
+            .unwrap_err();
+        let reason = format!(
+            "{}; previous worker configuration restored and ready",
+            readiness_cause(&error)
+        );
+        let expected = reason.clone();
+        let (tx, mut rx) = mpsc::channel::<AuditRequest>(1);
+        let cfg = WalConfig::builder(
+            dir.path().join("timeout-wal"),
+            LogId::raw(watch.edge.clone()),
+            LogMode::Sealing,
+            Arc::new(crate::log_view::NoAlarms),
+        )
+        .build()
+        .unwrap();
+        let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
+        let task = tokio::spawn(async move {
+            watch
+                .audit(
+                    &watch.snapshot,
+                    ActivationOutcome::Restored,
+                    &reason,
+                    Some(watch.snapshot.digest),
+                    &tx,
+                    &stop,
+                )
+                .await
+                .unwrap()
+        });
+        let request = rx.recv().await.unwrap();
+        let sealed = writer.append(request.events.clone()).await.unwrap();
+        request
+            .sealed
+            .send(RecordRef {
+                log: writer.log().clone(),
+                seq: sealed[0].id(),
+            })
+            .unwrap();
+        task.await.unwrap();
+        writer.close().await.unwrap();
+        let reader = crate::log_view::open(&dir.path().join("timeout-wal")).unwrap();
+        let rows = reader
+            .rows_since_blocking(None, Limit::new(1).unwrap())
+            .unwrap();
+        let Record::RuntimeConfig(event) = rows[0].record() else {
+            panic!("missing runtime audit")
+        };
+        assert_eq!(event.reason, expected);
+        assert!(kyubi_core::verify(reader.log(), rows).unwrap().is_some());
+        let status: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(state.join("runtime-status.json")).unwrap()).unwrap();
+        assert_eq!(status["reason"], expected);
+        assert_eq!(status["outcome"], "Restored");
     }
     #[tokio::test]
     async fn activation_waits_for_durable_ack_and_names_the_actual_raw_boundary() {

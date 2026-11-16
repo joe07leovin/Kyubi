@@ -9,9 +9,11 @@ Use the existing settings export/review/import workflow to change captured runti
 settings; restart the collector to activate them. `min_read_interval_ms = 100`
 allows at most ten read starts per second for one address.
 
-In each live source's `[source.policy]`, set `device_address` to its physical host
-or credential-free URI, and `interval_ms` to at least the host minimum. Connection
-IDs remain independent. Host case, a final DNS dot, equivalent IP literals, URI
+The installed package declares which existing connection settings name its device;
+Kyubi derives the shared address from those settings. Set `interval_ms` to at least
+the host minimum. Optional `[source.policy].device_address` overrides that identity
+for cases the connection cannot distinguish, such as a gateway serving several
+devices. A missing derivation and missing override is refused. Connection IDs remain independent. Host case, a final DNS dot, equivalent IP literals, URI
 schemes, ports and paths cannot split a network machine's budget. DNS aliases are
 not resolved; configure the same physical address for those aliases.
 

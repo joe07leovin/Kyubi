@@ -64,23 +64,22 @@ impl Backend for Native {
         }
         if encrypted {
             let policy = package::policy().map_err(|_| Error::Protocol)?;
-            let read = |name: &str| -> Result<Vec<u8>, Error> {
-                use std::io::Read as _;
-                let file = std::fs::File::open(value(name)?).map_err(|_| Error::Io)?;
-                let mut bytes = Vec::new();
-                file.take(policy.request_bytes.get() as u64 + 1)
-                    .read_to_end(&mut bytes)
-                    .map_err(|_| Error::Io)?;
-                if bytes.len() > policy.request_bytes.get() {
-                    return Err(Error::Protocol);
-                }
-                Ok(bytes)
+            let path = |name: &str| value(name).map(std::path::PathBuf::from);
+            let client = match credentials.remove("client_key") {
+                Some(key) => Some((path("client_cert_file")?, key.expose().as_bytes().to_vec())),
+                None => None,
             };
-            let mut options = TlsOptions::new(read("ca_file")?);
-            if let Some(key) = credentials.remove("client_key") {
-                options = options
-                    .with_client_auth(read("client_cert_file")?, key.expose().as_bytes().to_vec());
-            }
+            let options = TlsOptions::from_files(
+                &path("ca_file")?,
+                client
+                    .as_ref()
+                    .map(|(cert, key)| (cert.as_path(), key.clone())),
+                policy.request_bytes,
+            )
+            .map_err(|e| match e {
+                kyubi_security::Error::Io(_) => Error::Io,
+                _ => Error::Protocol,
+            })?;
             builder = builder.tls(options);
         }
         match (

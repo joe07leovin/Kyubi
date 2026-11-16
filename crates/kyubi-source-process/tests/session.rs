@@ -16,6 +16,30 @@ use std::{
     time::Duration,
 };
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FixtureTiming {
+    live_response_ms: NonZeroU64,
+    startup_delay_ms: NonZeroU64,
+}
+fn fixture_timing() -> FixtureTiming {
+    kyubi_config::input::parse_toml(include_str!("fixtures/timing.toml")).unwrap()
+}
+fn source_policy() -> kyubi_core::installed_sources::SourcePolicy {
+    kyubi_config::input::parse_toml(include_str!("../../../config/source-process-defaults.toml"))
+        .unwrap()
+}
+fn qualification_deadline() -> Duration {
+    #[derive(serde::Deserialize)]
+    struct Timing {
+        deadline_seconds: u64,
+    }
+    let timing: Timing =
+        kyubi_config::input::parse_toml(include_str!("../../../tools/smoke/settings.toml"))
+            .unwrap();
+    Duration::from_secs(timing.deadline_seconds)
+}
+
 fn fixture(mode: &str) -> Option<(Host, Arc<Admission>)> {
     fixture_environment(mode, BTreeMap::new())
 }
@@ -34,10 +58,11 @@ fn fixture_with_admission(
     environment: BTreeMap<std::ffi::OsString, std::ffi::OsString>,
     pool: Arc<Admission>,
 ) -> Option<(Host, Arc<Admission>)> {
-    let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")?;
+    let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
+        .unwrap_or_else(|| panic!("set KYUBI_TEST_PLUGIN_PYTHON to the fixture Python executable"));
     let nz = |n| NonZeroUsize::new(n).unwrap();
     let limits = Limits {
-        request_timeout_ms: NonZeroU64::new(3000).unwrap(),
+        request_timeout_ms: source_policy().request_timeout_ms,
         close_timeout_ms: NonZeroU64::new(1000).unwrap(),
         request_bytes: nz(4096),
         response_bytes: nz(4096),
@@ -51,7 +76,7 @@ fn fixture_with_admission(
         "digest":"11".repeat(32),"bytes":1,"manifest":{
             "format_version":1,"id":"source-fixture","version":"1.0.0","publisher":"Fixture only",
             "contract":"source-v3","protocols":["fixture"],"platforms":["portable"],"resources":"signals","capabilities":["read","browse"],
-            "setup":{"id":"source-fixture","label":"Fixture","description":"Not a network adapter",
+            "setup":{"device_identity":[{"field":"endpoint","kind":"network_host"}],"id":"source-fixture","label":"Fixture","description":"Not a network adapter",
                 "fields":[{"id":"endpoint","label":"Endpoint","help":"Fixture","required":true,"max_bytes":128,"kind":{"type":"text"}}],"actions":[]},
             "entry":{"kind":"runtime","runtime":"fixture-python","artifact":"source.py","arguments":[]},
             "files":[{"path":"source.py","sha256":"22".repeat(32),"bytes":1}]
@@ -142,6 +167,7 @@ fn capability_definition() -> kyubi_core::adapter_capabilities::SourceDefinition
     use kyubi_core::{adapter_capabilities::SourceDefinition, installed_sources::*};
     let nz = |n| NonZeroUsize::new(n).unwrap();
     let ms = |n| NonZeroU64::new(n).unwrap();
+    let defaults = source_policy();
     SourceDefinition {
         connection: InstalledConnection {
             resource: kyubi_core::adapter::ResourceKind::Signals,
@@ -155,15 +181,11 @@ fn capability_definition() -> kyubi_core::adapter_capabilities::SourceDefinition
             channels: vec![selected()],
             policy: SourcePolicy {
                 device_address: Some("fixture://local".into()),
-                recovery: kyubi_config::input::parse_toml::<SourcePolicy>(include_str!(
-                    "../../../config/source-process-defaults.toml"
-                ))
-                .unwrap()
-                .recovery,
+                recovery: defaults.recovery,
                 interval_ms: ms(1),
                 reconnect_ms: ms(1),
                 outage_heartbeat_ms: ms(1),
-                request_timeout_ms: ms(3000),
+                request_timeout_ms: defaults.request_timeout_ms,
                 close_timeout_ms: ms(1000),
                 request_bytes: nz(4096),
                 response_bytes: nz(4096),
@@ -184,12 +206,18 @@ fn capability_definition() -> kyubi_core::adapter_capabilities::SourceDefinition
 }
 
 fn capability_factory(mode: &'static str) -> Option<kyubi_source_process::Factory> {
+    capability_factory_environment(mode, BTreeMap::new())
+}
+fn capability_factory_environment(
+    mode: &'static str,
+    environment: BTreeMap<std::ffi::OsString, std::ffi::OsString>,
+) -> Option<kyubi_source_process::Factory> {
     fixture(mode)?;
     // One shared process budget for the two concurrent capability sessions.
     // A new pool per call would miss factory-level serialization/admission bugs.
     let admission = Arc::new(Admission::new(NonZeroUsize::new(2).unwrap()).unwrap());
     Some(kyubi_source_process::Factory::new(move |_, _, _| {
-        fixture_with_admission(mode, BTreeMap::new(), admission.clone())
+        fixture_with_admission(mode, environment.clone(), admission.clone())
             .map(|p| p.0)
             .ok_or_else(|| {
                 kyubi_core::SourceError::Configuration("fixture runtime unavailable".into())
@@ -338,7 +366,22 @@ async fn subscription_drains_ready_batches_without_polling_delay() {
 async fn capability_subscription_preserves_gaps_and_drains_inflight_and_queued_data_on_stop() {
     use futures_util::StreamExt;
     use kyubi_core::{SourceEvent, adapter_capabilities::SourceFactory};
-    let Some(factory) = capability_factory("capabilities-events-read-delay") else {
+    let directory = tempfile::tempdir().unwrap();
+    let marker = directory.path().join("read-started");
+    let release = directory.path().join("release-read");
+    let environment = BTreeMap::from([
+        (
+            "KYUBI_TEST_READ_STARTED".into(),
+            marker.clone().into_os_string(),
+        ),
+        (
+            "KYUBI_TEST_READ_RELEASE".into(),
+            release.clone().into_os_string(),
+        ),
+    ]);
+    let Some(factory) =
+        capability_factory_environment("capabilities-events-read-delay", environment)
+    else {
         return;
     };
     let mut source = factory
@@ -347,7 +390,21 @@ async fn capability_subscription_preserves_gaps_and_drains_inflight_and_queued_d
     source.connect().await.unwrap();
     // The first RPC deliberately finishes after shutdown. Its admitted data and
     // the final queue contents must both reach the consumer before close.
-    let mut events = source.run(Box::pin(tokio::time::sleep(Duration::from_millis(20))));
+    let poll = kyubi_source_process::conformance::case_document()["outage_poll_ms"]
+        .as_u64()
+        .unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let signal = tokio::spawn(async move {
+        while !marker.exists() {
+            tokio::time::sleep(Duration::from_millis(poll)).await;
+        }
+        // Notify independently: intake intentionally waits for the admitted RPC.
+        let _ = stop.send(());
+        std::fs::write(release, []).unwrap();
+    });
+    let mut events = source.run(Box::pin(async move {
+        let _ = stopped.await;
+    }));
     let all = tokio::time::timeout(Duration::from_secs(5), async {
         let mut all = Vec::new();
         while let Some(event) = events.next().await {
@@ -357,6 +414,7 @@ async fn capability_subscription_preserves_gaps_and_drains_inflight_and_queued_d
     })
     .await
     .unwrap();
+    signal.await.unwrap();
     assert_eq!(all.len(), 3);
     assert!(matches!(&all[0], SourceEvent::Gap(g) if g.cause == kyubi_core::GapCause::Overflow));
     assert!(
@@ -637,7 +695,8 @@ async fn capability_history_stall_does_not_serialize_the_live_session() {
     });
     let mut events = live.run(Box::pin(std::future::pending()));
     tokio::select! {
-        result = events.next() => assert!(matches!(result, Some(Ok(kyubi_core::SourceEvent::Reading(_))))),
+        result = tokio::time::timeout(Duration::from_millis(fixture_timing().live_response_ms.get()), events.next()) =>
+            assert!(matches!(result.unwrap(), Some(Ok(kyubi_core::SourceEvent::Reading(_))))),
         _ = &mut waiting => panic!("live collection was blocked until the separate history session timed out"),
     }
     assert!(waiting.await.unwrap().is_err());
@@ -651,6 +710,34 @@ async fn reaped(pool: &Admission) {
     .await
     .unwrap();
 }
+#[tokio::test]
+async fn fixture_startup_uses_the_declared_exchange_budget_without_weakening_live_latency() {
+    let timing = fixture_timing();
+    assert!(timing.startup_delay_ms > timing.live_response_ms);
+    assert!(timing.startup_delay_ms < source_policy().request_timeout_ms);
+    let (host, pool) = fixture_environment(
+        "valid",
+        BTreeMap::from([(
+            "KYUBI_TEST_STARTUP_DELAY_MS".into(),
+            timing.startup_delay_ms.to_string().into(),
+        )]),
+    )
+    .expect(
+        "Set KYUBI_TEST_PLUGIN_PYTHON to a compatible Python executable for the startup regression",
+    );
+    let mut session = host.start().await.unwrap();
+    session
+        .open(
+            DeviceId::new("startup-probe").unwrap(),
+            settings(),
+            vec![selected()],
+        )
+        .await
+        .unwrap();
+    session.close().await.unwrap();
+    reaped(&pool).await;
+}
+
 #[tokio::test]
 async fn real_source_process_has_bounded_lifecycle_exact_values_and_no_ambient_environment() {
     let Some((host, pool)) = fixture("valid") else {
@@ -992,7 +1079,8 @@ fn credential_fixture(
     request_bytes: usize,
 ) -> Option<(Host, Arc<Admission>)> {
     use kyubi_core::credentials::SecretValue;
-    let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")?;
+    let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
+        .unwrap_or_else(|| panic!("set KYUBI_TEST_PLUGIN_PYTHON to the fixture Python executable"));
     let nz = |n| NonZeroUsize::new(n).unwrap();
     let package: InstalledAdapter=serde_json::from_value(serde_json::json!({
         "digest":"11".repeat(32), "bytes":1, "manifest": {
@@ -1024,7 +1112,7 @@ fn credential_fixture(
         },
         package,
         Limits {
-            request_timeout_ms: NonZeroU64::new(3000).unwrap(),
+            request_timeout_ms: source_policy().request_timeout_ms,
             close_timeout_ms: NonZeroU64::new(1000).unwrap(),
             request_bytes: nz(request_bytes),
             response_bytes: nz(4096),
@@ -1252,7 +1340,7 @@ async fn shared_qualification_requires_a_real_process_outage_and_sealed_recovery
         context,
         &mut writer,
         conformance::Policy {
-            deadline: Duration::from_secs(20),
+            deadline: qualification_deadline(),
             pages: 10.try_into().unwrap(),
             batch: 8.try_into().unwrap(),
             history_span: Some(kyubi_core::TimeSpan {
@@ -1554,7 +1642,9 @@ async fn host_controls_fifty_process_connections_share_one_device_budget() {
         let mut definition = capability_definition();
         definition.connection.id = format!("connection-{n}");
         definition.connection.policy.interval_ms = control_ms(10);
-        definition.connection.policy.device_address = Some(
+        definition.connection.policy.device_address = None;
+        definition.connection.settings.values.insert(
+            "endpoint".into(),
             if n % 2 == 0 {
                 "tcp://PLC.Example.:502/path"
             } else {

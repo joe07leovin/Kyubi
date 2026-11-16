@@ -475,13 +475,16 @@ impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
         read
     }
 
-    /// Rebuilds the compacted view from the whole log, up to its current
-    /// head. Returns whether it finished (a read error is retried later).
+    /// Rebuilds the compacted view from the log up to the persisted position,
+    /// never past it (see [`read_confirmed`]). Returns whether it finished (a
+    /// read error is retried later).
     async fn rebuild_view(&mut self, log: &mut dyn LogReplay) -> bool {
         let mut view = CompactedView::new();
         let mut from = SeqId::FIRST;
         loop {
-            let batch = match read_batch(log, from, self.view_rebuild_records).await {
+            let batch = match read_confirmed(log, from, self.persisted, self.view_rebuild_records)
+                .await
+            {
                 Ok(batch) => batch,
                 Err(err) => {
                     tracing::warn!(error = %err, "kokonoe could not rebuild its view; retrying");
@@ -822,6 +825,24 @@ pub(crate) async fn wait_tokens<T: KokonoeTransport>(
         }
     }
     true
+}
+
+/// The next batch of records the destination has confirmed (`seq <= confirmed`),
+/// for rebuilding what was already sent. Nothing past the confirmed position is
+/// read: the latest of a topic is announced only once the stream reaches it, so a
+/// restart with a backlog never shows a newer record before the older ones.
+pub(crate) async fn read_confirmed(
+    log: &mut dyn LogReplay,
+    from: SeqId,
+    confirmed: Option<SeqId>,
+    max: usize,
+) -> Result<Vec<Envelope>, kyubi_core::LogStoreError> {
+    let Some(confirmed) = confirmed.filter(|c| from <= *c) else {
+        return Ok(vec![]);
+    };
+    let mut batch = read_batch(log, from, max).await?;
+    batch.retain(|e| e.id() <= confirmed);
+    Ok(batch)
 }
 
 pub(crate) async fn read_batch(

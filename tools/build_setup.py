@@ -9,10 +9,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-try:
-    import tomllib
-except ImportError:
-    raise SystemExit("Missing build tool: Python 3.11 or later (tomllib)")
+import runpy
+runpy.run_path(str(Path(__file__).with_name("python_runtime.py")))["ensure"]()
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = tomllib.loads(Path(__file__).with_name("build-tools.toml").read_text())

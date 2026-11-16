@@ -163,7 +163,8 @@ async fn frozen_fixtures_give_the_same_records_plan_and_cursor() {
 
 /// The Python connector, run as its own read plugin, as a live answer key.
 fn python_host() -> Option<PluginHost> {
-    let python = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")?;
+    let python = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
+        .unwrap_or_else(|| panic!("set KYUBI_TEST_PLUGIN_PYTHON to the fixture Python executable"));
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -226,10 +227,8 @@ fn profiles(workflow: bool, page_size: u16) -> (Value, Value) {
 
 #[tokio::test]
 async fn live_python_connector_and_native_package_agree() {
-    let Some(python) = python_host() else {
-        eprintln!("Python answer key not configured; set KYUBI_TEST_PLUGIN_PYTHON");
-        return;
-    };
+    let python =
+        python_host().unwrap_or_else(|| panic!("required Python fixture must be configured"));
     let native = native_host();
     let unusual = r#"{"_id":5,"_type":"DemoAsset","f":[1e16,1e-5,0.1,-0.0,1E2,1.50,123456789012345678901234567890,-0,2.5e-7,1.7976931348623157e308,5e-324,0.30000000000000004,100,1e15,123456.789e3],"s":"tab\t nl\n quote\" back\\ ctrl\u0001 del\u007f ls  é 😀 Café","n":null,"b":false,"e":[],"o":{"z":1,"a":{"y":2,"b":3},"":{}}}"#;
     let cases: Vec<(bool, u16, Option<String>, String)> = vec![
