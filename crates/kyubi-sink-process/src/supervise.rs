@@ -205,7 +205,9 @@ impl Supervisor {
             ..Refusals::default()
         };
         let cause = bounded(cause, self.host.kept_output_bytes.get());
-        let _ = refusals.stop_at(&self.destination, &self.log, None, cause.clone());
+        let _ = refusals
+            .stop_at(&self.destination, &self.log, None, cause.clone())
+            .await;
         self.show(DestinationState::Stopped { cause });
         let poll = Duration::from_millis(self.host.wait_max_ms.get());
         loop {
@@ -213,7 +215,7 @@ impl Supervisor {
                 () = shutdown() => return false,
                 () = tokio::time::sleep(poll) => {}
             }
-            if refusals.resumed(&self.destination, &self.log) {
+            if refusals.resumed(&self.destination, &self.log).await {
                 return true;
             }
         }

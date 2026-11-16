@@ -623,6 +623,12 @@ pub struct ProcessSink {
     failures: u32,
     /// Earliest start of the next batch under the records-per-second ceiling.
     paced_until: tokio::time::Instant,
+    /// A bookmark save running on the blocking pool. A cancelled turn leaves it here and
+    /// the next disk step finishes it first, so saves land in order, never backwards.
+    saving: Option<(
+        SeqId,
+        tokio::task::JoinHandle<Result<(), kyubi_core::AdapterError>>,
+    )>,
 }
 impl ProcessSink {
     /// Bind the injected factory and position store to one declared destination identity.
@@ -648,6 +654,7 @@ impl ProcessSink {
             wait,
             failures: 0,
             paced_until: tokio::time::Instant::now(),
+            saving: None,
             batch: policy.batch_records.get(),
             successes: 0,
             slow: 0,
@@ -784,17 +791,23 @@ impl ProcessSink {
         log: &mut dyn LogReplay,
         session: &mut dyn Delivery,
     ) -> Result<bool, Error> {
+        self.saved().await?;
         if let Some(bound) = &self.log {
             if bound != log.log() {
                 return Err(Error::Protocol);
             }
         } else {
             if let Some(revision) = self.factory.revision() {
-                self.positions
-                    .select_revision(&self.destination, log.log(), &revision)
+                let (positions, name, id) = (
+                    self.positions.clone(),
+                    self.destination.clone(),
+                    log.log().clone(),
+                );
+                refusal::on_disk(move || positions.select_revision(&name, &id, &revision))
+                    .await?
                     .map_err(|e| Error::Detail(e.to_string()))?;
             }
-            self.bind(log)?;
+            self.bind(log).await?;
         }
         if let Some(reason) = &self.refusals.stopped {
             return Err(Error::Stopped(reason.clone()));
@@ -869,7 +882,7 @@ impl ProcessSink {
                 return self.refused(log, from, at, reason).await;
             }
             Err(_) | Ok(Err(Error::Timeout)) => {
-                return Err(self.timed_out(log.log(), from, count));
+                return Err(self.timed_out(log.log(), from, count).await);
             }
             Ok(result) => result?,
         };
@@ -879,12 +892,9 @@ impl ProcessSink {
         self.answered();
         self.confirmed_in_time();
         self.refusals.in_row = 0;
-        self.positions
-            .save(&self.destination, log.log(), ack)
-            .map_err(|error| Error::Detail(error.to_string()))?;
-        self.position = Some(ack);
+        // Confirmed, then saved: the position moves only once the save is on disk.
+        self.save(log.log(), ack).await?;
         if let Some(observer) = &self.observer {
-            observer.delivered(Some(ack));
             observer.link(kyubi_core::operations::LinkState::Up);
             observer.acknowledged(started.elapsed());
         }
@@ -895,16 +905,34 @@ impl ProcessSink {
     /// Read the bookmark once. Only a missing bookmark is a new destination, which starts
     /// where the settings say. Damaged, unreadable, another log's, or ahead of the log:
     /// stop with the cause and wait for a person. A head that cannot be read is retried.
-    fn bind(&mut self, log: &dyn LogReplay) -> Result<(), Error> {
-        use kyubi_core::adapter_sink::{Bookmark, StartPoint};
+    fn bind(
+        &mut self,
+        log: &dyn LogReplay,
+    ) -> impl std::future::Future<Output = Result<(), Error>> + Send + '_ {
         let head = log
             .checked_head()
-            .map_err(|error| Error::Detail(format!("log head could not be read: {error}")))?
-            .map(|head| head.id());
+            .map_err(|error| Error::Detail(format!("log head could not be read: {error}")))
+            .map(|head| head.map(|head| head.id()));
+        self.bind_at(log.log().clone(), head)
+    }
+    async fn bind_at(
+        &mut self,
+        log: LogId,
+        head: Result<Option<SeqId>, Error>,
+    ) -> Result<(), Error> {
+        use kyubi_core::adapter_sink::{Bookmark, StartPoint};
+        let head = head?;
+        self.saved().await?;
         self.refusals
-            .bind(&self.destination, log.log(), self.observer.as_deref())?;
-        let bookmark = self.positions.bookmark(&self.destination, log.log());
-        self.log = Some(log.log().clone());
+            .bind(&self.destination, &log, self.observer.as_deref())
+            .await?;
+        let (positions, name, id) = (
+            self.positions.clone(),
+            self.destination.clone(),
+            log.clone(),
+        );
+        let bookmark = refusal::on_disk(move || positions.bookmark(&name, &id)).await?;
+        self.log = Some(log.clone());
         if self.refusals.stopped.is_some() {
             self.position = bookmark.ok().and_then(|b| match b {
                 Bookmark::At(at) => at,
@@ -928,7 +956,7 @@ impl ProcessSink {
                     StartPoint::Beginning => None,
                     StartPoint::Now => {
                         if let Some(head) = head {
-                            self.save(log.log(), head)?;
+                            self.save(&log, head).await?;
                         }
                         head
                     }
@@ -937,12 +965,15 @@ impl ProcessSink {
             }
         };
         if let Some(cause) = cause {
-            return Err(self.refusals.stop_at(
-                &self.destination,
-                log.log(),
-                None,
-                format!("{cause}; choose where it continues with `kyubi kokonoe bookmark`"),
-            ));
+            return Err(self
+                .refusals
+                .stop_at(
+                    &self.destination,
+                    &log,
+                    None,
+                    format!("{cause}; choose where it continues with `kyubi kokonoe bookmark`"),
+                )
+                .await);
         }
         if let Some(observer) = &self.observer {
             observer.delivered(self.position);
@@ -952,7 +983,7 @@ impl ProcessSink {
     /// A batch ran out of time: try again with half as many records, down to the smallest.
     /// One record that still does not finish after the stated tries stops the destination;
     /// it was not refused, so it is not set aside.
-    fn timed_out(&mut self, log: &LogId, from: SeqId, count: usize) -> Error {
+    async fn timed_out(&mut self, log: &LogId, from: SeqId, count: usize) -> Error {
         let smallest = self.host.min_batch_records.get();
         self.successes = 0;
         if count > smallest {
@@ -962,15 +993,18 @@ impl ProcessSink {
         }
         self.slow = self.slow.saturating_add(1);
         if self.slow >= self.host.slow_tries.get() {
-            return self.refusals.stop_at(
-                &self.destination,
-                log,
-                Some(from),
-                format!(
-                    "record {from} was not confirmed within {} ms in {} tries",
-                    self.policy.ack_timeout_ms, self.slow
-                ),
-            );
+            return self
+                .refusals
+                .stop_at(
+                    &self.destination,
+                    log,
+                    Some(from),
+                    format!(
+                        "record {from} was not confirmed within {} ms in {} tries",
+                        self.policy.ack_timeout_ms, self.slow
+                    ),
+                )
+                .await;
         }
         Error::Timeout
     }
@@ -1001,7 +1035,7 @@ impl ProcessSink {
         if at > from {
             // Records were accepted before this one, so the refusals are no longer in a row.
             let before = SeqId::new(at.get() - 1).map_err(|_| Error::Protocol)?;
-            self.save(log.log(), before)?;
+            self.save(log.log(), before).await?;
             self.refusals.in_row = 0;
         }
         let envelope = log
@@ -1013,19 +1047,43 @@ impl ProcessSink {
         if envelope.id() != at {
             return Err(Error::Protocol);
         }
-        self.refusals.set_aside(
-            &self.destination,
-            log.log(),
-            envelope,
-            &reason,
-            self.observer.as_deref(),
-        )?;
-        self.save(log.log(), at)?;
+        self.refusals
+            .set_aside(
+                &self.destination,
+                log.log(),
+                envelope,
+                &reason,
+                self.observer.as_deref(),
+            )
+            .await?;
+        self.save(log.log(), at).await?;
         Ok(true)
     }
-    fn save(&mut self, log: &LogId, through: SeqId) -> Result<(), Error> {
-        self.positions
-            .save(&self.destination, log, through)
+    /// Save the bookmark on the blocking pool, after any earlier save has landed.
+    async fn save(&mut self, log: &LogId, through: SeqId) -> Result<(), Error> {
+        self.saved().await?;
+        let (positions, name, id) = (
+            self.positions.clone(),
+            self.destination.clone(),
+            log.clone(),
+        );
+        self.saving = Some((
+            through,
+            tokio::task::spawn_blocking(move || positions.save(&name, &id, through)),
+        ));
+        self.saved().await
+    }
+    /// Finish a save in flight, then move the position. Cancel-safe: an unfinished save
+    /// stays in `saving` for the next call.
+    async fn saved(&mut self) -> Result<(), Error> {
+        let Some((through, handle)) = &mut self.saving else {
+            return Ok(());
+        };
+        let through = *through;
+        let result = handle.await;
+        self.saving = None;
+        result
+            .map_err(|error| Error::Detail(format!("bookmark save ended: {error}")))?
             .map_err(|error| Error::Detail(error.to_string()))?;
         self.position = Some(through);
         if let Some(observer) = &self.observer {
@@ -1047,7 +1105,7 @@ impl ProcessSink {
                 _ = &mut *shutdown => return false,
                 _ = tokio::time::sleep(Duration::from_millis(self.policy.retry_ms.get())) => {}
             }
-            if self.refusals.resumed(&self.destination, log) {
+            if self.refusals.resumed(&self.destination, log).await {
                 // A person may have chosen a new bookmark; read it again.
                 self.log = None;
                 return true;
@@ -1071,7 +1129,7 @@ impl Sink for ProcessSink {
         }
         loop {
             if self.log.is_none() {
-                match self.bind(log) {
+                match self.bind(log).await {
                     Ok(()) | Err(Error::Stopped(_)) => {}
                     Err(error) => {
                         self.failed(&error);

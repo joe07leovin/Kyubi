@@ -656,3 +656,4 @@ async fn a_month_of_running_keeps_what_is_remembered_per_topic_bounded() {
     }
     assert_in_order(&installed, &log);
 }
+
