@@ -31,6 +31,10 @@ impl Installed {
     }
     /// Keep this many bytes of the package's error output, as a running Kyubi does.
     fn keeping(kept: Option<usize>) -> Arc<Self> {
+        Self::at(kept, Some(2))
+    }
+    /// `batch` records per delivery; `None` keeps the shipped defaults' size.
+    fn at(kept: Option<usize>, batch: Option<usize>) -> Arc<Self> {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path();
         let package = root.join("candidate");
@@ -38,7 +42,9 @@ impl Installed {
         std::fs::write(package.join("fixture.py"), SCRIPT).unwrap();
         let mut policy: DeliveryPolicy =
             toml::from_str(include_str!("../../../config/sink-process-defaults.toml")).unwrap();
-        policy.batch_records = 2.try_into().unwrap();
+        if let Some(batch) = batch {
+            policy.batch_records = batch.try_into().unwrap();
+        }
         let setup = SetupAdapter {
             device_identity: Vec::new(),
             id: "unregistered-fixture".into(),
@@ -177,6 +183,9 @@ impl Fixture for Installed {
     }
     fn directory(&self) -> &Path {
         self.directory.path()
+    }
+    fn shipped(&self) -> Option<Arc<Self>> {
+        Some(Self::at(None, None))
     }
 }
 #[tokio::test]

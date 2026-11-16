@@ -91,6 +91,16 @@ pub trait Fixture: DeliveryFactory {
     fn received(&self) -> Option<Vec<Received>> {
         None
     }
+    /// The same destination with sessions at the package's shipped batch size, for the load
+    /// scenario: a turn costs a replay start, a package round trip and a bookmark save per
+    /// confirmed batch, so a test package run at a small batch would measure the test, not
+    /// the product. `None`: this fixture already runs at the shipped size.
+    fn shipped(&self) -> Option<Arc<Self>>
+    where
+        Self: Sized,
+    {
+        None
+    }
 }
 /// One message as the far side received it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -829,11 +839,44 @@ pub async fn together<F: Fixture + 'static>(fixture: Arc<F>) {
     wal.close().await.unwrap();
 }
 
-/// 100,000 records behind an outage: after the far side returns all arrive once, in order,
-/// and the catch-up stays at or under the records-per-second ceiling.
+/// How large a backlog the load scenario seals and how long its catch-up may take.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoadCase {
+    /// Records sealed behind the outage.
+    pub records: u64,
+    /// Most seconds the catch-up may take once the far side is back.
+    pub seconds: u64,
+}
+/// The load cases, from `conformance-load.toml`.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoadCases {
+    /// At the package's shipped batch size.
+    pub shipped_batch: LoadCase,
+    /// At the test package's own small batch.
+    pub small_batch: LoadCase,
+}
+impl LoadCases {
+    /// The cases the shared contract runs.
+    pub fn shipped() -> Self {
+        toml::from_str(include_str!("conformance-load.toml")).expect("conformance-load.toml")
+    }
+}
+
+/// A backlog behind an outage: after the far side returns all arrive once, in order, and
+/// the catch-up stays at or under the records-per-second ceiling. Run at the package's
+/// shipped batch size, and again at the fixture's own batch with a smaller backlog.
 pub async fn load<F: Fixture + 'static>(fixture: Arc<F>) {
+    let cases = LoadCases::shipped();
+    let shipped = fixture.shipped().unwrap_or_else(|| fixture.clone());
+    load_case(shipped, cases.shipped_batch).await;
+    load_case(fixture, cases.small_batch).await;
+}
+/// One load case: `case.records` behind an outage, caught up within `case.seconds`.
+pub async fn load_case<F: Fixture + 'static>(fixture: Arc<F>, case: LoadCase) {
     let directory = tempfile::tempdir().unwrap();
-    let records = 100_000;
+    let records = case.records;
     let wal = sealed(&directory.path().join("log"), "load", records).await;
     let mut log = wal.reader();
     let outage = Outage::new(fixture.clone(), true);
@@ -858,9 +901,12 @@ pub async fn load<F: Fixture + 'static>(fixture: Arc<F>) {
     outage.set_down(false);
     let started = std::time::Instant::now();
     let seen = watched.clone();
-    run_until(&mut sink, &mut log, Duration::from_secs(1200), || {
-        seen.through() >= records
-    })
+    run_until(
+        &mut sink,
+        &mut log,
+        Duration::from_secs(case.seconds),
+        || seen.through() >= records,
+    )
     .await;
     let elapsed = started.elapsed();
     let batch = fixture.policy().batch_records.get() as u64;

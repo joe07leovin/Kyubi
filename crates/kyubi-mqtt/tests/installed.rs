@@ -255,6 +255,11 @@ impl Fixture for Installed {
     fn received(&self) -> Option<Vec<conformance::Received>> {
         Some(received(&self.publications.lock().unwrap()))
     }
+    fn shipped(&self) -> Option<Arc<Self>> {
+        let mut installed = Arc::into_inner(Self::new(self.format)).unwrap();
+        installed.batch = package::policy().unwrap().batch_records.get();
+        Some(Arc::new(installed))
+    }
 }
 /// The stream a subscriber reads: JSON state topics and Sparkplug DDATA (a Sparkplug birth
 /// is its own message type and topic, never the stream that carries the backlog).
