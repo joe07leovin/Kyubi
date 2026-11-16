@@ -50,6 +50,13 @@ Also, from the reviews of 2026-11-15:
   before it starts; a run killed for low memory is reported, never restarted by itself.
 - Real servers are named and pinned in data; a substitute product (Redpanda for Kafka) is
   stated with its reason.
+Borrow, do not build (owner 2026-11-16): network faults between Kyubi and a destination
+(latency, a dropped or half-open connection, a slow link, an outage) come from Toxiproxy
+(MIT, Windows and Linux binaries, version and checksum pinned in data); stops, pauses and
+kills come from Docker and the process tools already used; machines from the existing
+simulators. The only new code is the case data, the orchestration and the counting
+(sent == sealed == delivered, in order, none doubled). No proxy, load generator or fault
+injector of our own.
 Don't: fix the Kafka fault here (it is on a lane); add retries or longer limits to make a
 case pass; put a protocol name in the tool; touch tools/local-demo.ps1 or data/.
 Check:
