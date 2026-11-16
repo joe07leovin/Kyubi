@@ -572,7 +572,8 @@ impl Session {
                     else {
                         return Err(Error::Protocol);
                     };
-                    if let Err(mut cause) = compatibility.check_peer(&versions) {
+                    if let Err(error) = compatibility.check_peer(&versions) {
+                        let mut cause = error.to_string();
                         for value in self.credentials.values() {
                             cause = cause.replace(value.expose(), "[redacted]");
                         }
@@ -742,7 +743,7 @@ impl Session {
                 .position_bytes
                 .ok_or(Error::Configuration)?;
             kyubi_core::source_position::validate_token(token, maximum.get())
-                .map_err(Error::Position)?;
+                .map_err(|error| Error::Position(error.to_string()))?;
         }
         self.resume = token;
         Ok(())
@@ -758,7 +759,7 @@ impl Session {
             .position_bytes
             .ok_or(Error::Configuration)?;
         kyubi_core::source_position::validate_token(&token, maximum.get())
-            .map_err(Error::Position)?;
+            .map_err(|error| Error::Position(error.to_string()))?;
         let confirmed = token.clone();
         match self
             .exchange(SourceOperation::SealedThrough { token })
@@ -815,7 +816,7 @@ impl Session {
                     .position_bytes
                     .ok_or(Error::Protocol)?;
                 kyubi_core::source_position::validate_token(&token, maximum.get())
-                    .map_err(Error::Position)?;
+                    .map_err(|error| Error::Position(error.to_string()))?;
                 if self.purpose != SourcePurpose::Collect
                     || !matches!(batch.as_ref(),SourceResult::Read {samples} if !samples.is_empty())
                         && !matches!(batch.as_ref(),SourceResult::Events {events,..} if !events.is_empty())

@@ -1,4 +1,111 @@
 //! Installed adapter package contracts. Metadata is not permission to execute code.
+
+/// Failure reading, reviewing, or installing a package.
+#[derive(thiserror::Error)]
+pub enum PackageRepositoryError {
+    /// The repository refused the request with an existing diagnostic.
+    #[error("{0}")]
+    Refused(String),
+    /// A repository operation failed with a retained underlying cause.
+    #[error("{message}")]
+    Failed {
+        /// Existing operator-facing diagnostic.
+        message: String,
+        /// Original repository failure.
+        #[source]
+        source: crate::AdapterError,
+    },
+}
+
+/// Invalid package manifest or native inventory.
+#[derive(Debug, thiserror::Error)]
+pub enum ManifestError {
+    /// The package version declarations are invalid.
+    #[error("{0}")]
+    Versions(#[from] crate::adapter_versions::VersionError),
+    /// The business presentation declaration is invalid.
+    #[error("{0}")]
+    Business(#[from] crate::business_presentation::BusinessPresentationError),
+    /// The channel draft is invalid.
+    #[error("{0}")]
+    Draft(#[from] crate::connection_setup::SetupError),
+    /// The setup or delivery declaration is invalid.
+    #[error("{0}")]
+    Declaration(&'static str),
+    /// The required delivery declaration is absent.
+    #[error("Delivery contract missing")]
+    MissingDelivery,
+    /// The sum of declared file sizes cannot be represented.
+    #[error("Package byte count overflow")]
+    ByteOverflow,
+
+    /// Invalid source reference rating.
+    #[error("Invalid source reference rating")]
+    Rating,
+    /// Invalid native package inventory.
+    #[error("Invalid native package inventory")]
+    Inventory,
+    /// Package does not declare per-channel read options.
+    #[error("Package does not declare per-channel read options")]
+    ChannelOptions,
+    /// Invalid implementation version.
+    #[error("Invalid implementation version")]
+    ImplementationVersion,
+    /// Runtime document must name a declared non-code package file.
+    #[error("Runtime document must name a declared non-code package file")]
+    RuntimeDocument,
+    /// IndependentChannelSettings validation failed.
+    #[error(
+        "Channel settings require an independent declaration without connection preparation actions"
+    )]
+    IndependentChannelSettings,
+    /// Invalid or unsupported adapter manifest.
+    #[error("Invalid or unsupported adapter manifest")]
+    Manifest,
+    /// Signal packages require their own reference performance declaration.
+    #[error("Signal packages require their own reference performance declaration")]
+    MissingRating,
+    /// Package resource and read contract do not match.
+    #[error("Package resource and read contract do not match")]
+    ResourceContract,
+    /// Delivery packages require only their delivery contract.
+    #[error("Delivery packages require only their delivery contract")]
+    DeliveryContract,
+    /// Source packages cannot declare delivery authority.
+    #[error("Source packages cannot declare delivery authority")]
+    SourceAuthority,
+    /// Repeated package capability or namespace.
+    #[error("Repeated package capability or namespace")]
+    RepeatedCapability,
+    /// Invalid runtime requirement.
+    #[error("Invalid runtime requirement")]
+    RuntimeRequirement,
+    /// Invalid entry arguments.
+    #[error("Invalid entry arguments")]
+    EntryArguments,
+    /// Invalid, duplicate or unbound package file.
+    #[error("Invalid, duplicate or unbound package file")]
+    PackageFile,
+    /// Package exceeds its budget or lacks the selected artifact.
+    #[error("Package exceeds its budget or lacks the selected artifact")]
+    Budget,
+    /// Unsupported credential manifest or contract.
+    #[error("Unsupported credential manifest or contract")]
+    CredentialContract,
+    /// Credential requirements must name distinct Reference fields.
+    #[error("Credential requirements must name distinct Reference fields")]
+    CredentialFields,
+    /// Every Reference field needs an explicit credential requirement.
+    #[error("Every Reference field needs an explicit credential requirement")]
+    CredentialCoverage,
+    /// Sealed-through requires a signal source and a declared position byte budget.
+    #[error("Sealed-through requires a signal source and a declared position byte budget")]
+    PositionBudget,
+    /// Sealed-through requires the supported source-position version declaration.
+    #[error("Sealed-through requires the supported source-position version declaration")]
+    PositionContract,
+}
+
 use crate::{Hash32, connection_setup::SetupAdapter};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -109,7 +216,7 @@ impl SourceRating {
     ///
     /// # Errors
     /// The source rating exceeds the declared throughput or frame bounds.
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), ManifestError> {
         if self.conditions.trim().is_empty()
             || self.conditions.chars().any(char::is_control)
             || self
@@ -118,7 +225,7 @@ impl SourceRating {
                 .checked_add(self.measurement_ms.get())
                 .is_none()
         {
-            return Err("Invalid source reference rating".into());
+            return Err(ManifestError::Rating);
         }
         Ok(())
     }
@@ -248,14 +355,14 @@ impl AdapterManifest {
         version: &str,
         contract: &str,
         resources: ResourceKind,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, ManifestError> {
         if !package_path(&file.path)
             || file.path.contains('/')
             || file.sha256.parse::<Hash32>().is_err()
             || file.sha256 != file.sha256.to_ascii_lowercase()
             || file.bytes == 0
         {
-            return Err("Invalid native package inventory".into());
+            return Err(ManifestError::Inventory);
         }
         Ok(Self {
             position_bytes: None,
@@ -297,21 +404,23 @@ impl AdapterManifest {
     pub fn validate_channel_settings(
         &self,
         channel: &crate::adapter_source::WireChannel,
-    ) -> Result<(), String> {
+    ) -> Result<(), ManifestError> {
         match &self.channel_setup {
-            Some(schema) => schema.validate_draft_details(&crate::connection_setup::SetupDraft {
-                adapter: schema.id.clone(),
-                values: channel.settings.clone(),
-            }),
+            Some(schema) => schema
+                .validate_draft_details(&crate::connection_setup::SetupDraft {
+                    adapter: schema.id.clone(),
+                    values: channel.settings.clone(),
+                })
+                .map_err(ManifestError::Draft),
             None if channel.settings.is_empty() => Ok(()),
-            None => Err("Package does not declare per-channel read options".into()),
+            None => Err(ManifestError::ChannelOptions),
         }
     }
     /// Validate before showing Connect or admitting files; no code is launched.
     ///
     /// # Errors
     /// The manifest has an invalid identity, contract, file, runtime, setup, credential or version declaration, or exceeds its package budget.
-    pub fn validate(&self, limits: PackageLimits) -> Result<(), String> {
+    pub fn validate(&self, limits: PackageLimits) -> Result<(), ManifestError> {
         self.compatibility.validate()?;
         self.validate_position()?;
         if let Some(business) = &self.business {
@@ -322,7 +431,7 @@ impl AdapterManifest {
             .as_ref()
             .is_some_and(|v| v.is_empty() || v.chars().any(char::is_control))
         {
-            return Err("Invalid implementation version".into());
+            return Err(ManifestError::ImplementationVersion);
         }
         for (key, path) in &self.data {
             if !package_path(key)
@@ -330,15 +439,15 @@ impl AdapterManifest {
                 || path == self.entry.artifact()
                 || !self.files.iter().any(|f| &f.path == path)
             {
-                return Err("Runtime document must name a declared non-code package file".into());
+                return Err(ManifestError::RuntimeDocument);
             }
         }
         let text = |value: &str| !value.trim().is_empty() && !value.chars().any(char::is_control);
-        self.setup.validate().map_err(str::to_owned)?;
+        self.setup.validate().map_err(ManifestError::Declaration)?;
         if let Some(channel) = &self.channel_setup {
-            channel.validate().map_err(str::to_owned)?;
+            channel.validate().map_err(ManifestError::Declaration)?;
             if channel.id == self.setup.id || !channel.actions.is_empty() {
-                return Err("Channel settings require an independent declaration without connection preparation actions".into());
+                return Err(ManifestError::IndependentChannelSettings);
             }
         }
         if !matches!(
@@ -359,7 +468,7 @@ impl AdapterManifest {
             || self.files.len() > limits.files.get()
             || !package_path(self.entry.artifact())
         {
-            return Err("Invalid or unsupported adapter manifest".into());
+            return Err(ManifestError::Manifest);
         }
         self.validate_credentials()?;
         match (&self.resources, &self.performance) {
@@ -367,9 +476,7 @@ impl AdapterManifest {
             (ResourceKind::Business | ResourceKind::Names, None) => {}
             (ResourceKind::Sink, Some(rating)) => rating.validate()?,
             _ => {
-                return Err(
-                    "Signal packages require their own reference performance declaration".into(),
-                );
+                return Err(ManifestError::MissingRating);
             }
         }
         let expected_contract = match self.resources {
@@ -389,41 +496,41 @@ impl AdapterManifest {
             || (self.resources == ResourceKind::Names
                 && (self.capabilities != [ReadCapability::Browse] || self.channel_setup.is_some()))
         {
-            return Err("Package resource and read contract do not match".into());
+            return Err(ManifestError::ResourceContract);
         }
         if self.resources == ResourceKind::Sink {
             if !self.capabilities.is_empty() || self.channel_setup.is_some() || self.sink.is_none()
             {
-                return Err("Delivery packages require only their delivery contract".into());
+                return Err(ManifestError::DeliveryContract);
             }
             self.sink
                 .as_ref()
-                .ok_or("Delivery contract missing")?
+                .ok_or(ManifestError::MissingDelivery)?
                 .validate()
-                .map_err(str::to_owned)?;
+                .map_err(ManifestError::Declaration)?;
         } else if self.sink.is_some() {
-            return Err("Source packages cannot declare delivery authority".into());
+            return Err(ManifestError::SourceAuthority);
         }
         let unique = |items: &[String]| items.iter().collect::<BTreeSet<_>>().len() == items.len();
         if !unique(&self.protocols)
             || !unique(&self.platforms)
             || self.capabilities.iter().collect::<BTreeSet<_>>().len() != self.capabilities.len()
         {
-            return Err("Repeated package capability or namespace".into());
+            return Err(ManifestError::RepeatedCapability);
         }
         match &self.entry {
             EntryPoint::Runtime {
                 runtime, arguments, ..
             } => {
                 if !text(runtime) || arguments.iter().any(|v| v.contains('\0')) {
-                    return Err("Invalid runtime requirement".into());
+                    return Err(ManifestError::RuntimeRequirement);
                 }
             }
             EntryPoint::Native { arguments, .. } => {
                 if self.platforms.iter().any(|p| p == "portable")
                     || arguments.iter().any(|v| v.contains('\0'))
                 {
-                    return Err("Invalid entry arguments".into());
+                    return Err(ManifestError::EntryArguments);
                 }
             }
         }
@@ -436,11 +543,11 @@ impl AdapterManifest {
                 || file.sha256.parse::<Hash32>().is_err()
                 || file.sha256 != file.sha256.to_ascii_lowercase()
             {
-                return Err("Invalid, duplicate or unbound package file".into());
+                return Err(ManifestError::PackageFile);
             }
             bytes = bytes
                 .checked_add(file.bytes)
-                .ok_or("Package byte count overflow")?;
+                .ok_or(ManifestError::ByteOverflow)?;
         }
         if bytes > limits.package_bytes.get() as u64
             || !self
@@ -448,7 +555,7 @@ impl AdapterManifest {
                 .iter()
                 .any(|file| file.path == self.entry.artifact())
         {
-            return Err("Package exceeds its budget or lacks the selected artifact".into());
+            return Err(ManifestError::Budget);
         }
         Ok(())
     }
@@ -457,7 +564,7 @@ impl AdapterManifest {
     ///
     /// # Errors
     /// Credential requirements do not match the declared reference fields or credential contract.
-    pub fn validate_credentials(&self) -> Result<(), String> {
+    pub fn validate_credentials(&self) -> Result<(), ManifestError> {
         use crate::connection_setup::SetupValueKind;
         let v2 = self.format_version == CREDENTIAL_PACKAGE_VERSION;
         if (!v2
@@ -472,7 +579,7 @@ impl AdapterManifest {
                     || (self.resources == ResourceKind::Sink
                         && self.contract != crate::adapter_sink::CONTRACT)))
         {
-            return Err("Unsupported credential manifest or contract".into());
+            return Err(ManifestError::CredentialContract);
         }
         let mut declared = BTreeSet::new();
         for credential in &self.credentials {
@@ -481,7 +588,7 @@ impl AdapterManifest {
                     field.id == credential.field && matches!(field.kind, SetupValueKind::Reference)
                 })
             {
-                return Err("Credential requirements must name distinct Reference fields".into());
+                return Err(ManifestError::CredentialFields);
             }
         }
         if v2
@@ -489,7 +596,7 @@ impl AdapterManifest {
                 matches!(field.kind, SetupValueKind::Reference) && !declared.contains(&field.id)
             })
         {
-            return Err("Every Reference field needs an explicit credential requirement".into());
+            return Err(ManifestError::CredentialCoverage);
         }
         Ok(())
     }
@@ -525,17 +632,21 @@ pub trait PackageRepository: Send {
     ///
     /// # Errors
     /// The installed package inventory cannot be read or validated.
-    fn installed(&self) -> Result<Vec<InstalledAdapter>, String>;
+    fn installed(&self) -> Result<Vec<InstalledAdapter>, PackageRepositoryError>;
     /// Inspect a host-local candidate without installing or launching it.
     ///
     /// # Errors
     /// The candidate package cannot be read or fails review.
-    fn review(&self, source: &str) -> Result<PackageReview, String>;
+    fn review(&self, source: &str) -> Result<PackageReview, PackageRepositoryError>;
     /// Revalidate and publish the exact explicitly trusted candidate.
     ///
     /// # Errors
     /// The package or review is invalid, stale, or cannot be installed.
-    fn install(&mut self, source: &str, review: &str) -> Result<InstalledAdapter, String>;
+    fn install(
+        &mut self,
+        source: &str,
+        review: &str,
+    ) -> Result<InstalledAdapter, PackageRepositoryError>;
 }
 
 impl AdapterManifest {
@@ -543,15 +654,12 @@ impl AdapterManifest {
     ///
     /// # Errors
     /// The replay-position contract or its token budget is invalid.
-    pub fn validate_position(&self) -> Result<(), String> {
+    pub fn validate_position(&self) -> Result<(), ManifestError> {
         if self.capabilities.contains(&ReadCapability::SealedThrough)
             != self.position_bytes.is_some()
             || (self.position_bytes.is_some() && self.resources != ResourceKind::Signals)
         {
-            return Err(
-                "Sealed-through requires a signal source and a declared position byte budget"
-                    .into(),
-            );
+            return Err(ManifestError::PositionBudget);
         }
         if self.position_bytes.is_some()
             && !self.compatibility.speaks.iter().any(|rule| {
@@ -562,10 +670,29 @@ impl AdapterManifest {
                         .any(|version| version == crate::adapter_source::POSITION_VERSION)
             })
         {
-            return Err(
-                "Sealed-through requires the supported source-position version declaration".into(),
-            );
+            return Err(ManifestError::PositionContract);
         }
         Ok(())
+    }
+}
+
+impl From<String> for PackageRepositoryError {
+    fn from(message: String) -> Self {
+        Self::Refused(message)
+    }
+}
+impl From<&str> for PackageRepositoryError {
+    fn from(message: &str) -> Self {
+        Self::Refused(message.to_owned())
+    }
+}
+
+// Provider causes remain available through Error::source, but Debug must not
+// expose a parser's captured document or credential-bearing input.
+impl std::fmt::Debug for PackageRepositoryError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PackageRepositoryError")
+            .field("message", &self.to_string())
+            .finish_non_exhaustive()
     }
 }

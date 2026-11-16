@@ -1,5 +1,37 @@
 //! Adapter-declared setup models shared by terminal, CLI and future web clients.
 //! Declarations confer no network, credential or activation permission.
+
+/// Setup declaration, draft, or settings-owner failure.
+#[derive(thiserror::Error)]
+pub enum SetupError {
+    /// The setup declaration is invalid.
+    #[error("{0}")]
+    Declaration(&'static str),
+    /// The draft has a foreign identity or an incorrect field set.
+    #[error("Unknown adapter or missing/unknown setting; reload its declaration")]
+    Draft,
+    /// A field is missing or violates its declared constraint; no value is echoed.
+    #[error("{label}: {reason}")]
+    Field {
+        /// Declared human-readable field label.
+        label: String,
+        /// Fixed validation cause.
+        reason: &'static str,
+    },
+    /// A settings owner refused an operation with its existing diagnostic.
+    #[error("{0}")]
+    Refused(String),
+    /// An owner operation failed with an underlying error.
+    #[error("{message}")]
+    Failed {
+        /// Existing operator-facing diagnostic.
+        message: String,
+        /// Original failure retained for error traversal.
+        #[source]
+        source: crate::AdapterError,
+    },
+}
+
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -226,21 +258,25 @@ impl SetupAdapter {
     ///
     /// # Errors
     /// The declaration or draft is invalid; field failures retain their declared label.
-    pub fn validate_draft_details(&self, draft: &SetupDraft) -> Result<(), String> {
-        self.validate().map_err(str::to_owned)?;
+    pub fn validate_draft_details(&self, draft: &SetupDraft) -> Result<(), SetupError> {
+        self.validate().map_err(SetupError::Declaration)?;
         if draft.adapter != self.id || draft.values.len() != self.fields.len() {
-            return Err(
-                "Unknown adapter or missing/unknown setting; reload its declaration".into(),
-            );
+            return Err(SetupError::Draft);
         }
         for field in &self.fields {
             let value = draft
                 .values
                 .get(&field.id)
-                .ok_or_else(|| format!("{}: setting is missing", field.label))?;
+                .ok_or_else(|| SetupError::Field {
+                    label: field.label.clone(),
+                    reason: "setting is missing",
+                })?;
             field
                 .validate_value(value)
-                .map_err(|reason| format!("{}: {reason}", field.label))?;
+                .map_err(|reason| SetupError::Field {
+                    label: field.label.clone(),
+                    reason,
+                })?;
         }
         Ok(())
     }
@@ -463,30 +499,34 @@ pub trait ConfigurationSettingsOwner: Send + Sync {
     ///
     /// # Errors
     /// The package cannot provide a valid setup declaration.
-    fn declaration(&self) -> Result<SetupAdapter, String>;
+    fn declaration(&self) -> Result<SetupAdapter, SetupError>;
     /// Read requested values from the captured effective configuration.
     ///
     /// # Errors
     /// The saved configuration cannot be decoded into this package's settings.
-    fn read(&self, configuration: &str) -> Result<SetupDraft, String>;
+    fn read(&self, configuration: &str) -> Result<SetupDraft, SetupError>;
     /// Overlay only owned settings in memory; the original file stays unchanged.
     ///
     /// # Errors
     /// The configuration or requested draft is invalid or cannot be encoded.
-    fn overlay(&self, configuration: &str, requested: &SetupDraft) -> Result<String, String>;
+    fn overlay(&self, configuration: &str, requested: &SetupDraft) -> Result<String, SetupError>;
     /// Restore a previously retained override. Owners may explicitly migrate old
     /// shapes in memory; fresh operator requests must still use strict overlay.
     ///
     /// # Errors
     /// The retained draft cannot be overlaid on the saved configuration.
-    fn restore_saved(&self, configuration: &str, retained: &SetupDraft) -> Result<String, String> {
+    fn restore_saved(
+        &self,
+        configuration: &str,
+        retained: &SetupDraft,
+    ) -> Result<String, SetupError> {
         self.overlay(configuration, retained)
     }
     /// Labelled before/after review, using the same declared field validation.
     ///
     /// # Errors
-    /// Either draft cannot be serialized for comparison.
-    fn changes(&self, before: &SetupDraft, after: &SetupDraft) -> Result<String, String> {
+    /// The declaration cannot be loaded or either draft fails declared field validation.
+    fn changes(&self, before: &SetupDraft, after: &SetupDraft) -> Result<String, SetupError> {
         let schema = self.declaration()?;
         schema.validate_draft_details(before)?;
         schema.validate_draft_details(after)?;
@@ -551,17 +591,17 @@ mod settings_value_tests {
     fn optional_blank_values_are_reviewed_but_missing_machine_keys_are_rejected() {
         struct Owner;
         impl ConfigurationSettingsOwner for Owner {
-            fn declaration(&self) -> Result<SetupAdapter, String> {
+            fn declaration(&self) -> Result<SetupAdapter, SetupError> {
                 serde_json::from_value(serde_json::json!({
                     "id":"optional-owner", "label":"Optional policy", "description":"Test review",
                     "fields":[{"id":"optional", "label":"Optional", "help":"May be omitted", "required":false, "max_bytes":8}], "actions":[]
-                })).map_err(|_| "Invalid fixture declaration".into())
+                })).map_err(|source| SetupError::Failed { message: "Invalid fixture declaration".into(), source: Box::new(source) })
             }
-            fn read(&self, _: &str) -> Result<SetupDraft, String> {
-                Err("Fixture has no runtime".into())
+            fn read(&self, _: &str) -> Result<SetupDraft, SetupError> {
+                Err(SetupError::Refused("Fixture has no runtime".into()))
             }
-            fn overlay(&self, _: &str, _: &SetupDraft) -> Result<String, String> {
-                Err("Fixture has no runtime".into())
+            fn overlay(&self, _: &str, _: &SetupDraft) -> Result<String, SetupError> {
+                Err(SetupError::Refused("Fixture has no runtime".into()))
             }
         }
         let mut before = SetupDraft {
@@ -593,5 +633,26 @@ mod settings_value_tests {
             serde_json::from_slice::<SetupDraft>(&serde_json::to_vec(&old).unwrap()).unwrap(),
             old
         );
+    }
+}
+
+impl From<String> for SetupError {
+    fn from(message: String) -> Self {
+        Self::Refused(message)
+    }
+}
+impl From<&'static str> for SetupError {
+    fn from(message: &'static str) -> Self {
+        Self::Declaration(message)
+    }
+}
+
+// Provider causes remain available through Error::source, but Debug must not
+// expose a parser's captured document or credential-bearing input.
+impl std::fmt::Debug for SetupError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SetupError")
+            .field("message", &self.to_string())
+            .finish_non_exhaustive()
     }
 }

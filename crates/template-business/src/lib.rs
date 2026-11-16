@@ -44,7 +44,8 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         env!("CARGO_PKG_VERSION"),
         "business-v1",
         ResourceKind::Business,
-    )?;
+    )
+    .map_err(|error| error.to_string())?;
     manifest.business = Some(kyubi_process::data::toml(
         "presentation.toml",
         include_str!("../../../connectors/template-business/presentation.toml"),

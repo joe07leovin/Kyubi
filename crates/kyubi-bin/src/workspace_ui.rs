@@ -840,7 +840,7 @@ impl WorkspaceIo for Backend {
                     report: kyubi_core::connection_setup::SetupReport {
                         summary: "Review appearance changes".into(),
                         details: vec![
-                            ("Changes".into(), owner.changes(&editing.opening, draft)?),
+                            ("Changes".into(), owner.changes(&editing.opening, draft).map_err(|error| error.to_string())?),
                             ("Activation".into(), owner.activation().notice().into()),
                         ],
                     },

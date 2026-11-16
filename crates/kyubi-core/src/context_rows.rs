@@ -1,4 +1,91 @@
 //! Confirmed things, relations and attributes; all vocabulary is supplied by packs.
+
+/// Failure while validating context rows.
+#[derive(Debug, thiserror::Error)]
+pub enum ContextRowsError {
+    /// A thing names an undeclared type.
+    #[error("Unknown context type {0}")]
+    UnknownType(String),
+    /// A required reference is missing.
+    #[error("Type {entity}: missing reference {field}")]
+    MissingReference {
+        /// Declared thing type.
+        entity: String,
+        /// Required reference attribute.
+        field: String,
+    },
+    /// A declared relation endpoint is missing.
+    #[error("Missing endpoint")]
+    MissingEndpoint,
+
+    /// Context revision is not a new chronological meaning.
+    #[error("Context revision is not a new chronological meaning")]
+    Chronology,
+    /// Context removal predates its meaning.
+    #[error("Context removal predates its meaning")]
+    RemovalTime,
+    /// Context version is empty.
+    #[error("Context version is empty")]
+    Version,
+    /// Empty context type or attribute.
+    #[error("Empty context type or attribute")]
+    Type,
+    /// Duplicate or empty thing identity.
+    #[error("Duplicate or empty thing identity")]
+    Thing,
+    /// Effective context differs from its approved set.
+    #[error("Effective context differs from its approved set")]
+    ApprovedSet,
+    /// Invalid current context interval.
+    #[error("Invalid current context interval")]
+    CurrentInterval,
+    /// Invalid closed context interval.
+    #[error("Invalid closed context interval")]
+    ClosedInterval,
+    /// Type {name}: reference {field} has unknown target {target}.
+    #[error("Type {name}: reference {field} has unknown target {target}")]
+    ReferenceDeclaration {
+        /// Declared type name.
+        name: String,
+        /// Declared reference attribute.
+        field: String,
+        /// Declared target type.
+        target: String,
+    },
+    /// Type {name}: a relation needs two declared endpoints.
+    #[error("Type {name}: a relation needs two declared endpoints")]
+    EndpointDeclaration {
+        /// Declared type name.
+        name: String,
+    },
+    /// Type {name}: acyclic requires endpoints.
+    #[error("Type {name}: acyclic requires endpoints")]
+    AcyclicEndpoints {
+        /// Declared type name.
+        name: String,
+    },
+    /// Type {name}: attributes differ from declaration.
+    #[error("Type {name}: attributes differ from declaration")]
+    AttributeSet {
+        /// Declared type name.
+        name: String,
+    },
+    /// Type {name}: reference {field} has missing or wrong-type endpoint.
+    #[error("Type {name}: reference {field} has missing or wrong-type endpoint")]
+    ReferenceTarget {
+        /// Declared type name.
+        name: String,
+        /// Declared reference attribute.
+        field: String,
+    },
+    /// Type {name}: cyclic relation.
+    #[error("Type {name}: cyclic relation")]
+    Cycle {
+        /// Declared type name.
+        name: String,
+    },
+}
+
 use crate::{
     DecodeError, ValueError,
     context::ContextEditionId,
@@ -118,7 +205,7 @@ impl Snapshot {
     ///
     /// # Errors
     /// A replacement is not a new chronological meaning or a removal predates the existing meaning.
-    pub fn transition(&mut self, previous: Option<&Self>) -> Result<(), String> {
+    pub fn transition(&mut self, previous: Option<&Self>) -> Result<(), ContextRowsError> {
         let fresh = self.rows();
         let mut old: BTreeMap<_, _> = previous
             .map(Self::rows)
@@ -133,7 +220,7 @@ impl Snapshot {
                 Some(before) if before.fields == row.fields => self.current.push(before),
                 Some(mut before) => {
                     if before.version == row.version || before.valid_from > row.valid_from {
-                        return Err("Context revision is not a new chronological meaning".into());
+                        return Err(ContextRowsError::Chronology);
                     }
                     before.valid_to = Some(row.valid_from);
                     self.closed.push(before);
@@ -144,7 +231,7 @@ impl Snapshot {
         }
         for mut before in old.into_values() {
             if before.valid_from > self.valid_from {
-                return Err("Context removal predates its meaning".into());
+                return Err(ContextRowsError::RemovalTime);
             }
             before.valid_to = Some(self.valid_from);
             self.closed.push(before);
@@ -155,19 +242,21 @@ impl Snapshot {
     ///
     /// # Errors
     /// A type, thing, relationship, approved set or temporal interval is invalid or inconsistent.
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), ContextRowsError> {
         if self.version.is_empty() {
-            return Err("Context version is empty".into());
+            return Err(ContextRowsError::Version);
         }
         for (name, definition) in &self.schema {
             if name.is_empty() || definition.attributes.keys().any(String::is_empty) {
-                return Err("Empty context type or attribute".into());
+                return Err(ContextRowsError::Type);
             }
             for (field, target) in &definition.references {
                 if !definition.attributes.contains_key(field) || !self.schema.contains_key(target) {
-                    return Err(format!(
-                        "Type {name}: reference {field} has unknown target {target}"
-                    ));
+                    return Err(ContextRowsError::ReferenceDeclaration {
+                        name: name.clone(),
+                        field: field.clone(),
+                        target: target.clone(),
+                    });
                 }
             }
             if !definition.endpoints.is_empty()
@@ -178,28 +267,25 @@ impl Snapshot {
                         .iter()
                         .any(|f| !definition.references.contains_key(f)))
             {
-                return Err(format!(
-                    "Type {name}: a relation needs two declared endpoints"
-                ));
+                return Err(ContextRowsError::EndpointDeclaration { name: name.clone() });
             }
             if definition.acyclic && definition.endpoints.len() != 2 {
-                return Err(format!("Type {name}: acyclic requires endpoints"));
+                return Err(ContextRowsError::AcyclicEndpoints { name: name.clone() });
             }
         }
         let mut identities = BTreeMap::new();
         for thing in &self.things {
             if thing.id.is_empty() || identities.insert(&thing.id, &thing.entity).is_some() {
-                return Err("Duplicate or empty thing identity".into());
+                return Err(ContextRowsError::Thing);
             }
             let definition = self
                 .schema
                 .get(&thing.entity)
-                .ok_or_else(|| format!("Unknown context type {}", thing.entity))?;
+                .ok_or_else(|| ContextRowsError::UnknownType(thing.entity.clone()))?;
             if thing.fields.keys().ne(definition.attributes.keys()) {
-                return Err(format!(
-                    "Type {}: attributes differ from declaration",
-                    thing.entity
-                ));
+                return Err(ContextRowsError::AttributeSet {
+                    name: thing.entity.clone(),
+                });
             }
         }
         for thing in &self.things {
@@ -209,12 +295,15 @@ impl Snapshot {
                     .fields
                     .get(field)
                     .and_then(Option::as_ref)
-                    .ok_or_else(|| format!("Type {}: missing reference {field}", thing.entity))?;
+                    .ok_or_else(|| ContextRowsError::MissingReference {
+                        entity: thing.entity.clone(),
+                        field: field.clone(),
+                    })?;
                 if identities.get(value) != Some(&target) {
-                    return Err(format!(
-                        "Type {}: reference {field} has missing or wrong-type endpoint",
-                        thing.entity
-                    ));
+                    return Err(ContextRowsError::ReferenceTarget {
+                        name: thing.entity.clone(),
+                        field: field.clone(),
+                    });
                 }
             }
         }
@@ -224,10 +313,10 @@ impl Snapshot {
             for thing in self.things.iter().filter(|t| &t.entity == name) {
                 let from = thing.fields[&definition.endpoints[0]]
                     .as_deref()
-                    .ok_or("Missing endpoint")?;
+                    .ok_or(ContextRowsError::MissingEndpoint)?;
                 let to = thing.fields[&definition.endpoints[1]]
                     .as_deref()
-                    .ok_or("Missing endpoint")?;
+                    .ok_or(ContextRowsError::MissingEndpoint)?;
                 degrees.entry(from).or_default();
                 *degrees.entry(to).or_default() += 1;
                 edges.entry(from).or_default().push(to);
@@ -241,7 +330,9 @@ impl Snapshot {
             while let Some(id) = ready.pop() {
                 count += 1;
                 for child in edges.get(id).into_iter().flatten() {
-                    let n = degrees.get_mut(child).ok_or("Missing endpoint")?;
+                    let n = degrees
+                        .get_mut(child)
+                        .ok_or(ContextRowsError::MissingEndpoint)?;
                     *n -= 1;
                     if *n == 0 {
                         ready.push(child);
@@ -249,7 +340,7 @@ impl Snapshot {
                 }
             }
             if count != degrees.len() {
-                return Err(format!("Type {name}: cyclic relation"));
+                return Err(ContextRowsError::Cycle { name: name.clone() });
             }
         }
         if !self.current.is_empty() {
@@ -264,13 +355,13 @@ impl Snapshot {
                 .map(|t| ((&t.entity, &t.id), &t.fields))
                 .collect();
             if actual != expected || actual.len() != self.current.len() {
-                return Err("Effective context differs from its approved set".into());
+                return Err(ContextRowsError::ApprovedSet);
             }
         }
         for row in &self.current {
             if row.valid_to.is_some() || row.version.is_empty() || row.valid_from > self.valid_from
             {
-                return Err("Invalid current context interval".into());
+                return Err(ContextRowsError::CurrentInterval);
             }
         }
         let mut closed = BTreeSet::new();
@@ -280,7 +371,7 @@ impl Snapshot {
                 || row.valid_from > self.valid_from
                 || !closed.insert((&row.entity, &row.id, &row.version))
             {
-                return Err("Invalid closed context interval".into());
+                return Err(ContextRowsError::ClosedInterval);
             }
         }
         Ok(())

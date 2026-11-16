@@ -1,4 +1,19 @@
 //! Opaque replay positions, owned by a source and witnessed by the sealed log.
+
+/// Failure while validating source position.
+#[derive(Debug, thiserror::Error)]
+pub enum PositionTokenError {
+    /// source position token is empty.
+    #[error("source position token is empty")]
+    Empty,
+    /// source position token exceeds declared byte budget.
+    #[error("source position token exceeds declared byte budget")]
+    Budget,
+    /// source position token contains control characters.
+    #[error("source position token contains control characters")]
+    Control,
+}
+
 use crate::encoding::{Decoder, Encoder};
 use crate::{DecodeError, DeviceId, Hash32, TimestampMs, ValueError};
 /// A replay boundary. The host never interprets the token's contents.
@@ -17,15 +32,15 @@ pub struct SourcePosition {
 ///
 /// # Errors
 /// The token is empty, exceeds `maximum` bytes, or contains control characters.
-pub fn validate_token(token: &str, maximum: usize) -> Result<(), String> {
+pub fn validate_token(token: &str, maximum: usize) -> Result<(), PositionTokenError> {
     if token.is_empty() {
-        return Err("source position token is empty".into());
+        return Err(PositionTokenError::Empty);
     }
     if token.len() > maximum {
-        return Err("source position token exceeds declared byte budget".into());
+        return Err(PositionTokenError::Budget);
     }
     if token.chars().any(char::is_control) {
-        return Err("source position token contains control characters".into());
+        return Err(PositionTokenError::Control);
     }
     Ok(())
 }

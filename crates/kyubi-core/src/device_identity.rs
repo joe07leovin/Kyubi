@@ -1,4 +1,57 @@
 //! Package-declared device identity from existing settings. No I/O or driver dispatch.
+
+/// Invalid declared physical identity, with value-redacted diagnostics.
+#[derive(Debug, thiserror::Error)]
+pub enum DeviceIdentityError {
+    /// Invalid package declaration.
+    #[error("{0}")]
+    Declaration(&'static str),
+    /// An explicit physical address is invalid.
+    #[error("{0}")]
+    Address(#[from] crate::fault_control::FaultControlError),
+    /// A network URI could not be parsed.
+    #[error("Invalid network device address")]
+    Network(#[source] url::ParseError),
+    /// Required address settings are not declared for this connection.
+    #[error(
+        "Device identity cannot be derived: package must declare its address settings, or set policy.device_address for this connection"
+    )]
+    MissingDeclaration,
+    /// A declared address part is absent or unusable.
+    #[error(
+        "Device identity cannot be derived from setting {field}; review its address or set policy.device_address"
+    )]
+    Part {
+        /// Declared field identity, never its value.
+        field: String,
+    },
+    /// A declared network address part failed normalization.
+    #[error(
+        "Device identity cannot be derived from setting {field}; review its address or set policy.device_address"
+    )]
+    PartAddress {
+        /// Declared field identity, never its value.
+        field: String,
+        /// Original parsing or address failure.
+        #[source]
+        source: Box<DeviceIdentityError>,
+    },
+    /// A declared unsigned address part is not a representable integer.
+    #[error(
+        "Device identity cannot be derived from setting {field}; review its address or set policy.device_address"
+    )]
+    PartNumber {
+        /// Declared field identity, never its value.
+        field: String,
+        /// Integer parsing failure, without the input value.
+        #[source]
+        source: std::num::ParseIntError,
+    },
+    /// Structured identity encoding failed.
+    #[error("Cannot encode device identity")]
+    Encoding(#[source] serde_json::Error),
+}
+
 use crate::connection_setup::{SetupAdapter, SetupDraft, SetupField, SetupValueKind};
 use serde::{Deserialize, Serialize};
 
@@ -56,21 +109,19 @@ pub fn address(
     setup: &SetupAdapter,
     settings: &SetupDraft,
     override_address: Option<&str>,
-) -> Result<String, String> {
+) -> Result<String, DeviceIdentityError> {
     if let Some(value) = override_address {
-        return crate::fault_control::canonical_device_address(value);
+        return crate::fault_control::canonical_device_address(value)
+            .map_err(DeviceIdentityError::Address);
     }
-    setup.validate().map_err(str::to_owned)?;
+    setup.validate().map_err(DeviceIdentityError::Declaration)?;
     if setup.device_identity.is_empty() || settings.adapter != setup.id {
-        return Err("Device identity cannot be derived: package must declare its address settings, or set policy.device_address for this connection".into());
+        return Err(DeviceIdentityError::MissingDeclaration);
     }
     let mut values = Vec::with_capacity(setup.device_identity.len());
     for part in &setup.device_identity {
-        let invalid = || {
-            format!(
-                "Device identity cannot be derived from setting {}; review its address or set policy.device_address",
-                part.field
-            )
+        let invalid = || DeviceIdentityError::Part {
+            field: part.field.clone(),
         };
         let value = settings.values.get(&part.field).ok_or_else(invalid)?.trim();
         let value = match &part.first_before {
@@ -85,10 +136,21 @@ pub fn address(
             return Err(invalid());
         }
         let value = match part.kind {
-            Kind::NetworkHost => network_host(value).map_err(|_| invalid())?,
+            Kind::NetworkHost => {
+                network_host(value).map_err(|source| DeviceIdentityError::PartAddress {
+                    field: part.field.clone(),
+                    source: Box::new(source),
+                })?
+            }
             Kind::Text => value.to_owned(),
             Kind::AsciiCaseless => value.to_ascii_lowercase(),
-            Kind::Unsigned => value.parse::<u64>().map_err(|_| invalid())?.to_string(),
+            Kind::Unsigned => value
+                .parse::<u64>()
+                .map_err(|source| DeviceIdentityError::PartNumber {
+                    field: part.field.clone(),
+                    source,
+                })?
+                .to_string(),
         };
         values.push(value);
     }
@@ -96,13 +158,14 @@ pub fn address(
         Ok(values.remove(0))
     } else {
         // A structured key cannot collide through delimiters in an opaque address part.
-        serde_json::to_string(&values).map_err(|_| "Cannot encode device identity".into())
+        serde_json::to_string(&values).map_err(DeviceIdentityError::Encoding)
     }
 }
 
-fn network_host(value: &str) -> Result<String, String> {
+fn network_host(value: &str) -> Result<String, DeviceIdentityError> {
     if value.parse::<std::net::IpAddr>().is_ok() {
-        return crate::fault_control::canonical_device_address(value);
+        return crate::fault_control::canonical_device_address(value)
+            .map_err(DeviceIdentityError::Address);
     }
     // Nested transport URI prefixes are still package data, not a driver list.
     let uri = match value.split_once("://") {
@@ -112,11 +175,12 @@ fn network_host(value: &str) -> Result<String, String> {
         ),
         None => format!("device://{value}"),
     };
-    let mut uri = url::Url::parse(&uri).map_err(|_| "Invalid network device address")?;
+    let mut uri = url::Url::parse(&uri).map_err(DeviceIdentityError::Network)?;
     // These are connection options, not separate network devices. Never admit inline login.
     uri.set_query(None);
     uri.set_fragment(None);
     crate::fault_control::canonical_device_address(uri.as_str())
+        .map_err(DeviceIdentityError::Address)
 }
 
 #[cfg(test)]
@@ -192,7 +256,9 @@ mod tests {
             "private-canary-overflow-18446744073709551616".into(),
         );
         let error = address(&setup, &settings, None).unwrap_err();
-        assert!(error.contains("unit") && !error.contains("private-canary"));
+        assert!(
+            error.to_string().contains("unit") && !error.to_string().contains("private-canary")
+        );
     }
     #[test]
     fn identity_declaration_is_required_and_cannot_reference_secrets_or_unknown_fields() {
@@ -201,6 +267,7 @@ mod tests {
         assert!(
             address(&setup, &settings, None)
                 .unwrap_err()
+                .to_string()
                 .contains("policy.device_address")
         );
         assert_eq!(
@@ -236,6 +303,7 @@ mod tests {
             assert!(
                 !address(&setup, &settings, None)
                     .unwrap_err()
+                    .to_string()
                     .contains("credential-canary")
             );
         }

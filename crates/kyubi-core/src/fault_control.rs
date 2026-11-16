@@ -1,4 +1,38 @@
 //! Host-owned limits. No protocol dispatch or connection-local identity here.
+
+/// Failure while validating fault control.
+#[derive(Debug, thiserror::Error)]
+pub enum FaultControlError {
+    /// The physical address has a forbidden or missing component.
+    #[error("Invalid device address: use a host, IP literal or credential-free URI")]
+    Address,
+    /// URI/host parsing failed; the diagnostic deliberately omits the input.
+    #[error("Invalid device address: use a host, IP literal or credential-free URI")]
+    AddressParse(#[source] url::ParseError),
+
+    /// Invalid host fault controls: durations, backoff or restart count exceed admission.
+    #[error("Invalid host fault controls: durations, backoff or restart count exceed admission")]
+    Policy,
+    /// ReadInterval validation failed.
+    #[error(
+        "Source {id}: read interval {interval_ms} ms is below host minimum {minimum_ms} ms; choose a slower interval"
+    )]
+    ReadInterval {
+        /// Captured source identity.
+        id: String,
+        /// Requested read interval in milliseconds.
+        interval_ms: NonZeroU64,
+        /// Host minimum read interval in milliseconds.
+        minimum_ms: NonZeroU64,
+    },
+    /// Source {id}: reconnect wait exceeds host maximum fault wait.
+    #[error("Source {id}: reconnect wait exceeds host maximum fault wait")]
+    ReconnectDelay {
+        /// Captured source identity.
+        id: String,
+    },
+}
+
 use crate::{configuration::AdmissionPolicy, installed_sources::InstalledSources};
 use serde::{Deserialize, Serialize};
 use std::num::{NonZeroU32, NonZeroU64};
@@ -25,7 +59,7 @@ impl FaultControls {
     ///
     /// # Errors
     /// A duration, backoff factor or restart count violates admission or the host policy ordering.
-    pub fn validate(self, admission: AdmissionPolicy) -> Result<(), String> {
+    pub fn validate(self, admission: AdmissionPolicy) -> Result<(), FaultControlError> {
         if [
             self.min_read_interval_ms,
             self.max_fault_wait_ms,
@@ -39,10 +73,7 @@ impl FaultControls {
             || self.max_fault_wait_ms < self.min_read_interval_ms
             || self.malformed_retry_ms < self.max_fault_wait_ms
         {
-            return Err(
-                "Invalid host fault controls: durations, backoff or restart count exceed admission"
-                    .into(),
-            );
+            return Err(FaultControlError::Policy);
         }
         Ok(())
     }
@@ -50,7 +81,7 @@ impl FaultControls {
     ///
     /// # Errors
     /// An enabled signal source violates the host pacing or reconnect policy.
-    pub fn validate_sources(self, sources: &InstalledSources) -> Result<(), String> {
+    pub fn validate_sources(self, sources: &InstalledSources) -> Result<(), FaultControlError> {
         for c in &sources.connections {
             if !c.enabled
                 || c.resource != crate::adapter::ResourceKind::Signals
@@ -70,17 +101,16 @@ impl FaultControls {
         self,
         id: &str,
         p: &crate::installed_sources::SourcePolicy,
-    ) -> Result<(), String> {
+    ) -> Result<(), FaultControlError> {
         if p.interval_ms < self.min_read_interval_ms {
-            return Err(format!(
-                "Source {id}: read interval {} ms is below host minimum {} ms; choose a slower interval",
-                p.interval_ms, self.min_read_interval_ms
-            ));
+            return Err(FaultControlError::ReadInterval {
+                id: id.to_owned(),
+                interval_ms: p.interval_ms,
+                minimum_ms: self.min_read_interval_ms,
+            });
         }
         if p.reconnect_ms > self.max_fault_wait_ms {
-            return Err(format!(
-                "Source {id}: reconnect wait exceeds host maximum fault wait"
-            ));
+            return Err(FaultControlError::ReconnectDelay { id: id.to_owned() });
         }
         if let Some(address) = &p.device_address {
             canonical_device_address(address)?;
@@ -95,9 +125,8 @@ impl FaultControls {
 ///
 /// # Errors
 /// The address is empty, malformed, control-bearing, or contains credentials, a query or a fragment.
-pub fn canonical_device_address(value: &str) -> Result<String, String> {
-    let invalid =
-        || "Invalid device address: use a host, IP literal or credential-free URI".to_owned();
+pub fn canonical_device_address(value: &str) -> Result<String, FaultControlError> {
+    let invalid = || FaultControlError::Address;
     let value = value.trim();
     if value.is_empty() || value.chars().any(char::is_control) {
         return Err(invalid());
@@ -110,7 +139,7 @@ pub fn canonical_device_address(value: &str) -> Result<String, String> {
     } else {
         format!("device://{value}")
     };
-    let url = url::Url::parse(&uri).map_err(|_| invalid())?;
+    let url = url::Url::parse(&uri).map_err(FaultControlError::AddressParse)?;
     if !url.username().is_empty()
         || url.password().is_some()
         || url.query().is_some()
@@ -122,7 +151,7 @@ pub fn canonical_device_address(value: &str) -> Result<String, String> {
         Some(url::Host::Ipv4(ip)) => Ok(ip.to_string()),
         Some(url::Host::Ipv6(ip)) => Ok(ip_key(ip.into())),
         Some(url::Host::Domain(name)) => {
-            let name = match url::Host::parse(name).map_err(|_| invalid())? {
+            let name = match url::Host::parse(name).map_err(FaultControlError::AddressParse)? {
                 url::Host::Ipv4(ip) => return Ok(ip.to_string()),
                 url::Host::Ipv6(ip) => return Ok(ip_key(ip.into())),
                 url::Host::Domain(name) => name.trim_end_matches('.').to_ascii_lowercase(),

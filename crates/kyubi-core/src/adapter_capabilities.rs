@@ -1,5 +1,23 @@
 //! Segregated package capabilities. Factories are shared; sessions are owned.
 //! These ports do not launch processes, interpret addresses or own stored records.
+
+/// Invalid neutral discovery metadata.
+#[derive(Debug, thiserror::Error)]
+pub enum DiscoveryError {
+    /// Invalid source address.
+    #[error("Invalid discovery address")]
+    Address(#[source] crate::ValueError),
+    /// Unknown payload representation.
+    #[error("Invalid discovery encoding")]
+    Encoding,
+    /// Invalid unit metadata.
+    #[error("Invalid discovery unit")]
+    Unit(#[source] crate::ValueError),
+    /// Invalid engineering range.
+    #[error("Invalid discovery range")]
+    Range(#[source] crate::ValueError),
+}
+
 use std::{collections::BTreeMap, sync::Arc};
 
 use async_trait::async_trait;
@@ -174,12 +192,12 @@ impl DiscoveryHints {
     ///
     /// # Errors
     /// The unit or engineering range is invalid.
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), DiscoveryError> {
         if let Some(unit) = &self.unit {
-            crate::UnitOfMeasure::new(unit.clone()).map_err(|_| "Invalid discovery unit")?;
+            crate::UnitOfMeasure::new(unit.clone()).map_err(DiscoveryError::Unit)?;
         }
         if let Some([min, max]) = self.range {
-            crate::EngineeringRange::new(min, max).map_err(|_| "Invalid discovery range")?;
+            crate::EngineeringRange::new(min, max).map_err(DiscoveryError::Range)?;
         }
         Ok(())
     }

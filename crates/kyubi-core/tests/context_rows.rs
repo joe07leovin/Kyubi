@@ -143,5 +143,11 @@ fn another_declared_type_and_relationship_roundtrip_without_engine_vocabulary() 
         .unwrap()
         .fields
         .insert("target".into(), Some("missing".into()));
-    assert!(invalid.validate().unwrap_err().contains("endpoint"));
+    assert!(
+        invalid
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("endpoint")
+    );
 }

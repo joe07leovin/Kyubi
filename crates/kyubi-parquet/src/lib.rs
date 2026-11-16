@@ -286,7 +286,7 @@ impl Layout {
     }
     /// Require exactly the supported slots and distinct usable physical names.
     pub fn validate(&self) -> Result<(), String> {
-        self.quality.validate()?;
+        self.quality.validate().map_err(|error| error.to_string())?;
         let defaults = Self::default();
         if self.columns.keys().ne(defaults.columns.keys())
             || self

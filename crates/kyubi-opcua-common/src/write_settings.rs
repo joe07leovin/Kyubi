@@ -68,7 +68,9 @@ impl WriteSettings {
     /// Strict validation before any SDK client or command attempt is constructed.
     pub fn validate(self) -> Result<(), String> {
         self.sdk.validate()?;
-        schema()?.validate_draft_details(&self.draft()?)?;
+        schema()?
+            .validate_draft_details(&self.draft()?)
+            .map_err(|error| error.to_string())?;
         if Instant::now()
             .checked_add(Duration::from_millis(self.disconnect_timeout_ms))
             .is_none()
@@ -92,7 +94,9 @@ impl WriteSettings {
     }
     /// One schema/validator for explicit file and terminal requests.
     pub fn from_draft(draft: &SetupDraft) -> Result<Self, String> {
-        schema()?.validate_draft_details(draft)?;
+        schema()?
+            .validate_draft_details(draft)
+            .map_err(|error| error.to_string())?;
         let mut complete = SdkLimits::legacy_019().values()?;
         for (id, value) in &draft.values {
             if editable_sdk(id) {
@@ -139,26 +143,53 @@ impl ConfigurationSettingsOwner for WriteSettingsOwner {
     fn activation(&self) -> SettingsActivation {
         SettingsActivation::ExternalProcessRestart
     }
-    fn declaration(&self) -> Result<SetupAdapter, String> {
-        schema().cloned()
+    fn declaration(&self) -> Result<SetupAdapter, kyubi_core::connection_setup::SetupError> {
+        schema().cloned().map_err(Into::into)
     }
-    fn read(&self, configuration: &str) -> Result<SetupDraft, String> {
-        let document: toml::Value =
-            toml::from_str(configuration).map_err(|_| "Invalid captured configuration")?;
-        WriteSettings::from_document(&document)?.draft()
+    fn read(
+        &self,
+        configuration: &str,
+    ) -> Result<SetupDraft, kyubi_core::connection_setup::SetupError> {
+        let document: toml::Value = toml::from_str(configuration).map_err(|source| {
+            kyubi_core::connection_setup::SetupError::Failed {
+                message: "Invalid captured configuration".into(),
+                source: Box::new(source),
+            }
+        })?;
+        WriteSettings::from_document(&document)?
+            .draft()
+            .map_err(Into::into)
     }
-    fn overlay(&self, configuration: &str, requested: &SetupDraft) -> Result<String, String> {
+    fn overlay(
+        &self,
+        configuration: &str,
+        requested: &SetupDraft,
+    ) -> Result<String, kyubi_core::connection_setup::SetupError> {
         let settings = WriteSettings::from_draft(requested)?;
-        let mut document: toml::Value =
-            toml::from_str(configuration).map_err(|_| "Invalid captured configuration")?;
+        let mut document: toml::Value = toml::from_str(configuration).map_err(|source| {
+            kyubi_core::connection_setup::SetupError::Failed {
+                message: "Invalid captured configuration".into(),
+                source: Box::new(source),
+            }
+        })?;
         document
             .as_table_mut()
             .ok_or("Invalid configuration root")?
             .insert(
                 TABLE.into(),
-                toml::Value::try_from(settings).map_err(|_| "Invalid native write settings")?,
+                toml::Value::try_from(settings).map_err(|source| {
+                    kyubi_core::connection_setup::SetupError::Failed {
+                        message: "Invalid native write settings".into(),
+                        source: Box::new(source),
+                    }
+                })?,
             );
-        toml::to_string(&document).map_err(|_| "Cannot overlay native write settings".into())
+        toml::to_string(&document).map_err(|source| {
+            kyubi_core::connection_setup::SetupError::Failed {
+                message: "Cannot overlay native write settings".into(),
+                source: Box::new(source),
+            }
+        })
     }
 }
 

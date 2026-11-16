@@ -58,7 +58,9 @@ impl JsonIngressSettings {
     }
     /// Validate a complete explicit request; missing/unknown fields are errors.
     pub fn from_draft(draft: &SetupDraft) -> Result<Self, String> {
-        schema()?.validate_draft_details(draft)?;
+        schema()?
+            .validate_draft_details(draft)
+            .map_err(|error| error.to_string())?;
         let read = |key: &str| {
             draft.values[key]
                 .parse::<u64>()
@@ -75,7 +77,9 @@ impl JsonIngressSettings {
     }
     /// Check declared ranges, native allocation representation and wire envelope.
     pub fn validate(self) -> Result<(), String> {
-        schema()?.validate_draft_details(&self.draft()?)?;
+        schema()?
+            .validate_draft_details(&self.draft()?)
+            .map_err(|error| error.to_string())?;
         for count in [
             self.max_sources,
             self.header_max_bytes,
@@ -131,26 +135,53 @@ impl JsonIngressSettings {
 /// Existing ingress policy owner; this is not an adapter installation or listener start.
 pub struct JsonIngressSettingsOwner;
 impl ConfigurationSettingsOwner for JsonIngressSettingsOwner {
-    fn declaration(&self) -> Result<SetupAdapter, String> {
-        schema().cloned()
+    fn declaration(&self) -> Result<SetupAdapter, kyubi_core::connection_setup::SetupError> {
+        schema().cloned().map_err(Into::into)
     }
-    fn read(&self, configuration: &str) -> Result<SetupDraft, String> {
-        let document: toml::Value =
-            toml::from_str(configuration).map_err(|_| "Invalid captured configuration")?;
-        JsonIngressSettings::from_document(&document)?.draft()
+    fn read(
+        &self,
+        configuration: &str,
+    ) -> Result<SetupDraft, kyubi_core::connection_setup::SetupError> {
+        let document: toml::Value = toml::from_str(configuration).map_err(|source| {
+            kyubi_core::connection_setup::SetupError::Failed {
+                message: "Invalid captured configuration".into(),
+                source: Box::new(source),
+            }
+        })?;
+        JsonIngressSettings::from_document(&document)?
+            .draft()
+            .map_err(Into::into)
     }
-    fn overlay(&self, configuration: &str, requested: &SetupDraft) -> Result<String, String> {
+    fn overlay(
+        &self,
+        configuration: &str,
+        requested: &SetupDraft,
+    ) -> Result<String, kyubi_core::connection_setup::SetupError> {
         let settings = JsonIngressSettings::from_draft(requested)?;
-        let mut document: toml::Value =
-            toml::from_str(configuration).map_err(|_| "Invalid captured configuration")?;
+        let mut document: toml::Value = toml::from_str(configuration).map_err(|source| {
+            kyubi_core::connection_setup::SetupError::Failed {
+                message: "Invalid captured configuration".into(),
+                source: Box::new(source),
+            }
+        })?;
         document
             .as_table_mut()
             .ok_or("Invalid configuration root")?
             .insert(
                 "json_ingress".into(),
-                toml::Value::try_from(settings).map_err(|_| "Invalid ingress limits")?,
+                toml::Value::try_from(settings).map_err(|source| {
+                    kyubi_core::connection_setup::SetupError::Failed {
+                        message: "Invalid ingress limits".into(),
+                        source: Box::new(source),
+                    }
+                })?,
             );
-        toml::to_string(&document).map_err(|_| "Cannot overlay ingress limits".into())
+        toml::to_string(&document).map_err(|source| {
+            kyubi_core::connection_setup::SetupError::Failed {
+                message: "Cannot overlay ingress limits".into(),
+                source: Box::new(source),
+            }
+        })
     }
 }
 

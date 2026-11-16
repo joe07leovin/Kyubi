@@ -42,10 +42,12 @@ impl CertificateSubject {
             .as_ref()
             .map_err(Clone::clone)?;
         let values = self.values();
-        schema.validate_draft_details(&kyubi_core::connection_setup::SetupDraft {
-            adapter: schema.id.clone(),
-            values: values.clone(),
-        })?;
+        schema
+            .validate_draft_details(&kyubi_core::connection_setup::SetupDraft {
+                adapter: schema.id.clone(),
+                values: values.clone(),
+            })
+            .map_err(|error| error.to_string())?;
         if values
             .values()
             .any(|value| value.chars().any(char::is_control))

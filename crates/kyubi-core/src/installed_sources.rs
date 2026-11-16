@@ -1,4 +1,58 @@
 //! Reviewed installed connection configuration. No runtime, filesystem or driver dependency.
+
+/// Failure while validating installed sources.
+#[derive(Debug, thiserror::Error)]
+pub enum SourceConfigError {
+    /// The connection identity is invalid.
+    #[error("Invalid source connection ID")]
+    Identity(#[source] crate::ValueError),
+    /// A channel cannot be represented.
+    #[error("Invalid declared channel representation")]
+    Channel(#[source] crate::ValueError),
+    /// The captured source catalogue lacks the required runtime.
+    #[error("Source runtime is missing from its captured catalogue")]
+    CapturedRuntime,
+
+    /// Source policy exceeds admission or has inconsistent byte budgets.
+    #[error("Source policy exceeds admission or has inconsistent byte budgets")]
+    Policy,
+    /// Recovery policy exceeds configured admission.
+    #[error("Recovery policy exceeds configured admission")]
+    RecoveryPolicy,
+    /// RuntimeProfile validation failed.
+    #[error(
+        "Invalid runtime identity, fingerprint or invocation; use one {{artifact}} or {{artifact_absolute}} argument"
+    )]
+    RuntimeProfile,
+    /// Invalid installed connection identity, pin or selection budget.
+    #[error("Invalid installed connection identity, pin or selection budget")]
+    Connection,
+    /// Duplicate selected channel identity.
+    #[error("Duplicate selected channel identity")]
+    DuplicateChannel,
+    /// Duplicate runtime profile ID.
+    #[error("Duplicate runtime profile ID")]
+    DuplicateRuntime,
+    /// Duplicate installed connection ID.
+    #[error("Duplicate installed connection ID")]
+    DuplicateConnection,
+    /// Installed connection requires an unavailable runtime profile.
+    #[error("Installed connection requires an unavailable runtime profile")]
+    MissingRuntime,
+    /// Readiness validation failed.
+    #[error(
+        "Source {id} readiness budget {whole_ms} ms is below its exchange budget {exchange_ms} ms"
+    )]
+    Readiness {
+        /// Captured source identity.
+        id: String,
+        /// Whole-startup readiness budget in milliseconds.
+        whole_ms: NonZeroU64,
+        /// Per-exchange timeout in milliseconds.
+        exchange_ms: NonZeroU64,
+    },
+}
+
 use crate::{
     DeviceId, Hash32, SourceChannel, adapter_source::WireChannel, configuration::AdmissionPolicy,
     connection_setup::SetupDraft,
@@ -99,7 +153,7 @@ impl SourcePolicy {
     ///
     /// # Errors
     /// The pacing, timer, capacity or byte budgets exceed admission or are inconsistent.
-    pub fn validate(&self, admission: AdmissionPolicy) -> Result<(), String> {
+    pub fn validate(&self, admission: AdmissionPolicy) -> Result<(), SourceConfigError> {
         self.recovery.validate(admission)?;
         if [
             self.request_bytes,
@@ -126,7 +180,7 @@ impl SourcePolicy {
             || self.payload_bytes > self.response_bytes
             || self.recovery.max_values_per_chunk < self.values
         {
-            return Err("Source policy exceeds admission or has inconsistent byte budgets".into());
+            return Err(SourceConfigError::Policy);
         }
         Ok(())
     }
@@ -152,7 +206,7 @@ pub struct RecoveryReadPolicy {
     pub retry_limit: std::num::NonZeroU32,
 }
 impl RecoveryReadPolicy {
-    fn validate(&self, admission: AdmissionPolicy) -> Result<(), String> {
+    fn validate(&self, admission: AdmissionPolicy) -> Result<(), SourceConfigError> {
         if [self.max_values_per_chunk, self.emitted_key_capacity]
             .iter()
             .any(|v| v.get() > admission.max_capacity.get())
@@ -166,7 +220,7 @@ impl RecoveryReadPolicy {
             || u64::from(self.max_requests_per_s.get()) > admission.max_capacity.get() as u64
             || u64::from(self.retry_limit.get()) > admission.max_capacity.get() as u64
         {
-            return Err("Recovery policy exceeds configured admission".into());
+            return Err(SourceConfigError::RecoveryPolicy);
         }
         Ok(())
     }
@@ -190,7 +244,7 @@ impl RuntimeProfile {
     ///
     /// # Errors
     /// The runtime identity, executable, arguments or budget is invalid.
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), SourceConfigError> {
         if self.id.trim().is_empty()
             || self.id.chars().any(char::is_control)
             || self.executable.trim().is_empty()
@@ -208,10 +262,7 @@ impl RuntimeProfile {
                 .iter()
                 .any(|a| a.chars().any(char::is_control))
         {
-            return Err(
-                "Invalid runtime identity, fingerprint or invocation; use one {artifact} or {artifact_absolute} argument"
-                    .into(),
-            );
+            return Err(SourceConfigError::RuntimeProfile);
         }
         Ok(())
     }
@@ -248,7 +299,10 @@ impl InstalledConnection {
     ///
     /// # Errors
     /// The connection identity, pin, selection or policy is invalid.
-    pub fn validate(&self, admission: AdmissionPolicy) -> Result<Vec<SourceChannel>, String> {
+    pub fn validate(
+        &self,
+        admission: AdmissionPolicy,
+    ) -> Result<Vec<SourceChannel>, SourceConfigError> {
         self.policy.validate(admission)?;
         if self.adapter != self.settings.adapter
             || self.version.trim().is_empty()
@@ -256,7 +310,7 @@ impl InstalledConnection {
             || self.digest != self.digest.to_ascii_lowercase()
             || self.channels.len() > self.policy.channels.get()
         {
-            return Err("Invalid installed connection identity, pin or selection budget".into());
+            return Err(SourceConfigError::Connection);
         }
         self.declared_channels()
     }
@@ -267,19 +321,19 @@ impl InstalledConnection {
     ///
     /// # Errors
     /// A declared channel is invalid or its identity is duplicated.
-    pub fn declared_channels(&self) -> Result<Vec<SourceChannel>, String> {
-        let device = DeviceId::new(&self.id).map_err(|_| "Invalid source connection ID")?;
+    pub fn declared_channels(&self) -> Result<Vec<SourceChannel>, SourceConfigError> {
+        let device = DeviceId::new(&self.id).map_err(SourceConfigError::Identity)?;
         let channels = self
             .channels
             .iter()
             .map(|c| {
                 c.source_channel(&device)
-                    .map_err(|_| "Invalid declared channel representation".to_owned())
+                    .map_err(SourceConfigError::Channel)
             })
             .collect::<Result<Vec<_>, _>>()?;
         let mut ids = BTreeSet::new();
         if channels.iter().any(|c| !ids.insert(c.id())) {
-            return Err("Duplicate selected channel identity".into());
+            return Err(SourceConfigError::DuplicateChannel);
         }
         Ok(channels)
     }
@@ -329,14 +383,15 @@ impl InstalledSources {
     /// Individual request budgets remain connection-owned; this does not extend any request.
     ///
     /// # Errors
-    /// A connection readiness deadline exceeds the whole-startup deadline.
-    pub fn validate_readiness(&self, whole_ms: NonZeroU64) -> Result<(), String> {
+    /// The whole-startup readiness budget is below a connection's exchange timeout.
+    pub fn validate_readiness(&self, whole_ms: NonZeroU64) -> Result<(), SourceConfigError> {
         for connection in &self.connections {
             if whole_ms < connection.policy.request_timeout_ms {
-                return Err(format!(
-                    "Source {} readiness budget {} ms is below its exchange budget {} ms",
-                    connection.id, whole_ms, connection.policy.request_timeout_ms
-                ));
+                return Err(SourceConfigError::Readiness {
+                    id: connection.id.clone(),
+                    whole_ms: whole_ms,
+                    exchange_ms: connection.policy.request_timeout_ms,
+                });
             }
         }
         Ok(())
@@ -351,7 +406,7 @@ impl InstalledSources {
     pub fn definitions(
         &self,
         security: crate::configuration::SecurityPolicy,
-    ) -> Result<Vec<crate::adapter_capabilities::SourceDefinition>, String> {
+    ) -> Result<Vec<crate::adapter_capabilities::SourceDefinition>, SourceConfigError> {
         self.definitions_for(crate::adapter::ResourceKind::Signals, security)
     }
 
@@ -364,7 +419,7 @@ impl InstalledSources {
         &self,
         resource: crate::adapter::ResourceKind,
         security: crate::configuration::SecurityPolicy,
-    ) -> Result<Vec<crate::adapter_capabilities::SourceDefinition>, String> {
+    ) -> Result<Vec<crate::adapter_capabilities::SourceDefinition>, SourceConfigError> {
         self.connections
             .iter()
             .filter(|connection| connection.resource == resource)
@@ -377,9 +432,7 @@ impl InstalledSources {
                             .iter()
                             .find(|runtime| &runtime.id == id)
                             .cloned()
-                            .ok_or_else(|| {
-                                "Source runtime is missing from its captured catalogue".to_owned()
-                            })
+                            .ok_or_else(|| SourceConfigError::CapturedRuntime)
                     })
                     .transpose()?;
                 Ok(crate::adapter_capabilities::SourceDefinition {
@@ -399,26 +452,26 @@ impl InstalledSources {
     ///
     /// # Errors
     /// A connection or runtime is invalid, duplicated, over budget, or refers to a missing runtime.
-    pub fn validate(&self, admission: AdmissionPolicy) -> Result<(), String> {
+    pub fn validate(&self, admission: AdmissionPolicy) -> Result<(), SourceConfigError> {
         let mut runtimes = BTreeSet::new();
         for runtime in &self.runtimes {
             runtime.validate()?;
             if !runtimes.insert(&runtime.id) {
-                return Err("Duplicate runtime profile ID".into());
+                return Err(SourceConfigError::DuplicateRuntime);
             }
         }
         let mut connections = BTreeSet::new();
         for connection in &self.connections {
             connection.validate(admission)?;
             if !connections.insert(&connection.id) {
-                return Err("Duplicate installed connection ID".into());
+                return Err(SourceConfigError::DuplicateConnection);
             }
             if connection
                 .runtime
                 .as_ref()
                 .is_some_and(|id| !runtimes.contains(id))
             {
-                return Err("Installed connection requires an unavailable runtime profile".into());
+                return Err(SourceConfigError::MissingRuntime);
             }
         }
         Ok(())

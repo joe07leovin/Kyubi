@@ -228,7 +228,7 @@ pub async fn exercise(
         let rating = manifest
             .performance
             .ok_or("Reference package lacks its own rating")?;
-        rating.validate()?;
+        rating.validate().map_err(|error| error.to_string())?;
         eprintln!(
             "Qualifying {} / {}: {}",
             manifest.id, manifest.version, rating.conditions

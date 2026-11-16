@@ -21,8 +21,12 @@ pub fn install_candidate(state: &Path, candidate: &Path) -> Result<InstalledFixt
     let source = candidate
         .to_str()
         .ok_or("Package fixture path is not UTF-8")?;
-    let review = repository.review(source)?;
-    let package = repository.install(source, &review.review)?;
+    let review = repository
+        .review(source)
+        .map_err(|error| error.to_string())?;
+    let package = repository
+        .install(source, &review.review)
+        .map_err(|error| error.to_string())?;
     let artifact = repository
         .artifacts()?
         .into_iter()
