@@ -31,12 +31,12 @@ Done, in the product:
 - [x] Safe reading of machines
 - [x] Library weaknesses, with the library and password scan
 - [x] Generic shape: relationship rules, derived normalised tables, writing into a site's own tables
+- [x] Stress tool, stage one: counts sent, sealed and delivered through outages and kills
 
 Built, waiting for inspection on the laptop, in this order:
 - [ ] Destinations on a bad day (must catch up with main; not signed off by its builder)
 
 Next, in this order:
-- [ ] Stress tool, stage one
 - [ ] Log trimming and compression (design shown to the owner first)
 - [ ] Site identity for multi-site (design shown to the owner first)
 - [ ] DEXPI (P&ID) drawings as a source of meaning: generic XML reader plus a DEXPI profile
@@ -72,6 +72,10 @@ Next, in this order:
 | 34 | Reading the log while Kyubi wrote fast was very slow (over two minutes for 40,000 records). The read chased the growing end and re-checked the start each time. Now one pass: 41,117 records in 12 s under load, nothing missing or repeated. | FIXED | task 025 |
 | 35 | Some settings with numbers were refused when all of Kyubi was built together. One optional feature of the JSON library leaked into every piece; it is removed and exact numbers stay inside the one adapter that needs them. | FIXED | task 025 |
 | 36 | The smoke harness picks a port with a TCP probe and gives it to a UDP simulator. When Windows has reserved that UDP port (it does after Docker has run), the BACnet case fails before it starts. | WAITING | with the stress tool |
+| 37 | A machine whose readings are not kept on its side (no history) loses what it sends while Kyubi is down. Kyubi seals a gap for each outage, so the loss is declared, but the stress tool cannot yet tell declared loss inside a gap from silent loss: 18 of 863 readings across 15 kills on OPC UA to Kafka. | WAITING | stress tool, next small change |
+| 38 | With 2,000 OPC UA points Kyubi does not become ready within its 90-second limit. Large plants have tens of thousands. | WAITING | own task |
+| 39 | Kyubi's processor use peaks at about 250 % around each restart (budget 200 %), probably the start-up check of the whole log (see 23). | WAITING | with 23 |
+| 40 | The log takes about 370 bytes per reading: at 5,000 readings a second, roughly 160 GB a day. Compression and trimming (5) are essential, not a nice-to-have. | WAITING | with 5 |
 | 16 | Rules, cloud copy and multi-site are not built yet; their bad-day behaviour is undefined. | WAITING | later, with those features |
 
 ## From the design review (2026-11-14, read of the code; the stress tool must confirm each)
