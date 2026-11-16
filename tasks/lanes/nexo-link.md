@@ -1,5 +1,5 @@
 # Nexo, first piece: site identity, the outbound link, a verified copy, and the sites view
-Status: BRIEF
+Status: BUILT
 
 Branch: main-work/nexo-link, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/nexo-link.md and build it.`
@@ -68,43 +68,475 @@ All new code here follows these; the reviewer checks each:
 - Numbers that are limits are settings or named constants with a comment saying why.
 
 ## Result
-Part 1: site attribution is covered by each new envelope's hash; legacy bytes and genesis
-remain unchanged and old records resolve to their box's site. Captured `[edge] site` selects
-new attribution. Record identities, sealed destination evidence, configurable SQL/JSON,
-MQTT/Sparkplug, context messages and Parquet carry it. Batch admission reserves its bytes.
-Checks: 143 core unit tests, 81 MQTT unit tests, 26 SQL unit tests, Parquet unit test pass;
-`enrolled_site_survives_restart_without_rewriting_earlier_records` passes using the existing
-WAL fault fixture. Site mutation and truncation are refused by
-`site_is_sealed_without_rewriting_legacy_evidence`. Clippy all targets on the seven touched
-crates passes. Full-workspace, smoke and end-to-end link checks remain for the complete build.
-Status stays BRIEF while parts 2–5 and the tutorial are being built.
+Implemented all five parts on `main-work/nexo-link`; never pushed to main.
 
-Part 2: installed sealed-link destination captures pinned public CA/certificate material and a
-private-key reference, negotiates its actual version over mTLS and confirms only an exact
-sequence/hash. Retry/bookmark ownership stays in the existing host. Shared bounded HTTP/JSON
-helpers replace the duplicate response/depth readers. Neutral link/enrolment ports and TLS
-admission are prepared for the central owner. CSR proof/issuer policy and secret Debug tests
-pass. Architecture and both-format codec properties pass; the installed network checks are
-recorded with the complete receiver below. Status remains BRIEF for the remaining parts.
+- Site attribution is covered by new envelope seals and complete record identities. Legacy
+  bytes/genesis remain unchanged and resolve to the original box. Captured `[edge] site`
+  affects only subsequent seals. Configured JSON/SQL/context names, MQTT/Sparkplug, Parquet
+  and sealed evidence outputs carry site; batch admission reserves its encoded bytes.
+- `sealed-link` is a normal installed destination. It captures pinned public CA/certificate
+  files and a private-key reference, calls out over HTTPS/443 with mTLS (loopback test ports
+  are permitted), and confirms only the exact sequence/hash. The existing host owns retries
+  and bookmarks. Authenticated idle contact updates contact status and observes revocation.
+- `kyubi nexo --settings PATH` runs the same binary in a central role with no sources. One
+  bounded owner continues accepted work through HTTP cancellation, uses the existing WAL
+  importer for each original box chain, and persists bounded site status and human decisions
+  in a quota-limited SQLite registry. Copy/registry exhaustion stops acceptance; no evidence
+  is deleted or repaired. All registry/file work is off async workers; time is injected.
+- One-use invitations are stored only as hashes. A verified public CSR captures the site
+  boundary; a human token must approve it before a box certificate can import data. Approval
+  and revocation retain actor/time. A box certificate grants no human administration.
+- Front-door `Look::Sites` and local `kyubi --config PATH sites` share the bounded page shape:
+  site, original log, durable head, last contact/reading time, age, refusal count and revocation.
+  Local observation opens no listener. Cursors/item/byte limits are tested. Quiet source time
+  is included in delay; it is not claimed to measure an unknowable remote source head.
 
-Part 3: the same binary now has a settings-selected central role with no sources. One bounded
-owned worker retains accepted work through HTTP cancellation, persists a quota-limited registry,
-and imports original bytes through the existing verified WAL importer. Per-box copies never
-reseal or repair gaps/forks. Status includes durable head, contact, reading age and refusals.
-Three sites × 100,000 records, hostile chains, recovery/retry, month-long simulated contact and
-invitation/decision quota tests pass against the shared verified-memory fixture. Actual disk test
-`kyubi-nexo::tests::wal_copy_preserves_site_chain_through_restart` is refused for UnsafeStorage
-(overlay) and is reserved for the laptop. Approval/revocation primitives are integrated here so
-the receiver never exposes an unauthenticated interim import path. Status remains BRIEF.
+Validation (Rust 1.99.1 exactly, rustfmt/clippy installed, Docker tests disabled):
+- Build preflight, `cargo fmt --check`, and clippy `--all-targets -- -D warnings` on all touched
+  crates pass. No new external package/version was added to Cargo.lock.
+- `cargo test --workspace --no-fail-fast` completed: its initial run reported 1,794 passed,
+  130 failed and 37 ignored. The 15 non-storage compatibility/test failures were corrected
+  and their targets rerun: architecture 15/15; codec properties 19/19; MQTT JSON goldens 28/28
+  and Sparkplug 7/7; Influx retry/confirmation/context checks 5 pass (its disk contract is
+  refused); wrong-seal HTTP confirmation now refuses delivery and closes that session.
+  Remaining disk-dependent tests are named below, including three masked mapping-history
+  assertions. The full workspace is not claimed green on overlay storage.
+- `site_is_sealed_without_rewriting_legacy_evidence` and
+  `enrolled_site_survives_restart_without_rewriting_earlier_records` pass. The latter uses
+  the existing controlled fault-storage fixture; it is not a production disk-durability claim.
+- Central tests: `three_sites_100000_each_arrive_once_in_order_through_verified_import`
+  verifies 300,000 originals once/in order at one owner using the shared verified-memory
+  import fixture. `restart_mid_batch_and_month_of_contacts_keep_one_bounded_site_state`
+  proves retry/restart and 31 days of injected contacts without growing per-site collections.
+  `hostile_batches_revocation_and_one_time_enrolment_are_refused_and_recorded` covers
+  changed bytes, gaps/forks, old replay, claimed site, revocation and invitation reuse.
+  `invitation_expiry_and_full_decision_quota_preserve_existing_audit` proves expiry,
+  capacity refusal, hashed-only invitation storage and retained actor/time. All four pass.
+- Installed TLS tests pass: `installed_link_mtls_confirmation_outage_and_reconnect_keep_exact_evidence`,
+  `successful_http_with_wrong_seal_never_confirms_delivery`, and
+  `tls_forgery_cross_site_revocation_and_oversized_body_are_refused`. They exercise the real
+  installed process, slow/interrupted confirmation, exact retry, the HTTP sites response,
+  TLS forgery, absent certificate, cross-site claims, revoked credentials, oversized body,
+  wrong seal and persisted refusal counts. A current-tail repeat is accepted for a lost
+  confirmation; an older completed batch is refused.
+- Shared certificate proof/key-match/issuer-lifetime and secret Debug tests pass; the
+  front-door suite passes 19/19; local sites/central-role tests pass 2/2. Smoke tooling unit
+  tests run 33: 32 pass and one existing platform skip. The disposable Python fixture passes
+  two-box OpenSSL CSR enrolment, human approval, site capture, mTLS hello, sites and revoke
+  against the shipping binary, without opening a WAL copy.
+- The shared installed destination contract and actual WAL restart test are present and
+  run, but refused by UnsafeStorage. `sealed-link/short`, `sealed-link/deep`, and the
+  two-plant repeated central/plant hard-kill rehearsal reach the unchanged overlay guard
+  at mapping-history creation. Disk crash recovery and the full stress recipe must run
+  on the laptop; memory/TLS checks do not substitute for that evidence.
+- Full no-Docker smoke: 74 short/deep executions were refused by the overlay WAL guard;
+  28 executions were skipped for declared prerequisites, plus three OPC UA stress cases
+  skipped for missing asyncua. Two stress cases initially lacked Toxiproxy; its pinned
+  2.13.0 binary was downloaded and SHA-256 verified, then both stress cases were rerun.
+  Both stress cases reach the same mapping-history storage refusal. Disk stress/crash
+  checks remain laptop work, not a claimed cloud pass.
 
-Part 4: one-use hashed invitations, verified CSR proof, explicit human approval and revocation
-are exercised through real mTLS and the installed package. Human decisions retain actor/time;
-box certificates grant no administration. The disposable fixture's OpenSSL requests, two-box
-enrolment/approval, captured site boundary, sites query and revocation pass against the shipping
-central binary. Tests `installed_link_mtls_confirmation_outage_and_reconnect_keep_exact_evidence`,
-`successful_http_with_wrong_seal_never_confirms_delivery` and
-`tls_forgery_cross_site_revocation_and_oversized_body_are_refused` pass, including persisted
-refusal counts. `installed_link_passes_the_shared_destination_contract` is refused by
-UnsafeStorage on overlay. Shared smoke and repeated central/plant hard-kill recipes are supplied;
-actual disk rehearsal is refused at mapping-history creation, not bypassed. Status stays BRIEF
-while final sites/compatibility checks and complete gate results are recorded.
+Tutorial: `docs/tutorials/nexo-link.md`; disposable real central/two plants, enrol/approve,
+inspect sites, repeated plant/central hard kills and resumed verification. Shared smoke/stress
+process/install/counting tools are reused. The smoke helper can capture bounded generated
+fixture credential files and keep a nested fixture process in its owning group; no test keys
+are committed. Public errors retain causes, secret Debug is tested, and the storage guard,
+pinned toolchain and existing evidence/credential stores were not changed.
+
+### Laptop storage reruns
+The following tests were explicitly refused by the existing storage guard (`UnsafeStorage`
+or its displayed “overlay … not trusted with durability” cause). Run on an admitted local
+filesystem without an unsafe-storage override. Groups give the exact Cargo target arguments;
+each following line is a test name.
+
+`-p kyubi-bin --bin kyubi`
+
+```text
+inspect::tests::business_index_skips_a_scanned_telemetry_prefix_and_extends_after_append
+inspect::tests::concurrent_writer_pages_preview_bounds_filters_and_foreign_links
+inspect::tests::corruption_is_reported_without_repair_or_byte_mutation
+inspect::tests::generic_business_fields_and_two_source_fixture
+inspect::tests::inspection_policy_controls_warm_business_index_pages
+inspect::tests::inspection_policy_reaches_real_reader_and_preview_without_changing_refs
+inspect::tests::large_logs_keep_only_a_page_and_filtered_scan_advances
+log_view::tests::last_n_shows_the_newest_with_value_quality_and_the_exact_source_address
+log_view::tests::live_read_finishes_at_its_opening_snapshot_and_next_read_sees_the_new_tail
+log_view::tests::rejected_workspace_labels_cannot_fall_back_to_shipped_words
+log_view::tests::tag_gaps_since_and_json_pick_what_they_say
+log_view::tests::verify_prints_records_segments_and_head_and_reports_damage
+mapping_commit::tests::a_clean_commit_activates_the_bundle_seals_one_audit_and_clears_the_marker
+mapping_commit::tests::recovery_after_a_crash_before_activation_completes_the_import_once
+mapping_commit::tests::recovery_after_a_crash_between_activation_and_the_audit_seals_it_once
+mapping_commit::tests::recovery_after_a_crash_between_the_audit_and_the_marker_removal_does_not_duplicate_it
+mapping_commit::tests::stale_commit_cannot_stage_activate_or_write_history
+mapping_commit::tests::the_audit_names_the_bundle_its_digest_and_a_transaction_unique_to_each_import
+mapping_commit::workspace_recovery::active_revision_integrity_covers_mapping_rules_and_collection_even_after_marker_removal
+mapping_commit::workspace_recovery::interrupted_combined_revision_recovers_once_before_and_after_activation_and_audit
+mapping_import::tests::a_first_run_import_creates_the_absent_state_folder_and_check_leaves_it_absent
+mapping_import::tests::a_workbook_is_imported_and_its_problems_use_the_headers_it_shows
+mapping_import::tests::csv_and_xlsx_exports_protect_two_engineers_and_accept_current_and_first_imports
+mapping_import::tests::each_stored_import_is_one_chained_history_record_and_nothing_else_is
+mapping_import::tests::five_yes_rows_are_stored_after_the_list_and_a_re_import_shows_only_the_change
+mapping_import::tests::the_site_rules_sheet_is_stored_on_import_and_applied_on_the_next_export
+mapping_import::tests::unknown_machine_types_and_measures_warn_and_are_proposed
+operations::tests::configured_source_counts_are_not_limited_by_a_second_fixed_decoder_cap
+operations::tests::roundtrip_fresh_stale_clock_skew_and_unavailable_measurements
+operations::tests::slow_sampler_never_blocks_the_run_and_clean_stop_is_observable
+operations::tests::storage_cache_is_additive_and_refuses_invalid_measurements
+operations::tests::unobserved_destination_position_is_not_zero_backlog
+replica::tests::local_replica_import_refuses_and_alarms_a_fork
+replica::tests::replica_publish_and_import_stop_at_the_acknowledged_head
+replica::tests::replica_startup_refuses_missing_acked_and_damaged_segments_without_repair
+run::source_handover::replacing_one_worker_preserves_the_other_and_seals_its_entire_tail
+run::tests::an_oversized_record_becomes_a_loss_gap_between_its_neighbours
+run::tests::backfilled_readings_sealed_late_do_not_move_the_downtime_gap_start_back
+run_backfill::tests::a_different_history_value_within_the_skew_of_a_stored_live_one_is_a_conflict
+run_backfill::tests::a_history_value_equal_to_a_stored_live_one_within_the_skew_is_a_duplicate
+run_backfill::tests::an_outage_is_one_history_job_through_the_first_sealed_good_reading
+run_backfill::tests::damaged_membership_scan_never_prunes_from_a_partial_answer
+run_backfill::tests::endpoint_scope_excludes_old_disk_and_recent_dedupe_keys
+run_backfill::tests::small_configured_cache_preserves_disk_dedupe_and_live_load_uses_configured_threshold
+run_business::tests::business_receipt_waits_for_sync_and_retry_survives_reopen
+run_business::tests::native_retained_delivery_uses_existing_writer_and_independent_wal_readback
+run_kokonoe::tests::destination_starts_and_resumes_beyond_windows_legacy_path_limit
+run_kokonoe::tests::upgraded_installed_package_resumes_the_destination_without_republishing_its_prefix
+run_reload::tests::a_valid_looking_mutated_bundle_cannot_borrow_its_original_import_approval
+run_reload::tests::activation_waits_for_durable_ack_and_names_the_actual_raw_boundary
+run_reload::tests::collection_revision_is_validated_without_mutating_active
+run_reload::tests::context_uses_the_same_durable_receipt_and_replay_does_not_seal_a_second_transition
+run_reload::tests::context_uses_the_sealed_approval_time_and_exact_immutable_mapping_bundle
+run_reload::tests::readiness_timeout_is_sealed_and_retained_in_the_status_cache
+run_reload::tests::unavailable_source_runtime_rejects_activation_and_keeps_active_snapshot
+run_sources::tests::declared_worker_budget_replaces_hidden_cap_with_sealed_lifecycle_evidence
+run_sources::tests::previous_epoch_is_recovered_after_close_and_reopen
+workspace::ui::package_setup_tests::package_new_connection_preparation_uses_declared_action_and_binds_identity
+workspace::ui::package_setup_tests::package_new_connection_uses_pinned_form_owned_session_and_existing_transaction
+workspace::ui::package_setup_tests::package_settings_connection_validates_exact_draft_and_commits_audited_revision
+workspace::ui::package_setup_tests::package_settings_disabled_channel_uses_its_own_schema_and_preserves_collection
+workspace::ui::package_setup_tests::package_settings_pending_draft_is_preserved_and_applied_draft_rebases_only_read_options
+workspace_context::tests::bootstrap_requires_existing_empty_storage_and_preserves_existing_config
+```
+
+`-p kyubi-bin --test adapter_packages`
+
+```text
+installed_destination_uses_existing_review_test_apply_and_export_without_engine_registration
+installed_source_candidate_commits_exact_revision_and_rejects_stale_or_changed_runtime
+```
+
+`-p kyubi-bin --test command_audit`
+
+```text
+the_existing_cli_reads_and_verifies_the_separate_command_wal
+```
+
+`-p kyubi-bin --test context_schema`
+
+```text
+company_pack_and_no_pack_work_through_native_mapping_commands
+```
+
+`-p kyubi-bin --test parquet_export`
+
+```text
+exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file
+```
+
+`-p kyubi-bin --test workspace_cli`
+
+```text
+ingress_component_file_uses_shared_review_reopen_and_stale_protection
+inspection_policy_changes_actual_cli_opaque_preview_and_preserves_wal
+```
+
+`-p kyubi-command --test execution`
+
+```text
+in_flight_claim_survives_real_wal_restart_and_never_reexecutes
+kill_and_restart_mid_write_does_not_resend_and_releases_only_after_timeout
+orphan_confirmation_remains_replayable_after_a_second_wal_restart
+timed_release_survives_real_wal_restart_without_redispatch
+```
+
+`-p kyubi-config --test workspace_snapshot`
+
+```text
+captured_workspace_reopens_and_rejects_modified_stale_cross_collector_pending_and_bad_pointer
+injected_audit_is_read_at_proof_boundary_and_pending_or_changed_capture_is_refused
+relocated_reader_rejects_damaged_history_without_mutating_bytes
+```
+
+`-p kyubi-fins --test conformance`
+
+```text
+fins_package_passes_unchanged_shared_suite
+```
+
+`-p kyubi-gateway --bin kyubi-gateway`
+
+```text
+observation::tests::readback_is_bound_to_the_configured_endpoint_and_open_epoch_across_restart
+```
+
+`-p kyubi-gateway --test business_evidence`
+
+```text
+damage_after_open_is_not_accepted_as_normal_source_evidence
+exact_durable_source_is_required_instead_of_a_caller_supplied_payload
+```
+
+`-p kyubi-gateway --test business_worker`
+
+```text
+supervised_timeout_is_sealed_and_retains_ownership_after_wal_reopen
+```
+
+`-p kyubi-gateway --test configuration_input`
+
+```text
+describe_pins_a_verified_workspace_and_exposes_its_captured_driver_policy
+```
+
+`-p kyubi-iec104 --test conformance`
+
+```text
+iec104_package_passes_unchanged_shared_suite
+```
+
+`-p kyubi-kafka --test conformance`
+
+```text
+installed_kafka_delivery_contract
+```
+
+`-p kyubi-mqtt --test context_goldens`
+
+```text
+old_sealed_records_reopen_from_a_real_disposable_wal
+```
+
+`-p kyubi-mqtt --test installed`
+
+```text
+installed_json_delivery_contract
+installed_sparkplug_delivery_contract
+```
+
+`-p kyubi-mqtt --test kokonoe_position`
+
+```text
+broker_down_never_blocks_or_slows_ingest
+```
+
+`-p kyubi-nexo --lib`
+
+```text
+tests::wal_copy_preserves_site_chain_through_restart
+```
+
+`-p kyubi-sink-process --test installed`
+
+```text
+unregistered_installed_package_delivery_contract
+```
+
+`-p kyubi-source-process --lib`
+
+```text
+outage::tests::thousand_channels_repeated_loss_has_bounded_evidence_and_individual_recovery
+```
+
+`-p kyubi-source-process --test session`
+
+```text
+shared_qualification_requires_a_real_process_outage_and_sealed_recovery
+```
+
+`-p native-bacnet --test conformance`
+
+```text
+installed_shared_source_contract
+```
+
+`-p native-dnp3 --test conformance`
+
+```text
+installed_shared_source_contract
+```
+
+`-p native-http-in --test conformance`
+
+```text
+installed_shared_source_contract
+```
+
+`-p native-influxdb --test conformance`
+
+```text
+installed_sink_shared_contract
+```
+
+`-p native-melsec-mc --test conformance`
+
+```text
+installed_shared_source_contract
+```
+
+`-p native-mtconnect --test conformance`
+
+```text
+installed_shared_source_contract
+```
+
+`-p native-mysql --test conformance`
+
+```text
+data_profiles_contract
+installed_sink_shared_contract
+```
+
+`-p native-postgres --test conformance`
+
+```text
+data_profiles_contract
+installed_sink_shared_contract
+```
+
+`-p native-sqlserver --test conformance`
+
+```text
+installed_sink_shared_contract
+```
+
+`-p native-telegraf-in --test conformance`
+
+```text
+installed_shared_source_contract
+```
+
+`-p native-webhook --test conformance`
+
+```text
+installed_sink_shared_contract
+```
+
+`-p sealed-link --test link`
+
+```text
+installed_link_passes_the_shared_destination_contract
+```
+
+`-p template-sink --test conformance`
+
+```text
+copied_sink_passes_unchanged_delivery_suite
+```
+
+`-p template-source --test conformance`
+
+```text
+copied_source_passes_unchanged_suite_and_refuses_incompatible_peer
+kill_before_seal_and_restart_after_seal_never_skip_or_repeat
+socket_loss_during_read_recovers_through_the_shared_source_contract
+socket_loss_during_sealed_receipt_recovers_through_the_shared_source_contract
+```
+
+Three further mapping-history tests surface the outer “history record was not sealed” or
+UI-success assertion instead of the underlying admission error. Their call path attempts the
+same WAL append on overlay; they also remain laptop reruns (`-p kyubi-bin --bin kyubi`):
+
+```text
+mapping_review::integration::reviewed_answers_apply_import_show_and_save_agree
+mapping_review::tests::first_import_accepted_and_history_record_matches
+mapping_review::tests::stale_base_refused_when_another_commit_lands
+```
+
+### Smoke storage reruns
+These shared no-Docker smoke executions reached the same overlay guard (names include
+the path-length case). Failed disposable evidence was retained by the shared runner.
+
+```text
+kyubi-cx-names/short
+kyubi-cx-names/deep
+kyubi-l5x-names/short
+kyubi-l5x-names/deep
+kyubi-plcopen-names/short
+kyubi-plcopen-names/deep
+native-bacnet/short
+native-bacnet/deep
+native-dnp3/short
+native-dnp3/deep
+native-emaint/short
+native-emaint/deep
+fins/short
+fins/deep
+native-http-in/short
+native-http-in/deep
+iec104/short
+iec104/deep
+native-influxdb/short
+native-influxdb/deep
+kafka-loopback/short
+kafka-loopback/deep
+native-mariadb/short
+native-mariadb/deep
+native-maximo/short
+native-maximo/deep
+native-melsec-mc/short
+native-melsec-mc/deep
+mqtt-json-loopback/short
+mqtt-json-loopback/deep
+mqtt-sparkplug-loopback/short
+mqtt-sparkplug-loopback/deep
+native-mtconnect/short
+native-mtconnect/deep
+native-mysql/short
+native-mysql/deep
+native-openmaint/short
+native-openmaint/deep
+native-postgres/short
+native-postgres/deep
+native-rest-business/short
+native-rest-business/deep
+native-sap-equipment/short
+native-sap-equipment/deep
+native-sap-orders-v2/short
+native-sap-orders-v2/deep
+native-sap-orders-retiring/short
+native-sap-orders-retiring/deep
+native-sap-costs-v2/short
+native-sap-costs-v2/deep
+native-sap-costs-retiring/short
+native-sap-costs-retiring/deep
+native-sqlserver/short
+native-sqlserver/deep
+native-telegraf-in/short
+native-telegraf-in/deep
+native-timescaledb/short
+native-timescaledb/deep
+native-tulip/short
+native-tulip/deep
+native-webhook/short
+native-webhook/deep
+sealed-link/short
+sealed-link/deep
+template-business/short
+template-business/deep
+template-names/short
+template-names/deep
+template-sink/short
+template-sink/deep
+template-source/short
+template-source/deep
+template-source-queue/short
+template-source-queue/deep
+```
+
+The repeated-kill tutorial rehearsal also stops at that guard before any crash cycle.
+After installing the pinned Toxiproxy prerequisite, rerun these shared stress cases on the
+laptop as well:
+
+```text
+sealed-link-store-forward/short
+template-store-forward/short
+```

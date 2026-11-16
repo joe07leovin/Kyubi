@@ -1,5 +1,6 @@
 //! Composition of the central role; no source or command gateway is constructed here.
 use kyubi_core::credentials::CredentialProvider;
+use kyubi_engine_api::Look;
 use kyubi_nexo::settings::Clock;
 use serde::Deserialize;
 use std::{
@@ -124,4 +125,202 @@ pub(crate) fn run(path: &Path, credentials: Arc<dyn CredentialProvider>) -> Resu
         closed?;
         Ok(())
     })
+}
+#[derive(Debug)]
+struct PlantLook(kyubi_engine_api::sites::Site);
+#[async_trait::async_trait]
+impl kyubi_engine_api::Look for PlantLook {
+    async fn look(
+        &self,
+        _: &kyubi_engine_api::Caller,
+        query: kyubi_engine_api::LookQuery,
+        budget: kyubi_engine_api::ReadBudget,
+    ) -> Result<kyubi_engine_api::LookReply, kyubi_engine_api::Error> {
+        let kyubi_engine_api::LookQuery::Sites { after, limit } = query else {
+            return Err(kyubi_engine_api::Error::Unsupported);
+        };
+        if limit > budget.items {
+            return Err(kyubi_engine_api::Error::Budget);
+        }
+        let items = if after
+            .as_ref()
+            .is_none_or(|after| self.0.log.0.edge.as_str() > after.as_str())
+        {
+            vec![self.0.clone()]
+        } else {
+            vec![]
+        };
+        let page = kyubi_engine_api::Page { items, next: None };
+        if let Err(cause) = kyubi_process::encode_bounded(&page, budget.bytes.get()) {
+            tracing::debug!(%cause, "site response exceeded its captured budget");
+            return Err(kyubi_engine_api::Error::Budget);
+        }
+        Ok(kyubi_engine_api::LookReply::Sites(page))
+    }
+}
+/// Read this plant's verified status without opening any listener.
+///
+/// # Errors
+/// Returns settings, storage safety, evidence verification or output errors.
+pub(crate) fn plant_sites(config: &Path) -> Result<(), Error> {
+    use kyubi_core::LogReplay;
+    let channels = crate::channels::Channels::load(config)?;
+    let reader = crate::log_view::open(&channels.log_dir())?;
+    let log = reader.log().clone();
+    let head = reader.head();
+    let clock = SystemClock;
+    let now = clock.now_ms();
+    let policy = crate::settings::bootstrap().inspection;
+    let since = head.and_then(|h| {
+        kyubi_core::SeqId::new(
+            h.id()
+                .get()
+                .saturating_sub(policy.scan_records.get() as u64),
+        )
+        .ok()
+    });
+    let mut last_time = None;
+    let captured_site = channels.site;
+    let mut site = log.edge.clone();
+    reader.visit_since_blocking(since, |row| {
+        site = row.site(&log).clone();
+        if let kyubi_core::Record::RawPayload(reading) = row.record() {
+            last_time = Some(reading.t_wall.get());
+        }
+        true
+    })?;
+    let site = captured_site.unwrap_or(site);
+    let look = PlantLook(kyubi_engine_api::sites::Site {
+        site: kyubi_engine_api::Name::new(site.as_str())?,
+        log: kyubi_engine_api::LogName(log),
+        head: head.map(|h| kyubi_engine_api::sites::Head {
+            sequence: h.id().get(),
+            hash: h.hash().to_string(),
+        }),
+        last_contact: None,
+        last_record_time: last_time,
+        delay_ms: last_time.map(|t| now.saturating_sub(t).max(0) as u64),
+        refusals: 0,
+        last_refusal: None,
+        revoked: false,
+    });
+    let runtime = tokio::runtime::Builder::new_current_thread().build()?;
+    let reply = runtime.block_on(look.look(
+        &kyubi_engine_api::Caller::anonymous(),
+        kyubi_engine_api::LookQuery::Sites {
+            after: None,
+            limit: NonZeroUsize::MIN,
+        },
+        kyubi_engine_api::ReadBudget {
+            items: NonZeroUsize::MIN,
+            bytes: crate::settings::bootstrap().runtime.runtime_input_max_bytes,
+        },
+    ))?;
+    if let kyubi_engine_api::LookReply::Sites(page) = reply {
+        println!("{}", serde_json::to_string(&page)?);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn central_role_rejects_sources_and_an_unknown_role() {
+        let seed = include_str!("../../../config/nexo.toml");
+        assert!(toml::from_str::<Settings>(seed).is_ok());
+        assert!(toml::from_str::<Settings>(&format!("sources = []\n{seed}")).is_err());
+        assert!(
+            toml::from_str::<Settings>(&seed.replace("role = \"central\"", "role = \"plant\""))
+                .is_err()
+        );
+    }
+    #[tokio::test]
+    async fn plant_sites_uses_the_central_page_shape_and_respects_read_budget()
+    -> Result<(), kyubi_engine_api::Error> {
+        let look = PlantLook(kyubi_engine_api::sites::Site {
+            site: kyubi_engine_api::Name::new("plant-one")?,
+            log: kyubi_engine_api::LogName::try_from("box-one/raw".to_owned())?,
+            head: None,
+            last_contact: None,
+            last_record_time: None,
+            delay_ms: None,
+            refusals: 0,
+            last_refusal: None,
+            revoked: false,
+        });
+        let budget = kyubi_engine_api::ReadBudget {
+            items: NonZeroUsize::MIN,
+            bytes: NonZeroUsize::MAX,
+        };
+        let caller = kyubi_engine_api::Caller::anonymous();
+        let page = look
+            .look(
+                &caller,
+                kyubi_engine_api::LookQuery::Sites {
+                    after: None,
+                    limit: NonZeroUsize::MIN,
+                },
+                budget,
+            )
+            .await?;
+        assert!(
+            matches!(page, kyubi_engine_api::LookReply::Sites(page) if page.items.len() == 1 && page.next.is_none())
+        );
+        assert_eq!(
+            look.look(
+                &caller,
+                kyubi_engine_api::LookQuery::Sites {
+                    after: None,
+                    limit: NonZeroUsize::MAX
+                },
+                budget
+            )
+            .await
+            .err(),
+            Some(kyubi_engine_api::Error::Budget)
+        );
+        let before = look
+            .look(
+                &caller,
+                kyubi_engine_api::LookQuery::Sites {
+                    after: Some(kyubi_engine_api::Name::new("aaa")?),
+                    limit: NonZeroUsize::MIN,
+                },
+                budget,
+            )
+            .await?;
+        assert!(
+            matches!(before, kyubi_engine_api::LookReply::Sites(page) if page.items.len() == 1)
+        );
+        let after = look
+            .look(
+                &caller,
+                kyubi_engine_api::LookQuery::Sites {
+                    after: Some(kyubi_engine_api::Name::new("box-one")?),
+                    limit: NonZeroUsize::MIN,
+                },
+                budget,
+            )
+            .await?;
+        assert!(matches!(after, kyubi_engine_api::LookReply::Sites(page) if page.items.is_empty()));
+        let small = kyubi_engine_api::ReadBudget {
+            bytes: NonZeroUsize::MIN,
+            ..budget
+        };
+        assert_eq!(
+            look.look(
+                &caller,
+                kyubi_engine_api::LookQuery::Sites {
+                    after: None,
+                    limit: NonZeroUsize::MIN
+                },
+                small
+            )
+            .await
+            .err(),
+            Some(kyubi_engine_api::Error::Budget)
+        );
+        Ok(())
+    }
 }

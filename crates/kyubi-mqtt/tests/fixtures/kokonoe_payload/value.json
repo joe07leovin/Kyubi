@@ -1,1 +1,1 @@
-{"schemaVersion":1,"value":21.5,"quality":"good","status":0,"sourceTime":"2023-11-14T22:13:20.123Z","sourceTimePresent":true,"seq":42,"recordRef":"pbg-salts-edge01/raw#42","mappingVersion":3,"kind":"tank","mapped":true,"source":"live","gap":null,"recovery":null}
+{"schemaVersion":1,"value":21.5,"quality":"good","status":0,"sourceTime":"2023-11-14T22:13:20.123Z","sourceTimePresent":true,"seq":42,"recordRef":"pbg-salts-edge01/raw#42","mappingVersion":3,"kind":"tank","mapped":true,"source":"live","gap":null,"recovery":null,"site":"pbg-salts-edge01"}

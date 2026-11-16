@@ -235,6 +235,7 @@ fn run() -> anyhow::Result<()> {
         std::sync::Arc::new(kyubi_security::credentials::Resolver::environment());
     match &cli.command {
         Some(Command::Nexo { settings }) => nexo::run(settings, credentials.clone()).map_err(Into::into),
+        Some(Command::Sites) => nexo::plant_sites(&cli.config).map_err(Into::into),
         Some(Command::Names(args)) => names::command(&cli.config, args, |edge, policy| {
             package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
                 factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>

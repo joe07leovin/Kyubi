@@ -50,6 +50,8 @@ pub enum Command {
         #[arg(long)]
         settings: PathBuf,
     },
+    /// Observe this plant using the same sites answer as the central front door.
+    Sites,
     /// Source-authored names from installed read-only document readers.
     #[command(subcommand)]
     Names(NamesCommand),

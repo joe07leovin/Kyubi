@@ -25,9 +25,14 @@ async def handle(reader, writer, store, version, limit):
         await HTTP['reply'](writer, 400)
         return
     layout=tomllib.loads(Path(os.environ.get('KYUBI_FIXTURE_LAYOUT',ROOT/'crates/kyubi-sql-sink/layouts/default.toml')).read_text())
-    tags=[c.get('influx_name',c['name']) for c in layout['column'] if c.get('tag')]
+    tags=[]
+    for column in layout['column']:
+        if not column.get('tag'):
+            continue
+        value = {'evidence_log': r'(?P<log>[a-f0-9]+)', 'evidence_position': r'(?P<position>[0-9]+)'}.get(column['field'], r'(?:\\.|[^, \r\n])+')
+        tags.append(re.escape(column.get('influx_name',column['name'])) + '=' + value)
     spec=layout['influx']
-    pattern=re.escape(spec['evidence_measurement'])+','+re.escape(tags[0])+r'=([a-f0-9]+),'+re.escape(tags[1])+r'=([0-9]+) '+re.escape(spec['evidence_field'])+r'="([a-f0-9]+)" -?[0-9]+\n'+re.escape(spec['measurement'])+r',.+ -?[0-9]+\n'
+    pattern=re.escape(spec['evidence_measurement'])+','+','.join(tags)+' '+re.escape(spec['evidence_field'])+r'="(?P<evidence>[a-f0-9]+)" -?[0-9]+\n'+re.escape(spec['measurement'])+r',.+ -?[0-9]+\n'
     match=re.match(pattern,body.decode())
     if not match:
         await HTTP['reply'](writer, 400)
@@ -39,7 +44,7 @@ async def handle(reader, writer, store, version, limit):
         with store.path.with_suffix('.context-lines.jsonl').open('a',encoding='utf-8') as out:
             import json
             for line in extra.splitlines():out.write(json.dumps(line)+'\n')
-    log, position, evidence = match.groups()
+    log, position, evidence = (match[name] for name in ('log','position','evidence'))
     await store.commit({(log, int(position)): evidence})
     await HTTP['reply'](writer, 204)
 

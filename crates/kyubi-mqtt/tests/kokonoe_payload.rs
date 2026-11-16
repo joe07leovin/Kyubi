@@ -524,7 +524,8 @@ fn every_message_is_valid_json_and_keys_keep_their_order() {
             "mapped",
             "source",
             "gap",
-            "recovery"
+            "recovery",
+            "site"
         ]
     );
     assert_eq!(
@@ -536,7 +537,8 @@ fn every_message_is_valid_json_and_keys_keep_their_order() {
             "mappingVersion",
             "kind",
             "mapped",
-            "recovery"
+            "recovery",
+            "site"
         ]
     );
     assert_eq!(json(&value_envelope())["schemaVersion"], 1);
