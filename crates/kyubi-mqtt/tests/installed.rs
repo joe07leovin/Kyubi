@@ -187,7 +187,13 @@ impl DeliveryFactory for Installed {
             edition: None,
         };
         mappings.push(kyubi_core::adapter_sink::MappingRow {
-            channel: row.points[0].id.clone(),
+            channel: row
+                .things
+                .iter()
+                .find(|t| t.entity == "point")
+                .unwrap()
+                .id
+                .clone(),
             fields: std::collections::BTreeMap::from([
                 ("context".into(), serde_json::to_string(&context).unwrap()),
                 ("encoding".into(), "i64be".into()),

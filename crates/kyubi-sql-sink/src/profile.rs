@@ -16,6 +16,10 @@ use std::{
 #[derive(Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SqlPlan {
+    /// Maximum catalog JSON bytes accepted before parsing destination metadata.
+    pub catalog_bytes: Option<NonZeroUsize>,
+    /// Maximum physical identifier bytes, supplied by the SQL family profile.
+    pub identifier_bytes: Option<NonZeroUsize>,
     /// Read-only query returning visible table names as a JSON array.
     pub catalog_tables: Option<String>,
     /// Read-only query returning unique/primary column sets as JSON arrays.
@@ -92,6 +96,44 @@ pub struct SqlPlan {
     pub values: crate::values::ValuePlan,
 }
 impl SqlPlan {
+    /// Prevent server truncation using the profile's identifier budget.
+    pub fn identifiers(&self, layout: &crate::layout::Layout, base: &str) -> Result<(), Error> {
+        let Some(limit) = self.identifier_bytes else {
+            return Ok(());
+        };
+        let mut names = vec![base.to_owned(), layout.table(base)?];
+        names.extend(layout.column.iter().map(|column| column.name.clone()));
+        for table in &layout.context {
+            names.push(table.name(base)?);
+            names.extend(table.columns.values().cloned());
+        }
+        for lookup in layout
+            .column
+            .iter()
+            .filter_map(|column| column.lookup.as_ref())
+            .chain(
+                layout
+                    .context
+                    .iter()
+                    .flat_map(|table| table.lookups.values()),
+            )
+        {
+            names.extend([
+                lookup.table.clone(),
+                lookup.key.clone(),
+                lookup.natural.clone(),
+            ]);
+        }
+        for name in names {
+            if name.len() > limit.get() {
+                return Err(Error::Detail(format!(
+                    "SQL identifier {name} exceeds profile limit {} bytes",
+                    limit.get()
+                )));
+            }
+        }
+        Ok(())
+    }
     /// Whether the far side's coded answer means the row is never accepted.
     pub fn refuses(&self, error: &Error) -> bool {
         let Error::Answered { code, .. } = error else {
@@ -316,12 +358,42 @@ impl<D: Database> Planned<D> {
                 "SQL profile binds values but this transport cannot; declare escaped values".into(),
             ));
         }
-        Ok(Self {
-            layout: crate::layout::Layout::selected(settings)?,
+        Self::with_layout(
             driver,
             plan,
-            table: super::table(settings.values.get("table").ok_or(Error::Protocol)?)?.into(),
+            crate::layout::Layout::selected(settings)?,
+            settings.values.get("table").ok_or(Error::Protocol)?,
+        )
+    }
+    /// Compose an already reviewed layout with an injected driver (also used by the shared suite).
+    pub fn with_layout(
+        driver: D,
+        plan: SqlPlan,
+        layout: crate::layout::Layout,
+        base: &str,
+    ) -> Result<Self, Error> {
+        plan.validate()?;
+        crate::context_layout::validate(&layout)?;
+        Ok(Self {
+            driver,
+            plan,
+            layout,
+            table: super::table(base)?.into(),
         })
+    }
+    async fn confirm_context(
+        &mut self,
+        layout: &crate::layout::Layout,
+        row: &Row,
+    ) -> Result<(), Error> {
+        for (sql, params) in
+            crate::context_layout::confirmations(layout, &self.table, &self.plan, row)?
+        {
+            if self.driver.query(&sql, &params).await?.as_deref() != Some("1") {
+                return Err(Error::Detail("Site context readback differs from the confirmed meaning; evidence was not marked sent".into()));
+            }
+        }
+        Ok(())
     }
     fn base(&self) -> Result<BTreeMap<String, String>, Error> {
         layout_bindings(&self.layout, &self.table, &self.plan)
@@ -366,6 +438,7 @@ impl<D: Database> Planned<D> {
 #[async_trait]
 impl<D: Database> Database for Planned<D> {
     async fn prepare(&mut self) -> Result<(), Error> {
+        self.plan.identifiers(&self.layout, &self.table)?;
         crate::existing::validate(&mut self.driver, &self.plan, &self.layout, &self.table).await?;
         for table in &self.layout.context {
             if table.existing && table.history != crate::context_layout::History::AppendOnly {
@@ -439,6 +512,7 @@ impl<D: Database> Database for Planned<D> {
                 {
                     self.driver.execute(&sql, &params).await?;
                 }
+                self.confirm_context(&layout, row).await?;
                 return Ok(());
             }
         }
@@ -447,6 +521,7 @@ impl<D: Database> Database for Planned<D> {
         {
             self.driver.execute(&sql, &params).await?;
         }
+        self.confirm_context(&layout, row).await?;
         for template in if self.layout.existing {
             self.plan.put_existing.as_ref().unwrap_or(&self.plan.put)
         } else {

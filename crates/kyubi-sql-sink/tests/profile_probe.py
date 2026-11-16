@@ -24,7 +24,7 @@ def pointer(value,path):
     return value
 
 
-def run(folder,real=False,layout=None,query=None,context=False):
+def run(folder,real=False,layout=None,query=None,context=False,seed=None):
     folder=Path(folder).absolute()
     profile=tomllib.loads((folder/'profile.toml').read_text()) if (folder/'profile.toml').exists() else None
     cases=tomllib.loads((folder/'smoke.toml').read_text())['case'];case=cases[1 if real else 0]
@@ -36,11 +36,12 @@ def run(folder,real=False,layout=None,query=None,context=False):
         with socket.socket() as listener:
             listener.bind(('127.0.0.1',0));port=listener.getsockname()[1]
         variables=dict(root=str(ROOT),python=sys.executable,owner=owner,port=str(port),receipts=str(Path(directory)/'receipts.jsonl'),work=directory)
-        environment=dict(os.environ,**case['environment']);environment['KYUBI_FIXTURE_TOKEN']=environment.get('KYUBI_DATABASE_PASSWORD',environment.get('KYUBI_HTTP_TOKEN','fixture-secret'))
+        environment=dict(os.environ,**case['environment']);environment['KYUBI_FIXTURE_SQL']=str(folder/('profile.toml' if profile else 'sql.toml'));environment['KYUBI_FIXTURE_TOKEN']=environment.get('KYUBI_DATABASE_PASSWORD',environment.get('KYUBI_HTTP_TOKEN','fixture-secret'))
         if layout:
             path=Path(layout).absolute();raw=path.read_bytes()
             environment['KYUBI_FIXTURE_LAYOUT']=str(path)
             environment['KYUBI_PACKAGE_DATA_V1']=json.dumps({'layout.toml':dict(path=str(path),sha256=hashlib.sha256(raw).hexdigest(),bytes=len(raw))})
+        if seed:environment['KYUBI_FIXTURE_SEED']=str(Path(seed).absolute())
         if query:environment['KYUBI_FIXTURE_QUERY']=str(Path(query).absolute())
         if profile:
             package=Path(directory)/'package'
@@ -123,4 +124,4 @@ def run(folder,real=False,layout=None,query=None,context=False):
             os.environ.clear();os.environ.update(before)
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('profile');parser.add_argument('--real',action='store_true');parser.add_argument('--layout');parser.add_argument('--query');parser.add_argument('--context',action='store_true');args=parser.parse_args();run(args.profile,args.real,args.layout,args.query,args.context)
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('profile');parser.add_argument('--real',action='store_true');parser.add_argument('--layout');parser.add_argument('--query');parser.add_argument('--context',action='store_true');parser.add_argument('--seed');args=parser.parse_args();run(args.profile,args.real,args.layout,args.query,args.context,args.seed)

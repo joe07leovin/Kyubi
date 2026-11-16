@@ -516,7 +516,7 @@ fn preview_with_policy(
     let mut fields = Vec::new();
     let mut structured = Vec::new();
     match row.record() {
-        Record::ContextSnapshot(s)=>{e.at=Some(kyubi_core::TimestampMs::new(s.valid_from));e.summary=format!("Context {} · {} assets · {} points",s.version,s.assets.len(),s.points.len());fields.push(("Context version",s.version.clone()));}
+        Record::ContextSnapshot(s)=>{e.at=Some(kyubi_core::TimestampMs::new(s.valid_from));e.summary=format!("Context {} · {} types · {} things",s.version,s.schema.len(),s.things.len());fields.push(("Context version",s.version.clone()));}
         Record::RawPayload(r) => {
             e.at = Some(r.t_wall);
             e.device = Some(r.channel.device.to_string());

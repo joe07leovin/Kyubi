@@ -34,14 +34,18 @@ def verify(folder,real,layout,owner,port,receipts):
     def c(entity,role):return tables[entity]['columns'][role]
     reading=selected['table'].replace('{table}','kyubi_evidence')
     clock=f"COALESCE(r.{columns['source_time']},r.{columns['observed_time']})"
-    def interval(alias,entity):return f"{clock}>={alias}.{c(entity,'valid_from')} AND ({alias}.{c(entity,'valid_to')} IS NULL OR {clock}<{alias}.{c(entity,'valid_to')})"
+    def end(alias,entity):
+        if tables[entity].get('existing') and tables[entity].get('history','append_only')=='append_only':
+            return f"(SELECT MIN(n.{c(entity,'valid_from')}) FROM {table(entity)} n WHERE n.{c(entity,'id')}={alias}.{c(entity,'id')} AND n.{c(entity,'log')}={alias}.{c(entity,'log')} AND n.{c(entity,'valid_from')}>{alias}.{c(entity,'valid_from')})"
+        return f"{alias}.{c(entity,'valid_to')}"
+    def interval(alias,entity):return f"{clock}>={alias}.{c(entity,'valid_from')} AND ({end(alias,entity)} IS NULL OR {clock}<{end(alias,entity)})"
     query=(f"SELECT r.{columns['signed_value']} FROM {reading} r JOIN {table('point')} p ON r.{columns['point_identity']}=p.{c('point','id')} AND r.{columns['evidence_log']}=p.{c('point','log')} AND {interval('p','point')} "
            f"JOIN {table('asset')} a ON p.{c('point','asset')}=a.{c('asset','id')} AND p.{c('point','log')}=a.{c('asset','log')} AND {interval('a','asset')} "
            f"JOIN {table('part')} part ON part.{c('part','child')}=a.{c('asset','id')} AND part.{c('part','log')}=a.{c('asset','log')} AND {interval('part','part')} "
            f"JOIN {table('asset')} line ON part.{c('part','parent')}=line.{c('asset','id')} AND part.{c('part','log')}=line.{c('asset','log')} AND {interval('line','asset')} "
            f"WHERE p.{c('point','measure')}='temperature' AND line.{c('asset','label')}='2' AND line.{c('asset','level')}='line'")
     queries=[(query,21),(f"SELECT COUNT(*) FROM {table('point')}",2),
-             (f"SELECT COUNT(*) FROM {table('point')} WHERE {c('point','valid_from')}=1000 AND {c('point','valid_to')}=2000 AND {c('point','measure')}='temperature'",1),
+             (f"SELECT COUNT(*) FROM {table('point')} p WHERE {c('point','valid_from')}=1000 AND {end('p','point')}=2000 AND {c('point','measure')}='temperature'",1),
              (f"SELECT COUNT(*) FROM {table('point')} WHERE {c('point','valid_from')}=2000 AND {c('point','valid_to')} IS NULL AND {c('point','measure')}='pressure'",1)]
     if real:
         spec=tomllib.loads((folder/'smoke-server.toml').read_text(encoding='utf-8'))

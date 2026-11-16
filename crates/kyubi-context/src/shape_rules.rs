@@ -90,8 +90,14 @@ pub fn apply(
             let target = name(&policy.target, &source, &rule.target);
             if rule.cardinality.as_ref().is_some_and(|c| c.max == Some(1)) {
                 let definition = schema.get_mut(&source).ok_or("Missing source")?;
-                if definition.attributes.contains_key(&target)
-                    || definition.references.contains_key(&target)
+                if definition
+                    .attributes
+                    .get(&target)
+                    .is_some_and(|kind| kind != &policy.reference_type)
+                    || definition
+                        .references
+                        .get(&target)
+                        .is_some_and(|kind| kind != &rule.target)
                 {
                     return Err(format!(
                         "{}: reference {target} already declared",
@@ -180,6 +186,9 @@ mod tests {
         assert_eq!(schema["child"].attributes["rating"], "float");
         assert_eq!(schema["child"].references["single_key"], "single");
         assert_eq!(schema["child_many"].endpoints, ["owner", "many_key"]);
+        let expected = schema.clone();
+        apply(&mut schema, &dictionary, Some(&policy)).unwrap();
+        assert_eq!(schema, expected);
         let mut conflict =
             BTreeMap::from_iter(["parent", "child"].map(|n| (n.into(), Definition::default())));
         conflict

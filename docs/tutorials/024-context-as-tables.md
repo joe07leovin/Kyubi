@@ -1,70 +1,69 @@
-# Describe what belongs together
+# Put context in the site's tables
 
-A dictionary is like a parts list: it says what a thing is, what belongs inside it,
-and which combinations are allowed. A child definition inherits its parent's
-rules. A company can add rules, but cannot contradict inherited ones.
+A schema is like a parts list: it names things, their attributes and their relationships.
+Dictionary packs supply `is a`, `has part`, counts and exclusions. Children inherit
+attributes; one member becomes a reference column, many become a link table. The layout
+supplies physical names and joins. Adding a declared type or attribute needs data edits,
+not an engine rebuild. An intentional duplicate selection needs a named `denormalization`.
 
-The selected dictionary supplies every spoken word. The shipped grammar accepts
-`vessel has part one pump`, `pump must have one flow`, and
-`pump must not have both flow and pressure`. `one` declares a minimum and maximum
-of one; `many` declares a minimum of one with no maximum. These are entries under
-`grammar.cardinalities`, so another language is another pack. The exclusion verb
-has action `exclusive`; `grammar.not_both` supplies its separator.
-
-Try the small in-memory mapping fixture from the checkout:
+Try the site-owned fixture against the PostgreSQL simulator from a clean checkout:
 
 ```powershell
+python tools/build_setup.py -- cargo build -p native-postgres
+python tools/build_setup.py -- cargo build -p kyubi-sql-sink --example context-fixture
+python crates/kyubi-sql-sink/tests/profile_probe.py connectors/native-postgres --context --layout crates/kyubi-sql-sink/layouts/context-site.toml --seed crates/kyubi-sql-sink/tests/site-seed.sql
+```
+
+Expect `PASS: 5 exact remote rows after reconnect/replay`, a query joining the site's
+renamed columns, `line 2 temperature join returns 21`, and `replay keeps exactly two
+meanings`. The simulator owns and seeds the tables first. The destination account has
+INSERT/SELECT only. The `lookups` in the layout name the site's table, key, unique natural
+key and confirmed source attribute; `approved_by` records the person's review. Values such
+as `site-equipment-51` are read from those tables; source identities are not substituted.
+Catalog discovery exposes tables, columns, types and keys and produces unapproved name/type
+matches for review. Save reviewed choices as layout settings in the installed package.
+
+For the load, discovery, recovery and rejection examples:
+
+```powershell
+python tools/build_setup.py -- cargo test -p kyubi-sql-sink --test site_mapping
 python tools/build_setup.py -- cargo test -p kyubi-context --test dictionary
 ```
 
-Expect `19 passed; 0 failed`. The fixture loads a shipped dictionary and a company
-layer, checks one versus two members, checks exclusions without confusing repeated
-members with different alternatives, and reads inherited relationships through
-the same resolver used for context. It also tries a prohibited confirmed mapping:
-projection is refused with `Confirmed context violates dictionary constraints`.
+Expect three site tests and nineteen dictionary tests to pass. The site suite delivers
+10,000 readings, checks the site's own key join, replays, removes a meaning, renames a
+column and repairs it, and checks a rejecting trigger. The dictionary fixture also refuses
+a prohibited confirmed mapping, naming the offending rule.
 
-A conflicting child count names both original sentences and their pack files.
-An inverted count range is refused as `invalid cardinality`. An empty selection
-supplies no rules and does not read a directory. These fixtures use temporary
-folders; they do not read or change a running installation.
-
-For a site-owned history table, declare `existing = true` on its table mapping.
-The default `history = "append_only"` inserts each new meaning and never updates
-an earlier row. For example, with a site's `asset_history(asset_key, valid_from,
-name)` table, derive the end instead of storing it:
+Each site-owned mapping says `existing = true`. Append-only is the default: a new meaning
+inserts `valid_from`; the next row implies the previous end. A removal inserts a tombstone
+with `valid_to = valid_from`; it never deletes anything. For example, the site's renamed
+point history can be read **as of** a bound time `$1` with:
 
 ```sql
-SELECT asset_key, valid_from,
-       LEAD(valid_from) OVER (PARTITION BY asset_key ORDER BY valid_from) AS valid_to,
-       name
-FROM asset_history;
-```
-
-For the current meaning, select rows for which no newer row exists:
-
-```sql
-SELECT h.* FROM asset_history h
-WHERE NOT EXISTS (
-  SELECT 1 FROM asset_history newer
-  WHERE newer.asset_key = h.asset_key AND newer.valid_from > h.valid_from
+SELECT p.* FROM kyubi_evidence_custom_points p
+WHERE p.custom_valid_from <= $1 AND p.custom_valid_to IS NULL
+AND NOT EXISTS (
+  SELECT 1 FROM kyubi_evidence_custom_points n
+  WHERE n.custom_log = p.custom_log AND n.custom_id = p.custom_id
+    AND n.custom_valid_from > p.custom_valid_from AND n.custom_valid_from <= $1
 );
 ```
 
-For an as-of query, restrict both candidates to the requested time (`$1` is a
-bound timestamp parameter):
+For **current**, remove both `<= $1` conditions. To display implied ends, use
+`LEAD(custom_valid_from) OVER (PARTITION BY custom_log, custom_id ORDER BY custom_valid_from)`.
+If changes may share a start time, select the `sequence` metadata role into a numeric
+column and order by `(valid_from, sequence)` in these queries; without that column an
+ambiguous equal-time change is refused. A tombstone participates in ordering but is excluded
+from the answer. A site requiring filled end times selects `history = "close_by_update"`;
+a one-row-per-thing table selects `history = "current_state"`. Both require UPDATE permission
+at connect. Managed tables retain close-and-insert behavior.
 
-```sql
-SELECT h.* FROM asset_history h
-WHERE h.valid_from <= $1 AND NOT EXISTS (
-  SELECT 1 FROM asset_history newer
-  WHERE newer.asset_key = h.asset_key
-    AND newer.valid_from > h.valid_from AND newer.valid_from <= $1
-);
-```
-
-These examples require distinct start times per key. A site requiring filled
-end-time columns declares `history = "close_by_update"`; a site storing only one
-row per thing declares `history = "current_state"`. Both modes require UPDATE
-permission at connect. Missing permission refuses the connection before writes,
-naming the table and required permission. Neither mode deletes rows. Managed
-history tables keep their existing close-and-insert behavior.
+Missing or narrow columns and missing keys refuse delivery with the table, column/type or
+key named; a missing natural key refuses before writes. Missing UPDATE permission names
+that permission. A trigger rejection is set aside through the normal refused-row outcome;
+a silently ignored removal also fails readback. Other schema errors remain pending and resume after repair. Identifiers containing SQL are
+refused before connection, and values travel as parameters. No mapping drops or alters a
+destination table. A changed managed shape gets a new table; removing a selection leaves
+its old data intact. Reviewed layout changes restart the bounded delivery cursor to fill
+new selections from sealed confirmed history.

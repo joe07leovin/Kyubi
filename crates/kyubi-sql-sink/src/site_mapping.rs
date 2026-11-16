@@ -48,26 +48,7 @@ impl Lookup {
         projection: &kyubi_core::context_rows::Projection,
         snapshot: &kyubi_core::context_rows::Snapshot,
     ) -> Result<Value, Error> {
-        let value = if let Some((reference, attribute)) = self.source.split_once('.') {
-            let id = projection.fields.get(reference).and_then(Option::as_deref);
-            let entity = snapshot
-                .schema
-                .get(&projection.entity)
-                .and_then(|d| d.references.get(reference));
-            let related = snapshot
-                .rows()
-                .into_iter()
-                .chain(snapshot.closed.clone())
-                .find(|r| {
-                    Some(r.id.as_str()) == id
-                        && Some(&r.entity) == entity
-                        && r.valid_from <= projection.valid_from
-                        && r.valid_to.is_none_or(|end| projection.valid_from < end)
-                });
-            related.and_then(|r| r.fields.get(attribute).cloned().flatten())
-        } else {
-            projection.fields.get(&self.source).cloned().flatten()
-        };
+        let value = attribute(&self.source, projection, snapshot);
         value.map(Value::String).ok_or_else(|| {
             Error::Detail(format!(
                 "Table {}: missing confirmed natural key {}",
@@ -97,6 +78,46 @@ impl Lookup {
             )));
         }
         Ok(())
+    }
+}
+/// Read a declared attribute, including one reference traversal, at the member's effective time.
+pub fn attribute(
+    source: &str,
+    projection: &kyubi_core::context_rows::Projection,
+    snapshot: &kyubi_core::context_rows::Snapshot,
+) -> Option<String> {
+    let effective = if projection.valid_to == Some(projection.valid_from) {
+        snapshot
+            .closed
+            .iter()
+            .find(|row| {
+                row.entity == projection.entity
+                    && row.id == projection.id
+                    && row.valid_to == projection.valid_to
+            })
+            .map_or(projection.valid_from, |row| row.valid_from)
+    } else {
+        projection.valid_from
+    };
+    if let Some((reference, attribute)) = source.split_once('.') {
+        let id = projection.fields.get(reference).and_then(Option::as_deref);
+        let entity = snapshot
+            .schema
+            .get(&projection.entity)
+            .and_then(|d| d.references.get(reference));
+        let related = snapshot
+            .rows()
+            .into_iter()
+            .chain(snapshot.closed.clone())
+            .find(|r| {
+                Some(r.id.as_str()) == id
+                    && Some(&r.entity) == entity
+                    && r.valid_from <= effective
+                    && r.valid_to.is_none_or(|end| effective < end)
+            });
+        related.and_then(|r| r.fields.get(attribute).cloned().flatten())
+    } else {
+        projection.fields.get(source).cloned().flatten()
     }
 }
 /// Check all lookups without retaining a cache across rows or deliveries.

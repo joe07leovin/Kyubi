@@ -112,7 +112,10 @@ impl Layout {
                     .filter(|(key, _)| !policy.metadata.contains_key(*key))
                     .map(|(k, v)| (k.clone(), v.clone()))
                     .collect();
-                if !existing && old_attributes != definition.attributes {
+                if !existing
+                    && (old_attributes != definition.attributes
+                        || selected.references != definition.references)
+                {
                     table = render(
                         &policy.changed_table,
                         &BTreeMap::from([("name".into(), table), ("shape".into(), shape)]),
@@ -243,6 +246,28 @@ mod tests {
         let mut layout = layout();
         let schema = schema();
         layout.context = layout.project(&schema).unwrap().context;
+        let mut retargeted = schema.clone();
+        retargeted.remove("ticket");
+        retargeted
+            .get_mut("work")
+            .unwrap()
+            .references
+            .insert("target".into(), "document".into());
+        let projected = layout.project(&retargeted).unwrap();
+        assert_ne!(
+            projected
+                .context
+                .iter()
+                .find(|t| t.entity == "work")
+                .unwrap()
+                .table,
+            layout
+                .context
+                .iter()
+                .find(|t| t.entity == "work")
+                .unwrap()
+                .table
+        );
         let mut changed = schema;
         changed
             .get_mut("equipment")

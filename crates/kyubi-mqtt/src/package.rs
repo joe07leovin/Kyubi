@@ -180,59 +180,11 @@ impl<T: KokonoeTransport> Package<T> {
         if self.context_layout.is_none() {
             return Ok(vec![]);
         }
-        use kyubi_core::context_rows::Entity;
         let Record::ContextSnapshot(snapshot) = envelope.record() else {
             return Ok(vec![]);
         };
-        let mut selected = snapshot.clone();
-        let rows = snapshot.rows();
-        let mut assets: BTreeSet<String> = rows
-            .iter()
-            .chain(snapshot.closed.iter())
-            .filter(|r| r.entity == Entity::Point && self.context_channels.contains(&r.id))
-            .filter_map(|r| r.fields.get("asset").cloned().flatten())
-            .collect();
-        let edges: Vec<_> = rows
-            .iter()
-            .chain(snapshot.closed.iter())
-            .filter(|r| r.entity == Entity::Part)
-            .filter_map(|r| {
-                Some((
-                    r.fields.get("parent")?.as_ref()?,
-                    r.fields.get("child")?.as_ref()?,
-                ))
-            })
-            .collect();
-        loop {
-            let before = assets.len();
-            for (parent, child) in &edges {
-                if assets.contains(*child) {
-                    assets.insert((*parent).clone());
-                }
-            }
-            if before == assets.len() {
-                break;
-            }
-        }
-        let admitted = |row: &kyubi_core::context_rows::Projection| match row.entity {
-            Entity::Asset => assets.contains(&row.id),
-            Entity::Point => self.context_channels.contains(&row.id),
-            Entity::Part => ["parent", "child"].iter().all(|role| {
-                row.fields
-                    .get(*role)
-                    .and_then(Option::as_ref)
-                    .is_some_and(|id| assets.contains(id))
-            }),
-        };
-        selected.assets.retain(|a| assets.contains(&a.id));
-        selected
-            .parts
-            .retain(|p| assets.contains(&p.parent) && assets.contains(&p.child));
-        selected
-            .points
-            .retain(|p| self.context_channels.contains(&p.id));
-        selected.current = rows.into_iter().filter(&admitted).collect();
-        selected.closed.retain(admitted);
+        let selected =
+            kyubi_sink_process::context_publication::admitted(snapshot, &self.context_channels);
         self.context_layout
             .as_ref()
             .ok_or(Error::Protocol)?

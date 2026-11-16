@@ -222,4 +222,52 @@ fn catalog_types_refuse_narrowing_and_allow_declared_widening() {
     assert!(fits("DECIMAL(20,0)", "numeric(22,2)", &plan));
     assert!(!fits("DECIMAL(20,0)", "numeric(20,2)", &plan));
     assert!(!fits("VARCHAR(128)", "character varying(bad)", &plan));
+    let profile: toml::Value = toml::from_str(include_str!(
+        "../../../connectors/native-mariadb/profile.toml"
+    ))
+    .unwrap();
+    let compatible: SqlPlan = profile["sql"].clone().try_into().unwrap();
+    assert!(fits("BOOLEAN", "tinyint", &compatible));
+}
+
+#[test]
+fn wide_site_selection_requires_named_denormalization_and_uses_declared_reference() {
+    let mut layout = Layout::parse(include_str!("../layouts/context.toml")).unwrap();
+    layout.derive = None;
+    let point = layout
+        .context
+        .iter_mut()
+        .find(|t| t.entity == "point")
+        .unwrap();
+    point
+        .columns
+        .insert("asset.label".into(), "equipment_tag".into());
+    point.types.insert("asset.label".into(), "text".into());
+    assert!(
+        context_layout::validate(&layout)
+            .unwrap_err()
+            .to_string()
+            .contains("named denormalization")
+    );
+    layout
+        .context
+        .iter_mut()
+        .find(|t| t.entity == "point")
+        .unwrap()
+        .denormalization = Some("site's existing wide report".into());
+    context_layout::validate(&layout).unwrap();
+    let log = kyubi_core::testing::sample_log();
+    let evidence = kyubi_core::testing::context::evidence();
+    let row = Row::from_envelope(&log, &evidence[0]);
+    let object = layout.object(&row, "", true).unwrap();
+    assert_eq!(object["points"][0]["equipment_tag"], "tank");
+    let plan: SqlPlan =
+        toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+    let sql = context_layout::statements(&layout, "fixture", &plan, &row).unwrap();
+    assert!(sql.iter().any(|(sql, params)| {
+        sql.contains("equipment_tag")
+            && params
+                .iter()
+                .any(|p| matches!(p,kyubi_sql_sink::Param::Text(value) if value=="tank"))
+    }));
 }

@@ -60,7 +60,6 @@ pub fn hex(bytes: &[u8]) -> String {
 /// The reviewed table is an unqualified ASCII identifier, never a SQL fragment.
 pub fn table(value: &str) -> Result<&str, Error> {
     if value.is_empty()
-        || value.len() > 63
         || !value
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_')
@@ -410,12 +409,16 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         _: Vec<kyubi_core::adapter_sink::MappingRow>,
         credentials: kyubi_core::credentials::CredentialValues,
     ) -> Result<(), Error> {
-        self.validate(settings.clone()).await?;
+        self.validate(settings.clone())
+            .await
+            .map_err(|error| Error::Detail(format!("Destination settings: {error}")))?;
         if self.profile.is_none() {
             self.profile = self.documents.sql_plan().map_err(failure)?;
         }
         let (database, version) = if let Some(plan) = &self.profile {
-            D::connect_profile(&settings, &credentials, plan).await?
+            D::connect_profile(&settings, &credentials, plan)
+                .await
+                .map_err(|error| Error::Detail(format!("Destination connection: {error}")))?
         } else {
             D::connect(&settings, &credentials).await?
         };
@@ -441,7 +444,10 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         compatibility
             .check_peer(&self.peers)
             .map_err(Error::Detail)?;
-        database.prepare().await?;
+        database
+            .prepare()
+            .await
+            .map_err(|error| Error::Detail(format!("Destination table preparation: {error}")))?;
         self.database = Some(database);
         self.log = Some(log);
         Ok(())
@@ -1068,7 +1074,19 @@ mod tests {
             assert!(table(value).is_err());
         }
         assert!(table("evidence_1").is_ok());
-        assert!(table(&"a".repeat(64)).is_err());
+        let mut plan: crate::profile::SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let layout = crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        let name = "a".repeat(plan.identifier_bytes.unwrap().get() + 1);
+        assert!(table(&name).is_ok());
+        assert!(
+            plan.identifiers(&layout, &name)
+                .unwrap_err()
+                .to_string()
+                .contains("profile limit")
+        );
+        plan.identifier_bytes = std::num::NonZeroUsize::new(layout.table(&name).unwrap().len());
+        plan.identifiers(&layout, &name).unwrap();
     }
     #[tokio::test]
     async fn ordered_rows_keep_stable_keys_across_sessions() {

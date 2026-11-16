@@ -18,6 +18,18 @@ pub struct Column {
     /// Destination SQL type including width/precision.
     pub data_type: String,
 }
+fn bounded<'a>(plan: &SqlPlan, table: &str, response: &'a str) -> Result<&'a str, Error> {
+    let limit = plan.catalog_bytes.ok_or_else(|| {
+        Error::Detail(format!("Table {table}: profile has no catalog byte budget"))
+    })?;
+    if response.len() > limit.get() {
+        return Err(Error::Detail(format!(
+            "Table {table}: catalog response exceeds {} bytes",
+            limit.get()
+        )));
+    }
+    Ok(response)
+}
 fn detail(table: &str, column: &str, expected: &str, actual: &str) -> Error {
     Error::Detail(format!(
         "Table {table}, column {column}: expected {expected}; {actual}"
@@ -98,7 +110,7 @@ async fn check<D: Database>(
             "Table {table}: absent or not visible to this account"
         ))
     })?;
-    let columns: Vec<Column> = serde_json::from_str(&result)
+    let columns: Vec<Column> = serde_json::from_str(bounded(plan, table, &result)?)
         .map_err(|_| Error::Detail(format!("Table {table}: malformed catalog response")))?;
     let mut actual = BTreeMap::new();
     for column in columns {
@@ -176,7 +188,14 @@ pub async fn validate<D: Database>(
                 .collect::<Vec<_>>(),
         )
         .await?;
-        for lookup in table.lookups.values() {
+        for (role, lookup) in &table.lookups {
+            check(
+                driver,
+                plan,
+                &lookup.table,
+                BTreeMap::from([(lookup.key.clone(), storage_type(table.type_key(role))?)]),
+            )
+            .await?;
             check_keys(
                 driver,
                 plan,
@@ -256,10 +275,12 @@ pub async fn query_table<D: Database>(
     let mut binder = Binder::new(plan);
     let value = binder.value(Param::Text(table.into()))?;
     let sql = render(template, &BTreeMap::from([("table_name".into(), value)]))?;
-    driver
+    let response = driver
         .query(&sql, &binder.params)
         .await?
-        .ok_or_else(|| Error::Detail(format!("Table {table}: catalog response is absent")))
+        .ok_or_else(|| Error::Detail(format!("Table {table}: catalog response is absent")))?;
+    bounded(plan, table, &response)?;
+    Ok(response)
 }
 /// Read tables, columns, types and keys within a caller-supplied table budget.
 pub async fn discover<D: Database>(
@@ -272,7 +293,8 @@ pub async fn discover<D: Database>(
         .as_deref()
         .ok_or_else(|| Error::Detail("Profile cannot inspect destination tables".into()))?;
     let response = driver.query(tables, &[]).await?.ok_or(Error::Protocol)?;
-    let names: Vec<String> = serde_json::from_str(&response).map_err(crate::failure)?;
+    let names: Vec<String> =
+        serde_json::from_str(bounded(plan, "catalog", &response)?).map_err(crate::failure)?;
     if names.len() > limit.get() {
         return Err(Error::Detail(
             "Destination catalog exceeds table budget".into(),
@@ -354,4 +376,30 @@ pub fn propose(
         }
     }
     proposals
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod budget_tests {
+    use super::*;
+    #[test]
+    fn hostile_catalog_is_bounded_before_parsing() {
+        let mut plan: SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        plan.catalog_bytes = std::num::NonZeroUsize::new(2);
+        assert!(bounded(&plan, "site", "[]").is_ok());
+        assert!(
+            bounded(&plan, "site", "[[]]")
+                .unwrap_err()
+                .to_string()
+                .contains("catalog response exceeds 2 bytes")
+        );
+        plan.catalog_bytes = None;
+        assert!(
+            bounded(&plan, "site", "[]")
+                .unwrap_err()
+                .to_string()
+                .contains("no catalog byte budget")
+        );
+    }
 }

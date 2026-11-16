@@ -117,6 +117,17 @@ pub fn validate(layout: &Layout) -> Result<(), Error> {
         let mut columns = BTreeSet::new();
         for (role, column) in &table.columns {
             crate::table(column)?;
+            if role.contains('.')
+                && table
+                    .denormalization
+                    .as_ref()
+                    .is_none_or(|reason| reason.trim().is_empty())
+            {
+                return Err(Error::Detail(format!(
+                    "Table {}: merged attribute {role} requires a named denormalization",
+                    table.table
+                )));
+            }
             if !columns.insert(column) || !table.types.contains_key(role) {
                 return Err(Error::Detail(format!(
                     "Table {}: duplicate column or missing type for {role}",
@@ -245,6 +256,33 @@ fn values(log: &str, row: &Projection) -> Result<BTreeMap<String, Value>, Error>
     ]));
     Ok(values)
 }
+fn selected_values(
+    table: &Table,
+    log: &str,
+    row: &Projection,
+    snapshot: &Snapshot,
+) -> Result<BTreeMap<String, Value>, Error> {
+    let mut result = values(log, row)?;
+    for role in table.columns.keys().filter(|role| role.contains('.')) {
+        let (reference, attribute) = role.split_once('.').ok_or(Error::Protocol)?;
+        let target = snapshot
+            .schema
+            .get(&row.entity)
+            .and_then(|d| d.references.get(reference))
+            .and_then(|target| snapshot.schema.get(target));
+        if !target.is_some_and(|definition| definition.attributes.contains_key(attribute)) {
+            return Err(Error::Detail(format!(
+                "Table {}: unknown merged selector {role}",
+                table.table
+            )));
+        }
+        result.insert(
+            role.clone(),
+            json!(crate::site_mapping::attribute(role, row, snapshot)),
+        );
+    }
+    Ok(result)
+}
 /// Current and closed rows in the same layout-selected document shape.
 pub fn documents(
     tables: &[Table],
@@ -258,7 +296,7 @@ pub fn documents(
     for table in tables {
         let mut objects = Vec::new();
         for row in rows.iter().filter(|r| r.entity == table.entity) {
-            let values = values(log, row)?;
+            let values = selected_values(table, log, row, snapshot)?;
             let object: Map<_, _> = table
                 .columns
                 .iter()
@@ -277,6 +315,7 @@ pub fn documents(
 }
 /// Render dialect-owned creation statements without making a network request.
 pub fn prepare(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Vec<String>, Error> {
+    plan.identifiers(layout, base)?;
     let Some(template) = &plan.context_prepare else {
         return Ok(vec![]);
     };
@@ -342,16 +381,32 @@ pub fn statements(
         ));
     }
     snapshot.validate().map_err(Error::Detail)?;
-    let rows = snapshot.rows();
     let mut statements = Vec::new();
     for table in &layout.context {
         let name = table.name(base)?;
+        if table.existing
+            && table.history != History::CloseByUpdate
+            && snapshot
+                .closed
+                .iter()
+                .any(|r| r.entity == table.entity && r.valid_to == Some(r.valid_from))
+            && !table.columns.contains_key("sequence")
+        {
+            return Err(Error::Detail(format!(
+                "Table {name}: equal-time changes require a sequence column in this history mode"
+            )));
+        }
         let expression =
             |role: &str, member: &Projection, b: &mut Binder<'_>| -> Result<String, Error> {
+                if role == "sequence" {
+                    return b.value(Param::Unsigned(
+                        row.position.parse().map_err(crate::failure)?,
+                    ));
+                }
                 if let Some(lookup) = table.lookups.get(role) {
                     return lookup.expression(lookup.input(member, snapshot)?, b);
                 }
-                let value = values(&row.log, member)?
+                let value = selected_values(table, &row.log, member, snapshot)?
                     .get(role)
                     .cloned()
                     .unwrap_or(Value::Null);
@@ -375,25 +430,11 @@ pub fn statements(
             .filter(|k| table.columns.contains_key(*k))
             .map(str::to_owned)
             .collect();
-        let mut members: Vec<_> = rows
-            .iter()
-            .filter(|r| r.entity == table.entity)
-            .cloned()
-            .collect();
+        let members = members(table, snapshot)?;
         for closed in snapshot.closed.iter().filter(|r| r.entity == table.entity) {
             let end = closed.valid_to.ok_or(Error::Protocol)?;
             if table.existing && table.history == History::AppendOnly {
-                if !members.iter().any(|m| m.id == closed.id) {
-                    table.key("valid_to").map_err(|_| {
-                        Error::Detail(format!(
-                            "Table {name}: append-only removal requires a valid_to tombstone column"
-                        ))
-                    })?;
-                    let mut tombstone = closed.clone();
-                    tombstone.valid_from = end;
-                    tombstone.version = snapshot.version.clone();
-                    members.push(tombstone);
-                }
+                continue;
             } else {
                 let to = table.key("valid_to")?;
                 let mut b = Binder::new(plan);
@@ -403,7 +444,23 @@ pub fn statements(
                 } else {
                     table.keys.clone()
                 };
-                let filter = predicate(&keys, closed, &mut b)?;
+                let mut filter = predicate(&keys, closed, &mut b)?;
+                if table.existing && table.history == History::CurrentState {
+                    if let Some(version) = table.columns.get("version") {
+                        filter.push_str(&format!(
+                            " AND {version}={}",
+                            b.value(Param::Text(closed.version.clone()))?
+                        ));
+                    }
+                    if let Some(sequence) = table.columns.get("sequence") {
+                        filter.push_str(&format!(
+                            " AND {sequence}<{}",
+                            b.value(Param::Unsigned(
+                                row.position.parse().map_err(crate::failure)?
+                            ))?
+                        ));
+                    }
+                }
                 let from = table.key("valid_from")?;
                 let start = b.value(Param::Integer(closed.valid_from))?;
                 let repeated = b.value(Param::Integer(end))?;
@@ -425,8 +482,16 @@ pub fn statements(
                 let filter = predicate(&identity, member, &mut b)?;
                 let from = table.key("valid_from")?;
                 let time = b.value(Param::Integer(member.valid_from))?;
+                let guard = if let Some(sequence) = table.columns.get("sequence") {
+                    let next = b.value(Param::Unsigned(
+                        row.position.parse().map_err(crate::failure)?,
+                    ))?;
+                    format!("({from}<{time} OR ({from}={time} AND {sequence}<={next}))")
+                } else {
+                    format!("{from}<={time}")
+                };
                 statements.push((
-                    format!("UPDATE {name} SET {assignments} WHERE {filter} AND {from}<={time}"),
+                    format!("UPDATE {name} SET {assignments} WHERE {filter} AND {guard}"),
                     b.params,
                 ));
             }
@@ -507,4 +572,107 @@ pub fn influx(tables: &[Table], log: &str, snapshot: &Snapshot) -> Result<String
         }
     }
     Ok(lines)
+}
+
+fn members(table: &Table, snapshot: &Snapshot) -> Result<Vec<Projection>, Error> {
+    let mut members: Vec<_> = snapshot
+        .rows()
+        .into_iter()
+        .filter(|row| row.entity == table.entity)
+        .collect();
+    if table.existing && table.history == History::AppendOnly {
+        for closed in snapshot
+            .closed
+            .iter()
+            .filter(|row| row.entity == table.entity)
+        {
+            if !members.iter().any(|member| member.id == closed.id) {
+                table.key("valid_to").map_err(|_| {
+                    Error::Detail(format!(
+                        "Table {}: append-only removal requires a valid_to tombstone column",
+                        table.table
+                    ))
+                })?;
+                let mut tombstone = closed.clone();
+                tombstone.valid_from = closed.valid_to.ok_or(Error::Protocol)?;
+                tombstone.version = snapshot.version.clone();
+                members.push(tombstone);
+            }
+        }
+    }
+    Ok(members)
+}
+
+/// Read back destination-owned meanings before their evidence can be confirmed.
+/// Existing newer current-state rows are valid when replaying older sealed evidence.
+pub fn confirmations(
+    layout: &Layout,
+    base: &str,
+    plan: &SqlPlan,
+    row: &Row,
+) -> Result<Vec<(String, Vec<Param>)>, Error> {
+    let Some(snapshot) = &row.context else {
+        return Ok(vec![]);
+    };
+    let mut queries = Vec::new();
+    for table in layout.context.iter().filter(|t| t.existing) {
+        let mut selected = members(table, snapshot)?;
+        if table.history != History::AppendOnly {
+            selected.extend(
+                snapshot
+                    .closed
+                    .iter()
+                    .filter(|r| r.entity == table.entity)
+                    .cloned(),
+            );
+        }
+        for member in &selected {
+            let values = selected_values(table, &row.log, member, snapshot)?;
+            let mut binder = Binder::new(plan);
+            let mut filters = Vec::new();
+            let mut identity = Vec::new();
+            for (role, column) in &table.columns {
+                if role == "sequence" || (role == "valid_to" && member.valid_to.is_none()) {
+                    continue;
+                }
+                let value = values.get(role).cloned().unwrap_or(Value::Null);
+                let filter = if let Some(lookup) = table.lookups.get(role) {
+                    format!(
+                        "{column}={}",
+                        lookup.expression(lookup.input(member, snapshot)?, &mut binder)?
+                    )
+                } else if value.is_null() {
+                    format!("{column} IS NULL")
+                } else {
+                    format!(
+                        "{column}={}",
+                        binder.value(Param::from_value(value, false)?)?
+                    )
+                };
+                if ["log", "id"].contains(&role.as_str()) {
+                    identity.push(filter.clone());
+                }
+                filters.push(filter);
+            }
+            let mut filter = filters.join(" AND ");
+            if table.history == History::CurrentState {
+                let time = binder.value(Param::Integer(member.valid_from))?;
+                let from = table.key("valid_from")?;
+                let newer = if let Some(sequence) = table.columns.get("sequence") {
+                    let position = binder.value(Param::Unsigned(
+                        row.position.parse().map_err(crate::failure)?,
+                    ))?;
+                    format!("({from}>{time} OR ({from}={time} AND {sequence}>{position}))")
+                } else {
+                    format!("{from}>{time}")
+                };
+                filter = format!("({filter}) OR ({} AND {newer})", identity.join(" AND "));
+            }
+            queries.push((
+                format!("SELECT COUNT(*) FROM {} WHERE {filter}", table.name(base)?),
+                binder.params,
+            ));
+        }
+    }
+    Ok(queries)
 }
