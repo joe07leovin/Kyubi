@@ -14,6 +14,7 @@ use std::{
 };
 const ALICE: &str = "ALICE_TEST_TOKEN_DO_NOT_LOG";
 const BOB: &str = "BOB_TEST_TOKEN_DO_NOT_LOG";
+#[derive(Clone)]
 struct Secrets(BTreeMap<String, String>);
 impl Secrets {
     fn new() -> Self {
@@ -184,7 +185,7 @@ impl Drop for Live {
 }
 impl Live {
     async fn new(settings: settings::Settings, engine: Arc<FakeEngine>, secrets: &Secrets) -> Self {
-        let server = Server::bind(settings, engine.ports(), secrets)
+        let server = Server::bind(settings, engine.ports(), Arc::new(secrets.clone()))
             .await
             .unwrap();
         let address = server.local_addr().unwrap();
@@ -248,6 +249,7 @@ async fn all_look_views_work_over_the_real_listener_with_exact_evidence_and_call
         assert_eq!(response.status(), 200);
         let value: serde_json::Value = response.json().await.unwrap();
         match case.expected {
+            LookReply::Sites(page) => assert_eq!(value, serde_json::to_value(page).unwrap()),
             LookReply::Status(s) => {
                 assert_eq!(value["raw_head"], s.raw_head.map(|n| n.get()).unwrap());
                 assert_eq!(value["sealed_values"], s.sealed_values);
@@ -711,6 +713,7 @@ async fn real_tls_requires_the_pinned_fixture_certificate_and_still_requires_log
     std::fs::write(&cert_path, certificate).unwrap();
     let mut cfg = settings();
     cfg.tls = Some(settings::Tls {
+        client_ca: None,
         certificate: cert_path,
         private_key_reference: "test:key".into(),
     });
@@ -757,16 +760,17 @@ async fn insecure_remote_start_is_refused_before_any_listener_is_opened() {
     let mut cfg = settings();
     cfg.bind = "0.0.0.0:0".parse().unwrap();
     assert!(matches!(
-        Server::bind(cfg.clone(), engine.ports(), &Secrets::new()).await,
+        Server::bind(cfg.clone(), engine.ports(), Arc::new(Secrets::new())).await,
         Err(settings::StartError::RemoteSecurity)
     ));
     cfg.tls = Some(settings::Tls {
+        client_ca: None,
         certificate: "does-not-need-to-exist.pem".into(),
         private_key_reference: "test:key".into(),
     });
     cfg.login_required = false;
     assert!(matches!(
-        Server::bind(cfg, engine.ports(), &Secrets::new()).await,
+        Server::bind(cfg, engine.ports(), Arc::new(Secrets::new())).await,
         Err(settings::StartError::RemoteSecurity)
     ));
 }

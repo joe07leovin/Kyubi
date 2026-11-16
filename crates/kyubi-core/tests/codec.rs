@@ -41,12 +41,15 @@ proptest! {
 
     #[test]
     fn trailing_bytes_are_rejected(record in record(), extra in proptest::collection::vec(any::<u8>(), 1..8)) {
-        let mut bytes = Envelope::seal(SeqId::FIRST, sample_log().genesis(), record).to_bytes();
-        bytes.extend_from_slice(&extra);
-        prop_assert_eq!(
-            Envelope::decode(&bytes),
-            Err(DecodeError::TrailingBytes { count: extra.len() })
-        );
+        // Versioned site trailers make surplus bytes ambiguous with a malformed extension.
+        // Both legacy and enrolled formats must refuse them, regardless of the diagnostic category.
+        let legacy = Envelope::seal(SeqId::FIRST, sample_log().genesis(), record.clone());
+        let enrolled = Envelope::seal_at_site(SeqId::FIRST, sample_log().genesis(), record, kyubi_core::EdgeId::new("plant-one").unwrap());
+        for envelope in [legacy, enrolled] {
+            let mut bytes = envelope.to_bytes();
+            bytes.extend_from_slice(&extra);
+            prop_assert!(Envelope::decode(&bytes).is_err());
+        }
     }
 
     #[test]

@@ -26,6 +26,13 @@ use tokio::io::AsyncWriteExt;
 /// Diagnostics retain causes; private settings and credentials are never formatted.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// Typed package failure retained until the private wire redacts it for its caller.
+    #[error("{source}")]
+    Cause {
+        /// Original typed cause, with its causal chain intact.
+        #[source]
+        source: Arc<dyn std::error::Error + Send + Sync>,
+    },
     /// Permanent, redacted far-side version mismatch; retry cannot repair it.
     #[error("{0}")]
     Compatibility(String),
@@ -71,6 +78,13 @@ pub enum Error {
 }
 
 impl Error {
+    /// Preserve a concrete package error at the shared capability boundary.
+    pub fn cause(source: impl std::error::Error + Send + Sync + 'static) -> Self {
+        Self::Cause {
+            source: Arc::new(source),
+        }
+    }
+
     /// Retain an operating-system error together with the failed path.
     pub fn io(path: &std::path::Path, error: impl std::fmt::Display) -> Self {
         Self::Detail(format!("{}: {error}", path.display()).replace(['\r', '\n'], " "))
@@ -442,7 +456,7 @@ impl Session {
                     .frame()
                     .await
                     .map_err(|error| Error::io(&self.path, error))?;
-                if !framing::within_depth(frame, self.policy.json_depth.get()) {
+                if !kyubi_process::json::within_depth(frame, self.policy.json_depth.get()) {
                     return Err(Error::Protocol);
                 }
                 let reply: Reply = serde_json::from_slice(frame).map_err(|_| Error::Protocol)?;

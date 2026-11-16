@@ -1,0 +1,4 @@
+values_per_second = 1
+warmup_ms = 100
+measurement_ms = 1000
+conditions = "Confirmed sequential import over loopback mTLS; actual capacity is measured by the shared stress runner"

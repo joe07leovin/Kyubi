@@ -310,6 +310,8 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             PROCESS,
             CONTEXT,
             NAMES,
+            // Neutral capability/value ports; this does not admit a central engine or HTTP server.
+            "kyubi-engine-api",
             // Shared page delivery/intake framework used by the business starter.
             "kyubi-ingest-json",
             "kyubi-source-process",

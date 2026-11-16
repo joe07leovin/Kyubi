@@ -78,3 +78,11 @@ WAL fault fixture. Site mutation and truncation are refused by
 `site_is_sealed_without_rewriting_legacy_evidence`. Clippy all targets on the seven touched
 crates passes. Full-workspace, smoke and end-to-end link checks remain for the complete build.
 Status stays BRIEF while parts 2–5 and the tutorial are being built.
+
+Part 2: installed sealed-link destination captures pinned public CA/certificate material and a
+private-key reference, negotiates its actual version over mTLS and confirms only an exact
+sequence/hash. Retry/bookmark ownership stays in the existing host. Shared bounded HTTP/JSON
+helpers replace the duplicate response/depth readers. Neutral link/enrolment ports and TLS
+admission are prepared for the central owner. CSR proof/issuer policy and secret Debug tests
+pass. Architecture and both-format codec properties pass; the installed network checks are
+recorded with the complete receiver below. Status remains BRIEF for the remaining parts.

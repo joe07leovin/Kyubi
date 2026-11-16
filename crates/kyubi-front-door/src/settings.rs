@@ -10,6 +10,24 @@ use std::{
 /// Startup refusal is typed and never includes credential or key material.
 #[derive(Debug, thiserror::Error)]
 pub enum StartError {
+    /// Owned TLS preparation task failed.
+    #[error("TLS preparation task failed: {0}")]
+    Preparation(#[from] tokio::task::JoinError),
+    /// Replication cannot run without certificate-verified TLS.
+    #[error("The site link requires TLS and a client certificate authority")]
+    LinkEncryption,
+    /// Public client trust could not be read.
+    #[error("Client trust material is unavailable: {0}")]
+    ClientMaterial(#[from] kyubi_security::Error),
+    /// Public client CA parsing failed.
+    #[error("Client trust PEM is invalid: {0}")]
+    ClientPem(#[from] std::io::Error),
+    /// Invalid trust anchor.
+    #[error("Client trust certificate is invalid: {0}")]
+    ClientCertificate(#[from] tokio_rustls::rustls::Error),
+    /// Certificate verifier configuration failed.
+    #[error("Client certificate verifier failed: {0}")]
+    ClientVerifier(#[from] tokio_rustls::rustls::server::VerifierBuilderError),
     /// Invalid policy, reference, name or incompatible limits.
     #[error("Invalid front door settings")]
     Settings,
@@ -24,7 +42,13 @@ pub enum StartError {
     Tls,
     /// Binding, accepting or discovering the listener address failed.
     #[error("Front door listener is unavailable")]
-    Listener,
+    Listener(#[source] std::io::Error),
+    /// Connection admission was closed.
+    #[error("Connection admission closed: {0}")]
+    Admission(#[from] tokio::sync::AcquireError),
+    /// Credential lookup failed without exposing its value.
+    #[error("TLS credential failed: {0}")]
+    Credential(#[from] kyubi_core::credentials::CredentialError),
 }
 /// Every operational number is captured deployment data.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -87,6 +111,8 @@ pub struct Identity {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tls {
+    /// Optional client trust authority. Certificates are verified by TLS; absence is only for enrolment.
+    pub client_ca: Option<PathBuf>,
     /// Public PEM chain; read using shared bounded certificate infrastructure.
     pub certificate: PathBuf,
     /// Private key reference resolved through the injected credential provider.
@@ -184,6 +210,7 @@ mod tests {
         s.bind = "0.0.0.0:0".parse().unwrap();
         assert!(matches!(s.validate(), Err(StartError::RemoteSecurity)));
         s.tls = Some(Tls {
+            client_ca: None,
             certificate: "fixture.pem".into(),
             private_key_reference: "env:KEY".into(),
         });
