@@ -219,6 +219,8 @@ impl Serialize for Face<'_> {
             puback: _,
             puback_at: _,
             diagnostic: _,
+            state: _,
+            next_try: _,
         } = v;
 
         let mut m = s.serialize_map(None)?;
@@ -231,6 +233,8 @@ impl Serialize for Face<'_> {
         m.serialize_entry("puback_us", &v.puback.map(|v| v.as_micros()))?;
         m.serialize_entry("puback_at_ms", &v.puback_at.map(|v| v.get()))?;
         m.serialize_entry("diagnostic", &v.diagnostic)?;
+        m.serialize_entry("state", &v.state)?;
+        m.serialize_entry("next_try_ms", &v.next_try.map(|v| v.get()))?;
         m.end()
     }
 }
