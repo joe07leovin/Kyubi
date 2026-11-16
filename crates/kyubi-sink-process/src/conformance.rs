@@ -454,6 +454,7 @@ pub async fn contract<F: Fixture + 'static>(
     refusals(fixture.clone()).await;
     bookmarks(fixture.clone()).await;
     slow(fixture.clone()).await;
+    slow_disk(fixture.clone()).await;
     outage(fixture.clone()).await;
     together(fixture.clone()).await;
     restarts(fixture.clone()).await;
@@ -1332,6 +1333,97 @@ impl PositionStore for CrashOnce {
         }
         self.inner.save(destination, log, through)
     }
+}
+/// Position store on a slow disk: each save takes `pause`, and `saving` is set meanwhile.
+struct SlowDisk {
+    inner: FilePositions,
+    pause: Duration,
+    saving: std::sync::atomic::AtomicBool,
+}
+impl PositionStore for SlowDisk {
+    fn load(
+        &self,
+        destination: &str,
+        log: &kyubi_core::LogId,
+    ) -> Result<Option<SeqId>, kyubi_core::AdapterError> {
+        self.inner.load(destination, log)
+    }
+    fn save(
+        &self,
+        destination: &str,
+        log: &kyubi_core::LogId,
+        through: SeqId,
+    ) -> Result<(), kyubi_core::AdapterError> {
+        use std::sync::atomic::Ordering;
+        self.saving.store(true, Ordering::SeqCst);
+        std::thread::sleep(self.pause);
+        let saved = self.inner.save(destination, log, through);
+        self.saving.store(false, Ordering::SeqCst);
+        saved
+    }
+}
+
+/// Slow disk: a bookmark save that takes long holds no async worker (other work runs
+/// meanwhile), the position moves only once the save is on disk, and a turn cut off during
+/// its save leaves the save to finish first on the next turn: nothing resent, never backwards.
+pub async fn slow_disk<F: Fixture + 'static>(fixture: Arc<F>) {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    let directory = tempfile::tempdir().unwrap();
+    let records = 4;
+    let wal = sealed(&directory.path().join("log"), "slow-disk", records).await;
+    let mut log = wal.reader();
+    let disk = Arc::new(SlowDisk {
+        inner: FilePositions::new(directory.path().join("positions")),
+        pause: Duration::from_secs(2),
+        saving: false.into(),
+    });
+    let mut sink = sink(fixture.clone(), "slow-disk", disk.clone());
+    let mut session = fixture.open(log.log()).await.unwrap();
+    let before = fixture.confirmed().len();
+    let ticks = AtomicU32::new(0);
+    let ticker = async {
+        loop {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            if disk.saving.load(Ordering::SeqCst) {
+                ticks.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+    };
+    // Cut the turn off while its save is still on the disk.
+    let cut = Duration::from_millis(1500);
+    let turned = tokio::select! {
+        turned = tokio::time::timeout(cut, sink.turn(&mut log, &mut *session)) => turned,
+        () = ticker => unreachable!(),
+    };
+    assert!(turned.is_err(), "the save outlasts the cut");
+    assert!(disk.saving.load(Ordering::SeqCst), "cut during the save");
+    let ticked = ticks.load(Ordering::SeqCst);
+    assert!(
+        ticked >= 20,
+        "other work ran during the save: {ticked} ticks"
+    );
+    assert_eq!(sink.position(), None, "the position waits for the save");
+    let confirmed = fixture.confirmed()[before..].to_vec();
+    assert!(
+        !confirmed.is_empty(),
+        "the batch was confirmed before the save"
+    );
+    // The next turn finishes that save first, then goes on from it.
+    drive(&mut sink, &mut log, &mut *session).await.unwrap();
+    assert_eq!(sink.position().map(SeqId::get), Some(records));
+    let sent = fixture.confirmed();
+    assert!(
+        sent[before..].iter().map(|s| s.get()).eq(1..=records),
+        "each record once, in order: {:?}",
+        &sent[before..]
+    );
+    assert_eq!(
+        disk.load("slow-disk", log.log()).unwrap().map(SeqId::get),
+        Some(records)
+    );
+    let _ = session.close().await;
+    drop(log);
+    wal.close().await.unwrap();
 }
 async fn sealed(path: &Path, name: &str, count: u64) -> WalWriter<Sealing> {
     let log = kyubi_core::LogId::raw(kyubi_core::EdgeId::new(name).unwrap());
