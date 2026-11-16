@@ -54,6 +54,9 @@ impl ImportPlan {
 ///    `log`'s genesis for an empty log. Anything else is [`ImportError::Chain`].
 ///
 /// Chain error indexes are positions in `batch`.
+///
+/// # Errors
+/// The batch does not extend the verified local chain or contains invalid evidence.
 pub fn plan_import<F>(
     log: &LogId,
     head: Option<ChainHead>,

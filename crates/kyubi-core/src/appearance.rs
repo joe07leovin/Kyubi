@@ -93,6 +93,9 @@ pub struct Appearance {
 }
 impl Appearance {
     /// Refuse terminal control injection; file size admission belongs to the host.
+    ///
+    /// # Errors
+    /// The wordmark is empty or the branding contains control characters.
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.wordmark.trim().is_empty() {
             return Err("Appearance wordmark cannot be empty");

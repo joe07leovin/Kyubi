@@ -115,6 +115,9 @@ impl Snapshot {
             .collect()
     }
     /// Close only changed/removed meanings. Exact replay is idempotent.
+    ///
+    /// # Errors
+    /// A replacement is not a new chronological meaning or a removal predates the existing meaning.
     pub fn transition(&mut self, previous: Option<&Self>) -> Result<(), String> {
         let fresh = self.rows();
         let mut old: BTreeMap<_, _> = previous
@@ -149,6 +152,9 @@ impl Snapshot {
         self.validate()
     }
     /// Validate declarations, references, unique identities, and temporal consistency.
+    ///
+    /// # Errors
+    /// A type, thing, relationship, approved set or temporal interval is invalid or inconsistent.
     pub fn validate(&self) -> Result<(), String> {
         if self.version.is_empty() {
             return Err("Context version is empty".into());

@@ -14,6 +14,9 @@ pub struct SourcePosition {
     pub at: TimestampMs,
 }
 /// Reject malformed representation before any durable or far-side effect.
+///
+/// # Errors
+/// The token is empty, exceeds `maximum` bytes, or contains control characters.
 pub fn validate_token(token: &str, maximum: usize) -> Result<(), String> {
     if token.is_empty() {
         return Err("source position token is empty".into());
@@ -28,6 +31,9 @@ pub fn validate_token(token: &str, maximum: usize) -> Result<(), String> {
 }
 impl SourcePosition {
     /// Validate the representation; the package's declared byte budget is checked at admission.
+    ///
+    /// # Errors
+    /// The replay token is empty or contains control characters.
     pub fn validate(&self) -> Result<(), ValueError> {
         validate_token(&self.token, usize::MAX).map_err(|_| ValueError::InvalidAdapterSource)
     }
@@ -51,11 +57,17 @@ impl SourcePosition {
 /// Receipt of an atomic durable append; never called for merely queued data.
 pub trait SealObserver: Send + Sync {
     /// Publish a host-verified durable boundary to the live source session.
+    ///
+    /// # Errors
+    /// The observer cannot accept the durable receipt.
     fn sealed(&self, position: SourcePosition) -> Result<(), crate::SourceError>;
 }
 
 /// Find the last verified boundary for exactly one connection ownership.
 /// The log remains the only persistent position store.
+///
+/// # Errors
+/// Replaying the log fails; no position is returned from an incomplete scan.
 pub fn last_sealed<'a>(
     reader: &'a dyn crate::LogReplay,
     device: &DeviceId,

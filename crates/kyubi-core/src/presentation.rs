@@ -24,6 +24,9 @@ impl QualityWords {
         }
     }
     /// Reject invisible, multiline or ambiguous labels.
+    ///
+    /// # Errors
+    /// Quality words are empty, repeated or contain line breaks.
     pub fn validate(&self) -> Result<(), String> {
         let words = [&self.good, &self.uncertain, &self.bad, &self.gap];
         if words

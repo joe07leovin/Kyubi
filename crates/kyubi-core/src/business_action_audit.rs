@@ -37,6 +37,9 @@ impl BusinessActionAudit {
     /// Computes a decision using current policy and trusted evidence.
     /// The caller supplies the durably sealed request reference and must seal
     /// this result before creating a distinct execution intent.
+    ///
+    /// # Errors
+    /// The proposal or its bound review evidence is invalid.
     pub fn reviewed(
         request_ref: RecordRef,
         request: &BusinessActionRequest,

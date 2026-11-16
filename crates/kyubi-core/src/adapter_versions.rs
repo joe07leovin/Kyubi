@@ -60,6 +60,9 @@ fn compare(a: &str, b: &str) -> Option<std::cmp::Ordering> {
 }
 impl PeerVersion {
     /// Reject control-bearing text before status/error presentation.
+    ///
+    /// # Errors
+    /// The label or announced version is empty or contains controls.
     pub fn validate(&self) -> Result<(), String> {
         if !token(&self.label) || self.version.as_ref().is_some_and(|v| !token(v)) {
             return Err("Invalid peer version text".into());
@@ -89,6 +92,9 @@ impl Compatibility {
         self.speaks.is_empty() && self.serves.is_empty()
     }
     /// Validate declarations without interpreting any label or driver name.
+    ///
+    /// # Errors
+    /// A version rule or served representation is invalid or duplicated.
     pub fn validate(&self) -> Result<(), String> {
         let mut labels = std::collections::BTreeSet::new();
         for rule in &self.speaks {
@@ -119,6 +125,9 @@ impl Compatibility {
         Ok(())
     }
     /// Require one honest observation for each declaration, including unknowns.
+    ///
+    /// # Errors
+    /// An observation is missing, duplicated, undeclared, malformed, or outside the supported range.
     pub fn check_peer(&self, observations: &[PeerVersion]) -> Result<(), String> {
         self.validate()?;
         let mut seen = std::collections::BTreeSet::new();
@@ -171,6 +180,9 @@ impl Compatibility {
             .collect()
     }
     /// An upgrade may add representations, but must not remove a declared one.
+    ///
+    /// # Errors
+    /// The new declaration drops a previously served representation.
     pub fn preserves(&self, previous: &Self) -> Result<(), String> {
         for served in &previous.serves {
             if !self.serves.contains(served) {
@@ -184,6 +196,9 @@ impl Compatibility {
     }
     /// Admit the exact combination selected by the operator, defaulting only to
     /// the declaration's first combination for an existing unselected setup.
+    ///
+    /// # Errors
+    /// The selected level and shape are not declared by the package.
     pub fn check_selection(
         &self,
         settings: &crate::connection_setup::SetupDraft,

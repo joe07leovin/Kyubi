@@ -146,6 +146,9 @@ pub struct PlanCapacityExceeded {
 }
 
 /// Plan with a host admission budget; preserves normal closure/defer decisions.
+///
+/// # Errors
+/// The number of generated spans would exceed `limit`.
 pub fn plan_backfill_bounded(
     gap: &DataGap,
     support: HistorySupport,

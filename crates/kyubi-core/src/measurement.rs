@@ -11,6 +11,9 @@ pub struct EngineeringRange {
 
 impl EngineeringRange {
     /// Creates a range. Fails if an end is not finite or `min` is above `max`.
+    ///
+    /// # Errors
+    /// The unit text is empty.
     pub fn new(min: f64, max: f64) -> Result<Self, ValueError> {
         if min.is_finite() && max.is_finite() && min <= max {
             Ok(Self { min, max })
@@ -42,6 +45,9 @@ impl UnitOfMeasure {
     pub const MAX_CHARS: usize = 32;
 
     /// Creates a unit of measure. Fails if empty or longer than [`Self::MAX_CHARS`].
+    ///
+    /// # Errors
+    /// Either bound is non-finite or the lower bound exceeds the upper bound.
     pub fn new(value: impl Into<String>) -> Result<Self, ValueError> {
         let value = value.into();
         let chars = value.chars().count();

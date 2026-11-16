@@ -86,6 +86,9 @@ fn observation_valid(o: &CommandObservation) -> bool {
 }
 impl CommandExecutionRecord {
     /// Validates structure; lifecycle/order is checked by the coordinator.
+    ///
+    /// # Errors
+    /// The execution event has invalid or inconsistent command evidence.
     pub fn new(by: ActorId, at: TimestampMs, event: ExecutionEvent) -> Result<Self, ValueError> {
         if !text_valid(by.as_str()) {
             return Err(invalid());

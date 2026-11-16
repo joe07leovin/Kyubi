@@ -22,6 +22,9 @@ pub struct FaultControls {
 }
 impl FaultControls {
     /// Refuse impossible policies rather than rewriting operator choices.
+    ///
+    /// # Errors
+    /// A duration, backoff factor or restart count violates admission or the host policy ordering.
     pub fn validate(self, admission: AdmissionPolicy) -> Result<(), String> {
         if [
             self.min_read_interval_ms,
@@ -44,6 +47,9 @@ impl FaultControls {
         Ok(())
     }
     /// Check before launching any live connection, including replacement workers.
+    ///
+    /// # Errors
+    /// An enabled signal source violates the host pacing or reconnect policy.
     pub fn validate_sources(self, sources: &InstalledSources) -> Result<(), String> {
         for c in &sources.connections {
             if !c.enabled
@@ -57,6 +63,9 @@ impl FaultControls {
         Ok(())
     }
     /// A profile may increase the interval but cannot lower the host floor.
+    ///
+    /// # Errors
+    /// The source interval is below the host floor, its reconnect delay exceeds the ceiling, or its device address is invalid.
     pub fn validate_source(
         self,
         id: &str,
@@ -83,6 +92,9 @@ impl FaultControls {
 /// Canonical physical address: URI host, IP literal or DNS name. A network port,
 /// scheme or resource path never creates a second budget for the same machine.
 /// DNS aliases require the same explicit address; no network lookup is performed.
+///
+/// # Errors
+/// The address is empty, malformed, control-bearing, or contains credentials, a query or a fragment.
 pub fn canonical_device_address(value: &str) -> Result<String, String> {
     let invalid =
         || "Invalid device address: use a host, IP literal or credential-free URI".to_owned();

@@ -32,6 +32,9 @@ fn target_valid(target: &SourceChannel) -> bool {
 pub struct CommandId(String);
 impl CommandId {
     /// Accepts 1–64 printable ASCII characters, without whitespace.
+    ///
+    /// # Errors
+    /// The identifier is empty, longer than 64 bytes, or contains non-graphic ASCII bytes.
     pub fn new(value: impl Into<String>) -> Result<Self, ValueError> {
         let value = value.into();
         if value.is_empty() || value.len() > 64 || !value.bytes().all(|b| b.is_ascii_graphic()) {
@@ -65,6 +68,9 @@ pub struct CommandContext {
 }
 impl CommandContext {
     /// Validates shared actor, reason and lifetime shape without authorising it.
+    ///
+    /// # Errors
+    /// The requester or reason is invalid, or expiry does not follow issue time.
     pub fn validate(&self) -> Result<(), ValueError> {
         if !identity_valid(&self.by)
             || self.reason.trim().is_empty()
@@ -100,6 +106,9 @@ pub struct CommandRequest {
 }
 impl CommandRequest {
     /// Validates the bounded request shape; does not approve or execute it.
+    ///
+    /// # Errors
+    /// The target is not a bounded Int16 channel or the command context is invalid.
     pub fn new(
         id: CommandId,
         target: SourceChannel,
@@ -194,6 +203,9 @@ pub struct CommandPolicy {
 }
 impl CommandPolicy {
     /// Builds a policy. Empty identity lists deny every request or approval.
+    ///
+    /// # Errors
+    /// The target, range, lifetime, observation age or identity lists are invalid.
     pub fn new(
         target: SourceChannel,
         limits: CommandLimits,
@@ -334,6 +346,9 @@ impl CommandRefusal {
 
 /// Pure, fail-closed review. Success is not an execution permit: seal the audit
 /// first and revalidate all volatile checks immediately before execution.
+///
+/// # Errors
+/// Kill state, allowlisting, authentication, lifetime, policy binding, observation, range, step, rate or approval checks refuse the request.
 pub fn review(
     request: &CommandRequest,
     policy: Option<&CommandPolicy>,
@@ -464,6 +479,9 @@ impl CommandAudit {
     /// Creates a review outcome referring to the request's write-log record.
     /// Caller must obtain `at` from the successfully sealed request, not a draft.
     /// The returned event must itself be sealed before any device write.
+    ///
+    /// # Errors
+    /// The request is not in a write log, the gateway identity is invalid, or successful review lacks matching same-edge observation and approval evidence. Refused reviews produce rejection records.
     pub fn reviewed(
         at: RecordRef,
         request: &CommandRequest,
@@ -508,6 +526,9 @@ impl CommandAudit {
         Ok(Self(body))
     }
     /// Records a fail-closed refusal imposed by the shared executor.
+    ///
+    /// # Errors
+    /// The request is not in a write log or the refusing actor identity is invalid.
     pub fn denied(
         at: RecordRef,
         request: &CommandRequest,

@@ -28,6 +28,16 @@ pub struct InMemoryImportLog {
     fail_after: Option<usize>,
 }
 
+impl std::fmt::Debug for InMemoryImportLog {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InMemoryImportLog")
+            .field("log", &self.log)
+            .field("envelopes", &self.envelopes)
+            .field("fail_after", &self.fail_after)
+            .finish_non_exhaustive()
+    }
+}
+
 impl InMemoryImportLog {
     /// An empty import log for `log`, raising alarms to `alarms`.
     pub fn new(log: LogId, alarms: Arc<dyn AlarmSink>) -> Self {
@@ -159,6 +169,9 @@ fn chain_fault(result: Result<ImportReceipt, ImportError>) -> (usize, SeqId, Cha
 }
 
 /// Runs the behaviour every [`LogImport`] must have. Panics on the first violation.
+///
+/// # Panics
+/// The implementation violates the shared import contract.
 pub async fn log_import_contract<F: LogImportFixture>(mut fixture: F) {
     let log = sample_log();
     let src = source();

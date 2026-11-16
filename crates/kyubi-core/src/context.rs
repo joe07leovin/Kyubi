@@ -26,6 +26,9 @@ pub enum Path {
 }
 impl Path {
     /// Admit a validated hierarchy without imposing any level or segment vocabulary.
+    ///
+    /// # Errors
+    /// The path contains an empty level or segment.
     pub fn levels(levels: Vec<Level>) -> Result<Self, ContextError> {
         let mut ids = BTreeSet::new();
         if levels.is_empty()
@@ -127,6 +130,9 @@ pub trait ContextResolver: Send + Sync {
         PointMeaning::default()
     }
     /// Resolve captured fields using the injected schema; absence means raw identity.
+    ///
+    /// # Errors
+    /// The channel has no resolvable context for the requested edition.
     fn resolve(
         &self,
         fields: &BTreeMap<String, String>,

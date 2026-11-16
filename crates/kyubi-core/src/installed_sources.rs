@@ -96,6 +96,9 @@ mod readiness_tests {
 }
 impl SourcePolicy {
     /// Apply the existing operator-selected global admission ceiling to each field.
+    ///
+    /// # Errors
+    /// The pacing, timer, capacity or byte budgets exceed admission or are inconsistent.
     pub fn validate(&self, admission: AdmissionPolicy) -> Result<(), String> {
         self.recovery.validate(admission)?;
         if [
@@ -184,6 +187,9 @@ pub struct RuntimeProfile {
 }
 impl RuntimeProfile {
     /// Validate pure identity, digest and argument shape without executing a program.
+    ///
+    /// # Errors
+    /// The runtime identity, executable, arguments or budget is invalid.
     pub fn validate(&self) -> Result<(), String> {
         if self.id.trim().is_empty()
             || self.id.chars().any(char::is_control)
@@ -239,6 +245,9 @@ pub struct InstalledConnection {
 }
 impl InstalledConnection {
     /// Validate identity, selection and bounds without protocol-specific interpretation.
+    ///
+    /// # Errors
+    /// The connection identity, pin, selection or policy is invalid.
     pub fn validate(&self, admission: AdmissionPolicy) -> Result<Vec<SourceChannel>, String> {
         self.policy.validate(admission)?;
         if self.adapter != self.settings.adapter
@@ -255,6 +264,9 @@ impl InstalledConnection {
     /// Admit exact channel identities without inventing a deployment admission
     /// policy while the bootstrap file is being parsed. Startup/review must also
     /// call `validate` with their captured policy before executing a source.
+    ///
+    /// # Errors
+    /// A declared channel is invalid or its identity is duplicated.
     pub fn declared_channels(&self) -> Result<Vec<SourceChannel>, String> {
         let device = DeviceId::new(&self.id).map_err(|_| "Invalid source connection ID")?;
         let channels = self
@@ -315,6 +327,9 @@ impl SourceCandidate {
 impl InstalledSources {
     /// The enclosing readiness deadline must admit at least one complete adapter exchange.
     /// Individual request budgets remain connection-owned; this does not extend any request.
+    ///
+    /// # Errors
+    /// A connection readiness deadline exceeds the whole-startup deadline.
     pub fn validate_readiness(&self, whole_ms: NonZeroU64) -> Result<(), String> {
         for connection in &self.connections {
             if whole_ms < connection.policy.request_timeout_ms {
@@ -330,6 +345,9 @@ impl InstalledSources {
     /// Capture the exact runtime associated with each source before starting or
     /// replacing workers. Unrelated runtime edits do not alter other sources;
     /// a missing reviewed runtime is an error, never a native-entry fallback.
+    ///
+    /// # Errors
+    /// A selected source requires a runtime missing from the captured catalogue.
     pub fn definitions(
         &self,
         security: crate::configuration::SecurityPolicy,
@@ -339,6 +357,9 @@ impl InstalledSources {
 
     /// Capture one resource family with its pinned runtime and security policy.
     /// Callers choose a declared capability family; session ownership stays local.
+    ///
+    /// # Errors
+    /// A selected source requires a runtime missing from the captured catalogue.
     pub fn definitions_for(
         &self,
         resource: crate::adapter::ResourceKind,
@@ -375,6 +396,9 @@ impl InstalledSources {
         self.runtimes == other.runtimes && self.connections == other.connections
     }
     /// Validate all entries, including disabled connections, without inventing live values.
+    ///
+    /// # Errors
+    /// A connection or runtime is invalid, duplicated, over budget, or refers to a missing runtime.
     pub fn validate(&self, admission: AdmissionPolicy) -> Result<(), String> {
         let mut runtimes = BTreeSet::new();
         for runtime in &self.runtimes {

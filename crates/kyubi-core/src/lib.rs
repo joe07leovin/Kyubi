@@ -14,6 +14,9 @@ macro_rules! text_id {
 
         impl $name {
             /// Creates the identifier. Fails if `value` is empty.
+            ///
+            /// # Errors
+            /// The supplied identifier is empty.
             pub fn new(value: impl Into<String>) -> Result<Self, $crate::error::ValueError> {
                 let value = value.into();
                 if value.is_empty() {

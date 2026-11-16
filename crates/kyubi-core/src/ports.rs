@@ -44,6 +44,9 @@ pub trait Source: Send {
         None
     }
     /// Opens the session with the device or broker.
+    ///
+    /// # Errors
+    /// The adapter cannot establish the source session.
     async fn connect(&mut self) -> Result<(), SourceError>;
 
     /// Streams readings and gaps as they happen, after [`Source::connect`]
@@ -58,6 +61,9 @@ pub trait Source: Send {
     /// When `shutdown` completes, the source stops taking new data from
     /// the device, closes its session, yields every event it has already
     /// received, and ends the stream. Nothing received is dropped.
+    ///
+    /// # Errors
+    /// The stream reports an unrecoverable source failure as an error item.
     fn run(
         &mut self,
         shutdown: BoxFuture<'static, ()>,
@@ -91,6 +97,9 @@ pub trait LogReplay: Send {
     /// Streams stored envelopes in id order, starting at `from`.
     ///
     /// Yields nothing if `from` is past the head.
+    ///
+    /// # Errors
+    /// The stream reports a storage or evidence decoding failure as an error item.
     fn replay(&self, from: SeqId) -> BoxStream<'_, Result<Envelope, LogStoreError>>;
 
     /// The last stored envelope, or `None` for an empty log.
@@ -126,6 +135,9 @@ pub trait LogStore: LogReplay {
     /// Returns only after the whole batch is durable. All or nothing: on error,
     /// no record of the batch is stored and the head is unchanged. An empty
     /// batch is a no-op and returns an empty vector.
+    ///
+    /// # Errors
+    /// The records cannot be sealed or durably stored; the batch is not committed.
     async fn append(&mut self, records: Vec<Record>) -> Result<Vec<Envelope>, LogStoreError>;
 }
 
@@ -142,6 +154,9 @@ pub trait LogImport: LogReplay {
     /// the store also raises an [`Alarm`]. Returns only after the new
     /// envelopes are durable. All or nothing: on error, nothing is stored and
     /// the head is unchanged. An empty batch is a no-op.
+    ///
+    /// # Errors
+    /// The batch forks or fails chain verification, or storage cannot commit it.
     async fn import(&mut self, envelopes: Vec<Envelope>) -> Result<ImportReceipt, ImportError>;
 }
 
@@ -175,6 +190,9 @@ pub trait RowReader: Send + Sync {
     /// later in source time; it carries `late = Some(LateDelivery::Backfill { .. })` and its
     /// source time in `t_origin`. A consumer that needs source-time order sorts by `t_origin`
     /// itself.
+    ///
+    /// # Errors
+    /// The stored rows cannot be read or decoded.
     async fn rows_since(
         &self,
         since: Option<SeqId>,
@@ -185,6 +203,9 @@ pub trait RowReader: Send + Sync {
     ///
     /// Returned alongside rows so consumers can store it with their bookmark and
     /// later detect a rewritten or truncated tail.
+    ///
+    /// # Errors
+    /// The verified stored head cannot be read.
     async fn head(&self) -> Result<Option<ChainHead>, ReadError>;
 }
 
@@ -211,6 +232,9 @@ pub trait Sink: Send {
 
     /// Delivers records from `log` after the position, following the head,
     /// until `shutdown` completes.
+    ///
+    /// # Errors
+    /// The destination or log fails and delivery cannot continue.
     async fn run(
         &mut self,
         log: &mut dyn LogReplay,
@@ -226,6 +250,9 @@ pub trait MappingApply: Send {
     /// Apply the draft (CSV bytes) to the stored mapping. `open_digest` is the digest of the
     /// exported mapping base (hex string, or `"none"` for no prior mapping).
     /// `change` describes who, when, from which file, and how many rows changed.
+    ///
+    /// # Errors
+    /// The mapping cannot be validated or durably applied.
     fn apply(
         &self,
         draft: &[u8],

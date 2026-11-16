@@ -7,6 +7,9 @@ use crate::context::{Knowledge, Level, Path, PointMeaning, ResolvedContext};
 use crate::context_rows::Snapshot;
 use crate::*;
 /// One source identity, also the join key in every context row.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn channel() -> SourceChannel {
     SourceChannel {
         device: DeviceId::new("fixture").unwrap(),
@@ -143,6 +146,9 @@ pub fn snapshot(version: &str, at: i64, measure: &str) -> Snapshot {
     snapshot
 }
 /// One ordinary reading of a point, without inventing any context on the record.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn reading(at: i64, value: i64, known: bool) -> Record {
     let mut channel = channel();
     if !known {
@@ -161,6 +167,9 @@ pub fn reading(at: i64, value: i64, known: bool) -> Record {
     })
 }
 /// Approved set, known and unsure readings, changed set, then a reading after change.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn evidence() -> Vec<Envelope> {
     let mut chain = Chain::new(super::sample_log());
     let mut first = snapshot("approved-a", 1000, "temperature");

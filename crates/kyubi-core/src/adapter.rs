@@ -106,6 +106,9 @@ pub struct SourceRating {
 }
 impl SourceRating {
     /// Refuse unusable or overflowing declarations without imposing a host rate.
+    ///
+    /// # Errors
+    /// The source rating exceeds the declared throughput or frame bounds.
     pub fn validate(&self) -> Result<(), String> {
         if self.conditions.trim().is_empty()
             || self.conditions.chars().any(char::is_control)
@@ -236,6 +239,9 @@ pub fn package_path(value: &str) -> bool {
 impl AdapterManifest {
     /// Common native inventory. Packages fill their own capabilities, policies,
     /// protocol declarations and setup; no adapter is registered by this builder.
+    ///
+    /// # Errors
+    /// The native inventory is empty, duplicated, or disagrees with its package identity.
     pub fn native(
         setup: SetupAdapter,
         file: PackageFile,
@@ -285,6 +291,9 @@ impl AdapterManifest {
     }
     /// Validate opaque per-channel options against their package declaration.
     /// There is no interpretation of setting names or addresses in shared code.
+    ///
+    /// # Errors
+    /// Per-channel settings are undeclared or fail the declared setup constraints.
     pub fn validate_channel_settings(
         &self,
         channel: &crate::adapter_source::WireChannel,
@@ -299,6 +308,9 @@ impl AdapterManifest {
         }
     }
     /// Validate before showing Connect or admitting files; no code is launched.
+    ///
+    /// # Errors
+    /// The manifest has an invalid identity, contract, file, runtime, setup, credential or version declaration, or exceeds its package budget.
     pub fn validate(&self, limits: PackageLimits) -> Result<(), String> {
         self.compatibility.validate()?;
         self.validate_position()?;
@@ -442,6 +454,9 @@ impl AdapterManifest {
     }
 
     /// Validate the opt-in security contract without I/O or deployment default substitution.
+    ///
+    /// # Errors
+    /// Credential requirements do not match the declared reference fields or credential contract.
     pub fn validate_credentials(&self) -> Result<(), String> {
         use crate::connection_setup::SetupValueKind;
         let v2 = self.format_version == CREDENTIAL_PACKAGE_VERSION;
@@ -507,15 +522,27 @@ pub struct PackageReview {
 /// Installed-package infrastructure port; application policy stays outside storage.
 pub trait PackageRepository: Send {
     /// Inspect exact installed versions without executing their code.
+    ///
+    /// # Errors
+    /// The installed package inventory cannot be read or validated.
     fn installed(&self) -> Result<Vec<InstalledAdapter>, String>;
     /// Inspect a host-local candidate without installing or launching it.
+    ///
+    /// # Errors
+    /// The candidate package cannot be read or fails review.
     fn review(&self, source: &str) -> Result<PackageReview, String>;
     /// Revalidate and publish the exact explicitly trusted candidate.
+    ///
+    /// # Errors
+    /// The package or review is invalid, stale, or cannot be installed.
     fn install(&mut self, source: &str, review: &str) -> Result<InstalledAdapter, String>;
 }
 
 impl AdapterManifest {
     /// Replay is explicitly versioned; it never silently downgrades to unacknowledged reads.
+    ///
+    /// # Errors
+    /// The replay-position contract or its token budget is invalid.
     pub fn validate_position(&self) -> Result<(), String> {
         if self.capabilities.contains(&ReadCapability::SealedThrough)
             != self.position_bytes.is_some()

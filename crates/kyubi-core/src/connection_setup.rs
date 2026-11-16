@@ -17,6 +17,9 @@ pub struct SetupDeclaration {
 }
 impl SetupDeclaration {
     /// Refuse unsupported versions before rendering settings.
+    ///
+    /// # Errors
+    /// The declaration version is unsupported.
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.format_version != DECLARATION_VERSION {
             return Err("Unsupported adapter declaration version");
@@ -172,6 +175,9 @@ pub struct SetupReview {
 }
 impl SetupAdapter {
     /// Validate declarations before presenting editable fields.
+    ///
+    /// # Errors
+    /// The setup identity, fields, actions or device identity declaration is invalid.
     pub fn validate(&self) -> Result<(), &'static str> {
         fn identifier(value: &str) -> bool {
             !value.is_empty()
@@ -208,12 +214,18 @@ impl SetupAdapter {
         Ok(())
     }
     /// Local required/byte checks. Host adapters still validate types/policy.
+    ///
+    /// # Errors
+    /// The draft names another adapter, contains unknown fields, or violates a field constraint.
     pub fn validate_draft(&self, draft: &SetupDraft) -> Result<(), &'static str> {
         self.validate_draft_details(draft).map_err(
             |_| "Complete the required settings within their declared types and input limits",
         )
     }
     /// Validate every declared value with actionable, value-redacted field context.
+    ///
+    /// # Errors
+    /// The declaration or draft is invalid; field failures retain their declared label.
     pub fn validate_draft_details(&self, draft: &SetupDraft) -> Result<(), String> {
         self.validate().map_err(str::to_owned)?;
         if draft.adapter != self.id || draft.values.len() != self.fields.len() {
@@ -233,6 +245,9 @@ impl SetupAdapter {
         Ok(())
     }
     /// Start a fresh form from explicitly declared defaults, without activating it.
+    ///
+    /// # Errors
+    /// The setup declaration is invalid.
     pub fn initial_draft(&self) -> Result<SetupDraft, &'static str> {
         self.validate()?;
         Ok(SetupDraft {
@@ -248,6 +263,9 @@ impl SetupAdapter {
 
 impl SetupField {
     /// Validate the declaration and any provided default before exposing a form.
+    ///
+    /// # Errors
+    /// The label, bounds or choice declaration is invalid.
     pub fn validate_declaration(&self) -> Result<(), &'static str> {
         if self.label.chars().any(char::is_control)
             || self.help.chars().any(|ch| ch.is_control() && ch != '\n')
@@ -292,6 +310,9 @@ impl SetupField {
         Ok(())
     }
     /// Shared file/UI checks; error messages never contain the submitted value.
+    ///
+    /// # Errors
+    /// The input exceeds its byte limit, is missing when required, contains controls, or fails its declared type, range or choices.
     pub fn validate_value(&self, value: &str) -> Result<(), &'static str> {
         if value.len() > self.max_bytes.get() || value.chars().any(char::is_control) {
             return Err("Value exceeds the input byte limit or contains control characters");
@@ -439,17 +460,32 @@ pub trait ConfigurationSettingsOwner: Send + Sync {
         SettingsActivation::CollectorRestart
     }
     /// Declared requirements for this independently identified implementation.
+    ///
+    /// # Errors
+    /// The package cannot provide a valid setup declaration.
     fn declaration(&self) -> Result<SetupAdapter, String>;
     /// Read requested values from the captured effective configuration.
+    ///
+    /// # Errors
+    /// The saved configuration cannot be decoded into this package's settings.
     fn read(&self, configuration: &str) -> Result<SetupDraft, String>;
     /// Overlay only owned settings in memory; the original file stays unchanged.
+    ///
+    /// # Errors
+    /// The configuration or requested draft is invalid or cannot be encoded.
     fn overlay(&self, configuration: &str, requested: &SetupDraft) -> Result<String, String>;
     /// Restore a previously retained override. Owners may explicitly migrate old
     /// shapes in memory; fresh operator requests must still use strict overlay.
+    ///
+    /// # Errors
+    /// The retained draft cannot be overlaid on the saved configuration.
     fn restore_saved(&self, configuration: &str, retained: &SetupDraft) -> Result<String, String> {
         self.overlay(configuration, retained)
     }
     /// Labelled before/after review, using the same declared field validation.
+    ///
+    /// # Errors
+    /// Either draft cannot be serialized for comparison.
     fn changes(&self, before: &SetupDraft, after: &SetupDraft) -> Result<String, String> {
         let schema = self.declaration()?;
         schema.validate_draft_details(before)?;

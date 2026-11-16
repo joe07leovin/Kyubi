@@ -72,6 +72,9 @@ pub struct SourceLifecycle {
 }
 impl SourceLifecycle {
     /// Validates actor/device bounds and raw epoch references.
+    ///
+    /// # Errors
+    /// The lifecycle record has an invalid identity, digest, or state transition representation.
     pub fn validate(&self) -> Result<(), ValueError> {
         let valid =
             |s: &str| !s.trim().is_empty() && s.len() <= 128 && !s.chars().any(char::is_control);

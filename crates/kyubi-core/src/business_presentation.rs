@@ -34,6 +34,9 @@ pub struct Declaration {
 
 impl Declaration {
     /// Reject unusable labels, pointers and argument placeholders before installation.
+    ///
+    /// # Errors
+    /// The field order, labels, JSON pointers, argument placeholders or preview/delivery declarations are invalid.
     pub fn validate(&self) -> Result<(), String> {
         let text = |s: &str| !s.trim().is_empty() && !s.chars().any(char::is_control);
         let pointer =

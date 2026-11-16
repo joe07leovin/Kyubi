@@ -58,6 +58,9 @@ pub struct WireProtocol {
 }
 impl WireProtocol {
     /// Validate the open namespace without selecting a driver.
+    ///
+    /// # Errors
+    /// The device or address is empty, or the engineering range is invalid.
     pub fn representation(&self) -> Result<&str, ValueError> {
         if !namespace(&self.namespace) {
             return Err(ValueError::InvalidAdapterSource);
@@ -83,6 +86,9 @@ pub struct WireChannel {
 }
 impl WireChannel {
     /// Admit an exact native/external identity using package-supplied protocol metadata.
+    ///
+    /// # Errors
+    /// The sample identity, sequence, value, quality, or measurement representation is invalid.
     pub fn source_channel(
         &self,
         device: &crate::DeviceId,

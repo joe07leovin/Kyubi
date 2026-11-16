@@ -335,6 +335,9 @@ pub struct ConfigurationPolicy {
 }
 impl ConfigurationPolicy {
     /// Validate the complete snapshot against operator admission budgets and fixed representations.
+    ///
+    /// # Errors
+    /// The candidate settings exceed admission limits or contain invalid paths, budgets or policy combinations.
     pub fn validate(&self) -> Result<(), ConfigurationError> {
         // Three bits are reserved by the bounded host queue implementation.
         // This is representability, not the operator-selected capacity default.
@@ -586,8 +589,14 @@ pub enum ConfigurationError {
 /// Desired-policy repository port. Runtime activation remains a separate WAL event.
 pub trait ConfigurationRepository {
     /// Read one immutable, validated desired snapshot.
+    ///
+    /// # Errors
+    /// The store cannot read the saved settings.
     fn snapshot(&self) -> Result<ConfigurationSnapshot, ConfigurationError>;
     /// Compare-and-swap a complete policy and retain actor/time/parent provenance.
+    ///
+    /// # Errors
+    /// The store cannot persist the settings.
     fn update(
         &mut self,
         expected: Hash32,

@@ -49,6 +49,9 @@ pub(crate) fn validate(parts: &[Part], fields: &[SetupField]) -> Result<(), &'st
 
 /// Resolve once from the pinned package and captured settings, before launching a source.
 /// An explicit override names devices which their connection cannot distinguish.
+///
+/// # Errors
+/// The declaration or settings are invalid, an address part is missing or malformed, or the identity cannot be encoded.
 pub fn address(
     setup: &SetupAdapter,
     settings: &SetupDraft,

@@ -21,6 +21,9 @@ impl EdgeId {
     pub const MAX_LEN: usize = 64;
 
     /// Creates an edge id. Fails unless `value` follows the format above.
+    ///
+    /// # Errors
+    /// The derived log name is empty.
     pub fn new(value: impl Into<String>) -> Result<Self, ValueError> {
         let value = value.into();
         let valid = (1..=Self::MAX_LEN).contains(&value.len())

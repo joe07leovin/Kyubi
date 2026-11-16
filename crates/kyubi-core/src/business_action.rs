@@ -75,6 +75,9 @@ pub struct BusinessActionReview {
 /// scalar commands. Success grants no execution permit. Seal review and intent,
 /// then recheck volatile state before dispatch. Vendor schema/precondition
 /// qualification remains mandatory and independent of this local check.
+///
+/// # Errors
+/// Kill state, allowlisting, authentication, lifetime, policy binding, observation, ownership, rate or approval checks refuse the action.
 pub fn review(
     request: &BusinessActionRequest,
     policy: Option<&BusinessActionPolicy>,
@@ -150,6 +153,9 @@ pub struct BusinessActionRequest {
 impl BusinessActionRequest {
     /// Bounds exact parameter bytes and validates the common request context.
     /// Vendor schema validation and local authorization remain separate checks.
+    ///
+    /// # Errors
+    /// The target, context, requested payload or action identity is invalid.
     pub fn new(
         id: CommandId,
         target: BusinessTarget,

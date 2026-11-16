@@ -45,6 +45,9 @@ pub struct BrowseSnapshot {
 }
 impl BrowseVariable {
     /// Convert validated portable metadata without interpreting protocol keys.
+    ///
+    /// # Errors
+    /// The discovered address, unit or engineering range is invalid.
     pub fn from_discovered(
         named: DiscoveredChannel,
     ) -> Result<(Self, EngineeringProperties), String> {
