@@ -27,3 +27,44 @@ A conflicting child count names both original sentences and their pack files.
 An inverted count range is refused as `invalid cardinality`. An empty selection
 supplies no rules and does not read a directory. These fixtures use temporary
 folders; they do not read or change a running installation.
+
+For a site-owned history table, declare `existing = true` on its table mapping.
+The default `history = "append_only"` inserts each new meaning and never updates
+an earlier row. For example, with a site's `asset_history(asset_key, valid_from,
+name)` table, derive the end instead of storing it:
+
+```sql
+SELECT asset_key, valid_from,
+       LEAD(valid_from) OVER (PARTITION BY asset_key ORDER BY valid_from) AS valid_to,
+       name
+FROM asset_history;
+```
+
+For the current meaning, select rows for which no newer row exists:
+
+```sql
+SELECT h.* FROM asset_history h
+WHERE NOT EXISTS (
+  SELECT 1 FROM asset_history newer
+  WHERE newer.asset_key = h.asset_key AND newer.valid_from > h.valid_from
+);
+```
+
+For an as-of query, restrict both candidates to the requested time (`$1` is a
+bound timestamp parameter):
+
+```sql
+SELECT h.* FROM asset_history h
+WHERE h.valid_from <= $1 AND NOT EXISTS (
+  SELECT 1 FROM asset_history newer
+  WHERE newer.asset_key = h.asset_key
+    AND newer.valid_from > h.valid_from AND newer.valid_from <= $1
+);
+```
+
+These examples require distinct start times per key. A site requiring filled
+end-time columns declares `history = "close_by_update"`; a site storing only one
+row per thing declares `history = "current_state"`. Both modes require UPDATE
+permission at connect. Missing permission refuses the connection before writes,
+naming the table and required permission. Neither mode deletes rows. Managed
+history tables keep their existing close-and-insert behavior.

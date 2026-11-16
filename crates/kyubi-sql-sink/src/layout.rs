@@ -87,6 +87,9 @@ pub struct Influx {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layout {
+    /// Evidence and reading tables already exist; execute no creation statements.
+    #[serde(default)]
+    pub existing: bool,
     pub table: String,
     pub column: Vec<Column>,
     #[serde(default)]

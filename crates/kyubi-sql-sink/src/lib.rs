@@ -1,6 +1,8 @@
 //! Shared sealed-row identity and transaction orchestration. Drivers own SQL dialects.
 /// Shared temporal context projection using reviewed layout identifiers.
 pub mod context_layout;
+/// Validation of destination-owned tables through reviewed catalog queries.
+pub mod existing;
 pub mod layout;
 pub mod readable;
 use async_trait::async_trait;

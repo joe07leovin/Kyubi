@@ -82,6 +82,13 @@ PostgreSQL simulator. The reviewer runs the real servers.
   reviews and approves, stored as settings; write the site's own keys, looked up by a
   natural key the mapping names (for example the equipment tag), never Kyubi's ids.
 
+## Owner decision: site-owned history
+Site-owned tables are append-only by default. Each change inserts its valid_from;
+the next row implies the preceding end. Document current/as-of queries. A mapping
+may explicitly choose close-by-update or current-state mode; check UPDATE permission
+at connect and refuse with a plain cause if absent. Never DELETE. Managed tables
+retain their present behavior. Test all modes.
+
 ## Result
 Rules part: pack-defined member counts and exclusions; inherited relationship assertions
 are exposed through ContextResolver. Contradicting inherited counts/exclusions are refused
@@ -91,3 +98,92 @@ Clippy with warnings denied PASS. No dependency or Rust pin changes.
 Tutorial: initial dictionary fixture in docs/tutorials/024-context-as-tables.md exercised.
 Remaining: generic shapes, derived tables, existing-table mapping, simulator tutorial,
 shared sink failure/load/security cases and full-workspace gate. Not BUILT.
+
+Checkpoint (not a completed part): SQL history modes and PostgreSQL catalog validation are
+implemented locally. SQL tests: 23 unit and 4 integration PASS; touched-crate Clippy PASS.
+The independent SQL test exercises append-only and close-by-update as-of joins and current-state
+replay. Catalog checks refuse missing/incompatible columns before statements; update modes
+refuse missing UPDATE permission. No DELETE is generated. Own tables retain the old behavior.
+The owner's decision and current/as-of query examples are recorded in the tutorial.
+Still incomplete: generic shapes and derived tables; catalog key discovery, reviewed mapping
+proposals and natural-key lookup; all-database profiles; append-only removal/tie semantics;
+shared-suite load/failure/security coverage and PostgreSQL simulator tutorial for site tables.
+This checkpoint is committed separately; full SQL mapping remains in progress.
+
+Cloud verification limitation (owner: not a blocker): no trusted filesystem is mounted for real WAL-backed tests. Both
+/workspace and /tmp are overlay. The workspace gate failed in kyubi-bin (66 failures),
+then stopped; later package tests were not executed by that command. The focused test
+run_reload::tests::context_uses_the_same_durable_receipt_and_replay_does_not_seal_a_second_transition
+was repeated directly from the workspace-built test binary and failed again with
+Open(UnsafeStorage { filesystem: "overlay" }). No WAL safety bypass was applied.
+The laptop reviewer runs these tests. Preserve storage refusal; continue implementation here.
+
+Tests explicitly refused by storage in this run:
+- `inspect::tests::concurrent_writer_pages_preview_bounds_filters_and_foreign_links`
+- `inspect::tests::business_index_skips_a_scanned_telemetry_prefix_and_extends_after_append`
+- `inspect::tests::corruption_is_reported_without_repair_or_byte_mutation`
+- `inspect::tests::generic_business_fields_and_two_source_fixture`
+- `inspect::tests::inspection_policy_controls_warm_business_index_pages`
+- `inspect::tests::inspection_policy_reaches_real_reader_and_preview_without_changing_refs`
+- `inspect::tests::large_logs_keep_only_a_page_and_filtered_scan_advances`
+- `log_view::tests::last_n_shows_the_newest_with_value_quality_and_the_exact_source_address`
+- `log_view::tests::live_read_finishes_at_its_opening_snapshot_and_next_read_sees_the_new_tail`
+- `log_view::tests::rejected_workspace_labels_cannot_fall_back_to_shipped_words`
+- `log_view::tests::tag_gaps_since_and_json_pick_what_they_say`
+- `log_view::tests::verify_prints_records_segments_and_head_and_reports_damage`
+- `mapping_commit::tests::recovery_after_a_crash_before_activation_completes_the_import_once`
+- `mapping_commit::tests::recovery_after_a_crash_between_activation_and_the_audit_seals_it_once`
+- `mapping_commit::tests::recovery_after_a_crash_between_the_audit_and_the_marker_removal_does_not_duplicate_it`
+- `mapping_commit::tests::a_clean_commit_activates_the_bundle_seals_one_audit_and_clears_the_marker`
+- `mapping_commit::workspace_recovery::active_revision_integrity_covers_mapping_rules_and_collection_even_after_marker_removal`
+- `mapping_commit::workspace_recovery::interrupted_combined_revision_recovers_once_before_and_after_activation_and_audit`
+- `mapping_commit::tests::the_audit_names_the_bundle_its_digest_and_a_transaction_unique_to_each_import`
+- `mapping_commit::tests::stale_commit_cannot_stage_activate_or_write_history`
+- `mapping_import::tests::a_first_run_import_creates_the_absent_state_folder_and_check_leaves_it_absent`
+- `mapping_import::tests::a_workbook_is_imported_and_its_problems_use_the_headers_it_shows`
+- `mapping_import::tests::csv_and_xlsx_exports_protect_two_engineers_and_accept_current_and_first_imports`
+- `mapping_import::tests::each_stored_import_is_one_chained_history_record_and_nothing_else_is`
+- `mapping_import::tests::unknown_machine_types_and_measures_warn_and_are_proposed`
+- `mapping_import::tests::five_yes_rows_are_stored_after_the_list_and_a_re_import_shows_only_the_change`
+- `operations::tests::roundtrip_fresh_stale_clock_skew_and_unavailable_measurements`
+- `operations::tests::configured_source_counts_are_not_limited_by_a_second_fixed_decoder_cap`
+- `operations::tests::slow_sampler_never_blocks_the_run_and_clean_stop_is_observable`
+- `operations::tests::storage_cache_is_additive_and_refuses_invalid_measurements`
+- `operations::tests::unobserved_destination_position_is_not_zero_backlog`
+- `replica::tests::local_replica_import_refuses_and_alarms_a_fork`
+- `replica::tests::replica_publish_and_import_stop_at_the_acknowledged_head`
+- `replica::tests::replica_startup_refuses_missing_acked_and_damaged_segments_without_repair`
+- `run::source_handover::replacing_one_worker_preserves_the_other_and_seals_its_entire_tail`
+- `run::tests::an_oversized_record_becomes_a_loss_gap_between_its_neighbours`
+- `run::tests::backfilled_readings_sealed_late_do_not_move_the_downtime_gap_start_back`
+- `run_backfill::tests::a_different_history_value_within_the_skew_of_a_stored_live_one_is_a_conflict`
+- `run_backfill::tests::a_history_value_equal_to_a_stored_live_one_within_the_skew_is_a_duplicate`
+- `run_backfill::tests::an_outage_is_one_history_job_through_the_first_sealed_good_reading`
+- `run_backfill::tests::damaged_membership_scan_never_prunes_from_a_partial_answer`
+- `run_backfill::tests::endpoint_scope_excludes_old_disk_and_recent_dedupe_keys`
+- `run_backfill::tests::small_configured_cache_preserves_disk_dedupe_and_live_load_uses_configured_threshold`
+- `run_business::tests::business_receipt_waits_for_sync_and_retry_survives_reopen`
+- `run_business::tests::native_retained_delivery_uses_existing_writer_and_independent_wal_readback`
+- `mapping_import::tests::the_site_rules_sheet_is_stored_on_import_and_applied_on_the_next_export`
+- `run_reload::tests::a_valid_looking_mutated_bundle_cannot_borrow_its_original_import_approval`
+- `run_reload::tests::activation_waits_for_durable_ack_and_names_the_actual_raw_boundary`
+- `run_reload::tests::context_uses_the_same_durable_receipt_and_replay_does_not_seal_a_second_transition`
+- `run_reload::tests::collection_revision_is_validated_without_mutating_active`
+- `run_reload::tests::context_uses_the_sealed_approval_time_and_exact_immutable_mapping_bundle`
+- `run_kokonoe::tests::upgraded_installed_package_resumes_the_destination_without_republishing_its_prefix`
+- `run_kokonoe::tests::destination_starts_and_resumes_beyond_windows_legacy_path_limit`
+- `run_reload::tests::readiness_timeout_is_sealed_and_retained_in_the_status_cache`
+- `run_sources::tests::declared_worker_budget_replaces_hidden_cap_with_sealed_lifecycle_evidence`
+- `run_sources::tests::previous_epoch_is_recovered_after_close_and_reopen`
+- `run_reload::tests::unavailable_source_runtime_rejects_activation_and_keeps_active_snapshot`
+- `workspace::ui::package_setup_tests::package_settings_connection_validates_exact_draft_and_commits_audited_revision`
+- `workspace::ui::package_setup_tests::package_new_connection_uses_pinned_form_owned_session_and_existing_transaction`
+- `workspace::ui::package_setup_tests::package_settings_pending_draft_is_preserved_and_applied_draft_rebases_only_read_options`
+- `workspace::ui::package_setup_tests::package_new_connection_preparation_uses_declared_action_and_binds_identity`
+- `workspace::ui::package_setup_tests::package_settings_disabled_channel_uses_its_own_schema_and_preserves_collection`
+- `workspace_context::tests::bootstrap_requires_existing_empty_storage_and_preserves_existing_config`
+
+Other failures in the same binary (not classified as explicit storage refusals):
+- `mapping_review::integration::reviewed_answers_apply_import_show_and_save_agree`
+- `mapping_review::tests::first_import_accepted_and_history_record_matches`
+- `mapping_review::tests::stale_base_refused_when_another_commit_lands`
