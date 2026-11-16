@@ -1,5 +1,5 @@
 # The destination host finishes its job list
-Status: BRIEF
+Status: BUILT
 
 Branch: main-work/destination-host. It starts from main-work/refused-records with
 main-work/source-safety merged in (text merge only, not yet compiled: make it build first and
@@ -66,5 +66,101 @@ safe reading of machines, the scans, the timing fixes are all merged). Do this, 
 3. Fill in Result per "What breaks" line and set Status: BUILT. Push.
 
 ## Result
-(builder: commit per part; per "What breaks" line, what happens and the test that proves it;
-"assumed" is not accepted.)
+Commits: part 1 `1f76355d` bookmark, part 2 `7b15eee3` slow destination, part 3 `1b47f586`
+waits/down/pace, part 4 `3cbdab03` restarts and status, tutorial `e12a7be6`
+(docs/tutorials/destination-host.md). Catch-up (2026-11-16): `ce3c9e3d` merges origin/main,
+`ab976b55`, `d6e7c00f`, `c585e39a` make it build and pass.
+
+Merge: no textual conflicts. Checked that the merge equals main plus this branch's own parts:
+this branch's diff (`f3f497ec..e12a7be6`) applied on origin/main gives a tree identical to the
+merge (only this file differs), so main's versions of refused-records and source-safety stand.
+What I had to change after the merge:
+- Build: main added an exhaustive front-door serializer for a destination's status; part 4
+  added `state` and `next_try`. They are now sent as `state` and `next_try_ms`, the keys
+  `status --json` already uses (crates/kyubi-front-door/src/wire.rs).
+- Test package carried the credential canary in its own file (part 4's "dies" mode), so the
+  shared contract's privacy check failed on the installed copy. The package now echoes the
+  credential it was given; the hostile test also asserts the cause shows `[redacted]`, so it
+  proves the host removes the real value (testdata/sink_fixture.py, tests/installed.rs).
+- load did not finish in 1,200 s for Kafka, MQTT JSON and Sparkplug. Measured cause: each turn
+  starts a replay at the bookmark. The log's index has one entry per 4,096 frames, so every
+  two-record turn (these test packages run at batches of 2) rescanned up to ~1 MB, about
+  20 ms a turn. The contract's test logs now use `index_stride(16)`, a log setting, not a format
+  change. Load now runs in about 3 min for the slowest package. At a shipped batch of 256
+  this rescan costs about 2 KB a record. A destination shrunk to batches of one is limited by
+  its far side, not by this.
+- Added checks the brief asked for that no test made: `slow` now asserts batches grow back
+  after confirmed batches. `destination_state_cause_and_next_try_survive_the_status_cache`
+  (kyubi-bin) checks that status keeps state, cause and next try, and that an older status
+  without them still reads.
+
+Per "What breaks" line (all in `conformance::contract`, which every destination package's
+conformance test calls unchanged; names are functions in
+crates/kyubi-sink-process/src/conformance.rs):
+- load: `load`. 100,000 records sealed while the far side is down for 10 tries. After it
+  returns, every record arrives once and in order (confirmed == 1..=100000), and the time
+  taken is at least what the records-per-second ceiling allows.
+- far side slow: `slow`. Each record takes 3/5 of the deadline. Batches shrink to one, grow
+  back after confirmed batches, every record arrives once (nothing resent), no alarm, no stop.
+  One record that never finishes stops after `slow_tries` with one alarm, position unmoved and
+  nothing set aside.
+- far side down for 500 tries: `outage`. 500 tries are 500 opens (one child each, nothing
+  else) with 500 waits, all at or under ceiling plus spread, reaching the ceiling. One outage
+  record, one recovery record, and the 20 records arrive in order after recovery.
+- three destinations at the same moment: `together`. The three first waits are not all equal
+  (spread), and each is at most 400 ms.
+- bookmark file: `bookmarks`. Truncated, random bytes, 1 MB, another log's, ahead of the log,
+  and unreadable (a folder in its place) each stop with a cause naming the bookmark, one
+  alarm, nothing resent. Continuing from where the person chose sends only 5 and 6. A missing
+  bookmark with `start = now` begins after the head. A head that cannot be read is retried
+  (no stop, nothing sent), then delivery reaches 6. Kill during save: a partial temporary file
+  beside the bookmark still reads as the old one, and a reader racing 300 saves only ever sees
+  old or new, never broken or backwards.
+- destination task panics at every start: `restarts`. With `restarts_per_hour = 3` it stops
+  with one alarm. The cause names "restarted 3 times" and the panic, and the state is
+  stopped. A second destination run beside it delivers every record and ends cleanly.
+- hostile: `hostile_package_replies_and_error_output_stay_bounded`
+  (crates/kyubi-sink-process/tests/installed.rs). A 32 MB reply and a malformed reply each
+  fail delivery within the deadline. 10 MB of error output does not block the child and the
+  record is confirmed. A package that exits shows its last words with the cause, bounded to
+  the kept size, with the credential redacted. This one runs against the test package only:
+  a real package cannot be made to misbehave without changing it.
+- a month of running: `month`. 50,000 failures (more than a month of tries at the ceiling)
+  keep every wait under the ceiling. Failure and success counters saturate at u32::MAX
+  without wrapping or panicking, and batch size never exceeds the package's. A 10 MB cause is
+  kept at `kept_output_bytes`. 500 saves leave one bookmark file under 4 KB.
+
+Checks run (Linux container, not the Windows laptop; CARGO_INCREMENTAL=0,
+KYUBI_SKIP_DOCKER_TESTS=1, KYUBI_TEST_PLUGIN_PYTHON=python3):
+- `cargo fmt --all --check`: clean. `cargo clippy -D warnings --all-targets` on kyubi-sink-process,
+  kyubi-bin, kyubi-front-door, kyubi-core, kyubi-process, kyubi-config, kyubi-wal,
+  kyubi-sql-sink, kyubi-tui: clean.
+- `cargo test --workspace --no-fail-fast`: 282 test binaries, 1883 passed, 37 ignored (the
+  repository's own `#[ignore]`s; none run), 5 failed. All 5 failed because storage refused
+  them ("No space left on device", os error 28; the container's disk allowance was full):
+  - kyubi-mqtt `installed_sparkplug_delivery_contract`
+  - native-mysql `replay_and_lost_confirmation_keep_exact_remote_rows`, `data_profiles_contract`
+  - native-postgres `replay_and_lost_confirmation_keep_exact_remote_rows`,
+    `installed_sink_shared_contract`
+
+  After freeing space, rerun on their own they pass: kyubi-mqtt `--test installed` 10/10,
+  native-mysql `--test conformance` 11/11, native-postgres `--test conformance` 11/11. Also
+  rerun after the last edits: kyubi-sink-process `--test installed` 4/4 and the new kyubi-bin
+  status test.
+- Environment, not code, in the first run: two tests need an operating-system user name, which
+  the container lacks (`settings::tests::loading_refuses_a_readiness_deadline_below_a_connection_exchange`,
+  `workspace_cli::ingress_component_file_uses_shared_review_reopen_and_stale_protection`), and
+  `parquet_export::exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file` needs
+  KYUBI_PARQUET_DUCKDB_PYTHON. With USER set and a duckdb Python they pass. The counts above
+  are from that run.
+- `tools/smoke/run.py`: 74 PASS, 0 FAIL among the cases that ran. opcua passes short and deep
+  with asyncua installed. Not run:
+  - 22 Docker cases (influxdb-server, kafka, mariadb-server, mqtt-json, mqtt-sparkplug,
+    mqtt-own-names, mysql-server, postgres-server, sqlserver-server, telegraf-in-server,
+    timescaledb-server; short and deep each).
+  - native-openmaint-real needs a real openMAINT server and session.
+  - plc4x-modbus (a source, outside this lane): with the jar built it fails on Linux because
+    tests/smoke_server.py rebinds its port without SO_REUSEADDR ("Address already in use" on
+    the resumed simulator). Not changed here.
+- Not run: the tutorial, step by step after the merge.
+
