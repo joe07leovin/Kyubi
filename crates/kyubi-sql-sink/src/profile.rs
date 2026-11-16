@@ -397,6 +397,12 @@ impl<D: Database> Database for Planned<D> {
                 return Err(Error::Protocol);
             }
             if self.plan.skip_existing || self.plan.context_prepare.is_some() {
+                // Replaying confirmed evidence also fills newly selected context tables.
+                for (sql, params) in
+                    crate::context_layout::statements(&self.layout, &self.table, &self.plan, row)?
+                {
+                    self.driver.execute(&sql, &params).await?;
+                }
                 return Ok(());
             }
         }

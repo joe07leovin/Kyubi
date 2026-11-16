@@ -390,18 +390,44 @@ fn context_rows_use_confirmed_dictionary_meanings_and_leave_guesses_unknown() {
         .unwrap()
     };
     let known = build(row.clone());
-    assert_eq!(known.points[0].measure.as_deref(), Some("temperature"));
-    assert_eq!(known.points[0].unit.as_deref(), Some("Cel"));
+    assert_eq!(
+        known
+            .things
+            .iter()
+            .find(|t| t.entity == "point")
+            .unwrap()
+            .fields["measure"]
+            .as_deref(),
+        Some("temperature")
+    );
+    assert_eq!(
+        known
+            .things
+            .iter()
+            .find(|t| t.entity == "point")
+            .unwrap()
+            .fields["unit"]
+            .as_deref(),
+        Some("Cel")
+    );
     assert!(
         known
-            .assets
+            .things
             .iter()
-            .any(|a| a.kind.as_deref() == Some("tank"))
+            .any(|a| a.fields.get("kind").and_then(Option::as_deref) == Some("tank"))
     );
     row.guessed = "signal_property=temperature".into();
-    assert!(build(row.clone()).points[0].measure.is_none());
+    assert!(
+        build(row.clone())
+            .things
+            .iter()
+            .find(|t| t.entity == "point")
+            .unwrap()
+            .fields["measure"]
+            .is_none()
+    );
     row.status = "suggested".into();
-    assert!(build(row).points.is_empty());
+    assert!(build(row).things.is_empty());
 }
 
 fn counted(sentence: &str) -> String {

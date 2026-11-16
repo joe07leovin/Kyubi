@@ -5,7 +5,7 @@ use crate::{
     layout::Layout,
     profile::{SqlPlan, render},
 };
-use kyubi_core::context_rows::{Entity, Projection, Snapshot};
+use kyubi_core::context_rows::{Projection, Snapshot};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,6 +25,16 @@ pub enum History {
 #[serde(deny_unknown_fields)]
 /// One entity projection; every destination identifier is reviewed layout data.
 pub struct Table {
+    /// Logical type key for every selected column, supplied by the layout.
+    #[serde(default)]
+    pub types: BTreeMap<String, String>,
+    /// Reference attribute to the selected target type.
+    #[serde(default)]
+    pub references: BTreeMap<String, String>,
+    /// Logical columns composing the destination's unique key.
+    pub keys: Vec<String>,
+    /// Named, explicit reason for duplicating attributes across selections.
+    pub denormalization: Option<String>,
     /// The destination owns this table; never issue DDL for it.
     #[serde(default)]
     pub existing: bool,
@@ -32,7 +42,7 @@ pub struct Table {
     #[serde(default)]
     pub history: History,
     /// Logical row family.
-    pub entity: Entity,
+    pub entity: String,
     /// SQL identifier template over the configured evidence table.
     pub table: String,
     /// JSON collection and Influx measurement name.
@@ -42,12 +52,7 @@ pub struct Table {
 }
 impl Table {
     pub(crate) fn type_key(&self, role: &str) -> &str {
-        match role {
-            "valid_from" | "valid_to" => "clock",
-            "log" | "id" | "version" => "identity_log",
-            "label" | "kind" | "level" | "measure" | "unit" | "sort" => "text",
-            _ => "short_text",
-        }
+        self.types.get(role).map(String::as_str).unwrap_or("")
     }
     fn key(&self, role: &str) -> Result<&str, Error> {
         self.columns
@@ -84,15 +89,16 @@ pub fn validate(layout: &Layout) -> Result<(), Error> {
             "Context layout requires one unconditional point identity column".into(),
         ));
     }
-    let mut entities = BTreeSet::new();
     let mut tables = BTreeSet::new();
     let mut documents = BTreeSet::new();
+    let mut attributes = BTreeMap::new();
+    let entities: BTreeSet<_> = layout.context.iter().map(|t| t.entity.as_str()).collect();
     for table in &layout.context {
-        if !entities.insert(table.entity)
+        if table.entity.is_empty()
             || !tables.insert(table.name("")?)
             || !documents.insert(&table.document)
         {
-            return Err(Error::Protocol);
+            return Err(Error::Detail("Duplicate or empty context selection".into()));
         }
         crate::table(&table.document)?;
         if layout.json_metadata.contains_key(&table.document)
@@ -101,33 +107,41 @@ pub fn validate(layout: &Layout) -> Result<(), Error> {
                 .iter()
                 .any(|c| c.name == table.document || c.json_scope == table.document)
         {
-            return Err(Error::Protocol);
+            return Err(Error::Detail(
+                "Context document shadows reading metadata".into(),
+            ));
         }
         let mut columns = BTreeSet::new();
         for (role, column) in &table.columns {
             crate::table(column)?;
-            if !columns.insert(column)
-                || !matches!(
-                    role.as_str(),
-                    "log"
-                        | "id"
-                        | "version"
-                        | "edition"
-                        | "valid_from"
-                        | "valid_to"
-                        | "signature"
-                        | "label"
-                        | "level"
-                        | "kind"
-                        | "parent"
-                        | "child"
-                        | "asset"
-                        | "measure"
-                        | "unit"
-                        | "sort"
-                )
+            if !columns.insert(column) || !table.types.contains_key(role) {
+                return Err(Error::Detail(format!(
+                    "Table {}: duplicate column or missing type for {role}",
+                    table.table
+                )));
+            }
+            if ![
+                "log",
+                "id",
+                "version",
+                "edition",
+                "valid_from",
+                "valid_to",
+                "signature",
+            ]
+            .contains(&role.as_str())
+                && attributes
+                    .insert((&table.entity, role), &table.table)
+                    .is_some()
+                && table
+                    .denormalization
+                    .as_ref()
+                    .is_none_or(|reason| reason.trim().is_empty())
             {
-                return Err(Error::Protocol);
+                return Err(Error::Detail(format!(
+                    "Type {}: attribute {role} stored twice without a named denormalization",
+                    table.entity
+                )));
             }
         }
         for role in [
@@ -141,42 +155,55 @@ pub fn validate(layout: &Layout) -> Result<(), Error> {
         ] {
             table.key(role)?;
         }
-        let roles: &[&str] = match table.entity {
-            Entity::Asset => &["label", "level", "kind"],
-            Entity::Part => &["parent", "child"],
-            Entity::Point => &["asset", "label", "measure", "unit", "sort"],
-        };
-        for role in roles {
-            table.key(role)?;
-        }
-        let expected: BTreeSet<_> = [
-            "log",
-            "id",
-            "version",
-            "edition",
-            "valid_from",
-            "valid_to",
-            "signature",
-        ]
-        .into_iter()
-        .chain(roles.iter().copied())
-        .collect();
-        if table
-            .columns
-            .keys()
-            .map(String::as_str)
-            .collect::<BTreeSet<_>>()
-            != expected
+        if table.keys.is_empty()
+            || table.keys.iter().collect::<BTreeSet<_>>().len() != table.keys.len()
         {
-            return Err(Error::Protocol);
+            return Err(Error::Detail(format!(
+                "Table {}: empty or duplicate keys",
+                table.table
+            )));
+        }
+        for key in &table.keys {
+            table.key(key)?;
+        }
+        for (field, target) in &table.references {
+            table.key(field)?;
+            if !entities.contains(target.as_str()) {
+                return Err(Error::Detail(format!(
+                    "Table {}: reference {field} has no join path to {target}",
+                    table.table
+                )));
+            }
         }
     }
-    if entities
-        != [Entity::Asset, Entity::Part, Entity::Point]
-            .into_iter()
-            .collect()
-    {
-        return Err(Error::Protocol);
+    let root = layout
+        .context_root
+        .as_deref()
+        .ok_or_else(|| Error::Detail("Context layout requires a reading join type".into()))?;
+    if !entities.contains(root) {
+        return Err(Error::Detail(format!(
+            "No selected table for reading join type {root}"
+        )));
+    }
+    let mut reached = BTreeSet::from([root]);
+    loop {
+        let before = reached.len();
+        for table in &layout.context {
+            for target in table.references.values() {
+                if reached.contains(table.entity.as_str()) || reached.contains(target.as_str()) {
+                    reached.insert(table.entity.as_str());
+                    reached.insert(target.as_str());
+                }
+            }
+        }
+        if reached.len() == before {
+            break;
+        }
+    }
+    if let Some(missing) = entities.difference(&reached).next() {
+        return Err(Error::Detail(format!(
+            "Type {missing}: no join path to readings"
+        )));
     }
     Ok(())
 }
@@ -270,7 +297,12 @@ pub fn prepare(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Vec<String
                 ("context_definitions".into(), definitions),
                 (
                     "context_keys".into(),
-                    [table.key("log")?, table.key("id")?, table.key("version")?].join(","),
+                    table
+                        .keys
+                        .iter()
+                        .map(|key| table.key(key))
+                        .collect::<Result<Vec<_>, Error>>()?
+                        .join(","),
                 ),
             ]),
         )?);

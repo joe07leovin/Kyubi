@@ -87,6 +87,8 @@ pub struct Influx {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layout {
+    /// Type joined by reading identities.
+    pub context_root: Option<String>,
     /// Evidence and reading tables already exist; execute no creation statements.
     #[serde(default)]
     pub existing: bool,

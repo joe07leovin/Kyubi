@@ -1,3 +1,4 @@
+context_root = "point"
 table = "{table}_context_readings"
 [json_metadata]
 log = "log_name"
@@ -130,6 +131,10 @@ sql_type = "short_text"
 
 [[context]]
 entity = "asset"
+keys = ["log", "id", "version"]
+types = {log="identity_log", id="identity_log", version="identity_log", edition="short_text", valid_from="clock", valid_to="clock", signature="short_text", label="text", level="text", kind="text"}
+references = {}
+
 table = "{table}_assets"
 document = "assets"
 [context.columns]
@@ -146,6 +151,10 @@ kind = "kind"
 
 [[context]]
 entity = "part"
+keys = ["log", "id", "version"]
+types = {log="identity_log", id="identity_log", version="identity_log", edition="short_text", valid_from="clock", valid_to="clock", signature="short_text", parent="short_text", child="short_text"}
+references = {parent="asset", child="asset"}
+
 table = "{table}_parts"
 document = "parts"
 [context.columns]
@@ -161,6 +170,10 @@ child = "child"
 
 [[context]]
 entity = "point"
+keys = ["log", "id", "version"]
+types = {log="identity_log", id="identity_log", version="identity_log", edition="short_text", valid_from="clock", valid_to="clock", signature="short_text", asset="short_text", label="text", measure="text", unit="text", sort="text"}
+references = {asset="asset"}
+
 table = "{table}_points"
 document = "points"
 [context.columns]

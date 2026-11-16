@@ -166,6 +166,31 @@ impl FilePositions {
     }
 }
 impl PositionStore for FilePositions {
+    fn select_revision(
+        &self,
+        destination: &str,
+        log: &LogId,
+        revision: &str,
+    ) -> Result<(), AdapterError> {
+        let path = self.path(destination, log).with_extension("revision");
+        let mut recorded = Vec::new();
+        if let Ok(file) = std::fs::File::open(&path) {
+            file.take(revision.len() as u64 + 1)
+                .read_to_end(&mut recorded)?;
+        }
+        if recorded == revision.as_bytes() {
+            return Ok(());
+        }
+        // Reset before publishing the new revision: a crash can only cause more replay.
+        Self::write(
+            &self.directory,
+            &self.path(destination, log),
+            &kyubi_core::KokonoePosition::new(log, None).to_bytes(),
+        )?;
+        Self::write(&self.directory, &path, revision.as_bytes())?;
+        Ok(())
+    }
+
     fn load(&self, destination: &str, log: &LogId) -> Result<Option<SeqId>, AdapterError> {
         // Fixed-size, sealed position format; oversized/corrupt evidence replays from start.
         let path = self.path(destination, log);

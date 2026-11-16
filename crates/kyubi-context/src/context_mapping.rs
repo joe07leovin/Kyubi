@@ -245,9 +245,8 @@ pub fn snapshot(
         .iter()
         .map(|c| ((c.device.as_str(), c.address.as_str()), c))
         .collect();
-    let mut assets = BTreeMap::new();
-    let mut parts = BTreeMap::new();
-    let mut points = BTreeMap::new();
+    let mut snapshot = Snapshot::new(version, valid_from);
+    snapshot.schema = engine.shape();
     for (row, mapping) in confirmed.iter().zip(checked) {
         let fields: BTreeMap<_, _> = engine
             .columns()
@@ -276,7 +275,6 @@ pub fn snapshot(
         let channel = by_channel
             .get(&(row.device.as_str(), row.address.as_str()))
             .ok_or("Missing context channel")?;
-        let mut single = Snapshot::new(version.clone(), valid_from);
         let unit = (!row.is_guess("uom_ucum"))
             .then(|| mapping.uom_ucum.clone())
             .flatten()
@@ -285,32 +283,20 @@ pub fn snapshot(
                     .then(|| mapping.uom.as_ref().map(|v| v.as_str().to_owned()))
                     .flatten()
             });
-        single.add(channel.id().to_string(), &context, &meaning, unit)?;
-        for asset in single.assets {
-            if let Some(old) = assets.get(&asset.id) {
-                let old: &kyubi_core::context_rows::Asset = old;
-                if old.kind.is_some() && asset.kind.is_some() && old.kind != asset.kind {
-                    return Err("Conflicting confirmed asset kind".into());
-                }
-                if asset.kind.is_none() {
-                    continue;
-                }
-            }
-            assets.insert(asset.id.clone(), asset);
-        }
-        parts.extend(single.parts.into_iter().map(|p| (p.id.clone(), p)));
-        points.extend(single.points.into_iter().map(|p| (p.id.clone(), p)));
+        let confirmed_fields = fields
+            .into_iter()
+            .filter(|(key, _)| !row.is_guess(key))
+            .collect();
+        crate::shape::add(
+            &mut snapshot,
+            &engine.pack.projection,
+            &channel.id().to_string(),
+            &context,
+            &meaning,
+            unit,
+            &confirmed_fields,
+        )?;
     }
-    let snapshot = Snapshot {
-        version,
-        edition: None,
-        valid_from,
-        assets: assets.into_values().collect(),
-        parts: parts.into_values().collect(),
-        points: points.into_values().collect(),
-        current: vec![],
-        closed: vec![],
-    };
     snapshot.validate()?;
     Ok(snapshot)
 }

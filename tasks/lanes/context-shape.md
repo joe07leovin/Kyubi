@@ -90,6 +90,17 @@ at connect and refuse with a plain cause if absent. Never DELETE. Managed tables
 retain their present behavior. Test all modes.
 
 ## Result
+Generic shapes: removed the fixed entity enumeration and Asset/Part/Point structs.
+Captured declarations and generic confirmed things/relations now drive SQL, JSON/Influx
+and broker selections. Shipped declarations keep projected fields and identifiers.
+Context representation is version 2; storage/sealing machinery and safety are unchanged.
+Reviewed data revisions reset the existing bounded delivery cursor; context replay fills
+new selections even when the sealed evidence was already confirmed. One revision marker
+per destination/log; no per-table cursor. Type/reference/cycle/duplicate checks are generic.
+Core/context suites, generic roundtrip (fourth type/extra attribute/link), broker selections,
+revision cursor and SQL history tests PASS; affected all-target Clippy and fmt PASS.
+Additional cloud storage refusal: `unregistered_installed_package_delivery_contract`
+(kyubi-sink-process/tests/installed.rs), Open(UnsafeStorage, overlay); laptop reviewer runs it.
 Rules part: pack-defined member counts and exclusions; inherited relationship assertions
 are exposed through ContextResolver. Contradicting inherited counts/exclusions are refused
 with source sentences; prohibited confirmed mappings are refused before projection.

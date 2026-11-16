@@ -100,6 +100,11 @@ pub struct ContextError {
 
 /// Schema resolution seam consumed by collectors, publishing, rules and proposals.
 pub trait ContextResolver: Send + Sync {
+    /// Declared thing/relation attributes and references from selected packs.
+    fn shape(&self) -> BTreeMap<String, crate::context_rows::Definition> {
+        BTreeMap::new()
+    }
+
     /// Explicit inheritance and containment assertions, with pack evidence.
     fn relationships(&self, _kind: &str) -> Vec<RelationshipRule> {
         Vec::new()

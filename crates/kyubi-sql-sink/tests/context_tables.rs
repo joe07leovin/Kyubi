@@ -89,11 +89,7 @@ fn context_remap_replay_and_point_time_join_are_layout_independent() {
                 }
             }
         }
-        let points = &layout
-            .context
-            .iter()
-            .find(|t| t.entity == kyubi_core::context_rows::Entity::Point)
-            .unwrap();
+        let points = &layout.context.iter().find(|t| t.entity == "point").unwrap();
         let p = |key: &str| &points.columns[key];
         let read = |field| layout.key(field).unwrap();
         let clock = format!(

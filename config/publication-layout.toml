@@ -36,6 +36,8 @@ value_encoding = "valueEncoding"
 unit = "unit"
 
 [context]
+root_group = "asset"
+groups = { asset = { entity = "asset", single = true }, points = { entity = "point", reference = "asset" }, parts = { entity = "part", reference = "parent" } }
 stream = "kyubi-context"
 root = "kyubi/context"
 [context.keys]

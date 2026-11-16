@@ -57,3 +57,26 @@ enabled_for = []
 required_always = true
 required_for = []
 order = 26
+
+[shape.asset]
+attributes = {label="text", level="text", kind="text"}
+[shape.part]
+attributes = {parent="short_text", child="short_text"}
+references = {parent="asset", child="asset"}
+endpoints = ["parent", "child"]
+acyclic = true
+[shape.point]
+attributes = {asset="short_text", label="text", measure="text", unit="text", sort="text"}
+references = {asset="asset"}
+[projection.asset]
+scope = "hierarchy"
+identity = ["$node"]
+fields = {label="$segment", level="$level", kind="$kind"}
+[projection.part]
+scope = "edge"
+identity = ["$parent", "$node"]
+fields = {parent="$parent", child="$node"}
+[projection.point]
+scope = "member"
+identity = ["$channel"]
+fields = {asset="$owner", label="$label", measure="$measure", unit="$unit", sort="$sort"}

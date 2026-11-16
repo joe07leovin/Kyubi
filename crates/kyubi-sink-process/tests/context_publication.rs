@@ -49,3 +49,29 @@ fn every_asset_has_one_stable_key_and_only_confirmed_rows() {
             .is_some()
     );
 }
+
+#[test]
+fn layout_revision_replays_history_once_without_accumulating_positions() {
+    use kyubi_core::adapter_sink::PositionStore;
+    let dir = tempfile::tempdir().unwrap();
+    let store = kyubi_sink_process::FilePositions::new(dir.path().into());
+    let log = kyubi_core::testing::sample_log();
+    store.select_revision("destination", &log, "first").unwrap();
+    store
+        .save("destination", &log, kyubi_core::SeqId::new(5).unwrap())
+        .unwrap();
+    store.select_revision("destination", &log, "first").unwrap();
+    assert_eq!(store.load("destination", &log).unwrap().unwrap().get(), 5);
+    store
+        .select_revision("destination", &log, "second")
+        .unwrap();
+    assert_eq!(store.load("destination", &log).unwrap(), None);
+    store
+        .save("destination", &log, kyubi_core::SeqId::new(5).unwrap())
+        .unwrap();
+    store
+        .select_revision("destination", &log, "second")
+        .unwrap();
+    assert_eq!(store.load("destination", &log).unwrap().unwrap().get(), 5);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+}
