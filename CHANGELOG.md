@@ -3,6 +3,16 @@
 Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
+## 2026-11-16
+- The shape of context is data: packs declare kinds of things, their parts and fields and the
+  rules between them (is a, has part, must have, usually has, can have, must not have, one of,
+  how many, not both); tables are derived from that shape, normalised, and nothing is ever
+  altered or dropped at a destination. Kyubi can also write into tables a site already has:
+  it reads their schema, proposes a mapping a person approves, writes their own keys, and
+  needs only the right to insert. Checked on PostgreSQL, MySQL, MariaDB, SQL Server,
+  TimescaleDB, InfluxDB and MQTT. (tasks/lanes/context-shape.md, task 024,
+  docs/tutorials/024-context-as-tables.md)
+
 ## 2026-11-15
 - Tests can no longer pass by skipping themselves; the libraries Kyubi uses and the whole
   history are scanned for known weaknesses, disallowed licences and passwords, with every

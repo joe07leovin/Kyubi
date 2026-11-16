@@ -60,6 +60,8 @@ pub enum Unit {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Column {
+    pub lookup: Option<crate::site_mapping::Lookup>,
+    pub lookup_source: Option<Field>,
     pub name: String,
     pub field: Field,
     #[serde(rename = "type")]
@@ -87,6 +89,13 @@ pub struct Influx {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layout {
+    /// Default normalized table derivation from the captured schema.
+    pub derive: Option<crate::derive::Derivation>,
+    /// Type joined by reading identities.
+    pub context_root: Option<String>,
+    /// Evidence and reading tables already exist; execute no creation statements.
+    #[serde(default)]
+    pub existing: bool,
     pub table: String,
     pub column: Vec<Column>,
     #[serde(default)]
@@ -108,6 +117,9 @@ impl Layout {
         let mut json_names = BTreeSet::new();
         let mut influx_names = BTreeSet::new();
         for c in &layout.column {
+            if let Some(lookup) = &c.lookup {
+                lookup.validate()?;
+            }
             crate::table(&c.name)
                 .map_err(|_| invalid(format!("invalid column identifier {}", c.name)))?;
             if !names.insert(&c.name) {
@@ -390,7 +402,7 @@ impl Layout {
         }
         if let Some(snapshot) = &row.context {
             out.extend(crate::context_layout::documents(
-                &self.context,
+                &self.project(&snapshot.schema)?.context,
                 &row.log,
                 snapshot,
             )?);
@@ -499,7 +511,7 @@ impl Layout {
         );
         if let Some(snapshot) = &row.context {
             lines.push_str(&crate::context_layout::influx(
-                &self.context,
+                &self.project(&snapshot.schema)?.context,
                 &row.log,
                 snapshot,
             )?);

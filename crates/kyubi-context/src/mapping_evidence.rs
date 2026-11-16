@@ -572,32 +572,51 @@ pub fn check_equipment_rules(
             }) {
                 continue;
             }
-            let present = rule.alternatives.iter().any(|target| {
-                members.iter().any(|row| {
-                    if measure_of(row) != target.measure {
-                        return false;
-                    }
-                    if let Some(wanted) = &target.sort {
-                        let field = &ontology.bindings.sort;
-                        let fields = std::collections::BTreeMap::from([(
-                            field.clone(),
-                            row.cell(field).to_owned(),
-                        )]);
-                        let confirmed = if MappingStatus::parse(&row.status)
-                            == Some(MappingStatus::Confirmed)
-                            && !row.is_guess(field)
-                        {
-                            std::collections::BTreeSet::from([field.clone()])
-                        } else {
-                            Default::default()
-                        };
-                        ontology.point(&fields, &confirmed).sort.value() == Some(wanted)
+            let matches = |row: &RawMappingRow, target: &kyubi_core::context::ExpectedSignal| {
+                if measure_of(row) != target.measure {
+                    return false;
+                }
+                if let Some(wanted) = &target.sort {
+                    let field = &ontology.bindings.sort;
+                    let fields = std::collections::BTreeMap::from([(
+                        field.clone(),
+                        row.cell(field).to_owned(),
+                    )]);
+                    let confirmed = if MappingStatus::parse(&row.status)
+                        == Some(MappingStatus::Confirmed)
+                        && !row.is_guess(field)
+                    {
+                        std::collections::BTreeSet::from([field.clone()])
                     } else {
-                        true
-                    }
-                })
-            });
+                        Default::default()
+                    };
+                    ontology.point(&fields, &confirmed).sort.value() == Some(wanted)
+                } else {
+                    true
+                }
+            };
+            let count = members
+                .iter()
+                .filter(|row| rule.alternatives.iter().any(|target| matches(row, target)))
+                .count();
+            let alternatives = rule
+                .alternatives
+                .iter()
+                .filter(|target| members.iter().any(|row| matches(row, target)))
+                .count();
+            let present = count != 0;
             let kind = match rule.effect {
+                _ if rule.exclusive && alternatives > 1 => EquipmentRuleKind::PresentCannotHave,
+                _ if rule.cardinality.is_some_and(|bounds| count < bounds.min) => {
+                    EquipmentRuleKind::MissingMustHave
+                }
+                _ if rule
+                    .cardinality
+                    .and_then(|bounds| bounds.max)
+                    .is_some_and(|max| count > max) =>
+                {
+                    EquipmentRuleKind::PresentCannotHave
+                }
                 ExpectationEffect::Required if !present => EquipmentRuleKind::MissingMustHave,
                 ExpectationEffect::Forbidden if present => EquipmentRuleKind::PresentCannotHave,
                 _ => continue,

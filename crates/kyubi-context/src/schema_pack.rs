@@ -135,6 +135,14 @@ pub struct ReviewColumn {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SchemaPack {
+    /// Naming policy for dictionary-derived links and single-member references.
+    pub relationships: Option<crate::shape_rules::Policy>,
+    /// Declared thing and relation types.
+    #[serde(default)]
+    pub shape: BTreeMap<String, kyubi_core::context_rows::Definition>,
+    /// Projection selections from confirmed mapping inputs.
+    #[serde(default)]
+    pub projection: BTreeMap<String, crate::shape::ProjectionRule>,
     /// Optional site-owned evidence choices, inherited with this pack.
     pub evidence: Option<crate::mapping_evidence::EvidencePolicy>,
     /// Typed record slot to physical mapping column name.
@@ -306,6 +314,55 @@ impl Catalog {
                     if !next.summary_keys.is_empty() {
                         merged.summary_keys.clone_from(&next.summary_keys);
                     }
+                    if next.relationships.is_some() {
+                        merged.relationships = next.relationships.clone();
+                    }
+                    for (name, definition) in &next.shape {
+                        if let Some(old) = merged.shape.get_mut(name) {
+                            for (attribute, kind) in &definition.attributes {
+                                if old
+                                    .attributes
+                                    .get(attribute)
+                                    .is_some_and(|prior| prior != kind)
+                                {
+                                    return Err(invalid(name, "child contradicts attribute type"));
+                                }
+                            }
+                            for (field, target) in &definition.references {
+                                if old
+                                    .references
+                                    .get(field)
+                                    .is_some_and(|prior| prior != target)
+                                {
+                                    return Err(invalid(
+                                        name,
+                                        "child contradicts reference target",
+                                    ));
+                                }
+                            }
+                            if !old.endpoints.is_empty()
+                                && !definition.endpoints.is_empty()
+                                && old.endpoints != definition.endpoints
+                            {
+                                return Err(invalid(name, "child contradicts relation endpoints"));
+                            }
+                            old.attributes.extend(definition.attributes.clone());
+                            old.references.extend(definition.references.clone());
+                            if !definition.endpoints.is_empty() {
+                                old.endpoints = definition.endpoints.clone();
+                            }
+                            old.acyclic |= definition.acyclic;
+                        } else {
+                            merged.shape.insert(name.clone(), definition.clone());
+                        }
+                    }
+                    for (name, projection) in &next.projection {
+                        if let Some(old) = merged.projection.get_mut(name) {
+                            old.fields.extend(projection.fields.clone());
+                        } else {
+                            merged.projection.insert(name.clone(), projection.clone());
+                        }
+                    }
                     merged.slots.extend(next.slots.clone());
                     if next.evidence.is_some() {
                         merged.evidence = next.evidence.clone();
@@ -376,7 +433,7 @@ impl Catalog {
 /// One captured schema; immutable and safe to share between readers.
 #[derive(Clone, Debug)]
 pub struct Engine {
-    dictionary: crate::dictionary_pack::Dictionary,
+    pub(crate) dictionary: crate::dictionary_pack::Dictionary,
     naming: crate::naming_pack::Naming,
     /// Resolved metadata, including columns and declared roles.
     pub pack: SchemaPack,
@@ -410,6 +467,7 @@ impl Engine {
         active: BTreeSet<String>,
         limit: NonZeroUsize,
     ) -> Result<Self, ContextError> {
+        crate::shape::validate(&pack.shape, &pack.projection).map_err(|e| invalid("shape", e))?;
         if let Some(policy) = &pack.evidence {
             policy.validate().map_err(|e| invalid("evidence", &e))?;
         }
@@ -586,10 +644,27 @@ impl Engine {
         self
     }
     /// Attach explicitly selected dictionary data.
-    #[must_use]
-    pub fn with_dictionary(mut self, dictionary: crate::dictionary_pack::Dictionary) -> Self {
+    pub fn with_dictionary(
+        mut self,
+        dictionary: crate::dictionary_pack::Dictionary,
+    ) -> Result<Self, String> {
+        crate::shape_rules::apply(
+            &mut self.pack.shape,
+            &dictionary.ontology,
+            self.pack.relationships.as_ref(),
+        )?;
+        for (entity, rule) in &mut self.pack.projection {
+            if let Some(definition) = self.pack.shape.get(entity) {
+                for attribute in definition.attributes.keys() {
+                    rule.fields
+                        .entry(attribute.clone())
+                        .or_insert_with(|| attribute.clone());
+                }
+            }
+        }
+        crate::shape::validate(&self.pack.shape, &self.pack.projection)?;
         self.dictionary = dictionary;
-        self
+        Ok(self)
     }
     /// Captured defaults; no level has privileged treatment.
     pub fn defaults(&self) -> &BTreeMap<String, String> {
@@ -633,6 +708,18 @@ impl Engine {
     }
 }
 impl ContextResolver for Engine {
+    fn shape(&self) -> BTreeMap<String, kyubi_core::context_rows::Definition> {
+        if self.active.is_empty() {
+            BTreeMap::new()
+        } else {
+            self.pack.shape.clone()
+        }
+    }
+
+    fn relationships(&self, kind: &str) -> Vec<kyubi_core::context::RelationshipRule> {
+        self.dictionary.ontology.relationships(kind)
+    }
+
     fn expected(&self, kind: &str) -> Vec<kyubi_core::context::Expectation> {
         self.dictionary.ontology.expected(kind)
     }

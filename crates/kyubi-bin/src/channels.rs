@@ -154,7 +154,7 @@ impl Channels {
             kyubi_context::dictionary_pack::Dictionary::load(&directory,&self.dictionary_selection.packs,limit).map_err(anyhow::Error::msg)?
         };
         self.ontology=Some(dictionary.clone());
-        self.context = self.context.clone().with_naming(naming).with_dictionary(dictionary);
+        self.context = self.context.clone().with_naming(naming).with_dictionary(dictionary).map_err(anyhow::Error::msg)?;
         Ok(())
     }
 

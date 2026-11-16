@@ -497,7 +497,7 @@ impl Line {
     fn of(envelope: &Envelope, names: &Names, policy: InspectionPolicy) -> Self {
         let id = envelope.id();
         match envelope.record() {
-            Record::ContextSnapshot(s)=>Self {id,time:Some(kyubi_core::TimestampMs::new(s.valid_from)),what:What::Context(format!("Context {}: {} assets, {} points",s.version,s.assets.len(),s.points.len()))},
+            Record::ContextSnapshot(s)=>Self {id,time:Some(kyubi_core::TimestampMs::new(s.valid_from)),what:What::Context(format!("Context {}: {} types, {} things",s.version,s.schema.len(),s.things.len()))},
             Record::RawPayload(reading) => {
                 let (name, mapped_unit) = names.name_of(&reading.channel);
                 Self {

@@ -289,6 +289,16 @@ pub trait SetAsideStore: Send + Sync {
 }
 /// Independent durable progress, injected by composition and advanced after confirmation only.
 pub trait PositionStore: Send + Sync {
+    /// Select a reviewed delivery layout revision. Changed revisions replay the same sealed path.
+    fn select_revision(
+        &self,
+        _destination: &str,
+        _log: &LogId,
+        _revision: &str,
+    ) -> Result<(), crate::AdapterError> {
+        Ok(())
+    }
+
     /// Missing, corrupt or wrong-log evidence resumes at the first sequence.
     fn load(&self, destination: &str, log: &LogId) -> Result<Option<SeqId>, crate::AdapterError>;
     /// Persist a confirmed contiguous prefix atomically.

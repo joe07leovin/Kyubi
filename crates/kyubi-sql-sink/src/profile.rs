@@ -16,6 +16,30 @@ use std::{
 #[derive(Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SqlPlan {
+    /// Maximum catalog JSON bytes accepted before parsing destination metadata.
+    pub catalog_bytes: Option<NonZeroUsize>,
+    /// Maximum physical identifier bytes, supplied by the SQL family profile.
+    pub identifier_bytes: Option<NonZeroUsize>,
+    /// Read-only query returning visible table names as a JSON array.
+    pub catalog_tables: Option<String>,
+    /// Read-only query returning unique/primary column sets as JSON arrays.
+    pub catalog_keys: Option<String>,
+    /// Read-only catalog query, returning a JSON array of column name/type pairs.
+    pub catalog_columns: Option<String>,
+    /// Dialect aliases used when comparing catalog types with declared SQL types.
+    #[serde(default)]
+    pub catalog_aliases: BTreeMap<String, String>,
+    /// Explicit widening relationships, indexed by the expected base type.
+    #[serde(default)]
+    pub catalog_widening: BTreeMap<String, Vec<String>>,
+    /// Evidence columns supplied by this profile, validated when all tables preexist.
+    #[serde(default)]
+    pub evidence_columns: BTreeMap<String, String>,
+    /// Read-only permission query returning 1 when UPDATE is granted on the bound table name.
+    pub update_permission: Option<String>,
+    /// Session settings that are safe without schema creation privileges.
+    #[serde(default)]
+    pub prepare_existing: Vec<String>,
     /// Query which actually reports the connected peer's version.
     pub version_query: String,
     /// Optional capture group one selecting a version from a reported banner.
@@ -32,6 +56,8 @@ pub struct SqlPlan {
     pub rollback: Option<String>,
     /// Row statements in their required order.
     pub put: Vec<String>,
+    /// INSERT/SELECT-only statements for destination-owned evidence and readings.
+    pub put_existing: Option<Vec<String>>,
     /// Existing evidence check before writes; conflicting evidence always fails.
     pub verify_before: Option<String>,
     /// Evidence readback after writes; missing/changed evidence fails.
@@ -70,6 +96,44 @@ pub struct SqlPlan {
     pub values: crate::values::ValuePlan,
 }
 impl SqlPlan {
+    /// Prevent server truncation using the profile's identifier budget.
+    pub fn identifiers(&self, layout: &crate::layout::Layout, base: &str) -> Result<(), Error> {
+        let Some(limit) = self.identifier_bytes else {
+            return Ok(());
+        };
+        let mut names = vec![base.to_owned(), layout.table(base)?];
+        names.extend(layout.column.iter().map(|column| column.name.clone()));
+        for table in &layout.context {
+            names.push(table.name(base)?);
+            names.extend(table.columns.values().cloned());
+        }
+        for lookup in layout
+            .column
+            .iter()
+            .filter_map(|column| column.lookup.as_ref())
+            .chain(
+                layout
+                    .context
+                    .iter()
+                    .flat_map(|table| table.lookups.values()),
+            )
+        {
+            names.extend([
+                lookup.table.clone(),
+                lookup.key.clone(),
+                lookup.natural.clone(),
+            ]);
+        }
+        for name in names {
+            if name.len() > limit.get() {
+                return Err(Error::Detail(format!(
+                    "SQL identifier {name} exceeds profile limit {} bytes",
+                    limit.get()
+                )));
+            }
+        }
+        Ok(())
+    }
     /// Whether the far side's coded answer means the row is never accepted.
     pub fn refuses(&self, error: &Error) -> bool {
         let Error::Answered { code, .. } = error else {
@@ -294,12 +358,42 @@ impl<D: Database> Planned<D> {
                 "SQL profile binds values but this transport cannot; declare escaped values".into(),
             ));
         }
-        Ok(Self {
-            layout: crate::layout::Layout::selected(settings)?,
+        Self::with_layout(
             driver,
             plan,
-            table: super::table(settings.values.get("table").ok_or(Error::Protocol)?)?.into(),
+            crate::layout::Layout::selected(settings)?,
+            settings.values.get("table").ok_or(Error::Protocol)?,
+        )
+    }
+    /// Compose an already reviewed layout with an injected driver (also used by the shared suite).
+    pub fn with_layout(
+        driver: D,
+        plan: SqlPlan,
+        layout: crate::layout::Layout,
+        base: &str,
+    ) -> Result<Self, Error> {
+        plan.validate()?;
+        crate::context_layout::validate(&layout)?;
+        Ok(Self {
+            driver,
+            plan,
+            layout,
+            table: super::table(base)?.into(),
         })
+    }
+    async fn confirm_context(
+        &mut self,
+        layout: &crate::layout::Layout,
+        row: &Row,
+    ) -> Result<(), Error> {
+        for (sql, params) in
+            crate::context_layout::confirmations(layout, &self.table, &self.plan, row)?
+        {
+            if self.driver.query(&sql, &params).await?.as_deref() != Some("1") {
+                return Err(Error::Detail("Site context readback differs from the confirmed meaning; evidence was not marked sent".into()));
+            }
+        }
+        Ok(())
     }
     fn base(&self) -> Result<BTreeMap<String, String>, Error> {
         layout_bindings(&self.layout, &self.table, &self.plan)
@@ -319,7 +413,20 @@ impl<D: Database> Planned<D> {
                     .layout
                     .sql_params(row, &self.plan)?
                     .into_iter()
-                    .map(|value| binder.value(value))
+                    .zip(&self.layout.column)
+                    .map(|(value, column)| {
+                        if let Some(lookup) = &column.lookup {
+                            let input = crate::layout::Layout::field(
+                                row,
+                                column.lookup_source.unwrap_or(column.field),
+                                "",
+                            );
+                            if !input.is_null() {
+                                return lookup.expression(input, &mut binder);
+                            }
+                        }
+                        binder.value(value)
+                    })
                     .collect::<Result<Vec<_>, Error>>()
                     .map(|v| v.join(","));
             }
@@ -331,11 +438,47 @@ impl<D: Database> Planned<D> {
 #[async_trait]
 impl<D: Database> Database for Planned<D> {
     async fn prepare(&mut self) -> Result<(), Error> {
-        for sql in &self.plan.prepare {
+        self.plan.identifiers(&self.layout, &self.table)?;
+        crate::existing::validate(&mut self.driver, &self.plan, &self.layout, &self.table).await?;
+        for table in &self.layout.context {
+            if table.existing && table.history != crate::context_layout::History::AppendOnly {
+                let name = table.name(&self.table)?;
+                let query = self.plan.update_permission.as_ref().ok_or_else(|| {
+                    Error::Detail(format!(
+                        "Table {name} requires UPDATE permission; profile has no permission check"
+                    ))
+                })?;
+                let mut binder = Binder::new(&self.plan);
+                let placeholder = binder.value(Param::Text(name.clone()))?;
+                let sql = render(query, &BTreeMap::from([("table_name".into(), placeholder)]))?;
+                if self.driver.query(&sql, &binder.params).await?.as_deref() != Some("1") {
+                    return Err(Error::Detail(format!(
+                        "Table {name} requires UPDATE permission for {:?}",
+                        table.history
+                    )));
+                }
+            }
+        }
+        let preparation = if self.layout.existing {
+            &self.plan.prepare_existing
+        } else {
+            &self.plan.prepare
+        };
+        for sql in preparation {
             self.driver.statement(&render(sql, &self.base()?)?).await?;
         }
         for sql in crate::context_layout::prepare(&self.layout, &self.table, &self.plan)? {
             self.driver.statement(&sql).await?;
+        }
+        Ok(())
+    }
+    async fn preflight(&mut self, row: &Row) -> Result<(), Error> {
+        if let Some(snapshot) = &row.context {
+            let layout = self.layout.project(&snapshot.schema)?;
+            crate::existing::validate(&mut self.driver, &self.plan, &layout, &self.table).await?;
+            for sql in crate::context_layout::prepare(&layout, &self.table, &self.plan)? {
+                self.driver.statement(&sql).await?;
+            }
         }
         Ok(())
     }
@@ -346,6 +489,13 @@ impl<D: Database> Database for Planned<D> {
         Ok(())
     }
     async fn put(&mut self, row: &Row) -> Result<(), Error> {
+        let layout = if let Some(snapshot) = &row.context {
+            self.layout.project(&snapshot.schema)?
+        } else {
+            self.layout.clone()
+        };
+        crate::existing::validate(&mut self.driver, &self.plan, &layout, &self.table).await?;
+        crate::site_mapping::validate_row(&mut self.driver, &self.plan, &layout, row).await?;
         if let Some(query) = &self.plan.verify_before
             && let Some(existing) = {
                 let (sql, params) = self.bind(query, row)?;
@@ -356,15 +506,27 @@ impl<D: Database> Database for Planned<D> {
                 return Err(Error::Protocol);
             }
             if self.plan.skip_existing || self.plan.context_prepare.is_some() {
+                // Replaying confirmed evidence also fills newly selected context tables.
+                for (sql, params) in
+                    crate::context_layout::statements(&layout, &self.table, &self.plan, row)?
+                {
+                    self.driver.execute(&sql, &params).await?;
+                }
+                self.confirm_context(&layout, row).await?;
                 return Ok(());
             }
         }
         for (sql, params) in
-            crate::context_layout::statements(&self.layout, &self.table, &self.plan, row)?
+            crate::context_layout::statements(&layout, &self.table, &self.plan, row)?
         {
             self.driver.execute(&sql, &params).await?;
         }
-        for template in &self.plan.put {
+        self.confirm_context(&layout, row).await?;
+        for template in if self.layout.existing {
+            self.plan.put_existing.as_ref().unwrap_or(&self.plan.put)
+        } else {
+            &self.plan.put
+        } {
             let (sql, params) = self.bind(template, row)?;
             if params.is_empty() {
                 self.driver.statement_row(&sql, row).await?;
@@ -1024,5 +1186,118 @@ placeholder="$"
         let without = &text[..text.find("[values]").unwrap()];
         let types = &text[text.find("[types]").unwrap()..];
         assert!(toml::from_str::<SqlPlan>(&format!("{without}{types}")).is_err());
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod existing_tests {
+    use super::*;
+    struct Catalog {
+        columns: String,
+        permission: bool,
+        statements: Vec<String>,
+    }
+    #[async_trait]
+    impl Database for Catalog {
+        fn binds(&self) -> bool {
+            true
+        }
+        async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
+            assert_eq!(params.len(), 1);
+            if sql.contains("pg_index") {
+                Ok(Some(r#"[["log","id","version"]]"#.into()))
+            } else if sql.contains("has_table_privilege") {
+                Ok(Some(if self.permission { "1" } else { "0" }.into()))
+            } else {
+                Ok(Some(self.columns.clone()))
+            }
+        }
+        async fn statement(&mut self, sql: &str) -> Result<(), Error> {
+            self.statements.push(sql.into());
+            Ok(())
+        }
+    }
+    #[tokio::test]
+    async fn update_modes_require_permission_before_any_statement() {
+        for mode in [
+            crate::context_layout::History::AppendOnly,
+            crate::context_layout::History::CloseByUpdate,
+            crate::context_layout::History::CurrentState,
+        ] {
+            for permission in [false, true] {
+                let plan: SqlPlan =
+                    toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml"))
+                        .unwrap();
+                let mut layout =
+                    crate::layout::Layout::parse(include_str!("../layouts/context.toml")).unwrap();
+                let mut columns = BTreeMap::new();
+                for table in &mut layout.context {
+                    table.existing = true;
+                    table.history = mode;
+                    for (role, name) in &table.columns {
+                        columns.insert(name.clone(), plan.types[table.type_key(role)].clone());
+                    }
+                }
+                let columns = serde_json::to_string(
+                    &columns
+                        .iter()
+                        .map(|(name, kind)| serde_json::json!({"name":name,"type":kind}))
+                        .collect::<Vec<_>>(),
+                )
+                .unwrap();
+                let driver = Catalog {
+                    columns,
+                    permission,
+                    statements: vec![],
+                };
+                let mut database = Planned {
+                    driver,
+                    plan,
+                    layout,
+                    table: "fixture".into(),
+                };
+                let result = database.prepare().await;
+                if permission || mode == crate::context_layout::History::AppendOnly {
+                    result.unwrap();
+                    assert!(!database.driver.statements.iter().any(|sql| {
+                        sql.contains("fixture_assets")
+                            || sql.contains("fixture_parts")
+                            || sql.contains("fixture_points")
+                    }));
+                } else {
+                    let error = result.unwrap_err().to_string();
+                    assert!(error.contains("requires UPDATE permission"), "{error}");
+                    assert!(database.driver.statements.is_empty());
+                }
+            }
+        }
+    }
+    #[tokio::test]
+    async fn missing_or_narrow_columns_refuse_before_any_statement() {
+        for columns in ["[]", r#"[{"name":"id","type":"integer"}]"#, "malformed"] {
+            let plan: SqlPlan =
+                toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml"))
+                    .unwrap();
+            let mut layout =
+                crate::layout::Layout::parse(include_str!("../layouts/context.toml")).unwrap();
+            for table in &mut layout.context {
+                table.existing = true;
+            }
+            let driver = Catalog {
+                columns: columns.into(),
+                permission: true,
+                statements: vec![],
+            };
+            let mut database = Planned {
+                driver,
+                plan,
+                layout,
+                table: "fixture".into(),
+            };
+            let cause = database.prepare().await.unwrap_err().to_string();
+            assert!(cause.contains("fixture_assets"), "{cause}");
+            assert!(database.driver.statements.is_empty());
+        }
     }
 }

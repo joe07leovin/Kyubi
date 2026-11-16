@@ -1270,7 +1270,7 @@ log_dir={:?}
     fn context_uses_the_sealed_approval_time_and_exact_immutable_mapping_bundle() {
         let (_dir,watch)=fixture();mapping(&watch,"level");let bundle=crate::mapping_bundle::current_name(&watch.store).unwrap().unwrap();let file=crate::mapping_bundle::mapping_path(&watch.store,&bundle);let bytes=std::fs::read(&file).unwrap();let digest=crate::mapping_commit::digest_of(&bytes);
         crate::mapping_history::append(&crate::mapping_history::dir_beside(&watch.store),&watch.edge,kyubi_core::MappingChange {by:ActorId::new("engineer").unwrap(),at:kyubi_core::TimestampMs::new(1000),file:"review.csv".into(),added:1,changed:0,removed:0,approved:Default::default(),provenance:Some(kyubi_core::Provenance {transaction:"context".into(),bundle,digest:digest.clone()})}).unwrap();
-        let snapshot=Snapshot::capture(&watch.config,&watch.store).unwrap();let candidate=watch.prepare(&snapshot).unwrap();let context=candidate.context.unwrap();assert_eq!(context.version,digest);assert_eq!(context.valid_from,1000);assert_eq!(context.points.len(),1);assert!(context.points[0].measure.is_none());
+        let snapshot=Snapshot::capture(&watch.config,&watch.store).unwrap();let candidate=watch.prepare(&snapshot).unwrap();let context=candidate.context.unwrap();assert_eq!(context.version,digest);assert_eq!(context.valid_from,1000);let points:Vec<_>=context.things.iter().filter(|t|t.entity=="point").collect();assert_eq!(points.len(),1);assert!(points[0].fields["measure"].is_none());
         mapping(&watch,"pressure");let repeated=capture_context(&watch,&snapshot,&watch.active).unwrap().unwrap();assert_eq!(repeated,context,"A newer current pointer cannot change an already approved context set");
     }
     #[tokio::test]

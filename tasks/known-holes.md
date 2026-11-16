@@ -12,8 +12,9 @@ inspection; one piece in motion at a time.
 
 Killer features (the owner's core asks; never pushed back without asking):
 1. Context and database shape as data: types, relations (WANT 2a3a3b: is a, has part, must
-   have, can have, must not have, how many), tables derived and normalised, written into a
-   site's own schema with its own keys. Being built (cloud), started 2026-11-15.
+   have, can have, must not have, how many, not both), tables derived and normalised, written
+   into a site's own schema with its own keys. IN THE PRODUCT 2026-11-16 (checked on six real
+   databases and the broker). Next for it: Ask proposes the mapping; DEXPI drawings as a source.
 2. Generic first: a vendor is a profile over a generic reader, never code. Rule, enforced in review.
 3. Safe on a bad day: nothing lost, doubled or reordered through outages and crashes; the
    stress tool proves it. 11 holes closed; stress tool next on the laptop.
@@ -29,6 +30,7 @@ Done, in the product:
 - [x] Order kept after a restart
 - [x] Safe reading of machines
 - [x] Library weaknesses, with the library and password scan
+- [x] Generic shape: relationship rules, derived normalised tables, writing into a site's own tables
 
 Built, waiting for inspection on the laptop, in this order:
 - [ ] Destinations on a bad day (must catch up with main; not signed off by its builder)
@@ -37,6 +39,8 @@ Next, in this order:
 - [ ] Stress tool, stage one
 - [ ] Log trimming and compression (design shown to the owner first)
 - [ ] Site identity for multi-site (design shown to the owner first)
+- [ ] DEXPI (P&ID) drawings as a source of meaning: generic XML reader plus a DEXPI profile
+- [ ] Kyubi on a Raspberry Pi 5 with an SSD: build, run, stress-test, write down what it sustains
 - [ ] Engine out of the command-line program
 - [ ] Kyubi as a service
 - [ ] Front door on the real engine, with the new command shape

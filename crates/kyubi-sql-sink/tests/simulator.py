@@ -8,6 +8,7 @@ import re
 import sys
 import sqlite3
 import tomllib
+import runpy
 
 
 READER = contextvars.ContextVar('reader')
@@ -33,7 +34,7 @@ def bind(query, params, style):
     return re.sub(PLACEHOLDER[style], value, query)
 
 class Store:
-    def __init__(self, receipts, control):
+    def __init__(self, receipts, control, plan_file=None):
         self.path = Path(receipts)
         self.control = Path(control) if control else None
         TRACE.append(self.path.parent)
@@ -41,16 +42,16 @@ class Store:
         self.readable_table=layout['table'].replace('{table}','kyubi_evidence').upper()
         self.projection=None
         self.context_tables={t['table'].replace('{table}','kyubi_evidence').upper() for t in layout.get('context',[])}
+        self.database=None
         if self.context_tables:
-            self.projection=sqlite3.connect(self.path.with_suffix('.projection.sqlite'))
-            for t in layout['context']:
-                fields=','.join(name+' '+('BIGINT' if role in ('valid_from','valid_to') else 'TEXT') for role,name in t['columns'].items())
-                keys=','.join(t['columns'][k] for k in ('log','id','version'))
-                self.projection.execute('CREATE TABLE IF NOT EXISTS '+t['table'].replace('{table}','kyubi_evidence')+' ('+fields+',PRIMARY KEY('+keys+'))')
-            fields=','.join(c['name']+' '+('TEXT' if c['type']=='text' else 'NUMERIC') for c in layout['column'])
-            keys=','.join(next(c['name'] for c in layout['column'] if c['field']==role) for role in ('evidence_log','evidence_position'))
-            self.projection.execute('CREATE TABLE IF NOT EXISTS '+layout['table'].replace('{table}','kyubi_evidence')+' ('+fields+',PRIMARY KEY('+keys+'))')
-            self.projection.commit()
+            plan_file=os.environ.get('KYUBI_FIXTURE_SQL',plan_file)
+            if plan_file and Path(plan_file).exists():
+                plan=tomllib.loads(Path(plan_file).read_text());plan=plan.get('sql',plan)
+                Database=runpy.run_path(str(Path(__file__).with_name('database_fixture.py')))['Database']
+                self.database=Database(str(self.path.with_suffix('.projection.sqlite')),plan,layout,'kyubi_evidence',layout.get('existing',False))
+                self.projection=self.database.connection
+                if os.environ.get("KYUBI_FIXTURE_SEED"):
+                    self.projection.executescript(Path(os.environ["KYUBI_FIXTURE_SEED"]).read_text())
         self.rows = {}
         self.readings = {}
         if self.path.exists():
@@ -83,11 +84,17 @@ class Store:
 
     async def query(self, text, staged):
         upper = text.upper()
+        if self.database and self.database.prepare_context(text):return None
+        if self.database and upper.startswith('SELECT COUNT(*)'):
+            return self.database.execute(text)
+        if self.database and any(text.startswith(template.split('{table_name}')[0]) for key,template in self.database.plan.items() if key in ('catalog_tables','catalog_columns','catalog_keys','update_permission')):
+            return self.database.execute(text)
         if self.projection and upper.startswith(('INSERT','UPDATE')) and any(re.search(r'\b'+re.escape(name)+r'\b',upper) for name in self.context_tables):
             self.projection.execute(re.sub(r"\bN'", "'",text));return None
 
         if upper.startswith(('BEGIN', 'START TRANSACTION', 'SET XACT_ABORT')):
             staged.clear()
+            if self.projection:self.projection.execute('BEGIN')
         elif upper.startswith('COMMIT'):
             await self.commit(staged)
             staged.clear()
@@ -118,6 +125,8 @@ class Store:
                 raise ValueError('unsupported select')
             log, seq = match.groups()
             return staged.get((log, int(seq)), self.rows.get((log, int(seq))))
+        elif self.database and upper.startswith('CREATE TABLE'):
+            self.database.execute(text)
         elif not upper.startswith(('CREATE TABLE', 'IF OBJECT_ID', 'SET ', 'SELECT @@')):
             raise ValueError('unsupported SQL')
         return None
@@ -128,7 +137,9 @@ async def serve(handler, script):
     port, receipts = int(sys.argv[1]), sys.argv[2]
     control = sys.argv[3] if len(sys.argv) > 3 else None
     version = sys.argv[4] if len(sys.argv) > 4 else policy['fixture_version']
-    store = Store(receipts, control)
+    profile = Path(script).with_name("sql.toml")
+    if not profile.exists():profile=Path(script).with_name("profile.toml")
+    store = Store(receipts, control, str(profile))
     async def connection(reader, writer):
         try:
             READER.set(reader)

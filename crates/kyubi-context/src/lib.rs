@@ -37,3 +37,9 @@ pub(crate) mod test_schema;
 pub mod dictionary_pack;
 pub mod pack_files;
 pub mod source_names;
+
+/// Declared context projections.
+pub mod shape;
+
+/// Dictionary relationships applied to declared shapes.
+pub mod shape_rules;
