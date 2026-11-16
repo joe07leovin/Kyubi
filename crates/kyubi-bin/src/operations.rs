@@ -764,7 +764,7 @@ mod tests {
     #[test]
     fn destination_state_cause_and_next_try_survive_the_status_cache() {
         use crate::ops_metrics::LinkMetrics;
-        use kyubi_core::{adapter_sink::PublishObserver, operations::DestinationState};
+        use kyubi_core::operations::{DestinationState, PublishObserver};
         let metrics = LinkMetrics::default();
         metrics.state(&DestinationState::Down {
             cause: "far side is not answering".into(),
