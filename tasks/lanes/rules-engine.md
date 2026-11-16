@@ -1,0 +1,57 @@
+# Rules engine, first piece: rules that read meaning, run on sealed data, and replay the same
+Status: BRIEF
+
+Branch: main-work/rules-engine, from origin/main. One commit per part. Never push to main.
+Prompt: `Read rules.md and tasks/lanes/rules-engine.md and build it.`
+
+## Brief
+Goal: WANT 2b and docs/adr/0040 (decisions 2, 3, 9 to 17 are already decided: read them
+first and follow them). Owner, 2026-11-16: "We need to start the rules engine." The target
+the design must serve (owner's example): "if site A's OEE or OTIF stays down for more than a
+day, raise a ticket, and expect site B, which A supplies, to follow".
+Covers, single site: the rule language, parse, resolve, check, plan, the engine loop as a
+log reader with its own position, derived values and flags sealed as records, sealed clock
+ticks, event-time windows with a lateness limit, replay with outputs off, the rule graph.
+Does not cover: writes or action intents (the command gateway and signing come next),
+cross-site rules (they need Nexo), Ask, signing of rules, the web screen.
+Build on: ADR 0040; the generic context shape now on main (kinds, relations, attributes via
+ContextResolver: rules name things by meaning, never raw tags); the egress host as the model
+of a log reader with a bookmark; kyubi-core's record and derived-record types; the stress
+tool for the load cases.
+Change:
+1. One crate, kyubi-rules. The rule language: `when` (a change, a condition held for a
+   duration, a schedule), `take` (names from the model: kinds, relations, measures, e.g.
+   "every pump on line 2: outlet pressure"), `do` (a CEL expression: deterministic, no I/O,
+   always ends; pick a permissively licensed CEL crate and say why), `result` (a named value
+   or a flag). Rules are files; decide and document their layout.
+2. parse -> resolve (names to channels through ContextResolver; a name that matches nothing
+   is an error naming it) -> check (units, types, acyclic graph) -> plan (trigger index,
+   windows, compiled expressions, a rule hash).
+3. The engine reads sealed records from its own bookmark, runs rules in dependency order,
+   and seals each result as a derived record carrying rule id, version and the positions of
+   its inputs. Exactly one result per trigger, also after a crash (decision 16). It never
+   slows collection; its lag shows in status.
+4. Time from records only: sealed clock ticks drive schedules and durations ("for more than
+   a day"); late readings within the lateness limit re-evaluate and seal a correction that
+   names what it supersedes; later ones are recorded as skipped.
+5. Replay: a rule runs over a stored range with outputs off and gives the same results as
+   live. A command shows what a rule would have produced over the last N days.
+6. Shipped example rules as data: OEE from machine state, good count and reject count
+   (availability x performance x quality) as a named value; "OEE below a set level for more
+   than one day" as a flag. Tutorial docs/tutorials/rules-engine.md with a simulator.
+What breaks (each needs a test):
+- load: 2,000 points changing fast, 50 rules: lag stays bounded, nothing skipped.
+- kill: the engine killed many times: each trigger has exactly one result.
+- late data: backfilled readings inside and outside the lateness limit.
+- hostile: a rule with a cycle, an endless or huge expression, a name that matches nothing,
+  a unit mismatch: each refused at check with the cause.
+- a month: windows and state are bounded per rule; nothing grows without a limit.
+Settings, not code: lateness limits, tick interval, OEE levels, every threshold.
+Code rules: as in tasks/lanes/nexo-link.md (typed errors with causes, #[expect] with reasons,
+Debug, # Errors docs, no blocking work on async workers, one injected clock, one public path).
+Don't: read the wall clock in rule logic; write to any machine or business system; name a
+vendor or a fixed kind in shared code; add a pipeline editor.
+Check: python tools/build_setup.py -- cargo fmt --check; clippy -D warnings;
+`cargo test --workspace` (name every test your storage refuses); the tutorial.
+
+## Result
