@@ -1,5 +1,5 @@
 # The destination host finishes its job list
-Status: BUILT
+Status: REDO
 
 Branch: main-work/destination-host. It starts from main-work/refused-records with
 main-work/source-safety merged in (text merge only, not yet compiled: make it build first and
@@ -164,3 +164,29 @@ KYUBI_SKIP_DOCKER_TESTS=1, KYUBI_TEST_PLUGIN_PYTHON=python3):
     the resumed simulator). Not changed here.
 - Not run: the tutorial, step by step after the merge.
 
+## Review (2026-11-16, on the Windows laptop)
+Verdict: REDO, two things.
+What holds: joined with main the four parts build; fmt and workspace clippy pass;
+`cargo test --workspace` 1,911 pass, 2 fail, 35 ignored.
+1. The `load` scenario does not finish on Windows. kyubi-mqtt tests/installed.rs
+   `installed_json_delivery_contract` and `installed_sparkplug_delivery_contract` fail with
+   "not done within 1200s" (conformance.rs `load`, the second run_until), in the full run,
+   alone on the joined tree (1,496 s) and alone on this branch at 46dd718 (1,500 s), so it
+   is this branch, not load on the machine and not the join. Less than 83 records a second
+   for 100,000 records. Measure where a turn's time goes on Windows (replay start, bookmark
+   save and its directory sync, the package round trip) and say it in Result. If the cost is
+   per batch and the MQTT test package runs at batches of 2, that is the test, not the
+   product: run `load` at the package's shipped batch size and keep a separate small-batch
+   case with a time limit that is data. If the cost is in the product, fix it there. Do not
+   raise the 1,200 s limit.
+2. Main moved again (the generic context shape). `git merge origin/main` gives three
+   conflicts; this join builds and passes everything else, so do it the same way:
+   - crates/kyubi-core/src/adapter_sink.rs: keep main's `select_revision` trait method and
+     your doc comment for `load`.
+   - crates/kyubi-sink-process/src/position.rs: take your `impl FilePositions { fn read ...
+     fn set ... }`, and put main's `select_revision` into your `impl PositionStore for
+     FilePositions`, resetting with `self.set(destination, log, None)?` ("at the beginning",
+     on purpose: a reviewed layout change replays), before writing the revision file.
+   - crates/kyubi-sink-process/src/lib.rs: before your `self.bind(log)?;` call
+     `select_revision` when `self.factory.revision()` is Some, as main did.
+Then `cargo test --workspace` and the no-Docker smoke; fill in Result; set Status: BUILT.
