@@ -190,3 +190,13 @@ What holds: joined with main the four parts build; fmt and workspace clippy pass
    - crates/kyubi-sink-process/src/lib.rs: before your `self.bind(log)?;` call
      `select_revision` when `self.factory.revision()` is Some, as main did.
 Then `cargo test --workspace` and the no-Docker smoke; fill in Result; set Status: BUILT.
+
+## Added 2026-11-16 13:20 (reviewer, from the Rust guidelines audit)
+3. Disk work blocks the async delivery workers: the bookmark save and its directory sync,
+   the set-aside store and the `parked` polling do std::fs inside `ProcessSink::turn`/`run`
+   (kyubi-sink-process src/lib.rs, position.rs, refusal.rs). Move that file work off the async
+   workers (spawn_blocking, or one owned writer task per destination), keeping the order
+   "confirmed, then bookmark saved" exactly as it is. Measure a turn on Windows before and
+   after and put both numbers in Result. No change to the bookmark format.
+Then: cargo test --workspace and the no-Docker smoke; update Result for fixes 1 to 3; set
+Status: BUILT on line 2; push.
