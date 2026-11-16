@@ -1,6 +1,8 @@
 //! Shared sealed-row identity and transaction orchestration. Drivers own SQL dialects.
 /// Shared temporal context projection using reviewed layout identifiers.
 pub mod context_layout;
+/// Default normalized table derivation.
+pub mod derive;
 /// Validation of destination-owned tables through reviewed catalog queries.
 pub mod existing;
 pub mod layout;
@@ -10,6 +12,8 @@ use kyubi_core::{Envelope, LogId, SeqId};
 use kyubi_sink_process::Error;
 pub use readable::Readable;
 pub mod profile;
+/// Reviewed site-owned key mappings.
+pub mod site_mapping;
 pub mod values;
 pub use values::Param;
 
@@ -69,6 +73,10 @@ pub fn table(value: &str) -> Result<&str, Error> {
 /// Small transaction port: implementations must compare replayed evidence exactly.
 #[async_trait]
 pub trait Database: Send {
+    /// Prepare row-dependent schema before the batch transaction (DDL may commit implicitly).
+    async fn preflight(&mut self, _row: &Row) -> Result<(), Error> {
+        Ok(())
+    }
     /// Execute a profile-owned statement over this existing session.
     async fn statement(&mut self, _sql: &str) -> Result<(), Error> {
         Err(Error::Protocol)
@@ -162,6 +170,12 @@ async fn transaction(
     log: &LogId,
     envelopes: &[Envelope],
 ) -> Result<(), (usize, Error)> {
+    for (index, envelope) in envelopes.iter().enumerate() {
+        database
+            .preflight(&Row::from_envelope(log, envelope))
+            .await
+            .map_err(|e| (index, e))?;
+    }
     database.begin().await.map_err(|e| (envelopes.len(), e))?;
     for (index, envelope) in envelopes.iter().enumerate() {
         let row = Row::from_envelope(log, envelope);

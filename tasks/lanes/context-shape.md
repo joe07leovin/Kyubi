@@ -90,6 +90,12 @@ at connect and refuse with a plain cause if absent. Never DELETE. Managed tables
 retain their present behavior. Test all modes.
 
 ## Result
+Derived tables checkpoint: four things/two relations derive attributes, keys and joins;
+adding schema members changes selections; duplicate attributes require a named choice.
+Dictionary inheritance/single/many rules now expand declared shapes. Managed shape changes
+use new named tables, with no ALTER/DROP. DDL preparation precedes row transactions.
+Core context and SQL suites PASS; touched-crate Clippy PASS. Natural-key lookup and catalog
+proposal foundations included; site simulator/load/failure gates still in progress.
 Generic shapes: removed the fixed entity enumeration and Asset/Part/Point structs.
 Captured declarations and generic confirmed things/relations now drive SQL, JSON/Influx
 and broker selections. Shipped declarations keep projected fields and identifiers.

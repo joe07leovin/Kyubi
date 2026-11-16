@@ -20,22 +20,30 @@ level = "timescaledb-2.17.2"
 shape = "readable-hypertable-v1"
 
 [sql]
-version_query = "SELECT extversion FROM pg_extension WHERE extname='timescaledb'"
-version_pattern = "([0-9]+(?:\\.[0-9]+)+)"
+catalog_tables = "SELECT COALESCE(json_agg(tablename)::text,'[]') FROM pg_tables WHERE schemaname=current_schema()"
+catalog_keys = "SELECT COALESCE(json_agg(cols)::text,'[]') FROM (SELECT array_agg(a.attname ORDER BY k.ord) AS cols FROM pg_index i CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY k(attnum,ord) JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=k.attnum WHERE i.indrelid=to_regclass({table_name}) AND i.indisunique AND i.indpred IS NULL AND k.ord<=i.indnkeyatts GROUP BY i.indexrelid) keys"
+catalog_columns = "SELECT COALESCE(json_agg(json_build_object('name',attname,'type',format_type(atttypid,atttypmod)))::text, '[]') FROM pg_attribute WHERE attrelid=to_regclass({table_name}) AND attnum>0 AND NOT attisdropped"
+update_permission = "SELECT CASE WHEN has_table_privilege(current_user,{table_name},'UPDATE') THEN '1' ELSE '0' END"
+prepare_existing = ["SET standard_conforming_strings=on", "SET synchronous_commit=on"]
+catalog_aliases = { varchar = "character varying", int = "integer", decimal = "numeric", timestamp = "timestamp without time zone" }
+catalog_widening = { "character varying" = ["text"], integer = ["bigint"] }
+evidence_columns = { log_id = "identity_log", position = "position", evidence = "text" }
+version_query = "SHOW server_version"
 context_prepare = "CREATE TABLE IF NOT EXISTS {context_table} ({context_definitions}, PRIMARY KEY({context_keys}))"
-prepare = ["SET standard_conforming_strings=on", "SET synchronous_commit=on", "CREATE TABLE IF NOT EXISTS {table} (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, evidence TEXT NOT NULL, PRIMARY KEY(log_id,position))", "CREATE TABLE IF NOT EXISTS {readings} ({definitions}, partition_time_ms BIGINT NOT NULL, PRIMARY KEY(partition_time_ms,{keys}))", "SELECT create_hypertable('{readings}','partition_time_ms',chunk_time_interval=>86400000,if_not_exists=>true)"]
-put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ({log},{position},{evidence}) ON CONFLICT (log_id,position) DO NOTHING", "INSERT INTO {readings} ({columns},partition_time_ms) VALUES ({values},{partition_ms}) ON CONFLICT (partition_time_ms,{keys}) DO NOTHING"]
-true_literal = "true"
-false_literal = "false"
-replay = "exact"
-# Never accepted (data exception, not-null, check): https://www.postgresql.org/docs/16/errcodes-appendix.html
-refused_codes = ["22*", "23502", "23514"]
-verify_before = "SELECT evidence FROM {table} WHERE log_id={log} AND position={position} LIMIT 1"
-verify_after = "SELECT evidence FROM {table} WHERE log_id={log} AND position={position} LIMIT 1"
+prepare = ["SET standard_conforming_strings=on", "SET synchronous_commit=on", "CREATE TABLE IF NOT EXISTS {table} (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, evidence TEXT NOT NULL, PRIMARY KEY(log_id,position))", "CREATE TABLE IF NOT EXISTS {readings} ({definitions}, PRIMARY KEY({keys}))"]
+put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ({log},{position},{evidence}) ON CONFLICT (log_id,position) DO NOTHING", "INSERT INTO {readings} ({columns}) VALUES ({values}) ON CONFLICT ({keys}) DO NOTHING"]
 begin = "BEGIN"
 commit = "COMMIT"
 rollback = "ROLLBACK"
+verify_before = "SELECT evidence FROM {table} WHERE log_id={log} AND position={position}"
+verify_after = "SELECT evidence FROM {table} WHERE log_id={log} AND position={position}"
+true_literal = "1"
+false_literal = "0"
+replay = "exact"
+# Never accepted (data exception, not-null, check): https://www.postgresql.org/docs/16/errcodes-appendix.html
+refused_codes = ["22*", "23502", "23514"]
 text_types = ["identity_log", "position"]
+string_prefix = ""
 
 # Values travel as bound parameters, never inside statement text.
 [sql.values]
@@ -54,7 +62,7 @@ encoding = "VARCHAR(64)"
 signed = "BIGINT"
 unsigned = "DECIMAL(20,0)"
 float = "DOUBLE PRECISION"
-boolean = "BOOLEAN"
+boolean = "INT"
 text = "TEXT"
 status = "BIGINT"
 timestamp = "TIMESTAMP(3)"

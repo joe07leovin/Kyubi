@@ -5,15 +5,18 @@ use crate::{
     profile::{SqlPlan, render},
     values::Binder,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Column {
-    name: String,
+/// One column reported by the destination catalog.
+pub struct Column {
+    /// Destination spelling.
+    pub name: String,
     #[serde(rename = "type")]
-    data_type: String,
+    /// Destination SQL type including width/precision.
+    pub data_type: String,
 }
 fn detail(table: &str, column: &str, expected: &str, actual: &str) -> Error {
     Error::Detail(format!(
@@ -32,7 +35,13 @@ fn split_type(value: &str, plan: &SqlPlan) -> Option<(String, Vec<u64>)> {
             base,
             dimensions
                 .split(',')
-                .map(|v| v.trim().parse::<u64>().ok())
+                .map(|v| {
+                    if v.trim() == "max" {
+                        Some(u64::MAX)
+                    } else {
+                        v.trim().parse::<u64>().ok()
+                    }
+                })
                 .collect::<Option<Vec<_>>>()?,
         )
     } else {
@@ -156,6 +165,26 @@ pub async fn validate<D: Database>(
         .await?;
     }
     for table in layout.context.iter().filter(|table| table.existing) {
+        check_keys(
+            driver,
+            plan,
+            &table.name(base)?,
+            &table
+                .keys
+                .iter()
+                .map(|role| table.columns[role].clone())
+                .collect::<Vec<_>>(),
+        )
+        .await?;
+        for lookup in table.lookups.values() {
+            check_keys(
+                driver,
+                plan,
+                &lookup.table,
+                std::slice::from_ref(&lookup.natural),
+            )
+            .await?;
+        }
         check(
             driver,
             plan,
@@ -168,5 +197,161 @@ pub async fn validate<D: Database>(
         )
         .await?;
     }
+    for column in &layout.column {
+        if let Some(lookup) = &column.lookup {
+            check_keys(
+                driver,
+                plan,
+                &lookup.table,
+                std::slice::from_ref(&lookup.natural),
+            )
+            .await?;
+        }
+    }
     Ok(())
+}
+
+async fn check_keys<D: Database>(
+    driver: &mut D,
+    plan: &SqlPlan,
+    table: &str,
+    expected: &[String],
+) -> Result<(), Error> {
+    let template = plan
+        .catalog_keys
+        .as_deref()
+        .ok_or_else(|| Error::Detail(format!("Table {table}: profile cannot inspect keys")))?;
+    let response = query_table(driver, plan, template, table).await?;
+    let keys: Vec<Vec<String>> = serde_json::from_str(&response)
+        .map_err(|_| Error::Detail(format!("Table {table}: malformed catalog keys")))?;
+    let expected: std::collections::BTreeSet<_> = expected.iter().collect();
+    if !keys
+        .iter()
+        .any(|key| key.iter().collect::<std::collections::BTreeSet<_>>() == expected)
+    {
+        return Err(Error::Detail(format!(
+            "Table {table}: expected unique key columns {expected:?}"
+        )));
+    }
+    Ok(())
+}
+
+/// Destination-owned structure, read without creating or changing anything.
+#[derive(Clone, Debug, Serialize)]
+pub struct CatalogTable {
+    /// Physical table spelling.
+    pub name: String,
+    /// Visible columns and their actual types.
+    pub columns: Vec<Column>,
+    /// Each primary/unique constraint as an ordered column list.
+    pub keys: Vec<Vec<String>>,
+}
+/// Read one reviewed catalog template with a bound table value.
+pub async fn query_table<D: Database>(
+    driver: &mut D,
+    plan: &SqlPlan,
+    template: &str,
+    table: &str,
+) -> Result<String, Error> {
+    let mut binder = Binder::new(plan);
+    let value = binder.value(Param::Text(table.into()))?;
+    let sql = render(template, &BTreeMap::from([("table_name".into(), value)]))?;
+    driver
+        .query(&sql, &binder.params)
+        .await?
+        .ok_or_else(|| Error::Detail(format!("Table {table}: catalog response is absent")))
+}
+/// Read tables, columns, types and keys within a caller-supplied table budget.
+pub async fn discover<D: Database>(
+    driver: &mut D,
+    plan: &SqlPlan,
+    limit: std::num::NonZeroUsize,
+) -> Result<Vec<CatalogTable>, Error> {
+    let tables = plan
+        .catalog_tables
+        .as_deref()
+        .ok_or_else(|| Error::Detail("Profile cannot inspect destination tables".into()))?;
+    let response = driver.query(tables, &[]).await?.ok_or(Error::Protocol)?;
+    let names: Vec<String> = serde_json::from_str(&response).map_err(crate::failure)?;
+    if names.len() > limit.get() {
+        return Err(Error::Detail(
+            "Destination catalog exceeds table budget".into(),
+        ));
+    }
+    let mut output = Vec::new();
+    for name in names {
+        crate::table(&name)?;
+        let columns = query_table(
+            driver,
+            plan,
+            plan.catalog_columns.as_deref().ok_or(Error::Protocol)?,
+            &name,
+        )
+        .await?;
+        let keys = query_table(
+            driver,
+            plan,
+            plan.catalog_keys.as_deref().ok_or(Error::Protocol)?,
+            &name,
+        )
+        .await?;
+        output.push(CatalogTable {
+            name,
+            columns: serde_json::from_str(&columns).map_err(crate::failure)?,
+            keys: serde_json::from_str(&keys).map_err(crate::failure)?,
+        });
+    }
+    Ok(output)
+}
+/// An unapproved name/type match, suitable for presenting during layout review.
+#[derive(Debug, Serialize)]
+pub struct Proposal {
+    /// Logical type to be mapped.
+    pub entity: String,
+    /// Candidate destination table.
+    pub table: String,
+    /// Attribute to destination column candidates; omitted attributes need a person's choice.
+    pub columns: BTreeMap<String, String>,
+    /// Discovered keys, never inferred from Kyubi identities.
+    pub keys: Vec<Vec<String>>,
+    /// Always false: discovery never authorizes a write.
+    pub approved: bool,
+}
+/// Propose exact name/type matches; ambiguous candidates stay separate for a person to choose.
+pub fn propose(
+    schema: &BTreeMap<String, kyubi_core::context_rows::Definition>,
+    catalog: &[CatalogTable],
+    plan: &SqlPlan,
+) -> Vec<Proposal> {
+    let mut proposals = Vec::new();
+    for (entity, definition) in schema {
+        for table in catalog {
+            let columns = definition
+                .attributes
+                .iter()
+                .filter_map(|(attribute, kind)| {
+                    let expected = plan.types.get(kind)?;
+                    let matches: Vec<_> = table
+                        .columns
+                        .iter()
+                        .filter(|c| {
+                            c.name.eq_ignore_ascii_case(attribute)
+                                && fits(expected, &c.data_type, plan)
+                        })
+                        .collect();
+                    (matches.len() == 1).then(|| (attribute.clone(), matches[0].name.clone()))
+                })
+                .collect::<BTreeMap<_, _>>();
+            if !columns.is_empty() || table.name.eq_ignore_ascii_case(entity) {
+                proposals.push(Proposal {
+                    entity: entity.clone(),
+                    table: table.name.clone(),
+                    columns,
+                    keys: table.keys.clone(),
+                    approved: false,
+                });
+            }
+        }
+    }
+    proposals
 }

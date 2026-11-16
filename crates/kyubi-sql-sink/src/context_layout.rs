@@ -25,6 +25,9 @@ pub enum History {
 #[serde(deny_unknown_fields)]
 /// One entity projection; every destination identifier is reviewed layout data.
 pub struct Table {
+    /// Selected destination columns populated by reviewed natural-key lookups.
+    #[serde(default)]
+    pub lookups: BTreeMap<String, crate::site_mapping::Lookup>,
     /// Logical type key for every selected column, supplied by the layout.
     #[serde(default)]
     pub types: BTreeMap<String, String>,
@@ -144,16 +147,24 @@ pub fn validate(layout: &Layout) -> Result<(), Error> {
                 )));
             }
         }
-        for role in [
-            "log",
-            "id",
-            "version",
-            "edition",
-            "valid_from",
-            "valid_to",
-            "signature",
-        ] {
+        let required: &[&str] = if table.existing {
+            &["id", "valid_from"]
+        } else {
+            &[
+                "log",
+                "id",
+                "version",
+                "edition",
+                "valid_from",
+                "valid_to",
+                "signature",
+            ]
+        };
+        for role in required {
             table.key(role)?;
+        }
+        if table.existing && table.history != History::AppendOnly {
+            table.key("valid_to")?;
         }
         if table.keys.is_empty()
             || table.keys.iter().collect::<BTreeSet<_>>().len() != table.keys.len()
@@ -165,6 +176,10 @@ pub fn validate(layout: &Layout) -> Result<(), Error> {
         }
         for key in &table.keys {
             table.key(key)?;
+        }
+        for (role, lookup) in &table.lookups {
+            table.key(role)?;
+            lookup.validate()?;
         }
         for (field, target) in &table.references {
             table.key(field)?;
@@ -331,54 +346,89 @@ pub fn statements(
     let mut statements = Vec::new();
     for table in &layout.context {
         let name = table.name(base)?;
-        let log = table.key("log")?;
-        let id = table.key("id")?;
-        let version = table.key("version")?;
-        let to = table.key("valid_to")?;
-        let members: Vec<_> = rows.iter().filter(|r| r.entity == table.entity).collect();
-        for closed in snapshot.closed.iter().filter(|r| {
-            r.entity == table.entity && (!table.existing || table.history != History::AppendOnly)
-        }) {
+        let expression =
+            |role: &str, member: &Projection, b: &mut Binder<'_>| -> Result<String, Error> {
+                if let Some(lookup) = table.lookups.get(role) {
+                    return lookup.expression(lookup.input(member, snapshot)?, b);
+                }
+                let value = values(&row.log, member)?
+                    .get(role)
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                b.value(Param::from_value(value, false)?)
+            };
+        let predicate =
+            |keys: &[String], member: &Projection, b: &mut Binder<'_>| -> Result<String, Error> {
+                keys.iter()
+                    .map(|role| {
+                        Ok(format!(
+                            "{}={}",
+                            table.key(role)?,
+                            expression(role, member, b)?
+                        ))
+                    })
+                    .collect::<Result<Vec<_>, Error>>()
+                    .map(|parts| parts.join(" AND "))
+            };
+        let identity: Vec<_> = ["log", "id"]
+            .into_iter()
+            .filter(|k| table.columns.contains_key(*k))
+            .map(str::to_owned)
+            .collect();
+        let mut members: Vec<_> = rows
+            .iter()
+            .filter(|r| r.entity == table.entity)
+            .cloned()
+            .collect();
+        for closed in snapshot.closed.iter().filter(|r| r.entity == table.entity) {
             let end = closed.valid_to.ok_or(Error::Protocol)?;
-            let mut b = Binder::new(plan);
-            let text = |v: &str| Param::Text(v.into());
-            let sql = format!(
-                "UPDATE {name} SET {to}={} WHERE {log}={} AND {id}={} AND {version}={} AND ({to} IS NULL OR {to}={})",
-                b.value(Param::Integer(end))?,
-                b.value(text(&row.log))?,
-                b.value(text(&closed.id))?,
-                b.value(text(&closed.version))?,
-                b.value(Param::Integer(end))?,
-            );
-            statements.push((sql, b.params));
+            if table.existing && table.history == History::AppendOnly {
+                if !members.iter().any(|m| m.id == closed.id) {
+                    table.key("valid_to").map_err(|_| {
+                        Error::Detail(format!(
+                            "Table {name}: append-only removal requires a valid_to tombstone column"
+                        ))
+                    })?;
+                    let mut tombstone = closed.clone();
+                    tombstone.valid_from = end;
+                    tombstone.version = snapshot.version.clone();
+                    members.push(tombstone);
+                }
+            } else {
+                let to = table.key("valid_to")?;
+                let mut b = Binder::new(plan);
+                let end_value = b.value(Param::Integer(end))?;
+                let keys = if table.history == History::CurrentState && table.existing {
+                    identity.clone()
+                } else {
+                    table.keys.clone()
+                };
+                let filter = predicate(&keys, closed, &mut b)?;
+                let from = table.key("valid_from")?;
+                let start = b.value(Param::Integer(closed.valid_from))?;
+                let repeated = b.value(Param::Integer(end))?;
+                statements.push((format!("UPDATE {name} SET {to}={end_value} WHERE {filter} AND {from}={start} AND ({to} IS NULL OR {to}={repeated})"),b.params));
+            }
         }
-        for member in members {
-            let values = values(&row.log, member)?;
+        for member in &members {
             if table.existing && table.history == History::CurrentState {
                 let mut b = Binder::new(plan);
                 let assignments = table
                     .columns
                     .iter()
-                    .filter(|(role, _)| !matches!(role.as_str(), "log" | "id"))
+                    .filter(|(role, _)| !identity.contains(role))
                     .map(|(role, column)| {
-                        Ok(format!(
-                            "{column}={}",
-                            b.value(Param::from_value(
-                                values.get(role).cloned().ok_or(Error::Protocol)?,
-                                false
-                            )?)?
-                        ))
+                        Ok(format!("{column}={}", expression(role, member, &mut b)?))
                     })
                     .collect::<Result<Vec<_>, Error>>()?
                     .join(",");
-                let sql = format!(
-                    "UPDATE {name} SET {assignments} WHERE {log}={} AND {id}={} AND {}<=",
-                    b.value(Param::Text(row.log.clone()))?,
-                    b.value(Param::Text(member.id.clone()))?,
-                    table.key("valid_from")?
-                );
-                let sql = format!("{sql}{}", b.value(Param::Integer(member.valid_from))?);
-                statements.push((sql, b.params));
+                let filter = predicate(&identity, member, &mut b)?;
+                let from = table.key("valid_from")?;
+                let time = b.value(Param::Integer(member.valid_from))?;
+                statements.push((
+                    format!("UPDATE {name} SET {assignments} WHERE {filter} AND {from}<={time}"),
+                    b.params,
+                ));
             }
             let names = table
                 .columns
@@ -390,31 +440,16 @@ pub fn statements(
             let literals = table
                 .columns
                 .keys()
-                .map(|k| {
-                    let value = values.get(k).cloned().ok_or(Error::Protocol)?;
-                    if value.is_boolean() {
-                        return Err(Error::Protocol);
-                    }
-                    b.value(Param::from_value(value, false)?)
-                })
+                .map(|role| expression(role, member, &mut b))
                 .collect::<Result<Vec<_>, Error>>()?
                 .join(",");
-            let text = |v: &str| Param::Text(v.into());
-            let mut predicate = format!(
-                "{log}={} AND {id}={}",
-                b.value(text(&row.log))?,
-                b.value(text(&member.id))?
-            );
-            if !table.existing || table.history != History::CurrentState {
-                predicate.push_str(&format!(
-                    " AND {version}={}",
-                    b.value(text(&member.version))?
-                ));
-            }
-            let sql = format!(
-                "INSERT INTO {name} ({names}) SELECT {literals} WHERE NOT EXISTS (SELECT 1 FROM {name} WHERE {predicate})"
-            );
-            statements.push((sql, b.params));
+            let keys = if table.existing && table.history == History::CurrentState {
+                &identity
+            } else {
+                &table.keys
+            };
+            let filter = predicate(keys, member, &mut b)?;
+            statements.push((format!("INSERT INTO {name} ({names}) SELECT {literals} WHERE NOT EXISTS (SELECT 1 FROM {name} WHERE {filter})"),b.params));
         }
     }
     Ok(statements)

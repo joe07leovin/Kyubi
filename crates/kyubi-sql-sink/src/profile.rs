@@ -16,6 +16,10 @@ use std::{
 #[derive(Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SqlPlan {
+    /// Read-only query returning visible table names as a JSON array.
+    pub catalog_tables: Option<String>,
+    /// Read-only query returning unique/primary column sets as JSON arrays.
+    pub catalog_keys: Option<String>,
     /// Read-only catalog query, returning a JSON array of column name/type pairs.
     pub catalog_columns: Option<String>,
     /// Dialect aliases used when comparing catalog types with declared SQL types.
@@ -48,6 +52,8 @@ pub struct SqlPlan {
     pub rollback: Option<String>,
     /// Row statements in their required order.
     pub put: Vec<String>,
+    /// INSERT/SELECT-only statements for destination-owned evidence and readings.
+    pub put_existing: Option<Vec<String>>,
     /// Existing evidence check before writes; conflicting evidence always fails.
     pub verify_before: Option<String>,
     /// Evidence readback after writes; missing/changed evidence fails.
@@ -335,7 +341,20 @@ impl<D: Database> Planned<D> {
                     .layout
                     .sql_params(row, &self.plan)?
                     .into_iter()
-                    .map(|value| binder.value(value))
+                    .zip(&self.layout.column)
+                    .map(|(value, column)| {
+                        if let Some(lookup) = &column.lookup {
+                            let input = crate::layout::Layout::field(
+                                row,
+                                column.lookup_source.unwrap_or(column.field),
+                                "",
+                            );
+                            if !input.is_null() {
+                                return lookup.expression(input, &mut binder);
+                            }
+                        }
+                        binder.value(value)
+                    })
                     .collect::<Result<Vec<_>, Error>>()
                     .map(|v| v.join(","));
             }
@@ -380,6 +399,16 @@ impl<D: Database> Database for Planned<D> {
         }
         Ok(())
     }
+    async fn preflight(&mut self, row: &Row) -> Result<(), Error> {
+        if let Some(snapshot) = &row.context {
+            let layout = self.layout.project(&snapshot.schema)?;
+            crate::existing::validate(&mut self.driver, &self.plan, &layout, &self.table).await?;
+            for sql in crate::context_layout::prepare(&layout, &self.table, &self.plan)? {
+                self.driver.statement(&sql).await?;
+            }
+        }
+        Ok(())
+    }
     async fn begin(&mut self) -> Result<(), Error> {
         if let Some(sql) = &self.plan.begin {
             self.driver.statement(sql).await?;
@@ -387,6 +416,13 @@ impl<D: Database> Database for Planned<D> {
         Ok(())
     }
     async fn put(&mut self, row: &Row) -> Result<(), Error> {
+        let layout = if let Some(snapshot) = &row.context {
+            self.layout.project(&snapshot.schema)?
+        } else {
+            self.layout.clone()
+        };
+        crate::existing::validate(&mut self.driver, &self.plan, &layout, &self.table).await?;
+        crate::site_mapping::validate_row(&mut self.driver, &self.plan, &layout, row).await?;
         if let Some(query) = &self.plan.verify_before
             && let Some(existing) = {
                 let (sql, params) = self.bind(query, row)?;
@@ -399,7 +435,7 @@ impl<D: Database> Database for Planned<D> {
             if self.plan.skip_existing || self.plan.context_prepare.is_some() {
                 // Replaying confirmed evidence also fills newly selected context tables.
                 for (sql, params) in
-                    crate::context_layout::statements(&self.layout, &self.table, &self.plan, row)?
+                    crate::context_layout::statements(&layout, &self.table, &self.plan, row)?
                 {
                     self.driver.execute(&sql, &params).await?;
                 }
@@ -407,11 +443,15 @@ impl<D: Database> Database for Planned<D> {
             }
         }
         for (sql, params) in
-            crate::context_layout::statements(&self.layout, &self.table, &self.plan, row)?
+            crate::context_layout::statements(&layout, &self.table, &self.plan, row)?
         {
             self.driver.execute(&sql, &params).await?;
         }
-        for template in &self.plan.put {
+        for template in if self.layout.existing {
+            self.plan.put_existing.as_ref().unwrap_or(&self.plan.put)
+        } else {
+            &self.plan.put
+        } {
             let (sql, params) = self.bind(template, row)?;
             if params.is_empty() {
                 self.driver.statement_row(&sql, row).await?;
@@ -1090,7 +1130,9 @@ mod existing_tests {
         }
         async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
             assert_eq!(params.len(), 1);
-            if sql.contains("has_table_privilege") {
+            if sql.contains("pg_index") {
+                Ok(Some(r#"[["log","id","version"]]"#.into()))
+            } else if sql.contains("has_table_privilege") {
                 Ok(Some(if self.permission { "1" } else { "0" }.into()))
             } else {
                 Ok(Some(self.columns.clone()))

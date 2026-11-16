@@ -20,22 +20,32 @@ level = "mariadb-11.4.4"
 shape = "readable-evidence-v2"
 
 [sql]
+put_existing = ["INSERT INTO {table} (log_id,position,evidence) SELECT {log},{position},{evidence} WHERE NOT EXISTS (SELECT 1 FROM {table} WHERE log_id={log} AND position={position})", "INSERT INTO {readings} ({columns}) SELECT {values} WHERE NOT EXISTS (SELECT 1 FROM {readings} WHERE {identity_log}={log} AND {identity_position}={position})"]
+catalog_tables = "SELECT COALESCE(JSON_ARRAYAGG(TABLE_NAME),JSON_ARRAY()) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()"
+catalog_columns = "SELECT COALESCE(JSON_ARRAYAGG(JSON_OBJECT('name',COLUMN_NAME,'type',CASE WHEN DATA_TYPE IN ('tinyint','smallint','mediumint','int','bigint') THEN CONCAT(DATA_TYPE,IF(COLUMN_TYPE LIKE '%unsigned',' unsigned','')) ELSE COLUMN_TYPE END)),JSON_ARRAY()) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME={table_name}"
+catalog_keys = "SELECT COALESCE(JSON_ARRAYAGG(cols),JSON_ARRAY()) FROM (SELECT JSON_ARRAYAGG(COLUMN_NAME) cols FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME={table_name} AND NON_UNIQUE=0 GROUP BY INDEX_NAME) k"
+update_permission = "SELECT CASE WHEN EXISTS (SELECT 1 FROM information_schema.TABLE_PRIVILEGES WHERE GRANTEE=CONCAT(CHAR(39),SUBSTRING_INDEX(CURRENT_USER(),'@',1),CHAR(39),'@',CHAR(39),SUBSTRING_INDEX(CURRENT_USER(),'@',-1),CHAR(39)) AND TABLE_SCHEMA=DATABASE() AND TABLE_NAME={table_name} AND PRIVILEGE_TYPE='UPDATE') OR EXISTS (SELECT 1 FROM information_schema.SCHEMA_PRIVILEGES WHERE GRANTEE=CONCAT(CHAR(39),SUBSTRING_INDEX(CURRENT_USER(),'@',1),CHAR(39),'@',CHAR(39),SUBSTRING_INDEX(CURRENT_USER(),'@',-1),CHAR(39)) AND TABLE_SCHEMA=DATABASE() AND PRIVILEGE_TYPE='UPDATE') OR EXISTS (SELECT 1 FROM information_schema.USER_PRIVILEGES WHERE GRANTEE=CONCAT(CHAR(39),SUBSTRING_INDEX(CURRENT_USER(),'@',1),CHAR(39),'@',CHAR(39),SUBSTRING_INDEX(CURRENT_USER(),'@',-1),CHAR(39)) AND PRIVILEGE_TYPE='UPDATE') THEN '1' ELSE '0' END"
+prepare_existing = ["SET SESSION sql_mode=CONCAT(@@sql_mode,',NO_BACKSLASH_ESCAPES')"]
+catalog_aliases = { integer="int", numeric="decimal" }
+catalog_widening = { varchar=["text","mediumtext","longtext"], text=["mediumtext","longtext"], int=["bigint"] }
+evidence_columns = {log_id="identity_log",position="position",evidence="text"}
 version_query = "SELECT VERSION()"
-version_pattern = "([0-9]+(?:\\.[0-9]+)+)"
 context_prepare = "CREATE TABLE IF NOT EXISTS {context_table} ({context_definitions}, PRIMARY KEY({context_keys})) ENGINE=InnoDB"
 prepare = ["SET SESSION sql_mode=CONCAT(@@sql_mode,',NO_BACKSLASH_ESCAPES')", "CREATE TABLE IF NOT EXISTS {table} (log_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, position VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, evidence LONGTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL, PRIMARY KEY(log_id,position)) ENGINE=InnoDB", "CREATE TABLE IF NOT EXISTS {readings} ({definitions}, PRIMARY KEY({keys})) ENGINE=InnoDB"]
 put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ({log},{position},{evidence}) ON DUPLICATE KEY UPDATE log_id=log_id", "INSERT INTO {readings} ({columns}) VALUES ({values}) ON DUPLICATE KEY UPDATE {identity_log}={identity_log}"]
-true_literal = "true"
-false_literal = "false"
-replay = "exact"
-# Never accepted (too long, wrong value, out of range, null, check): https://mariadb.com/kb/en/mariadb-error-codes/
-refused_codes = ["1406", "1366", "1264", "1048", "1292", "4025"]
-verify_before = "SELECT evidence FROM {table} WHERE log_id={log} AND position={position} LIMIT 1"
-verify_after = "SELECT evidence FROM {table} WHERE log_id={log} AND position={position} LIMIT 1"
 begin = "START TRANSACTION"
 commit = "COMMIT"
 rollback = "ROLLBACK"
+verify_before = "SELECT evidence FROM {table} WHERE log_id={log} AND position={position}"
+verify_after = "SELECT evidence FROM {table} WHERE log_id={log} AND position={position}"
+true_literal = "1"
+false_literal = "0"
+replay = "exact"
+# Never accepted (too long, wrong value, out of range, null, check): https://dev.mysql.com/doc/mysql-errors/8.0/en/server-error-reference.html
+refused_codes = ["1406", "1366", "1264", "1048", "1292", "3819"]
 text_types = ["identity_log", "position"]
+string_prefix = ""
+version_pattern = "([0-9]+(?:\\.[0-9]+)+)"
 
 # Values travel as bound parameters, never inside statement text.
 [sql.values]
@@ -54,7 +64,7 @@ encoding = "VARCHAR(64)"
 signed = "BIGINT"
 unsigned = "DECIMAL(20,0)"
 float = "DOUBLE"
-boolean = "BOOLEAN"
+boolean = "INT"
 text = "LONGTEXT"
 status = "BIGINT"
 timestamp = "DATETIME(3)"

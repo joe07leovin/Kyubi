@@ -1,3 +1,5 @@
+catalog_tables = "SELECT COALESCE(json_agg(tablename)::text,'[]') FROM pg_tables WHERE schemaname=current_schema()"
+catalog_keys = "SELECT COALESCE(json_agg(cols)::text,'[]') FROM (SELECT array_agg(a.attname ORDER BY k.ord) AS cols FROM pg_index i CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY k(attnum,ord) JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=k.attnum WHERE i.indrelid=to_regclass({table_name}) AND i.indisunique AND i.indpred IS NULL AND k.ord<=i.indnkeyatts GROUP BY i.indexrelid) keys"
 catalog_columns = "SELECT COALESCE(json_agg(json_build_object('name',attname,'type',format_type(atttypid,atttypmod)))::text, '[]') FROM pg_attribute WHERE attrelid=to_regclass({table_name}) AND attnum>0 AND NOT attisdropped"
 update_permission = "SELECT CASE WHEN has_table_privilege(current_user,{table_name},'UPDATE') THEN '1' ELSE '0' END"
 prepare_existing = ["SET standard_conforming_strings=on", "SET synchronous_commit=on"]

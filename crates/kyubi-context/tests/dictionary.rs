@@ -360,7 +360,8 @@ fn context_rows_use_confirmed_dictionary_meanings_and_leave_guesses_unknown() {
             ..Default::default()
         })
         .unwrap()
-        .with_dictionary(sample());
+        .with_dictionary(sample())
+        .unwrap();
     let mut row = RawMappingRow {
         device: "fixture".into(),
         address: "raw".into(),
@@ -606,7 +607,8 @@ fn prohibited_confirmed_context_is_refused_before_projection() {
             ..Default::default()
         })
         .unwrap()
-        .with_dictionary(dictionary);
+        .with_dictionary(dictionary)
+        .unwrap();
     let rows: Vec<_> = ["flow", "pressure"]
         .into_iter()
         .map(|measure| RawMappingRow {

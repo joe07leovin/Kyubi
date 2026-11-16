@@ -135,6 +135,8 @@ pub struct ReviewColumn {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SchemaPack {
+    /// Naming policy for dictionary-derived links and single-member references.
+    pub relationships: Option<crate::shape_rules::Policy>,
     /// Declared thing and relation types.
     #[serde(default)]
     pub shape: BTreeMap<String, kyubi_core::context_rows::Definition>,
@@ -311,6 +313,9 @@ impl Catalog {
                     }
                     if !next.summary_keys.is_empty() {
                         merged.summary_keys.clone_from(&next.summary_keys);
+                    }
+                    if next.relationships.is_some() {
+                        merged.relationships = next.relationships.clone();
                     }
                     for (name, definition) in &next.shape {
                         if let Some(old) = merged.shape.get_mut(name) {
@@ -639,10 +644,27 @@ impl Engine {
         self
     }
     /// Attach explicitly selected dictionary data.
-    #[must_use]
-    pub fn with_dictionary(mut self, dictionary: crate::dictionary_pack::Dictionary) -> Self {
+    pub fn with_dictionary(
+        mut self,
+        dictionary: crate::dictionary_pack::Dictionary,
+    ) -> Result<Self, String> {
+        crate::shape_rules::apply(
+            &mut self.pack.shape,
+            &dictionary.ontology,
+            self.pack.relationships.as_ref(),
+        )?;
+        for (entity, rule) in &mut self.pack.projection {
+            if let Some(definition) = self.pack.shape.get(entity) {
+                for attribute in definition.attributes.keys() {
+                    rule.fields
+                        .entry(attribute.clone())
+                        .or_insert_with(|| attribute.clone());
+                }
+            }
+        }
+        crate::shape::validate(&self.pack.shape, &self.pack.projection)?;
         self.dictionary = dictionary;
-        self
+        Ok(self)
     }
     /// Captured defaults; no level has privileged treatment.
     pub fn defaults(&self) -> &BTreeMap<String, String> {

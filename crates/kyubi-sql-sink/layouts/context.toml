@@ -189,3 +189,13 @@ label = "label"
 measure = "measure"
 unit = "unit"
 sort = "sort"
+
+[derive]
+table = "{table}_{entity}_{shape}"
+changed_table = "{name}_{shape}"
+shape_chars = 16
+document = "{entity}"
+metadata = {log="log",id="id",version="version",edition="edition",valid_from="valid_from",valid_to="valid_to",signature="signature"}
+types = {log="identity_log",id="identity_log",version="identity_log",edition="short_text",valid_from="clock",valid_to="clock",signature="short_text"}
+keys = ["log","id","version"]
+relation_keys = ["log","version"]
