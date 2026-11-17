@@ -30,11 +30,11 @@ Done, in the product:
 - [x] Order kept after a restart
 - [x] Safe reading of machines
 - [x] Library weaknesses, with the library and password scan
+- [x] Destinations on a bad day: trusted bookmarks, shrinking batches, paced catch-up, restarts, disk work off the delivery workers
 - [x] Generic shape: relationship rules, derived normalised tables, writing into a site's own tables
 - [x] Stress tool, stage one: counts sent, sealed and delivered through outages and kills
 
 Built, waiting for inspection on the laptop, in this order:
-- [ ] Destinations on a bad day (must catch up with main; not signed off by its builder)
 
 Next, in this order:
 - [ ] Log trimming and compression (design shown to the owner first)
@@ -85,10 +85,10 @@ Next, in this order:
 
 | # | Hole, in plain words | Mark | Where it gets fixed |
 |---|---|---|---|
-| 17 | A damaged or unreadable bookmark makes a destination resend the whole log from the first reading. Databases cope; Kafka and MQTT get everything twice. | WAITING | design first |
-| 18 | A slow destination can get stuck for good: a batch that cannot finish inside the time limit is retried at the same size forever. | WAITING | with 4 and 19 |
-| 19 | After an outage every destination retries at a fixed pace and then catches up at full speed, all at once, onto a server that has just come back. No growing waits, no pacing. | WAITING | with 4 |
-| 20 | A destination whose task ends on an error stays dead until Kyubi is restarted. Only a log line says so. | WAITING | design first |
+| 17 | A damaged or unreadable bookmark made a destination resend the whole log. Now it stops with the cause and waits for a person; a missing bookmark means a new destination that starts where a setting says. | FIXED | merged 2026-11-17 |
+| 18 | A slow destination could get stuck retrying the same batch forever. Now batches shrink when time runs out and grow back after successes. | FIXED | merged 2026-11-17 |
+| 19 | After an outage every destination retried at a fixed pace and caught up at full speed. Now waits grow with spread, a down destination gets one light probe per wait, and catch-up is paced. | FIXED | merged 2026-11-17 |
+| 20 | A destination whose task ended stayed dead until Kyubi restarted. Now it is started again through the same waits, with a limit per hour, then one alarm; status shows state, cause and next try. | FIXED | merged 2026-11-17 |
 | 21 | On Windows only Ctrl+C stops Kyubi cleanly. There is no service: nothing restarts it if it dies, and a service stop is a hard kill. | WAITING | design first |
 | 22 | InfluxDB and SQL destinations send one reading per round trip. Speed is capped by the network, far below what the log can deliver. | WAITING | after the stress tool measures it |
 | 23 | Start-up checks the whole log twice. With no trimming, restart time grows with age. | WAITING | with 5 |

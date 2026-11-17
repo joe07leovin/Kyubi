@@ -23,6 +23,12 @@ impl std::fmt::Display for TomlInputError {
     }
 }
 impl std::error::Error for TomlInputError {}
+impl TomlInputError {
+    /// A document whose syntax parsed but whose shape is wrong, without a location.
+    pub fn schema() -> Self {
+        Self { location: None }
+    }
+}
 
 /// Decode a captured TOML document without retaining potentially sensitive errors.
 /// The caller owns byte admission, authority, activation and semantic validation.

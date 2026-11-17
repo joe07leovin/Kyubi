@@ -103,7 +103,7 @@ pub(crate) fn encode(s: &Snapshot) -> Value {
     "append_us":s.append.map(micros),"worst_append_us":s.worst_append.map(micros),"append_failures":s.append_failures,
     "storage":s.storage,"raw_head":s.raw_head.map(SeqId::get),"decision":decision_json(&s.decision),
     "sources":s.sources.iter().map(|d|json!({"diagnostic": d.diagnostic,"next_try_ms":d.next_try.map(TimestampMs::get),"device":d.device.as_str(),"peer_versions":d.peer_versions,"down_since_ms":d.down_since.map(TimestampMs::get),"sealed_through_ms":d.sealed_through.map(TimestampMs::get),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
-    "faces":s.faces.iter().map(|f|json!({"name":f.name,"peer_versions":f.peer_versions,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic})).collect::<Vec<_>>()})
+    "faces":s.faces.iter().map(|f|json!({"name":f.name,"peer_versions":f.peer_versions,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic,"state":f.state,"next_try_ms":f.next_try.map(TimestampMs::get)})).collect::<Vec<_>>()})
 }
 fn number(v: &Value, k: &str) -> Result<u64> {
     v[k].as_u64()
@@ -277,6 +277,12 @@ peer_versions: peers(d)?,
                     } else {
                         Some(text(f, "diagnostic")?.into())
                     },
+                    state: if f["state"].is_null() {
+                        None
+                    } else {
+                        Some(text(f, "state")?.into())
+                    },
+                    next_try: opt_time(f, "next_try_ms")?,
                 })
             })
             .collect::<Result<_>>()?,
@@ -348,6 +354,8 @@ impl Inputs {
                     puback: sample.puback,
                     puback_at: sample.puback_at,
                     diagnostic,
+                    state: sample.state.map(str::to_owned),
+                    next_try: sample.next_try,
                 }
             })
             .collect();
@@ -672,6 +680,14 @@ pub(crate) fn status(config: &Path, json_output: bool) -> Result<()> {
                 .as_ref()
                 .map_or(String::new(), |s| format!(" | {s}"))
         );
+        if let Some(state) = &f.state {
+            println!(
+                "  {}: {state}{}",
+                f.name,
+                f.next_try
+                    .map_or(String::new(), |at| format!(" | next try {}", at.get()))
+            );
+        }
     }
     for (name, summary) in &aside {
         println!(
@@ -744,6 +760,38 @@ mod tests {
         legacy["sources"][0].as_object_mut().unwrap().remove("next_try_ms");
         let decoded = decode(&legacy).unwrap();
         assert!(decoded.sources[0].diagnostic.is_none());assert!(decoded.sources[0].next_try.is_none());
+    }
+    #[test]
+    fn destination_state_cause_and_next_try_survive_the_status_cache() {
+        use crate::ops_metrics::LinkMetrics;
+        use kyubi_core::operations::{DestinationState, PublishObserver};
+        let metrics = LinkMetrics::default();
+        metrics.state(&DestinationState::Down {
+            cause: "far side is not answering".into(),
+            next_try: std::time::Duration::from_secs(60),
+        });
+        let sample = metrics.snapshot();
+        assert_eq!(sample.state, Some("down"));
+        assert_eq!(sample.diagnostic.as_deref(), Some("far side is not answering"));
+        let next = sample.next_try.unwrap().get() - crate::log_view::now().get();
+        assert!((55_000..=60_000).contains(&next), "{next}");
+        let face = FaceStatus {
+            peer_versions: vec![], name: "db".into(), broker: None, link: None, acknowledged: None,
+            backlog_records: None, puback: None, puback_at: None, diagnostic: sample.diagnostic,
+            state: sample.state.map(str::to_owned), next_try: sample.next_try,
+        };
+        let snapshot = Snapshot {
+            storage: None, version: 1, instance: SeqId::FIRST, at: TimestampMs::new(10), phase: Phase::Running,
+            sealed_values: 0, sealed_payload_bytes: 0, sealed_gaps: 0, values_rate: None, payload_rate: None,
+            append: None, worst_append: None, append_failures: 0, raw_head: None, faces: vec![face], decision: None,
+            sources: vec![],
+        };
+        assert_eq!(decode(&encode(&snapshot)).unwrap(), snapshot);
+        let mut legacy = encode(&snapshot);
+        legacy["faces"][0].as_object_mut().unwrap().remove("state");
+        legacy["faces"][0].as_object_mut().unwrap().remove("next_try_ms");
+        let decoded = decode(&legacy).unwrap();
+        assert!(decoded.faces[0].state.is_none() && decoded.faces[0].next_try.is_none());
     }
     fn fixture() -> (
         tempfile::TempDir,

@@ -118,6 +118,36 @@ impl Admission {
     }
 }
 
+/// The last bytes a child wrote to its error output, bounded by the caller's setting.
+#[derive(Debug, Clone)]
+pub struct ErrorTail {
+    kept: NonZeroUsize,
+    bytes: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<u8>>>,
+}
+impl ErrorTail {
+    /// The kept bytes as one line of text: invalid UTF-8 replaced, control characters
+    /// turned into spaces, surrounding space trimmed. Never longer than the setting.
+    pub fn text(&self) -> String {
+        let Ok(bytes) = self.bytes.lock() else {
+            return String::new();
+        };
+        let (front, back) = bytes.as_slices();
+        let mut raw = Vec::with_capacity(front.len() + back.len());
+        raw.extend_from_slice(front);
+        raw.extend_from_slice(back);
+        let text: String = String::from_utf8_lossy(&raw)
+            .chars()
+            .map(|ch| if ch.is_control() { ' ' } else { ch })
+            .collect();
+        let text = text.trim();
+        let mut start = text.len().saturating_sub(self.kept.get());
+        while !text.is_char_boundary(start) {
+            start += 1;
+        }
+        text[start..].to_string()
+    }
+}
+
 /// Immediate-child ownership shared by one-shot business and long-lived source hosts.
 /// This does not contain descendants or establish an operating-system sandbox.
 pub struct ManagedChild {
@@ -128,6 +158,13 @@ impl ManagedChild {
     /// Spawn reviewed code with explicit environment and piped stdin/stdout.
     /// Stderr is discarded so vendor diagnostics cannot leak into operator logs.
     pub fn spawn(spec: &ProcessSpec, permit: OwnedSemaphorePermit) -> io::Result<Self> {
+        Self::spawn_with(spec, permit, Stdio::null())
+    }
+    fn spawn_with(
+        spec: &ProcessSpec,
+        permit: OwnedSemaphorePermit,
+        stderr: Stdio,
+    ) -> io::Result<Self> {
         if !spec.executable.is_absolute() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -143,7 +180,7 @@ impl ManagedChild {
             .envs(&spec.environment)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(stderr)
             .kill_on_drop(true);
         #[cfg(windows)]
         {
@@ -163,6 +200,39 @@ impl ManagedChild {
             child: Some(command.spawn()?),
             permit: Some(permit),
         })
+    }
+    /// Like `spawn`, but the child's error output is read all the time and only its last
+    /// `kept` bytes are kept, so a package that writes without end can neither block on a
+    /// full pipe nor grow memory. The caller decides what of it may be shown.
+    pub fn spawn_keeping(
+        spec: &ProcessSpec,
+        permit: OwnedSemaphorePermit,
+        kept: NonZeroUsize,
+    ) -> io::Result<(Self, ErrorTail)> {
+        let mut child = Self::spawn_with(spec, permit, Stdio::piped())?;
+        let tail = ErrorTail {
+            kept,
+            bytes: std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new())),
+        };
+        if let Some(mut stderr) = child.get()?.stderr.take() {
+            let bytes = tail.bytes.clone();
+            tokio::spawn(async move {
+                use tokio::io::AsyncReadExt;
+                let mut buffer = [0_u8; 8192];
+                while let Ok(read) = stderr.read(&mut buffer).await {
+                    if read == 0 {
+                        break;
+                    }
+                    let Ok(mut kept_bytes) = bytes.lock() else {
+                        break;
+                    };
+                    kept_bytes.extend(&buffer[..read]);
+                    let excess = kept_bytes.len().saturating_sub(kept.get());
+                    kept_bytes.drain(..excess);
+                }
+            });
+        }
+        Ok((child, tail))
     }
     /// Borrow the child for bounded protocol-specific pipe I/O or exit collection.
     pub fn get(&mut self) -> io::Result<&mut tokio::process::Child> {

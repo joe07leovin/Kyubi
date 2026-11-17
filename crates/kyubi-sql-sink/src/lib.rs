@@ -859,6 +859,7 @@ pub mod qualification {
         let mut sink = kyubi_sink_process::ProcessSink::new(
             "hostile".into(),
             fixture.policy(),
+            conformance::host(),
             fixture.clone(),
             store.clone(),
         )

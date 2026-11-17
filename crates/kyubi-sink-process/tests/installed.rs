@@ -27,6 +27,14 @@ struct Installed {
 }
 impl Installed {
     fn new() -> Arc<Self> {
+        Self::keeping(None)
+    }
+    /// Keep this many bytes of the package's error output, as a running Kyubi does.
+    fn keeping(kept: Option<usize>) -> Arc<Self> {
+        Self::at(kept, Some(2))
+    }
+    /// `batch` records per delivery; `None` keeps the shipped defaults' size.
+    fn at(kept: Option<usize>, batch: Option<usize>) -> Arc<Self> {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path();
         let package = root.join("candidate");
@@ -34,7 +42,9 @@ impl Installed {
         std::fs::write(package.join("fixture.py"), SCRIPT).unwrap();
         let mut policy: DeliveryPolicy =
             toml::from_str(include_str!("../../../config/sink-process-defaults.toml")).unwrap();
-        policy.batch_records = 2.try_into().unwrap();
+        if let Some(batch) = batch {
+            policy.batch_records = batch.try_into().unwrap();
+        }
         let setup = SetupAdapter {
             device_identity: Vec::new(),
             id: "unregistered-fixture".into(),
@@ -113,10 +123,10 @@ impl Installed {
         let process = kyubi_process::ProcessSpec {
             executable,
             arguments: vec![artifact.into_os_string()],
-            environment: BTreeMap::from([(
-                "BLOCK_FILE".into(),
-                root.join("block").into_os_string(),
-            )]),
+            environment: BTreeMap::from([
+                ("BLOCK_FILE".into(), root.join("block").into_os_string()),
+                ("HOSTILE_FILE".into(), root.join("hostile").into_os_string()),
+            ]),
         };
         let host = Host::new(
             Configuration {
@@ -134,6 +144,10 @@ impl Installed {
             Arc::new(kyubi_process::Admission::new(4.try_into().unwrap()).unwrap()),
         )
         .unwrap();
+        let host = match kept {
+            Some(kept) => host.keeping(kept.try_into().unwrap()),
+            None => host,
+        };
         Arc::new(Self {
             directory,
             host,
@@ -169,6 +183,9 @@ impl Fixture for Installed {
     }
     fn directory(&self) -> &Path {
         self.directory.path()
+    }
+    fn shipped(&self) -> Option<Arc<Self>> {
+        Some(Self::at(None, None))
     }
 }
 #[tokio::test]
@@ -225,4 +242,56 @@ async fn undeclared_package_never_opens_or_receives_rules_evidence()
     );
     raw.close().await?;
     Ok(())
+}
+
+/// A package that misbehaves: a huge reply, a malformed reply, 10 MB of error output, or an
+/// exit with its last words. The host stays bounded and shows the kept words, redacted.
+#[tokio::test]
+async fn hostile_package_replies_and_error_output_stay_bounded() {
+    let kept = 256;
+    let fixture = Installed::keeping(Some(kept));
+    let hostile = fixture.directory.path().join("hostile");
+    let log = kyubi_core::testing::sample_log();
+    // One record the package itself receives (context records skip a legacy package).
+    let record = kyubi_core::testing::context::evidence()
+        .into_iter()
+        .find(|envelope| !matches!(envelope.record(), kyubi_core::Record::ContextSnapshot(_)))
+        .unwrap();
+    let batch = || vec![record.to_bytes()];
+    let deadline = std::time::Duration::from_millis(fixture.policy.ack_timeout_ms.get() * 3);
+    for mode in ["huge", "malformed"] {
+        let mut session = fixture.host.open(&log).await.unwrap();
+        std::fs::write(&hostile, mode).unwrap();
+        let result = tokio::time::timeout(deadline, session.deliver(batch()))
+            .await
+            .expect("a hostile reply never hangs the host");
+        assert!(result.is_err(), "{mode}: {result:?}");
+        std::fs::remove_file(&hostile).unwrap();
+        drop(session);
+    }
+    // 10 MB of error output: the child never blocks on a full pipe and delivery works.
+    std::fs::write(&hostile, "noise").unwrap();
+    let mut session = tokio::time::timeout(deadline, fixture.host.open(&log))
+        .await
+        .unwrap()
+        .unwrap();
+    let through = tokio::time::timeout(deadline, session.deliver(batch()))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(through, record.id());
+    std::fs::remove_file(&hostile).unwrap();
+    session.close().await.unwrap();
+    // A package that exits with its last words: they are shown with the cause, bounded
+    // and without the credential.
+    std::fs::write(&hostile, "dies").unwrap();
+    let Err(error) = fixture.host.open(&log).await else {
+        panic!("a package that exits cannot open");
+    };
+    let cause = error.to_string();
+    assert!(cause.contains("package error output"), "{cause}");
+    assert!(cause.contains("cannot reach the far side"), "{cause}");
+    assert!(!cause.contains("PRIVATE-CREDENTIAL-CANARY"), "{cause}");
+    assert!(cause.contains("[redacted]"), "{cause}");
+    assert!(cause.len() < kept + 200, "{} bytes", cause.len());
 }

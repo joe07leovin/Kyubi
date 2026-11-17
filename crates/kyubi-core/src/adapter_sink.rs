@@ -289,6 +289,68 @@ pub trait SetAsideStore: Send + Sync {
     /// A person resumes the destination.
     fn resume(&self, destination: &str, log: &LogId) -> Result<(), SetAsideError>;
 }
+/// What a destination's bookmark says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bookmark {
+    /// No bookmark: a new destination, which starts where its settings say.
+    New,
+    /// Delivered through this sequence; `None` means "from the beginning", chosen by a person.
+    At(Option<SeqId>),
+}
+/// Where a new destination starts. A setting, never a guess about a damaged bookmark.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartPoint {
+    /// The first sealed record.
+    Beginning,
+    /// After the sealed head when the destination first runs.
+    Now,
+}
+/// Host-owned handling of a destination on a bad day. Settings, not code: shipped
+/// defaults are `config/destination-host.toml`, replaced per site or destination.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HostPolicy {
+    /// Where a destination without a bookmark starts.
+    pub start: StartPoint,
+    /// Smallest batch a slow destination is retried with.
+    pub min_batch_records: NonZeroUsize,
+    /// Confirmed batches in a row before the batch size doubles again.
+    pub grow_after: std::num::NonZeroU32,
+    /// Timeouts of one record at the smallest batch before the destination stops.
+    pub slow_tries: std::num::NonZeroU32,
+    /// First wait after a failure, in milliseconds.
+    pub wait_initial_ms: NonZeroU64,
+    /// Longest wait, in milliseconds.
+    pub wait_max_ms: NonZeroU64,
+    /// Each wait is the previous one times this.
+    pub wait_multiplier: std::num::NonZeroU32,
+    /// Random share added to each wait, in percent (0..=100), so destinations spread out.
+    pub wait_spread_percent: u8,
+    /// Failures in a row after which the destination counts as down (one outage record).
+    pub down_after: std::num::NonZeroU32,
+    /// Ceiling of records per second delivered to one destination.
+    pub records_per_second: NonZeroU64,
+    /// Restarts of a destination that ended, per rolling hour, before it stops and alarms.
+    pub restarts_per_hour: std::num::NonZeroU32,
+    /// Bytes of a package's error output kept to show with its cause.
+    pub kept_output_bytes: NonZeroUsize,
+}
+impl HostPolicy {
+    /// Refuse settings that cannot work, naming the setting.
+    pub fn validate(&self, batch_records: NonZeroUsize) -> Result<(), String> {
+        if self.min_batch_records > batch_records {
+            return Err("min_batch_records exceeds the package's batch size".into());
+        }
+        if self.wait_initial_ms > self.wait_max_ms {
+            return Err("wait_initial_ms exceeds wait_max_ms".into());
+        }
+        if self.wait_spread_percent > 100 {
+            return Err("wait_spread_percent exceeds 100".into());
+        }
+        Ok(())
+    }
+}
 /// Independent durable progress, injected by composition and advanced after confirmation only.
 pub trait PositionStore: Send + Sync {
     /// Select a reviewed delivery layout revision. Changed revisions replay the same sealed path.
@@ -301,8 +363,16 @@ pub trait PositionStore: Send + Sync {
         Ok(())
     }
 
-    /// Missing, corrupt or wrong-log evidence resumes at the first sequence.
+    /// The confirmed position. Missing is `None`; a bookmark that exists but cannot be
+    /// read, is damaged or belongs to another log is an error, never "start again".
     fn load(&self, destination: &str, log: &LogId) -> Result<Option<SeqId>, crate::AdapterError>;
+    /// Whether a bookmark exists, and what it says. Errors as for [`Self::load`].
+    fn bookmark(&self, destination: &str, log: &LogId) -> Result<Bookmark, crate::AdapterError> {
+        Ok(match self.load(destination, log)? {
+            None => Bookmark::New,
+            at => Bookmark::At(at),
+        })
+    }
     /// Persist a confirmed contiguous prefix atomically.
     fn save(
         &self,
