@@ -1525,7 +1525,7 @@ fn eval(
     cost: &mut usize,
 ) -> Result<Evaluated, Error> {
     Ok(evaluate::evaluate(
-        &expand(expression, &plan.lets, cost)?,
+        &expand(expression, &plan.lets, cost, plan.expression_depth)?,
         view,
         pack,
         at,

@@ -579,7 +579,7 @@ impl View for InstanceView<'_> {
                 chained_refs: self.chained_refs,
             };
             if let Some(selector) = &self.plan.selector {
-                let selector = expand(selector, &self.plan.lets, cost)?;
+                let selector = expand(selector, &self.plan.lets, cost, self.plan.expression_depth)?;
                 if crate::evaluate::evaluate(&selector, &view, self.pack, at, cost)?.truth()
                     != kyubi_core::rules::Truth::True
                 {
@@ -823,30 +823,32 @@ pub(crate) fn expand(
     expression: &kyubi_rules_lang::expression::Expression,
     lets: &[(String, kyubi_rules_lang::expression::Expression)],
     budget: &mut usize,
+    depth: usize,
 ) -> Result<kyubi_rules_lang::expression::Expression, crate::evaluate::Error> {
     use kyubi_rules_lang::expression::Expression;
+    let depth = depth.checked_sub(1).ok_or(crate::evaluate::Error::Cost)?;
     *budget = budget.checked_sub(1).ok_or(crate::evaluate::Error::Cost)?;
     Ok(match expression {
         Expression::Atom(name) => {
             if let Some((index, (_, expr))) = lets.iter().enumerate().find(|(_, (n, _))| n == name)
             {
-                expand(expr, &lets[..index], budget)?
+                expand(expr, &lets[..index], budget, depth)?
             } else {
                 expression.clone()
             }
         }
         Expression::Unary(op, e) => {
-            Expression::Unary(op.clone(), Box::new(expand(e, lets, budget)?))
+            Expression::Unary(op.clone(), Box::new(expand(e, lets, budget, depth)?))
         }
         Expression::Binary(op, a, b) => Expression::Binary(
             op.clone(),
-            Box::new(expand(a, lets, budget)?),
-            Box::new(expand(b, lets, budget)?),
+            Box::new(expand(a, lets, budget, depth)?),
+            Box::new(expand(b, lets, budget, depth)?),
         ),
         Expression::Call(name, args) => Expression::Call(
             name.clone(),
             args.iter()
-                .map(|(n, e)| Ok((n.clone(), expand(e, lets, budget)?)))
+                .map(|(n, e)| Ok((n.clone(), expand(e, lets, budget, depth)?)))
                 .collect::<Result<_, crate::evaluate::Error>>()?,
         ),
     })

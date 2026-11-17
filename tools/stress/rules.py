@@ -7,6 +7,7 @@ import argparse
 import json
 from pathlib import Path
 import runpy
+import re
 import sys
 import time
 
@@ -50,6 +51,9 @@ def main():
                 break
             time.sleep(policy["poll_seconds"])
         code = child.process.returncode
+        if code == 0 and not re.search(r"test result: ok\. [1-9][0-9]* passed", (args.output / "tests.log").read_text(encoding="utf-8")):
+            code = 1
+            failure = {"cause": "No measurement test ran"}
     except measure["BudgetExceeded"] as error:
         failure = {"cause": str(error), "totals": error.totals}
     finally:

@@ -1469,3 +1469,25 @@ fn unavailable_input_reports_health_even_when_no_trigger_fires() {
         ]
     );
 }
+
+#[test]
+fn expanded_let_chain_cannot_bypass_the_expression_depth_limit() {
+    use kyubi_rules_engine::{
+        evaluate,
+        plan::{Error, Plan},
+    };
+    let policy = support::policy();
+    let pack = support::pack();
+    let mut definitions = "let:\n  n0: 'x'\n".to_owned();
+    for n in 1..=policy.expression_depth {
+        definitions.push_str(&format!("  n{n}: 'n{}'\n", n - 1));
+    }
+    let rule = support::rule().replace(
+        "value: 'last(x)'",
+        &format!("value: 'n{}'", policy.expression_depth),
+    ) + &definitions;
+    assert!(matches!(
+        Plan::check(&rule, &support::binding(), &pack, &policy, BTreeMap::new()),
+        Err(Error::Expression(evaluate::Error::Cost))
+    ));
+}

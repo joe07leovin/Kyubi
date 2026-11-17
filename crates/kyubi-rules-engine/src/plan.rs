@@ -169,6 +169,7 @@ pub(crate) struct Action {
 /// A schema-, type- and budget-checked rule and binding. Construction grants no signing authority.
 #[derive(Debug, Clone)]
 pub struct Plan {
+    pub(crate) expression_depth: usize,
     pub(crate) carry_over: bool,
     pub(crate) site: kyubi_core::rules::SiteId,
     pub(crate) names: BTreeMap<String, Type>,
@@ -478,7 +479,12 @@ impl Plan {
             .chain(selector.iter())
             .chain(lets.iter().map(|(_, e)| e))
         {
-            crate::world::expand(expression, &lets, &mut policy.expression_cost.clone())?;
+            crate::world::expand(
+                expression,
+                &lets,
+                &mut policy.expression_cost.clone(),
+                policy.expression_depth,
+            )?;
         }
         let mut actions = Vec::new();
         if let Some(values) = r["actions"].as_array() {
@@ -579,6 +585,7 @@ impl Plan {
         let canonical = rule.canonical_yaml()?;
         let binding_canonical = binding.canonical_yaml()?;
         Ok(Self {
+            expression_depth: policy.expression_depth,
             carry_over: r["carry_over"].as_bool().unwrap_or(false),
             site: kyubi_core::rules::SiteId::new(text(b, "site")?)?,
             names: external_names,
