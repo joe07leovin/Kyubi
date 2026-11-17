@@ -115,6 +115,10 @@ impl<'a> Decoder<'a> {
         Self { input, pos: 0 }
     }
 
+    pub(crate) fn remaining(&self) -> usize {
+        self.input.len() - self.pos
+    }
+
     fn take(&mut self, len: usize) -> Result<&'a [u8], DecodeError> {
         let remaining = self.input.len() - self.pos;
         if len > remaining {

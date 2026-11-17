@@ -120,7 +120,7 @@ and door, real engine, web screens, tutorial.
   `mapping import` itself (one path, ADR 0040): same check, same stale-base guard, same
   history record. Unsure tags carry what the import check would still refuse, so Confirm is
   offered only when it would pass. Every change and refusal is sealed in a new access log
-  (record type 18, log kind `access`); an apply seals its record and waits for it before
+  (record code 64, log kind 7 `access`; review note 1); an apply seals its record and waits for it before
   storing anything.
 - `kyubi run` opens the door in-process when `front-door.toml` beside the configuration says
   `enabled = true` (off in the shipped file), loopback and login only. Screen numbers are in
@@ -191,3 +191,7 @@ definitions). Use record code 64 for the access record (the context lane's futur
 to 65 and up) and log kind 7 for `access`, with the same text-name rules as kinds 5 and 6.
 Merge origin/main-work/rules-engine into this branch to see the frozen codes, and add a test
 that fails if two record kinds share a code. Everything else waits for the laptop run.
+Done: origin/main-work/rules-engine merged; the access record is code 64 and `access` is log
+kind 7 (rules keep 5 and 6); `no_two_record_kinds_share_a_code_and_each_code_reads_back_as_its_kind`
+and `no_two_log_kinds_share_a_code_or_a_name` list every kind through an exhaustive match, so
+a new kind must be listed, and fail on a shared code or name or a code 31 to 63 in use.

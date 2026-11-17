@@ -1,0 +1,16 @@
+"schema": "kyubi.rule/v1"
+"id": "agitator-line1-output"
+"version": 4
+"about": "Line 1 output below its floor while AG-101 runs at speed and seal pressure"
+"rationale": {"cause":"...","consequence":"...","response":"..."}
+"owner": "role:process-engineer"
+"audience": "position:line-1-console"
+"scope": {"for_each":{"kind":"agitator","where":"this.line == binding.line"}}
+"inputs": {"output":{"of":"binding.line","measure":"output rate","unit":"kg/h","quality":"good","hold_up_to":"60s"},"seal":{"of":"this","path":["has part","seal"],"measure":"pressure","unit":"atm","quality":"good","hold_up_to":"10s"},"speed":{"of":"this","measure":"speed","unit":"/min","quality":"good","hold_up_to":"10s"},"temp":{"of":"this","measure":"temperature","unit":"Cel","quality":"good_or_uncertain","hold_up_to":"60s"}}
+"let": {"at_seal":"within(seal, binding.seal_target, settings.seal_tolerance)","at_speed":"within(speed, binding.speed_target, settings.speed_tolerance)","low_out":"mean(output, window.check) < this.line.output_floor","running":"held(at_speed and at_seal and warm, 5m)","warm":"not(temp < settings.min_temperature)"}
+"windows": {"check":{"span":"15m","ends_at":"tick 1m"}}
+"when": [{"on_change":["speed","seal","temp"]},{"every":"1m"}]
+"late_up_to": "10m"
+"result": {"name":"line output low","kind":"flag","condition":"running and low_out","value":"mean(output, window.check)"}
+"actions": [{"name":"ticket","on":"enter","do":{"create_ticket":{"target":"cmms","text":"Line 1 output {value} below floor while {this.name} running"}},"cooldown":"8h","valid_for":"4h"},{"name":"close note","on":"exit","do":{"update_ticket":{"of_action":"ticket","target":"cmms","text":"Recovered"}}}]
+"tests": "rules/agitator-line1-output.test.yaml"

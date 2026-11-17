@@ -110,11 +110,29 @@ fn samples() -> serde_json::Value {
     })
 }
 
+/// Keys in name order, whatever map order serde_json was built with in this workspace.
+fn sorted(value: serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(map) => {
+            let ordered: std::collections::BTreeMap<String, serde_json::Value> =
+                map.into_iter().map(|(k, v)| (k, sorted(v))).collect();
+            serde_json::to_value(ordered).unwrap()
+        }
+        serde_json::Value::Array(items) => {
+            serde_json::Value::Array(items.into_iter().map(sorted).collect())
+        }
+        other => other,
+    }
+}
+
 #[test]
 fn web_contract_samples_match() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/api/contract.json");
-    let text = format!("{}\n", serde_json::to_string_pretty(&samples()).unwrap());
+    let text = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&sorted(samples())).unwrap()
+    );
     if std::env::var_os("KYUBI_WRITE_CONTRACT").is_some() {
         std::fs::write(&path, &text).unwrap();
     }

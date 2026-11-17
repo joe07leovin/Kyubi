@@ -1,0 +1,55 @@
+schema: "kyubi.rule/v1"
+id: "agitator-line1-output"           # file name; stable for life; at most 48, rules as EdgeId
+version: 4                            # bumped on every signed change
+about: "Line 1 output below its floor while AG-101 runs at speed and seal pressure"
+rationale:                            # ISA-18.2 rationalization; required for alarms
+  cause: "..."
+  consequence: "..."
+  response: "..."
+owner: "role:process-engineer"
+audience: "position:line-1-console"   # who receives it; EEMUA KPIs are per position
+
+scope:
+  for_each: { kind: "agitator", where: "this.line == binding.line" }   # or across: {...}
+
+inputs:
+  speed:   { of: "this", measure: "speed", sort: "reading", unit: "/min",
+             quality: "good", hold_up_to: "10s" }
+  seal:    { of: "this", path: ["has part", "seal"], measure: "pressure", sort: "reading", unit: "atm",
+             quality: "good", hold_up_to: "10s" }
+  temp:    { of: "this", measure: "temperature", sort: "reading", unit: "Cel",
+             quality: "good_or_uncertain", hold_up_to: "60s" }
+  output:  { of: "binding.line", measure: "output rate", sort: "reading", unit: "kg/h",
+             quality: "good", hold_up_to: "60s" }
+
+let:
+  at_speed: "within(speed, binding.speed_target, settings.speed_tolerance)"
+  at_seal:  "within(seal, binding.seal_target, settings.seal_tolerance)"
+  warm:     "not(temp < settings.min_temperature)"
+  running:  "held(at_speed and at_seal and warm, 5m)"   # true only after 5 min unbroken
+  low_out:  "mean(output, window.check) < this.line.output_floor"
+
+windows:
+  check: { span: "15m", ends_at: "tick 1m" }   # aligned to the minute, not to every reading
+
+when:                                    # triggers only wake evaluation (combined with OR)
+  - { on_change: ["speed", "seal", "temp"] }
+  - { every: "1m" }
+late_up_to: "10m"                         # with act: final, a ticket comes at most 10 min late
+
+result:                                  # exactly one result per rule
+  name: "line output low"
+  kind: "flag"                            # in 1B: "alarm", with on_delay/off_delay and states
+  condition: "running and low_out"
+  value: "mean(output, window.check)"     # carried with the flag for the ticket text
+
+actions:
+  - { name: "ticket", on: "enter",
+      act: "final",                        # final (default) | early (with retraction)
+      do: { create_ticket: { target: "cmms",
+                              text: "Line 1 output {value} below floor while {this.name} running" } },
+      cooldown: "8h", valid_for: "4h" }      # check: valid_for >= late_up_to when act is final
+  - { name: "close note", on: "exit",
+      do: { update_ticket: { target: "cmms", of_action: "ticket", text: "Recovered" } } }
+
+tests: "rules/agitator-line1-output.test.yaml"   # required; run at every check

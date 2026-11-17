@@ -645,6 +645,11 @@ impl Line {
                     format!("{outcome:?}").to_lowercase()
                 )),
             },
+            Record::Rules(value) => Self {
+                id,
+                time: None,
+                what: What::Other(format!("{:?}", value.kind())),
+            },
             Record::BusinessExecution(value) => Self {
                 id,
                 time: Some(value.at()),
