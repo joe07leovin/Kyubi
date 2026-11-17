@@ -77,6 +77,7 @@ struct Installed {
     cluster: Cluster,
     directory: tempfile::TempDir,
     confirmed: Arc<Mutex<Vec<SeqId>>>,
+    batch: usize,
 }
 impl Installed {
     fn new() -> Arc<Self> {
@@ -92,6 +93,7 @@ impl Installed {
             cluster: Cluster::new(),
             directory,
             confirmed: Arc::default(),
+            batch: 2,
         })
     }
 }
@@ -136,7 +138,7 @@ impl Fixture for Installed {
     }
     fn policy(&self) -> kyubi_core::adapter_sink::DeliveryPolicy {
         let mut policy = kyubi_kafka::policy().unwrap();
-        policy.batch_records = 2.try_into().unwrap();
+        policy.batch_records = self.batch.try_into().unwrap();
         policy.ack_timeout_ms = 5000.try_into().unwrap();
         policy
     }
@@ -189,6 +191,11 @@ impl Fixture for Installed {
                 None => {}
             }
         }
+    }
+    fn shipped(&self) -> Option<Arc<Self>> {
+        let mut installed = Arc::into_inner(Self::new()).unwrap();
+        installed.batch = kyubi_kafka::policy().unwrap().batch_records.get();
+        Some(Arc::new(installed))
     }
 }
 #[tokio::test]

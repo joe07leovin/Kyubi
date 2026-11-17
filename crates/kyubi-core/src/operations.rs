@@ -33,12 +33,70 @@ pub trait PublishObserver: LinkObserver {
     fn failure(&self, _reason: &str) {}
     /// Contiguous destination-confirmed progress, after durable storage.
     fn delivered(&self, _through: Option<SeqId>) {}
+    /// Where the destination is: delivering, waiting for its next try, down, or stopped.
+    fn state(&self, _state: &DestinationState) {}
+    /// The destination counts as down: once per outage.
+    fn outage(&self, _cause: &str) {}
+    /// The destination came back after an outage: once per outage.
+    fn recovered(&self) {}
     /// Records set aside as never accepted, their first cause, and a stop that waits for a person.
     fn set_aside(&self, _summary: &crate::adapter_sink::SetAsideSummary) {}
     /// Last broker actually connected; excludes credentials and client secrets.
     fn broker(&self, _address: &str) {}
     /// A correlated destination confirmation, measured from publish submission with a monotonic clock.
     fn acknowledged(&self, elapsed: Duration);
+}
+/// A destination's state for `status`: what it does, why, and when it tries next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DestinationState {
+    /// Delivering or idle at the head.
+    Delivering,
+    /// A failure; the next try is after `next_try`.
+    Waiting {
+        /// The last failure.
+        cause: String,
+        /// Time until the next try.
+        next_try: Duration,
+    },
+    /// Down after repeated failures; one light probe per wait.
+    Down {
+        /// The last failure.
+        cause: String,
+        /// Time until the next probe.
+        next_try: Duration,
+    },
+    /// Stopped; waits for a person.
+    Stopped {
+        /// Why.
+        cause: String,
+    },
+}
+impl DestinationState {
+    /// One plain word for `status`.
+    pub fn word(&self) -> &'static str {
+        match self {
+            Self::Delivering => "delivering",
+            Self::Waiting { .. } => "waiting",
+            Self::Down { .. } => "down",
+            Self::Stopped { .. } => "stopped",
+        }
+    }
+    /// The cause, when there is one.
+    pub fn cause(&self) -> Option<&str> {
+        match self {
+            Self::Delivering => None,
+            Self::Waiting { cause, .. } | Self::Down { cause, .. } | Self::Stopped { cause } => {
+                Some(cause)
+            }
+        }
+    }
+    /// Time until the next try, while waiting or down.
+    pub fn next_try(&self) -> Option<Duration> {
+        match self {
+            Self::Waiting { next_try, .. } | Self::Down { next_try, .. } => Some(*next_try),
+            Self::Delivering | Self::Stopped { .. } => None,
+        }
+    }
 }
 /// Last observed adapter state and local observation time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,6 +191,10 @@ pub struct FaceStatus {
     pub puback_at: Option<TimestampMs>,
     /// Missing/corrupt position evidence is distinct from zero backlog.
     pub diagnostic: Option<String>,
+    /// Delivering, waiting, down or stopped; absent before the first report.
+    pub state: Option<String>,
+    /// Local wall time of the next try while waiting or down.
+    pub next_try: Option<TimestampMs>,
 }
 /// Most recent runtime decision, resolved from its sealed raw record.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -91,6 +91,16 @@ pub trait Fixture: DeliveryFactory {
     fn received(&self) -> Option<Vec<Received>> {
         None
     }
+    /// The same destination with sessions at the package's shipped batch size, for the load
+    /// scenario: a turn costs a replay start, a package round trip and a bookmark save per
+    /// confirmed batch, so a test package run at a small batch would measure the test, not
+    /// the product. `None`: this fixture already runs at the shipped size.
+    fn shipped(&self) -> Option<Arc<Self>>
+    where
+        Self: Sized,
+    {
+        None
+    }
 }
 /// One message as the far side received it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -283,16 +293,34 @@ fn config(path: &Path, mode: LogMode) -> WalConfig {
     config_for(path, sample_log(), mode)
 }
 fn config_for(path: &Path, log: kyubi_core::LogId, mode: LogMode) -> WalConfig {
+    // A dense index: every turn starts a replay at the bookmark, and the scenarios run
+    // packages at batches of two, so the default stride would rescan up to a megabyte
+    // per two records. The log and its format are the shipped ones.
     WalConfig::builder(path, log, mode, Arc::new(RecordingAlarms::default()))
+        .index_stride(16)
         .build()
         .unwrap()
+}
+/// The shipped host settings, with waits shortened so the scenarios finish quickly.
+pub fn host() -> kyubi_core::adapter_sink::HostPolicy {
+    let mut host = kyubi_config::installed_sinks::destination_host(None, "contract").unwrap();
+    host.wait_initial_ms = 1.try_into().unwrap();
+    host.wait_max_ms = 20.try_into().unwrap();
+    host
 }
 fn sink<F: Fixture + 'static>(
     fixture: Arc<F>,
     destination: &str,
     positions: Arc<dyn PositionStore>,
 ) -> ProcessSink {
-    ProcessSink::new(destination.into(), fixture.policy(), fixture, positions).unwrap()
+    ProcessSink::new(
+        destination.into(),
+        fixture.policy(),
+        host(),
+        fixture,
+        positions,
+    )
+    .unwrap()
 }
 
 /// Fault, restart, order, independent progress, concurrent ingestion and replica scenarios.
@@ -423,7 +451,798 @@ pub async fn contract<F: Fixture + 'static>(
     assert_private(healthy.directory());
     wal.close().await.unwrap();
     replica.close().await.unwrap();
-    refusals(fixture).await;
+    refusals(fixture.clone()).await;
+    bookmarks(fixture.clone()).await;
+    slow(fixture.clone()).await;
+    slow_disk(fixture.clone()).await;
+    outage(fixture.clone()).await;
+    together(fixture.clone()).await;
+    restarts(fixture.clone()).await;
+    month(fixture.clone());
+    load(fixture).await;
+}
+
+/// A month of running: at one try per ceiling wait a month of outage is 43,200 tries; this
+/// runs more than that, then pushes every counter to its end. Nothing grows without a limit.
+pub fn month<F: Fixture + 'static>(fixture: Arc<F>) {
+    let directory = tempfile::tempdir().unwrap();
+    let host = host();
+    let positions = Arc::new(FilePositions::new(directory.path().join("positions")));
+    let mut sink = ProcessSink::new(
+        "month".into(),
+        fixture.policy(),
+        host.clone(),
+        fixture,
+        positions.clone(),
+    )
+    .unwrap();
+    let highest = Duration::from_millis(host.wait_max_ms.get())
+        .mul_f64(1.0 + f64::from(host.wait_spread_percent) / 100.0);
+    for _ in 0..50_000 {
+        assert!(sink.next_wait(&Error::Timeout) <= highest);
+    }
+    assert_eq!(sink.failures(), 50_000);
+    // Counters saturate instead of wrapping into "healthy" or panicking.
+    sink.failures = u32::MAX;
+    assert!(sink.next_wait(&Error::Timeout) <= highest);
+    assert_eq!(sink.failures(), u32::MAX);
+    sink.successes = u32::MAX;
+    sink.confirmed_in_time();
+    assert!(sink.batch_size() <= sink.policy.batch_records.get());
+    // A cause of any size is kept at the setting's size.
+    let kept = host.kept_output_bytes.get();
+    let cause = crate::supervise::bounded("x".repeat(10 << 20), kept);
+    assert!(cause.len() <= kept + '…'.len_utf8());
+    // The bookmark stays one small file however often it is saved.
+    let log = sample_log();
+    for at in 1..=500 {
+        positions
+            .set("month", &log, Some(SeqId::new(at).unwrap()))
+            .unwrap();
+    }
+    let files: Vec<_> = walk(directory.path());
+    assert_eq!(files.len(), 1, "{files:?}");
+    assert!(std::fs::metadata(&files[0]).unwrap().len() < 4096);
+}
+fn walk(path: &Path) -> Vec<std::path::PathBuf> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(path).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files.extend(walk(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}
+
+/// A factory whose every open panics: the destination task dies at every start.
+struct Panicking;
+#[async_trait]
+impl DeliveryFactory for Panicking {
+    async fn open(&self, _log: &kyubi_core::LogId) -> Result<Box<dyn Delivery>, Error> {
+        panic!("package task panicked on purpose");
+    }
+}
+
+/// A destination task that panics at every start: restarts stop at the hourly limit with
+/// one alarm and a stop that waits for a person; another destination is not affected.
+pub async fn restarts<F: Fixture + 'static>(fixture: Arc<F>) {
+    use kyubi_core::adapter_sink::SetAsideStore;
+    let directory = tempfile::tempdir().unwrap();
+    let records = 30;
+    let wal = sealed(&directory.path().join("log"), "restarts", records).await;
+    let mut host = host();
+    host.restarts_per_hour = 3.try_into().unwrap();
+    let store = Arc::new(FilePositions::new(directory.path().join("positions")));
+    let alarms = RecordingAlarms::default();
+    let watched = Arc::new(Watched::default());
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let shutdown = move || -> kyubi_core::BoxFuture<'static, ()> {
+        let mut stopped = stopped.clone();
+        Box::pin(async move {
+            let _ = stopped.wait_for(|stop| *stop).await;
+        })
+    };
+    let mut broken =
+        crate::Supervisor::new("broken".into(), wal.reader().log().clone(), host.clone())
+            .stopping(store.clone())
+            .alarmed(Arc::new(alarms.clone()))
+            .observed(watched.clone());
+    let mut healthy =
+        crate::Supervisor::new("healthy".into(), wal.reader().log().clone(), host.clone())
+            .stopping(store.clone())
+            .alarmed(Arc::new(alarms.clone()));
+    let before = fixture.confirmed().len();
+    let log_id = wal.reader().log().clone();
+    let (broken_store, broken_host, broken_policy) =
+        (store.clone(), host.clone(), fixture.policy());
+    let start_broken = move || {
+        ProcessSink::new(
+            "broken".into(),
+            broken_policy.clone(),
+            broken_host.clone(),
+            Arc::new(Panicking),
+            broken_store.clone(),
+        )
+    };
+    let (healthy_store, healthy_host, healthy_fixture) =
+        (store.clone(), host.clone(), fixture.clone());
+    let start_healthy = move || {
+        ProcessSink::new(
+            "healthy".into(),
+            healthy_fixture.policy(),
+            healthy_host.clone(),
+            healthy_fixture.clone(),
+            healthy_store.clone(),
+        )
+    };
+    let mut broken_log = wal.reader();
+    let mut healthy_log = wal.reader();
+    let watch = async {
+        let started = std::time::Instant::now();
+        while !(fixture.confirmed().len() >= before + records as usize
+            && store.summary("broken", &log_id).unwrap().stopped.is_some())
+        {
+            assert!(
+                started.elapsed() < Duration::from_secs(60),
+                "restarts never settled"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // Keep running a while: a stopped destination is not started again.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        stop.send(true).unwrap();
+    };
+    let (broken_end, healthy_end, ()) = tokio::join!(
+        broken.run(start_broken, &mut broken_log, shutdown.clone()),
+        healthy.run(start_healthy, &mut healthy_log, shutdown.clone()),
+        watch,
+    );
+    assert_eq!(
+        broken.starts(),
+        4,
+        "the first start and three restarts, then no more"
+    );
+    assert_eq!(alarms.alarms().len(), 1, "one alarm");
+    let cause = store
+        .summary("broken", broken_log.log())
+        .unwrap()
+        .stopped
+        .unwrap();
+    assert!(cause.contains("restarted 3 times"), "{cause}");
+    assert!(cause.contains("panicked on purpose"), "{cause}");
+    assert!(matches!(
+        watched.states.lock().unwrap().last(),
+        Some(kyubi_core::operations::DestinationState::Stopped { .. })
+    ));
+    assert_eq!(broken_end.and_then(|end| end.position), None);
+    assert_eq!(
+        healthy.starts(),
+        1,
+        "the other destination was never restarted"
+    );
+    let healthy_end = healthy_end.unwrap();
+    assert!(healthy_end.clean);
+    assert_eq!(healthy_end.position.map(SeqId::get), Some(records));
+    let sent: Vec<u64> = fixture.confirmed()[before..]
+        .iter()
+        .map(|s| s.get())
+        .collect();
+    assert_eq!(sent, (1..=records).collect::<Vec<_>>());
+    drop((broken_log, healthy_log));
+    wal.close().await.unwrap();
+}
+
+/// The package's real factory behind a far side that can be switched off. While it is off,
+/// every open is refused without reaching the package; each open is one try (one child).
+struct Outage<F> {
+    fixture: Arc<F>,
+    down: std::sync::atomic::AtomicBool,
+    opens: std::sync::atomic::AtomicU64,
+}
+impl<F> Outage<F> {
+    fn new(fixture: Arc<F>, down: bool) -> Arc<Self> {
+        Arc::new(Self {
+            fixture,
+            down: down.into(),
+            opens: 0.into(),
+        })
+    }
+    fn set_down(&self, down: bool) {
+        self.down.store(down, std::sync::atomic::Ordering::SeqCst);
+    }
+    fn opens(&self) -> u64 {
+        self.opens.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+#[async_trait]
+impl<F: Fixture> DeliveryFactory for Outage<F> {
+    async fn open(&self, log: &kyubi_core::LogId) -> Result<Box<dyn Delivery>, Error> {
+        self.opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if self.down.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(Error::Detail("far side is not answering".into()));
+        }
+        self.fixture.open(log).await
+    }
+}
+/// What `status` would be told: states, outage and recovery records, confirmed progress.
+#[derive(Debug, Default)]
+struct Watched {
+    states: Mutex<Vec<kyubi_core::operations::DestinationState>>,
+    outages: std::sync::atomic::AtomicU32,
+    recoveries: std::sync::atomic::AtomicU32,
+    through: std::sync::atomic::AtomicU64,
+}
+impl kyubi_core::operations::LinkObserver for Watched {
+    fn link(&self, _state: kyubi_core::operations::LinkState) {}
+}
+impl kyubi_core::operations::PublishObserver for Watched {
+    fn delivered(&self, through: Option<SeqId>) {
+        self.through.store(
+            through.map_or(0, SeqId::get),
+            std::sync::atomic::Ordering::SeqCst,
+        );
+    }
+    fn state(&self, state: &kyubi_core::operations::DestinationState) {
+        self.states.lock().unwrap().push(state.clone());
+    }
+    fn outage(&self, _cause: &str) {
+        self.outages
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    fn recovered(&self) {
+        self.recoveries
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    fn acknowledged(&self, _elapsed: Duration) {}
+}
+impl Watched {
+    fn through(&self) -> u64 {
+        self.through.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    /// The waits chosen so far, in order.
+    fn waits(&self) -> Vec<Duration> {
+        use kyubi_core::operations::DestinationState::{Down, Waiting};
+        self.states
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|state| match state {
+                Waiting { next_try, .. } | Down { next_try, .. } => Some(*next_try),
+                _ => None,
+            })
+            .collect()
+    }
+}
+/// Run a destination until `done` holds (checked every few milliseconds), then shut it down.
+async fn run_until(
+    sink: &mut ProcessSink,
+    log: &mut dyn kyubi_core::LogReplay,
+    limit: Duration,
+    mut done: impl FnMut() -> bool,
+) {
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let shutdown: kyubi_core::BoxFuture<'static, ()> = Box::pin(async move {
+        let _ = stopped.await;
+    });
+    let watch = async move {
+        let started = std::time::Instant::now();
+        while !done() {
+            assert!(started.elapsed() < limit, "not done within {limit:?}");
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        let _ = stop.send(());
+    };
+    let (result, ()) = tokio::join!(sink.run(log, shutdown), watch);
+    result.unwrap();
+}
+
+/// Far side down for 500 tries: the waits grow to the ceiling, every try is one open (no
+/// extra child), the outage and the recovery are recorded once each, and nothing is lost.
+pub async fn outage<F: Fixture + 'static>(fixture: Arc<F>) {
+    let directory = tempfile::tempdir().unwrap();
+    let wal = sealed(&directory.path().join("log"), "outage", 20).await;
+    let mut log = wal.reader();
+    let outage = Outage::new(fixture.clone(), true);
+    let watched = Arc::new(Watched::default());
+    let host = host();
+    let mut sink = ProcessSink::new(
+        "outage".into(),
+        fixture.policy(),
+        host.clone(),
+        outage.clone(),
+        Arc::new(FilePositions::new(directory.path().join("positions"))),
+    )
+    .unwrap()
+    .observed(watched.clone());
+    let before = fixture.confirmed().len();
+    let tries = 500;
+    let probe = outage.clone();
+    run_until(&mut sink, &mut log, Duration::from_secs(120), || {
+        probe.opens() >= tries
+    })
+    .await;
+    assert_eq!(outage.opens(), tries, "one open per try, nothing else");
+    let waits = watched.waits();
+    assert_eq!(waits.len() as u64, tries, "one wait per try");
+    // The shared piece adds its spread on top of the base wait, which stops at the ceiling.
+    let ceiling = Duration::from_millis(host.wait_max_ms.get());
+    let highest = ceiling.mul_f64(1.0 + f64::from(host.wait_spread_percent) / 100.0);
+    assert!(waits.iter().all(|wait| *wait <= highest));
+    assert!(
+        waits[waits.len() - 100..]
+            .iter()
+            .all(|wait| *wait >= ceiling),
+        "the waits reached the ceiling"
+    );
+    assert_eq!(watched.outages.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(
+        watched.recoveries.load(std::sync::atomic::Ordering::SeqCst),
+        0
+    );
+    outage.set_down(false);
+    let seen = watched.clone();
+    run_until(&mut sink, &mut log, Duration::from_secs(60), || {
+        seen.through() >= 20
+    })
+    .await;
+    assert_eq!(watched.outages.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(
+        watched.recoveries.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "one recovery record"
+    );
+    let sent: Vec<u64> = fixture.confirmed()[before..]
+        .iter()
+        .map(|s| s.get())
+        .collect();
+    assert_eq!(sent, (1..=20).collect::<Vec<_>>());
+    drop(log);
+    wal.close().await.unwrap();
+}
+
+/// Three destinations fail at the same moment: their first tries are spread, not together.
+pub async fn together<F: Fixture + 'static>(fixture: Arc<F>) {
+    let directory = tempfile::tempdir().unwrap();
+    let wal = sealed(&directory.path().join("log"), "together", 2).await;
+    let mut host = host();
+    host.wait_initial_ms = 200.try_into().unwrap();
+    host.wait_max_ms = 400.try_into().unwrap();
+    host.wait_spread_percent = 100;
+    let mut first = Vec::new();
+    for name in ["one", "two", "three"] {
+        let mut log = wal.reader();
+        let outage = Outage::new(fixture.clone(), true);
+        let watched = Arc::new(Watched::default());
+        let mut sink = ProcessSink::new(
+            name.into(),
+            fixture.policy(),
+            host.clone(),
+            outage.clone(),
+            Arc::new(FilePositions::new(directory.path().join(name))),
+        )
+        .unwrap()
+        .observed(watched.clone());
+        let seen = watched.clone();
+        run_until(&mut sink, &mut log, Duration::from_secs(10), || {
+            !seen.waits().is_empty()
+        })
+        .await;
+        first.push(watched.waits()[0]);
+    }
+    assert!(
+        first[0] != first[1] || first[1] != first[2],
+        "first tries are spread: {first:?}"
+    );
+    assert!(first.iter().all(|wait| *wait <= Duration::from_millis(400)));
+    wal.close().await.unwrap();
+}
+
+/// How large a backlog the load scenario seals and how long its catch-up may take.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoadCase {
+    /// Records sealed behind the outage.
+    pub records: u64,
+    /// Most seconds the catch-up may take once the far side is back.
+    pub seconds: u64,
+}
+/// The load cases, from `conformance-load.toml`.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoadCases {
+    /// At the package's shipped batch size.
+    pub shipped_batch: LoadCase,
+    /// At the test package's own small batch.
+    pub small_batch: LoadCase,
+}
+impl LoadCases {
+    /// The cases the shared contract runs.
+    pub fn shipped() -> Self {
+        toml::from_str(include_str!("conformance-load.toml")).expect("conformance-load.toml")
+    }
+}
+
+/// A backlog behind an outage: after the far side returns all arrive once, in order, and
+/// the catch-up stays at or under the records-per-second ceiling. Run at the package's
+/// shipped batch size, and again at the fixture's own batch with a smaller backlog.
+pub async fn load<F: Fixture + 'static>(fixture: Arc<F>) {
+    let cases = LoadCases::shipped();
+    let shipped = fixture.shipped().unwrap_or_else(|| fixture.clone());
+    load_case(shipped, cases.shipped_batch).await;
+    load_case(fixture, cases.small_batch).await;
+}
+/// One load case: `case.records` behind an outage, caught up within `case.seconds`.
+pub async fn load_case<F: Fixture + 'static>(fixture: Arc<F>, case: LoadCase) {
+    let directory = tempfile::tempdir().unwrap();
+    let records = case.records;
+    let wal = sealed(&directory.path().join("log"), "load", records).await;
+    let mut log = wal.reader();
+    let outage = Outage::new(fixture.clone(), true);
+    let watched = Arc::new(Watched::default());
+    let mut host = host();
+    host.records_per_second = 50_000.try_into().unwrap();
+    let mut sink = ProcessSink::new(
+        "load".into(),
+        fixture.policy(),
+        host.clone(),
+        outage.clone(),
+        Arc::new(FilePositions::new(directory.path().join("positions"))),
+    )
+    .unwrap()
+    .observed(watched.clone());
+    let before = fixture.confirmed().len();
+    let probe = outage.clone();
+    run_until(&mut sink, &mut log, Duration::from_secs(30), || {
+        probe.opens() >= 10
+    })
+    .await;
+    outage.set_down(false);
+    let started = std::time::Instant::now();
+    let seen = watched.clone();
+    run_until(
+        &mut sink,
+        &mut log,
+        Duration::from_secs(case.seconds),
+        || seen.through() >= records,
+    )
+    .await;
+    let elapsed = started.elapsed();
+    let batch = fixture.policy().batch_records.get() as u64;
+    let least =
+        Duration::from_secs_f64((records - batch) as f64 / host.records_per_second.get() as f64);
+    assert!(elapsed >= least, "paced: {elapsed:?} < {least:?}");
+    let sent = fixture.confirmed();
+    let sent = &sent[before..];
+    assert_eq!(sent.len() as u64, records, "each record once");
+    assert!(sent.iter().map(|s| s.get()).eq(1..=records), "in order");
+    drop(log);
+    wal.close().await.unwrap();
+}
+
+/// The package's real session behind a far side that takes `per_record` for each record
+/// before it confirms the batch. A batch cut off by the deadline reached nobody.
+struct Slow {
+    session: Box<dyn Delivery>,
+    per_record: Duration,
+}
+#[async_trait]
+impl Delivery for Slow {
+    async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
+        let records = u32::try_from(envelopes.len()).unwrap();
+        tokio::time::sleep(self.per_record * records).await;
+        self.session.deliver(envelopes).await
+    }
+    async fn maintain(&mut self) -> Result<(), Error> {
+        self.session.maintain().await
+    }
+    async fn close(&mut self) -> Result<(), Error> {
+        self.session.close().await
+    }
+}
+
+/// Far side slow: batches shrink, progress never stops, nothing is resent. One record that
+/// can never finish in time stops the destination with one alarm and is not set aside.
+pub async fn slow<F: Fixture + 'static>(fixture: Arc<F>) {
+    use kyubi_core::adapter_sink::SetAsideStore;
+    let directory = tempfile::tempdir().unwrap();
+    let records = 12;
+    let wal = sealed(&directory.path().join("log"), "slow-far-side", records).await;
+    let mut log = wal.reader();
+    // Long enough for a package's own round trip on top of the far side's time.
+    let deadline = 1000;
+    let mut policy = fixture.policy();
+    policy.ack_timeout_ms = deadline.try_into().unwrap();
+    let store = Arc::new(FilePositions::new(directory.path().join("slow")));
+    let alarms = RecordingAlarms::default();
+    let mut sink = ProcessSink::new(
+        "slow".into(),
+        policy.clone(),
+        host(),
+        fixture.clone(),
+        store.clone(),
+    )
+    .unwrap()
+    .setting_aside(store.clone(), aside_policy(10, 1 << 20))
+    .alarmed(Arc::new(alarms.clone()));
+    let before = fixture.confirmed().len();
+    // Each record takes just under the deadline: only a batch of one finishes in time.
+    let per_record = Duration::from_millis(deadline * 3 / 5);
+    let mut smallest = usize::MAX;
+    let mut grew = false;
+    let mut timeouts = 0;
+    while sink.position().map_or(0, SeqId::get) < records {
+        let mut session = Slow {
+            session: fixture.open(log.log()).await.unwrap(),
+            per_record,
+        };
+        loop {
+            match sink.turn(&mut log, &mut session).await {
+                Ok(true) => {
+                    smallest = smallest.min(sink.batch_size());
+                    grew |= smallest == 1 && sink.batch_size() > 1;
+                }
+                Ok(false) => break,
+                Err(Error::Timeout) => {
+                    timeouts += 1;
+                    break;
+                }
+                Err(error) => panic!("progress stopped: {error}"),
+            }
+        }
+        let _ = session.close().await;
+    }
+    assert_eq!(smallest, 1, "batches shrank to one record");
+    assert!(grew, "batches grow back after confirmed batches");
+    assert!(timeouts >= 1);
+    let sent: Vec<u64> = fixture.confirmed()[before..]
+        .iter()
+        .map(|s| s.get())
+        .collect();
+    assert_eq!(sent, (1..=records).collect::<Vec<_>>(), "nothing resent");
+    assert!(alarms.alarms().is_empty() && sink.stopped().is_none());
+
+    // One record that can never finish in time: stop after the stated tries, one alarm.
+    let wal_stuck = sealed(&directory.path().join("stuck-log"), "slow-stuck", 3).await;
+    let mut stuck_log = wal_stuck.reader();
+    let store = Arc::new(FilePositions::new(directory.path().join("stuck")));
+    let alarms = RecordingAlarms::default();
+    let mut sink = ProcessSink::new(
+        "stuck".into(),
+        policy,
+        host(),
+        fixture.clone(),
+        store.clone(),
+    )
+    .unwrap()
+    .setting_aside(store.clone(), aside_policy(10, 1 << 20))
+    .alarmed(Arc::new(alarms.clone()));
+    let tries = host().slow_tries.get();
+    let mut stopped = false;
+    for _ in 0..(tries + 10) {
+        let mut session = Slow {
+            session: fixture.open(stuck_log.log()).await.unwrap(),
+            per_record: Duration::from_millis(deadline * 2),
+        };
+        let result = sink.turn(&mut stuck_log, &mut session).await;
+        let _ = session.close().await;
+        match result {
+            Err(Error::Timeout) => {}
+            Err(Error::Stopped(cause)) => {
+                assert!(cause.contains("record 1"), "{cause}");
+                stopped = true;
+                break;
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    assert!(stopped, "stops after the stated tries");
+    assert_eq!(sink.position(), None);
+    assert_eq!(alarms.alarms().len(), 1);
+    assert_eq!(
+        store.summary("stuck", stuck_log.log()).unwrap().count,
+        0,
+        "not set aside"
+    );
+    drop(stuck_log);
+    wal_stuck.close().await.unwrap();
+    drop(log);
+    wal.close().await.unwrap();
+}
+
+/// A log whose head cannot be read until told otherwise; replay is the real log's.
+struct Unreadable<'a> {
+    log: &'a mut dyn kyubi_core::LogReplay,
+    broken: bool,
+}
+impl kyubi_core::LogReplay for Unreadable<'_> {
+    fn log(&self) -> &kyubi_core::LogId {
+        self.log.log()
+    }
+    fn replay(
+        &self,
+        from: SeqId,
+    ) -> futures_util::stream::BoxStream<'_, Result<Envelope, kyubi_core::LogStoreError>> {
+        self.log.replay(from)
+    }
+    fn head(&self) -> Option<kyubi_core::ChainHead> {
+        self.checked_head().ok().flatten()
+    }
+    fn checked_head(&self) -> Result<Option<kyubi_core::ChainHead>, kyubi_core::LogStoreError> {
+        if self.broken {
+            return Err(kyubi_core::LogStoreError::Storage(
+                "disk read failed".into(),
+            ));
+        }
+        self.log.checked_head()
+    }
+}
+
+/// A bookmark that exists but cannot be trusted never means "start again": the destination
+/// stops and waits; a person chooses where it continues. A missing one follows the setting.
+pub async fn bookmarks<F: Fixture + 'static>(fixture: Arc<F>) {
+    use kyubi_core::adapter_sink::{SetAsideStore, StartPoint};
+    let directory = tempfile::tempdir().unwrap();
+    let wal = sealed(&directory.path().join("log"), "bookmark-faults", 6).await;
+    let mut log = wal.reader();
+    let other = kyubi_core::LogId::raw(kyubi_core::EdgeId::new("another-log").unwrap());
+    let foreign = kyubi_core::KokonoePosition::new(&other, Some(SeqId::new(2).unwrap()));
+    let ahead = kyubi_core::KokonoePosition::new(log.log(), Some(SeqId::new(99).unwrap()));
+    let random: Vec<u8> = (0..ahead.to_bytes().len())
+        .map(|i| (i as u8).wrapping_mul(97).wrapping_add(13))
+        .collect();
+    let cases: Vec<(&str, Option<Vec<u8>>)> = vec![
+        ("truncated", Some(ahead.to_bytes()[..10].to_vec())),
+        ("random bytes", Some(random)),
+        ("1 MB", Some(vec![7; 1 << 20])),
+        ("another log", Some(foreign.to_bytes().to_vec())),
+        ("ahead of the log", Some(ahead.to_bytes().to_vec())),
+        ("unreadable", None),
+    ];
+    for (case, bytes) in cases {
+        let store = Arc::new(FilePositions::new(directory.path().join(case)));
+        let path = store.bookmark_path("bookmarked", log.log());
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        match bytes {
+            Some(bytes) => std::fs::write(&path, bytes).unwrap(),
+            // A folder where the file should be cannot be read as a bookmark.
+            None => std::fs::create_dir(&path).unwrap(),
+        }
+        let alarms = RecordingAlarms::default();
+        let make = || {
+            ProcessSink::new(
+                "bookmarked".into(),
+                fixture.policy(),
+                host(),
+                fixture.clone(),
+                store.clone(),
+            )
+            .unwrap()
+            .setting_aside(store.clone(), aside_policy(10, 1 << 20))
+            .alarmed(Arc::new(alarms.clone()))
+        };
+        let before = fixture.confirmed().len();
+        let mut session = fixture.open(log.log()).await.unwrap();
+        for _ in 0..2 {
+            let mut sink = make();
+            let result = sink.turn(&mut log, &mut *session).await;
+            assert!(
+                matches!(&result, Err(Error::Stopped(cause)) if cause.contains("bookmark")),
+                "{case}: {result:?}"
+            );
+        }
+        assert_eq!(fixture.confirmed().len(), before, "{case}: nothing resent");
+        assert_eq!(alarms.alarms().len(), 1, "{case}: one alarm");
+        assert!(
+            store
+                .summary("bookmarked", log.log())
+                .unwrap()
+                .stopped
+                .is_some()
+        );
+        // The person chooses: continue after record 4.
+        if path.is_dir() {
+            std::fs::remove_dir(&path).unwrap();
+        }
+        store
+            .set("bookmarked", log.log(), Some(SeqId::new(4).unwrap()))
+            .unwrap();
+        store.resume("bookmarked", log.log()).unwrap();
+        let mut sink = make();
+        while sink.turn(&mut log, &mut *session).await.unwrap() {}
+        let _ = session.close().await;
+        drop(session);
+        let sent: Vec<u64> = fixture.confirmed()[before..]
+            .iter()
+            .map(|s| s.get())
+            .collect();
+        assert_eq!(sent, [5, 6], "{case}: only what the person chose");
+    }
+
+    // A missing bookmark is a new destination; with `start = now` it begins after the head.
+    let store = Arc::new(FilePositions::new(directory.path().join("new")));
+    let mut now = host();
+    now.start = StartPoint::Now;
+    let before = fixture.confirmed().len();
+    let mut sink = ProcessSink::new(
+        "new".into(),
+        fixture.policy(),
+        now,
+        fixture.clone(),
+        store.clone(),
+    )
+    .unwrap();
+    let mut session = fixture.open(log.log()).await.unwrap();
+    assert!(!sink.turn(&mut log, &mut *session).await.unwrap());
+    assert_eq!(
+        store.load("new", log.log()).unwrap().map(SeqId::get),
+        Some(6)
+    );
+    assert_eq!(fixture.confirmed().len(), before);
+    let _ = session.close().await;
+    drop(session);
+
+    // A head that cannot be read is retried, never taken as an empty log.
+    let store = Arc::new(FilePositions::new(directory.path().join("head")));
+    let before = fixture.confirmed().len();
+    let mut sink = ProcessSink::new(
+        "head".into(),
+        fixture.policy(),
+        host(),
+        fixture.clone(),
+        store.clone(),
+    )
+    .unwrap();
+    let mut session = fixture.open(log.log()).await.unwrap();
+    let mut broken = Unreadable {
+        log: &mut log,
+        broken: true,
+    };
+    for _ in 0..3 {
+        assert!(matches!(
+            sink.turn(&mut broken, &mut *session).await,
+            Err(Error::Detail(cause)) if cause.contains("head")
+        ));
+    }
+    assert!(sink.stopped().is_none());
+    assert_eq!(fixture.confirmed().len(), before);
+    broken.broken = false;
+    while sink.turn(&mut broken, &mut *session).await.unwrap() {}
+    assert_eq!(sink.position().map(SeqId::get), Some(6));
+    let _ = session.close().await;
+    drop(session);
+
+    // Killed during a save: a reader only ever sees the old or the new bookmark.
+    let store = Arc::new(FilePositions::new(directory.path().join("kill")));
+    let path = store.bookmark_path("kill", log.log());
+    store.save("kill", log.log(), SeqId::FIRST).unwrap();
+    // What a save interrupted before its rename leaves behind: a partial temporary file.
+    std::fs::write(path.with_file_name(".tmpKILLED"), &ahead.to_bytes()[..9]).unwrap();
+    assert_eq!(store.load("kill", log.log()).unwrap(), Some(SeqId::FIRST));
+    let writer = {
+        let store = store.clone();
+        let log = log.log().clone();
+        std::thread::spawn(move || {
+            for n in 1..=300 {
+                store.save("kill", &log, SeqId::new(n).unwrap()).unwrap();
+            }
+        })
+    };
+    let mut last = 0;
+    while !writer.is_finished() {
+        let seen = store.load("kill", log.log()).unwrap().unwrap().get();
+        assert!(seen >= last, "old or new, never broken or backwards");
+        last = seen;
+    }
+    writer.join().unwrap();
+    assert_eq!(
+        store.load("kill", log.log()).unwrap().map(SeqId::get),
+        Some(300)
+    );
+    drop(log);
+    wal.close().await.unwrap();
 }
 
 /// The package's real session; the far side's answer for chosen records becomes "never
@@ -515,6 +1334,97 @@ impl PositionStore for CrashOnce {
         self.inner.save(destination, log, through)
     }
 }
+/// Position store on a slow disk: each save takes `pause`, and `saving` is set meanwhile.
+struct SlowDisk {
+    inner: FilePositions,
+    pause: Duration,
+    saving: std::sync::atomic::AtomicBool,
+}
+impl PositionStore for SlowDisk {
+    fn load(
+        &self,
+        destination: &str,
+        log: &kyubi_core::LogId,
+    ) -> Result<Option<SeqId>, kyubi_core::AdapterError> {
+        self.inner.load(destination, log)
+    }
+    fn save(
+        &self,
+        destination: &str,
+        log: &kyubi_core::LogId,
+        through: SeqId,
+    ) -> Result<(), kyubi_core::AdapterError> {
+        use std::sync::atomic::Ordering;
+        self.saving.store(true, Ordering::SeqCst);
+        std::thread::sleep(self.pause);
+        let saved = self.inner.save(destination, log, through);
+        self.saving.store(false, Ordering::SeqCst);
+        saved
+    }
+}
+
+/// Slow disk: a bookmark save that takes long holds no async worker (other work runs
+/// meanwhile), the position moves only once the save is on disk, and a turn cut off during
+/// its save leaves the save to finish first on the next turn: nothing resent, never backwards.
+pub async fn slow_disk<F: Fixture + 'static>(fixture: Arc<F>) {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    let directory = tempfile::tempdir().unwrap();
+    let records = 4;
+    let wal = sealed(&directory.path().join("log"), "slow-disk", records).await;
+    let mut log = wal.reader();
+    let disk = Arc::new(SlowDisk {
+        inner: FilePositions::new(directory.path().join("positions")),
+        pause: Duration::from_secs(2),
+        saving: false.into(),
+    });
+    let mut sink = sink(fixture.clone(), "slow-disk", disk.clone());
+    let mut session = fixture.open(log.log()).await.unwrap();
+    let before = fixture.confirmed().len();
+    let ticks = AtomicU32::new(0);
+    let ticker = async {
+        loop {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            if disk.saving.load(Ordering::SeqCst) {
+                ticks.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+    };
+    // Cut the turn off while its save is still on the disk.
+    let cut = Duration::from_millis(1500);
+    let turned = tokio::select! {
+        turned = tokio::time::timeout(cut, sink.turn(&mut log, &mut *session)) => turned,
+        () = ticker => unreachable!(),
+    };
+    assert!(turned.is_err(), "the save outlasts the cut");
+    assert!(disk.saving.load(Ordering::SeqCst), "cut during the save");
+    let ticked = ticks.load(Ordering::SeqCst);
+    assert!(
+        ticked >= 20,
+        "other work ran during the save: {ticked} ticks"
+    );
+    assert_eq!(sink.position(), None, "the position waits for the save");
+    let confirmed = fixture.confirmed()[before..].to_vec();
+    assert!(
+        !confirmed.is_empty(),
+        "the batch was confirmed before the save"
+    );
+    // The next turn finishes that save first, then goes on from it.
+    drive(&mut sink, &mut log, &mut *session).await.unwrap();
+    assert_eq!(sink.position().map(SeqId::get), Some(records));
+    let sent = fixture.confirmed();
+    assert!(
+        sent[before..].iter().map(|s| s.get()).eq(1..=records),
+        "each record once, in order: {:?}",
+        &sent[before..]
+    );
+    assert_eq!(
+        disk.load("slow-disk", log.log()).unwrap().map(SeqId::get),
+        Some(records)
+    );
+    let _ = session.close().await;
+    drop(log);
+    wal.close().await.unwrap();
+}
 async fn sealed(path: &Path, name: &str, count: u64) -> WalWriter<Sealing> {
     let log = kyubi_core::LogId::raw(kyubi_core::EdgeId::new(name).unwrap());
     let mut wal = WalWriter::<Sealing>::open(config_for(path, log, LogMode::Sealing))
@@ -545,7 +1455,7 @@ fn refusing_sink<F: Fixture + 'static>(
     alarms: &RecordingAlarms,
 ) -> ProcessSink {
     let delivery = factory.fixture.policy();
-    ProcessSink::new("refusing".into(), delivery, factory, positions)
+    ProcessSink::new("refusing".into(), delivery, host(), factory, positions)
         .unwrap()
         .setting_aside(store, policy)
         .alarmed(Arc::new(alarms.clone()))
@@ -933,7 +1843,9 @@ pub fn assert_private(directory: &Path) {
         } else {
             assert!(
                 !String::from_utf8_lossy(&std::fs::read(entry.path()).unwrap())
-                    .contains("PRIVATE-CREDENTIAL-CANARY")
+                    .contains("PRIVATE-CREDENTIAL-CANARY"),
+                "credential in {}",
+                entry.path().display()
             );
         }
     }

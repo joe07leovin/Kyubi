@@ -1,0 +1,15 @@
+# The load scenario of the shared destination contract. Limits are data, not code.
+# Each confirmed batch costs one bookmark save (written, flushed, renamed, folder flushed),
+# so the time a backlog takes depends on the batch size as much as on the package.
+
+# At the package's shipped batch size: records sealed behind an outage, and the most
+# seconds the catch-up may take once the far side is back.
+[shipped_batch]
+records = 100000
+seconds = 1200
+
+# At the small batch a test package runs its other scenarios with: a smaller backlog,
+# with its own limit.
+[small_batch]
+records = 4000
+seconds = 300

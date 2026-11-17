@@ -3,7 +3,7 @@ use crate::{channels::Channels, kokonoe_config::KokonoeConfig};
 use anyhow::{Context as _, Result, ensure};
 use kyubi_context::ChannelMapping;
 use kyubi_core::{
-    EdgeId, LogReplaySource, Sink, SourceChannel,
+    EdgeId, LogReplaySource, SourceChannel,
     adapter::ResourceKind,
     adapter_sink::{DeliveryPolicy, MappingRow, PositionStore},
     credentials::CredentialProvider,
@@ -16,8 +16,19 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 pub(crate) const DIR: &str = "kokonoe";
+/// Makes a fresh delivery object for each start of one destination.
+type Start = Box<dyn Fn() -> Result<kyubi_sink_process::ProcessSink, kyubi_sink_process::Error> + Send + Sync>;
+/// One destination, ready to start and to start again after it ends.
+struct Destination {
+    id: String,
+    start: Start,
+    host: kyubi_core::adapter_sink::HostPolicy,
+    store: Arc<kyubi_sink_process::FilePositions>,
+    observer: Option<Arc<dyn kyubi_core::operations::PublishObserver>>,
+    alarms: Option<Arc<dyn kyubi_core::AlarmSink>>,
+}
 pub(crate) struct Prepared {
-    sinks: Vec<(String, kyubi_sink_process::ProcessSink)>,
+    sinks: Vec<Destination>,
     hosts: Vec<(String, Arc<kyubi_sink_process::Host>)>,
     root: PathBuf,
     bound: Duration,
@@ -42,7 +53,15 @@ impl Prepared {
         self.sinks = self
             .sinks
             .into_iter()
-            .map(|(id, sink)| (id, sink.alarmed(alarms.clone())))
+            .map(|destination| {
+                let start = destination.start;
+                let given = alarms.clone();
+                Destination {
+                    start: Box::new(move || Ok(start()?.alarmed(given.clone()))),
+                    alarms: Some(alarms.clone()),
+                    ..destination
+                }
+            })
             .collect();
         self
     }
@@ -53,7 +72,11 @@ pub(crate) fn positions(root: &Path) -> kyubi_sink_process::FilePositions {
 }
 /// The site's set-aside settings file in the delivery state folder, if any.
 pub(crate) fn set_aside_settings(root: &Path) -> Result<Option<String>> {
-    match std::fs::read_to_string(root.join(kyubi_config::installed_sinks::SET_ASIDE_FILE)) {
+    site_settings(root, kyubi_config::installed_sinks::SET_ASIDE_FILE)
+}
+/// A site's replacement for one shipped settings file, in the delivery state folder.
+pub(crate) fn site_settings(root: &Path, name: &str) -> Result<Option<String>> {
+    match std::fs::read_to_string(root.join(name)) {
         Ok(text) => Ok(Some(text)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.into()),
@@ -150,12 +173,16 @@ impl Pinned {
         let mut bound = Duration::from_millis(self.policy.shutdown_slack_ms.get());
         let mappings = mapping_rows(&self.configured, &self.mappings, &self.channels.context)?;
         let site = set_aside_settings(&root)?;
+        let site_host = site_settings(&root, kyubi_config::installed_sinks::DESTINATION_HOST_FILE)?;
         for launch in launches {
             let id = launch.connection.id.clone();
             let store = Arc::new(positions(&root));
             let positions: Arc<dyn PositionStore> = store.clone();
             let aside = kyubi_config::installed_sinks::set_aside(site.as_deref(), &id)
                 .context("set-aside settings are invalid")?;
+            let host_policy =
+                kyubi_config::installed_sinks::destination_host(site_host.as_deref(), &id)
+                    .context("destination-host settings are invalid")?;
             let (host, policy) = host(
                 &self.edge,
                 launch,
@@ -168,19 +195,36 @@ impl Pinned {
                 Duration::from_millis(policy.ack_timeout_ms.get())
                     .saturating_add(Duration::from_millis(self.policy.shutdown_slack_ms.get())),
             );
-            let host = Arc::new(host);
+            let host = Arc::new(host.keeping(host_policy.kept_output_bytes));
             hosts.push((id.clone(), host.clone()));
-            let mut sink = kyubi_sink_process::ProcessSink::new(
-                id.clone(),
-                policy,
-                host,
-                positions.clone(),
-            )?
-            .setting_aside(store, aside);
-            if let Some(metrics) = &self.metrics {
-                sink = sink.observed(metrics.face(&id));
-            }
-            sinks.push((id, sink));
+            let observer = self.metrics.as_ref().map(|metrics| metrics.face(&id));
+            let name = id.clone();
+            let (host_settings, kept_store, shown) =
+                (host_policy.clone(), store.clone(), observer.clone());
+            let start: Start = Box::new(move || {
+                let mut sink = kyubi_sink_process::ProcessSink::new(
+                    name.clone(),
+                    policy.clone(),
+                    host_policy.clone(),
+                    host.clone(),
+                    positions.clone(),
+                )?
+                .setting_aside(store.clone(), aside.clone());
+                if let Some(observer) = &observer {
+                    sink = sink.observed(observer.clone());
+                }
+                Ok(sink)
+            });
+            // Settings are checked now, not at the first start.
+            start()?;
+            sinks.push(Destination {
+                id,
+                start,
+                host: host_settings,
+                store: kept_store,
+                observer: shown,
+                alarms: None,
+            });
         }
         Ok(Prepared {
             sinks,
@@ -343,17 +387,37 @@ impl KokonoeTasks {
         let tasks = prepared
             .sinks
             .into_iter()
-            .map(|(id, mut sink)| {
+            .map(|destination| {
+                let Destination {
+                    id,
+                    start,
+                    host,
+                    store,
+                    observer,
+                    alarms,
+                } = destination;
                 let mut reader = reader.reader();
+                let mut supervisor =
+                    kyubi_sink_process::Supervisor::new(id.clone(), reader.log().clone(), host)
+                        .stopping(store);
+                if let Some(observer) = observer {
+                    supervisor = supervisor.observed(observer);
+                }
+                if let Some(alarms) = alarms {
+                    supervisor = supervisor.alarmed(alarms);
+                }
                 let stopped = stop.clone();
                 let inner = tokio::spawn(async move {
-                    let result = sink
-                        .run(&mut *reader, Box::pin(stopped.cancelled_owned()))
-                        .await;
+                    let shutdown = move || -> kyubi_core::BoxFuture<'static, ()> {
+                        Box::pin(stopped.clone().cancelled_owned())
+                    };
+                    // Ends only when asked to stop: errors, panics and an incompatible
+                    // package are started again through the waits, up to the hourly limit.
+                    let finished = supervisor.run(start, &mut *reader, shutdown).await?;
                     Some(Report {
-                        drained: sink.position() >= reader.head().map(|head| head.id()),
-                        offline_acked: result.is_ok(),
-                        position: sink.position(),
+                        drained: finished.position >= finished.head,
+                        offline_acked: finished.clean,
+                        position: finished.position,
                     })
                 });
                 let abort=inner.abort_handle();
@@ -405,6 +469,56 @@ impl Drop for KokonoeTasks {
 #[cfg(test)]
 mod tests;
 
+/// `kyubi kokonoe bookmark <destination> <beginning|now|SEQ>`: a person's choice after a
+/// bookmark could not be trusted. Writes the bookmark, then lets the destination continue.
+pub(crate) fn bookmark_command(config: &Path, destination: &str, from: &str) -> Result<()> {
+    use kyubi_core::adapter_sink::SetAsideStore as _;
+    let channels = crate::workspace::load(config)?;
+    let destinations = channels
+        .kokonoe
+        .clone()
+        .context("No enabled installed destinations configured")?;
+    ensure!(
+        destinations.iter().any(|d| d.id == destination),
+        "No enabled destination named {destination}"
+    );
+    let log = kyubi_core::LogId::raw(channels.edge_id(None)?);
+    let head = || -> Result<Option<kyubi_core::SeqId>> {
+        use kyubi_core::LogReplay as _;
+        let reader = crate::log_view::open(&channels.log_dir())?;
+        Ok(reader
+            .checked_head()
+            .map_err(|e| anyhow::anyhow!("the log head could not be read: {e}"))?
+            .map(|h| h.id()))
+    };
+    let at = match from {
+        "beginning" => None,
+        "now" => head()?,
+        number => {
+            let at = kyubi_core::SeqId::new(number.parse().with_context(|| {
+                format!("{number} is not beginning, now or a record number")
+            })?)?;
+            ensure!(
+                Some(at) <= head()?,
+                "record {at} is after the last sealed record"
+            );
+            Some(at)
+        }
+    };
+    let root = std::path::absolute(crate::state::dir(config).join(DIR))?;
+    let store = positions(&root);
+    store
+        .set(destination, &log, at)
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    store
+        .resume(destination, &log)
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    println!(
+        "{destination}: continues after record {} ({from})",
+        at.map_or(0, kyubi_core::SeqId::get)
+    );
+    Ok(())
+}
 /// `kyubi kokonoe resend <destination>`: resend set-aside records after the cause is fixed.
 pub(crate) fn resend_command(
     config: &Path,
