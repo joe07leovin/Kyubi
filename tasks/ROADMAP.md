@@ -1,6 +1,6 @@
 # Roadmap
 
-Set 2026-11-17 with the owner. One page. Changed only by the owner; new ideas go to the parked
+Set 2026-11-17 with the owner; lane C order after the MaestroHub comparison (memory note): their gaps first, then the basics buyers check first. One page. Changed only by the owner; new ideas go to the parked
 list in known-holes.md, never straight into a lane.
 
 ## How we go faster
@@ -41,13 +41,13 @@ plus or minus 30 %.
 
 ## Phase 2: core product (lanes run in parallel)
 
-| Lane A: rules engine | Lane B: platform | Lane C: outputs and security |
+| Lane A: rules engine (Codex cloud) | Lane B: platform | Lane C: outputs and security (Claude cloud) |
 |---|---|---|
-| 1A1 evaluator (building) | Log retention and compression ("keep N days/GB at the site") | Security design (IEC 62443 zones, DMZ, users and roles, secrets, certificates) |
-| 1A2 five proof rules, delivery, load test | Engine out of the command line; Kyubi as a service | Ready-made SCADA package, one generic model publisher: Sparkplug B templates first (Ignition turns them into UDTs; to be confirmed on a trial), then the OPC UA server (WinCC, AVEVA, others) |
-| 1B alarms, shifts, batches | Packaging: image, Podman/systemd, Helm, Terraform, Ansible, licence | UNS topic profile (ISA-95 tree); REST/GraphQL from the front door |
-| 1C business data, KPI library | Standby: cold, then warm | Data-diode one-way mode |
-| 2 actions (tickets, setpoints) | Standby: hot, hot-hot | Front door connected; users and roles in it |
+| 1A1 evaluator (building) | Retention at the site: keep N days or N GB, compressed, with proof | Sparkplug B templates from the model (brief ready) |
+| 1A2 five proof rules, delivery, load test | Kyubi as a service; engine out of the command line | Users, roles, single sign-on (OIDC, SAML, LDAP); audit of logins and changes |
+| 1B alarms, shifts, batches | Packaging: image, Podman/systemd, Helm, Terraform, Ansible, licence | OPC UA server presenting the model |
+| 1C business data, KPI library | Standby: cold, then warm | Security design: zones, DMZ, secrets, certificates; data-diode mode |
+| 2 actions (tickets, setpoints) | Standby: hot, hot-hot | UNS topic profile; REST/GraphQL; MCP access for AI clients |
 | 3 signing and Git | Raspberry Pi edition | NATS output |
 
 ## Phase 3: pilot
