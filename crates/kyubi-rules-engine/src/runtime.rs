@@ -91,6 +91,7 @@ pub struct Engine {
     pub(crate) pack: Pack,
     pub(crate) world: World,
     slots: BTreeMap<(String, String), Slot>,
+    consumers: BTreeSet<String>,
     chained: BTreeMap<(String, String, String), RuleResult>,
     chained_refs: BTreeMap<(Hash32, u32), (RecordRef, Hash32)>,
     positions: BTreeMap<LogId, u64>,
@@ -126,11 +127,12 @@ impl Engine {
         let plans = indexes
             .into_iter()
             .map(|i| std::sync::Arc::new(plans[i].clone()))
-            .collect();
+            .collect::<Vec<_>>();
         Ok(Self {
             site,
             log,
             policy,
+            consumers: consumers(&plans),
             plans,
             pack,
             world: World::default(),
@@ -210,28 +212,33 @@ impl Engine {
             .unwrap_or_else(|| self.log.genesis());
         let envelope = Envelope::seal(seq, previous, record.into_record()?);
         if let Record::Rules(RulesRecord::RuleResult(r)) = envelope.record() {
-            self.chained_refs.insert(
-                (r.result_key, r.revision),
-                (
-                    RecordRef {
-                        log: self.log.clone(),
-                        seq: envelope.id(),
-                    },
-                    *envelope.hash(),
-                ),
-            );
-            let instance = match &r.instance {
-                InstanceKey::Thing(id) => id.clone(),
-                InstanceKey::Across => String::new(),
-            };
-            self.chained.insert(
-                (
-                    r.rule_id.as_str().into(),
-                    instance,
-                    format!("{:?}", r.window),
-                ),
-                r.clone(),
-            );
+            let consumed = self.consumers.contains(r.rule_id.as_str());
+            if consumed || !r.final_result {
+                self.chained_refs.insert(
+                    (r.result_key, r.revision),
+                    (
+                        RecordRef {
+                            log: self.log.clone(),
+                            seq: envelope.id(),
+                        },
+                        *envelope.hash(),
+                    ),
+                );
+            }
+            if consumed {
+                let instance = match &r.instance {
+                    InstanceKey::Thing(id) => id.clone(),
+                    InstanceKey::Across => String::new(),
+                };
+                self.chained.insert(
+                    (
+                        r.rule_id.as_str().into(),
+                        instance,
+                        format!("{:?}", r.window),
+                    ),
+                    r.clone(),
+                );
+            }
         }
         self.head = Some(envelope.clone());
         out.push(envelope);
@@ -769,6 +776,7 @@ impl Engine {
                 if slot.windows.len() > self.policy.windows_per_instance {
                     return Err(Error::Evidence("provisional window budget exceeded".into()));
                 }
+                let had_pending = !slot.windows.is_empty();
                 let mut keys = slot.windows.keys().copied().collect::<Vec<_>>();
                 keys.sort_by_key(|key| slot.windows.get(key).map(|w| (w.end, *key)));
                 for key in keys {
@@ -822,57 +830,25 @@ impl Engine {
                         self.incident(&plan, &mut slot, &result, now, out)?;
                         pending.previous = Some(result);
                     }
-                    if complete {
-                        if slot.health {
-                            self.health(
-                                &plan,
-                                &instance,
-                                HealthState::Ok,
-                                now,
-                                "inputs available",
-                                out,
-                            )?;
-                        }
-                        slot.unavailable = None;
-                        slot.health = false;
+                    let detail = if !complete && plan.across {
+                        let view = InstanceView {
+                            world: &self.world,
+                            plan: &plan,
+                            model,
+                            instance: instance.clone(),
+                            pack: &self.pack,
+                            chained: &self.chained,
+                            window: Some(&pending.window),
+                            chained_refs: &self.chained_refs,
+                        };
+                        Some(format!(
+                            "inputs unavailable on {}; open incident retained",
+                            view.unavailable_members(pending.end, &mut cost)?.join(", ")
+                        ))
                     } else {
-                        let since = *slot.unavailable.get_or_insert(now);
-                        if !slot.health
-                            && now.saturating_sub(since) >= self.policy.unavailable_after
-                        {
-                            let detail = if plan.across {
-                                let view = InstanceView {
-                                    world: &self.world,
-                                    plan: &plan,
-                                    model,
-                                    instance: instance.clone(),
-                                    pack: &self.pack,
-                                    chained: &self.chained,
-                                    window: Some(&pending.window),
-                                    chained_refs: &self.chained_refs,
-                                };
-                                format!(
-                                    "inputs unavailable on {}; open incident retained",
-                                    view.unavailable_members(
-                                        pending.end,
-                                        &mut self.policy.expression_cost.clone()
-                                    )?
-                                    .join(", ")
-                                )
-                            } else {
-                                "inputs unavailable; open incident retained".into()
-                            };
-                            self.health(
-                                &plan,
-                                &instance,
-                                HealthState::InputsUnavailable,
-                                since,
-                                &detail,
-                                out,
-                            )?;
-                            slot.health = true;
-                        }
-                    }
+                        None
+                    };
+                    self.availability(&plan, &mut slot, &instance, complete, now, detail, out)?;
                     if final_result {
                         slot.closed_until =
                             Some(slot.closed_until.unwrap_or(i64::MIN).max(pending.end));
@@ -880,7 +856,82 @@ impl Engine {
                         slot.windows.insert(key, pending);
                     }
                 }
+                if is_tick && !had_pending {
+                    let view = InstanceView {
+                        world: &self.world,
+                        plan: &plan,
+                        model,
+                        instance: instance.clone(),
+                        pack: &self.pack,
+                        chained: &self.chained,
+                        window: None,
+                        chained_refs: &self.chained_refs,
+                    };
+                    let (complete, detail) = if plan.across {
+                        let members = view.unavailable_members(at, &mut cost)?;
+                        (
+                            members.is_empty(),
+                            Some(format!(
+                                "inputs unavailable on {}; open incident retained",
+                                members.join(", ")
+                            )),
+                        )
+                    } else {
+                        (
+                            plan.inputs
+                                .keys()
+                                .all(|name| view.value(name, at).complete()),
+                            None,
+                        )
+                    };
+                    self.availability(&plan, &mut slot, &instance, complete, now, detail, out)?;
+                }
                 self.slots.insert(slot_key, slot);
+            }
+        }
+        Ok(())
+    }
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "availability transition shares rule, instance and seal transaction"
+    )]
+    fn availability(
+        &mut self,
+        plan: &Plan,
+        slot: &mut Slot,
+        instance: &str,
+        complete: bool,
+        now: i64,
+        detail: Option<String>,
+        out: &mut Vec<Envelope>,
+    ) -> Result<(), Error> {
+        if complete {
+            if slot.health {
+                self.health(
+                    plan,
+                    instance,
+                    HealthState::Ok,
+                    now,
+                    "inputs available",
+                    out,
+                )?;
+            }
+            slot.unavailable = None;
+            slot.health = false;
+        } else {
+            let since = *slot.unavailable.get_or_insert(now);
+            if !slot.health && now.saturating_sub(since) >= self.policy.unavailable_after {
+                self.health(
+                    plan,
+                    instance,
+                    HealthState::InputsUnavailable,
+                    since,
+                    detail
+                        .as_deref()
+                        .unwrap_or("inputs unavailable; open incident retained"),
+                    out,
+                )?;
+                slot.health = true;
             }
         }
         Ok(())
@@ -1072,6 +1123,7 @@ impl Engine {
                 &self.policy,
             )?;
             self.plans = indexes.into_iter().map(|i| self.plans[i].clone()).collect();
+            self.consumers = consumers(&self.plans);
             return Ok(());
         };
         let index = index.ok_or_else(|| Error::Evidence("missing admitted plan".into()))?;
@@ -1170,6 +1222,7 @@ impl Engine {
             &self.policy,
         )?;
         self.plans = indexes.into_iter().map(|i| self.plans[i].clone()).collect();
+        self.consumers = consumers(&self.plans);
         Ok(())
     }
     fn health(
@@ -1455,6 +1508,13 @@ fn instance_key(plan: &Plan, instance: &str) -> InstanceKey {
     } else {
         InstanceKey::Thing(instance.into())
     }
+}
+fn consumers(plans: &[std::sync::Arc<Plan>]) -> BTreeSet<String> {
+    plans
+        .iter()
+        .flat_map(|p| p.inputs.values())
+        .filter_map(|input| input.of["result"].as_str().map(str::to_owned))
+        .collect()
 }
 fn eval(
     expression: &Expression,

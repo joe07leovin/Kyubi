@@ -463,6 +463,7 @@ impl Engine {
             .into_iter()
             .map(|i| std::sync::Arc::new(plans[i].clone()))
             .collect();
+        next.consumers = super::consumers(&next.plans);
         for s in state.slots {
             let mut windows = BTreeMap::new();
             for w in s.windows {

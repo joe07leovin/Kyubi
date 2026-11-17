@@ -1388,3 +1388,84 @@ fn held_gap_backfill_quality_skew_and_staleness_match_sealed_expected_file() {
     }
     assert_eq!(observed, include_str!("fixtures/held-gap.expected"));
 }
+
+#[test]
+fn unavailable_input_reports_health_even_when_no_trigger_fires() {
+    use kyubi_core::{
+        Hash32, QualityClass, SourceQuality,
+        rules::{HealthState, IncidentKind, SiteId},
+    };
+    use kyubi_rules_engine::{plan::Plan, runtime::Engine};
+    let text = support::rule()
+        .replace("windows:\n  sample: {span: 2s, ends_at: tick 2s}\n", "")
+        .replace(
+            "when: [{on_change: [x]}, {every: 2s}]",
+            "when: [{on_change: [x]}]",
+        )
+        .replace("late_up_to: 2s", "late_up_to: 0s");
+    let policy = support::policy();
+    let pack = support::pack();
+    let plan =
+        Plan::check(&text, &support::binding(), &pack, &policy, BTreeMap::new()).expect("plan");
+    let mut engine = Engine::new(
+        SiteId::new("site-a").expect("site"),
+        support::log(LogKind::Rules),
+        vec![plan],
+        pack,
+        policy,
+        Hash32::from_bytes([0; 32]),
+    )
+    .expect("engine");
+    let mut raw = Chain::new(support::log(LogKind::Raw));
+    let mut seq = 0;
+    let mut health = Vec::new();
+    for now in (1000..=6000).step_by(1000) {
+        let mut rows = Vec::new();
+        if now == 1000 {
+            rows.push(raw.append(support::snapshot()).expect("context"));
+        }
+        if now <= 2000 || now == 6000 {
+            let mut reading = support::reading(now, 20);
+            if now == 2000
+                && let Record::RawPayload(r) = &mut reading
+            {
+                r.source_quality = Some(SourceQuality {
+                    class: QualityClass::Bad,
+                    native: None,
+                });
+            }
+            rows.push(raw.append(reading).expect("reading"));
+            seq = rows.last().expect("row").id().get();
+        }
+        for row in engine
+            .tick(
+                Tick {
+                    event_time: now,
+                    positions: vec![Position {
+                        log: raw.log().clone(),
+                        seq,
+                    }],
+                },
+                BTreeMap::from([(raw.log().clone(), rows)]),
+                &support::layout(),
+            )
+            .expect("tick")
+        {
+            match row.record() {
+                Record::Rules(RulesRecord::RuleHealth(h)) => health.push((now, h.state)),
+                Record::Rules(RulesRecord::IncidentEvent(i)) => assert!(
+                    now == 1000 && i.event == IncidentKind::Enter,
+                    "unknown cannot close or reopen"
+                ),
+                _ => {}
+            }
+        }
+    }
+    assert_eq!(
+        health,
+        vec![
+            (4000, HealthState::InputsUnavailable),
+            (6000, HealthState::Ok)
+        ]
+    );
+}
