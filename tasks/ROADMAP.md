@@ -26,8 +26,8 @@ list in known-holes.md, never straight into a lane.
 | Lane A: rules engine | Lane B: platform | Lane C: outputs and security |
 |---|---|---|
 | 1A1 evaluator (building) | Log retention and compression ("keep N days/GB at the site") | Security design (IEC 62443 zones, DMZ, users and roles, secrets, certificates) |
-| 1A2 five proof rules, delivery, load test | Engine out of the command line; Kyubi as a service | OPC UA server presenting the model (the ready-made SCADA package, step 1) |
-| 1B alarms, shifts, batches | Packaging: image, Podman/systemd, Helm, Terraform, Ansible, licence | Sparkplug templates and the UNS topic profile |
+| 1A2 five proof rules, delivery, load test | Engine out of the command line; Kyubi as a service | Ready-made SCADA package, one generic model publisher: Sparkplug B templates first (Ignition turns them into UDTs; to be confirmed on a trial), then the OPC UA server (WinCC, AVEVA, others) |
+| 1B alarms, shifts, batches | Packaging: image, Podman/systemd, Helm, Terraform, Ansible, licence | UNS topic profile (ISA-95 tree); REST/GraphQL from the front door |
 | 1C business data, KPI library | Standby: cold, then warm | Data-diode one-way mode |
 | 2 actions (tickets, setpoints) | Standby: hot, hot-hot | Front door connected; users and roles in it |
 | 3 signing and Git | Raspberry Pi edition | NATS output |
