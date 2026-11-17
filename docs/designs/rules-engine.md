@@ -1,9 +1,10 @@
-# Rules engine: specification v1.2
+# Rules engine: specification v1.3
 
 Status: draft for the owner's review, 2026-11-17. Nothing is built from this until the owner
 has read it. It replaces the earlier rules-engine design page. Sources: ADR 0040 (decisions 2,
 3, 9 to 17, amended in section 17), WANT 2b, 2a3a3b, 5; the owner's decisions of 2026-11-16/17;
-three independent design reviews (20, 14 and 13 findings; v1.2 answers the third); research on
+four independent design reviews (20, 14, 13 and 12 findings; v1.3 answers the fourth, a
+byte-level check of everything frozen); research on
 current tools and standards (ISA-18.2 / IEC 62682, EEMUA 191, OPC UA Part 9, ISO 22400-2,
 ISA-88/95, 21 CFR Part 11 / Annex 11 / GAMP 5 / ALCOA+, IEC 62443).
 
@@ -164,10 +165,10 @@ binding: { line: { thing: "line 1" }, speed_target: "200 /min", seal_target: "20
   per-thing limits (a tank's high limit, a machine's ideal rate, a product's LSL/USL) live in
   the model, not in rules. Lookup order: thing, then its kind, then product or recipe in force,
   then site setting; a missing value makes the expression unknown, never zero. Attribute values
-are typed through the type the snapshot already declares per attribute (`Definition.attributes`):
-1A0 adds the type `quantity:<UCUM code>` whose value is canonical decimal text ("12.5"), plus
-the existing text and thing-reference types. No context record encoding and no context-rows
-version changes, so existing context destinations keep working. Values per kind and the state
+keep the storage types the snapshot already uses (`Definition.attributes`, e.g. `float`, `text`)
+and thing references stay in `Definition.references`. The unit of a numeric attribute is pack
+data beside it (`unit: "<UCUM code>"` per attribute in the kind's pack entry). No snapshot
+field, record encoding, context-rows version or destination changes. Values per kind and the state
 map (raw value -> running / down / changeover) are pack data, in the pack edition the snapshot
 already records. Product or recipe in force is a
 business lookup (piece 1C); until then the lookup skips that step.
@@ -210,9 +211,14 @@ Every result records which was used: origin, wall or backfill-origin. Sealed clo
 
 ### 4.2 Sealed ticks
 The rules engine seals a Tick in the rules log every `settings.tick_interval` (default 1 s),
-holding "now" in event time and the raw log position it has read up to. Ticks drive `every`,
-`held(...)`, windows and timeouts; replay merges ticks and raw records by that position, so it
-is identical to live. Ticks never enter the raw log, so collection and destinations pay
+holding "now" in event time and, for every log it reads (each raw log by its LogId, and the
+definitions log), the position it has merged: every record at or below that position was
+applied before this tick (0 = none yet; sequences start at 1). Records between two ticks are
+applied in each log's order, logs in a fixed order (LogId order). Ticks drive `every`,
+`held(...)`, windows and timeouts; replay merges by the same positions, so it is identical to
+live. A setting, binding or rule takes effect at the later of its `effective_from` and the tick
+that first merged it, so sealing a change "effective yesterday" never makes live and replay
+differ. Ticks never enter the raw log, so collection and destinations pay
 nothing for them. For a period with no ticks (before the engine ran), replay derives time
 deterministically from the readings' event times and marks its results "replayed with derived
 time"; time-only triggers (`every`, absence) over such a period are refused, naming the range.
@@ -259,26 +265,38 @@ sealed. A flag that stays false therefore costs one final record per window, not
 Selectors, settings, the site calendar and model attributes are read as they were at the
 reading's event time, from sealed context snapshots and effective-dated settings records.
 Replay over 30 days uses each day's model and settings, so it gives what live gave.
+Replay and rehearsal never write to the rules log: their results go to a rehearsal report
+(and, from piece 3, RehearsalEvidence in the definitions log), so a draft can never share keys
+with the live rule.
 
 ### 4.8 Identity and exactly once
-- **Site id**: set once at commissioning in the site settings, `[a-z0-9-]`, at most 32
-  characters, the same on every box of a site; it is the site in every key, binding and record.
-- **Window key** (tagged): `span(start, end)` in event time; `trigger(log kind, sequence)`;
-  `batch(log kind, sequence of the batch start record)`; `calendar(calendar id, period id,
-  calendar revision)`. 1A1 uses span and trigger; the others are frozen now for 1B.
-- **Result key** = H(site id, rule id, rule definition hash, binding definition hash, instance
-  key, window key). The definition hashes are in it, so two versions (a pinned old one, a
-  replay-only draft) never collide. Each sealed result also carries a revision (1, 2, ...) and
-  a final flag; a superseding result has the same key and the next revision.
-- **Incident key** = H(site id, rule id, binding id, instance key, window key of the result
-  that opened it). No definition hash, so a rule edit does not open a second incident. The
-  opening result is the first final true result (`act: final`) or the first provisional true
-  result (`act: early`). If a final result later confirms it, an IncidentEvent "confirmed"
-  names the same key; if finals never confirm it, an IncidentEvent "retracted" closes it. One
-  episode always has one key.
-- **Action id** = H(incident key, action name, step), step 0 for the action and 1, 2, ... for
-  escalation steps; SHA-256, 64 hex characters (fits CommandId).
-- The instance key is the thing's stable id, or `*` for `across`.
+- **Site id**: set once at commissioning, `[a-z0-9-]`, at most 32 characters, the same on every
+  box of a site. It lives in a separate file `site.toml` (old binaries never read it; `[edge]`
+  in channels.toml refuses unknown keys, so it must not go there).
+- **Log reference** (LogRef): edge id text, log kind u8, sequence u64. Every input, trigger and
+  position names its log this way, so two boxes of one site, Nexo with many edges, and a
+  separate business log are all named exactly.
+- **Instance key** (tagged): 1 thing (thing id text) or 2 across (no value). A thing can never
+  collide with `across`.
+- **Window key** (tagged): 1 span (start, end); 2 trigger (LogRef); 3 batch (LogRef of the
+  batch start record); 4 calendar (calendar id, period id, calendar revision). 1A1 uses span
+  and trigger; the others are frozen now for 1B.
+- **Binding id** = (site id, rule id). There is one binding per rule per site; its versions
+  change, its id does not.
+- **Result key** = H("kyubi.rules.result/1", site id, rule id, rule def hash, binding def hash,
+  instance key, window key). The definition hashes are in it, so two versions never collide.
+  Each sealed result also carries a revision (1, 2, ...) and a final flag; a superseding result
+  has the same key and the next revision.
+- **Incident key** = H("kyubi.rules.incident/1", site id, rule id, instance key, window key of
+  the result that opened it). No definition hash, so an edit does not open a second incident.
+  The opening result is the first final true result (`act: final`) or the first provisional
+  true result (`act: early`). An IncidentEvent "confirmed" or "retracted" later names the same
+  key. One episode always has one key.
+- **Action id** = H("kyubi.rules.action/1", incident key, action name, step), step 0 for the
+  action and 1, 2, ... for escalation steps; 64 hex characters (fits CommandId).
+- **H** is SHA-256 over the canonical encoder's bytes of its arguments in the order written,
+  starting with the domain tag as encoder text (length-prefixed), so no two kinds of key can
+  ever share bytes.
 
 ### 4.9 State and checkpoints
 State per instance is bounded: windows, held-since, counts, last values, cool-down clocks.
@@ -292,7 +310,9 @@ that rule from the raw log at the checkpoint position minus the longest window p
 which is bounded. Target: back to live within 60 s at 20,000 points (a setting the stress test
 measures). Check refuses a rule whose
 windows x input rate x lateness exceed `settings.rule_state_budget`. A signed edit resets the
-rule's state by default; `carry_over: true` keeps compatible state (same windows and inputs).
+rule's window state by default; `carry_over: true` keeps compatible state (same windows and
+inputs). Open incidents, cool-down clocks and budgets are always kept across an edit, so an
+edit never raises a second ticket for an episode already open.
 
 ### 4.10 Counters
 `delta(counter, window)` handles roll-over at the input's declared maximum and resets (a drop
@@ -387,47 +407,44 @@ flood periods, chattering, stale (active > 24 h), priority mix, time shelved and
 ## 8. Records
 
 Field types use the existing canonical encoder (ADR 0002): u8, u32, u64, i64, hash, bytes,
-text. 1A0 adds two encodings, both with known-answer tests:
-- **f64**: written as the u64 of its IEEE-754 bits; NaN and infinities are refused; -0 is
-  written as +0.
-- **Value** (tag u8): 0 unknown; 1 bool (u8); 2 quantity (f64, UCUM code text); 3 text;
-  4 thing (thing id text).
+text. Encoding rules for every record below (known-answer tests in 1A0):
+- **Times** are i64 milliseconds since the Unix epoch, UTC, like `TimestampMs` everywhere else.
+- **Lists** are a u64 count followed by the items, as context rows already do. Lists keyed by a
+  name are sorted by name (bytewise) and a duplicate name is refused.
+- **Optional** fields are a u8 (1 absent, 2 present) followed by the value when present.
+- **Enums** are u8 starting at 1; 0 is always refused.
+- **f64** is the u64 of its IEEE-754 bits; NaN and infinities are refused (the evaluator turns
+  them into unknown before sealing); -0 is written as +0.
+- **Value** (tag u8): 1 unknown; 2 bool (u8 1 false, 2 true); 3 quantity (f64, unit text);
+  4 integer (i64, unit text; counts above 2^53 stay exact); 5 text; 6 thing (thing id text).
+  The unit text is always the catalogue's canonical UCUM code (aliases resolved before
+  sealing), so one quantity has one encoding.
+- **LogRef**, **InstanceKey**, **WindowKey** as in section 4.8.
 
-Times are i64 nanoseconds since the Unix epoch, UTC. Hashes are SHA-256. Lists are a u32 count
-followed by the items. Optional fields are a u8 0/1 followed by the value.
+Record codes continue the shared record-type namespace (today 1 to 17):
 
-**Rules log (kind 5)**, written only by the rules engine. Records frozen by 1A0:
+| Code | Record | Log | Fields, in order |
+|---|---|---|---|
+| 18 | Tick | rules | event_time i64; positions list of LogRef (sorted by edge, then kind) |
+| 19 | RuleResult | rules | site text; rule_id text; rule_def hash; binding_def hash; instance InstanceKey; window WindowKey; event_time i64 (window end, or the trigger's event time); result_key hash; revision u32; final u8 (1 provisional, 2 final); value Value; complete u8 (1 no, 2 yes); quality u8 (1 good, 2 uncertain); time_source u8 (1 origin, 2 wall, 3 backfill-origin); inputs list of InputLineage; decided list of (name text, truth u8: 1 false, 2 true, 3 unknown); supersedes optional hash |
+| (in 19) | InputLineage | | name text; first LogRef; last_seq u64; count u64; digest hash (H("kyubi.rules.lineage/1", the record hashes in log order)) |
+| 20 | RuleSkip | rules | site text; rule_id text; instance InstanceKey; reading LogRef; reason u8 (1 after close, 2 unit refused, 3 quality refused, 4 outside binding) |
+| 21 | RuleHealth | rules | site text; rule_id text; instance InstanceKey; state u8 (1 ok, 2 inputs unavailable, 3 lagging, 4 refused); since i64; detail text |
+| 22 | IncidentEvent | rules | incident_key hash; site text; rule_id text; instance InstanceKey; event u8 (1 enter, 2 exit, 3 confirmed, 4 retracted); result_key hash; result_revision u32 |
+| 23 | ActionRequest | rules | action_id hash; incident_key hash; action text; step u32; principal text ("rule <id> v<version>", at most 128, the ActorId limit); policy text; target_system text; target_kind text; target_external_id optional text (absent for a create); operation text; parameters bytes (canonical JSON); valid_until_event i64; valid_until_wall i64 |
+| 24 | ActionRetraction | rules | action_id hash; reason text; result_key hash |
+| 25 | BudgetSummary | rules | site text; scope u8 (1 rule, 2 target, 3 site); scope_name text; from i64; to i64; suppressed u64; first_action hash; last_action hash |
+| 26 | RuleCheckpoint | rules | rule_id text; rule_def hash; binding_def hash; positions list of LogRef; context_edition optional text; settings_revision optional LogRef; state_format u32; state bytes; state_digest hash |
+| 27 | RuleDefinition | definitions | rule_id text; version u32; canonical bytes; def_hash hash; tests_digest hash; author text; reason text |
+| 28 | BindingDefinition | definitions | site text; rule_id text; version u32; canonical bytes; def_hash hash; author text; reason text |
+| 29 | SettingsRevision | definitions | site text; effective_from i64; entries list of (name text, Value); digest hash; author text; reason text |
+| 30 | UnitCatalogueRevision | definitions | edition text; digest hash; effective_from i64 |
 
-| Record | Fields |
-|---|---|
-| Tick | event_time i64; raw_position u64 |
-| RuleResult | site text; rule_id text; rule_def hash; binding_def hash; instance text; window WindowKey; result_key hash; revision u32; final u8; value Value; complete u8; quality u8 (good, uncertain); time_source u8 (origin, wall, backfill-origin); inputs list of InputLineage; decided list of (name text, truth u8: false, true, unknown); supersedes optional hash (record hash of the previous revision) |
-| InputLineage (inside RuleResult) | name text; log kind u8; first_seq u64; last_seq u64; count u64; digest hash (of the readings' record hashes in order) |
-| RuleSkip | site text; rule_id text; instance text; reading log kind u8; reading seq u64; reason u8 (after close, unit refused, quality refused, outside binding) |
-| RuleHealth | site text; rule_id text; instance text; state u8 (ok, inputs unavailable, lagging, refused); since i64; detail text |
-| IncidentEvent | incident_key hash; site text; rule_id text; instance text; event u8 (enter, exit, confirmed, retracted); result_key hash; result revision u32 |
-| ActionRequest | action_id hash; incident_key hash; action text; step u32; principal text ("rule <id> v<version>", at most 64); policy text; target system text; target kind text; target external_id optional text (absent for a create); operation text; parameters bytes (canonical JSON); valid_until_event i64; valid_until_wall i64 |
-| ActionRetraction | action_id hash; reason text; result_key hash |
-| BudgetSummary | site text; scope text (rule, target or site); from i64; to i64; suppressed u64; first action_id hash; last action_id hash |
-| RuleCheckpoint | rule_id text; rule_def hash; binding_def hash; raw_position u64; rules_position u64; context_edition text; settings_seq u64; state_format u32; state bytes; state_digest hash |
-
-WindowKey is a tag u8 (0 span: start i64, end i64; 1 trigger: log kind u8, seq u64; 2 batch:
-log kind u8, seq u64; 3 calendar: calendar id text, period id text, revision u64).
-
-**Definitions log (kind 6)**. Records frozen by 1A0:
-
-| Record | Fields |
-|---|---|
-| RuleDefinition | rule_id text; version u32; canonical bytes (the canonical YAML); def_hash hash; tests digest hash; author text (actor id); reason text |
-| BindingDefinition | site text; rule_id text; version u32; canonical bytes; def_hash hash; author text; reason text |
-| SettingsRevision | site text; effective_from i64; entries list of (name text, Value); digest hash; author text; reason text |
-| UnitCatalogueRevision | edition text; digest hash; effective_from i64 |
-
-Added later as new kinds (nothing above changes): AlarmTransition, Acknowledgement, Shelve
-(1B); CalendarRevision (1B); ActionOutcome (2); Signature, LifecycleState, Pin,
-RehearsalEvidence, each pointing at a def_hash (3); cross-site watermark records (4); standby
-takeover (with the warm-standby piece). Lengths: rule ids at most 48 characters, site ids at
-most 32, so every key and principal fits the existing ActorId and CommandId limits.
+Codes 31 to 47 are reserved for the later kinds, added as new records (nothing above changes):
+AlarmTransition, Acknowledgement, Shelve, CalendarRevision (1B); ActionOutcome (2); Signature,
+LifecycleState, Pin, RehearsalEvidence, each pointing at a def_hash (3); cross-site watermark
+(4); standby takeover (warm-standby piece). Rule ids are at most 48 characters, site ids at
+most 32.
 ## 9. Logs and delivery
 
 - Two new log kinds with their own codes in genesis (1A0): **rules** (code 5: the plant's rule
@@ -435,11 +452,16 @@ most 32, so every key and principal fits the existing ActorId and CommandId limi
   **definitions** (code 6: rule and binding definitions, signatures, rehearsal evidence). The
   existing derived log (code 2) stays the cloud's, as documented; nothing at the plant writes it.
 - Destinations keep one bookmark per log they read. A destination package receives the rules
-  log only if it declares the new capability `rules` with the label `kyubi.rules/1`; packages
+  log only if it declares the new capability `rules`; packages
   without it never see that log, so no existing package changes. Its layout then selects record
   kinds; Ticks and checkpoints are not delivered by default.
-- Old Kyubi binaries never open logs of kind 5 or 6; the raw log stays readable by them, so
-  the binary can still be rolled back.
+- Logs 5 and 6 live in their own folders outside `log_dir`, named in `site.toml` (each WAL
+  folder's manifest ties it to one LogId, and an older binary knows no kind 5 or 6). An older
+  binary therefore starts on its raw log as before, and the Kyubi binary can be rolled back.
+- The capability is declared like `context` today: label `kyubi.rules`, version `1`; the host
+  opens the rules LogId for a package only when it is declared. Rollback caveat: an older
+  binary does not know the `rules` capability, so a destination whose manifest declares it is
+  refused there until its manifest is rolled back too. Status says so by name.
 - The definitions log holds rule and binding definitions, their signatures and states.
 - Nexo has its own rules log for cross-site rules (piece 4).
 - The warm standby is not designed yet; its piece adds a takeover record. Nothing here
@@ -505,7 +527,7 @@ fallback; the file format does not change either way.
 
 | Piece | Builds | Freezes |
 |---|---|---|
-| 1A0 | contracts only: log kinds 5 and 6, the f64 and Value encodings, every record of section 8 with known-answer tests, site id, window key and identity functions, rule / binding / settings JSON Schemas with every reserved key, unit catalogue format and pack, the `quantity:<UCUM>` attribute type, the `rules` destination capability, CEL crate confirmed | everything hashed or stored |
+| 1A0 | contracts only: log kinds 5 and 6, the f64 and Value encodings, every record of section 8 with known-answer tests, site id, window key and identity functions, rule / binding / settings JSON Schemas with every reserved key, unit catalogue format and pack, attribute units as pack data, `site.toml`, the `rules` destination capability, CEL crate confirmed | everything hashed or stored |
 | 1A1 | the evaluator: three-valued logic, sample-and-hold, quality and gaps, windows and closing, late data, as-of resolution, units, held(), triggers on change/rise/fall/every/hysteresis, for_each/across, core functions (value, window, time-weighted, states, counters, change), replay, checkpoints and restart, crash tests | nothing new |
 | 1A2 | destinations' second bookmark on the rules log, example A (flag, sealing its action request), OEE with a fixed shift setting, the text view, RuleHealth "inputs unavailable", load test at 20,000 points x 1,000 rules, tutorial | nothing new |
 | 1B | sequences, N within, absence and expectations, calendars, shifts, DST, batch windows, statistics and control-chart rules, the ISA-18.2 state model and alarm KPIs | nothing new |
