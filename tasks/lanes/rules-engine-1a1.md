@@ -1,5 +1,5 @@
-# Rules engine, piece 1A1: the evaluator
-Status: BUILT
+﻿# Rules engine, piece 1A1: the evaluator
+Status: REDO
 
 Branch: main-work/rules-engine-1a1, from main-work/rules-engine (piece 1A0, under review).
 Merge main-work/rules-engine into this branch whenever it moves (the 1A0 review may still
@@ -112,3 +112,34 @@ The following three wrappers conceal the same mapping-history storage failure be
 - `-p kyubi-bin --bin kyubi`: `mapping_review::integration::reviewed_answers_apply_import_show_and_save_agree`.
 - `-p kyubi-bin --bin kyubi`: `mapping_review::tests::first_import_accepted_and_history_record_matches`.
 - `-p kyubi-bin --bin kyubi`: `mapping_review::tests::stale_base_refused_when_another_commit_lands`.
+
+## Review 1 (laptop, 2026-11-17, desk read; build checks wait for these fixes)
+REDO. Fix all, one commit each, then mark BUILT again. Each fix needs a test that fails today.
+1. One refused definition halts every rule for good (runtime.rs:1099-1151, every tick merges past
+   it). Refuse that rule only: seal RuleHealth "refused" (spec state 4) and keep the rest running.
+   Test: rename an action with an incident open, then prove other rules still tick.
+2. plan::order (plan.rs:638-655) calls "downstream sealed before upstream" a cycle. Order by the
+   whole graph; only a real cycle is refused, and per finding 1 only those rules.
+3. One source halts the site: Backfill outside the gap bounds (history.rs:102) clamps to the
+   bounds; a burst past samples_per_rule (history.rs:84) or a checkpoint over checkpoint_bytes
+   (checkpoint.rs:273) degrades that rule (unknown + health), never an engine error.
+   tests/history.rs:160 must assert carry-on, not is_err.
+4. `act: early` read from the first action only (runtime.rs:1267). Decide per action: a final-only
+   action never fires on a provisional result. Test [early notify, final ticket] both orders.
+5. Derived-time replay with two raw logs (host.rs:569): merge logs in time order, not log by log.
+6. advance retry (host.rs:144-153) re-appends without reading the writer head: after a partial
+   durable append, retry from the real head. Test with a store that fails after N records.
+7. The crash test kills a writer of precomputed records, not the engine. Kill the real engine
+   process at each cut point, and use a fixture that does produce IncidentEvent and ActionRequest
+   (assert it does), incl. a cut between them.
+8. Recovery takes the whole rules log (recover(&[Envelope]), host.rs:314). Recover from the last
+   checkpoint forward, streaming; memory bounded by settings, proved by a test.
+9. Lag p99 15.8 s vs 250 ms: two whole-Engine clones per tick (host.rs:145, runtime.rs:191),
+   re-encoding all retained envelopes (runtime.rs:551), a scan of every reading per action
+   (runtime.rs:1407). Work per tick must scale with what changed. Meet 250 ms or show the number.
+10. tick_interval, checkpoint_interval, checkpoint_bytes, rule_state_budget, max_source_skew sit
+    in a fixed Policy (plan.rs:17). Read them from sealed SettingsRevision, effective-dated;
+    input_rate per input. Test a sealed change takes effect at its time.
+11. Decision: rise/fall compare with the last known value, so false, unknown, true is a rise.
+12. Cooldown, budget and "too old" are sealed as HealthState::Ok (runtime.rs:1390, 1428, 1448).
+    Use their own states or skip records so health keeps its meaning.
