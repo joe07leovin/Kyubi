@@ -199,6 +199,14 @@ pub fn check(
                 uom_ucum: (selected("uom_ucum") && !row.uom_ucum.is_empty())
                     .then(|| row.uom_ucum.clone()),
                 range,
+                measure: {
+                    let certain = fields
+                        .keys()
+                        .filter(|k| !row.is_guess(k))
+                        .cloned()
+                        .collect();
+                    engine.point(&fields, &certain).measure.value().cloned()
+                },
             });
         }
     }

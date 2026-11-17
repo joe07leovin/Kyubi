@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::kokonoe_sparkplug::{DataType, SparkplugMap};
 use kyubi_context::mapping_suggest::suggest_segment;
-use kyubi_core::channel::ChannelId;
+use kyubi_core::ChannelId;
 use kyubi_core::context_rows::Snapshot;
 use sha2::{Digest, Sha256};
 
@@ -46,20 +46,6 @@ pub struct ModelBinding {
     pub owner: String,
     /// The member's attribute naming its measure (the template member name).
     pub measure: String,
-    /// The member's attribute holding its unit code.
-    pub unit: String,
-    /// The member's attribute holding the unit's display name, when the model has it.
-    #[serde(default)]
-    pub unit_name: Option<String>,
-    /// The member's attribute holding the low engineering limit, when the model has it.
-    #[serde(default)]
-    pub low: Option<String>,
-    /// The member's attribute holding the high engineering limit, when the model has it.
-    #[serde(default)]
-    pub high: Option<String>,
-    /// The member's attribute holding the measure's meaning, when the model has it.
-    #[serde(default)]
-    pub meaning: Option<String>,
 }
 
 /// Sparkplug property names for the engineering facts of a member.
@@ -93,6 +79,8 @@ pub struct TemplateLayout {
     pub max_members: u64,
     /// Longest kind or member name (bytes).
     pub max_name_bytes: u64,
+    /// Host rebirth requests kept in the record beside the position.
+    pub rebirth_requests_kept: u64,
     /// Metric-name prefix of a Template definition in NBIRTH.
     pub definition_prefix: String,
     /// Where the model's facts live.
@@ -107,7 +95,11 @@ impl TemplateLayout {
     /// # Errors
     /// The first unusable value, by name.
     pub fn validate(&self) -> Result<(), String> {
-        if self.max_birth_bytes == 0 || self.max_members == 0 || self.max_name_bytes == 0 {
+        if self.max_birth_bytes == 0
+            || self.max_members == 0
+            || self.max_name_bytes == 0
+            || self.rebirth_requests_kept == 0
+        {
             return Err("Sparkplug layout limits must be above zero".into());
         }
         if self.max_birth_bytes > MQTT_MAX_PACKET {
@@ -122,13 +114,8 @@ impl TemplateLayout {
             &self.properties.documentation,
         ];
         let m = &self.model;
-        let names = [&m.thing, &m.kind, &m.member, &m.owner, &m.measure, &m.unit]
+        let names = [&m.thing, &m.kind, &m.member, &m.owner, &m.measure]
             .into_iter()
-            .chain(
-                [&m.unit_name, &m.low, &m.high, &m.meaning]
-                    .into_iter()
-                    .flatten(),
-            )
             .chain(keys);
         for name in names {
             if name.is_empty() || name.chars().any(char::is_control) {
@@ -146,6 +133,17 @@ impl TemplateLayout {
             return Err("Sparkplug definition prefix must be a literal name".into());
         }
         Ok(())
+    }
+
+    /// The shipped layout's section.
+    pub fn shipped() -> Self {
+        #[expect(
+            clippy::expect_used,
+            reason = "shipped layout validated by package tests"
+        )]
+        crate::layout::Layout::default()
+            .sparkplug
+            .expect("shipped layout has a sparkplug section")
     }
 
     /// Whether templates are on.
@@ -217,7 +215,7 @@ pub enum TemplateError {
     },
 }
 
-/// One engineering fact set of a member.
+/// One engineering fact set of a member, from its point's mapping.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Engineering {
     /// Unit code.
@@ -233,6 +231,19 @@ pub struct Engineering {
 }
 
 impl Engineering {
+    /// The facts the host put on a point's mapping row.
+    pub fn from_row(fields: &BTreeMap<String, String>) -> Self {
+        use kyubi_context::engineering as row;
+        let get = |key: &str| fields.get(key).cloned();
+        Self {
+            unit: get(row::UNIT_CODE),
+            unit_name: get(row::UNIT_NAME),
+            low: get(row::RANGE_LOW),
+            high: get(row::RANGE_HIGH),
+            meaning: get(row::MEANING),
+        }
+    }
+
     /// Only what both sides agree on.
     fn agree(&self, other: &Self) -> Self {
         let pick = |a: &Option<String>, b: &Option<String>| if a == b { a.clone() } else { None };
@@ -304,8 +315,9 @@ impl Model {
         Some((instance, instance.members.get(channel)?))
     }
 
-    /// Builds the model of `map` under `snapshot`. A point with no thing,
-    /// kind or measure stays a flat metric. Refuses names Sparkplug cannot
+    /// Builds the model of `map` under `snapshot`, with each point's
+    /// engineering facts from `facts`. A point with no thing, kind or measure
+    /// stays a flat metric. Refuses names Sparkplug cannot
     /// carry as they are, too many members, and conflicting kinds or types.
     ///
     /// # Errors
@@ -314,6 +326,7 @@ impl Model {
         layout: &TemplateLayout,
         map: &SparkplugMap,
         snapshot: &Snapshot,
+        facts: &BTreeMap<ChannelId, Engineering>,
     ) -> Result<Self, TemplateError> {
         let b = &layout.model;
         let attr = |thing: &kyubi_core::context_rows::Thing, name: &str| {
@@ -331,9 +344,6 @@ impl Model {
             .filter(|t| t.entity == b.member)
             .map(|t| (t.id.as_str(), t))
             .collect();
-        let optional = |t: &kyubi_core::context_rows::Thing, name: &Option<String>| {
-            name.as_ref().and_then(|n| attr(t, n))
-        };
         // device -> (kind, members)
         let mut devices: BTreeMap<String, (String, BTreeMap<ChannelId, InstanceMember>)> =
             BTreeMap::new();
@@ -353,13 +363,7 @@ impl Model {
             };
             check_name(layout, "kind", kind)?;
             check_name(layout, "member", &measure)?;
-            let engineering = Engineering {
-                unit: attr(point, &b.unit),
-                unit_name: optional(point, &b.unit_name),
-                low: optional(point, &b.low),
-                high: optional(point, &b.high),
-                meaning: optional(point, &b.meaning),
-            };
+            let engineering = facts.get(&channel).cloned().unwrap_or_default();
             let entry = devices
                 .entry(def.device().to_owned())
                 .or_insert_with(|| (kind.clone(), BTreeMap::new()));

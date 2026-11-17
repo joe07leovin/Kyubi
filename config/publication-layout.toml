@@ -75,6 +75,7 @@ rebirth_pace_ms = 2000
 max_birth_bytes = 1048576
 max_members = 1000
 max_name_bytes = 128
+rebirth_requests_kept = 100
 definition_prefix = "_types_/"
 [sparkplug.model]
 thing = "asset"
@@ -82,7 +83,6 @@ kind = "kind"
 member = "point"
 owner = "asset"
 measure = "measure"
-unit = "unit"
 [sparkplug.properties]
 unit = "engUnit"
 low = "engLow"

@@ -1,5 +1,5 @@
 # Sparkplug templates: the plant model arrives typed
-Status: REDO (review 1 at the end; two items)
+Status: BUILT (review 1 fixes in Result 2)
 
 Branch: main-work/sparkplug-templates, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/sparkplug-templates.md on branch main-work/sparkplug-templates, then build it.`
@@ -93,3 +93,25 @@ both, because "it arrives typed in Ignition with no hand work" is the point of t
 
 The reviewer runs `cargo test --workspace`, the smoke set and an Ignition trial (MQTT Engine)
 after these fixes; merge origin/main first.
+
+## Result 2 (review 1 fixes; origin/main merged first, one conflict in layout.rs)
+1. Rebirth requests: the transport port gains `set_subscriptions` and `try_next_message` (defaults do nothing);
+the MQTT transport subscribes NCMD and DCMD/+ on every connect, inbound queue bounded by `request_capacity`, a full
+queue drops and logs (powers of two). `Node Control/Rebirth` true on NCMD = NBIRTH + every DBIRTH, same bdSeq, no
+sooner than `rebirth_pace_ms` after the last birth, in both shapes. Anything else (DCMD, other metric, false,
+undecodable, 1 MB junk) is refused, logged once per cause, nothing published. Each request is kept in
+`<position>.rebirths` (newest `rebirth_requests_kept`, layout; written off the async worker): when read, host
+timestamp, uuid. Not in `kyubi status`: no package-to-host status channel exists; MQTT 3.1.1 names no sender.
+Tests: a_host_that_connects_after_the_births_..., a_rebirth_request_is_answered_in_the_flat_shape_too,
+a_flood_of_rebirth_requests_... (3280 requests/600 ms -> 6 rebirths, record bounded at 5), other_commands_...,
+transport subscriptions_are_made_on_connect_and_received_messages_are_bounded (500 sent, held to 64).
+2. Units/limits/meaning from the mapping: `ChannelMapping.measure` (confirmed, from the check);
+kyubi_context::engineering::row_fields puts unit code (UCUM else written), dictionary display, range low/high and
+"Label: meaning" on each mapping row (kyubi-bin composition root); the package reads them per channel. Members get
+their own engUnit/engLow/engHigh/Documentation; definitions only what every thing of the kind agrees on. The pack
+attributes for these are gone from the layout. Test: the_shipped_packs_give_units_... (isa95 + ONT-001 through the
+mapping check; 20,000 members carry all four).
+Check (Linux): fmt; clippy -D warnings on kyubi-context, kyubi-mqtt, kyubi-bin (all targets); tests kyubi-mqtt (all,
+21 Sparkplug), kyubi-context (all), kyubi-bin run_kokonoe: pass; check.py --file --expect-templates 0 failures
+(NCMD/DCMD on the tree now counted as host commands). cargo test --workspace not run here (4.2 GB disk free).
+

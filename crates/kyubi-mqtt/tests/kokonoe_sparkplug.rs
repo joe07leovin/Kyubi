@@ -299,6 +299,10 @@ struct Broker {
     hold_acks: bool,
     /// The broker is down: connects fail.
     down: bool,
+    /// What the publisher subscribed to.
+    subscriptions: Vec<String>,
+    /// What hosts sent it, not yet read.
+    inbox: VecDeque<(String, Vec<u8>)>,
 }
 
 #[derive(Clone, Default)]
@@ -371,6 +375,12 @@ impl KokonoeTransport for Fake {
     }
     fn set_will(&mut self, topic: &str, payload: Vec<u8>) {
         self.broker.lock().unwrap().will = Some((topic.to_owned(), payload));
+    }
+    fn set_subscriptions(&mut self, filters: Vec<String>) {
+        self.broker.lock().unwrap().subscriptions = filters;
+    }
+    fn try_next_message(&mut self) -> Option<(String, Vec<u8>)> {
+        self.broker.lock().unwrap().inbox.pop_front()
     }
     fn try_next_session(&mut self) -> Option<bool> {
         self.broker.lock().unwrap().sessions.pop_front()
@@ -546,7 +556,7 @@ mod templates {
     use super::*;
     use kyubi_core::context::{Level, Path as Levels, ResolvedContext};
     use kyubi_core::context_rows::{Snapshot, Thing};
-    use kyubi_mqtt::kokonoe_sparkplug::{MetricValue, PropertyValue, TemplateValue};
+    use kyubi_mqtt::kokonoe_sparkplug::{MetricValue, PropertyValue};
     use kyubi_mqtt::kokonoe_template::{Shape, TemplateError, TemplateLayout};
     use kyubi_mqtt::layout::Layout;
     use std::collections::BTreeMap;
@@ -640,7 +650,6 @@ mod templates {
                 fields: BTreeMap::from([
                     (b.owner.clone(), Some(format!("thing:{}", p.thing))),
                     (b.measure.clone(), p.measure.clone()),
-                    (b.unit.clone(), p.unit.clone()),
                 ]),
             });
         }
@@ -648,9 +657,23 @@ mod templates {
         snap
     }
 
+    /// Each point's unit as its mapping's engineering fact.
     pub(super) fn templated(points: &[Pt], t: TemplateLayout) -> SparkplugFace {
+        let facts = points
+            .iter()
+            .map(|p| {
+                (
+                    channel(p).id(),
+                    kyubi_mqtt::kokonoe_template::Engineering {
+                        unit: p.unit.clone(),
+                        ..Default::default()
+                    },
+                )
+            })
+            .collect();
         SparkplugFace::new(sample_log(), map(points), Some(MappingVersion::new(2)))
             .with_templates(t)
+            .with_engineering(facts)
     }
 
     /// Two tanks (one without temp), a pump, and a thing with no kind.
@@ -1350,31 +1373,267 @@ mod templates {
         );
     }
 
-    #[test]
-    fn known_limits_and_meaning_become_engineering_properties() {
-        let site = vec![pt("tk-1", "tank", "level", PayloadEncoding::F64Be)];
+    fn ncmd(metrics: Vec<sparkplug_proto::Metric>) -> Vec<u8> {
+        sparkplug_proto::Payload {
+            timestamp: Some(1_700_000_000_123),
+            metrics,
+            ..Default::default()
+        }
+        .encode_to_vec()
+    }
+
+    fn rebirth_request(value: bool) -> Vec<u8> {
+        ncmd(vec![sparkplug_proto::Metric {
+            name: Some("Node Control/Rebirth".into()),
+            datatype: Some(11),
+            value: Some(metric::Value::BooleanValue(value)),
+            ..Default::default()
+        }])
+    }
+
+    const NCMD: &str = "spBv1.0/gis/NCMD/edge01";
+
+    fn send(fake: &Fake, topic: &str, payload: Vec<u8>) {
+        fake.broker
+            .lock()
+            .unwrap()
+            .inbox
+            .push_back((topic.into(), payload));
+    }
+
+    async fn turn_for(p: &mut SparkplugPublisher<Fake>, store: &mut InMemoryLogStore, ms: u64) {
+        let start = std::time::Instant::now();
+        while start.elapsed() < Duration::from_millis(ms) {
+            p.turn(store).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn a_host_that_connects_after_the_births_asks_for_rebirth_and_receives_the_templates() {
+        let site = small_site();
+        let model = snapshot("v1", &site);
+        let (mut store, _) = sealed_log(vec![Record::ContextSnapshot(model.clone())]).await;
         let mut t = layout();
-        t.model.low = Some("low".into());
-        t.model.high = Some("high".into());
-        t.model.meaning = Some("meaning".into());
-        let mut model = snapshot("v1", &site);
-        for thing in &mut model.things {
-            if thing.entity == t.model.member {
-                thing.fields.insert("low".into(), Some("0".into()));
-                thing.fields.insert("high".into(), Some("5.5".into()));
-                thing
-                    .fields
-                    .insert("meaning".into(), Some("How full it is".into()));
+        t.rebirth_pace_ms = 100;
+        let fake = Fake::default();
+        let dir = tempfile::tempdir().unwrap();
+        let mut p = templated_publisher(&fake, &dir, &site, t, Some(&model));
+        assert_eq!(
+            fake.broker.lock().unwrap().subscriptions,
+            [NCMD, "spBv1.0/gis/DCMD/edge01/+"],
+            "commands are subscribed (ADR 0042)"
+        );
+        turn_for(&mut p, &mut store, 150).await;
+        assert_eq!(nbirths(&fake).len(), 1);
+        // The host joins late and asks.
+        send(&fake, NCMD, rebirth_request(true));
+        turn_for(&mut p, &mut store, 150).await;
+        let births = nbirths(&fake);
+        assert_eq!(births.len(), 2, "the request is answered");
+        assert!(
+            definition(&births[1], "_types_/tank").is_some(),
+            "with the templates"
+        );
+        assert_eq!(
+            bd_of(&from_proto(&births[1])),
+            bd_of(&from_proto(&births[0]))
+        );
+        let sent = fake.sent();
+        let at = sent
+            .iter()
+            .rposition(|(t, _, _)| t.contains("/NBIRTH/"))
+            .unwrap();
+        assert_eq!(
+            sent[at..]
+                .iter()
+                .filter(|(t, _, _)| t.contains("/DBIRTH/"))
+                .count(),
+            4,
+            "every DBIRTH after it"
+        );
+        // Recorded: when it came and the host's own timestamp.
+        let record = kyubi_mqtt::RebirthRequests::beside(
+            &PositionFile::new(dir.path().join("sparkplug.pos")),
+            100,
+        )
+        .load();
+        assert_eq!(record.len(), 1);
+        assert_eq!(record[0].host_timestamp_ms, Some(1_700_000_000_123));
+        assert_eq!(record[0].received_ms, 1);
+    }
+
+    #[tokio::test]
+    async fn a_rebirth_request_is_answered_in_the_flat_shape_too() {
+        let (mut store, _) = sealed_log(records()).await;
+        let fake = Fake::default();
+        let dir = tempfile::tempdir().unwrap();
+        let mut p = open(&fake, &dir);
+        turn_for(&mut p, &mut store, 50).await;
+        send(&fake, NCMD, rebirth_request(true));
+        let pace = Layout::default().sparkplug.unwrap().rebirth_pace_ms;
+        turn_for(&mut p, &mut store, pace + 300).await;
+        assert_eq!(nbirths(&fake).len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_flood_of_rebirth_requests_gives_paced_rebirths_and_a_bounded_record() {
+        let site = small_site();
+        let model = snapshot("v1", &site);
+        let (mut store, _) = sealed_log(vec![Record::ContextSnapshot(model.clone())]).await;
+        let mut t = layout();
+        t.rebirth_pace_ms = 100;
+        t.rebirth_requests_kept = 5;
+        let fake = Fake::default();
+        let dir = tempfile::tempdir().unwrap();
+        let mut p = templated_publisher(&fake, &dir, &site, t, Some(&model));
+        p.turn(&mut store).await;
+        p.turn(&mut store).await;
+        let start = std::time::Instant::now();
+        let mut sent = 0;
+        while start.elapsed() < Duration::from_millis(600) {
+            for _ in 0..20 {
+                send(&fake, NCMD, rebirth_request(true));
+                sent += 1;
+            }
+            p.turn(&mut store).await;
+        }
+        turn_for(&mut p, &mut store, 150).await;
+        let births = nbirths(&fake).len();
+        println!("{sent} requests in 600 ms gave {} rebirths", births - 1);
+        assert!(sent > 100);
+        // One per 100 ms window at most: 600 ms of requests, then one more window.
+        assert!((3..=9).contains(&births), "{births} births");
+        let record = kyubi_mqtt::RebirthRequests::beside(
+            &PositionFile::new(dir.path().join("sparkplug.pos")),
+            5,
+        )
+        .load();
+        assert_eq!(record.len(), 5, "only the newest are kept");
+    }
+
+    #[tokio::test]
+    async fn other_commands_malformed_and_false_requests_are_refused_and_not_acted_on() {
+        let site = small_site();
+        let model = snapshot("v1", &site);
+        let (mut store, _) = sealed_log(vec![Record::ContextSnapshot(model.clone())]).await;
+        let mut t = layout();
+        t.rebirth_pace_ms = 10;
+        let fake = Fake::default();
+        let dir = tempfile::tempdir().unwrap();
+        let mut p = templated_publisher(&fake, &dir, &site, t, Some(&model));
+        turn_for(&mut p, &mut store, 50).await;
+        let before = fake.sent().len();
+        send(
+            &fake,
+            "spBv1.0/gis/DCMD/edge01/gis-tk-1",
+            rebirth_request(true),
+        );
+        send(&fake, NCMD, rebirth_request(false));
+        send(&fake, NCMD, vec![0xff; 64]);
+        send(&fake, NCMD, vec![0x0a; 1_000_000]);
+        for _ in 0..100 {
+            send(
+                &fake,
+                NCMD,
+                ncmd(vec![sparkplug_proto::Metric {
+                    name: Some("Node Control/Next Server'; DROP TABLE x;--".into()),
+                    datatype: Some(11),
+                    value: Some(metric::Value::BooleanValue(true)),
+                    ..Default::default()
+                }]),
+            );
+        }
+        turn_for(&mut p, &mut store, 100).await;
+        assert_eq!(fake.sent().len(), before, "nothing published in answer");
+        assert!(fake.broker.lock().unwrap().inbox.is_empty(), "all read");
+        let record = kyubi_mqtt::RebirthRequests::beside(
+            &PositionFile::new(dir.path().join("sparkplug.pos")),
+            100,
+        );
+        assert!(record.load().is_empty());
+        assert!(!record.path().exists());
+    }
+
+    #[test]
+    fn the_shipped_packs_give_units_ranges_and_meaning_on_every_member_of_the_20000_point_model() {
+        use kyubi_context::{RawMappingRow, engineering};
+        // The shipped isa95 pack with the shipped dictionary, through the mapping check.
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let dictionary = kyubi_context::dictionary_pack::Dictionary::load(
+            &root.join("context/dictionary"),
+            &["ONT-001".into()],
+            std::num::NonZeroUsize::new(1_048_576).unwrap(),
+        )
+        .unwrap();
+        let engine = schema_fixture::engine(&["isa95"])
+            .with_dictionary(dictionary)
+            .unwrap();
+        let configured = vec![ch("tk.level", PayloadEncoding::F64Be)];
+        let row = RawMappingRow {
+            row: 1,
+            device: "plc".into(),
+            address: "tk.level".into(),
+            equipment: "tk-201".into(),
+            signal: "level".into(),
+            uom: "m".into(),
+            min: "0".into(),
+            max: "5".into(),
+            status: "confirmed".into(),
+            ..Default::default()
+        }
+        .with_cells([
+            ("site", "pbg".into()),
+            ("area", "salts".into()),
+            ("unit", "u200".into()),
+            ("equipment_class", "tank".into()),
+            ("signal_property", "level".into()),
+            ("uom_ucum", "m".into()),
+        ]);
+        let checked = kyubi_context::context_mapping::check(&engine, &configured, &[row]).unwrap();
+        let fields = engineering::row_fields(&engine, &checked[0]);
+        assert_eq!(fields[engineering::UNIT_CODE], "m");
+        assert_eq!(fields[engineering::RANGE_LOW], "0");
+        assert_eq!(fields[engineering::RANGE_HIGH], "5");
+        assert_eq!(
+            fields[engineering::MEANING],
+            "Level: How full a tank or vessel is."
+        );
+        let facts = kyubi_mqtt::kokonoe_template::Engineering::from_row(&fields);
+        // The 20,000-point plant, every point with those mapped facts.
+        let plant = plant();
+        let all = plant
+            .iter()
+            .map(|p| (channel(p).id(), facts.clone()))
+            .collect();
+        let mut f = templated(&plant, layout())
+            .with_engineering(all)
+            .with_context(&snapshot("v1", &plant))
+            .unwrap();
+        let births = f.birth(BdSeq::new(0), TimestampMs::new(1));
+        let keys = |m: &kyubi_mqtt::kokonoe_sparkplug::Metric| -> Vec<String> {
+            m.properties.iter().map(|p| p.key.clone()).collect()
+        };
+        let mut members = 0;
+        for msg in &births[1..] {
+            for m in &msg.payload.metrics {
+                let Some(MetricValue::Template(t)) = &m.value else {
+                    continue;
+                };
+                for member in &t.metrics {
+                    let k = keys(member);
+                    for want in ["engUnit", "engLow", "engHigh", "Documentation"] {
+                        assert!(k.iter().any(|x| x == want), "{want} on {:?}", member.name);
+                    }
+                    members += 1;
+                }
             }
         }
-        let mut f = templated(&site, t).with_context(&model).unwrap();
-        let births = f.birth(BdSeq::new(0), TimestampMs::new(1));
-        let Some(MetricValue::Template(TemplateValue { metrics, .. })) =
-            &births[0].payload.metrics[2].value
-        else {
+        assert_eq!(members, 20_000, "units on every instance member");
+        // Every thing agrees, so the definitions carry them too.
+        let Some(MetricValue::Template(def)) = &births[0].payload.metrics[2].value else {
             panic!("definition")
         };
-        let props: Vec<_> = metrics[0]
+        let props: Vec<_> = def.metrics[0]
             .properties
             .iter()
             .map(|p| (p.key.as_str(), p.value.clone()))
@@ -1382,11 +1641,12 @@ mod templates {
         assert_eq!(
             props,
             [
+                ("engUnit", PropertyValue::String(Some("m".into()))),
                 ("engLow", PropertyValue::Double(Some(0.0))),
-                ("engHigh", PropertyValue::Double(Some(5.5))),
+                ("engHigh", PropertyValue::Double(Some(5.0))),
                 (
                     "Documentation",
-                    PropertyValue::String(Some("How full it is".into()))
+                    PropertyValue::String(Some("Level: How full a tank or vessel is.".into()))
                 ),
             ]
         );

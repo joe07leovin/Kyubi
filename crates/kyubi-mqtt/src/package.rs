@@ -483,7 +483,17 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                 let templates = layout.sparkplug.clone();
                 let mut face = SparkplugFace::new(log.clone(), map, None).with_layout(layout);
                 if let Some(templates) = templates {
-                    face = face.with_templates(templates);
+                    face = face.with_templates(templates).with_engineering(
+                        mappings
+                            .iter()
+                            .filter_map(|row| {
+                                Some((
+                                    row.channel_id().ok()?,
+                                    crate::kokonoe_template::Engineering::from_row(&row.fields),
+                                ))
+                            })
+                            .collect(),
+                    );
                 }
                 // Layout time: the model already sealed is checked before connecting.
                 if let Some(Record::ContextSnapshot(snapshot)) = self

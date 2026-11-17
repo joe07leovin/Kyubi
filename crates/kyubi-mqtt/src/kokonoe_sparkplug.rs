@@ -279,6 +279,10 @@ pub enum MessageType {
     DBirth,
     /// Device data.
     DData,
+    /// Node command (a host's rebirth request).
+    NCmd,
+    /// Device command.
+    DCmd,
 }
 
 impl MessageType {
@@ -289,6 +293,8 @@ impl MessageType {
             Self::NDeath => "NDEATH",
             Self::DBirth => "DBIRTH",
             Self::DData => "DDATA",
+            Self::NCmd => "NCMD",
+            Self::DCmd => "DCMD",
         }
     }
 }
@@ -463,6 +469,7 @@ struct Templates {
     born: Model,
     pending: Option<Model>,
     refused: Option<TemplateError>,
+    facts: BTreeMap<ChannelId, Engineering>,
 }
 
 /// The state of one edge node: the current value per metric (rebuilt from
@@ -477,6 +484,7 @@ pub struct SparkplugFace {
     through: Option<SeqId>,
     seq: u8,
     templates: Option<Templates>,
+    rebirth: Option<TemplateLayout>,
 }
 
 fn millis(t: TimestampMs) -> Option<u64> {
@@ -495,6 +503,7 @@ impl SparkplugFace {
             through: None,
             seq: 0,
             templates: None,
+            rebirth: None,
         }
     }
 
@@ -502,13 +511,25 @@ impl SparkplugFace {
     /// says `templates`; `flat` leaves the face as it was.
     #[must_use]
     pub fn with_templates(mut self, layout: TemplateLayout) -> Self {
+        self.rebirth = Some(layout.clone());
         if layout.templates() {
             self.templates = Some(Templates {
                 layout,
                 born: Model::default(),
                 pending: None,
                 refused: None,
+                facts: BTreeMap::new(),
             });
+        }
+        self
+    }
+
+    /// Each point's engineering facts (unit, range, meaning) from its
+    /// mapping; templates publish them as member properties.
+    #[must_use]
+    pub fn with_engineering(mut self, facts: BTreeMap<ChannelId, Engineering>) -> Self {
+        if let Some(t) = self.templates.as_mut() {
+            t.facts = facts;
         }
         self
     }
@@ -536,6 +557,14 @@ impl SparkplugFace {
             .map(|_| std::time::Duration::from_millis(t.layout.rebirth_pace_ms))
     }
 
+    /// The layout section whose pacing and limits rebirths follow, if given.
+    pub fn rebirth_layout(&self) -> Option<&TemplateLayout> {
+        self.templates
+            .as_ref()
+            .map(|t| &t.layout)
+            .or(self.rebirth.as_ref())
+    }
+
     /// The model the last birth announced (templates on).
     pub fn templates(&self) -> Option<&Model> {
         self.templates.as_ref().map(|t| &t.born)
@@ -545,7 +574,7 @@ impl SparkplugFace {
         let Some(t) = &self.templates else {
             return Ok(None);
         };
-        let model = Model::build(&t.layout, &self.map, snapshot)?;
+        let model = Model::build(&t.layout, &self.map, snapshot, &t.facts)?;
         let limit = t.layout.max_birth_bytes;
         // The first message is the NBIRTH; the rest are DBIRTHs.
         for (index, msg) in self

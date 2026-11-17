@@ -21,7 +21,7 @@ pub use publisher::{
     KokonoeEncoder, KokonoePublisher, MAX_ACK_TIMEOUT, MAX_WINDOW, MIN_ACK_TIMEOUT,
     OutgoingMessage, PublisherConfig, PublisherConfigError,
 };
-pub use sparkplug::{BdSeqFile, SparkplugPublisher};
+pub use sparkplug::{BdSeqFile, RebirthRequest, RebirthRequests, SparkplugPublisher};
 pub use transport::MqttKokonoeTransport;
 
 pub mod kokonoe_payload;

@@ -22,7 +22,8 @@ Checks, per edge node, on the messages in the order they arrive:
   - a metric whose `source` property is backfill or operator has
     is_historical set (the other direction is allowed: after a rebirth a
     replay is historical too, ADR 0018 step 7 (8));
-  - nothing on the tree is retained, and no NCMD/DCMD/STATE/DDEATH appears.
+  - nothing on the tree is retained, and no STATE/DDEATH appears; NCMD/DCMD
+    are a host's commands and are only counted.
 
 Run (Mosquitto on localhost, `kyubi run` publishing, Ctrl+C `run` to end):
 
@@ -120,7 +121,12 @@ class Checker:
         self.qos[kind].add(msg.qos)
         if msg.retain:
             self.error(f"{msg.topic}: retained (Kokonoe never retains Sparkplug)")
-        if kind in ("NCMD", "DCMD", "STATE", "DDEATH"):
+        if kind in ("NCMD", "DCMD"):
+            # A host's command (ADR 0042); a rebirth request is answered with a new
+            # NBIRTH under the same bdSeq, which the NBIRTH check accepts.
+            self.counts["host-commands"] += 1
+            return
+        if kind in ("STATE", "DDEATH"):
             self.error(f"{msg.topic}: Kokonoe must never publish {kind}")
             return
         payload = self.pb.Payload()
