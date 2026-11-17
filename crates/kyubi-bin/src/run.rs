@@ -380,6 +380,12 @@ async fn pipeline(
         mpsc::channel::<BackfillOutput>(runtime_policy.backfill_queue.get());
     let recent = Arc::new(Recent::with_policy(setup.settings.recovery));
     let runtime_reader = wal.reader();
+    // The writer already verified this log. Its lock-free reader publishes only
+    // synced batches and the growing sparse index. A detached reopen would verify
+    // everything again and leave delivery rescanning each new segment per batch.
+    let kokonoe = setup.kokonoe.map(|prepared| {
+        crate::run_kokonoe::KokonoeTasks::from_writer(prepared.alarmed(&sink), &wal)
+    });
     let (runtime_audit, runtime_requests) = mpsc::channel(runtime_policy.audit_queue.get());
     let writer = tokio::spawn(seal(
         wal,
@@ -396,29 +402,6 @@ async fn pipeline(
         stop.clone(),
     ));
 
-    // A reader of the same log, without its lock, for the backfill tasks; if it cannot be opened
-    // the run goes on without backfill.
-    let reader = match crate::log_view::open_with_policy(&setup.log_dir, setup.settings.storage) {
-        Ok(reader) => Some(reader),
-        Err(e) => {
-            tracing::warn!("backfill is off: {e:#}");
-            None
-        }
-    };
-    // Kokonoe: its own tasks over the same detached reader; never on the ingest path.
-    let kokonoe = match (setup.kokonoe, &reader) {
-        (Some(prepared), Some(reader)) => {
-            Some(crate::run_kokonoe::KokonoeTasks::spawn(
-                prepared.alarmed(&sink),
-                reader,
-            ))
-        }
-        (Some(_), None) => {
-            tracing::warn!("kokonoe is off: the log cannot be read");
-            None
-        }
-        (None, _) => None,
-    };
     let factory = SourceFactory {
         browse: packages.browse,
         packages: packages.source,

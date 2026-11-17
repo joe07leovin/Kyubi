@@ -382,6 +382,11 @@ pub(crate) struct KokonoeTasks {
     bound: Duration,
 }
 impl KokonoeTasks {
+    /// In-process delivery shares the verified writer's synced head and growing
+    /// sparse index; the separate-process/replica commands still use `spawn`.
+    pub fn from_writer(prepared: Prepared, writer: &kyubi_wal::WalWriter<kyubi_wal::Sealing>) -> Self {
+        Self::spawn(prepared, &writer.reader())
+    }
     pub fn spawn(prepared: Prepared, reader: &dyn LogReplaySource) -> Self {
         let stop = CancellationToken::new();
         let tasks = prepared
