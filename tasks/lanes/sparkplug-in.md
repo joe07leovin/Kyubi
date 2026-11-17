@@ -29,7 +29,15 @@ Sparkplug host behaviour, read-only by default:
   joining, because the broker does not keep births), the values are sealed under those names
   with "no birth seen" in their quality and status, and the metadata is filled in when a birth
   arrives; when it carries aliases only, values are held until a birth arrives (bounded) or
-  declared lost with the cause. `is_historical` values are sealed as late (backfill) data.
+  declared lost with the cause.
+- Partly compliant nodes are normal in the field (plant engineer, 2026-11-17: the HMI that
+  publishes is "not 100% compliant", no store and forward; the adapter must still use every
+  tag in DDATA). Profile settings, all data, per edge node: births optional (data-only mode
+  above); store and forward absent, so no `is_historical` backfill is expected and every
+  disconnect or death is sealed as a gap with cause "source keeps no history" (never waited
+  on as a backfill); each departure from the spec seen at run time (data before birth, seq
+  missing or reset, unknown datatype) is counted per node in status, never a crash or silence.
+  Test each with a local node that behaves that way. `is_historical` values are sealed as late (backfill) data.
 - Quality from the Sparkplug quality property when present; null values are unknown, never 0.
 - Names the source already has (metric names, template names, properties such as engUnit,
   engLow/engHigh, Documentation) are offered to the context as source-authored names, like
