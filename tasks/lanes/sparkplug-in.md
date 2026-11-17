@@ -48,8 +48,25 @@ What breaks (each needs a test or stress case):
   refused and counted.
 - read-only: a test proves no PUBLISH leaves the client in the default setting.
 - stress: a stress.toml case per package, short and long.
+Real plant first (owner 2026-11-17: development is built around the real plant now):
+- Recorder: `kyubi mqtt record` subscribes read-only and writes every message as received
+  (topic, payload bytes, QoS, retain, receive time) to a file with a hash per message and a
+  seal at the end; size and duration bounded by flags; refuses to write inside the repo.
+- Replay: a source mode (and a stress-tool input) that plays a recording into a local broker
+  at 1x, Nx or as fast as possible, keeping order and per-node seq; the reader's counts must
+  equal the recording's message count exactly.
+- Shape: `kyubi mqtt shape` reads a recording and writes a look-alike plan: same counts of
+  groups, nodes, devices, metrics, datatypes, templates, rates, gaps, rebirths and deaths,
+  with every name and value replaced (seeded, no source text survives; a test proves no
+  source string appears in the output). The stress tool generates a plant from that plan.
+- Broker behaviour seen in the field: usernames carrying a virtual-host prefix; QoS 2
+  downgraded to 1; retained messages limited; a refused subscription that closes the
+  connection or returns a failure code. Each is a setting or a declared condition with a test
+  against a local broker, never a silent empty stream (an empty subscription for longer than a
+  configured time is reported in status with the topic filter).
 Data rule: real plant data is never put in the repo or given to a cloud builder; build and test
-only on simulators and local brokers. The reviewer tests against the real plant on the laptop.
+only on simulators, local brokers and look-alike plans. The reviewer records, replays and tests
+against the real plant on the laptop.
 Code rules: as rules.md and the audit (typed errors, # Errors docs, no blocking on async
 workers, no vendor names in code).
 Check: fmt; clippy -D warnings; `cargo test --workspace` (name refused tests); the round-trip
