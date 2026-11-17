@@ -1,5 +1,5 @@
 # The core crate follows the code rules from the Rust guidelines audit
-Status: BUILT
+Status: DONE (merged 2026-11-17)
 
 Branch: main-work/core-code-rules, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/core-code-rules.md and build it.`
@@ -290,3 +290,10 @@ These reach the same `mapping_commit::commit` → `mapping_history::append` WAL 
 - `-p kyubi-bin --bin kyubi`: `mapping_review::integration::reviewed_answers_apply_import_show_and_save_agree`
 - `-p kyubi-bin --bin kyubi`: `mapping_review::tests::first_import_accepted_and_history_record_matches`
 - `-p kyubi-bin --bin kyubi`: `mapping_review::tests::stale_base_refused_when_another_commit_lands`
+
+## Review (2026-11-17, Windows laptop, merged with main)
+fmt and workspace clippy pass after three `# Errors` sections the reviewer added for code that
+reached main after this branch (HostPolicy::validate, bookmark, checked_head). `cargo test
+--workspace` (no Docker) passes. No-Docker smoke: 74 pass; three stress cases fail exactly as
+on main: the 20,000-point case loses readings silently on main too (171,691; hole 42), and the
+other two hit the stress tool's Windows file lock (hole 43) or the CPU budget (hole 39).
