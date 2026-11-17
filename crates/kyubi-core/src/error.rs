@@ -6,6 +6,15 @@ use crate::log::LogId;
 /// A value rejected when constructing a domain newtype.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ValueError {
+    /// Retains the parser cause for rules action parameters.
+    #[error(transparent)]
+    RulesJson(#[from] crate::rules::JsonCause),
+    /// A frozen rules contract was violated.
+    #[error("invalid rules contract: {reason}")]
+    InvalidRules {
+        /// Precise field or representation failure.
+        reason: crate::rules::Refusal,
+    },
     /// Confirmed context has malformed references, intervals or representation.
     #[error("invalid confirmed context snapshot")]
     InvalidContextSnapshot,

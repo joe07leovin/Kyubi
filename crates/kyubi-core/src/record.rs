@@ -25,6 +25,33 @@ text_id!(
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum RecordType {
+    /// Frozen rules Tick record.
+    Tick = 18,
+    /// Frozen rules RuleResult record.
+    RuleResult = 19,
+    /// Frozen rules RuleSkip record.
+    RuleSkip = 20,
+    /// Frozen rules RuleHealth record.
+    RuleHealth = 21,
+    /// Frozen rules IncidentEvent record.
+    IncidentEvent = 22,
+    /// Frozen rules ActionRequest record.
+    ActionRequest = 23,
+    /// Frozen rules ActionRetraction record.
+    ActionRetraction = 24,
+    /// Frozen rules BudgetSummary record.
+    BudgetSummary = 25,
+    /// Frozen rules RuleCheckpoint record.
+    RuleCheckpoint = 26,
+    /// Frozen rules RuleDefinition record.
+    RuleDefinition = 27,
+    /// Frozen rules BindingDefinition record.
+    BindingDefinition = 28,
+    /// Frozen rules SettingsRevision record.
+    SettingsRevision = 29,
+    /// Frozen rules RulesPackRevision record.
+    RulesPackRevision = 30,
+
     /// A reading as received.
     RawPayload = 1,
     /// A span with no valid data.
@@ -87,6 +114,20 @@ impl RecordType {
             15 => Some(Self::BusinessExecution),
             16 => Some(Self::SourcePosition),
             17 => Some(Self::ContextSnapshot),
+            18 => Some(Self::Tick),
+            19 => Some(Self::RuleResult),
+            20 => Some(Self::RuleSkip),
+            21 => Some(Self::RuleHealth),
+            22 => Some(Self::IncidentEvent),
+            23 => Some(Self::ActionRequest),
+            24 => Some(Self::ActionRetraction),
+            25 => Some(Self::BudgetSummary),
+            26 => Some(Self::RuleCheckpoint),
+            27 => Some(Self::RuleDefinition),
+            28 => Some(Self::BindingDefinition),
+            29 => Some(Self::SettingsRevision),
+            30 => Some(Self::RulesPackRevision),
+
             _ => None,
         }
     }
@@ -164,6 +205,8 @@ impl TombstoneReason {
 /// of its channel, by order, without invalidating either reading.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Record {
+    /// Frozen rules and definitions evidence; never belongs in the raw log.
+    Rules(crate::rules::RulesRecord),
     /// Complete confirmed context with its mapping revision and effective time.
     ContextSnapshot(crate::context_rows::Snapshot),
     /// Host-bound replay boundary.
@@ -234,6 +277,7 @@ impl Record {
     /// Returns the kind of this record.
     pub fn kind(&self) -> RecordType {
         match self {
+            Record::Rules(v) => v.kind(),
             Record::ContextSnapshot(_) => RecordType::ContextSnapshot,
             Record::SourcePosition(_) => RecordType::SourcePosition,
             Record::RawPayload(_) => RecordType::RawPayload,
@@ -259,6 +303,7 @@ impl Record {
     pub(crate) fn encode(&self, enc: &mut Encoder) {
         enc.u8(self.kind().code());
         match self {
+            Record::Rules(value) => value.encode(enc),
             Record::ContextSnapshot(value) => value.encode(enc),
             Record::SourcePosition(value) => value.encode(enc),
             Record::RawPayload(reading) => reading.encode(enc),
@@ -294,6 +339,21 @@ impl Record {
 
     pub(crate) fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
         let record = match dec.code("record type", RecordType::from_code)? {
+            kind @ (RecordType::Tick
+            | RecordType::RuleResult
+            | RecordType::RuleSkip
+            | RecordType::RuleHealth
+            | RecordType::IncidentEvent
+            | RecordType::ActionRequest
+            | RecordType::ActionRetraction
+            | RecordType::BudgetSummary
+            | RecordType::RuleCheckpoint
+            | RecordType::RuleDefinition
+            | RecordType::BindingDefinition
+            | RecordType::SettingsRevision
+            | RecordType::RulesPackRevision) => {
+                Record::Rules(crate::rules::RulesRecord::decode(kind, dec)?)
+            }
             RecordType::BusinessExecution => Record::BusinessExecution(
                 crate::business_execution::BusinessExecutionRecord::decode(dec)?,
             ),

@@ -113,7 +113,7 @@ pub use kokonoe_position::{
     PositionError,
 };
 pub use log::{EdgeId, LogId, LogKind, RecordRef};
-pub use measurement::{EngineeringRange, UnitOfMeasure};
+pub use measurement::{EngineeringRange, UnitOfMeasure, ucum_well_formed};
 pub use ports::{
     AlarmSink, BoxFuture, BoxStream, Check, ConnectionPreviewDraft, ConnectionReview, LogImport,
     LogReplay, LogReplaySource, LogStore, MappingApply, RowReader, Sink, Source,
@@ -153,3 +153,6 @@ pub mod retry;
 
 /// Package-declared physical device identity from captured settings.
 pub mod device_identity;
+
+/// Frozen rules evidence, values and identities.
+pub mod rules;

@@ -1,0 +1,23 @@
+[package]
+name = "kyubi-rules-lang"
+description = "Frozen rule documents and unit contracts, built on core canonical encoding, JSON Schema and safe Rust YAML (MIT/Apache-2.0). No evaluator or I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jsonschema.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+serde-saphyr = { version = "=2.1.1", default-features = false, features = ["deserialize"] }
+
+[lints]
+workspace = true
+
+[features]
+# Exercise canonical output with the alternate serde_json map implementation.
+canonical-order-test = ["serde_json/preserve_order"]
