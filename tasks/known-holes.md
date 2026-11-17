@@ -36,6 +36,16 @@ Done, in the product:
 
 Built, waiting for inspection on the laptop, in this order:
 
+Parked (raised by the owner 2026-11-17; nothing starts until the pieces in flight are done):
+- [ ] Packaging: installer with machine code only, signed image, Helm chart, licence per site,
+      Python parts compiled, patent check before showing publicly
+- [ ] Standby modes: cold, warm, hot, hot-hot (one writer always, takeover sealed)
+- [ ] Security design against IEC 62443: network zones, users and roles, secrets, certificates,
+      OPC UA security modes, signed releases and SBOM, audit log, penetration test
+- [ ] Retention at the site ("keep N days or N GB"), with the log compression item below
+- [ ] NATS output; Ask with a small scoped model; vector index for Ask
+- [ ] Bias in mapping evidence: rubber-stamped confirms, unmapped things never counted
+
 Next, in this order:
 - [ ] Log trimming and compression (design shown to the owner first)
 - [ ] Site identity for multi-site (design shown to the owner first)
