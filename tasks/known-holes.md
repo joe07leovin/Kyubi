@@ -37,6 +37,17 @@ Done, in the product:
 
 Built, waiting for inspection on the laptop, in this order:
 
+First use, found by walking through Kyubi as a new user (2026-11-17; for the service and installer work, M2):
+- [ ] No command packs an adapter: copy, hash and manifest by hand
+- [ ] Discovered addresses are printed but not put into the form; typed twice; the channel line format is shown nowhere
+- [ ] "enterprise: required hierarchy component" does not say where to set it; a missing dictionary makes even "temperature" unknown, and a wrong guess gives a generic schema error
+- [ ] After editing the config, every command (even read) fails with "refresh and apply the workspace" without naming how; the workspace preview shows 0 enabled
+- [ ] Status says Fresh and up for about 20 s after Kyubi was killed; counts only the current run
+- [ ] verify shows an acknowledged head below the head with no explanation
+- [ ] A restart log line prints Rust debug text; piped output shows broken characters (encoding)
+- [ ] The terminal workspace says "Collection is not running" while it is collecting
+- [ ] mapping export complains about --keep that was never passed
+
 Parked (raised by the owner 2026-11-17; nothing starts until the pieces in flight are done):
 - [ ] Packaging: installer with machine code only, signed image, Helm chart, licence per site,
       Python parts compiled, patent check before showing publicly
