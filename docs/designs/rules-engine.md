@@ -37,11 +37,15 @@ checks it, shows its replay, and a person signs.
 - **Instance**: one evaluation unit. `for each pump` gives one instance per pump; `across`
   gives one instance for the whole selection. Each instance has its own state and incidents.
 - **Input**: a measure of a thing, by meaning, with its own data-quality policy; or another
-  rule's result: `of: { result: "<rule id>/<result name>" }` (rules chain through results; the
-  graph must be acyclic).
+  rule's result: `of: { result: "<rule id>" }` (rules chain through results; the graph must be
+  acyclic).
 - **Window**: a span of event time over which functions aggregate.
 - **Condition**: three-valued logic: true, false or unknown. Unknown never fires anything.
-- **Result**: a sealed value, flag or event, with quality and lineage.
+- **Result**: each rule produces exactly one named result of one kind (value, flag, event or,
+  from 1B, alarm), with quality and lineage. Same inputs always give the same result
+  (deterministic), and each result is sealed once (exactly once). A calculation with several
+  outputs is several small rules chained through their results (OEE = four rules), so each part
+  is reusable (availability also feeds MTBF) and testable on its own.
 - **Alarm**: a result with the ISA-18.2 state model (section 6).
 - **Incident**: one continuous episode of a condition for one instance (enter to exit).
 - **Action**: a sealed request to notify, message, create or update a ticket, or ask for a
@@ -96,18 +100,19 @@ when:                                    # triggers only wake evaluation (combin
   - { every: "1m" }
 late_up_to: "2h"
 
-results:
-  - { name: "line output low", kind: "flag", condition: "running and low_out",
-      value: "mean(output, window.check)" }
-      # in 1B this becomes kind: "alarm" with on_delay/off_delay and the ISA-18.2 states
+result:                                  # exactly one result per rule
+  name: "line output low"
+  kind: "flag"                            # in 1B: "alarm", with on_delay/off_delay and states
+  condition: "running and low_out"
+  value: "mean(output, window.check)"     # carried with the flag for the ticket text
 
 actions:
-  - { name: "ticket", on: "enter", result: "line output low",
+  - { name: "ticket", on: "enter",
       act: "final",                        # final (default) | early (with retraction)
       do: { create_ticket: { target: "cmms",
                               text: "Line 1 output {value} below floor while {this.name} running" } },
       cooldown: "8h", valid_for: "4h" }      # check: valid_for >= late_up_to when act is final
-  - { name: "close note", on: "exit", result: "line output low",
+  - { name: "close note", on: "exit",
       do: { update_ticket: { target: "cmms", of_action: "ticket", text: "Recovered" } } }
 
 tests: "rules/agitator-line1-output.test.yaml"   # required; run at every check
@@ -217,7 +222,7 @@ reading's event time, from sealed context snapshots and effective-dated settings
 Replay over 30 days uses each day's model and settings, so it gives what live gave.
 
 ### 4.8 Identity and exactly once
-- result key = H(rule id, instance key, window key, result name), where the window key is the
+- result key = H(rule id, instance key, window key), where the window key is the
   window's start and end in event time (or the trigger record for edge triggers); each sealed
   result also carries a revision number: provisional 1, 2, ... and final; a superseding result
   has the same key and the next revision, so "which record is current" is never ambiguous
@@ -420,10 +425,10 @@ fallback; the file format does not change either way.
   in the binding file, `within` for "about 200 rpm", seal pressure through `has part`, `not` on
   temperature with unknown handled, line output averaged over a 15-minute window ending at the
   trigger, a ticket on final results at most once per 8 hours, a close note on exit.
-- **OEE (ISO 22400)**: `for_each: line`; availability = time_in(running) / planned time from
-  the calendar; performance = ideal rate (model) x good + reject / run time; quality = good /
-  (good + reject) with `delta` on counters; a value every shift and a flag "below floor for a
-  day".
+- **OEE (ISO 22400)**: four chained rules, each `for_each: line`: availability =
+  time_in(running) / planned time; performance = ideal rate (model) x (good + reject) / run
+  time; quality = good / (good + reject) with `delta` on counters; oee = the product of the
+  three results. A fifth rule takes `oee` and raises the flag "below floor for a day".
 - **B (cross-site, piece 4)**: `for_each: site`, path `["supplies"]`, an expectation result
   "site B should follow" that is later confirmed or missed (absence trigger), a ticket at site
   A after one day.
@@ -446,8 +451,8 @@ fallback; the file format does not change either way.
 
 - ADR 0040 decision 16: identity no longer includes the rule version for incidents and actions
   (section 4.8); the version is recorded in each record. Amended in the ADR with this piece.
-- ADR 0040 decision 11 and WANT 2b ("one result per rule"): a rule may have several named
-  results; chaining is through `of: { result: ... }`.
+- ADR 0040 decision 11 and WANT 2b ("one result per rule") are kept: exactly one result per
+  rule; several outputs are several chained rules (owner, 2026-11-17).
 - WANT 2b ("no rule keeps its own state"): rules keep bounded state, sealed as checkpoints in the
   rules log, so state is still sealed records. Needs the owner's WANT edit.
 - WANT 2a3a4 / 2b (Git as a read-only export): Git is synced both ways; a change from Git is a
