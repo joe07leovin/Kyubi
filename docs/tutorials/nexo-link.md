@@ -72,7 +72,10 @@ A disconnect or slow central copy leaves the plant's bookmark behind; it retries
 sealed bytes. Only a matching durable sequence **and** hash advances the bookmark. A lost
 confirmation may repeat the current tail identically; an older completed batch, gap, fork,
 changed record, wrong site, unapproved/revoked certificate or oversized body is refused and
-recorded. Full disk/registry quotas stop acceptance and keep existing evidence. Overlay
+recorded. The link never skips a record Nexo refused, because the copy may have no holes:
+it stops with one alarm naming that record and the cause, and sends nothing after it. Once
+the cause is fixed, `kyubi kokonoe resend <name>` lifts the stop and it continues from that
+record. Full disk/registry quotas stop acceptance and keep existing evidence. Overlay
 storage reports `UnsafeStorage`: leave the guard enabled and run disk/crash checks on the
 reviewer's local disk. This cloud machine can run the mTLS and verified-memory checks, but
 cannot validate the rehearsal's on-disk crash recovery.

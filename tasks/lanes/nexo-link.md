@@ -1,5 +1,5 @@
 # Nexo, first piece: site identity, the outbound link, a verified copy, and the sites view
-Status: REDO (review 2026-11-17, see "Review 1" at the end)
+Status: BUILT (Review 1 fixed 2026-11-17, see "Fix for Review 1" at the end)
 
 Branch: main-work/nexo-link, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/nexo-link.md and build it.`
@@ -569,3 +569,36 @@ unchanged. Show both in tests on real storage.
 First merge origin/main into this branch. Fix A is on main: `assert_private` failed on
 Windows because the Nexo registry's held `registry.lock` is locked whole (OS error 33); it
 now accepts a locked file only when it is empty.
+
+## Fix for Review 1 (2026-11-17)
+Merged origin/main (fix A) first. Cause of item 1: the contract's failing `unwrap` was the
+session open, not the refusal. The link fixture enrolled only one box log, so Nexo refused
+(400) every other log the contract opens. Once those were enrolled, the gap after a set-aside
+record and two more clashes with "no holes" showed up. They are handled as decided:
+- The ordered mode is data: `ordered = true` in the link's `delivery.toml` (a new optional
+  delivery policy field; absent means false). The host stops on the first refusal: one alarm
+  naming the record and the cause, nothing set aside or sent after it. `resend` lifts the
+  stop and delivery continues from that record.
+- The link reports Nexo's 400 on an import as a refusal of the batch's first record, so a
+  batch the copy cannot continue (gap, hole, foreign claim) stops the link instead of
+  retrying forever.
+- Shared contract, ordered branch only (owner-approved): `refusals` runs `ordered_refusal`
+  (1,000 records, record 500 refused: stop, one alarm on 500 with its cause, only 1-499
+  confirmed, restart keeps the stop with no second alarm, after resend all 1-1,000 arrive once
+  in order). In `bookmarks`, the first case's "continue after 4" on a log Nexo has never seen
+  stops with an alarm on record 5 and nothing confirmed; the person then picks the start of
+  the log. Every other package runs the contract unchanged.
+- Link fixture only: each log the contract opens is invited, enrolled and approved with its
+  own box certificate. The shipped-size load case gets its own Nexo, because the second load
+  case reuses the log name with different records, which one Nexo rightly refuses as a replay.
+
+How it was run: Linux, ext4 on a block device (`/dev/vda`, not overlay; the WAL storage guard
+was left on), Rust 1.99.1, CARGO_INCREMENTAL=0, CARGO_BUILD_JOBS=2, KYUBI_SKIP_DOCKER_TESTS=1,
+KYUBI_TEST_PLUGIN_PYTHON set. Passed: `cargo test -p sealed-link --test link` 4/4 including
+`installed_link_passes_the_shared_destination_contract` (ordered path);
+`-p kyubi-sink-process` (all targets, including the fake installed package's contract) and
+`-p template-sink` (non-ordered path, contract unchanged); `-p kyubi-core`,
+`-p kyubi-nexo`. `cargo fmt --check` and clippy `--all-targets -D warnings` on kyubi-core,
+kyubi-sink-process and sealed-link pass. Not rerun here: the full workspace and the Windows
+laptop storage list above. Item 2 (MQTT timing) not touched, as asked.
+Tutorial: one line added on the stop and `kyubi kokonoe resend`.

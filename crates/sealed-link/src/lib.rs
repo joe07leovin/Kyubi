@@ -299,9 +299,22 @@ impl Backend for Native {
         &mut self,
         envelopes: Vec<Envelope>,
     ) -> Result<SeqId, kyubi_sink_process::Error> {
-        self.send(envelopes)
-            .await
-            .map_err(kyubi_sink_process::Error::cause)
+        let first = envelopes.first().map(Envelope::id);
+        match self.send(envelopes).await {
+            // Nexo answers 400 only for a batch it will never accept as sent (it does not
+            // continue the copy's seal chain, or claims another box or site). The link is an
+            // ordered destination: the host stops on this, sends nothing after it and
+            // continues from this record once a person fixed the cause.
+            Err(Error::Response(kyubi_http_sink::ResponseError::Status(status)))
+                if status == reqwest::StatusCode::BAD_REQUEST =>
+            {
+                Err(kyubi_sink_process::Error::Refused {
+                    at: first.ok_or(kyubi_sink_process::Error::Protocol)?,
+                    reason: "Nexo refused the batch: it does not continue the verified copy".into(),
+                })
+            }
+            result => result.map_err(kyubi_sink_process::Error::cause),
+        }
     }
     async fn maintain(&mut self) -> Result<(), kyubi_sink_process::Error> {
         let session = self

@@ -66,6 +66,11 @@ pub struct DeliveryPolicy {
     pub idle_ms: NonZeroU64,
     /// Parser structural nesting budget.
     pub json_depth: NonZeroUsize,
+    /// An ordered destination keeps an exact copy of the sealed chain, so a record it never
+    /// accepts cannot be skipped: the first refusal stops it and nothing after it is sent.
+    /// Absent means false: refused records are set aside and delivery moves past them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ordered: bool,
 }
 impl DeliveryPolicy {
     /// Reject a package that exceeds any operator-owned ceiling.

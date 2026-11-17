@@ -70,8 +70,12 @@ fn identity(subject: &str, ca: bool, server: bool, issuer: Option<&Identity>) ->
     .unwrap()
 }
 struct Installed {
-    installation: conformance::InstalledFixture,
+    installation: Arc<conformance::InstalledFixture>,
     host: Host,
+    /// Every other log the shared contract opens, enrolled and approved at first use with
+    /// its own box certificate, exactly as a second plant box would be.
+    hosts: tokio::sync::Mutex<BTreeMap<LogId, Host>>,
+    ca_bytes: Vec<u8>,
     directory: tempfile::TempDir,
     copies: kyubi_nexo::testing::MemoryCopies,
     confirmed: Arc<Mutex<Vec<SeqId>>>,
@@ -82,6 +86,111 @@ struct Installed {
     endpoint: String,
     log: LogName,
     site: Name,
+}
+/// Invite, enrol, approve and certify one box log at Nexo; return its installed host and
+/// the box's own mTLS client.
+async fn enrol(
+    admin: &reqwest::Client,
+    endpoint: &str,
+    directory: &Path,
+    ca_bytes: &[u8],
+    installation: Arc<conformance::InstalledFixture>,
+    log: &LogName,
+) -> (Host, reqwest::Client) {
+    let site = Name::new(log.0.edge.as_str()).unwrap();
+    let box_identity =
+        tokio::task::spawn_blocking(|| identity("CN=Fixture box", false, false, None))
+            .await
+            .unwrap();
+    let AdminReply::Invitation { code, .. } = post(
+        admin,
+        &format!("{endpoint}/admin"),
+        &Administration::Invite { site: site.clone() },
+        true,
+    )
+    .await
+    else {
+        panic!("invitation expected")
+    };
+    let Reply::Pending { request, .. } = post(
+        admin,
+        endpoint,
+        &Request::Enrol {
+            code,
+            log: log.clone(),
+            valid_from: 1,
+            request: box_identity.request_der().unwrap(),
+        },
+        false,
+    )
+    .await
+    else {
+        panic!("pending request expected")
+    };
+    let response: AdminReply = post(
+        admin,
+        &format!("{endpoint}/admin"),
+        &Administration::Approve {
+            request: request.clone(),
+        },
+        true,
+    )
+    .await;
+    assert!(matches!(response, AdminReply::Recorded {}));
+    let Reply::Certificate { certificate, .. } =
+        post(admin, endpoint, &Request::Certificate { request }, false).await
+    else {
+        panic!("certificate expected")
+    };
+    let pem = Identity::certificate_to_pem(&certificate).unwrap();
+    let client_key = box_identity.private_key_pem().unwrap();
+    let mut client_pem = zeroize::Zeroizing::new(pem.clone());
+    client_pem.push_str(&client_key);
+    let box_client = reqwest::Client::builder()
+        .no_proxy()
+        .tls_certs_only(reqwest::Certificate::from_pem_bundle(ca_bytes).unwrap())
+        .identity(reqwest::Identity::from_pem(client_pem.as_bytes()).unwrap())
+        .build()
+        .unwrap();
+    let certificate_path = directory.join(format!("box-{}.pem", log.0.edge.as_str()));
+    let write_path = certificate_path.clone();
+    let public = pem.clone();
+    tokio::task::spawn_blocking(move || std::fs::write(write_path, public))
+        .await
+        .unwrap()
+        .unwrap();
+    let mut draft = installation.package.manifest.setup.initial_draft().unwrap();
+    for (key, value) in [
+        ("endpoint", endpoint.to_owned()),
+        ("site", site.as_str().into()),
+        (
+            "ca",
+            directory.join("ca.pem").to_string_lossy().into_owned(),
+        ),
+        ("ca_sha256", kyubi_security::fingerprint(ca_bytes)),
+        (
+            "certificate",
+            certificate_path.to_string_lossy().into_owned(),
+        ),
+        (
+            "certificate_sha256",
+            kyubi_security::fingerprint(pem.as_bytes()),
+        ),
+        ("client_key", "fixture:client".into()),
+    ] {
+        draft.values.insert(key.into(), value);
+    }
+    let host = tokio::task::spawn_blocking(move || {
+        conformance::installed_host(
+            &installation,
+            draft,
+            CredentialValues::from([("client_key".into(), secret(client_key.to_string()))]),
+        )
+        .unwrap()
+    })
+    .await
+    .unwrap();
+    (host, box_client)
 }
 async fn post<T: serde::Serialize, R: serde::de::DeserializeOwned>(
     client: &reqwest::Client,
@@ -109,28 +218,25 @@ impl Installed {
         let directory = tempfile::tempdir().unwrap();
         let directory_path = directory.path().to_owned();
         // Key generation, public file publication and package installation are off-worker.
-        let (ca, server_identity, box_identity, installation) =
-            tokio::task::spawn_blocking(move || {
-                let ca = identity("CN=Fixture CA", true, false, None);
-                let server = identity("CN=localhost", false, true, Some(&ca));
-                let box_identity = identity("CN=Fixture box", false, false, None);
-                std::fs::write(directory_path.join("ca.pem"), ca.certificate_pem().unwrap())
-                    .unwrap();
-                std::fs::write(
-                    directory_path.join("server.pem"),
-                    server.certificate_pem().unwrap(),
-                )
-                .unwrap();
-                let installation = conformance::install_native(
-                    &directory_path,
-                    Path::new(env!("CARGO_BIN_EXE_sealed-link")),
-                    |p, h, b| sealed_link::manifest(p, h, b).map_err(|e| e.to_string()),
-                )
-                .unwrap();
-                (ca, server, box_identity, installation)
-            })
-            .await
+        let (ca, server_identity, installation) = tokio::task::spawn_blocking(move || {
+            let ca = identity("CN=Fixture CA", true, false, None);
+            let server = identity("CN=localhost", false, true, Some(&ca));
+            std::fs::write(directory_path.join("ca.pem"), ca.certificate_pem().unwrap()).unwrap();
+            std::fs::write(
+                directory_path.join("server.pem"),
+                server.certificate_pem().unwrap(),
+            )
             .unwrap();
+            let installation = conformance::install_native(
+                &directory_path,
+                Path::new(env!("CARGO_BIN_EXE_sealed-link")),
+                |p, h, b| sealed_link::manifest(p, h, b).map_err(|e| e.to_string()),
+            )
+            .unwrap();
+            (ca, server, installation)
+        })
+        .await
+        .unwrap();
         #[derive(serde::Deserialize)]
         struct Seed {
             engine: kyubi_nexo::settings::Settings,
@@ -195,104 +301,23 @@ impl Installed {
             .tls_certs_only(reqwest::Certificate::from_pem_bundle(&ca_bytes).unwrap())
             .build()
             .unwrap();
+        let installation = Arc::new(installation);
         let log = LogName(kyubi_core::testing::sample_log());
         let site = Name::new(log.0.edge.as_str()).unwrap();
-        let AdminReply::Invitation { code, .. } = post(
-            &admin,
-            &format!("{endpoint}/admin"),
-            &Administration::Invite { site: site.clone() },
-            true,
-        )
-        .await
-        else {
-            panic!("invitation expected")
-        };
-        let Reply::Pending { request, .. } = post(
+        let (host, box_client) = enrol(
             &admin,
             &endpoint,
-            &Request::Enrol {
-                code,
-                log: log.clone(),
-                valid_from: 1,
-                request: box_identity.request_der().unwrap(),
-            },
-            false,
-        )
-        .await
-        else {
-            panic!("pending request expected")
-        };
-        let response: AdminReply = post(
-            &admin,
-            &format!("{endpoint}/admin"),
-            &Administration::Approve {
-                request: request.clone(),
-            },
-            true,
+            directory.path(),
+            &ca_bytes,
+            installation.clone(),
+            &log,
         )
         .await;
-        assert!(matches!(response, AdminReply::Recorded {}));
-        let Reply::Certificate { certificate, .. } =
-            post(&admin, &endpoint, &Request::Certificate { request }, false).await
-        else {
-            panic!("certificate expected")
-        };
-        let pem = Identity::certificate_to_pem(&certificate).unwrap();
-        let client_key = box_identity.private_key_pem().unwrap();
-        let mut client_pem = zeroize::Zeroizing::new(pem.clone());
-        client_pem.push_str(&client_key);
-        let box_client = reqwest::Client::builder()
-            .no_proxy()
-            .tls_certs_only(reqwest::Certificate::from_pem_bundle(&ca_bytes).unwrap())
-            .identity(reqwest::Identity::from_pem(client_pem.as_bytes()).unwrap())
-            .build()
-            .unwrap();
-        let certificate_path = directory.path().join("box.pem");
-        let write_path = certificate_path.clone();
-        let public = pem.clone();
-        tokio::task::spawn_blocking(move || std::fs::write(write_path, public))
-            .await
-            .unwrap()
-            .unwrap();
-        let mut draft = installation.package.manifest.setup.initial_draft().unwrap();
-        for (key, value) in [
-            ("endpoint", endpoint.clone()),
-            ("site", site.as_str().into()),
-            (
-                "ca",
-                directory
-                    .path()
-                    .join("ca.pem")
-                    .to_string_lossy()
-                    .into_owned(),
-            ),
-            ("ca_sha256", kyubi_security::fingerprint(&ca_bytes)),
-            (
-                "certificate",
-                certificate_path.to_string_lossy().into_owned(),
-            ),
-            (
-                "certificate_sha256",
-                kyubi_security::fingerprint(pem.as_bytes()),
-            ),
-            ("client_key", "fixture:client".into()),
-        ] {
-            draft.values.insert(key.into(), value);
-        }
-        let (installation, host) = tokio::task::spawn_blocking(move || {
-            let host = conformance::installed_host(
-                &installation,
-                draft,
-                CredentialValues::from([("client_key".into(), secret(client_key.to_string()))]),
-            )
-            .unwrap();
-            (installation, host)
-        })
-        .await
-        .unwrap();
         Arc::new(Self {
             installation,
             host,
+            hosts: tokio::sync::Mutex::default(),
+            ca_bytes,
             directory,
             copies,
             confirmed: Arc::default(),
@@ -315,8 +340,26 @@ impl Drop for Installed {
 #[async_trait]
 impl DeliveryFactory for Installed {
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, kyubi_sink_process::Error> {
+        let session = if log == &self.log.0 {
+            self.host.open(log).await?
+        } else {
+            let mut hosts = self.hosts.lock().await;
+            if !hosts.contains_key(log) {
+                let (host, _) = enrol(
+                    &self.admin,
+                    &self.endpoint,
+                    self.directory.path(),
+                    &self.ca_bytes,
+                    self.installation.clone(),
+                    &LogName(log.clone()),
+                )
+                .await;
+                hosts.insert(log.clone(), host);
+            }
+            hosts.get(log).unwrap().open(log).await?
+        };
         Ok(Box::new(RecordedDelivery::new(
-            self.host.open(log).await?,
+            session,
             self.policy(),
             self.confirmed.clone(),
         )))
@@ -344,6 +387,14 @@ impl Fixture for Installed {
     }
     fn directory(&self) -> &Path {
         self.directory.path()
+    }
+    /// The link already runs at its shipped batch. The load scenario then seals a second,
+    /// different log under the same name; one Nexo rightly refuses that as a replay of a
+    /// log it holds, so the shipped-size case gets its own Nexo.
+    fn shipped(&self) -> Option<Arc<Self>> {
+        Some(tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current().block_on(Self::new())
+        }))
     }
 }
 #[tokio::test(flavor = "multi_thread")]

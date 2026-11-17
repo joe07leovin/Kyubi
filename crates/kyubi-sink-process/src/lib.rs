@@ -664,6 +664,7 @@ impl ProcessSink {
                 .ok_or_else(|| Error::Detail("wait_spread_percent exceeds 100".into()))?,
             host.wait_multiplier,
         );
+        let ordered = policy.ordered;
         Ok(Self {
             wait,
             failures: 0,
@@ -680,7 +681,10 @@ impl ProcessSink {
             position: None,
             observer: None,
             log: None,
-            refusals: refusal::Refusals::default(),
+            refusals: refusal::Refusals {
+                ordered,
+                ..refusal::Refusals::default()
+            },
         })
     }
     /// Keep records the destination never accepts beside the position, within `policy`.
