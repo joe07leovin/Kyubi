@@ -199,13 +199,22 @@ Redpanda Connect unit tests). Check runs them; a rule without passing tests cann
 A text form (`rule ... take ... let ... when ... result ... do ...`) is rendered from the YAML and
 parsed back; canonical YAML -> text -> canonical YAML is byte-identical. Canonical YAML has
 fixed key order, quoting and spacing and no comments; comments are not part of a rule (use
-`about` and `rationale`). It never writes a key that is absent or has its default value, and
+`about` and `rationale`). Key order at every level is the order of the published JSON
+Schema's properties (input order is free; the canonical writer reorders explicitly, never by
+relying on a library's map order). Numbers: an integer field accepts only integer text
+(`4`, never `4.0`) and is written in shortest decimal form; quantities are written as the
+canonical text of their value and UCUM code. Each duration has one spelling (`s`, `m`, `h`,
+`d`). An empty list or map is written as absent. It never writes a key that is absent or has
+its default value, and
 every key added later is optional with absence meaning the old behaviour, so adding a key to
 the language never changes the hash of an existing rule. It is what people and Ask read.
 
 Hashes of definitions: def_hash = H("kyubi.rules.def/1", canonical bytes); binding def_hash =
 H("kyubi.rules.binding/1", canonical bytes); tests digest = H("kyubi.rules.tests/1", canonical
-test file bytes); settings digest = H("kyubi.rules.settings/1", the entries as encoded).
+test file bytes); settings digest = H("kyubi.rules.settings/1", the entries as encoded); rules pack digest =
+H("kyubi.rules.pack/1", the units, attribute_units, kind_values and state_maps lists as
+encoded). A u64 count precedes every list inside a digest, as in records. A definition
+record whose stored hash or digest does not match its own bytes is refused on validate.
 Signatures (piece 3) cover these hashes.
 
 ## 3. Selectors, scope and paths

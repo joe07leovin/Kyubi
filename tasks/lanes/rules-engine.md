@@ -1,5 +1,5 @@
 # Rules engine, piece 1A0: the frozen contracts
-Status: BUILT (piece 1A0 only; approved by the owner 2026-11-17)
+Status: REDO (piece 1A0, review 1 at the end; narrow)
 
 Branch: main-work/rules-engine, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md, docs/designs/rules-engine.md and tasks/lanes/rules-engine.md, then build piece 1A0.`
@@ -188,3 +188,47 @@ No implementation change masks or bypasses the refusal.
 - `-p kyubi-bin --bin kyubi` — `mapping_review::integration::reviewed_answers_apply_import_show_and_save_agree`
 - `-p kyubi-bin --bin kyubi` — `mapping_review::tests::first_import_accepted_and_history_record_matches`
 - `-p kyubi-bin --bin kyubi` — `mapping_review::tests::stale_base_refused_when_another_commit_lands`
+
+## Review 1 (2026-11-17)
+
+Good: all 13 records, codes, log kinds 5 and 6, every identity and domain tag, LogRef and
+Position, the keys, the capability label, id rules, kyubi-core placement and the raw-log
+guard match the page. The CEL fallback and MIT-0 are accepted. Fix these, then say how each
+is proven:
+
+Frozen bytes (spec 2.5 is now explicit, re-read it):
+1. Numbers: `version: 4` and `version: 4.0` give two def_hash values (rule-v1.json:14-18,
+   binding-v1.json:30, document.rs:147). Integer fields accept integer text only; numbers are
+   written in one canonical form.
+2. Key order: nested keys are sorted bytewise by serde_json's map, top level is not. Write
+   every level in the JSON Schema's property order, explicitly; input order stays free. Add a
+   test that fails if serde_json `preserve_order` is switched on.
+3. Empty `actions: []` / `let: {}` are written; write them as absent. One duration spelling
+   (refuse `min`).
+4. RulesPackRevision digest: use the function now in 2.5; definition records (27 to 30) are
+   refused on validate when their stored hash or digest does not match their bytes.
+
+Tests:
+5. Known answers: give every field a distinct value in tools/rules-kat.py (two hashes, two
+   strings, two times never equal), so a swap of two same-typed fields fails. Produce the
+   result, incident, action and lineage key vectors independently (Python hashlib over the
+   same encoding), not copied from Rust output.
+6. A `when[]` with only `hysteresis` must be refused "not in this version", not with a shape
+   error; drop the `every` that hides it in contracts.rs:215.
+7. rules-rollback.py must prove the older binary starts and reads its raw log, not only
+   `settings show`.
+
+Smaller:
+8. A package without the capability must not open the definitions log either (sink-process
+   lib.rs:360).
+9. The YAML admission check refuses unquoted values with `*` or `!=`, and an apostrophe turns
+   the anchor/tag check off for the rest of the file (document.rs:394-401): parse with the
+   YAML library's events, not text matching.
+10. Typed errors: refusals are strings (document.rs:44, wire.rs:9, pack Invalid); give each
+    refusal a kind, with "not in this version" a variant callers can match. `site.rs:10`
+    should hold a SiteId; `Error::Folders` names the path.
+11. rustfmt: inspect.rs:586, log_view.rs:555, contracts.rs:28, rules_logs.rs:64,
+    sink-process lib.rs:360-364 are not formatted. Run `cargo fmt --all -- --check` on the
+    whole workspace before Result.
+The text view placeholder and `ends_at: tick` accepted now are fine (1A2 and the page's
+example). Keep the branch on the current origin/main.
