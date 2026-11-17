@@ -108,6 +108,11 @@ impl Document {
         let value = parse_value(text, limits)?;
         Self::checked(kind, value, pack, limits)
     }
+    /// Schema-checked semantic fields, for the bounded evaluator.
+    pub fn value(&self) -> &Value {
+        &self.value
+    }
+
     fn checked(kind: Kind, mut value: Value, pack: &Pack, limits: Limits) -> Result<Self, Error> {
         let ordered: crate::canonical::Schema = serde_json::from_str(kind.schema())?;
         ordered.integers(&value, "")?;
@@ -292,8 +297,14 @@ fn check_rule(value: &Value, pack: &Pack, limits: Limits) -> Result<(), Error> {
     }
     if let Some(inputs) = value["inputs"].as_object() {
         for (name, input) in inputs {
-            if input.get("counter").is_some() {
-                return Err(unavailable(&format!("inputs.{name}.counter")));
+            if let Some(counter) = input.get("counter") {
+                for field in ["max", "reset_threshold"] {
+                    check_literal(
+                        &format!("inputs.{name}.counter.{field}"),
+                        &counter[field],
+                        pack,
+                    )?;
+                }
             }
             if input["of"].get("lookup").is_some() {
                 return Err(unavailable(&format!("inputs.{name}.of.lookup")));
@@ -315,14 +326,23 @@ fn check_rule(value: &Value, pack: &Pack, limits: Limits) -> Result<(), Error> {
     }
     if let Some(triggers) = value["when"].as_array() {
         for trigger in triggers {
-            for key in [
-                "sequence",
-                "hysteresis",
-                "deadband",
-                "on_rise",
-                "on_fall",
-                "at",
-            ] {
+            for expr in [
+                trigger["on_rise"].as_str(),
+                trigger["on_fall"].as_str(),
+                trigger["hysteresis"]["on"].as_str(),
+                trigger["hysteresis"]["off"].as_str(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                crate::expression::parse(expr, limits.bytes, limits.depth)?;
+            }
+            if let Some(bands) = trigger["deadband"].as_object() {
+                for (name, band) in bands {
+                    check_literal(name, band, pack)?;
+                }
+            }
+            for key in ["sequence", "at"] {
                 if trigger.get(key).is_some() {
                     return Err(unavailable(&format!("when.{key}")));
                 }
@@ -436,10 +456,24 @@ fn normalize(kind: Kind, value: &mut Value, pack: &Pack) -> Result<(), Error> {
             }
         }
         Kind::Rule => {
+            if let Some(triggers) = value.get_mut("when").and_then(Value::as_array_mut) {
+                for trigger in triggers {
+                    if let Some(bands) = trigger.get_mut("deadband").and_then(Value::as_object_mut)
+                    {
+                        for band in bands.values_mut() {
+                            quantity(band, pack)?;
+                        }
+                    }
+                }
+            }
             if let Some(inputs) = value["inputs"].as_object_mut() {
                 for v in inputs.values_mut() {
                     if let Some(unit) = v["unit"].as_str() {
                         v["unit"] = Value::String(pack.resolve(unit)?.0.into());
+                    }
+                    if let Some(counter) = v.get_mut("counter") {
+                        quantity(&mut counter["max"], pack)?;
+                        quantity(&mut counter["reset_threshold"], pack)?;
                     }
                 }
             }

@@ -1,0 +1,25 @@
+[package]
+name = "kyubi-rules-engine"
+description = "Deterministic bounded rules evaluation over sealed evidence, built on Kyubi core contracts and the MIT/Apache-2.0 rules language."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-core.workspace = true
+kyubi-rules-lang = { path = "../kyubi-rules-lang" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[dev-dependencies]
+kyubi-wal = { workspace = true, features = ["test-support"] }
+kyubi-core = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true

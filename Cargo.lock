@@ -2738,6 +2738,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-rules-engine"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-rules-lang",
+ "kyubi-wal",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "kyubi-rules-lang"
 version = "0.1.0"
 dependencies = [

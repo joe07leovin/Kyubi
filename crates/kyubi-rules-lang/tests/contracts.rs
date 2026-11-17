@@ -214,7 +214,7 @@ fn fallback_parser_is_deterministic_bounded_and_never_executes_functions() {
 }
 
 #[test]
-fn every_reserved_shape_validates_but_is_unavailable() {
+fn reserved_shapes_are_gated_by_their_implementation_piece() {
     use serde_json::json;
     let p = pack();
     let original: serde_json::Value = serde_saphyr::from_str(&rule()).expect("example");
@@ -275,7 +275,20 @@ fn every_reserved_shape_validates_but_is_unavailable() {
     for (path, replacement) in cases {
         let mut value = original.clone();
         let (parent, key) = path.rsplit_once('/').expect("path");
+        let implemented = path.ends_with("/counter")
+            || (path == "/when"
+                && replacement.as_array().is_some_and(|items| {
+                    items.iter().any(|v| {
+                        ["deadband", "on_rise", "on_fall", "hysteresis"]
+                            .iter()
+                            .any(|k| v.get(k).is_some())
+                    })
+                }));
         value.pointer_mut(parent).expect("parent")[key] = replacement;
+        if implemented {
+            Document::parse(Kind::Rule, &value.to_string(), limits(), &p).expect("1A1 feature");
+            continue;
+        }
         assert!(validator.is_valid(&value), "reserved shape {path}");
         let error =
             Document::parse(Kind::Rule, &value.to_string(), limits(), &p).expect_err("reserved");
