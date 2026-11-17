@@ -15,6 +15,21 @@ Goal: the owner can, in a browser and without the command line after start-up:
 6. after confirming, see the reading appear under its meaning (and, when a database
    destination with the context layout is configured, in that database).
 This is the first complete thing the owner uses; everything else waits for it.
+
+Split into three parts built at the same time (owner, 2026-11-17), each on its own branch and
+its own code, merged in this order: A, then B, then C.
+- Part A (this file, branch main-work/first-slice): the engine side. FIRST commit, within
+  the first hours: the contract for this slice in kyubi-engine-api (the views and the confirm
+  request and their types: sources with status, readings with meaning, gaps, plant tree,
+  unsure tags with guess/confidence/reason, unknown words, confirm/correct/by-pattern review
+  and apply) plus the fake engine updated to serve them, so Part B and C can build against
+  it. Then the real implementation, the front-door setting in `kyubi run`, and serving the
+  built web files (web/dist, built by Part B) from the binary.
+- Part B (tasks/lanes/first-slice-web.md, branch main-work/first-slice-web): the React app in
+  web/ against the fake engine through the front door.
+- Part C (tasks/lanes/first-slice-e2e.md, branch main-work/first-slice-e2e): Cypress end to end,
+  the simulator start-up, and the smoke case.
+The web code rules and UX rules below bind Part B and C; Part A owns no web code.
 Design: the front door (crates/kyubi-front-door, crates/kyubi-engine-api; tasks/lanes/
 front-door.md) is built against a fake engine. Connect it to the real engine:
 - Implement `Look` for: sources and their status (as `kyubi status` and `connections list`
