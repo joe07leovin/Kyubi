@@ -1085,6 +1085,15 @@ pub enum KokonoeCommand {
         #[arg(long)]
         replica: PathBuf,
     },
+    /// Choose where a stopped destination continues when its bookmark could not be trusted:
+    /// `beginning`, `now` (after the last sealed record) or a record number. Delivery then
+    /// continues; records after that point are sent, records before it are not.
+    Bookmark {
+        /// Destination connection id, as `status` names it.
+        destination: String,
+        /// `beginning`, `now`, or the last record number the destination already has.
+        from: String,
+    },
     /// Resend records a destination never accepted, after the cause is fixed, and let a
     /// stopped destination continue.
     Resend {

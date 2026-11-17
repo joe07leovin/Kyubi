@@ -40,6 +40,7 @@ pub(crate) struct DeviceState {
     reading: AtomicBool,
     expected: std::collections::HashSet<kyubi_core::ChannelId>,
     seen: std::sync::Mutex<std::collections::HashSet<kyubi_core::ChannelId>>,
+    readiness: kyubi_core::installed_sources::SourceReadiness,
 }
 impl DeviceState {
     pub fn new(id: DeviceId) -> Self {
@@ -62,6 +63,7 @@ impl DeviceState {
             reading: AtomicBool::new(false),
             expected: std::collections::HashSet::new(),
             seen: std::sync::Mutex::new(std::collections::HashSet::new()),
+            readiness: Default::default(),
         }
     }
     pub fn with_channels(
@@ -89,6 +91,10 @@ impl DeviceState {
     pub fn needs_readiness(&self) -> bool {
         !self.reading.load(Ordering::Acquire)
     }
+    pub fn with_readiness(mut self, readiness: kyubi_core::installed_sources::SourceReadiness) -> Self {
+        self.readiness = readiness;
+        self
+    }
     pub fn note(&self, hint: u8, channel: Option<kyubi_core::ChannelId>) {
         if hint != 0 {
             self.link.store(hint, Ordering::Relaxed);
@@ -102,7 +108,7 @@ impl DeviceState {
                 if self.expected.contains(&channel) {
                     seen.insert(channel);
                 }
-                if seen.len() == self.expected.len() {
+                if self.readiness.satisfied(self.expected.len(), seen.len()) {
                     self.reading.store(true, Ordering::Release);
                 }
             }

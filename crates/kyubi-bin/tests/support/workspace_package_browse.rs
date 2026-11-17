@@ -4,7 +4,7 @@ use super::*;
 use kyubi_core::adapter_capabilities::{Browse, BrowseFactory, BrowsePage, SourceDefinition};
 use std::sync::atomic::AtomicUsize;
 
-const WAIT: Duration = Duration::from_secs(15); // Disposable fixture deadlines only.
+pub(super) const WAIT: Duration = Duration::from_secs(15); // Disposable fixture deadlines only.
 const POLL: Duration = Duration::from_millis(10);
 pub(super) fn wait_until(mut condition: impl FnMut() -> bool) {
     let end = std::time::Instant::now() + WAIT;
@@ -41,7 +41,7 @@ pub(super) fn installed_fixture_mode(mode: &str) -> (tempfile::TempDir, PathBuf)
         "format_version":1,"id":"source-fixture","version":"1.0.0","publisher":"Disposable fixture",
         "contract":"source-v3","protocols":["fixture"],"platforms":["portable"],"resources":"signals",
         "performance":serde_json::from_str::<serde_json::Value>(include_str!("../../../../testdata/source-rating.json")).unwrap(),
-        "capabilities":["read","browse","history","setup"],
+        "capabilities": if mode.starts_with("capabilities-events") {vec!["read","browse","history","setup","subscribe"]} else {vec!["read","browse","history","setup"]},
         "setup":{"device_identity":[{"field":"endpoint","kind":"network_host"}],"id":"source-fixture","label":"Fixture","description":"No network or device writes",
             "fields":[{"id":"endpoint","label":"Endpoint","help":"Fixture endpoint","required":true,"max_bytes":128,"kind":{"type":"text"}}],"actions":[{"id":"prepare","label":"Review fixture preparation"}]},
         "channel_setup":{"id":"source-fixture-channel","label":"Read options","description":"Fixture-owned options",

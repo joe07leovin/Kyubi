@@ -15,6 +15,15 @@ RUN = runpy.run_path(str(Path(__file__).with_name("run.py")))
 
 
 class Contract(unittest.TestCase):
+    def test_transient_snapshot_error_does_not_hide_an_unmet_condition(self):
+        clock = Mock()
+        clock.monotonic.side_effect = [0, 0, 1, 2]
+        check = Mock(side_effect=[PermissionError("brief snapshot replacement"), False])
+        policy = dict(RUN["POLICY"], deadline_seconds=2)
+        with patch.dict(RUN["wait"].__globals__, time=clock, POLICY=policy):
+            with self.assertRaisesRegex(RuntimeError, "^deadline elapsed$"):
+                RUN["wait"](check)
+
     def test_exact_number_feature_cannot_leak_into_shared_serde_codecs(self):
         for path in [ROOT / "Cargo.toml", *(ROOT / "crates").glob("*/Cargo.toml")]:
             document = tomllib.loads(path.read_text(encoding="utf-8"))

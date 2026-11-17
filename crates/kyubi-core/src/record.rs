@@ -158,9 +158,10 @@ impl TombstoneReason {
 /// The content of one log entry.
 ///
 /// Records are never edited or deleted. [`Record::Tombstone`] and
-/// [`Record::DataGap`] both mark data as unusable but mean different things:
+/// [`Record::DataGap`] mean different things:
 /// a tombstone invalidates one specific earlier record that *was* written,
-/// while a data gap states that *no valid data exists* for a span of time.
+/// while a data gap marks *possible loss* between neighbouring sealed readings
+/// of its channel, by order, without invalidating either reading.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Record {
     /// Complete confirmed context with its mapping revision and effective time.
@@ -169,9 +170,9 @@ pub enum Record {
     SourcePosition(crate::source_position::SourcePosition),
     /// A reading exactly as received.
     RawPayload(RawReading),
-    /// No valid data exists for a channel over a span of time.
+    /// Possible loss between neighbouring sealed readings of a channel, by order.
     ///
-    /// It does not refer to any earlier record; it records an absence.
+    /// Neighbours are resolved from log order; clock metadata does not bound loss.
     DataGap(DataGap),
     /// The outcome of a check run on the record `subject`.
     ///

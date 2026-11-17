@@ -319,7 +319,9 @@ reading the value back.
     promoted if the 2a3a3 score drops. Storage (decided 2026-11-11): a definitions log on the WAL
     engine, separate from the fact log (fact WAL format and seal order untouched), each change a
     signed record holding the previous hash; lookups in an embedded redb cache that a test
-    deletes and rebuilds to identical answers; Git only as a read-only export. ADR 0040 amended.
+    deletes and rebuilds to identical answers. Git is synced both ways (decided 2026-11-17): every
+    definition is exported as a file, and a change arriving from Git is a proposal that is
+    checked, rehearsed and signed before it counts; the log stays the master. ADR 0040 amended.
     The plant's memory (decided 2026-11-12): this log is where what experienced people know is
     kept before they leave. Kyubi makes the first pass (names from files, guesses from the
     packs) so the expert only confirms, rejects or corrects; every correction, limit and rule
@@ -459,8 +461,9 @@ reading the value back.
     the dictionary's names (2a3a3b): a named machine, or a kind = every machine of that kind;
     expressions in CEL); each rule also states problem + measure, why (the sentence), where
     (plant/cloud, site scopes, destination) and who (owner, signer roles, notify; signatures sit
-    beside the rule over its hash); one result per rule, rules chain; no rule keeps its own state
-    (state is sealed records another rule takes); time comes from records, never the clock;
+    beside the rule over its hash); one result per rule, rules chain; a rule keeps only bounded
+    state (windows, held-since, counts), sealed as checkpoints so a restart neither loses nor
+    doubles anything (decided 2026-11-17); time comes from records, never the clock;
     rules are queryable; diagrams are drawn from the file.
     Test = replay over stored log ranges with outputs off. Rehearsal (decided 2026-11-12):
     nothing is signed without one; a new or changed rule, limit or write policy is replayed

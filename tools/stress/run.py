@@ -39,7 +39,7 @@ def smoke_case(name):
 
 
 def validate(policy, case, length):
-    for key in ("poll_seconds", "catchup_seconds", "warmup_seconds", "minimum_free_bytes", "minimum_free_disk_bytes",
+    for key in ("poll_seconds", "catchup_seconds", "counting_seconds", "warmup_seconds", "minimum_free_bytes", "minimum_free_disk_bytes",
                 "maximum_processes", "maximum_records", "maximum_line_bytes", "tail_lines_per_poll", "restart_reserve_seconds", "cleanup_seconds"):
         if type(policy[key]) not in (int, float) or not math.isfinite(policy[key]) or policy[key] <= 0:
             raise ValueError("Invalid stress budget: " + key)
@@ -69,12 +69,20 @@ def position_failed(observation):
         observation["acknowledged"], [{"record": observation["head"]}])
 
 
+def failure_cause(result):
+    details = [str(result[key]) for key in ("error", "counting_error", "position_fault", "budget_error")
+               if result.get(key)]
+    if result.get("counting_complete") and result.get("silently_lost"):
+        details.insert(0, f"{result['silently_lost']} readings are not explained by sealed gaps")
+    return "; ".join(details) or "Counting or catch-up invariants failed; see result.json"
+
+
 class Exercise:
     def __init__(self, case, source, policy, length, evidence, psutil):
         self.case, self.source, self.policy = case, source, policy
         self.length, self.evidence, self.psutil = length, evidence, psutil
         self.seconds = policy["length"][length]["seconds"]
-        self.summary = dict(case=case["id"], length=length, passed=False, kills=[], phases=[],
+        self.summary = dict(case=case["id"], length=length, passed=False, counting_complete=False, kills=[], phases=[],
                             fixture=case["fixture"], budget=policy["budget"],
                             sampling_seconds=policy["poll_seconds"])
         self.proxy = None
@@ -87,6 +95,23 @@ class Exercise:
             raise ValueError("Stage one requires exactly one source")
         return [self.source]
 
+    def configure(self, cli, variables):
+        changes = self.case.get("host_policy", {})
+        if not changes:
+            return
+        candidate = Path(variables["work"]) / "host-settings.toml"
+        cli("settings", "export", candidate)
+        document = tomllib.loads(candidate.read_text(encoding="utf-8"))
+        for path, value in changes.items():
+            group, field = path.split(".")
+            if field not in document["policy"][group]:
+                raise ValueError("Unknown declared stress host setting: " + path)
+            document["policy"][group][field] = value
+        candidate.write_text("\n".join(key + " = " + SMOKE["VALUE"](value)
+                                        for key, value in document.items()), encoding="utf-8")
+        reviewed = cli("settings", "review", candidate)
+        cli("settings", "import", candidate, "--review", SMOKE["review_digest"](reviewed))
+
     def prepare(self, item, variables):
         if item["id"] != self.case["destination"]:
             return
@@ -97,6 +122,28 @@ class Exercise:
             item["settings"][route["setting"]] = route["replacement"]
             for toxic in self.case.get("toxics", []):
                 self.proxy.toxic(toxic)
+
+    def qualify(self, item, document, candidate, variables):
+        marker = self.case.get("readiness_kill_marker")
+        if item["id"] != self.case["source"] or not marker:
+            return
+        marker = Path(SMOKE["expand"](marker, variables))
+        if marker.exists():
+            raise RuntimeError("Readiness witness already exists before the owned probe")
+        SMOKE["write_candidate"](document, candidate)
+        # The marker is a passive fixture observation of readiness work, before
+        # measurement starts. Use the existing process-tree owner for the kill.
+        probe = SMOKE["Owned"]([variables["binary"], "--config", str(variables["config"]),
+                                "connections", "test", str(candidate), "--trust-runtime"],
+                               self.evidence.path / "readiness-killed.log")
+        try:
+            SMOKE["wait"](marker.exists, [probe])
+        finally:
+            probe.stop()
+        if any((Path(variables["state"]) / "raw").glob("*.seg")):
+            raise RuntimeError("Read-only readiness probe unexpectedly sealed records")
+        self.summary["readiness_kill"] = dict(witness=str(marker), sealed_records=0,
+                                              next_start="normal reviewed apply")
 
     def start(self, variables, environment, owned):
         child = SMOKE["Owned"]([variables["binary"], "--config", str(variables["config"]), "run"],
@@ -194,18 +241,32 @@ class Exercise:
             with (self.evidence.path / "measurements.jsonl").open("w", encoding="utf-8") as output:
                 # Check a fixed real WAL prefix against independent receipts AND position.
                 # A broker containing the bytes does not prove that restart is safe.
-                def source_ready():
+                def source_ready(through=None):
                     if not operations.exists():
                         return False
-                    state = json.loads(operations.read_text(encoding="utf-8"))
-                    return ledger.db.execute("SELECT count(*) FROM sealed").fetchone()[0] >= self.case["minimum_initial_readings"]
+                    return ledger.initial_ready(self.case["minimum_initial_readings"],
+                        self.case.get("minimum_initial_channels", self.case["minimum_initial_readings"]), through)
                 initial_deadline = time.monotonic() + self.policy["warmup_seconds"]
                 while not source_ready():
                     sample(output)
                     if any((s.get("link") or {}).get("state") == "failed" for s in snapshot.get("sources", [])):
                         raise RuntimeError("Source failed before the declared initial readings; see collector log")
                     if time.monotonic() >= initial_deadline:
-                        raise RuntimeError("Source did not produce the declared initial readings within warm-up")
+                        # Freeze the already-sealed prefix at the readiness deadline.
+                        # Readback may lag, but data arriving after this fence cannot
+                        # turn a late source into a successful readiness result.
+                        fence = snapshot.get("raw_head") or 0
+                        confirming = time.monotonic()
+                        while ledger.head() < fence and time.monotonic() - confirming < self.policy["counting_seconds"]:
+                            sample(output)
+                            time.sleep(self.policy["poll_seconds"])
+                        self.summary["warmup_witness"] = dict(head=fence,
+                            confirmation_seconds=time.monotonic() - confirming)
+                        if ledger.head() < fence:
+                            raise RuntimeError("Warm-up witness did not reach the sealed deadline prefix")
+                        if not source_ready(fence):
+                            raise RuntimeError("Source did not produce the declared initial readings within warm-up")
+                        break
                     time.sleep(self.policy["poll_seconds"])
                 target = ledger.head()
                 until = time.monotonic() + self.policy["warmup_seconds"]
@@ -260,8 +321,9 @@ class Exercise:
                         time.sleep(self.policy["poll_seconds"])
                     if killed != phase["kills"]:
                         raise RuntimeError("Phase ended before all declared random kills; run is not qualified")
-                # Stop intake through the existing reviewed configuration port, so
-                # a final already-offered response can drain before we freeze the peer.
+                # End the offered load through the fixture's existing stop port.
+                # Keep its transport alive while already-offered data drains; a
+                # configuration handover must not compete with an endless producer.
                 if self.summary.get("destination_down"):
                     reconnect_window("after-run")
                     for argv in SMOKE["expand"](self.case.get("up_commands", []), variables):
@@ -271,6 +333,9 @@ class Exercise:
                     if self.case.get("route"):
                         self.proxy.available(True)
                     self.summary["destination_down"] = False
+                (self.evidence.path / "stop").touch()
+                if self.case.get("source_finished"):
+                    SMOKE["wait"](lambda: (self.evidence.path / "finished").exists(), [source_child])
                 candidate = self.evidence.path / "stop-intake.toml"
                 cli("connections", "export", candidate)
                 document = tomllib.loads(candidate.read_text(encoding="utf-8"))
@@ -280,9 +345,6 @@ class Exercise:
                 SMOKE["apply_candidate"](document, candidate, cli)
                 SMOKE["wait"](lambda: source["id"] not in {
                     s["device"] for s in json.loads(operations.read_text(encoding="utf-8")).get("sources", [])}, [self.collector])
-                (self.evidence.path / "stop").touch()
-                if self.case.get("source_finished"):
-                    SMOKE["wait"](lambda: (self.evidence.path / "finished").exists(), [source_child])
                 source_paused = MEASURE["suspend_tree"](self.psutil, source_child)
                 target = max(ledger.head(), json.loads(operations.read_text(encoding="utf-8")).get("raw_head") or 0)
                 catchup = time.monotonic()
@@ -306,6 +368,8 @@ class Exercise:
                 if any(w["seconds"] is None for w in catchups):
                     self.summary["catchup_timed_out"] = True
                 self.collector.stop()
+                counting_started = time.monotonic()
+                until = counting_started + self.policy["counting_seconds"]
                 while time.monotonic() < until:
                     ingest()
                     if all(t.path.exists() and t.offset == t.path.stat().st_size for t in (sent, receipts, observed)):
@@ -313,6 +377,7 @@ class Exercise:
                     time.sleep(self.policy["poll_seconds"])
                 else:
                     raise RuntimeError("Counting witnesses did not finish; evidence is incomplete")
+                self.summary["counting_drain_seconds"] = time.monotonic() - counting_started
                 verified = cli("verify")
                 (self.evidence.path / "verify.log").write_text(verified, encoding="utf-8")
                 record_count = re.search(self.policy["verify_records_pattern"], verified)
@@ -327,6 +392,10 @@ class Exercise:
                     result["passed"] = False
                     result["cause"] = "No independent sent/sealed evidence; cannot qualify an idle run"
                 self.summary.update(result)
+                self.summary["counting_complete"] = True
+                with (self.evidence.path / "missing.jsonl").open("w", encoding="utf-8") as missing:
+                    for explanation in ledger.missing():
+                        missing.write(json.dumps(explanation) + "\n")
                 if position_failed(self.initial_position):
                     self.summary["position_fault"] = "Destination held the warm-up evidence but acknowledged position did not cover it"
                     self.summary["passed"] = False
@@ -369,11 +438,19 @@ class Exercise:
             ledger.close()
 
 
-def run(case, length="short", binary=None, no_build=False, policy=None, scenario=None):
+def run_policy(case, length, policy=None, scenario=None):
     policy = copy.deepcopy(policy or POLICY)
-    scenario = scenario or policy["default_scenario"]
+    policy["warmup_seconds"] = case.get("warmup_seconds", policy["warmup_seconds"])
+    policy["length"][length]["seconds"] = case.get("length_seconds", {}).get(length, policy["length"][length]["seconds"])
+    policy["restart_reserve_seconds"] = case.get("restart_reserve_seconds", policy["restart_reserve_seconds"])
+    scenario = scenario or case.get("scenario", policy["default_scenario"])
     policy["phase"] = policy["scenario"][scenario].get("phase", policy["phase"])
     validate(policy, case, length)
+    return policy, scenario
+
+
+def run(case, length="short", binary=None, no_build=False, policy=None, scenario=None):
+    policy, scenario = run_policy(case, length, policy, scenario)
     try:
         import psutil
     except ImportError as error:
@@ -392,6 +469,7 @@ def run(case, length="short", binary=None, no_build=False, policy=None, scenario
     with REPEAT["awake"](length == "long" and policy["prevent_sleep"]):
         try:
             variables.update(work=evidence.path, owner=evidence.owner, seconds=policy["length"][length]["seconds"])
+            variables["command_seconds"] = case.get("command_seconds")
             source.update(copy.deepcopy(case.get("source_override", {})))
             destination.update(feed=source_manifest, source_case=case["source"])
             for key, value in case.get("variables", {}).items():
@@ -435,10 +513,10 @@ def run(case, length="short", binary=None, no_build=False, policy=None, scenario
                 (evidence.path / "result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
                 evidence.finish(False)
     if "sent" in result:
-        print(f"Counts: sent={result['sent']} sealed={result['in_log']} unique-delivered={result['unique_at_destination']} lost={result['lost']} repeats={result['doubled']} out-of-order={result['out_of_order']}", flush=True)
-    cause = next((result[key] for key in ("error", "counting_error", "position_fault", "budget_error") if result.get(key)), None)
+        label = "Counts" if result["counting_complete"] else "Partial counts (unqualified)"
+        print(f"{label}: sent={result['sent']} sealed={result['in_log']} unique-delivered={result['unique_at_destination']} declared-lost={result['declared_lost']} silently-lost={result['silently_lost']} repeats={result['doubled']} out-of-order={result['out_of_order']}", flush=True)
     if not result["passed"]:
-        print("Cause: " + (cause or "Counting or catch-up invariants failed; see result.json"), flush=True)
+        print("Cause: " + failure_cause(result), flush=True)
     print(f"{'PASS' if result['passed'] else 'FAIL'} stress {case['id']}/{length}; evidence {evidence.path}", flush=True)
     return 0 if result["passed"] else 1
 
@@ -447,7 +525,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case")
     parser.add_argument("--length", choices=POLICY["length"], default="short")
-    parser.add_argument("--scenario", choices=POLICY["scenario"], default=POLICY["default_scenario"])
+    parser.add_argument("--scenario", choices=POLICY["scenario"])
     parser.add_argument("--no-build", action="store_true")
     parser.add_argument("--pressure", action="store_true", help="Use the existing repeat runner's owned CPU/disk workers")
     parser.add_argument("--binary", type=Path)
@@ -463,7 +541,7 @@ def main():
                 pressure["runs"] = POLICY["pressure"]["runs"]
                 pressure["run_timeout_seconds"] = POLICY["pressure"][args.length + "_timeout_seconds"]
                 child = ["python", str(HERE/"run.py"), "--case", case["id"], "--length", args.length,
-                         "--scenario", args.scenario, "--no-build"]
+                         "--scenario", args.scenario or case.get("scenario", POLICY["default_scenario"]), "--no-build"]
                 if args.binary:
                     child.extend(["--binary", str(args.binary)])
                 pressure["case"] = {"stress": dict(prepare=["python", "tools/smoke/run.py", "--build-only", "--case", case["id"]], command=child)}

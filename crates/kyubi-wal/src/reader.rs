@@ -381,6 +381,10 @@ impl LogReplay for WalReader {
     fn head(&self) -> Option<ChainHead> {
         self.durable_head().ok().flatten()
     }
+    fn checked_head(&self) -> Result<Option<ChainHead>, kyubi_core::LogStoreError> {
+        self.durable_head()
+            .map_err(|error| kyubi_core::LogStoreError::Storage(Box::new(error)))
+    }
 }
 
 impl kyubi_core::LogReplaySource for WalReader {

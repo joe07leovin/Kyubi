@@ -3,6 +3,16 @@ for line in sys.stdin:
     request=json.loads(line)
     op=request['operation']
     name=op['op']
+    hostile=os.environ.get('HOSTILE_FILE','')
+    mode=open(hostile).read().strip() if hostile and os.path.exists(hostile) else ''
+    if mode=='noise':
+        sys.stderr.write('x'*(10*1024*1024)+'\nlast words: disk on fire\n'); sys.stderr.flush()
+    if mode=='dies' and name=='open':
+        sys.stderr.write('cannot reach the far side with '+(op.get('credentials') or {}).get('token','')+'\n'); sys.stderr.flush(); sys.exit(3)
+    if mode=='huge' and name=='deliver':
+        print(json.dumps({'version':1,'request_id':request['request_id'],'outcome':{'result':'rejected','reason':'y'*(32*1024*1024)}}),flush=True); continue
+    if mode=='malformed' and name=='deliver':
+        print('{not json',flush=True); continue
     if name=='validate': result={'result':'valid'}
     elif name=='open': result={'result':'opened'}
     elif name=='deliver':

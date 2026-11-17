@@ -88,6 +88,8 @@ pub fn snapshot() -> Snapshot {
                 puback: Some(Duration::from_micros(4000)),
                 puback_at: Some(at),
                 diagnostic: None,
+                state: None,
+                next_try: None,
             },
             FaceStatus {
                 peer_versions: Vec::new(),
@@ -102,6 +104,8 @@ pub fn snapshot() -> Snapshot {
                 puback: None,
                 puback_at: None,
                 diagnostic: Some("position unavailable".into()),
+                state: None,
+                next_try: None,
             },
         ],
         decision: Some(DecisionStatus {

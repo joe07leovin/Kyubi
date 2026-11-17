@@ -19,16 +19,27 @@ pub(crate) struct Refusals {
 fn storage(error: SetAsideError) -> Error {
     Error::Detail(error.to_string())
 }
+/// Run file work on the blocking pool, so a slow disk never holds an async worker.
+pub(crate) async fn on_disk<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, Error> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| Error::Detail(format!("file work ended: {error}")))
+}
 impl Refusals {
     /// Restore a stop that is still waiting for a person; show the store.
-    pub(crate) fn bind(
+    pub(crate) async fn bind(
         &mut self,
         destination: &str,
         log: &LogId,
         observer: Option<&dyn PublishObserver>,
     ) -> Result<(), Error> {
-        if let Some(store) = &self.store {
-            let summary = store.summary(destination, log).map_err(storage)?;
+        if let Some(store) = self.store.clone() {
+            let (name, id) = (destination.to_owned(), log.clone());
+            let summary = on_disk(move || store.summary(&name, &id))
+                .await?
+                .map_err(storage)?;
             self.stopped = summary.stopped.clone();
             if let Some(observer) = observer {
                 observer.set_aside(&summary);
@@ -37,13 +48,14 @@ impl Refusals {
         Ok(())
     }
     /// True once a person resumed the destination (the stop marker is gone).
-    pub(crate) fn resumed(&mut self, destination: &str, log: &LogId) -> bool {
-        let Some(store) = &self.store else {
+    pub(crate) async fn resumed(&mut self, destination: &str, log: &LogId) -> bool {
+        let Some(store) = self.store.clone() else {
             return false;
         };
-        if store
-            .summary(destination, log)
-            .is_ok_and(|summary| summary.stopped.is_none())
+        let (name, id) = (destination.to_owned(), log.clone());
+        if on_disk(move || store.summary(&name, &id))
+            .await
+            .is_ok_and(|summary| summary.is_ok_and(|summary| summary.stopped.is_none()))
         {
             self.stopped = None;
             self.in_row = 0;
@@ -53,7 +65,7 @@ impl Refusals {
     }
     /// Keep one refused record, or stop when the limit in a row or the store size is reached.
     /// Returns an error when the destination stopped; the position must not move then.
-    pub(crate) fn set_aside(
+    pub(crate) async fn set_aside(
         &mut self,
         destination: &str,
         log: &LogId,
@@ -64,46 +76,70 @@ impl Refusals {
         let at = envelope.id();
         self.in_row = self.in_row.saturating_add(1);
         let (Some(store), Some(policy)) = (self.store.clone(), self.policy.clone()) else {
-            return Err(self.stop(
-                destination,
-                log,
-                at,
-                format!("record {at} refused: {reason}"),
-            ));
+            return Err(self
+                .stop(
+                    destination,
+                    log,
+                    at,
+                    format!("record {at} refused: {reason}"),
+                )
+                .await);
         };
         if self.in_row >= policy.refusals_in_row.get() {
             let cause = format!(
                 "{} refusals in a row; record {at} refused: {reason}",
                 self.in_row
             );
-            return Err(self.stop(destination, log, at, cause));
+            return Err(self.stop(destination, log, at, cause).await);
         }
         let record = SetAsideRecord {
             seq: at,
             envelope: envelope.to_bytes(),
             cause: reason.into(),
         };
-        match store.put(destination, log, &record, policy.store_bytes) {
+        let (name, id) = (destination.to_owned(), log.clone());
+        let (put, summary) = on_disk(move || {
+            let put = store.put(&name, &id, &record, policy.store_bytes);
+            let summary = put.is_ok().then(|| store.summary(&name, &id));
+            (put, summary)
+        })
+        .await?;
+        match put {
             Ok(_) => {}
             Err(SetAsideError::Full) => {
                 let cause = format!("set-aside store is full; record {at} refused: {reason}");
-                return Err(self.stop(destination, log, at, cause));
+                return Err(self.stop(destination, log, at, cause).await);
             }
             Err(error) => return Err(storage(error)),
         }
         if let Some(observer) = observer
-            && let Ok(summary) = store.summary(destination, log)
+            && let Some(Ok(summary)) = summary
         {
             observer.set_aside(&summary);
         }
         Ok(())
     }
-    fn stop(&mut self, destination: &str, log: &LogId, at: SeqId, cause: String) -> Error {
-        let first = match &self.store {
-            Some(store) => match store.stop(destination, log, &cause) {
-                Ok(first) => first,
-                Err(error) => return storage(error),
-            },
+    async fn stop(&mut self, destination: &str, log: &LogId, at: SeqId, cause: String) -> Error {
+        self.stop_at(destination, log, Some(at), cause).await
+    }
+    /// Stop durably, raise the one alarm, and wait for a person. `at` names the record
+    /// the stop is about, when there is one.
+    pub(crate) async fn stop_at(
+        &mut self,
+        destination: &str,
+        log: &LogId,
+        at: Option<SeqId>,
+        cause: String,
+    ) -> Error {
+        let first = match self.store.clone() {
+            Some(store) => {
+                let (name, id, why) = (destination.to_owned(), log.clone(), cause.clone());
+                match on_disk(move || store.stop(&name, &id, &why)).await {
+                    Ok(Ok(first)) => first,
+                    Ok(Err(error)) => return storage(error),
+                    Err(error) => return error,
+                }
+            }
             None => self.stopped.is_none(),
         };
         self.stopped = Some(cause.clone());
@@ -115,7 +151,7 @@ impl Refusals {
                 },
                 location: AlarmSite::Record(RecordRef {
                     log: log.clone(),
-                    seq: at,
+                    seq: at.unwrap_or(SeqId::FIRST),
                 }),
                 raised_at: TimestampMs::new(
                     std::time::SystemTime::now()

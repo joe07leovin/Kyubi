@@ -39,8 +39,12 @@ impl Witness {
     pub(super) fn sent(&mut self, value: u64, queue: bool) -> io::Result<()> {
         // One shared JSONL witness format; a retransmission is an attempt at the
         // same queue event, not a newly generated value. No confirmation is consulted.
+        let time = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(io::Error::other)?;
+        let time_ms = i64::try_from(time.as_millis()).map_err(io::Error::other)?;
         let mut bytes = serde_json::to_vec(&serde_json::json!({
-            "channel":self.channel,"value":value,"replayed":queue && value<=self.highest
+            "channel":self.channel,"value":value,"replayed":queue && value<=self.highest,"time_ms":time_ms
         }))?;
         bytes.push(b'\n');
         let length = u64::try_from(bytes.len()).map_err(io::Error::other)?;

@@ -150,3 +150,19 @@ fn readiness_requires_each_selected_channel() {
     state.note(1, Some(b));
     assert!(!state.needs_readiness());
 }
+
+#[test]
+fn partial_readiness_is_explicit_and_still_requires_a_selected_channel() {
+    use kyubi_core::installed_sources::SourceReadiness;
+    let a = kyubi_core::testing::command::target().id();
+    let mut other = kyubi_core::testing::command::target();
+    other.address = kyubi_core::ChannelAddress::new("s=slow").unwrap();
+    let state = DeviceState::with_channels(DeviceId::new("a").unwrap(), [a, other.id()])
+        .with_readiness(SourceReadiness::Any);
+    let mut foreign = kyubi_core::testing::command::target();
+    foreign.address = kyubi_core::ChannelAddress::new("s=foreign").unwrap();
+    state.note(1, Some(foreign.id()));
+    assert!(state.needs_readiness());
+    state.note(1, Some(a));
+    assert!(!state.needs_readiness());
+}

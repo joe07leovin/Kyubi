@@ -12,6 +12,8 @@ pub(crate) struct Sample {
     pub link: Option<LinkSample>,
     pub puback: Option<Duration>,
     pub puback_at: Option<kyubi_core::TimestampMs>,
+    pub state: Option<&'static str>,
+    pub next_try: Option<kyubi_core::TimestampMs>,
 }
 #[derive(Debug, Default)]
 pub(crate) struct LinkMetrics(Mutex<Sample>);
@@ -55,6 +57,17 @@ impl PublishObserver for LinkMetrics {
     }
     fn broker(&self, address: &str) {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).broker = Some(address.to_owned());
+    }
+    fn state(&self, state: &kyubi_core::operations::DestinationState) {
+        let mut sample = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        sample.state = Some(state.word());
+        sample.next_try = state.next_try().map(|wait| {
+            let now = crate::log_view::now().get();
+            kyubi_core::TimestampMs::new(
+                now.saturating_add(i64::try_from(wait.as_millis()).unwrap_or(i64::MAX)),
+            )
+        });
+        sample.diagnostic = state.cause().map(str::to_owned);
     }
     fn acknowledged(&self, elapsed: Duration) {
         let mut sample = self.0.lock().unwrap_or_else(PoisonError::into_inner);
@@ -141,6 +154,9 @@ impl PublishObserver for Face {
     }
     fn broker(&self, address: &str) {
         self.sample.broker(address);
+    }
+    fn state(&self, state: &kyubi_core::operations::DestinationState) {
+        self.sample.state(state);
     }
     fn acknowledged(&self, elapsed: Duration) {
         self.sample.acknowledged(elapsed);

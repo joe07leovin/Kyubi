@@ -1,5 +1,6 @@
 """Passive bounded JSONL witness for existing Python simulators, not a generator."""
 import json
+import time
 
 
 class Witness:
@@ -8,7 +9,8 @@ class Witness:
         self.maximum, self.bytes = maximum_bytes, 0
 
     def sent(self, channel, value, replayed=False):
-        raw = (json.dumps(dict(channel=channel, value=value, replayed=replayed), ensure_ascii=False) + "\n").encode("utf-8")
+        raw = (json.dumps(dict(channel=channel, value=value, replayed=replayed,
+                               time_ms=time.time_ns() // 1_000_000), ensure_ascii=False) + "\n").encode("utf-8")
         if self.bytes + len(raw) > self.maximum:
             raise RuntimeError("Simulator sent-ledger byte budget exhausted")
         self.file.write(raw)

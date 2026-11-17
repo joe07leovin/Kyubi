@@ -41,6 +41,8 @@ class SentWitness:
     def monitored(self, event, service):
         if not event.is_external:
             return
+        if self.profile.get("readiness_marker"):
+            Path(self.profile["readiness_marker"]).touch()
         # Keep bounded retired handles too: an already queued final response may
         # arrive after subscription deletion. Never silently discard that send.
         for item, result in zip(event.request_params.ItemsToCreate, event.response_params):
@@ -64,10 +66,18 @@ class SentWitness:
                 self.attempts += 1
                 self.ledger.sent(self.profile["source"] + "/" + address, value, replayed)
                 self.highest[address] = max(value, self.highest.get(address, value))
+        self.checkpoint()
+
+    def checkpoint(self):
+        """Keep final queued sends observable after the generator has stopped."""
         self.ledger.flush()
+        claims = Path(self.profile["claims"])
+        pending = claims.with_name(claims.name + ".pending")
+        pending.write_text(json.dumps({"sent": self.attempts}), encoding="utf-8")
+        pending.replace(claims)
 
     def close(self):
+        self.checkpoint()
         if self.processor_class.send_response is self.wrapper:
             self.processor_class.send_response = self.original
         self.ledger.close()
-        Path(self.profile["claims"]).write_text(json.dumps({"sent": self.attempts}), encoding="utf-8")

@@ -30,11 +30,11 @@ Done, in the product:
 - [x] Order kept after a restart
 - [x] Safe reading of machines
 - [x] Library weaknesses, with the library and password scan
+- [x] Destinations on a bad day: trusted bookmarks, shrinking batches, paced catch-up, restarts, disk work off the delivery workers
 - [x] Generic shape: relationship rules, derived normalised tables, writing into a site's own tables
 - [x] Stress tool, stage one: counts sent, sealed and delivered through outages and kills
 
 Built, waiting for inspection on the laptop, in this order:
-- [ ] Destinations on a bad day (must catch up with main; not signed off by its builder)
 
 Next, in this order:
 - [ ] Log trimming and compression (design shown to the owner first)
@@ -72,20 +72,23 @@ Next, in this order:
 | 34 | Reading the log while Kyubi wrote fast was very slow (over two minutes for 40,000 records). The read chased the growing end and re-checked the start each time. Now one pass: 41,117 records in 12 s under load, nothing missing or repeated. | FIXED | task 025 |
 | 35 | Some settings with numbers were refused when all of Kyubi was built together. One optional feature of the JSON library leaked into every piece; it is removed and exact numbers stay inside the one adapter that needs them. | FIXED | task 025 |
 | 36 | The smoke harness picks a port with a TCP probe and gives it to a UDP simulator. When Windows has reserved that UDP port (it does after Docker has run), the BACnet case fails before it starts. | WAITING | with the stress tool |
-| 37 | A machine whose readings are not kept on its side (no history) loses what it sends while Kyubi is down. Kyubi seals a gap for each outage, so the loss is declared, but the stress tool cannot yet tell declared loss inside a gap from silent loss: 18 of 863 readings across 15 kills on OPC UA to Kafka. | WAITING | stress tool, next small change |
-| 38 | With 2,000 OPC UA points Kyubi does not become ready within its 90-second limit. Large plants have tens of thousands. | WAITING | own task |
+| 37 | Readings lost during a crash looked silent. Fixed: a gap now means possible loss between the last and next sealed reading of each channel, by order; the 2,000-point crash run has zero silent loss. | FIXED | task 027 |
+| 38 | Kyubi did not become ready with 2,000 OPC UA points. Cause: a decoder cap on large Publish messages. Now 2,000 points are ready in 4.5 s and 20,000 in about 35 s, within the 90 s limit. | FIXED | task 027 |
 | 39 | Kyubi's processor use peaks at about 250 % around each restart (budget 200 %), probably the start-up check of the whole log (see 23). | WAITING | with 23 |
 | 40 | The log takes about 370 bytes per reading: at 5,000 readings a second, roughly 160 GB a day. Compression and trimming (5) are essential, not a nice-to-have. | WAITING | with 5 |
+| 41 | Readings already sent by a machine but not yet sealed are lost when Kyubi crashes (about 3 s behind at 2,000 points). Declared, not silent, but avoidable: after a restart, ask the OPC UA server to resend what its subscription still holds. | WAITING | own task |
+| 42 | With 20,000 points Kyubi becomes ready but cannot keep up with the load in the stress case. | WAITING | own task |
+| 43 | On Windows the stress tool can fail reading Kyubi's status file while Kyubi writes it (Permission denied). | WAITING | stress tool, small |
 | 16 | Rules, cloud copy and multi-site are not built yet; their bad-day behaviour is undefined. | WAITING | later, with those features |
 
 ## From the design review (2026-11-14, read of the code; the stress tool must confirm each)
 
 | # | Hole, in plain words | Mark | Where it gets fixed |
 |---|---|---|---|
-| 17 | A damaged or unreadable bookmark makes a destination resend the whole log from the first reading. Databases cope; Kafka and MQTT get everything twice. | WAITING | design first |
-| 18 | A slow destination can get stuck for good: a batch that cannot finish inside the time limit is retried at the same size forever. | WAITING | with 4 and 19 |
-| 19 | After an outage every destination retries at a fixed pace and then catches up at full speed, all at once, onto a server that has just come back. No growing waits, no pacing. | WAITING | with 4 |
-| 20 | A destination whose task ends on an error stays dead until Kyubi is restarted. Only a log line says so. | WAITING | design first |
+| 17 | A damaged or unreadable bookmark made a destination resend the whole log. Now it stops with the cause and waits for a person; a missing bookmark means a new destination that starts where a setting says. | FIXED | merged 2026-11-17 |
+| 18 | A slow destination could get stuck retrying the same batch forever. Now batches shrink when time runs out and grow back after successes. | FIXED | merged 2026-11-17 |
+| 19 | After an outage every destination retried at a fixed pace and caught up at full speed. Now waits grow with spread, a down destination gets one light probe per wait, and catch-up is paced. | FIXED | merged 2026-11-17 |
+| 20 | A destination whose task ended stayed dead until Kyubi restarted. Now it is started again through the same waits, with a limit per hour, then one alarm; status shows state, cause and next try. | FIXED | merged 2026-11-17 |
 | 21 | On Windows only Ctrl+C stops Kyubi cleanly. There is no service: nothing restarts it if it dies, and a service stop is a hard kill. | WAITING | design first |
 | 22 | InfluxDB and SQL destinations send one reading per round trip. Speed is capped by the network, far below what the log can deliver. | WAITING | after the stress tool measures it |
 | 23 | Start-up checks the whole log twice. With no trimming, restart time grows with age. | WAITING | with 5 |

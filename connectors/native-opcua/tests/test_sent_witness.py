@@ -19,7 +19,8 @@ class SentBoundary(unittest.TestCase):
             node = SimpleNamespace(nodeid=ua.NodeId("Counter", 2))
             server = SimpleNamespace(iserver=object(), subscribe_server_callback=Mock())
             profile = dict(source="source", ledger=str(root/"sent"), ledger_bytes=4096,
-                           claims=str(root/"claims"), start=str(root/"start"), maximum_monitored_items=1)
+                           claims=str(root/"claims"), start=str(root/"start"), maximum_monitored_items=1,
+                           readiness_marker=str(root/"monitored"))
             hook = Hook(server, profile, [(node, "counter")])
             try:
                 request = ua.MonitoredItemCreateRequest()
@@ -28,6 +29,7 @@ class SentBoundary(unittest.TestCase):
                 params = ua.CreateMonitoredItemsParameters(SubscriptionId=1, ItemsToCreate=[request])
                 hook.monitored(SimpleNamespace(is_external=True, request_params=params,
                                                response_params=[ua.MonitoredItemCreateResult()]), None)
+                self.assertTrue((root/"monitored").exists())
                 processor = SimpleNamespace(iserver=server.iserver, _transport=SimpleNamespace(is_closing=lambda: False))
                 self.assertEqual((root/"sent").read_bytes(), b"")
                 UaProcessor.send_response(processor, 0, None, ua.ReadResponse())
@@ -43,15 +45,22 @@ class SentBoundary(unittest.TestCase):
                 UaProcessor.send_response(processor, 0, None, response)
                 UaProcessor.send_response(processor, 0, None, response)
                 rows = [json.loads(line) for line in (root/"sent").read_text().splitlines()]
+                times = [row.pop("time_ms") for row in rows]
+                self.assertTrue(all(type(value) is int and value > 0 for value in times))
                 self.assertEqual(rows, [dict(channel="source/counter", value=1, replayed=False),
                                         dict(channel="source/counter", value=1, replayed=True)])
+                hook.checkpoint()  # The generator finished; transport stays alive.
+                response.Parameters.NotificationMessage.NotificationData[0].MonitoredItems[0].Value = ua.DataValue(ua.Variant(2, ua.VariantType.UInt64))
+                UaProcessor.send_response(processor, 0, None, response)
+                self.assertEqual(json.loads((root/"claims").read_text()), dict(sent=3))
+                self.assertEqual(len((root/"sent").read_text().splitlines()), 3)
                 processor._transport.is_closing = lambda: True
                 UaProcessor.send_response(processor, 0, None, response)
-                self.assertEqual(hook.attempts, 2, "Writing to a closed transport is not a sent notification")
-                self.assertEqual(send.call_count, 5)
+                self.assertEqual(hook.attempts, 3, "Writing to a closed transport is not a sent notification")
+                self.assertEqual(send.call_count, 6)
             finally:
                 hook.close()
-            self.assertEqual(json.loads((root/"claims").read_text()), dict(sent=2))
+            self.assertEqual(json.loads((root/"claims").read_text()), dict(sent=3))
 
     def test_unmapped_sent_item_stops_the_fixture_instead_of_hiding_a_send(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(UaProcessor, "send_response", new=Mock()):

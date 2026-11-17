@@ -6,6 +6,31 @@ use kyubi_core::connection_setup::{SetupDraft, SetupReport};
 fn fixture() -> (tempfile::TempDir, PathBuf, Backend) {
     wired(super::package_tests::installed_fixture())
 }
+
+#[test]
+fn connection_test_partial_readiness_does_not_wait_for_a_silent_selected_point() {
+    let (temporary, config) = super::package_tests::installed_fixture_mode("capabilities-events");
+    let mut document: toml::Value = toml::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    let mut sources: Vec<kyubi_core::installed_sources::InstalledConnection> = document["source"].clone().try_into().unwrap();
+    for source in &mut sources {
+        let mut silent = source.channels[0].clone();
+        silent.address = "slow-or-silent-point".into();
+        source.channels.push(silent);
+        source.policy.readiness = kyubi_core::installed_sources::SourceReadiness::Any;
+    }
+    document["source"] = toml::Value::try_from(sources).unwrap();
+    std::fs::write(&config, toml::to_string(&document).unwrap()).unwrap();
+    let provider = Arc::new(crate::credential_tests::provider());
+    let build = |config: &Path, edge, policy| {
+        let factory = crate::package_factory(config, edge, policy, provider.clone())?;
+        Ok(crate::connections::ProbeServices { source:factory.clone(), browse:factory.clone(), setup:factory })
+    };
+    let candidate = temporary.path().join("readiness.toml");
+    crate::connections::command(&config, &crate::cli::ConnectionsCommand::Export {file:candidate.clone()}, provider.as_ref(), build).unwrap();
+    let started = std::time::Instant::now();
+    crate::connections::command(&config, &crate::cli::ConnectionsCommand::Test {file:candidate,trust_runtime:true}, provider.as_ref(), build).unwrap();
+    assert!(started.elapsed() < super::package_tests::WAIT);
+}
 fn wired(
     (temporary, config): (tempfile::TempDir, PathBuf),
 ) -> (tempfile::TempDir, PathBuf, Backend) {

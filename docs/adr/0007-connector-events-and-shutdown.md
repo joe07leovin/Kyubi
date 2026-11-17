@@ -34,6 +34,21 @@ not enough for M2:
 
 ## Decision
 
+### Owner amendment: gap coverage is ordered, not timed
+
+A gap means **possible loss between the last sealed reading and the next sealed
+reading of each channel it names, by order**. It does not invalidate those readings.
+Until the next reading arrives, that side remains open. `last_seen` and `detected_at`
+remain unchanged clock metadata, not bounds on which values might be missing.
+There is no clock widening and no record-layout or hash-encoding change.
+
+An independent sent witness correlates the neighbouring sealed values with their
+positions in that channel's send order. Missing sends strictly after the preceding
+value and before the following value are declared loss; absence outside a gap stays
+unexplained. Timestamps and numeric comparison of values do not decide membership.
+This accounts for a value sent earlier but still unsealed when the process stops.
+It does not recover that value after a restart.
+
 ### Events
 
 `run` yields events, not only readings:
@@ -43,11 +58,11 @@ not enough for M2:
 pub enum ConnectorEvent {
     /// A reading as received.
     Reading(RawReading),
-    /// No data can exist for a channel over a span of time.
+    /// Possible loss between neighbouring sealed readings of a channel, by order.
     Gap(DataGap),
 }
 
-/// A span with no valid data for one channel (also the body of `Record::DataGap`).
+/// Possible loss in one channel's reading sequence (also `Record::DataGap`).
 pub struct DataGap {
     pub channel: ChannelId,
     pub cause: GapCause,
