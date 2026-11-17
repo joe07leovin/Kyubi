@@ -29,6 +29,8 @@ your connections or live log. The large case selects 20,000 channels, with one
 collector kill during load, destination outage and catch-up. The smaller cases
 keep their existing schedules. Sizes, intervals, restart reserves and CPU/memory
 budgets are declared in the case and measurement settings.
+When the declared fixture artifacts are already built, append `--no-build` to
+reuse them; connection review, readiness, collection and verification still run.
 
 Expect a `START` line naming the evidence folder, phase progress, then counts and
 `PASS` or `FAIL`. The integrity target is `silently-lost=0`, `out-of-order=0`,

@@ -1,9 +1,11 @@
 # 028 — 20,000 points with nothing lost silently
-Status: BRIEF
+Status: BUILT
 
 Builder: the laptop (Windows, real disk). Branch: main-work/scale-no-silent-loss, from
 origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/028-scale-no-silent-loss.md, then do it.`
+
+Owner scope update (2026-11-17): stop repeated capacity qualification. Commit the current work, run plant-scale-20000 short once, record actual silent/declared/CPU figures and limits, and mark BUILT. Keeping up at 20,000 within budget moves to a new task; the original repeated-run Check below is superseded.
 
 ## Brief
 Goal: WANT "Never break" (no silent data loss) and the targets (50,000 values/s; 2,000 channels
@@ -43,15 +45,17 @@ Check: fmt; clippy -D warnings; `cargo test --workspace`; the three stress cases
 runs each, numbers in Result; docs/tutorials/scale-no-silent-loss.md (how the owner reruns it).
 
 ## Result
-Commit: ea84df1 and a9f311c; active-snapshot follow-up being committed on main-work/scale-no-silent-loss, from private origin/main bcc1161.
-Owner scope change: stop repeated capacity qualification; run plant-scale-20000 short once, record actual silent/declared/CPU figures, then mark BUILT. Keeping up at 20,000 within budget belongs to a new task.
-Cause: complete archived runs had 171,691 / 190,086 missing destination receipts after sealing; every pre-seal absence had a real gap. Detached initial delivery reread the log and lacked a growing sparse index, so its drain expired.
-Fix: reuse the verified writer's live reader. Naming-file polling now borrows the active snapshot instead of reparsing the full desired catalogue every tick; pending candidates cannot alter that active selection.
-Regression: real-disk installed delivery follows synced appends without ACKED; the old detached view stays empty until ACKED. Active naming selection survives an unreadable desired bundle; 14 reload tests PASS.
-Windows: bounded atomic-cache reads share delete access and retry only native replacement errors 5/32; malformed, oversized and permanent failures remain failures. Concurrent publication is tested.
-Measurement: CPU sampled through startup; restart readiness requires fresh sealed readings after each source epoch. No loss-comparator, gap-membership, WAL format or CPU-cap change.
-Checks: fmt and affected-bin all-targets Clippy -D warnings PASS; native delivery regression and 23 smoke-tool tests PASS; 42 final stress-tool tests PASS.
-Workspace: earlier full gate PASS (1,925 passed, 0 failed, 35 ignored, Docker disabled). Final rerun after the naming follow-up cancelled for the owner's narrowed scope, with at least 1,865 passed and 0 failed; not a completed final gate.
-Limit already observed: default restart CPU 247.15% against 200%; one-worker diagnostic still failed stop-intake. Development-source setup also hit the drain deadline. These attempts have incomplete, unqualified counts; no capacity pass is claimed.
-Pending: commit the follow-up, rebuild the optimized collector, then exactly one isolated short 20,000-point run using the optimized source adapter and ordinary runtime. Fill its actual figures here, even on failure.
-Tutorial: docs/tutorials/scale-no-silent-loss.md. Original evidence is retained outside the checkout; scoped logs in .build-tools/028. Repeated qualification, sustained 20,000-point capacity, in-flight recovery and long-term retention are deferred.
+Commit: ea84df1 (live reader), a9f311c (measurement), 6533edf (active catalogue); this commit records the final single run. Branch main-work/scale-no-silent-loss, private origin/main base bcc1161.
+Scope: BUILT under the owner's narrowed single-run instruction; the run FAILED. No zero-silent-loss or within-budget capacity pass is claimed; remaining delivery lag and restart CPU belong to the next task.
+Cause confirmed in archived failures: a detached initial delivery reader reverified the WAL and lacked a growing sparse index; 171,691 / 190,086 sealed readings lacked destination receipts when drain expired. The remaining bottleneck is not fully diagnosed.
+Built: delivery shares the writer's verified live reader; naming polling borrows the active snapshot; Windows atomic-cache reads share delete access and retry only native 5/32 with bounded settings. No WAL encoding, gap membership, comparator or CPU cap change.
+Regression: installed real-disk delivery receives synced batches without ACKED while the old detached view does not; active naming survives an unreadable desired bundle; malformed/oversized/permanent cache failures remain failures and concurrent publication is checked.
+Scoped checks PASS: fmt; affected-bin all-targets Clippy -D warnings; delivery regression; 14 reload tests; naming regression; 42 stress-tool tests; 23 smoke-tool tests. Optimized rebuild PASS; no ignored tests enabled.
+Workspace: earlier full PASS 1,925/0 failed/35 ignored before naming follow-up, Docker disabled. Final rerun cancelled for the narrowed scope at 1,865 reported passed/0 failed; it was not a completed final gate.
+One measured run: python tools/build_setup.py -- python tools/stress/run.py --case plant-scale-20000 --length short --binary target/release/kyubi.exe --no-build; release collector/source, debug destination, ordinary runtime; 3 kills. Earlier stopped wrapper had only preflight, no measurement.
+Complete counts: sent 1,223,500; sealed 603,309; unique delivered 339,660; declared lost 620,191; SILENTLY LOST 263,649, all after sealing (missing independent destination receipts). All pre-seal absences are covered by real gaps.
+Integrity: WAL hash chain OK, 709,857 verified records; out-of-order 0; 192 identical destination replays, no changed repeats. Evidence is retained; missing receipts are not excused or reclassified as gaps.
+Peak sampled CPU: collector 303.83% versus 200% cap; owned runtime 335.94% versus 400%. Peak memory: collector 388.94/512 MiB, runtime 518.80/1,024 MiB.
+Readiness after four starts: Running at 3.32/3.51/4.37/7.19 s; all fresh channels at 44.23/55.45/46.74/66.43 s from start. Startup CPU is included in sampling.
+Limit found: over the 812.05 s whole exercise (including outages/restarts/drain), sealing averaged 742.95 readings/s and unique delivery 418.27/s, below the 4,000/s nominal fixture offer. Final ACK 466,162 versus head 709,855; the 90.27 s drain timed out. Sustained 20,000-point capacity and repeated regressions are deferred, not passed.
+Evidence: ../kyubi-evidence/runs/kyubi-smoke-8fvi_cd6 (result.json, missing.jsonl, counts.sqlite, measurements, verify.log); .build-tools/028/owner-once.log. Tutorial docs/tutorials/scale-no-silent-loss.md. Real PLCs/broker restart, physical power loss and long retention remain unqualified.
