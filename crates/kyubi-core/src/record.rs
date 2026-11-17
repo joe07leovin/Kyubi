@@ -59,6 +59,8 @@ pub enum RecordType {
     SourcePosition = 16,
     /// Confirmed context snapshot in the sealed delivery chain.
     ContextSnapshot = 17,
+    /// An entrance's decision on one call, in the access log.
+    AccessAudit = 18,
 }
 
 impl RecordType {
@@ -86,6 +88,7 @@ impl RecordType {
             14 => Some(Self::BusinessActionAudit),
             15 => Some(Self::BusinessExecution),
             16 => Some(Self::SourcePosition),
+            18 => Some(Self::AccessAudit),
             17 => Some(Self::ContextSnapshot),
             _ => None,
         }
@@ -168,6 +171,8 @@ pub enum Record {
     ContextSnapshot(crate::context_rows::Snapshot),
     /// Host-bound replay boundary.
     SourcePosition(crate::source_position::SourcePosition),
+    /// An entrance's decision on one call.
+    AccessAudit(crate::access_audit::AccessAudit),
     /// A reading exactly as received.
     RawPayload(RawReading),
     /// Possible loss between neighbouring sealed readings of a channel, by order.
@@ -236,6 +241,7 @@ impl Record {
         match self {
             Record::ContextSnapshot(_) => RecordType::ContextSnapshot,
             Record::SourcePosition(_) => RecordType::SourcePosition,
+            Record::AccessAudit(_) => RecordType::AccessAudit,
             Record::RawPayload(_) => RecordType::RawPayload,
             Record::DataGap(_) => RecordType::DataGap,
             Record::CheckResult { .. } => RecordType::CheckResult,
@@ -261,6 +267,7 @@ impl Record {
         match self {
             Record::ContextSnapshot(value) => value.encode(enc),
             Record::SourcePosition(value) => value.encode(enc),
+            Record::AccessAudit(value) => value.encode(enc),
             Record::RawPayload(reading) => reading.encode(enc),
             Record::DataGap(gap) => gap.encode(enc),
             Record::CheckResult {
@@ -308,6 +315,9 @@ impl Record {
             }
             RecordType::SourcePosition => {
                 Record::SourcePosition(crate::source_position::SourcePosition::decode(dec)?)
+            }
+            RecordType::AccessAudit => {
+                Record::AccessAudit(crate::access_audit::AccessAudit::decode(dec)?)
             }
             RecordType::RawPayload => Record::RawPayload(RawReading::decode(dec)?),
             RecordType::DataGap => Record::DataGap(DataGap::decode(dec)?),
@@ -374,9 +384,12 @@ mod tests {
                 RecordType::BusinessExecution,
                 RecordType::SourcePosition,
                 RecordType::ContextSnapshot,
+                RecordType::AccessAudit,
             ]
             .map(RecordType::code),
-            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+            [
+                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18
+            ]
         );
         assert_eq!(
             [CheckOutcome::Pass, CheckOutcome::Flagged].map(CheckOutcome::code),

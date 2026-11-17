@@ -198,6 +198,8 @@ pub struct UnsureTag {
     pub reason: String,
     /// Other unsure tags of the same shape (confirmable together).
     pub look_alikes: u64,
+    /// What the mapping check says a Yes would still need; empty when it can be confirmed as is.
+    pub problems: Vec<String>,
 }
 
 /// Unsure tags page.

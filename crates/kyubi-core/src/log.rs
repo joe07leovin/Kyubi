@@ -63,6 +63,8 @@ pub enum LogKind {
     Mapping = 3,
     /// Sealed command requests and review outcomes (ADR 0012).
     Write = 4,
+    /// Sealed entrance decisions: every change and refusal at the front door.
+    Access = 5,
 }
 
 impl LogKind {
@@ -78,6 +80,7 @@ impl LogKind {
             2 => Some(Self::Derived),
             3 => Some(Self::Mapping),
             4 => Some(Self::Write),
+            5 => Some(Self::Access),
             _ => None,
         }
     }
@@ -89,6 +92,7 @@ impl LogKind {
             Self::Derived => "derived",
             Self::Mapping => "mapping",
             Self::Write => "write",
+            Self::Access => "access",
         }
     }
 }
@@ -135,6 +139,14 @@ impl LogId {
         }
     }
 
+    /// The access log of `edge`.
+    pub fn access(edge: EdgeId) -> Self {
+        Self {
+            edge,
+            kind: LogKind::Access,
+        }
+    }
+
     /// The `prev_hash` of this log's first envelope.
     ///
     /// Binding genesis to the log means a chain sealed for one log fails
@@ -176,6 +188,7 @@ impl FromStr for LogId {
             "derived" => LogKind::Derived,
             "mapping" => LogKind::Mapping,
             "write" => LogKind::Write,
+            "access" => LogKind::Access,
             _ => return Err(invalid()),
         };
         Ok(Self {
