@@ -1,5 +1,5 @@
 # Rules engine, piece 1A0: the frozen contracts
-Status: BRIEF (on hold: do not start until the owner has approved docs/designs/rules-engine.md)
+Status: BRIEF (approved by the owner 2026-11-17; build piece 1A0 only)
 
 Branch: main-work/rules-engine, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md, docs/designs/rules-engine.md and tasks/lanes/rules-engine.md, then build piece 1A0.`
