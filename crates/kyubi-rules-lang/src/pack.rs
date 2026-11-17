@@ -101,7 +101,7 @@ impl Pack {
         let mut names = std::collections::BTreeSet::new();
         for (code, unit) in &self.units {
             if code.is_empty()
-                || !kyubi_core::measurement::ucum_well_formed(code)
+                || !kyubi_core::ucum_well_formed(code)
                 || unit.dimension.is_empty()
                 || unit.factor <= 0.0
                 || !unit.factor.is_finite()

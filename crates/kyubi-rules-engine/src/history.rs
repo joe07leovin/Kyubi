@@ -1,8 +1,7 @@
 //! Bounded sample-and-hold history and explicit gap/backfill event times.
 use crate::evaluate::{Evaluated, Sample};
 use kyubi_core::{
-    Envelope, LogId, Record, RecordRef,
-    reading::{LateDelivery, QualityClass},
+    Envelope, LateDelivery, LogId, QualityClass, Record, RecordRef,
     rules::{Quality, TimeSource, Value},
 };
 use std::collections::BTreeMap;

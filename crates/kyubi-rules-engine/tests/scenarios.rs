@@ -1282,8 +1282,8 @@ fn trigger_table_and_event_episodes_have_exact_sealed_transitions() {
 #[test]
 fn held_gap_backfill_quality_skew_and_staleness_match_sealed_expected_file() {
     use kyubi_core::{
-        DataGap, GapCause, Hash32, LateDelivery, RecordRef, TimestampMs,
-        reading::{QualityClass, SourceQuality},
+        DataGap, GapCause, Hash32, LateDelivery, QualityClass, RecordRef, SourceQuality,
+        TimestampMs,
         rules::{ResultTruth, SiteId},
     };
     use kyubi_rules_engine::{plan::Plan, runtime::Engine};

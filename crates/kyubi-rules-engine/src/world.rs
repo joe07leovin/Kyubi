@@ -6,8 +6,7 @@ use crate::{
     plan::Plan,
 };
 use kyubi_core::{
-    Envelope, LogId, Record, RecordRef,
-    channel::ScalarValue,
+    Envelope, LogId, Record, RecordRef, ScalarValue,
     context_rows::Snapshot,
     rules::{AsOf, Finite, InputLineage, RulesRecord, TimeSource, Value, lineage_digest},
 };

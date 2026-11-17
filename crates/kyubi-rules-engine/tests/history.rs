@@ -2,8 +2,8 @@
 #![expect(clippy::expect_used, reason = "test fixtures name failures")]
 use kyubi_core::{
     Chain, ChannelAddress, DataGap, DeviceId, EdgeId, GapCause, LateDelivery, LogId, LogKind,
-    MonoNs, PayloadEncoding, RawReading, Record, RecordRef, RunId, SourceChannel, TimestampMs,
-    reading::{QualityClass, SourceQuality},
+    MonoNs, PayloadEncoding, QualityClass, RawReading, Record, RecordRef, RunId, SourceChannel,
+    SourceQuality, TimestampMs,
     rules::{Quality, TimeSource, Value},
 };
 use kyubi_rules_engine::history::History;
