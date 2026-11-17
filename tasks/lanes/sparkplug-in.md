@@ -24,7 +24,11 @@ Sparkplug host behaviour, read-only by default:
   channels per member, keeping the template name as the source's kind hint for the context.
 - NDATA/DDATA: values by alias; `seq` checked per edge node: a gap in seq, a missing birth, an
   NDEATH/DDEATH or a broker disconnect is sealed as a declared gap for the affected channels,
-  never silent; values without a known birth are held until a birth arrives (bounded) or
+  never silent; values without a known birth: when the data message names each metric and
+  its datatype (seen on the real plant: DDATA with full names, no birth ever received after
+  joining, because the broker does not keep births), the values are sealed under those names
+  with "no birth seen" in their quality and status, and the metadata is filled in when a birth
+  arrives; when it carries aliases only, values are held until a birth arrives (bounded) or
   declared lost with the cause. `is_historical` values are sealed as late (backfill) data.
 - Quality from the Sparkplug quality property when present; null values are unknown, never 0.
 - Names the source already has (metric names, template names, properties such as engUnit,
