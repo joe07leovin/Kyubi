@@ -1,5 +1,5 @@
 # Stress cases for more readers: MELSEC MC (polled PLC) and DNP3
-Status: BUILT
+Status: REDO (review 2026-11-17, see "Review 1" at the end; one fault)
 
 Branch: main-work/stress-more-protocols, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/stress-more-protocols.md and build it.`
@@ -133,3 +133,28 @@ through a replaced channel bound). No Rust touched, so no fmt/clippy. Long (2 h)
 Tutorial: docs/tutorials/stress-more-protocols.md.
 Does not cover: Modbus; the readers' product code; the tool's gap counting; a real PLC or
 outstation; a month-long run.
+
+## Review 1 (2026-11-17, Windows laptop, real disk, merged with main)
+
+Good: fmt and workspace clippy pass; `cargo test --workspace` (no Docker) passes; the tool's
+own tests pass (31 OK); one short MELSEC and one short DNP3 case reproduce your numbers (0
+silent loss, chain OK, fail only on the CPU budget, DNP3 out-of-order as your finding 1).
+
+1. FAULT (races are faults): `python -m unittest discover -s crates/kyubi-plant-source/tests
+   -p "test_stress_witness.py"` failed in 3 of the first 4 runs on Windows
+   (`test_only_measured_answers_are_witnessed_and_repeats_are_replays`,
+   `test_stop_freezes_state_and_finishes_after_declared_repeats`, "condition not reached"),
+   then 0 in the next 60. At a failure the claims file stayed at 22 while 24 rows were
+   witnessed, for the whole 5 s wait. Likely cause, please prove or disprove: `checkpoint()`
+   publishes with `pending.replace(claims)`; on Windows that raises PermissionError while a
+   reader (the test's `claims()`, or the stress tool) has claims.json open, the exception
+   leaves the async handler, and no later checkpoint ever publishes the right count. In a
+   real run that is a false under-claim. Make publishing correct whatever a reader is doing
+   (a failed publish stays pending and is published at the next checkpoint and at close; a
+   final publish that cannot complete fails the run plainly, never silently), and add a test
+   that holds claims.json open during checkpoints and still ends with the exact count. Run
+   the witness tests 50 times in a row on Windows-like sharing (or reason in Result why your
+   test covers it) with zero failures.
+
+Your findings 1 (DNP3 order after a kill), 2 (4,096-byte declared-address list) and 3 (CPU
+budget) go to the known-holes list on merge; do not fix them here.
