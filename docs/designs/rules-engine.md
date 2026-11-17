@@ -73,6 +73,33 @@ request   := "request" ACTION "to" TARGET ":" TEMPLATE   (reserved; refused unti
 
 `settings.<name>` reads a site setting; thresholds are never numbers inside a rule.
 
+## 2b. Functions over time: what formulas can use
+
+CEL alone works on single values; manufacturing formulas need history. The engine provides a
+fixed, documented function set over a `take` input and a window (`last 1h`, `this shift`,
+`since <event>`), each deterministic and bounded:
+
+| Group | Functions |
+|---|---|
+| Window aggregates | sum, mean, min, max, count, first, last, stddev, percentile(p) |
+| Time-weighted | time_weighted_mean, integral (totaliser: flow -> volume, power -> energy) |
+| States | time_in(state), count_of(state), transitions(from, to), mean_time_between(state), mean_time_in(state) (MTBF, MTTR) |
+| Counters | delta (handles reset and roll-over at a declared maximum), rate |
+| Change | rate_of_change, deviation_from(setpoint), held_for(condition) |
+| Statistics | cp(lsl, usl), cpk(lsl, usl), control-chart rules (Western Electric / Nelson) returning which rule fired |
+| Business joins | lookup of business records by key and time (orders, due dates, deliveries) for OTIF and lead time |
+
+Shift and calendar windows come from a site calendar (data). Units follow each function
+(integral of m3/h over hours gives m3). Each function has hand-worked tests.
+
+### Starter pack (data, shipped as rule files)
+
+OEE, availability, performance, quality, TEEP, MTBF, MTTR, first-pass yield, scrap rate,
+throughput, cycle time, takt time, schedule attainment, OTIF, energy per unit, totaliser,
+Cpk, control-chart alarm, alarms per hour (ISA-18.2), batch cycle time and batch yield. Each
+file has a worked example as its test. Industry packs (food, pharma, water) come later, the
+same way the ontology grows.
+
 ## 3. From file to running code (all Rust, no LLM)
 
 ```

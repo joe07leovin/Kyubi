@@ -92,4 +92,16 @@ Check: python tools/build_setup.py -- cargo fmt --check; clippy -D warnings;
    fed through sockets (log reader, clock, settings) so the plant, Nexo, tests and replay use
    the same code. The CEL crate must pass `python tools/checks.py security` (rules.md 15).
 
+## Added 2026-11-17 (owner): every common manufacturing formula, not only OEE
+8. Build the whole function set in docs/designs/rules-engine.md section 2b (window
+   aggregates, time-weighted and integral, state times and MTBF/MTTR, counters with reset and
+   roll-over, rate and deviation, Cp/Cpk and control-chart rules, business-record lookup by
+   key and time) with windows from a site calendar (data), units carried through.
+9. Ship the starter pack of section 2b as rule files (data), each with a hand-worked example
+   as its test. OEE is one of them, not the only one.
+What breaks, added: a counter that resets or rolls over mid-window; a state that never
+changes in a window; an empty window; a percentile of one value; Cpk with zero spread; a
+business lookup with no matching record. Each gives a defined result or a recorded "no
+value", never a crash or a made-up number.
+
 ## Result
