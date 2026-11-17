@@ -58,6 +58,29 @@ What breaks (each needs a test):
   does not exist: refused and audited; nothing changes.
 - the built app makes no external requests (a test parses the built files), and component
   tests run in CI (Vitest) beside the Rust tests.
+Web code rules (owner, 2026-11-17: "no redos"); the same discipline the Rust audit gave:
+- Guides followed, and named in web/README.md: the Rules of React (react.dev/reference/rules),
+  the Google TypeScript Style Guide, and Bulletproof React's structure (features folders,
+  one-way imports, an API layer). Lint enforces them: typescript-eslint `strict-type-checked`
+  and `stylistic-type-checked`, eslint-plugin-react-hooks, eslint-plugin-jsx-a11y; TypeScript
+  `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; no `any`, no `as` casts
+  except at the checked API boundary, no non-null `!`. Lint and type check are part of
+  tools/checks.py and fail the build.
+- Composite pattern: a screen is a tree of small generic parts (panel, tree, table, status
+  badge, empty state, confirm dialog) that each render one node of data and compose children;
+  screens and the navigation are declared as data (a registry: id, title key, route, which
+  engine views it needs), so adding a screen adds an entry and parts, never edits a switch.
+  The plant tree uses the same part recursively for site, area, line, machine and signal.
+- No hardcoded values: colours, type, spacing and radii are design tokens (CSS variables)
+  taken from docs/designs/home-export, never literals in components; every visible word comes
+  from one strings file per language (lint `react/jsx-no-literals`); refresh intervals,
+  page sizes, limits and thresholds come from the engine's settings through the API, never
+  numbers in code (lint `no-magic-numbers`, with a short reasoned allow-list such as 0 and 1);
+  no kind, vendor, tag or site names anywhere in the app.
+- Tests: unit and component tests with Vitest and Testing Library for every part and the API
+  client (including empty, error, stale and loading states); end-to-end with Cypress against
+  the real kyubi run on the MELSEC simulator for the six goal steps above, run by the
+  reviewer on the laptop and in tools/smoke; an accessibility check in the component tests.
 UX rules (owner, 2026-11-17): exact to the design; one job per screen; real data or a plain
 empty state; plant words, not software words; nothing decorative.
 Code rules: typed errors with causes; `#[expect(..., reason)]`; Debug; `# Errors` docs; no
