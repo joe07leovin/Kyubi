@@ -36,6 +36,26 @@ Done, in the product:
 
 Built, waiting for inspection on the laptop, in this order:
 
+Parked (raised by the owner 2026-11-17; nothing starts until the pieces in flight are done):
+- [ ] Packaging: installer with machine code only, signed image, Helm chart, licence per site,
+      Python parts compiled, patent check before showing publicly
+      Shipped for each DevOps layer (owner 2026-11-17): Terraform modules (Nexo, any cloud or a
+      hypervisor), an Ansible role (host users, time sync, firewall rules from the site's
+      config), a Podman quadlet / systemd unit (single box, Pi), a Helm chart that Flux can pull
+- [ ] Standby modes: cold, warm, hot, hot-hot (one writer always, takeover sealed)
+- [ ] Security design against IEC 62443: network zones, users and roles, secrets, certificates,
+      OPC UA security modes, signed releases and SBOM, audit log, penetration test
+      plus IT/OT convergence: where Kyubi sits in the Purdue levels, the industrial DMZ
+      (level 3.5) layout, outbound-only from OT, IT never reaching a PLC through Kyubi
+      Out of the box (owner 2026-11-17): a reference zones-and-conduits layout; each Kyubi role
+      placed per zone (collector in site core, relay in the DMZ, Nexo central); the firewall
+      rule list generated from the site's config; mTLS on every conduit; a one-way mode for
+      data diodes (no acks back: the receiver proves completeness from the hash chain);
+      remote and privileged access through the site's existing PAM/bastion, never our own
+- [ ] Retention at the site ("keep N days or N GB"), with the log compression item below
+- [ ] NATS output; Ask with a small scoped model; vector index for Ask
+- [ ] Bias in mapping evidence: rubber-stamped confirms, unmapped things never counted
+
 Next, in this order:
 - [ ] Log trimming and compression (design shown to the owner first)
 - [ ] Site identity for multi-site (design shown to the owner first)
