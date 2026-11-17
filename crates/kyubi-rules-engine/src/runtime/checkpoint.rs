@@ -6,10 +6,10 @@ use kyubi_core::{
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Internal checkpoint state version; an unknown version requests bounded historical recovery.
-pub const STATE_FORMAT: u32 = 1;
+pub const STATE_FORMAT: u32 = 2;
 #[derive(Debug, Serialize, Deserialize)]
 enum Cell {
     Unknown,
@@ -84,6 +84,7 @@ struct SlotState {
     incident: Option<Vec<u8>>,
     incident_start: Option<i64>,
     incident_provisional: bool,
+    incident_unknown: bool,
     early_actions: Vec<String>,
     cooldown: Option<i64>,
     cooldown_unknown: bool,
@@ -130,6 +131,26 @@ fn decoded(bytes: &[u8]) -> Result<RulesRecord, Error> {
 impl Engine {
     pub(super) fn checkpoint(&mut self, out: &mut Vec<Envelope>) -> Result<(), Error> {
         for plan in self.plans.clone() {
+            let channels = self
+                .world
+                .subscriptions
+                .iter()
+                .filter(|(_, members)| members.iter().any(|(rule, _)| rule == plan.id.as_str()))
+                .map(|((_, channel), _)| channel.clone())
+                .collect::<BTreeSet<_>>();
+            let result_keys = self
+                .chained
+                .values()
+                .filter(|r| r.rule_id == plan.id)
+                .chain(
+                    self.slots
+                        .iter()
+                        .filter(|((rule, _), _)| rule == plan.id.as_str())
+                        .flat_map(|(_, s)| s.windows.values())
+                        .filter_map(|w| w.previous.as_ref()),
+                )
+                .map(|r| (r.result_key, r.revision))
+                .collect::<BTreeSet<_>>();
             let mut slots = Vec::new();
             for ((rule, instance), slot) in &self.slots {
                 if rule != plan.id.as_str() {
@@ -166,6 +187,7 @@ impl Engine {
                         .transpose()?,
                     incident_start: slot.incident_start,
                     incident_provisional: slot.incident_provisional,
+                    incident_unknown: slot.incident_unknown,
                     early_actions: slot.early_actions.iter().map(ToString::to_string).collect(),
                     cooldown: slot.cooldown,
                     cooldown_unknown: slot.cooldown_unknown,
@@ -201,11 +223,7 @@ impl Engine {
                             Record::DataGap(g) => Some(g.channel.to_string()),
                             _ => None,
                         };
-                        channel.is_none_or(|channel| {
-                            self.world.subscriptions.iter().any(|((_, c), members)| {
-                                c == &channel && members.iter().any(|(r, _)| r == plan.id.as_str())
-                            })
-                        })
+                        channel.is_none_or(|channel| channels.contains(&channel))
                     })
                     .map(|(l, e, t)| (l.to_string(), e.id().get(), e.hash().to_string(), *t))
                     .collect(),
@@ -232,11 +250,7 @@ impl Engine {
                 chained_refs: self
                     .chained_refs
                     .iter()
-                    .filter(|((key, revision), _)| {
-                        self.chained.values().any(|r| {
-                            r.rule_id == plan.id && r.result_key == *key && r.revision == *revision
-                        })
-                    })
+                    .filter(|(key, _)| result_keys.contains(key))
                     .map(|((k, r), (reference, h))| {
                         (
                             k.to_string(),
@@ -283,6 +297,19 @@ impl Engine {
                     as_of.insert(
                         format!("settings.{name}.{}.{}", s.reference.log, s.reference.seq),
                         s.reference.clone(),
+                    );
+                }
+            }
+            for (log, envelope, _) in &self.retained {
+                if matches!(envelope.record(),Record::Rules(RulesRecord::RuleDefinition(d)) if d.rule_id==plan.id)
+                    || matches!(envelope.record(),Record::Rules(RulesRecord::BindingDefinition(d)) if d.rule_id==plan.id)
+                {
+                    as_of.insert(
+                        format!("definition.{log}.{}", envelope.id()),
+                        kyubi_core::RecordRef {
+                            log: log.clone(),
+                            seq: envelope.id(),
+                        },
                     );
                 }
             }
@@ -491,6 +518,7 @@ impl Engine {
                     incident,
                     incident_start: s.incident_start,
                     incident_provisional: s.incident_provisional,
+                    incident_unknown: s.incident_unknown,
                     early_actions: s
                         .early_actions
                         .into_iter()
@@ -541,6 +569,7 @@ impl Engine {
         next.pending_definitions = state.pending_definitions;
         next.now = state.now;
         next.head = Some(envelope.clone());
+        next.schedule_idle();
         *self = next;
         Ok(())
     }

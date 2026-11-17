@@ -30,6 +30,8 @@ pub struct Reading {
 /// A gap affects the interval after the last pre-gap reading through the next ordinary reading.
 #[derive(Debug, Clone)]
 pub struct Gap {
+    /// Sealed gap hash, retained in derived input lineage.
+    pub hash: kyubi_core::Hash32,
     /// Original gap evidence.
     pub reference: RecordRef,
     /// Last ordinary reading's event time (not the gap clock metadata).
@@ -148,6 +150,7 @@ impl History {
                     .map(|r| r.at)
                     .unwrap_or(gap.last_seen.get());
                 self.gaps.push(Gap {
+                    hash: *envelope.hash(),
                     reference,
                     start,
                     end: None,

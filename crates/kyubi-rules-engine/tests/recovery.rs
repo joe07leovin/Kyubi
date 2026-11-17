@@ -11,7 +11,8 @@ use kyubi_rules_engine::{host, plan::Plan, runtime::Engine};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, sync::Arc};
 fn engine() -> Engine {
-    let policy = support::policy();
+    let mut policy = support::policy();
+    policy.input_records_per_tick = 8;
     let pack = support::pack();
     let rule = support::rule()
         .replace(
@@ -24,7 +25,17 @@ fn engine() -> Engine {
     Engine::new(
         SiteId::new("site-a").expect("site"),
         support::log(LogKind::Rules),
-        vec![plan],
+        vec![
+            plan,
+            Plan::check(
+                &rule.replace("test-rule", "other-rule"),
+                &support::binding().replace("test-rule", "other-rule"),
+                &pack,
+                &policy,
+                BTreeMap::new(),
+            )
+            .expect("second plan"),
+        ],
         pack,
         policy,
         Hash32::from_bytes([0; 32]),
@@ -36,36 +47,45 @@ async fn unreadable_checkpoint_keeps_latch_and_cooldown_unknown_until_proved() {
     let raw_log = support::log(LogKind::Raw);
     let rules_log = support::log(LogKind::Rules);
     let mut raw = InMemoryLogStore::new(raw_log.clone());
-    let source = raw
-        .append(vec![
-            support::snapshot(),
-            support::reading(1000, 25),
-            support::reading(50000, 15),
-            support::reading(62000, 26),
-            support::reading(64000, 2),
-            support::reading(68000, 26),
-        ])
-        .await
-        .expect("source");
+    let mut input = vec![support::snapshot(), support::reading(1000, 25)];
+    input.extend(
+        (2000..=25000)
+            .step_by(1000)
+            .map(|at| support::reading(at, 25)),
+    );
+    input.extend([
+        support::reading(50000, 15),
+        support::reading(62000, 26),
+        support::reading(64000, 2),
+        support::reading(68000, 26),
+    ]);
+    let source = raw.append(input).await.expect("source");
+    // More historical rows than the read budget: unbounded rewind would refuse.
+    let position_at = |now| {
+        source
+            .iter()
+            .take_while(|e| match e.record() {
+                Record::RawPayload(r) => r.t_wall.get() <= now,
+                _ => true,
+            })
+            .count()
+    };
     let readers = host::Readers::from([(raw_log.clone(), Arc::new(raw) as Arc<dyn RowReader>)]);
     let mut live = engine();
     let mut prefix = Chain::new(rules_log.clone());
     let mut records = Vec::new();
+    let mut merged = 0;
     for now in (1000..=60000).step_by(1000) {
-        let rows = if now == 1000 {
-            source[..2].to_vec()
-        } else if now == 50000 {
-            vec![source[2].clone()]
-        } else {
-            Vec::new()
-        };
+        let end = position_at(now);
+        let rows = source[merged..end].to_vec();
+        merged = end;
         let output = live
             .tick(
                 Tick {
                     event_time: now,
                     positions: vec![Position {
                         log: raw_log.clone(),
-                        seq: if now < 50000 { 2 } else { 3 },
+                        seq: merged as u64,
                     }],
                 },
                 BTreeMap::from([(raw_log.clone(), rows)]),
@@ -108,12 +128,36 @@ async fn unreadable_checkpoint_keeps_latch_and_cooldown_unknown_until_proved() {
         "state rebuilt: hysteresis latch unknown after an unreadable checkpoint format",
         "state rebuilt: cooldown unknown after an unreadable checkpoint format",
     ] {
-        assert_eq!(rebuilt.iter().filter(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleHealth(h)) if h.detail==detail)).count(),1);
+        assert_eq!(rebuilt.iter().filter(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleHealth(h)) if h.detail==detail)).count(),2);
     }
     assert!(!rebuilt.iter().any(|e| matches!(
         e.record(),
         Record::Rules(RulesRecord::ActionRequest(_) | RulesRecord::IncidentEvent(_))
     )));
+    // Every crash boundary in the rebuild itself must resume byte-for-byte,
+    // including health notices and a partial multi-rule checkpoint group.
+    for cut in records.len()..all.len() {
+        let mut partial = InMemoryLogStore::new(support::log(LogKind::Rules));
+        partial
+            .append(all[..cut].iter().map(|e| e.record().clone()).collect())
+            .await
+            .expect("partial recovery seal");
+        host::recover(
+            &mut engine(),
+            &all[..cut],
+            &readers,
+            &mut partial,
+            model.clone(),
+            page,
+        )
+        .await
+        .expect("recover interrupted rebuild");
+        assert_eq!(
+            partial.rows_since(None, page).await.expect("read resumed"),
+            all,
+            "cut {cut}"
+        );
+    }
     // A second restart reads the new checkpoint and preserves the unknown markers.
     let mut again = engine();
     host::recover(&mut again, &all, &readers, &mut writer, model.clone(), page)
@@ -121,15 +165,7 @@ async fn unreadable_checkpoint_keeps_latch_and_cooldown_unknown_until_proved() {
         .expect("second restart");
     assert_eq!(writer.rows_since(None, page).await.expect("read"), all);
     for now in (61000..=70000).step_by(1000) {
-        let seq = if now < 62000 {
-            3
-        } else if now < 64000 {
-            4
-        } else if now < 68000 {
-            5
-        } else {
-            6
-        };
+        let seq = position_at(now) as u64;
         let out = host::advance(
             &mut again,
             Tick {

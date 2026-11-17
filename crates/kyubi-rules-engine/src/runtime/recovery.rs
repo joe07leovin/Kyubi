@@ -1,5 +1,5 @@
 //! Bounded evidence reconstruction when opaque checkpoint state cannot be decoded.
-use super::{Engine, Error, Pending, Slot, instance_key};
+use super::{Engine, Error, Pending, Slot};
 use crate::{model::Model, plan::Trigger, world::World};
 use kyubi_core::{
     Envelope, Hash32, LogId, Record,
@@ -8,6 +8,7 @@ use kyubi_core::{
 use std::collections::BTreeMap;
 
 pub(crate) struct Rebuild {
+    pub tail_start: usize,
     pub floor: i64,
     pub tick: Tick,
     pub evidence: Vec<(LogId, Envelope, i64)>,
@@ -36,17 +37,36 @@ impl Engine {
     ) -> Result<Vec<Envelope>, Error> {
         let mut next = self.clone();
         next.world = World::default();
+        next.next_wake = None;
         next.slots.clear();
         next.chained.clear();
         next.chained_refs.clear();
         next.retained.clear();
         next.world.history_start = Some(input.floor);
+        next.pending_definitions.clear();
         let mut evidence = input.evidence;
         evidence.sort_by(|a, b| (a.2, &a.0, a.1.id()).cmp(&(b.2, &b.0, b.1.id())));
         evidence.dedup_by(|a, b| a.0 == b.0 && a.1.id() == b.1.id());
         for (log, envelope, at) in evidence {
             next.world.apply(&log, &envelope, at, &next.policy)?;
+            next.definition(envelope.record(), at, model, &mut Vec::new())?;
             next.retained.push((log, envelope, at));
+        }
+        for envelope in input.sealed[..input.tail_start]
+            .iter()
+            .rev()
+            .take_while(|e| !matches!(e.record(), Record::Rules(RulesRecord::Tick(_))))
+        {
+            if let Record::Rules(RulesRecord::RuleCheckpoint(c)) = envelope.record()
+                && !next.plans.iter().any(|p| {
+                    p.id == c.rule_id && p.definition == c.rule_def && p.binding == c.binding_def
+                })
+            {
+                return Err(Error::Evidence(format!(
+                    "checkpoint definition evidence missing for {}",
+                    c.rule_id.as_str()
+                )));
+            }
         }
         next.index(model)?;
         next.positions = input
@@ -57,7 +77,7 @@ impl Engine {
             .collect();
         next.input_heads = input.input_heads;
         next.now = Some(input.tick.event_time);
-        next.head = input.sealed.last().cloned();
+        next.head = input.sealed[..input.tail_start].last().cloned();
         let mut notices = Vec::new();
         for plan in &next.plans {
             let instances = next
@@ -71,7 +91,10 @@ impl Engine {
                 instances
             };
             for instance in instances {
-                let mut slot = Slot::default();
+                let mut slot = Slot {
+                    incident_unknown: input.sealed.first().is_none_or(|e| e.id().get() != 1),
+                    ..Slot::default()
+                };
                 for (index, trigger) in plan.triggers.iter().enumerate() {
                     match trigger {
                         Trigger::Hysteresis(_, _) => {
@@ -104,6 +127,12 @@ impl Engine {
                     .iter()
                     .chain(plan.value.iter())
                     .chain(plan.lets.iter().map(|(_, e)| e))
+                    .chain(plan.selector.iter())
+                    .chain(plan.triggers.iter().flat_map(|t| match t {
+                        Trigger::Rise(e) | Trigger::Fall(e) => vec![e],
+                        Trigger::Hysteresis(on, off) => vec![on, off],
+                        _ => Vec::new(),
+                    }))
                     .any(held)
                 {
                     notices.push((
@@ -144,9 +173,11 @@ impl Engine {
         }
         // Frozen result/incident records are readable independently of the opaque state.
         // Restore their last transitions; never interpret the unknown checkpoint bytes.
+        let mut last_result = None;
         for envelope in &input.sealed {
             match envelope.record() {
                 Record::Rules(RulesRecord::RuleResult(r)) => {
+                    last_result = Some(r);
                     let instance = match &r.instance {
                         InstanceKey::Thing(id) => id.clone(),
                         InstanceKey::Across => String::new(),
@@ -203,36 +234,66 @@ impl Engine {
                         match event.event {
                             IncidentKind::Enter | IncidentKind::Confirmed => {
                                 slot.incident = Some(event.clone());
-                                slot.incident_start = next
-                                    .chained
-                                    .values()
-                                    .find(|r| r.result_key == event.result_key)
-                                    .map(|r| r.event_time);
-                                slot.incident_provisional = false;
+                                let opening = last_result.filter(|r| {
+                                    r.result_key == event.result_key
+                                        && r.revision == event.result_revision
+                                });
+                                slot.incident_start = opening.map(|r| r.event_time);
+                                slot.incident_unknown =
+                                    opening.is_none() && event.event != IncidentKind::Confirmed;
+                                slot.incident_provisional = event.event == IncidentKind::Enter
+                                    && opening.is_some_and(|r| !r.final_result);
+                                if event.event == IncidentKind::Confirmed {
+                                    slot.early_actions.clear();
+                                }
                             }
                             IncidentKind::Exit | IncidentKind::Retracted => {
+                                slot.incident_unknown = false;
                                 slot.incident = None;
                                 slot.incident_start = None;
                             }
                         }
                     }
                 }
+                Record::Rules(RulesRecord::ActionRequest(action)) => {
+                    if let Some(slot) = next.slots.values_mut().find(|s| {
+                        s.incident
+                            .as_ref()
+                            .is_some_and(|i| i.incident_key == action.incident_key)
+                            && s.incident_provisional
+                    }) {
+                        slot.early_actions.push(action.action_id);
+                    }
+                }
+                Record::Rules(RulesRecord::ActionRetraction(action)) => {
+                    for slot in next.slots.values_mut() {
+                        slot.early_actions.retain(|id| id != &action.action_id);
+                    }
+                }
                 _ => {}
+            }
+        }
+        for ((rule, instance), slot) in &next.slots {
+            if slot.incident_unknown
+                && let Some(plan) = next.plans.iter().find(|p| p.id.as_str() == rule)
+            {
+                notices.push((
+                    plan.clone(),
+                    instance.clone(),
+                    "state rebuilt: incident state unknown after an unreadable checkpoint format",
+                ));
             }
         }
         let mut output = Vec::new();
         for (plan, instance, detail) in notices {
-            let already=input.sealed.iter().rev().take_while(|e|!matches!(e.record(),Record::Rules(RulesRecord::Tick(_)))).any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleHealth(h)) if h.rule_id==plan.id&&h.instance==instance_key(&plan,&instance)&&h.detail==detail));
-            if !already {
-                next.health(
-                    &plan,
-                    &instance,
-                    HealthState::InputsUnavailable,
-                    input.tick.event_time,
-                    detail,
-                    &mut output,
-                )?;
-            }
+            next.health(
+                &plan,
+                &instance,
+                HealthState::InputsUnavailable,
+                input.tick.event_time,
+                detail,
+                &mut output,
+            )?;
         }
         next.checkpoint(&mut output)?;
         *self = next;

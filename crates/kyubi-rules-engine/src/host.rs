@@ -202,17 +202,6 @@ pub async fn recover(
     page: Limit,
 ) -> Result<(), Error> {
     let mut at = 0;
-    if let Some((index, checkpoint)) = existing.iter().enumerate().rev().find_map(|(i, e)| {
-        if let Record::Rules(RulesRecord::RuleCheckpoint(c)) = e.record() {
-            Some((i, c))
-        } else {
-            None
-        }
-    }) && checkpoint.state_format != crate::runtime::checkpoint::STATE_FORMAT
-    {
-        return recover_unreadable(engine, existing, index, readers, writer, model, page).await;
-    }
-
     // A partial group is deliberately skipped: replay the preceding tick/group so all
     // record kinds, including missing sibling checkpoints, are deduplicated uniformly.
     let mut end = existing.len();
@@ -233,7 +222,14 @@ pub async fn recover(
         {
             start -= 1;
         }
-        if let Ok(references) = engine.checkpoint_evidence(&existing[start..end]) {
+        if existing[start..end].iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleCheckpoint(c)) if c.state_format!=crate::runtime::checkpoint::STATE_FORMAT)) {
+            return recover_unreadable(engine,existing,existing[start..end].iter().rposition(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleCheckpoint(c)) if c.state_format!=crate::runtime::checkpoint::STATE_FORMAT)).map(|i|start+i).ok_or(Error::Fork(existing[start].id().get()))?,readers,writer,model,page).await;
+        }
+        let probe = engine.clone();
+        let group = existing[start..end].to_vec();
+        let references =
+            tokio::task::spawn_blocking(move || probe.checkpoint_evidence(&group)).await?;
+        if let Ok(references) = references {
             let mut evidence = BTreeMap::new();
             for reference in references {
                 let reader = readers
@@ -418,7 +414,59 @@ async fn recover_unreadable(
             }
         }
     }
+    // Backfill names its gap explicitly; fetch that bounded evidence even when
+    // the gap began before the replay floor. Never manufacture a replacement gap.
+    let gaps = evidence
+        .values()
+        .filter_map(|(e, _)| match e.record() {
+            Record::RawPayload(r) => match &r.late {
+                Some(kyubi_core::LateDelivery::Backfill { gap }) => Some(gap.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<std::collections::BTreeSet<_>>();
+    for reference in gaps {
+        if evidence.contains_key(&(reference.log.clone(), reference.seq)) {
+            continue;
+        }
+        if evidence.len() >= engine.policy.input_records_per_tick {
+            return Err(crate::runtime::Error::Evidence(
+                "recovery input record budget exceeded".into(),
+            )
+            .into());
+        }
+        let envelope = exact(readers, &reference).await?;
+        if !matches!(envelope.record(), Record::DataGap(_)) {
+            return Err(
+                crate::runtime::Error::Evidence("backfill reference is not a gap".into()).into(),
+            );
+        }
+        let merged = ticks
+            .iter()
+            .find(|t| {
+                t.positions
+                    .iter()
+                    .any(|p| p.log == reference.log && p.seq >= reference.seq.get())
+            })
+            .map(|t| t.event_time)
+            .unwrap_or(floor);
+        evidence.insert((reference.log, reference.seq), (envelope, merged));
+    }
+    let mut tail_start = existing.len();
+    while tail_start > index + 1
+        && match existing[tail_start - 1].record() {
+            Record::Rules(RulesRecord::RuleCheckpoint(c)) => {
+                c.state_format == crate::runtime::checkpoint::STATE_FORMAT
+            }
+            Record::Rules(RulesRecord::RuleHealth(h)) => h.detail.starts_with("state rebuilt:"),
+            _ => false,
+        }
+    {
+        tail_start -= 1;
+    }
     let input = crate::runtime::recovery::Rebuild {
+        tail_start,
         floor,
         tick,
         evidence: evidence
@@ -434,13 +482,20 @@ async fn recover_unreadable(
         Ok::<_, crate::runtime::Error>((proposed, output))
     })
     .await??;
-    let sealed = writer
-        .append(output.iter().map(|e| e.record().clone()).collect())
-        .await?;
-    if sealed != output {
-        return Err(Error::Fork(
-            sealed.first().map(|e| e.id().get()).unwrap_or(0),
-        ));
+    let already = existing.len() - tail_start;
+    if output.len() < already || output[..already] != existing[tail_start..] {
+        return Err(Error::Fork(existing[tail_start].id().get()));
+    }
+    let missing = &output[already..];
+    if !missing.is_empty() {
+        let sealed = writer
+            .append(missing.iter().map(|e| e.record().clone()).collect())
+            .await?;
+        if sealed != missing {
+            return Err(Error::Fork(
+                sealed.first().map(|e| e.id().get()).unwrap_or(0),
+            ));
+        }
     }
     *engine = proposed;
     Ok(())

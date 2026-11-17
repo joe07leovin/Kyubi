@@ -193,6 +193,70 @@ fn compatible(pack: &Pack, a: &str, b: &str) -> Result<(), Error> {
     pack.convert(0.0, a, b)?;
     Ok(())
 }
+// Compound relationships are explicit catalogue entries/aliases. The engine knows
+// arithmetic syntax and clock seconds, never a table of physical dimensions.
+fn product_unit(
+    pack: &Pack,
+    left: &str,
+    right: &str,
+    divide: bool,
+) -> Result<(String, f64), Error> {
+    if right.is_empty() || right == "1" {
+        return Ok((left.into(), 1.0));
+    }
+    if !divide && (left.is_empty() || left == "1") {
+        return Ok((right.into(), 1.0));
+    }
+    if divide && left == right {
+        return Ok((String::new(), 1.0));
+    }
+    let (_, b) = pack.resolve(right)?;
+    let a = if left.is_empty() {
+        None
+    } else {
+        Some(pack.resolve(left)?.1)
+    };
+    if b.offset != 0.0 || a.is_some_and(|a| a.offset != 0.0) {
+        return Err(Error::Type("affine compound quantity".into()));
+    }
+    let af = a.map(|a| a.factor).unwrap_or(1.0);
+    if let Ok((_, one)) = pack.resolve("1") {
+        if b.dimension == one.dimension {
+            return Ok((
+                left.into(),
+                if divide {
+                    one.factor / b.factor
+                } else {
+                    b.factor / one.factor
+                },
+            ));
+        }
+        if !divide && a.is_some_and(|a| a.dimension == one.dimension) {
+            return Ok((right.into(), af / one.factor));
+        }
+    }
+    if divide && a.is_some_and(|a| a.dimension == b.dimension) {
+        return Ok((String::new(), af / b.factor));
+    }
+    let expression = format!(
+        "({}){}({right})",
+        if left.is_empty() { "1" } else { left },
+        if divide { "/" } else { "." }
+    );
+    let (unit, result) = pack.resolve(&expression)?;
+    if result.offset != 0.0 {
+        return Err(Error::Type("affine compound quantity".into()));
+    }
+    let factor = if divide {
+        af / b.factor / result.factor
+    } else {
+        af * b.factor / result.factor
+    };
+    if !factor.is_finite() {
+        return Err(Error::Type("compound conversion overflow".into()));
+    }
+    Ok((unit.into(), factor))
+}
 /// Verify every name, function and unit before admitting execution.
 /// # Errors
 /// Refuses unknown names, illegal arities, incompatible units and excess AST work.
@@ -239,16 +303,14 @@ pub fn check(
                 ("and" | "or" | "xor" | "&&" | "||", Type::Bool, Type::Bool) => Ok(Type::Bool),
                 ("==" | "!=", a, b) if a == b => Ok(Type::Bool),
                 (op, Type::Number(au), Type::Number(bu)) => {
+                    if matches!(op, "*" | "/") {
+                        return Ok(Type::Number(product_unit(pack, au, bu, op == "/")?.0));
+                    }
                     compatible(pack, au, bu)?;
                     match op {
                         "<" | ">" | "<=" | ">=" | "==" | "!=" => Ok(Type::Bool),
                         "+" | "-" => Ok(if au.is_empty() { b } else { a }),
-                        "*" if au.is_empty() || bu.is_empty() => {
-                            Ok(if au.is_empty() { b } else { a })
-                        }
-                        "/" if bu.is_empty() => Ok(a),
-                        "/" => Ok(Type::Number(String::new())),
-                        _ => Err(Error::Type(format!("undeclared compound unit for {op}"))),
+                        _ => Err(Error::Type(op.into())),
                     }
                 }
                 _ => Err(Error::Type(op.clone())),
@@ -280,6 +342,8 @@ pub fn check(
                         return Err(Error::Type(name.clone()));
                     }
                     Ok(Type::Bool)
+                } else if name == "count" {
+                    Ok(Type::Number(String::new()))
                 } else {
                     Ok(ty)
                 };
@@ -392,8 +456,18 @@ pub fn check(
                 }
                 "within" | "flatline" | "deadband_changed" => Ok(Type::Bool),
                 "count" | "count_of" | "transitions" => Ok(Type::Number(String::new())),
-                "age" | "time_in" | "mean_time_between" | "mean_time_in" => {
-                    Ok(Type::Number(String::new()))
+                "age" => Ok(Type::Number(pack.resolve("ms")?.0.into())),
+                "time_in" | "mean_time_between" | "mean_time_in" => {
+                    Ok(Type::Number(pack.resolve("s")?.0.into()))
+                }
+                "integral" | "rate" | "rate_of_change" => {
+                    let Type::Number(unit) = first else {
+                        return Err(fail());
+                    };
+                    pack.resolve("s")?;
+                    Ok(Type::Number(
+                        product_unit(pack, &unit, "s", name != "integral")?.0,
+                    ))
                 }
                 _ => Ok(first),
             }
@@ -517,6 +591,23 @@ fn binary(op: &str, a: Evaluated, b: Evaluated, pack: &Pack) -> Evaluated {
             _ => Evaluated::unknown(),
         };
     };
+    if matches!(op, "*" | "/") {
+        let Ok((unit, factor)) = product_unit(pack, au, bu, op == "/") else {
+            return Evaluated::unknown();
+        };
+        let value = if op == "*" && factor == 1.0 {
+            if let (Value::Integer(x, _), Value::Integer(y, _)) = (&a.value, &b.value) {
+                x.checked_mul(*y)
+                    .map(|v| Value::Integer(v, unit))
+                    .unwrap_or(Value::Unknown)
+            } else {
+                finite(av * bv, &unit)
+            }
+        } else {
+            finite((if op == "/" { av / bv } else { av * bv }) * factor, &unit)
+        };
+        return Evaluated { value, quality: q };
+    }
     if au != bu && !au.is_empty() && !bu.is_empty() {
         let Ok(converted) = pack.convert(bv, bu, au) else {
             return Evaluated::unknown();
@@ -818,7 +909,7 @@ fn call(
             "age" => samples
                 .last()
                 .and_then(|s| at.checked_sub(s.at))
-                .map(|v| Evaluated::good(Value::Integer(v, String::new())))
+                .map(|v| Evaluated::good(Value::Integer(v, "ms".into())))
                 .unwrap_or_else(Evaluated::unknown),
             _ => Evaluated::unknown(),
         });
@@ -899,7 +990,11 @@ fn call(
             .trim_matches(['\'', '"']);
         for times in times.windows(2) {
             *cost = cost.checked_sub(1).ok_or(Error::Cost)?;
-            let v = view.value(input, times[0]);
+            let v = if matches!(name, "time_weighted_mean" | "integral") {
+                evaluate(first, view, pack, times[0], cost)?
+            } else {
+                view.value(input, times[0])
+            };
             q = quality(q, v.quality);
             if !v.complete() {
                 return Ok(Evaluated::unknown());
@@ -939,12 +1034,14 @@ fn call(
             }
         }
         let value = match name {
-            "integral" => finite(total, &unit),
+            "integral" => product_unit(pack, &unit, "s", false)
+                .map(|(unit, factor)| finite(total * factor, &unit))
+                .unwrap_or(Value::Unknown),
             "time_weighted_mean" => finite(total / ((end - start) as f64 / 1000.0), &unit),
-            "time_in" => finite(total, ""),
-            "mean_time_in" => finite(total / count as f64, ""),
+            "time_in" => finite(total, "s"),
+            "mean_time_in" => finite(total / count as f64, "s"),
             "mean_time_between" => {
-                finite(intervals.iter().sum::<f64>() / intervals.len() as f64, "")
+                finite(intervals.iter().sum::<f64>() / intervals.len() as f64, "s")
             }
             _ => Value::Integer(count, String::new()),
         };
@@ -1039,7 +1136,14 @@ fn call(
                 value: exact
                     .map(|n| {
                         if name == "rate" {
-                            finite(n as f64 / ((end - start) as f64 / 1000.0), unit)
+                            product_unit(pack, unit, "s", true)
+                                .map(|(unit, factor)| {
+                                    finite(
+                                        n as f64 / ((end - start) as f64 / 1000.0) * factor,
+                                        &unit,
+                                    )
+                                })
+                                .unwrap_or(Value::Unknown)
                         } else {
                             Value::Integer(n, unit.into())
                         }
@@ -1136,7 +1240,13 @@ fn call(
         _ => return Ok(Evaluated::unknown()),
     };
     Ok(Evaluated {
-        value: finite(result, unit),
+        value: if matches!(name, "rate" | "rate_of_change") {
+            product_unit(pack, unit, "s", true)
+                .map(|(unit, factor)| finite(result * factor, &unit))
+                .unwrap_or(Value::Unknown)
+        } else {
+            finite(result, unit)
+        },
         quality: q,
     })
 }

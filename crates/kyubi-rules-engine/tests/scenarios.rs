@@ -155,144 +155,147 @@ async fn one_hundred_partial_seals_recover_every_record_once() {
 #[test]
 fn edit_keeps_open_incident_and_refuses_action_rename() {
     use kyubi_core::rules::{Bytes, RuleDefinition, definition_hash, tests_digest};
-    let mut engine = support::engine();
-    let model = support::layout();
-    let raw_log = support::log(LogKind::Raw);
-    let def_log = support::log(LogKind::Definitions);
-    let mut raw = Chain::new(raw_log.clone());
-    let mut defs = Chain::new(def_log.clone());
-    let rows = vec![
-        raw.append(support::snapshot()).expect("context"),
-        raw.append(support::reading(1000, 20)).expect("value"),
-    ];
-    for now in (1000..=5000).step_by(1000) {
-        engine
-            .tick(
-                Tick {
-                    event_time: now,
-                    positions: vec![Position {
-                        log: raw_log.clone(),
-                        seq: 2,
-                    }],
-                },
-                BTreeMap::from([(
-                    raw_log.clone(),
-                    if now == 1000 {
-                        rows.clone()
-                    } else {
-                        Vec::new()
+    for carry in [false, true] {
+        let mut engine = support::engine();
+        let model = support::layout();
+        let raw_log = support::log(LogKind::Raw);
+        let def_log = support::log(LogKind::Definitions);
+        let mut raw = Chain::new(raw_log.clone());
+        let mut defs = Chain::new(def_log.clone());
+        let rows = vec![
+            raw.append(support::snapshot()).expect("context"),
+            raw.append(support::reading(1000, 20)).expect("value"),
+        ];
+        for now in (1000..=5000).step_by(1000) {
+            engine
+                .tick(
+                    Tick {
+                        event_time: now,
+                        positions: vec![Position {
+                            log: raw_log.clone(),
+                            seq: 2,
+                        }],
                     },
-                )]),
+                    BTreeMap::from([(
+                        raw_log.clone(),
+                        if now == 1000 {
+                            rows.clone()
+                        } else {
+                            Vec::new()
+                        },
+                    )]),
+                    &model,
+                )
+                .expect("tick");
+        }
+        let text = support::rule()
+            .replace("version: 1", "version: 2")
+            .replace("x > 10", "x > 12")
+            + &format!("\ncarry_over: {carry}\n");
+        let document = kyubi_rules_lang::document::Document::parse(
+            kyubi_rules_lang::document::Kind::Rule,
+            &text,
+            kyubi_rules_lang::document::Limits {
+                bytes: 65536,
+                depth: 64,
+            },
+            &support::pack(),
+        )
+        .expect("edit");
+        let canonical = document.canonical_yaml().expect("canonical");
+        let record = RuleDefinition {
+            rule_id: kyubi_core::rules::RuleId::new("test-rule").expect("id"),
+            version: 2,
+            previous: None,
+            def_hash: definition_hash(&canonical),
+            canonical: Bytes(canonical),
+            tests_digest: tests_digest(b"fixture"),
+            author: "test".into(),
+            reason: "changed floor".into(),
+        };
+        let edit = defs
+            .append(
+                RulesRecord::RuleDefinition(record)
+                    .into_record()
+                    .expect("definition"),
+            )
+            .expect("seal");
+        let tick = Tick {
+            event_time: 6000,
+            positions: vec![
+                Position {
+                    log: raw_log.clone(),
+                    seq: 2,
+                },
+                Position {
+                    log: def_log.clone(),
+                    seq: 1,
+                },
+            ],
+        };
+        let output = engine
+            .tick(
+                tick,
+                BTreeMap::from([(raw_log.clone(), Vec::new()), (def_log.clone(), vec![edit])]),
                 &model,
             )
-            .expect("tick");
+            .expect("apply edit");
+        assert!(output.iter().all(|e|!matches!(e.record(),Record::Rules(RulesRecord::IncidentEvent(v))if v.event==kyubi_core::rules::IncidentKind::Enter)));
+        assert!(output.iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleHealth(v))if v.detail.contains("closed by edit"))));
+        let renamed = text
+            .replace("version: 2", "version: 3")
+            .replace("name: note", "name: renamed");
+        let document = kyubi_rules_lang::document::Document::parse(
+            kyubi_rules_lang::document::Kind::Rule,
+            &renamed,
+            kyubi_rules_lang::document::Limits {
+                bytes: 65536,
+                depth: 64,
+            },
+            &support::pack(),
+        )
+        .expect("renamed proposal");
+        let canonical = document.canonical_yaml().expect("canonical");
+        let record = RuleDefinition {
+            rule_id: kyubi_core::rules::RuleId::new("test-rule").expect("id"),
+            version: 3,
+            previous: None,
+            def_hash: definition_hash(&canonical),
+            canonical: Bytes(canonical),
+            tests_digest: tests_digest(b"fixture"),
+            author: "test".into(),
+            reason: "rename".into(),
+        };
+        let renamed = defs
+            .append(
+                RulesRecord::RuleDefinition(record)
+                    .into_record()
+                    .expect("record"),
+            )
+            .expect("seal");
+        let before = engine.head().cloned();
+        let refusal = engine
+            .tick(
+                Tick {
+                    event_time: 7000,
+                    positions: vec![
+                        Position {
+                            log: raw_log.clone(),
+                            seq: 2,
+                        },
+                        Position {
+                            log: def_log.clone(),
+                            seq: 2,
+                        },
+                    ],
+                },
+                BTreeMap::from([(raw_log, Vec::new()), (def_log, vec![renamed])]),
+                &model,
+            )
+            .expect_err("rename refused while open");
+        assert!(refusal.to_string().contains("action"));
+        assert_eq!(engine.head(), before.as_ref());
     }
-    let text = support::rule()
-        .replace("version: 1", "version: 2")
-        .replace("x > 10", "x > 12");
-    let document = kyubi_rules_lang::document::Document::parse(
-        kyubi_rules_lang::document::Kind::Rule,
-        &text,
-        kyubi_rules_lang::document::Limits {
-            bytes: 65536,
-            depth: 64,
-        },
-        &support::pack(),
-    )
-    .expect("edit");
-    let canonical = document.canonical_yaml().expect("canonical");
-    let record = RuleDefinition {
-        rule_id: kyubi_core::rules::RuleId::new("test-rule").expect("id"),
-        version: 2,
-        previous: None,
-        def_hash: definition_hash(&canonical),
-        canonical: Bytes(canonical),
-        tests_digest: tests_digest(b"fixture"),
-        author: "test".into(),
-        reason: "changed floor".into(),
-    };
-    let edit = defs
-        .append(
-            RulesRecord::RuleDefinition(record)
-                .into_record()
-                .expect("definition"),
-        )
-        .expect("seal");
-    let tick = Tick {
-        event_time: 6000,
-        positions: vec![
-            Position {
-                log: raw_log.clone(),
-                seq: 2,
-            },
-            Position {
-                log: def_log.clone(),
-                seq: 1,
-            },
-        ],
-    };
-    let output = engine
-        .tick(
-            tick,
-            BTreeMap::from([(raw_log.clone(), Vec::new()), (def_log.clone(), vec![edit])]),
-            &model,
-        )
-        .expect("apply edit");
-    assert!(output.iter().all(|e|!matches!(e.record(),Record::Rules(RulesRecord::IncidentEvent(v))if v.event==kyubi_core::rules::IncidentKind::Enter)));
-    assert!(output.iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleHealth(v))if v.detail.contains("closed by edit"))));
-    let renamed = text
-        .replace("version: 2", "version: 3")
-        .replace("name: note", "name: renamed");
-    let document = kyubi_rules_lang::document::Document::parse(
-        kyubi_rules_lang::document::Kind::Rule,
-        &renamed,
-        kyubi_rules_lang::document::Limits {
-            bytes: 65536,
-            depth: 64,
-        },
-        &support::pack(),
-    )
-    .expect("renamed proposal");
-    let canonical = document.canonical_yaml().expect("canonical");
-    let record = RuleDefinition {
-        rule_id: kyubi_core::rules::RuleId::new("test-rule").expect("id"),
-        version: 3,
-        previous: None,
-        def_hash: definition_hash(&canonical),
-        canonical: Bytes(canonical),
-        tests_digest: tests_digest(b"fixture"),
-        author: "test".into(),
-        reason: "rename".into(),
-    };
-    let renamed = defs
-        .append(
-            RulesRecord::RuleDefinition(record)
-                .into_record()
-                .expect("record"),
-        )
-        .expect("seal");
-    let before = engine.head().cloned();
-    let refusal = engine
-        .tick(
-            Tick {
-                event_time: 7000,
-                positions: vec![
-                    Position {
-                        log: raw_log.clone(),
-                        seq: 2,
-                    },
-                    Position {
-                        log: def_log.clone(),
-                        seq: 2,
-                    },
-                ],
-            },
-            BTreeMap::from([(raw_log, Vec::new()), (def_log, vec![renamed])]),
-            &model,
-        )
-        .expect_err("rename refused while open");
-    assert!(refusal.to_string().contains("action"));
-    assert_eq!(engine.head(), before.as_ref());
 }
 
 #[test]
@@ -779,104 +782,111 @@ fn chained_windows_wait_for_final_and_across_names_unknown_members() {
         plan::{Plan, order},
         runtime::Engine,
     };
-    let policy = support::policy();
-    let pack = support::pack();
-    let upstream = Plan::check(
-        &support::rule(),
-        &support::binding(),
-        &pack,
-        &policy,
-        BTreeMap::new(),
-    )
-    .expect("upstream");
-    let downstream = support::rule()
-        .replace("id: test-rule", "id: downstream")
-        .replace("of: this", "of: {result: test-rule, instance: this}");
-    let binding = support::binding().replace("test-rule", "downstream");
-    let downstream =
-        Plan::check(&downstream, &binding, &pack, &policy, BTreeMap::new()).expect("downstream");
-    let across = support::rule()
-        .replace("id: test-rule", "id: aggregate")
-        .replace("for_each:", "across:")
-        .replace(
-            "condition: 'x > 10', value: 'last(x)'",
-            "condition: 'sum(over: things, of: x) > 10', value: 'sum(over: things, of: x)'",
+    for chained_across in [false, true] {
+        let policy = support::policy();
+        let pack = support::pack();
+        let upstream = Plan::check(
+            &support::rule(),
+            &support::binding(),
+            &pack,
+            &policy,
+            BTreeMap::new(),
+        )
+        .expect("upstream");
+        let downstream = support::rule()
+            .replace("id: test-rule", "id: downstream")
+            .replace("of: this", "of: {result: test-rule, instance: this}");
+        let binding = support::binding().replace("test-rule", "downstream");
+        let downstream = Plan::check(&downstream, &binding, &pack, &policy, BTreeMap::new())
+            .expect("downstream");
+        let across = support::rule()
+            .replace("id: test-rule", "id: aggregate")
+            .replace("for_each:", "across:")
+            .replace(
+                "condition: 'x > 10', value: 'last(x)'",
+                "condition: 'sum(over: things, of: x) > 10', value: 'sum(over: things, of: x)'",
+            );
+        let across = if chained_across {
+            across.replace("of: this", "of: {result: test-rule, instance: all}")
+        } else {
+            across
+        };
+        let across = Plan::check(
+            &across,
+            &support::binding().replace("test-rule", "aggregate"),
+            &pack,
+            &policy,
+            BTreeMap::new(),
+        )
+        .expect("aggregate");
+        assert!(
+            order(std::slice::from_ref(&downstream), &policy).is_err(),
+            "missing upstream refused"
         );
-    let across = Plan::check(
-        &across,
-        &support::binding().replace("test-rule", "aggregate"),
-        &pack,
-        &policy,
-        BTreeMap::new(),
-    )
-    .expect("aggregate");
-    assert!(
-        order(std::slice::from_ref(&downstream), &policy).is_err(),
-        "missing upstream refused"
-    );
-    let mut engine = Engine::new(
-        SiteId::new("site-a").expect("site"),
-        support::log(LogKind::Rules),
-        vec![downstream, across, upstream],
-        pack,
-        policy,
-        Hash32::from_bytes([0; 32]),
-    )
-    .expect("topological engine");
-    let mut snapshot = support::snapshot();
-    if let Record::ContextSnapshot(s) = &mut snapshot {
-        s.things.push(Thing {
-            entity: "machine".into(),
-            id: "machine-b".into(),
-            fields: BTreeMap::new(),
-        });
-        s.current.clear();
-        s.closed.clear();
-        s.transition(None).expect("context");
-    }
-    let mut raw = Chain::new(support::log(LogKind::Raw));
-    let source = vec![
-        raw.append(snapshot).expect("snapshot"),
-        raw.append(support::reading(1000, 20)).expect("reading"),
-    ];
-    let mut all = Vec::new();
-    for now in (1000..=8000).step_by(1000) {
-        all.extend(
-            engine
-                .tick(
-                    Tick {
-                        event_time: now,
-                        positions: vec![Position {
-                            log: raw.log().clone(),
-                            seq: 2,
-                        }],
-                    },
-                    BTreeMap::from([(
-                        raw.log().clone(),
-                        if now == 1000 {
-                            source.clone()
-                        } else {
-                            Vec::new()
+        let mut engine = Engine::new(
+            SiteId::new("site-a").expect("site"),
+            support::log(LogKind::Rules),
+            vec![downstream, across, upstream],
+            pack,
+            policy,
+            Hash32::from_bytes([0; 32]),
+        )
+        .expect("topological engine");
+        let mut snapshot = support::snapshot();
+        if let Record::ContextSnapshot(s) = &mut snapshot {
+            s.things.push(Thing {
+                entity: "machine".into(),
+                id: "machine-b".into(),
+                fields: BTreeMap::new(),
+            });
+            s.current.clear();
+            s.closed.clear();
+            s.transition(None).expect("context");
+        }
+        let mut raw = Chain::new(support::log(LogKind::Raw));
+        let source = vec![
+            raw.append(snapshot).expect("snapshot"),
+            raw.append(support::reading(1000, 20)).expect("reading"),
+        ];
+        let mut all = Vec::new();
+        for now in (1000..=8000).step_by(1000) {
+            all.extend(
+                engine
+                    .tick(
+                        Tick {
+                            event_time: now,
+                            positions: vec![Position {
+                                log: raw.log().clone(),
+                                seq: 2,
+                            }],
                         },
-                    )]),
-                    &support::layout(),
-                )
-                .expect("tick"),
-        );
-    }
-    for (i, e) in all.iter().enumerate() {
-        if let Record::Rules(RulesRecord::RuleResult(r)) = e.record()
-            && r.rule_id.as_str() == "downstream"
-            && r.final_result
-        {
-            assert!(all[..i].iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleResult(u)) if u.rule_id.as_str()=="test-rule"&&u.instance==r.instance&&u.window==r.window&&u.final_result)));
-            if r.value != Value::Unknown {
-                assert!(r.inputs.iter().any(|i| i.log.kind == LogKind::Rules));
+                        BTreeMap::from([(
+                            raw.log().clone(),
+                            if now == 1000 {
+                                source.clone()
+                            } else {
+                                Vec::new()
+                            },
+                        )]),
+                        &support::layout(),
+                    )
+                    .expect("tick"),
+            );
+        }
+        for (i, e) in all.iter().enumerate() {
+            if let Record::Rules(RulesRecord::RuleResult(r)) = e.record()
+                && r.rule_id.as_str() == "downstream"
+                && r.final_result
+            {
+                assert!(all[..i].iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleResult(u)) if u.rule_id.as_str()=="test-rule"&&u.instance==r.instance&&u.window==r.window&&u.final_result)));
+                if r.value != Value::Unknown {
+                    assert!(r.inputs.iter().any(|i| i.log.kind == LogKind::Rules));
+                }
             }
         }
+        assert!(all.iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleHealth(h)) if h.rule_id.as_str()=="aggregate"&&h.state==HealthState::InputsUnavailable&&h.detail.contains("machine-b"))));
+        assert!(!all.iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::IncidentEvent(i)) if i.rule_id.as_str()=="aggregate")));
     }
-    assert!(all.iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleHealth(h)) if h.rule_id.as_str()=="aggregate"&&h.state==HealthState::InputsUnavailable&&h.detail.contains("machine-b"))));
-    assert!(!all.iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::IncidentEvent(i)) if i.rule_id.as_str()=="aggregate")));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1029,4 +1039,352 @@ fn early_incidents_confirm_or_retract_and_sibling_actions_share_cooldown() {
             if reverse { 2 } else { 0 }
         );
     }
+}
+
+#[test]
+fn captured_context_and_pack_changes_keep_each_samples_meaning_and_evidence() {
+    use kyubi_core::{
+        Hash32,
+        rules::{SiteId, Value},
+    };
+    use kyubi_rules_engine::{plan::Plan, runtime::Engine};
+    for change_pack in [false, true] {
+        let mut pack = support::pack();
+        pack.units.insert(
+            "site-pressure".into(),
+            kyubi_rules_lang::pack::Unit {
+                dimension: "pressure".into(),
+                factor: 100000.0,
+                offset: 0.0,
+                aliases: Vec::new(),
+                display: None,
+            },
+        );
+        let rule = support::rule().replace("unit: '1'", "unit: bar").replace(
+            "condition: 'x > 10', value: 'last(x)'",
+            "condition: 'true', value: 'sum(x,window.sample)'",
+        );
+        let policy = support::policy();
+        let plan =
+            Plan::check(&rule, &support::binding(), &pack, &policy, BTreeMap::new()).expect("plan");
+        let mut engine = Engine::new(
+            SiteId::new("site-a").expect("site"),
+            support::log(LogKind::Rules),
+            vec![plan],
+            pack.clone(),
+            policy,
+            Hash32::from_bytes([0; 32]),
+        )
+        .expect("engine");
+        let mut raw = Chain::new(support::log(LogKind::Raw));
+        let mut seq = 0;
+        let mut defs = Chain::new(support::log(LogKind::Definitions));
+        let mut defseq = 0;
+        let mut final_result = None;
+        for now in (1000..=4000).step_by(1000) {
+            let mut rows = Vec::new();
+            let mut revisions = Vec::new();
+            if now <= 2000 {
+                if now == 1000 || !change_pack {
+                    let Record::ContextSnapshot(mut snapshot) = support::snapshot() else {
+                        panic!("snapshot")
+                    };
+                    snapshot.version = format!("context-{now}");
+                    snapshot.valid_from = now;
+                    snapshot.current.clear();
+                    snapshot.closed.clear();
+                    snapshot.things[1].fields.insert(
+                        "unit".into(),
+                        Some(
+                            if change_pack {
+                                "site-pressure"
+                            } else if now == 1000 {
+                                "bar"
+                            } else {
+                                "Pa"
+                            }
+                            .into(),
+                        ),
+                    );
+                    snapshot.transition(None).expect("snapshot");
+                    rows.push(
+                        raw.append(Record::ContextSnapshot(snapshot))
+                            .expect("context"),
+                    );
+                }
+                if change_pack {
+                    pack.edition = format!("pack-{now}");
+                    pack.units.get_mut("site-pressure").expect("unit").factor =
+                        if now == 1000 { 100000.0 } else { 200000.0 };
+                    revisions.push(
+                        defs.append(
+                            RulesRecord::RulesPackRevision(pack.revision(None).expect("revision"))
+                                .into_record()
+                                .expect("pack record"),
+                        )
+                        .expect("sealed pack"),
+                    );
+                }
+                rows.push(
+                    raw.append(support::reading(
+                        now,
+                        if change_pack || now == 1000 {
+                            1
+                        } else {
+                            200000
+                        },
+                    ))
+                    .expect("reading"),
+                );
+                seq = rows.last().expect("rows").id().get();
+            }
+            if let Some(last) = revisions.last() {
+                defseq = last.id().get();
+            }
+            let output = engine
+                .tick(
+                    Tick {
+                        event_time: now,
+                        positions: vec![
+                            Position {
+                                log: raw.log().clone(),
+                                seq,
+                            },
+                            Position {
+                                log: defs.log().clone(),
+                                seq: defseq,
+                            },
+                        ],
+                    },
+                    BTreeMap::from([(raw.log().clone(), rows), (defs.log().clone(), revisions)]),
+                    &support::layout(),
+                )
+                .expect("tick");
+            for row in output {
+                if let Record::Rules(RulesRecord::RuleResult(r)) = row.record()
+                    && r.event_time == 2000
+                    && r.final_result
+                {
+                    final_result = Some(r.clone());
+                }
+            }
+        }
+        let result = final_result.expect("final window");
+        let value = match result.value {
+            Value::Integer(v, _) => v as f64,
+            Value::Quantity(v, _) => v.get(),
+            v => panic!("number: {v:?}"),
+        };
+        assert_eq!(value, 3.0);
+        assert_eq!(result.inputs[0].count, 2);
+        let prefix = if change_pack { "rules_pack" } else { "context" };
+        assert_eq!(
+            result
+                .as_of
+                .iter()
+                .filter(|r| r.name.starts_with(prefix))
+                .count(),
+            2,
+            "both historical revisions remain evidence"
+        );
+    }
+}
+
+#[test]
+fn trigger_table_and_event_episodes_have_exact_sealed_transitions() {
+    use kyubi_core::{
+        Hash32,
+        rules::{IncidentKind, SiteId},
+    };
+    use kyubi_rules_engine::{plan::Plan, runtime::Engine};
+    for (trigger, expected) in [
+        ("{on_change: [x]}", vec![1000, 2000, 3000, 4000]),
+        (
+            "{on_change: [x], deadband: {x: '5 1'}}",
+            vec![1000, 2000, 4000],
+        ),
+        ("{on_rise: 'x > 10'}", vec![2000]),
+        ("{on_fall: 'x > 10'}", vec![4000]),
+        (
+            "{hysteresis: {on: 'x > 10', off: 'x < 4'}}",
+            vec![2000, 4000],
+        ),
+        ("{every: 2s}", vec![2000, 4000]),
+    ] {
+        let text = support::rule()
+            .replace("windows:\n  sample: {span: 2s, ends_at: tick 2s}\n", "")
+            .replace(
+                "when: [{on_change: [x]}, {every: 2s}]",
+                &format!("when: [{trigger}]"),
+            )
+            .replace("late_up_to: 2s", "late_up_to: 0s")
+            .replace(
+                "kind: flag, condition: 'x > 10'",
+                "kind: event, condition: 'true'",
+            );
+        let policy = support::policy();
+        let pack = support::pack();
+        let plan = Plan::check(&text, &support::binding(), &pack, &policy, BTreeMap::new())
+            .expect("trigger plan");
+        let mut engine = Engine::new(
+            SiteId::new("site-a").expect("site"),
+            support::log(LogKind::Rules),
+            vec![plan],
+            pack,
+            policy,
+            Hash32::from_bytes([0; 32]),
+        )
+        .expect("engine");
+        let mut raw = Chain::new(support::log(LogKind::Raw));
+        let mut observed = Vec::new();
+        let mut enters = 0;
+        let mut exits = 0;
+        for (now, value) in [(1000, 5), (2000, 12), (3000, 13), (4000, 3)] {
+            let mut rows = Vec::new();
+            if now == 1000 {
+                rows.push(raw.append(support::snapshot()).expect("context"));
+            }
+            rows.push(raw.append(support::reading(now, value)).expect("reading"));
+            let seq = rows.last().expect("row").id().get();
+            for row in engine
+                .tick(
+                    Tick {
+                        event_time: now,
+                        positions: vec![Position {
+                            log: raw.log().clone(),
+                            seq,
+                        }],
+                    },
+                    BTreeMap::from([(raw.log().clone(), rows)]),
+                    &support::layout(),
+                )
+                .expect("tick")
+            {
+                match row.record() {
+                    Record::Rules(RulesRecord::RuleResult(r)) if r.final_result => {
+                        observed.push(r.event_time)
+                    }
+                    Record::Rules(RulesRecord::IncidentEvent(i)) => match i.event {
+                        IncidentKind::Enter => enters += 1,
+                        IncidentKind::Exit => exits += 1,
+                        _ => panic!("unexpected event"),
+                    },
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(observed, expected, "{trigger}");
+        assert_eq!(enters, expected.len(), "{trigger}");
+        assert_eq!(exits, expected.len(), "{trigger}");
+    }
+}
+
+#[test]
+fn held_gap_backfill_quality_skew_and_staleness_match_sealed_expected_file() {
+    use kyubi_core::{
+        DataGap, GapCause, Hash32, LateDelivery, RecordRef, TimestampMs,
+        reading::{QualityClass, SourceQuality},
+        rules::{ResultTruth, SiteId},
+    };
+    use kyubi_rules_engine::{plan::Plan, runtime::Engine};
+    let text = support::rule()
+        .replace("windows:\n  sample: {span: 2s, ends_at: tick 2s}\n", "")
+        .replace(
+            "when: [{on_change: [x]}, {every: 2s}]",
+            "when: [{every: 1s}]",
+        )
+        .replace("late_up_to: 2s", "late_up_to: 0s")
+        .replace("condition: 'x > 10'", "condition: 'held(x > 10,2s)'");
+    let policy = support::policy();
+    let pack = support::pack();
+    let plan = Plan::check(&text, &support::binding(), &pack, &policy, BTreeMap::new())
+        .expect("held plan");
+    let mut engine = Engine::new(
+        SiteId::new("site-a").expect("site"),
+        support::log(LogKind::Rules),
+        vec![plan],
+        pack,
+        policy,
+        Hash32::from_bytes([0; 32]),
+    )
+    .expect("engine");
+    let mut raw = Chain::new(support::log(LogKind::Raw));
+    let mut gap = None;
+    let mut seq = 0;
+    let mut observed = String::new();
+    for now in [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 30000] {
+        let mut rows = Vec::new();
+        if now == 1000 {
+            rows.push(raw.append(support::snapshot()).expect("context"));
+        }
+        if now == 2000 {
+            let sealed = raw
+                .append(Record::DataGap(DataGap {
+                    channel: support::channel().id(),
+                    cause: GapCause::Disconnected,
+                    last_seen: TimestampMs::new(1000),
+                    detected_at: TimestampMs::new(3000),
+                }))
+                .expect("gap");
+            gap = Some(RecordRef {
+                log: raw.log().clone(),
+                seq: sealed.id(),
+            });
+            rows.push(sealed);
+        }
+        if [1000, 4000, 5000, 6000, 7000, 8000].contains(&now) {
+            let mut reading = support::reading(now, 20);
+            if let Record::RawPayload(r) = &mut reading {
+                match now {
+                    5000 => {
+                        r.t_origin = Some(TimestampMs::new(2000));
+                        r.late = Some(LateDelivery::Backfill {
+                            gap: gap.clone().expect("gap"),
+                        });
+                    }
+                    6000 => {
+                        r.source_quality = Some(SourceQuality {
+                            class: QualityClass::Uncertain,
+                            native: None,
+                        })
+                    }
+                    7000 => r.t_origin = None,
+                    8000 => r.t_origin = Some(TimestampMs::new(-99000)),
+                    _ => {}
+                }
+            }
+            rows.push(raw.append(reading).expect("reading"));
+        }
+        if let Some(last) = rows.last() {
+            seq = last.id().get();
+        }
+        let output = engine
+            .tick(
+                Tick {
+                    event_time: now,
+                    positions: vec![Position {
+                        log: raw.log().clone(),
+                        seq,
+                    }],
+                },
+                BTreeMap::from([(raw.log().clone(), rows)]),
+                &support::layout(),
+            )
+            .expect("tick");
+        for row in output {
+            if let Record::Rules(RulesRecord::RuleResult(r)) = row.record()
+                && r.final_result
+                && r.event_time == now
+            {
+                observed.push_str(&format!("{now} {:?} complete={}\n", r.truth, r.complete));
+                if now == 3000 {
+                    assert!(r.inputs[0].count >= 2, "gap included in lineage");
+                }
+                if r.truth == ResultTruth::Unknown {
+                    assert!(!r.complete);
+                }
+            }
+        }
+    }
+    assert_eq!(observed, include_str!("fixtures/held-gap.expected"));
 }

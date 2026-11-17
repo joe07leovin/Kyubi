@@ -69,6 +69,7 @@ struct Slot {
     incident: Option<IncidentEvent>,
     incident_start: Option<i64>,
     incident_provisional: bool,
+    incident_unknown: bool,
     early_actions: Vec<Hash32>,
     cooldown: Option<i64>,
     cooldown_unknown: bool,
@@ -96,6 +97,7 @@ pub struct Engine {
     input_heads: BTreeMap<LogId, Hash32>,
     pending_definitions: PendingDefinitions,
     now: Option<i64>,
+    next_wake: Option<i64>,
     head: Option<Envelope>,
     pub(crate) retained: Vec<(LogId, Envelope, i64)>,
     intent_policy: Hash32,
@@ -139,6 +141,7 @@ impl Engine {
             input_heads: BTreeMap::new(),
             pending_definitions: BTreeMap::new(),
             now: None,
+            next_wake: None,
             head: None,
             retained: Vec::new(),
             intent_policy,
@@ -169,6 +172,20 @@ impl Engine {
         rows: BTreeMap<LogId, Vec<Envelope>>,
         model: &dyn Model,
     ) -> Result<Vec<Envelope>, Error> {
+        if self.next_wake.is_some_and(|wake| tick.event_time < wake)
+            && self.now.is_some_and(|now| tick.event_time > now)
+            && tick.event_time.rem_euclid(self.policy.tick_interval) == 0
+            && tick.positions == self.positions()
+            && rows
+                .iter()
+                .all(|(log, values)| values.is_empty() && self.positions.contains_key(log))
+        {
+            RulesRecord::Tick(tick.clone()).validate()?;
+            let mut output = Vec::new();
+            self.emit(RulesRecord::Tick(tick.clone()), &mut output)?;
+            self.now = Some(tick.event_time);
+            return Ok(output);
+        }
         let mut next = self.clone();
         let output = next.apply_tick(tick, rows, model)?;
         *self = next;
@@ -443,6 +460,14 @@ impl Engine {
         let horizon = self.plans.iter().map(|p| p.horizon).max().unwrap_or(0);
         let cutoff = tick.event_time.saturating_sub(horizon);
         self.world.prune(cutoff);
+        let upstreams = self
+            .plans
+            .iter()
+            .flat_map(|p| p.inputs.values())
+            .filter_map(|i| i.of["result"].as_str())
+            .collect::<BTreeSet<_>>();
+        self.chained
+            .retain(|(rule, _, _), _| upstreams.contains(rule.as_str()));
         let mut predecessors = BTreeMap::new();
         for ((rule, instance, _), result) in &self.chained {
             if result.event_time < cutoff {
@@ -460,6 +485,13 @@ impl Engine {
             .chained
             .values()
             .map(|r| (r.result_key, r.revision))
+            .chain(
+                self.slots
+                    .values()
+                    .flat_map(|s| s.windows.values())
+                    .filter_map(|w| w.previous.as_ref())
+                    .map(|r| (r.result_key, r.revision)),
+            )
             .collect::<BTreeSet<_>>();
         self.chained_refs
             .retain(|key, _| current_results.contains(key));
@@ -489,6 +521,19 @@ impl Engine {
         for s in self.world.settings.values().flatten() {
             keep.insert((s.reference.log.clone(), s.reference.seq));
         }
+        let mut definitions = BTreeSet::new();
+        for (log, envelope, _) in self.retained.iter().rev() {
+            let identity = match envelope.record() {
+                Record::Rules(RulesRecord::RuleDefinition(d)) => Some((d.rule_id.as_str(), false)),
+                Record::Rules(RulesRecord::BindingDefinition(d)) => {
+                    Some((d.rule_id.as_str(), true))
+                }
+                _ => None,
+            };
+            if identity.is_some_and(|id| definitions.insert(id)) {
+                keep.insert((log.clone(), envelope.id()));
+            }
+        }
         self.retained
             .retain(|(l, e, _)| keep.contains(&(l.clone(), e.id())));
         // Retained evidence is checkpoint input, never an unbounded second log.
@@ -509,7 +554,73 @@ impl Engine {
         if tick.event_time.rem_euclid(self.policy.checkpoint_interval) == 0 {
             self.checkpoint(&mut out)?;
         }
+        self.schedule_idle();
         Ok(out)
+    }
+    fn schedule_idle(&mut self) {
+        let Some(now) = self.now else {
+            self.next_wake = None;
+            return;
+        };
+        // Fixed window endpoints cannot change without new evidence. Clock-sensitive
+        // triggers use the full path; captured future metadata and health deadlines wake it.
+        if self.plans.iter().any(|p| {
+            p.windows.is_empty()
+                || p.triggers
+                    .iter()
+                    .any(|t| !matches!(t, Trigger::Every(_) | Trigger::Change(_, _)))
+        }) {
+            self.next_wake = None;
+            return;
+        }
+        let next_boundary = |interval: i64| {
+            now.div_euclid(interval)
+                .checked_add(1)
+                .and_then(|n| n.checked_mul(interval))
+                .unwrap_or(i64::MAX)
+        };
+        let mut wake = next_boundary(self.policy.checkpoint_interval);
+        for plan in &self.plans {
+            for w in plan.windows.values() {
+                wake = wake.min(next_boundary(w.interval));
+            }
+            for trigger in &plan.triggers {
+                if let Trigger::Every(interval) = trigger {
+                    wake = wake.min(next_boundary(*interval));
+                }
+            }
+        }
+        for ((rule, _), slot) in &self.slots {
+            if let Some(plan) = self.plans.iter().find(|p| p.id.as_str() == rule) {
+                for pending in slot.windows.values() {
+                    let close = pending.end.saturating_add(plan.late);
+                    if close > now {
+                        wake = wake.min(close);
+                    }
+                }
+            }
+            if !slot.health
+                && let Some(since) = slot.unavailable
+            {
+                let due = since.saturating_add(self.policy.unavailable_after);
+                if due > now {
+                    wake = wake.min(due);
+                }
+            }
+        }
+        for at in self
+            .world
+            .snapshots
+            .iter()
+            .map(|s| s.at)
+            .chain(self.world.packs.iter().map(|s| s.at))
+            .chain(self.world.settings.values().flatten().map(|s| s.at))
+        {
+            if at > now {
+                wake = wake.min(at);
+            }
+        }
+        self.next_wake = Some(wake);
     }
     fn evaluate_all(
         &mut self,
@@ -564,6 +675,7 @@ impl Engine {
                 instances = vec![String::new()];
             }
             for instance in instances {
+                let mut cost = self.policy.expression_cost;
                 let slot_key = (plan.id.as_str().into(), instance.clone());
                 let mut slot = self.slots.remove(&slot_key).unwrap_or_default();
                 let pack = self.world.pack(at).map(|p| &p.value).unwrap_or(&self.pack);
@@ -579,12 +691,12 @@ impl Engine {
                 };
                 if let Some(selector) = &plan.selector
                     && !plan.across
-                    && eval(selector, &plan, &view, pack, at, &self.policy)?.truth() != Truth::True
+                    && eval(selector, &plan, &view, pack, at, &mut cost)?.truth() != Truth::True
                 {
                     self.slots.insert(slot_key, slot);
                     continue;
                 }
-                let fired = triggers(&plan, &view, pack, &mut slot, at, is_tick, &self.policy)?;
+                let fired = triggers(&plan, &view, pack, &mut slot, at, is_tick, &mut cost)?;
                 if !is_tick && !plan.windows.is_empty() {
                     for window in plan.windows.values() {
                         let mut end = at
@@ -673,11 +785,18 @@ impl Engine {
                         window: Some(&pending.window),
                         chained_refs: &self.chained_refs,
                     }
-                    .upstream_final(pending.end, &mut self.policy.expression_cost.clone())?;
+                    .upstream_final(pending.end, &mut cost)?;
                     let final_result =
                         is_tick && now >= pending.end.saturating_add(plan.late) && upstream_final;
-                    let mut result =
-                        self.result(&plan, &instance, &pending, key, final_result, model)?;
+                    let mut result = self.result(
+                        &plan,
+                        &instance,
+                        &pending,
+                        key,
+                        final_result,
+                        model,
+                        &mut cost,
+                    )?;
                     if plan.triggers.iter().enumerate().any(|(i, t)| {
                         matches!(t, Trigger::Hysteresis(_, _))
                             && slot.edges.get(&i) == Some(&Truth::Unknown)
@@ -766,6 +885,10 @@ impl Engine {
         }
         Ok(())
     }
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "result evaluation shares the instance work budget"
+    )]
     fn result(
         &self,
         plan: &Plan,
@@ -774,6 +897,7 @@ impl Engine {
         key: Hash32,
         final_result: bool,
         model: &dyn Model,
+        cost: &mut usize,
     ) -> Result<RuleResult, Error> {
         let time = pending.end;
         let pack = self
@@ -794,13 +918,13 @@ impl Engine {
         let condition = plan
             .condition
             .as_ref()
-            .map(|e| eval(e, plan, &view, pack, time, &self.policy))
+            .map(|e| eval(e, plan, &view, pack, time, cost))
             .transpose()?
             .unwrap_or_else(|| Evaluated::good(Value::Bool(true)));
         let value = plan
             .value
             .as_ref()
-            .map(|e| eval(e, plan, &view, pack, time, &self.policy))
+            .map(|e| eval(e, plan, &view, pack, time, cost))
             .transpose()?
             .unwrap_or_else(|| condition.clone());
         let complete = condition.complete() && value.complete();
@@ -821,7 +945,7 @@ impl Engine {
             };
         let mut decided = Vec::new();
         for (name, e) in &plan.lets {
-            let v = eval(e, plan, &view, pack, time, &self.policy)?;
+            let v = eval(e, plan, &view, pack, time, cost)?;
             if matches!(v.value, Value::Bool(_) | Value::Unknown) {
                 decided.push(Decision {
                     name: name.clone(),
@@ -855,7 +979,7 @@ impl Engine {
             value: value.value,
             complete,
             quality,
-            as_of: view.as_of(time),
+            as_of: view.as_of(start, time),
             inputs: view.lineage(start, time),
             decided,
             supersedes: pending.previous.as_ref().and_then(|p| {
@@ -954,6 +1078,16 @@ impl Engine {
         if new.definition == old.definition && new.binding == old.binding {
             return Ok(());
         }
+        if new.carry_over
+            && (new.inputs != old.inputs
+                || new.windows != old.windows
+                || new.kind != old.kind
+                || new.across != old.across)
+        {
+            return Err(Error::Evidence(
+                "carry_over requires unchanged inputs, windows and scope".into(),
+            ));
+        }
         let old_names = old.actions.iter().map(|a| &a.name).collect::<BTreeSet<_>>();
         let new_names = new.actions.iter().map(|a| &a.name).collect::<BTreeSet<_>>();
         if (old_names != new_names || old.result_kind != new.result_kind)
@@ -976,8 +1110,11 @@ impl Engine {
             let Some(mut slot) = self.slots.remove(&key) else {
                 continue;
             };
-            for (result_key, pending) in std::mem::take(&mut slot.windows) {
-                let mut result = self.result(&old, &key.1, &pending, result_key, true, model)?;
+            let mut cost = self.policy.expression_cost;
+            let previous_windows = std::mem::take(&mut slot.windows);
+            for (result_key, pending) in &previous_windows {
+                let mut result =
+                    self.result(&old, &key.1, pending, *result_key, true, model, &mut cost)?;
                 if pending.end > now {
                     result.complete = false;
                     result.value = Value::Unknown;
@@ -996,9 +1133,27 @@ impl Engine {
                 "open windows closed by edit; incident and cooldown retained",
                 out,
             )?;
-            slot.last_values.clear();
-            slot.edges.clear();
-            slot.last_every.clear();
+            if new.carry_over {
+                for (_, mut pending) in previous_windows {
+                    let instance = instance_key(&new, &key.1);
+                    let episode = Episode {
+                        binding: BindingId {
+                            site: self.site.clone(),
+                            rule: new.id.clone(),
+                        },
+                        instance,
+                        window: pending.window.clone(),
+                    };
+                    let result_key = episode.result_key(&new.definition, &new.binding);
+                    pending.previous = None;
+                    slot.windows.insert(result_key, pending);
+                }
+            }
+            if !new.carry_over || new.triggers != old.triggers {
+                slot.last_values.clear();
+                slot.edges.clear();
+                slot.last_every.clear();
+            }
             slot.closed_until = None;
             self.slots.insert(key, slot);
         }
@@ -1046,7 +1201,7 @@ impl Engine {
         now: i64,
         out: &mut Vec<Envelope>,
     ) -> Result<(), Error> {
-        if plan.result_kind == "value" || !result.complete {
+        if slot.incident_unknown || plan.result_kind == "value" || !result.complete {
             return Ok(());
         }
         if (plan.result_kind == "event" && !result.final_result)
@@ -1307,14 +1462,14 @@ fn eval(
     view: &dyn View,
     pack: &Pack,
     at: i64,
-    policy: &Policy,
+    cost: &mut usize,
 ) -> Result<Evaluated, Error> {
     Ok(evaluate::evaluate(
-        &expand(expression, &plan.lets, &mut policy.expression_cost.clone())?,
+        &expand(expression, &plan.lets, cost)?,
         view,
         pack,
         at,
-        &mut policy.expression_cost.clone(),
+        cost,
     )?)
 }
 fn triggers(
@@ -1324,7 +1479,7 @@ fn triggers(
     slot: &mut Slot,
     at: i64,
     tick: bool,
-    policy: &Policy,
+    cost: &mut usize,
 ) -> Result<bool, Error> {
     let mut fire = false;
     for (index, trigger) in plan.triggers.iter().enumerate() {
@@ -1332,7 +1487,10 @@ fn triggers(
             Trigger::Every(ms) => {
                 if tick {
                     let bucket = at.div_euclid(*ms);
-                    if slot.last_every.insert(index, bucket) != Some(bucket) {
+                    let previous = slot.last_every.insert(index, bucket);
+                    if previous.is_some_and(|old| old != bucket)
+                        || (previous.is_none() && at.rem_euclid(*ms) == 0)
+                    {
                         fire = true;
                     }
                 }
@@ -1357,9 +1515,18 @@ fn triggers(
                                 _ => None,
                             }
                         }
-                        match (numeric(previous), numeric(&value), numeric(band)) {
-                            (Some(a), Some(b), Some(d)) => (a - b).abs() > d,
-                            _ => previous != &value,
+                        if let (Value::Integer(a, au), Value::Integer(b, bu), Value::Integer(d, du)) =
+                            (previous, &value, band)
+                            && au == bu
+                            && au == du
+                            && *d >= 0
+                        {
+                            a.abs_diff(*b) > d.unsigned_abs()
+                        } else {
+                            match (numeric(previous), numeric(&value), numeric(band)) {
+                                (Some(a), Some(b), Some(d)) => (a - b).abs() > d,
+                                _ => previous != &value,
+                            }
                         }
                     } else {
                         previous != Some(&value)
@@ -1371,7 +1538,7 @@ fn triggers(
                 }
             }
             Trigger::Rise(e) | Trigger::Fall(e) => {
-                let truth = eval(e, plan, view, pack, at, policy)?.truth();
+                let truth = eval(e, plan, view, pack, at, cost)?.truth();
                 let previous = slot.edges.insert(index, truth);
                 fire |= if matches!(trigger, Trigger::Rise(_)) {
                     previous == Some(Truth::False) && truth == Truth::True
@@ -1381,8 +1548,8 @@ fn triggers(
             }
             Trigger::Hysteresis(on, off) => {
                 let previous = slot.edges.get(&index).copied().unwrap_or(Truth::Unknown);
-                let on = eval(on, plan, view, pack, at, policy)?.truth();
-                let off = eval(off, plan, view, pack, at, policy)?.truth();
+                let on = eval(on, plan, view, pack, at, cost)?.truth();
+                let off = eval(off, plan, view, pack, at, cost)?.truth();
                 let next = match (on, off) {
                     (Truth::True, Truth::False) => Truth::True,
                     (Truth::False, Truth::True) => Truth::False,

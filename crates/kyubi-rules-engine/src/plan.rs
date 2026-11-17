@@ -132,7 +132,7 @@ pub enum Error {
     #[error("cyclic or missing rule dependency: {0}")]
     Cycle(String),
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Input {
     pub of: serde_json::Value,
     pub path: Vec<String>,
@@ -143,12 +143,12 @@ pub(crate) struct Input {
     pub hold: i64,
     pub counter: Option<(Value, Value)>,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Window {
     pub span: i64,
     pub interval: i64,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Trigger {
     Change(Vec<String>, BTreeMap<String, Value>),
     Rise(Expression),
@@ -169,6 +169,7 @@ pub(crate) struct Action {
 /// A schema-, type- and budget-checked rule and binding. Construction grants no signing authority.
 #[derive(Debug, Clone)]
 pub struct Plan {
+    pub(crate) carry_over: bool,
     pub(crate) site: kyubi_core::rules::SiteId,
     pub(crate) names: BTreeMap<String, Type>,
     pub(crate) id: RuleId,
@@ -518,6 +519,12 @@ impl Plan {
             .iter()
             .chain(value.iter())
             .chain(lets.iter().map(|(_, e)| e))
+            .chain(selector.iter())
+            .chain(triggers.iter().flat_map(|t| match t {
+                Trigger::Rise(e) | Trigger::Fall(e) => vec![e],
+                Trigger::Hysteresis(on, off) => vec![on, off],
+                _ => Vec::new(),
+            }))
         {
             horizon = horizon.max(expression_horizon(e));
         }
@@ -530,8 +537,36 @@ impl Plan {
             .saturating_mul(inputs.len() as u128)
             .saturating_mul(policy.instances_per_rule as u128)
             .div_ceil(1000);
-        let needed = usize::try_from(samples.saturating_mul(policy.sample_bytes as u128))
-            .unwrap_or(usize::MAX);
+        // The same configured cell estimate also charges resident trigger values,
+        // incident/cooldown state and pending window revisions, not just readings.
+        let pending = if windows.is_empty() {
+            1u128.saturating_add(
+                (late as u128)
+                    .saturating_mul(policy.input_rate as u128)
+                    .div_ceil(1000),
+            )
+        } else {
+            windows
+                .values()
+                .map(|w| {
+                    (w.span.saturating_add(late) as u128)
+                        .div_ceil(w.interval as u128)
+                        .saturating_add(1)
+                })
+                .sum()
+        };
+        let cells = pending
+            .saturating_add(inputs.len() as u128)
+            .saturating_add(triggers.len() as u128)
+            .saturating_add(actions.len() as u128)
+            .saturating_add(2)
+            .saturating_mul(policy.instances_per_rule as u128);
+        let needed = usize::try_from(
+            samples
+                .saturating_add(cells)
+                .saturating_mul(policy.sample_bytes as u128),
+        )
+        .unwrap_or(usize::MAX);
         if needed > policy.rule_state_budget
             || needed > policy.checkpoint_bytes
             || samples > policy.samples_per_rule as u128
@@ -544,6 +579,7 @@ impl Plan {
         let canonical = rule.canonical_yaml()?;
         let binding_canonical = binding.canonical_yaml()?;
         Ok(Self {
+            carry_over: r["carry_over"].as_bool().unwrap_or(false),
             site: kyubi_core::rules::SiteId::new(text(b, "site")?)?,
             names: external_names,
             id,

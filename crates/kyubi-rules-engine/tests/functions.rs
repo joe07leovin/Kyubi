@@ -75,7 +75,11 @@ fn result(text: &str, view: &Series, at: i64) -> Evaluated {
     evaluate::evaluate(
         &expression::parse(text, 4096, 32).expect("expression"),
         view,
-        &Pack::default(),
+        &Pack::parse(
+            include_bytes!("../../../rules-packs/default/pack.json"),
+            65536,
+        )
+        .expect("catalogue"),
         at,
         &mut 10000,
     )
@@ -234,4 +238,76 @@ fn held_since_before_rebuilt_history_stays_unknown_until_proved() {
         result("held(true,2s)", &view, 3000).value,
         Value::Bool(true)
     );
+}
+
+#[test]
+fn compound_units_are_declared_data_and_temporal_functions_keep_dimensions() {
+    use evaluate::Type;
+    let mut pack = Pack::parse(
+        include_bytes!("../../../rules-packs/default/pack.json"),
+        65536,
+    )
+    .expect("pack");
+    for (code, dimension, factor, alias) in [
+        ("bar.s", "pressure-time", 100000.0, "(bar).(s)"),
+        ("bar/s", "pressure-rate", 100000.0, "(bar)/(s)"),
+        ("kg", "mass", 1.0, "(kg/h).(s)"),
+    ] {
+        pack.units.insert(
+            code.into(),
+            kyubi_rules_lang::pack::Unit {
+                dimension: dimension.into(),
+                factor,
+                offset: 0.0,
+                aliases: vec![alias.into()],
+                display: None,
+            },
+        );
+    }
+    pack.validate().expect("catalogue");
+    let names = BTreeMap::from([
+        ("pressure".into(), Type::Number("bar".into())),
+        ("seconds".into(), Type::Number("s".into())),
+        ("mass_rate".into(), Type::Number("kg/h".into())),
+    ]);
+    for (text, unit) in [
+        ("pressure * seconds", "bar.s"),
+        ("pressure / seconds", "bar/s"),
+        ("mass_rate * seconds", "kg"),
+    ] {
+        let expression = expression::parse(text, 4096, 32).expect("parse");
+        assert_eq!(
+            evaluate::check(&expression, &names, &pack, &mut 1000).expect("declared compound"),
+            Type::Number(unit.into())
+        );
+    }
+    let incompatible = expression::parse("pressure + seconds", 4096, 32).expect("parse");
+    assert!(evaluate::check(&incompatible, &names, &pack, &mut 1000).is_err());
+    let view = Series {
+        points: vec![(0, 2), (1000, 4), (2000, 6)],
+        counter: (100, 10),
+        unknown_at: None,
+        history_start: None,
+    };
+    for (text, unit) in [
+        ("rate(x,3s)", "/s"),
+        ("rate_of_change(x,3s)", "/s"),
+        ("integral(x,3s)", "s"),
+        ("age(x)", "ms"),
+        ("time_in(x,'active',3s)", "s"),
+    ] {
+        let result = evaluate::evaluate(
+            &expression::parse(text, 4096, 32).expect("parse"),
+            &view,
+            &pack,
+            3000,
+            &mut 10000,
+        )
+        .expect("evaluate");
+        assert!(
+            matches!(result.value,Value::Integer(_,ref u)|Value::Quantity(_,ref u) if u==unit),
+            "{text}: {:?}",
+            result.value
+        );
+    }
 }

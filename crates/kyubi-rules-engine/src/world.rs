@@ -246,24 +246,25 @@ impl InstanceView<'_> {
         }
         resolve_point(self.model, snapshot, self.plan, &self.instance, input)
     }
+    fn chained_instance(&self, input: &crate::plan::Input, at: i64) -> Option<String> {
+        let selector = input.of["instance"].as_str()?;
+        if matches!(selector, "this" | "all") {
+            return Some(self.instance.clone());
+        }
+        let path = selector.strip_prefix("this.")?;
+        self.model.thing(
+            &self.world.snapshot(at)?.value,
+            &self.instance,
+            &path.split('.').map(str::to_owned).collect::<Vec<_>>(),
+        )
+    }
     pub fn chained_result(
         &self,
         input: &crate::plan::Input,
         at: i64,
     ) -> Option<&kyubi_core::rules::RuleResult> {
         let rule = input.of["result"].as_str()?;
-        let selector = input.of["instance"].as_str()?;
-        let instance = if matches!(selector, "this" | "all") {
-            self.instance.clone()
-        } else {
-            let path = selector.strip_prefix("this.")?;
-            let snapshot = &self.world.snapshot(at)?.value;
-            self.model.thing(
-                snapshot,
-                &self.instance,
-                &path.split('.').map(str::to_owned).collect::<Vec<_>>(),
-            )?
-        };
+        let instance = self.chained_instance(input, at)?;
         self.chained
             .iter()
             .filter(|((r, i, _), v)| {
@@ -365,48 +366,119 @@ impl InstanceView<'_> {
             quality: value.quality,
         }
     }
+    fn channels(&self, input: &crate::plan::Input, start: i64, end: i64) -> BTreeSet<String> {
+        std::iter::once(start)
+            .chain(std::iter::once(end))
+            .chain(
+                self.world
+                    .snapshots
+                    .iter()
+                    .filter(|s| s.at >= start && s.at <= end)
+                    .map(|s| s.at),
+            )
+            .filter_map(|at| self.point(input, at).map(|p| p.channel))
+            .collect()
+    }
     pub fn lineage(&self, start: i64, end: i64) -> Vec<InputLineage> {
         let mut result = Vec::new();
+        if self.plan.across && self.instance.is_empty() {
+            if let Some(snapshot) = self.world.snapshot(end) {
+                for instance in self.model.instances(&snapshot.value, &self.plan.kind) {
+                    let member = InstanceView {
+                        instance: instance.clone(),
+                        ..self.clone_view()
+                    };
+                    for mut row in member.lineage(start, end) {
+                        row.name = format!("{}[{}]", row.name, instance);
+                        result.push(row);
+                    }
+                }
+            }
+            result.sort_by(|a, b| (&a.name, &a.log).cmp(&(&b.name, &b.log)));
+            return result;
+        }
         for (name, input) in &self.plan.inputs {
-            if input.of.get("result").is_some() {
-                if let Some(upstream) = self.chained_result(input, end)
-                    && let Some((reference, hash)) = self
-                        .chained_refs
-                        .get(&(upstream.result_key, upstream.revision))
-                {
+            if let Some(rule) = input.of["result"].as_str() {
+                let Some(instance) = self.chained_instance(input, end) else {
+                    continue;
+                };
+                let latest = self.chained_result(input, end);
+                let mut rows = self
+                    .chained
+                    .iter()
+                    .filter(|((r, i, _), v)| {
+                        r == rule && i == &instance && v.event_time >= start && v.event_time <= end
+                    })
+                    .map(|(_, r)| r)
+                    .chain(latest)
+                    .filter_map(|r| self.chained_refs.get(&(r.result_key, r.revision)))
+                    .collect::<Vec<_>>();
+                rows.sort_by_key(|(reference, _)| reference.seq);
+                rows.dedup_by_key(|(reference, _)| reference.seq);
+                if let (Some((first, _)), Some((last, _))) = (rows.first(), rows.last()) {
                     result.push(InputLineage {
                         name: name.clone(),
-                        log: reference.log.clone(),
-                        first_seq: reference.seq.get(),
-                        last_seq: reference.seq.get(),
-                        count: 1,
+                        log: first.log.clone(),
+                        first_seq: first.seq.get(),
+                        last_seq: last.seq.get(),
+                        count: rows.len() as u64,
                         time_source: TimeSource::Wall,
-                        digest: lineage_digest(&[*hash]),
+                        digest: lineage_digest(
+                            &rows.iter().map(|(_, hash)| *hash).collect::<Vec<_>>(),
+                        ),
                     });
                 }
                 continue;
             }
-            let Some((history, _)) = self.history(input, end) else {
-                continue;
-            };
-            let mut logs: BTreeMap<LogId, Vec<&crate::history::Reading>> = BTreeMap::new();
-            for reading in history
-                .readings()
-                .iter()
-                .filter(|r| r.at >= start && r.at <= end)
-            {
-                logs.entry(reading.reference.log.clone())
-                    .or_default()
-                    .push(reading);
-            }
-            if logs.is_empty()
-                && let Some(r) = history
+            let mut logs: BTreeMap<LogId, Vec<(u64, kyubi_core::Hash32, TimeSource)>> =
+                BTreeMap::new();
+            for channel in self.channels(input, start, end) {
+                let Some(history) = self.world.histories.get(&channel) else {
+                    continue;
+                };
+                let predecessor = history
                     .readings()
                     .iter()
-                    .filter(|r| r.at <= end)
-                    .max_by_key(|r| (r.at, r.order))
-            {
-                logs.entry(r.reference.log.clone()).or_default().push(r);
+                    .filter(|r| r.at < start)
+                    .max_by_key(|r| (r.at, r.order));
+                for reading in history
+                    .readings()
+                    .iter()
+                    .filter(|r| r.at >= start && r.at <= end)
+                    .chain(predecessor)
+                {
+                    if self
+                        .point(input, reading.at)
+                        .is_some_and(|p| p.channel == channel)
+                    {
+                        logs.entry(reading.reference.log.clone())
+                            .or_default()
+                            .push((
+                                reading.reference.seq.get(),
+                                reading.hash,
+                                reading.time_source,
+                            ));
+                    }
+                }
+            }
+            for channel in self.channels(input, start, end) {
+                if let Some(history) = self.world.histories.get(&channel) {
+                    for gap in history
+                        .gaps()
+                        .iter()
+                        .filter(|g| g.start <= end && g.end.is_none_or(|at| at >= start))
+                    {
+                        logs.entry(gap.reference.log.clone()).or_default().push((
+                            gap.reference.seq.get(),
+                            gap.hash,
+                            TimeSource::Wall,
+                        ));
+                    }
+                }
+            }
+            for rows in logs.values_mut() {
+                rows.sort_by_key(|r| r.0);
+                rows.dedup_by_key(|r| r.0);
             }
             for (log, rows) in logs {
                 let Some(first) = rows.first() else {
@@ -415,25 +487,25 @@ impl InstanceView<'_> {
                 let Some(last) = rows.last() else {
                     continue;
                 };
-                let source = if rows.iter().all(|r| r.time_source == first.time_source) {
-                    first.time_source
+                let source = if rows.iter().all(|r| r.2 == first.2) {
+                    first.2
                 } else {
                     TimeSource::Mixed
                 };
                 result.push(InputLineage {
                     name: name.clone(),
                     log,
-                    first_seq: first.reference.seq.get(),
-                    last_seq: last.reference.seq.get(),
+                    first_seq: first.0,
+                    last_seq: last.0,
                     count: rows.len() as u64,
                     time_source: source,
-                    digest: lineage_digest(&rows.iter().map(|r| r.hash).collect::<Vec<_>>()),
+                    digest: lineage_digest(&rows.iter().map(|r| r.1).collect::<Vec<_>>()),
                 });
             }
         }
         result
     }
-    pub fn as_of(&self, at: i64) -> Vec<AsOf> {
+    pub fn as_of(&self, start: i64, at: i64) -> Vec<AsOf> {
         let mut values = BTreeMap::new();
         if let Some(s) = self.world.snapshot(at) {
             values.insert("context".into(), s.reference.clone());
@@ -444,6 +516,33 @@ impl InstanceView<'_> {
         for (name, settings) in &self.world.settings {
             if let Some(s) = current(settings, at) {
                 values.insert(format!("settings.{name}"), s.reference.clone());
+            }
+        }
+        let mut times = vec![start];
+        times.extend(self.world.snapshots.iter().map(|s| s.at));
+        times.extend(self.world.packs.iter().map(|s| s.at));
+        times.extend(self.world.settings.values().flatten().map(|s| s.at));
+        for time in times.into_iter().filter(|t| *t >= start && *t < at) {
+            let references = self
+                .world
+                .snapshot(time)
+                .map(|s| ("context".to_owned(), s.reference.clone()))
+                .into_iter()
+                .chain(
+                    self.world
+                        .pack(time)
+                        .map(|s| ("rules_pack".to_owned(), s.reference.clone())),
+                )
+                .chain(self.world.settings.iter().filter_map(|(name, rows)| {
+                    current(rows, time).map(|s| (format!("settings.{name}"), s.reference.clone()))
+                }));
+            for (name, reference) in references {
+                if values.get(&name) != Some(&reference) {
+                    values.insert(
+                        format!("{name}@{}:{}", reference.log, reference.seq),
+                        reference,
+                    );
+                }
             }
         }
         values
@@ -591,18 +690,49 @@ impl View for InstanceView<'_> {
         let Some(input) = self.plan.inputs.get(name) else {
             return Vec::new();
         };
-        let mut channels = BTreeSet::new();
-        for time in std::iter::once(start).chain(std::iter::once(end)).chain(
-            self.world
-                .snapshots
+        if let Some(rule) = input.of["result"].as_str() {
+            let Some(instance) = self.chained_instance(input, end) else {
+                return Vec::new();
+            };
+            let mut samples = self
+                .chained
                 .iter()
-                .filter(|s| s.at >= start && s.at <= end)
-                .map(|s| s.at),
-        ) {
-            if let Some(point) = self.point(input, time) {
-                channels.insert(point.channel);
-            }
+                .filter(|((r, i, _), v)| {
+                    r == rule && i == &instance && v.event_time >= start && v.event_time <= end
+                })
+                .filter_map(|(_, r)| {
+                    let (reference, _) = self.chained_refs.get(&(r.result_key, r.revision))?;
+                    let value = if r.complete
+                        && (input.uncertain || r.quality != kyubi_core::rules::Quality::Uncertain)
+                    {
+                        r.value.clone()
+                    } else {
+                        Value::Unknown
+                    };
+                    let from = match &value {
+                        Value::Integer(_, u) | Value::Quantity(_, u) => u.as_str(),
+                        _ => input.unit.as_str(),
+                    }
+                    .to_owned();
+                    Some(Sample {
+                        at: r.event_time,
+                        order: reference.seq.get(),
+                        value: self.converted(
+                            Evaluated {
+                                value,
+                                quality: r.quality,
+                            },
+                            &from,
+                            &input.unit,
+                            r.event_time,
+                        ),
+                    })
+                })
+                .collect::<Vec<_>>();
+            samples.sort_by_key(|s| s.order);
+            return samples;
         }
+        let channels = self.channels(input, start, end);
         let mut samples = Vec::new();
         for channel in channels {
             if let Some(history) = self.world.histories.get(&channel) {
@@ -623,8 +753,10 @@ impl View for InstanceView<'_> {
     fn boundaries(&self, start: i64, end: i64) -> Vec<i64> {
         let mut times = Vec::new();
         for input in self.plan.inputs.values() {
-            if let Some((history, _)) = self.history(input, end) {
-                times.extend(history.boundaries(start, end, input.hold));
+            for channel in self.channels(input, start, end) {
+                if let Some(history) = self.world.histories.get(&channel) {
+                    times.extend(history.boundaries(start, end, input.hold));
+                }
             }
         }
         times.extend(
@@ -635,6 +767,16 @@ impl View for InstanceView<'_> {
                 .map(|r| r.at)
                 .filter(|t| *t >= start && *t <= end),
         );
+        times.extend(
+            self.world
+                .snapshots
+                .iter()
+                .map(|s| s.at)
+                .chain(self.world.packs.iter().map(|s| s.at))
+                .filter(|t| *t >= start && *t <= end),
+        );
+        times.sort_unstable();
+        times.dedup();
         times
     }
     fn window(&self, name: &str, at: i64) -> Option<(i64, i64)> {

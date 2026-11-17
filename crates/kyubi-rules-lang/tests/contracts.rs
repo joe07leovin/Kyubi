@@ -82,7 +82,6 @@ fn hostile_yaml_unknown_keys_and_reserved_keys_are_refused() {
         "\nunknown: true",
         "\nunknown: []",
         "\nunknown: {}",
-        "\ncarry_over: false",
         "\nextends: other",
         "\nabout: duplicate",
         "\nthing: &x [*x]",
@@ -105,13 +104,8 @@ fn hostile_yaml_unknown_keys_and_reserved_keys_are_refused() {
             "accepted {new}"
         );
     }
-    let err = Document::parse(
-        Kind::Rule,
-        &(original + "\ncarry_over: false"),
-        limits(),
-        &p,
-    )
-    .expect_err("reserved");
+    let err = Document::parse(Kind::Rule, &(original + "\nextends: base"), limits(), &p)
+        .expect_err("reserved");
     assert!(err.to_string().contains("not in this version"));
 }
 #[test]
@@ -221,7 +215,6 @@ fn reserved_shapes_are_gated_by_their_implementation_piece() {
     let schema: serde_json::Value = serde_json::from_str(Kind::Rule.schema()).expect("schema");
     let validator = jsonschema::validator_for(&schema).expect("schema compiles");
     let cases = [
-        ("/carry_over", json!(false)),
         ("/extends", json!("base")),
         ("/audience", json!("binding.console")),
         ("/scope/path", json!(["supplies"])),

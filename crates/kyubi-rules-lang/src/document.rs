@@ -255,10 +255,8 @@ fn unavailable(path: &str) -> Error {
     Error::NotInThisVersion(path.into())
 }
 fn check_rule(value: &Value, pack: &Pack, limits: Limits) -> Result<(), Error> {
-    for key in ["carry_over", "extends"] {
-        if value.get(key).is_some() {
-            return Err(unavailable(key));
-        }
+    if value.get("extends").is_some() {
+        return Err(unavailable("extends"));
     }
     if value["scope"].get("path").is_some() {
         return Err(unavailable("scope.path"));
