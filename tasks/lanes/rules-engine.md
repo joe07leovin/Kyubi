@@ -54,4 +54,20 @@ vendor or a fixed kind in shared code; add a pipeline editor.
 Check: python tools/build_setup.py -- cargo fmt --check; clippy -D warnings;
 `cargo test --workspace` (name every test your storage refuses); the tutorial.
 
+## Added 2026-11-17 (owner): every rule is stored as YAML, for Git sync
+- The stored, versioned, synced form of a rule is one YAML file per rule, under a published
+  schema, so standard Git and GitOps tools can diff, review and sync rules. People still never
+  write YAML by hand: Ask and the editor produce it.
+- Strict YAML only: no anchors or aliases, no tags, strings quoted, no implicit types (no
+  "yes" becoming true, no "1.10" becoming 1.1), keys in a fixed order. Anything else is
+  refused with the cause.
+- The readable rule language (when / take / let / result / request) is a view of the same
+  rule: parse(text) and render(YAML) round-trip exactly; a test proves it for every shipped
+  rule and for generated rules.
+- What is signed and hashed is the canonical form of the parsed rule (normalised YAML bytes),
+  so two files that mean the same rule have the same fingerprint, and a reformatted file is
+  not a new rule.
+- Kubernetes friendly: rules can be delivered as files from a ConfigMap or a Git repository
+  that the site pulls; a rule from Git is still checked and must be signed before it runs.
+
 ## Result
