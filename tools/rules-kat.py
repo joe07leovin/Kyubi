@@ -108,7 +108,7 @@ for i,(name,fields) in enumerate(records.items(),18):
   encoded=[values[k][1] for k,field_type in fields if field_type==ty]
   assert len(encoded)==len(set(encoded)), (name,ty,"same-typed field values must differ")
  body=bytes([i])+b''.join(b for _,b in parts)
- (fixtures/f'{name}.hex').write_text(body.hex()+'\n')
+ (fixtures/f'{name}.hex').write_text(body.hex()+'\n', newline='\n')
  text+=f'#[test]\nfn {name.lower()}_known_answer() {{\nverify(r::RulesRecord::{name}(r::{name}{{'+','.join(f'{field}:{sample[0]}' for (field,_),sample in zip(fields,parts))+'}),include_str!("../../../fixtures/rules/'+name+'.hex"));\n}\n'
 # Identity vectors use only Python hashlib and the independent encoder above.
 rule_def=bytes(range(32)); binding_def=bytes(range(32,64))
@@ -118,7 +118,7 @@ result=hashed('kyubi.rules.result/1',t('site-a')+t('rule-b')+rule_def+binding_de
 action=hashed('kyubi.rules.action/1',incident+t('notify')+struct.pack('>I',7))
 lineage=hashed('kyubi.rules.lineage/1',u(2)+rule_def+binding_def)
 vectors=dict(result=result.hex(),incident=incident.hex(),action=action.hex(),lineage=lineage.hex())
-(fixtures/'identities.json').write_text(json.dumps(vectors,indent=2)+'\n')
+(fixtures/'identities.json').write_text(json.dumps(vectors,indent=2)+'\n', newline='\n')
 text+='''
 #[test]
 fn independently_derived_identity_vectors() {
@@ -133,4 +133,4 @@ fn independently_derived_identity_vectors() {
 }
 '''
 if "--rust" in __import__("sys").argv:
-    out.write_text(text)
+    out.write_text(text, newline='\n')
