@@ -1,5 +1,5 @@
 # Sparkplug templates: the plant model arrives typed
-Status: BUILT
+Status: REDO (review 1 at the end; two items)
 
 Branch: main-work/sparkplug-templates, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/sparkplug-templates.md on branch main-work/sparkplug-templates, then build it.`
@@ -72,3 +72,24 @@ Problems: host rebirth requests still ignored (ADR 0012), so "missed" hosts get 
 no limits, unit display or meaning, so engLow/engHigh/Documentation appear only if a pack adds those attributes. In templates
 the point identity property sits on the member inside the instance, not the top-level metric.
 
+## Review 1 (2026-11-17, reading the branch; the laptop run follows the fixes)
+
+Good: the shape is right (definitions per kind, instances per thing, flat byte-identical,
+refusals, one paced rebirth, contracts with templates on). Your two concerns are real; fix
+both, because "it arrives typed in Ignition with no hand work" is the point of this piece:
+
+1. Rebirth requests. ADR 0042 replaced 0012's "NCMD is never subscribed": standard Sparkplug
+   commands are accepted. Handle `Node Control/Rebirth` on NCMD: republish NBIRTH and every
+   DBIRTH, paced by the same setting, and record each request in status (who, when). Nothing
+   else on NCMD/DCMD is acted on in this piece (writes stay with the gateway); refuse and log
+   any other metric once. Test: a host that connects after the births sends a rebirth request
+   and receives the templates; a flood of requests gives paced rebirths.
+2. Units, limits and meaning come from the mapping, not only from pack attributes: each mapped
+   point already carries `uom_ucum` and an engineering range (kyubi-context context_mapping.rs,
+   EngineeringRange). Put `engUnit` and `engLow`/`engHigh` on each instance member from that
+   point's mapping (Sparkplug allows properties on instance members), and on the definition only
+   when every thing of the kind agrees. `Documentation` = the measure's dictionary label and its
+   meaning when known. Test with the shipped packs: the 20,000-point model shows units on members.
+
+The reviewer runs `cargo test --workspace`, the smoke set and an Ignition trial (MQTT Engine)
+after these fixes; merge origin/main first.
