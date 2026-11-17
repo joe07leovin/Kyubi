@@ -1,5 +1,5 @@
 # Slice 1: connect a machine and see it make sense, in a browser
-Status: BRIEF (owner priority 2026-11-17)
+Status: BUILT (two web dependency decisions wait for the owner; Cypress run is the reviewer's)
 
 Branch: main-work/first-slice, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/first-slice.md on branch main-work/first-slice, then build it.`
@@ -91,3 +91,79 @@ click-by-click steps on the MELSEC simulator (as the first-look walkthrough uses
 each screen shows.
 
 ## Result
+Four commits on branch claude/zealous-pasteur-o5ne9g (from main-work/first-slice): contract
+and door, real engine, web screens, tutorial.
+
+### What was built
+- Contract: Look gains screens, sources, readings, plant, unsure, unknown words (bounded pages,
+  engine-owned cursors); a context change may carry a mapping edit (confirm, correct, confirm
+  look-alikes) made on a named view digest. The conformance suite is unchanged.
+- Real engine (kyubi-bin composition root, `front_door.rs`): each view reuses the command
+  line's own code (status cache and freshness as `kyubi status`, `Line` and quality words as
+  `kyubi read`, `Model::build` as `model show`, stored pre-fill rows, `check_ontology` as
+  `mapping import`). A page edit is written as a CSV draft on the reviewed base and stored by
+  `mapping import` itself (one path, ADR 0040): same check, same stale-base guard, same
+  history record. Unsure tags carry what the import check would still refuse, so Confirm is
+  offered only when it would pass. Every change and refusal is sealed in a new access log
+  (record type 18, log kind `access`); an apply seals its record and waits for it before
+  storing anything.
+- `kyubi run` opens the door in-process when `front-door.toml` beside the configuration says
+  `enabled = true` (off in the shipped file), loopback and login only. Screen numbers are in
+  `config/screens.toml`.
+- web/: React + TypeScript strict, Vite, embedded by the door's build script and served
+  same-origin with a content security policy; Home, Sources, Model; other rail entries say
+  "not in this version". Guides, lint rules and structure are in web/README.md.
+
+### What breaks
+| Line | What happens | Proof |
+| --- | --- | --- |
+| Conformance suite unchanged against the real engine | Passes for screens, health and plant cases; unknown review refused | `front_door::tests::the_shared_contract_suite_runs_unchanged_against_the_real_engine` |
+| Page confirm = workbook confirm, byte for byte | Stored mapping bytes and every sealed mapping-history envelope are equal; the page's record names the file `kyubi-web.csv` (from `config/screens.toml`), so the workbook in the test is imported under that name | `a_confirm_from_the_page_seals_the_same_bytes_as_the_same_confirm_from_the_workbook` |
+| Confirm on a stale view | Review on an old digest: `conflict`; reviewed then changed underneath: apply job fails `conflict`; mapping and history unchanged; the page says "Someone changed the mapping since you opened this..." | `a_change_on_a_stale_view_is_refused_with_its_reason_and_nothing_changes`, `ModelScreen.test.tsx` |
+| A source stops | Sources view: retrying with cause and next try, stopped, stale, and unknown when the status sample is old (never "up" from an old sample) | `a_stopped_source_shows_with_its_cause_and_an_old_sample_is_never_shown_as_live`; seen live: simulator killed, `retrying` with `connect failed: ... Disconnected`, readings turn into gaps |
+| Kyubi killed | The door is in the process, so calls fail; the page shows "Kyubi is not answering" and drops every value | `App.test.tsx` "says Kyubi is not answering..."; seen live in Chromium with `kill -9` (screenshot in the session) |
+| Load: 20,000 points, 2,000 unsure tags | Pages of 100 (from settings), each under 1 s; all 20,000 reached by cursor; over-budget page refused `budget`; 1,999 look-alikes counted | `twenty_thousand_points_and_two_thousand_unsure_tags_stay_bounded_and_fast` |
+| Hostile | No login, forged token: 401; broken JSON: 400; 70 kB body: 413; confirm of a tag that does not exist (with SQL and path text): 404; unknown digest: 409; review used by another person or twice: unknown review; correction with an unknown column, a line break or 10,000 bytes: invalid; all sealed in the access log without the token; mapping and history unchanged | `hostile_calls_through_the_real_door_are_refused_audited_and_change_nothing`, `hostile_changes_are_refused_and_audited_and_nothing_changes` |
+| No external requests | Every absolute address in the built files is listed and only XML namespace names and React's error-page text are allowed; HTML loads only `/assets/`; no sockets or beacons; the door sends `default-src 'none'; connect-src 'self'` | `web/tools/built.test.ts`, `app_files_are_served_same_origin_only_and_every_view_still_needs_a_login`; live Chromium run: 0 requests outside 127.0.0.1:9470 |
+| Component tests in CI | `python3 tools/checks.py web` (CI step before the Rust build): 36 Vitest tests over every part, the client, the contract and the screens, with an accessibility check | `.github/workflows/ci.yml` |
+
+Load and security (rule 14) for the new path: under load, pages stay bounded and the follower
+of the log counts points beyond `tracked_points` instead of growing; a far side that fails is
+the engine (the door returns `unavailable`/`timeout` as before); hostile input is above. The
+access-log queue is bounded (`audit_queue`); full means the call is refused `audit_unavailable`.
+
+### Checks run
+fmt and clippy `-D warnings` on kyubi-core, kyubi-engine-api, kyubi-front-door, kyubi-bin;
+`cargo test` for kyubi-core (lib), kyubi-engine-api, kyubi-front-door (21), kyubi-bin (bin, 244):
+all pass except `settings::tests::loading_refuses_a_readiness_deadline_below_a_connection_exchange`,
+which needs an operating-system user name and passes with `USER` set (this container has none).
+Web: type check, lint, build, 36 Vitest tests pass. The six goal steps were driven in Chromium
+(Playwright) against a real `kyubi run` on the MELSEC simulator prepared by
+`tools/first-slice/prepare.py`; all passed.
+
+### Not run, and why
+- `cargo test --workspace`: not run whole (disk allowance in this session); the touched crates were.
+- Cypress (`web/cypress/e2e/first-slice.cy.ts`): its browser download is blocked by this
+  session's network policy. The reviewer runs it on the laptop per web/README.md.
+- tools/smoke: no smoke case was added for the page; the reviewer's run is the Cypress spec.
+- Windows: Linux only here.
+- Goal 6, "in that database": not exercised; the database destination's context layout is
+  unchanged by this slice.
+
+### Waiting for the owner (rule 15, not decided by the builder)
+`python3 tools/checks.py web` fails until these have dated entries in `.github/checks.toml`:
+- `axe-core` (MPL-2.0), pulled in by `eslint-plugin-jsx-a11y`, which the brief requires; lint
+  tool only, not shipped (scope `npm-licence`).
+- `picomatch` GHSA-fc5q-39xc-vjpf (ReDoS), under Vite, Vitest and typescript-eslint; build and
+  lint tools only, fed our own file patterns; no fixed release exists (4.0.7 is the latest)
+  (scope `npm-advisory`).
+The shipped app (React, React DOM, scheduler; MIT) has no advisory. `web/licences.toml` lists
+BlueOak-1.0.0, Python-2.0 and CC-BY-4.0 as permissive for tool packages; the reviewer may move
+any of them to an owner decision instead.
+
+### Notes for the reviewer
+- Design tokens come from v26's variables (docs/designs/README.md names v26 the current
+  target and home-export older); its web fonts are not fetched, so local fallbacks show.
+- A detached reader sees the access log up to its acknowledged head, as for every log.
+- The MELSEC demo folder sets context defaults (area, unit, machine) because memory addresses
+  carry no names; without them every tag needs a correction first.
