@@ -1,5 +1,5 @@
 # Sparkplug templates: the plant model arrives typed
-Status: BRIEF (design shown to the owner 2026-11-17; start only when the owner says go)
+Status: BRIEF (owner approved 2026-11-17)
 
 Branch: main-work/sparkplug-templates, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/sparkplug-templates.md on branch main-work/sparkplug-templates, then build it.`
