@@ -1,5 +1,5 @@
 # Sparkplug templates: the plant model arrives typed
-Status: BRIEF (owner approved 2026-11-17)
+Status: BUILT
 
 Branch: main-work/sparkplug-templates, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/sparkplug-templates.md on branch main-work/sparkplug-templates, then build it.`
@@ -55,3 +55,20 @@ Check: fmt; clippy -D warnings; `cargo test --workspace` (name every test your s
 refuses); the decoder check.
 
 ## Result
+Commit: this one. Changed: kokonoe_template.rs (model: kinds, members, refusals); face/proto/publisher take shape from
+the layout's new [sparkplug] section (shipped shape = "flat"); context types/attributes and property names are layout data;
+templates on = transport packet budget follows max_birth_bytes; check.py checks templates and reads a --file transcript.
+Check (Linux container, not the Windows laptop): fmt pass; clippy -D warnings kyubi-mqtt pass; cargo test -p kyubi-mqtt 165/165
+(pinned flat hex and goldens unchanged); -p kyubi-sink-process pass; check.py --file --expect-templates 0 failures, and fails
+on a transcript with definitions removed. cargo test --workspace NOT run: 4.5 GB free disk, a full build does not fit.
+Tutorial: docs/tutorials/sparkplug-templates.md (Ignition steps there are what I expect; not checked on a real host).
+Load/security: 20,000 pts/500 things/20 kinds: NBIRTH 25.7 KB, largest DBIRTH 3.4 KB, DDATA ~27k/s debug, asserted >= 20k
+(load_20000_...); birth over limit refused naming kind (same test); /,+,#, control, long, unfoldable names and 10,000
+members refused with cause (hostile_..., ten_thousand_...); type conflict refused (one_member_...); kill/broker down/restart
+lose nothing (kill_broker_down_...); shared delivery+context contracts pass with templates on (installed_sparkplug_contracts_
+pass_with_templates_on); burst of changes = one rebirth after pace, reconnect carries it (a_measure_added_...); a bad model
+mid-run keeps the born templates, logged once. Flat byte-identical (flat_shape_ignores_...).
+Problems: host rebirth requests still ignored (ADR 0012), so "missed" hosts get it at the next connect. Shipped packs project
+no limits, unit display or meaning, so engLow/engHigh/Documentation appear only if a pack adds those attributes. In templates
+the point identity property sits on the member inside the instance, not the top-level metric.
+

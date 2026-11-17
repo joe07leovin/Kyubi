@@ -55,10 +55,27 @@ impl Backend for Native {
             MqttKokonoeTransportBuilder::new(format!("{}-{suffix}", value("client_id")?))
                 .brokers(brokers);
         if matches!(self.format, Format::Sparkplug) {
+            // With templates on, the layout's broker limit is the packet budget births need.
+            let layout = kyubi_mqtt::layout::Layout::load(
+                settings
+                    .values
+                    .get("layout")
+                    .map(String::as_str)
+                    .unwrap_or("layout.toml"),
+            )
+            .map_err(Error::Detail)?;
+            let outgoing_packet_bytes = layout.sparkplug.as_ref().filter(|t| t.templates()).map_or(
+                kyubi_mqtt::DEFAULT_SETTINGS.outgoing_packet_bytes,
+                |t| {
+                    t.max_birth_bytes
+                        .max(kyubi_mqtt::DEFAULT_SETTINGS.outgoing_packet_bytes)
+                },
+            );
             builder = builder
                 .will_retain(false)
                 .settings(kyubi_mqtt::MqttSettings {
                     clean_session: true,
+                    outgoing_packet_bytes,
                     ..kyubi_mqtt::DEFAULT_SETTINGS
                 });
         }

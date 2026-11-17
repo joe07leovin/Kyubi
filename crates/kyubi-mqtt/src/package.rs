@@ -480,14 +480,30 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                 )
                 .map_err(|_| Error::Protocol)?;
                 let map = SparkplugMap::build(group, node, points).map_err(|_| Error::Protocol)?;
-                let mut publisher = SparkplugPublisher::open(
-                    transport,
-                    SparkplugFace::new(log.clone(), map, None).with_layout(layout),
-                    position,
-                    log.clone(),
-                    config,
-                )
-                .map_err(|_| Error::Protocol)?;
+                let templates = layout.sparkplug.clone();
+                let mut face = SparkplugFace::new(log.clone(), map, None).with_layout(layout);
+                if let Some(templates) = templates {
+                    face = face.with_templates(templates);
+                }
+                // Layout time: the model already sealed is checked before connecting.
+                if let Some(Record::ContextSnapshot(snapshot)) = self
+                    .evidence
+                    .as_ref()
+                    .and_then(|e| {
+                        e.entries
+                            .values()
+                            .rev()
+                            .find(|e| matches!(e.record(), Record::ContextSnapshot(_)))
+                    })
+                    .map(Envelope::record)
+                {
+                    face = face
+                        .with_context(snapshot)
+                        .map_err(|error| Error::Detail(error.to_string()))?;
+                }
+                let mut publisher =
+                    SparkplugPublisher::open(transport, face, position, log.clone(), config)
+                        .map_err(|_| Error::Protocol)?;
                 publisher
                     .transport_mut()
                     .connect()

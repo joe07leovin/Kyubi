@@ -10,7 +10,11 @@
 //! Records the face already saw (a replay after a rebirth) go out
 //! `is_historical`. If the transport reports a reconnect of its own, the
 //! publisher disconnects and connects again under the next bdSeq, so every
-//! connection has its own bdSeq and birth. Every message is QoS 1 (a
+//! connection has its own bdSeq and birth. With templates on, a sealed
+//! context change that gives new Template definitions is one rebirth (NBIRTH
+//! under the same bdSeq, then every DBIRTH) once the layout's pacing window
+//! has passed since the first change, however many changes came in it.
+//! Every message is QoS 1 (a
 //! deliberate deviation from the spec's QoS 0, so the position advances
 //! over `PUBACK`s) and never retained.
 
@@ -130,6 +134,7 @@ pub struct SparkplugPublisher<T> {
     view_built: bool,
     connected: bool,
     birth_pending: bool,
+    rebirth_at: Option<Instant>,
     broken: bool,
     next_bd: BdSeq,
     current_bd: Option<BdSeq>,
@@ -191,6 +196,7 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
             view_built: false,
             connected: false,
             birth_pending: false,
+            rebirth_at: None,
             broken: false,
             next_bd,
             current_bd: None,
@@ -319,6 +325,7 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
         self.current_bd = Some(bd);
         self.next_bd = bd.next();
         self.birth_pending = true;
+        self.rebirth_at = None;
         self.rewind();
         true
     }
@@ -456,6 +463,14 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
         if reconnected || self.broken {
             self.drop_connection().await;
             return;
+        }
+        if let Some(pace) = self.face.rebirth_wanted() {
+            let due = *self.rebirth_at.get_or_insert_with(|| Instant::now() + pace);
+            if Instant::now() >= due {
+                self.rebirth_at = None;
+                self.birth_pending = true;
+                tracing::info!("kokonoe sparkplug templates changed; rebirth");
+            }
         }
         if self.birth_pending {
             if !self.birth().await {

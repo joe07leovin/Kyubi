@@ -27,6 +27,7 @@ pub use transport::MqttKokonoeTransport;
 pub mod kokonoe_payload;
 pub mod kokonoe_projection;
 pub mod kokonoe_sparkplug;
+pub mod kokonoe_template;
 pub mod kokonoe_topic;
 pub mod kokonoe_transport;
 pub mod kokonoe_view;

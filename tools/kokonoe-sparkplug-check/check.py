@@ -15,6 +15,10 @@ Checks, per edge node, on the messages in the order they arrive:
     the DUP flag set is not counted as a break);
   - NDATA/DDATA metrics resolve their alias through the DBIRTH;
   - NDEATH carries the bdSeq of the NBIRTH it ends, exactly once per session;
+    a second NBIRTH in one session (a rebirth) keeps that session's bdSeq;
+  - templates (Sparkplug B 3.0): a definition only in NBIRTH, before any use;
+    a DBIRTH/DDATA instance references a definition of the current birth, its
+    members are members of that definition and carry the definition's types;
   - a metric whose `source` property is backfill or operator has
     is_historical set (the other direction is allowed: after a rebirth a
     replay is historical too, ADR 0018 step 7 (8));
@@ -23,6 +27,11 @@ Checks, per edge node, on the messages in the order they arrive:
 Run (Mosquitto on localhost, `kyubi run` publishing, Ctrl+C `run` to end):
 
   pip install -q paho-mqtt protobuf grpcio-tools && python3 tools/kokonoe-sparkplug-check/check.py --host 127.0.0.1 --port 1883 --ndeaths 1
+
+Or check a recorded transcript (JSON lines of {"topic", "payload" hex}), such
+as the one the templates test writes to $KYUBI_SPARKPLUG_TRANSCRIPT:
+
+  python3 tools/kokonoe-sparkplug-check/check.py --file transcript.jsonl --expect-templates
 
 Exit 0 only if no check failed and at least one NBIRTH was seen.
 """
@@ -39,7 +48,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # Tahu DataType values (sparkplug_b.proto).
-INT64, BOOLEAN = 4, 11
+INT64, BOOLEAN, TEMPLATE = 4, 11, 19
 BACKFILL_SOURCES = ("backfill", "operator")
 
 
@@ -64,8 +73,9 @@ def load_proto():
 
 
 class Checker:
-    def __init__(self, pb):
+    def __init__(self, pb, definition_prefix="_types_/"):
         self.pb = pb
+        self.prefix = definition_prefix
         self.errors = []
         self.warnings = []
         self.counts = collections.Counter()
@@ -88,6 +98,8 @@ class Checker:
                 "bd": None,
                 "seq": None,
                 "aliases": {},
+                "templates": {},
+                "instances": {},
                 "deaths": collections.Counter(),
                 "last_bd": None,
             },
@@ -150,7 +162,11 @@ class Checker:
         if len(names) != len(set(names)):
             self.error(f"{msg.topic}: duplicate metric names in NBIRTH")
         if bd is not None:
-            if state["last_bd"] is not None:
+            if state["bd"] is not None:
+                if bd != state["bd"]:
+                    self.error(f"{msg.topic}: rebirth bdSeq {bd} != this session's {state['bd']}")
+                self.counts["rebirths"] += 1
+            elif state["last_bd"] is not None:
                 if bd == state["last_bd"]:
                     self.error(f"{msg.topic}: new NBIRTH reuses bdSeq {bd}")
                 elif bd != (state["last_bd"] + 1) % 256:
@@ -159,6 +175,28 @@ class Checker:
             state["last_bd"] = bd
         state["seq"] = 0
         state["aliases"] = {}
+        state["instances"] = {}
+        state["templates"] = {}
+        for m in payload.metrics:
+            if m.datatype != TEMPLATE:
+                continue
+            t = m.template_value
+            if not m.HasField("template_value") or not t.is_definition:
+                self.error(f"{msg.topic}: NBIRTH Template metric {m.name} is not a definition")
+                continue
+            if t.HasField("template_ref"):
+                self.error(f"{msg.topic}: definition {m.name} has a template_ref")
+            name = m.name[len(self.prefix):] if m.name.startswith(self.prefix) else m.name
+            members = {}
+            for member in t.metrics:
+                if not member.HasField("name") or not member.HasField("datatype"):
+                    self.error(f"{msg.topic}: definition {m.name} member without name and datatype")
+                elif member.name in members:
+                    self.error(f"{msg.topic}: definition {m.name} repeats member {member.name}")
+                else:
+                    members[member.name] = member.datatype
+            state["templates"][name] = {"version": t.version, "members": members}
+            self.counts["definitions"] += 1
 
     def ndeath(self, msg, payload, state):
         bd = self.bdseq(msg.topic, payload)
@@ -203,7 +241,32 @@ class Checker:
                 self.error(f"{msg.topic}: duplicate name or alias {m.name}/{m.alias}")
             names.add(m.name)
             aliases[m.alias] = m.name
+            if m.datatype == TEMPLATE:
+                ref = self.instance(msg.topic, m, state)
+                if ref is not None:
+                    state["instances"][(device, m.alias)] = ref
+                    self.counts["instances"] += 1
         state["aliases"][device] = aliases
+
+    def instance(self, topic, m, state):
+        """Checks one Template instance; returns its definition name."""
+        t = m.template_value
+        if not m.HasField("template_value") or t.is_definition:
+            self.error(f"{topic}: Template metric {m.name or m.alias} is a definition outside NBIRTH")
+            return None
+        definition = state["templates"].get(t.template_ref)
+        if definition is None:
+            self.error(f"{topic}: instance references {t.template_ref!r}, not defined in this NBIRTH")
+            return None
+        if t.HasField("version") and t.version != definition["version"]:
+            self.error(f"{topic}: instance of {t.template_ref} version {t.version} != {definition['version']}")
+        for member in t.metrics:
+            want = definition["members"].get(member.name)
+            if want is None:
+                self.error(f"{topic}: {t.template_ref} has no member {member.name!r}")
+            elif member.datatype != want:
+                self.error(f"{topic}: {t.template_ref}.{member.name} datatype {member.datatype} != {want}")
+        return t.template_ref
 
     def data(self, msg, payload, state, device):
         aliases = state["aliases"].get(device, {})
@@ -212,18 +275,29 @@ class Checker:
                 self.error(f"{msg.topic}: alias {m.alias} was not born in a DBIRTH")
             elif not m.HasField("alias") and not m.HasField("name"):
                 self.error(f"{msg.topic}: metric with neither alias nor name")
-            props = self.properties(m)
-            self.counts["metrics"] += 1
-            if props.get("quality") not in ("good", "uncertain", "bad"):
-                self.error(f"{msg.topic}: quality property is {props.get('quality')!r}")
-            if "seq" not in props:
-                self.error(f"{msg.topic}: no `seq` property (the global seal id)")
-            if m.HasField("is_historical") and m.is_historical:
-                self.counts["historical"] += 1
-            if props.get("source") in BACKFILL_SOURCES:
-                self.counts["backfill-or-operator"] += 1
-                if not (m.HasField("is_historical") and m.is_historical):
-                    self.error(f"{msg.topic}: source {props['source']} without is_historical")
+            if m.datatype == TEMPLATE:
+                if (device, m.alias) not in state["instances"]:
+                    self.error(f"{msg.topic}: Template alias {m.alias} was not born as an instance")
+                self.instance(msg.topic, m, state)
+                for member in m.template_value.metrics:
+                    self.value(msg.topic, member, m.is_historical)
+                continue
+            self.value(msg.topic, m, False)
+
+    def value(self, topic, m, outer_historical):
+        props = self.properties(m)
+        self.counts["metrics"] += 1
+        if props.get("quality") not in ("good", "uncertain", "bad"):
+            self.error(f"{topic}: quality property is {props.get('quality')!r}")
+        if "seq" not in props:
+            self.error(f"{topic}: no `seq` property (the global seal id)")
+        historical = outer_historical or (m.HasField("is_historical") and m.is_historical)
+        if historical:
+            self.counts["historical"] += 1
+        if props.get("source") in BACKFILL_SOURCES:
+            self.counts["backfill-or-operator"] += 1
+            if not historical:
+                self.error(f"{topic}: source {props['source']} without is_historical")
 
     @staticmethod
     def properties(metric):
@@ -244,11 +318,27 @@ def main():
     ap.add_argument("--secs", type=float, default=120, help="stop after this long")
     ap.add_argument("--ndeaths", type=int, default=0, help="stop after this many NDEATH (0: only --secs)")
     ap.add_argument("--expect-historical", action="store_true", help="fail unless a backfill/operator metric was seen")
+    ap.add_argument("--expect-templates", action="store_true", help="fail unless Template definitions and instances were seen")
+    ap.add_argument("--definition-prefix", default="_types_/", help="the layout's definition_prefix")
+    ap.add_argument("--file", help="check a recorded transcript (JSON lines of topic, hex payload) instead of a broker")
     args = ap.parse_args()
+
+    checker = Checker(load_proto(), args.definition_prefix)
+    if args.file:
+        import json
+        import types
+
+        with open(args.file, encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    row = json.loads(line)
+                    checker.on_message(types.SimpleNamespace(
+                        topic=row["topic"], payload=bytes.fromhex(row["payload"]),
+                        retain=row.get("retain", False), qos=row.get("qos", 1), dup=False))
+        return finish(checker, args)
 
     import paho.mqtt.client as mqtt
 
-    checker = Checker(load_proto())
     done = threading.Event()
 
     def on_connect(client, *_):
@@ -274,7 +364,10 @@ def main():
     time.sleep(0.5)
     client.loop_stop()
     client.disconnect()
+    finish(checker, args)
 
+
+def finish(checker, args):
     c = checker.counts
     print(
         f"\nmessages: { {k: v for k, v in sorted(c.items())} }; "
@@ -284,6 +377,8 @@ def main():
         checker.error("no NBIRTH seen: nothing was checked")
     if args.expect_historical and not c["backfill-or-operator"]:
         checker.error("no backfill/operator metric seen (--expect-historical)")
+    if args.expect_templates and not (c["definitions"] and c["instances"]):
+        checker.error("no Template definition and instance seen (--expect-templates)")
     if not c["backfill-or-operator"]:
         print("note: no backfill/operator metric in this window; is_historical on backfill was not exercised")
     print(f"{len(checker.errors)} failures, {len(checker.warnings)} warnings")
