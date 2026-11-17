@@ -27,8 +27,15 @@ front-door.md) is built against a fake engine. Connect it to the real engine:
   engine seals the change and its audit before acting; a stale review is refused.
 - Start: `kyubi run` gains a front-door setting (off by default; on = local address only,
   login required; config/front-door.toml). No second process to start.
-- The page: one static web page served by the front door (no build tool, no framework, no
-  CDN; plain HTML, CSS and a small script), drawn from the owner's design
+- The web app (decided 2026-11-17, so the full product UI later is no rewrite): React with
+  TypeScript (strict), built with Vite into static files at build time and embedded in the
+  kyubi binary; served by the front door; no request to the internet at run time (no CDN, no
+  fonts or analytics from outside), so it works in an offline plant. In a new folder `web/`.
+  Few dependencies, all pinned in the lockfile, permissive licences only, checked by
+  `npm audit` and a licence check in tools/checks.py the same way cargo-deny checks Rust; the
+  Node toolchain is fetched by tools/build_setup.py like the other build tools. Typed API
+  client generated from (or checked against) the engine-api types, so the page and the engine
+  cannot drift. Drawn from the owner's design
   docs/designs/kyubi-ui-v26.html: its colours, type and spacing; the left navigation with
   Home, Sources, Model (only these three work in this slice; the others show "not in this
   version"). Real data only: no sample numbers, no placeholder charts. An empty state says
@@ -49,7 +56,8 @@ What breaks (each needs a test):
 - load: 20,000 points and 2,000 unsure tags: pages stay bounded and under one second.
 - hostile: no login, a forged token, a huge or malformed request, a confirm for a tag that
   does not exist: refused and audited; nothing changes.
-- the page has no external requests (checked by a test that parses it).
+- the built app makes no external requests (a test parses the built files), and component
+  tests run in CI (Vitest) beside the Rust tests.
 UX rules (owner, 2026-11-17): exact to the design; one job per screen; real data or a plain
 empty state; plant words, not software words; nothing decorative.
 Code rules: typed errors with causes; `#[expect(..., reason)]`; Debug; `# Errors` docs; no
