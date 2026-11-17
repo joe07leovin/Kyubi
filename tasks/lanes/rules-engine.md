@@ -116,4 +116,16 @@ What breaks, added: a flapping signal with and without hysteresis (no chattering
 "A then B" with B arriving late; "N times within D" across a restart; an action whose
 cool-down spans a crash (still at most once); xor and at-least-N truth tables, each tested.
 
+## Added 2026-11-17 (owner's example; ship it as a rule file with a test)
+"When the agitator is at 200 rpm and the seal is at 20 atm and the temperature is not below
+15, check line 1 output; if the output is below the set limit, raise a ticket in the CMMS."
+- Conditions: speed about 200 rpm and seal pressure about 20 atm (tolerance bands are
+  settings) and not (temperature < 15 degC), held for a set time.
+- Check: line 1 output averaged over a window, compared with settings.line1_output_floor.
+- Action: if below, a request "ticket to cmms" (sealed, not carried out in this piece), at most
+  once per a set period; on exit, a close note request.
+- Tests: each condition alone false gives no request; all true and output above the floor
+  gives none; all true and output below gives exactly one; a blip shorter than the hold time
+  gives none; units (rpm, atm, degC) are checked; a crash mid-way gives still exactly one.
+
 ## Result
