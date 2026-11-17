@@ -1,4 +1,4 @@
-﻿# Rules engine, piece 1A1: the evaluator
+# Rules engine, piece 1A1: the evaluator
 Status: REDO
 
 Branch: main-work/rules-engine-1a1, from main-work/rules-engine (piece 1A0, under review).
