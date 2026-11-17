@@ -232,6 +232,22 @@ fn lag_at_two_thousand_points_and_one_hundred_rules() {
         latencies.push(at.elapsed().as_secs_f64());
         let count=out.iter().filter(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleResult(r)) if r.final_result)).count();
         assert_eq!(count, case.points * case.rules);
+        let mut identities = std::collections::BTreeSet::new();
+        for envelope in &out {
+            if let Record::Rules(RulesRecord::RuleResult(r)) = envelope.record()
+                && r.final_result
+            {
+                assert_eq!(r.value, Value::Integer(second, "1".into()));
+                let kyubi_core::rules::InstanceKey::Thing(instance) = &r.instance else {
+                    panic!("point instance")
+                };
+                assert!(
+                    identities.insert((r.rule_id.as_str(), instance.as_str())),
+                    "each rule/point occurs once"
+                );
+            }
+        }
+        assert_eq!(identities.len(), case.points * case.rules);
         results += count;
         if second % 10 == 0 {
             println!(
