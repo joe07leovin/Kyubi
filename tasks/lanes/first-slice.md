@@ -1,0 +1,62 @@
+# Slice 1: connect a machine and see it make sense, in a browser
+Status: BRIEF (owner priority 2026-11-17)
+
+Branch: main-work/first-slice, from origin/main. One commit per part. Never push to main.
+Prompt: `Read rules.md and tasks/lanes/first-slice.md on branch main-work/first-slice, then build it.`
+
+## Brief
+Goal: the owner can, in a browser and without the command line after start-up:
+1. see the site's sources and whether each is reading (up, stale, stopped, with the cause);
+2. see the latest readings with their meaning, unit and quality, and the declared gaps;
+3. see the plant tree (site, area, line, machine, signals) from the current mapping;
+4. see the tags Kyubi is not sure of, each with its guess, confidence and plain reason;
+5. confirm or correct a tag, or confirm all look-alikes at once, with the change recorded
+   exactly as the command line's mapping import records it today;
+6. after confirming, see the reading appear under its meaning (and, when a database
+   destination with the context layout is configured, in that database).
+This is the first complete thing the owner uses; everything else waits for it.
+Design: the front door (crates/kyubi-front-door, crates/kyubi-engine-api; tasks/lanes/
+front-door.md) is built against a fake engine. Connect it to the real engine:
+- Implement `Look` for: sources and their status (as `kyubi status` and `connections list`
+  know them), latest readings and gaps (as `kyubi read`), the plant tree and the unmapped
+  summary (as `kyubi model show`), the unsure tags with guess, confidence and reason (as the
+  mapping export pre-fill knows them), unknown words (as `kyubi ontology show`). Read-only,
+  bounded pages, as the contract says.
+- Implement the mapping group's `review`/`apply` for confirm, correct and confirm-by-pattern,
+  reusing the same code path the mapping workbook import uses (one path, ADR 0040); the
+  engine seals the change and its audit before acting; a stale review is refused.
+- Start: `kyubi run` gains a front-door setting (off by default; on = local address only,
+  login required; config/front-door.toml). No second process to start.
+- The page: one static web page served by the front door (no build tool, no framework, no
+  CDN; plain HTML, CSS and a small script), drawn from the owner's design
+  docs/designs/kyubi-ui-v26.html: its colours, type and spacing; the left navigation with
+  Home, Sources, Model (only these three work in this slice; the others show "not in this
+  version"). Real data only: no sample numbers, no placeholder charts. An empty state says
+  what is missing and how to fix it in plain plant words.
+Does not cover: rules, actions, Nexo, roles beyond one local admin login, single sign-on,
+other screens of v26, moving the engine out of kyubi-bin (that is later; implement the
+ports in kyubi-bin's composition root behind the engine-api traits, so moving it later
+changes no caller).
+Build on: kyubi-front-door and kyubi-engine-api (contract and conformance suite), kyubi-bin
+(status, read, model, mapping, ontology, workspace code paths), kyubi-context (mapping,
+suggestions, confirm by pattern), docs/designs/kyubi-ui-v26.html and docs/designs/home-export/.
+What breaks (each needs a test):
+- the conformance suite of kyubi-engine-api runs unchanged against the real engine.
+- a confirm from the page and the same confirm from the workbook give byte-identical sealed
+  records; a confirm on a stale view is refused with the reason.
+- a source stops: the page shows it within the status refresh with the cause; Kyubi killed:
+  the page says the engine is unreachable, never shows old values as live.
+- load: 20,000 points and 2,000 unsure tags: pages stay bounded and under one second.
+- hostile: no login, a forged token, a huge or malformed request, a confirm for a tag that
+  does not exist: refused and audited; nothing changes.
+- the page has no external requests (checked by a test that parses it).
+UX rules (owner, 2026-11-17): exact to the design; one job per screen; real data or a plain
+empty state; plant words, not software words; nothing decorative.
+Code rules: typed errors with causes; `#[expect(..., reason)]`; Debug; `# Errors` docs; no
+blocking on async workers; one injected clock; no vendor, kind or tag names in code.
+Check: fmt; clippy -D warnings; `cargo test --workspace` (name every test your storage
+refuses; the reviewer runs those on a real disk); docs/tutorials/first-slice.md: the owner's
+click-by-click steps on the MELSEC simulator (as the first-look walkthrough uses), with what
+each screen shows.
+
+## Result
