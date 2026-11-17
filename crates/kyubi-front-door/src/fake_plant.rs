@@ -1,0 +1,460 @@
+//! A simulated plant behind the slice-1 screen views: one running and one stopped source, one
+//! reading or gap per tag, unsure tags with guesses, look-alikes and one that needs a
+//! correction, a plant tree of what was confirmed, and a mapping that confirm, correct and
+//! confirm-look-alikes really change. Fixture words only; no real engine, file or device.
+use kyubi_engine_api::*;
+use sha2::{Digest as _, Sha256};
+use std::{
+    collections::BTreeMap,
+    num::{NonZeroU64, NonZeroUsize},
+    sync::Mutex,
+};
+
+/// Fixture numbers, from config/front-door-fake.toml.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PlantSettings {
+    pub at_ms: i64,
+    pub refresh_ms: NonZeroU64,
+    pub page_items: NonZeroUsize,
+    pub stale_after_ms: NonZeroU64,
+    pub review_ms: NonZeroU64,
+    pub unsure_tags: NonZeroUsize,
+    pub jobs: NonZeroUsize,
+}
+
+const DEVICE: &str = "simulated-source";
+const NEEDS_CORRECTION: &str = "LIC100";
+const COLUMNS: [(&str, &str); 3] = [
+    ("equipment", "Machine"),
+    ("signal", "Signal"),
+    ("area", "Area"),
+];
+
+#[derive(Debug, Clone)]
+struct Tag {
+    tag: TagRef,
+    name: String,
+    cells: BTreeMap<String, String>,
+    confirmed: bool,
+}
+
+impl Tag {
+    fn shape(&self) -> String {
+        self.name.chars().filter(|c| !c.is_ascii_digit()).collect()
+    }
+    fn problems(&self) -> Vec<String> {
+        COLUMNS
+            .iter()
+            .filter(|(c, _)| self.cells.get(*c).is_none_or(String::is_empty))
+            .map(|(c, _)| format!("`{c}`: required value is empty"))
+            .collect()
+    }
+    fn meaning(&self) -> String {
+        let cell = |c: &str| self.cells.get(c).cloned().unwrap_or_default();
+        format!(
+            "simulated-site/{}/{}/{}",
+            cell("area"),
+            cell("equipment"),
+            cell("signal")
+        )
+    }
+}
+
+struct State {
+    version: u64,
+    tags: Vec<Tag>,
+    reviews: BTreeMap<[u8; 32], (Caller, MappingEdit, u64, i64)>,
+    jobs: BTreeMap<Name, (Caller, Progress)>,
+    next_job: u64,
+}
+
+pub(crate) struct Plant {
+    settings: PlantSettings,
+    state: Mutex<State>,
+}
+
+fn digest(bytes: &[u8]) -> Digest {
+    Digest(kyubi_core::Hash32::from_bytes(Sha256::digest(bytes).into()))
+}
+
+fn page<T: Clone>(
+    items: &[T],
+    after: Option<&Name>,
+    limit: NonZeroUsize,
+) -> Result<Page<T>, Error> {
+    let start = match after {
+        None => 0,
+        Some(n) => n
+            .as_str()
+            .parse::<usize>()
+            .ok()
+            .filter(|n| *n <= items.len())
+            .ok_or(Error::NotFound)?,
+    };
+    let end = start.saturating_add(limit.get()).min(items.len());
+    Ok(Page {
+        items: items[start..end].to_vec(),
+        next: (end < items.len())
+            .then(|| Name::new(end.to_string()))
+            .transpose()?,
+    })
+}
+
+impl Plant {
+    pub(crate) fn new(settings: PlantSettings) -> Self {
+        let cells = |pairs: &[(&str, &str)]| {
+            pairs
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect()
+        };
+        let mut tags = vec![Tag {
+            tag: TagRef {
+                device: DEVICE.into(),
+                address: "D:10".into(),
+            },
+            name: NEEDS_CORRECTION.into(),
+            cells: cells(&[("signal", "level")]),
+            confirmed: false,
+        }];
+        for i in 1..settings.unsure_tags.get() {
+            tags.push(Tag {
+                tag: TagRef {
+                    device: DEVICE.into(),
+                    address: format!("D:{}", 100 + i),
+                },
+                name: format!("TT{}_PV", 100 + i),
+                cells: cells(&[
+                    ("area", "press-hall"),
+                    ("equipment", "press-1"),
+                    ("signal", &format!("temperature-{i}")),
+                ]),
+                confirmed: false,
+            });
+        }
+        Self {
+            settings,
+            state: Mutex::new(State {
+                version: 1,
+                tags,
+                reviews: BTreeMap::new(),
+                jobs: BTreeMap::new(),
+                next_job: 1,
+            }),
+        }
+    }
+
+    fn view(state: &State) -> Digest {
+        digest(&state.version.to_be_bytes())
+    }
+
+    fn unsure_tag(state: &State, tag: &Tag) -> UnsureTag {
+        let look_alikes = state
+            .tags
+            .iter()
+            .filter(|t| !t.confirmed && t.shape() == tag.shape())
+            .count();
+        UnsureTag {
+            tag: tag.tag.clone(),
+            name: tag.name.clone(),
+            guess: COLUMNS
+                .iter()
+                .filter_map(|(c, h)| {
+                    tag.cells.get(*c).map(|v| CellView {
+                        column: (*h).into(),
+                        value: v.clone(),
+                    })
+                })
+                .collect(),
+            confidence: if tag.problems().is_empty() {
+                "Medium"
+            } else {
+                "Low"
+            }
+            .into(),
+            reason: "simulated: the name looks like a temperature transmitter".into(),
+            look_alikes: look_alikes.saturating_sub(1) as u64,
+            problems: tag.problems(),
+        }
+    }
+
+    /// The slice-1 views; other queries stay with the caller.
+    pub(crate) fn look(&self, query: &LookQuery, budget: ReadBudget) -> Result<LookReply, Error> {
+        if query.limit().is_some_and(|l| l > budget.items) {
+            return Err(Error::Budget);
+        }
+        let state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        let at = self.settings.at_ms;
+        match query {
+            LookQuery::Screens {} => Ok(LookReply::Screens(ScreenSettings {
+                refresh_ms: self.settings.refresh_ms,
+                page_items: self.settings.page_items.min(budget.items),
+                stale_after_ms: self.settings.stale_after_ms,
+            })),
+            LookQuery::Sources {} => Ok(LookReply::Sources(SourcesView {
+                at_ms: at,
+                sampled_ms: Some(at),
+                not_shown: 0,
+                sources: vec![
+                    SourceView {
+                        source: DEVICE.into(),
+                        state: SourceState::Up,
+                        cause: None,
+                        down_since_ms: None,
+                        last_received_ms: Some(at),
+                        next_try_ms: None,
+                        received: state.tags.len() as u64,
+                    },
+                    SourceView {
+                        source: "simulated-stopped".into(),
+                        state: SourceState::Retrying,
+                        cause: Some("simulated: connection refused".into()),
+                        down_since_ms: Some(at),
+                        last_received_ms: None,
+                        next_try_ms: Some(at.saturating_add(5000)),
+                        received: 0,
+                    },
+                ],
+            })),
+            LookQuery::Readings { after, limit } => {
+                let mut items: Vec<ReadingView> = state
+                    .tags
+                    .iter()
+                    .enumerate()
+                    .map(|(i, t)| ReadingView {
+                        point: format!("{DEVICE} {}", t.tag.address),
+                        meaning: t.confirmed.then(|| t.meaning()),
+                        value: Some((20 + i).to_string()),
+                        unit: t.confirmed.then(|| "degC".into()),
+                        quality: Some("good".into()),
+                        at_ms: Some(at),
+                        gap: None,
+                    })
+                    .collect();
+                items.push(ReadingView {
+                    point: "simulated-stopped D:1".into(),
+                    meaning: None,
+                    value: None,
+                    unit: None,
+                    quality: None,
+                    at_ms: Some(at),
+                    gap: Some(GapView {
+                        cause: "disconnected".into(),
+                        last_seen_ms: at.saturating_sub(60_000),
+                    }),
+                });
+                Ok(LookReply::Readings(ReadingsView {
+                    total: items.len() as u64,
+                    not_tracked: 0,
+                    page: page(&items, after.as_ref(), *limit)?,
+                }))
+            }
+            LookQuery::Plant {
+                parent,
+                after,
+                limit,
+            } => {
+                let confirmed: Vec<&Tag> = state.tags.iter().filter(|t| t.confirmed).collect();
+                let node = |id: &str,
+                            level: Option<&str>,
+                            label: String,
+                            children: usize|
+                 -> Result<PlantNode, Error> {
+                    Ok(PlantNode {
+                        id: Name::new(id)?,
+                        level: level.map(str::to_owned),
+                        label,
+                        class: None,
+                        children: children as u64,
+                    })
+                };
+                let children = match parent.as_ref().map(Name::as_str) {
+                    None if confirmed.is_empty() => vec![],
+                    None => vec![node("site", Some("site"), "simulated-site".into(), 1)?],
+                    Some("site") => vec![node(
+                        "machine",
+                        Some("machine"),
+                        "press-1".into(),
+                        confirmed.len(),
+                    )?],
+                    Some("machine") => confirmed
+                        .iter()
+                        .enumerate()
+                        .map(|(i, t)| {
+                            node(
+                                &format!("signal-{i}"),
+                                None,
+                                t.cells.get("signal").cloned().unwrap_or_default(),
+                                0,
+                            )
+                        })
+                        .collect::<Result<_, _>>()?,
+                    Some(_) => return Err(Error::NotFound),
+                };
+                Ok(LookReply::Plant(PlantView {
+                    view: Self::view(&state),
+                    unmapped: Unmapped {
+                        declined: 0,
+                        not_sure: (state.tags.len() - confirmed.len()) as u64,
+                        not_in_mapping: 0,
+                    },
+                    page: page(&children, after.as_ref(), *limit)?,
+                }))
+            }
+            LookQuery::Unsure { after, limit } => {
+                let tags: Vec<UnsureTag> = state
+                    .tags
+                    .iter()
+                    .filter(|t| !t.confirmed)
+                    .map(|t| Self::unsure_tag(&state, t))
+                    .collect();
+                Ok(LookReply::Unsure(UnsureView {
+                    view: Self::view(&state),
+                    columns: COLUMNS
+                        .iter()
+                        .map(|(c, h)| ColumnView {
+                            column: (*c).into(),
+                            header: (*h).into(),
+                        })
+                        .collect(),
+                    total: tags.len() as u64,
+                    page: page(&tags, after.as_ref(), *limit)?,
+                }))
+            }
+            LookQuery::UnknownWords { after, limit } => {
+                let words = [UnknownWord {
+                    column: "Machine type".into(),
+                    word: "glorbinator".into(),
+                }];
+                page(&words, after.as_ref(), *limit).map(LookReply::UnknownWords)
+            }
+            _ => Err(Error::Unsupported),
+        }
+    }
+
+    fn edited(state: &State, edit: &MappingEdit) -> Result<Vec<usize>, Error> {
+        let find = |tag: &TagRef| {
+            state
+                .tags
+                .iter()
+                .position(|t| &t.tag == tag && !t.confirmed)
+                .ok_or(Error::NotFound)
+        };
+        match edit {
+            MappingEdit::Confirm { tag } => {
+                let at = find(tag)?;
+                if !state.tags[at].problems().is_empty() {
+                    return Err(Error::InvalidRequest);
+                }
+                Ok(vec![at])
+            }
+            MappingEdit::Correct { tag, cells } => {
+                if cells.keys().any(|c| !COLUMNS.iter().any(|(k, _)| k == c))
+                    || cells.values().any(|v| v.chars().any(char::is_control))
+                {
+                    return Err(Error::InvalidRequest);
+                }
+                let at = find(tag)?;
+                let mut after = state.tags[at].clone();
+                after.cells.extend(cells.clone());
+                if !after.problems().is_empty() {
+                    return Err(Error::InvalidRequest);
+                }
+                Ok(vec![at])
+            }
+            MappingEdit::ConfirmLookAlikes { tag } => {
+                let at = find(tag)?;
+                let shape = state.tags[at].shape();
+                let all: Vec<usize> = (0..state.tags.len())
+                    .filter(|i| !state.tags[*i].confirmed && state.tags[*i].shape() == shape)
+                    .collect();
+                if all.iter().any(|i| !state.tags[*i].problems().is_empty()) {
+                    return Err(Error::InvalidRequest);
+                }
+                Ok(all)
+            }
+        }
+    }
+
+    pub(crate) fn review(
+        &self,
+        caller: &Caller,
+        change: &ContextChange,
+    ) -> Result<ReviewResult, Error> {
+        caller.person.as_ref().ok_or(Error::Unauthorized)?;
+        let edit = change.edit.as_ref().ok_or(Error::Unsupported)?;
+        if change.resource != ContextResource::Mapping || change.candidate.id.as_str() != "mapping"
+        {
+            return Err(Error::NotFound);
+        }
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        if change.candidate.digest != Self::view(&state) {
+            return Err(Error::Conflict);
+        }
+        Self::edited(&state, edit)?;
+        let mut hasher = Sha256::new();
+        hasher.update(state.version.to_be_bytes());
+        hasher.update(serde_json::to_vec(&(caller, edit)).map_err(|_| Error::InvalidRequest)?);
+        hasher.update((state.reviews.len() as u64).to_be_bytes());
+        let key: [u8; 32] = hasher.finalize().into();
+        let expires = self
+            .settings
+            .at_ms
+            .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX));
+        if state.reviews.len() >= self.settings.jobs.get() {
+            return Err(Error::TryLater);
+        }
+        let version = state.version;
+        state
+            .reviews
+            .insert(key, (caller.clone(), edit.clone(), version, expires));
+        Ok(ReviewResult::Ready(Review {
+            digest: Digest(kyubi_core::Hash32::from_bytes(key)),
+            expires_at_ms: expires,
+            approval_required: false,
+        }))
+    }
+
+    pub(crate) fn apply(&self, caller: &Caller, reviewed: &Apply) -> Result<JobHandle, Error> {
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        let key = *reviewed.digest.0.as_bytes();
+        match state.reviews.get(&key) {
+            Some((owner, ..)) if owner == caller && reviewed.approvals.is_empty() => {}
+            _ => return Err(Error::UnknownReview),
+        }
+        let (_, edit, version, _) = state.reviews.remove(&key).ok_or(Error::UnknownReview)?;
+        if state.jobs.len() >= self.settings.jobs.get() {
+            return Err(Error::TryLater);
+        }
+        let progress = if version != state.version {
+            Progress::Failed {
+                error: Error::Conflict,
+            }
+        } else {
+            let touched = Self::edited(&state, &edit)?;
+            if let MappingEdit::Correct { cells, .. } = &edit
+                && let Some(&at) = touched.first()
+            {
+                state.tags[at].cells.extend(cells.clone());
+            }
+            for at in touched {
+                state.tags[at].confirmed = true;
+            }
+            state.version += 1;
+            Progress::Complete { result: None }
+        };
+        let id = Name::new(format!("simulated-change-{}", state.next_job))?;
+        state.next_job += 1;
+        state.jobs.insert(id.clone(), (caller.clone(), progress));
+        Ok(JobHandle { id })
+    }
+
+    pub(crate) fn progress(&self, caller: &Caller, job: &JobHandle) -> Option<Progress> {
+        let state = self.state.lock().ok()?;
+        state
+            .jobs
+            .get(&job.id)
+            .filter(|(owner, _)| owner == caller)
+            .map(|(_, p)| p.clone())
+    }
+}

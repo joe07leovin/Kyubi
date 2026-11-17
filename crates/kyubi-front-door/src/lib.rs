@@ -18,6 +18,8 @@ pub use server::{Application, Engine, Server, Usage};
 /// Explicit simulator/test support, with no real engine wiring.
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
+#[cfg(any(test, feature = "test-support"))]
+mod fake_plant;
 
 #[cfg(test)]
 mod tests;

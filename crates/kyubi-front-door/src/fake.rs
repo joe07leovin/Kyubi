@@ -34,6 +34,16 @@ pub struct FakeSettings {
     pub job_steps: NonZeroU32,
     /// Engine-owned work cadence, not a door timer.
     pub job_step_ms: NonZeroU64,
+    /// Page refresh the simulated engine asks for.
+    pub refresh_ms: NonZeroU64,
+    /// Page size the simulated engine asks for.
+    pub page_items: NonZeroUsize,
+    /// Stale time for a simulated source.
+    pub stale_after_ms: NonZeroU64,
+    /// How long a simulated mapping review stays valid.
+    pub review_ms: NonZeroU64,
+    /// Simulated tags in the mapping, all unsure at start.
+    pub unsure_tags: NonZeroUsize,
 }
 impl FakeSettings {
     /// Load the small bundled simulator, not production runtime state.
@@ -56,6 +66,7 @@ pub struct FakeEngine {
     hang: Mutex<Option<Name>>,
     last_caller: Mutex<Option<Caller>>,
     jobs: Mutex<BTreeMap<Name, (Caller, Progress)>>,
+    plant: crate::fake_plant::Plant,
 }
 fn increment(counter: &AtomicU64) {
     let mut current = counter.load(Ordering::Relaxed);
@@ -152,7 +163,17 @@ impl FakeEngine {
             location: AlarmSite::Device { log, device },
             raised_at: at,
         };
+        let plant = crate::fake_plant::Plant::new(crate::fake_plant::PlantSettings {
+            at_ms: config.at_ms,
+            refresh_ms: config.refresh_ms,
+            page_items: config.page_items,
+            stale_after_ms: config.stale_after_ms,
+            review_ms: config.review_ms,
+            unsure_tags: config.unsure_tags,
+            jobs: config.jobs,
+        });
         Ok(Arc::new(Self {
+            plant,
             config,
             snapshot,
             rows,
@@ -175,7 +196,7 @@ impl FakeEngine {
             jobs: Some(self.clone()),
             run: Some(self.clone()),
             setup: None,
-            context: None,
+            context: Some(self.clone()),
             act: None,
             move_data: None,
         }
@@ -338,13 +359,13 @@ impl Look for FakeEngine {
                     next: None,
                 }))
             }
-            // The fake holds no plant data; the real engine serves these views.
+            // Slice-1 screen views of the simulated plant.
             LookQuery::Screens {}
             | LookQuery::Sources {}
             | LookQuery::Readings { .. }
             | LookQuery::Plant { .. }
             | LookQuery::Unsure { .. }
-            | LookQuery::UnknownWords { .. } => Err(Error::Unsupported),
+            | LookQuery::UnknownWords { .. } => self.plant.look(&query, budget),
             LookQuery::ReadLog { query } => {
                 if query.log.0 != kyubi_core::testing::sample_log() {
                     return Err(Error::NotFound);
@@ -407,6 +428,9 @@ impl AuditSink for FakeEngine {
 #[async_trait]
 impl Jobs for FakeEngine {
     async fn progress(&self, caller: &Caller, job: &JobHandle) -> Result<Progress, Error> {
+        if let Some(progress) = self.plant.progress(caller, job) {
+            return Ok(progress);
+        }
         self.jobs
             .lock()
             .map_err(|_| Error::Unavailable)?
@@ -425,5 +449,24 @@ impl Run for FakeEngine {
     async fn apply(&self, _: &Caller, _: Apply) -> Result<JobHandle, Error> {
         increment(&self.review_calls);
         Err(Error::UnknownReview)
+    }
+}
+#[async_trait]
+impl Context for FakeEngine {
+    async fn inspect(
+        &self,
+        _: &Caller,
+        _: ContextResource,
+        _: ReadBudget,
+    ) -> Result<Page<Artifact>, Error> {
+        Err(Error::Unsupported)
+    }
+    async fn review(&self, caller: &Caller, change: ContextChange) -> Result<ReviewResult, Error> {
+        increment(&self.review_calls);
+        self.plant.review(caller, &change)
+    }
+    async fn apply(&self, caller: &Caller, reviewed: Apply) -> Result<JobHandle, Error> {
+        increment(&self.review_calls);
+        self.plant.apply(caller, &reviewed)
     }
 }
