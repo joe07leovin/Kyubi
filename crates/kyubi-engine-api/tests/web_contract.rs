@@ -1,0 +1,126 @@
+//! The web client's API types are checked against these Rust types through one file:
+//! web/src/api/contract.json holds a sample of every screen view, edit and answer as this
+//! crate serializes it, and web/src/api/decode.test.ts decodes each one. A change on either
+//! side fails one of the two tests. `KYUBI_WRITE_CONTRACT=1` rewrites the file after a
+//! deliberate change.
+#![allow(clippy::unwrap_used)]
+use kyubi_engine_api::*;
+use std::{collections::BTreeMap, num::NonZeroUsize};
+
+fn name(text: &str) -> Name {
+    Name::new(text).unwrap()
+}
+
+fn digest() -> Digest {
+    serde_json::from_value(serde_json::json!("ab".repeat(32))).unwrap()
+}
+
+fn samples() -> serde_json::Value {
+    let page = |items: serde_json::Value| serde_json::json!({ "items": items, "next": "10" });
+    let tag = TagRef {
+        device: "press-1".into(),
+        address: "D:100".into(),
+    };
+    let edits = [
+        MappingEdit::Confirm { tag: tag.clone() },
+        MappingEdit::Correct {
+            tag: tag.clone(),
+            cells: BTreeMap::from([("equipment".to_owned(), "Press 1".to_owned())]),
+        },
+        MappingEdit::ConfirmLookAlikes { tag: tag.clone() },
+    ];
+    let queries = [
+        LookQuery::Screens {},
+        LookQuery::Sources {},
+        LookQuery::Readings {
+            after: Some(name("10")),
+            limit: NonZeroUsize::MIN,
+        },
+        LookQuery::Plant {
+            parent: Some(name("n1")),
+            after: None,
+            limit: NonZeroUsize::MIN,
+        },
+        LookQuery::Unsure {
+            after: None,
+            limit: NonZeroUsize::MIN,
+        },
+        LookQuery::UnknownWords {
+            after: None,
+            limit: NonZeroUsize::MIN,
+        },
+    ];
+    serde_json::json!({
+        "errors": Error::ALL,
+        "screens": ScreenSettings {
+            refresh_ms: std::num::NonZeroU64::new(2000).unwrap(),
+            page_items: NonZeroUsize::new(100).unwrap(),
+            stale_after_ms: std::num::NonZeroU64::new(15000).unwrap(),
+        },
+        "sources": SourcesView {
+            at_ms: 1,
+            sampled_ms: Some(1),
+            not_shown: 0,
+            sources: [SourceState::Up, SourceState::Stale, SourceState::Retrying, SourceState::Stopped, SourceState::Unknown]
+                .into_iter()
+                .map(|state| SourceView {
+                    source: "press-1".into(),
+                    state,
+                    cause: Some("connection refused".into()),
+                    down_since_ms: Some(1),
+                    last_received_ms: None,
+                    next_try_ms: Some(2),
+                    received: 3,
+                })
+                .collect(),
+        },
+        "readings": ReadingsView {
+            total: 2,
+            not_tracked: 0,
+            page: Page {
+                items: vec![
+                    ReadingView { point: "press-1 D:100".into(), meaning: Some("site/press/oil".into()), value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None },
+                    ReadingView { point: "press-1 D:7".into(), meaning: None, value: None, unit: None, quality: None, at_ms: Some(1), gap: Some(GapView { cause: "disconnected".into(), last_seen_ms: 0 }) },
+                ],
+                next: Some(name("2")),
+            },
+        },
+        "plant": PlantView {
+            view: digest(),
+            unmapped: Unmapped { declined: 1, not_sure: 2, not_in_mapping: 3 },
+            page: Page { items: vec![PlantNode { id: name("n1"), level: Some("site".into()), label: "Plant".into(), class: None, children: 1 }], next: None },
+        },
+        "unsure": UnsureView {
+            view: digest(),
+            columns: vec![ColumnView { column: "equipment".into(), header: "Machine".into() }],
+            total: 1,
+            page: Page {
+                items: vec![UnsureTag { tag: tag.clone(), name: "TT101_PV".into(), guess: vec![CellView { column: "Machine".into(), value: "Press 1".into() }], confidence: "Medium".into(), reason: "a known word".into(), look_alikes: 4, problems: vec!["`area`: required value is empty".into()] }],
+                next: None,
+            },
+        },
+        "unknown_words": page(serde_json::to_value(vec![UnknownWord { column: "Machine type".into(), word: "glorbinator".into() }]).unwrap()),
+        "queries": queries,
+        "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()) },
+        "edits": edits,
+        "review": ReviewResult::Ready(Review { digest: digest(), expires_at_ms: 5, approval_required: false }),
+        "apply": Apply { digest: digest(), approvals: vec![] },
+        "job": JobHandle { id: name("change-1") },
+        "progress": [Progress::Queued, Progress::Running { completed: 1, total: None }, Progress::Complete { result: None }, Progress::Failed { error: Error::Conflict }],
+    })
+}
+
+#[test]
+fn web_contract_samples_match() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/api/contract.json");
+    let text = format!("{}\n", serde_json::to_string_pretty(&samples()).unwrap());
+    if std::env::var_os("KYUBI_WRITE_CONTRACT").is_some() {
+        std::fs::write(&path, &text).unwrap();
+    }
+    let committed = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        committed, text,
+        "the web contract changed; review web/src/api and rewrite with KYUBI_WRITE_CONTRACT=1"
+    );
+}

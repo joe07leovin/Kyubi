@@ -1,0 +1,355 @@
+/* Layout and parts from the owner's design (v26). Every value is a token from tokens.css. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+}
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font: var(--text-body);
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+a {
+  color: var(--action);
+  text-decoration: none;
+  font-weight: 500;
+}
+a:hover {
+  color: var(--action-hover);
+  text-decoration: underline;
+}
+:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: var(--nav-rail) minmax(0, 1fr);
+  min-height: 100vh;
+}
+.rail {
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+.rail a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: var(--rail-item);
+  color: var(--ink);
+  font-weight: 400;
+  font-size: var(--text-caption);
+  line-height: var(--gap-3);
+  text-decoration: none;
+}
+.rail a svg {
+  width: var(--icon);
+  height: var(--icon);
+  stroke: var(--ink-2);
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rail a:hover {
+  background: var(--field);
+}
+.rail a[aria-current='page'] {
+  background: var(--selected);
+  box-shadow: inset 2px 0 0 var(--action);
+}
+.rail .spacer {
+  flex: 1 1 auto;
+}
+main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-gap);
+  padding: var(--app-padding);
+  min-width: 0;
+}
+.h1 {
+  font-size: var(--text-h1);
+  line-height: var(--line-h1);
+  font-weight: 400;
+}
+.h3 {
+  font-size: var(--text-h3);
+  line-height: var(--gap-3);
+  font-weight: 500;
+}
+.sub,
+.help {
+  color: var(--ink-2);
+}
+.help,
+.caption {
+  font-size: var(--text-small);
+}
+.panel {
+  background: var(--panel);
+}
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-2);
+  padding: var(--gap-3);
+  border-bottom: 1px solid var(--line);
+}
+.panel-body {
+  padding: var(--gap-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-2);
+}
+.panel-foot {
+  padding: var(--gap-2) var(--gap-3);
+}
+.btn {
+  height: var(--control);
+  padding: 0 var(--gap-3);
+  border: 1px solid var(--action);
+  border-radius: var(--radius-1);
+  background: var(--action);
+  color: var(--on-action);
+  font-weight: 500;
+  cursor: pointer;
+}
+.btn:hover {
+  background: var(--action-hover);
+  border-color: var(--action-hover);
+}
+.btn-2 {
+  height: var(--control);
+  padding: 0 var(--gap-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-1);
+  background: transparent;
+  font-weight: 500;
+  cursor: pointer;
+}
+.btn-2:hover {
+  border-color: var(--ink);
+}
+.btn:disabled,
+.btn-2:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-1);
+}
+.table-wrap {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th {
+  text-align: left;
+  font-size: var(--text-small);
+  font-weight: 500;
+}
+th,
+td {
+  height: var(--row);
+  padding: 0 var(--gap-2);
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+th:first-child,
+td:first-child {
+  padding-left: var(--gap-3);
+}
+tr.is-fault td {
+  background: var(--fault-wash);
+}
+.mono {
+  font-family: var(--font-mono);
+}
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-1);
+  font-size: var(--text-small);
+  font-weight: 500;
+}
+.mark {
+  flex: none;
+  display: inline-block;
+  width: var(--mark);
+  height: var(--mark);
+}
+.mark-ok {
+  background: var(--secondary);
+  border-radius: 50%;
+}
+.mark-fault {
+  background: var(--fault);
+  border-radius: 1px;
+}
+.mark-warn {
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-bottom: var(--mark) solid var(--warn);
+}
+.mark-pending {
+  border: 2px solid var(--pending);
+  border-radius: 50%;
+}
+.mark-none {
+  border: 1px solid var(--edge);
+}
+.state-fault {
+  color: var(--fault);
+}
+.state-warn {
+  color: var(--warn);
+}
+.state-ok {
+  color: var(--secondary);
+}
+.band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-3);
+  padding: var(--gap-3);
+}
+.band-fault {
+  background: var(--fault-wash);
+}
+.band-ok {
+  background: var(--secondary-wash);
+}
+.band-warn {
+  background: var(--warn-wash);
+}
+.empty {
+  padding: var(--gap-4) var(--gap-3);
+  color: var(--ink-2);
+}
+.tree,
+.tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tree ul {
+  padding-left: var(--gap-3);
+  border-left: 1px solid var(--line);
+  margin-left: var(--gap-1);
+}
+.tree-node {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-1);
+  min-height: var(--control);
+}
+.tree-toggle {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 0 var(--gap-1);
+  min-height: var(--control);
+  text-align: left;
+}
+.tree-level {
+  color: var(--ink-3);
+  font-size: var(--text-small);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-1);
+}
+.input {
+  height: var(--control);
+  padding: 0 var(--gap-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-1);
+  background: var(--field);
+}
+.dialog {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-2);
+  background: var(--panel);
+  color: var(--ink);
+  padding: 0;
+  width: min(var(--dialog-width), 100%);
+}
+.dialog::backdrop {
+  background: var(--line);
+}
+.login {
+  max-width: var(--login-width);
+  margin: var(--gap-4) auto;
+}
+.tag-list {
+  display: flex;
+  flex-direction: column;
+}
+.tag {
+  border-bottom: 1px solid var(--line);
+  padding: var(--gap-2) var(--gap-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-1);
+}
+.tag dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 var(--gap-2);
+  margin: 0;
+}
+.tag dt {
+  font-size: var(--text-small);
+  font-weight: 500;
+}
+.tag dd {
+  margin: 0;
+}
+caption {
+  text-align: start;
+  padding: var(--gap-1) var(--gap-3);
+}
+.tree-toggle,
+.tree-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--gap-1);
+}
+.tag-list > .caption {
+  padding: var(--gap-1) var(--gap-3);
+}
