@@ -44,6 +44,11 @@ Parked (raised by the owner 2026-11-17; nothing starts until the pieces in fligh
       OPC UA security modes, signed releases and SBOM, audit log, penetration test
       plus IT/OT convergence: where Kyubi sits in the Purdue levels, the industrial DMZ
       (level 3.5) layout, outbound-only from OT, IT never reaching a PLC through Kyubi
+      Out of the box (owner 2026-11-17): a reference zones-and-conduits layout; each Kyubi role
+      placed per zone (collector in site core, relay in the DMZ, Nexo central); the firewall
+      rule list generated from the site's config; mTLS on every conduit; a one-way mode for
+      data diodes (no acks back: the receiver proves completeness from the hash chain);
+      remote and privileged access through the site's existing PAM/bastion, never our own
 - [ ] Retention at the site ("keep N days or N GB"), with the log compression item below
 - [ ] NATS output; Ask with a small scoped model; vector index for Ask
 - [ ] Bias in mapping evidence: rubber-stamped confirms, unmapped things never counted
