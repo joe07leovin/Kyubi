@@ -1,5 +1,5 @@
 # Nexo, first piece: site identity, the outbound link, a verified copy, and the sites view
-Status: BUILT
+Status: REDO (review 2026-11-17, see "Review 1" at the end)
 
 Branch: main-work/nexo-link, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/nexo-link.md and build it.`
@@ -540,3 +540,24 @@ laptop as well:
 sealed-link-store-forward/short
 template-store-forward/short
 ```
+
+## Review 1 (2026-11-17, on Windows, real storage, merged with main 4d6476d)
+
+fmt and workspace clippy pass. `cargo test --workspace` (no Docker): two targets fail.
+
+1. FAULT, yours: `cargo test -p sealed-link --test link`,
+   `installed_link_passes_the_shared_destination_contract` fails every run (4 of 4). On the
+   cloud it never ran (refused by UnsafeStorage), so it was never proven. With fix A it
+   reaches the shared refusals contract and fails in `refusals` at `drive(...).unwrap()`:
+   `Link response failed: HTTP destination refused the request with status 400 Bad Request`.
+   The far side refuses every 100th record; the link turns that into a failure of the whole
+   request instead of a per-record refusal that is set aside, counted and resent like every
+   other destination. Make the link pass the shared contract unchanged on real storage, and
+   say in Result how you ran it (a real disk, not overlay).
+2. Not yours: `kyubi-mqtt --test kokonoe_position` `broker_down_never_blocks_or_slows_ingest`
+   failed once in the full run ("ingest slowed: 1.27 s vs 166 ms") and passes alone 2 of 2.
+   The reviewer follows it up on main (races are faults); do not change it here.
+
+First merge origin/main into this branch. Fix A is on main: `assert_private` failed on
+Windows because the Nexo registry's held `registry.lock` is locked whole (OS error 33); it
+now accepts a locked file only when it is empty.
