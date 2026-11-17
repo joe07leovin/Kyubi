@@ -70,4 +70,26 @@ Check: python tools/build_setup.py -- cargo fmt --check; clippy -D warnings;
 - Kubernetes friendly: rules can be delivered as files from a ConfigMap or a Git repository
   that the site pulls; a rule from Git is still checked and must be signed before it runs.
 
+## Consolidated 2026-11-17 (reviewer, after the owner's questions): these replace any earlier wording
+1. Sections of a rule: `rule` (id, version), `about` (one plain sentence), `take` (inputs),
+   `let` (CEL formulas; this replaces `do` above), `when` (trigger), `result` (value, flag or
+   event), `request` (reserved in the schema now, refused in this piece: writes come later).
+2. Selectors by meaning: `every <kind> [on|in <place>] [where <CEL condition>]`, `one <kind>
+   "<name>"`, and relations from the model (for example "the sites that A supplies", which is
+   parsed and refused in this piece as cross-site). A measure may name its sort (reading,
+   setpoint). Units travel with values; a unit mismatch is refused at check.
+3. Triggers: `on change of <name>`, `<CEL condition> held for <duration>`, `every <duration>`,
+   `late up to <duration>`. Thresholds are `settings.<name>`, never numbers written in a rule.
+4. Files: one strict-YAML file per rule, named by the rule id (`rules/<id>.yaml`), the same
+   file in every environment and at every site, so one rule can be promoted from test to
+   production or rolled back on its own. Never several rules in one file.
+5. Results are sealed records like any reading: every destination can receive them through
+   its normal bookmark with no extra code. Rules do not care which source a value came from
+   (OPC UA, Modbus, SAP...): they read the model.
+6. Where a rule runs is derived from its inputs and not written in the file; this piece runs
+   single-site rules only.
+7. Generic and reusable: no kind, vendor or tag in the engine's code; the engine is a library
+   fed through sockets (log reader, clock, settings) so the plant, Nexo, tests and replay use
+   the same code. The CEL crate must pass `python tools/checks.py security` (rules.md 15).
+
 ## Result
