@@ -558,6 +558,14 @@ fmt and workspace clippy pass. `cargo test --workspace` (no Docker): two targets
    failed once in the full run ("ingest slowed: 1.27 s vs 166 ms") and passes alone 2 of 2.
    The reviewer follows it up on main (races are faults); do not change it here.
 
+Decision on item 1 (reviewer, agreed 2026-11-17): a verified copy may never have holes, so
+Nexo stays strict and does not hold batches after a hole. The link declares itself an ordered
+destination ("a refusal stops it"). Change the shared contract only by adding that declared
+mode: such a package must stop on a refusal with one alarm naming the record and the cause,
+send nothing after it, and continue exactly from the refused record once it is accepted
+(nothing lost, doubled or reordered); every other package keeps running the contract
+unchanged. Show both in tests on real storage.
+
 First merge origin/main into this branch. Fix A is on main: `assert_private` failed on
 Windows because the Nexo registry's held `registry.lock` is locked whole (OS error 33); it
 now accepts a locked file only when it is empty.
