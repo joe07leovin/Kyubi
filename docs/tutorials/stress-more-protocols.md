@@ -57,7 +57,7 @@ claims fewer sends than it made and a destination that drops one receipt:
 python -m unittest discover -s crates/kyubi-plant-source/tests -p "test_stress_witness.py"
 ```
 
-Expect `Ran 9 tests` and `OK`.
+Expect `Ran 13 tests` and `OK`.
 
 ## When it goes wrong
 
@@ -70,6 +70,9 @@ Expect `Ran 9 tests` and `OK`.
   sent just before a kill, not yet sealed, is re-sent after the snapshot Kyubi
   takes on reconnect, so the newer snapshot is sealed first. Nothing is lost;
   this is an open finding, and the run correctly says `FAIL`.
+- `Simulator claims final publish failed`: a reader still prevents the final
+  claims file replacement. The run fails; the pending count remains beside the
+  claims file. Temporary sharing conflicts are retried during the run.
 - A changed claim (`claimed_sent` differs from `sent_attempts`) fails the run.
 - `kyubi: cannot tell who is importing: pass --by <name>`: the shell has no user
   name; set `USERNAME` (Windows) or `USER` and run again.

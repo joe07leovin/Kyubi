@@ -1,5 +1,5 @@
 # Stress cases for more readers: MELSEC MC (polled PLC) and DNP3
-Status: REDO (review 2026-11-17, see "Review 1" at the end; one fault)
+Status: BUILT (Review 1 fixed; Windows sharing regression verified)
 
 Branch: main-work/stress-more-protocols, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/stress-more-protocols.md and build it.`
@@ -37,6 +37,22 @@ Rust is touched (it should not be). The cloud machine cannot run the stress case
 (the log refuses overlay storage): say so; the reviewer runs them on the laptop.
 
 ## Result
+Commit: this commit (Review 1 fix).
+Changed: failed atomic claims replacements stay pending; checkpoints and an idle retry publish the latest count; close retries and fails plainly if still denied, retaining the pending file and closing the ledger.
+Completion: the finished marker is published only after its claims publication succeeds; idle retries use the existing control interval and keep only one pending file.
+Regression: the held-reader test reproduces PermissionError against the original fixture; the fixed helper defers it and publishes the exact witnessed count.
+Check: witness suite, 13 tests × 50 consecutive runs, zero failures (650 tests); Windows sharing is deterministically emulated while real readers remain open, including a subprocess with an already-closed peer and no further sends.
+Check: `python -m unittest test_stress` in tools/stress: 31 passed; `git diff --check`: passed. No Rust changes, so fmt/clippy not required by this brief.
+Check: `cargo test --locked --no-fail-fast -p native-melsec-mc -p native-dnp3 -p native-bacnet -p native-mtconnect`: 20 passed; four refused overlay storage, listed below for laptop verification.
+UnsafeStorage: `native-bacnet::conformance::installed_shared_source_contract`.
+UnsafeStorage: `native-dnp3::conformance::installed_shared_source_contract`.
+UnsafeStorage: `native-melsec-mc::conformance::installed_shared_source_contract`.
+UnsafeStorage: `native-mtconnect::conformance::installed_shared_source_contract`.
+Tutorial: docs/tutorials/stress-more-protocols.md updated to 13 tests and the final-publish failure cause; no new user command.
+Load/security: existing bounded-witness, outage, replay and negative-count tests pass; added held-reader, idle retry, close retry and final refusal tests. No product data path changed.
+Limits: Linux with forced Windows sharing semantics, not a native Windows run; stress cases require laptop storage. Initial sandbox denied loopback sockets; authorized local-socket runs passed. Findings 1–3 remain unchanged.
+
+## Initial build evidence
 Built: eight cases (connectors/native-melsec-mc/stress.toml, connectors/native-dnp3/stress.toml):
 small (4 points, with far-side faults) and large (500 MELSEC words / 300 DNP3 points), each with
 the template sink and with Kafka loopback; `--length short|long` from the tool's settings. The

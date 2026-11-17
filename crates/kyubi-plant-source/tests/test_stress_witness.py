@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = runpy.run_path(str(Path(__file__).with_name("fixture.py")))
@@ -30,7 +31,7 @@ def crc(data):
 
 
 class Simulator:
-    def __init__(self, reader, directory, **profile):
+    def __init__(self, reader, directory, sharing_reader=False, **profile):
         self.directory = Path(directory)
         self.profile = dict(source=reader, control_poll_seconds=0.01, run_seconds="1000",
                             ledger=str(self.directory / "sent.jsonl"), ledger_bytes=1 << 20,
@@ -40,8 +41,25 @@ class Simulator:
         self.profile.update(profile)
         path = self.directory / "profile.json"
         path.write_text(json.dumps(self.profile))
-        self.child = subprocess.Popen([sys.executable, str(ROOT / "connectors" / reader / "simulate.py"), "0",
-                                       "--stress", str(path)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        script = ROOT / "connectors" / reader / "simulate.py"
+        command = [sys.executable, str(script), "0", "--stress", str(path)]
+        if sharing_reader:
+            # Test-only Windows sharing emulator in the simulator process. No timing
+            # lottery: every replacement fails while the parent holds its reader.
+            bootstrap = self.directory / "sharing.py"
+            bootstrap.write_text("""import runpy, sys
+from pathlib import Path
+replace = Path.replace
+def sharing_replace(source, destination):
+    if Path(destination).with_name('reader-open').exists():
+        raise PermissionError(13, 'Windows reader denies delete sharing', str(destination))
+    return replace(source, destination)
+Path.replace = sharing_replace
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+""")
+            command.insert(1, str(bootstrap))
+        self.child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.points = json.loads(self.child.stdout.readline().split(" ", 1)[1])
         self.port = int(self.child.stdout.readline().rsplit(":", 1)[1])
 
@@ -214,6 +232,27 @@ class Melsec(unittest.TestCase):
         self.assertTrue(any(r["replayed"] for r in rows))
         self.assertTrue(count(rows, sealed, simulator.claims())["passed"])
 
+    def test_closed_peer_claims_retry_while_idle_after_reader_releases(self):
+        simulator = self.simulator(sharing_reader=True)
+        with simulator.connect() as connection:
+            melsec_read(connection, 0)
+        wait(lambda: (self.root / "claims.json").exists())
+        with (self.root / "claims.json").open() as reader:
+            (self.root / "reader-open").touch()
+            Path(simulator.profile["start"]).touch()
+            with simulator.connect() as connection:
+                for i in range(24):
+                    melsec_read(connection, i % 3)
+                connection.shutdown(socket.SHUT_WR)
+                self.assertEqual(connection.recv(1), b"", "Peer checkpoint completed before release")
+            wait(lambda: len(simulator.rows()) == 24)
+            self.assertEqual(json.load(reader), {"sent": 0})
+            self.assertEqual(simulator.claims(), 0)
+        (self.root / "reader-open").unlink()
+        # No new peer or send: only the periodic checkpoint can repair the count.
+        wait(lambda: simulator.claims() == len(simulator.rows()) == 24)
+        self.assertIsNone(simulator.child.poll())
+
     def test_stop_freezes_state_and_finishes_after_declared_repeats(self):
         simulator = self.simulator()
         Path(simulator.profile["start"]).touch()
@@ -325,6 +364,66 @@ class Dnp3(unittest.TestCase):
         self.assertTrue(count(rows, names, simulator.claims())["passed"])
         dropped = count(rows, names, simulator.claims(), drop=7)
         self.assertEqual((dropped["passed"], dropped["lost_after_seal"]), (False, 1))
+
+
+class ClaimsPublication(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        profile = dict(source="s", points=1, address_prefix="D:", channel={},
+                       control_poll_seconds=0.01, run_seconds="1",
+                       ledger=str(self.root / "sent"), ledger_bytes=200_000,
+                       inventory=str(self.root / "inventory"), start=str(self.root / "start"),
+                       stop=str(self.root / "stop"), finished=str(self.root / "finished"),
+                       claims=str(self.root / "claims.json"))
+        (self.root / "profile").write_text(json.dumps(profile))
+        (self.root / "start").touch()
+        self.stress = FIXTURE["Stress"](self.root / "profile")
+        self.addCleanup(self.stress.ledger.close)
+        self.stress.checkpoint()
+
+    def sharing_denied(self, reader):
+        replace = Path.replace
+        def sharing_replace(source, destination):
+            if destination == self.root / "claims.json" and not reader.closed:
+                raise PermissionError(13, "Windows reader denies delete sharing", str(destination))
+            return replace(source, destination)
+        return patch.object(Path, "replace", sharing_replace)
+
+    def test_open_reader_defers_checkpoints_then_publishes_exact_count(self):
+        # POSIX allows replacement of an open file; force the Windows sharing rule
+        # for the entire lifetime of this real reader, independent of OS/timing.
+        with (self.root / "claims.json").open() as reader, self.sharing_denied(reader):
+            for generation in range(24):
+                self.stress.sent("D:0", generation, generation)
+                self.stress.checkpoint()
+            self.stress.finish()
+            self.assertEqual(json.load(reader), {"sent": 0})
+            self.assertEqual(json.loads((self.root / "claims.json.pending").read_text()), {"sent": 24})
+            self.assertFalse((self.root / "finished").exists())
+            reader.close()
+            self.stress.checkpoint()
+        self.assertTrue((self.root / "finished").exists())
+        self.assertEqual(json.loads((self.root / "claims.json").read_text()), {"sent": 24})
+        self.assertEqual(len((self.root / "sent").read_text().splitlines()), 24)
+        self.assertFalse((self.root / "claims.json.pending").exists())
+        self.stress.close()
+
+    def test_close_retries_pending_publication(self):
+        with (self.root / "claims.json").open() as reader, self.sharing_denied(reader):
+            self.stress.sent("D:0", 1, 1)
+            self.stress.checkpoint()
+        self.stress.close()
+        self.assertEqual(json.loads((self.root / "claims.json").read_text()), {"sent": 1})
+
+    def test_final_publish_denied_fails_plainly_and_keeps_pending_count(self):
+        with (self.root / "claims.json").open() as reader, self.sharing_denied(reader):
+            self.stress.sent("D:0", 1, 1)
+            with self.assertRaisesRegex(SystemExit, "claims final publish failed"):
+                self.stress.close()
+        self.assertTrue(self.stress.ledger.file.closed)
+        self.assertEqual(json.loads((self.root / "claims.json.pending").read_text()), {"sent": 1})
 
 
 class Bounded(unittest.TestCase):

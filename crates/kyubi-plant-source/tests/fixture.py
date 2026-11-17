@@ -36,6 +36,7 @@ class Stress:
         self.frozen = None
         self.finished = False
         self.checked = self.saved = 0.0
+        self.publish_pending = False
 
     def points(self):
         return json.dumps(self.addresses, separators=(",", ":"))
@@ -109,20 +110,32 @@ class Stress:
         if not self.finished:
             self.finished = True
             self.checkpoint()
-            Path(self.profile["finished"]).touch()
 
-    def checkpoint(self):
+    def checkpoint(self, final=False):
         """Flush sends and publish the claimed count atomically (under_claim is a negative check)."""
         self.ledger.flush()
         claims = Path(self.profile["claims"])
         pending = claims.with_name(claims.name + ".pending")
         pending.write_text(json.dumps({"sent": self.attempts - self.profile.get("under_claim", 0)}), encoding="utf-8")
-        pending.replace(claims)
+        self.publish_pending = True
+        try:
+            pending.replace(claims)
+        except PermissionError as error:
+            # Windows readers can temporarily deny replacement. Keep the pending file;
+            # the next checkpoint refreshes it with all sends since the last publication.
+            if final:
+                raise SystemExit(f"Simulator claims final publish failed: {error}") from error
+            return
+        self.publish_pending = False
         self.saved = time.monotonic()
+        if self.finished:
+            Path(self.profile["finished"]).touch()
 
     def close(self):
-        self.checkpoint()
-        self.ledger.close()
+        try:
+            self.checkpoint(final=True)
+        finally:
+            self.ledger.close()
 
 
 def active():
@@ -161,10 +174,24 @@ async def tcp(handler, script):
     if stress is not None:
         print('POINTS ' + stress.points(), flush=True)
     print('READY 127.0.0.1:'+str(server.sockets[0].getsockname()[1]), flush=True)
+    async def checkpoints():
+        # Retry even when the last peer closed and no more sends will trigger a save.
+        while True:
+            await asyncio.sleep(stress.profile["control_poll_seconds"])
+            if stress.publish_pending:
+                try:
+                    stress.checkpoint()
+                except Exception as error:
+                    raise SystemExit(f"Simulator claims retry failed: {error}") from error
+
+    publisher = asyncio.create_task(checkpoints()) if stress is not None else None
     try:
         async with server:
             await server.serve_forever()
     finally:
+        if publisher is not None:
+            publisher.cancel()
+            await asyncio.gather(publisher, return_exceptions=True)
         if stress is not None:
             stress.close()
 
