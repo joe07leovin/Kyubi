@@ -89,7 +89,7 @@ impl Chain {
             value.validate()?;
             if self.log.kind != value.log_kind() {
                 return Err(ValueError::InvalidRules {
-                    reason: "rules evidence belongs in its own log".into(),
+                    reason: crate::rules::Refusal::LogKind,
                 });
             }
         }

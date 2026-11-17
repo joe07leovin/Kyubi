@@ -85,7 +85,17 @@ fn lex(source: &str) -> Result<Vec<String>, Error> {
                     break;
                 }
             }
-            tokens.push(source[start..end].into());
+            let token = &source[start..end];
+            if c.is_ascii_digit() && token.parse::<f64>().is_err() {
+                let suffix = token.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+                if !suffix.is_empty() && !matches!(suffix, "s" | "m" | "h" | "d") {
+                    return Err(Error {
+                        token: tokens.len(),
+                        cause: "duration uses s, m, h or d",
+                    });
+                }
+            }
+            tokens.push(token.into());
             continue;
         }
         if "()+-*/,<>!=:&|".contains(c) {

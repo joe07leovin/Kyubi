@@ -25,12 +25,34 @@ fn rule() -> String {
 #[test]
 fn design_examples_schema_canonical_and_text_roundtrip() {
     let p = pack();
-    for (kind,text) in [(Kind::Rule,rule()),(Kind::Binding,include_str!("fixtures/binding.yaml").into()),(Kind::Settings,"schema: kyubi.settings/v1\nthreshold: {value: '20 atm', effective_from: '2026-11-17T00:00:00Z'}\n".into())] {
-        let doc=Document::parse(kind,&text,limits(),&p).expect("design example");
-        let bytes=doc.canonical_yaml().expect("canonical");
-        let view=doc.text_view().expect("text view");
-        assert_eq!(Document::from_text(kind,&view,limits(),&p).expect("text parse").canonical_yaml().expect("canonical"),bytes);
-        assert_eq!(Document::parse(kind,std::str::from_utf8(&bytes).expect("UTF8"),limits(),&p).expect("canonical parse").canonical_yaml().expect("canonical"),bytes);
+    let examples = [
+        (Kind::Rule, rule()),
+        (Kind::Binding, include_str!("fixtures/binding.yaml").into()),
+        (Kind::Settings, "schema: kyubi.settings/v1\nthreshold: {value: '20 atm', effective_from: '2026-11-17T00:00:00Z'}\n".into()),
+    ];
+    for (kind, text) in examples {
+        let doc = Document::parse(kind, &text, limits(), &p).expect("design example");
+        let bytes = doc.canonical_yaml().expect("canonical");
+        let view = doc.text_view().expect("text view");
+        assert_eq!(
+            Document::from_text(kind, &view, limits(), &p)
+                .expect("text parse")
+                .canonical_yaml()
+                .expect("canonical"),
+            bytes
+        );
+        assert_eq!(
+            Document::parse(
+                kind,
+                std::str::from_utf8(&bytes).expect("UTF8"),
+                limits(),
+                &p
+            )
+            .expect("canonical parse")
+            .canonical_yaml()
+            .expect("canonical"),
+            bytes
+        );
     }
 }
 #[test]
@@ -58,6 +80,8 @@ fn hostile_yaml_unknown_keys_and_reserved_keys_are_refused() {
     let original = rule();
     for extra in [
         "\nunknown: true",
+        "\nunknown: []",
+        "\nunknown: {}",
         "\ncarry_over: false",
         "\nextends: other",
         "\nabout: duplicate",
@@ -143,9 +167,7 @@ fn units_are_data_and_annotations_never_implicitly_convert() {
         Value::Integer(9007199254740993, _)
     ));
     Pack::default().validate().expect("empty pack works");
-    let sealed = p
-        .revision(None, kyubi_core::Hash32::from_bytes([0; 32]))
-        .expect("full replay payload");
+    let sealed = p.revision(None).expect("full replay payload");
     kyubi_core::rules::RulesRecord::RulesPackRevision(sealed)
         .validate()
         .expect("core contract");
@@ -155,7 +177,14 @@ fn site_is_separate_and_folders_cannot_overlap() {
     let text = "site='plant-a'\nrules_log_dir='rules-wal'\ndefinitions_log_dir='definitions-wal'\nrules_pack_dir='rules-packs'\n";
     let base = std::path::Path::new("/site");
     let raw = std::path::Path::new("raw");
-    Site::parse(text, base, raw, 1024).expect("separate commissioning");
+    let parsed = Site::parse(text, base, raw, 1024).expect("separate commissioning");
+    assert_eq!(parsed.site.as_str(), "plant-a");
+    let error =
+        Site::parse(&text.replace("rules-wal", "raw/child"), base, raw, 1024).expect_err("overlap");
+    assert!(
+        matches!(&error, kyubi_rules_lang::site::Error::Folders(path) if path == std::path::Path::new("raw/child"))
+    );
+    assert!(error.to_string().contains("raw/child"));
     for bad in [
         text.replace("rules-wal", "raw/child"),
         text.replace("definitions-wal", "rules-wal"),
@@ -181,6 +210,7 @@ fn fallback_parser_is_deterministic_bounded_and_never_executes_functions() {
     }
     assert!(parse(&"(".repeat(100), 4096, 16).is_err());
     assert!(parse(text, 1, 32).is_err());
+    parse("speed > 1e3", 4096, 32).expect("scientific numeric literal");
 }
 
 #[test]
@@ -210,10 +240,7 @@ fn every_reserved_shape_validates_but_is_unavailable() {
         ("/when", json!([{"on_rise":"speed > 0"}])),
         ("/when", json!([{"on_fall":"speed > 0"}])),
         ("/when", json!([{"at":"06:00"}])),
-        (
-            "/when",
-            json!([{"every":"1m","hysteresis":{"on":"a","off":"b"}}]),
-        ),
+        ("/when", json!([{"hysteresis":{"on":"a","off":"b"}}])),
         (
             "/when",
             json!([{"sequence":{"then":["a","b"],"within":"1m"}}]),
@@ -253,7 +280,10 @@ fn every_reserved_shape_validates_but_is_unavailable() {
         let error =
             Document::parse(Kind::Rule, &value.to_string(), limits(), &p).expect_err("reserved");
         assert!(
-            error.to_string().contains("not in this version"),
+            matches!(
+                error,
+                kyubi_rules_lang::document::Error::NotInThisVersion(_)
+            ),
             "{path}: {error}"
         );
     }
@@ -286,4 +316,145 @@ fn text_view_quotes_setting_names_and_all_entry_points_refuse_duplicates() {
     assert!(Document::from_text(Kind::Settings,"schema \"kyubi.settings/v1\"\nsetting [\"name\",{\"value\":\"a\",\"value\":\"b\",\"effective_from\":\"2026-11-17T00:00:00Z\"}]\n",limits(),&p).is_err());
     assert!(Pack::parse(br#"{"edition":"a","edition":"b","units":{},"attribute_units":{},"kind_values":{},"state_maps":{}}"#,4096).is_err());
     assert!(p.quantity("9223372036854775808 1").is_err());
+}
+
+#[test]
+fn review_canonical_numbers_empty_defaults_and_property_order() {
+    use kyubi_rules_lang::document::Error;
+    let p = pack();
+    for (kind, original) in [
+        (Kind::Rule, rule()),
+        (Kind::Binding, include_str!("fixtures/binding.yaml").into()),
+    ] {
+        let value: serde_json::Value = serde_saphyr::from_str(&original).expect("fixture");
+        let version = value["version"].as_u64().expect("version");
+        let mut floating = value.clone();
+        floating["version"] = serde_json::json!(version as f64);
+        assert!(matches!(
+            Document::parse(kind, &floating.to_string(), limits(), &p),
+            Err(Error::IntegerText(_))
+        ));
+    }
+    let mut value: serde_json::Value = serde_saphyr::from_str(&rule()).expect("fixture");
+    value.as_object_mut().expect("map").remove("let");
+    value.as_object_mut().expect("map").remove("actions");
+    let absent = Document::parse(Kind::Rule, &value.to_string(), limits(), &p)
+        .expect("absent")
+        .canonical_yaml()
+        .expect("canonical");
+    value["let"] = serde_json::json!({});
+    value["actions"] = serde_json::json!([]);
+    assert_eq!(
+        Document::parse(Kind::Rule, &value.to_string(), limits(), &p)
+            .expect("empty")
+            .canonical_yaml()
+            .expect("canonical"),
+        absent
+    );
+    // Run also with --features canonical-order-test: the input map then preserves
+    // this reversed order, while the writer must still follow schema properties.
+    fn reversed(v: &mut serde_json::Value) {
+        match v {
+            serde_json::Value::Object(m) => {
+                let mut entries: Vec<_> = std::mem::take(m).into_iter().collect();
+                entries.sort_by(|a, b| b.0.cmp(&a.0));
+                for (k, mut v) in entries {
+                    reversed(&mut v);
+                    m.insert(k, v);
+                }
+            }
+            serde_json::Value::Array(a) => {
+                for v in a {
+                    reversed(v);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut original: serde_json::Value = serde_saphyr::from_str(&rule()).expect("fixture");
+    reversed(&mut original);
+    assert_eq!(
+        Document::parse(Kind::Rule, &original.to_string(), limits(), &p)
+            .expect("reversed")
+            .canonical_yaml()
+            .expect("canonical"),
+        include_bytes!("fixtures/agitator.canonical.yaml")
+    );
+    let binding = include_str!("fixtures/binding.yaml");
+    let a = binding.replace("200 /min", "+0200.000 rpm");
+    assert_eq!(
+        Document::parse(Kind::Binding, &a, limits(), &p)
+            .expect("alias quantity")
+            .canonical_yaml()
+            .expect("canonical"),
+        Document::parse(Kind::Binding, binding, limits(), &p)
+            .expect("quantity")
+            .canonical_yaml()
+            .expect("canonical")
+    );
+    for text in [
+        rule().replace("10s", "10min"),
+        rule().replace("5m)", "5min)"),
+    ] {
+        assert!(Document::parse(Kind::Rule, &text, limits(), &p).is_err());
+    }
+}
+
+#[test]
+fn yaml_events_distinguish_plain_expression_text_from_graph_features() {
+    use kyubi_rules_lang::document::Error;
+    let p = pack();
+    let source = rule()
+        .replace(
+            "about: \"Line 1 output below its floor while AG-101 runs at speed and seal pressure\"",
+            "about: operator's process",
+        )
+        .replace(
+            "condition: \"running and low_out\"",
+            "condition: speed * 2 != temp",
+        );
+    Document::parse(Kind::Rule, &source, limits(), &p).expect("plain expressions and apostrophe");
+    for (old, new) in [
+        (
+            "owner: \"role:process-engineer\"",
+            "owner: &owner role:process-engineer",
+        ),
+        (
+            "owner: \"role:process-engineer\"",
+            "owner: !!str role:process-engineer",
+        ),
+        ("rationale:", "rationale: &rationale"),
+    ] {
+        assert!(matches!(
+            Document::parse(Kind::Rule, &source.replace(old, new), limits(), &p),
+            Err(Error::YamlFeature)
+        ));
+    }
+}
+
+#[test]
+fn large_float_quantities_keep_roundtrippable_canonical_text() {
+    let p = pack();
+    for quantity in [
+        "1e20 /min",
+        "9223372036854775808.0 /min",
+        "-1e20 /min",
+        "-0.0 /min",
+    ] {
+        let input = include_str!("fixtures/binding.yaml").replace("200 /min", quantity);
+        let bytes = Document::parse(Kind::Binding, &input, limits(), &p)
+            .expect("finite float")
+            .canonical_yaml()
+            .expect("canonical");
+        let repeated = Document::parse(
+            Kind::Binding,
+            std::str::from_utf8(&bytes).expect("UTF8"),
+            limits(),
+            &p,
+        )
+        .expect("canonical quantity admitted")
+        .canonical_yaml()
+        .expect("canonical");
+        assert_eq!(bytes, repeated);
+    }
 }

@@ -3,11 +3,10 @@ use kyubi_core::rules::SiteId;
 use serde::Deserialize;
 use std::path::{Component, Path, PathBuf};
 /// The site.toml proposal, read only by the later rules runtime.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone)]
 pub struct Site {
     /// Site identity, identical on each box of this site.
-    pub site: String,
+    pub site: SiteId,
     /// Independent rules WAL folder, outside raw log_dir.
     pub rules_log_dir: PathBuf,
     /// Independent definitions WAL folder, outside raw log_dir.
@@ -25,8 +24,8 @@ pub enum Error {
     #[error(transparent)]
     Id(#[from] kyubi_core::ValueError),
     /// Unsafe folder ownership.
-    #[error("site.toml folders must be distinct normal paths outside raw log_dir")]
-    Folders,
+    #[error("site.toml folder {0:?} must be a distinct normal path outside raw log_dir")]
+    Folders(PathBuf),
     /// Oversized commissioning file.
     #[error("site.toml exceeds document byte budget")]
     Budget,
@@ -41,8 +40,13 @@ impl Site {
         if text.len() > max_bytes {
             return Err(Error::Budget);
         }
-        let site: Self = toml::from_str(text)?;
-        SiteId::new(site.site.clone())?;
+        let proposal: Proposal = toml::from_str(text)?;
+        let site = Self {
+            site: SiteId::new(proposal.site)?,
+            rules_log_dir: proposal.rules_log_dir,
+            definitions_log_dir: proposal.definitions_log_dir,
+            rules_pack_dir: proposal.rules_pack_dir,
+        };
         let paths = [
             raw,
             &site.rules_log_dir,
@@ -56,7 +60,7 @@ impl Site {
                     .components()
                     .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
             {
-                return Err(Error::Folders);
+                return Err(Error::Folders(path.to_owned()));
             }
             let full = if path.is_absolute() {
                 path.to_owned()
@@ -67,10 +71,19 @@ impl Site {
                 .iter()
                 .any(|p: &PathBuf| p.starts_with(&full) || full.starts_with(p))
             {
-                return Err(Error::Folders);
+                return Err(Error::Folders(path.to_owned()));
             }
             resolved.push(full);
         }
         Ok(site)
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Proposal {
+    site: String,
+    rules_log_dir: PathBuf,
+    definitions_log_dir: PathBuf,
+    rules_pack_dir: PathBuf,
 }

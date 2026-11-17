@@ -6,10 +6,8 @@ use crate::{
     log::{LogId, RecordRef},
 };
 
-pub(super) fn invalid(reason: impl Into<String>) -> ValueError {
-    ValueError::InvalidRules {
-        reason: reason.into(),
-    }
+pub(super) fn invalid(reason: super::Refusal) -> ValueError {
+    ValueError::InvalidRules { reason }
 }
 pub(super) trait Wire: Sized {
     fn put(&self, enc: &mut Encoder);
@@ -88,7 +86,7 @@ impl<T: Wire> Wire for Vec<T> {
         let n = dec.u64()?;
         // Every supported list item consumes at least one byte. Check before allocation.
         if n > dec.remaining() as u64 {
-            return Err(invalid("list count exceeds remaining frame").into());
+            return Err(invalid(super::Refusal::ListCount).into());
         }
         let mut out = Vec::new();
         for _ in 0..n {

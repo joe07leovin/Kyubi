@@ -8,6 +8,56 @@ use crate::{
 };
 use wire::{Wire, invalid};
 
+/// Matchable frozen-contract refusal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    /// Evidence must be sealed in its designated log.
+    #[error("rules evidence belongs in its own log")]
+    LogKind,
+    /// f64 must be finite.
+    #[error("f64 must be finite")]
+    NonFinite,
+    /// list count exceeds remaining frame.
+    #[error("list count exceeds remaining frame")]
+    ListCount,
+    /// rules frame exceeds 16 MiB.
+    #[error("rules frame exceeds 16 MiB")]
+    FrameBudget,
+    /// not a rules record type.
+    #[error("not a rules record type")]
+    RecordType,
+    /// result revision must be positive.
+    #[error("result revision must be positive")]
+    Revision,
+    /// invalid input lineage sequence/count.
+    #[error("invalid input lineage sequence/count")]
+    Lineage,
+    /// principal exceeds 128 bytes.
+    #[error("principal exceeds 128 bytes")]
+    PrincipalBudget,
+    /// parameters exceed 1 MiB.
+    #[error("parameters exceed 1 MiB")]
+    ParametersBudget,
+    /// action parameters are not canonical JSON.
+    #[error("action parameters are not canonical JSON")]
+    CanonicalJson,
+    /// definition version must be positive.
+    #[error("definition version must be positive")]
+    DefinitionVersion,
+    /// binding version must be positive.
+    #[error("binding version must be positive")]
+    BindingVersion,
+    /// list keys must be sorted and unique.
+    #[error("list keys must be sorted and unique")]
+    Ordering,
+    /// A bounded identifier is too long.
+    #[error("identifier exceeds length limit")]
+    IdentifierLength,
+    /// Stored digest differs from its encoded payload.
+    #[error("stored definition hash or digest does not match its bytes")]
+    DigestMismatch,
+}
+
 /// Capability label for rules evidence.
 pub const LABEL: &str = "rules-records";
 /// Immutable representation version.
@@ -28,7 +78,7 @@ impl Finite {
     /// Returns a contract error for NaN or either infinity.
     pub fn new(value: f64) -> Result<Self, ValueError> {
         if !value.is_finite() {
-            return Err(invalid("f64 must be finite"));
+            return Err(invalid(Refusal::NonFinite));
         }
         Ok(Self(if value == 0.0 { 0 } else { value.to_bits() }))
     }
@@ -55,7 +105,7 @@ macro_rules! identifier {
             pub fn new(value: impl Into<String>) -> Result<Self, ValueError> {
                 let value = value.into();
                 if value.len() > Self::MAX_LEN {
-                    return Err(invalid(concat!(stringify!($name), " exceeds length limit")));
+                    return Err(invalid(Refusal::IdentifierLength));
                 }
                 EdgeId::new(value.clone())?;
                 Ok(Self(value))
@@ -465,7 +515,7 @@ impl RulesRecord {
         dec: &mut Decoder<'_>,
     ) -> Result<Self, DecodeError> {
         if dec.remaining() > MAX_FRAME_BYTES - 41 {
-            return Err(invalid("rules frame exceeds 16 MiB").into());
+            return Err(invalid(Refusal::FrameBudget).into());
         }
         let value = match kind {
             crate::RecordType::Tick => Self::Tick(Wire::get(dec)?),
@@ -481,7 +531,7 @@ impl RulesRecord {
             crate::RecordType::BindingDefinition => Self::BindingDefinition(Wire::get(dec)?),
             crate::RecordType::SettingsRevision => Self::SettingsRevision(Wire::get(dec)?),
             crate::RecordType::RulesPackRevision => Self::RulesPackRevision(Wire::get(dec)?),
-            _ => return Err(invalid("not a rules record type").into()),
+            _ => return Err(invalid(Refusal::RecordType).into()),
         };
         value.validate()?;
         Ok(value)
@@ -497,7 +547,7 @@ impl RulesRecord {
                 ordered(v.inputs.iter().map(|x| (&x.name, &x.log)))?;
                 ordered(v.decided.iter().map(|x| &x.name))?;
                 if v.revision == 0 {
-                    return Err(invalid("result revision must be positive"));
+                    return Err(invalid(Refusal::Revision));
                 }
                 for x in &v.inputs {
                     if x.first_seq == 0
@@ -505,19 +555,19 @@ impl RulesRecord {
                         || x.count == 0
                         || x.count > x.last_seq - x.first_seq + 1
                     {
-                        return Err(invalid("invalid input lineage sequence/count"));
+                        return Err(invalid(Refusal::Lineage));
                     }
                 }
             }
             Self::IncidentEvent(v) if v.result_revision == 0 => {
-                return Err(invalid("result revision must be positive"));
+                return Err(invalid(Refusal::Revision));
             }
             Self::ActionRequest(v) => {
                 if v.principal.len() > MAX_PRINCIPAL_BYTES {
-                    return Err(invalid("principal exceeds 128 bytes"));
+                    return Err(invalid(Refusal::PrincipalBudget));
                 }
                 if v.parameters.0.len() > MAX_PARAMETERS_BYTES {
-                    return Err(invalid("parameters exceed 1 MiB"));
+                    return Err(invalid(Refusal::ParametersBudget));
                 }
                 // Reuse the business JSON canonicalizer; never execute parameter contents.
                 let parsed: serde_json::Value = serde_json::from_slice(&v.parameters.0)
@@ -525,20 +575,26 @@ impl RulesRecord {
                 let canonical = serde_json::to_vec(&parsed)
                     .map_err(|e| ValueError::RulesJson(JsonCause(std::sync::Arc::new(e))))?;
                 if canonical != v.parameters.0 {
-                    return Err(invalid("action parameters are not canonical JSON"));
+                    return Err(invalid(Refusal::CanonicalJson));
                 }
             }
             Self::RuleCheckpoint(v) => {
                 positions(&v.positions)?;
                 positions_as_of(&v.as_of)?;
             }
-            Self::RuleDefinition(v) if v.version == 0 => {
-                return Err(invalid("definition version must be positive"));
+            Self::RuleDefinition(v) => {
+                if v.version == 0 {
+                    return Err(invalid(Refusal::DefinitionVersion));
+                }
+                matching(v.def_hash, definition_hash(&v.canonical.0))?;
             }
-            Self::BindingDefinition(v) if v.version == 0 => {
-                return Err(invalid("binding version must be positive"));
+            Self::BindingDefinition(v) => {
+                if v.version == 0 {
+                    return Err(invalid(Refusal::BindingVersion));
+                }
+                matching(v.def_hash, binding_hash(&v.canonical.0))?;
             }
-            Self::SettingsRevision(v) => ordered(v.entries.iter().map(|x| &x.name))?,
+            Self::SettingsRevision(v) => matching(v.digest, settings_digest(&v.entries)?)?,
             Self::RulesPackRevision(v) => {
                 ordered(v.units.iter().map(|x| &x.code))?;
                 for u in &v.units {
@@ -547,6 +603,7 @@ impl RulesRecord {
                 ordered(v.attribute_units.iter().map(|x| (&x.kind, &x.attribute)))?;
                 ordered(v.kind_values.iter().map(|x| (&x.kind, &x.attribute)))?;
                 ordered(v.state_maps.iter().map(|x| (&x.kind, &x.measure, &x.raw)))?;
+                matching(v.digest, pack_digest(v))?;
             }
             _ => {}
         }
@@ -554,7 +611,7 @@ impl RulesRecord {
         self.encode(&mut enc);
         // 72 envelope bytes plus the shared one-byte record code.
         if enc.into_bytes().len() > MAX_FRAME_BYTES - 73 {
-            return Err(invalid("rules frame exceeds 16 MiB"));
+            return Err(invalid(Refusal::FrameBudget));
         }
         Ok(())
     }
@@ -570,7 +627,7 @@ fn ordered<T: Ord>(items: impl IntoIterator<Item = T>) -> Result<(), ValueError>
     let mut previous = None;
     for item in items {
         if previous.as_ref().is_some_and(|p| p >= &item) {
-            return Err(invalid("list keys must be sorted and unique"));
+            return Err(invalid(Refusal::Ordering));
         }
         previous = Some(item);
     }
@@ -686,3 +743,20 @@ impl PartialEq for JsonCause {
     }
 }
 impl Eq for JsonCause {}
+
+fn matching(stored: Hash32, computed: Hash32) -> Result<(), ValueError> {
+    if stored != computed {
+        return Err(invalid(Refusal::DigestMismatch));
+    }
+    Ok(())
+}
+/// Digest of the four counted payload lists, excluding edition, previous and digest.
+/// Validation of ordering is performed by `RulesRecord::validate`.
+pub fn pack_digest(pack: &RulesPackRevision) -> Hash32 {
+    let mut enc = Encoder::new(b"kyubi.rules.pack/1");
+    pack.units.put(&mut enc);
+    pack.attribute_units.put(&mut enc);
+    pack.kind_values.put(&mut enc);
+    pack.state_maps.put(&mut enc);
+    enc.finish()
+}

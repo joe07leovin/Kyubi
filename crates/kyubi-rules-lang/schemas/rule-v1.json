@@ -202,7 +202,7 @@
           },
           "hold_up_to": {
             "type": "string",
-            "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s|min|m|h|d)$"
+            "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
           },
           "counter": {
             "type": "object",
@@ -246,11 +246,11 @@
         "properties": {
           "span": {
             "type": "string",
-            "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s|min|m|h|d)$"
+            "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
           },
           "ends_at": {
             "type": "string",
-            "pattern": "^(trigger|batch|tick [0-9]+(\\.[0-9]+)?(ms|s|min|m|h|d)|calendar .+|event .+|count [1-9][0-9]*)$"
+            "pattern": "^(trigger|batch|tick [0-9]+(\\.[0-9]+)?(s|m|h|d)|calendar .+|event .+|count [1-9][0-9]*)$"
           }
         },
         "required": [
@@ -275,7 +275,7 @@
           },
           "every": {
             "type": "string",
-            "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s|min|m|h|d)$"
+            "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
           },
           "sequence": {
             "oneOf": [
@@ -293,7 +293,7 @@
                   },
                   "within": {
                     "type": "string",
-                    "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s|min|m|h|d)$"
+                    "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
                   }
                 },
                 "required": [
@@ -315,7 +315,7 @@
                   },
                   "within": {
                     "type": "string",
-                    "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s|min|m|h|d)$"
+                    "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
                   }
                 },
                 "required": [
@@ -338,7 +338,7 @@
                   },
                   "within": {
                     "type": "string",
-                    "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s|min|m|h|d)$"
+                    "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
                   }
                 },
                 "required": [
@@ -420,6 +420,16 @@
             "required": [
               "at"
             ]
+          },
+          {
+            "required": [
+              "hysteresis"
+            ]
+          },
+          {
+            "required": [
+              "deadband"
+            ]
           }
         ]
       },
@@ -427,7 +437,7 @@
     },
     "late_up_to": {
       "type": "string",
-      "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s|min|m|h|d)$"
+      "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
     },
     "result": {
       "type": "object",
@@ -462,11 +472,11 @@
             },
             "on_delay": {
               "type": "string",
-              "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s|min|m|h|d)$"
+              "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
             },
             "off_delay": {
               "type": "string",
-              "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s|min|m|h|d)$"
+              "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
             },
             "suppress_when": {
               "type": "string",
@@ -474,7 +484,7 @@
             },
             "shelve_max": {
               "type": "string",
-              "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s|min|m|h|d)$"
+              "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
             }
           },
           "required": [
@@ -492,7 +502,7 @@
         },
         "within": {
           "type": "string",
-          "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s|min|m|h|d)$"
+          "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
         },
         "hysteresis": {
           "type": "object",
@@ -624,11 +634,11 @@
           },
           "cooldown": {
             "type": "string",
-            "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s|min|m|h|d)$"
+            "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
           },
           "valid_for": {
             "type": "string",
-            "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s|min|m|h|d)$"
+            "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
           },
           "escalate": {
             "type": "array",
@@ -637,7 +647,7 @@
               "properties": {
                 "after": {
                   "type": "string",
-                  "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s|min|m|h|d)$"
+                  "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
                 },
                 "unless": {
                   "const": "acknowledged"

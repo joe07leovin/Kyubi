@@ -60,8 +60,17 @@ async fn rules_and_definitions_roundtrip_beside_unchanged_raw()
         assert_eq!(rows, sealed);
         kyubi_core::verify(&log, rows)?;
     }
+    // The Python rollback entry point requires an explicitly supplied pre-change binary.
+    // Reuse this real WAL fixture; never manufacture storage evidence or bypass policy.
+    if let Some(binary) = std::env::var_os("KYUBI_ROLLBACK_BINARY") {
+        let root = directory.path().to_owned();
+        let edge = raw.edge.to_string();
+        tokio::task::spawn_blocking(move || older_reads_raw(&binary, &root, &edge)).await??;
+    }
     let site_path = directory.path().join("site.toml");
-    tokio::task::spawn_blocking(move || std::fs::write(site_path,"site='site'\nrules_log_dir='rules'\ndefinitions_log_dir='definitions'\nrules_pack_dir='packs'\n")).await??;
+    tokio::task::spawn_blocking(move || {
+        std::fs::write(site_path, "site='site'\nrules_log_dir='rules'\ndefinitions_log_dir='definitions'\nrules_pack_dir='packs'\n")
+    }).await??;
     let config = WalConfig::builder(
         directory.path().join("raw"),
         raw,
@@ -73,5 +82,48 @@ async fn rules_and_definitions_roundtrip_beside_unchanged_raw()
     let rows = reader.rows_since(None, Limit::new(10)?).await?;
     assert_eq!(rows.len(), 1);
     assert_eq!(*rows[0].hash(), raw_hash);
+    Ok(())
+}
+
+fn older_reads_raw(
+    binary: &std::ffi::OsStr,
+    root: &std::path::Path,
+    edge: &str,
+) -> Result<(), std::io::Error> {
+    let config = root.join("channels.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[edge]\nid={edge:?}\nlog_dir={:?}\nstate_dir={:?}\n",
+            root.join("raw"),
+            root.join("state")
+        ),
+    )?;
+    let run = |operation: &str| -> Result<Vec<u8>, std::io::Error> {
+        let mut command = std::process::Command::new(binary);
+        command.arg("--config").arg(&config).arg(operation);
+        if operation == "read" {
+            command.args(["--json", "--last", "1"]);
+        }
+        let output = command.output()?;
+        if !output.status.success() {
+            return Err(std::io::Error::other(
+                String::from_utf8_lossy(&output.stderr).into_owned(),
+            ));
+        }
+        Ok(output.stdout)
+    };
+    let before = run("read")?;
+    let reading: serde_json::Value = serde_json::from_slice(&before)?;
+    assert_eq!(
+        reading["record"], 1,
+        "older binary must read the sealed raw record"
+    );
+    std::fs::write(
+        root.join("site.toml"),
+        "site='site'\nrules_log_dir='rules'\ndefinitions_log_dir='definitions'\nrules_pack_dir='packs'\n",
+    )?;
+    assert_eq!(run("read")?, before, "site.toml must not change raw reads");
+    assert!(!run("verify")?.is_empty(), "older binary must verify raw");
     Ok(())
 }

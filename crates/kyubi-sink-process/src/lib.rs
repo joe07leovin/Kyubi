@@ -372,7 +372,11 @@ impl DeliveryFactory for Host {
     }
 
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
-        if log.kind == kyubi_core::LogKind::Rules && !self.rules {
+        if matches!(
+            log.kind,
+            kyubi_core::LogKind::Rules | kyubi_core::LogKind::Definitions
+        ) && !self.rules
+        {
             return Err(Error::Detail(
                 "Package does not declare rules capability".into(),
             ));

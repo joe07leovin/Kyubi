@@ -12,9 +12,24 @@ pub enum Error {
     /// Two dimensions do not have a declared conversion.
     #[error("incompatible units: {0} and {1}")]
     Incompatible(String, String),
-    /// Invalid catalogue or quantity.
-    #[error("invalid rules pack or quantity: {0}")]
-    Invalid(String),
+    /// Catalogue byte bound exceeded.
+    #[error("pack byte budget exceeded")]
+    Budget,
+    /// Invalid affine unit declaration.
+    #[error("invalid unit {0}")]
+    Unit(String),
+    /// Empty or repeated unit/alias name.
+    #[error("duplicate or empty unit/alias {0}")]
+    Alias(String),
+    /// Missing number/code delimiter.
+    #[error("quantity must be '<number> <UCUM code>': {0}")]
+    Quantity(String),
+    /// Integer literal outside the exact storage range.
+    #[error("integer quantity exceeds i64 range")]
+    IntegerRange,
+    /// Unsupported kind literal representation.
+    #[error("kind values must be quantities, text or booleans")]
+    Literal,
     /// Invalid numeric literal, retaining the standard parser cause.
     #[error("invalid quantity number {value}: {source}")]
     Number {
@@ -70,7 +85,7 @@ impl Pack {
     /// Refuses oversized input, malformed JSON, ambiguous aliases or unknown attribute units.
     pub fn parse(bytes: &[u8], max_bytes: usize) -> Result<Self, Error> {
         if bytes.len() > max_bytes {
-            return Err(Error::Invalid("pack byte budget exceeded".into()));
+            return Err(Error::Budget);
         }
         let _: serde_json::Value = serde_json::from_slice(bytes)?;
         // JSON's fixed serde recursion limit is checked above; safe YAML decoding
@@ -92,14 +107,14 @@ impl Pack {
                 || !unit.factor.is_finite()
                 || !unit.offset.is_finite()
             {
-                return Err(Error::Invalid(format!("invalid unit {code}")));
+                return Err(Error::Unit(code.clone()));
             }
             if !names.insert(code) {
-                return Err(Error::Invalid(format!("duplicate unit/alias {code}")));
+                return Err(Error::Alias(code.clone()));
             }
             for alias in &unit.aliases {
                 if alias.is_empty() || !names.insert(alias) {
-                    return Err(Error::Invalid(format!("duplicate/empty alias {alias}")));
+                    return Err(Error::Alias(alias.clone()));
                 }
             }
         }
@@ -146,9 +161,9 @@ impl Pack {
     /// # Errors
     /// Refuses missing numbers/codes, non-finite numbers and unknown units.
     pub fn quantity(&self, text: &str) -> Result<Value, Error> {
-        let (number, code) = text.split_once(' ').ok_or_else(|| {
-            Error::Invalid(format!("quantity must be '<number> <UCUM code>': {text}"))
-        })?;
+        let (number, code) = text
+            .split_once(' ')
+            .ok_or_else(|| Error::Quantity(text.into()))?;
         let (canonical, _) = self.resolve(code)?;
         if let Ok(integer) = number.parse::<i64>() {
             return Ok(Value::Integer(integer, canonical.into()));
@@ -158,7 +173,7 @@ impl Pack {
             .bytes()
             .all(|b| b.is_ascii_digit())
         {
-            return Err(Error::Invalid("integer quantity exceeds i64 range".into()));
+            return Err(Error::IntegerRange);
         }
         let value = number.parse::<f64>().map_err(|source| Error::Number {
             value: number.into(),
@@ -175,9 +190,7 @@ impl Pack {
                 self.quantity(v)
             }
             serde_json::Value::String(v) => Ok(Value::Text(v.clone())),
-            _ => Err(Error::Invalid(
-                "kind values must be quantities, text or booleans".into(),
-            )),
+            _ => Err(Error::Literal),
         }
     }
     /// Full replay payload; display names are presentation only and never sealed as unit identities.
@@ -186,7 +199,6 @@ impl Pack {
     pub fn revision(
         &self,
         previous: Option<kyubi_core::Hash32>,
-        digest: kyubi_core::Hash32,
     ) -> Result<kyubi_core::rules::RulesPackRevision, Error> {
         self.validate()?;
         let mut units = Vec::new();
@@ -234,14 +246,16 @@ impl Pack {
                 }
             }
         }
-        Ok(kyubi_core::rules::RulesPackRevision {
+        let mut revision = kyubi_core::rules::RulesPackRevision {
             edition: self.edition.clone(),
             previous,
             units,
             attribute_units,
             kind_values,
             state_maps,
-            digest,
-        })
+            digest: kyubi_core::Hash32::from_bytes([0; 32]),
+        };
+        revision.digest = kyubi_core::rules::pack_digest(&revision);
+        Ok(revision)
     }
 }

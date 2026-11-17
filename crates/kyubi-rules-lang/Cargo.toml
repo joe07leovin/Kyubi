@@ -17,3 +17,7 @@ serde-saphyr = { version = "=2.1.1", default-features = false, features = ["dese
 
 [lints]
 workspace = true
+
+[features]
+# Exercise canonical output with the alternate serde_json map implementation.
+canonical-order-test = ["serde_json/preserve_order"]

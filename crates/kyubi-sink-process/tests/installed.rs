@@ -232,6 +232,11 @@ async fn undeclared_package_never_opens_or_receives_rules_evidence()
         positions: vec![],
     })
     .into_record()?;
+    log.kind = kyubi_core::LogKind::Definitions;
+    assert!(
+        matches!(fixture.host.open(&log).await, Err(Error::Detail(cause)) if cause.contains("rules capability"))
+    );
+    log.kind = kyubi_core::LogKind::Rules;
     let envelope = kyubi_core::Chain::new(log).append(record)?;
     let mut raw = fixture
         .host

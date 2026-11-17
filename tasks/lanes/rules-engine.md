@@ -1,5 +1,5 @@
 # Rules engine, piece 1A0: the frozen contracts
-Status: REDO (piece 1A0, review 1 at the end; narrow)
+Status: BUILT (piece 1A0, Review 1 fixes)
 
 Branch: main-work/rules-engine, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md, docs/designs/rules-engine.md and tasks/lanes/rules-engine.md, then build piece 1A0.`
@@ -47,24 +47,27 @@ Check: fmt; clippy -D warnings; `cargo test --workspace` (name every test your s
 the known-answer tests.
 
 ## Result
-Commit: this commit on `main-work/rules-engine`; piece 1A0 only.
-Changed: frozen core records 18–30, logs 5/6, finite values, identities, bounded canonical encoding and independent known-answer vectors; rules cannot append to raw.
-Language: strict schemas/checker, canonical YAML/text round trips, separate rules pack/site contract; unchanged UCUM syntax check moved into core for both mapping and rules.
-Destination: shared capability/version gate; undeclared packages cannot open or receive rules evidence. Existing context layouts/encodings are unchanged.
-Foundation: CEL 0.10.0 rejected for `paste` RUSTSEC-2024-0436; section 14 fallback is Kyubi bounded expressions (syntax only). Maintained serde-saphyr 2.1.1; new graph passes cargo-deny advisories/licenses/bans/sources.
-Checks: pinned Rust 1.99.1 preflight, fmt, touched-crate clippy `--all-targets -- -D warnings`, 13 record known answers, independent canonical fixture and final core/language tests (256 passed) pass.
-Workspace: `cargo test --workspace --no-fail-fast` with local networking: 1,830 passed, 113 failed for storage reasons below, 37 ignored by existing suite configuration; no storage bypass. Initial socket restrictions were resolved by the network-enabled run.
-Storage: 110 explicit refusals plus 3 wrapped mapping-review failures in that run; new real-WAL test also refused separately. Reviewer runs every named test below on local/block storage.
-Rollback: `python tools/rules-rollback.py <older-binary>` passed using the pre-change binary; config startup ignores site.toml and the independent folders. Actual raw/rules/definitions WAL round-trip remains the named laptop test.
-Load/security: bounded frame/list/document/depth checks, truncated bytes, duplicate keys, reserved shapes, non-finite values, unknown/incompatible units, repeated checks and capability isolation tested; no runtime queues, clock, remote evaluator or action executor introduced.
-Design precedence: canonical/text contract frozen now; the user-facing text view, evaluator, delivery, examples and tutorial remain 1A1/1A2. Section 18 deferred; no new engine crate yet.
-Tutorial: nothing user-facing to try yet; these are library contracts. Field/encoding notes and foundation evidence: [rules contracts](../../docs/rules-contracts.md).
-Problems: workspace dependency scan separately flags existing `paste`, `rustls-pemfile`, `unsafe-libyaml`; none is in the new language graph. MIT-0 added as a permissive license, with no advisory exception.
+Commit: this commit on `main-work/rules-engine`; Review 1 fixes only, with current main (`e3d70e2`) merged in `92f7ca8`.
+Review 1.1–3: integer fields refuse float text; explicit schema order at every level, sorted open names, canonical quantity numbers/UCUM, empty optional containers/defaults omitted, `min` refused; proven by `review_canonical_numbers_empty_defaults_and_property_order` and the independent canonical fixture.
+Review 1.4: `pack_digest` hashes the four counted lists; records 27–30 reject changed payloads or stored hashes/digests; each definition known-answer test checks both mutations.
+Review 1.5: all 13 record vectors use distinct same-typed fields; Python hashlib independently generates result/incident/action/lineage vectors; `independently_derived_identity_vectors` passes and `tools/rules-kat.py --rust` regenerates identical formatted checks/fixtures.
+Review 1.6: lone `when[].hysteresis` has its schema shape and returns matchable `NotInThisVersion`, proven by `every_reserved_shape_validates_but_is_unavailable` without `every`.
+Review 1.7: `python tools/rules-rollback.py <older-binary>` now reuses the real-WAL test to read the sealed raw record before/after site.toml and verify raw beside actual logs 5/6. Running with the pre-change binary refused UnsafeStorage on overlay; laptop must run it, no config-only success claim.
+Review 1.8: undeclared packages cannot open either rules or definitions logs; `undeclared_package_never_opens_or_receives_rules_evidence` passes.
+Review 1.9–10: library YAML events distinguish unquoted `*`/`!=`/apostrophes from anchors/tags; document/core/pack refusals are typed, Site holds SiteId and folder errors name the path; `yaml_events_distinguish_plain_expression_text_from_graph_features`, hostile-input and site tests pass.
+Review 1.11: all five named formatting sites corrected; `cargo fmt --all -- --check` and touched-crate clippy (core, rules-lang, sink-process, wal, bin; `--all-targets -- -D warnings`) pass on pinned Rust 1.99.1.
+Focused tests: 247 core tests pass; final language tests pass 13/13 both normally and with `--features canonical-order-test` (serde_json preserve_order), including large float/negative-zero canonical round trips.
+Workspace: `cargo test --workspace --no-fail-fast`: 1,838 passed, 114 failed (111 explicit storage refusals plus the 3 documented wrappers), 37 existing ignores; final language edits additionally covered by both 13-test runs above.
+Dependency scan: language-root cargo-deny passes advisories, bans, licenses and sources; CEL fallback remains accepted, no advisory exception added.
+Load/security: existing bounded/repeated-admission, hostile/truncated-frame and capability suites pass; unknown empty keys cannot disappear into canonicalization, tampered definitions are refused, no runtime queue/clock/remote action path added.
+Tutorial: nothing user-facing to try; contracts-only fixes. Storage refusals and the three mapping-review wrappers are named below for local/block-disk review; guard unchanged.
 
 ### Tests explicitly refused for UnsafeStorage
 
-These include errors displaying the same cause as “unsupported WAL filesystem” or
-“refusing to open WAL on untrusted storage”. The final entry is the separately run new test.
+All 111 were explicitly refused in the Review 1 workspace run. These include errors
+displaying the same cause as “unsupported WAL filesystem”, “not trusted with durability”
+or “refusing to open WAL on untrusted storage”. The rules WAL test was also refused by
+`python tools/rules-rollback.py <older-binary>`; run that command on local/block storage.
 
 - `-p kyubi-bin --bin kyubi` — `inspect::tests::business_index_skips_a_scanned_telemetry_prefix_and_extends_after_append`
 - `-p kyubi-bin --bin kyubi` — `inspect::tests::concurrent_writer_pages_preview_bounds_filters_and_foreign_links`

@@ -5,3 +5,5 @@ pub mod pack;
 pub mod site;
 
 pub mod expression;
+
+mod canonical;

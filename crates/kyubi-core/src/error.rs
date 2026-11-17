@@ -13,7 +13,7 @@ pub enum ValueError {
     #[error("invalid rules contract: {reason}")]
     InvalidRules {
         /// Precise field or representation failure.
-        reason: String,
+        reason: crate::rules::Refusal,
     },
     /// Confirmed context has malformed references, intervals or representation.
     #[error("invalid confirmed context snapshot")]
