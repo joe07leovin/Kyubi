@@ -72,6 +72,9 @@ pub struct SourceLifecycle {
 }
 impl SourceLifecycle {
     /// Validates actor/device bounds and raw epoch references.
+    ///
+    /// # Errors
+    /// An actor/device identifier is invalid, a history or epoch reference is not raw-log evidence, or transition timing, cause or attempt count is invalid.
     pub fn validate(&self) -> Result<(), ValueError> {
         let valid =
             |s: &str| !s.trim().is_empty() && s.len() <= 128 && !s.chars().any(char::is_control);

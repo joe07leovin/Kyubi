@@ -129,7 +129,9 @@ impl Layout {
         sequence: kyubi_core::SeqId,
         snapshot: &kyubi_core::context_rows::Snapshot,
     ) -> Result<Vec<(String, String, Vec<u8>)>, Error> {
-        snapshot.validate().map_err(Error::Detail)?;
+        snapshot
+            .validate()
+            .map_err(|error| Error::Detail(error.to_string()))?;
         let current = snapshot.rows();
         let root = self.groups.get(&self.root_group).ok_or(Error::Protocol)?;
         let ids: BTreeSet<_> = current

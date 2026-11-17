@@ -1,4 +1,13 @@
 //! Caller-injected words; quality classes remain immutable domain facts.
+
+/// Failure while validating presentation.
+#[derive(Debug, thiserror::Error)]
+pub enum PresentationError {
+    /// Quality words must be distinct nonempty single-line labels.
+    #[error("Quality words must be distinct nonempty single-line labels")]
+    QualityWords,
+}
+
 use crate::QualityClass;
 /// One text table shared by payloads, readers and exports.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -24,7 +33,10 @@ impl QualityWords {
         }
     }
     /// Reject invisible, multiline or ambiguous labels.
-    pub fn validate(&self) -> Result<(), String> {
+    ///
+    /// # Errors
+    /// Quality words are empty, repeated or contain line breaks.
+    pub fn validate(&self) -> Result<(), PresentationError> {
         let words = [&self.good, &self.uncertain, &self.bad, &self.gap];
         if words
             .iter()
@@ -35,7 +47,7 @@ impl QualityWords {
                 .len()
                 != words.len()
         {
-            return Err("Quality words must be distinct nonempty single-line labels".into());
+            return Err(PresentationError::QualityWords);
         }
         Ok(())
     }

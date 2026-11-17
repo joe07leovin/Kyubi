@@ -148,7 +148,8 @@ impl Documents {
                 "source-v4"
             },
             ResourceKind::Signals,
-        )?;
+        )
+        .map_err(|error| error.to_string())?;
         if !credentials.is_empty() {
             m.format_version = CREDENTIAL_PACKAGE_VERSION;
         }

@@ -289,7 +289,9 @@ pub fn documents(
     log: &str,
     snapshot: &Snapshot,
 ) -> Result<Map<String, Value>, Error> {
-    snapshot.validate().map_err(Error::Detail)?;
+    snapshot
+        .validate()
+        .map_err(|error| Error::Detail(error.to_string()))?;
     let mut rows = snapshot.rows();
     rows.extend(snapshot.closed.clone());
     let mut output = Map::new();
@@ -380,7 +382,9 @@ pub fn statements(
             "SQL profile has no temporal context support".into(),
         ));
     }
-    snapshot.validate().map_err(Error::Detail)?;
+    snapshot
+        .validate()
+        .map_err(|error| Error::Detail(error.to_string()))?;
     let mut statements = Vec::new();
     for table in &layout.context {
         let name = table.name(base)?;

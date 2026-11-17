@@ -108,10 +108,12 @@ impl SdkLimits {
             return Err("Unsupported native SDK policy version".into());
         }
         let schema = schema()?;
-        schema.validate_draft_details(&SetupDraft {
-            adapter: schema.id.clone(),
-            values: self.values()?,
-        })?;
+        schema
+            .validate_draft_details(&SetupDraft {
+                adapter: schema.id.clone(),
+                values: self.values()?,
+            })
+            .map_err(|error| error.to_string())?;
         if self.max_chunk_size < MIN_RSA_CHUNK_BYTES
             || self.max_incoming_chunk_size < MIN_RSA_CHUNK_BYTES
         {

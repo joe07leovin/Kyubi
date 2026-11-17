@@ -3,7 +3,7 @@
 //! Core defines what an alarm is, how severe it is, and how repeats collapse.
 //! Delivering alarms (a bounded queue, a dropped-alarm counter, the real
 //! clock) is an adapter's job; adapters raise alarms through
-//! [`AlarmSink`](crate::ports::AlarmSink).
+//! [`AlarmSink`](crate::AlarmSink).
 
 use std::collections::HashMap;
 use std::mem::{Discriminant, discriminant};

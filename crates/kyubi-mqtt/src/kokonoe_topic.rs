@@ -13,9 +13,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use kyubi_context::mapping_suggest::suggest_segment;
-use kyubi_core::channel::{ChannelAddress, ChannelId, DeviceId};
+use kyubi_core::EdgeId;
 use kyubi_core::context::ResolvedContext;
-use kyubi_core::log::EdgeId;
+use kyubi_core::{ChannelAddress, ChannelId, DeviceId};
 
 /// A rejected root, point or topic map.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -359,7 +359,7 @@ use crate::schema_fixture;
 mod tests {
     use super::*;
 
-    use kyubi_core::id::Hash32;
+    use kyubi_core::Hash32;
 
     fn ch(n: u8) -> ChannelId {
         kyubi_core::adapter_sink::MappingRow {

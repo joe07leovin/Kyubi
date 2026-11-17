@@ -75,7 +75,9 @@ impl Settings {
         draft: &SetupDraft,
         channels: &[WireChannel],
     ) -> Result<OpcUaDevice, String> {
-        declaration(&self.adapter)?.validate_draft_details(draft)?;
+        declaration(&self.adapter)?
+            .validate_draft_details(draft)
+            .map_err(|error| error.to_string())?;
         if !self.directory.is_absolute() {
             return Err("Package state directory must be absolute".into());
         }

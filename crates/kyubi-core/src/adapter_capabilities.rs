@@ -1,5 +1,23 @@
 //! Segregated package capabilities. Factories are shared; sessions are owned.
 //! These ports do not launch processes, interpret addresses or own stored records.
+
+/// Invalid neutral discovery metadata.
+#[derive(Debug, thiserror::Error)]
+pub enum DiscoveryError {
+    /// Invalid source address.
+    #[error("Invalid discovery address")]
+    Address(#[source] crate::ValueError),
+    /// Unknown payload representation.
+    #[error("Invalid discovery encoding")]
+    Encoding,
+    /// Invalid unit metadata.
+    #[error("Invalid discovery unit")]
+    Unit(#[source] crate::ValueError),
+    /// Invalid engineering range.
+    #[error("Invalid discovery range")]
+    Range(#[source] crate::ValueError),
+}
+
 use std::{collections::BTreeMap, sync::Arc};
 
 use async_trait::async_trait;
@@ -78,9 +96,24 @@ pub struct SourceContext {
     pub alarms: Arc<dyn crate::AlarmSink>,
 }
 
+impl std::fmt::Debug for SourceContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SourceContext")
+            .field("position", &self.position)
+            .field("lifecycle", &self.lifecycle)
+            .field("run", &self.run)
+            .field("last_seen", &self.last_seen)
+            .field("log", &self.log)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Live-session factory. The engine supplies provenance and retains its WAL.
 pub trait SourceFactory: Send + Sync {
     /// Create a fresh mutable session; this does not open a device connection.
+    ///
+    /// # Errors
+    /// The captured definition cannot create a source session.
     fn source(
         &self,
         definition: &SourceDefinition,
@@ -156,12 +189,15 @@ impl DiscoveryHints {
             && self.range.is_none()
     }
     /// Refuse malformed generic metadata; protocol interpretation stays adapter-owned.
-    pub fn validate(&self) -> Result<(), String> {
+    ///
+    /// # Errors
+    /// The unit or engineering range is invalid.
+    pub fn validate(&self) -> Result<(), DiscoveryError> {
         if let Some(unit) = &self.unit {
-            crate::UnitOfMeasure::new(unit.clone()).map_err(|_| "Invalid discovery unit")?;
+            crate::UnitOfMeasure::new(unit.clone()).map_err(DiscoveryError::Unit)?;
         }
         if let Some([min, max]) = self.range {
-            crate::EngineeringRange::new(min, max).map_err(|_| "Invalid discovery range")?;
+            crate::EngineeringRange::new(min, max).map_err(DiscoveryError::Range)?;
         }
         Ok(())
     }
@@ -198,6 +234,7 @@ pub struct BrowseIssue {
 }
 
 /// One bounded discovery page; cursors belong exclusively to the adapter.
+#[derive(Debug)]
 pub struct BrowsePage {
     /// Device-scoped admitted channels and their independently supplied names.
     pub channels: Vec<(SourceChannel, DiscoveredChannel)>,
@@ -213,8 +250,14 @@ pub struct BrowsePage {
 #[async_trait]
 pub trait Browse: Send {
     /// Fetch one page using the captured admission limits.
+    ///
+    /// # Errors
+    /// The cursor or response is invalid, or the discovery session fails.
     async fn page(&mut self, cursor: Option<String>) -> Result<BrowsePage, SourceError>;
     /// Explicitly release the session, propagating close failures.
+    ///
+    /// # Errors
+    /// The adapter cannot close the session cleanly.
     async fn close(&mut self) -> Result<(), SourceError>;
 }
 
@@ -222,6 +265,9 @@ pub trait Browse: Send {
 #[async_trait]
 pub trait BrowseFactory: Send + Sync {
     /// Open an independent discovery session, with no selected live intake.
+    ///
+    /// # Errors
+    /// The captured definition cannot open an independent discovery session.
     async fn browse(&self, definition: &SourceDefinition) -> Result<Box<dyn Browse>, SourceError>;
 }
 
@@ -269,8 +315,14 @@ pub struct HistoryPage {
 #[async_trait]
 pub trait History: Send {
     /// Read a single bounded page of the requested half-open span.
+    ///
+    /// # Errors
+    /// The query or returned history is invalid, or the history session fails.
     async fn read(&mut self, query: HistoryQuery) -> Result<HistoryPage, SourceError>;
     /// Explicitly release this independent session.
+    ///
+    /// # Errors
+    /// The adapter cannot close the session cleanly.
     async fn close(&mut self) -> Result<(), SourceError>;
 }
 
@@ -278,6 +330,9 @@ pub trait History: Send {
 #[async_trait]
 pub trait HistoryFactory: Send + Sync {
     /// Open a separate historical session for this captured configuration.
+    ///
+    /// # Errors
+    /// The captured definition cannot open an independent history session.
     async fn history(&self, definition: &SourceDefinition)
     -> Result<Box<dyn History>, SourceError>;
 }
@@ -304,8 +359,14 @@ pub trait Setup: Send {
     /// Optional independently declared read options for a selected channel.
     fn channel_declaration(&self) -> Option<&SetupAdapter>;
     /// Perform the adapter's read-only validation/test of these settings.
+    ///
+    /// # Errors
+    /// The settings are invalid or the adapter cannot validate them.
     async fn validate(&mut self, settings: SetupDraft) -> Result<SetupReport, SourceError>;
     /// Review an exact declared preparation action without executing it.
+    ///
+    /// # Errors
+    /// The action or settings are invalid or preparation review fails.
     async fn review(
         &mut self,
         settings: SetupDraft,
@@ -313,6 +374,9 @@ pub trait Setup: Send {
         context: SetupContext,
     ) -> Result<SetupReview, SourceError>;
     /// Execute only the independently confirmed review, with its original context.
+    ///
+    /// # Errors
+    /// The review binding is invalid or the confirmed preparation action fails.
     async fn confirm(
         &mut self,
         settings: SetupDraft,
@@ -321,6 +385,9 @@ pub trait Setup: Send {
         digest: String,
     ) -> Result<SetupReport, SourceError>;
     /// Explicitly release this independent session.
+    ///
+    /// # Errors
+    /// The adapter cannot close the session cleanly.
     async fn close(&mut self) -> Result<(), SourceError>;
 }
 
@@ -328,5 +395,8 @@ pub trait Setup: Send {
 #[async_trait]
 pub trait SetupFactory: Send + Sync {
     /// Open a preparation session without connecting or granting trust.
+    ///
+    /// # Errors
+    /// The captured package cannot open a preparation session.
     async fn setup(&self, instance: &PackageInstance) -> Result<Box<dyn Setup>, SourceError>;
 }

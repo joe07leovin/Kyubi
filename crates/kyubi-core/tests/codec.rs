@@ -1,7 +1,10 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "Fixture construction deliberately panics on invalid test data"
+)]
 //! Storage form of envelopes: `Envelope::to_bytes` and `Envelope::decode` (ADR 0003).
 
 // Test-only file: fixtures are valid by construction.
-#![allow(clippy::unwrap_used)]
 
 use kyubi_core::testing::sample_log;
 use kyubi_core::testing::strategies::{record, records};

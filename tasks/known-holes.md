@@ -33,6 +33,7 @@ Done, in the product:
 - [x] Destinations on a bad day: trusted bookmarks, shrinking batches, paced catch-up, restarts, disk work off the delivery workers
 - [x] Generic shape: relationship rules, derived normalised tables, writing into a site's own tables
 - [x] Stress tool, stage one: counts sent, sealed and delivered through outages and kills
+- [x] Core code follows the Rust guidelines audit: typed errors, documented errors, one public path
 
 Built, waiting for inspection on the laptop, in this order:
 

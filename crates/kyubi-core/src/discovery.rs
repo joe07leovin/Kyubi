@@ -1,6 +1,6 @@
 //! Neutral discovery projection used by mapping clients. Source hints are never
 //! approval of an asset, hierarchy, ontology or collection change.
-use crate::adapter_capabilities::{BrowseIssue, DiscoveredChannel};
+use crate::adapter_capabilities::{BrowseIssue, DiscoveredChannel, DiscoveryError};
 use crate::{ChannelAddress, EngineeringRange, PayloadEncoding, UnitOfMeasure};
 
 /// One addressable resource and its independently supplied name/path hints.
@@ -45,26 +45,29 @@ pub struct BrowseSnapshot {
 }
 impl BrowseVariable {
     /// Convert validated portable metadata without interpreting protocol keys.
+    ///
+    /// # Errors
+    /// The discovered address, encoding, unit or engineering range is invalid.
     pub fn from_discovered(
         named: DiscoveredChannel,
-    ) -> Result<(Self, EngineeringProperties), String> {
+    ) -> Result<(Self, EngineeringProperties), DiscoveryError> {
         named.hints.validate()?;
         let address =
-            ChannelAddress::new(&named.channel.address).map_err(|_| "Invalid discovery address")?;
-        let suggested = PayloadEncoding::from_name(&named.channel.encoding)
-            .ok_or("Invalid discovery encoding")?;
+            ChannelAddress::new(&named.channel.address).map_err(DiscoveryError::Address)?;
+        let suggested =
+            PayloadEncoding::from_name(&named.channel.encoding).ok_or(DiscoveryError::Encoding)?;
         let unit = named
             .hints
             .unit
             .map(UnitOfMeasure::new)
             .transpose()
-            .map_err(|_| "Invalid discovery unit")?;
+            .map_err(DiscoveryError::Unit)?;
         let range = named
             .hints
             .range
             .map(|[min, max]| EngineeringRange::new(min, max))
             .transpose()
-            .map_err(|_| "Invalid discovery range")?;
+            .map_err(DiscoveryError::Range)?;
         Ok((
             Self {
                 names: named.hints.names,

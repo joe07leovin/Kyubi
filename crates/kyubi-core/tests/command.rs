@@ -1,5 +1,8 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "Fixture construction deliberately panics on invalid test data"
+)]
 //! Command contract refusals and canonical corruption checks, without device I/O.
-#![allow(clippy::unwrap_used)]
 use kyubi_core::command::*;
 use kyubi_core::testing::command as f;
 use kyubi_core::{ActorId, Chain, Envelope, Hash32, LogId, Record, TimestampMs};

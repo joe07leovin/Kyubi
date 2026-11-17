@@ -50,7 +50,9 @@ pub(crate) struct Settings {
 }
 impl Settings {
     pub fn parse(id: &str, draft: &SetupDraft) -> Result<Self, String> {
-        declaration(id)?.validate_draft_details(draft)?;
+        declaration(id)?
+            .validate_draft_details(draft)
+            .map_err(|error| error.to_string())?;
         let value = |key: &str| {
             draft
                 .values
@@ -129,7 +131,9 @@ impl Settings {
                 adapter: schema.id.clone(),
                 values: c.settings.clone(),
             };
-            schema.validate_draft_details(&draft)?;
+            schema
+                .validate_draft_details(&draft)
+                .map_err(|error| error.to_string())?;
             let (ca, ioa, tid) = point(c)?;
             if c.protocol.namespace != "iec104"
                 || c.encoding != "bytes"

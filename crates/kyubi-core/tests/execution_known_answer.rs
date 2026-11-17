@@ -1,5 +1,8 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "Fixture construction deliberately panics on invalid test data"
+)]
 //! Independent execution encoding vectors; old command and raw fixtures stay frozen.
-#![allow(clippy::unwrap_used)]
 use kyubi_core::command::{CommandId, CommandObservation};
 use kyubi_core::command_execution::{
     CommandExecutionRecord as Audit, ExecutionEvent as Event, ExecutionResult as Result,

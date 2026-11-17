@@ -6,8 +6,8 @@ use arrow_array::{
     TimestampMillisecondArray, UInt8Array, UInt64Array, builder::FixedSizeBinaryBuilder,
 };
 use kyubi_core::{
-    ChannelId, Envelope, Hash32, LogReplay, LogStoreError, PayloadEncoding, Record, SeqId,
-    channel::ScalarValue,
+    ChannelId, Envelope, Hash32, LogReplay, LogStoreError, PayloadEncoding, Record, ScalarValue,
+    SeqId,
 };
 use parquet::{arrow::ArrowWriter, file::properties::WriterProperties};
 
@@ -286,7 +286,7 @@ impl Layout {
     }
     /// Require exactly the supported slots and distinct usable physical names.
     pub fn validate(&self) -> Result<(), String> {
-        self.quality.validate()?;
+        self.quality.validate().map_err(|error| error.to_string())?;
         let defaults = Self::default();
         if self.columns.keys().ne(defaults.columns.keys())
             || self

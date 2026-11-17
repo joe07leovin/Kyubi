@@ -195,10 +195,12 @@ impl Point {
     }
     pub fn from_channel(channel: &WireChannel) -> Result<Self, String> {
         let declaration = crate::settings::channel_declaration(crate::package::ID)?;
-        declaration.validate_draft_details(&SetupDraft {
-            adapter: declaration.id.clone(),
-            values: channel.settings.clone(),
-        })?;
+        declaration
+            .validate_draft_details(&SetupDraft {
+                adapter: declaration.id.clone(),
+                values: channel.settings.clone(),
+            })
+            .map_err(|error| error.to_string())?;
         let p = Self::from_values(&channel.settings)?;
         if channel.protocol.namespace != "fins"
             || channel.encoding != "bytes"

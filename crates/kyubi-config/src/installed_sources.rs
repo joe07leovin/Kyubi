@@ -62,7 +62,7 @@ pub fn resolve_instance(
         })
         .ok_or("Pinned adapter package is unavailable")?;
     if let Some(runtime) = &instance.runtime_profile {
-        runtime.validate()?;
+        runtime.validate().map_err(|error| error.to_string())?;
         if fingerprint(Path::new(&runtime.executable), executable_limit)? != runtime.sha256 {
             return Err("Runtime executable changed since review".into());
         }
@@ -148,7 +148,7 @@ pub fn fingerprint(path: &Path, limit: NonZeroUsize) -> Result<String, String> {
 /// Validate all runtime pins, including profiles not currently selected for collection.
 pub fn verify_runtimes(sources: &InstalledSources, limit: NonZeroUsize) -> Result<(), String> {
     for runtime in &sources.runtimes {
-        runtime.validate()?;
+        runtime.validate().map_err(|error| error.to_string())?;
         if fingerprint(Path::new(&runtime.executable), limit)? != runtime.sha256 {
             return Err(
                 "Runtime executable changed since review; recapture and review its fingerprint"
