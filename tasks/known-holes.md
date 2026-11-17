@@ -42,6 +42,8 @@ Parked (raised by the owner 2026-11-17; nothing starts until the pieces in fligh
 - [ ] Standby modes: cold, warm, hot, hot-hot (one writer always, takeover sealed)
 - [ ] Security design against IEC 62443: network zones, users and roles, secrets, certificates,
       OPC UA security modes, signed releases and SBOM, audit log, penetration test
+      plus IT/OT convergence: where Kyubi sits in the Purdue levels, the industrial DMZ
+      (level 3.5) layout, outbound-only from OT, IT never reaching a PLC through Kyubi
 - [ ] Retention at the site ("keep N days or N GB"), with the log compression item below
 - [ ] NATS output; Ask with a small scoped model; vector index for Ask
 - [ ] Bias in mapping evidence: rubber-stamped confirms, unmapped things never counted
