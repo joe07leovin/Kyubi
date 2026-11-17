@@ -100,6 +100,44 @@ Cpk, control-chart alarm, alarms per hour (ISA-18.2), batch cycle time and batch
 file has a worked example as its test. Industry packs (food, pharma, water) come later, the
 same way the ontology grows.
 
+## 2c. Triggers, logic and actions
+
+A rule is condition logic plus actions, not only a formula.
+
+**Logic.** Conditions combine with `and`, `or`, `not`, `xor` (exactly one of two), and
+`any of`, `all of`, `none of`, `at least N of` over a selection ("at least 2 of the 3 pumps
+on line 2 are down"). Comparisons on any value, state or setting. Parentheses group.
+
+**Triggers** (one or several per rule, combined with `or`):
+
+| Trigger | Meaning |
+|---|---|
+| `on change of X` | X changed |
+| `on rise of C` / `on fall of C` | condition C became true / became false (edges) |
+| `C held for D` | C stayed true for duration D |
+| `C, N times within D` | C happened at least N times inside D (counts) |
+| `A then B within D` | A happened, and then B within D (sequences) |
+| `C with hysteresis` | on above 80, off below 75: no chattering (band is data) |
+| `every D` / `at <calendar time>` | schedules from sealed ticks and the site calendar |
+| `late up to D` | how long late data still counts |
+
+**Actions** (a rule may have several, each with its own condition):
+
+| Part | Meaning |
+|---|---|
+| `on enter` / `on exit` | act when the condition starts and again when it clears (raise, then clear) |
+| `if <condition> then <action> else <action>` | conditional actions (severity high: ticket; else: notify) |
+| several actions | ticket, notification, message to a broker topic, setpoint request: each its own line |
+| `escalate after D unless acknowledged` | a further action if nobody acknowledges in time |
+| `at most once per D` | cool-down, so one fault does not raise a ticket a minute |
+| result feeds another rule | chaining through the rule graph (no loops allowed) |
+
+Every action is a sealed request with an identity (rule, version, trigger, action), so it is
+never carried out twice. Actions that touch a machine or a business system go through the
+command gateway with signatures and read-back; a notification or broker message goes through
+Kokonoe. Piece 1 builds all logic and triggers and defines actions in the file format; it
+seals action requests but does not carry them out (piece 2 does).
+
 ## 3. From file to running code (all Rust, no LLM)
 
 ```

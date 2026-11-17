@@ -104,4 +104,16 @@ changes in a window; an empty window; a percentile of one value; Cpk with zero s
 business lookup with no matching record. Each gives a defined result or a recorded "no
 value", never a crash or a made-up number.
 
+## Added 2026-11-17 (owner): triggers, logic and actions, not only formulas
+10. Build design section 2c fully: and, or, not, xor, any/all/none/at least N of; triggers on
+    change, on rise, on fall, held for, N times within, A then B within, hysteresis, every, at
+    calendar time, late up to; several triggers per rule.
+11. Actions in the file format now (so files never change later): on enter / on exit,
+    if-then-else, several actions per rule, escalate after D unless acknowledged, at most once
+    per D, chaining through the graph. This piece seals each action as a request with its
+    identity and carries none out (piece 2 does).
+What breaks, added: a flapping signal with and without hysteresis (no chattering results);
+"A then B" with B arriving late; "N times within D" across a restart; an action whose
+cool-down spans a crash (still at most once); xor and at-least-N truth tables, each tested.
+
 ## Result
