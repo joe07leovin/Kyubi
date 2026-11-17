@@ -10,6 +10,7 @@ mod rights;
 mod server;
 /// Captured settings and typed startup refusals.
 pub mod settings;
+mod web;
 mod wire;
 pub use limiter::Clock;
 pub use server::{Application, Engine, Server, Usage};

@@ -338,6 +338,13 @@ impl Look for FakeEngine {
                     next: None,
                 }))
             }
+            // The fake holds no plant data; the real engine serves these views.
+            LookQuery::Screens {}
+            | LookQuery::Sources {}
+            | LookQuery::Readings { .. }
+            | LookQuery::Plant { .. }
+            | LookQuery::Unsure { .. }
+            | LookQuery::UnknownWords { .. } => Err(Error::Unsupported),
             LookQuery::ReadLog { query } => {
                 if query.log.0 != kyubi_core::testing::sample_log() {
                     return Err(Error::NotFound);

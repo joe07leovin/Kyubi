@@ -97,6 +97,9 @@ pub struct Tls {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    /// Whether `kyubi run` opens the door; off unless a person turns it on.
+    #[serde(default)]
+    pub enabled: bool,
     /// Exact listening address; loopback in the shipped seed.
     pub bind: SocketAddr,
     /// Authentication is mandatory when true and always for non-loopback addresses.

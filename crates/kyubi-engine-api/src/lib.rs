@@ -2,6 +2,8 @@
 //! runtime ownership. A review is a proposal, never a signature or permission.
 mod types;
 pub use types::*;
+mod views;
+pub use views::*;
 mod ports;
 pub use ports::*;
 /// Reusable, transport-independent contract checks for controlled engine fixtures.

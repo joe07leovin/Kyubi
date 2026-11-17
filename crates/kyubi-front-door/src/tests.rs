@@ -276,6 +276,7 @@ async fn all_look_views_work_over_the_real_listener_with_exact_evidence_and_call
                     kyubi_core::Envelope::decode(&row.envelope).unwrap();
                 }
             }
+            other => panic!("the fake has no case for {other:?}"),
         }
     }
     assert_eq!(engine.last_caller().unwrap(), Some(caller("alice")));
@@ -833,4 +834,32 @@ fn source_retry_cause_and_next_try_are_preserved_in_status_json() {
         "Malformed data; retry scheduled"
     );
     assert_eq!(value["sources"][0]["next_try_ms"], 12345);
+}
+
+#[tokio::test]
+async fn app_files_are_served_same_origin_only_and_every_view_still_needs_a_login() {
+    let engine = engine();
+    let live = Live::new(settings(), engine.clone(), &Secrets::new()).await;
+    for path in ["/", "/sources", "/model"] {
+        let response = client().get(live.url(path)).send().await.unwrap();
+        let policy = response
+            .headers()
+            .get("content-security-policy")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        assert!(policy.contains("default-src 'none'") && policy.contains("connect-src 'self'"));
+        assert!(matches!(response.status().as_u16(), 200 | 503));
+    }
+    assert_eq!(engine.read_calls(), 0);
+    let refused = client().get(live.url("/v1/look")).send().await.unwrap();
+    assert_eq!(refused.status(), 401);
+    let traversal = client()
+        .get(live.url("/assets/../v1/look"))
+        .send()
+        .await
+        .unwrap();
+    assert_ne!(traversal.status(), 200);
+    live.shutdown().await;
 }
