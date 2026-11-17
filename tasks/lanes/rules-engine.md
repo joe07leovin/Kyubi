@@ -14,7 +14,7 @@ log reader with its own position, derived values and flags sealed as records, se
 ticks, event-time windows with a lateness limit, replay with outputs off, the rule graph.
 Does not cover: writes or action intents (the command gateway and signing come next),
 cross-site rules (they need Nexo), Ask, signing of rules, the web screen.
-Build on: ADR 0040; the generic context shape now on main (kinds, relations, attributes via
+Build on: docs/designs/rules-engine.md (the technical design: read it first); ADR 0040; the generic context shape now on main (kinds, relations, attributes via
 ContextResolver: rules name things by meaning, never raw tags); the egress host as the model
 of a log reader with a bookmark; kyubi-core's record and derived-record types; the stress
 tool for the load cases.
