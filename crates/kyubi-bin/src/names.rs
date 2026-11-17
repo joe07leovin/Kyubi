@@ -247,9 +247,15 @@ pub(crate) async fn import(
 }
 /// Existing runtime watcher calls this on its own tick; there is no second timer,
 /// service or independently activated connection path.
-pub(crate) async fn poll(config: &Path, factory: &dyn BrowseFactory) -> Result<()> {
+pub(crate) async fn poll(
+    config: &Path,
+    channels: &crate::channels::Channels,
+    factory: &dyn BrowseFactory,
+) -> Result<()> {
     let policy = crate::settings::effective(config)?;
-    let channels = crate::workspace::load(config)?;
+    // The collector already owns an audited snapshot. Reloading its entire
+    // catalogue every tick competes with collection even with no names reader,
+    // and would poll a desired connection before its activation is accepted.
     for reader in channels
         .installed
         .definitions_for(ResourceKind::Names, policy.security)
@@ -306,6 +312,7 @@ pub(crate) async fn poll(config: &Path, factory: &dyn BrowseFactory) -> Result<(
     }
     Ok(())
 }
+
 pub(crate) fn command(
     config: &Path,
     args: &crate::cli::NamesCommand,
@@ -437,4 +444,40 @@ pub(crate) fn command(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod polling_tests {
+    use super::*;
+
+    struct NoBrowse;
+    #[async_trait::async_trait]
+    impl BrowseFactory for NoBrowse {
+        async fn browse(
+            &self,
+            _: &SourceDefinition,
+        ) -> Result<Box<dyn kyubi_core::adapter_capabilities::Browse>, kyubi_core::SourceError> {
+            panic!("an empty active names selection must not open a package")
+        }
+    }
+
+    #[tokio::test]
+    async fn names_poll_uses_active_snapshot_while_desired_bundle_is_unreadable() {
+        let directory = tempfile::tempdir().unwrap();
+        let config = directory.path().join("channels.toml");
+        let state = directory.path().join("state");
+        std::fs::create_dir(&state).unwrap();
+        std::fs::write(
+            &config,
+            format!("[edge]\nid='fixture'\nstate_dir={}\n", serde_json::to_string(&state).unwrap()),
+        ).unwrap();
+        let active = crate::channels::Channels::load(&config).unwrap();
+        let marker = crate::mapping_bundle::marker_path(&state.join("mapping.csv"));
+        std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        std::fs::write(marker, b"unreadable pending candidate").unwrap();
+        std::fs::write(crate::mapping_bundle::marker_path(&state.join("mapping.csv")).with_file_name("current"), b"unreadable-bundle").unwrap();
+        assert!(crate::workspace::load(&config).is_err());
+        poll(&config, &active, &NoBrowse).await.unwrap();
+    }
 }

@@ -43,3 +43,15 @@ Check: fmt; clippy -D warnings; `cargo test --workspace`; the three stress cases
 runs each, numbers in Result; docs/tutorials/scale-no-silent-loss.md (how the owner reruns it).
 
 ## Result
+Commit: ea84df1 and a9f311c; active-snapshot follow-up being committed on main-work/scale-no-silent-loss, from private origin/main bcc1161.
+Owner scope change: stop repeated capacity qualification; run plant-scale-20000 short once, record actual silent/declared/CPU figures, then mark BUILT. Keeping up at 20,000 within budget belongs to a new task.
+Cause: complete archived runs had 171,691 / 190,086 missing destination receipts after sealing; every pre-seal absence had a real gap. Detached initial delivery reread the log and lacked a growing sparse index, so its drain expired.
+Fix: reuse the verified writer's live reader. Naming-file polling now borrows the active snapshot instead of reparsing the full desired catalogue every tick; pending candidates cannot alter that active selection.
+Regression: real-disk installed delivery follows synced appends without ACKED; the old detached view stays empty until ACKED. Active naming selection survives an unreadable desired bundle; 14 reload tests PASS.
+Windows: bounded atomic-cache reads share delete access and retry only native replacement errors 5/32; malformed, oversized and permanent failures remain failures. Concurrent publication is tested.
+Measurement: CPU sampled through startup; restart readiness requires fresh sealed readings after each source epoch. No loss-comparator, gap-membership, WAL format or CPU-cap change.
+Checks: fmt and affected-bin all-targets Clippy -D warnings PASS; native delivery regression and 23 smoke-tool tests PASS; 42 final stress-tool tests PASS.
+Workspace: earlier full gate PASS (1,925 passed, 0 failed, 35 ignored, Docker disabled). Final rerun after the naming follow-up cancelled for the owner's narrowed scope, with at least 1,865 passed and 0 failed; not a completed final gate.
+Limit already observed: default restart CPU 247.15% against 200%; one-worker diagnostic still failed stop-intake. Development-source setup also hit the drain deadline. These attempts have incomplete, unqualified counts; no capacity pass is claimed.
+Pending: commit the follow-up, rebuild the optimized collector, then exactly one isolated short 20,000-point run using the optimized source adapter and ordinary runtime. Fill its actual figures here, even on failure.
+Tutorial: docs/tutorials/scale-no-silent-loss.md. Original evidence is retained outside the checkout; scoped logs in .build-tools/028. Repeated qualification, sustained 20,000-point capacity, in-flight recovery and long-term retention are deferred.

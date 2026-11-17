@@ -23,6 +23,8 @@ fixture = "asyncua 2.1.0 reference server; librdkafka in-memory MockCluster, not
 duplicates = "identical-evidence"
 
 [case.source_override]
+artifact = "{root}/target/release/kyubi-opcua-adapter{suffix}"
+build_commands = [["cargo", "build", "--locked", "--release", "-p", "kyubi-connectors"]]
 simulator_command = ["{python}", "{root}/connectors/native-opcua/tests/rehearsal.py", "--serve", "{work}/reference-server", "--port", "{port}", "--stress", "{work}/source-profile.json"]
 channels_file = "{work}/channels.json"
 policy = { interval_ms = 100, request_bytes = 1000000, response_bytes = 1000000 }
@@ -47,7 +49,11 @@ channel_settings = { sampling_interval_ms = "100", queue_size = "200" }
 [[case]]
 id = "plant-scale-20000"
 readiness_kill_marker = "{work}/first-monitored-item"
-scenario = "steady"
+scenario = "restarts"
+length_seconds = { short = 500 }
+# All-channel readiness at this size measured 37.7 s before the fix. Leave
+# room for it after each kill without changing the 90 s readiness deadline.
+restart_reserve_seconds = 60
 # The CLI command encloses the independent 90 s readiness and 90 s drain
 # deadlines plus review/install I/O for a ~4 MB selection. The previous 120 s
 # parent killed this lifecycle before it could report its own stage outcome.
@@ -65,13 +71,15 @@ minimum_initial_readings = 20000
 minimum_initial_channels = 20000
 source_duplicates = "identical-state"
 producer_replays = true
-fixture = "20,000 selected points changing every 5 seconds (4,000 nominal values/s); asyncua 2.1.0 and librdkafka MockCluster. Steady scale case; repeated kills are measured separately."
+fixture = "20,000 selected points changing every 5 seconds (4,000 nominal values/s); asyncua 2.1.0 and librdkafka MockCluster. One kill during load, destination outage and catch-up."
 host_policy = { "admission.max_capacity" = 8388608 }
 
 [case.destination_override]
 duplicates = "identical-evidence"
 
 [case.source_override]
+artifact = "{root}/target/release/kyubi-opcua-adapter{suffix}"
+build_commands = [["cargo", "build", "--locked", "--release", "-p", "kyubi-connectors"]]
 simulator_command = ["{python}", "{root}/connectors/native-opcua/tests/rehearsal.py", "--serve", "{work}/reference-server", "--port", "{port}", "--stress", "{work}/source-profile.json"]
 channels_file = "{work}/channels.json"
 # Open contains the declared selection (~3.9 MB); reply pages stay at 1 MB.
@@ -85,7 +93,10 @@ points = 20000
 readiness_marker = "{work}/first-monitored-item"
 nodes_per_group = 500
 group_prefix = "Group-"
-maximum_monitored_items = 100000
+# The passive witness retains handles for late responses, including retired
+# setup sessions. Ten full selections cover review/apply plus four measured
+# starts; the old five-selection allowance exhausted during the third start.
+maximum_monitored_items = 200000
 point_prefix = "Counter-"
 source = "opcua"
 period_seconds = 5.0

@@ -89,7 +89,6 @@ class Exercise:
         self.seconds = policy["length"][length]["seconds"]
         self.summary = dict(case=case["id"], length=length, passed=False, counting_complete=False, kills=[], phases=[],
                             fixture=case["fixture"], budget=policy["budget"],
-                            collector_environment=policy["collector_environment"],
                             sampling_seconds=policy["poll_seconds"])
         self.proxy = None
         self.collector = None
@@ -153,8 +152,7 @@ class Exercise:
 
     def start(self, variables, environment, owned, observe=lambda: None):
         child = SMOKE["Owned"]([variables["binary"], "--config", str(variables["config"]), "run"],
-                                self.evidence.path / f"collector-{len(self.summary['kills'])}.log",
-                                env=dict(environment, **self.policy["collector_environment"]))
+                                self.evidence.path / f"collector-{len(self.summary['kills'])}.log", env=environment)
         owned.append(child)
         self.collector = child
         def ready():

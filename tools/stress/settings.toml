@@ -26,13 +26,6 @@ long_test_threads = "2"
 verify_records_pattern = "(?m)^Records: ([0-9]+)$"
 prevent_sleep = true
 
-[collector_environment]
-# Tokio otherwise starts one async worker per logical CPU. Concurrent restart
-# scans exceeded the two-core collector budget; one worker leaves CPU room for
-# its existing blocking I/O and status threads. This is deployment tuning, not
-# a larger budget or a change to the source/simulator process environment.
-TOKIO_WORKER_THREADS = "1"
-
 [budget]
 # Initial measured envelope, not a production capacity promise.
 offered_values_per_second = 20000

@@ -37,8 +37,7 @@ class Counting(unittest.TestCase):
             with patch.dict(RUN["SMOKE"], Owned=factory, wait=wait):
                 exercise.start(dict(binary="binary", config="config"), environment, owned, observe)
             self.assertEqual(owned, [child])
-            self.assertEqual(factory.call_args.kwargs["env"],
-                             dict(environment, **RUN["POLICY"]["collector_environment"]))
+            self.assertEqual(factory.call_args.kwargs["env"], environment)
             self.assertEqual(environment, {"UNCHANGED": "yes"})
 
     def test_startup_safety_observation_escapes_the_shared_readiness_retry(self):
