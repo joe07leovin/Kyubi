@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import runpy
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -15,6 +16,112 @@ COUNT = RUN["COUNT"]
 
 
 class Counting(unittest.TestCase):
+    def test_start_observes_resources_before_the_running_line(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/"collector.log"
+            path.write_text("")
+            child = Mock(path=path)
+            exercise = RUN["Exercise"](dict(id="fixture", fixture="fixture"), {},
+                                       RUN["POLICY"], "short", Mock(path=Path(directory)), Mock())
+            def observe():
+                self.assertIs(exercise.collector, child)
+                self.assertEqual(path.read_text(), "")
+                path.write_text(RUN["SMOKE"]["POLICY"]["collector_ready_line"])
+            def wait(check, children, observe):
+                self.assertEqual(children, [child])
+                observe()
+                self.assertTrue(check())
+            owned = []
+            factory = Mock(return_value=child)
+            environment = {"UNCHANGED": "yes"}
+            with patch.dict(RUN["SMOKE"], Owned=factory, wait=wait):
+                exercise.start(dict(binary="binary", config="config"), environment, owned, observe)
+            self.assertEqual(owned, [child])
+            self.assertEqual(factory.call_args.kwargs["env"],
+                             dict(environment, **RUN["POLICY"]["collector_environment"]))
+            self.assertEqual(environment, {"UNCHANGED": "yes"})
+
+    def test_startup_safety_observation_escapes_the_shared_readiness_retry(self):
+        check = Mock(return_value=False)
+        observe = Mock(side_effect=RuntimeError("Low memory; no automatic restart"))
+        with self.assertRaisesRegex(RuntimeError, "Low memory"):
+            RUN["SMOKE"]["wait"](check, observe=observe)
+        observe.assert_called_once()
+        check.assert_not_called()
+
+    def test_snapshot_retries_only_windows_replace_errors_and_never_partial_json(self):
+        read = RUN["MEASURE"]["snapshot"]
+        policy = dict(RUN["POLICY"], snapshot_read_attempts=2)
+        for code in (5, 32):
+            error = PermissionError("atomic replacement sharing race")
+            error.winerror = code
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "operations.json"
+                path.write_text('{"raw_head":17}')
+                original = RUN["MEASURE"]["cache_open"]
+                calls = []
+                def open_file(p, *args, **kwargs):
+                    calls.append(p)
+                    if len(calls) == 1:
+                        raise error
+                    return original(p, *args, **kwargs)
+                with patch.dict(read.__globals__, cache_open=open_file):
+                    self.assertEqual(read(path, policy), dict(raw_head=17))
+                with patch.dict(read.__globals__, cache_open=Mock(side_effect=error)):
+                    opened = read.__globals__["cache_open"]
+                    with self.assertRaises(PermissionError):
+                        read(path, policy)
+                    self.assertEqual(opened.call_count, 2)
+                for failure in (PermissionError("permanent permission"), FileNotFoundError(), OSError("disk")):
+                    with patch.dict(read.__globals__, cache_open=Mock(side_effect=failure)):
+                        opened = read.__globals__["cache_open"]
+                        with self.assertRaises(type(failure)):
+                            read(path, policy)
+                        self.assertEqual(opened.call_count, 1)
+                path.write_text('{"raw_head":')
+                with self.assertRaises(json.JSONDecodeError):
+                    read(path, policy)
+                with self.assertRaisesRegex(RuntimeError, "input budget"):
+                    read(path, dict(policy, maximum_line_bytes=1))
+
+    def test_snapshot_reads_whole_files_during_atomic_publication(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "operations.json"
+            path.write_text(json.dumps(dict(generation=0, values=[0]*256)))
+            stop = threading.Event()
+            errors = []
+            def publish():
+                try:
+                    for generation in range(1, 201):
+                        temporary = path.with_suffix(".tmp")
+                        temporary.write_text(json.dumps(dict(generation=generation, values=[generation]*256)))
+                        # Existing publication is replace, never truncate the live name.
+                        # A Python reader may briefly deny replacement on Windows.
+                        while not stop.is_set():
+                            try:
+                                temporary.replace(path)
+                                break
+                            except PermissionError:
+                                RUN["MEASURE"]["time"].sleep(0.001)
+                except BaseException as error:
+                    errors.append(error)
+                finally:
+                    stop.set()
+            writer = threading.Thread(target=publish)
+            writer.start()
+            reads = 0
+            try:
+                while not stop.is_set() or reads == 0:
+                    row = RUN["MEASURE"]["snapshot"](path, RUN["POLICY"])
+                    self.assertEqual(row["values"], [row["generation"]]*256)
+                    reads += 1
+            finally:
+                stop.set()
+                writer.join(timeout=5)
+            self.assertFalse(writer.is_alive())
+            self.assertEqual(errors, [])
+            self.assertGreater(reads, 0)
+
     def test_case_duration_and_restart_reserve_are_captured_without_changing_defaults(self):
         case = next(case for case in RUN["cases"]() if "length_seconds" in case)
         original = copy.deepcopy(RUN["POLICY"])
@@ -33,6 +140,7 @@ class Counting(unittest.TestCase):
         self.assertIn("CPU budget exceeded", cause)
         result["counting_complete"] = False
         self.assertEqual(RUN["failure_cause"](result), "CPU budget exceeded")
+        self.assertIn("Fresh channels", RUN["failure_cause"](dict(restart_readiness_complete=False)))
 
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -62,6 +170,9 @@ class Counting(unittest.TestCase):
         self.ledger.sealed(dict(record=3, kind="reading", name="late", value=1))
         self.assertFalse(self.ledger.initial_ready(3, 3, through=2))
         self.assertTrue(self.ledger.initial_ready(3, 3, through=3))
+        self.assertTrue(self.ledger.initial_ready(2, 2, since=1))
+        self.assertFalse(self.ledger.initial_ready(3, 3, since=1))
+        self.assertFalse(self.ledger.initial_ready(2, 2, since=2))
 
     def test_simulator_claims_more_than_arrives_at_the_log(self):
         self.fixture(sealed=(1, 3), delivered=(1, 3))
@@ -408,8 +519,8 @@ class Boundaries(unittest.TestCase):
         self.assertEqual(sum(p["kills"] for p in policy["phase"] if p["name"].startswith("outage")), 5)
         self.assertEqual(sum(p["kills"] for p in policy["phase"]), 15)
         for case in RUN["cases"]():
-            RUN["validate"](policy, case, "short")
-            RUN["validate"](policy, case, "long")
+            RUN["run_policy"](case, "short")
+            RUN["run_policy"](case, "long")
             source, _ = RUN["smoke_case"](case["source"])
             destination, _ = RUN["smoke_case"](case["destination"])
             self.assertTrue(source["channels"])

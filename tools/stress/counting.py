@@ -171,11 +171,11 @@ class Ledger:
     def head(self):
         return self.db.execute("SELECT coalesce(max(sequence),0) FROM records").fetchone()[0]
 
-    def initial_ready(self, readings, channels, through=None):
-        """Check a fixed sealed prefix; later data cannot repair late readiness."""
+    def initial_ready(self, readings, channels, through=None, since=0):
+        """Check a sealed range; old epochs cannot establish restart readiness."""
         total, distinct = self.db.execute(
-            "SELECT count(*),count(DISTINCT channel) FROM sealed WHERE sequence<=?",
-            (self.head() if through is None else through,)).fetchone()
+            "SELECT count(*),count(DISTINCT channel) FROM sealed WHERE sequence>? AND sequence<=?",
+            (since, self.head() if through is None else through,)).fetchone()
         return total >= readings and distinct >= channels
 
     def prefix_delivered(self, through, kinds):
