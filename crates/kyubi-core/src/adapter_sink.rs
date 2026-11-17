@@ -23,6 +23,8 @@ pub enum Capability {
     Deliver,
     /// Neutral temporal context carried in the same sealed stream.
     Context,
+    /// Independently sealed rules evidence with its own bookmark.
+    Rules,
 }
 /// Manifest-owned delivery declaration, independent of source capabilities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

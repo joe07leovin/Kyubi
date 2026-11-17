@@ -85,6 +85,14 @@ impl Chain {
 
     /// Seals `record` as the next envelope and advances the head.
     pub fn append(&mut self, record: Record) -> Result<Envelope, ValueError> {
+        if let Record::Rules(value) = &record {
+            value.validate()?;
+            if self.log.kind != value.log_kind() {
+                return Err(ValueError::InvalidRules {
+                    reason: "rules evidence belongs in its own log".into(),
+                });
+            }
+        }
         let (id, prev_hash) = match self.head {
             None => (SeqId::FIRST, self.log.genesis()),
             Some(head) => (head.id.next()?, head.hash),

@@ -1,0 +1,17 @@
+{
+  "edition": "rules-units-1",
+  "units": {
+    "1": {"dimension":"ratio","factor":1,"offset":0,"aliases":[],"display":"ratio"},
+    "%": {"dimension":"ratio","factor":0.01,"offset":0,"aliases":[],"display":"percent"},
+    "/min": {"dimension":"frequency","factor":0.016666666666666666,"offset":0,"aliases":["rpm"],"display":"per minute"},
+    "Cel": {"dimension":"temperature","factor":1,"offset":273.15,"aliases":[],"display":"degrees Celsius"},
+    "K": {"dimension":"temperature","factor":1,"offset":0,"aliases":[],"display":"kelvin"},
+    "Pa": {"dimension":"pressure","factor":1,"offset":0,"aliases":[],"display":"pascal"},
+    "atm": {"dimension":"pressure","factor":101325,"offset":0,"aliases":[],"display":"atmosphere"},
+    "bar": {"dimension":"pressure","factor":100000,"offset":0,"aliases":[],"display":"bar"},
+    "kg/h": {"dimension":"mass-rate","factor":0.0002777777777777778,"offset":0,"aliases":[],"display":"kilograms per hour"},
+    "{EUR}": {"dimension":"currency-EUR","factor":1,"offset":0,"aliases":["EUR"],"display":"euro"},
+    "{USD}": {"dimension":"currency-USD","factor":1,"offset":0,"aliases":["USD"],"display":"US dollar"}
+  },
+  "attribute_units": {}, "kind_values": {}, "state_maps": {}
+}

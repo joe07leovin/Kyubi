@@ -63,3 +63,28 @@ impl fmt::Display for UnitOfMeasure {
         f.write_str(&self.0)
     }
 }
+
+/// A UCUM code is printable ASCII without spaces, with balanced `()`, `[]` and `{}`.
+pub fn ucum_well_formed(code: &str) -> bool {
+    let mut stack = Vec::new();
+    for c in code.chars() {
+        if !c.is_ascii_graphic() {
+            return false;
+        }
+        match c {
+            '(' | '[' | '{' => stack.push(c),
+            ')' | ']' | '}' => {
+                let open = match c {
+                    ')' => '(',
+                    ']' => '[',
+                    _ => '{',
+                };
+                if stack.pop() != Some(open) {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    stack.is_empty()
+}

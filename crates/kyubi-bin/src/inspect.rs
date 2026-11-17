@@ -583,6 +583,7 @@ fn preview_with_policy(
             ]);
             e.links.extend(r.imported.clone());
         }
+        Record::Rules(r) => { e.summary = format!("{:?}", r.kind()); }
         Record::BusinessExecution(r) => {
             e.at = Some(r.at());
             e.summary = r.to_string();

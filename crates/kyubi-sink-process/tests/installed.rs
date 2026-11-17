@@ -200,3 +200,29 @@ async fn shared_context_scenario_leaves_an_undeclared_destination_alone() {
     let evidence = conformance::context_contract(fixture.as_ref(), &fixture.policy).await;
     assert_eq!(evidence.len(), 5);
 }
+
+#[tokio::test]
+async fn undeclared_package_never_opens_or_receives_rules_evidence()
+-> Result<(), Box<dyn std::error::Error>> {
+    let fixture = Installed::new();
+    let mut log = kyubi_core::testing::sample_log();
+    log.kind = kyubi_core::LogKind::Rules;
+    assert!(
+        matches!(fixture.host.open(&log).await, Err(Error::Detail(cause)) if cause.contains("rules capability"))
+    );
+    let record = kyubi_core::rules::RulesRecord::Tick(kyubi_core::rules::Tick {
+        event_time: 0,
+        positions: vec![],
+    })
+    .into_record()?;
+    let envelope = kyubi_core::Chain::new(log).append(record)?;
+    let mut raw = fixture
+        .host
+        .open(&kyubi_core::testing::sample_log())
+        .await?;
+    assert!(
+        matches!(raw.deliver(vec![envelope.to_bytes()]).await, Err(Error::Detail(cause)) if cause.contains("rules capability"))
+    );
+    raw.close().await?;
+    Ok(())
+}
