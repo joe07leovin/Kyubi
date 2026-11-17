@@ -1,219 +1,371 @@
-# Rules engine: technical design
+# Rules engine: specification v1
 
-Status: agreed with the owner 2026-11-16/17. Source decisions: docs/adr/0040 (2, 3, 9 to 17),
-WANT 2b. This page is the end state of piece 1 plus what later pieces add; the lane brief
-(tasks/lanes/rules-engine.md) says what piece 1 builds.
+Status: draft for the owner's review, 2026-11-17. Nothing is built from this until the owner
+has read it. It replaces the earlier rules-engine design page. Sources: ADR 0040 (decisions 2,
+3, 9 to 17), WANT 2b, 2a3a3b, 5; the owner's decisions of 2026-11-16/17; an independent design
+review (20 findings); research on current tools and standards (ISA-18.2 / IEC 62682, EEMUA 191,
+OPC UA Part 9, ISO 22400-2, ISA-88/95, 21 CFR Part 11 / Annex 11 / GAMP 5 / ALCOA+, IEC 62443).
 
-## 1. What a rule is
+Everything in sections 2 to 9 is frozen by piece 1A: it is hashed into sealed records or stored
+rule files, so later pieces may only add, never change it.
 
-A rule turns sealed readings into a sealed result. It names things by meaning (the model),
-never by tag; it cannot touch files, the network or the wall clock; it can be wrong, but it
-can never slow collection, invent data, or act twice.
+## 0. What this is, and what it deliberately is not
 
-## 2. The rule file: one strict-YAML file per rule
+One engine for conditions, KPIs, alarms and actions, written by meaning against the plant
+model, stored as reviewable files, run continuously at the plant, replayable, and safe.
 
-`rules/<id>.yaml`, the same file at every site and in every environment, tracked in Git.
+Built on purpose, because current tools lack it (research, section E):
+- one rule serves every matching thing and survives tag renames (bound to the model, not tags);
+- plain files with semantic diff, signed approval and per-site pinning;
+- replay of the sealed log gates activation ("would have fired 14 times last month");
+- declared data-quality policy per input, carried into every result;
+- "why did this fire": every result links to its sealed inputs, rule version and states;
+- an ISA-18.2 / OPC UA alarm state model and EEMUA alarm KPIs built in;
+- ISO 22400 KPIs as one versioned definition with explicit site overrides;
+- late data supersedes with lineage, never silently dropped or deleted;
+- closed-loop actions that are never sent twice, expire, and obey a write policy.
+
+Deliberately not built: a canvas of wired stages; user-written code operators (scripts, WASM)
+as the authoring path; logic addressed to tags or topics; silent late-data drops; separate
+products for alarms, KPIs and analytics. People say a sentence; Ask drafts the rule; Kyubi
+checks it, shows its replay, and a person signs.
+
+## 1. Concepts
+
+- **Rule**: one file. Runs continuously while active, woken by events and by sealed time.
+- **Instance**: one evaluation unit. `for each pump` gives one instance per pump; `across`
+  gives one instance for the whole selection. Each instance has its own state and incidents.
+- **Input**: a measure of a thing, by meaning, with its own data-quality policy.
+- **Window**: a span of event time over which functions aggregate.
+- **Condition**: three-valued logic: true, false or unknown. Unknown never fires anything.
+- **Result**: a sealed value, flag or event, with quality and lineage.
+- **Alarm**: a result with the ISA-18.2 state model (section 6).
+- **Incident**: one continuous episode of a condition for one instance (enter to exit).
+- **Action**: a sealed request to notify, message, create or update a ticket, or ask for a
+  setpoint; carried out by Kokonoe or the command gateway, never by the engine.
+
+## 2. Files
+
+### 2.1 The rule file
+
+One strict-YAML file per rule, `rules/<id>.yaml`, schema `kyubi.rule/v1` (a JSON Schema
+published with the product). Keys appear in the order below; unknown keys are refused; reserved
+keys (marked R) are accepted only in the shape given and refused until their piece exists.
 
 ```yaml
-rule: "line-oee-down"
-version: 3
-about: "Line 2 OEE below the floor for a day"
-take:
-  machines: { every: "machine", on: "line 2" }
-  good:     { from: "machines", measure: "good count" }
-  rejects:  { from: "machines", measure: "reject count" }
-  running:  { from: "machines", measure: "state", is: "running" }
-  planned:  { one: "line", name: "line 2", measure: "planned time" }
+schema: "kyubi.rule/v1"
+id: "agitator-line1-output"           # file name; stable for life
+version: 4                            # bumped on every signed change
+about: "Line 1 output below its floor while AG-101 runs at speed and seal pressure"
+rationale:                            # ISA-18.2 rationalization; required for alarms
+  cause: "..."
+  consequence: "..."
+  response: "..."
+owner: "role:process-engineer"
+audience: "position:line-1-console"   # who receives it; EEMUA KPIs are per position
+priority: "medium"                    # low | medium | high | urgent (alarm rules)
+
+scope:
+  for_each: { kind: "agitator", where: "this.line == binding.line" }   # or across: {...}
+
+inputs:
+  speed:   { of: "this", measure: "speed", unit: "rpm",
+             quality: "good", hold_up_to: "10s" }
+  seal:    { of: "this", path: ["has part", "seal"], measure: "pressure", unit: "atm",
+             quality: "good", hold_up_to: "10s" }
+  temp:    { of: "this", measure: "temperature", unit: "degC",
+             quality: "good_or_uncertain", hold_up_to: "60s" }
+  output:  { of: "binding.line", measure: "output rate", unit: "kg/h",
+             quality: "good", hold_up_to: "60s" }
+
 let:
-  availability: "running.duration / planned"
-  quality: "good.sum / (good.sum + rejects.sum)"
-  oee: "availability * performance(machines) * quality"
+  at_speed: "within(speed, binding.speed_target, settings.speed_tolerance)"
+  at_seal:  "within(seal, binding.seal_target, settings.seal_tolerance)"
+  warm:     "not(temp < settings.min_temperature)"
+  running:  "at_speed and at_seal and warm"
+  low_out:  "mean(output, window.check) < this.line.output_floor"
+
+windows:
+  check: { span: "15m", ends_at: "trigger" }
+
 when:
-  condition: "oee < settings.oee_floor"
-  held_for: "1d"
-  every: "15m"
-  late_up_to: "2h"
-result:
-  flag: "line 2 OEE low"
-  value: "oee"
+  - { condition: "running", held_for: "5m" }
+  - { every: "1m" }                       # several triggers are combined with OR
+late_up_to: "2h"
+
+results:
+  - { name: "line output low", kind: "alarm", condition: "running and low_out",
+      value: "mean(output, window.check)",
+      alarm: { on_delay: "0s", off_delay: "2m", hysteresis: null } }
+
+actions:
+  - { name: "ticket", on: "enter", result: "line output low",
+      act: "final",                        # final (default) | early (with retraction)
+      do: { create_ticket: { target: "cmms",
+                              text: "Line 1 output {value} below floor while {this.name} running" } },
+      cooldown: "8h", valid_for: "4h" }
+  - { name: "close note", on: "exit", result: "line output low",
+      do: { update_ticket: { target: "cmms", of_action: "ticket", text: "Recovered" } } }
+
+tests: "rules/agitator-line1-output.test.yaml"   # required; run at every check
 ```
 
-Strict YAML: published schema, keys in a fixed order, strings quoted, no anchors, aliases,
-tags or implicit types. Anything else is refused with the cause. People never write this by
-hand: Ask or the editor produce it.
+### 2.2 The per-site binding file
 
-The readable text form is a view of the same rule and round-trips exactly:
+`rules/<id>.<site>.bind.yaml` supplies everything site-specific, so the rule file is identical
+at every site: place names, targets, per-site settings. A rule with no binding at a site does
+not run there.
 
-```
-rule "line-oee-down" version 3
-about "Line 2 OEE below the floor for a day"
-take  machines = every machine on line 2
-      good = machines: good count   ...
-let   oee = availability * performance(machines) * quality
-when  oee < settings.oee_floor held for 1d, every 15m, late up to 2h
-result flag "line 2 OEE low", value oee
+```yaml
+schema: "kyubi.binding/v1"
+rule: "agitator-line1-output"
+site: "plant-a"
+binding: { line: "line 1", speed_target: "200 rpm", seal_target: "20 atm" }
 ```
 
-### Grammar (text view)
+### 2.3 Settings and thing attributes
 
-```
-rule      := "rule" ID "version" INT about take+ let* when result request?
-take      := NAME "=" selector [":" measure]
-selector  := "every" KIND [("on"|"in") PLACE] ["where" CEL]
-           | "one" KIND STRING
-           | relation-path                      (cross-site paths: a later piece)
-measure   := MEASURE [SORT]                     (SORT: reading | setpoint | state | alarm)
-let       := NAME "=" CEL
-when      := trigger ("," trigger)*
-trigger   := "on change of" NAME | CEL "held for" DURATION
-           | "every" DURATION   | "late up to" DURATION
-result    := ("value" | "flag" | "event") STRING ["," "value" NAME]
-request   := "request" ACTION "to" TARGET ":" TEMPLATE   (reserved; refused until piece 2)
-```
+- `settings.<name>`: site settings, effective-dated (section 4.7).
+- `this.<attribute>` and relations (`this.line.output_floor`): attributes from the model, so
+  per-thing limits (a tank's high limit, a machine's ideal rate, a product's LSL/USL) live in
+  the model, not in rules. Lookup order: thing, then its kind, then product or recipe in force,
+  then site setting; a missing value makes the expression unknown, never zero.
 
-`settings.<name>` reads a site setting; thresholds are never numbers inside a rule.
+### 2.4 Tests beside the rule
 
-## 2b. Functions over time: what formulas can use
+`rules/<id>.test.yaml`: named cases of input series and expected results and actions (like
+Redpanda Connect unit tests). Check runs them; a rule without passing tests cannot be signed.
 
-CEL alone works on single values; manufacturing formulas need history. The engine provides a
-fixed, documented function set over a `take` input and a window (`last 1h`, `this shift`,
-`since <event>`), each deterministic and bounded:
+### 2.5 Readable text view
+
+A text form (`rule ... take ... let ... when ... result ... do ...`) is rendered from the YAML and
+parsed back; YAML -> text -> YAML is byte-identical. It is what people and Ask read.
+
+## 3. Selectors, scope and paths
+
+- `for_each: { kind, where }` gives one instance per matching thing; the instance key is the
+  thing's stable id. `across: { kind, where }` gives one instance; aggregates run over the set.
+- Set aggregation and time aggregation are separate: `sum(over: things, of: delta(good, shift))`.
+- Paths follow model relations inside one site: `["has part", "seal"]`, `["is in", "line"]`.
+  Cross-site paths (`["supplies"]` between sites) are parsed in 1A and refused until piece 4.
+- Membership is resolved as of event time (section 4.7). A thing mapped later joins as an event
+  inside the run: its instance starts with empty state; nothing is re-planned.
+
+## 4. Semantics
+
+### 4.1 Event time
+Event time of a reading = its source time (`t_origin`) when present and within
+`settings.max_source_skew` of its receive time (`t_wall`); otherwise `t_wall`. Every result
+records which was used. Sealed clock ticks (below) give "now" in event time.
+
+### 4.2 Sealed ticks
+The collector seals a tick record every `settings.tick_interval` (default 1 s) into the raw
+log. Ticks drive `every`, `held_for`, windows and timeouts, so replay is identical. Ticks are a
+record kind destinations skip unless their layout selects them.
+
+### 4.3 Input values
+Each input is sample-and-hold: its value is the last sealed reading, for at most `hold_up_to`;
+after that it is unknown. `quality: good` treats Uncertain and Bad as unknown;
+`good_or_uncertain` admits Uncertain and marks results uncertain. A reading inside a sealed gap
+of its channel, and the span between two readings that have a gap between them, are unknown.
+A frozen sensor (`flatline(x, span, band)`) is a function, not an implicit rule.
+
+### 4.4 Three-valued logic
+`and`, `or`, `not`, `xor` follow Kleene logic (unknown and false = false; unknown or true =
+true; otherwise unknown). `any of`, `all of`, `none of`, `at least N of` over a set count
+unknowns separately and are unknown when the unknowns could change the answer. A trigger fires
+only on true. A result computed with any unknown input it depended on is marked incomplete and
+cannot start an incident.
+
+### 4.5 Windows and closing
+A window has a span and an end (`trigger`, `tick`, a calendar boundary, a batch or event). It
+is closed when the latest sealed tick passes its end plus `late_up_to`. Before that its result
+is provisional; at close it is final.
+
+### 4.6 Late data, provisional and final
+- A reading arriving before its window closes re-evaluates the window; the new provisional
+  result supersedes the old one, naming it.
+- After close: no re-evaluation; a skip record names the reading and the rule.
+- Actions use final results by default (`act: final`). `act: early` acts on the provisional
+  result and, if the final result reverses it, Kyubi seals and carries out a retraction
+  ("cancelled: later data showed ..."). Screens show provisional results marked as such.
+- Every action request carries `valid_until` (event time + `valid_for`); a request whose time
+  has passed when it would be carried out is sealed as "skipped: too old", never sent. A rule
+  catching up after downtime therefore never floods a CMMS with stale requests.
+
+### 4.7 As of event time
+Selectors, settings, the site calendar and model attributes are read as they were at the
+reading's event time, from sealed context snapshots and effective-dated settings records.
+Replay over 30 days uses each day's model and settings, so it gives what live gave.
+
+### 4.8 Identity and exactly once
+- result id = H(rule id, instance key, window or trigger record, result name)
+- incident id = H(rule id, instance key, incident start record)
+- action id = H(incident id, action name, step), hex, 64 characters (fits CommandId)
+The rule version is recorded in each record but is not part of incident or action identity:
+editing a rule does not raise a second ticket for the same incident. Cool-downs and budgets
+key on rule id and instance. The engine's resume position is the position recorded in its
+last sealed derived record (one store), so a crash can neither lose nor double a result.
+
+### 4.9 State and checkpoints
+State per instance is bounded: windows, held-since, counts, last values, cool-down clocks.
+Every `settings.checkpoint_interval` the engine seals a checkpoint (rule hash, position, state
+digest and state). Restart = last checkpoint + the log after it. Check refuses a rule whose
+windows x input rate x lateness exceed `settings.rule_state_budget`. A signed edit resets the
+rule's state by default; `carry_over: true` keeps compatible state (same windows and inputs).
+
+### 4.10 Counters
+`delta(counter, window)` handles roll-over at the input's declared maximum and resets (a drop
+larger than `reset_threshold` to near zero is a reset, counted from zero); any other decrease
+is unknown, not negative production.
+
+### 4.11 Calendars and time zones
+Durations (`held_for: "1d"`) are elapsed event time. Calendar windows (`this day`,
+`this shift`, `at 06:00`) use the site's time zone and calendar (data, effective-dated), so a
+DST day has 23 or 25 hours and a shift crossing midnight is one shift.
+
+### 4.12 Units
+A unit catalogue pack (symbol, dimension, factor to base, data) is the only source of units.
+Check converts compatible units (atm vs bar) and refuses incompatible ones (bar + degC) or
+unknown symbols. Each input declares the unit the rule expects; the model's unit is converted.
+
+### 4.13 Determinism
+Floating-point aggregates sum in log order (by sequence), so live, replay and recovery are
+bit-identical. Expressions cannot read the wall clock, files, the network or randomness.
+
+## 5. Functions
 
 | Group | Functions |
 |---|---|
-| Window aggregates | sum, mean, min, max, count, first, last, stddev, percentile(p) |
-| Time-weighted | time_weighted_mean, integral (totaliser: flow -> volume, power -> energy) |
-| States | time_in(state), count_of(state), transitions(from, to), mean_time_between(state), mean_time_in(state) (MTBF, MTTR) |
-| Counters | delta (handles reset and roll-over at a declared maximum), rate |
-| Change | rate_of_change, deviation_from(setpoint), held_for(condition) |
-| Statistics | cp(lsl, usl), cpk(lsl, usl), control-chart rules (Western Electric / Nelson) returning which rule fired |
-| Business joins | lookup of business records by key and time (orders, due dates, deliveries) for OTIF and lead time |
+| Value | within(x, target, tol), deadband_changed(x, band), last, previous, age |
+| Window | sum, mean, min, max, count, first, last, stddev, percentile(p), range |
+| Time-weighted | time_weighted_mean, integral (totaliser) |
+| States | time_in(state), count_of(state), transitions(a, b), mean_time_between(state), mean_time_in(state) |
+| Counters | delta, rate |
+| Change | rate_of_change, deviation_from(setpoint), flatline(x, span, band) |
+| Statistics | cp, cpk (LSL/USL from model or product), control-chart rules (Western Electric/Nelson, with subgroup size and baseline from settings or a named baseline period) |
+| Business | lookup(kind, key, at) for orders, deliveries, batches |
+| Sets | sum/mean/min/max/count over things, any/all/none/at least N |
 
-Shift and calendar windows come from a site calendar (data). Units follow each function
-(integral of m3/h over hours gives m3). Each function has hand-worked tests.
+State codes (which raw value means "running", "down", "changeover") come from a state map in
+the model (data), so availability, MTBF and MTTR mean the same on every machine.
 
-### Starter pack (data, shipped as rule files)
+## 6. Triggers, alarms and the ISA-18.2 state model
 
-OEE, availability, performance, quality, TEEP, MTBF, MTTR, first-pass yield, scrap rate,
-throughput, cycle time, takt time, schedule attainment, OTIF, energy per unit, totaliser,
-Cpk, control-chart alarm, alarms per hour (ISA-18.2), batch cycle time and batch yield. Each
-file has a worked example as its test. Industry packs (food, pharma, water) come later, the
-same way the ontology grows.
+Triggers (combined with OR): `on change of X` (with deadband), `on rise of C`, `on fall of C`,
+`C held for D`, `C, N times within D`, `A then B within D`, `A and not B within D` (absence),
+`every D`, `at <calendar time>`, plus `hysteresis: {on, off}` on any comparison.
 
-## 2c. Triggers, logic and actions
+An alarm result follows the OPC UA Part 9 / ISA-18.2 states: normal, active-unacknowledged,
+active-acknowledged, cleared-unacknowledged; and, separately tracked, shelved (with expiry),
+suppressed by design (`suppress_when`, e.g. line stopped, start-up hold-off), out of service.
+Every transition is a sealed record with actor and reason. On- and off-delays and hysteresis
+prevent chattering; first-out is recorded when several alarms start from one upset.
 
-A rule is condition logic plus actions, not only a formula.
+Acknowledgement is a sealed record: from a person through the front door (actor), or from a
+business system (the CMMS ticket's state observed as a business record). Escalation
+(`escalate after D unless acknowledged`) needs it.
 
-**Logic.** Conditions combine with `and`, `or`, `not`, `xor` (exactly one of two), and
-`any of`, `all of`, `none of`, `at least N of` over a selection ("at least 2 of the 3 pumps
-on line 2 are down"). Comparisons on any value, state or setting. Parentheses group.
+Shipped rules compute EEMUA 191 / ISA-18.2 KPIs per audience position: alarms per 10 minutes,
+flood periods, chattering, stale (active > 24 h), priority mix, time shelved and out of service.
 
-**Triggers** (one or several per rule, combined with `or`):
+## 7. Actions
 
-| Trigger | Meaning |
-|---|---|
-| `on change of X` | X changed |
-| `on rise of C` / `on fall of C` | condition C became true / became false (edges) |
-| `C held for D` | C stayed true for duration D |
-| `C, N times within D` | C happened at least N times inside D (counts) |
-| `A then B within D` | A happened, and then B within D (sequences) |
-| `C with hysteresis` | on above 80, off below 75: no chattering (band is data) |
-| `every D` / `at <calendar time>` | schedules from sealed ticks and the site calendar |
-| `late up to D` | how long late data still counts |
+| Action | Carried out by | Rules |
+|---|---|---|
+| notify, message | Kokonoe (a destination) | at-least-once delivery, deduplicated by action id |
+| create_ticket, update_ticket | command gateway, business write package | create-intent shape (no external id yet; the target returns it, sealed); update references the created ticket |
+| setpoint request | command gateway | write policy: allow-listed target, bounds, rate, two signers or a signed policy, expiry, refused if the machine is in local/manual |
 
-**Actions** (a rule may have several, each with its own condition):
+- Rules are a principal: each action is requested by "rule <id> v<version>" under a named write
+  policy; a person approves the policy once, not each ticket.
+- Budgets: per rule, per target and per site, each a setting. Over budget, requests are not
+  sent and one sealed summary says "N suppressed". Rule requests use their own ledger budget, so
+  a busy rule can never lock out a person's command.
+- An unclear outcome is never retried; a person is told.
 
-| Part | Meaning |
-|---|---|
-| `on enter` / `on exit` | act when the condition starts and again when it clears (raise, then clear) |
-| `if <condition> then <action> else <action>` | conditional actions (severity high: ticket; else: notify) |
-| several actions | ticket, notification, message to a broker topic, setpoint request: each its own line |
-| `escalate after D unless acknowledged` | a further action if nobody acknowledges in time |
-| `at most once per D` | cool-down, so one fault does not raise a ticket a minute |
-| result feeds another rule | chaining through the rule graph (no loops allowed) |
+## 8. Records
 
-Every action is a sealed request with an identity (rule, version, trigger, action), so it is
-never carried out twice. Actions that touch a machine or a business system go through the
-command gateway with signatures and read-back; a notification or broker message goes through
-Kokonoe. Piece 1 builds all logic and triggers and defines actions in the file format; it
-seals action requests but does not carry them out (piece 2 does).
+New record kinds, codes fixed in the hash encoding by 1A: RuleDefinition (definitions log),
+RuleResult, RuleCorrection, RuleSkip, Tick, AlarmTransition, Acknowledgement, ActionRequest,
+ActionOutcome, ActionRetraction, RuleCheckpoint, BudgetSummary.
 
-## 3. From file to running code (all Rust, no LLM)
+Lineage in each result: rule id, version, instance key, trigger record, event-time source, and
+per input the first and last sequence, the count and a digest of the readings used, plus the
+truth value of each sub-condition ("why did this fire"), without listing every reading.
 
-```
-YAML -> parse -> resolve ----------> check -------------> plan ---------------> engine
-        tree     names -> channels   units, types,        trigger index,         runs it
-                 via Context-        acyclic graph,       windows, compiled
-                 Resolver            settings exist       CEL, rule hash
-```
+## 9. Logs and delivery
 
-- **Resolve:** a selector becomes the set of channels whose mapping says so. A name that
-  matches nothing is an error naming it. A new pump mapped later joins the rule on the next
-  plan, with no rule edit.
-- **Check:** CEL expressions are type-checked; units travel with values (bar + bar is fine,
-  bar + degC is refused); the dependency graph of named values must be acyclic; every
-  `settings.*` exists; expression size and cost are bounded.
-- **Plan:** a trigger index (which channels wake which rules), window definitions, compiled
-  expressions, and a fingerprint of the canonical parsed rule. The fingerprint is what is
-  signed: reformatting a file does not make a new rule.
+- The plant has a derived log, written only by the rules engine (single writer). Results,
+  alarms and actions are sealed there.
+- Destinations keep one bookmark per log they read; a destination's layout selects which
+  record kinds of which logs it receives. Ticks and checkpoints are not delivered by default.
+- The definitions log holds rule and binding definitions, their signatures and states.
+- Nexo has its own derived log for cross-site rules (piece 4).
 
-## 4. The engine
+## 10. Rule lifecycle and governance
 
-- **A reader of the sealed log with its own bookmark**, like a Kokonoe destination. It never
-  sits in the collection path; if it falls behind it catches up; its lag shows in status.
-- **Loop:** for each new sealed record, look up the rules it wakes, update their state, and
-  when a trigger fires evaluate in dependency order and seal the result.
-- **Results** go to the derived log (`LogKind::Derived`) as records carrying rule id, version,
-  trigger record and the positions of every input: a full audit trail. Raw records are never
-  changed. Every destination can receive results through its normal bookmark.
-- **Exactly once:** a result's identity is rule id + version + triggering record. After a crash
-  the engine resumes from its bookmark; re-evaluating a sealed trigger is a no-op.
-- **State** (windows, running sums, "held since") is rebuilt from the log on start and bounded
-  per rule; there is no second database.
+- Master copy: the definitions log inside Kyubi. Git is synced both ways: every rule, binding
+  and test file is exported; a change arriving from Git or a ConfigMap is a proposal that is
+  checked, replayed and signed before it runs.
+- States: draft -> checked -> replay-only -> signed and active -> retired. Unsigned rules may
+  replay; they never act. Signing needs a reason (Part 11: who, what, when, why).
+- Diff is semantic ("floor 80 -> 85 on every filler"), not text.
+- Per-site pinning: a site runs a named version until it adopts a newer one.
+- Activation is gated by passing tests and a shown replay over a chosen period.
+- ISO 22400 KPIs ship as named, versioned rule files; a site deviation is an explicit override
+  file, never a copy, so cross-site comparisons stay honest.
 
-## 5. Time
+## 11. Placement
 
-- **Event time:** windows and durations use each reading's own time.
-- **Sealed clock ticks** (the interval is a setting) drive `every` and `held for`, so schedules
-  work with no other data and replay is identical. Rule logic never reads the wall clock.
-- **Late data:** a reading inside `late up to` re-evaluates its window; the new result is
-  sealed as a correction naming the result it supersedes. Later than that: no re-evaluation,
-  and the skip is recorded.
+A rule whose inputs and outputs are all at one site runs at that plant. A rule spanning sites
+runs in Nexo on verified copies; a window there closes only when every site it needs has
+delivered past its end, or after `late_up_to` with the result marked "incomplete: site X".
+Actions go back as requests that the plant's box collects. Cloud requests never write directly.
 
-## 6. Replay
+## 12. Limits and performance
 
-The same engine runs over a stored range with outputs off: "what would this rule have
-produced over the last 30 days?" Same code, same results as live. A change to a rule shows a
-before/after replay before it is signed.
+Targets: 20,000 points, 1,000 rules, 50,000 values a second at one site; evaluation lag p99
+under 250 ms in steady state; restart from checkpoint within a stated time. A trigger index
+maps channels to the instances they wake. Expression size and cost, state per rule, actions
+per rule and site: all settings, checked when a rule is checked.
 
-## 7. Placement
+## 13. Deployment
 
-Derived, not written in the file. A rule whose inputs all come from one site runs at that
-plant, so it keeps working if the internet drops. A rule spanning sites runs in Nexo on the
-verified copies, waits until every site it needs has delivered past a window's end, and marks
-a result "incomplete: site X missing" after the lateness limit. Actions go back down as
-requests that a plant's box collects.
+The engine runs beside the collector and its local log (single writer of the derived log).
+On Kubernetes, in the same pod or with the same persistent volume; with the warm standby, only
+the lease holder runs rules and acts. Rules arriving from a ConfigMap are proposals.
 
-## 8. Actions (piece 2)
+## 14. Expressions
 
-`request` produces an intent for the command gateway: a signed write policy, read-back, never
-sent twice; an unclear result goes to a person. Rules never call a machine or a business
-system themselves.
+CEL from a permissively licensed Rust crate that passes the dependency scan, pinned. Kyubi
+adds its own type, unit and cost checker in front of it (CEL crates do not check units or
+cost) and evaluates with three-valued semantics (section 4.4), not CEL's error absorption.
+If no crate meets this, a small expression language of our own with the same syntax is the
+fallback; the file format does not change either way.
 
-## 9. Safety and code rules
+## 15. Worked examples
 
-CEL comes from a permissively licensed crate that passes the dependency scan (rules.md 15):
-deterministic, no I/O, always terminates; expression size and cost limits are settings.
-Hostile input (cycles, huge or endless expressions, unknown names, unit mismatches, bad YAML)
-is refused at check with the cause. The crate follows the audit's code rules: typed errors
-with causes, `#[expect(reason)]`, Debug, `# Errors` docs, no blocking work on async workers,
-one injected clock, one public path per item. No kind, vendor or tag in the code.
+- **A (owner's agitator rule)**: section 2.1 in full: one rule for every agitator, site names
+  in the binding file, `within` for "about 200 rpm", seal pressure through `has part`, `not` on
+  temperature with unknown handled, line output averaged over a 15-minute window ending at the
+  trigger, a ticket on final results at most once per 8 hours, a close note on exit.
+- **OEE (ISO 22400)**: `for_each: line`; availability = time_in(running) / planned time from
+  the calendar; performance = ideal rate (model) x good + reject / run time; quality = good /
+  (good + reject) with `delta` on counters; a value every shift and a flag "below floor for a
+  day".
+- **B (cross-site, piece 4)**: `for_each: site`, path `["supplies"]`, an expectation result
+  "site B should follow" that is later confirmed or missed (absence trigger), a ticket at site
+  A after one day.
 
-## 10. Pieces
+## 16. Pieces
 
-1. Single-site rules: language, YAML, parse/resolve/check/plan, engine, ticks, late data,
-   replay, the OEE example. (now)
-2. Requests through the gateway; ticket writers for business systems.
-3. Versions, approvals and signatures inside Kyubi, reached through the front door.
-4. Cross-site rules in Nexo. Then the owner's example works end to end.
-5. Ask drafts rules from sentences.
+| Piece | Builds | Freezes |
+|---|---|---|
+| 1A | file and binding schemas, tests beside rules, sections 4 and 8 in full, checkpoints, for_each/across, core functions (value, window, time-weighted, states, counters, change), change/rise/fall/held_for/every/hysteresis triggers, three-valued logic, units pack, replay, provisional/final, example A sealing its action request, OEE | everything hashed or stored |
+| 1B | sequences, N within, absence and expectations, calendars, shifts, DST, batch windows, statistics and control-chart rules, the ISA-18.2 state model and alarm KPIs | nothing new |
+| 1C | business lookups, the rest of the starter pack (ISO 22400 and the list in the research) | nothing new |
+| 2 | actions carried out: notify, message, tickets (create-intent), setpoints, write policies, budgets, retraction | |
+| 3 | lifecycle: definitions log, signing, semantic diff, Git sync, pinning, activation gate | |
+| 4 | cross-site rules in Nexo | |
+| 5 | Ask drafts rules from sentences, grounded in the model and checked | |
