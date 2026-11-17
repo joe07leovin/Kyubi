@@ -1,5 +1,26 @@
 //! Adapter-declared labels and field projections. Shared readers do not infer
 //! entity meaning, module names, record statuses or vendor field names.
+
+/// Failure while validating business presentation.
+#[derive(Debug, thiserror::Error)]
+pub enum BusinessPresentationError {
+    /// Invalid business projection field order.
+    #[error("Invalid business projection field order")]
+    FieldOrder,
+    /// Invalid business resource label or JSON pointer.
+    #[error("Invalid business resource label or JSON pointer")]
+    ResourceLabel,
+    /// Invalid business launch argument.
+    #[error("Invalid business launch argument")]
+    LaunchArgument,
+    /// Unknown business launch placeholder.
+    #[error("Unknown business launch placeholder")]
+    LaunchPlaceholder,
+    /// Business delivery arguments require a preview declaration.
+    #[error("Business delivery arguments require a preview declaration")]
+    PreviewRequired,
+}
+
 use std::collections::BTreeMap;
 /// One business resource's operator-facing projection.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -34,7 +55,10 @@ pub struct Declaration {
 
 impl Declaration {
     /// Reject unusable labels, pointers and argument placeholders before installation.
-    pub fn validate(&self) -> Result<(), String> {
+    ///
+    /// # Errors
+    /// The field order, labels, JSON pointers, argument placeholders or preview/delivery declarations are invalid.
+    pub fn validate(&self) -> Result<(), BusinessPresentationError> {
         let text = |s: &str| !s.trim().is_empty() && !s.chars().any(char::is_control);
         let pointer =
             |s: &str| s.is_empty() || (s.starts_with('/') && !s.chars().any(char::is_control));
@@ -50,7 +74,7 @@ impl Declaration {
                     .len()
                     != resource.order.len()
             {
-                return Err("Invalid business projection field order".into());
+                return Err(BusinessPresentationError::FieldOrder);
             }
             if !text(entity)
                 || !text(&resource.label)
@@ -64,7 +88,7 @@ impl Declaration {
                     .iter()
                     .any(|(label, p)| !text(label) || !pointer(p))
             {
-                return Err("Invalid business resource label or JSON pointer".into());
+                return Err(BusinessPresentationError::ResourceLabel);
             }
         }
         for arg in self
@@ -74,7 +98,7 @@ impl Declaration {
             .chain(&self.local_arguments)
         {
             if !text(arg) {
-                return Err("Invalid business launch argument".into());
+                return Err(BusinessPresentationError::LaunchArgument);
             }
             if arg.contains('{') || arg.contains('}') {
                 match arg.as_str() {
@@ -83,14 +107,14 @@ impl Declaration {
                     | "{outbox}"
                     | "{ingress}"
                     | "{ingress_token_reference}" => (),
-                    _ => return Err("Unknown business launch placeholder".into()),
+                    _ => return Err(BusinessPresentationError::LaunchPlaceholder),
                 }
             }
         }
         if self.preview_arguments.is_empty()
             && (!self.delivery_arguments.is_empty() || !self.local_arguments.is_empty())
         {
-            return Err("Business delivery arguments require a preview declaration".into());
+            return Err(BusinessPresentationError::PreviewRequired);
         }
         Ok(())
     }

@@ -102,8 +102,14 @@ pub enum InspectError {
 /// Synchronous read port owned by the UI's background worker, never its render thread.
 pub trait EvidenceRead: Send {
     /// Return one page bounded by the reader's captured page and scan budgets.
+    ///
+    /// # Errors
+    /// The request is invalid or the underlying evidence cannot be read.
     fn page(&mut self, request: &PageRequest) -> Result<Page, InspectError>;
     /// Observe only the existing acknowledged head; never changes selected rows.
+    ///
+    /// # Errors
+    /// The underlying evidence head cannot be read.
     fn head(&mut self, kind: LogKind) -> Result<Option<SeqId>, InspectError>;
 }
 /// Validated AND-filter over bounded metadata. Time values are local epoch milliseconds.
@@ -111,10 +117,16 @@ pub trait EvidenceRead: Send {
 pub struct Filter(Vec<(String, String)>);
 impl Filter {
     /// Supports device:, channel:, command:, kind:, entity:, after:, before:, plus plain text.
+    ///
+    /// # Errors
+    /// A filter clause is malformed or exceeds the default filter budgets.
     pub fn parse(text: &str) -> Result<Self, InspectError> {
         Self::parse_with_policy(text, crate::configuration::InspectionPolicy::default())
     }
     /// Parse using the captured operator policy; query text never changes evidence identity.
+    ///
+    /// # Errors
+    /// A filter clause is malformed or exceeds the supplied byte or clause budgets.
     pub fn parse_with_policy(
         text: &str,
         policy: crate::configuration::InspectionPolicy,

@@ -1,5 +1,4 @@
 //! Frozen independent source epoch vectors; old formats remain unchanged.
-#![allow(clippy::unwrap_used)]
 use kyubi_core::source_lifecycle::{
     SourceHistory, SourceLifecycle, SourceTransition, source_origin,
 };

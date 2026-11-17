@@ -297,6 +297,6 @@ pub fn snapshot(
             &confirmed_fields,
         )?;
     }
-    snapshot.validate()?;
+    snapshot.validate().map_err(|error| error.to_string())?;
     Ok(snapshot)
 }

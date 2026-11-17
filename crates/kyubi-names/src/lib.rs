@@ -161,7 +161,8 @@ pub fn manifest(
         version,
         "source-v3",
         ResourceKind::Names,
-    )?;
+    )
+    .map_err(|error| error.to_string())?;
     manifest.protocols = vec![NAMESPACE.into()];
     manifest.capabilities = vec![ReadCapability::Browse];
     if let EntryPoint::Native { arguments, .. } = &mut manifest.entry {

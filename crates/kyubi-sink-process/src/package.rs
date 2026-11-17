@@ -30,7 +30,8 @@ pub fn manifest(
         &artifact.version,
         CONTRACT,
         ResourceKind::Sink,
-    )?;
+    )
+    .map_err(|error| error.to_string())?;
     manifest.format_version = CREDENTIAL_PACKAGE_VERSION;
     manifest.compatibility = compatibility;
     manifest.protocols = protocols;

@@ -283,6 +283,9 @@ impl SawtoothReport {
 
     /// Panics with the whole report unless it is clean.
     #[track_caller]
+    ///
+    /// # Panics
+    /// A reading violates the expected sawtooth integrity constraints.
     pub fn assert_clean(&self) {
         assert!(self.is_clean(), "sawtooth integrity violated:\n{self}");
     }

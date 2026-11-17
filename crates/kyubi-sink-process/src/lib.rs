@@ -215,7 +215,7 @@ impl Host {
         manifest
             .compatibility
             .check_selection(&configuration.settings)
-            .map_err(Error::Detail)?;
+            .map_err(|error| Error::Detail(error.to_string()))?;
         manifest
             .validate_credentials()
             .map_err(|_| Error::Protocol)?;

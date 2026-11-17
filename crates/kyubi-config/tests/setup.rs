@@ -163,7 +163,7 @@ fn types_ranges_references_and_redacted_errors_are_shared() {
         let mut invalid = draft.clone();
         invalid.values.insert(name.into(), bad.into());
         let error = adapter.validate_draft_details(&invalid).unwrap_err();
-        assert!(!error.contains(bad));
+        assert!(!error.to_string().contains(bad));
         assert!(!format!("{invalid:?}").contains(bad));
     }
     for reference in [
@@ -269,7 +269,7 @@ fn endpoint_fields_do_not_accept_inline_credentials_or_secret_query_strings() {
     ] {
         draft.values.insert("connection".into(), bad.into());
         let error = adapter.validate_draft_details(&draft).unwrap_err();
-        assert!(!error.contains("secret-marker"));
+        assert!(!error.to_string().contains("secret-marker"));
     }
 }
 

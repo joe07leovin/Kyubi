@@ -85,6 +85,9 @@ impl KokonoePosition {
     }
 
     /// Decodes a position and checks it belongs to `log`.
+    ///
+    /// # Errors
+    /// The bytes have the wrong length, magic, checksum, version or log fingerprint.
     pub fn from_bytes(bytes: &[u8], log: &LogId) -> Result<Self, PositionError> {
         let bytes: &[u8; POSITION_LEN] = bytes
             .try_into()
@@ -166,6 +169,9 @@ impl AckTracker {
     /// Registers `seq` as read. `published` is false for a record Kokonoe does
     /// not publish, which counts as acknowledged at once. Ids must rise;
     /// gaps between them are allowed (an id the log does not hold).
+    ///
+    /// # Errors
+    /// The sequence does not strictly follow the last registered sequence.
     pub fn register(&mut self, seq: SeqId, published: bool) -> Result<(), OutOfOrder> {
         if self.last.is_some_and(|last| seq <= last) {
             return Err(OutOfOrder {

@@ -1,5 +1,4 @@
 //! Independent code 13 canonical vectors; all previous record encodings stay fixed.
-#![allow(clippy::unwrap_used)]
 use kyubi_core::{Chain, EdgeId, Envelope, Hash32, LogId, Record, TimestampMs, business::*};
 #[test]
 fn business_native_and_snapshot_vectors_are_frozen() {

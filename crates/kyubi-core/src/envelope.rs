@@ -32,6 +32,9 @@ impl Envelope {
     }
 
     /// Rebuilds an envelope read from storage, verifying the stored hash.
+    ///
+    /// # Errors
+    /// The stored hash does not match the hash computed from the supplied parts.
     pub fn from_parts(
         id: SeqId,
         prev_hash: Hash32,
@@ -55,7 +58,7 @@ impl Envelope {
         self.id
     }
 
-    /// Hash of the previous envelope; the log's [`LogId::genesis`](crate::log::LogId::genesis) for the first.
+    /// Hash of the previous envelope; the log's [`LogId::genesis`](crate::LogId::genesis) for the first.
     pub fn prev_hash(&self) -> &Hash32 {
         &self.prev_hash
     }
@@ -89,6 +92,9 @@ impl Envelope {
     /// Reads the storage form back, then verifies the stored hash through
     /// [`Envelope::from_parts`]. Rejects truncated input, trailing bytes,
     /// unknown codes and invalid values.
+    ///
+    /// # Errors
+    /// The bytes are malformed, contain an invalid record, or fail the envelope seal.
     pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
         let mut dec = Decoder::new(bytes);
         let id = SeqId::new(dec.u64()?)?;

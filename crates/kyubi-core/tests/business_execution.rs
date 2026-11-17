@@ -1,5 +1,8 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "Fixture construction deliberately panics on invalid test data"
+)]
 //! Independent codec vectors and malformed references for business execution.
-#![allow(clippy::unwrap_used)]
 use kyubi_core::business::{IdentityPart, Revision};
 use kyubi_core::business_execution::*;
 use kyubi_core::{

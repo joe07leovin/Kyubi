@@ -79,7 +79,7 @@ impl Layout {
     }
     /// Require all declared roles and reject duplicate, empty or malformed names.
     pub fn validate(&self) -> Result<(), String> {
-        self.quality.validate()?;
+        self.quality.validate().map_err(|error| error.to_string())?;
         if let Some(context) = &self.context {
             crate::TopicRoot::new(&context.root).map_err(|e| e.to_string())?;
             context.validate().map_err(|e| e.to_string())?;

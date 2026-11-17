@@ -27,10 +27,12 @@ impl SourceReadSettings {
             })
             .as_ref()
             .map_err(Clone::clone)?;
-        adapter.validate_draft_details(&kyubi_core::connection_setup::SetupDraft {
-            adapter: adapter.id.clone(),
-            values: values.clone(),
-        })?;
+        adapter
+            .validate_draft_details(&kyubi_core::connection_setup::SetupDraft {
+                adapter: adapter.id.clone(),
+                values: values.clone(),
+            })
+            .map_err(|error| error.to_string())?;
         let sampling_interval_ms = values
             .get("sampling_interval_ms")
             .filter(|v| !v.is_empty())

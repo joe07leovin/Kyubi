@@ -37,6 +37,9 @@ impl BusinessActionAudit {
     /// Computes a decision using current policy and trusted evidence.
     /// The caller supplies the durably sealed request reference and must seal
     /// this result before creating a distinct execution intent.
+    ///
+    /// # Errors
+    /// The request is not in a write log, the gateway identity is invalid, or successful review lacks matching same-edge observation and approval evidence. Refused reviews produce rejection records.
     pub fn reviewed(
         request_ref: RecordRef,
         request: &BusinessActionRequest,

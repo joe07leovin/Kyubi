@@ -107,7 +107,7 @@ impl DirectoryPackages {
                 .to_str()
                 .ok_or("Bundled package path must be UTF-8")?
                 .to_owned();
-            let review = self.review(&source)?;
+            let review = self.review(&source).map_err(|error| error.to_string())?;
             if review.package.digest != bundled.digest {
                 return Err("Bundled package differs from its distribution pin".into());
             }
@@ -117,11 +117,14 @@ impl DirectoryPackages {
         for (source, digest) in candidates {
             // Earlier default installs advance the same registry, so capture
             // its current revision while retaining the admitted immutable pin.
-            let review = self.review(&source)?;
+            let review = self.review(&source).map_err(|error| error.to_string())?;
             if review.package.digest != digest {
                 return Err("Bundled package changed during installation".into());
             }
-            installed.push(self.install(&source, &review.review)?);
+            installed.push(
+                self.install(&source, &review.review)
+                    .map_err(|error| error.to_string())?,
+            );
         }
         Ok(installed)
     }
@@ -183,7 +186,10 @@ impl DirectoryPackages {
         let mut identities = std::collections::BTreeSet::new();
         for package in &registry.packages {
             directory(&self.root.join(OBJECTS))?;
-            package.manifest.validate(self.limits)?;
+            package
+                .manifest
+                .validate(self.limits)
+                .map_err(|error| error.to_string())?;
             if !identities.insert((&package.manifest.id, &package.manifest.version))
                 || package.digest.parse::<kyubi_core::Hash32>().is_err()
                 || package.digest != package.digest.to_ascii_lowercase()
@@ -271,7 +277,9 @@ impl DirectoryPackages {
         let text = std::str::from_utf8(&raw).map_err(|_| "Invalid manifest encoding")?;
         let manifest: AdapterManifest =
             crate::input::parse_toml(text).map_err(|e| e.to_string())?;
-        manifest.validate(self.limits)?;
+        manifest
+            .validate(self.limits)
+            .map_err(|error| error.to_string())?;
         for (key, path) in &manifest.data {
             let path = self.regular(source, path)?;
             let bytes =
@@ -339,7 +347,8 @@ impl DirectoryPackages {
                 package
                     .manifest
                     .compatibility
-                    .preserves(&previous.manifest.compatibility)?;
+                    .preserves(&previous.manifest.compatibility)
+                    .map_err(|error| error.to_string())?;
             }
         }
         if registry.packages.iter().any(|p| {
@@ -426,13 +435,22 @@ impl DirectoryPackages {
 }
 
 impl PackageRepository for DirectoryPackages {
-    fn installed(&self) -> Result<Vec<InstalledAdapter>, String> {
-        self.registry().map(|r| r.0.packages)
+    fn installed(
+        &self,
+    ) -> Result<Vec<InstalledAdapter>, kyubi_core::adapter::PackageRepositoryError> {
+        self.registry().map(|r| r.0.packages).map_err(Into::into)
     }
-    fn review(&self, source: &str) -> Result<PackageReview, String> {
-        self.proposed(source).map(|r| r.1)
+    fn review(
+        &self,
+        source: &str,
+    ) -> Result<PackageReview, kyubi_core::adapter::PackageRepositoryError> {
+        self.proposed(source).map(|r| r.1).map_err(Into::into)
     }
-    fn install(&mut self, source: &str, review: &str) -> Result<InstalledAdapter, String> {
+    fn install(
+        &mut self,
+        source: &str,
+        review: &str,
+    ) -> Result<InstalledAdapter, kyubi_core::adapter::PackageRepositoryError> {
         ensure_directory(&self.root)?;
         let registry_path = self.root.join(REGISTRY);
         let _lease = io(kyubi_fs::FileLease::acquire(&registry_path))?;
@@ -454,10 +472,12 @@ impl PackageRepository for DirectoryPackages {
         ensure_directory(&objects)?;
         let destination = objects.join(&proposal.package.digest);
         // Existing orphan content is never overwritten. Exact verified objects may be reconciled.
-        if !destination
-            .try_exists()
-            .map_err(|_| "Cannot inspect package destination")?
-        {
+        if !destination.try_exists().map_err(|source| {
+            kyubi_core::adapter::PackageRepositoryError::Failed {
+                message: "Cannot inspect package destination".into(),
+                source: Box::new(source),
+            }
+        })? {
             let (retained, entries) = self.retained_usage(&objects)?;
             let added = self.object_entries(&proposal.package.manifest)?;
             if entries
@@ -527,7 +547,12 @@ impl PackageRepository for DirectoryPackages {
         if self.registry()?.1 != proposal.expected {
             return Err("Package registry changed during installation; review again".into());
         }
-        let encoded = toml::to_string(&registry).map_err(|_| "Cannot encode package registry")?;
+        let encoded = toml::to_string(&registry).map_err(|source| {
+            kyubi_core::adapter::PackageRepositoryError::Failed {
+                message: "Cannot encode package registry".into(),
+                source: Box::new(source),
+            }
+        })?;
         if encoded.len() > self.limits.document_bytes.get() {
             return Err("Package registry document budget reached".into());
         }
@@ -827,7 +852,7 @@ mod tests {
         fs::write(&manifest_path, toml::to_string(&manifest).unwrap()).unwrap();
         let cause = store.review(source.to_str().unwrap()).unwrap_err();
         println!("{cause}");
-        assert!(cause.contains("TOML"));
+        assert!(cause.to_string().contains("TOML"));
     }
     #[test]
     fn package_review_is_invalidated_by_another_registration() {

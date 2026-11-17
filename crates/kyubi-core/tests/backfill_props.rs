@@ -4,7 +4,6 @@
 //! this file and replayed on every run; that file is committed.
 
 // Test-only file: strategies build fixtures from values that are valid by construction.
-#![allow(clippy::unwrap_used)]
 
 use std::time::Duration;
 

@@ -6,7 +6,11 @@
 //! dev-dependency only; production builds never include it.
 
 // Test-only module: fixtures and assertions panic by design.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "Test fixtures and contract assertions deliberately panic on failure"
+)]
 
 mod alarms;
 pub mod command;
@@ -170,6 +174,9 @@ impl Stream for FakeRun<'_> {
 
 impl FakeSource {
     /// Discover this fixture's declared channels.
+    ///
+    /// # Errors
+    /// This fixture always returns its declared channels and never returns an error.
     pub async fn browse(&mut self) -> Result<Vec<SourceChannel>, SourceError> {
         Ok(self.channels.clone())
     }
@@ -303,11 +310,17 @@ pub trait LogStoreFixture {
 }
 
 /// The log used by contract tests and samples: `pbg-salts-edge01/raw`.
+///
+/// # Panics
+/// The supplied store violates the shared log contract or fixture construction fails.
 pub fn sample_log() -> LogId {
     LogId::raw(EdgeId::new("pbg-salts-edge01").unwrap())
 }
 
 /// A source chain of `len` envelopes sealed in `log`, as an edge would produce.
+///
+/// # Panics
+/// The supplied store violates the shared log contract or fixture construction fails.
 pub fn sealed_chain(log: &LogId, len: u64) -> Vec<Envelope> {
     let mut chain = Chain::new(log.clone());
     sample_records(1..len + 1)
@@ -318,6 +331,9 @@ pub fn sealed_chain(log: &LogId, len: u64) -> Vec<Envelope> {
 
 /// Distinct records for contract tests: check results whose subject is
 /// record `n` of [`sample_log`].
+///
+/// # Panics
+/// The supplied store violates the shared log contract or fixture construction fails.
 pub fn sample_records(range: std::ops::Range<u64>) -> Vec<Record> {
     range
         .map(|n| Record::CheckResult {
@@ -332,6 +348,9 @@ pub fn sample_records(range: std::ops::Range<u64>) -> Vec<Record> {
 }
 
 /// Replays `store` from `from`, panicking on any error.
+///
+/// # Panics
+/// The supplied store violates the shared log contract or fixture construction fails.
 pub async fn replay_all<S: LogReplay + ?Sized>(store: &S, from: SeqId) -> Vec<Envelope> {
     collect(store.replay(from))
         .await
@@ -348,6 +367,9 @@ fn records_of(envelopes: &[Envelope]) -> Vec<Record> {
 ///
 /// Call it from an async test in the adapter crate, with a fixture that builds
 /// that adapter.
+///
+/// # Panics
+/// The supplied store violates the shared log contract or fixture construction fails.
 pub async fn log_store_contract<F: LogStoreFixture>(mut fixture: F) {
     let log = sample_log();
 

@@ -72,7 +72,9 @@ pub fn validate(
     packages: &[InstalledAdapter],
     admission: AdmissionPolicy,
 ) -> Result<(), String> {
-    desired.validate(admission)?;
+    desired
+        .validate(admission)
+        .map_err(|error| error.to_string())?;
     for connection in &desired.connections {
         let package = packages
             .iter()
@@ -82,7 +84,10 @@ pub fn validate(
                     && p.digest == connection.digest
             })
             .ok_or("Pinned adapter package is not installed")?;
-        package.manifest.validate_credentials()?;
+        package
+            .manifest
+            .validate_credentials()
+            .map_err(|error| error.to_string())?;
         if connection.enabled
             && connection.resource == ResourceKind::Signals
             && !connection.channels.is_empty()
@@ -110,7 +115,8 @@ pub fn validate(
             package
                 .manifest
                 .setup
-                .validate_draft_details(&connection.settings)?;
+                .validate_draft_details(&connection.settings)
+                .map_err(|error| error.to_string())?;
             continue;
         }
         if connection.resource == ResourceKind::Names {
@@ -126,7 +132,8 @@ pub fn validate(
             package
                 .manifest
                 .setup
-                .validate_draft_details(&connection.settings)?;
+                .validate_draft_details(&connection.settings)
+                .map_err(|error| error.to_string())?;
             continue;
         }
         if connection.resource == ResourceKind::Sink {
@@ -147,7 +154,8 @@ pub fn validate(
             package
                 .manifest
                 .setup
-                .validate_draft_details(&connection.settings)?;
+                .validate_draft_details(&connection.settings)
+                .map_err(|error| error.to_string())?;
             continue;
         }
         if !matches!(
@@ -164,7 +172,8 @@ pub fn validate(
         package
             .manifest
             .setup
-            .validate_draft_details(&connection.settings)?;
+            .validate_draft_details(&connection.settings)
+            .map_err(|error| error.to_string())?;
         validate_catalog_channels(package, &connection.channels)?;
         if (!package.manifest.setup.actions.is_empty()
             && !package
@@ -215,7 +224,10 @@ pub fn validate_catalog_channels(
         {
             return Err("Selected protocol is not declared by this installed adapter".into());
         }
-        package.manifest.validate_channel_settings(channel)?;
+        package
+            .manifest
+            .validate_channel_settings(channel)
+            .map_err(|error| error.to_string())?;
     }
     Ok(())
 }

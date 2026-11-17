@@ -1,5 +1,8 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "Fixture construction deliberately panics on invalid test data"
+)]
 //! Business intent identity and shared request-context validation.
-#![allow(clippy::unwrap_used)]
 use kyubi_core::business::{IdentityPart, MAX_PAYLOAD_BYTES, Revision};
 use kyubi_core::business_action::{BusinessActionRequest, BusinessTarget};
 use kyubi_core::command::{CommandContext, CommandId};

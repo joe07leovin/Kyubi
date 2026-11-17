@@ -256,8 +256,8 @@ impl WorkspaceIo for Fake {
     fn poll_business_delivery(&mut self) -> Option<Result<String, String>> {
         Some(Ok("Delivered fixture".into()))
     }
-    fn storage_paths(&self) -> Option<kyubi_core::ports::WorkspaceStoragePaths> {
-        Some(kyubi_core::ports::WorkspaceStoragePaths {
+    fn storage_paths(&self) -> Option<kyubi_core::WorkspaceStoragePaths> {
+        Some(kyubi_core::WorkspaceStoragePaths {
             config: "fixture/channels.toml".into(),
             state: "fixture/state".into(),
             wal: "fixture/raw".into(),
@@ -274,7 +274,7 @@ impl WorkspaceIo for Fake {
 
     fn start_connection_preview(
         &mut self,
-        draft: &kyubi_core::ports::ConnectionPreviewDraft,
+        draft: &kyubi_core::ConnectionPreviewDraft,
     ) -> Result<(), String> {
         if draft.id == "p" {
             Ok(())
@@ -289,15 +289,15 @@ impl WorkspaceIo for Fake {
 
     fn save_connection_proposal(
         &mut self,
-        _draft: &kyubi_core::ports::ConnectionPreviewDraft,
+        _draft: &kyubi_core::ConnectionPreviewDraft,
     ) -> Result<String, String> {
         Ok("Saved inactive proposal".into())
     }
     fn review_first_connection(
         &self,
-        draft: &kyubi_core::ports::ConnectionPreviewDraft,
-    ) -> Result<kyubi_core::ports::ConnectionReview, String> {
-        Ok(kyubi_core::ports::ConnectionReview {
+        draft: &kyubi_core::ConnectionPreviewDraft,
+    ) -> Result<kyubi_core::ConnectionReview, String> {
+        Ok(kyubi_core::ConnectionReview {
             digest: draft.id.clone(),
             summary: format!("Review {}", draft.id),
         })
@@ -305,7 +305,7 @@ impl WorkspaceIo for Fake {
 
     fn confirm_first_connection(
         &mut self,
-        draft: &kyubi_core::ports::ConnectionPreviewDraft,
+        draft: &kyubi_core::ConnectionPreviewDraft,
         digest: &str,
     ) -> Result<String, String> {
         if draft.id != digest {
@@ -316,11 +316,9 @@ impl WorkspaceIo for Fake {
     }
     fn reference(
         &self,
-        kind: kyubi_core::ports::WorkspaceReferenceKind,
-    ) -> Result<kyubi_core::ports::WorkspaceReference, String> {
-        use kyubi_core::ports::{
-            WorkspaceReference, WorkspaceReferenceEntry, WorkspaceReferenceKind,
-        };
+        kind: kyubi_core::WorkspaceReferenceKind,
+    ) -> Result<kyubi_core::WorkspaceReference, String> {
+        use kyubi_core::{WorkspaceReference, WorkspaceReferenceEntry, WorkspaceReferenceKind};
         let entries = match kind {
             WorkspaceReferenceKind::Model => vec![
                 WorkspaceReferenceEntry {

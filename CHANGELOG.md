@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-17
+- Core code follows the Rust guidelines audit: typed errors that keep their causes, every
+  error documented, one public path per item, lints enforced. The 20,000-point stress case
+  still loses readings on main; it is the top fault (hole 42). (tasks/lanes/core-code-rules.md)
 - Destinations on a bad day: a damaged bookmark stops and asks instead of resending
   everything; a slow destination shrinks its batches; after an outage waits grow and
   catch-up is paced so a returning server is not flooded; a destination whose task dies is

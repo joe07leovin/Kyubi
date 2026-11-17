@@ -213,6 +213,9 @@ pub struct SourceChannel {
 
 impl SourceChannel {
     /// Validate adapter identity; address syntax stays adapter-owned.
+    ///
+    /// # Errors
+    /// The adapter identifier is empty or contains characters outside its permitted grammar.
     pub fn validate(&self) -> Result<(), crate::ValueError> {
         if self.adapter.is_empty()
             || !self

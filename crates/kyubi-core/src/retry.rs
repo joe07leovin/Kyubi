@@ -28,6 +28,7 @@ impl Jitter {
     }
 }
 /// One delay and deadline on the caller's monotonic clock.
+#[derive(Debug)]
 pub struct ScheduledRetry {
     /// Delay chosen from captured policy.
     pub delay: Duration,

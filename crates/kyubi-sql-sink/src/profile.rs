@@ -630,7 +630,10 @@ impl Profile {
             .sql
             .validate()
             .map_err(|_| "Invalid statement plan")?;
-        definition.compatibility.validate()?;
+        definition
+            .compatibility
+            .validate()
+            .map_err(|error| error.to_string())?;
         setup.id = definition.id.clone();
         setup.label = definition.label.clone();
         setup.description = definition.description.clone();

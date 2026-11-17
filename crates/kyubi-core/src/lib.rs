@@ -1,7 +1,13 @@
+#![deny(
+    missing_debug_implementations,
+    clippy::allow_attributes_without_reason,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc
+)]
 //! Kyubi Lite domain core.
 //!
 //! Holds the domain types (channels, readings, gaps, records, envelopes, the
-//! hash chain, alarms) and the ports in [`ports`]. This crate performs no I/O
+//! hash chain, alarms) and the port traits exposed at the crate root. This crate performs no I/O
 //! and depends on no async runtime or protocol crate; adapters live in their
 //! own crates and depend only on this one.
 
@@ -14,6 +20,9 @@ macro_rules! text_id {
 
         impl $name {
             /// Creates the identifier. Fails if `value` is empty.
+            ///
+            /// # Errors
+            /// The supplied identifier is empty.
             pub fn new(value: impl Into<String>) -> Result<Self, $crate::error::ValueError> {
                 let value = value.into();
                 if value.is_empty() {
@@ -40,40 +49,40 @@ pub mod adapter;
 pub mod adapter_capabilities;
 pub mod adapter_sink;
 pub mod adapter_source;
-pub mod alarm;
-pub mod backfill;
+mod alarm;
+mod backfill;
 pub mod business;
 pub mod business_action;
 pub mod business_action_audit;
 pub mod business_execution;
-pub mod chain;
-pub mod channel;
+mod chain;
+mod channel;
 pub mod command;
 pub mod command_execution;
 pub mod configuration;
 pub mod connection_setup;
 pub mod context;
-pub mod context_audit;
+mod context_audit;
 /// Confirmed temporal context evidence and projections.
 pub mod context_rows;
 pub mod discovery;
 mod encoding;
-pub mod envelope;
-pub mod error;
-pub mod event;
-pub mod gap;
-pub mod gap_recovery;
-pub mod id;
-pub mod import;
-pub mod kokonoe_position;
-pub mod log;
-pub mod measurement;
-pub mod ports;
-pub mod reading;
-pub mod record;
+mod envelope;
+mod error;
+mod event;
+mod gap;
+mod gap_recovery;
+mod id;
+mod import;
+mod kokonoe_position;
+mod log;
+mod measurement;
+mod ports;
+mod reading;
+mod record;
 #[cfg(feature = "test-support")]
 pub mod testing;
-pub mod time;
+mod time;
 
 pub use alarm::{Alarm, AlarmKind, AlarmSite, Collapser, Delivery, Severity};
 pub use backfill::{
@@ -82,7 +91,9 @@ pub use backfill::{
     plan_backfill, plan_backfill_bounded, plan_pending, split_span,
 };
 pub use chain::{Chain, ChainHead, verify, verify_from};
-pub use channel::{ChannelAddress, ChannelId, DeviceId, PayloadEncoding, SourceChannel};
+pub use channel::{
+    ChannelAddress, ChannelId, DeviceId, PayloadEncoding, ScalarValue, SourceChannel,
+};
 pub use context_audit::{ApprovedBy, MappingChange, Provenance};
 pub use envelope::Envelope;
 pub use error::{
@@ -97,12 +108,16 @@ pub use gap_recovery::{
 };
 pub use id::{Hash32, Limit, SeqId};
 pub use import::{ImportPlan, ImportReceipt, plan_import};
-pub use kokonoe_position::{AckTracker, KokonoePosition, OutOfOrder, PositionError};
+pub use kokonoe_position::{
+    AckTracker, KokonoePosition, OutOfOrder, POSITION_LEN, POSITION_MAGIC, POSITION_VERSION,
+    PositionError,
+};
 pub use log::{EdgeId, LogId, LogKind, RecordRef};
 pub use measurement::{EngineeringRange, UnitOfMeasure};
 pub use ports::{
-    AlarmSink, BoxFuture, BoxStream, Check, LogImport, LogReplay, LogReplaySource, LogStore,
-    MappingApply, RowReader, Sink, Source,
+    AlarmSink, BoxFuture, BoxStream, Check, ConnectionPreviewDraft, ConnectionReview, LogImport,
+    LogReplay, LogReplaySource, LogStore, MappingApply, RowReader, Sink, Source,
+    WorkspaceReference, WorkspaceReferenceEntry, WorkspaceReferenceKind, WorkspaceStoragePaths,
 };
 pub use reading::{
     LateDelivery, LateReason, Payload, QualityClass, RawReading, SourceMessageId, SourceQuality,

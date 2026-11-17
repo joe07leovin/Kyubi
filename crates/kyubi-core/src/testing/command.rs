@@ -7,6 +7,9 @@ use crate::{
 /// First fixture request time.
 pub const ISSUED: i64 = 1_761_739_200_000;
 /// The static simulator channel, using its stable namespace URI.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn target() -> SourceChannel {
     SourceChannel {
         device: DeviceId::new("opc-plc").unwrap(),
@@ -19,6 +22,9 @@ pub fn target() -> SourceChannel {
     }
 }
 /// A bounded fixture request.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn request(id: &str) -> CommandRequest {
     CommandRequest::new(
         CommandId::new(id).unwrap(),
@@ -36,6 +42,9 @@ pub fn request(id: &str) -> CommandRequest {
     .unwrap()
 }
 /// Explicit policy; no real plant target is included.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn policy() -> CommandPolicy {
     CommandPolicy::new(
         target(),
@@ -53,6 +62,9 @@ pub fn policy() -> CommandPolicy {
     .unwrap()
 }
 /// Trusted observation and distinct approver.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn state() -> CommandReview {
     CommandReview {
         now: TimestampMs::new(ISSUED + 20),
@@ -65,10 +77,16 @@ pub fn state() -> CommandReview {
     }
 }
 /// The fixture's dedicated audit chain.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn log() -> LogId {
     LogId::write(EdgeId::new("pbg-salts-edge01").unwrap())
 }
 /// Reference into that chain.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn at(n: u64) -> RecordRef {
     RecordRef {
         log: log(),
@@ -76,6 +94,9 @@ pub fn at(n: u64) -> RecordRef {
     }
 }
 /// Request, approval, second request and refusal, with correct parent references.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn records() -> Vec<Record> {
     let first = request("demo-0001");
     let second = request("demo-0002");
@@ -108,6 +129,9 @@ pub fn records() -> Vec<Record> {
 }
 
 /// The exact raw reading used by approval fixtures.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn observation() -> CommandObservation {
     CommandObservation {
         channel: target().id(),
