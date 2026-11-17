@@ -1841,12 +1841,24 @@ pub fn assert_private(directory: &Path) {
         if entry.file_type().unwrap().is_dir() {
             assert_private(&entry.path());
         } else {
-            assert!(
-                !String::from_utf8_lossy(&std::fs::read(entry.path()).unwrap())
-                    .contains("PRIVATE-CREDENTIAL-CANARY"),
-                "credential in {}",
-                entry.path().display()
-            );
+            let path = entry.path();
+            match std::fs::read(&path) {
+                Ok(bytes) => assert!(
+                    !String::from_utf8_lossy(&bytes).contains("PRIVATE-CREDENTIAL-CANARY"),
+                    "credential in {}",
+                    path.display()
+                ),
+                // Windows locks a whole file for a live writer (ERROR_LOCK_VIOLATION).
+                // A held lock file is empty, so it cannot hold a credential; a locked
+                // file with content still fails, so nothing can hide behind a lock.
+                Err(error) if error.raw_os_error() == Some(33) => assert_eq!(
+                    entry.metadata().unwrap().len(),
+                    0,
+                    "locked file with content in {}",
+                    path.display()
+                ),
+                Err(error) => panic!("cannot read {}: {error}", path.display()),
+            }
         }
     }
 }
