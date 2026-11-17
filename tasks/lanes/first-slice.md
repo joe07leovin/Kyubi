@@ -182,3 +182,12 @@ any of them to an owner decision instead.
 - A detached reader sees the access log up to its acknowledged head, as for every log.
 - The MELSEC demo folder sets context defaults (area, unit, machine) because memory addresses
   carry no names; without them every tag needs a correction first.
+
+## Review note 1 (2026-11-17, before the laptop run) — fix first
+Record type 18 and a new log kind for the access log collide with the rules engine's frozen
+contract (docs/designs/rules-engine.md section 8 on main-work/rules-engine: record codes 18 to 30
+are rules records, 31 to 63 reserved for later rules kinds, log kinds 5 and 6 are rules and
+definitions). Use record code 64 for the access record (the context lane's future records move
+to 65 and up) and log kind 7 for `access`, with the same text-name rules as kinds 5 and 6.
+Merge origin/main-work/rules-engine into this branch to see the frozen codes, and add a test
+that fails if two record kinds share a code. Everything else waits for the laptop run.
