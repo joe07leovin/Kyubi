@@ -239,11 +239,11 @@ impl Documents<'_> {
         self.declaration()
             .map_err(Error::Detail)?
             .validate_draft_details(settings)
-            .map_err(Error::Detail)?;
+            .map_err(|error| Error::Detail(error.to_string()))?;
         self.compatibility()
             .map_err(Error::Detail)?
             .check_selection(settings)
-            .map_err(Error::Detail)
+            .map_err(|error| Error::Detail(error.to_string()))
     }
     /// Build the shared native package manifest with only declared reference fields.
     pub fn manifest(
@@ -443,7 +443,7 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
             .collect();
         compatibility
             .check_peer(&self.peers)
-            .map_err(Error::Detail)?;
+            .map_err(|error| Error::Detail(error.to_string()))?;
         database
             .prepare()
             .await

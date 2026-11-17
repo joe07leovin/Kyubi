@@ -74,7 +74,7 @@ struct Backend {
     setup_declarations: Result<kyubi_config::setup::DeclarationRegistry, String>,
     initial_setup: Option<kyubi_core::connection_setup::SetupDraft>,
     config: PathBuf,
-    storage: kyubi_core::ports::WorkspaceStoragePaths,
+    storage: kyubi_core::WorkspaceStoragePaths,
     storage_worker: Option<Receiver<Result<String, String>>>,
     settings_worker: Option<Receiver<Result<kyubi_core::configuration::SettingsView, String>>>,
     connection_worker: Option<Receiver<Result<String, String>>>,
@@ -233,7 +233,7 @@ impl Backend {
             editing_settings: None,
             policy,
             config: config.to_owned(),
-            storage: kyubi_core::ports::WorkspaceStoragePaths {
+            storage: kyubi_core::WorkspaceStoragePaths {
                 config: config.to_owned(),
                 state: folder,
                 wal: channels.log_dir(),
@@ -840,7 +840,7 @@ impl WorkspaceIo for Backend {
                     report: kyubi_core::connection_setup::SetupReport {
                         summary: "Review appearance changes".into(),
                         details: vec![
-                            ("Changes".into(), owner.changes(&editing.opening, draft)?),
+                            ("Changes".into(), owner.changes(&editing.opening, draft).map_err(|error| error.to_string())?),
                             ("Activation".into(), owner.activation().notice().into()),
                         ],
                     },
@@ -1072,7 +1072,7 @@ impl WorkspaceIo for Backend {
             || self.settings_worker.is_some()
             || self.package_test_worker.is_some()
     }
-    fn storage_paths(&self) -> Option<kyubi_core::ports::WorkspaceStoragePaths> {
+    fn storage_paths(&self) -> Option<kyubi_core::WorkspaceStoragePaths> {
         Some(self.storage.clone())
     }
 
@@ -1143,9 +1143,9 @@ impl WorkspaceIo for Backend {
 
     fn reference(
         &self,
-        kind: kyubi_core::ports::WorkspaceReferenceKind,
-    ) -> Result<kyubi_core::ports::WorkspaceReference, String> {
-        use kyubi_core::ports::WorkspaceReferenceKind::{Model, Ontology};
+        kind: kyubi_core::WorkspaceReferenceKind,
+    ) -> Result<kyubi_core::WorkspaceReference, String> {
+        use kyubi_core::WorkspaceReferenceKind::{Model, Ontology};
         match kind {
             Model => crate::model_show::reference(&self.config),
             Ontology => crate::ontology_show::reference(&self.config),

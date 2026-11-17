@@ -290,6 +290,9 @@ pub enum StatusError {
 /// Read-only status port for CLI/TUI adapters; no native protocol access is implied.
 pub trait StatusRead: Send {
     /// Return the latest bounded snapshot, or an explicit unavailable diagnostic.
+    ///
+    /// # Errors
+    /// The status provider cannot obtain a consistent snapshot.
     fn snapshot(&self) -> Result<Snapshot, StatusError>;
 }
 #[cfg(test)]

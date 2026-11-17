@@ -119,7 +119,9 @@ impl MqttSettings {
     }
     /// Parse the exact complete form, without defaulting missing stored values.
     pub fn from_draft(draft: &SetupDraft) -> Result<Self, String> {
-        schema()?.validate_draft_details(draft)?;
+        schema()?
+            .validate_draft_details(draft)
+            .map_err(|error| error.to_string())?;
         let table: toml::Table = schema()?
             .fields
             .iter()
@@ -148,7 +150,9 @@ impl MqttSettings {
     }
     /// Validate cross-field, target-platform and timer representability constraints.
     pub fn validate(self) -> Result<(), String> {
-        schema()?.validate_draft_details(&self.draft()?)?;
+        schema()?
+            .validate_draft_details(&self.draft()?)
+            .map_err(|error| error.to_string())?;
         if self.window > self.max_window
             || self.window > self.inflight_limit
             || self.window > self.ack_capacity
@@ -282,17 +286,28 @@ impl ConfigurationSettingsOwner for MqttSettingsOwner {
     fn activation(&self) -> kyubi_core::connection_setup::SettingsActivation {
         kyubi_core::connection_setup::SettingsActivation::ReviewedWorkerReplacement
     }
-    fn declaration(&self) -> Result<SetupAdapter, String> {
-        schema().cloned()
+    fn declaration(&self) -> Result<SetupAdapter, kyubi_core::connection_setup::SetupError> {
+        schema().cloned().map_err(Into::into)
     }
-    fn read(&self, configuration: &str) -> Result<SetupDraft, String> {
-        let document: toml::Value =
-            toml::from_str(configuration).map_err(|_| "Invalid captured configuration")?;
+    fn read(
+        &self,
+        configuration: &str,
+    ) -> Result<SetupDraft, kyubi_core::connection_setup::SetupError> {
+        let document: toml::Value = toml::from_str(configuration).map_err(|source| {
+            kyubi_core::connection_setup::SetupError::Failed {
+                message: "Invalid captured configuration".into(),
+                source: Box::new(source),
+            }
+        })?;
         let value = MqttSettings::from_document(&document)?;
         value.validate()?;
-        value.draft()
+        value.draft().map_err(Into::into)
     }
-    fn restore_saved(&self, configuration: &str, retained: &SetupDraft) -> Result<String, String> {
+    fn restore_saved(
+        &self,
+        configuration: &str,
+        retained: &SetupDraft,
+    ) -> Result<String, kyubi_core::connection_setup::SetupError> {
         let mut migrated = retained.clone();
         migrated
             .values
@@ -301,10 +316,18 @@ impl ConfigurationSettingsOwner for MqttSettingsOwner {
         // Strict overlay still rejects every other missing/unknown/invalid field.
         self.overlay(configuration, &migrated)
     }
-    fn overlay(&self, configuration: &str, requested: &SetupDraft) -> Result<String, String> {
+    fn overlay(
+        &self,
+        configuration: &str,
+        requested: &SetupDraft,
+    ) -> Result<String, kyubi_core::connection_setup::SetupError> {
         let policy = MqttSettings::from_draft(requested)?;
-        let mut document: toml::Value =
-            toml::from_str(configuration).map_err(|_| "Invalid captured configuration")?;
+        let mut document: toml::Value = toml::from_str(configuration).map_err(|source| {
+            kyubi_core::connection_setup::SetupError::Failed {
+                message: "Invalid captured configuration".into(),
+                source: Box::new(source),
+            }
+        })?;
         let root = document
             .as_table_mut()
             .ok_or("Invalid captured configuration root")?;
@@ -325,9 +348,19 @@ impl ConfigurationSettingsOwner for MqttSettingsOwner {
         }
         section.insert(
             "tuning".into(),
-            toml::Value::try_from(policy).map_err(|_| "Invalid MQTT policy")?,
+            toml::Value::try_from(policy).map_err(|source| {
+                kyubi_core::connection_setup::SetupError::Failed {
+                    message: "Invalid MQTT policy".into(),
+                    source: Box::new(source),
+                }
+            })?,
         );
-        toml::to_string(&document).map_err(|_| "Cannot overlay requested MQTT settings".into())
+        toml::to_string(&document).map_err(|source| {
+            kyubi_core::connection_setup::SetupError::Failed {
+                message: "Cannot overlay requested MQTT settings".into(),
+                source: Box::new(source),
+            }
+        })
     }
 }
 

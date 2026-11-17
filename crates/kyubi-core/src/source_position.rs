@@ -1,4 +1,19 @@
 //! Opaque replay positions, owned by a source and witnessed by the sealed log.
+
+/// Failure while validating source position.
+#[derive(Debug, thiserror::Error)]
+pub enum PositionTokenError {
+    /// source position token is empty.
+    #[error("source position token is empty")]
+    Empty,
+    /// source position token exceeds declared byte budget.
+    #[error("source position token exceeds declared byte budget")]
+    Budget,
+    /// source position token contains control characters.
+    #[error("source position token contains control characters")]
+    Control,
+}
+
 use crate::encoding::{Decoder, Encoder};
 use crate::{DecodeError, DeviceId, Hash32, TimestampMs, ValueError};
 /// A replay boundary. The host never interprets the token's contents.
@@ -14,20 +29,26 @@ pub struct SourcePosition {
     pub at: TimestampMs,
 }
 /// Reject malformed representation before any durable or far-side effect.
-pub fn validate_token(token: &str, maximum: usize) -> Result<(), String> {
+///
+/// # Errors
+/// The token is empty, exceeds `maximum` bytes, or contains control characters.
+pub fn validate_token(token: &str, maximum: usize) -> Result<(), PositionTokenError> {
     if token.is_empty() {
-        return Err("source position token is empty".into());
+        return Err(PositionTokenError::Empty);
     }
     if token.len() > maximum {
-        return Err("source position token exceeds declared byte budget".into());
+        return Err(PositionTokenError::Budget);
     }
     if token.chars().any(char::is_control) {
-        return Err("source position token contains control characters".into());
+        return Err(PositionTokenError::Control);
     }
     Ok(())
 }
 impl SourcePosition {
     /// Validate the representation; the package's declared byte budget is checked at admission.
+    ///
+    /// # Errors
+    /// The replay token is empty or contains control characters.
     pub fn validate(&self) -> Result<(), ValueError> {
         validate_token(&self.token, usize::MAX).map_err(|_| ValueError::InvalidAdapterSource)
     }
@@ -51,11 +72,17 @@ impl SourcePosition {
 /// Receipt of an atomic durable append; never called for merely queued data.
 pub trait SealObserver: Send + Sync {
     /// Publish a host-verified durable boundary to the live source session.
+    ///
+    /// # Errors
+    /// The observer cannot accept the durable receipt.
     fn sealed(&self, position: SourcePosition) -> Result<(), crate::SourceError>;
 }
 
 /// Find the last verified boundary for exactly one connection ownership.
 /// The log remains the only persistent position store.
+///
+/// # Errors
+/// Replaying the log fails; no position is returned from an incomplete scan.
 pub fn last_sealed<'a>(
     reader: &'a dyn crate::LogReplay,
     device: &DeviceId,
@@ -78,7 +105,6 @@ pub fn last_sealed<'a>(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use crate::{EdgeId, Envelope, LogId, LogReplay, LogStore, Record, testing::InMemoryLogStore};

@@ -1,10 +1,13 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "Fixture construction deliberately panics on invalid test data"
+)]
 //! Property tests for the hash chain.
 //!
 //! Failing cases are saved to `chain_props.proptest-regressions` next to this
 //! file and replayed on every run; that file is committed.
 
 // Test-only file: strategies build fixtures from values that are valid by construction.
-#![allow(clippy::unwrap_used)]
 
 use kyubi_core::testing::sample_log;
 use kyubi_core::testing::strategies::{log_id, record, records};

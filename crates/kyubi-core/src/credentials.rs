@@ -29,6 +29,9 @@ pub enum CredentialError {
 }
 
 /// Provider grammar is an immutable reference format, not deployment policy.
+///
+/// # Errors
+/// The reference does not use the supported scheme-and-name grammar.
 pub fn reference_parts(reference: &str) -> Result<(&str, &str), CredentialError> {
     let (scheme, name) = reference
         .split_once(':')
@@ -75,6 +78,9 @@ pub struct CredentialDeclaration {
 pub struct SecretValue(Zeroizing<String>);
 impl SecretValue {
     /// Take ownership even on rejection so the supplied allocation is cleared.
+    ///
+    /// # Errors
+    /// The value is empty or exceeds the captured byte budget.
     pub fn new(value: String, limit: NonZeroUsize) -> Result<Self, CredentialError> {
         let value = Zeroizing::new(value);
         if value.is_empty() {
@@ -101,17 +107,26 @@ pub type CredentialValues = BTreeMap<String, SecretValue>;
 /// Captured provider implementation is injected; no ambient lookup in core.
 pub trait CredentialProvider: Send + Sync {
     /// Validate a reference without resolving its value or performing network I/O.
+    ///
+    /// # Errors
+    /// The reference grammar or provider-specific syntax is unsupported.
     fn validate(&self, reference: &str) -> Result<(), CredentialError> {
         reference_parts(reference).map(|_| ())
     }
 
     /// Resolve one explicitly authorized reference under a required value-byte bound.
+    ///
+    /// # Errors
+    /// The reference is invalid, unavailable, empty, or exceeds the supplied byte budget.
     fn resolve(&self, reference: &str, limit: NonZeroUsize)
     -> Result<SecretValue, CredentialError>;
 }
 
 /// Configuration decoding admits reference syntax, never an inline value.
 /// The injected provider then validates supported schemes before activation.
+///
+/// # Errors
+/// The value is not a string or does not follow the credential-reference grammar.
 pub fn deserialize_reference<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     let reference = String::deserialize(d)?;
     reference_parts(&reference)

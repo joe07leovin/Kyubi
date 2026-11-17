@@ -109,11 +109,11 @@ impl Backend for Native {
         declaration()
             .map_err(Error::Detail)?
             .validate_draft_details(&settings)
-            .map_err(Error::Detail)?;
+            .map_err(|error| Error::Detail(error.to_string()))?;
         compatibility()
             .map_err(Error::Detail)?
             .check_selection(&settings)
-            .map_err(Error::Detail)
+            .map_err(|error| Error::Detail(error.to_string()))
     }
     async fn open(
         &mut self,

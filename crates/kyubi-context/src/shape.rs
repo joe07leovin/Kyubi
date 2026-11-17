@@ -195,7 +195,7 @@ pub fn validate(
 ) -> Result<(), String> {
     let mut snapshot = Snapshot::new("validation".into(), 0);
     snapshot.schema = schema.clone();
-    snapshot.validate()?;
+    snapshot.validate().map_err(|error| error.to_string())?;
     for (name, rule) in rules {
         let definition = schema
             .get(name)

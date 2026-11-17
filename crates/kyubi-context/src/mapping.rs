@@ -1,5 +1,5 @@
 //! Resolved channel context. Hierarchy and role semantics belong to injected packs.
-use crate::channel::{ChannelAddress, DeviceId};
+use crate::{ChannelAddress, DeviceId};
 
 pub use kyubi_core::{EngineeringRange, UnitOfMeasure};
 
@@ -24,7 +24,7 @@ pub struct ChannelMapping {
 
 impl ChannelMapping {
     /// Resolved publication path, with the exact source address as fallback.
-    pub fn topic(&self, _edge: &crate::log::EdgeId, _tag_name: Option<&str>) -> String {
+    pub fn topic(&self, _edge: &crate::EdgeId, _tag_name: Option<&str>) -> String {
         self.path
             .as_ref()
             .map_or_else(|| self.address.to_string(), ToString::to_string)

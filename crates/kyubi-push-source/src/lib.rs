@@ -182,7 +182,8 @@ impl Documents {
             env!("CARGO_PKG_VERSION"),
             "source-v4",
             ResourceKind::Signals,
-        )?;
+        )
+        .map_err(|error| error.to_string())?;
         m.format_version = CREDENTIAL_PACKAGE_VERSION;
         m.credentials = self.credentials()?;
         m.capabilities = capabilities();

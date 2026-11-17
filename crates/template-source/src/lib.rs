@@ -82,7 +82,8 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         env!("CARGO_PKG_VERSION"),
         "source-v3",
         ResourceKind::Signals,
-    )?;
+    )
+    .map_err(|error| error.to_string())?;
     manifest.compatibility = compatibility()?;
     manifest.protocols = vec![policy()?.namespace];
     manifest.capabilities = vec![

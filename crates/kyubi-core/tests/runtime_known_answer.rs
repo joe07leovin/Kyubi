@@ -1,5 +1,4 @@
 //! Independent runtime audit encoding; existing record fixtures are unchanged.
-#![allow(clippy::unwrap_used)]
 use kyubi_core::runtime_config::{ActivationOutcome as Outcome, RuntimeConfigChange};
 use kyubi_core::{
     ActorId, Chain, EdgeId, Envelope, Hash32, LogId, Record, RecordRef, SeqId, TimestampMs,

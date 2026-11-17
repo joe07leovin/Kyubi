@@ -24,11 +24,17 @@ pub fn text() -> impl Strategy<Value = String> {
 }
 
 /// Any valid sequence id.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn seq_id() -> impl Strategy<Value = SeqId> {
     (1..=u64::MAX).prop_map(|n| SeqId::new(n).unwrap())
 }
 
 /// Any valid edge id: 1 to 64 of `[a-z0-9-]`, not starting or ending with `-`.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn edge_id() -> impl Strategy<Value = EdgeId> {
     "[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?".prop_map(|s| EdgeId::new(s).unwrap())
 }
@@ -55,6 +61,9 @@ pub fn timestamp() -> impl Strategy<Value = TimestampMs> {
 }
 
 /// Any source channel.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn channel() -> impl Strategy<Value = SourceChannel> {
     let adapter = prop_oneof![
         Just("fixture-a".to_owned()),
@@ -107,6 +116,9 @@ pub fn reading() -> impl Strategy<Value = RawReading> {
 }
 
 /// Any late-delivery mark.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn late_delivery() -> impl Strategy<Value = LateDelivery> {
     let operator = (text(), ".{1,24}").prop_map(|(operator, reason)| LateDelivery::Operator {
         operator: ActorId::new(operator).unwrap(),
@@ -119,6 +131,9 @@ pub fn late_delivery() -> impl Strategy<Value = LateDelivery> {
 }
 
 /// Any data gap, of every cause.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn data_gap() -> impl Strategy<Value = DataGap> {
     (channel(), 1..=5u8, timestamp(), timestamp()).prop_map(|(c, cause, last_seen, detected_at)| {
         DataGap {
@@ -131,6 +146,9 @@ pub fn data_gap() -> impl Strategy<Value = DataGap> {
 }
 
 /// Any dedupe summary, with and without conflicts (payloads of up to 16 bytes).
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn dedupe_summary() -> impl Strategy<Value = DedupeSummary> {
     let bytes = || proptest::collection::vec(any::<u8>(), 0..=16).prop_map(Payload::from);
     let example = (channel(), timestamp(), bytes(), timestamp(), bytes()).prop_map(
@@ -157,6 +175,9 @@ pub fn dedupe_summary() -> impl Strategy<Value = DedupeSummary> {
 }
 
 /// Any gap recovery, of every outcome, with and without recovered values and a dedupe summary.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn gap_recovery() -> impl Strategy<Value = GapRecovery> {
     let recovered = proptest::option::of((1..=u64::MAX, timestamp(), timestamp()).prop_map(
         |(count, first_origin, last_origin)| RecoveredValues {
@@ -187,6 +208,9 @@ pub fn gap_recovery() -> impl Strategy<Value = GapRecovery> {
 }
 
 /// Any source message id: 1 to 64 printable ASCII characters.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn source_message_id() -> impl Strategy<Value = SourceMessageId> {
     "[!-~]{1,64}".prop_map(|s| SourceMessageId::new(s).unwrap())
 }
@@ -203,6 +227,9 @@ pub fn source_quality() -> impl Strategy<Value = SourceQuality> {
 }
 
 /// Any record, of every kind.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn record() -> impl Strategy<Value = Record> {
     let outcome = prop_oneof![Just(CheckOutcome::Pass), Just(CheckOutcome::Flagged)];
     let reason = prop_oneof![
@@ -239,6 +266,9 @@ pub fn records(min: usize) -> impl Strategy<Value = Vec<Record>> {
 }
 
 /// Any mapping history entry.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
 pub fn mapping_change() -> impl Strategy<Value = crate::context_audit::MappingChange> {
     use crate::context_audit::{ApprovedBy, MappingChange, Provenance};
     (

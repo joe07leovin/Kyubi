@@ -15,6 +15,9 @@ impl SeqId {
     pub const FIRST: SeqId = SeqId(NonZeroU64::MIN);
 
     /// Creates an id. Fails for 0.
+    ///
+    /// # Errors
+    /// The sequence is zero.
     pub fn new(value: u64) -> Result<Self, ValueError> {
         NonZeroU64::new(value)
             .map(Self)
@@ -27,6 +30,9 @@ impl SeqId {
     }
 
     /// Returns the following id. Fails if it would overflow.
+    ///
+    /// # Errors
+    /// The sequence space is exhausted.
     pub fn next(self) -> Result<Self, ValueError> {
         self.0
             .checked_add(1)
@@ -97,6 +103,9 @@ impl Limit {
     pub const MAX: u32 = 10_000;
 
     /// Creates a limit. Fails outside `1..=Limit::MAX`.
+    ///
+    /// # Errors
+    /// The value is outside `1..=Limit::MAX`.
     pub fn new(value: u32) -> Result<Self, ValueError> {
         if (1..=Self::MAX).contains(&value) {
             Ok(Self(value))

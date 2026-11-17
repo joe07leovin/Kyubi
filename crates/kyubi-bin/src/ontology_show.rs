@@ -10,7 +10,7 @@ use kyubi_context::mapping_evidence::{
     EvidencePolicy, EvidenceWeights, SiteEvidenceInput, check_equipment_rules,
 };
 use kyubi_context::mapping_ontology::RuleEntry;
-use kyubi_core::ports::{WorkspaceReference, WorkspaceReferenceEntry};
+use kyubi_core::{WorkspaceReference, WorkspaceReferenceEntry};
 use serde_json::json;
 use termtree::Tree;
 

@@ -84,6 +84,9 @@ impl Chain {
     }
 
     /// Seals `record` as the next envelope and advances the head.
+    ///
+    /// # Errors
+    /// The sequence space is exhausted.
     pub fn append(&mut self, record: Record) -> Result<Envelope, ValueError> {
         let (id, prev_hash) = match self.head {
             None => (SeqId::FIRST, self.log.genesis()),
@@ -100,6 +103,9 @@ impl Chain {
 /// Returns the final head (`None` for an empty sequence) or the first failure,
 /// with its index in `envelopes` and its id. A chain sealed for another log
 /// fails at index 0 with [`ChainFault::BrokenLink`].
+///
+/// # Errors
+/// A sequence is not the expected next id, a predecessor hash differs from the expected chain position, or the sequence overflows.
 pub fn verify<I>(log: &LogId, envelopes: I) -> Result<Option<ChainHead>, ChainError>
 where
     I: IntoIterator,
@@ -113,6 +119,9 @@ where
 ///
 /// Returns the final head (`head` itself for an empty sequence) or the first
 /// failure, with its index in `envelopes` and its id.
+///
+/// # Errors
+/// A sequence or predecessor hash does not continue `head`, or the sequence overflows.
 pub fn verify_from<I>(head: ChainHead, envelopes: I) -> Result<ChainHead, ChainError>
 where
     I: IntoIterator,

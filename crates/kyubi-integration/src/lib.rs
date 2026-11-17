@@ -27,14 +27,19 @@ impl PackageManager {
 
     /// Read verified installations. A storage failure is never an empty-list fallback.
     pub fn installed(&self) -> Result<Vec<InstalledAdapter>, String> {
-        self.repository.installed()
+        self.repository
+            .installed()
+            .map_err(|error| error.to_string())
     }
 
     /// Capture one exact package; a new attempt invalidates any older review first.
     pub fn review(&mut self, source: &str) -> Result<PackageReview, String> {
         self.pending = None;
         self.completed = None;
-        let proposal = self.repository.review(source)?;
+        let proposal = self
+            .repository
+            .review(source)
+            .map_err(|error| error.to_string())?;
         self.pending = Some(Pending {
             source: source.into(),
             proposal: proposal.clone(),
@@ -62,7 +67,8 @@ impl PackageManager {
         {
             return self
                 .repository
-                .installed()?
+                .installed()
+                .map_err(|error| error.to_string())?
                 .into_iter()
                 .find(|p| p.digest == receipt.digest)
                 .ok_or_else(|| "The prior installation is no longer present; review again".into());
@@ -74,7 +80,10 @@ impl PackageManager {
         if pending.proposal.review != review {
             return Err("This review is no longer selected; review the package again".into());
         }
-        let receipt = self.repository.install(&pending.source, review)?;
+        let receipt = self
+            .repository
+            .install(&pending.source, review)
+            .map_err(|error| error.to_string())?;
         self.pending = None;
         self.completed = Some((review.into(), receipt.clone()));
         Ok(receipt)

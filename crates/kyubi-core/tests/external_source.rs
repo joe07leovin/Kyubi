@@ -1,5 +1,8 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "Fixture construction deliberately panics on invalid test data"
+)]
 //! Open adapter identities; known answers come from tools/kat/external-source-v1.cjs.
-#![allow(clippy::unwrap_used)]
 use kyubi_core::adapter_source::installed_origin;
 use kyubi_core::{ChannelAddress, DeviceId, Hash32, PayloadEncoding, SourceChannel};
 

@@ -1,5 +1,8 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "Fixture construction deliberately panics on invalid test data"
+)]
 //! Configurable history chunks must be admitted before vector allocation.
-#![allow(clippy::unwrap_used)]
 use kyubi_core::*;
 use std::{num::NonZeroUsize, time::Duration};
 

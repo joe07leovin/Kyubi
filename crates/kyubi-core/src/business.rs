@@ -13,6 +13,9 @@ pub const MAX_PAYLOAD_BYTES: usize = 1_048_576;
 pub struct IdentityPart(String);
 impl IdentityPart {
     /// Accepts 1–512 UTF-8 bytes without control characters.
+    ///
+    /// # Errors
+    /// The identity part is empty, exceeds 512 UTF-8 bytes, or contains control characters.
     pub fn new(value: impl Into<String>) -> Result<Self, BusinessError> {
         let value = value.into();
         if value.is_empty() || value.len() > 512 || value.chars().any(char::is_control) {
@@ -97,6 +100,9 @@ pub enum PayloadKind {
     Bytes,
 }
 /// Hash exact payload bytes for snapshot revision fallback.
+///
+/// # Errors
+/// The payload exceeds the fixed representation byte limit.
 pub fn payload_digest(payload: &[u8]) -> Result<Hash32, BusinessError> {
     if payload.len() > MAX_PAYLOAD_BYTES {
         return Err(BusinessError::PayloadTooLarge);
@@ -105,6 +111,9 @@ pub fn payload_digest(payload: &[u8]) -> Result<Hash32, BusinessError> {
 }
 /// Submission-content hash; receipt/config metadata do not create a revision.
 /// Source update time is advisory metadata and likewise excluded.
+///
+/// # Errors
+/// The payload exceeds the fixed representation byte limit.
 pub fn content_digest(
     operation: Operation,
     kind: PayloadKind,
@@ -189,6 +198,9 @@ pub struct PageGate {
 impl PageGate {
     /// At most 500 submissions; repeated identical keys need one ACK.
     /// Same identity with different content in a page is rejected.
+    ///
+    /// # Errors
+    /// The page exceeds 500 submissions or one identity has conflicting content.
     pub fn new(keys: impl IntoIterator<Item = DeliveryKey>) -> Result<Self, BusinessError> {
         let mut pending: Vec<(DeliveryKey, bool)> = Vec::new();
         for (scanned, key) in keys.into_iter().enumerate() {
@@ -212,6 +224,9 @@ impl PageGate {
         Ok(Self { pending })
     }
     /// Marks only an exact expected durable identity/content receipt.
+    ///
+    /// # Errors
+    /// The receipt does not match an expected identity and content key.
     pub fn acknowledge(&mut self, receipt: DeliveryKey) -> Result<(), BusinessError> {
         let (_, accepted) = self
             .pending
@@ -379,6 +394,9 @@ pub struct BusinessObservation {
 }
 impl BusinessObservation {
     /// Validates content and snapshot revision without normalization or I/O.
+    ///
+    /// # Errors
+    /// The payload exceeds its byte limit, or the content digest or content-based revision differs from the computed hash.
     pub fn validate(&self) -> Result<(), BusinessError> {
         if content_digest(self.operation, self.payload_kind, &self.payload)? != self.content_digest
         {
@@ -505,6 +523,9 @@ impl DurableIndex {
     }
     /// Checks for a duplicate/conflict or reserves no state for a new identity.
     /// Callers serialize this decision with append and remember on the sole writer.
+    ///
+    /// # Errors
+    /// The key conflicts with an existing durable identity or a new key would exceed index capacity.
     pub fn lookup(&self, key: DeliveryKey) -> Result<Option<DurableReceipt>, BusinessError> {
         if let Some(receipt) = self.entries.get(&key.identity) {
             if receipt.key.content != key.content {
@@ -520,6 +541,9 @@ impl DurableIndex {
         Ok(None)
     }
     /// Insert only an envelope returned by durable append or verified replay.
+    ///
+    /// # Errors
+    /// The observation is invalid, conflicts with a sealed identity, or would exceed index capacity.
     pub fn remember(
         &mut self,
         log: &crate::LogId,
@@ -563,6 +587,9 @@ pub enum IngestError {
 #[async_trait::async_trait]
 pub trait BusinessIngest: Send + Sync {
     /// Returns only after append sync; lost replies must be safe to retry.
+    ///
+    /// # Errors
+    /// The observation is invalid, conflicts with durable evidence, or cannot be committed.
     async fn ingest(&self, observation: BusinessObservation)
     -> Result<DurableReceipt, IngestError>;
 }

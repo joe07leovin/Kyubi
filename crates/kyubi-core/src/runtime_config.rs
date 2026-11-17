@@ -41,6 +41,9 @@ pub struct RuntimeConfigChange {
 }
 impl RuntimeConfigChange {
     /// Validates bounds and mapping provenance references.
+    ///
+    /// # Errors
+    /// The configuration change contains invalid identity or activation evidence.
     pub fn validate(&self) -> Result<(), ValueError> {
         let text = |s: &str, max: usize| {
             !s.trim().is_empty() && s.len() <= max && !s.chars().any(char::is_control)

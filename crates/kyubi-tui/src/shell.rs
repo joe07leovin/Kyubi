@@ -7,9 +7,8 @@ use crate::{
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use kyubi_context::ports::WorkspaceIo;
 use kyubi_core::{
-    TimestampMs,
+    TimestampMs, WorkspaceReferenceKind,
     operations::{Snapshot, StatusError},
-    ports::WorkspaceReferenceKind,
 };
 use ratatui::{
     Frame,

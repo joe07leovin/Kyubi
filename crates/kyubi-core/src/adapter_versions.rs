@@ -1,4 +1,55 @@
 //! Opaque labels and explicit version/representation declarations. No driver dispatch.
+
+/// Failure while validating adapter versions.
+#[derive(Debug, thiserror::Error)]
+pub enum VersionError {
+    /// An observation names a label absent from the package declaration.
+    #[error("Undeclared peer version label: {0}")]
+    UndeclaredLabel(String),
+
+    /// Invalid peer version text.
+    #[error("Invalid peer version text")]
+    PeerText,
+    /// Invalid package version declaration.
+    #[error("Invalid package version declaration")]
+    Declaration,
+    /// Invalid or duplicate served representation.
+    #[error("Invalid or duplicate served representation")]
+    Representation,
+    /// Duplicate peer version observation.
+    #[error("Duplicate peer version observation")]
+    DuplicateObservation,
+    /// Missing peer version observation; report unannounced versions explicitly.
+    #[error("Missing peer version observation; report unannounced versions explicitly")]
+    MissingObservation,
+    /// Peer {label} announced {version}; package accepts {accepted}.
+    #[error("Peer {label} announced {version}; package accepts {accepted}")]
+    UnsupportedPeer {
+        /// Declared version label.
+        label: String,
+        /// Announced peer version.
+        version: String,
+        /// Rendered accepted tokens or range.
+        accepted: String,
+    },
+    /// Package upgrade drops served level {level} / shape {shape}.
+    #[error("Package upgrade drops served level {level} / shape {shape}")]
+    DroppedRepresentation {
+        /// Selected protocol level.
+        level: String,
+        /// Selected representation.
+        shape: String,
+    },
+    /// Undeclared served level {level} / shape {shape}.
+    #[error("Undeclared served level {level} / shape {shape}")]
+    Selection {
+        /// Selected protocol level.
+        level: String,
+        /// Selected representation.
+        shape: String,
+    },
+}
+
 use serde::{Deserialize, Serialize};
 
 /// Exact accepted tokens or inclusive dotted-numeric bounds, supplied by a package.
@@ -60,9 +111,12 @@ fn compare(a: &str, b: &str) -> Option<std::cmp::Ordering> {
 }
 impl PeerVersion {
     /// Reject control-bearing text before status/error presentation.
-    pub fn validate(&self) -> Result<(), String> {
+    ///
+    /// # Errors
+    /// The label or announced version is empty or contains controls.
+    pub fn validate(&self) -> Result<(), VersionError> {
         if !token(&self.label) || self.version.as_ref().is_some_and(|v| !token(v)) {
-            return Err("Invalid peer version text".into());
+            return Err(VersionError::PeerText);
         }
         Ok(())
     }
@@ -89,7 +143,10 @@ impl Compatibility {
         self.speaks.is_empty() && self.serves.is_empty()
     }
     /// Validate declarations without interpreting any label or driver name.
-    pub fn validate(&self) -> Result<(), String> {
+    ///
+    /// # Errors
+    /// A version rule or served representation is invalid or duplicated.
+    pub fn validate(&self) -> Result<(), VersionError> {
         let mut labels = std::collections::BTreeSet::new();
         for rule in &self.speaks {
             if !token(&rule.label)
@@ -104,7 +161,7 @@ impl Compatibility {
                     .any(|v| numeric(v).is_none())
                 || matches!((&rule.minimum, &rule.maximum), (Some(min), Some(max)) if compare(min, max).is_some_and(|o| o.is_gt()))
             {
-                return Err("Invalid package version declaration".into());
+                return Err(VersionError::Declaration);
             }
         }
         let mut combinations = std::collections::BTreeSet::new();
@@ -113,26 +170,29 @@ impl Compatibility {
                 || !token(&served.shape)
                 || !combinations.insert((&served.level, &served.shape))
             {
-                return Err("Invalid or duplicate served representation".into());
+                return Err(VersionError::Representation);
             }
         }
         Ok(())
     }
     /// Require one honest observation for each declaration, including unknowns.
-    pub fn check_peer(&self, observations: &[PeerVersion]) -> Result<(), String> {
+    ///
+    /// # Errors
+    /// An observation is missing, duplicated, undeclared, malformed, or outside the supported range.
+    pub fn check_peer(&self, observations: &[PeerVersion]) -> Result<(), VersionError> {
         self.validate()?;
         let mut seen = std::collections::BTreeSet::new();
         for peer in observations {
             if !token(&peer.label) || peer.version.as_ref().is_some_and(|v| !token(v)) {
-                return Err("Invalid peer version text".into());
+                return Err(VersionError::PeerText);
             }
             let rule = self
                 .speaks
                 .iter()
                 .find(|rule| rule.label == peer.label)
-                .ok_or_else(|| format!("Undeclared peer version label: {}", peer.label))?;
+                .ok_or_else(|| VersionError::UndeclaredLabel(peer.label.clone()))?;
             if !seen.insert(&peer.label) {
-                return Err("Duplicate peer version observation".into());
+                return Err(VersionError::DuplicateObservation);
             }
             if let Some(version) = &peer.version
                 && (!token(version) || !rule.accepts(version))
@@ -147,16 +207,15 @@ impl Compatibility {
                         (None, None) => String::new(),
                     }
                 };
-                return Err(format!(
-                    "Peer {} announced {}; package accepts {accepted}",
-                    peer.label, version
-                ));
+                return Err(VersionError::UnsupportedPeer {
+                    label: peer.label.clone(),
+                    version: version.clone(),
+                    accepted,
+                });
             }
         }
         if seen.len() != self.speaks.len() {
-            return Err(
-                "Missing peer version observation; report unannounced versions explicitly".into(),
-            );
+            return Err(VersionError::MissingObservation);
         }
         Ok(())
     }
@@ -171,23 +230,29 @@ impl Compatibility {
             .collect()
     }
     /// An upgrade may add representations, but must not remove a declared one.
-    pub fn preserves(&self, previous: &Self) -> Result<(), String> {
+    ///
+    /// # Errors
+    /// The new declaration drops a previously served representation.
+    pub fn preserves(&self, previous: &Self) -> Result<(), VersionError> {
         for served in &previous.serves {
             if !self.serves.contains(served) {
-                return Err(format!(
-                    "Package upgrade drops served level {} / shape {}",
-                    served.level, served.shape
-                ));
+                return Err(VersionError::DroppedRepresentation {
+                    level: served.level.clone(),
+                    shape: served.shape.clone(),
+                });
             }
         }
         Ok(())
     }
     /// Admit the exact combination selected by the operator, defaulting only to
     /// the declaration's first combination for an existing unselected setup.
+    ///
+    /// # Errors
+    /// The selected level and shape are not declared by the package.
     pub fn check_selection(
         &self,
         settings: &crate::connection_setup::SetupDraft,
-    ) -> Result<(), String> {
+    ) -> Result<(), VersionError> {
         let Some(default) = self.serves.first() else {
             return Ok(());
         };
@@ -204,7 +269,10 @@ impl Compatibility {
             .iter()
             .any(|served| &served.level == level && &served.shape == shape)
         {
-            return Err(format!("Undeclared served level {level} / shape {shape}"));
+            return Err(VersionError::Selection {
+                level: level.clone(),
+                shape: shape.clone(),
+            });
         }
         Ok(())
     }
@@ -264,7 +332,6 @@ impl Compatibility {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     fn declared() -> Compatibility {
@@ -300,7 +367,11 @@ mod tests {
                 version: Some("3.0".into()),
             }])
             .unwrap_err();
-        assert!(cause.contains("3.0") && cause.contains("2.0") && cause.contains("fixture"));
+        assert!(
+            cause.to_string().contains("3.0")
+                && cause.to_string().contains("2.0")
+                && cause.to_string().contains("fixture")
+        );
         assert!(declaration.check_peer(&declaration.unannounced()).is_ok());
         assert!(
             declaration
@@ -309,6 +380,7 @@ mod tests {
                     version: Some("\u{1b}[31m".into())
                 }])
                 .unwrap_err()
+                .to_string()
                 .contains("Invalid peer")
         );
     }
@@ -325,6 +397,7 @@ mod tests {
             previous
                 .preserves(&next)
                 .unwrap_err()
+                .to_string()
                 .contains("additional")
         );
         let settings = crate::connection_setup::SetupDraft {
@@ -334,6 +407,7 @@ mod tests {
         assert!(
             next.check_selection(&settings)
                 .unwrap_err()
+                .to_string()
                 .contains("undeclared")
         );
     }

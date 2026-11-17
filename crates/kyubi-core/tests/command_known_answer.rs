@@ -1,5 +1,8 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "Fixture construction deliberately panics on invalid test data"
+)]
 //! Independent Python vectors for ADR 0002 amendment 9; old vectors stay frozen.
-#![allow(clippy::unwrap_used)]
 use kyubi_core::testing::command as f;
 use kyubi_core::{Chain, Envelope, Hash32};
 fn fixture(name: &str) -> &'static str {

@@ -158,7 +158,9 @@ impl SetupScreen {
             .iter()
             .position(|adapter| adapter.id == draft.adapter)
             .ok_or_else(|| "Adapter is unavailable or its declaration is invalid".to_owned())?;
-        form.adapters[at].validate_draft_details(&draft)?;
+        form.adapters[at]
+            .validate_draft_details(&draft)
+            .map_err(|error| error.to_string())?;
         form.selected = at;
         form.original = Some(Box::new(draft.clone()));
         form.draft = Some(draft);
@@ -439,6 +441,7 @@ impl SetupScreen {
                         if let Some(action) = adapter.actions.get(self.action_cursor) {
                             match adapter
                                 .validate_draft_details(draft)
+                                .map_err(|error| error.to_string())
                                 .and_then(|()| io.review_setup_action(draft, &action.id))
                             {
                                 Ok(review) => {
@@ -606,6 +609,7 @@ impl SetupScreen {
             KeyCode::Enter => {
                 let result = adapter
                     .validate_draft_details(draft)
+                    .map_err(|error| error.to_string())
                     .and_then(|()| io.start_setup_test(draft));
                 self.tested = false;
                 match result {

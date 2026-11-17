@@ -1,11 +1,7 @@
 //! Read-only model projection over the active context, with no built-in hierarchy.
 use crate::{cli::ModelShowArgs, mapping_view::Stored};
 use kyubi_context::{mapping_rules::RawMappingRow, schema_pack::Engine};
-use kyubi_core::{
-    SourceChannel,
-    context::{ContextResolver, Level},
-    ports::{WorkspaceReference, WorkspaceReferenceEntry},
-};
+use kyubi_core::{SourceChannel, context::{ContextResolver, Level}, WorkspaceReference, WorkspaceReferenceEntry};
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, HashSet},

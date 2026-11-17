@@ -243,7 +243,7 @@ impl DraftDocument {
         declaration
             .adapter()
             .validate_draft_details(&self.draft)
-            .map_err(SetupDocumentError::Invalid)?;
+            .map_err(|error| SetupDocumentError::Invalid(error.to_string()))?;
         Ok(())
     }
 }

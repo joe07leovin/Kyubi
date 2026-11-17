@@ -35,6 +35,9 @@ pub struct Declaration {
 }
 impl Declaration {
     /// Refuse an incomplete or unsupported mandatory contract.
+    ///
+    /// # Errors
+    /// The contract version or capability declaration is unsupported.
     pub fn validate(&self) -> Result<(), &'static str> {
         if ![Capability::Validate, Capability::Deliver]
             .iter()
@@ -69,6 +72,9 @@ pub struct DeliveryPolicy {
 }
 impl DeliveryPolicy {
     /// Reject a package that exceeds any operator-owned ceiling.
+    ///
+    /// # Errors
+    /// A delivery budget exceeds the supplied ceiling.
     pub fn within(&self, ceiling: &Self) -> Result<(), &'static str> {
         if self.batch_records > ceiling.batch_records
             || self.request_bytes > ceiling.request_bytes
@@ -97,6 +103,9 @@ pub struct MappingRow {
 
 impl MappingRow {
     /// Decode the neutral canonical identity without interpreting a native address.
+    ///
+    /// # Errors
+    /// The channel text is not exactly one hexadecimal hash.
     pub fn channel_id(&self) -> Result<crate::ChannelId, crate::ValueError> {
         self.channel.parse().map(crate::ChannelId::from_hash)
     }
@@ -194,6 +203,9 @@ pub struct Reply {
     pub outcome: Outcome,
 }
 /// Decode and admit an ordered contiguous batch without changing sealed bytes.
+///
+/// # Errors
+/// The batch is empty or over budget, contains an invalid envelope, or is not one contiguous sealed chain.
 pub fn decode_batch(
     bytes: &[Vec<u8>],
     policy: &DeliveryPolicy,
@@ -269,6 +281,9 @@ impl From<std::io::Error> for SetAsideError {
 pub trait SetAsideStore: Send + Sync {
     /// Keep one refused record. Keeping the same sequence again changes nothing and
     /// returns false, so a restart between this and the position never doubles it.
+    ///
+    /// # Errors
+    /// The store cannot persist the record or its configured budget is exhausted.
     fn put(
         &self,
         destination: &str,
@@ -277,14 +292,29 @@ pub trait SetAsideStore: Send + Sync {
         limit: NonZeroU64,
     ) -> Result<bool, SetAsideError>;
     /// Every record still set aside, in sequence order.
+    ///
+    /// # Errors
+    /// The store cannot read the destination records.
     fn list(&self, destination: &str, log: &LogId) -> Result<Vec<SetAsideRecord>, SetAsideError>;
     /// Forget one record after the destination confirmed it.
+    ///
+    /// # Errors
+    /// The store cannot remove the selected record.
     fn remove(&self, destination: &str, log: &LogId, seq: SeqId) -> Result<(), SetAsideError>;
     /// Count, first cause and stop state.
+    ///
+    /// # Errors
+    /// The store cannot read its bounded summary.
     fn summary(&self, destination: &str, log: &LogId) -> Result<SetAsideSummary, SetAsideError>;
     /// Record the stop durably. Returns false when it was already stopped.
+    ///
+    /// # Errors
+    /// The store cannot persist the stopped state.
     fn stop(&self, destination: &str, log: &LogId, reason: &str) -> Result<bool, SetAsideError>;
     /// A person resumes the destination.
+    ///
+    /// # Errors
+    /// The store cannot persist the resumed state.
     fn resume(&self, destination: &str, log: &LogId) -> Result<(), SetAsideError>;
 }
 /// What a destination's bookmark says.
@@ -336,6 +366,9 @@ pub struct HostPolicy {
 }
 impl HostPolicy {
     /// Refuse settings that cannot work, naming the setting.
+    ///
+    /// # Errors
+    /// A setting that cannot work with this package, named in the message.
     pub fn validate(&self, batch_records: NonZeroUsize) -> Result<(), String> {
         if self.min_batch_records > batch_records {
             return Err("min_batch_records exceeds the package's batch size".into());
@@ -352,6 +385,9 @@ impl HostPolicy {
 /// Independent durable progress, injected by composition and advanced after confirmation only.
 pub trait PositionStore: Send + Sync {
     /// Select a reviewed delivery layout revision. Changed revisions replay the same sealed path.
+    ///
+    /// # Errors
+    /// The store cannot validate or migrate the captured destination binding.
     fn select_revision(
         &self,
         _destination: &str,
@@ -363,8 +399,14 @@ pub trait PositionStore: Send + Sync {
 
     /// The confirmed position. Missing is `None`; a bookmark that exists but cannot be
     /// read, is damaged or belongs to another log is an error, never "start again".
+    ///
+    /// # Errors
+    /// The bookmark cannot be read, is damaged or belongs to another log.
     fn load(&self, destination: &str, log: &LogId) -> Result<Option<SeqId>, crate::AdapterError>;
-    /// Whether a bookmark exists, and what it says. Errors as for [`Self::load`].
+    /// Whether a bookmark exists, and what it says.
+    ///
+    /// # Errors
+    /// As for [`Self::load`].
     fn bookmark(&self, destination: &str, log: &LogId) -> Result<Bookmark, crate::AdapterError> {
         Ok(match self.load(destination, log)? {
             None => Bookmark::New,
@@ -372,6 +414,9 @@ pub trait PositionStore: Send + Sync {
         })
     }
     /// Persist a confirmed contiguous prefix atomically.
+    ///
+    /// # Errors
+    /// The store cannot persist the confirmed delivery position.
     fn save(
         &self,
         destination: &str,
