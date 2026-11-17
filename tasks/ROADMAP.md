@@ -1,0 +1,47 @@
+# Roadmap
+
+Set 2026-11-17 with the owner. One page. Changed only by the owner; new ideas go to the parked
+list in known-holes.md, never straight into a lane.
+
+## How we go faster
+
+- Three lanes run at once, each on its own area so they never touch the same code:
+  A rules engine, B platform (log, packaging, standby), C outputs and security.
+- Each piece has a frozen design before it is built (as the rules spec), so a check finds bytes,
+  not redesigns. Designs for the next piece in each lane are written while the current one is
+  built.
+- Codex cloud has a real disk: pieces that need the full test run on real storage go there.
+  Claude cloud (overlay disk) takes pieces whose tests do not need the WAL on disk.
+- The laptop only checks; it always has the next check queued, never idle. From 27 Nov the Mac
+  mini checks too, so two checks run at once.
+- A check runs the changed crates first (minutes) and the whole workspace once before merge.
+
+## Phase 1: finish what is built (this week)
+
+- [ ] Code-rules cleanup (merge 2026-11-17)
+- [ ] Rules 1A0, stress protocols, Nexo first piece: fixed, checking
+
+## Phase 2: core product (lanes run in parallel)
+
+| Lane A: rules engine | Lane B: platform | Lane C: outputs and security |
+|---|---|---|
+| 1A1 evaluator (building) | Log retention and compression ("keep N days/GB at the site") | Security design (IEC 62443 zones, DMZ, users and roles, secrets, certificates) |
+| 1A2 five proof rules, delivery, load test | Engine out of the command line; Kyubi as a service | OPC UA server presenting the model (the ready-made SCADA package, step 1) |
+| 1B alarms, shifts, batches | Packaging: image, Podman/systemd, Helm, Terraform, Ansible, licence | Sparkplug templates and the UNS topic profile |
+| 1C business data, KPI library | Standby: cold, then warm | Data-diode one-way mode |
+| 2 actions (tickets, setpoints) | Standby: hot, hot-hot | Front door connected; users and roles in it |
+| 3 signing and Git | Raspberry Pi edition | NATS output |
+
+## Phase 3: pilot
+
+- Web screen (the owner's UI design) on the real engine
+- Demo: a simulated furnace showing context, rules, alarms, batch KPIs, a safe setpoint
+- Outside penetration test; signed release with SBOM
+- 4 cross-site rules in Nexo
+
+## Phase 4: grow
+
+- Ask with a small scoped model; vector index for Ask
+- Screens drawn from the model; Ignition/WinCC import profiles
+- DEXPI drawings as a source of meaning
+- More adapters by demand
