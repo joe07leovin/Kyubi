@@ -16,6 +16,24 @@ list in known-holes.md, never straight into a lane.
   mini checks too, so two checks run at once.
 - A check runs the changed crates first (minutes) and the whole workspace once before merge.
 
+## Timeline (reset 2026-11-17)
+
+Estimated from today's real speed: a piece takes 1 to 3 days to build and half a day to check,
+plus about one fix round. Re-estimated when rules 1A1 comes back (the first big piece). Expect
+plus or minus 30 %.
+
+| Milestone | Target |
+|---|---|
+| Phase 1 done: the four built pieces merged | Fri 2026-11-20 |
+| Mac mini checking beside the laptop | Fri 2026-11-27 |
+| Sparkplug templates, users and roles with single sign-on | mid-December |
+| Rules: 1A1, 1A2 (five proof rules, load test) | early December |
+| Retention at the site; Kyubi as a service; packaging (image, Podman, Helm) | mid-December |
+| OPC UA server; rules 1B (alarms, shifts, batches) | end of December |
+| Rules 1C and actions (real CMMS tickets, safe setpoints); standby cold and warm | mid-January 2027 |
+| Phase 3: web screen, furnace demo, outside penetration test | end of January 2027 |
+| Pilot-ready | February 2027 |
+
 ## Phase 1: finish what is built (this week)
 
 - [ ] Code-rules cleanup (merge 2026-11-17)
