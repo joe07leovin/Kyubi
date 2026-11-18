@@ -1757,3 +1757,85 @@ fn edges_compare_with_last_known_value_across_unknown() {
         assert_eq!(observed, vec![3000], "{trigger}");
     }
 }
+
+#[path = "support/cut.rs"]
+mod cut;
+#[tokio::test(flavor = "multi_thread")]
+async fn advance_retry_uses_the_durable_prefix_head() {
+    use kyubi_core::{Limit, LogStore, RowReader, testing::InMemoryLogStore};
+    use kyubi_rules_engine::host;
+    use std::sync::Arc;
+    let mut raw = InMemoryLogStore::new(support::log(LogKind::Raw));
+    raw.append(vec![support::snapshot(), support::reading(1000, 20)])
+        .await
+        .expect("raw");
+    let readers = host::Readers::from([(
+        support::log(LogKind::Raw),
+        Arc::new(raw) as Arc<dyn RowReader>,
+    )]);
+    let tick = Tick {
+        event_time: 1000,
+        positions: vec![Position {
+            log: support::log(LogKind::Raw),
+            seq: 2,
+        }],
+    };
+    let page = Limit::new(10000).expect("page");
+    let model = Arc::new(support::layout());
+    let expected = host::replay(
+        support::engine(),
+        std::slice::from_ref(&tick),
+        &readers,
+        model.clone(),
+        page,
+    )
+    .await
+    .expect("reference")
+    .records;
+    assert!(expected.len() > 1);
+    for count in 1..expected.len() {
+        let mut writer = cut::Cut {
+            store: InMemoryLogStore::new(support::log(LogKind::Rules)),
+            remaining: Some(count),
+            hang: false,
+        };
+        let mut engine = support::engine();
+        assert!(
+            host::advance(
+                &mut engine,
+                tick.clone(),
+                &readers,
+                &mut writer,
+                model.clone(),
+                page
+            )
+            .await
+            .is_err()
+        );
+        assert!(engine.head().is_none());
+        assert_eq!(
+            writer
+                .store
+                .rows_since(None, page)
+                .await
+                .expect("prefix")
+                .len(),
+            count
+        );
+        let actual = host::advance(
+            &mut engine,
+            tick.clone(),
+            &readers,
+            &mut writer,
+            model.clone(),
+            page,
+        )
+        .await
+        .expect("retry");
+        assert_eq!(actual, expected);
+        assert_eq!(
+            writer.store.rows_since(None, page).await.expect("sealed"),
+            expected
+        );
+    }
+}

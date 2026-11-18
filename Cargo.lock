@@ -2743,6 +2743,7 @@ dependencies = [
 name = "kyubi-rules-engine"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "kyubi-core",
  "kyubi-rules-lang",
  "kyubi-wal",

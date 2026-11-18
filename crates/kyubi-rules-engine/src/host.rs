@@ -143,15 +143,40 @@ pub async fn advance(
 ) -> Result<Vec<Envelope>, Error> {
     let rows = inputs(engine, &tick, readers, page).await?;
     let (proposed, expected) = evaluate(engine.clone(), tick, rows, model).await?;
-    let records = expected.iter().map(|e| e.record().clone()).collect();
-    let sealed = writer.append(records).await?;
-    if sealed != expected {
-        return Err(Error::Fork(
-            sealed.first().map(|e| e.id().get()).unwrap_or(0),
-        ));
+    let head = writer.checked_head()?;
+    if writer.log() != &engine.log {
+        return Err(Error::Fork(0));
+    }
+    let previous = engine.head().map(kyubi_core::ChainHead::of);
+    let already = if head == previous {
+        0
+    } else {
+        let head = head.ok_or(Error::Fork(0))?;
+        expected
+            .iter()
+            .position(|e| kyubi_core::ChainHead::of(e) == head)
+            .map(|i| i + 1)
+            .ok_or(Error::Fork(head.id().get()))?
+    };
+    // A durable prefix may survive an interrupted append. Its chain head commits
+    // to every preceding byte, so only the missing deterministic suffix is sealed.
+    if already < expected.len() {
+        let sealed = writer
+            .append(
+                expected[already..]
+                    .iter()
+                    .map(|e| e.record().clone())
+                    .collect(),
+            )
+            .await?;
+        if sealed != expected[already..] {
+            return Err(Error::Fork(
+                sealed.first().map(|e| e.id().get()).unwrap_or(0),
+            ));
+        }
     }
     *engine = proposed;
-    Ok(sealed)
+    Ok(expected)
 }
 /// Deterministic replay report. It deliberately has no output-log writer capability.
 #[derive(Debug, Clone)]
