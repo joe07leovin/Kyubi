@@ -6,3 +6,9 @@ audit_entries = 4096
 jobs = 8
 job_steps = 20
 job_step_ms = 10
+# Screen views of the simulated plant (slice 1): numbers the page reads, and fixture size.
+refresh_ms = 2000
+page_items = 100
+stale_after_ms = 15000
+review_ms = 300000
+unsure_tags = 12

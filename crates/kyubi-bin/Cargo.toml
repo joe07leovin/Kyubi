@@ -12,6 +12,8 @@ name = "kyubi"
 path = "src/main.rs"
 
 [dependencies]
+kyubi-engine-api.workspace = true
+kyubi-front-door.workspace = true
 kyubi-context.workspace = true
 kyubi-fs.workspace = true
 kyubi-security.workspace = true

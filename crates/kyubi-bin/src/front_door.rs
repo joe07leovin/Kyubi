@@ -1,0 +1,1126 @@
+//! The front door's engine ports over this engine, built at the composition root so moving the
+//! engine out of `kyubi-bin` later changes no caller. Every view reuses what the command line
+//! already shows: sources as `kyubi status`, readings as `kyubi read`, the plant tree as
+//! `kyubi model show`, unsure tags as the stored pre-fill, unknown words as `mapping import`.
+//! A mapping edit is written as a draft and stored by `mapping import` itself (one path).
+use std::{
+    collections::{BTreeMap, HashMap},
+    num::{NonZeroU64, NonZeroUsize},
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex, RwLock,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
+    time::Duration,
+};
+
+use anyhow::{Context as _, anyhow};
+use async_trait::async_trait;
+use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_core::{
+    Envelope, LogId, LogReplay as _, LogStore as _, Record, SeqId, TimestampMs,
+    access_audit::AccessAudit,
+    operations::{Freshness, LinkState, StatusRead as _},
+};
+use kyubi_engine_api as api;
+use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
+use sha2::{Digest as _, Sha256};
+
+/// The engine's clock, injected so tests can pin it.
+pub(crate) type Clock = fn() -> TimestampMs;
+
+/// Screen numbers and the engine's own bounds for the door; data, never code.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Screens {
+    /// How often a page asks again.
+    pub refresh_ms: NonZeroU64,
+    /// Items a page asks for at once.
+    pub page_items: NonZeroUsize,
+    /// No reading for this long shows a source as stale.
+    pub stale_after_ms: NonZeroU64,
+    /// Points whose latest reading is kept; more are counted as not tracked.
+    pub tracked_points: NonZeroUsize,
+    /// Records read back from the log's head at start for latest readings.
+    pub scan_records: NonZeroU64,
+    /// Records read from the log per step while following it.
+    pub follow_records: NonZeroU64,
+    /// How long a review stays valid.
+    pub review_ms: NonZeroU64,
+    /// Reviews kept at once.
+    pub reviews: NonZeroUsize,
+    /// Finished change results kept at once.
+    pub jobs: NonZeroUsize,
+    /// Longest value a correction may set.
+    pub cell_bytes: NonZeroUsize,
+    /// Access records waiting to be sealed.
+    pub audit_queue: NonZeroUsize,
+    /// Name the mapping history records for a change made on a page.
+    pub change_file: String,
+}
+
+fn beside(config: &Path, name: &str) -> PathBuf {
+    config
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+        .join(name)
+}
+
+impl Screens {
+    /// `screens.toml` beside the configuration, else the shipped one.
+    ///
+    /// # Errors
+    /// The file cannot be read or is not valid.
+    pub(crate) fn load(config: &Path) -> anyhow::Result<Self> {
+        let path = beside(config, "screens.toml");
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                include_str!("../../../config/screens.toml").to_owned()
+            }
+            Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
+        };
+        let screens: Self =
+            toml::from_str(&text).with_context(|| format!("{} is not valid", path.display()))?;
+        if screens.change_file.is_empty()
+            || !screens
+                .change_file
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+            || !screens.change_file.ends_with(".csv")
+        {
+            return Err(anyhow!(
+                "{}: change_file must be a plain file name ending in .csv",
+                path.display()
+            ));
+        }
+        Ok(screens)
+    }
+}
+
+/// The door's settings when `kyubi run` should open it: `front-door.toml` beside the
+/// configuration with `enabled = true`; only this computer's own address, login required.
+///
+/// # Errors
+/// The file is not valid, or it is enabled for another address or without login.
+pub(crate) fn door_settings(
+    config: &Path,
+) -> anyhow::Result<Option<kyubi_front_door::settings::Settings>> {
+    let path = beside(config, "front-door.toml");
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
+    };
+    let settings: kyubi_front_door::settings::Settings =
+        toml::from_str(&text).with_context(|| format!("{} is not valid", path.display()))?;
+    if !settings.enabled {
+        return Ok(None);
+    }
+    if !settings.bind.ip().is_loopback() || !settings.login_required {
+        return Err(anyhow!(
+            "{}: the web front door opens only on this computer's own address (127.0.0.1) and with login_required = true",
+            path.display()
+        ));
+    }
+    Ok(Some(settings))
+}
+
+fn sha(bytes: &[u8]) -> api::Digest {
+    api::Digest(kyubi_core::Hash32::from_bytes(Sha256::digest(bytes).into()))
+}
+
+fn offset(after: Option<&api::Name>, len: usize) -> Result<usize, api::Error> {
+    match after {
+        None => Ok(0),
+        Some(name) => name
+            .as_str()
+            .parse::<usize>()
+            .ok()
+            .filter(|n| *n <= len)
+            .ok_or(api::Error::NotFound),
+    }
+}
+
+fn page<T: Clone>(
+    items: &[T],
+    after: Option<&api::Name>,
+    limit: NonZeroUsize,
+) -> Result<api::Page<T>, api::Error> {
+    let start = offset(after, items.len())?;
+    let end = start.saturating_add(limit.get()).min(items.len());
+    let next = if end < items.len() {
+        Some(api::Name::new(end.to_string())?)
+    } else {
+        None
+    };
+    Ok(api::Page {
+        items: items.get(start..end).unwrap_or_default().to_vec(),
+        next,
+    })
+}
+
+/// A tag's shape: its name with every run of digits replaced, so `TT101_PV` and `TT102_PV` match.
+fn shape(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut digits = false;
+    for c in name.chars() {
+        if c.is_ascii_digit() {
+            if !digits {
+                out.push('#');
+            }
+            digits = true;
+        } else {
+            out.push(c);
+            digits = false;
+        }
+    }
+    out
+}
+
+fn guessed_columns(row: &RawMappingRow) -> Vec<String> {
+    row.guessed
+        .split(';')
+        .filter_map(|pair| pair.split_once('=').map(|(c, _)| c.trim().to_owned()))
+        .filter(|c| !c.is_empty())
+        .collect()
+}
+
+/// The stored mapping prepared for the screens; rebuilt when its bytes change.
+struct Prepared {
+    view: api::Digest,
+    base: String,
+    rows: Vec<RawMappingRow>,
+    unsure: Vec<usize>,
+    look_alikes: HashMap<(String, Vec<String>), Vec<usize>>,
+    problems: HashMap<usize, Vec<String>>,
+    columns: Vec<api::ColumnView>,
+    tree: HashMap<Option<api::Name>, Vec<api::PlantNode>>,
+    unmapped: api::Unmapped,
+    words: Vec<api::UnknownWord>,
+}
+
+fn is_unsure(row: &RawMappingRow) -> bool {
+    !matches!(
+        MappingStatus::parse(&row.status),
+        Some(MappingStatus::Confirmed | MappingStatus::Ignore)
+    )
+}
+
+fn node_id(path: &str) -> Result<api::Name, api::Error> {
+    let hash = Sha256::digest(path.as_bytes());
+    let mut text = String::from("n");
+    for byte in hash.iter().take(12) {
+        use std::fmt::Write as _;
+        let _ = write!(text, "{byte:02x}");
+    }
+    api::Name::new(text)
+}
+
+fn flatten(
+    parent: Option<api::Name>,
+    path: &str,
+    nodes: &BTreeMap<String, crate::model_show::Node>,
+    tree: &mut HashMap<Option<api::Name>, Vec<api::PlantNode>>,
+) -> Result<(), api::Error> {
+    let mut level = Vec::with_capacity(nodes.len());
+    for (key, node) in nodes {
+        let here = format!("{path}/{key}");
+        let id = node_id(&here)?;
+        let mut signals = Vec::with_capacity(node.details.len());
+        for (at, detail) in node.details.iter().enumerate() {
+            signals.push(api::PlantNode {
+                id: node_id(&format!("{here}#{at}"))?,
+                level: None,
+                label: detail.clone(),
+                class: None,
+                children: 0,
+            });
+        }
+        level.push(api::PlantNode {
+            id: id.clone(),
+            level: Some(node.level.0.clone()),
+            label: node.level.1.clone(),
+            class: node.class.clone().filter(|c| !c.is_empty()),
+            children: (node.children.len() + signals.len()) as u64,
+        });
+        flatten(Some(id.clone()), &here, &node.children, tree)?;
+        tree.entry(Some(id)).or_default().extend(signals);
+    }
+    tree.insert(parent, level);
+    Ok(())
+}
+
+fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
+    let channels = crate::workspace::load(config)?;
+    let schema = channels.context.mapping_schema()?;
+    let store = crate::state::store(config);
+    let held = crate::mapping_bundle::current(&store)?;
+    let bytes = match std::fs::read(&held.mapping) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(e).context("cannot read the stored mapping"),
+    };
+    let base = crate::mapping_commit::head_digest(&store)?;
+    let rows = if bytes.is_empty() {
+        Vec::new()
+    } else {
+        kyubi_mapping_csv::read_mapping_with(&schema, &bytes)?
+    };
+    let mut unsure: Vec<usize> = (0..rows.len()).filter(|i| is_unsure(&rows[*i])).collect();
+    unsure.sort_by(|a, b| {
+        (&rows[*a].device, rows[*a].source_name()).cmp(&(&rows[*b].device, rows[*b].source_name()))
+    });
+    let mut look_alikes: HashMap<(String, Vec<String>), Vec<usize>> = HashMap::new();
+    for &i in &unsure {
+        let row = &rows[i];
+        look_alikes
+            .entry((shape(row.source_name()), guessed_columns(row)))
+            .or_default()
+            .push(i);
+    }
+    let columns = schema
+        .edit_fields()
+        .iter()
+        .map(|c| api::ColumnView {
+            column: c.clone(),
+            header: schema.label(c).to_owned(),
+        })
+        .collect();
+    let configured = crate::mapping_import::configured_channels(&channels, demo)?;
+    // Each unsure row as if answered Yes alone: what would the import's check still refuse?
+    let mut problems = HashMap::new();
+    for &i in &unsure {
+        let mut row = rows[i].clone();
+        row.status = MappingStatus::Confirmed.as_str().to_owned();
+        if let Err(found) = kyubi_context::context_mapping::check(&channels.context, &configured, &[row]) {
+            problems.insert(i, found.iter().map(|p| p.kind.to_string()).collect());
+        }
+    }
+    let stored = crate::mapping_view::Stored { rows: rows.clone() };
+    let model = crate::model_show::Model::build(&stored, &configured, None, &channels.context)?;
+    let mut tree = HashMap::new();
+    flatten(None, "", &model.nodes, &mut tree).map_err(|e| anyhow!("{e}"))?;
+    let ontology = crate::ontology::selected(channels.ontology.as_ref());
+    let check = kyubi_context::mapping_ontology::check_ontology(&ontology, &rows);
+    let words = check
+        .proposals
+        .iter()
+        .map(|(field, word)| api::UnknownWord {
+            column: schema.label(field.column()).to_owned(),
+            word: word.clone(),
+        })
+        .collect();
+    Ok(Prepared {
+        view: sha(&bytes),
+        base,
+        rows,
+        unsure,
+        look_alikes,
+        problems,
+        columns,
+        tree,
+        unmapped: api::Unmapped {
+            declined: model.declined as u64,
+            not_sure: model.not_sure as u64,
+            not_in_mapping: model.not_in_mapping as u64,
+        },
+        words,
+    })
+}
+
+/// Seals every access decision in the `<edge>/access` log, in order, on its own thread.
+struct AccessLog {
+    queue: mpsc::SyncSender<(AccessAudit, Option<tokio::sync::oneshot::Sender<bool>>)>,
+}
+
+impl AccessLog {
+    fn start(dir: PathBuf, edge: kyubi_core::EdgeId, capacity: usize) -> anyhow::Result<Self> {
+        std::fs::create_dir_all(&dir)
+            .with_context(|| format!("cannot create the access log folder {}", dir.display()))?;
+        let config = WalConfig::builder(
+            &dir,
+            LogId::access(edge),
+            LogMode::Sealing,
+            Arc::new(crate::log_view::NoAlarms),
+        )
+        .build()
+        .map_err(|e| anyhow!("{e}"))?;
+        let (queue, entries) = mpsc::sync_channel::<(
+            AccessAudit,
+            Option<tokio::sync::oneshot::Sender<bool>>,
+        )>(capacity);
+        let (opened, ready) = mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name("kyubi-access-log".into())
+            .spawn(move || {
+                let runtime = match tokio::runtime::Builder::new_current_thread().build() {
+                    Ok(runtime) => runtime,
+                    Err(e) => {
+                        let _ = opened.send(Err(anyhow!("cannot start the access log: {e}")));
+                        return;
+                    }
+                };
+                runtime.block_on(async move {
+                    let mut wal = match WalWriter::<Sealing>::open(config).await {
+                        Ok(wal) => wal,
+                        Err(e) => {
+                            let _ = opened.send(Err(anyhow!("cannot open the access log: {e}")));
+                            return;
+                        }
+                    };
+                    let _ = opened.send(Ok(()));
+                    while let Ok((entry, done)) = entries.recv() {
+                        let sealed = wal.append(vec![Record::AccessAudit(entry)]).await.is_ok();
+                        if !sealed {
+                            tracing::warn!("an access record could not be sealed");
+                        }
+                        if let Some(done) = done {
+                            let _ = done.send(sealed);
+                        }
+                    }
+                    let _ = wal.close().await;
+                });
+            })?;
+        ready
+            .recv()
+            .map_err(|_| anyhow!("the access log did not start"))??;
+        Ok(Self { queue })
+    }
+
+    fn entry(now: TimestampMs, audit: &api::Audit) -> AccessAudit {
+        fn word(value: impl serde::Serialize) -> String {
+            serde_json::to_value(value)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_else(|| "unknown".to_owned())
+        }
+        AccessAudit {
+            at: now,
+            person: audit.caller.person.as_ref().map(|n| n.as_str().to_owned()),
+            role: audit.caller.role.as_ref().map(|n| n.as_str().to_owned()),
+            group: audit.group.as_ref().map(word),
+            phase: word(audit.phase),
+            outcome: match &audit.decision {
+                api::AuditDecision::ChangeRequested => "change_requested".to_owned(),
+                api::AuditDecision::Refused { error } => format!("refused.{}", word(error)),
+            },
+        }
+    }
+}
+
+/// Latest record per point, following the log on its own thread.
+struct Tracker {
+    points: RwLock<BTreeMap<String, Envelope>>,
+    not_tracked: AtomicU64,
+    names: RwLock<Arc<crate::log_view::Names>>,
+}
+
+impl Tracker {
+    fn start(
+        config: PathBuf,
+        screens: &Screens,
+        stop: mpsc::Receiver<()>,
+    ) -> anyhow::Result<Arc<Self>> {
+        let tracker = Arc::new(Self {
+            points: RwLock::new(BTreeMap::new()),
+            not_tracked: AtomicU64::new(0),
+            names: RwLock::new(Arc::new(crate::log_view::Names::load(&config))),
+        });
+        let policy = crate::settings::effective(&config)?;
+        let dir = crate::log_view::log_dir(&config, None);
+        let store = crate::state::store(&config);
+        let (refresh, scan, step, tracked) = (
+            Duration::from_millis(screens.refresh_ms.get()),
+            screens.scan_records.get(),
+            kyubi_core::Limit::new(u32::try_from(screens.follow_records.get()).unwrap_or(u32::MAX))?,
+            screens.tracked_points.get(),
+        );
+        let worker = tracker.clone();
+        std::thread::Builder::new()
+            .name("kyubi-latest".into())
+            .spawn(move || {
+                let mut reader = None;
+                let mut after: Option<Option<SeqId>> = None;
+                let mut digest = crate::mapping_commit::head_digest(&store).ok();
+                loop {
+                    if reader.is_none() {
+                        reader = crate::log_view::open_with_policy(&dir, policy.storage).ok();
+                    }
+                    let now_digest = crate::mapping_commit::head_digest(&store).ok();
+                    if now_digest != digest {
+                        digest = now_digest;
+                        let names = Arc::new(crate::log_view::Names::load(&config));
+                        if let Ok(mut held) = worker.names.write() {
+                            *held = names;
+                        }
+                    }
+                    let mut caught_up = true;
+                    if let Some(reader) = &reader {
+                        let start = *after.get_or_insert_with(|| {
+                            reader.head().and_then(|h| {
+                                SeqId::new(h.id().get().saturating_sub(scan)).ok()
+                            })
+                        });
+                        if let Ok(rows) = reader.rows_since_blocking(start, step) {
+                            caught_up = (rows.len() as u64) < u64::from(step.get());
+                            let names = worker
+                                .names
+                                .read()
+                                .map(|n| n.clone())
+                                .unwrap_or_else(|e| e.into_inner().clone());
+                            if let Ok(mut points) = worker.points.write() {
+                                for envelope in rows {
+                                    after = Some(Some(envelope.id()));
+                                    let is_point = matches!(
+                                        envelope.record(),
+                                        Record::RawPayload(_) | Record::DataGap(_)
+                                    );
+                                    let Some(point) = is_point
+                                        .then(|| names.point_of(&envelope))
+                                        .flatten()
+                                    else {
+                                        continue;
+                                    };
+                                    if points.len() >= tracked && !points.contains_key(&point) {
+                                        worker.not_tracked.fetch_add(1, Ordering::Relaxed);
+                                        continue;
+                                    }
+                                    points.insert(point, envelope);
+                                }
+                            }
+                        }
+                    }
+                    if caught_up {
+                        match stop.recv_timeout(refresh) {
+                            Err(mpsc::RecvTimeoutError::Timeout) => {}
+                            _ => break,
+                        }
+                    } else if !matches!(stop.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+                        break;
+                    }
+                }
+            })?;
+        Ok(tracker)
+    }
+}
+
+struct Pending {
+    caller: api::Caller,
+    draft: PathBuf,
+    expires: i64,
+}
+
+/// The real engine behind the door's Look, Context, Jobs and audit ports.
+pub(crate) struct Ports {
+    me: std::sync::Weak<Ports>,
+    config: PathBuf,
+    /// The built-in demo plant's tags count as configured, as `mapping import --demo-plant`.
+    demo: bool,
+    screens: Screens,
+    now: Clock,
+    tracker: Arc<Tracker>,
+    _stop: mpsc::SyncSender<()>,
+    access: AccessLog,
+    prepared: Mutex<Option<Arc<Prepared>>>,
+    reviews: Mutex<BTreeMap<[u8; 32], Pending>>,
+    jobs: Mutex<BTreeMap<String, (api::Caller, api::Progress)>>,
+    next_job: AtomicU64,
+}
+
+impl Ports {
+    /// Start the latest-reading follower and the access log for this configuration.
+    ///
+    /// # Errors
+    /// The settings, the edge identity or the access log cannot be opened.
+    pub(crate) fn start(config: &Path, now: Clock) -> anyhow::Result<Arc<Self>> {
+        Self::start_with(config, now, false)
+    }
+
+    /// The same, optionally over the built-in demo plant's tags.
+    ///
+    /// # Errors
+    /// As [`Self::start`].
+    pub(crate) fn start_with(config: &Path, now: Clock, demo: bool) -> anyhow::Result<Arc<Self>> {
+        let screens = Screens::load(config)?;
+        let channels = crate::workspace::load(config)?;
+        let edge = channels.edge_id(None)?;
+        let access = AccessLog::start(
+            crate::state::dir(config).join("access-log"),
+            edge,
+            screens.audit_queue.get(),
+        )?;
+        let (stop, stopped) = mpsc::sync_channel(1);
+        let tracker = Tracker::start(config.to_owned(), &screens, stopped)?;
+        Ok(Arc::new_cyclic(|me| Self {
+            me: me.clone(),
+            config: config.to_owned(),
+            demo,
+            screens,
+            now,
+            tracker,
+            _stop: stop,
+            access,
+            prepared: Mutex::new(None),
+            reviews: Mutex::new(BTreeMap::new()),
+            jobs: Mutex::new(BTreeMap::new()),
+            next_job: AtomicU64::new(1),
+        }))
+    }
+
+    /// The door's engine with this engine's ports; groups not built here stay unavailable.
+    pub(crate) fn engine(self: &Arc<Self>) -> kyubi_front_door::Engine {
+        kyubi_front_door::Engine {
+            look: self.clone(),
+            audit: self.clone(),
+            jobs: Some(self.clone()),
+            run: None,
+            setup: None,
+            context: Some(self.clone()),
+            act: None,
+            move_data: None,
+        }
+    }
+
+    fn prepared(&self) -> Result<Arc<Prepared>, api::Error> {
+        let store = crate::state::store(&self.config);
+        let held = crate::mapping_bundle::current(&store).map_err(|_| api::Error::Unavailable)?;
+        let bytes = match std::fs::read(&held.mapping) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(_) => return Err(api::Error::Unavailable),
+        };
+        let view = sha(&bytes);
+        let mut cached = self.prepared.lock().map_err(|_| api::Error::Unavailable)?;
+        if let Some(found) = cached.as_ref().filter(|p| p.view == view) {
+            return Ok(found.clone());
+        }
+        let fresh = Arc::new(prepare(&self.config, self.demo).map_err(|e| {
+            tracing::warn!("screens cannot read the mapping: {e:#}");
+            api::Error::Unavailable
+        })?);
+        *cached = Some(fresh.clone());
+        Ok(fresh)
+    }
+
+    fn sources(&self, budget: api::ReadBudget) -> Result<api::SourcesView, api::Error> {
+        let policy = crate::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let now = (self.now)();
+        let snapshot = crate::operations::Backend {
+            state: crate::state::dir(&self.config),
+            max_bytes: policy.runtime.operations_max_bytes.get(),
+        }
+        .snapshot();
+        let Ok(snapshot) = snapshot else {
+            return Ok(api::SourcesView {
+                at_ms: now.get(),
+                sampled_ms: None,
+                sources: Vec::new(),
+                not_shown: 0,
+            });
+        };
+        let fresh = snapshot.freshness(now, Duration::from_millis(policy.ui.freshness_ms.get()))
+            == Freshness::Fresh;
+        let stale_after = i64::try_from(self.screens.stale_after_ms.get()).unwrap_or(i64::MAX);
+        let mut sources: Vec<_> = snapshot
+            .sources
+            .iter()
+            .map(|s| {
+                let down = matches!(
+                    s.link.map(|l| l.state),
+                    Some(LinkState::Down | LinkState::Closed | LinkState::Failed)
+                ) || s.down_since.is_some()
+                    || s.diagnostic.is_some();
+                let state = if !fresh {
+                    api::SourceState::Unknown
+                } else if down && s.next_try.is_some() {
+                    api::SourceState::Retrying
+                } else if down {
+                    api::SourceState::Stopped
+                } else if s
+                    .last_received
+                    .is_none_or(|at| now.get().saturating_sub(at.get()) > stale_after)
+                {
+                    api::SourceState::Stale
+                } else {
+                    api::SourceState::Up
+                };
+                api::SourceView {
+                    source: s.device.to_string(),
+                    state,
+                    cause: s.diagnostic.clone(),
+                    down_since_ms: s.down_since.map(TimestampMs::get),
+                    last_received_ms: s.last_received.map(TimestampMs::get),
+                    next_try_ms: s.next_try.map(TimestampMs::get),
+                    received: s.received_values,
+                }
+            })
+            .collect();
+        let shown = budget.items.get().min(sources.len());
+        let not_shown = (sources.len() - shown) as u64;
+        sources.truncate(shown);
+        Ok(api::SourcesView {
+            at_ms: now.get(),
+            sampled_ms: Some(snapshot.at.get()),
+            sources,
+            not_shown,
+        })
+    }
+
+    fn readings(
+        &self,
+        after: Option<&api::Name>,
+        limit: NonZeroUsize,
+    ) -> Result<api::ReadingsView, api::Error> {
+        let policy = crate::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let names = self
+            .tracker
+            .names
+            .read()
+            .map_err(|_| api::Error::Unavailable)?
+            .clone();
+        let points = self.tracker.points.read().map_err(|_| api::Error::Unavailable)?;
+        let total = points.len();
+        let start = offset(after, total)?;
+        let mut items = Vec::new();
+        for envelope in points.values().skip(start).take(limit.get()) {
+            if let Some(l) = names.latest_of(envelope, policy.inspection) {
+                items.push(api::ReadingView {
+                    point: l.point,
+                    meaning: l.meaning,
+                    value: l.value,
+                    unit: l.unit,
+                    quality: l.quality,
+                    at_ms: l.at_ms,
+                    gap: l.gap.map(|(cause, last_seen_ms)| api::GapView {
+                        cause,
+                        last_seen_ms,
+                    }),
+                });
+            }
+        }
+        let end = start + limit.get().min(total - start);
+        Ok(api::ReadingsView {
+            total: total as u64,
+            not_tracked: self.tracker.not_tracked.load(Ordering::Relaxed),
+            page: api::Page {
+                items,
+                next: (end < total)
+                    .then(|| api::Name::new(end.to_string()))
+                    .transpose()?,
+            },
+        })
+    }
+
+    fn unsure(
+        &self,
+        after: Option<&api::Name>,
+        limit: NonZeroUsize,
+    ) -> Result<api::UnsureView, api::Error> {
+        let p = self.prepared()?;
+        let schema = crate::workspace::load(&self.config)
+            .and_then(|c| Ok(c.context.mapping_schema()?))
+            .map_err(|_| api::Error::Unavailable)?;
+        let start = offset(after, p.unsure.len())?;
+        let end = start.saturating_add(limit.get()).min(p.unsure.len());
+        let items = p.unsure[start..end]
+            .iter()
+            .map(|&i| {
+                let row = &p.rows[i];
+                let columns = guessed_columns(row);
+                let alikes = p
+                    .look_alikes
+                    .get(&(shape(row.source_name()), columns.clone()))
+                    .map_or(0, |v| v.len().saturating_sub(1));
+                api::UnsureTag {
+                    tag: api::TagRef {
+                        device: row.device.clone(),
+                        address: row.address.clone(),
+                    },
+                    name: row.source_name().to_owned(),
+                    guess: columns
+                        .iter()
+                        .map(|c| api::CellView {
+                            column: schema.label(c).to_owned(),
+                            value: row.cell(c).to_owned(),
+                        })
+                        .collect(),
+                    confidence: row.confidence.clone(),
+                    reason: row.confidence_reason.clone(),
+                    look_alikes: alikes as u64,
+                    problems: p.problems.get(&i).cloned().unwrap_or_default(),
+                }
+            })
+            .collect();
+        Ok(api::UnsureView {
+            view: p.view,
+            columns: p.columns.clone(),
+            total: p.unsure.len() as u64,
+            page: api::Page {
+                items,
+                next: (end < p.unsure.len())
+                    .then(|| api::Name::new(end.to_string()))
+                    .transpose()?,
+            },
+        })
+    }
+
+    fn look_now(&self, query: api::LookQuery, budget: api::ReadBudget) -> Result<api::LookReply, api::Error> {
+        use api::{LookQuery as Q, LookReply as R};
+        if query.limit().is_some_and(|l| l > budget.items) {
+            return Err(api::Error::Budget);
+        }
+        match query {
+            Q::Health {} => Ok(R::Health(api::Health {
+                state: api::HealthState::Healthy,
+                at_ms: (self.now)().get(),
+            })),
+            Q::Screens {} => Ok(R::Screens(api::ScreenSettings {
+                refresh_ms: self.screens.refresh_ms,
+                page_items: self.screens.page_items.min(budget.items),
+                stale_after_ms: self.screens.stale_after_ms,
+            })),
+            Q::Status {} => {
+                let policy =
+                    crate::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
+                let mut snapshot = crate::operations::Backend {
+                    state: crate::state::dir(&self.config),
+                    max_bytes: policy.runtime.operations_max_bytes.get(),
+                }
+                .snapshot()
+                .map_err(|_| api::Error::Unavailable)?;
+                snapshot.sources.truncate(budget.items.get());
+                snapshot.faces.truncate(budget.items.get());
+                Ok(R::Status(Box::new(snapshot)))
+            }
+            Q::Sources {} => self.sources(budget).map(R::Sources),
+            Q::Readings { after, limit } => self.readings(after.as_ref(), limit).map(R::Readings),
+            Q::Plant {
+                parent,
+                after,
+                limit,
+            } => {
+                let p = self.prepared()?;
+                let children = p.tree.get(&parent).ok_or(api::Error::NotFound)?;
+                Ok(R::Plant(api::PlantView {
+                    view: p.view,
+                    unmapped: p.unmapped,
+                    page: page(children, after.as_ref(), limit)?,
+                }))
+            }
+            Q::Unsure { after, limit } => self.unsure(after.as_ref(), limit).map(R::Unsure),
+            Q::UnknownWords { after, limit } => {
+                let p = self.prepared()?;
+                page(&p.words, after.as_ref(), limit).map(R::UnknownWords)
+            }
+            Q::Lag {} | Q::Alarms { .. } | Q::ReadLog { .. } => Err(api::Error::Unsupported),
+        }
+    }
+
+    /// Rows after the edit, exactly as a person would leave them in the workbook.
+    fn edited(&self, p: &Prepared, edit: &api::MappingEdit) -> Result<Vec<RawMappingRow>, api::Error> {
+        let find = |tag: &api::TagRef| {
+            p.rows
+                .iter()
+                .position(|r| r.device == tag.device && r.address == tag.address)
+                .ok_or(api::Error::NotFound)
+        };
+        let mut rows = p.rows.clone();
+        let confirm = |row: &mut RawMappingRow| {
+            row.status = MappingStatus::Confirmed.as_str().to_owned();
+        };
+        match edit {
+            api::MappingEdit::Confirm { tag } => {
+                let at = find(tag)?;
+                confirm(&mut rows[at]);
+            }
+            api::MappingEdit::Correct { tag, cells } => {
+                let at = find(tag)?;
+                let allowed = &p.columns;
+                for (column, value) in cells {
+                    if !allowed.iter().any(|c| c.column.eq_ignore_ascii_case(column))
+                        || value.len() > self.screens.cell_bytes.get()
+                        || value.chars().any(char::is_control)
+                    {
+                        return Err(api::Error::InvalidRequest);
+                    }
+                    rows[at].set_cell(column, value.clone());
+                }
+                confirm(&mut rows[at]);
+            }
+            api::MappingEdit::ConfirmLookAlikes { tag } => {
+                let at = find(tag)?;
+                let row = &p.rows[at];
+                if !is_unsure(row) {
+                    return Err(api::Error::InvalidRequest);
+                }
+                let key = (shape(row.source_name()), guessed_columns(row));
+                for &i in p.look_alikes.get(&key).ok_or(api::Error::NotFound)? {
+                    confirm(&mut rows[i]);
+                }
+            }
+        }
+        Ok(rows)
+    }
+
+    fn draft(&self, p: &Prepared, rows: &[RawMappingRow], key: &[u8; 32]) -> anyhow::Result<PathBuf> {
+        let channels = crate::workspace::load(&self.config)?;
+        let schema = channels.context.mapping_schema()?;
+        let metadata = kyubi_context::mapping_revision::ExportMetadata {
+            base_digest: p.base.clone(),
+            captured_at: crate::mapping_export::utc_text(
+                std::time::UNIX_EPOCH
+                    + Duration::from_millis(u64::try_from((self.now)().get()).unwrap_or(0)),
+            ),
+        };
+        let bytes = kyubi_mapping_csv::write_mapping_with_metadata(&schema, rows, Some(&metadata))?;
+        let mut folder = String::new();
+        for byte in key {
+            use std::fmt::Write as _;
+            let _ = write!(folder, "{byte:02x}");
+        }
+        let dir = crate::state::dir(&self.config)
+            .join("front-door-drafts")
+            .join(folder);
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join(&self.screens.change_file);
+        crate::mapping_export::write_atomically(&path, &bytes)?;
+        Ok(path)
+    }
+
+    fn review_now(&self, caller: &api::Caller, change: api::ContextChange) -> Result<api::ReviewResult, api::Error> {
+        let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        let edit = change.edit.as_ref().ok_or(api::Error::Unsupported)?;
+        if change.resource != api::ContextResource::Mapping || change.candidate.id.as_str() != "mapping" {
+            return Err(api::Error::NotFound);
+        }
+        let p = self.prepared()?;
+        if change.candidate.digest != p.view {
+            return Err(api::Error::Conflict);
+        }
+        let rows = self.edited(&p, edit)?;
+        let mut hasher = Sha256::new();
+        hasher.update(p.view.0.as_bytes());
+        hasher.update(person.as_str().as_bytes());
+        hasher.update(serde_json::to_vec(edit).map_err(|_| api::Error::InvalidRequest)?);
+        hasher.update((self.now)().get().to_be_bytes());
+        let key: [u8; 32] = hasher.finalize().into();
+        let draft = self.draft(&p, &rows, &key).map_err(|e| {
+            tracing::warn!("a page edit could not be prepared: {e:#}");
+            api::Error::Unavailable
+        })?;
+        // The same checks `mapping check` makes; a failing edit is refused at review.
+        let mut problems = Vec::new();
+        let checked = crate::mapping_import::check_with(
+            &self.config,
+            &crate::cli::MappingCheckArgs {
+                file: draft.clone(),
+                into: None,
+                demo_plant: self.demo,
+            },
+            &mut std::io::sink(),
+            &mut problems,
+        );
+        if let Err(error) = checked {
+            tracing::info!(
+                "a page edit was refused by the mapping check: {error:#}; {}",
+                String::from_utf8_lossy(&problems).replace(['\r', '\n'], " ")
+            );
+            let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(&draft));
+            return Err(
+                if error.downcast_ref::<kyubi_core::MappingApplyError>().is_some() {
+                    api::Error::Conflict
+                } else {
+                    api::Error::InvalidRequest
+                },
+            );
+        }
+        let now = (self.now)().get();
+        let expires = now.saturating_add(i64::try_from(self.screens.review_ms.get()).unwrap_or(i64::MAX));
+        let mut reviews = self.reviews.lock().map_err(|_| api::Error::Unavailable)?;
+        reviews.retain(|_, r| {
+            let keep = r.expires > now;
+            if !keep {
+                let _ = std::fs::remove_dir_all(r.draft.parent().unwrap_or(&r.draft));
+            }
+            keep
+        });
+        if reviews.len() >= self.screens.reviews.get() {
+            return Err(api::Error::TryLater);
+        }
+        reviews.insert(
+            key,
+            Pending {
+                caller: caller.clone(),
+                draft,
+                expires,
+            },
+        );
+        Ok(api::ReviewResult::Ready(api::Review {
+            digest: api::Digest(kyubi_core::Hash32::from_bytes(key)),
+            expires_at_ms: expires,
+            approval_required: false,
+        }))
+    }
+
+    fn take(&self, caller: &api::Caller, reviewed: &api::Apply) -> Result<Pending, api::Error> {
+        if !reviewed.approvals.is_empty() {
+            return Err(api::Error::InvalidRequest);
+        }
+        let mut reviews = self.reviews.lock().map_err(|_| api::Error::Unavailable)?;
+        let key = *reviewed.digest.0.as_bytes();
+        let pending = reviews.remove(&key).ok_or(api::Error::UnknownReview)?;
+        if pending.caller != *caller || pending.expires <= (self.now)().get() {
+            let _ = std::fs::remove_dir_all(pending.draft.parent().unwrap_or(&pending.draft));
+            return Err(api::Error::UnknownReview);
+        }
+        Ok(pending)
+    }
+
+    fn store(&self, caller: &api::Caller, pending: &Pending) -> Result<(), api::Error> {
+        let result = crate::mapping_import::run_with_clock(
+            &self.config,
+            &crate::cli::MappingImportArgs {
+                allow_unprotected: false,
+                file: pending.draft.clone(),
+                yes: true,
+                into: None,
+                demo_plant: self.demo,
+                by: caller.person.as_ref().map(|p| p.as_str().to_owned()),
+                edge: None,
+            },
+            &mut std::io::empty(),
+            &mut std::io::sink(),
+            &mut std::io::sink(),
+            self.now,
+        );
+        let _ = std::fs::remove_dir_all(pending.draft.parent().unwrap_or(&pending.draft));
+        match result {
+            Ok(_) => Ok(()),
+            Err(error) if error.downcast_ref::<kyubi_core::MappingApplyError>().is_some() => {
+                Err(api::Error::Conflict)
+            }
+            Err(error) => {
+                tracing::warn!("a page edit was not stored: {error:#}");
+                Err(api::Error::Unavailable)
+            }
+        }
+    }
+
+    fn finish(&self, caller: &api::Caller, id: &str, progress: api::Progress) {
+        if let Ok(mut jobs) = self.jobs.lock() {
+            while jobs.len() >= self.screens.jobs.get() {
+                let Some(oldest) = jobs.keys().next().cloned() else {
+                    break;
+                };
+                jobs.remove(&oldest);
+            }
+            jobs.insert(id.to_owned(), (caller.clone(), progress));
+        }
+    }
+}
+
+impl api::AuditSink for Ports {
+    fn record(&self, event: api::Audit) -> Result<(), api::Error> {
+        let entry = AccessLog::entry((self.now)(), &event);
+        self.access
+            .queue
+            .try_send((entry, None))
+            .map_err(|_| api::Error::AuditUnavailable)
+    }
+}
+
+#[async_trait]
+impl api::Look for Ports {
+    async fn look(
+        &self,
+        _caller: &api::Caller,
+        query: api::LookQuery,
+        budget: api::ReadBudget,
+    ) -> Result<api::LookReply, api::Error> {
+        // File reads stay off the async workers.
+        let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
+        tokio::task::spawn_blocking(move || me.look_now(query, budget))
+            .await
+            .map_err(|_| api::Error::Unavailable)?
+    }
+}
+
+#[async_trait]
+impl api::Context for Ports {
+    async fn inspect(
+        &self,
+        _caller: &api::Caller,
+        _resource: api::ContextResource,
+        _budget: api::ReadBudget,
+    ) -> Result<api::Page<api::Artifact>, api::Error> {
+        Err(api::Error::Unsupported)
+    }
+
+    async fn review(
+        &self,
+        caller: &api::Caller,
+        change: api::ContextChange,
+    ) -> Result<api::ReviewResult, api::Error> {
+        let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
+        let caller = caller.clone();
+        tokio::task::spawn_blocking(move || me.review_now(&caller, change))
+            .await
+            .map_err(|_| api::Error::Unavailable)?
+    }
+
+    async fn apply(&self, caller: &api::Caller, reviewed: api::Apply) -> Result<api::JobHandle, api::Error> {
+        let pending = self.take(caller, &reviewed)?;
+        // The change's own access record is sealed before anything is stored.
+        let (done, sealed) = tokio::sync::oneshot::channel();
+        let entry = AccessLog::entry(
+            (self.now)(),
+            &api::Audit {
+                caller: caller.clone(),
+                group: Some(api::Group::Context),
+                phase: api::Phase::Apply,
+                decision: api::AuditDecision::ChangeRequested,
+            },
+        );
+        self.access
+            .queue
+            .try_send((entry, Some(done)))
+            .map_err(|_| api::Error::AuditUnavailable)?;
+        if !sealed.await.unwrap_or(false) {
+            return Err(api::Error::AuditUnavailable);
+        }
+        let id = format!("change-{}", self.next_job.fetch_add(1, Ordering::Relaxed));
+        let handle = api::JobHandle {
+            id: api::Name::new(id.clone())?,
+        };
+        self.finish(caller, &id, api::Progress::Queued);
+        // Engine-owned work: it finishes even if the caller goes away.
+        let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
+        let owner = caller.clone();
+        tokio::task::spawn_blocking(move || {
+            let progress = match me.store(&owner, &pending) {
+                Ok(()) => api::Progress::Complete { result: None },
+                Err(error) => api::Progress::Failed { error },
+            };
+            me.finish(&owner, &id, progress);
+        });
+        Ok(handle)
+    }
+}
+
+#[async_trait]
+impl api::Jobs for Ports {
+    async fn progress(&self, caller: &api::Caller, job: &api::JobHandle) -> Result<api::Progress, api::Error> {
+        let jobs = self.jobs.lock().map_err(|_| api::Error::Unavailable)?;
+        match jobs.get(job.id.as_str()) {
+            Some((owner, progress)) if owner == caller => Ok(progress.clone()),
+            _ => Err(api::Error::NotFound),
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "front_door_tests.rs"]
+mod tests;

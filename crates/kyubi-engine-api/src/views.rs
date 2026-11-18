@@ -1,0 +1,250 @@
+//! Read-only screen views and the mapping edit a person makes on them. Every text value is
+//! engine data (a tag, a pack word, a cause the engine already shows); this boundary holds no
+//! vocabulary of its own.
+use crate::{Digest, Name, Page};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeMap,
+    num::{NonZeroU64, NonZeroUsize},
+};
+
+/// Screen numbers a page uses, from the engine's settings, never from page code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenSettings {
+    /// How often a page asks again.
+    pub refresh_ms: NonZeroU64,
+    /// Items a page asks for at once; never above the door's page budget.
+    pub page_items: NonZeroUsize,
+    /// A source with no reading for this long is shown as stale.
+    pub stale_after_ms: NonZeroU64,
+}
+
+/// What the engine knows about whether a source is reading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceState {
+    /// Connected and readings arrive.
+    Up,
+    /// Connected or unknown, but no reading within the stale time.
+    Stale,
+    /// Down; the engine tries again at `next_try_ms`.
+    Retrying,
+    /// Down and not retried.
+    Stopped,
+    /// The status sample is too old to say anything about this source.
+    Unknown,
+}
+
+/// One configured source, as `kyubi status` reports it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceView {
+    /// Configured source identity.
+    pub source: String,
+    /// Engine-derived state.
+    pub state: SourceState,
+    /// The engine's fixed cause, when it has one.
+    pub cause: Option<String>,
+    /// Beginning of the current outage.
+    pub down_since_ms: Option<i64>,
+    /// Last reading received.
+    pub last_received_ms: Option<i64>,
+    /// Next retry.
+    pub next_try_ms: Option<i64>,
+    /// Readings received in this run.
+    pub received: u64,
+}
+
+/// Sources and the time of the status sample they come from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourcesView {
+    /// Engine clock when the view was made.
+    pub at_ms: i64,
+    /// When the status sample was taken; None when there is none.
+    pub sampled_ms: Option<i64>,
+    /// Bounded list.
+    pub sources: Vec<SourceView>,
+    /// Sources not listed because of the page budget.
+    pub not_shown: u64,
+}
+
+/// A declared gap: the point has no data since `last_seen_ms`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GapView {
+    /// Engine cause word, as `kyubi read` prints it.
+    pub cause: String,
+    /// Last good data.
+    pub last_seen_ms: i64,
+}
+
+/// The latest record of one point, as `kyubi read` shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReadingView {
+    /// The source's own name for the point.
+    pub point: String,
+    /// Its meaning from the confirmed mapping; None when not mapped.
+    pub meaning: Option<String>,
+    /// Shown value; None when the latest record is a gap.
+    pub value: Option<String>,
+    /// Unit from the mapping.
+    pub unit: Option<String>,
+    /// Quality word from the quality words table; None when the source gives none.
+    pub quality: Option<String>,
+    /// Record time.
+    pub at_ms: Option<i64>,
+    /// Set when the latest record is a declared gap.
+    pub gap: Option<GapView>,
+}
+
+/// Latest readings page.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReadingsView {
+    /// Points known in all.
+    pub total: u64,
+    /// Points the engine stopped tracking at its configured limit.
+    pub not_tracked: u64,
+    /// Bounded page, ordered by point.
+    pub page: Page<ReadingView>,
+}
+
+/// One node of the plant tree; a leaf is a signal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlantNode {
+    /// Engine-owned node identity, used to open its children.
+    pub id: Name,
+    /// The level's id from the schema pack; None for a signal.
+    pub level: Option<String>,
+    /// Shown text.
+    pub label: String,
+    /// Machine type, when the mapping gives one.
+    pub class: Option<String>,
+    /// Number of children.
+    pub children: u64,
+}
+
+/// Tags the plant tree does not hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Unmapped {
+    /// Answered No.
+    pub declined: u64,
+    /// Not sure yet.
+    pub not_sure: u64,
+    /// Configured but in no mapping row.
+    pub not_in_mapping: u64,
+}
+
+/// Children of one node (or the top level).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlantView {
+    /// Mapping view digest this tree comes from.
+    pub view: Digest,
+    /// Unmapped summary.
+    pub unmapped: Unmapped,
+    /// Bounded children.
+    pub page: Page<PlantNode>,
+}
+
+/// A tag in the mapping, by the source's identity.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TagRef {
+    /// Source.
+    pub device: String,
+    /// The source's address.
+    pub address: String,
+}
+
+/// One cell of a mapping row, by its schema column.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CellView {
+    /// Schema column name.
+    pub column: String,
+    /// Value.
+    pub value: String,
+}
+
+/// An editable column, named by the schema pack.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ColumnView {
+    /// Schema column name.
+    pub column: String,
+    /// Header shown to people, from the pack.
+    pub header: String,
+}
+
+/// A tag Kyubi is not sure of, with what the pre-fill guessed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnsureTag {
+    /// Identity.
+    pub tag: TagRef,
+    /// The source's own name.
+    pub name: String,
+    /// Guessed cells.
+    pub guess: Vec<CellView>,
+    /// Confidence word from the mapping row.
+    pub confidence: String,
+    /// The pre-fill's plain reason.
+    pub reason: String,
+    /// Other unsure tags of the same shape (confirmable together).
+    pub look_alikes: u64,
+    /// What the mapping check says a Yes would still need; empty when it can be confirmed as is.
+    pub problems: Vec<String>,
+}
+
+/// Unsure tags page.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnsureView {
+    /// Mapping view digest; a change names it so a stale view is refused.
+    pub view: Digest,
+    /// Columns a correction may set.
+    pub columns: Vec<ColumnView>,
+    /// Unsure tags in all.
+    pub total: u64,
+    /// Bounded page.
+    pub page: Page<UnsureTag>,
+}
+
+/// A word in the mapping that the dictionary does not know.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnknownWord {
+    /// Column header the word is in, from the pack.
+    pub column: String,
+    /// The word.
+    pub word: String,
+}
+
+/// One mapping edit, exactly what a person does in the workbook.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "edit", rename_all = "snake_case", deny_unknown_fields)]
+pub enum MappingEdit {
+    /// Answer Yes to the guess as it stands.
+    Confirm {
+        /// The tag.
+        tag: TagRef,
+    },
+    /// Set cells, then answer Yes.
+    Correct {
+        /// The tag.
+        tag: TagRef,
+        /// Schema column to value.
+        cells: BTreeMap<String, String>,
+    },
+    /// Answer Yes for this tag and every unsure tag of the same shape.
+    ConfirmLookAlikes {
+        /// The example tag.
+        tag: TagRef,
+    },
+}

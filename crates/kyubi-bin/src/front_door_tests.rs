@@ -1,0 +1,713 @@
+//! The front door against this engine: the shared contract suite unchanged, a page change
+//! byte-identical to a workbook import, stale and hostile changes refused and audited, source
+//! states with causes, and bounded pages under load.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::*;
+use crate::cli::{MappingExportArgs, MappingFormat, MappingImportArgs};
+use kyubi_core::{
+    ChannelAddress, DeviceId, EdgeId, MonoNs, PayloadEncoding, QualityClass, RawReading, RunId,
+    SourceChannel, SourceQuality,
+};
+use std::num::NonZeroUsize;
+use tempfile::TempDir;
+
+const AT: i64 = 1_763_400_000_000;
+fn pinned() -> TimestampMs {
+    TimestampMs::new(AT)
+}
+
+fn person(name: &str) -> api::Caller {
+    api::Caller {
+        person: Some(api::Name::new(name).unwrap()),
+        role: Some(api::Name::new("operator").unwrap()),
+    }
+}
+
+fn budget() -> api::ReadBudget {
+    api::ReadBudget {
+        items: NonZeroUsize::new(256).unwrap(),
+        bytes: NonZeroUsize::new(1 << 20).unwrap(),
+    }
+}
+
+/// A configuration of the test's own; never the repository's config/ or data/.
+fn config_in(dir: &Path) -> PathBuf {
+    let path = dir.join("channels.toml");
+    std::fs::write(
+        &path,
+        crate::context_fixture::with_schema(
+            &format!(
+                "[edge]\nid='edge-test'\nstate_dir={:?}\nlog_dir={:?}\n",
+                dir.join("state").display().to_string(),
+                dir.join("log").display().to_string()
+            ),
+            &["isa95-isa88", "isa51"],
+            &[("enterprise", "gis"), ("site", "pbg")],
+        ),
+    )
+    .unwrap();
+    path
+}
+
+/// The demo plant exported by the pre-fill and stored as it came: every row unsure.
+fn stored_prefill(dir: &Path) -> PathBuf {
+    let config = config_in(dir);
+    let file = dir.join("first.csv");
+    crate::mapping_export::run(
+        &config,
+        &MappingExportArgs {
+            device: None,
+            demo_plant: true,
+            edge: None,
+            format: Some(MappingFormat::Csv),
+            out: Some(file.clone()),
+            keep: None,
+        },
+        |_, _| panic!("the demo export starts no package"),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    config
+}
+
+fn import(config: &Path, file: &Path, by: &str) {
+    crate::mapping_import::run_with_clock(
+        config,
+        &MappingImportArgs {
+            allow_unprotected: false,
+            file: file.to_owned(),
+            yes: true,
+            into: None,
+            demo_plant: true,
+            by: Some(by.to_owned()),
+            edge: None,
+        },
+        &mut std::io::empty(),
+        &mut std::io::sink(),
+        &mut std::io::sink(),
+        pinned,
+    )
+    .unwrap();
+}
+
+fn ports(config: &Path) -> Arc<Ports> {
+    Ports::start_with(config, pinned, true).unwrap()
+}
+
+fn unsure(ports: &Ports) -> api::UnsureView {
+    match ports
+        .look_now(
+            api::LookQuery::Unsure {
+                after: None,
+                limit: NonZeroUsize::new(100).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::Unsure(view) => view,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Tags the check would accept as they stand.
+fn confirmable(view: &api::UnsureView) -> Vec<api::TagRef> {
+    let found: Vec<_> = view
+        .page
+        .items
+        .iter()
+        .filter(|t| t.problems.is_empty())
+        .map(|t| t.tag.clone())
+        .collect();
+    assert!(found.len() >= 2, "the demo pre-fill has confirmable tags");
+    found
+}
+
+fn change(view: api::Digest, edit: api::MappingEdit) -> api::ContextChange {
+    api::ContextChange {
+        resource: api::ContextResource::Mapping,
+        candidate: api::Artifact {
+            id: api::Name::new("mapping").unwrap(),
+            digest: view,
+        },
+        edit: Some(edit),
+    }
+}
+
+async fn review(ports: &Ports, who: &api::Caller, c: api::ContextChange) -> Result<api::Digest, api::Error> {
+    match api::Context::review(ports, who, c).await? {
+        api::ReviewResult::Ready(r) => Ok(r.digest),
+        api::ReviewResult::Job(_) => panic!("reviews are immediate"),
+    }
+}
+
+async fn apply(ports: &Ports, who: &api::Caller, digest: api::Digest) -> Result<api::Progress, api::Error> {
+    let job = api::Context::apply(
+        ports,
+        who,
+        api::Apply {
+            digest,
+            approvals: vec![],
+        },
+    )
+    .await?;
+    tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            match api::Jobs::progress(ports, who, &job).await {
+                Ok(api::Progress::Queued) => tokio::time::sleep(Duration::from_millis(10)).await,
+                other => return other,
+            }
+        }
+    })
+    .await
+    .expect("the change did not finish")
+}
+
+/// Setup that seals with its own small runtime runs before the test's runtime starts.
+fn run<F: std::future::Future>(test: F) -> F::Output {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(test)
+}
+
+fn mapping_bytes(config: &Path) -> Vec<u8> {
+    let held = crate::mapping_bundle::current(&crate::state::store(config)).unwrap();
+    std::fs::read(held.mapping).unwrap()
+}
+
+fn history(config: &Path) -> Vec<Vec<u8>> {
+    let dir = crate::mapping_history::dir_beside(&crate::state::store(config));
+    let reader = crate::log_view::open(&dir).unwrap();
+    reader
+        .rows_since_blocking(None, kyubi_core::Limit::new(1000).unwrap())
+        .unwrap()
+        .iter()
+        .map(Envelope::to_bytes)
+        .collect()
+}
+
+/// The sealed access log, read once the engine that wrote it has closed it.
+fn closed_access(config: &Path, ports: Arc<Ports>) -> Vec<AccessAudit> {
+    drop(ports);
+    let started = std::time::Instant::now();
+    loop {
+        let found = access(config);
+        if !found.is_empty() || started.elapsed() > Duration::from_secs(10) {
+            return found;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn access(config: &Path) -> Vec<AccessAudit> {
+    let dir = crate::state::dir(config).join("access-log");
+    let reader = crate::log_view::open(&dir).unwrap();
+
+    reader
+        .rows_since_blocking(None, kyubi_core::Limit::new(10_000).unwrap())
+        .unwrap()
+        .into_iter()
+        .filter_map(|e| match e.record() {
+            Record::AccessAudit(a) => Some(a.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_shared_contract_suite_runs_unchanged_against_the_real_engine() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let screens = Screens::load(&config).unwrap();
+    let plant = ports
+        .look_now(
+            api::LookQuery::Plant {
+                parent: None,
+                after: None,
+                limit: NonZeroUsize::new(10).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap();
+    let cases = [
+        api::conformance::LookCase {
+            query: api::LookQuery::Screens {},
+            expected: api::LookReply::Screens(api::ScreenSettings {
+                refresh_ms: screens.refresh_ms,
+                page_items: screens.page_items,
+                stale_after_ms: screens.stale_after_ms,
+            }),
+        },
+        api::conformance::LookCase {
+            query: api::LookQuery::Health {},
+            expected: api::LookReply::Health(api::Health {
+                state: api::HealthState::Healthy,
+                at_ms: AT,
+            }),
+        },
+        api::conformance::LookCase {
+            query: api::LookQuery::Plant {
+                parent: None,
+                after: None,
+                limit: NonZeroUsize::new(10).unwrap(),
+            },
+            expected: plant,
+        },
+    ];
+    run(async {
+    api::conformance::look(ports.as_ref(), &person("alice"), budget(), &cases)
+        .await
+        .unwrap();
+    let never = api::Digest(kyubi_core::Hash32::from_bytes([7; 32]));
+    api::conformance::unknown_context_review(ports.as_ref(), &person("alice"), never)
+        .await
+        .unwrap();
+    });
+}
+
+#[test]
+fn a_confirm_from_the_page_seals_the_same_bytes_as_the_same_confirm_from_the_workbook() {
+    let (page, book) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let (page_config, book_config) = (stored_prefill(page.path()), stored_prefill(book.path()));
+    assert_eq!(history(&page_config), history(&book_config));
+    let ports = ports(&page_config);
+    let view = unsure(&ports);
+    let tag = confirmable(&view)[0].clone();
+    let tester = person("tester");
+    run(async {
+    let digest = review(&ports, &tester, change(view.view, api::MappingEdit::Confirm { tag: tag.clone() }))
+        .await
+        .unwrap();
+    assert_eq!(
+        apply(&ports, &tester, digest).await.unwrap(),
+        api::Progress::Complete { result: None }
+    );
+    });
+
+    // The same answer typed into the exported workbook and imported under the same name.
+    let schema = crate::workspace::load(&book_config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&book_config)).unwrap();
+    for row in &mut rows {
+        if row.device == tag.device && row.address == tag.address {
+            row.status = "confirmed".into();
+        }
+    }
+    let file = book.path().join("drafts").join(&Screens::load(&book_config).unwrap().change_file);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: crate::mapping_commit::head_digest(&crate::state::store(&book_config)).unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &file,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&book_config, &file, "tester");
+
+    assert_eq!(mapping_bytes(&page_config), mapping_bytes(&book_config));
+    let (sealed_page, sealed_book) = (history(&page_config), history(&book_config));
+    assert_eq!(sealed_page.len(), 2);
+    assert_eq!(sealed_page, sealed_book, "sealed history records differ");
+    // The change's own access record was sealed before it was stored.
+    assert!(closed_access(&page_config, ports).iter().any(|a| a.phase == "apply"
+        && a.outcome == "change_requested"
+        && a.person.as_deref() == Some("tester")));
+}
+
+#[test]
+fn a_change_on_a_stale_view_is_refused_with_its_reason_and_nothing_changes() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let view = unsure(&ports);
+    let first = confirmable(&view)[0].clone();
+    let second = confirmable(&view)[1].clone();
+    let alice = person("alice");
+    // A view digest that is not the current one.
+    let old = api::Digest(kyubi_core::Hash32::from_bytes([1; 32]));
+    run(async {
+    assert_eq!(
+        review(&ports, &alice, change(old, api::MappingEdit::Confirm { tag: first.clone() })).await,
+        Err(api::Error::Conflict)
+    );
+    // Reviewed, then the mapping changes underneath before apply.
+    let pending = review(&ports, &alice, change(view.view, api::MappingEdit::Confirm { tag: first }))
+        .await
+        .unwrap();
+    let other = review(&ports, &alice, change(view.view, api::MappingEdit::Confirm { tag: second }))
+        .await
+        .unwrap();
+    apply(&ports, &alice, other).await.unwrap();
+    let before = (mapping_bytes(&config), history(&config));
+    assert_eq!(
+        apply(&ports, &alice, pending).await.unwrap(),
+        api::Progress::Failed {
+            error: api::Error::Conflict
+        }
+    );
+    assert_eq!((mapping_bytes(&config), history(&config)), before);
+    assert_eq!(api::Error::Conflict.to_string(), "The engine state changed; review again");
+    });
+}
+
+#[test]
+fn hostile_changes_are_refused_and_audited_and_nothing_changes() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let view = unsure(&ports);
+    let tag = confirmable(&view)[0].clone();
+    let (alice, mallory) = (person("alice"), person("mallory"));
+    let before = (mapping_bytes(&config), history(&config));
+    let missing = api::TagRef {
+        device: "no-such-source".into(),
+        address: "'; DROP TABLE mapping; --".into(),
+    };
+    run(async {
+    assert_eq!(
+        review(&ports, &alice, change(view.view, api::MappingEdit::Confirm { tag: missing })).await,
+        Err(api::Error::NotFound)
+    );
+    for (column, value) in [
+        ("not-a-column".to_owned(), "x".to_owned()),
+        (view.columns[0].column.clone(), "line\nbreak".to_owned()),
+        (view.columns[0].column.clone(), "x".repeat(10_000)),
+    ] {
+        let edit = api::MappingEdit::Correct {
+            tag: tag.clone(),
+            cells: BTreeMap::from([(column, value)]),
+        };
+        assert_eq!(
+            review(&ports, &alice, change(view.view, edit)).await,
+            Err(api::Error::InvalidRequest)
+        );
+    }
+    // A review is bound to its person and used once.
+    let digest = review(&ports, &alice, change(view.view, api::MappingEdit::Confirm { tag }))
+        .await
+        .unwrap();
+    assert_eq!(apply(&ports, &mallory, digest).await, Err(api::Error::UnknownReview));
+    assert_eq!(apply(&ports, &alice, digest).await, Err(api::Error::UnknownReview));
+    assert_eq!((mapping_bytes(&config), history(&config)), before);
+    // Refusals reach the sealed access log through the audit port.
+    api::AuditSink::record(
+        ports.as_ref(),
+        api::Audit {
+            caller: api::Caller::anonymous(),
+            group: None,
+            phase: api::Phase::Transport,
+            decision: api::AuditDecision::Refused {
+                error: api::Error::Unauthorized,
+            },
+        },
+    )
+    .unwrap();
+    });
+    let sealed = closed_access(&config, ports);
+    assert!(sealed.iter().any(|a| a.outcome == "refused.unauthorized" && a.person.is_none()));
+}
+
+fn write_status(config: &Path, sources: serde_json::Value, at: i64) {
+    let state = crate::state::dir(config);
+    std::fs::create_dir_all(&state).unwrap();
+    let snapshot = serde_json::json!({"version":1,"instance":1,"at_ms":at,"phase":"running",
+        "sealed_values":0,"sealed_payload_bytes":0,"sealed_gaps":0,"values_rate":null,"payload_rate":null,
+        "append_us":null,"worst_append_us":null,"append_failures":0,"storage":null,"raw_head":null,
+        "decision":null,"sources":sources,"faces":[]});
+    std::fs::write(state.join(crate::operations::FILE), snapshot.to_string()).unwrap();
+}
+
+fn source(device: &str, link: &str, diagnostic: Option<&str>, next_try: Option<i64>, last: Option<i64>) -> serde_json::Value {
+    serde_json::json!({"diagnostic":diagnostic,"next_try_ms":next_try,"device":device,"peer_versions":[],
+        "down_since_ms":diagnostic.map(|_| AT - 1000),"sealed_through_ms":null,"epoch":1,
+        "link":{"state":link,"at_ms":AT},"received_values":3,"payload_bytes":6,"last_received_ms":last})
+}
+
+#[test]
+fn a_stopped_source_shows_with_its_cause_and_an_old_sample_is_never_shown_as_live() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let sources = |ports: &Ports| match ports.look_now(api::LookQuery::Sources {}, budget()).unwrap() {
+        api::LookReply::Sources(v) => v,
+        other => panic!("{other:?}"),
+    };
+    assert!(sources(&ports).sources.is_empty());
+    write_status(
+        &config,
+        serde_json::json!([
+            source("press-1", "up", None, None, Some(AT - 10)),
+            source("press-2", "down", Some("connection refused"), Some(AT + 5000), Some(AT - 2000)),
+            source("press-3", "failed", Some("package exited"), None, None),
+            source("press-4", "up", None, None, Some(AT - 3_600_000)),
+        ]),
+        AT,
+    );
+    let view = sources(&ports);
+    let states: Vec<_> = view.sources.iter().map(|s| (s.source.as_str(), s.state, s.cause.as_deref())).collect();
+    assert_eq!(
+        states,
+        [
+            ("press-1", api::SourceState::Up, None),
+            ("press-2", api::SourceState::Retrying, Some("connection refused")),
+            ("press-3", api::SourceState::Stopped, Some("package exited")),
+            ("press-4", api::SourceState::Stale, None),
+        ]
+    );
+    // A status sample from an hour ago says nothing about now.
+    write_status(&config, serde_json::json!([source("press-1", "up", None, None, Some(AT))]), AT - 3_600_000);
+    assert_eq!(sources(&ports).sources[0].state, api::SourceState::Unknown);
+}
+
+fn channel(i: usize) -> SourceChannel {
+    SourceChannel {
+        device: DeviceId::new("press-1").unwrap(),
+        adapter: "fixture".into(),
+        address: ChannelAddress::new(format!("D:{i}")).unwrap(),
+        encoding: PayloadEncoding::U16Be,
+    }
+}
+
+fn reading(i: usize, value: u16, quality: Option<QualityClass>) -> Record {
+    Record::RawPayload(RawReading {
+        channel: channel(i),
+        payload: value.to_be_bytes().to_vec().into(),
+        run: RunId::new(1),
+        t_wall: TimestampMs::new(AT),
+        t_mono: MonoNs::new(1),
+        t_origin: None,
+        source_id: None,
+        source_quality: quality.map(|class| SourceQuality { class, native: None }),
+        late: None,
+    })
+}
+
+async fn seal(config: &Path, records: Vec<Record>) {
+    let dir = crate::log_view::log_dir(config, None);
+    std::fs::create_dir_all(&dir).unwrap();
+    let cfg = WalConfig::builder(
+        &dir,
+        LogId::raw(EdgeId::new("edge-test").unwrap()),
+        LogMode::Sealing,
+        Arc::new(crate::log_view::NoAlarms),
+    )
+    .build()
+    .unwrap();
+    let mut wal = WalWriter::<Sealing>::open(cfg).await.unwrap();
+    for chunk in records.chunks(1000) {
+        wal.append(chunk.to_vec()).await.unwrap();
+    }
+    wal.close().await.unwrap();
+}
+
+fn readings(ports: &Ports, after: Option<api::Name>, limit: usize) -> api::ReadingsView {
+    match ports
+        .look_now(
+            api::LookQuery::Readings {
+                after,
+                limit: NonZeroUsize::new(limit).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::Readings(v) => v,
+        other => panic!("{other:?}"),
+    }
+}
+
+async fn caught_up(ports: &Ports, total: u64) {
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while readings(ports, None, 1).total < total {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the follower did not catch up");
+}
+
+#[test]
+fn latest_readings_show_value_quality_gap_and_the_meaning_once_mapped() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    run(async {
+    let ports = ports(&config);
+    *ports.tracker.names.write().unwrap() = Arc::new(crate::log_view::Names::with_meaning(
+        &channel(1),
+        "press-1/oil/temperature",
+        Some("degC"),
+        &[channel(2)],
+    ));
+    seal(
+        &config,
+        vec![
+            reading(1, 10, Some(QualityClass::Good)),
+            reading(1, 11, Some(QualityClass::Uncertain)),
+            reading(2, 20, None),
+            Record::DataGap(kyubi_core::DataGap {
+                channel: channel(2).id(),
+                cause: kyubi_core::GapCause::Disconnected,
+                last_seen: TimestampMs::new(AT - 5),
+                detected_at: TimestampMs::new(AT),
+            }),
+        ],
+    )
+    .await;
+    caught_up(&ports, 2).await;
+    let view = readings(&ports, None, 10);
+    let first = &view.page.items[0];
+    assert_eq!(first.point, "press-1 D:1");
+    assert_eq!(first.meaning.as_deref(), Some("press-1/oil/temperature"));
+    assert_eq!(first.unit.as_deref(), Some("degC"));
+    assert_eq!(first.value.as_deref(), Some("11"));
+    assert!(first.quality.is_some());
+    let second = &view.page.items[1];
+    assert_eq!(second.meaning, None, "an unmapped point keeps its source name only");
+    assert_eq!(second.value, None);
+    assert_eq!(second.gap.as_ref().map(|g| g.last_seen_ms), Some(AT - 5));
+    });
+}
+
+#[test]
+fn twenty_thousand_points_and_two_thousand_unsure_tags_stay_bounded_and_fast() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    // 2,000 unsure tags in the stored mapping.
+    let schema = crate::workspace::load(&config).unwrap().context.mapping_schema().unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    let template = rows[0].clone();
+    rows.clear();
+    for i in 0..2000 {
+        let mut row = template.clone();
+        row.address = format!("{}-{i}", template.address);
+        row.tag_name = format!("TT{i}_PV");
+        rows.push(row);
+    }
+    let file = dir.path().join("many.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: crate::mapping_commit::head_digest(&crate::state::store(&config)).unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(&file, kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap()).unwrap();
+    import(&config, &file, "setup");
+    run(async {
+    seal(&config, (0..20_000).map(|i| reading(i, 1, None)).collect()).await;
+    let ports = ports(&config);
+    caught_up(&ports, 20_000).await;
+    let limit = Screens::load(&config).unwrap().page_items.get();
+    let started = std::time::Instant::now();
+    let mut after = None;
+    let mut seen = 0;
+    loop {
+        let one = std::time::Instant::now();
+        let page = readings(&ports, after, limit);
+        assert!(one.elapsed() < Duration::from_secs(1));
+        assert!(page.page.items.len() <= limit);
+        seen += page.page.items.len();
+        after = page.page.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(seen, 20_000);
+    eprintln!("20,000 readings in pages of {limit}: {:?}", started.elapsed());
+    let one = std::time::Instant::now();
+    let view = unsure(&ports);
+    assert!(one.elapsed() < Duration::from_secs(1));
+    assert_eq!(view.total, 2000);
+    assert_eq!(view.page.items.len(), 100);
+    // TT0_PV .. TT1999_PV share one shape: one click confirms them all.
+    assert_eq!(view.page.items[0].look_alikes, 1999);
+    let over = ports.look_now(
+        api::LookQuery::Unsure {
+            after: None,
+            limit: NonZeroUsize::new(257).unwrap(),
+        },
+        budget(),
+    );
+    assert_eq!(over, Err(api::Error::Budget));
+    });
+}
+
+async fn http(address: std::net::SocketAddr, request: String) -> String {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut reply = Vec::new();
+    let _ = stream.read_to_end(&mut reply).await;
+    String::from_utf8_lossy(&reply).into_owned()
+}
+
+fn post(path: &str, token: Option<&str>, body: &str) -> String {
+    format!(
+        "POST {path} HTTP/1.1\r\nHost: local\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{}\r\n{body}",
+        body.len(),
+        token.map_or(String::new(), |t| format!("Authorization: Bearer {t}\r\n"))
+    )
+}
+
+#[test]
+fn hostile_calls_through_the_real_door_are_refused_audited_and_change_nothing() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let view = unsure(&ports);
+    let before = (mapping_bytes(&config), history(&config));
+    let mut settings = kyubi_front_door::settings::Settings::bundled().unwrap();
+    settings.enabled = true;
+    settings.bind = "127.0.0.1:0".parse().unwrap();
+    for identity in &mut settings.identities {
+        identity.reference = "test:front-door".into();
+    }
+    let token = crate::credential_tests::CANARY;
+    run(async {
+        let server = kyubi_front_door::Server::bind(
+            settings,
+            ports.engine(),
+            &crate::credential_tests::provider(),
+        )
+        .await
+        .unwrap();
+        let address = server.local_addr().unwrap();
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let task = tokio::spawn(server.serve(async {
+            let _ = stopped.await;
+        }));
+        let look = r#"{"operation":"unsure","after":null,"limit":10}"#;
+        let missing = serde_json::json!({
+            "resource": "mapping",
+            "candidate": {"id": "mapping", "digest": view.view},
+            "edit": {"edit": "confirm", "tag": {"device": "nowhere", "address": "../../etc/passwd"}}
+        })
+        .to_string();
+        for (request, status) in [
+            (post("/v1/look", None, look), "401"),
+            (post("/v1/look", Some("forged-token-0123456789"), look), "401"),
+            (post("/v1/look", Some(token), "{not json"), "400"),
+            (post("/v1/context/review", Some(token), &"x".repeat(70_000)), "413"),
+            (post("/v1/context/review", Some(token), &missing), "404"),
+            (post("/v1/context/apply", Some(token), r#"{"digest":"0000000000000000000000000000000000000000000000000000000000000000","approvals":[]}"#), "409"),
+        ] {
+            let reply = http(address, request).await;
+            assert!(reply.starts_with(&format!("HTTP/1.1 {status}")), "{status}: {reply}");
+            assert!(!reply.contains(token), "a reply never echoes a token");
+        }
+        let ok = http(address, post("/v1/look", Some(token), look)).await;
+        assert!(ok.starts_with("HTTP/1.1 200"), "{ok}");
+        let _ = stop.send(());
+        task.await.unwrap().unwrap();
+    });
+    assert_eq!((mapping_bytes(&config), history(&config)), before);
+    let sealed = closed_access(&config, ports);
+    let refused = sealed.iter().filter(|a| a.outcome.starts_with("refused.")).count();
+    assert!(refused >= 6, "every refusal is sealed: {sealed:?}");
+    assert!(sealed.iter().all(|a| !a.outcome.contains(token)));
+}

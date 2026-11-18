@@ -1,0 +1,270 @@
+{
+  "apply": {
+    "approvals": [],
+    "digest": "abababababababababababababababababababababababababababababababab"
+  },
+  "change": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "mapping"
+    },
+    "edit": {
+      "edit": "confirm",
+      "tag": {
+        "address": "D:100",
+        "device": "press-1"
+      }
+    },
+    "resource": "mapping"
+  },
+  "edits": [
+    {
+      "edit": "confirm",
+      "tag": {
+        "address": "D:100",
+        "device": "press-1"
+      }
+    },
+    {
+      "cells": {
+        "equipment": "Press 1"
+      },
+      "edit": "correct",
+      "tag": {
+        "address": "D:100",
+        "device": "press-1"
+      }
+    },
+    {
+      "edit": "confirm_look_alikes",
+      "tag": {
+        "address": "D:100",
+        "device": "press-1"
+      }
+    }
+  ],
+  "errors": [
+    "unauthorized",
+    "forbidden",
+    "try_later",
+    "timeout",
+    "budget",
+    "invalid_request",
+    "unknown_review",
+    "conflict",
+    "approval_required",
+    "expired",
+    "not_found",
+    "unsupported",
+    "unavailable",
+    "audit_unavailable"
+  ],
+  "job": {
+    "id": "change-1"
+  },
+  "plant": {
+    "page": {
+      "items": [
+        {
+          "children": 1,
+          "class": null,
+          "id": "n1",
+          "label": "Plant",
+          "level": "site"
+        }
+      ],
+      "next": null
+    },
+    "unmapped": {
+      "declined": 1,
+      "not_in_mapping": 3,
+      "not_sure": 2
+    },
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
+  "progress": [
+    {
+      "state": "queued"
+    },
+    {
+      "completed": 1,
+      "state": "running",
+      "total": null
+    },
+    {
+      "result": null,
+      "state": "complete"
+    },
+    {
+      "error": "conflict",
+      "state": "failed"
+    }
+  ],
+  "queries": [
+    {
+      "operation": "screens"
+    },
+    {
+      "operation": "sources"
+    },
+    {
+      "after": "10",
+      "limit": 1,
+      "operation": "readings"
+    },
+    {
+      "after": null,
+      "limit": 1,
+      "operation": "plant",
+      "parent": "n1"
+    },
+    {
+      "after": null,
+      "limit": 1,
+      "operation": "unsure"
+    },
+    {
+      "after": null,
+      "limit": 1,
+      "operation": "unknown_words"
+    }
+  ],
+  "readings": {
+    "not_tracked": 0,
+    "page": {
+      "items": [
+        {
+          "at_ms": 1,
+          "gap": null,
+          "meaning": "site/press/oil",
+          "point": "press-1 D:100",
+          "quality": "good",
+          "unit": "degC",
+          "value": "41"
+        },
+        {
+          "at_ms": 1,
+          "gap": {
+            "cause": "disconnected",
+            "last_seen_ms": 0
+          },
+          "meaning": null,
+          "point": "press-1 D:7",
+          "quality": null,
+          "unit": null,
+          "value": null
+        }
+      ],
+      "next": "2"
+    },
+    "total": 2
+  },
+  "review": {
+    "state": "ready",
+    "value": {
+      "approval_required": false,
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "expires_at_ms": 5
+    }
+  },
+  "screens": {
+    "page_items": 100,
+    "refresh_ms": 2000,
+    "stale_after_ms": 15000
+  },
+  "sources": {
+    "at_ms": 1,
+    "not_shown": 0,
+    "sampled_ms": 1,
+    "sources": [
+      {
+        "cause": "connection refused",
+        "down_since_ms": 1,
+        "last_received_ms": null,
+        "next_try_ms": 2,
+        "received": 3,
+        "source": "press-1",
+        "state": "up"
+      },
+      {
+        "cause": "connection refused",
+        "down_since_ms": 1,
+        "last_received_ms": null,
+        "next_try_ms": 2,
+        "received": 3,
+        "source": "press-1",
+        "state": "stale"
+      },
+      {
+        "cause": "connection refused",
+        "down_since_ms": 1,
+        "last_received_ms": null,
+        "next_try_ms": 2,
+        "received": 3,
+        "source": "press-1",
+        "state": "retrying"
+      },
+      {
+        "cause": "connection refused",
+        "down_since_ms": 1,
+        "last_received_ms": null,
+        "next_try_ms": 2,
+        "received": 3,
+        "source": "press-1",
+        "state": "stopped"
+      },
+      {
+        "cause": "connection refused",
+        "down_since_ms": 1,
+        "last_received_ms": null,
+        "next_try_ms": 2,
+        "received": 3,
+        "source": "press-1",
+        "state": "unknown"
+      }
+    ]
+  },
+  "unknown_words": {
+    "items": [
+      {
+        "column": "Machine type",
+        "word": "glorbinator"
+      }
+    ],
+    "next": "10"
+  },
+  "unsure": {
+    "columns": [
+      {
+        "column": "equipment",
+        "header": "Machine"
+      }
+    ],
+    "page": {
+      "items": [
+        {
+          "confidence": "Medium",
+          "guess": [
+            {
+              "column": "Machine",
+              "value": "Press 1"
+            }
+          ],
+          "look_alikes": 4,
+          "name": "TT101_PV",
+          "problems": [
+            "`area`: required value is empty"
+          ],
+          "reason": "a known word",
+          "tag": {
+            "address": "D:100",
+            "device": "press-1"
+          }
+        }
+      ],
+      "next": null
+    },
+    "total": 1,
+    "view": "abababababababababababababababababababababababababababababababab"
+  }
+}

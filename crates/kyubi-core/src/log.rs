@@ -67,6 +67,8 @@ pub enum LogKind {
     Rules = 5,
     /// Rule, binding, settings and pack revisions.
     Definitions = 6,
+    /// Sealed entrance decisions: every change and refusal at the front door.
+    Access = 7,
 }
 
 impl LogKind {
@@ -84,6 +86,7 @@ impl LogKind {
             4 => Some(Self::Write),
             5 => Some(Self::Rules),
             6 => Some(Self::Definitions),
+            7 => Some(Self::Access),
             _ => None,
         }
     }
@@ -97,6 +100,7 @@ impl LogKind {
             Self::Write => "write",
             Self::Rules => "rules",
             Self::Definitions => "definitions",
+            Self::Access => "access",
         }
     }
 }
@@ -143,6 +147,14 @@ impl LogId {
         }
     }
 
+    /// The access log of `edge`.
+    pub fn access(edge: EdgeId) -> Self {
+        Self {
+            edge,
+            kind: LogKind::Access,
+        }
+    }
+
     /// The `prev_hash` of this log's first envelope.
     ///
     /// Binding genesis to the log means a chain sealed for one log fails
@@ -186,6 +198,7 @@ impl FromStr for LogId {
             "write" => LogKind::Write,
             "rules" => LogKind::Rules,
             "definitions" => LogKind::Definitions,
+            "access" => LogKind::Access,
             _ => return Err(invalid()),
         };
         Ok(Self {
@@ -269,10 +282,13 @@ mod tests {
                 LogKind::Raw,
                 LogKind::Derived,
                 LogKind::Mapping,
-                LogKind::Write
+                LogKind::Write,
+                LogKind::Rules,
+                LogKind::Definitions,
+                LogKind::Access
             ]
             .map(LogKind::code),
-            [1, 2, 3, 4]
+            [1, 2, 3, 4, 5, 6, 7]
         );
         for code in 0..=u8::MAX {
             if let Some(kind) = LogKind::from_code(code) {
@@ -280,7 +296,7 @@ mod tests {
             }
         }
         assert_eq!(LogKind::from_code(0), None);
-        assert_eq!(LogKind::from_code(7), None);
+        assert_eq!(LogKind::from_code(8), None);
     }
 
     #[test]

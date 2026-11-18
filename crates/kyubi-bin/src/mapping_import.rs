@@ -131,6 +131,18 @@ pub(crate) fn run_with_at(
     process(config, args, Mode::Import, input, out, problems, || at)
 }
 
+/// The same import with the engine's injected clock, for callers that are not a terminal.
+pub(crate) fn run_with_clock(
+    config: &Path,
+    args: &MappingImportArgs,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    problems: &mut dyn Write,
+    now: fn() -> kyubi_core::TimestampMs,
+) -> anyhow::Result<Outcome> {
+    process(config, args, Mode::Import, input, out, problems, now)
+}
+
 fn process(
     config: &Path,
     args: &MappingImportArgs,

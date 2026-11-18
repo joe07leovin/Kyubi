@@ -329,6 +329,12 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     Ok((group, phase))
 }
 async fn handle(State(shared): State<Arc<Shared>>, request: Request) -> Response {
+    if request.method() == Method::GET
+        && request.uri().query().is_none()
+        && crate::web::is_app(request.uri().path())
+    {
+        return crate::web::serve(request.uri().path());
+    }
     let mut caller = Caller::anonymous();
     let mut group = None;
     let mut phase = Phase::Transport;
@@ -466,12 +472,8 @@ async fn dispatch(
         } else {
             decode(&bytes)?
         };
-        match &query {
-            LookQuery::Alarms { limit, .. } if *limit > budget.items => return Err(Error::Budget),
-            LookQuery::ReadLog { query } if query.limit > budget.items => {
-                return Err(Error::Budget);
-            }
-            _ => {}
+        if query.limit().is_some_and(|limit| limit > budget.items) {
+            return Err(Error::Budget);
         }
         let reply = if matches!(query, LookQuery::Health {}) {
             crate::health::read(shared.engine.look.as_ref(), caller, budget).await?
@@ -482,14 +484,7 @@ async fn dispatch(
                 .look(caller, query.clone(), budget)
                 .await?
         };
-        if !matches!(
-            (&query, &reply),
-            (LookQuery::Status {}, LookReply::Status(_))
-                | (LookQuery::Health {}, LookReply::Health(_))
-                | (LookQuery::Lag {}, LookReply::Lag(_))
-                | (LookQuery::Alarms { .. }, LookReply::Alarms(_))
-                | (LookQuery::ReadLog { .. }, LookReply::Log(_))
-        ) {
+        if !reply.answers(&query) {
             return Err(Error::Unavailable);
         }
         validate_reply(&reply, budget)?;
@@ -559,14 +554,7 @@ fn validate_reply(reply: &LookReply, budget: ReadBudget) -> Result<(), Error> {
         return Err(Error::Unavailable);
     }
 
-    let count = match reply {
-        LookReply::Status(s) => s.sources.len().max(s.faces.len()),
-        LookReply::Alarms(p) => p.items.len(),
-        LookReply::Lag(p) => p.len(),
-        LookReply::Log(p) => p.items.len(),
-        _ => 0,
-    };
-    if count > budget.items.get() {
+    if reply.items() > budget.items.get() {
         return Err(Error::Budget);
     }
     Ok(())

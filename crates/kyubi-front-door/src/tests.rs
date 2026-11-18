@@ -276,6 +276,7 @@ async fn all_look_views_work_over_the_real_listener_with_exact_evidence_and_call
                     kyubi_core::Envelope::decode(&row.envelope).unwrap();
                 }
             }
+            other => panic!("the fake has no case for {other:?}"),
         }
     }
     assert_eq!(engine.last_caller().unwrap(), Some(caller("alice")));
@@ -833,4 +834,162 @@ fn source_retry_cause_and_next_try_are_preserved_in_status_json() {
         "Malformed data; retry scheduled"
     );
     assert_eq!(value["sources"][0]["next_try_ms"], 12345);
+}
+
+#[tokio::test]
+async fn app_files_are_served_same_origin_only_and_every_view_still_needs_a_login() {
+    let engine = engine();
+    let live = Live::new(settings(), engine.clone(), &Secrets::new()).await;
+    for path in ["/", "/sources", "/model"] {
+        let response = client().get(live.url(path)).send().await.unwrap();
+        let policy = response
+            .headers()
+            .get("content-security-policy")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        assert!(policy.contains("default-src 'none'") && policy.contains("connect-src 'self'"));
+        assert!(matches!(response.status().as_u16(), 200 | 503));
+    }
+    assert_eq!(engine.read_calls(), 0);
+    let refused = client().get(live.url("/v1/look")).send().await.unwrap();
+    assert_eq!(refused.status(), 401);
+    let traversal = client()
+        .get(live.url("/assets/../v1/look"))
+        .send()
+        .await
+        .unwrap();
+    assert_ne!(traversal.status(), 200);
+    live.shutdown().await;
+}
+
+async fn json(
+    app: &Application,
+    path: &str,
+    token: &str,
+    body: serde_json::Value,
+) -> (u16, serde_json::Value) {
+    let response = request(app, path, Some(token), &body.to_string()).await;
+    let status = response.status().as_u16();
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+#[tokio::test]
+async fn the_fake_plant_serves_every_slice_view_and_a_confirm_changes_them() {
+    let engine = engine();
+    let app = Application::new(settings(), engine.ports(), &Secrets::new()).unwrap();
+    let look =
+        |operation: &str| serde_json::json!({"operation": operation, "after": null, "limit": 50});
+    let (status, screens) = json(
+        &app,
+        "/v1/look",
+        ALICE,
+        serde_json::json!({"operation": "screens"}),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert!(screens["refresh_ms"].as_u64().unwrap() > 0);
+    let (_, sources) = json(
+        &app,
+        "/v1/look",
+        ALICE,
+        serde_json::json!({"operation": "sources"}),
+    )
+    .await;
+    assert_eq!(sources["sources"][1]["state"], "retrying");
+    let (_, unsure) = json(&app, "/v1/look", ALICE, look("unsure")).await;
+    let total = unsure["total"].as_u64().unwrap();
+    assert_eq!(unsure["page"]["items"][0]["name"], "LIC100");
+    assert!(
+        !unsure["page"]["items"][0]["problems"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    let view = unsure["view"].clone();
+    let lic = unsure["page"]["items"][0]["tag"].clone();
+    let tt = unsure["page"]["items"][1]["tag"].clone();
+    let change = |edit: serde_json::Value, view: &serde_json::Value| serde_json::json!({"resource": "mapping", "candidate": {"id": "mapping", "digest": view}, "edit": edit});
+    // A tag the check would refuse cannot be confirmed as it stands.
+    let (status, _) = json(
+        &app,
+        "/v1/context/review",
+        ALICE,
+        change(serde_json::json!({"edit": "confirm", "tag": lic}), &view),
+    )
+    .await;
+    assert_eq!(status, 400);
+    // Confirm all look-alikes, through review, apply and progress.
+    let (status, review) = json(
+        &app,
+        "/v1/context/review",
+        ALICE,
+        change(
+            serde_json::json!({"edit": "confirm_look_alikes", "tag": tt}),
+            &view,
+        ),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let digest = review["value"]["digest"].clone();
+    let (status, _) = json(
+        &app,
+        "/v1/context/apply",
+        BOB,
+        serde_json::json!({"digest": digest, "approvals": []}),
+    )
+    .await;
+    assert_ne!(status, 200, "a review belongs to its person");
+    let (_, job) = json(
+        &app,
+        "/v1/context/apply",
+        ALICE,
+        serde_json::json!({"digest": digest, "approvals": []}),
+    )
+    .await;
+    let (_, progress) = json(&app, "/v1/jobs/progress", ALICE, job).await;
+    assert_eq!(progress["state"], "complete");
+    let (_, after) = json(&app, "/v1/look", ALICE, look("unsure")).await;
+    assert_eq!(after["total"].as_u64().unwrap(), 1);
+    assert!(total > 1);
+    // The old view is stale now.
+    let (status, refused) = json(&app, "/v1/context/review", ALICE, change(serde_json::json!({"edit": "correct", "tag": lic, "cells": {"area": "tank-farm", "equipment": "tank-1"}}), &view)).await;
+    assert_eq!((status, refused["error"].as_str()), (409, Some("conflict")));
+    let (_, review) = json(&app, "/v1/context/review", ALICE, change(serde_json::json!({"edit": "correct", "tag": lic, "cells": {"area": "tank-farm", "equipment": "tank-1"}}), &after["view"])).await;
+    let (_, job) = json(
+        &app,
+        "/v1/context/apply",
+        ALICE,
+        serde_json::json!({"digest": review["value"]["digest"], "approvals": []}),
+    )
+    .await;
+    let (_, progress) = json(&app, "/v1/jobs/progress", ALICE, job).await;
+    assert_eq!(progress["state"], "complete");
+    let (_, readings) = json(&app, "/v1/look", ALICE, look("readings")).await;
+    assert_eq!(
+        readings["page"]["items"][0]["meaning"],
+        "simulated-site/tank-farm/tank-1/level"
+    );
+    let (_, plant) = json(
+        &app,
+        "/v1/look",
+        ALICE,
+        serde_json::json!({"operation": "plant", "parent": null, "after": null, "limit": 50}),
+    )
+    .await;
+    assert_eq!(plant["unmapped"]["not_sure"], 0);
+    let (_, words) = json(&app, "/v1/look", ALICE, look("unknown_words")).await;
+    assert_eq!(words["items"][0]["word"], "glorbinator");
+    // Every change request was handed to the audit port.
+    assert!(
+        engine
+            .audits()
+            .unwrap()
+            .iter()
+            .any(|a| a.group == Some(Group::Context) && a.phase == Phase::Apply)
+    );
 }

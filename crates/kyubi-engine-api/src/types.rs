@@ -1,4 +1,5 @@
 //! Plain request and reply values shared by every engine client.
+use crate::views::*;
 use kyubi_core::{Alarm, Envelope, Hash32, LogId, operations::Snapshot};
 use serde::{Deserialize, Serialize};
 use std::num::{NonZeroU64, NonZeroUsize};
@@ -212,6 +213,58 @@ pub enum LookQuery {
         /// Exact requested scope and page.
         query: ReadLog,
     },
+    /// Screen numbers from the engine's settings.
+    Screens {},
+    /// Sources and whether each is reading.
+    Sources {},
+    /// Latest reading or declared gap per point.
+    Readings {
+        /// Opaque engine-owned continuation.
+        after: Option<Name>,
+        /// Maximum points.
+        limit: NonZeroUsize,
+    },
+    /// Children of one plant node; None is the top level.
+    Plant {
+        /// Engine-owned node identity.
+        parent: Option<Name>,
+        /// Opaque engine-owned continuation.
+        after: Option<Name>,
+        /// Maximum nodes.
+        limit: NonZeroUsize,
+    },
+    /// Tags Kyubi is not sure of.
+    Unsure {
+        /// Opaque engine-owned continuation.
+        after: Option<Name>,
+        /// Maximum tags.
+        limit: NonZeroUsize,
+    },
+    /// Words the dictionary does not know.
+    UnknownWords {
+        /// Opaque engine-owned continuation.
+        after: Option<Name>,
+        /// Maximum words.
+        limit: NonZeroUsize,
+    },
+}
+impl LookQuery {
+    /// The page size a query asks for, so a transport can refuse one above its budget.
+    pub fn limit(&self) -> Option<NonZeroUsize> {
+        match self {
+            Self::Alarms { limit, .. }
+            | Self::Readings { limit, .. }
+            | Self::Plant { limit, .. }
+            | Self::Unsure { limit, .. }
+            | Self::UnknownWords { limit, .. } => Some(*limit),
+            Self::ReadLog { query } => Some(query.limit),
+            Self::Status {}
+            | Self::Health {}
+            | Self::Lag {}
+            | Self::Screens {}
+            | Self::Sources {} => None,
+        }
+    }
 }
 /// A bounded engine-owned page; continuation cannot expose a local path.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -279,6 +332,52 @@ pub enum LookReply {
     Alarms(Page<Alarm>),
     /// Bounded canonical log evidence.
     Log(Page<LogEntry>),
+    /// Screen numbers.
+    Screens(ScreenSettings),
+    /// Sources.
+    Sources(SourcesView),
+    /// Latest readings.
+    Readings(ReadingsView),
+    /// Plant tree level.
+    Plant(PlantView),
+    /// Unsure tags.
+    Unsure(UnsureView),
+    /// Unknown words.
+    UnknownWords(Page<UnknownWord>),
+}
+impl LookReply {
+    /// Whether this reply answers `query`'s kind.
+    pub fn answers(&self, query: &LookQuery) -> bool {
+        matches!(
+            (query, self),
+            (LookQuery::Status {}, Self::Status(_))
+                | (LookQuery::Health {}, Self::Health(_))
+                | (LookQuery::Lag {}, Self::Lag(_))
+                | (LookQuery::Alarms { .. }, Self::Alarms(_))
+                | (LookQuery::ReadLog { .. }, Self::Log(_))
+                | (LookQuery::Screens {}, Self::Screens(_))
+                | (LookQuery::Sources {}, Self::Sources(_))
+                | (LookQuery::Readings { .. }, Self::Readings(_))
+                | (LookQuery::Plant { .. }, Self::Plant(_))
+                | (LookQuery::Unsure { .. }, Self::Unsure(_))
+                | (LookQuery::UnknownWords { .. }, Self::UnknownWords(_))
+        )
+    }
+    /// Items in the reply's list or page.
+    pub fn items(&self) -> usize {
+        match self {
+            Self::Status(s) => s.sources.len().max(s.faces.len()),
+            Self::Alarms(p) => p.items.len(),
+            Self::Lag(p) => p.len(),
+            Self::Log(p) => p.items.len(),
+            Self::Sources(v) => v.sources.len(),
+            Self::Readings(v) => v.page.items.len(),
+            Self::Plant(v) => v.page.items.len(),
+            Self::Unsure(v) => v.page.items.len().max(v.columns.len()),
+            Self::UnknownWords(p) => p.items.len(),
+            Self::Health(_) | Self::Screens(_) => 0,
+        }
+    }
 }
 /// A reference to engine-owned candidate data; never an arbitrary local file path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -386,8 +485,11 @@ pub enum ContextResource {
 pub struct ContextChange {
     /// Category.
     pub resource: ContextResource,
-    /// Exact candidate.
+    /// Exact candidate: for an edit, the view it was made on, so a stale view is refused.
     pub candidate: Artifact,
+    /// A person's edit on that view; None for a prepared candidate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<crate::MappingEdit>,
 }
 /// Data movement uses reviewed engine-owned artifacts and existing log identities.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

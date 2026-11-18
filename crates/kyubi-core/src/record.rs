@@ -86,6 +86,9 @@ pub enum RecordType {
     SourcePosition = 16,
     /// Confirmed context snapshot in the sealed delivery chain.
     ContextSnapshot = 17,
+    /// An entrance's decision on one call, in the access log. 18 to 63 belong to the rules
+    /// contract (31 to 63 reserved); the context lane continues at 65.
+    AccessAudit = 64,
 }
 
 impl RecordType {
@@ -127,6 +130,7 @@ impl RecordType {
             28 => Some(Self::BindingDefinition),
             29 => Some(Self::SettingsRevision),
             30 => Some(Self::RulesPackRevision),
+            64 => Some(Self::AccessAudit),
 
             _ => None,
         }
@@ -211,6 +215,8 @@ pub enum Record {
     ContextSnapshot(crate::context_rows::Snapshot),
     /// Host-bound replay boundary.
     SourcePosition(crate::source_position::SourcePosition),
+    /// An entrance's decision on one call.
+    AccessAudit(crate::access_audit::AccessAudit),
     /// A reading exactly as received.
     RawPayload(RawReading),
     /// Possible loss between neighbouring sealed readings of a channel, by order.
@@ -280,6 +286,7 @@ impl Record {
             Record::Rules(v) => v.kind(),
             Record::ContextSnapshot(_) => RecordType::ContextSnapshot,
             Record::SourcePosition(_) => RecordType::SourcePosition,
+            Record::AccessAudit(_) => RecordType::AccessAudit,
             Record::RawPayload(_) => RecordType::RawPayload,
             Record::DataGap(_) => RecordType::DataGap,
             Record::CheckResult { .. } => RecordType::CheckResult,
@@ -306,6 +313,7 @@ impl Record {
             Record::Rules(value) => value.encode(enc),
             Record::ContextSnapshot(value) => value.encode(enc),
             Record::SourcePosition(value) => value.encode(enc),
+            Record::AccessAudit(value) => value.encode(enc),
             Record::RawPayload(reading) => reading.encode(enc),
             Record::DataGap(gap) => gap.encode(enc),
             Record::CheckResult {
@@ -368,6 +376,9 @@ impl Record {
             }
             RecordType::SourcePosition => {
                 Record::SourcePosition(crate::source_position::SourcePosition::decode(dec)?)
+            }
+            RecordType::AccessAudit => {
+                Record::AccessAudit(crate::access_audit::AccessAudit::decode(dec)?)
             }
             RecordType::RawPayload => Record::RawPayload(RawReading::decode(dec)?),
             RecordType::DataGap => Record::DataGap(DataGap::decode(dec)?),
@@ -434,9 +445,12 @@ mod tests {
                 RecordType::BusinessExecution,
                 RecordType::SourcePosition,
                 RecordType::ContextSnapshot,
+                RecordType::AccessAudit,
             ]
             .map(RecordType::code),
-            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+            [
+                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 64
+            ]
         );
         assert_eq!(
             [CheckOutcome::Pass, CheckOutcome::Flagged].map(CheckOutcome::code),
@@ -452,6 +466,159 @@ mod tests {
             .map(TombstoneReason::code),
             [1, 2, 3, 4]
         );
+    }
+
+    /// Every record kind. The match below does not compile until a new kind is listed here.
+    const EVERY_RECORD_TYPE: [RecordType; 31] = {
+        use RecordType::*;
+        [
+            RawPayload,
+            DataGap,
+            CheckResult,
+            Tombstone,
+            MappingChange,
+            GapRecovery,
+            MappingChangeProvenance,
+            GapRecoveryDedupe,
+            CommandAudit,
+            CommandExecution,
+            RuntimeConfig,
+            SourceLifecycle,
+            BusinessObservation,
+            BusinessActionAudit,
+            BusinessExecution,
+            SourcePosition,
+            ContextSnapshot,
+            Tick,
+            RuleResult,
+            RuleSkip,
+            RuleHealth,
+            IncidentEvent,
+            ActionRequest,
+            ActionRetraction,
+            BudgetSummary,
+            RuleCheckpoint,
+            RuleDefinition,
+            BindingDefinition,
+            SettingsRevision,
+            RulesPackRevision,
+            AccessAudit,
+        ]
+    };
+    const fn listed(kind: RecordType) -> bool {
+        use RecordType::*;
+        match kind {
+            RawPayload
+            | DataGap
+            | CheckResult
+            | Tombstone
+            | MappingChange
+            | GapRecovery
+            | MappingChangeProvenance
+            | GapRecoveryDedupe
+            | CommandAudit
+            | CommandExecution
+            | RuntimeConfig
+            | SourceLifecycle
+            | BusinessObservation
+            | BusinessActionAudit
+            | BusinessExecution
+            | SourcePosition
+            | ContextSnapshot
+            | Tick
+            | RuleResult
+            | RuleSkip
+            | RuleHealth
+            | IncidentEvent
+            | ActionRequest
+            | ActionRetraction
+            | BudgetSummary
+            | RuleCheckpoint
+            | RuleDefinition
+            | BindingDefinition
+            | SettingsRevision
+            | RulesPackRevision
+            | AccessAudit => true,
+        }
+    }
+
+    #[test]
+    fn no_two_record_kinds_share_a_code_and_each_code_reads_back_as_its_kind() {
+        let mut seen = std::collections::BTreeMap::new();
+        for kind in EVERY_RECORD_TYPE {
+            assert!(listed(kind));
+            if let Some(other) = seen.insert(kind.code(), kind) {
+                panic!("{kind:?} and {other:?} share record code {}", kind.code());
+            }
+            assert_eq!(
+                RecordType::from_code(kind.code()),
+                Some(kind),
+                "{kind:?} does not read back"
+            );
+        }
+        let readable = (0..=u8::MAX).filter_map(RecordType::from_code).count();
+        assert_eq!(
+            readable,
+            EVERY_RECORD_TYPE.len(),
+            "from_code knows a code no kind owns"
+        );
+        // The rules contract owns 18 to 63; the access record is 64.
+        assert_eq!(RecordType::AccessAudit.code(), 64);
+        for code in 31..=63 {
+            assert_eq!(
+                RecordType::from_code(code),
+                None,
+                "code {code} is reserved for rules"
+            );
+        }
+    }
+
+    #[test]
+    fn no_two_log_kinds_share_a_code_or_a_name() {
+        use crate::LogKind;
+        let every = [
+            LogKind::Raw,
+            LogKind::Derived,
+            LogKind::Mapping,
+            LogKind::Write,
+            LogKind::Rules,
+            LogKind::Definitions,
+            LogKind::Access,
+        ];
+        let listed = |kind: LogKind| match kind {
+            LogKind::Raw
+            | LogKind::Derived
+            | LogKind::Mapping
+            | LogKind::Write
+            | LogKind::Rules
+            | LogKind::Definitions
+            | LogKind::Access => true,
+        };
+        let mut codes = std::collections::BTreeSet::new();
+        let mut names = std::collections::BTreeSet::new();
+        for kind in every {
+            assert!(listed(kind));
+            assert!(
+                codes.insert(kind.code()),
+                "log code {} used twice",
+                kind.code()
+            );
+            assert!(
+                names.insert(kind.as_str()),
+                "log name {} used twice",
+                kind.as_str()
+            );
+            assert_eq!(LogKind::from_code(kind.code()), Some(kind));
+            let id: crate::LogId = format!("edge-1/{}", kind.as_str())
+                .parse()
+                .unwrap_or_else(|_| panic!("{kind:?}"));
+            assert_eq!(id.kind, kind);
+        }
+        assert_eq!(
+            (0..=u8::MAX).filter_map(LogKind::from_code).count(),
+            every.len()
+        );
+        assert_eq!(LogKind::Access.code(), 7);
     }
 
     #[test]

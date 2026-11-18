@@ -1518,3 +1518,18 @@ expires = "2027-05-15"
 scope = "licence"
 crates = ["async-opcua", "async-opcua-client", "async-opcua-core", "async-opcua-crypto", "async-opcua-macros", "async-opcua-nodes", "async-opcua-types"]
 licences = ["MPL-2.0"]
+
+[[exceptions]]
+name = "axe-core"
+packages = ["axe-core"]
+reason = "MPL-2.0. Pulled in by eslint-plugin-jsx-a11y, the accessibility lint the web code rules require. Lint tool only: never in web/dist, never shipped, never modified. Owner chose this exception 2026-11-17."
+added = "2026-11-17"
+expires = "2027-05-17"
+scope = "npm-licence"
+
+[[exceptions]]
+name = "GHSA-fc5q-39xc-vjpf"
+reason = "picomatch ReDoS, under Vite, Vitest and typescript-eslint. Build and lint tools only, fed only our own file patterns; never shipped. No fixed release exists (4.0.7 is the latest). Owner chose this exception 2026-11-17; remove when a fixed picomatch is released."
+added = "2026-11-17"
+expires = "2027-02-17"
+scope = "npm-advisory"

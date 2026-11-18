@@ -43,6 +43,8 @@ pub fn run(
         kyubi_core::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<ReadServices>,
 ) -> anyhow::Result<()> {
+    let door = crate::front_door::door_settings(config)?;
+    let door_credentials = credentials.clone();
     let setup = prepare_setup(config, args, credentials)?;
     let packages = build_packages(config, setup.edge.clone(), setup.settings)?;
     let status_every = Duration::from_millis(setup.settings.runtime.status_interval_ms.get());
@@ -53,6 +55,19 @@ pub fn run(
     runtime.block_on(async {
         let stop = CancellationToken::new();
         tokio::spawn(stop_on_signal(stop.clone()));
+        if let Some(settings) = door {
+            // In this process: no second program to start, and it stops with the run.
+            let ports = crate::front_door::Ports::start(config, crate::log_view::now)?;
+            let server =
+                kyubi_front_door::Server::bind(settings, ports.engine(), door_credentials.as_ref())
+                    .await
+                    .map_err(|e| anyhow!("the web front door cannot start: {e}"))?;
+            let address = server
+                .local_addr()
+                .map_err(|e| anyhow!("the web front door cannot start: {e}"))?;
+            println!("Web front door: http://{address}/ (log in with your front door token)");
+            tokio::spawn(server.serve(stop.clone().cancelled_owned()));
+        }
         let mut out = std::io::stdout();
         pipeline(setup, stop, status_every, &mut out, packages)
             .await
