@@ -1,0 +1,34 @@
+[package]
+name = "sealed-link"
+description = "Confirmed sealed-log delivery over HTTPS/mTLS, built on reqwest, rustls and the installed sink contract"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+[package.metadata.kyubi]
+package = true
+[dependencies]
+kyubi-core.workspace = true
+kyubi-engine-api.workspace = true
+kyubi-sink-process.workspace = true
+kyubi-process.workspace = true
+kyubi-security.workspace = true
+kyubi-http-sink = { path = "../kyubi-http-sink" }
+reqwest.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+tokio = { workspace = true, features = ["io-std", "rt-multi-thread", "macros", "fs"] }
+[dev-dependencies]
+kyubi-front-door.workspace = true
+kyubi-nexo = { path = "../kyubi-nexo", features = ["test-support"] }
+tempfile.workspace = true
+rusqlite.workspace = true
+
+kyubi-core = { workspace = true, features = ["test-support"] }
+kyubi-sink-process = { workspace = true, features = ["test-support"] }
+[lints]
+workspace = true

@@ -15,7 +15,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::bind(
         settings,
         engine.ports(),
-        &kyubi_security::credentials::Resolver::environment(),
+        std::sync::Arc::new(kyubi_security::credentials::Resolver::environment()),
     )
     .await?;
     println!(

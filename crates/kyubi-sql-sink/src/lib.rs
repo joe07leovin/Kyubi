@@ -19,6 +19,8 @@ pub use values::Param;
 
 /// Exact evidence under a stable log/position key. A conflicting value must fail.
 pub struct Row {
+    /// Immutable site identity, sealed or the original box for older evidence.
+    pub site: String,
     /// Complete log name from the host header.
     pub log_name: String,
     /// Full log identity, independent of the destination session.
@@ -36,6 +38,7 @@ impl Row {
     /// One lossless row construction shared by every destination.
     pub fn from_envelope(log: &LogId, envelope: &Envelope) -> Self {
         Self {
+            site: envelope.site(log).to_string(),
             log_name: log.to_string(),
             log: log.genesis().to_string(),
             position: envelope.id().get().to_string(),

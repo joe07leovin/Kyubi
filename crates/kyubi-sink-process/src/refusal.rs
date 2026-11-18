@@ -15,6 +15,8 @@ pub(crate) struct Refusals {
     pub(crate) alarms: Option<Arc<dyn AlarmSink>>,
     pub(crate) stopped: Option<String>,
     pub(crate) in_row: u32,
+    /// Declared by the package: a refusal stops it, nothing is set aside or skipped.
+    pub(crate) ordered: bool,
 }
 fn storage(error: SetAsideError) -> Error {
     Error::Detail(error.to_string())
@@ -75,6 +77,12 @@ impl Refusals {
     ) -> Result<(), Error> {
         let at = envelope.id();
         self.in_row = self.in_row.saturating_add(1);
+        if self.ordered {
+            let cause = format!(
+                "record {at} refused: {reason}; an ordered destination sends nothing after it"
+            );
+            return Err(self.stop(destination, log, at, cause).await);
+        }
         let (Some(store), Some(policy)) = (self.store.clone(), self.policy.clone()) else {
             return Err(self
                 .stop(

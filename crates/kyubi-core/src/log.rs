@@ -208,6 +208,20 @@ impl FromStr for LogId {
     }
 }
 
+/// Complete attributed identity without changing an existing log's genesis or sequence.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SiteRecordRef {
+    /// Site sealed with the record, or the original box for pre-enrolment evidence.
+    pub site: EdgeId,
+    /// Immutable original evidence location.
+    pub record: RecordRef,
+}
+impl fmt::Display for SiteRecordRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}", self.site, self.record)
+    }
+}
+
 /// Points at one record in one log. Displays as `<log>#<seq>`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RecordRef {

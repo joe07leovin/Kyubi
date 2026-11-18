@@ -2206,6 +2206,7 @@ dependencies = [
  "kyubi-integration",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
+ "kyubi-nexo",
  "kyubi-parquet",
  "kyubi-process",
  "kyubi-security",
@@ -2219,6 +2220,7 @@ dependencies = [
  "sha2 0.11.0",
  "tempfile",
  "termtree",
+ "thiserror",
  "tokio",
  "tokio-util",
  "toml",
@@ -2479,6 +2481,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-sink-process",
  "reqwest",
+ "thiserror",
 ]
 
 [[package]]
@@ -2637,6 +2640,28 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "kyubi-nexo"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "getrandom 0.4.3",
+ "kyubi-core",
+ "kyubi-engine-api",
+ "kyubi-fs",
+ "kyubi-process",
+ "kyubi-security",
+ "kyubi-wal",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "toml",
+ "tracing",
 ]
 
 [[package]]
@@ -4653,6 +4678,30 @@ name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
+
+[[package]]
+name = "sealed-link"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "kyubi-engine-api",
+ "kyubi-front-door",
+ "kyubi-http-sink",
+ "kyubi-nexo",
+ "kyubi-process",
+ "kyubi-security",
+ "kyubi-sink-process",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "toml",
+ "zeroize",
+]
 
 [[package]]
 name = "secrecy"

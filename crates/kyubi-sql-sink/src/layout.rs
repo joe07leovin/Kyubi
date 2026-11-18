@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Field {
+    Site,
     RecordKind,
     SourceTime,
     ObservedTime,
@@ -282,6 +283,7 @@ impl Layout {
     pub fn field(row: &Row, field: Field, log_name: &str) -> Value {
         let r = &row.readable;
         match field {
+            Field::Site => serde_json::json!(row.site),
             Field::RecordKind => serde_json::json!(r.kind),
             Field::SourceTime => serde_json::json!(r.source_time_ms),
             Field::ObservedTime => serde_json::json!(r.observed_time_ms),
@@ -539,6 +541,7 @@ mod tests {
         readable.value_bool = None;
         readable.value_text = None;
         Row {
+            site: log.edge.to_string(),
             context: None,
             log_name: log.to_string(),
             log: log.genesis().to_string(),
@@ -553,7 +556,7 @@ mod tests {
         let r = row();
         assert_eq!(
             l.names(),
-            "log_id,position,kind,source_time_ms,observed_time_ms,device,point,value_type,value_i64,value_u64,value_f64,value_bool,value_text,quality,native_status"
+            "log_id,position,kind,source_time_ms,observed_time_ms,device,point,value_type,value_i64,value_u64,value_f64,value_bool,value_text,quality,native_status,site"
         );
         let j = l.object(&r, "fixture/raw", true).unwrap();
         assert_eq!(j["log"], "fixture/raw");

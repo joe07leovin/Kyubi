@@ -8,3 +8,9 @@ mod ports;
 pub use ports::*;
 /// Reusable, transport-independent contract checks for controlled engine fixtures.
 pub mod conformance;
+
+/// Central enrolment and confirmed sealed-copy capability.
+pub mod link;
+
+/// Shared plant and central site observations.
+pub mod sites;
