@@ -74,19 +74,27 @@ producer_replays = true
 fixture = "20,000 selected points changing every 5 seconds (4,000 nominal values/s); asyncua 2.1.0 and librdkafka MockCluster. One kill during load, destination outage and catch-up."
 host_policy = { "admission.max_capacity" = 8388608 }
 
+# Capacity is measured on optimised builds end to end: the destination package, the
+# loopback broker and the independent observer (debug builds capped delivery near 2,000/s).
 [case.destination_override]
 duplicates = "identical-evidence"
+artifact = "{root}/target/release/kyubi-kafka-adapter{suffix}"
+manifest_command = ["{root}/target/release/kyubi-kafka-adapter{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "--release", "-p", "kyubi-kafka"], ["cargo", "build", "--locked", "--release", "-p", "kyubi-kafka", "--example", "kafka_smoke_consumer"], ["cargo", "build", "--locked", "--release", "-p", "kyubi-kafka", "--example", "kafka_loopback_broker"]]
+simulator_command = ["{python}", "{root}/connectors/native-kafka/loopback_broker.py", "{owner}", "{receipts}", "release"]
 
 [case.source_override]
 artifact = "{root}/target/release/kyubi-opcua-adapter{suffix}"
 build_commands = [["cargo", "build", "--locked", "--release", "-p", "kyubi-connectors"]]
 simulator_command = ["{python}", "{root}/connectors/native-opcua/tests/rehearsal.py", "--serve", "{work}/reference-server", "--port", "{port}", "--stress", "{work}/source-profile.json"]
 channels_file = "{work}/channels.json"
-# Open contains the declared selection (~3.9 MB); reply pages stay at 1 MB.
-policy = { interval_ms = 100, channels = 20000, request_bytes = 8388608, response_bytes = 1000000 }
+# Open contains the declared selection (~3.9 MB). A read may return one full pass of all
+# points (10,000 values, <8 MiB), so a page never caps intake below the offered rate.
+policy = { interval_ms = 100, channels = 20000, request_bytes = 8388608, response_bytes = 8388608, values = 10000 }
 # At 20,000 points a Publish may contain several ticks; 100,000 entries are
 # admitted but the 128 chunks / <8 MiB message and 256 MiB queue caps remain finite.
-settings = { endpoint = "{endpoint}", browse_root = "{browse_root}", security_mode = "none", acknowledge_insecure = "true", sdk_max_array_length = "100000", sdk_max_chunk_count = "128", sdk_max_message_size = "8388480" }
+# The package's output queue holds one pass of all points (it capped pages at 256).
+settings = { endpoint = "{endpoint}", browse_root = "{browse_root}", security_mode = "none", acknowledge_insecure = "true", sdk_max_array_length = "100000", sdk_max_chunk_count = "128", sdk_max_message_size = "8388480", source_output_capacity = "20000" }
 
 [case.source_profile]
 points = 20000
@@ -96,6 +104,66 @@ group_prefix = "Group-"
 # The passive witness retains handles for late responses, including retired
 # setup sessions. Ten full selections cover review/apply plus four measured
 # starts; the old five-selection allowance exhausted during the third start.
+maximum_monitored_items = 200000
+point_prefix = "Counter-"
+source = "opcua"
+period_seconds = 5.0
+control_poll_seconds = 0.05
+ledger = "{work}/sent.jsonl"
+ledger_bytes = 4294967296
+inventory = "{work}/channels.json"
+start = "{work}/start"
+stop = "{work}/stop"
+finished = "{work}/finished"
+claims = "{work}/claims.json"
+channel_settings = { sampling_interval_ms = "100", queue_size = "200" }
+
+# The same 20,000 points delivered to a real Kafka-protocol broker. The loopback mock keeps
+# only ~5 MiB per partition and trims the oldest; after an outage a fast catch-up outruns
+# any observer, so its counts cannot qualify a million-record run. Proven 2026-11-18: the
+# observer's Kafka offsets jumped 326,003 -> 722,292 while every record was acknowledged.
+[[case]]
+id = "plant-scale-20000-server"
+readiness_kill_marker = "{work}/first-monitored-item"
+scenario = "restarts"
+length_seconds = { short = 500 }
+restart_reserve_seconds = 60
+command_seconds = 300
+warmup_seconds = 90
+source_finished = true
+source_claims = true
+source = "opcua"
+destination = "kafka"
+offered_values_per_second = 4000
+minimum_initial_readings = 20000
+minimum_initial_channels = 20000
+source_duplicates = "identical-state"
+producer_replays = true
+fixture = "20,000 selected points changing every 5 seconds (4,000 nominal values/s); asyncua 2.1.0; Redpanda v24.3.18 (one CPU/1 GiB) paused for the outage. One kill during load, destination outage and catch-up."
+host_policy = { "admission.max_capacity" = 8388608 }
+down_commands = [["docker", "pause", "{owner}"]]
+up_commands = [["docker", "unpause", "{owner}"]]
+
+[case.destination_override]
+duplicates = "identical-evidence"
+artifact = "{root}/target/release/kyubi-kafka-adapter{suffix}"
+manifest_command = ["{root}/target/release/kyubi-kafka-adapter{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "--release", "-p", "kyubi-kafka"], ["cargo", "build", "--locked", "--release", "-p", "kyubi-kafka", "--example", "kafka_smoke_consumer"]]
+simulator_command = ["{python}", "{root}/connectors/native-kafka/smoke_broker.py", "{owner}", "{port}", "{receipts}", "release"]
+
+[case.source_override]
+artifact = "{root}/target/release/kyubi-opcua-adapter{suffix}"
+build_commands = [["cargo", "build", "--locked", "--release", "-p", "kyubi-connectors"]]
+simulator_command = ["{python}", "{root}/connectors/native-opcua/tests/rehearsal.py", "--serve", "{work}/reference-server", "--port", "{port}", "--stress", "{work}/source-profile.json"]
+channels_file = "{work}/channels.json"
+policy = { interval_ms = 100, channels = 20000, request_bytes = 8388608, response_bytes = 8388608, values = 10000 }
+settings = { endpoint = "{endpoint}", browse_root = "{browse_root}", security_mode = "none", acknowledge_insecure = "true", sdk_max_array_length = "100000", sdk_max_chunk_count = "128", sdk_max_message_size = "8388480", source_output_capacity = "20000" }
+
+[case.source_profile]
+points = 20000
+readiness_marker = "{work}/first-monitored-item"
+nodes_per_group = 500
+group_prefix = "Group-"
 maximum_monitored_items = 200000
 point_prefix = "Counter-"
 source = "opcua"

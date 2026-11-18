@@ -5,10 +5,12 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-EXAMPLES = ROOT / 'target/debug/examples'
 SUFFIX = '.exe' if sys.platform == 'win32' else ''
 
-owner, receipts = sys.argv[1:]
+# Optional third argument: the build profile of the broker and observer ("debug" by default).
+# Capacity cases use "release" so the test rig is never slower than the product it measures.
+owner, receipts, *profile = sys.argv[1:]
+EXAMPLES = ROOT / 'target' / (profile[0] if profile else 'debug') / 'examples'
 broker = subprocess.Popen([str(EXAMPLES / ('kafka_loopback_broker' + SUFFIX))],
                           stdout=subprocess.PIPE, text=True)
 ready = broker.stdout.readline().strip()
