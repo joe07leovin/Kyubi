@@ -156,7 +156,30 @@ async fn one_hundred_partial_seals_recover_every_record_once() {
 fn edit_keeps_open_incident_and_refuses_action_rename() {
     use kyubi_core::rules::{Bytes, RuleDefinition, definition_hash, tests_digest};
     for carry in [false, true] {
-        let mut engine = support::engine();
+        let policy = support::policy();
+        let pack = support::pack();
+        let plans = ["test-rule", "other-rule"]
+            .into_iter()
+            .map(|id| {
+                kyubi_rules_engine::plan::Plan::check(
+                    &support::rule().replace("test-rule", id),
+                    &support::binding().replace("test-rule", id),
+                    &pack,
+                    &policy,
+                    BTreeMap::new(),
+                )
+                .expect("plan")
+            })
+            .collect();
+        let mut engine = kyubi_rules_engine::runtime::Engine::new(
+            kyubi_core::rules::SiteId::new("site-a").expect("site"),
+            support::log(LogKind::Rules),
+            plans,
+            pack,
+            policy,
+            kyubi_core::Hash32::from_bytes([0; 32]),
+        )
+        .expect("engine");
         let model = support::layout();
         let raw_log = support::log(LogKind::Raw);
         let def_log = support::log(LogKind::Definitions);
@@ -273,7 +296,7 @@ fn edit_keeps_open_incident_and_refuses_action_rename() {
                     .expect("record"),
             )
             .expect("seal");
-        let before = engine.head().cloned();
+
         let refusal = engine
             .tick(
                 Tick {
@@ -289,12 +312,38 @@ fn edit_keeps_open_incident_and_refuses_action_rename() {
                         },
                     ],
                 },
-                BTreeMap::from([(raw_log, Vec::new()), (def_log, vec![renamed])]),
+                BTreeMap::from([
+                    (raw_log.clone(), Vec::new()),
+                    (def_log.clone(), vec![renamed]),
+                ]),
                 &model,
             )
-            .expect_err("rename refused while open");
-        assert!(refusal.to_string().contains("action"));
-        assert_eq!(engine.head(), before.as_ref());
+            .expect("refusal must not halt the site");
+        assert!(refusal.iter().any(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleHealth(h))
+            if h.state == kyubi_core::rules::HealthState::Refused && h.detail.contains("action renames"))));
+        let continued = engine
+            .tick(
+                Tick {
+                    event_time: 8000,
+                    positions: vec![
+                        Position {
+                            log: raw_log,
+                            seq: 2,
+                        },
+                        Position {
+                            log: def_log,
+                            seq: 2,
+                        },
+                    ],
+                },
+                BTreeMap::new(),
+                &model,
+            )
+            .expect("next tick passes rejected definition");
+        assert!(continued.iter().any(
+            |e| matches!(e.record(), Record::Rules(RulesRecord::RuleResult(r))
+            if r.rule_id.as_str() == "other-rule")
+        ));
     }
 }
 

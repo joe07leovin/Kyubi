@@ -422,7 +422,46 @@ impl Engine {
             }
             self.world
                 .apply(&log, &envelope, tick.event_time, &self.policy)?;
-            self.definition(envelope.record(), tick.event_time, model, &mut out)?;
+            if let Err(cause) = self.definition(envelope.record(), tick.event_time, model, &mut out)
+            {
+                let id = match envelope.record() {
+                    Record::Rules(RulesRecord::RuleDefinition(d)) => d.rule_id.clone(),
+                    Record::Rules(RulesRecord::BindingDefinition(d)) => d.rule_id.clone(),
+                    _ => return Err(cause),
+                };
+                // The rejected proposal is consumed, but never replaces the active definition.
+                // Removing its pending pair also allows a later corrected proposal to retry.
+                self.pending_definitions.remove(id.as_str());
+                let instances = self
+                    .slots
+                    .keys()
+                    .filter(|(rule, _)| rule == id.as_str())
+                    .map(|(_, instance)| {
+                        if instance.is_empty() {
+                            InstanceKey::Across
+                        } else {
+                            InstanceKey::Thing(instance.clone())
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                for instance in if instances.is_empty() {
+                    vec![InstanceKey::Across]
+                } else {
+                    instances
+                } {
+                    self.emit(
+                        RulesRecord::RuleHealth(RuleHealth {
+                            site: self.site.clone(),
+                            rule_id: id.clone(),
+                            instance,
+                            state: HealthState::Refused,
+                            since: tick.event_time,
+                            detail: format!("refused: {cause}"),
+                        }),
+                        &mut out,
+                    )?;
+                }
+            }
             self.index(model)?;
             self.retained
                 .push((log.clone(), envelope.clone(), tick.event_time));
