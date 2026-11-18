@@ -1839,3 +1839,78 @@ async fn advance_retry_uses_the_durable_prefix_head() {
         );
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn derived_replay_merges_source_heads_in_event_time_order() {
+    use kyubi_core::{EdgeId, Hash32, LogId, rules::SiteId};
+    use kyubi_rules_engine::{host, plan::Plan, runtime::Engine};
+    let pack = support::pack();
+    let policy = support::policy();
+    let rule = support::rule()
+        .replace("windows:\n  sample: {span: 2s, ends_at: tick 2s}\n", "")
+        .replace(
+            "when: [{on_change: [x]}, {every: 2s}]",
+            "when: [{on_change: [x]}]",
+        )
+        .replace("late_up_to: 2s", "late_up_to: 0s");
+    let plan =
+        Plan::check(&rule, &support::binding(), &pack, &policy, BTreeMap::new()).expect("plan");
+    let engine = Engine::new(
+        SiteId::new("site-a").expect("site"),
+        support::log(LogKind::Rules),
+        vec![plan],
+        pack,
+        policy,
+        Hash32::from_bytes([0; 32]),
+    )
+    .expect("engine");
+    let mut a = Chain::new(support::log(LogKind::Raw));
+    let mut b = Chain::new(LogId {
+        edge: EdgeId::new("edge-b").expect("edge"),
+        kind: LogKind::Raw,
+    });
+    let rows = BTreeMap::from([
+        (
+            a.log().clone(),
+            vec![
+                a.append(support::snapshot()).expect("context"),
+                a.append(support::reading(1000, 11)).expect("a1"),
+                a.append(support::reading(4000, 14)).expect("a2"),
+            ],
+        ),
+        (
+            b.log().clone(),
+            vec![
+                b.append(support::reading(2000, 12)).expect("b1"),
+                b.append(support::reading(3000, 13)).expect("b2"),
+            ],
+        ),
+    ]);
+    let report = host::replay_derived(engine, rows, std::sync::Arc::new(support::layout()))
+        .await
+        .expect("derived replay");
+    assert!(report.derived_time);
+    let times = report
+        .records
+        .iter()
+        .filter_map(|e| match e.record() {
+            Record::Rules(RulesRecord::Tick(t)) => Some(t.event_time),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(times, [1000, 2000, 3000, 4000]);
+    let values = report
+        .records
+        .iter()
+        .filter_map(|e| match e.record() {
+            Record::Rules(RulesRecord::RuleResult(r)) if r.final_result => Some(r.value.clone()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        values,
+        (11..=14)
+            .map(|n| kyubi_core::rules::Value::Integer(n, "1".into()))
+            .collect::<Vec<_>>()
+    );
+}

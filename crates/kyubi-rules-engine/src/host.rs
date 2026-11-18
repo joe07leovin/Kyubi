@@ -591,35 +591,51 @@ pub async fn replay_derived(
         .map(|p| (p.log, p.seq))
         .collect::<BTreeMap<_, _>>();
     let mut records = Vec::new();
-    for (log, rows) in rows {
-        for envelope in rows {
-            let at = event_time(&envelope).unwrap_or(now).max(now);
-            if at > now && !pending.is_empty() {
-                let tick = Tick {
-                    event_time: now,
-                    positions: positions
-                        .iter()
-                        .map(|(log, seq)| Position {
-                            log: log.clone(),
-                            seq: *seq,
-                        })
-                        .collect(),
-                };
-                let (next, output) =
-                    evaluate(engine, tick, std::mem::take(&mut pending), model.clone()).await?;
-                if records.len().saturating_add(output.len()) > next.policy.report_records {
-                    return Err(crate::runtime::Error::Evidence(
-                        "replay report record budget exceeded".into(),
-                    )
-                    .into());
-                }
-                engine = next;
-                records.extend(output);
+    let mut sources = rows
+        .into_iter()
+        .map(|(log, rows)| (log, std::collections::VecDeque::from(rows)))
+        .collect::<BTreeMap<_, _>>();
+    // Merge source heads by time, preserving each sealed source's sequence order.
+    // Equal times use LogId order, exactly as captured ticks do.
+    while let Some(log) = sources
+        .iter()
+        .filter_map(|(log, rows)| {
+            rows.front()
+                .map(|row| (event_time(row).unwrap_or(now).max(now), log))
+        })
+        .min()
+        .map(|(_, log)| log.clone())
+    {
+        let envelope = sources
+            .get_mut(&log)
+            .and_then(|rows| rows.pop_front())
+            .ok_or_else(|| Error::Missing(log.clone()))?;
+        let at = event_time(&envelope).unwrap_or(now).max(now);
+        if at > now && !pending.is_empty() {
+            let tick = Tick {
+                event_time: now,
+                positions: positions
+                    .iter()
+                    .map(|(log, seq)| Position {
+                        log: log.clone(),
+                        seq: *seq,
+                    })
+                    .collect(),
+            };
+            let (next, output) =
+                evaluate(engine, tick, std::mem::take(&mut pending), model.clone()).await?;
+            if records.len().saturating_add(output.len()) > next.policy.report_records {
+                return Err(crate::runtime::Error::Evidence(
+                    "replay report record budget exceeded".into(),
+                )
+                .into());
             }
-            now = at;
-            positions.insert(log.clone(), envelope.id().get());
-            pending.entry(log.clone()).or_default().push(envelope);
+            engine = next;
+            records.extend(output);
         }
+        now = at;
+        positions.insert(log.clone(), envelope.id().get());
+        pending.entry(log.clone()).or_default().push(envelope);
     }
     if !pending.is_empty() {
         let tick = Tick {
