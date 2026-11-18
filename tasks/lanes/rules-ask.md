@@ -20,13 +20,27 @@ How (four steps, each its own small part with tests):
    words were not found; never call the model. Keep this a separate function with a typed
    input and output: it will later be exposed to outside assistants (MCP), so no CLI or model
    details inside it.
-2. Model call behind one interface (`Drafter`), so a local model can replace it later. First
-   implementation: Claude Messages API over HTTPS with the workspace's reqwest (no SDK exists
-   for Rust; raw HTTP):
+2. Model call, plug and play (owner 2026-11-18: "Claude now, offline later, no hardcoding").
+   Kyubi's side knows only one contract, `Drafter`: input = instructions, the rule format
+   (JSON Schema with the slice's names as enums), the slice, the sentence; output = the
+   draft as JSON text, or a typed refusal / cut-off / unavailable. Kyubi validates every
+   answer itself and never trusts a provider. No provider name, URL, header, model id or
+   provider feature appears outside its provider. The provider is chosen in site settings
+   (`[ask] provider = "<id>"` plus that provider's own settings block) and is installed and
+   reviewed like an adapter package (digest, declared network use, credentials as references),
+   so a site swaps providers without a Kyubi release. A site with no provider configured gets
+   a plain "Ask is not set up here" and everything else works.
+   Ship two providers: (a) a local, offline one speaking the OpenAI-compatible chat
+   endpoint that llama.cpp, Ollama and vLLM serve on the site's own machine (URL and model
+   from settings; JSON-schema constrained output where the server supports it, otherwise
+   plain JSON that Kyubi validates), tested against a stub server; (b) Claude, below. Adding
+   a third provider must need no change in Kyubi's code: prove it with a test provider.
+   First provider in detail, Claude Messages API over HTTPS with the workspace's reqwest (no
+   SDK exists for Rust; raw HTTP):
    - POST https://api.anthropic.com/v1/messages; headers `x-api-key` (from the credential
      provider as a reference, never a file or log), `anthropic-version: 2026-10-21`,
      `content-type: application/json`.
-   - Model from settings, default `claude-opus-5-5`; `output_config: {effort: "high",
+   - Model from the provider's settings (shipped example: `claude-opus-5-5`); `output_config: {effort: "high",
      format: {type: "json_schema", schema: <the rule schema with every name field an enum of
      the slice's real names>}}`. The API needs `additionalProperties: false` on every object
      and does not enforce numeric or length limits: Kyubi's own checker enforces those.
