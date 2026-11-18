@@ -257,6 +257,7 @@ fn mapping_rows(
                 if let Some(unit) = &mapping.uom {
                     fields.insert("uom".into(), unit.to_string());
                 }
+                fields.extend(kyubi_context::engineering::row_fields(context, mapping));
             }
             if !fields.contains_key("context")
                 && context

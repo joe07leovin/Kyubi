@@ -34,6 +34,9 @@ pub struct Layout {
     pub context_identity: bool,
     /// Logical field slot to emitted JSON key.
     pub keys: BTreeMap<String, String>,
+    /// Sparkplug shape (`flat` when absent) and its template settings.
+    #[serde(default)]
+    pub sparkplug: Option<crate::kokonoe_template::TemplateLayout>,
     /// Shared quality table; absent keeps the centrally owned shipped table.
     #[serde(skip)]
     pub quality: kyubi_core::presentation::QualityWords,
@@ -80,6 +83,9 @@ impl Layout {
     /// Require all declared roles and reject duplicate, empty or malformed names.
     pub fn validate(&self) -> Result<(), String> {
         self.quality.validate().map_err(|error| error.to_string())?;
+        if let Some(sparkplug) = &self.sparkplug {
+            sparkplug.validate()?;
+        }
         if let Some(context) = &self.context {
             crate::TopicRoot::new(&context.root).map_err(|e| e.to_string())?;
             context.validate().map_err(|e| e.to_string())?;

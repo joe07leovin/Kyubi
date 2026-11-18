@@ -59,6 +59,18 @@ pub trait KokonoeTransport: Send {
     /// Takes effect from the next `connect`.
     fn set_will(&mut self, topic: &str, payload: Vec<u8>);
 
+    /// Topic filters to subscribe at QoS 1 on every `connect` (standard
+    /// commands, ADR 0042). Takes effect from the next `connect`. A
+    /// transport without inbound support ignores it.
+    fn set_subscriptions(&mut self, _filters: Vec<String>) {}
+
+    /// The next publication received on the subscribed filters as
+    /// (topic, payload), if one is waiting. Never blocks; the adapter
+    /// bounds what it keeps and drops (and logs) beyond that.
+    fn try_next_message(&mut self) -> Option<(String, Vec<u8>)> {
+        None
+    }
+
     /// An unconsumed (re)connect observation, if any. Never blocks.
     /// Bounded adapters may coalesce observations, but must report that a
     /// reconnect occurred and preserve any `false` until consumed. `false`

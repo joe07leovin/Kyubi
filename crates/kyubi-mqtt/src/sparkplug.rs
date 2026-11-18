@@ -10,7 +10,16 @@
 //! Records the face already saw (a replay after a rebirth) go out
 //! `is_historical`. If the transport reports a reconnect of its own, the
 //! publisher disconnects and connects again under the next bdSeq, so every
-//! connection has its own bdSeq and birth. Every message is QoS 1 (a
+//! connection has its own bdSeq and birth. With templates on, a sealed
+//! context change that gives new Template definitions is one rebirth (NBIRTH
+//! under the same bdSeq, then every DBIRTH) once the layout's pacing window
+//! has passed since the first change, however many changes came in it.
+//! A host's `Node Control/Rebirth` on NCMD (ADR 0042) is answered the same
+//! way, paced by the same window from the last birth, so a flood of requests
+//! gives one rebirth per window; each request is kept in a bounded record
+//! beside the position file. Nothing else on NCMD or DCMD is acted on:
+//! it is refused and logged once.
+//! Every message is QoS 1 (a
 //! deliberate deviation from the spec's QoS 0, so the position advances
 //! over `PUBACK`s) and never retained.
 
@@ -21,6 +30,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::kokonoe_sparkplug::{MessageType, REBIRTH_METRIC};
 use crate::{BdSeq, KokonoeTransport, PublishToken, SparkplugFace};
 use async_trait::async_trait;
 use kyubi_core::{
@@ -105,6 +115,70 @@ impl BdSeqFile {
     }
 }
 
+/// One host rebirth request. MQTT does not name the sender; what the host
+/// put in its payload is kept.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RebirthRequest {
+    /// When Kokonoe read it, ms since the epoch.
+    pub received_ms: i64,
+    /// The host's own payload or metric timestamp.
+    pub host_timestamp_ms: Option<u64>,
+    /// The payload `uuid`, when the host sets one (cut to 64 characters).
+    pub uuid: Option<String>,
+}
+
+/// The newest host rebirth requests, `<position>.rebirths` (JSON), at most
+/// the layout's `rebirth_requests_kept`, replaced atomically.
+#[derive(Debug, Clone)]
+pub struct RebirthRequests {
+    path: PathBuf,
+    kept: usize,
+}
+
+impl RebirthRequests {
+    /// The record beside `position`.
+    pub fn beside(position: &PositionFile, kept: u64) -> Self {
+        let mut name = OsString::from(position.path().as_os_str());
+        name.push(".rebirths");
+        Self {
+            path: PathBuf::from(name),
+            kept: usize::try_from(kept).unwrap_or(usize::MAX),
+        }
+    }
+
+    /// Its path.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The kept requests, oldest first; empty if none or unreadable.
+    pub fn load(&self) -> Vec<RebirthRequest> {
+        let limit = u64::try_from(self.kept.saturating_mul(512)).unwrap_or(u64::MAX);
+        match File::open(&self.path) {
+            Ok(file) => serde_json::from_reader(io::Read::take(file, limit)).unwrap_or_default(),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    /// Adds `new`, keeps the newest `kept`, replaces the file.
+    ///
+    /// # Errors
+    /// Writing or renaming the file failed.
+    pub fn record(&self, new: Vec<RebirthRequest>) -> io::Result<()> {
+        let mut all = self.load();
+        all.extend(new);
+        let skip = all.len().saturating_sub(self.kept);
+        let bytes = serde_json::to_vec(&all[skip..]).map_err(io::Error::other)?;
+        let tmp = self.path.with_extension("rebirths.tmp");
+        {
+            let mut file = File::create(&tmp)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+        }
+        kyubi_fs::rename(&tmp, &self.path)
+    }
+}
+
 fn system_now() -> TimestampMs {
     let ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -130,6 +204,12 @@ pub struct SparkplugPublisher<T> {
     view_built: bool,
     connected: bool,
     birth_pending: bool,
+    rebirth_at: Option<Instant>,
+    requested: bool,
+    last_birth: Option<Instant>,
+    pace: Duration,
+    requests: RebirthRequests,
+    refused: std::collections::BTreeSet<String>,
     broken: bool,
     next_bd: BdSeq,
     current_bd: Option<BdSeq>,
@@ -167,8 +247,18 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
         settings: crate::MqttSettings,
     ) -> Result<Self, PublisherConfigError> {
         config.validate_with_settings(settings)?;
+        let layout = face
+            .rebirth_layout()
+            .cloned()
+            .unwrap_or_else(crate::kokonoe_template::TemplateLayout::shipped);
+        let mut transport = transport;
+        transport.set_subscriptions(vec![
+            face.map().topic(MessageType::NCmd, None),
+            face.map().topic(MessageType::DCmd, Some("+")),
+        ]);
         let position = file.load(&log).position();
         let bd_file = BdSeqFile::beside(&file);
+        let requests = RebirthRequests::beside(&file, layout.rebirth_requests_kept);
         let next_bd = bd_file.load().map_or(BdSeq::new(0), BdSeq::next);
         Ok(Self {
             transport,
@@ -191,6 +281,12 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
             view_built: false,
             connected: false,
             birth_pending: false,
+            rebirth_at: None,
+            requested: false,
+            last_birth: None,
+            pace: Duration::from_millis(layout.rebirth_pace_ms),
+            requests,
+            refused: std::collections::BTreeSet::new(),
             broken: false,
             next_bd,
             current_bd: None,
@@ -319,6 +415,7 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
         self.current_bd = Some(bd);
         self.next_bd = bd.next();
         self.birth_pending = true;
+        self.rebirth_at = None;
         self.rewind();
         true
     }
@@ -363,8 +460,61 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
         {
             return false;
         }
+        self.last_birth = Some(Instant::now());
         tracing::info!(bd_seq = bd.get(), "kokonoe sparkplug birth published");
         true
+    }
+
+    /// Reads what hosts sent on NCMD/DCMD: a rebirth request is noted (and
+    /// recorded); anything else is refused and logged once per kind.
+    async fn commands(&mut self) {
+        let ncmd = self.face.map().topic(MessageType::NCmd, None);
+        let mut seen = Vec::new();
+        while let Some((topic, payload)) = self.transport.try_next_message() {
+            let received = (self.clock)().get();
+            if topic != ncmd {
+                self.refuse(&format!("{topic}: commands here are not acted on"));
+                continue;
+            }
+            let Ok(payload) = crate::sparkplug_proto::decode(&payload) else {
+                self.refuse("NCMD payload does not decode");
+                continue;
+            };
+            for metric in payload.metrics {
+                let name = metric.name.clone().unwrap_or_default();
+                if name == REBIRTH_METRIC
+                    && metric.value
+                        == Some(crate::sparkplug_proto::metric::Value::BooleanValue(true))
+                {
+                    self.requested = true;
+                    seen.push(RebirthRequest {
+                        received_ms: received,
+                        host_timestamp_ms: payload.timestamp.or(metric.timestamp),
+                        uuid: payload.uuid.as_ref().map(|u| u.chars().take(64).collect()),
+                    });
+                } else {
+                    let name: String = name.chars().take(80).collect();
+                    self.refuse(&format!("NCMD metric {name:?} is not acted on"));
+                }
+            }
+        }
+        if !seen.is_empty() {
+            tracing::info!(
+                requests = seen.len(),
+                "kokonoe sparkplug rebirth requested by a host"
+            );
+            let requests = self.requests.clone();
+            let saved = tokio::task::spawn_blocking(move || requests.record(seen)).await;
+            if let Ok(Err(err)) | Err(err) = saved.map_err(std::io::Error::other) {
+                tracing::warn!(error = %err, "kokonoe sparkplug could not record rebirth requests");
+            }
+        }
+    }
+
+    fn refuse(&mut self, cause: &str) {
+        if self.refused.len() < self.requests.kept && self.refused.insert(cause.to_owned()) {
+            tracing::warn!(cause, "kokonoe sparkplug refused a command");
+        }
     }
 
     /// Publishes DDATA after what is in flight, up to the window.
@@ -456,6 +606,25 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
         if reconnected || self.broken {
             self.drop_connection().await;
             return;
+        }
+        self.commands().await;
+        if self.requested && !self.birth_pending {
+            let due = self
+                .last_birth
+                .map_or_else(Instant::now, |at| at + self.pace);
+            if Instant::now() >= due {
+                self.requested = false;
+                self.birth_pending = true;
+                tracing::info!("kokonoe sparkplug rebirth on a host's request");
+            }
+        }
+        if let Some(pace) = self.face.rebirth_wanted() {
+            let due = *self.rebirth_at.get_or_insert_with(|| Instant::now() + pace);
+            if Instant::now() >= due {
+                self.rebirth_at = None;
+                self.birth_pending = true;
+                tracing::info!("kokonoe sparkplug templates changed; rebirth");
+            }
         }
         if self.birth_pending {
             if !self.birth().await {
