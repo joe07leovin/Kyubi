@@ -43,55 +43,18 @@ pub struct DirectoryPackages {
     limits: PackageLimits,
 }
 
-/// What the file system says about one package file without reading it: length, last
-/// write, last change and identity. A change time cannot be set back by ordinary means, so a
-/// file replaced or written in place gets a new stamp even when its length and write time are
-/// made to look the same.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Stamp {
-    bytes: u64,
-    written: Option<std::time::SystemTime>,
-    changed: (i64, i64),
-    identity: (u64, u64),
-}
-fn stamp(path: &Path) -> Result<Stamp, String> {
-    let meta = io(fs::symlink_metadata(path))?;
-    #[cfg(unix)]
-    let (changed, identity) = {
-        use std::os::unix::fs::MetadataExt as _;
-        ((meta.ctime(), meta.ctime_nsec()), (meta.dev(), meta.ino()))
-    };
-    #[cfg(windows)]
-    let (changed, identity) = {
-        use std::os::windows::fs::MetadataExt as _;
-        (
-            (
-                meta.creation_time().cast_signed(),
-                meta.last_write_time().cast_signed(),
-            ),
-            (0, 0),
-        )
-    };
-    #[cfg(not(any(unix, windows)))]
-    let (changed, identity) = ((0, 0), (0, 0));
-    Ok(Stamp {
-        bytes: meta.len(),
-        written: meta.modified().ok(),
-        changed,
-        identity,
-    })
-}
-/// One installed package as this process verified it: the hash of its manifest bytes, the
-/// stamp of every file the verification read, and the result.
+/// One installed package as this process verified it: the hash of its manifest bytes, for
+/// every file the verification read the evidence (taken before reading) that it is unchanged,
+/// and the result.
 struct Verified {
     manifest: String,
-    stamps: Vec<(PathBuf, Stamp)>,
+    files: Vec<(PathBuf, kyubi_fs::Unchanged)>,
     package: InstalledAdapter,
 }
 /// Installed packages already verified by this process, by object folder. An installed
 /// package is immutable (its folder is named by its manifest digest), so a start verifies each
 /// one once and every later read in the same process (names, projections, source resolution,
-/// each package launch) reuses that, as long as no file of it has a new stamp. Bounded by the
+/// each package launch) reuses that, as long as every file of it is provably unchanged. Bounded by the
 /// registry's version budget: entries not in the registry just read are dropped.
 static VERIFIED: Mutex<BTreeMap<PathBuf, Verified>> = Mutex::new(BTreeMap::new());
 
@@ -271,7 +234,7 @@ impl DirectoryPackages {
     }
 
     /// Verify one installed package folder, or reuse this process's earlier verification of
-    /// it when its manifest bytes and the stamps of all its files are unchanged.
+    /// it when its manifest bytes are the same and all its files are provably unchanged.
     fn verified(&self, source: &Path) -> Result<InstalledAdapter, String> {
         let manifest_path = self.regular(source, MANIFEST_FILE)?;
         let raw = io(crate::input::read_bounded(
@@ -288,34 +251,46 @@ impl DirectoryPackages {
         for file in &manifest.files {
             paths.push(self.regular(source, &file.path)?);
         }
-        // Stamps are taken before the files are read, so a change during verification shows
-        // up as a new stamp at the next read and is verified again.
-        let stamps = paths
-            .into_iter()
-            .map(|path| stamp(&path).map(|stamp| (path, stamp)))
-            .collect::<Result<Vec<_>, _>>()?;
         let manifest = hash(&raw);
         if let Some(earlier) = VERIFIED
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(source)
             && earlier.manifest == manifest
-            && earlier.stamps == stamps
+            && earlier.files.len() == paths.len()
+            && earlier
+                .files
+                .iter()
+                .zip(&paths)
+                .all(|((held, unchanged), path)| held == path && unchanged.holds(path))
         {
             return Ok(earlier.package.clone());
         }
+        // Evidence is taken before the files are read, so what is verified is what it covers.
+        // Where any file has none, nothing is kept and the next read verifies again.
+        let files = paths
+            .into_iter()
+            .map(|path| {
+                kyubi_fs::Unchanged::take(&path)
+                    .ok()
+                    .flatten()
+                    .map(|unchanged| (path, unchanged))
+            })
+            .collect::<Option<Vec<_>>>();
         let package = self.capture(source)?;
-        VERIFIED
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(
-                source.to_path_buf(),
-                Verified {
-                    manifest,
-                    stamps,
-                    package: package.clone(),
-                },
-            );
+        if let Some(files) = files {
+            VERIFIED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(
+                    source.to_path_buf(),
+                    Verified {
+                        manifest,
+                        files,
+                        package: package.clone(),
+                    },
+                );
+        }
         Ok(package)
     }
 
@@ -857,12 +832,11 @@ mod tests {
         );
         let reopened = DirectoryPackages::new(root.clone(), limits()).unwrap();
         assert_eq!(reopened.installed().unwrap().len(), 1);
-        fs::write(
-            root.join(OBJECTS).join(installed.digest).join("bridge.jar"),
+        assert_forgery_refused(
+            &root.join(OBJECTS).join(installed.digest).join("bridge.jar"),
             b"tampered",
-        )
-        .unwrap();
-        assert!(reopened.installed().is_err());
+            || reopened.installed().is_ok(),
+        );
     }
 
     thread_local! {
@@ -891,6 +865,37 @@ mod tests {
         assert_eq!(HASHED.with(std::cell::Cell::get), first);
     }
 
+    /// Write `bytes` over `path` the way a forger would: in place, then put back the write time
+    /// (and on Windows the creation time). `false` when the platform refused the write.
+    fn forge_in_place(path: &Path, bytes: &[u8]) -> bool {
+        let before = fs::metadata(path).unwrap();
+        let Ok(mut file) = OpenOptions::new().write(true).open(path) else {
+            return false;
+        };
+        file.set_len(bytes.len() as u64).unwrap();
+        file.write_all(bytes).unwrap();
+        let times = fs::FileTimes::new().set_modified(before.modified().unwrap());
+        #[cfg(windows)]
+        let times = {
+            use std::os::windows::fs::FileTimesExt as _;
+            times.set_created(before.created().unwrap())
+        };
+        file.set_times(times).unwrap();
+        true
+    }
+
+    /// A verified file changed after verification is never trusted: either the platform
+    /// refuses the write (the file keeps its bytes) or the next read refuses the package.
+    fn assert_forgery_refused(path: &Path, bytes: &[u8], read: impl FnOnce() -> bool) {
+        let original = fs::read(path).unwrap();
+        if forge_in_place(path, bytes) {
+            assert!(!read(), "a changed package file was trusted");
+        } else {
+            assert_eq!(fs::read(path).unwrap(), original);
+            assert!(read());
+        }
+    }
+
     #[test]
     fn a_package_file_changed_in_place_after_verification_is_refused() {
         let dir = tempfile::tempdir().unwrap();
@@ -905,15 +910,13 @@ mod tests {
         assert_eq!(reader.artifacts().unwrap().len(), 1);
         let artifact = root.join(OBJECTS).join(installed.digest).join("bridge.jar");
         let before = fs::metadata(&artifact).unwrap();
-        // Same length, written in place, write time put back: only the content differs.
+        // Same length, written in place, times put back: only the content differs.
         let mut bytes = fs::read(&artifact).unwrap();
         bytes[0] ^= 1;
-        let mut file = OpenOptions::new().write(true).open(&artifact).unwrap();
-        file.write_all(&bytes).unwrap();
-        file.set_modified(before.modified().unwrap()).unwrap();
-        drop(file);
-        assert_eq!(fs::metadata(&artifact).unwrap().len(), before.len());
-        assert!(reader.artifacts().is_err());
+        assert_forgery_refused(&artifact, &bytes, || reader.artifacts().is_ok());
+        let after = fs::metadata(&artifact).unwrap();
+        assert_eq!(after.len(), before.len());
+        assert_eq!(after.modified().unwrap(), before.modified().unwrap());
     }
 
     #[test]
@@ -1178,12 +1181,11 @@ mod tests {
             installed.digest
         );
         assert_eq!(application.installed().unwrap().len(), 1);
-        fs::write(
-            root.join(OBJECTS).join(installed.digest).join("bridge.jar"),
+        assert_forgery_refused(
+            &root.join(OBJECTS).join(installed.digest).join("bridge.jar"),
             b"tampered",
-        )
-        .unwrap();
-        assert!(application.install(&review.review, true).is_err());
+            || application.install(&review.review, true).is_ok(),
+        );
     }
 }
 

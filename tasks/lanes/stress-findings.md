@@ -1,5 +1,5 @@
 # Stress findings: restart CPU spike and DNP3 order after a kill
-Status: REDO (Review 1, 2026-11-18)
+Status: BUILT (Review 1 fix, 2026-11-18)
 
 Branch: main-work/stress-findings, from main. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/stress-findings.md on branch main-work/stress-findings, then fix them.`
@@ -44,7 +44,7 @@ attach takes 0.14 s) at fixed moments after each restart, in the stress runs the
 a counting breakpoint on the package check; and a timed start on a copy of the evidence.
 | Step after start | Before | Cause | After |
 | --- | --- | --- | --- |
-| Package check (SHA-256 of every installed package file) | 8 full passes per start: 6 on the main thread before "Running" (names, Kokonoe build, source resolution, 0.4 s each with two 22 MB programs), 2 on async workers at each package launch, overlapping catch-up | every read of the package store re-hashed every file | 1 pass per process; later reads reuse it while each file's length, write time, change time and identity are unchanged (a file changed in place is hashed again and refused) |
+| Package check (SHA-256 of every installed package file) | 8 full passes per start: 6 on the main thread before "Running" (names, Kokonoe build, source resolution, 0.4 s each with two 22 MB programs), 2 on async workers at each package launch, overlapping catch-up | every read of the package store re-hashed every file | 1 pass per process; later reads reuse it only while each file is provably unchanged (Unix: change time, length, write time, identity; Windows: the file is held open against writers; see Review 1 fix) |
 | Previous plant context | the whole log read and decoded at every start, as blocking reads on the async workers | searched back for the last context record; with no context there is none, so it read everything; with one, back to the first start | skipped without a context; with one, a hint file names the record and is used only if that record is a context record of this log; otherwise the old search, on the blocking pool, one `import_history_scan` window at a time |
 | Log open check (hole 23) | one thread, grows with the log: 0.2 s at 5,000 records, 3 s at 250,000 | verifies the whole log at open | unchanged; it is one core, so it cannot break the CPU budget, but restart time still grows with log age. Bounding it changes what the log verifies at open: a decision for the owner, with hole 5 |
 Named step: the package check is the spike (several threads hashing at once, plus catch-up);
@@ -95,9 +95,8 @@ No new data path. Load: start-up does less, and the context search no longer blo
 workers. Far side: unchanged; a DNP3 response is still confirmed only after sealing. Hostile
 input: a package file edited or replaced after verification is re-hashed and refused (test);
 a forged or stale context hint is used only after the record it names is read back from the
-log (test). Trade-off for the reviewer: within one process, an unchanged stamp (length, write
-and change time, inode) stands in for re-hashing; changing a file without changing its change
-time needs the same rights as replacing Kyubi itself.
+log (test). Trade-off for the reviewer: see "Review 1 fix" below for what stands in for
+re-hashing on each platform.
 
 ### Checks
 fmt and clippy `-D warnings` on kyubi-config, kyubi-bin, native-dnp3: clean. Tests: kyubi-config
@@ -107,6 +106,32 @@ all; native-dnp3 all (needs `KYUBI_TEST_PLUGIN_PYTHON` as an absolute path); nat
 (simulates NTFS, refused as unsafe storage on Linux) and `parquet_export` (needs
 `KYUBI_PARQUET_DUCKDB_PYTHON`). Not run: plant-scale-20000-server (no Docker daemon here; the
 reviewer runs it on the laptop); Windows.
+
+### Review 1 fix: never trust a stamp the file's writer can forge
+Cause: on Windows the cache compared creation and write time, both settable by the file's
+writer. The suggested NTFS ChangeTime is not used either: `SetFileInformationByHandle`
+with `FILE_BASIC_INFO` sets ChangeTime too, with the same write-attributes right, so it is
+forgeable by ordinary means. What stands in for re-hashing now, one shared piece in the file
+system crate (`Unchanged`, taken before the files are read):
+- Unix: change time (set only by the kernel), length, write time, device and inode; unchanged.
+- Windows: the verified process keeps each package file open with read sharing only (no write
+  or delete sharing), so while it is cached nobody can open it for writing, rename it, delete
+  it or replace it; a writer already holding it open makes the hold fail, and that package is
+  then hashed on every read. Each later read also checks the path still names the held file
+  (volume and 128-bit file id from `FILE_ID_INFO`). Installed objects are immutable and Kyubi
+  never writes or removes one, so the hold blocks nothing Kyubi does; programs are still
+  started and read from them (execute and read share with a read-only hold).
+- Other platforms: no evidence, nothing cached, hashed on every read.
+Remaining trust: raw-disk writes or a kernel driver (administrator, the same rights as
+replacing Kyubi itself). On Windows a forged in-place change is refused at the write, not
+at the next read; tests accept either, never a trusted change.
+Tests (every platform): `kyubi_fs::tests::a_file_rewritten_in_place_with_its_length_and_times_put_back_is_not_unchanged`,
+`another_file_at_the_same_path_is_not_unchanged`; `packages::tests::a_package_file_changed_in_place_after_verification_is_refused`
+now restores length, write time and (Windows) creation time, and the two older tamper tests use
+the same forger. Checks here: fmt; clippy `-D warnings` on kyubi-fs and kyubi-config (Linux),
+and on kyubi-fs for `x86_64-pc-windows-msvc` (kyubi-config cannot cross-build here: SQLite's C
+build); `cargo test -p kyubi-fs -p kyubi-config` on Linux all pass. Not run here: the Windows
+tests (laptop). Restart CPU after the fix: dnp3-store-forward short being re-run here; numbers follow.
 
 ## Review 1 (laptop, Windows, real disk, 2026-11-18): REDO, one security fault
 Prompt: `Read rules.md and tasks/lanes/stress-findings.md on branch main-work/stress-findings, then fix Review 1.`
