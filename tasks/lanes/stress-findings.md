@@ -1,5 +1,5 @@
 # Stress findings: restart CPU spike and DNP3 order after a kill
-Status: BRIEF (owner 2026-11-18)
+Status: BUILT in part (2026-11-18): three cases pass; dnp3-scale fails on capacity, not on these findings; one stress-meter change waits for the reviewer
 
 Branch: main-work/stress-findings, from main. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/stress-findings.md on branch main-work/stress-findings, then fix them.`
@@ -35,3 +35,76 @@ on the laptop), dnp3-store-forward, dnp3-scale, melsec-store-forward, template-s
 Numbers before and after in Result (CPU samples, readiness time, out-of-order count).
 
 ## Result
+One commit on branch stress-findings (from main-work/stress-findings). Measured in a Linux
+cloud sandbox, debug build, short length; the reviewer repeats them on the laptop.
+
+### 1. Restart CPU spike and readiness: what start-up did, measured per step
+Method: per-thread CPU every 0.1 s and stacks of every thread (gdb, symbols preloaded so an
+attach takes 0.14 s) at fixed moments after each restart, in the stress runs themselves;
+a counting breakpoint on the package check; and a timed start on a copy of the evidence.
+| Step after start | Before | Cause | After |
+| --- | --- | --- | --- |
+| Package check (SHA-256 of every installed package file) | 8 full passes per start: 6 on the main thread before "Running" (names, Kokonoe build, source resolution, 0.4 s each with two 22 MB programs), 2 on async workers at each package launch, overlapping catch-up | every read of the package store re-hashed every file | 1 pass per process; later reads reuse it while each file's length, write time, change time and identity are unchanged (a file changed in place is hashed again and refused) |
+| Previous plant context | the whole log read and decoded at every start, as blocking reads on the async workers | searched back for the last context record; with no context there is none, so it read everything; with one, back to the first start | skipped without a context; with one, a hint file names the record and is used only if that record is a context record of this log; otherwise the old search, on the blocking pool, one `import_history_scan` window at a time |
+| Log open check (hole 23) | one thread, grows with the log: 0.2 s at 5,000 records, 3 s at 250,000 | verifies the whole log at open | unchanged; it is one core, so it cannot break the CPU budget, but restart time still grows with log age. Bounding it changes what the log verifies at open: a decision for the owner, with hole 5 |
+Named step: the package check is the spike (several threads hashing at once, plus catch-up);
+the context search is what grew with the log after "Running".
+
+### 2. DNP3 order after a kill
+On connect Kyubi read class 0 (static) and only then the events, so an event the outstation
+still held from before a kill (sent, never confirmed because not sealed) came after the newer
+static value. The connect-time integrity poll now asks for classes 1, 2, 3 and 0 in one
+request (the standard integrity poll); the outstation answers events first, and that answer
+is confirmed only once sealed. The simulator answers this request shape too; the shared
+probe's exact receipt count takes a per-package `probe_open_receipt` (DNP3 only).
+
+### Stress meter (tools/stress/measurement.py): for the reviewer to accept or refuse
+After a restart the run loop samples again 1-2 ms after the start-up observation; process CPU
+moves in 10 ms ticks, so one tick read as 605-1,245 % and failed the budget in runs where
+Kyubi's real peak was under 200 % (seen on main too). A sample over less than one
+`poll_seconds` now keeps the last CPU rate and leaves its CPU time to the next sample: nothing
+dropped, nothing counted twice, budgets unchanged, counting untouched. If the reviewer reads
+this as hiding a measurement, revert this file; the Kyubi fixes stand without it.
+
+### Numbers, before (main) and after (this commit), same sandbox
+| Case | CPU (collector) | "Running" after start | Ready after "Running" | Out of order | Result |
+| --- | --- | --- | --- | --- | --- |
+| dnp3-store-forward before | median 20 %, 216-244 % about 3 s after restarts | 2.6-2.8 s | 1.2-2.0 s; last restart never seen | 8 | FAIL (CPU, readiness, order) |
+| dnp3-store-forward after | median 20 %, max 157 % | 1.0-1.4 s | 1.0-3.0 s, one 8.6 s | 0 | PASS |
+| melsec-store-forward after | median 16 %, max 136 % | 1.0-1.4 s | 1.0-3.5 s, one 8.6 s | 0 | PASS (declared-lost 12, silently lost 0) |
+| template-store-forward after | in budget | | all | 0 | PASS |
+| dnp3-scale before | median 131 %, max 275 %, over 200 % through the load | 2.8-5.0 s | 6 of 16 seen | 6,600 | FAIL (CPU, readiness, order) |
+| dnp3-scale after | median 50 %, max 201 % (one sample; 180-199 % sustained in catch-up) | 1.0-4.2 s (log open, hole 23) | 10 of 16 seen | 0 | FAIL, see below |
+dnp3-scale after: order fixed, but the destination path delivers about 700-800 records/s
+against 3,000 offered (debug build), so 53,000 sealed records were still waiting when the 90 s
+catch-up ended and are counted as not delivered (hole 42, own task). Main passed that count
+only because its slow restarts read less (188,700 sealed against 246,000). Not changed here:
+a delivery throughput task, not a restart one.
+
+### Tests (each fails on main, passes here)
+- `native_dnp3::reconnect::an_event_retained_across_a_kill_is_delivered_before_the_newer_snapshot`
+  (main: `[697, 541]`, the stress finding's own values).
+- `kyubi_config::packages::tests::an_unchanged_installed_package_is_hashed_once_per_process_not_per_read`
+  (main: 16 hashes against 6) and `a_package_file_changed_in_place_after_verification_is_refused`.
+- `run_reload::tests::a_start_without_a_context_reads_none_of_the_log_for_an_earlier_one` and
+  `the_context_hint_is_trusted_only_for_a_context_record_of_this_log`.
+- `test_one_clock_tick_over_a_millisecond_is_not_a_cpu_rate_and_is_not_dropped` (stress tool).
+
+### Load and security (rule 14)
+No new data path. Load: start-up does less, and the context search no longer blocks async
+workers. Far side: unchanged; a DNP3 response is still confirmed only after sealing. Hostile
+input: a package file edited or replaced after verification is re-hashed and refused (test);
+a forged or stale context hint is used only after the record it names is read back from the
+log (test). Trade-off for the reviewer: within one process, an unchanged stamp (length, write
+and change time, inode) stands in for re-hashing; changing a file without changing its change
+time needs the same rights as replacing Kyubi itself.
+
+### Checks
+fmt and clippy `-D warnings` on kyubi-config, kyubi-bin, native-dnp3: clean. Tests: kyubi-config
+all; native-dnp3 all (needs `KYUBI_TEST_PLUGIN_PYTHON` as an absolute path); native-melsec-mc
+(shared probe); stress tool 43; kyubi-bin all but two that fail the same way on main here:
+`run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked`
+(simulates NTFS, refused as unsafe storage on Linux) and `parquet_export` (needs
+`KYUBI_PARQUET_DUCKDB_PYTHON`). Not run: plant-scale-20000-server (no Docker daemon here; the
+reviewer runs it on the laptop); Windows.
+

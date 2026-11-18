@@ -3,9 +3,11 @@ use kyubi_core::adapter::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::BTreeMap,
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
 };
 
 const REGISTRY: &str = "installed.toml";
@@ -40,6 +42,58 @@ pub struct DirectoryPackages {
     root: PathBuf,
     limits: PackageLimits,
 }
+
+/// What the file system says about one package file without reading it: length, last
+/// write, last change and identity. A change time cannot be set back by ordinary means, so a
+/// file replaced or written in place gets a new stamp even when its length and write time are
+/// made to look the same.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Stamp {
+    bytes: u64,
+    written: Option<std::time::SystemTime>,
+    changed: (i64, i64),
+    identity: (u64, u64),
+}
+fn stamp(path: &Path) -> Result<Stamp, String> {
+    let meta = io(fs::symlink_metadata(path))?;
+    #[cfg(unix)]
+    let (changed, identity) = {
+        use std::os::unix::fs::MetadataExt as _;
+        ((meta.ctime(), meta.ctime_nsec()), (meta.dev(), meta.ino()))
+    };
+    #[cfg(windows)]
+    let (changed, identity) = {
+        use std::os::windows::fs::MetadataExt as _;
+        (
+            (
+                meta.creation_time().cast_signed(),
+                meta.last_write_time().cast_signed(),
+            ),
+            (0, 0),
+        )
+    };
+    #[cfg(not(any(unix, windows)))]
+    let (changed, identity) = ((0, 0), (0, 0));
+    Ok(Stamp {
+        bytes: meta.len(),
+        written: meta.modified().ok(),
+        changed,
+        identity,
+    })
+}
+/// One installed package as this process verified it: the hash of its manifest bytes, the
+/// stamp of every file the verification read, and the result.
+struct Verified {
+    manifest: String,
+    stamps: Vec<(PathBuf, Stamp)>,
+    package: InstalledAdapter,
+}
+/// Installed packages already verified by this process, by object folder. An installed
+/// package is immutable (its folder is named by its manifest digest), so a start verifies each
+/// one once and every later read in the same process (names, projections, source resolution,
+/// each package launch) reuses that, as long as no file of it has a new stamp. Bounded by the
+/// registry's version budget: entries not in the registry just read are dropped.
+static VERIFIED: Mutex<BTreeMap<PathBuf, Verified>> = Mutex::new(BTreeMap::new());
 
 fn hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -196,7 +250,7 @@ impl DirectoryPackages {
             {
                 return Err("Invalid or repeated package registration".into());
             }
-            let actual = self.capture(&self.root.join(OBJECTS).join(&package.digest))?;
+            let actual = self.verified(&self.root.join(OBJECTS).join(&package.digest))?;
             if actual.digest != package.digest
                 || actual.bytes != package.bytes
                 || toml::to_string(&actual.manifest).ok() != toml::to_string(&package.manifest).ok()
@@ -204,7 +258,65 @@ impl DirectoryPackages {
                 return Err("Installed package integrity check failed".into());
             }
         }
+        let kept = registry
+            .packages
+            .iter()
+            .map(|package| self.root.join(OBJECTS).join(&package.digest))
+            .collect::<std::collections::BTreeSet<_>>();
+        VERIFIED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|folder, _| !folder.starts_with(&self.root) || kept.contains(folder));
         Ok((registry, hash(&raw)))
+    }
+
+    /// Verify one installed package folder, or reuse this process's earlier verification of
+    /// it when its manifest bytes and the stamps of all its files are unchanged.
+    fn verified(&self, source: &Path) -> Result<InstalledAdapter, String> {
+        let manifest_path = self.regular(source, MANIFEST_FILE)?;
+        let raw = io(crate::input::read_bounded(
+            &manifest_path,
+            self.limits.document_bytes,
+        ))?;
+        let text = std::str::from_utf8(&raw).map_err(|_| "Invalid manifest encoding")?;
+        let manifest: AdapterManifest =
+            crate::input::parse_toml(text).map_err(|e| e.to_string())?;
+        let mut paths = vec![manifest_path];
+        for path in manifest.data.values() {
+            paths.push(self.regular(source, path)?);
+        }
+        for file in &manifest.files {
+            paths.push(self.regular(source, &file.path)?);
+        }
+        // Stamps are taken before the files are read, so a change during verification shows
+        // up as a new stamp at the next read and is verified again.
+        let stamps = paths
+            .into_iter()
+            .map(|path| stamp(&path).map(|stamp| (path, stamp)))
+            .collect::<Result<Vec<_>, _>>()?;
+        let manifest = hash(&raw);
+        if let Some(earlier) = VERIFIED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(source)
+            && earlier.manifest == manifest
+            && earlier.stamps == stamps
+        {
+            return Ok(earlier.package.clone());
+        }
+        let package = self.capture(source)?;
+        VERIFIED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(
+                source.to_path_buf(),
+                Verified {
+                    manifest,
+                    stamps,
+                    package: package.clone(),
+                },
+            );
+        Ok(package)
     }
 
     fn regular(&self, root: &Path, relative: &str) -> Result<PathBuf, String> {
@@ -235,6 +347,8 @@ impl DirectoryPackages {
         expected: &PackageFile,
         mut output: Option<&mut File>,
     ) -> Result<(), String> {
+        #[cfg(test)]
+        tests::HASHED.with(|n| n.set(n.get() + 1));
         let mut input = io(File::open(path))?;
         let mut buffer = vec![0; self.limits.copy_chunk_bytes.get()];
         let mut digest = Sha256::new();
@@ -749,6 +863,57 @@ mod tests {
         )
         .unwrap();
         assert!(reopened.installed().is_err());
+    }
+
+    thread_local! {
+        /// Artifact files hashed by this test's thread.
+        pub(super) static HASHED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    #[test]
+    fn an_unchanged_installed_package_is_hashed_once_per_process_not_per_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = candidate(dir.path(), "fixture-a");
+        let root = dir.path().join("managed");
+        let mut store = DirectoryPackages::new(root.clone(), limits()).unwrap();
+        let review = store.review(source.to_str().unwrap()).unwrap();
+        store
+            .install(source.to_str().unwrap(), &review.review)
+            .unwrap();
+        let reader = DirectoryPackages::new(root, limits()).unwrap();
+        reader.artifacts().unwrap();
+        let first = HASHED.with(std::cell::Cell::get);
+        // Names, projections, source resolution and each launch read the store again.
+        for _ in 0..5 {
+            assert_eq!(reader.artifacts().unwrap().len(), 1);
+            assert_eq!(reader.installed().unwrap().len(), 1);
+        }
+        assert_eq!(HASHED.with(std::cell::Cell::get), first);
+    }
+
+    #[test]
+    fn a_package_file_changed_in_place_after_verification_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = candidate(dir.path(), "fixture-a");
+        let root = dir.path().join("managed");
+        let mut store = DirectoryPackages::new(root.clone(), limits()).unwrap();
+        let review = store.review(source.to_str().unwrap()).unwrap();
+        let installed = store
+            .install(source.to_str().unwrap(), &review.review)
+            .unwrap();
+        let reader = DirectoryPackages::new(root.clone(), limits()).unwrap();
+        assert_eq!(reader.artifacts().unwrap().len(), 1);
+        let artifact = root.join(OBJECTS).join(installed.digest).join("bridge.jar");
+        let before = fs::metadata(&artifact).unwrap();
+        // Same length, written in place, write time put back: only the content differs.
+        let mut bytes = fs::read(&artifact).unwrap();
+        bytes[0] ^= 1;
+        let mut file = OpenOptions::new().write(true).open(&artifact).unwrap();
+        file.write_all(&bytes).unwrap();
+        file.set_modified(before.modified().unwrap()).unwrap();
+        drop(file);
+        assert_eq!(fs::metadata(&artifact).unwrap().len(), before.len());
+        assert!(reader.artifacts().is_err());
     }
 
     #[test]
