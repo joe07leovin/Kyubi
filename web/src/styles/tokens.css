@@ -1,6 +1,8 @@
-/* Design tokens from the owner's design (docs/designs/kyubi-ui-v26.html, which supersedes the
-   home-export values). Components use these variables only, never literal values. Fonts are
-   local names with system fallbacks: nothing is fetched from outside. */
+/* Design tokens. Origin: the owner's design (docs/designs/kyubi-ui-v26.html), brought to NOMOS
+   restraint: a warm neutral ground, near-black ink, one action colour, and colour otherwise only
+   for meaning (fault = loss or alarm, warn = stale or uncertain, ok = confirmed healthy).
+   Components use these variables only, never literal values. Fonts are local names with system
+   fallbacks: nothing is fetched from outside. */
 :root,
 [data-theme='light'] {
   color-scheme: light;
@@ -16,67 +18,67 @@
   --action-hover: #1a3478;
   --on-action: #ffffff;
   --selected: #edeff5;
-  --pending: var(--action);
-  --pending-wash: #edeff5;
-  --secondary: #2a6b5f;
-  --secondary-wash: #e3efea;
+  --scrim: rgba(17, 17, 17, 0.32);
+  --ok: #2a6b5f;
+  --ok-wash: #e3efea;
   --fault: #b8321c;
   --fault-wash: #f9e7e2;
   --warn: #75570c;
   --warn-wash: #f4ecd8;
-  --lane: #f8f8f6;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --ground: #0c1828;
-    --panel: #12233a;
-    --field: #182c47;
+    --ground: #161614;
+    --panel: #1f1f1c;
+    --field: #262623;
     --line: rgba(255, 255, 255, 0.1);
-    --edge: #6e7f98;
-    --ink: #f3f1ea;
-    --ink-2: #c3c6cc;
-    --ink-3: #9aa3b0;
+    --edge: #7a7a74;
+    --ink: #f1f0ea;
+    --ink-2: #c4c3bc;
+    --ink-3: #9d9c95;
     --action: #a6bdf2;
     --action-hover: #c2d2f7;
-    --on-action: #0c1828;
-    --selected: #1f3556;
-    --pending: var(--action);
-    --pending-wash: #1b2f4c;
-    --secondary: #7fcab8;
-    --secondary-wash: #123029;
+    --on-action: #161614;
+    --selected: #2a2f3a;
+    --scrim: rgba(0, 0, 0, 0.56);
+    --ok: #7fcab8;
+    --ok-wash: #17302a;
     --fault: #ff8e76;
-    --fault-wash: #3a1e1e;
+    --fault-wash: #3a1f1b;
     --warn: #e6c46c;
     --warn-wash: #332b17;
-    --lane: #152940;
   }
 }
 :root {
   --font-sans: 'Jost', 'Futura', 'Century Gothic', sans-serif;
   --font-mono: 'Atkinson Hyperlegible Mono', 'Cascadia Mono', ui-monospace, monospace;
+  /* One type scale, two weights. Every number uses tabular figures. */
+  --text-1: 400 13px/20px var(--font-sans);
+  --text-2: 400 15px/24px var(--font-sans);
+  --text-3: 400 19px/28px var(--font-sans);
+  --text-4: 400 28px/36px var(--font-sans);
+  --weight-strong: 500;
+  --figures: tabular-nums;
   --nav-rail: 72px;
   --app-gap: 24px;
   --app-padding: 24px;
-  --row: 48px;
+  --row: 40px;
   --control: 40px;
-  --rail-item: 72px;
+  --rail-item: 64px;
   --icon: 24px;
+  --icon-stroke: 1.5;
   --mark: 10px;
+  --rule: 1px;
+  --focus: 2px;
   --gap-1: 8px;
   --gap-2: 16px;
   --gap-3: 24px;
   --gap-4: 48px;
   --radius-1: 4px;
   --radius-2: 8px;
-  --radius-3: 12px;
-  --text-body: 400 15px/24px var(--font-sans);
-  --text-small: 13px;
-  --text-caption: 12px;
-  --text-h1: 37px;
-  --line-h1: 48px;
-  --text-h3: 23px;
-  --dur-1: 120ms;
+  --disabled: 0.5;
+  --column-min: 440px;
   --dialog-width: 560px;
   --login-width: 420px;
 }

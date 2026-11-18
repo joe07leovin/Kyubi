@@ -48,7 +48,8 @@ describe('first slice on the Mitsubishi memory simulator', () => {
       cy.contains('Not mapped yet');
       cy.contains('No quality from source');
     });
-    cy.contains('4 of 4 points');
+    cy.contains('1–4 of 4');
+    cy.contains('tr', 'press-line D:100').contains('ago');
   });
 
   it('3. shows the plant tree from the mapping, with what is not in it', () => {

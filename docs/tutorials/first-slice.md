@@ -64,14 +64,15 @@ Running; stop with Ctrl+C or SIGTERM.
 | Click | What you see |
 | --- | --- |
 | Log in with a wrong token | "That token was not accepted. Check it and try again." Nothing else opens. |
-| Log in with your token | **Home**: "Sources" says `1 of 1 reading`; "Needs you" says `4 tags Kyubi is not sure of` and *Review them*. |
-| **Sources** in the left rail | The source `press-line`, state **Reading**, its last reading time and count. Below, *Latest readings*: `press-line D:100` ... `press-line M:7`, values changing every refresh, meaning "Not mapped yet", quality "No quality from source" (this memory protocol sends none). |
-| **Model** | *Tags Kyubi is not sure of*: D:100, D:101, D:102 and M:7, each with Kyubi's guess (`Signal: d-100`), confidence `Low` and why. D:100 offers **Confirm this and 2 like it**. *Plant*: "Not in the plant: 4 not sure, 0 answered No, 0 not in the mapping." |
+| Log in with your token | **Home**: "Sources" says `1 of 1 sources reading`; "Needs you" says `4 tags Kyubi is not sure of` and *Review them in Model*. If a source is not reading, Home names it with its state and cause. |
+| **Sources** in the left rail | *Connections*: the source `press-line`, state **Reading**, its last reading time with its age (`2 s ago`) and count. Below, *Latest readings* (`1–4 of 4`): `press-line D:100` ... `press-line M:7`, each value followed by `no unit` (no unit is mapped yet), meaning "Not mapped yet", quality "No quality from source" (this memory protocol sends none), and the time with its age. A reading older than the stale time (15 s) is washed amber and marked **Old**. |
+| **Model** | Left, *Tags Kyubi is not sure of* (`1–4 of 4`; with more than 100, **Next page** and **Previous page**): D:100, D:101, D:102 and M:7, each with Kyubi's guess (`Signal: d-100`), confidence `Low` and why. D:100 offers **Confirm this and 2 like it**. Right, *Plant*: "Not in the plant: 4 not sure, 0 answered No, 0 not in the mapping." |
 | **Confirm this and 2 like it** on D:100, then **Confirm** in the question | "Recorded in the mapping history." D:100 to D:102 leave the list. |
 | **Correct** on M:7, set *Signal* to `door-closed`, **Confirm with these values**, **Confirm** | "Recorded in the mapping history." and "Kyubi is sure of every tag it has seen." |
 | **Sources** again | D:100 shows `demo-company/demo-site/press-hall/line-1/press-1/d-100`; M:7 shows `.../press-1/door-closed`. |
 | **Model**, *Plant* | `demo-company` (enterprise); open it down to `press-1` and its four signals. |
-| **Rules**, **Approvals**, **Outputs** or **Settings** | "Not in this version". |
+| **Rules**, **Approvals**, **Outputs** or **Settings** (greyed in the rail) | "Not in this version". |
+| The same steps with the keyboard only | **Tab** moves through the rail and the screen; **Enter** opens a screen (the focus lands on its title) or presses a button; in the question, **Tab** stays inside it and **Escape** cancels; **Correct** puts the cursor in the first field and **Enter** sends it. |
 
 The changes are recorded exactly as a workbook import would record them:
 
@@ -86,16 +87,19 @@ and `... 1 added ...` for the correction.
 ## When it goes wrong
 
 - **Stop Kyubi** (Ctrl+C) with the page open: within one refresh the page says
-  "Kyubi is not answering ... Nothing on this page is live until it answers again." and stops
-  showing values. Start Kyubi again and log in again.
+  "Kyubi is not answering ... Nothing on this page is live until it answers again." with the time
+  of the last answer, and each panel says "No answer from Kyubi, so nothing is shown here." The
+  same happens if Kyubi stays silent longer than the stale time without stopping. Start Kyubi
+  again and log in again.
 - **Stop the simulator**: within a few seconds the source shows **Down, trying again** with the
   cause (`connect failed: source operation rejected: Disconnected`) and the next try; each
   reading turns into "No data since ... (disconnected)" under its meaning.
 - **Someone changed the mapping since you opened Model** (for example an import in another
   window): your confirm is refused with "Someone changed the mapping since you opened this.
-  Look at it again before you confirm." Nothing is stored.
-- **A tag Kyubi cannot confirm as it stands** shows "Before it can be confirmed" with what is
-  missing, and **Confirm** is greyed out; use **Correct**.
+  The list has been loaded again; look at it before you confirm." Nothing is stored, and the
+  list shows the current tags.
+- **A tag Kyubi cannot confirm as it stands** shows "Missing" with what is missing, and offers
+  only **Correct**.
 - `kyubi run` stops with "the web front door opens only on this computer's own address
   (127.0.0.1) and with login_required = true" if `front-door.toml` asks for anything else, and
   with "Front door credentials are missing or ambiguous" if `KYUBI_FRONT_DOOR_TOKEN` is unset.

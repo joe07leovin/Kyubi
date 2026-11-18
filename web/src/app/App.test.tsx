@@ -3,12 +3,19 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { en } from '../strings/en';
 import { expectAccessible } from '../test/a11y';
 import { fakeEngine, ok, refuse, settings, type Handler } from '../test/fakeEngine';
-import { readings, sources, unsure, tag } from '../test/samples';
+import { NOW, readings, sources, unsure, tag } from '../test/samples';
 import { App } from './App';
 
-async function logIn(routes: Record<string, Handler>) {
-  const fake = fakeEngine({ 'look:screens': ok(settings), ...routes });
-  const view = render(<App fetcher={fake.fetcher} />);
+function go(hash: string) {
+  act(() => {
+    window.location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+}
+
+async function logIn(routes: Record<string, Handler>, screenSettings = settings) {
+  const fake = fakeEngine({ 'look:screens': ok(screenSettings), ...routes });
+  const view = render(<App fetcher={fake.fetcher} now={() => NOW} />);
   fireEvent.change(screen.getByLabelText(en.login.token), { target: { value: 'good-token' } });
   fireEvent.click(screen.getByRole('button', { name: en.login.submit }));
   await screen.findByRole('navigation', { name: en.nav.label });
@@ -34,6 +41,9 @@ describe('App', () => {
   it('shows Home with the sources reading and what needs a person', async () => {
     const { container } = await logIn({ 'look:sources': ok(sources), 'look:unsure': ok(unsure([tag('TT1')])) });
     expect(await screen.findByText(en.home.sourcesSummary(1, 2))).toBeTruthy();
+    const down = screen.getByRole('list', { name: en.home.notReading });
+    expect(down.textContent).toContain('press-2');
+    expect(down.textContent).toContain('connection refused');
     expect(await screen.findByText(en.home.unsure(1))).toBeTruthy();
     expectAccessible(container);
   });
@@ -43,11 +53,9 @@ describe('App', () => {
     for (const word of [en.nav.home, en.nav.sources, en.nav.model, en.nav.rules]) {
       expect(screen.getByRole('link', { name: word })).toBeTruthy();
     }
-    act(() => {
-      window.location.hash = '#/rules';
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
-    });
+    go('#/rules');
     expect(await screen.findByText(en.notInVersion.body)).toBeTruthy();
+    expect(screen.getByRole('link', { name: en.nav.rules }).className).toBe('rail-later');
   });
 
   it('says Kyubi is not answering and stops showing values as live', async () => {
@@ -56,24 +64,74 @@ describe('App', () => {
       'look:sources': () => (answering ? { status: 200, body: sources } : 'unreachable'),
       'look:readings': () => (answering ? { status: 200, body: readings } : 'unreachable'),
     });
-    act(() => {
-      window.location.hash = '#/sources';
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
-    });
+    go('#/sources');
     expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
     answering = false;
-    act(() => {
-      window.location.hash = '#/';
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
-    });
-    act(() => {
-      window.location.hash = '#/sources';
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
-    });
+    go('#/');
+    go('#/sources');
     expect(await screen.findByRole('alert', { name: en.unreachable.title })).toBeTruthy();
     await waitFor(() => {
       expect(screen.queryByText('Plant/Press 1/oil temperature')).toBeNull();
     });
     expect(fake.calls.length).toBeGreaterThan(0);
   });
+
+  it('treats a Kyubi that stops answering mid-call like a stopped one: values dropped, banner up', async () => {
+    let hanging = false;
+    await logIn(
+      {
+        'look:sources': () => (hanging ? 'hang' : { status: 200, body: sources }),
+        'look:readings': () => (hanging ? 'hang' : { status: 200, body: readings }),
+      },
+      { refresh_ms: 20, page_items: 50, stale_after_ms: 120 },
+    );
+    go('#/sources');
+    expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
+    hanging = true;
+    expect(await screen.findByRole('alert', { name: en.unreachable.title })).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByText('Plant/Press 1/oil temperature')).toBeNull();
+    });
+    hanging = false;
+    await waitFor(() => {
+      expect(screen.queryByRole('alert', { name: en.unreachable.title })).toBeNull();
+    });
+    expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
+  });
+
+  it('never has two calls for the same view open at once, however slow Kyubi is', async () => {
+    let open = 0;
+    let most = 0;
+    const slow = () => {
+      open += 1;
+      most = Math.max(most, open);
+      return new Promise<Response>((resolve) => {
+        window.setTimeout(() => {
+          open -= 1;
+          resolve(new Response(JSON.stringify(sources), { status: 200 }));
+        }, 60);
+      });
+    };
+    const fake = fakeEngine({ 'look:screens': ok({ refresh_ms: 5, page_items: 50, stale_after_ms: 1_000 }), 'look:unsure': ok(unsure([])) });
+    render(
+      <App
+        now={() => NOW}
+        fetcher={(path, init) => (typeof init.body === 'string' && init.body.includes('"sources"') ? slow() : fake.fetcher(path, init))}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(en.login.token), { target: { value: 'good-token' } });
+    fireEvent.click(screen.getByRole('button', { name: en.login.submit }));
+    await screen.findByText(en.home.sourcesSummary(1, 2));
+    await new Promise((r) => window.setTimeout(r, 300));
+    expect(most).toBe(1);
+  });
+
+  it('moves the focus to the screen title when a screen is chosen', async () => {
+    await logIn({ 'look:sources': ok(sources), 'look:readings': ok(readings), 'look:unsure': ok(unsure([])) });
+    go('#/sources');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: en.sources.title }));
+    });
+  });
 });
+

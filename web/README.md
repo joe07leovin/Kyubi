@@ -20,12 +20,18 @@ time: no CDN, no outside font, no analytics. It works in a plant with no interne
   boundary), `client.ts` (the only code that calls the engine). `contract.json` is written by
   the Rust test `web_contract_samples_match` from the engine's own types and decoded by
   `decode.test.ts`, so the page and the engine cannot drift.
-- `src/components/` small generic parts: panel, table, tree node, status badge, empty state,
-  confirm dialog, banner, navigation. Each renders one node of data and composes children.
+- `src/components/` small generic parts: panel, screen header, table, pager, tree node, status
+  badge, age, quantity (value and unit), empty state, confirm dialog, banner, navigation. Each
+  renders one node of data and composes children.
+- `src/app/engine.tsx` polling (one call per view at a time, cancelled after the engine's stale
+  time) and paging by the engine's cursors; `src/app/reach.ts` whether Kyubi is answering.
 - `src/app/registry.tsx` screens and the navigation as data: id, route, engine views, screen.
   Adding a screen adds an entry and its parts.
 - `src/features/` one folder per screen: `home`, `sources`, `model`, and `auth` for the login.
 - Screen numbers (refresh, page size, stale time) come from the engine (`config/screens.toml`).
+- Tests: `src/app/states.test.tsx` (every data panel loading, empty, refused, no answer, full,
+  old), `src/app/keyboard.test.tsx` (the six goal steps by keyboard alone),
+  `src/features/model/load.test.tsx` (2,000 unsure tags, each page turn timed).
 
 ## Checks
 

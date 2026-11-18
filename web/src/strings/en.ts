@@ -1,7 +1,37 @@
 // Every word the page shows, in plant words. Another language is another file of this shape.
 import type { ErrorCode, SourceState } from '../api/types';
 
-const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
+const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
+const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
+const counted = new Intl.NumberFormat();
+
+// Age steps, named so the numbers say what they are.
+const SECOND_MS = 1000;
+const MINUTE_S = 60;
+const HOUR_S = 3600;
+const DAY_S = 86_400;
+
+const count = (n: number) => counted.format(n);
+
+/** How old something is, in the largest whole unit: "4 s", "3 min", "2 h", "5 d". */
+function age(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / SECOND_MS));
+  if (s < MINUTE_S) {
+    return `${count(s)} s`;
+  }
+  if (s < HOUR_S) {
+    return `${count(Math.floor(s / MINUTE_S))} min`;
+  }
+  if (s < DAY_S) {
+    return `${count(Math.floor(s / HOUR_S))} h`;
+  }
+  return `${count(Math.floor(s / DAY_S))} d`;
+}
+
+/** A time as the clock alone when it is today, with the date otherwise. */
+function when(at: number, now: number): string {
+  return new Date(at).toDateString() === new Date(now).toDateString() ? clock.format(at) : day.format(at);
+}
 
 export const en = {
   product: 'Kyubi',
@@ -31,10 +61,10 @@ export const en = {
   unreachable: {
     title: 'Kyubi is not answering',
     body: 'Kyubi may have stopped, or this computer lost its connection to it. Nothing on this page is live until it answers again.',
-    since: (at: number) => `Last answer at ${time.format(at)}.`,
+    panel: 'No answer from Kyubi, so nothing is shown here.',
+    since: (at: number, now: number) => `Last answer at ${when(at, now)}.`,
   },
   loading: 'Loading…',
-  more: 'Show more',
   refused: {
     unauthorized: 'Your login is no longer accepted. Log in again.',
     forbidden: 'Your role does not allow this.',
@@ -43,7 +73,7 @@ export const en = {
     budget: 'That is more than Kyubi shows at once.',
     invalid_request: 'Kyubi cannot accept this as it stands.',
     unknown_review: 'This change was not reviewed, or the review ran out. Start again.',
-    conflict: 'Someone changed the mapping since you opened this. Look at it again before you confirm.',
+    conflict: 'Someone changed the mapping since you opened this. The list has been loaded again; look at it before you confirm.',
     approval_required: 'This needs a separate approval.',
     expired: 'This has expired.',
     not_found: 'That tag is not in the mapping any more.',
@@ -51,16 +81,34 @@ export const en = {
     unavailable: 'Kyubi cannot read this right now.',
     audit_unavailable: 'Kyubi could not record the change, so it did not make it.',
   } satisfies Record<ErrorCode, string>,
-  time: (at: number) => time.format(at),
+  count,
   list: (items: readonly string[]) => items.join(' · '),
   cell: (column: string, value: string) => `${column}: ${value}`,
+  when,
+  /** A moment with its age, for every time on a screen. */
+  age: {
+    ago: (ms: number) => `${age(ms)} ago`,
+    stale: 'Old',
+    staleFor: (ms: number) => `No newer value for ${age(ms)}`,
+  },
+  quantity: {
+    noUnit: 'no unit',
+    noValue: 'no value',
+  },
+  pager: {
+    label: (what: string) => `Pages of ${what}`,
+    range: (from: number, to: number, total: number) => `${count(from)}–${count(to)} of ${count(total)}`,
+    previous: 'Previous page',
+    next: 'Next page',
+  },
   home: {
     title: 'This site',
     sources: 'Sources',
-    sourcesSummary: (reading: number, all: number) => `${String(reading)} of ${String(all)} reading`,
+    sourcesSummary: (reading: number, all: number) => `${count(reading)} of ${count(all)} sources reading`,
+    notReading: 'Not reading',
     attention: 'Needs you',
-    unsure: (n: number) => `${String(n)} tags Kyubi is not sure of`,
-    review: 'Review them',
+    unsure: (n: number) => `${count(n)} tags Kyubi is not sure of`,
+    review: 'Review them in Model',
     allSure: 'Every tag is mapped or answered.',
     noSources: 'No sources are reporting yet. Start Kyubi with a connection configured, then wait one refresh.',
     goSources: 'See sources',
@@ -68,10 +116,11 @@ export const en = {
   sources: {
     title: 'Sources',
     sub: 'Each connection, whether it is reading, and the latest reading of every point.',
+    connections: 'Connections',
     empty: 'No source is reporting. Kyubi writes its status every few seconds while it runs; if this stays empty, check that a connection is configured and enabled.',
-    sampled: (at: number) => `Status from ${time.format(at)}`,
-    notShown: (n: number) => `${String(n)} more sources not shown.`,
-    columns: { source: 'Source', state: 'State', cause: 'Cause', since: 'Since', last: 'Last reading', received: 'Readings' },
+    sampled: 'Status from',
+    notShown: (n: number) => `${count(n)} more sources not shown.`,
+    columns: { source: 'Source', state: 'State', cause: 'Cause', since: 'Down since', last: 'Last reading', received: 'Readings' },
     state: {
       up: 'Reading',
       stale: 'No new readings',
@@ -79,48 +128,50 @@ export const en = {
       stopped: 'Stopped',
       unknown: 'Unknown',
     } satisfies Record<SourceState, string>,
-    nextTry: (at: number) => ` · next try ${time.format(at)}`,
-    value: (value: string | null, unit: string | null) => `${value ?? ''}${unit === null ? '' : ` ${unit}`}`,
+    nextTry: (at: number, now: number) => `Next try at ${when(at, now)}`,
+    never: 'None yet',
     readings: 'Latest readings',
     readingsEmpty: 'No readings yet. They appear here as soon as a source delivers one.',
-    readingsCount: (shown: number, total: number) => `${String(shown)} of ${String(total)} points`,
-    notTracked: (n: number) => `${String(n)} readings from points beyond the configured limit are not shown.`,
+    notTracked: (n: number) => `${count(n)} readings from points beyond the configured limit are not shown.`,
     readingColumns: { point: 'Tag', meaning: 'Meaning', value: 'Value', quality: 'Quality', at: 'Time' },
     noMeaning: 'Not mapped yet',
     noQuality: 'No quality from source',
-    gap: (cause: string, at: number) => `No data since ${time.format(at)} (${cause})`,
+    gap: (cause: string) => `No data (${cause})`,
+    gapSince: 'Last value',
   },
   model: {
     title: 'Model',
-    sub: 'Your plant as the confirmed mapping describes it, and the tags Kyubi is not sure of yet.',
+    sub: 'Name the tags Kyubi is not sure of; the plant on the right is what the confirmed mapping describes.',
     tree: 'Plant',
-    treeEmpty: 'Nothing is mapped yet. Confirm the tags below and they appear here.',
+    treeEmpty: 'Nothing is mapped yet. Confirm tags in the list and they appear here.',
+    treeMore: 'More items here than one page shows.',
     unmapped: (no: number, unsure: number, missing: number) =>
-      `Not in the plant: ${String(unsure)} not sure, ${String(no)} answered No, ${String(missing)} not in the mapping.`,
+      `Not in the plant: ${count(unsure)} not sure, ${count(no)} answered No, ${count(missing)} not in the mapping.`,
     open: (label: string) => `Open ${label}`,
     close: (label: string) => `Close ${label}`,
     unsure: 'Tags Kyubi is not sure of',
+    unsurePages: 'tags',
     unsureEmpty: 'Kyubi is sure of every tag it has seen. New tags appear here when a source finds them.',
-    unsureCount: (shown: number, total: number) => `${String(shown)} of ${String(total)}`,
     guess: 'Kyubi’s guess',
     noGuess: 'No guess',
     confidence: 'Confidence',
     reason: 'Why',
-    needs: 'Before it can be confirmed',
+    needs: 'Missing',
     confirm: 'Confirm',
     correct: 'Correct',
-    confirmAlike: (n: number) => `Confirm this and ${String(n)} like it`,
+    confirmAlike: (n: number) => `Confirm this and ${count(n)} like it`,
     correcting: (name: string) => `Correct ${name}`,
     saveCorrection: 'Confirm with these values',
     cancel: 'Cancel',
     working: 'Recording the change…',
     done: 'Recorded in the mapping history.',
     sureTitle: (name: string) => `Confirm ${name}?`,
-    sureAlike: (name: string, n: number) => `Confirm ${name} and ${String(n)} tags like it?`,
+    sureAlike: (name: string, n: number) => `Confirm ${name} and ${count(n)} tags like it?`,
     sureBody: 'This is recorded in the mapping history, exactly as an import of the workbook.',
     words: 'Words the dictionary does not know',
     wordsEmpty: 'Every word in the mapping is in the dictionary.',
-    wordIn: (column: string) => ` in ${column}`,
+    wordsMore: 'More words than one page shows.',
+    wordIn: (column: string) => `in ${column}`,
   },
 };
 

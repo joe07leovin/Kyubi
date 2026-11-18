@@ -42,7 +42,7 @@ export class Client {
     private readonly fetcher: Fetch = (input, init) => fetch(input, init),
   ) {}
 
-  private async call<T>(path: string, body: unknown, decoder: (v: unknown) => T): Promise<T> {
+  private async call<T>(path: string, body: unknown, decoder: (v: unknown) => T, signal: AbortSignal | null = null): Promise<T> {
     let response: Response;
     try {
       response = await this.fetcher(path, {
@@ -51,6 +51,7 @@ export class Client {
         body: JSON.stringify(body),
         credentials: 'omit',
         cache: 'no-store',
+        signal,
       });
     } catch {
       throw new Unreachable();
@@ -67,32 +68,35 @@ export class Client {
     return decoder(value);
   }
 
-  private look<T>(query: LookQuery, decoder: Parameters<typeof d.decode<T>>[0]): Promise<T> {
-    return this.call('/v1/look', query, (v) => d.decode(decoder, v));
+  private look<T>(query: LookQuery, decoder: Parameters<typeof d.decode<T>>[0], signal: AbortSignal | null): Promise<T> {
+    return this.call('/v1/look', query, (v) => d.decode(decoder, v), signal);
   }
 
-  screens(): Promise<ScreenSettings> {
-    return this.look({ operation: 'screens' }, d.screenSettings);
+  // Every look takes the signal of the screen that asked, so a screen that gives up on a slow
+  // answer (or closes) cancels the call instead of leaving it open.
+
+  screens(signal: AbortSignal | null = null): Promise<ScreenSettings> {
+    return this.look({ operation: 'screens' }, d.screenSettings, signal);
   }
 
-  sources(): Promise<SourcesView> {
-    return this.look({ operation: 'sources' }, d.sourcesView);
+  sources(signal: AbortSignal | null = null): Promise<SourcesView> {
+    return this.look({ operation: 'sources' }, d.sourcesView, signal);
   }
 
-  readings(page: PageRequest): Promise<ReadingsView> {
-    return this.look({ operation: 'readings', ...page }, d.readingsView);
+  readings(page: PageRequest, signal: AbortSignal | null = null): Promise<ReadingsView> {
+    return this.look({ operation: 'readings', ...page }, d.readingsView, signal);
   }
 
-  plant(parent: string | null, page: PageRequest): Promise<PlantView> {
-    return this.look({ operation: 'plant', parent, ...page }, d.plantView);
+  plant(parent: string | null, page: PageRequest, signal: AbortSignal | null = null): Promise<PlantView> {
+    return this.look({ operation: 'plant', parent, ...page }, d.plantView, signal);
   }
 
-  unsure(page: PageRequest): Promise<UnsureView> {
-    return this.look({ operation: 'unsure', ...page }, d.unsureView);
+  unsure(page: PageRequest, signal: AbortSignal | null = null): Promise<UnsureView> {
+    return this.look({ operation: 'unsure', ...page }, d.unsureView, signal);
   }
 
-  unknownWords(page: PageRequest): Promise<Page<UnknownWord>> {
-    return this.look({ operation: 'unknown_words', ...page }, d.unknownWords);
+  unknownWords(page: PageRequest, signal: AbortSignal | null = null): Promise<Page<UnknownWord>> {
+    return this.look({ operation: 'unknown_words', ...page }, d.unknownWords, signal);
   }
 
   /** Review an edit on the view it was made on; a stale view is refused with `conflict`. */

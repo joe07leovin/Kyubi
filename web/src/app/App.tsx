@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Client, type Fetch } from '../api/client';
 import { Banner } from '../components/Banner';
 import { EmptyState } from '../components/EmptyState';
-import { Nav } from '../components/Nav';
+import { Nav, type NavItem } from '../components/Nav';
 import { Panel } from '../components/Panel';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { Login, type Session } from '../features/auth/Login';
 import { en } from '../strings/en';
 import { EngineContext, type Engine } from './engine';
+import { reach, type Reach } from './reach';
 import { icon, screenFor, screens } from './registry';
 
 const TOKEN_KEY = 'kyubi.front-door';
@@ -45,10 +47,28 @@ function useHash(): string {
   return hash;
 }
 
-export function App({ fetcher }: { readonly fetcher?: Fetch | undefined }) {
+const systemClock = () => Date.now();
+
+/** Across every screen: Kyubi is not answering, since when, and that nothing shown is live. */
+function NoAnswer({ reachability }: { readonly reachability: Reach }) {
+  const lost = useSyncExternalStore(reachability.subscribe, reachability.snapshot);
+  return lost === null ? null : (
+    <Banner tone="fault" title={en.unreachable.title}>
+      <p>{en.unreachable.body}</p>
+      {lost.lastAnswer === null ? null : <p className="help">{en.unreachable.since(lost.lastAnswer, lost.at)}</p>}
+    </Banner>
+  );
+}
+
+export interface AppProps {
+  readonly fetcher?: Fetch | undefined;
+  /** The page's one clock; tests inject a fixed one. */
+  readonly now?: (() => number) | undefined;
+}
+
+export function App({ fetcher, now = systemClock }: AppProps) {
   const [session, setSession] = useState<Session | null>(null);
-  const [reachable, setReachable] = useState(true);
-  const [lastAnswer, setLastAnswer] = useState<number | null>(null);
+  const [reachability] = useState(reach);
   const hash = useHash();
 
   useEffect(() => {
@@ -67,16 +87,20 @@ export function App({ fetcher }: { readonly fetcher?: Fetch | undefined }) {
       });
   }, [fetcher]);
 
-  const answered = useCallback((at: number) => {
-    setReachable(true);
-    setLastAnswer(at);
-  }, []);
-  const lost = useCallback(() => {
-    setReachable(false);
-  }, []);
   const engine = useMemo<Engine | null>(
-    () => (session === null ? null : { client: session.client, settings: session.settings, answered, lost }),
-    [session, answered, lost],
+    () =>
+      session === null
+        ? null
+        : {
+            client: session.client,
+            settings: session.settings,
+            now,
+            answered: reachability.answered,
+            lost: () => {
+              reachability.lost(now());
+            },
+          },
+    [session, now, reachability],
   );
 
   if (engine === null) {
@@ -91,7 +115,7 @@ export function App({ fetcher }: { readonly fetcher?: Fetch | undefined }) {
     );
   }
   const entry = screenFor(hash);
-  const item = (s: (typeof screens)[number]) => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s) });
+  const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready' });
   const Screen = entry.Screen;
   return (
     <EngineContext.Provider value={engine}>
@@ -101,33 +125,30 @@ export function App({ fetcher }: { readonly fetcher?: Fetch | undefined }) {
           current={entry.id}
           items={screens.filter((s) => s.placement === 'top').map(item)}
           end={screens.filter((s) => s.placement === 'end').map(item)}
-        />
+        >
+          <button
+            type="button"
+            className="rail-action"
+            onClick={() => {
+              remember(null);
+              setSession(null);
+            }}
+          >
+            {en.login.logout}
+          </button>
+        </Nav>
         <main id="view">
-          {reachable ? null : (
-            <Banner tone="fault" title={en.unreachable.title}>
-              <p>{en.unreachable.body}</p>
-              {lastAnswer === null ? null : <p className="help">{en.unreachable.since(lastAnswer)}</p>}
-            </Banner>
-          )}
+          <NoAnswer reachability={reachability} />
           {Screen === null ? (
-            <Panel title={en.notInVersion.title}>
-              <EmptyState text={en.notInVersion.body} />
-            </Panel>
+            <>
+              <ScreenHeader key={entry.id} title={en.nav[entry.id]} />
+              <Panel title={en.notInVersion.title}>
+                <EmptyState text={en.notInVersion.body} />
+              </Panel>
+            </>
           ) : (
-            <Screen />
+            <Screen key={entry.id} />
           )}
-          <div className="acts">
-            <button
-              type="button"
-              className="btn-2"
-              onClick={() => {
-                remember(null);
-                setSession(null);
-              }}
-            >
-              {en.login.logout}
-            </button>
-          </div>
         </main>
       </div>
     </EngineContext.Provider>

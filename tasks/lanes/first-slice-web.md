@@ -1,5 +1,5 @@
 # Slice 1, part B: the web app
-Status: BRIEF (owner 2026-11-17)
+Status: BUILT (2026-11-18; Cypress and the plant-data look are the reviewer's, on the laptop)
 
 Branch: main-work/first-slice-web, from origin/main-work/first-slice (merge it whenever it
 moves: Part A pushes the slice's contract and the fake engine first). Never push to main.
@@ -48,3 +48,115 @@ Check: npm ci; lint; type check; Vitest; npm audit; licence check; build; `pytho
 tools/checks.py web`; the audit table, token table and screenshots in Result.
 
 ## Result
+One commit on claude/zealous-pasteur-o5ne9g (from main-work/first-slice-web). Web code only, plus
+the tutorial, the Cypress spec's changed words and the screenshots; no engine change.
+
+### 1. Design audit
+Checklist answers first. One job per screen, in five words: Home "is the site reading, what
+needs me"; Sources "is every connection reading now"; Model "name the tags Kyubi doubts".
+Remove-test, colour-test, number-test, slop-test and words-test: see the rows below; after the
+pass none fails on the fake engine. Debate: the rows marked *v26* question the owner's design.
+
+| Screen or part | Finding | Rule | Changed, or kept and why |
+| --- | --- | --- | --- |
+| Shell | **Log out** sat as a button at the end of every screen's content | Kyubi remove-test; one job per screen | Moved to the foot of the rail, under a rule, with its word only |
+| Rail *v26* | Approvals, Rules, Outputs, Settings look as live as the three working screens | Kyubi colour/read at a glance | Kept (the brief decides they are shown) but drawn in `--ink-3`; they still open "Not in this version" |
+| Rail | Every rail entry is icon plus word | AI slop: icons without a label | Kept: every icon has its word; no other icons are used anywhere |
+| All screens | After choosing a screen the focus stayed in the rail; screen readers were not told the screen changed | ui-ux-pro-max accessibility (keyboard nav); bencium focus states | New `ScreenHeader` part: the title takes the focus on open (tabIndex -1, no ring) |
+| All screens | Every panel repeated the full "Kyubi may have stopped..." text under the top banner when Kyubi was gone (three copies) | Kyubi remove-test | Banner keeps the full text and the last answer time; panels say "No answer from Kyubi, so nothing is shown here." |
+| All screens | Polling by `setInterval`: a slow Kyubi got a new call every refresh while the old ones were still open; a call that never returned left the last values on screen as live forever | Kyubi data rules (old values never live); Vercel `client-*`; rule 14 (slow the source down) | One call per view at a time, the next one refresh after the answer; a call unanswered after the engine's stale time is cancelled and counts as no answer (values dropped, banner up) |
+| All screens | The "is Kyubi answering" state lived in App state, so every answer re-rendered the whole page | Vercel `rerender-defer-reads`, `rerender-split-combined-hooks` | Small store (`app/reach.ts`) read by the banner alone through `useSyncExternalStore` |
+| Home *v26* | "1 of 2 reading" in red, but not which source or why: the operator had to open Sources | Kyubi read at a glance | Lists each source that is not reading with its state and cause, under the count |
+| Home | "Needs you" used the action blue ring (`pending`) for tags Kyubi is unsure of | Kyubi colour: amber only for stale or uncertain | Amber triangle (warn) |
+| Home *v26* | Big screen titles (37 px) | AI slop: big headings | Title step is now 28 px, in one scale with the rest |
+| Sources | Page title "Sources" and first panel "Sources" said the same thing twice | Kyubi remove-test | Panel is "Connections" |
+| Sources | Every time was a full date and time, the same on every row, with no age | Kyubi number-test (time and age); data rules | `Age` part: clock only when it is today, date otherwise, then "4 s ago"; `Freshness` adds an amber **Old** once past the engine's stale time and the row is washed amber |
+| Sources | A gap was an amber badge inside a red row | Kyubi colour: red is loss | A gap is a loss: red badge "No data (cause)", with "Last value" and its age in the Time column |
+| Sources | Values had no unit when none is mapped, so `20` looked complete | Kyubi number-test: units always shown | `Quantity` part: value, then its unit or "no unit" |
+| Sources | Source names and tags broke across two lines; counts were left-aligned | Kyubi tabular figures; one grid | Names and tags do not wrap; counts align right; tabular figures on the whole page |
+| Sources | **Show more** replaced the page and lost the first one, so the label lied | ui-ux-pro-max forms & feedback | Shared `Pager`: "1–100 of 20,000", **Previous page**, **Next page**; one page in the screen at a time |
+| Sources | Ages from two clocks (engine's `at_ms` for sources, the page's for readings) disagreed on the fake engine (0 s against 369 d) | Rust code rule: one clock | All ages measured from the moment the page got the answer, by the page's one injected clock |
+| Model *v26* | Three jobs stacked in one column: unsure tags, plant tree, unknown words; the tree is far below the list it changes | Kyubi one job per screen | The job (unsure tags) on the left; where the result lands (plant) and the words on the right; stacks to one column on narrow screens with no breakpoint number (`auto-fit` grid) |
+| Model | Only the first 100 of the unsure tags were reachable; "100 of 2,000" with no way on | Brief: 2,000 tags paged | `Pager` by the engine cursor; the list starts again at page one after any change |
+| Model | A tag the check refuses showed a pale disabled **Confirm** as its strongest element | bencium forgiveness; Vercel composition `patterns-explicit-variants` | Two explicit action parts: `ConfirmActions` (Confirm, look-alikes, Correct) and `CorrectActions` (Correct only, as the main button) |
+| Model | **Correct** opened the form but left the focus on the vanished button | Accessibility: keyboard | The first field takes the focus |
+| Model | After a confirm the focus fell to the page body | Accessibility | Focus goes to the outcome ("Recorded in the mapping history." or the refusal) |
+| Model | The plant top level was asked twice (once for the summary, once for the tree) and the tree waited for the first answer | Vercel `async-*` waterfalls | One call; the top-level nodes come from the same answer; children are asked only when opened |
+| Model | "Confirm the tags below" when the tags are not below; "Before it can be confirmed" in a long label column | Kyubi words-test | "Confirm tags in the list"; label "Missing" in amber |
+| Model | The problems text names columns as `` `equipment` `` (engine words) | Kyubi words-test | Kept: it is the engine's check text, the same the workbook import prints; changing it is an engine task, noted for the reviewer |
+| Confirm dialog | Rendered inline in the panel; the keyboard could Tab out into the page behind; Escape listened on the whole document | Accessibility (modal); Vercel `client-event-listeners` | Fixed scrim, `aria-modal`, Tab and Shift+Tab wrap inside it, Escape on the dialog, focus back to the opener when it closes |
+| Table | `isFault` boolean | Vercel composition `architecture-avoid-boolean-props` | `rowTone(row)` returns the meaning (fault, warn, none) |
+| Tree node | Children come from a render prop (`open`) | Vercel `patterns-children-over-render-props` | Kept: the children are fetched only when opened, so the parent hands over a function, not elements |
+| Status badge | Five tones incl. `pending` | Kyubi colour: meanings only | Four: ok (circle), warn (triangle), fault (square), none (outline); each shape differs so it reads without colour |
+| Skip link | Considered | ui-ux-pro-max keyboard | Not added: hash routing makes `#view` a route; focus on the screen title on every screen change does the job |
+| Fonts *v26* | Jost and Atkinson Hyperlegible Mono are named but not shipped | No outside requests | Kept as names with local fallbacks (as part A); shipping the font files is an owner decision (licences: both OFL-1.1) |
+
+### 2. Tokens (web/src/styles/tokens.css)
+The light palette keeps v26's values; changes are removals, the type scale, density and a
+neutral dark mode. v26's `--tertiary` and seven `--cat-*` colours were never imported and stay out.
+
+| Token | Old | New | Why |
+| --- | --- | --- | --- |
+| `--pending`, `--pending-wash` | `var(--action)`, `#edeff5` | removed | Uncertain is amber (`--warn`), not the action colour |
+| `--secondary`, `--secondary-wash` | `#2a6b5f`, `#e3efea` (dark `#7fcab8`, `#123029`) | `--ok`, `--ok-wash`: same light values; dark wash `#17302a` | Named by its one meaning, confirmed healthy |
+| `--lane` | `#f8f8f6` / `#152940` | removed | Unused |
+| `--radius-3`, `--dur-1` | `12px`, `120ms` | removed | Unused; no animation |
+| `--text-body`, `--text-small`, `--text-caption`, `--text-h3`, `--text-h1`, `--line-h1` | 15/24, 13, 12, 23/24, 37/48 | `--text-1` 13/20, `--text-2` 15/24, `--text-3` 19/28, `--text-4` 28/36 | One scale; captions 12 and 13 were two steps for one job |
+| `--weight-strong`, `--figures` | — | `500`, `tabular-nums` | Two weights; tabular figures for every number |
+| `--row` | `48px` | `40px` | Control-room density; rows still meet the 40 px control height |
+| `--rail-item` | `72px` | `64px` | Seven entries plus Log out fit a 600 px tall window |
+| `--scrim`, `--icon-stroke`, `--rule`, `--focus`, `--disabled`, `--column-min` | literals in CSS (`1.5`, `1px`, `2px`, `0.5`) or none | tokens | No literal values in parts |
+| `--dialog-width`, `--login-width`, gaps, radii 1-2, `--control`, `--icon`, `--mark`, `--nav-rail`, `--app-*` | | unchanged | |
+| Dark `--ground`, `--panel`, `--field` | `#0c1828`, `#12233a`, `#182c47` (navy) | `#161614`, `#1f1f1c`, `#262623` | Navy is a mood colour; the dark mode is the same warm neutral as the light one |
+| Dark `--edge`, `--ink`, `--ink-2`, `--ink-3` | `#6e7f98`, `#f3f1ea`, `#c3c6cc`, `#9aa3b0` | `#7a7a74`, `#f1f0ea`, `#c4c3bc`, `#9d9c95` | Blue-grey to neutral grey |
+| Dark `--on-action`, `--selected`, `--fault-wash` | `#0c1828`, `#1f3556`, `#3a1e1e` | `#161614`, `#2a2f3a`, `#3a1f1b` | Follow the neutral ground |
+
+### 3. Gaps closed, each with a test
+| Gap | What happens | Test |
+| --- | --- | --- |
+| Every data panel (Home sources, Home needs you, Connections, Latest readings, unsure tags, plant, unknown words) in loading, empty, refused, no answer, full | Words for each, no value without an answer, accessible when full | `src/app/states.test.tsx` (37 cases) |
+| Old (stale) state | Connections and readings: age shown, **Old** and an amber row past the stale time. The plant, unsure tags and words carry no time; their stale case is a stale view, refused below | `states.test.tsx` "old", `SourcesScreen.test.tsx` "never shows an old reading as live" |
+| Each part in its states | Age, Freshness, Quantity (unit, no unit, no value), Pager (first, last, single page), Table tones, StatusBadge shapes, Nav, ConfirmDialog (busy, trap, focus back), TreeNode by keyboard, ScreenHeader focus | `src/components/components.test.tsx` |
+| 2,000 unsure tags, paged and responsive, measured | Page of 100 (the engine setting), all 20 pages walked by cursor, 100 tags in the page at a time. jsdom: first page 186 ms, mean 128 ms, slowest 270 ms. Chromium (built app, Playwright): 19 turns, mean 32 ms, slowest 47 ms | `src/features/model/load.test.tsx` (fails over 1 s); the Chromium figures are from a session script, not in the repo |
+| Units on every number | Value plus unit or "no unit"; counts named by their column or words | `components.test.tsx` Quantity, `SourcesScreen.test.tsx` |
+| Keyboard only through the six goal steps | Log in, Sources, Model, open the plant, Confirm with its question, Correct (cursor in the field, Enter, Enter), Sources shows the meaning: Tab, Shift+Tab, Enter, Space and typing only | `src/app/keyboard.test.tsx` |
+| A stale confirm shows the reason and reloads | "Someone changed the mapping since you opened this. The list has been loaded again..."; the list is asked again; the next confirm goes on the new view | `ModelScreen.test.tsx` "on a stale view shows the reason and loads the list again" |
+| Engine unreachable drops every value | Stopped: banner and values gone. Hanging past the stale time: the same; it comes back when Kyubi answers | `App.test.tsx` "says Kyubi is not answering...", "treats a Kyubi that stops answering mid-call..." |
+
+### 4. Performance and structure (Vercel rules that apply to a Vite single-page app)
+- No waterfalls: the plant is asked once; Home's two views go out together.
+- No inline components: the test's tree `Node` is a named component; screens have none.
+- Derived state in render: ages and tones are computed in render from the answer time, never
+  with a clock read in render (the Rules-of-React purity lint enforces it).
+- Stable callbacks: paging callbacks are `useCallback`; the poll reads its loader through a ref.
+- One call per view at a time: before, a slow Kyubi got overlapping calls (test "never has two calls ... open at once").
+- Composition: `rowTone` replaces `isFault`; tag actions are two explicit variants; Nav takes the
+  logout as children; no boolean-prop piles remain (ConfirmDialog's `busy` is its one state).
+- Not applied: `server-*`, `next/dynamic`, Suspense streaming (no server); a client cache library
+  (no measured need, per the brief); `content-visibility` (one page of 100 is under 50 ms).
+
+### 5. Screenshots (Rust fake engine, `cargo run -p kyubi-front-door --example front_door`)
+`first-slice-web/fake-engine-home.png`, `first-slice-web/fake-engine-sources.png`,
+`first-slice-web/fake-engine-model.png` (light, 1280 wide, full page) and
+`first-slice-web/fake-engine-sources-dark.png` (dark). The fake engine's timestamps are fixed in
+November 2025, so its readings show as 369 days old and **Old**: that is the page being honest
+about the fake, not a fault. Not taken on the MELSEC simulator (the binary build did not fit this
+session's disk allowance); the plant-data look is for the owner and reviewer on the laptop.
+
+### Load and security (rule 14)
+No new path into Kyubi: the page reads the same views and sends the same mapping changes. What
+changed on the existing path: under a slow Kyubi the page slows down (one call per view, next
+one a refresh after the answer) instead of piling calls up; a call that hangs is cancelled at the
+stale time and stated once in the banner; names, causes and values that look like markup, SQL or
+a command are shown as text and never run (`SourcesScreen.test.tsx` hostile names). Correction
+values still go as JSON parameters.
+
+### Dependencies (rule 15)
+None added or changed.
+
+### Checks run
+`python3 tools/checks.py web`: npm ci, type check, lint, build, Vitest (10 files, 92 pass, 5
+skipped: the "old" case for panels with no time), built-file check, licences, npm audit:
+`CHECKED`. Not run: Cypress (its browser download is blocked here; the spec's changed words are
+updated), Windows, Rust (no Rust change).
+
