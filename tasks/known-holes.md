@@ -4,6 +4,28 @@ One page. Every hole we know of, worst first. Marks: FIXED, DOING, WAITING.
 Kyubi works on a good day; this list is what we do not yet know or handle on a bad day.
 Nothing new is built until the top five are FIXED.
 
+## Critical gaps (owner 2026-11-18: shown in every report, never hidden)
+
+Core product:
+- [ ] Guessing from behaviour (value shape, co-movement, address neighbours, device profiles): NOT STARTED
+- [ ] Learning across sites (confirmed names teach other sites): NOT STARTED
+- [ ] Device discovery on the network (broker listing, protocol identity requests, files as evidence): DESIGNED
+- [ ] Set-up from the screens (the Form, six steps): DESIGNED (tasks/lanes/setup-form.md)
+- [ ] Kyubi reads the real plant (Sparkplug reader): BRIEFED, waits for the CLR core
+- [ ] DEXPI drawings and PLCopen 2.00 files: NOT STARTED
+Rules:
+- [ ] Engine speed: 13.6 s against 250 ms, 3.9 GB: SPEED ROUND NEXT
+- [ ] Rules from sentences (Ask): BUILT, waiting for check; replay not built
+- [ ] Actions sent (tickets, setpoints), signing, Git sync, versions: NOT STARTED
+Running it for real:
+- [ ] Sign-in with work accounts (OIDC) and roles: NOT STARTED, before the first customer
+- [ ] Installer, service, container: NOT STARTED
+- [ ] Retention (log trimming): NOT STARTED; the disk filled on 2026-11-18
+- [ ] Destinations other than Kafka unmeasured; self-adjusting sizes: NOT STARTED
+- [ ] Restart CPU spike and DNP3 order: BUILT, waiting for check; dnp3-scale capacity fails
+- [ ] Multi-site (Nexo): BUILT, two link checks being fixed
+- [ ] Security design (zones, users, certificates, IEC 62443): NOT STARTED
+
 ## Checklist (kept current; the stored copy of what the owner sees in reports)
 
 Goal: first make Kyubi safe on a bad day, then restructure so a web screen is possible.
