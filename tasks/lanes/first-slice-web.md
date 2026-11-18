@@ -338,6 +338,14 @@ right-hand panel reads the selection). Layout computed from the data (no positio
 described for screen readers. Tests: empty, one node, 50 nodes, a broken link, a stopped
 node, selection. Sources and Home both use it; no screen draws its own lines.
 
+Parts and state (owner 2026-11-18): build the three screens only from the parts in
+docs/designs/kyubi-ui-components.md (merge main first: it is there), one component each,
+reused across screens; list in Result which parts each screen uses and any part added to the
+inventory. Move engine data to one TanStack Query cache (refresh and staleness from the
+engine's screen settings; confirm and correct update every view; "not answering" still
+clears values) and page state (site, tab, selection, Ask open) to the URL, as the inventory's
+State section says; licence and advisory checks for the new package.
+
 All screens: the left menu as v26 (Ask and Settings at the bottom); screenshots in Result
 uncropped (whole window) beside v26's at the same width; fake engine extended with the [ADD]
 fields so the screenshots show them.
