@@ -1,9 +1,9 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { en } from '../strings/en';
 import { expectAccessible } from '../test/a11y';
 import { fakeEngine, ok, refuse, settings, type Handler } from '../test/fakeEngine';
-import { NOW, readings, sources, unsure, tag } from '../test/samples';
+import { NOW, readings, sources, unsure, tag, liveReading } from '../test/samples';
 import { App } from './App';
 
 function go(hash: string) {
@@ -40,18 +40,18 @@ describe('App', () => {
 
   it('shows Home with the sources reading and what needs a person', async () => {
     const { container } = await logIn({ 'look:sources': ok(sources), 'look:unsure': ok(unsure([tag('TT1')])) });
-    expect(await screen.findByText(en.home.sourcesSummary(1, 2))).toBeTruthy();
-    const down = screen.getByRole('list', { name: en.home.notReading });
+    expect(await screen.findByText(en.r2.siteSummary(2, 1, 0))).toBeTruthy();
+    const down = screen.getByRole('alert', { name: en.r2.faultTitle });
     expect(down.textContent).toContain('press-2');
     expect(down.textContent).toContain('connection refused');
-    expect(await screen.findByText(en.home.unsure(1))).toBeTruthy();
+    expect(await screen.findAllByText(en.home.unsure(1))).toHaveLength(2);
     expectAccessible(container);
   });
 
   it('declares every rail entry from the registry; screens not built say so', async () => {
     await logIn({ 'look:sources': ok(sources), 'look:unsure': ok(unsure([])) });
     for (const word of [en.nav.home, en.nav.sources, en.nav.model, en.nav.rules]) {
-      expect(screen.getByRole('link', { name: word })).toBeTruthy();
+      expect(within(screen.getByRole('navigation', { name: en.nav.label })).getByRole('link', { name: word })).toBeTruthy();
     }
     go('#/rules');
     expect(await screen.findByText(en.notInVersion.body)).toBeTruthy();
@@ -63,13 +63,11 @@ describe('App', () => {
     const { fake } = await logIn({
       'look:sources': () => (answering ? { status: 200, body: sources } : 'unreachable'),
       'look:readings': () => (answering ? { status: 200, body: readings } : 'unreachable'),
-    });
+    }, { ...settings, refresh_ms: 20 });
     go('#/sources');
     fireEvent.click(await screen.findByRole('button', { name: en.sources.expand('press-1') }));
     expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
     answering = false;
-    go('#/');
-    go('#/sources');
     expect(await screen.findByRole('alert', { name: en.unreachable.title })).toBeTruthy();
     await waitFor(() => {
       expect(screen.queryByText('Plant/Press 1/oil temperature')).toBeNull();
@@ -123,7 +121,7 @@ describe('App', () => {
     );
     fireEvent.change(screen.getByLabelText(en.login.token), { target: { value: 'good-token' } });
     fireEvent.click(screen.getByRole('button', { name: en.login.submit }));
-    await screen.findByText(en.home.sourcesSummary(1, 2));
+    await screen.findByText(en.r2.siteSummary(2, 1, 0));
     await new Promise((r) => window.setTimeout(r, 300));
     expect(most).toBe(1);
   });
@@ -132,8 +130,26 @@ describe('App', () => {
     await logIn({ 'look:sources': ok(sources), 'look:readings': ok(readings), 'look:unsure': ok(unsure([])) });
     go('#/sources');
     await waitFor(() => {
-      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: en.sources.title }));
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: en.r2.sourcesTitle('Plant') }));
     });
+  });
+
+  it('shows no banner for one old reading, one banner for an entirely old view, and never stacks faults', async () => {
+    const healthy = { ...sources, sources: sources.sources.slice(0, 1) };
+    const old = { ...liveReading, at_ms: NOW - 180_000 };
+    let values = { ...readings, page: { next: null, items: [old, { ...liveReading, point: 'another point' }] } };
+    let site: typeof sources = healthy;
+    await logIn({ 'look:sources': () => ({ status: 200, body: site }), 'look:readings': () => ({ status: 200, body: values }) }, { ...settings, refresh_ms: 20 });
+    go('#/sources?row=press-1');
+    await screen.findByText(en.age.stale);
+    expect(document.querySelectorAll('.band')).toHaveLength(0);
+    values = { ...readings, page: { next: null, items: [old] } };
+    expect(await screen.findByRole('status', { name: en.r2.oldView })).toBeTruthy();
+    expect(document.querySelectorAll('.band')).toHaveLength(1);
+    site = sources;
+    expect(await screen.findByRole('alert', { name: en.r2.faultTitle })).toBeTruthy();
+    expect(document.querySelectorAll('.band')).toHaveLength(1);
+    expect(screen.queryByRole('status', { name: en.r2.oldView })).toBeNull();
   });
 });
 

@@ -3,6 +3,7 @@
 import * as d from './decode';
 import type {
   RuntimeView,
+  MeasuresView,
   ErrorCode,
   JobHandle,
   LookQuery,
@@ -88,12 +89,16 @@ export class Client {
     return this.look({ operation: 'sources' }, d.sourcesView, signal);
   }
 
-  readings(page: PageRequest, signal: AbortSignal | null = null): Promise<ReadingsView> {
-    return this.look({ operation: 'readings', ...page }, d.readingsView, signal);
+  readings(page: PageRequest, signal: AbortSignal | null = null, source: string | null = null): Promise<ReadingsView> {
+    return this.look({ operation: 'readings', source, ...page }, d.readingsView, signal);
   }
 
   plant(parent: string | null, page: PageRequest, signal: AbortSignal | null = null): Promise<PlantView> {
     return this.look({ operation: 'plant', parent, ...page }, d.plantView, signal);
+  }
+
+  measures(parent: string, page: PageRequest, signal: AbortSignal | null = null): Promise<MeasuresView> {
+    return this.look({ operation: 'measures', parent, ...page }, d.measuresView, signal);
   }
 
   unsure(page: PageRequest, signal: AbortSignal | null = null): Promise<UnsureView> {

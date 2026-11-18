@@ -1,7 +1,9 @@
 // The engine as every screen sees it: the client, the engine's screen numbers, one clock, and
 // whether Kyubi is answering. When it is not, screens drop what they showed: old values are
 // never live.
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useUrlState } from './url';
 import { Refused, Unreachable, type Client } from '../api/client';
 import type { ErrorCode, ScreenSettings } from '../api/types';
 
@@ -32,73 +34,57 @@ export type Polled<T> =
   | { readonly kind: 'unreachable' };
 
 export type Load<T> = (client: Client, signal: AbortSignal) => Promise<T>;
-
-/**
- * Ask now, then again one refresh after each answer (never two calls at once, so a slow
- * Kyubi slows the page down instead of piling calls up). A call still unanswered after the
- * engine's stale time is cancelled and counts as no answer. `reload` asks at once.
- */
-export function usePoll<T>(load: Load<T>, key: string): readonly [Polled<T>, () => void] {
+export interface Reachability { readonly offline: boolean; readonly generation: number; readonly lastAnswer: number | null }
+export const reachKey = ['reach'];
+const initialReach: Reachability = { offline: false, generation: 0, lastAnswer: null };
+export function useReachability(): Reachability {
+  const query = useQuery({ queryKey: reachKey, queryFn: () => initialReach, enabled: false, initialData: initialReach });
+  return query.data;
+}
+/** One cache entry per exact engine question; all observers share its in-flight request.
+ * Query owns refresh, cancellation, stale time and garbage collection; no second poll store. */
+export function usePoll<T>(load: Load<T>, key: string, enabled = true): readonly [Polled<T>, () => void] {
   const engine = useEngine();
-  const [state, setState] = useState<Polled<T>>({ kind: 'loading' });
-  const [tick, setTick] = useState(0);
+  const cache = useQueryClient();
+  const reach = useReachability();
   const loader = useRef(load);
-  useEffect(() => {
-    loader.current = load;
-  });
-  const { client, settings, now, answered, lost } = engine;
-  const { refresh_ms: refresh, stale_after_ms: staleAfter } = settings;
-  useEffect(() => {
-    let live = true;
-    let next: number | undefined;
-    let call: AbortController | null = null;
-    const ask = () => {
+  useEffect(() => { loader.current = load; });
+  const query = useQuery({
+    queryKey: ['engine', key], enabled,
+    retry: false, staleTime: engine.settings.refresh_ms, gcTime: engine.settings.stale_after_ms,
+    refetchInterval: engine.settings.refresh_ms, refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) => {
+      const generation = cache.getQueryData<Reachability>(reachKey)?.generation ?? 0;
       const controller = new AbortController();
-      call = controller;
-      const giveUp = window.setTimeout(() => {
-        controller.abort();
-      }, staleAfter);
-      loader
-        .current(client, controller.signal)
-        .then((data) => {
-          if (live) {
-            const at = now();
-            answered(at);
-            setState({ kind: 'ready', data, at });
-          }
-        })
-        .catch((error: unknown) => {
-          if (!live) {
-            return;
-          }
-          if (error instanceof Refused) {
-            answered(now());
-            setState({ kind: 'refused', code: error.code });
-          } else if (error instanceof Unreachable) {
-            lost();
-            setState({ kind: 'unreachable' });
-          } else {
-            setState({ kind: 'refused', code: 'unavailable' });
-          }
-        })
-        .finally(() => {
-          window.clearTimeout(giveUp);
-          if (live) {
-            next = window.setTimeout(ask, refresh);
-          }
-        });
-    };
-    ask();
-    return () => {
-      live = false;
-      window.clearTimeout(next);
-      call?.abort();
-    };
-  }, [client, refresh, staleAfter, now, answered, lost, key, tick]);
-  const reload = useCallback(() => {
-    setTick((t) => t + 1);
-  }, []);
-  return [state, reload];
+      const abort = () => { controller.abort(); };
+      signal.addEventListener('abort', abort, { once: true });
+      const deadline = window.setTimeout(abort, engine.settings.stale_after_ms);
+      try {
+        const data = await loader.current(engine.client, controller.signal);
+        if (signal.aborted) { throw new Unreachable(); }
+        const at = engine.now();
+        cache.setQueryData<Reachability>(reachKey, (previous) => previous !== undefined && previous.generation !== generation ? previous : { offline: false, generation, lastAnswer: at });
+        engine.answered(at);
+        return { data, at, generation };
+      } catch (error: unknown) {
+        if (!signal.aborted && error instanceof Unreachable) {
+          engine.lost();
+          cache.setQueryData<Reachability>(reachKey, (previous) => ({ offline: true, generation: (previous?.generation ?? 0) + (previous?.offline === true ? 0 : 1), lastAnswer: previous?.lastAnswer ?? null }));
+          cache.removeQueries({ queryKey: ['engine'], type: 'inactive' });
+        }
+        throw error;
+      } finally {
+        window.clearTimeout(deadline);
+        signal.removeEventListener('abort', abort);
+      }
+    },
+  });
+  const reload = useCallback(() => { void cache.invalidateQueries({ queryKey: ['engine', key] }); }, [cache, key]);
+  if (reach.offline || query.error instanceof Unreachable) { return [{ kind: 'unreachable' }, reload]; }
+  if (query.error !== null) { return [{ kind: 'refused', code: query.error instanceof Refused ? query.error.code : 'unavailable' }, reload]; }
+  if (query.data !== undefined && query.data.generation !== reach.generation) { return [{ kind: 'unreachable' }, reload]; }
+  if (query.data === undefined || !enabled) { return [{ kind: 'loading' }, reload]; }
+  return [{ kind: 'ready', data: query.data.data, at: query.data.at }, reload];
 }
 
 /** Pages through a list by the engine's cursors; only one page is ever held. */
@@ -112,16 +98,21 @@ export interface Pages {
   readonly first: () => void;
 }
 
-export function usePages(): Pages {
-  const [cursors, setCursors] = useState<readonly (string | null)[]>([null]);
+export function usePages(scope = 'page'): Pages {
+  const [encoded, setEncoded] = useUrlState(scope);
+  const cursors = useMemo<readonly (string | null)[]>(() => encoded === '' ? [null] : [null, ...encoded.split(',').map((value) => { try { return decodeURIComponent(value); } catch { return value; } })], [encoded]);
+  const setCursors = useCallback((change: (now: readonly (string | null)[]) => readonly (string | null)[]) => {
+    const result = change(cursors);
+    setEncoded(result.slice(1).map((cursor) => encodeURIComponent(cursor ?? '')).join(','));
+  }, [cursors, setEncoded]);
   const next = useCallback((cursor: string) => {
     setCursors((c) => [...c, cursor]);
-  }, []);
+  }, [setCursors]);
   const previous = useCallback(() => {
     setCursors((c) => (c.length > 1 ? c.slice(0, -1) : c));
-  }, []);
+  }, [setCursors]);
   const first = useCallback(() => {
-    setCursors([null]);
-  }, []);
+    setEncoded('');
+  }, [setEncoded]);
   return { after: cursors.at(-1) ?? null, index: cursors.length - 1, next, previous, first };
 }

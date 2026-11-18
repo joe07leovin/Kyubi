@@ -827,8 +827,10 @@ fn source_retry_cause_and_next_try_are_preserved_in_status_json() {
     let mut snapshot = evidence;
     snapshot.sources[0].diagnostic = Some("Malformed data; retry scheduled".into());
     snapshot.sources[0].next_try = Some(kyubi_core::TimestampMs::new(12345));
-    let value =
-        serde_json::to_value(crate::wire::Reply::Look(LookReply::Status(snapshot))).unwrap();
+    let value = serde_json::to_value(crate::wire::Reply::Look(Box::new(LookReply::Status(
+        snapshot,
+    ))))
+    .unwrap();
     assert_eq!(
         value["sources"][0]["diagnostic"],
         "Malformed data; retry scheduled"

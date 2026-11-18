@@ -61,16 +61,22 @@ Running; stop with Ctrl+C or SIGTERM.
 | Click | What you see |
 | --- | --- |
 | Log in with a wrong token | "That token was not accepted. Check it and try again." Nothing else opens. |
-| Log in with your token | **Home**: the site map region remains unavailable; *This site* says `1 of 1 sources reading`; "Needs you" says `4 tags Kyubi is not sure of` and *Review them in Model*. If a source is not reading, Home names it with its state and cause. |
-| **Sources** in the left rail | *Connections*: the source `press-line`, state **Reading**, its last reading time with its age (`2 s ago`). Open **Readings from press-line** in that row: *Latest readings* (`1–4 of 4`): `press-line D:100` ... `press-line M:7`, each value followed by `no unit` (no unit is mapped yet), meaning "Not mapped yet", quality "No quality from source" (this memory protocol sends none), and the time with its age. A reading older than the stale time (15 s) carries its age and **Old**. When the whole page is old, one notice says so and the rows stay neutral. |
+| Log in with your token | **Demo site**: `1 sources, 0 faults, 0 warnings.` The map shows the local site and its configured outputs; the Sites table shows this site's counts. *Waiting for your signature* counts `4 tags Kyubi is not sure of` with a link to Model; signing itself is unavailable. A source fault produces one banner with cause, age, known reach and an action. |
+| **Sources** in the left rail | **Demo site sources**, a site tab, Systems / Schema / Documents / Missing. The connected flow shows the source, Kyubi edge and configured outputs. *Connections*: the source `press-line`, state **Reading**, its last reading time with its age (`2 s ago`). Open **Readings from press-line** in that row: *Latest readings* (`1–4 of 4`): `press-line D:100` ... `press-line M:7`, each value followed by `no unit` (no unit is mapped yet), meaning "Not mapped yet", quality "No quality from source" (this memory protocol sends none), and the time with its age. A reading older than the stale time (15 s) carries its age and **Old**. When the whole page is old, one notice says so and the rows stay neutral. |
 | **Model** | **Plant** is first: the confirmed tree at left, selected measures at right, with Relations and Context regions below. Empty tree: "Not in the plant: 4 not sure, 0 answered No, 0 not in the mapping." Open **Needs naming (4)**: `1–4 of 4`, grouped look-alikes with an example guess. **Review one by one** opens individual guesses, confidence and reasons. Unknown words remain in this tab. **Next page** and **Previous page** use the engine page size. |
 | In **Needs naming**, **Confirm this and 2 like it** on the D:100 group, then **Confirm** in the question | "Recorded in the mapping history." D:100 to D:102 leave the list. |
 | **Correct** on M:7, set *Signal* to `door-closed`, **Confirm with these values**, **Confirm** | "Recorded in the mapping history." and "Kyubi is sure of every tag it has seen." |
 | **Sources** again, open **Readings from press-line** | D:100 shows `demo-company/demo-site/press-hall/line-1/press-1/d-100`; M:7 shows `.../press-1/door-closed`. |
-| **Model**, **Plant** | `demo-company` (enterprise); open it down to `press-1` and its four confirmed signal names. Structured kind/unit/tag/source/now bindings are not exposed by this view yet: their columns say unavailable rather than guessing from the names. |
-| **Ontology** / **From drawings** in Model, **Schema** / **Documents** / **Missing** in Sources, closed **Viewing as** / **Ask** | The reserved region says "Not available in this version." No fake answers or changes. |
+| **Model**, **Plant** | `demo-company` (enterprise); open it down to `press-1` and its four confirmed signal names. Select `press-1`: its measures show the actual bound tag, source, latest value and age. Kind and unit appear where the approved mapping holds them; unmapped units say “No unit set”. Relations includes the immediate *Part of* parent. |
+| **Ontology** / **From drawings** in Model, **Schema** / **Documents** / **Missing** in Sources | The reserved region says "Not available in this version." Missing counts points without a name or value. *Add a drawing* and *Replace* explain the future action. Ask is a right panel on wide windows and says “Ask is not set up here”; the disabled Viewing-as control explains roles. Theme switching works. |
 | **Rules**, **Approvals**, **Outputs** or **Settings** (greyed in the rail) | "Not in this version". |
 | The same steps with the keyboard only | **Tab** moves through the rail and the screen; **Enter** opens a screen (the focus lands on its title) or presses a button; in the question, **Tab** stays inside it and **Escape** cancels; **Correct** puts the cursor in the first field and **Enter** sends it. |
+
+*Install an adapter* and *Add a source* show the existing CLI help, not an install or activation.
+Close Ask, expand a source or choose a Model tab and reload: the URL retains that page state.
+The preparation names the site in `screens.toml` using an explicit `[site]` (id, label,
+purpose), separate from the mapping schema. Existing folders without a site show “Site not
+named”; copy `config/screens.toml` beside their `channels.toml` before adding `[site]`.
 
 The changes are recorded exactly as a workbook import would record them:
 

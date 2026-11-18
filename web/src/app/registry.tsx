@@ -30,7 +30,7 @@ export const screens: readonly ScreenEntry[] = [
 ];
 
 export function screenFor(hash: string): ScreenEntry {
-  const found = screens.find((s) => s.route === hash || (s.route !== '#/' && hash.startsWith(`${s.route}/`))) ?? screens.find((s) => s.route === '#/');
+  const found = screens.find((s) => s.route === hash.split('?')[0] || (s.route !== '#/' && hash.startsWith(`${s.route}/`))) ?? screens.find((s) => s.route === '#/');
   if (found === undefined) {
     throw new Error('the registry has no home screen');
   }

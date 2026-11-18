@@ -21,6 +21,36 @@ fn samples() -> serde_json::Value {
         device: "press-1".into(),
         address: "D:100".into(),
     };
+    let profile = ConnectionView {
+        adapter: "independent-adapter".into(),
+        version: "1.2.3".into(),
+        protocol: "Independent transport".into(),
+        address: Some("127.0.0.1:1234".into()),
+        tags: 2,
+        enabled: true,
+    };
+    let overview = SiteOverview {
+        site: Some(SiteView {
+            id: "plant".into(),
+            label: "Plant".into(),
+            purpose: "Packaging".into(),
+        }),
+        collector: "edge".into(),
+        runtimes: 1,
+        named: 1,
+        needs_naming: 1,
+        assets: 1,
+        missing: 1,
+        outputs: vec![DestinationView {
+            id: "archive".into(),
+            profile: profile.clone(),
+            state: Some("sending".into()),
+            cause: None,
+            at_ms: Some(1),
+            backlog: Some(0),
+        }],
+        ..Default::default()
+    };
     let edits = [
         MappingEdit::Confirm { tag: tag.clone() },
         MappingEdit::Correct {
@@ -33,11 +63,17 @@ fn samples() -> serde_json::Value {
         LookQuery::Screens {},
         LookQuery::Sources {},
         LookQuery::Readings {
+            source: None,
             after: Some(name("10")),
             limit: NonZeroUsize::MIN,
         },
         LookQuery::Plant {
             parent: Some(name("n1")),
+            after: None,
+            limit: NonZeroUsize::MIN,
+        },
+        LookQuery::Measures {
+            parent: name("n1"),
             after: None,
             limit: NonZeroUsize::MIN,
         },
@@ -58,12 +94,13 @@ fn samples() -> serde_json::Value {
             stale_after_ms: std::num::NonZeroU64::new(15000).unwrap(),
         },
         "sources": SourcesView {
+            overview,
             at_ms: 1,
             sampled_ms: Some(1),
             not_shown: 0,
             sources: [SourceState::Up, SourceState::Stale, SourceState::Retrying, SourceState::Stopped, SourceState::Unknown]
                 .into_iter()
-                .map(|state| SourceView {
+                .map(|state| SourceView { profile: Some(profile.clone()),
                     source: "press-1".into(),
                     state,
                     cause: Some("connection refused".into()),
@@ -79,8 +116,8 @@ fn samples() -> serde_json::Value {
             not_tracked: 0,
             page: Page {
                 items: vec![
-                    ReadingView { point: "press-1 D:100".into(), meaning: Some("site/press/oil".into()), value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None },
-                    ReadingView { point: "press-1 D:7".into(), meaning: None, value: None, unit: None, quality: None, at_ms: Some(1), gap: Some(GapView { cause: "disconnected".into(), last_seen_ms: 0 }) },
+                    ReadingView { source: Some("press-1".into()), point: "press-1 D:100".into(), meaning: Some("site/press/oil".into()), value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None },
+                    ReadingView { source: Some("press-1".into()), point: "press-1 D:7".into(), meaning: None, value: None, unit: None, quality: None, at_ms: Some(1), gap: Some(GapView { cause: "disconnected".into(), last_seen_ms: 0 }) },
                 ],
                 next: Some(name("2")),
             },
@@ -88,8 +125,9 @@ fn samples() -> serde_json::Value {
         "plant": PlantView {
             view: digest(),
             unmapped: Unmapped { declined: 1, not_sure: 2, not_in_mapping: 3 },
-            page: Page { items: vec![PlantNode { id: name("n1"), level: Some("site".into()), label: "Plant".into(), class: None, children: 1 }], next: None },
+            page: Page { items: vec![PlantNode { measures: 1, id: name("n1"), level: Some("site".into()), label: "Plant".into(), class: None, children: 1 }], next: None },
         },
+        "measures": MeasuresView { view: digest(), node: PlantNode { id: name("n1"), label: "Press 1".into(), level: None, class: None, children: 0, measures: 1 }, parent: None, total: 1, page: Page { items: vec![MeasureView { tag: tag.clone(), measure: "oil temperature".into(), kind: Some("reading".into()), unit: Some("degC".into()), reading: Some(ReadingView { source: Some("press-1".into()), point: "press-1 D:100".into(), meaning: None, value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None }) }], next: None } },
         "unsure": UnsureView {
             view: digest(),
             columns: vec![ColumnView { column: "equipment".into(), header: "Machine".into() }],

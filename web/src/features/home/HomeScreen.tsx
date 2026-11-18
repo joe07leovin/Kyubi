@@ -1,50 +1,43 @@
 import { Show } from '../../app/Polled';
-import { useEngine, usePoll } from '../../app/engine';
-import { Freshness } from '../../components/Age';
-import { EmptyState } from '../../components/EmptyState';
+import { siteFlow, siteName, outputNodeState, useSite } from '../../app/site';
+import { useUrlState } from '../../app/url';
 import { Panel } from '../../components/Panel';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { SourceFaults } from '../../components/SourceFaults';
+import { FlowMap } from '../../components/FlowMap';
+import { ListDetail } from '../../components/ListDetail';
+import { NumberedList } from '../../components/NumberedList';
+import { DetailList } from '../../components/DetailList';
+import { Table } from '../../components/Table';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Unavailable } from '../../components/Unavailable';
 import { en } from '../../strings/en';
 
-const h = en.home;
-
-/** V26's local view: fault first, site/map at left, decisions at right. */
+const h = en.home, r = en.r2;
 export function HomeScreen() {
-  const { settings } = useEngine();
-  const [sources] = usePoll((client, signal) => client.sources(signal), 'home-sources');
-  const [runtime] = usePoll((client, signal) => client.status(signal), 'home-runtime');
-  const [unsure] = usePoll((client, signal) => client.unsure({ after: null, limit: 1 }, signal), 'home-unsure');
-  return <>
-    {sources.kind === 'ready' ? <SourceFaults view={sources.data} now={sources.at} staleAfter={settings.stale_after_ms} actions={<a href="#/sources">{h.goSources}</a>} /> : null}
-    <ScreenHeader title={h.title} />
-    <div className="home-layout">
-      <div className="column">
-        <Panel title={h.map}><div className="map-region"><Unavailable /></div></Panel>
-        <Panel title={h.site} actions={<a href="#/sources">{h.goSources}</a>}>
-          <section aria-label={h.sources}>
-            <Show state={sources}>{(view, at) => view.sources.length === 0 ? <EmptyState text={h.noSources} /> : <div className="panel-body">
-              <StatusBadge tone={view.sources.every((source) => source.state === 'up') && view.not_shown === 0 ? 'ok' : 'warn'} label={h.sourcesSummary(view.sources.filter((source) => source.state === 'up').length, view.sources.length + view.not_shown)} />
-              {view.sampled_ms === null ? null : <Freshness at={view.sampled_ms} now={at} staleAfter={settings.stale_after_ms} />}
-            </div>}</Show>
-          </section>
-          <Show state={runtime}>{(view, at) => <div className="panel-body">
-            <p>{h.outputs(view.faces.length)}</p><Freshness at={view.at_ms} now={at} staleAfter={settings.stale_after_ms} />
-            {view.faces.length === 0 ? <p className="help">{h.noOutputs}</p> : null}
-          </div>}</Show>
-        </Panel>
-      </div>
-      <div className="column">
-        <Panel title={h.attention}>
-          <Show state={unsure}>{(view) => view.total === 0 ? <EmptyState text={h.allSure} /> : <div className="panel-body">
-            <StatusBadge tone="warn" label={h.unsure(view.total)} /><a href="#/model/naming">{h.review}</a>
-          </div>}</Show>
-          <section className="sub-region" aria-label={h.signatures}><h3 className="h3">{h.signatures}</h3><Unavailable /></section>
-        </Panel>
-        <Panel title={h.impact}><Unavailable /></Panel>
-      </div>
-    </div>
-  </>;
+  const [state] = useSite();
+  const [selected, setSelected] = useUrlState('selected');
+  return <Show state={state}>{(view) => {
+    const o = view.overview, name = siteName(view), flow = siteFlow(view, 'sites');
+    const stopped = view.sources.filter((source) => source.state === 'retrying' || source.state === 'stopped');
+    const warnings = view.sources.filter((source) => source.state === 'stale' || source.state === 'unknown');
+    const faults = stopped.length + o.outputs.filter((output) => outputNodeState(output) === 'stopped').length;
+    const warningCount = warnings.length + o.outputs.filter((output) => outputNodeState(output) === 'warning').length;
+    const output = o.outputs.find((output) => `output:${output.id}` === selected);
+    const affected = output === undefined ? [...stopped.map((source) => en.list([source.source, source.cause ?? en.sources.state[source.state]])), ...o.outputs.filter((item) => outputNodeState(item) === 'stopped').map((item) => en.list([item.id, item.cause ?? r.stopped]))] : [en.list([output.id, output.cause ?? (outputNodeState(output) === 'testing' ? r.testing : output.state ?? r.notSetup)])];
+    return <>
+      <ScreenHeader title={name} sub={r.siteSummary(view.sources.length + view.not_shown, faults, warningCount)} />
+      <ListDetail variant="overview" list={<>
+        <Panel title={h.map}><FlowMap columns={flow.columns} links={flow.links} selected={selected || `site:${o.site?.id ?? o.collector}`} onSelect={setSelected}><p className="panel-foot help">{r.crossSite}</p></FlowMap></Panel>
+        <Panel title={r.sites}><Table caption={r.sites} rows={[view]} rowKey={() => o.site?.id ?? o.collector} columns={[
+          { key: 'site', header: r.siteColumns.site, cell: () => name }, { key: 'sources', header: r.siteColumns.sources, cell: () => en.count(view.sources.length + view.not_shown) }, { key: 'outputs', header: r.siteColumns.outputs, cell: () => en.count(o.outputs.length + o.outputs_not_shown) },
+          { key: 'signatures', header: r.siteColumns.signatures, cell: () => en.unavailable }, { key: 'state', header: r.siteColumns.state, cell: () => <StatusBadge tone={faults > 0 ? 'fault' : warningCount > 0 ? 'warn' : 'ok'} label={faults > 0 ? r.flowStates.warning : warningCount > 0 ? r.late : r.healthy} /> },
+        ]} /></Panel>
+        <Panel title={h.signatures}><div className="panel-body"><StatusBadge tone={o.needs_naming === 0 ? 'ok' : 'warn'} label={h.unsure(o.needs_naming)} /><a href="#/model?tab=naming">{h.review}</a><Unavailable /></div></Panel>
+      </>} detail={<Panel title={output?.id ?? name}><div className="panel-body"><DetailList rows={[
+        { label: r.affected, value: affected.length === 0 ? r.noFault : <NumberedList items={affected} /> },
+        { label: r.needs, value: <a href="#/model?tab=naming">{h.unsure(o.needs_naming)}</a> },
+        { label: r.reaches, value: <><p>{en.list(o.outputs.map((item) => item.id)) || en.sources.noOutputs}</p><p className="help">{r.crossSite}</p></> },
+      ]} /></div></Panel>} />
+    </>;
+  }}</Show>;
 }

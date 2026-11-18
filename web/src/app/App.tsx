@@ -1,6 +1,11 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, createContext } from 'react';
 import { Client, type Fetch } from '../api/client';
-import { Banner } from '../components/Banner';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AskPanel } from '../components/AskPanel';
+import { TopBar } from '../components/TopBar';
+import { icons } from './icons';
+import { Faults } from './Faults';
+import { useLocationHash, useUrlState } from './url';
 import { EmptyState } from '../components/EmptyState';
 import { Nav, type NavItem } from '../components/Nav';
 import { Panel } from '../components/Panel';
@@ -8,7 +13,6 @@ import { ScreenHeader } from '../components/ScreenHeader';
 import { Login, type Session } from '../features/auth/Login';
 import { en } from '../strings/en';
 import { EngineContext, type Engine } from './engine';
-import { reach, type Reach } from './reach';
 import { icon, screenFor, screens } from './registry';
 
 const TOKEN_KEY = 'kyubi.front-door';
@@ -33,32 +37,8 @@ function remember(token: string | null) {
   }
 }
 
-function useHash(): string {
-  const [hash, setHash] = useState(window.location.hash === '' ? '#/' : window.location.hash);
-  useEffect(() => {
-    const changed = () => {
-      setHash(window.location.hash === '' ? '#/' : window.location.hash);
-    };
-    window.addEventListener('hashchange', changed);
-    return () => {
-      window.removeEventListener('hashchange', changed);
-    };
-  }, []);
-  return hash;
-}
-
 const systemClock = () => Date.now();
-
-/** Across every screen: Kyubi is not answering, since when, and that nothing shown is live. */
-function NoAnswer({ reachability }: { readonly reachability: Reach }) {
-  const lost = useSyncExternalStore(reachability.subscribe, reachability.snapshot);
-  return lost === null ? null : (
-    <Banner tone="fault" title={en.unreachable.title}>
-      <p>{en.unreachable.body}</p>
-      {lost.lastAnswer === null ? null : <p className="help">{en.unreachable.since(lost.lastAnswer, lost.at)}</p>}
-    </Banner>
-  );
-}
+export const PreferencesContext = createContext<'light' | 'dark'>('light');
 
 export interface AppProps {
   readonly fetcher?: Fetch | undefined;
@@ -68,8 +48,11 @@ export interface AppProps {
 
 export function App({ fetcher, now = systemClock }: AppProps) {
   const [session, setSession] = useState<Session | null>(null);
-  const [reachability] = useState(reach);
-  const hash = useHash();
+  const [cache] = useState(() => new QueryClient());
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [ask, setAsk] = useUrlState('ask', 'auto');
+  const hash = useLocationHash();
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
 
   useEffect(() => {
     const token = remembered();
@@ -95,12 +78,10 @@ export function App({ fetcher, now = systemClock }: AppProps) {
             client: session.client,
             settings: session.settings,
             now,
-            answered: reachability.answered,
-            lost: () => {
-              reachability.lost(now());
-            },
+            answered: () => undefined,
+            lost: () => undefined,
           },
-    [session, now, reachability],
+    [session, now],
   );
 
   if (engine === null) {
@@ -118,27 +99,29 @@ export function App({ fetcher, now = systemClock }: AppProps) {
   const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready' });
   const Screen = entry.Screen;
   return (
-    <EngineContext.Provider value={engine}>
-      <div className="shell">
+    <QueryClientProvider client={cache}><EngineContext.Provider value={engine}><PreferencesContext.Provider value={theme}>
+      <div className={`shell shell-ask-${ask}`}>
         <Nav
           label={en.nav.label}
           current={entry.id}
           items={screens.filter((s) => s.placement === 'top').map(item)}
           end={screens.filter((s) => s.placement === 'end').map(item)}
         >
-          <button
+          <button type="button" className="rail-action" aria-expanded={ask === 'auto' ? undefined : ask === 'open'} onClick={() => { const visible = ask === 'open' || (ask === 'auto' && getComputedStyle(document.documentElement).getPropertyValue('--ask-auto-display').trim() !== 'none'); setAsk(visible ? 'closed' : 'open'); }}>{icons.ask}{en.ask}</button>
+
+        </Nav>
+        <div className="workspace"><TopBar theme={theme} onTheme={() => { setTheme(theme === 'light' ? 'dark' : 'light'); }} >          <button
             type="button"
-            className="rail-action"
+            className="linkish"
             onClick={() => {
               remember(null);
+              cache.clear();
               setSession(null);
             }}
           >
             {en.login.logout}
-          </button>
-        </Nav>
-        <main id="view">
-          <NoAnswer reachability={reachability} />
+          </button></TopBar><main id="view">
+          <Faults />
           {Screen === null ? (
             <>
               <ScreenHeader key={entry.id} title={en.nav[entry.id]} />
@@ -149,9 +132,9 @@ export function App({ fetcher, now = systemClock }: AppProps) {
           ) : (
             <Screen key={entry.id} />
           )}
-          <details className="ask-region"><summary>{en.ask}</summary><Panel title={en.ask}><EmptyState text={en.unavailable} /></Panel></details>
-        </main>
+        </main></div>
+        {ask === 'closed' ? null : <AskPanel screen={en.nav[entry.id]} onClose={() => { setAsk('closed'); }} />}
       </div>
-    </EngineContext.Provider>
+    </PreferencesContext.Provider></EngineContext.Provider></QueryClientProvider>
   );
 }

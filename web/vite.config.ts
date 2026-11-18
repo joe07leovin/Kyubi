@@ -13,6 +13,8 @@ export default defineConfig({
     sourcemap: false,
   },
   test: {
+    // Bound concurrent jsdom instances; the keyboard journey retains its ten-second gate.
+    maxWorkers: 2,
     environment: 'jsdom',
     globals: true,
     include: ['src/**/*.test.{ts,tsx}', 'tools/**/*.test.ts'],

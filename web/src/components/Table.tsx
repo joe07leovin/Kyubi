@@ -10,6 +10,7 @@ export interface Column<T> {
 }
 
 export interface TableProps<T> {
+  readonly density?: 'standard' | 'compact';
   readonly caption: ReactNode;
   readonly columns: readonly Column<T>[];
   readonly rows: readonly T[];
@@ -20,10 +21,10 @@ export interface TableProps<T> {
 }
 
 /** One row per item; each cell is rendered by its column. */
-export function Table<T>({ caption, columns, rows, rowKey, rowTone, details }: TableProps<T>) {
+export function Table<T>({ caption, columns, rows, rowKey, rowTone, details, density = 'standard' }: TableProps<T>) {
   return (
     <div className="table-wrap">
-      <table>
+      <table className={`table-${density}`}>
         <caption className="caption">{caption}</caption>
         <thead>
           <tr>

@@ -22,16 +22,23 @@ time: no CDN, no outside font, no analytics. It works in a plant with no interne
   `decode.test.ts`, so the page and the engine cannot drift.
 - `src/components/` small generic parts: panel, screen header, section switch, expandable table,
   count-free cursor controls (when no total exists), pager, tree node, status
-  badge, age, quantity (value and unit), empty state, confirm dialog, banner, navigation. Each
-  renders one node of data and composes children.
-- `src/app/engine.tsx` polling (one call per view at a time, cancelled after the engine's stale
-  time) and paging by the engine's cursors; `src/app/reach.ts` whether Kyubi is answering.
+  badge, age, quantity (value and unit), empty state, confirm dialog, banner, navigation,
+  flow map/node, list/detail, source cell, discovery strip, detail list and stats. The inventory
+  is `docs/designs/kyubi-ui-components.md`; each visual pattern has one implementation.
+- `src/app/engine.tsx`: one TanStack Query cache, one entry per exact engine question, shared
+  in-flight work and refresh/stale/garbage-collection times from the engine. A transport failure
+  hides every previous response; recovery of another question cannot revive cached readings.
+  Confirm and correct invalidate all engine views. `src/app/url.ts` owns page state in the URL
+  (site, tab, selection, Ask and opaque paging cursors); preferences use the shell context.
 - `src/app/registry.tsx` screens and the navigation as data: id, route, engine views, screen.
   Adding a screen adds an entry and its parts.
 - `src/features/` one folder per screen: `home`, `sources`, `model`, and `auth` for the login. Model opens on the plant; its naming queue has its own tab.
   Naming cards use opaque cohorts supplied by the engine, never a browser pattern matcher.
-  Sources keeps readings behind each source row. The flow and Home output counts use the
-  existing read-only status operation.
+  Sources keeps readings behind each source row and asks the engine for that source's page.
+  The overview joins reviewed package metadata with observed status and storage. Model uses
+  structured mapping/tag bindings and latest sealed values; no source-name parsing in the UI.
+  `[site]` in the workspace's complete `screens.toml` names this collector's explicit site;
+  without it the screen says “Site not named”. It never guesses the site from a schema field.
 - Screen numbers (refresh, page size, stale time) come from the engine (`config/screens.toml`).
 - Tests: `src/app/states.test.tsx` (every data panel loading, empty, refused, no answer, full,
   old), `src/app/keyboard.test.tsx` (the six goal steps by keyboard alone),

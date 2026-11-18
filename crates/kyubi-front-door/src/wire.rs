@@ -8,7 +8,7 @@ use serde::{
 };
 use std::fmt;
 pub(crate) enum Reply {
-    Look(LookReply),
+    Look(Box<LookReply>),
     Review(ReviewResult),
     Job(JobHandle),
     Progress(Progress),
@@ -17,26 +17,35 @@ pub(crate) enum Reply {
 impl Serialize for Reply {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         match self {
-            Self::Look(LookReply::Status(value)) => Status(value).serialize(s),
-            Self::Look(LookReply::Health(value)) => value.serialize(s),
-            Self::Look(LookReply::Lag(value)) => value.serialize(s),
-            Self::Look(LookReply::Log(value)) => value.serialize(s),
-            Self::Look(LookReply::Screens(value)) => value.serialize(s),
-            Self::Look(LookReply::Sources(value)) => value.serialize(s),
-            Self::Look(LookReply::Readings(value)) => value.serialize(s),
-            Self::Look(LookReply::Plant(value)) => value.serialize(s),
-            Self::Look(LookReply::Unsure(value)) => value.serialize(s),
-            Self::Look(LookReply::UnknownWords(value)) => value.serialize(s),
-            Self::Look(LookReply::Alarms(value)) => {
+            Self::Look(value) => Look(value).serialize(s),
+            Self::Review(value) => value.serialize(s),
+            Self::Job(value) => value.serialize(s),
+            Self::Progress(value) => value.serialize(s),
+            Self::Resources(value) => value.serialize(s),
+        }
+    }
+}
+struct Look<'a>(&'a LookReply);
+impl Serialize for Look<'_> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self.0 {
+            LookReply::Status(value) => Status(value).serialize(s),
+            LookReply::Health(value) => value.serialize(s),
+            LookReply::Lag(value) => value.serialize(s),
+            LookReply::Log(value) => value.serialize(s),
+            LookReply::Screens(value) => value.serialize(s),
+            LookReply::Sources(value) => value.serialize(s),
+            LookReply::Readings(value) => value.serialize(s),
+            LookReply::Plant(value) => value.serialize(s),
+            LookReply::Measures(value) => value.serialize(s),
+            LookReply::Unsure(value) => value.serialize(s),
+            LookReply::UnknownWords(value) => value.serialize(s),
+            LookReply::Alarms(value) => {
                 let mut m = s.serialize_map(Some(2))?;
                 m.serialize_entry("items", &Alarms(&value.items))?;
                 m.serialize_entry("next", &value.next)?;
                 m.end()
             }
-            Self::Review(value) => value.serialize(s),
-            Self::Job(value) => value.serialize(s),
-            Self::Progress(value) => value.serialize(s),
-            Self::Resources(value) => value.serialize(s),
         }
     }
 }

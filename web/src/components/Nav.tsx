@@ -30,8 +30,8 @@ export function Nav({ label, items, current, end, children }: NavProps) {
     <nav className="rail" aria-label={label}>
       {items.map(link)}
       <span className="spacer" />
-      {end.map(link)}
       {children}
+      {end.map(link)}
     </nav>
   );
 }

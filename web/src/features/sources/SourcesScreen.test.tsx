@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
 import { engineFor, ok, refuse } from '../../test/fakeEngine';
-import { AT, NOW, downSource, liveReading, readings, sources } from '../../test/samples';
+import { AT, NOW, downSource, liveReading, readings, sources, scopedReadings } from '../../test/samples';
 import { SourcesScreen } from './SourcesScreen';
 
 const s = en.sources;
 
 describe('SourcesScreen', () => {
   it('shows each source with its state in words and the cause when it is down', async () => {
-    const { node } = engineFor({ 'look:sources': ok(sources), 'look:readings': ok(readings) }, <SourcesScreen />);
+    const { node } = engineFor({ 'look:sources': ok(sources), 'look:readings': scopedReadings }, <SourcesScreen />);
     const { container } = render(node);
     expect(await screen.findByRole('button', { name: s.expand('press-1') })).toBeTruthy();
     const down = screen.getByRole('button', { name: s.expand('press-2') }).closest('tr');
@@ -22,7 +22,7 @@ describe('SourcesScreen', () => {
   });
 
   it('shows latest readings with meaning, unit, quality, age, and a declared gap as a loss', async () => {
-    const { node } = engineFor({ 'look:sources': ok(sources), 'look:readings': ok(readings) }, <SourcesScreen />);
+    const { node } = engineFor({ 'look:sources': ok(sources), 'look:readings': scopedReadings }, <SourcesScreen />);
     render(node);
     fireEvent.click(await screen.findByRole('button', { name: s.expand('press-1') }));
     const row = (await screen.findByText('Plant/Press 1/oil temperature')).closest('tr');
@@ -45,7 +45,7 @@ describe('SourcesScreen', () => {
     fireEvent.click(await screen.findByRole('button', { name: s.expand('press-1') }));
     const row = (await screen.findByText(en.age.ago(3 * 60_000))).closest('tr');
     expect(row?.className).toBe('row-none');
-    expect(screen.getByRole('status', { name: s.oldValues })).toBeTruthy();
+    expect(screen.queryByRole('status', { name: s.oldValues })).toBeNull();
     expect(within(row ?? document.body).getByText(en.age.stale)).toBeTruthy();
   });
 
@@ -81,7 +81,7 @@ describe('SourcesScreen', () => {
     const none = { total: 0, not_tracked: 0, page: { items: [], next: null } };
     const { node } = engineFor({ 'look:sources': ok(empty), 'look:readings': ok(none) }, <SourcesScreen />);
     render(node);
-    expect(await screen.findAllByText(s.empty)).toHaveLength(2);
+    expect(await screen.findAllByText(s.empty)).toHaveLength(1);
     expect(screen.queryByRole('region', { name: s.readings })).toBeNull();
   });
 
@@ -95,14 +95,14 @@ describe('SourcesScreen', () => {
   it('shows names that look like markup or commands as plain text, never runs them', async () => {
     const hostile = '<img src=x onerror="alert(1)"> \'; DROP TABLE tags;--';
     const evil = { ...sources, sources: [{ ...downSource, source: hostile, cause: '<script>alert(1)</script>' }] };
-    const { node } = engineFor({ 'look:sources': ok(evil), 'look:readings': ok(readings) }, <SourcesScreen />);
+    const { node } = engineFor({ 'look:sources': ok(evil), 'look:readings': scopedReadings }, <SourcesScreen />);
     const { container } = render(node);
-    expect(await screen.findAllByText(hostile)).toHaveLength(3);
+    expect(await screen.findAllByText(hostile)).toHaveLength(2);
     expect(screen.getAllByText('<script>alert(1)</script>')).toHaveLength(2);
     expect(container.querySelector('img, script')).toBeNull();
   });
   it('keeps readings behind the source row, filters by the exact identity, and preserves future regions', async () => {
-    const { node } = engineFor({ 'look:sources': ok(sources), 'look:readings': ok(readings) }, <SourcesScreen />);
+    const { node } = engineFor({ 'look:sources': ok(sources), 'look:readings': scopedReadings }, <SourcesScreen />);
     const { container } = render(node);
     const connections = screen.getByRole('region', { name: s.connections });
     await within(connections).findByRole('button', { name: s.expand('press-1') });
@@ -112,7 +112,7 @@ describe('SourcesScreen', () => {
     expect(screen.queryByText(s.gap('disconnected'))).toBeNull();
     fireEvent.click(within(connections).getByRole('button', { name: s.expand('press-1') }));
     expect(screen.queryByText('Plant/Press 1/oil temperature')).toBeNull();
-    for (const name of [s.tabs.schema, s.tabs.documents, s.tabs.missing]) {
+    for (const name of [s.tabs.schema, s.tabs.documents, en.r2.missing(1)]) {
       fireEvent.click(screen.getByRole('button', { name }));
       expect(within(screen.getByRole('region', { name })).getByText(en.unavailable)).toBeTruthy();
     }

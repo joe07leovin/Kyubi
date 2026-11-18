@@ -1,6 +1,7 @@
 // A fake engine behind the same fetch the client uses; replies are typed engine shapes.
 // `engineFor` puts a screen under it, with the page's one clock fixed.
 import { createElement, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Client, type Fetch } from '../api/client';
 import type { ScreenSettings } from '../api/types';
 import { EngineContext, type Engine } from '../app/engine';
@@ -59,5 +60,5 @@ export function engineFor(
     lost: () => undefined,
     ...overrides,
   };
-  return { fake, node: createElement(EngineContext.Provider, { value: engine }, children) };
+  return { fake, node: createElement(QueryClientProvider, { client: new QueryClient() }, createElement(EngineContext.Provider, { value: engine }, children)) };
 }

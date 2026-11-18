@@ -1,6 +1,7 @@
 """What the first-slice folder holds: data, read by prepare.py."""
 SETTINGS = {
     "edge": "first-slice",
+    "site": {"id": "demo-site", "label": "Demo site", "purpose": "Press hall"},
     "by": "owner",
     "schema": ["isa95"],
     "naming": ["industrial"],

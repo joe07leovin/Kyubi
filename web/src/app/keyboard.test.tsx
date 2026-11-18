@@ -41,8 +41,8 @@ describe('the six goal steps by keyboard alone', () => {
       not_tracked: 0,
       page: { next: null, items: [{ ...liveReading, point: 'press-1 M:7', meaning: mapped ? meaning : null }] },
     });
-    const tree = { ...plant, page: { next: null, items: [{ id: 'n1', level: 'site', label: 'Plant', class: null, children: 1 }] } };
-    const child = { ...plant, page: { next: null, items: [{ id: 'n2', level: 'machine', label: 'Press 1', class: null, children: 0 }] } };
+    const tree = { ...plant, page: { next: null, items: [{ measures: 1, id: 'n1', level: 'site', label: 'Plant', class: null, children: 1 }] } };
+    const child = { ...plant, page: { next: null, items: [{ measures: 1, id: 'n2', level: 'machine', label: 'Press 1', class: null, children: 0 }] } };
     const fake = fakeEngine({
       'look:screens': ok({ ...settings, refresh_ms: 20 }),
       'look:sources': ok(sources),

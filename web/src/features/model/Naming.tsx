@@ -1,8 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MappingEdit, UnsureTag, UnsureView } from '../../api/types';
 import { Show } from '../../app/Polled';
 import { useEngine, usePoll } from '../../app/engine';
-import { Banner } from '../../components/Banner';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EmptyState } from '../../components/EmptyState';
 import { Pager } from '../../components/Pager';
@@ -190,6 +190,7 @@ function Group({ tags, view, onAsk }: { readonly tags: readonly UnsureTag[]; rea
 
 export function Naming({ state, reload, pages }: { readonly state: Polled<UnsureView>; readonly reload: () => void; readonly pages: Pages }) {
   const { client, settings } = useEngine();
+  const cache = useQueryClient();
   const [pending, setPending] = useState<{ readonly ask: Ask; readonly view: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -208,7 +209,8 @@ export function Naming({ state, reload, pages }: { readonly state: Polled<Unsure
       new Promise<void>((resolve) => {
         window.setTimeout(resolve, settings.refresh_ms);
       });
-    void change(client, pending.view, pending.ask.edit, wait).then((result) => {
+    void change(client, pending.view, pending.ask.edit, wait).then(async (result) => {
+      await cache.invalidateQueries({ queryKey: ['engine'] });
       setBusy(false);
       setPending(null);
       setOutcome(result);
@@ -222,9 +224,9 @@ export function Naming({ state, reload, pages }: { readonly state: Polled<Unsure
     <Panel title={m.unsure}>
       <div ref={said} tabIndex={-1} className="said">
         {outcome === null ? null : outcome.kind === 'done' ? (
-          <Banner tone="ok" title={m.done} />
+          <p role="status" aria-label={m.done}>{m.done}</p>
         ) : (
-          <Banner tone="fault" title={outcome.kind === 'refused' ? en.refused[outcome.code] : en.unreachable.title} />
+          <p role="alert" aria-label={outcome.kind === 'refused' ? en.refused[outcome.code] : en.unreachable.title}>{outcome.kind === 'refused' ? en.refused[outcome.code] : en.unreachable.title}</p>
         )}
       </div>
       {pending === null ? null : (

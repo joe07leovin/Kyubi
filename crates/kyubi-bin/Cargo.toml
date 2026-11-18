@@ -46,6 +46,7 @@ termtree.workspace = true
 indicatif.workspace = true
 
 [dev-dependencies]
+kyubi-config = { workspace = true, features = ["test-support"] }
 kyubi-wal = { workspace = true, features = ["test-support"] }
 crossterm.workspace = true
 proptest.workspace = true

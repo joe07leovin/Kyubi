@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
 import { engineFor, ok, settings, type Handler } from '../../test/fakeEngine';
-import { plant, tag, unsure } from '../../test/samples';
+import { plant, tag, unsure, measures } from '../../test/samples';
 import { ModelScreen } from './ModelScreen';
 
 const m = en.model;
@@ -12,7 +12,7 @@ const reviewed = ok({ state: 'ready', value: { digest: 'd1', expires_at_ms: 1, a
 const applied = { '/v1/context/review': reviewed, '/v1/context/apply': ok({ id: 'change-1' }), '/v1/jobs/progress': ok({ state: 'complete', result: null }) };
 
 function withEngine(routes: Record<string, Handler>, children: ReactNode) {
-  return engineFor({ 'look:plant': ok(plant), 'look:unknown_words': ok({ items: [], next: null }), ...routes }, children, {
+  return engineFor({ 'look:plant': ok(plant), 'look:measures': ok(measures), 'look:unknown_words': ok({ items: [], next: null }), ...routes }, children, {
     settings: { ...settings, refresh_ms: 60_000 },
   });
 }
@@ -131,13 +131,13 @@ describe('ModelScreen', () => {
   });
 
   it('opens the plant tree level by level with the same part', async () => {
-    const top = { ...plant, page: { next: null, items: [{ id: 'n1', level: 'site', label: 'Plant', class: null, children: 1 }] } };
-    const child = { ...plant, page: { next: 'more', items: [{ id: 'n2', level: 'machine', label: 'Press 1', class: 'press', children: 0 }] } };
+    const top = { ...plant, page: { next: null, items: [{ measures: 1, id: 'n1', level: 'site', label: 'Plant', class: null, children: 1 }] } };
+    const child = { ...plant, page: { next: 'more', items: [{ measures: 1, id: 'n2', level: 'machine', label: 'Press 1', class: 'press', children: 0 }] } };
     const { node } = withEngine({ 'look:unsure': ok(unsure([])), 'look:plant': (b) => ({ status: 200, body: b.parent === 'n1' ? child : top }) }, <ModelScreen />);
     render(node);
     fireEvent.click(await screen.findByRole('button', { name: m.open('Plant') }));
     expect(await screen.findByText('Press 1')).toBeTruthy();
-    expect(screen.getByText(en.list(['machine', 'press', m.childCount(0)]))).toBeTruthy();
+    expect(screen.getByText(en.list(['machine', 'press', en.r2.measures(1)]))).toBeTruthy();
     expect(screen.getAllByRole('button', { name: en.pager.next })).toHaveLength(2);
   });
   it('groups only by the engine cohort, including different guesses, and reviews one tag at a time', async () => {
@@ -159,13 +159,15 @@ describe('ModelScreen', () => {
   });
 
   it('keeps Plant, Ontology and drawing regions, and shows no invented binding', async () => {
-    const child = { ...plant, page: { next: null, items: [{ id: 'm1', level: null, label: 'oil temperature', class: null, children: 0 }] } };
+    const child = { ...plant, page: { next: null, items: [{ measures: 1, id: 'm1', level: null, label: 'oil temperature', class: null, children: 0 }] } };
     const { node } = withEngine({ 'look:unsure': ok(unsure([])), 'look:plant': (body) => ({ status: 200, body: body.parent === null ? plant : child }) }, <ModelScreen />);
     render(node);
     expect(screen.getByRole('button', { name: m.tabs.plant }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(await screen.findByRole('button', { name: m.select('Plant') }));
     expect(await screen.findByText('oil temperature')).toBeTruthy();
-    expect(screen.getByText(m.measuresMissing)).toBeTruthy();
+    expect(screen.getByText('D:100')).toBeTruthy();
+    expect(screen.getByText('41')).toBeTruthy();
+    expect(screen.getByText(en.age.ago(4000))).toBeTruthy();
     for (const name of [m.relations, m.context]) { expect(within(screen.getByRole('region', { name })).getByText(en.unavailable)).toBeTruthy(); }
     for (const name of [m.tabs.ontology, m.tabs.drawings]) {
       fireEvent.click(screen.getByRole('button', { name }));

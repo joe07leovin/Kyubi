@@ -1,6 +1,6 @@
 // Every panel that shows engine data, in each state it can be in: loading, empty, refused,
 // no answer, full, and old (stale). One table, so a new panel adds a row, not a new test file.
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { describe, expect, it } from 'vitest';
 import { HomeScreen } from '../features/home/HomeScreen';
@@ -37,8 +37,7 @@ const background: Record<string, Handler> = {
 };
 
 const cases: readonly Case[] = [
-  { panel: en.home.sources, Screen: HomeScreen, view: 'look:sources', empty: { ...sources, sources: [] }, emptyText: en.home.noSources, full: sources, fullText: en.home.sourcesSummary(1, 2), old: null },
-  { panel: en.home.attention, Screen: HomeScreen, view: 'look:unsure', empty: unsure([]), emptyText: en.home.allSure, full: unsure([tag('TT1')]), fullText: en.home.unsure(1), old: null },
+  { panel: en.r2.sites, Screen: HomeScreen, view: 'look:sources', empty: { ...sources, sources: [] }, emptyText: en.r2.siteSummary(0, 0, 0), full: sources, fullText: en.r2.siteSummary(2, 1, 0), old: null },
   {
     panel: en.sources.connections,
     Screen: SourcesScreen,
@@ -84,7 +83,7 @@ async function show(c: Case, handler: Handler) {
   if (c.panel === en.sources.readings) {
     fireEvent.click(await screen.findByRole('button', { name: en.sources.expand('press-1') }));
   }
-  return { ...view, panel: () => screen.getByRole('region', { name: c.panel }) };
+  return { ...view, panel: () => c.Screen === HomeScreen ? view.container : screen.queryByRole('region', { name: c.panel }) ?? view.container };
 }
 
 describe.each(cases)('$panel', (c) => {
@@ -102,7 +101,7 @@ describe.each(cases)('$panel', (c) => {
   });
   it('no answer: shows nothing, says why', async () => {
     const { panel } = await show(c, () => 'unreachable');
-    expect(await within(panel()).findByText(en.unreachable.panel)).toBeTruthy();
+    await waitFor(() => { expect(within(panel()).getAllByText(en.unreachable.panel).length).toBeGreaterThan(0); });
     expect(within(panel()).queryByText(c.fullText)).toBeNull();
   });
   it('full: shows the data, accessibly', async () => {

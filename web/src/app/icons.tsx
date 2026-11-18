@@ -1,5 +1,6 @@
 // Rail icons from the owner's design (v26).
 export const icons = {
+  ask: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z" /></svg>,
   home: (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M4 11 12 4l8 7v9H4z" />

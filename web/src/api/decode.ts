@@ -3,6 +3,7 @@
 import type {
   OutputView,
   RuntimeView,
+  SiteView, ConnectionView, DestinationView, SiteOverview, MeasureView, MeasuresView,
   CellView,
   ColumnView,
   ErrorCode,
@@ -129,7 +130,17 @@ export const screenSettings = object<ScreenSettings>({
 
 const sourceStates: readonly SourceState[] = ['up', 'stale', 'retrying', 'stopped', 'unknown'];
 
+const siteView = object<SiteView>({ id: text, label: text, purpose: text });
+const connectionView = object<ConnectionView>({ adapter: text, version: text, protocol: text, address: nullable(text), tags: count, enabled: flag });
+const destinationView = object<DestinationView>({ id: text, profile: connectionView, state: nullable(text), cause: nullable(text), at_ms: nullable(count), backlog: nullable(count) });
+const helpMap: Decoder<Readonly<Record<string, string>>> = (value, path) => {
+  if (!isRecord(value)) { throw new ShapeError(path); }
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, text(item, `${path}.${key}`)]));
+};
+const siteOverview = object<SiteOverview>({ command_help: helpMap, site: nullable(siteView), collector: text, runtimes: count, needs_naming: count, named: count, assets: count, missing: count, log_bytes: nullable(count), capacity_bytes: nullable(count), storage_at_ms: nullable(count), outputs: list(destinationView), outputs_not_shown: count });
+
 const sourceView = object<SourceView>({
+  profile: nullable(connectionView),
   source: text,
   state: oneOf(sourceStates),
   cause: nullable(text),
@@ -140,6 +151,7 @@ const sourceView = object<SourceView>({
 });
 
 export const sourcesView = object<SourcesView>({
+  overview: siteOverview,
   at_ms: count,
   sampled_ms: nullable(count),
   sources: list(sourceView),
@@ -149,6 +161,7 @@ export const sourcesView = object<SourcesView>({
 const gapView = object<GapView>({ cause: text, last_seen_ms: count });
 
 const readingView = object<ReadingView>({
+  source: nullable(text),
   point: text,
   meaning: nullable(text),
   value: nullable(text),
@@ -165,6 +178,7 @@ export const readingsView = object<ReadingsView>({
 });
 
 const plantNode = object<PlantNode>({
+  measures: count,
   id: text,
   level: nullable(text),
   label: text,
@@ -245,3 +259,6 @@ export const runtimeView = object<RuntimeView>({
   at_ms: count, phase: oneOf(['running', 'stopped', 'failed']),
   sealed_values: count, sealed_gaps: count, faces: list(outputView),
 });
+
+const measureView = object<MeasureView>({ tag: tagRef, measure: text, kind: nullable(text), unit: nullable(text), reading: nullable(readingView) });
+export const measuresView = object<MeasuresView>({ view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });

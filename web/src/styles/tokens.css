@@ -88,3 +88,16 @@
   --dialog-width: 560px;
   --login-width: 420px;
 }
+
+:root {
+  --ask-width: 300px;
+  --ask-auto-width: var(--ask-width);
+  --ask-auto-display: flex;
+  --link-dash: 5 4;
+  --flow-gap: 48px;
+  --sr-size: 1px;
+}
+/* Responsive decisions belong to the central theme, like the rest of its static values. */
+@media (max-width: 1000px) {
+  :root { --ask-auto-width: 0px; --ask-auto-display: none; }
+}

@@ -1,5 +1,5 @@
 // Layout evidence on the disposable Rust fake engine, never the owner's plant.
-// Capture the main region as an element: no clipping or repeated sticky rail from stitching.
+// Whole-window and region captures at the same viewport width as the local reference.
 import { manyUnsure } from '../../src/test/samples';
 import { en } from '../../src/strings/en';
 
@@ -13,32 +13,59 @@ function login(path: string) {
   cy.get('nav[aria-label="Main"]').should('be.visible');
 }
 
-beforeEach(() => { cy.viewport(1280, 1000); });
+beforeEach(() => { cy.viewport(1600, 1000); cy.task('fakeTime').then((at) => { if (typeof at !== 'number' || !Number.isFinite(at)) { throw new Error('fixture clock missing'); } cy.clock(at, ['Date']); }); });
 
 describe('review layouts on the fake engine', () => {
   it('Home keeps the local fault, map, site and decision regions', () => {
     login('/#/');
-    cy.contains(en.home.sourcesSummary(1, 2));
-    cy.get('.home-layout > .column').should('have.length', 2);
-    cy.get('.viewing-as, .ask-region').should('not.have.attr', 'open');
+    cy.contains('h1', 'Simulated site');
+    cy.get('.flow-column').should('have.length', 2);
+    cy.get('aside[aria-label="Ask"]').should('be.visible').contains(en.r2.askMissing);
+    cy.get('nav .rail-action svg').should('have.css', 'fill', 'none');
+    cy.get('.band').should('have.length', 1);
+    cy.get('section[aria-label="Sites"]');
     cy.document().then((doc) => { expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth); });
-    cy.get('main').screenshot('review1-home');
+    cy.screenshot('review2-home', { capture: 'viewport' });
+    cy.get('.list-detail').screenshot('review2-home-regions');
+    cy.get('[data-flow-node="output:simulated-output"] button').click();
+    cy.contains('section[aria-label="simulated-output"]', en.r2.affected);
+    cy.get('aside[aria-label="Ask"] button').contains(en.r2.close).click();
+    cy.url().should('contain', 'ask=closed');
+    cy.reload();
+    cy.get('aside[aria-label="Ask"]').should('not.exist');
   });
-  it('Sources shows the flow and keeps readings behind each row', () => {
+  it('Sources shows real profile metadata, flow links and source-filtered readings', () => {
     login('/#/sources');
-    cy.get('.data-flow section').should('have.length', 3);
+    cy.get('.flow-column').should('have.length', 3);
+    cy.get('.wire-broken path').should('have.length', 1);
+    cy.get('.wire-testing path').should('have.length', 1);
+    cy.contains('td', 'simulated-adapter');
+    cy.contains('td', '1.0.0');
+    cy.contains(en.r2.reviewed);
     cy.get('section[aria-label="Latest readings"]').should('not.exist');
-    cy.get('main').screenshot('review1-sources');
+    cy.document().then((doc) => { expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth); });
+    cy.screenshot('review2-sources', { capture: 'viewport' });
+    cy.get('header.screen-head').screenshot('review2-sources-header');
+    cy.get('section[aria-label="Data flow"]').screenshot('review2-sources-flow');
+    cy.get('.discovery-strip').first().screenshot('review2-discovery');
+    cy.get('section[aria-label="Connections"]').screenshot('review2-sources-table');
+    cy.contains('button', en.r2.install).click();
+    cy.contains('pre', 'kyubi adapters install');
+    cy.get('section[aria-label="Command help"] button').contains(en.r2.close).click();
+    cy.intercept('POST', '/v1/look').as('look');
     cy.get('button[aria-label="Readings from simulated-source"]').click();
     cy.contains('simulated-source D:10');
-    cy.get('main').screenshot('review1-readings');
+    cy.get('section[aria-label="Latest readings"]').screenshot('review2-readings');
+    cy.url().should('contain', 'row=simulated-source');
+    cy.reload();
+    cy.contains('simulated-source D:10');
   });
-  it('Model keeps Plant first and groups naming with the engine cohort', () => {
+  it('Model fills the selected machine measures and its containing relation', () => {
     login('/#/model');
     cy.contains('button', en.model.tabs.plant).should('have.attr', 'aria-pressed', 'true');
     cy.contains('button', en.model.tabs.naming).click();
-    cy.get('button').contains(en.model.reviewEach).should('be.visible');
-    cy.get('main').screenshot('review1-naming');
+    cy.contains('button', en.model.reviewEach).should('be.visible');
+    cy.screenshot('review2-naming', { capture: 'viewport' });
     cy.get('.tag-list > li').last().contains('button', /Confirm this and/).click();
     cy.get('[role="dialog"]').contains('button', en.model.confirm).click();
     cy.contains(en.model.done);
@@ -46,9 +73,17 @@ describe('review layouts on the fake engine', () => {
     cy.get('button[aria-label="Open simulated-site"]').click();
     cy.get('button[aria-label="Open press-1"]').click();
     cy.contains('caption', en.model.measures);
-    cy.contains(en.model.measuresMissing);
+    cy.contains('td', 'degC');
+    cy.contains('td', 'reading');
+    cy.contains('dt', en.r2.partOf);
+    cy.get('section[aria-label="Relations"]').then((relations) => { cy.get('section[aria-label="Context"]').then((context) => { expect(relations[0].getBoundingClientRect().top).to.equal(context[0].getBoundingClientRect().top); }); });
     cy.document().then((doc) => { expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth); });
-    cy.get('main').screenshot('review1-model');
+    cy.screenshot('review2-model', { capture: 'viewport' });
+    cy.get('.list-detail').screenshot('review2-model-detail');
+    cy.get('button[aria-label="Select temperature-1"]').click();
+    cy.get('section[aria-label="temperature-1"] tbody tr').should('have.length', 1);
+    cy.reload();
+    cy.contains('caption', en.model.measures);
   });
   it('pages 2,000 naming suggestions within the unchanged one-second bound', () => {
     const total = 2000;
@@ -92,6 +127,8 @@ for (const screen of ['home', 'sources', 'model']) {
       cy.visit(`${reference}/kyubi-ui-v26.html#${screen}`);
     });
     cy.get('body').should('be.visible');
-    cy.get('main').screenshot(`review1-v26-${screen}`);
+    cy.get('button.rail-ask').then((button) => { if (button.attr('aria-pressed') !== 'true') { cy.wrap(button).click(); } });
+    cy.get('.ask-pane').should('be.visible');
+    cy.screenshot(`review2-v26-${screen}`, { capture: 'viewport' });
   });
 }

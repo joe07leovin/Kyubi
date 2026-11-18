@@ -1,5 +1,5 @@
 # Slice 1, part B: the web app
-Status: REDO (Review 2, 2026-11-18)
+Status: BUILT (Review 2, 2026-11-18; ready for laptop review)
 
 Branch: main-work/first-slice-web, from origin/main-work/first-slice (merge it whenever it
 moves: Part A pushes the slice's contract and the fake engine first). Never push to main.
@@ -349,3 +349,136 @@ State section says; licence and advisory checks for the new package.
 All screens: the left menu as v26 (Ask and Settings at the bottom); screenshots in Result
 uncropped (whole window) beside v26's at the same width; fake engine extended with the [ADD]
 fields so the screenshots show them.
+
+## Result after Review 2
+
+Merged main (`6f7997e`) first, then the remote Review 2 brief (`61d4fdc`). Work stays on
+`main-work/first-slice-web`; no main push, global installation or PATH change.
+
+The previous screens lacked the engine projections needed to fill v26. This pass adds
+read-only package/site/output metadata and structured mapping-to-reading bindings, then uses
+the component inventory and one shared query cache to render them. No source protocol,
+device write, WAL format or mapping-import behavior changed.
+
+### Per-line review checklist
+
+| Line | Result | Evidence |
+| --- | --- | --- |
+| Sources 1 | DONE. Explicit site id/name/purpose in workspace `screens.toml`, independent of schema vocabulary. Breadcrumb and one site tab; unnamed configurations say **Site not named**. Other sites remain unavailable. | [Header crop](first-slice-web/review2/sources-header.png), [whole screen](first-slice-web/review2/sources.png); native site-assignment test |
+| Sources 2 | DONE. Source/stopped counts and writes sentence. A configured connection is never represented as observed healthy merely because it exists. | [Header](first-slice-web/review2/sources-header.png) |
+| Sources 3 | DONE. Both actions show the actual existing command's Clap help; neither executes it. Browser install/setup flows remain LATER. | Header above; native command-help assertions; Cypress opens/closes help |
+| Sources 4 | DONE. Systems / Schema / Documents / Missing; missing counts the union of unnamed and unobserved/gapped identities, plus untracked points. Those future tabs retain their regions. | [Whole screen](first-slice-web/review2/sources.png); overview fixture/count tests |
+| Sources 5 | DONE. Shared FlowMap has source boxes, package/tag metadata, stopped state and broken red/x links; edge connected-worker/naming/asset/storage figures; configured outputs and inactive testing state. Workers require an epoch and up link. Assets count distinct source-qualified named equipment. Uplink is LATER. | [Flow crop](first-slice-web/review2/sources-flow.png); native overview tests; 50-node/links tests |
+| Sources 5 storage | Measured logical WAL segment bytes and filesystem capacity are shown with **B** and explicitly labelled **volume capacity**. Kyubi has no total WAL quota to report; segment size is not misrepresented as one. Storage keeps its own observation timestamp in the API. | Same flow crop; native storage observation test |
+| Sources 6 | DONE reserved region. There is no stored network-device discovery candidate service to project; channel browsing is not network discovery. The strip says this plainly. | [Discovery crop](first-slice-web/review2/discovery.png) |
+| Sources 7 | DONE. SourceCell icon/name, declared safe address, adapter/version, Reviewed, Replace disclosure, last age and observed state. Expand asks for an identity-filtered page on the server, before applying its cursor. No display-name parsing. | [Table crop](first-slice-web/review2/sources-table.png), [readings](first-slice-web/review2/readings.png); native identity/paging and credential-exclusion tests |
+| Sources 8 | DONE reserved region for Found, not read / Add a source with Ask; no fabricated candidate or working Ask action. | Table crop above |
+| Sources 9 | DONE conditional omission. No device-discovery listening range is configured. The front-door loopback address is not passed off as such a range. | Table/whole-screen captures |
+| Sources 10 | DONE. Removed Business fields and Reading adapters regions. | Whole-screen and table captures |
+| Sources 11 | DONE. Docked Ask opens on wide screens and states **Ask is not set up here**. Home, disabled Viewing-as and working theme switch are in TopBar. | [Whole screen](first-slice-web/review2/sources.png); browser close/reload test |
+| Home title/summary | DONE. Site name, source/fault/warning counts, signature availability; failures include configured outputs. | [Whole screen](first-slice-web/review2/home.png); site/output-impact regression |
+| Home map/selection | DONE. Local site → configured outputs uses the same FlowMap. Site/output selection drives Affected now / Needs / Also reaches. Scope beyond this collector is explicitly unknown. | [Regions crop](first-slice-web/review2/home-regions.png); Cypress selection test |
+| Home sites/signatures | DONE. One site row with real counts; signature feature unavailable, actual naming queue count and Model link retained. No invented zero signatures. | Regions crop above |
+| Model layout | DONE. Plant and selected machine remain side by side, Relations/Context below; naming, ontology, drawings and Add a drawing remain in their places. | [Whole screen](first-slice-web/review2/model.png), [detail crop](first-slice-web/review2/model-detail.png); browser checks Relations/Context alignment |
+| Model measures | DONE. Measure/kind/unit/bound tag/source/latest value and age come from structured confirmed-row/channel joins. Tree rows include measure counts; leaf selection works too. No guessed binding or parsing of detail prose. | Detail crop above; native confirmed-measure/leaf/parent test; browser selection/reload |
+| Model relations/context | DONE. Actual immediate **Part of** parent; other relations and document context remain LATER. | Detail crop above |
+| Shared FlowMap | DONE. Columns, nodes, links, states and selection are data. One renderer measures boxes and draws their links. Keyboard buttons and screen-reader link descriptions; no screen-owned coordinates. | Both map crops; empty/one/50/broken/stopped/keyboard tests |
+| Shared parts/state | DONE. One TanStack Query cache, engine-owned refresh/stale/cancellation numbers, shared requests, all-view mutation invalidation. URL holds site/tab/row/node/Ask/cursors. Theme uses the preferences context; EngineContext only injects ports/settings/clock. Removed the separate reachability store. | Cache/deduplication/outage-generation/URL tests; confirm/correct tests |
+| One banner/rail | DONE. One most-severe band for fault, offline or entirely old visible observations. One old reading only has row age. Ask/Settings at rail bottom; shared token-sized outline icons. | Whole-window captures; App banner precedence and outage tests; Cypress icon check |
+
+Address qualification: the projection uses the pinned package's declared Endpoint fields,
+device identity or explicit canonical address policy. It never guesses that an arbitrary Text
+field is an endpoint and never exports the settings map or credential references. A package
+version without such a declaration says **No physical address declared**; declaring those
+fields is package data, not a vendor-name branch in this renderer.
+
+### Inventory and design audit
+
+| Area | Finding / rule | Change |
+| --- | --- | --- |
+| Home | Map and local impact need the same identity and current facts | ListDetail with FlowMap, DetailList and NumberedList; counts include output failures |
+| Sources | Metadata was held behind packages/configuration, not the screen API | Extend real/fake views and contract; use SourceCell and the shared FlowMap, not placeholders |
+| Model | Binding data must not be inferred from human-readable paths | Reuse model projection and its row identities, join the latest sealed channel reading, page measures |
+| Flow layout | A minimum-width node clipped the Home map in a narrower panel | Let the shared grid fit its container; keep links measured from actual boxes |
+| Dense data | Regular table padding hid measures behind excessive wrapping | One explicit DataTable compact variant, reused for readings and measures; tokens only |
+| Typography/spacing | Browser defaults introduced an extra bold weight and numbered-list spacing | Strong and NumberedList inherit central weight/spacing tokens |
+| Banners | Several component notices could compete and colour every old row | One FaultBanner; inline validation remains local, per-reading age remains visible |
+| v26 content | Cross-site reach, signatures, uplink and Ask answers do not exist | Keep regions with honest availability, never copy the prototype's facts or authority |
+
+Inventory names → implementations: NavRail → Nav; PageHeader → ScreenHeader;
+SegmentedTabs → ViewTabs; DataTable → Table; StatusText → StatusBadge. Newly implemented
+inventory parts are TopBar, AskPanel, FaultBanner, ListDetail, SourceCell, DetailList,
+NumberedList, FlowMap/NodeBox, StatsCard and DiscoveryStrip. Home uses ListDetail, FlowMap,
+Table, DetailList, NumberedList, StatusBadge and Panel. Sources reuses FlowMap, SourceCell,
+Table, DiscoveryStrip, ViewTabs, Age/Quantity/Pager and Panel. Model reuses ListDetail,
+TreeNode, Table, DetailList, ViewTabs, Age/Quantity, ConfirmDialog and Panel. No new pattern
+outside the inventory, no UI kit or animation.
+
+| Token | Before | After / purpose |
+| --- | --- | --- |
+| `--ask-width` | absent | `300px`, local dock width; the three v26 regions remain |
+| `--ask-auto-width` | absent | `var(--ask-width)`; central responsive rule uses zero on narrow windows |
+| `--ask-auto-display` | absent | `flex`, `none` at the central narrow-window breakpoint |
+| `--flow-gap` | absent | `48px`, link space between columns |
+| `--link-dash` | absent | `5 4`, testing/broken link meaning |
+| `--sr-size` | absent | `1px`, hidden screen-reader descriptions |
+
+Palette, type scale, weights and existing density tokens are retained. Compact tables and
+numbered lists use existing spacing; no inline style or screen-specific colour/position.
+
+### Verification
+
+- `python tools/build_setup.py -- python tools/checks.py web`: **CHECKED**. Lockfile install,
+  type check, lint, build, **98 tests passed**, built-file outside-request checks, licences
+  and advisory policy. TanStack React Query/core **5.108.0**, MIT; required by the owner for
+  shared server state. No new exception. Four parameterized stale cases do not run for
+  metadata/region cases; shared App tests cover whole-view staleness and individual old values.
+- After the final impact and visual refinements: build/type check and lint pass; the four
+  affected component suites pass **23 tests**, including the additional output-impact case.
+- Pinned Rust 1.99.1, one target directory, incremental off/jobs 2/Docker tests disabled:
+  fmt check and affected-three-crate/all-target Clippy `-D warnings` pass. Explicit rustfmt
+  also covers CLI modules reached through `include!`. No full workspace or ignored tests.
+- Real front-door module **13 passed**; HTTP/front-door suite **21 passed**; model projection
+  **2 passed**, log view **12 passed**; API conformance **3**, Rust/TS contract **1** and
+  compile-fail doctest **1** passed. Existing audited confirm/workbook byte-equivalence,
+  stale/hostile refusal, size/admission and concurrency protections still pass.
+- Load: **20,000-point overview 555 ms**; all **200 reading pages** below the unchanged one
+  second bound, **7.69 s** total. Browser walks all **20 pages of 2,000 naming suggestions**;
+  the DOM contains one bounded page. These are read-view measurements, not collector capacity
+  or a promise of an unlimited catalogue.
+- Final built-app Cypress **7 passed**: whole-window comparisons at matching width,
+  connected/broken/testing wires, source metadata/expansion, model joins/leaf selection,
+  URL reload, Relations/Context alignment and token-sized outline icons. Naming: 19 turns, mean 106 ms, slowest 123 ms.
+- Failure/recovery: a hanging or unreachable engine hides values globally; another question's
+  recovery cannot revive old cached readings. Generation checks and the shared cache test
+  prove this. A single old value never creates a banner; all-old view and faults produce one.
+- Hostile input: source filter is an exact identity parameter; unknown/hostile source returns
+  no matches. Existing oversized/malformed/auth and audited refusal suites pass. Names render
+  as text. Package credentials/references never enter the metadata projection; unsafe inline
+  login is omitted and URL options are reduced to the canonical safe host.
+- The first full web run timed out with too many concurrent jsdom workers. Bounded workers
+  to two; kept the ten-second keyboard gate and one-second page bound unchanged. Initial
+  Clippy enum-size/collapsible-if findings were fixed; no blanket lint suppression. A
+  reference-only browser check initially closed v26's already-open Ask; fixed its toggle.
+- Known tool warnings: pinned Node 22.20 versus jsdom's newer patch recommendation; existing
+  Cypress allowCypressEnv notice and existing dated tool-advisory policy. No live-plant,
+  Linux, Raspberry Pi or power-loss qualification is claimed in this web review.
+- Normal native `cargo build --locked -p kyubi-bin --bin kyubi` passes with production
+  features; the built CLI starts and prints `--help`. No global installation or runtime start.
+- Tutorial updated, including simulator site assignment and the actual Model/connection
+  behavior. User data, WALs, credentials, stress files and local demo script untouched.
+
+### Whole-window comparison and region crops
+
+Disposable Rust fake engine and locally served v26 only. Same **1600 × 1000** application
+viewport, rail/top bar/Ask included, no content crop. Simulator clock pinned; timers still
+run. Crops above show regions below the initial fold. No plant screenshots or token fields.
+
+| Screen | Built whole window | v26 whole window, Ask open |
+| --- | --- | --- |
+| Home | ![Home](first-slice-web/review2/home.png) | ![v26 Home](first-slice-web/review2/v26-home.png) |
+| Sources | ![Sources](first-slice-web/review2/sources.png) | ![v26 Sources](first-slice-web/review2/v26-sources.png) |
+| Model | ![Model](first-slice-web/review2/model.png) | ![v26 Model](first-slice-web/review2/v26-model.png) |
+
+Additional [naming view](first-slice-web/review2/naming.png). Live-plant appearance remains
+the owner's/reviewer's laptop check; BUILT is ready for that review, not its acceptance.

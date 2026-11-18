@@ -1,6 +1,8 @@
 import { cleanup } from '@testing-library/react';
-import { afterEach } from 'vitest';
+import { afterEach, beforeEach } from 'vitest';
 
 afterEach(() => {
   cleanup();
 });
+
+beforeEach(() => { window.history.replaceState(null, '', '#/'); });

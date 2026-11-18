@@ -1,0 +1,35 @@
+import type { DestinationView, SourcesView, SourceState } from '../api/types';
+import type { FlowColumn, FlowLink, NodeState } from '../components/FlowMap';
+import { en } from '../strings/en';
+import { usePoll, useEngine, type Pages } from './engine';
+const nodeStates: Record<SourceState, NodeState> = { up: 'ok', stale: 'warning', retrying: 'stopped', stopped: 'stopped', unknown: 'not_set_up' };
+export const sourceNodeState = (state: SourceState): NodeState => nodeStates[state];
+export function outputNodeState(output: DestinationView): NodeState {
+  if (!output.profile.enabled) { return 'testing'; }
+  if (output.cause !== null || output.state === 'down' || output.state === 'stopped') { return 'stopped'; }
+  return output.state === null ? 'not_set_up' : output.backlog !== null && output.backlog > 0 ? 'warning' : 'ok';
+}
+export function useSite() { return usePoll((client, signal) => client.sources(signal), 'sources'); }
+export function useReadings(source: string, pages: Pages, enabled = true) {
+  const { settings } = useEngine();
+  return usePoll((client, signal) => client.readings({ after: pages.after, limit: settings.page_items }, signal, source), JSON.stringify(['readings', source, pages.after, settings.page_items]), enabled);
+}
+export function siteName(view: SourcesView): string { return view.overview.site?.label ?? en.r2.unnamedSite; }
+export function siteFlow(view: SourcesView, variant: 'sources' | 'sites'): { columns: readonly FlowColumn[]; links: readonly FlowLink[] } {
+  const o = view.overview;
+  const outputs = o.outputs.map((output) => ({ id: `output:${output.id}`, name: output.id, subtitle: en.r2.outputSubtitle(output.profile.protocol, output.profile.address ?? en.r2.addressMissing), state: outputNodeState(output), warning: output.cause }));
+  if (variant === 'sites') {
+    const site = { id: `site:${o.site?.id ?? o.collector}`, name: siteName(view), subtitle: o.site?.purpose ?? en.r2.siteSetup, state: view.sources.some((source) => source.state !== 'up') || outputs.some((output) => output.state === 'stopped' || output.state === 'warning') ? 'warning' : 'ok' } satisfies import('../components/FlowMap').FlowNode;
+    return { columns: [{ id: 'sites', title: en.r2.sites, nodes: [site] }, { id: 'shared', title: en.r2.shared, nodes: outputs }], links: outputs.map((output) => ({ id: output.id, from: site.id, to: output.id, state: output.state === 'stopped' ? 'broken' : output.state === 'testing' ? 'testing' : output.state === 'warning' ? 'late' : 'ok' })) };
+  }
+  const inputs = view.sources.map((source) => ({ id: `source:${source.source}`, name: source.source, subtitle: source.profile === null ? en.r2.profileMissing : en.r2.sourceSubtitle(source.profile.tags, source.profile.protocol), state: sourceNodeState(source.state), warning: source.cause }));
+  const edge = { id: `edge:${o.collector}`, name: en.r2.edge, subtitle: o.collector, state: 'ok', stats: [
+    { label: en.r2.runtimes, value: en.count(o.runtimes) }, { label: en.r2.named, value: en.count(o.named) }, { label: en.r2.assets, value: en.count(o.assets) },
+    { label: en.r2.locally, value: o.log_bytes === null || o.capacity_bytes === null ? en.r2.unmeasured : en.r2.storage(o.log_bytes, o.capacity_bytes) },
+    { label: en.r2.uplink, value: en.unavailable },
+  ] } satisfies import('../components/FlowMap').FlowNode;
+  return { columns: [{ id: 'sources', title: en.r2.sources, nodes: inputs }, { id: 'edge', title: en.r2.edge, nodes: [edge] }, { id: 'outputs', title: en.r2.outputs, nodes: outputs }], links: [
+    ...inputs.map((source) => ({ id: source.id, from: source.id, to: edge.id, state: source.state === 'stopped' ? 'broken' : source.state === 'warning' ? 'late' : 'ok' } satisfies FlowLink)),
+    ...outputs.map((output) => ({ id: output.id, from: edge.id, to: output.id, state: output.state === 'stopped' ? 'broken' : output.state === 'testing' ? 'testing' : 'ok' } satisfies FlowLink)),
+  ] };
+}

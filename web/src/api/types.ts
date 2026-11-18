@@ -27,6 +27,7 @@ export interface ScreenSettings {
 export type SourceState = 'up' | 'stale' | 'retrying' | 'stopped' | 'unknown';
 
 export interface SourceView {
+  readonly profile: ConnectionView | null;
   readonly source: string;
   readonly state: SourceState;
   readonly cause: string | null;
@@ -37,6 +38,7 @@ export interface SourceView {
 }
 
 export interface SourcesView {
+  readonly overview: SiteOverview;
   readonly at_ms: number;
   readonly sampled_ms: number | null;
   readonly sources: readonly SourceView[];
@@ -54,6 +56,7 @@ export interface GapView {
 }
 
 export interface ReadingView {
+  readonly source: string | null;
   readonly point: string;
   readonly meaning: string | null;
   readonly value: string | null;
@@ -70,6 +73,7 @@ export interface ReadingsView {
 }
 
 export interface PlantNode {
+  readonly measures: number;
   readonly id: string;
   readonly level: string | null;
   readonly label: string;
@@ -157,7 +161,8 @@ export type LookQuery =
   | { readonly operation: 'status' }
   | { readonly operation: 'screens' }
   | { readonly operation: 'sources' }
-  | ({ readonly operation: 'readings' } & PageRequest)
+  | ({ readonly operation: 'measures'; readonly parent: string } & PageRequest)
+  | ({ readonly operation: 'readings'; readonly source: string | null } & PageRequest)
   | ({ readonly operation: 'plant'; readonly parent: string | null } & PageRequest)
   | ({ readonly operation: 'unsure' } & PageRequest)
   | ({ readonly operation: 'unknown_words' } & PageRequest);
@@ -177,3 +182,10 @@ export interface RuntimeView {
   readonly sealed_gaps: number;
   readonly faces: readonly OutputView[];
 }
+
+export interface SiteView { readonly id: string; readonly label: string; readonly purpose: string }
+export interface ConnectionView { readonly adapter: string; readonly version: string; readonly protocol: string; readonly address: string | null; readonly tags: number; readonly enabled: boolean }
+export interface DestinationView { readonly id: string; readonly profile: ConnectionView; readonly state: string | null; readonly cause: string | null; readonly at_ms: number | null; readonly backlog: number | null }
+export interface SiteOverview { readonly command_help: Readonly<Record<string, string>>; readonly site: SiteView | null; readonly collector: string; readonly runtimes: number; readonly needs_naming: number; readonly named: number; readonly assets: number; readonly missing: number; readonly log_bytes: number | null; readonly capacity_bytes: number | null; readonly storage_at_ms: number | null; readonly outputs: readonly DestinationView[]; readonly outputs_not_shown: number }
+export interface MeasureView { readonly tag: TagRef; readonly measure: string; readonly kind: string | null; readonly unit: string | null; readonly reading: ReadingView | null }
+export interface MeasuresView { readonly view: string; readonly node: PlantNode; readonly parent: PlantNode | null; readonly total: number; readonly page: Page<MeasureView> }
