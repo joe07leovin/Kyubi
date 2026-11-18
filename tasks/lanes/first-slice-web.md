@@ -328,6 +328,16 @@ latest readings [ADD join of mapping row and reading]; dashes are a fail where t
 has the value. Relations: "Part of" from the tree [API]; others LATER. Context LATER.
 "Add a drawing" button in place [LATER].
 
+Shared part, Flow map (owner 2026-11-18): Sources' data flow (5) and Home's "How the sites
+connect" are the same reusable composite, later used by Nexo's all sites, Outputs and impact
+views. One part, fed by data: columns of nodes (name, subtitle, state ok / warning / stopped /
+not set up / in testing, optional stats rows), links between nodes with a state (ok, broken
+drawn red with an x, late, testing dashed), a selected node raised to the page (Home's
+right-hand panel reads the selection). Layout computed from the data (no positions in code;
+2 or 50 nodes without change), colours only from state tokens, keyboard selectable, links
+described for screen readers. Tests: empty, one node, 50 nodes, a broken link, a stopped
+node, selection. Sources and Home both use it; no screen draws its own lines.
+
 All screens: the left menu as v26 (Ask and Settings at the bottom); screenshots in Result
 uncropped (whole window) beside v26's at the same width; fake engine extended with the [ADD]
 fields so the screenshots show them.
