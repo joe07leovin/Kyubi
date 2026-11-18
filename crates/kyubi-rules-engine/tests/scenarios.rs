@@ -1914,3 +1914,111 @@ async fn derived_replay_merges_source_heads_in_event_time_order() {
             .collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn mixed_actions_respect_individual_finality_in_both_orders() {
+    use kyubi_core::{
+        Hash32,
+        rules::{IncidentKind, SiteId},
+    };
+    use kyubi_rules_engine::{plan::Plan, runtime::Engine};
+    for final_first in [false, true] {
+        for reverse in [false, true] {
+            let early = "  - {name: note, on: enter, do: {notify: {target: console}}, valid_for: 10s, act: early, cooldown: 30s}\n";
+            let final_action = "  - {name: ticket, on: enter, do: {create_ticket: {target: cmms}}, valid_for: 10s, cooldown: 30s}\n";
+            let text = support::rule().replace(
+                "  - {name: note, on: enter, do: {notify: {target: console}}, valid_for: 10s}\n",
+                &if final_first {
+                    format!("{final_action}{early}")
+                } else {
+                    format!("{early}{final_action}")
+                },
+            );
+            let policy = support::policy();
+            let pack = support::pack();
+            let plan = Plan::check(&text, &support::binding(), &pack, &policy, BTreeMap::new())
+                .expect("early plan");
+            let mut engine = Engine::new(
+                SiteId::new("site-a").expect("site"),
+                support::log(LogKind::Rules),
+                vec![plan],
+                pack,
+                policy,
+                Hash32::from_bytes([0; 32]),
+            )
+            .expect("engine");
+            let mut raw = Chain::new(support::log(LogKind::Raw));
+            let mut all = Vec::new();
+            for now in (1000..=4000).step_by(1000) {
+                let mut input = Vec::new();
+                if now == 1000 {
+                    input.push(raw.append(support::snapshot()).expect("snapshot"));
+                    input.push(raw.append(support::reading(1000, 20)).expect("reading"));
+                }
+                if now == 3000 && reverse {
+                    let mut record = support::reading(1500, 5);
+                    if let Record::RawPayload(r) = &mut record {
+                        r.t_wall = kyubi_core::TimestampMs::new(now);
+                    }
+                    input.push(raw.append(record).expect("correction"));
+                }
+                let before = all.len();
+                all.extend(
+                    engine
+                        .tick(
+                            Tick {
+                                event_time: now,
+                                positions: vec![Position {
+                                    log: raw.log().clone(),
+                                    seq: if now >= 3000 && reverse { 3 } else { 2 },
+                                }],
+                            },
+                            BTreeMap::from([(raw.log().clone(), input)]),
+                            &support::layout(),
+                        )
+                        .expect("tick"),
+                );
+                if now < 4000 {
+                    assert!(!all[before..].iter().any(|e| matches!(e.record(),
+                    Record::Rules(RulesRecord::ActionRequest(a)) if a.action == "ticket")));
+                }
+            }
+            let incidents = all
+                .iter()
+                .filter_map(|e| {
+                    if let Record::Rules(RulesRecord::IncidentEvent(i)) = e.record() {
+                        Some(i)
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(incidents.len(), 2);
+            assert_eq!(incidents[0].event, IncidentKind::Enter);
+            assert_eq!(
+                incidents[1].event,
+                if reverse {
+                    IncidentKind::Retracted
+                } else {
+                    IncidentKind::Confirmed
+                }
+            );
+            assert_eq!(incidents[0].incident_key, incidents[1].incident_key);
+            assert_eq!(
+                all.iter()
+                    .filter(|e| matches!(e.record(), Record::Rules(RulesRecord::ActionRequest(_))))
+                    .count(),
+                if reverse { 1 } else { 2 }
+            );
+            assert_eq!(
+                all.iter()
+                    .filter(|e| matches!(
+                        e.record(),
+                        Record::Rules(RulesRecord::ActionRetraction(_))
+                    ))
+                    .count(),
+                if reverse { 1 } else { 0 }
+            );
+        }
+    }
+}

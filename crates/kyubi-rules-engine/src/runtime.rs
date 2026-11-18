@@ -1331,7 +1331,7 @@ impl Engine {
         {
             return Ok(());
         }
-        let early = plan.actions.first().is_some_and(|a| a.early);
+        let early = plan.actions.iter().any(|a| a.early);
         if !result.final_result && !early {
             return Ok(());
         }
@@ -1376,16 +1376,15 @@ impl Engine {
                     .as_ref()
                     .is_some_and(|e| e.result_key == result.result_key)
             {
-                if let Some(event) = &slot.incident {
-                    self.emit(
-                        RulesRecord::IncidentEvent(IncidentEvent {
-                            event: IncidentKind::Confirmed,
-                            result_key: result.result_key,
-                            result_revision: result.revision,
-                            ..event.clone()
-                        }),
-                        out,
-                    )?;
+                if let Some(event) = slot.incident.clone() {
+                    let confirmed = IncidentEvent {
+                        event: IncidentKind::Confirmed,
+                        result_key: result.result_key,
+                        result_revision: result.revision,
+                        ..event
+                    };
+                    self.emit(RulesRecord::IncidentEvent(confirmed.clone()), out)?;
+                    self.actions(plan, slot, result, &confirmed, true, now, out)?;
                 }
                 slot.early_actions.clear();
                 slot.incident_provisional = false;
@@ -1441,7 +1440,11 @@ impl Engine {
         let actions = plan
             .actions
             .iter()
-            .filter(|a| a.enter == enter)
+            .filter(|a| {
+                a.enter == enter
+                    && (result.final_result || a.early)
+                    && (event.event != IncidentKind::Confirmed || !a.early)
+            })
             .collect::<Vec<_>>();
         if slot.cooldown_unknown
             || slot
@@ -1450,7 +1453,8 @@ impl Engine {
         {
             return Ok(());
         }
-        let cooling_down = slot.cooldown.is_some_and(|until| result.event_time < until);
+        let cooling_down = event.event != IncidentKind::Confirmed
+            && slot.cooldown.is_some_and(|until| result.event_time < until);
         for action in actions {
             let id = action_id(&event.incident_key, &action.name, 0);
             if cooling_down {

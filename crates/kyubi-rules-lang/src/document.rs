@@ -351,7 +351,6 @@ fn check_rule(value: &Value, pack: &Pack, limits: Limits) -> Result<(), Error> {
         if !actions.is_empty() && result["kind"] == "value" {
             return Err(Error::ValueActions);
         }
-        let mut act = None;
         let mut names = std::collections::BTreeSet::new();
         for action in actions {
             if action.get("escalate").is_some() {
@@ -360,11 +359,6 @@ fn check_rule(value: &Value, pack: &Pack, limits: Limits) -> Result<(), Error> {
             if !names.insert(action["name"].as_str()) {
                 return Err(Error::Duplicate("action name".into()));
             }
-            let next = action["act"].as_str().unwrap_or("final");
-            if act.is_some_and(|a| a != next) {
-                return Err(Error::MixedActions);
-            }
-            act = Some(next);
         }
     }
     Ok(())
