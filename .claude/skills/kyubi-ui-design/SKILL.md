@@ -62,6 +62,33 @@ Any of these in a screen or design is a REDO:
   screens are judged there, on the live plant data, by the owner and the reviewer.
 - Old values are never shown as live: age and staleness are always visible.
 
+## The other design and React skills, and which one wins
+
+The owner chose four more skills for web work (2026-11-18), in .claude/skills/:
+- vercel-react-best-practices: performance rules (waterfalls, bundle size, re-renders).
+- vercel-composition-patterns: compound components, no boolean-prop piles, lifted state.
+- ui-ux-pro-max: searchable UX guidelines, accessibility, typography and chart guidance.
+- bencium-controlled-ux-designer: design reasoning, accessibility, motion and responsive specs.
+
+Use them for their rules; this file wins wherever they disagree. Known disagreements:
+- Bauhaus: bencium warns against "excessive Bauhaus"; the owner chose NOMOS (Bauhaus lineage)
+  on purpose. Restraint stays.
+- Decoration: suggestions of photography, textures, background patterns or looping
+  background animations, "emotional" display headlines, unusual colour pairs for their own
+  sake: not for Kyubi. Colour carries meaning only.
+- "Always ask before any design decision": a cloud builder cannot wait for the owner. Decide
+  within this file, and record every design choice you questioned or changed in the Result
+  for the owner to judge.
+- Stack: shadcn, Tailwind, Phosphor, sonner and framer-motion are not defaults here. Kyubi uses
+  its design tokens (CSS variables), its own composite parts and only libraries that pass the
+  npm licence and advisory checks; adding one is a decision recorded in the Result.
+- Next.js: the Vercel `server-*` rules, `next/dynamic`, RSC and `after()` do not apply; the app
+  is a Vite single-page app served by the front door.
+- Generated palettes, font pairings or "design systems" from ui-ux-pro-max are inputs to
+  question, never a replacement for the tokens; never `--persist` its output into the repo.
+- Mobile and touch rules apply to the screens that run on tablets at the line; desktop
+  control-room screens follow density from this file.
+
 ## Review checklist (author before Result, reviewer before merge)
 
 1. One job per screen; can you name it in five words?
