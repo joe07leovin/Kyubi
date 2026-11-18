@@ -2022,3 +2022,75 @@ fn mixed_actions_respect_individual_finality_in_both_orders() {
         }
     }
 }
+
+#[test]
+fn action_suppression_never_claims_healthy_recovery() {
+    use kyubi_core::{
+        Hash32,
+        rules::{HealthState, SiteId},
+    };
+    use kyubi_rules_engine::{plan::Plan, runtime::Engine};
+    for state in [
+        HealthState::ActionCooldown,
+        HealthState::ActionBudget,
+        HealthState::ActionExpired,
+    ] {
+        let mut policy = support::policy();
+        let mut text = support::rule().replace("kind: flag", "kind: event");
+        match state {
+            HealthState::ActionCooldown => {
+                text = text.replace("valid_for: 10s", "valid_for: 10s, cooldown: 60s")
+            }
+            HealthState::ActionBudget => policy.actions_per_interval = 1,
+            HealthState::ActionExpired => text = text.replace("valid_for: 10s", "valid_for: 2s"),
+            _ => unreachable!(),
+        }
+        let pack = support::pack();
+        let plan =
+            Plan::check(&text, &support::binding(), &pack, &policy, BTreeMap::new()).expect("plan");
+        let mut engine = Engine::new(
+            SiteId::new("site-a").expect("site"),
+            support::log(LogKind::Rules),
+            vec![plan],
+            pack,
+            policy,
+            Hash32::from_bytes([0; 32]),
+        )
+        .expect("engine");
+        let mut raw = Chain::new(support::log(LogKind::Raw));
+        let source = vec![
+            raw.append(support::snapshot()).expect("context"),
+            raw.append(support::reading(1000, 20)).expect("value"),
+        ];
+        let mut all = Vec::new();
+        for at in [1000, 5000, 7000] {
+            all.extend(
+                engine
+                    .tick(
+                        Tick {
+                            event_time: at,
+                            positions: vec![Position {
+                                log: raw.log().clone(),
+                                seq: 2,
+                            }],
+                        },
+                        if at == 1000 {
+                            BTreeMap::from([(raw.log().clone(), source.clone())])
+                        } else {
+                            BTreeMap::new()
+                        },
+                        &support::layout(),
+                    )
+                    .expect("tick"),
+            );
+        }
+        assert!(all.iter().any(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleHealth(h)) if h.state == state)), "{state:?}");
+        assert!(!all.iter().any(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleHealth(h)) if h.state == HealthState::Ok)));
+        for e in all {
+            assert_eq!(
+                kyubi_core::Envelope::decode(&e.to_bytes()).expect("roundtrip"),
+                e
+            );
+        }
+    }
+}
