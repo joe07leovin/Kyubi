@@ -542,3 +542,27 @@ Screenshots uncropped at 1440 wide beside v26's, light and dark.
    are never tree nodes. Machine detail header with "A <type>, <area>. Type from <schema>." and
    "How it leaves Kyubi"; the type's must-have sentence; units shown as symbols (degC -> °C);
    plurals ("1 measure").
+7. Design system (owner 2026-11-18, docs/designs/kyubi-design-system.md; merge main first).
+   The reviewer replaced web/src/styles/tokens.css with the design-system tokens (v26 base
+   values light and navy dark, role names, two type families, 12-32 scale, 8-point spacing,
+   radii 4 / 8 / pill, motion tokens, reduced motion); older names are aliases, so it builds
+   and all web tests pass unchanged. Now move the components onto it:
+   a. Role names only in components (--bg-*, --text-*, --border-*, --accent-primary,
+      --status-*); delete the aliases from tokens.css when nothing uses them.
+   b. Ship the fonts: Jost 300/400/500, Atkinson Hyperlegible Next 400/500, Atkinson
+      Hyperlegible Mono 400/500 as local files with @font-face and their OFL notices.
+   c. Headings in --font-heading with the --type-h* tokens; body and UI --type-body /
+      --type-body-sm; captions and labels --type-caption / --type-label (capitals with
+      --label-tracking); every figure --figures; numeric table columns right-aligned;
+      paragraphs max-width --measure.
+   d. Fewer cards: only interactive, compared or separate groups keep a border; screen
+      headings, summaries and tables sit on the canvas.
+   e. One primary action per screen; the rest ghost or outline; five states on every
+      clickable element; press feedback with --press-scale; motion only on transform and
+      opacity with the duration and easing tokens.
+   f. Checks added to `python tools/checks.py web` (stylelint and eslint rules): raw colour,
+      raw pixel outside tokens.css, `transition: all`, animated layout properties, em dash in
+      strings, index keys, focus-visible on every interactive selector, an axe contrast test in
+      both themes, one primary action per screen.
+   Result: the Before / After / Why table of the design system doc filled with the real values
+   and screenshots light and dark beside v26.
