@@ -1,5 +1,5 @@
 # Slice 1, part B: the web app
-Status: BUILT (2026-11-18; Cypress and the plant-data look are the reviewer's, on the laptop)
+Status: REDO (Review 1, 2026-11-18)
 
 Branch: main-work/first-slice-web, from origin/main-work/first-slice (merge it whenever it
 moves: Part A pushes the slice's contract and the fake engine first). Never push to main.
@@ -160,3 +160,38 @@ skipped: the "old" case for panels with no time), built-file check, licences, np
 `CHECKED`. Not run: Cypress (its browser download is blocked here; the spec's changed words are
 updated), Windows, Rust (no Rust change).
 
+## Review 1 (laptop, 2026-11-18, owner and reviewer): REDO
+Prompt: `Read rules.md, .claude/skills/kyubi-ui-design/SKILL.md and tasks/lanes/first-slice-web.md on branch main-work/first-slice-web, merge main first, then fix Review 1.`
+Compared side by side with docs/designs/kyubi-ui-v26.html (open it in a browser: #home,
+#sources, #model). Kept: the menu, tokens, colours and status meanings, the client, the door,
+the parts and the tests. The screens drifted from v26's layout. New rule for every screen
+(owner): build v26's layout for the screen; put real data where Kyubi has it; where a region
+needs a feature Kyubi does not have yet (other sites, approvals, Ask, impact across sites),
+keep the region in place with a plain "not available in this version" state, never a
+different layout. Later features fill regions; they never force a redesign.
+1. Model: v26's layout. Left: the plant tree (site -> area -> machine, with measure counts),
+   from confirmed mapping. Right: the selected machine: its measures (measure, kind, unit,
+   bound tag, from which source, now with age), then Relations and Context panels (empty
+   state where the engine has no data). Tabs as v26 (Plant, Ontology, From drawings): Plant
+   built; the other two in place, "not available in this version". The unsure-tags queue
+   moves to its own tab "Needs naming" (count in the tab) and groups look-alikes into one
+   card ("11 tags look like temperature on press-1: confirm all / review one by one"), not
+   one card per tag. Unknown words stay, in that tab.
+2. Sources: v26's layout. The data-flow picture (sources -> Kyubi edge with its counts ->
+   outputs, a stopped source drawn red), from the engine's sources and destinations; the
+   sources table as v26 (source, profile, last value with age, state); the per-tag readings
+   go behind each source's row (expand), not as one long list on the page. Tabs as v26
+   (Systems built; Schema, Documents, Missing in place). When every value is old, one banner
+   says so; rows are not all painted amber.
+3. Home: v26's layout for one site: the fault banner at the top (what stopped, since when,
+   what it reaches as far as this site knows, one action button where an action exists),
+   "This site" with sources and outputs counts, "Needs you" (names to confirm; signatures
+   region in place, "not available in this version"). The all-sites map region in place with
+   that state until Nexo is in.
+4. Ask panel and the "Viewing as" switch: regions in place, closed, "not available in this
+   version"; no fake answers.
+5. The failing check: load.test.tsx "2,000 unsure tags ... every page turn under one second"
+   fails on the laptop (about 5 s, Node 22.20, `python tools/checks.py web`). Grouping
+   look-alikes (1) and paging must bring it under the bound; measure it, do not raise it.
+Screenshots of all three screens beside v26's in Result. Every other rule of this brief and
+the Kyubi design skill stands.
