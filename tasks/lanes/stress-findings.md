@@ -1,5 +1,5 @@
 # Stress findings: restart CPU spike and DNP3 order after a kill
-Status: BUILT in part (2026-11-18): three cases pass; dnp3-scale fails on capacity, not on these findings; one stress-meter change waits for the reviewer
+Status: REDO (Review 1, 2026-11-18)
 
 Branch: main-work/stress-findings, from main. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/stress-findings.md on branch main-work/stress-findings, then fix them.`
@@ -108,3 +108,18 @@ all; native-dnp3 all (needs `KYUBI_TEST_PLUGIN_PYTHON` as an absolute path); nat
 `KYUBI_PARQUET_DUCKDB_PYTHON`). Not run: plant-scale-20000-server (no Docker daemon here; the
 reviewer runs it on the laptop); Windows.
 
+## Review 1 (laptop, Windows, real disk, 2026-11-18): REDO, one security fault
+Prompt: `Read rules.md and tasks/lanes/stress-findings.md on branch main-work/stress-findings, then fix Review 1.`
+1. FAULT (security): `cargo test -p kyubi-config` on Windows fails
+   `packages::tests::a_package_file_changed_in_place_after_verification_is_refused`
+   (packages.rs: reader.artifacts().is_err()). The new verification stamp cache trusts, on
+   Windows, creation time and last write time; both can be set back by ordinary means, so a
+   package file rewritten in place with the same length and restored times passes without
+   re-hashing. On Unix the stamp uses ctime, which cannot be set back, so it holds there.
+   Fix on Windows with a value that cannot be set back by ordinary means (the NTFS change time
+   from GetFileInformationByHandleEx / FILE_BASIC_INFO ChangeTime, plus the file id from
+   FILE_ID_INFO as identity), or keep re-hashing on platforms without such a value. Never
+   trust a stamp the file's writer can forge. The existing test must pass on Windows, plus a
+   test that restores length and write time after an in-place change on every platform.
+   Measure the restart CPU again with the fix (it must still meet the budget).
+Everything else in this lane is being checked in the combined night run.
