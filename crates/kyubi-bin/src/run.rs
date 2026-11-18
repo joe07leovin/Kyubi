@@ -59,7 +59,7 @@ pub fn run(
             // In this process: no second program to start, and it stops with the run.
             let ports = crate::front_door::Ports::start(config, crate::log_view::now)?;
             let server =
-                kyubi_front_door::Server::bind(settings, ports.engine(), door_credentials.as_ref())
+                kyubi_front_door::Server::bind(settings, ports.engine(), door_credentials.clone())
                     .await
                     .map_err(|e| anyhow!("the web front door cannot start: {e}"))?;
             let address = server

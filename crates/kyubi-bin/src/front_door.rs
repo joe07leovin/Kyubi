@@ -594,6 +594,8 @@ impl Ports {
             context: Some(self.clone()),
             act: None,
             move_data: None,
+            link: None,
+            link_admin: None,
         }
     }
 
@@ -828,7 +830,10 @@ impl Ports {
                 let p = self.prepared()?;
                 page(&p.words, after.as_ref(), limit).map(R::UnknownWords)
             }
-            Q::Lag {} | Q::Alarms { .. } | Q::ReadLog { .. } => Err(api::Error::Unsupported),
+            // Sites are the central (Nexo) view; one plant's engine does not answer them.
+            Q::Lag {} | Q::Alarms { .. } | Q::ReadLog { .. } | Q::Sites { .. } => {
+                Err(api::Error::Unsupported)
+            }
         }
     }
 

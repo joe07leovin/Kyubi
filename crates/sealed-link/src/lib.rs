@@ -17,6 +17,12 @@ pub enum Error {
     /// Existing package-data APIs return diagnostic text, retained unchanged here.
     #[error("Package data: {0}")]
     Document(String),
+    /// The settings do not match the package's declared setup.
+    #[error("Package setup: {0}")]
+    Setup(#[from] kyubi_core::connection_setup::SetupError),
+    /// The selected peer versions are not compatible.
+    #[error("Package versions: {0}")]
+    Version(#[from] kyubi_core::adapter_versions::VersionError),
     /// Invalid settings or a mismatched confirmation.
     #[error("Link refused: {0}")]
     Refused(&'static str),
@@ -138,12 +144,8 @@ fn endpoint(settings: &SetupDraft) -> Result<reqwest::Url, Error> {
     Ok(url)
 }
 fn validate(settings: &SetupDraft) -> Result<(), Error> {
-    declaration()?
-        .validate_draft_details(settings)
-        .map_err(Error::Document)?;
-    compatibility()?
-        .check_selection(settings)
-        .map_err(Error::Document)?;
+    declaration()?.validate_draft_details(settings)?;
+    compatibility()?.check_selection(settings)?;
     endpoint(settings)?;
     Name::new(setting(settings, "site")?)?;
     Ok(())
