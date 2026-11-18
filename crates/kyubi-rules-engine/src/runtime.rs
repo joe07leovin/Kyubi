@@ -92,6 +92,7 @@ pub struct Engine {
     pub(crate) world: World,
     slots: BTreeMap<(String, String), Slot>,
     consumers: BTreeSet<String>,
+    blocked: BTreeSet<String>,
     chained: BTreeMap<(String, String, String), RuleResult>,
     chained_refs: BTreeMap<(Hash32, u32), (RecordRef, Hash32)>,
     positions: BTreeMap<LogId, u64>,
@@ -133,6 +134,7 @@ impl Engine {
             log,
             policy,
             consumers: consumers(&plans),
+            blocked: BTreeSet::new(),
             plans,
             pack,
             world: World::default(),
@@ -415,6 +417,12 @@ impl Engine {
             log: self.log.clone(),
             seq: out[0].id(),
         };
+        let graph_changed = merged.iter().any(|(_, e)| {
+            matches!(
+                e.record(),
+                Record::Rules(RulesRecord::RuleDefinition(_) | RulesRecord::BindingDefinition(_))
+            )
+        });
         for (log, envelope) in merged {
             if matches!(envelope.record(),Record::Rules(RulesRecord::SettingsRevision(s)) if s.site != self.site)
             {
@@ -492,6 +500,10 @@ impl Engine {
                     &mut out,
                 )?;
             }
+        }
+        if graph_changed {
+            self.order_graph(tick.event_time, &mut out)?;
+            self.index(model)?;
         }
         self.evaluate_all(
             tick.event_time,
@@ -678,6 +690,9 @@ impl Engine {
         out: &mut Vec<Envelope>,
     ) -> Result<(), Error> {
         for plan in self.plans.clone() {
+            if self.blocked.contains(plan.id.as_str()) {
+                continue;
+            }
             let Some(snapshot) = self.world.snapshot(at) else {
                 continue;
             };
@@ -1153,16 +1168,7 @@ impl Engine {
         }
         let Some(old) = old else {
             self.plans.push(std::sync::Arc::new(new));
-            let indexes = plan::order(
-                &self
-                    .plans
-                    .iter()
-                    .map(|p| p.as_ref().clone())
-                    .collect::<Vec<_>>(),
-                &self.policy,
-            )?;
-            self.plans = indexes.into_iter().map(|i| self.plans[i].clone()).collect();
-            self.consumers = consumers(&self.plans);
+
             return Ok(());
         };
         let index = index.ok_or_else(|| Error::Evidence("missing admitted plan".into()))?;
@@ -1252,16 +1258,38 @@ impl Engine {
         self.world.points.clear();
         self.world.subscriptions.clear();
         self.plans[index] = std::sync::Arc::new(new);
-        let indexes = plan::order(
-            &self
-                .plans
-                .iter()
-                .map(|p| p.as_ref().clone())
-                .collect::<Vec<_>>(),
-            &self.policy,
-        )?;
-        self.plans = indexes.into_iter().map(|i| self.plans[i].clone()).collect();
+        Ok(())
+    }
+    fn order_graph(&mut self, now: i64, out: &mut Vec<Envelope>) -> Result<(), Error> {
+        let plans = self
+            .plans
+            .iter()
+            .map(|p| p.as_ref().clone())
+            .collect::<Vec<_>>();
+        let mut order = plan::ready(&plans, &self.policy);
+        let blocked = plans
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !order.contains(i))
+            .map(|(_, p)| p.id.as_str().to_owned())
+            .collect::<BTreeSet<_>>();
+        for p in &plans {
+            if blocked.contains(p.id.as_str()) && !self.blocked.contains(p.id.as_str()) {
+                self.health(
+                    p,
+                    "",
+                    HealthState::Refused,
+                    now,
+                    "refused: cyclic or missing rule dependency",
+                    out,
+                )?;
+            }
+        }
+        order.extend((0..plans.len()).filter(|i| blocked.contains(plans[*i].id.as_str())));
+        self.plans = order.into_iter().map(|i| self.plans[i].clone()).collect();
+        self.blocked = blocked;
         self.consumers = consumers(&self.plans);
+        self.world.indexed.clear();
         Ok(())
     }
     fn health(

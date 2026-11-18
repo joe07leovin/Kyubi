@@ -1540,3 +1540,154 @@ fn expanded_let_chain_cannot_bypass_the_expression_depth_limit() {
         Err(Error::Expression(evaluate::Error::Cost))
     ));
 }
+
+#[test]
+fn sealed_dependency_graph_orders_downstream_first_and_isolates_cycles() {
+    use kyubi_core::{
+        Hash32,
+        rules::{
+            BindingDefinition, Bytes, HealthState, RuleDefinition, RuleId, SiteId, binding_hash,
+            definition_hash, tests_digest,
+        },
+    };
+    use kyubi_rules_engine::runtime::Engine;
+    use kyubi_rules_lang::document::{Document, Kind, Limits};
+    let pack = support::pack();
+    let mut engine = Engine::new(
+        SiteId::new("site-a").expect("site"),
+        support::log(LogKind::Rules),
+        Vec::new(),
+        pack.clone(),
+        support::policy(),
+        Hash32::from_bytes([0; 32]),
+    )
+    .expect("engine");
+    let mut defs = Chain::new(support::log(LogKind::Definitions));
+    let mut definitions = Vec::new();
+    for (id, dependency) in [
+        ("downstream", Some("upstream")),
+        ("cycle-a", Some("cycle-b")),
+        ("cycle-b", Some("cycle-a")),
+        ("upstream", None),
+    ] {
+        let mut text = support::rule().replace("test-rule", id);
+        if let Some(parent) = dependency {
+            text = text.replace(
+                "of: this",
+                &format!("of: {{result: {parent}, instance: this}}"),
+            );
+        }
+        let rule = Document::parse(
+            Kind::Rule,
+            &text,
+            Limits {
+                bytes: 65536,
+                depth: 64,
+            },
+            &pack,
+        )
+        .expect("rule")
+        .canonical_yaml()
+        .expect("canonical");
+        let binding = Document::parse(
+            Kind::Binding,
+            &support::binding().replace("test-rule", id),
+            Limits {
+                bytes: 65536,
+                depth: 64,
+            },
+            &pack,
+        )
+        .expect("binding")
+        .canonical_yaml()
+        .expect("canonical");
+        for record in [
+            RulesRecord::RuleDefinition(RuleDefinition {
+                rule_id: RuleId::new(id).expect("id"),
+                version: 1,
+                previous: None,
+                def_hash: definition_hash(&rule),
+                canonical: Bytes(rule),
+                tests_digest: tests_digest(b"test"),
+                author: "test".into(),
+                reason: "graph".into(),
+            }),
+            RulesRecord::BindingDefinition(BindingDefinition {
+                site: SiteId::new("site-a").expect("site"),
+                rule_id: RuleId::new(id).expect("id"),
+                version: 1,
+                previous: None,
+                def_hash: binding_hash(&binding),
+                canonical: Bytes(binding),
+                author: "test".into(),
+                reason: "graph".into(),
+            }),
+        ] {
+            definitions.push(
+                defs.append(record.into_record().expect("record"))
+                    .expect("seal"),
+            );
+        }
+    }
+    let mut raw = Chain::new(support::log(LogKind::Raw));
+    let source = vec![
+        raw.append(support::snapshot()).expect("context"),
+        raw.append(support::reading(1000, 20)).expect("value"),
+    ];
+    let mut all = Vec::new();
+    for now in (1000..=6000).step_by(1000) {
+        all.extend(
+            engine
+                .tick(
+                    Tick {
+                        event_time: now,
+                        positions: vec![
+                            Position {
+                                log: raw.log().clone(),
+                                seq: 2,
+                            },
+                            Position {
+                                log: defs.log().clone(),
+                                seq: 8,
+                            },
+                        ],
+                    },
+                    if now == 1000 {
+                        BTreeMap::from([
+                            (raw.log().clone(), source.clone()),
+                            (defs.log().clone(), definitions.clone()),
+                        ])
+                    } else {
+                        BTreeMap::new()
+                    },
+                    &support::layout(),
+                )
+                .expect("independent graph continues"),
+        );
+    }
+    for id in ["upstream", "downstream"] {
+        assert!(all.iter().any(
+            |e| matches!(e.record(), Record::Rules(RulesRecord::RuleResult(r))
+            if r.rule_id.as_str() == id && r.final_result)
+        ));
+        assert!(!all.iter().any(
+            |e| matches!(e.record(), Record::Rules(RulesRecord::RuleHealth(h))
+            if h.rule_id.as_str() == id && h.state == HealthState::Refused)
+        ));
+    }
+    for id in ["cycle-a", "cycle-b"] {
+        assert_eq!(
+            all.iter()
+                .filter(
+                    |e| matches!(e.record(), Record::Rules(RulesRecord::RuleHealth(h))
+            if h.rule_id.as_str() == id && h.state == HealthState::Refused)
+                )
+                .count(),
+            1
+        );
+        assert!(!all.iter().any(
+            |e| matches!(e.record(), Record::Rules(RulesRecord::RuleResult(r))
+            if r.rule_id.as_str() == id)
+        ));
+    }
+}

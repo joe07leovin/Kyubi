@@ -458,7 +458,14 @@ impl Engine {
                 names,
             )?);
         }
-        let order = crate::plan::order(&plans, &next.policy)?;
+        let mut order = crate::plan::ready(&plans, &next.policy);
+        next.blocked = plans
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !order.contains(i))
+            .map(|(_, p)| p.id.as_str().to_owned())
+            .collect();
+        order.extend((0..plans.len()).filter(|i| next.blocked.contains(plans[*i].id.as_str())));
         next.plans = order
             .into_iter()
             .map(|i| std::sync::Arc::new(plans[i].clone()))

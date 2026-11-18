@@ -627,6 +627,24 @@ pub fn order(plans: &[Plan], policy: &Policy) -> Result<Vec<usize>, Error> {
     if plans.len() > policy.rules {
         return Err(Error::Policy("rules"));
     }
+    let result = ready(plans, policy);
+    if result.len() == plans.len() {
+        return Ok(result);
+    }
+    Err(Error::Cycle(
+        plans
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !result.contains(i))
+            .map(|(_, p)| p.id.as_str())
+            .collect::<Vec<_>>()
+            .join(","),
+    ))
+}
+
+// Kahn traversal of the complete captured graph. Unresolved components never
+// prevent independent components from running.
+pub(crate) fn ready(plans: &[Plan], policy: &Policy) -> Vec<usize> {
     let mut completed = BTreeSet::new();
     let mut result = Vec::new();
     for _ in 0..policy.expression_depth {
@@ -646,18 +664,11 @@ pub fn order(plans: &[Plan], policy: &Policy) -> Result<Vec<usize>, Error> {
             }
         }
         if result.len() == plans.len() {
-            return Ok(result);
+            return result;
         }
         if result.len() == before {
             break;
         }
     }
-    Err(Error::Cycle(
-        plans
-            .iter()
-            .filter(|p| !completed.contains(p.id.as_str()))
-            .map(|p| p.id.as_str())
-            .collect::<Vec<_>>()
-            .join(","),
-    ))
+    result
 }
