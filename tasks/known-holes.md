@@ -74,6 +74,15 @@ Parked (raised by the owner 2026-11-17; nothing starts until the pieces in fligh
       to its own measured top rate (owner 2026-11-18)
 - [ ] Bias in mapping evidence: rubber-stamped confirms, unmapped things never counted
 
+Found by the stress cases merged 2026-11-18 (fix next, on the laptop, before new work):
+- [ ] Collector CPU over its budget right after each restart (230-283 % sampled vs 200 %), and
+      fresh channels not seen within the restart readiness budget; every stress case (hole 39)
+- [ ] DNP3 order after a kill: an event sent just before a kill is re-sent after the class 0
+      snapshot, so the destination gets an older value after a newer one (nothing lost)
+- [ ] The declared-address list is capped at 4,096 bytes per setup (about 500 MELSEC words /
+      300 DNP3 points); large selections are refused
+- [ ] Stress cases need ~1.4 GB of disk each; the smoke set stops on low disk (14 GB free now)
+
 Next, in this order:
 - [ ] Log trimming and compression (design shown to the owner first)
 - [ ] Site identity for multi-site (design shown to the owner first)
