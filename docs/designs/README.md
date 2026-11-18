@@ -3,6 +3,7 @@
 Every screen design lives here on main, so nothing waits on a side branch. Open a file in a
 browser to see it. Newest first.
 
+Design system (tokens, type, spacing, motion, checks): kyubi-design-system.md.
 Screen parts (every screen is built only from these): kyubi-ui-components.md.
 
 Design principles that bind every screen (and say how to read the designs below): .claude/skills/kyubi-ui-design/SKILL.md.

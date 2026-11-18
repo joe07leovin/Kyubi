@@ -43,6 +43,12 @@ shows its age in its own row, never a banner.
 data but the front door does not return it, add the field to the engine API; showing "not
 available" for data Kyubi has is a fail.
 
+## Design system (owner, 2026-11-18)
+
+Tokens, type, spacing, shape, cards, actions, states, motion and their checks are in
+docs/designs/kyubi-design-system.md. It binds every screen; where it and an older line here
+differ, it wins. Theme section below kept for the v26 base and the Ask default.
+
 ## Theme (owner, 2026-11-18)
 
 Tokens are v26's exactly, light and dark (dark is v26's navy). Fonts (Jost, Atkinson
