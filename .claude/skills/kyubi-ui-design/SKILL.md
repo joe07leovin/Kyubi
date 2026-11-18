@@ -15,6 +15,16 @@ design has two jobs, a decorative element, a number without a decision behind it
 operator would not use, say so in the task's Result with the alternative you built and why.
 Silently copying a weak idea is as wrong as silently ignoring a good one.
 
+## Layout rule: v26's layout, real data, regions kept (owner, 2026-11-18)
+
+Build each screen in v26's layout (docs/designs/kyubi-ui-v26.html; open it in a browser with
+#home, #sources, #model, #rules, #approvals, #outputs, #settings). Put real data where Kyubi
+has it. Where a region needs a feature Kyubi does not have yet, keep the region in its place
+with a plain "not available in this version" state. Never rearrange a screen around the
+features that happen to exist: later features fill regions, they never force a redesign.
+Questioning v26 (above) is about content and wording inside this layout; a layout change is
+proposed in the Result for the owner, not built.
+
 ## Base principle: NOMOS Glashuette
 
 A NOMOS watch (Bauhaus / Deutscher Werkbund lineage) is the reference for how a Kyubi screen
