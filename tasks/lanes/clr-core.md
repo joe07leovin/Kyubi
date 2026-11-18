@@ -1,5 +1,5 @@
 # CLR core: one model, many languages (shared by every adapter)
-Status: BRIEF (owner 2026-11-18: "shouldn't the CLR be built first"; design shown in chat)
+Status: STUCK (2026-11-18: owner decision required for durable translation provenance)
 
 Branch: main-work/clr-core, from main. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/clr-core.md on branch main-work/clr-core, then build it.`
@@ -56,3 +56,10 @@ refused tests); a short design note in docs/designs/ (one page, the three layers
 compile-and-swap) and the tutorial step that adds a new JSON shape with only a file.
 
 ## Result
+Not built. Checked out main-work/clr-core and inspected the existing reading, envelope, channel identity, runtime activation and source-position contracts.
+Blocked by Build 2 (every record names its table digest) together with Don't (no reading/log format change; new fields are an owner decision).
+RawReading and Envelope have no translation-digest field. Source IDs, channel addresses and source positions already have distinct meanings and cannot safely carry it.
+An activation boundary alone is ambiguous when old-table work finishes after new-table work; an in-memory wrapper loses the association on restart.
+Proposed resolution: authorize a new sealed translation-evidence record referencing unchanged readings and their table digest; no encoding changes made without that decision.
+Design note: docs/designs/clr-core.md describes the three layers, compile-and-swap and the proposed provenance exception.
+Checks: git diff --check; no implementation/build/tests claimed. Tutorial, load/security proofs and implementation remain pending the contract decision.
