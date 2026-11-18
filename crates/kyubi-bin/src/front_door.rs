@@ -554,7 +554,7 @@ impl Ports {
         )?;
         let (stop, stopped) = mpsc::sync_channel(1);
         let tracker = Tracker::start(config.to_owned(), &screens, stopped)?;
-        Ok(Arc::new_cyclic(|me| Self {
+        let ports = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             config: config.to_owned(),
             demo,
@@ -567,7 +567,20 @@ impl Ports {
             reviews: Mutex::new(BTreeMap::new()),
             jobs: Mutex::new(BTreeMap::new()),
             next_job: AtomicU64::new(1),
-        }))
+        });
+        // Prepare the stored mapping once off the request path, so the first screen to open
+        // does not pay for reading and checking every row. A request that arrives earlier
+        // waits on the same lock and gets the same result; a later mapping change rebuilds.
+        let warm = Arc::downgrade(&ports);
+        std::thread::Builder::new()
+            .name("screens-prepare".into())
+            .spawn(move || {
+                if let Some(ports) = warm.upgrade() {
+                    let _ = ports.prepared();
+                }
+            })
+            .context("cannot start the screens' mapping preparation")?;
+        Ok(ports)
     }
 
     /// The door's engine with this engine's ports; groups not built here stay unavailable.

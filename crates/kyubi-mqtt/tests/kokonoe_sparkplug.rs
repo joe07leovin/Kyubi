@@ -1123,10 +1123,16 @@ mod templates {
         }
         let wanted = 20_000.0; // tools/stress/settings.toml offered_values_per_second
         println!("DDATA {rate:.0}/s ({} messages, {bytes} bytes)", envs.len());
-        assert!(
-            rate >= wanted,
-            "DDATA {rate:.0}/s below the stress rate {wanted}"
-        );
+        // A wall-clock rate only means something in an optimised build: an unoptimised
+        // build beside other tests measures the machine, not the encoder. The release run
+        // (`cargo test --release -p kyubi-mqtt --test kokonoe_sparkplug templates::load`)
+        // holds the encoder to the stress rate; the end-to-end rate is the stress tool's.
+        if !cfg!(debug_assertions) {
+            assert!(
+                rate >= wanted,
+                "DDATA {rate:.0}/s below the stress rate {wanted}"
+            );
+        }
     }
 
     fn templated_publisher(

@@ -641,6 +641,9 @@ struct Outage<F> {
     fixture: Arc<F>,
     down: std::sync::atomic::AtomicBool,
     opens: std::sync::atomic::AtomicU64,
+    /// Fires inside the open that reaches this count, so a run stops on that exact try
+    /// rather than whenever a poller next looks.
+    stop_at: Mutex<Option<(u64, tokio::sync::oneshot::Sender<()>)>>,
 }
 impl<F> Outage<F> {
     fn new(fixture: Arc<F>, down: bool) -> Arc<Self> {
@@ -648,7 +651,13 @@ impl<F> Outage<F> {
             fixture,
             down: down.into(),
             opens: 0.into(),
+            stop_at: Mutex::new(None),
         })
+    }
+    fn stop_at(&self, opens: u64) -> tokio::sync::oneshot::Receiver<()> {
+        let (send, receive) = tokio::sync::oneshot::channel();
+        *self.stop_at.lock().unwrap() = Some((opens, send));
+        receive
     }
     fn set_down(&self, down: bool) {
         self.down.store(down, std::sync::atomic::Ordering::SeqCst);
@@ -660,7 +669,18 @@ impl<F> Outage<F> {
 #[async_trait]
 impl<F: Fixture> DeliveryFactory for Outage<F> {
     async fn open(&self, log: &kyubi_core::LogId) -> Result<Box<dyn Delivery>, Error> {
-        self.opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let opens = self.opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        let stop = {
+            let mut stop_at = self.stop_at.lock().unwrap();
+            if stop_at.as_ref().is_some_and(|(at, _)| *at == opens) {
+                stop_at.take()
+            } else {
+                None
+            }
+        };
+        if let Some((_, stop)) = stop {
+            let _ = stop.send(());
+        }
         if self.down.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(Error::Detail("far side is not answering".into()));
         }
@@ -759,11 +779,14 @@ pub async fn outage<F: Fixture + 'static>(fixture: Arc<F>) {
     .observed(watched.clone());
     let before = fixture.confirmed().len();
     let tries = 500;
-    let probe = outage.clone();
-    run_until(&mut sink, &mut log, Duration::from_secs(120), || {
-        probe.opens() >= tries
-    })
-    .await;
+    let stopped = outage.stop_at(tries);
+    let shutdown: kyubi_core::BoxFuture<'static, ()> = Box::pin(async move {
+        let _ = stopped.await;
+    });
+    tokio::time::timeout(Duration::from_secs(120), sink.run(&mut log, shutdown))
+        .await
+        .expect("500 tries within 120 s")
+        .unwrap();
     assert_eq!(outage.opens(), tries, "one open per try, nothing else");
     let waits = watched.waits();
     assert_eq!(waits.len() as u64, tries, "one wait per try");
