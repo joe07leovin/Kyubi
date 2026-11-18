@@ -709,7 +709,7 @@ async fn evaluate(
     model: Arc<dyn Model>,
 ) -> Result<(Engine, Vec<Envelope>), Error> {
     tokio::task::spawn_blocking(move || {
-        let output = engine.tick(tick, rows, model.as_ref())?;
+        let output = engine.tick_owned(tick, rows, model.as_ref())?;
         Ok((engine, output))
     })
     .await?

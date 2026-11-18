@@ -46,17 +46,17 @@ pub struct History {
     readings: Vec<Reading>,
     gaps: Vec<Gap>,
 }
-/// Bounded history refusals; caller stops advancing its bookmark on failure.
+/// Bounded projection refusals; the runtime degrades affected rules and consumes the input.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Losing retained evidence would change a future evaluation.
-    #[error("rule history capacity exceeded ({0}); bookmark not advanced")]
+    #[error("rule history capacity exceeded ({0})")]
     Capacity(usize),
     /// Raw envelope had an unexpected kind.
     #[error("expected a reading or gap")]
     Kind,
     /// Backfill must identify a retained gap and provide a bounded origin time.
-    #[error("backfill has no matching gap or origin outside gap bounds")]
+    #[error("backfill has no matching gap or origin, or has invalid gap bounds")]
     Backfill,
 }
 impl History {
@@ -98,6 +98,9 @@ impl History {
                         .find(|g| &g.reference == gap)
                         .ok_or(Error::Backfill)?;
                     let origin = raw.t_origin.ok_or(Error::Backfill)?.get();
+                    if gap.clock_bounds.0 > gap.clock_bounds.1 {
+                        return Err(Error::Backfill);
+                    }
                     (
                         origin.clamp(gap.clock_bounds.0, gap.clock_bounds.1),
                         TimeSource::BackfillOrigin,

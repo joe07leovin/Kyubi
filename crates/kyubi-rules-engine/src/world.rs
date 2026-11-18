@@ -19,18 +19,23 @@ pub(crate) struct Dated<T> {
     pub reference: RecordRef,
     pub value: T,
 }
+type PointIndex =
+    BTreeMap<(String, kyubi_core::Hash32, String, String), Option<crate::model::Point>>;
+type Subscriptions = BTreeMap<(String, String), BTreeSet<(String, String)>>;
 #[derive(Debug, Clone, Default)]
 pub(crate) struct World {
     pub histories: Histories,
-    pub snapshots: Vec<Dated<Snapshot>>,
-    pub packs: Vec<Dated<Pack>>,
+    // Evidence positions provide bounded range lookups for action wall-time mapping.
+    pub reading_times: BTreeMap<LogId, BTreeMap<u64, (i64, u64, i64)>>,
+    pub snapshots: std::sync::Arc<Vec<Dated<Snapshot>>>,
+    pub packs: std::sync::Arc<Vec<Dated<Pack>>>,
     pub settings: BTreeMap<String, Vec<Dated<Value>>>,
     pub merged: u64,
     pub history_start: Option<i64>,
-    pub indexed: BTreeSet<(String, kyubi_core::Hash32)>,
-    pub points: BTreeMap<(String, kyubi_core::Hash32, String, String), Option<crate::model::Point>>,
-    pub members: BTreeMap<(String, String), Vec<String>>,
-    pub subscriptions: BTreeMap<(String, String), BTreeSet<(String, String)>>,
+    pub indexed: std::sync::Arc<BTreeSet<(String, kyubi_core::Hash32)>>,
+    pub points: std::sync::Arc<PointIndex>,
+    pub members: std::sync::Arc<BTreeMap<(String, String), Vec<String>>>,
+    pub subscriptions: std::sync::Arc<Subscriptions>,
 }
 fn current<T>(rows: &[Dated<T>], at: i64) -> Option<&Dated<T>> {
     rows.iter().filter(|r| r.at <= at).max_by_key(|r| r.at)
@@ -91,6 +96,16 @@ impl World {
                         self.merged,
                         policy.samples_per_rule,
                     )?;
+                if let Some(reading) = self
+                    .histories
+                    .get(&raw.channel.id().to_string())
+                    .and_then(|h| h.readings().last())
+                {
+                    self.reading_times.entry(log.clone()).or_default().insert(
+                        envelope.id().get(),
+                        (reading.at, reading.order, reading.wall),
+                    );
+                }
             }
             Record::DataGap(g) => self
                 .histories
@@ -104,11 +119,13 @@ impl World {
                     self.merged,
                     policy.samples_per_rule,
                 )?,
-            Record::ContextSnapshot(s) => self.snapshots.push(Dated {
-                at: s.valid_from,
-                reference,
-                value: s.clone(),
-            }),
+            Record::ContextSnapshot(s) => {
+                std::sync::Arc::make_mut(&mut self.snapshots).push(Dated {
+                    at: s.valid_from,
+                    reference,
+                    value: s.clone(),
+                })
+            }
             Record::Rules(RulesRecord::SettingsRevision(s)) => {
                 for entry in &s.entries {
                     if self
@@ -179,7 +196,7 @@ impl World {
                         .insert(v.attribute.clone(), value);
                 }
                 pack.validate()?;
-                self.packs.push(Dated {
+                std::sync::Arc::make_mut(&mut self.packs).push(Dated {
                     at: now,
                     reference,
                     value: pack,
@@ -193,6 +210,16 @@ impl World {
         for history in self.histories.values_mut() {
             history.retain_since(cutoff);
         }
+        let references = self
+            .histories
+            .values()
+            .flat_map(|h| h.readings())
+            .map(|r| (r.reference.log.clone(), r.reference.seq.get()))
+            .collect::<BTreeSet<_>>();
+        self.reading_times.retain(|log, times| {
+            times.retain(|seq, _| references.contains(&(log.clone(), *seq)));
+            !times.is_empty()
+        });
         fn retain<T>(values: &mut Vec<Dated<T>>, cutoff: i64) {
             let keep = values
                 .iter()
@@ -207,17 +234,26 @@ impl World {
                 yes
             });
         }
-        retain(&mut self.snapshots, cutoff);
-        retain(&mut self.packs, cutoff);
-        let versions = self
-            .snapshots
-            .iter()
-            .map(|s| s.value.version.clone())
-            .collect::<BTreeSet<_>>();
-        self.indexed.retain(|(v, _)| versions.contains(v));
-        self.points.retain(|(v, _, _, _), _| versions.contains(v));
-        self.members.retain(|(v, _), _| versions.contains(v));
-        self.subscriptions.retain(|(v, _), _| versions.contains(v));
+        let snapshots_changed = self.snapshots.iter().filter(|s| s.at < cutoff).count() > 1;
+        if snapshots_changed {
+            retain(std::sync::Arc::make_mut(&mut self.snapshots), cutoff);
+        }
+        if self.packs.iter().filter(|s| s.at < cutoff).count() > 1 {
+            retain(std::sync::Arc::make_mut(&mut self.packs), cutoff);
+        }
+        if snapshots_changed {
+            let versions = self
+                .snapshots
+                .iter()
+                .map(|s| s.value.version.clone())
+                .collect::<BTreeSet<_>>();
+            std::sync::Arc::make_mut(&mut self.indexed).retain(|(v, _)| versions.contains(v));
+            std::sync::Arc::make_mut(&mut self.points)
+                .retain(|(v, _, _, _), _| versions.contains(v));
+            std::sync::Arc::make_mut(&mut self.members).retain(|(v, _), _| versions.contains(v));
+            std::sync::Arc::make_mut(&mut self.subscriptions)
+                .retain(|(v, _), _| versions.contains(v));
+        }
         for values in self.settings.values_mut() {
             retain(values, cutoff);
         }
@@ -888,4 +924,37 @@ pub(crate) fn resolve_point(
     path.extend(input.path.clone());
     let owner = model.thing(snapshot, &root, &path)?;
     model.point(snapshot, &owner, input.measure.as_deref()?, &input.sort)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::World;
+    use std::sync::Arc;
+
+    #[test]
+    fn unchanged_indexes_are_shared_until_metadata_changes() {
+        let mut world = World::default();
+        Arc::make_mut(&mut world.snapshots).push(super::Dated {
+            at: 0,
+            reference: kyubi_core::RecordRef {
+                log: kyubi_core::testing::sample_log(),
+                seq: kyubi_core::SeqId::FIRST,
+            },
+            value: kyubi_core::context_rows::Snapshot::new("captured".into(), 0),
+        });
+        Arc::make_mut(&mut world.indexed)
+            .insert(("captured".into(), kyubi_core::Hash32::from_bytes([1; 32])));
+        let mut transaction = world.clone();
+        transaction.prune(1000);
+        assert!(Arc::ptr_eq(&world.snapshots, &transaction.snapshots));
+        assert!(Arc::ptr_eq(&world.points, &transaction.points));
+        assert!(Arc::ptr_eq(
+            &world.subscriptions,
+            &transaction.subscriptions
+        ));
+        assert!(Arc::ptr_eq(&world.indexed, &transaction.indexed));
+        Arc::make_mut(&mut transaction.indexed).clear();
+        assert_eq!(world.indexed.len(), 1);
+        assert!(transaction.indexed.is_empty());
+    }
 }

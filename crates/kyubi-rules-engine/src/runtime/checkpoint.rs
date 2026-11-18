@@ -289,13 +289,13 @@ impl Engine {
             let state_digest = Hash32::from_bytes(Sha256::digest(&state).into());
             let positions = self.positions();
             let mut as_of = BTreeMap::new();
-            for s in &self.world.snapshots {
+            for s in self.world.snapshots.iter() {
                 as_of.insert(
                     format!("context.{}.{}", s.reference.log, s.reference.seq),
                     s.reference.clone(),
                 );
             }
-            for s in &self.world.packs {
+            for s in self.world.packs.iter() {
                 as_of.insert(
                     format!("pack.{}.{}", s.reference.log, s.reference.seq),
                     s.reference.clone(),
@@ -434,6 +434,8 @@ impl Engine {
         next.chained.clear();
         next.world = crate::world::World::default();
         next.retained.clear();
+        next.retained_sizes.clear();
+        next.retained_bytes = 0;
         for (log, seq, _, at) in &state.retained {
             let key = (log.parse()?, SeqId::new(*seq)?);
             if let Some(envelope) = evidence.get(&key)
@@ -460,7 +462,7 @@ impl Engine {
             }
             next.policy = next.effective_policy(at)?;
             next.world.apply(&log, &envelope, at, &next.policy)?;
-            next.retained.push((log, envelope, at));
+            next.retain_evidence(log, envelope, at);
         }
         next.policy = next.effective_policy(state.now.unwrap_or(0))?;
         next.world.merged = state.merged;
@@ -482,6 +484,7 @@ impl Engine {
                 names,
             )?);
         }
+        next.refused_cycles = crate::plan::cyclic(&plans);
         let mut order = crate::plan::ready(&plans, &next.policy);
         next.blocked = plans
             .iter()

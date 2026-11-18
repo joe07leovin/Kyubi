@@ -42,6 +42,8 @@ impl Engine {
         next.chained.clear();
         next.chained_refs.clear();
         next.retained.clear();
+        next.retained_sizes.clear();
+        next.retained_bytes = 0;
         next.world.history_start = Some(input.floor);
         next.pending_definitions.clear();
         let mut evidence = input.evidence;
@@ -50,7 +52,7 @@ impl Engine {
         for (log, envelope, at) in evidence {
             next.world.apply(&log, &envelope, at, &next.policy)?;
             next.definition(envelope.record(), at, model, &mut Vec::new())?;
-            next.retained.push((log, envelope, at));
+            next.retain_evidence(log, envelope, at);
         }
         for envelope in input.sealed[..input.tail_start]
             .iter()
@@ -78,6 +80,11 @@ impl Engine {
         next.input_heads = input.input_heads;
         next.now = Some(input.tick.event_time);
         next.head = input.sealed[..input.tail_start].last().cloned();
+        let complete_history = input.sealed.first().is_some_and(|e| e.id().get() == 1)
+            && input
+                .sealed
+                .windows(2)
+                .all(|pair| pair[0].id().get().checked_add(1) == Some(pair[1].id().get()));
         let mut notices = Vec::new();
         for plan in &next.plans {
             let instances = next
@@ -92,7 +99,7 @@ impl Engine {
             };
             for instance in instances {
                 let mut slot = Slot {
-                    incident_unknown: input.sealed.first().is_none_or(|e| e.id().get() != 1),
+                    incident_unknown: !complete_history,
                     ..Slot::default()
                 };
                 for (index, trigger) in plan.triggers.iter().enumerate() {

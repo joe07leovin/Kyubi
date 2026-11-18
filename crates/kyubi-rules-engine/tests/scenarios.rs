@@ -1641,15 +1641,17 @@ fn sealed_dependency_graph_orders_downstream_first_and_isolates_cycles() {
                             },
                             Position {
                                 log: defs.log().clone(),
-                                seq: 8,
+                                seq: if now == 1000 { 4 } else { 8 },
                             },
                         ],
                     },
                     if now == 1000 {
                         BTreeMap::from([
                             (raw.log().clone(), source.clone()),
-                            (defs.log().clone(), definitions.clone()),
+                            (defs.log().clone(), definitions[..4].to_vec()),
                         ])
+                    } else if now == 2000 {
+                        BTreeMap::from([(defs.log().clone(), definitions[4..].to_vec())])
                     } else {
                         BTreeMap::new()
                     },
@@ -2399,4 +2401,68 @@ fn sealed_runtime_settings_activate_at_their_effective_tick_and_survive_restore(
         )
         .is_ok()
     );
+}
+
+#[test]
+fn initial_cycles_do_not_prevent_independent_rules_from_starting() {
+    use kyubi_core::{
+        Hash32,
+        rules::{HealthState, SiteId},
+    };
+    use kyubi_rules_engine::{plan::Plan, runtime::Engine};
+    let policy = support::policy();
+    let pack = support::pack();
+    let plans = [
+        ("cycle-a", Some("cycle-b")),
+        ("cycle-b", Some("cycle-a")),
+        ("independent", None),
+    ]
+    .into_iter()
+    .map(|(id, parent)| {
+        let mut text = support::rule().replace("test-rule", id);
+        if let Some(parent) = parent {
+            text = text.replace(
+                "of: this",
+                &format!("of: {{result: {parent}, instance: this}}"),
+            );
+        }
+        Plan::check(
+            &text,
+            &support::binding().replace("test-rule", id),
+            &pack,
+            &policy,
+            BTreeMap::new(),
+        )
+        .expect("plan")
+    })
+    .collect();
+    let mut engine = Engine::new(
+        SiteId::new("site-a").expect("site"),
+        support::log(LogKind::Rules),
+        plans,
+        pack,
+        policy,
+        Hash32::from_bytes([0; 32]),
+    )
+    .expect("site starts despite cyclic components");
+    let mut raw = Chain::new(support::log(LogKind::Raw));
+    let rows = vec![
+        raw.append(support::snapshot()).expect("context"),
+        raw.append(support::reading(1000, 20)).expect("reading"),
+    ];
+    let out = engine
+        .tick(
+            Tick {
+                event_time: 1000,
+                positions: vec![Position {
+                    log: raw.log().clone(),
+                    seq: 2,
+                }],
+            },
+            BTreeMap::from([(raw.log().clone(), rows)]),
+            &support::layout(),
+        )
+        .expect("tick");
+    assert_eq!(out.iter().filter(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleHealth(h)) if h.state == HealthState::Refused)).count(), 2);
+    assert!(out.iter().any(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleResult(r)) if r.rule_id.as_str() == "independent")));
 }

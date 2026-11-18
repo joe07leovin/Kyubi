@@ -94,6 +94,7 @@ pub struct Engine {
     slots: BTreeMap<(String, String), Slot>,
     consumers: BTreeSet<String>,
     blocked: BTreeSet<String>,
+    refused_cycles: BTreeSet<String>,
     degraded: BTreeMap<String, String>,
     chained: BTreeMap<(String, String, String), RuleResult>,
     chained_refs: BTreeMap<(Hash32, u32), (RecordRef, Hash32)>,
@@ -103,13 +104,16 @@ pub struct Engine {
     now: Option<i64>,
     next_wake: Option<i64>,
     head: Option<Envelope>,
-    pub(crate) retained: Vec<(LogId, Envelope, i64)>,
+    pub(crate) retained: Vec<(LogId, std::sync::Arc<Envelope>, i64)>,
+    retained_sizes: BTreeMap<(LogId, SeqId), usize>,
+    retained_bytes: usize,
     intent_policy: Hash32,
 }
 impl Engine {
     /// Construct a single-site evaluator from explicitly admitted plans and captured pack data.
     /// # Errors
-    /// Refuses wrong output log, invalid bounds and chained cycles.
+    /// Refuses wrong output log and invalid bounds. Invalid graph components get
+    /// per-rule health at the first tick; independent components still run.
     pub fn new(
         site: SiteId,
         log: LogId,
@@ -126,7 +130,12 @@ impl Engine {
         if plans.iter().any(|p| p.site != site) {
             return Err(Error::Evidence("binding belongs to another site".into()));
         }
-        let indexes = plan::order(&plans, &policy)?;
+        if plans.len() > policy.rules {
+            return Err(plan::Error::Policy("rules").into());
+        }
+        let mut indexes = plan::ready(&plans, &policy);
+        let ready = indexes.iter().copied().collect::<BTreeSet<_>>();
+        indexes.extend((0..plans.len()).filter(|i| !ready.contains(i)));
         let plans = indexes
             .into_iter()
             .map(|i| std::sync::Arc::new(plans[i].clone()))
@@ -138,6 +147,7 @@ impl Engine {
             policy,
             consumers: consumers(&plans),
             blocked: BTreeSet::new(),
+            refused_cycles: BTreeSet::new(),
             degraded: BTreeMap::new(),
             plans,
             pack,
@@ -152,6 +162,8 @@ impl Engine {
             next_wake: None,
             head: None,
             retained: Vec::new(),
+            retained_sizes: BTreeMap::new(),
+            retained_bytes: 0,
             intent_policy,
         })
     }
@@ -283,6 +295,22 @@ impl Engine {
         *self = next;
         Ok(output)
     }
+    // The host already owns a disposable proposed state; avoid a second transaction clone.
+    pub(crate) fn tick_owned(
+        &mut self,
+        tick: Tick,
+        rows: BTreeMap<LogId, Vec<Envelope>>,
+        model: &dyn Model,
+    ) -> Result<Vec<Envelope>, Error> {
+        self.apply_tick(tick, rows, model)
+    }
+    fn retain_evidence(&mut self, log: LogId, envelope: Envelope, at: i64) {
+        let bytes = Envelope::stored_len(envelope.record());
+        self.retained_bytes = self.retained_bytes.saturating_add(bytes);
+        self.retained_sizes
+            .insert((log.clone(), envelope.id()), bytes);
+        self.retained.push((log, std::sync::Arc::new(envelope), at));
+    }
     fn emit(&mut self, record: RulesRecord, out: &mut Vec<Envelope>) -> Result<(), Error> {
         if out.len() >= self.policy.output_records_per_tick {
             return Err(Error::Evidence(
@@ -335,7 +363,7 @@ impl Engine {
         Ok(())
     }
     fn index(&mut self, model: &dyn Model) -> Result<(), Error> {
-        for snapshot in &self.world.snapshots {
+        for snapshot in self.world.snapshots.iter() {
             for plan in &self.plans {
                 let key = (snapshot.value.version.clone(), plan.definition);
                 if self.world.indexed.contains(&key) {
@@ -355,8 +383,7 @@ impl Engine {
                             input,
                         );
                         if let Some(point) = &point {
-                            self.world
-                                .subscriptions
+                            std::sync::Arc::make_mut(&mut self.world.subscriptions)
                                 .entry((snapshot.value.version.clone(), point.channel.clone()))
                                 .or_default()
                                 .insert((
@@ -396,8 +423,7 @@ impl Engine {
                                 .map(|(key, _)| key.clone())
                                 .collect::<Vec<_>>();
                             for channel in channels {
-                                self.world
-                                    .subscriptions
+                                std::sync::Arc::make_mut(&mut self.world.subscriptions)
                                     .entry(channel)
                                     .or_default()
                                     .insert((
@@ -410,7 +436,7 @@ impl Engine {
                                     ));
                             }
                         }
-                        self.world.points.insert(
+                        std::sync::Arc::make_mut(&mut self.world.points).insert(
                             (
                                 snapshot.value.version.clone(),
                                 plan.definition,
@@ -421,10 +447,9 @@ impl Engine {
                         );
                     }
                 }
-                self.world
-                    .members
+                std::sync::Arc::make_mut(&mut self.world.members)
                     .insert((snapshot.value.version.clone(), plan.kind.clone()), members);
-                self.world.indexed.insert(key);
+                std::sync::Arc::make_mut(&mut self.world.indexed).insert(key);
             }
         }
         Ok(())
@@ -544,6 +569,9 @@ impl Engine {
                 }
             }
         }
+        if self.now.is_none() {
+            self.order_graph(tick.event_time, &mut out)?;
+        }
         let tick_ref = RecordRef {
             log: self.log.clone(),
             seq: out[0].id(),
@@ -628,8 +656,7 @@ impl Engine {
                 }
             }
             self.index(model)?;
-            self.retained
-                .push((log.clone(), envelope.clone(), tick.event_time));
+            self.retain_evidence(log.clone(), envelope.clone(), tick.event_time);
             if matches!(
                 envelope.record(),
                 Record::RawPayload(_) | Record::DataGap(_) | Record::ContextSnapshot(_)
@@ -727,10 +754,10 @@ impl Engine {
                 keep.insert((g.reference.log.clone(), g.reference.seq));
             }
         }
-        for s in &self.world.snapshots {
+        for s in self.world.snapshots.iter() {
             keep.insert((s.reference.log.clone(), s.reference.seq));
         }
-        for p in &self.world.packs {
+        for p in self.world.packs.iter() {
             keep.insert((p.reference.log.clone(), p.reference.seq));
         }
         for s in self.world.settings.values().flatten() {
@@ -739,8 +766,20 @@ impl Engine {
         let mut definitions = BTreeSet::new();
         for (log, envelope, _) in self.retained.iter().rev() {
             let identity = match envelope.record() {
-                Record::Rules(RulesRecord::RuleDefinition(d)) => Some((d.rule_id.as_str(), false)),
-                Record::Rules(RulesRecord::BindingDefinition(d)) => {
+                Record::Rules(RulesRecord::RuleDefinition(d))
+                    if self
+                        .plans
+                        .iter()
+                        .any(|p| p.id == d.rule_id && p.definition == d.def_hash) =>
+                {
+                    Some((d.rule_id.as_str(), false))
+                }
+                Record::Rules(RulesRecord::BindingDefinition(d))
+                    if self
+                        .plans
+                        .iter()
+                        .any(|p| p.id == d.rule_id && p.binding == d.def_hash) =>
+                {
                     Some((d.rule_id.as_str(), true))
                 }
                 _ => None,
@@ -749,19 +788,23 @@ impl Engine {
                 keep.insert((log.clone(), envelope.id()));
             }
         }
-        self.retained
-            .retain(|(l, e, _)| keep.contains(&(l.clone(), e.id())));
+        self.retained.retain(|(l, e, _)| {
+            let key = (l.clone(), e.id());
+            if keep.contains(&key) {
+                true
+            } else {
+                self.retained_bytes = self
+                    .retained_bytes
+                    .saturating_sub(self.retained_sizes.remove(&key).unwrap_or(0));
+                false
+            }
+        });
         // Retained evidence is checkpoint input, never an unbounded second log.
         let maximum = self
             .policy
             .rule_state_budget
             .saturating_mul(self.plans.len().max(1));
-        let bytes = self
-            .retained
-            .iter()
-            .map(|(_, e, _)| e.to_bytes().len())
-            .sum::<usize>();
-        if bytes > maximum {
+        if self.retained_bytes > maximum {
             return Err(Error::Evidence(
                 "checkpoint evidence retention budget exceeded".into(),
             ));
@@ -1327,6 +1370,9 @@ impl Engine {
             return Err(Error::Evidence("binding belongs to another site".into()));
         }
         let Some(old) = old else {
+            if self.plans.len() >= self.policy.rules {
+                return Err(plan::Error::Policy("rules").into());
+            }
             self.plans.push(std::sync::Arc::new(new));
 
             return Ok(());
@@ -1414,9 +1460,9 @@ impl Engine {
             slot.closed_until = None;
             self.slots.insert(key, slot);
         }
-        self.world.indexed.clear();
-        self.world.points.clear();
-        self.world.subscriptions.clear();
+        std::sync::Arc::make_mut(&mut self.world.indexed).clear();
+        std::sync::Arc::make_mut(&mut self.world.points).clear();
+        std::sync::Arc::make_mut(&mut self.world.subscriptions).clear();
         self.plans[index] = std::sync::Arc::new(new);
         Ok(())
     }
@@ -1473,14 +1519,34 @@ impl Engine {
             .filter(|(i, _)| !order.contains(i))
             .map(|(_, p)| p.id.as_str().to_owned())
             .collect::<BTreeSet<_>>();
+        let cycles = plan::cyclic(&plans);
         for p in &plans {
-            if blocked.contains(p.id.as_str()) && !self.blocked.contains(p.id.as_str()) {
+            if (cycles.contains(p.id.as_str()) && !self.refused_cycles.contains(p.id.as_str()))
+                || (blocked.contains(p.id.as_str()) && !self.blocked.contains(p.id.as_str()))
+            {
                 self.health(
                     p,
                     "",
-                    HealthState::Refused,
+                    if cycles.contains(p.id.as_str()) {
+                        HealthState::Refused
+                    } else {
+                        HealthState::InputsUnavailable
+                    },
                     now,
-                    "refused: cyclic or missing rule dependency",
+                    if cycles.contains(p.id.as_str()) {
+                        "refused: cyclic rule dependency"
+                    } else {
+                        "inputs unavailable: missing or refused rule dependency"
+                    },
+                    out,
+                )?;
+            } else if self.blocked.contains(p.id.as_str()) && !blocked.contains(p.id.as_str()) {
+                self.health(
+                    p,
+                    "",
+                    HealthState::Ok,
+                    now,
+                    "rule dependencies available",
                     out,
                 )?;
             }
@@ -1488,8 +1554,9 @@ impl Engine {
         order.extend((0..plans.len()).filter(|i| blocked.contains(plans[*i].id.as_str())));
         self.plans = order.into_iter().map(|i| self.plans[i].clone()).collect();
         self.blocked = blocked;
+        self.refused_cycles = cycles;
         self.consumers = consumers(&self.plans);
-        self.world.indexed.clear();
+        std::sync::Arc::make_mut(&mut self.world.indexed).clear();
         Ok(())
     }
     fn health(
@@ -1653,8 +1720,8 @@ impl Engine {
         {
             return Ok(());
         }
-        let cooling_down = event.event != IncidentKind::Confirmed
-            && slot.cooldown.is_some_and(|until| result.event_time < until);
+        let cooling_down = slot.cooldown.is_some_and(|until| result.event_time < until)
+            && !(event.event == IncidentKind::Confirmed && !slot.early_actions.is_empty());
         for action in actions {
             let id = action_id(&event.incident_key, &action.name, 0);
             if cooling_down {
@@ -1675,22 +1742,25 @@ impl Engine {
                 .event_time
                 .checked_add(action.valid_for)
                 .ok_or(Error::Order)?;
-            let valid_until_wall = self
-                .world
-                .histories
-                .values()
-                .flat_map(|h| h.readings())
-                .filter(|r| {
-                    r.at <= result.event_time
-                        && result.inputs.iter().any(|i| {
-                            i.log == r.reference.log
-                                && (i.first_seq..=i.last_seq).contains(&r.reference.seq.get())
+            let valid_until_wall = result
+                .inputs
+                .iter()
+                .flat_map(|input| {
+                    self.world
+                        .reading_times
+                        .get(&input.log)
+                        .into_iter()
+                        .flat_map(move |times| {
+                            times
+                                .range(input.first_seq..=input.last_seq)
+                                .map(|(_, time)| time)
                         })
                 })
-                .max_by_key(|r| (r.at, r.order))
-                .map(|r| {
+                .filter(|(at, _, _)| *at <= result.event_time)
+                .max_by_key(|(at, order, _)| (*at, *order))
+                .map(|(at, _, wall)| {
                     valid_until
-                        .checked_add(r.wall.checked_sub(r.at).ok_or(Error::Order)?)
+                        .checked_add(wall.checked_sub(*at).ok_or(Error::Order)?)
                         .ok_or(Error::Order)
                 })
                 .transpose()?

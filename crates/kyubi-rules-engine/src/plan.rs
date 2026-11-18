@@ -687,3 +687,34 @@ pub(crate) fn ready(plans: &[Plan], policy: &Policy) -> Vec<usize> {
     }
     result
 }
+
+// Identify cycle members separately from rules merely waiting for a missing input.
+pub(crate) fn cyclic(plans: &[Plan]) -> BTreeSet<String> {
+    let edges = plans
+        .iter()
+        .map(|p| {
+            (
+                p.id.as_str(),
+                p.inputs
+                    .values()
+                    .filter_map(|i| i.of["result"].as_str())
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+    let mut cycles = BTreeSet::new();
+    for start in edges.keys() {
+        let mut pending = edges.get(start).cloned().unwrap_or_default();
+        let mut visited = BTreeSet::new();
+        while let Some(id) = pending.pop() {
+            if id == *start {
+                cycles.insert((*start).to_owned());
+                break;
+            }
+            if visited.insert(id) {
+                pending.extend(edges.get(id).into_iter().flatten().copied());
+            }
+        }
+    }
+    cycles
+}
