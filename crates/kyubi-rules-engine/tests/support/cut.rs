@@ -7,6 +7,7 @@ pub struct Cut<S> {
     pub store: S,
     pub remaining: Option<usize>,
     pub hang: bool,
+    pub partial: Option<kyubi_wal::testing::FaultyStorage>,
 }
 impl<S: LogStore> LogReplay for Cut<S> {
     fn log(&self) -> &LogId {
@@ -30,11 +31,18 @@ impl<S: LogStore> LogStore for Cut<S> {
             if self.remaining == Some(0) {
                 self.remaining = None;
                 if self.hang {
-                    kyubi_wal::testing::hang();
+                    if let Some(storage) = &self.partial {
+                        storage.inject(kyubi_wal::testing::Fault::HangAfterPartialWrite {
+                            written: 20,
+                        });
+                    } else {
+                        kyubi_wal::testing::hang();
+                    }
+                } else {
+                    return Err(LogStoreError::Storage(
+                        std::io::Error::other("interrupted after durable prefix").into(),
+                    ));
                 }
-                return Err(LogStoreError::Storage(
-                    std::io::Error::other("interrupted after durable prefix").into(),
-                ));
             }
             sealed.extend(self.store.append(vec![record]).await?);
             if let Some(left) = &mut self.remaining {

@@ -1798,6 +1798,7 @@ async fn advance_retry_uses_the_durable_prefix_head() {
             store: InMemoryLogStore::new(support::log(LogKind::Rules)),
             remaining: Some(count),
             hang: false,
+            partial: None,
         };
         let mut engine = support::engine();
         assert!(

@@ -1,5 +1,7 @@
 //! Real process kills through the existing WAL fault injector, with the real storage guard.
 #![expect(clippy::expect_used, reason = "test fixtures name failures")]
+#[path = "support/cut.rs"]
+mod cut;
 mod support;
 use kyubi_core::{
     Chain, Envelope, Limit, LogKind, LogStore, Record, RowReader,
@@ -7,10 +9,7 @@ use kyubi_core::{
     testing::{InMemoryLogStore, RecordingAlarms},
 };
 use kyubi_rules_engine::host;
-use kyubi_wal::{
-    LogMode, Sealing, WalConfig, WalWriter,
-    testing::{Fault, FaultyStorage},
-};
+use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter, testing::FaultyStorage};
 use std::{
     collections::BTreeMap,
     io::{BufRead, BufReader},
@@ -78,25 +77,70 @@ fn rules_crash_child() -> Result<(), Failure> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let (records, _, _) = fixture();
     runtime.block_on(async {
-        let mut writer =
+        let writer =
             WalWriter::<Sealing>::open(config(Path::new(&directory), storage.clone())?).await?;
-        for (index, envelope) in records.into_iter().enumerate() {
-            if index == cut {
-                if partial {
-                    storage.inject(Fault::HangAfterPartialWrite { written: 20 });
-                } else {
-                    kyubi_wal::testing::hang();
-                }
-            }
-            writer.append(vec![envelope.record().clone()]).await?;
+        let mut writer = cut::Cut {
+            store: writer,
+            remaining: Some(cut),
+            hang: true,
+            partial: if partial { Some(storage) } else { None },
+        };
+        let mut raw = InMemoryLogStore::new(support::log(LogKind::Raw));
+        raw.append(vec![support::snapshot(), support::reading(1000, 20)])
+            .await?;
+        let readers = host::Readers::from([(
+            support::log(LogKind::Raw),
+            Arc::new(raw) as Arc<dyn RowReader>,
+        )]);
+        let mut engine = support::engine();
+        let model = Arc::new(support::layout());
+        for event_time in (1000..=20000).step_by(1000) {
+            host::advance(
+                &mut engine,
+                Tick {
+                    event_time,
+                    positions: vec![Position {
+                        log: support::log(LogKind::Raw),
+                        seq: 2,
+                    }],
+                },
+                &readers,
+                &mut writer,
+                model.clone(),
+                Limit::new(10000)?,
+            )
+            .await?;
         }
         Err::<(), Failure>("child did not reach its cut".into())
     })
 }
 #[test]
 fn hundred_process_kills_deduplicate_all_rules_records() -> Result<(), Failure> {
+    let (expected, ticks, source) = fixture();
+    assert!(
+        expected
+            .iter()
+            .any(|e| matches!(e.record(), Record::Rules(RulesRecord::IncidentEvent(_))))
+    );
+    assert!(
+        expected
+            .iter()
+            .any(|e| matches!(e.record(), Record::Rules(RulesRecord::ActionRequest(_))))
+    );
+    let incident_action_cut = expected
+        .windows(2)
+        .position(|pair| {
+            matches!(
+                pair[0].record(),
+                Record::Rules(RulesRecord::IncidentEvent(_))
+            ) && matches!(
+                pair[1].record(),
+                Record::Rules(RulesRecord::ActionRequest(_))
+            )
+        })
+        .expect("fixture cuts between incident and action")
+        + 1;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -108,7 +152,6 @@ fn hundred_process_kills_deduplicate_all_rules_records() -> Result<(), Failure> 
             .await?;
         Ok::<_, Failure>(())
     })?;
-    let (expected, ticks, source) = fixture();
     let interesting = expected
         .iter()
         .enumerate()
@@ -128,7 +171,11 @@ fn hundred_process_kills_deduplicate_all_rules_records() -> Result<(), Failure> 
     let mut seed = 31u64;
     for round in 0..100 {
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
-        let cut = interesting[seed as usize % interesting.len()];
+        let cut = if round == 0 {
+            incident_action_cut
+        } else {
+            interesting[seed as usize % interesting.len()]
+        };
         let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))?;
         let mut child = Command::new(std::env::current_exe()?)
             .args([
