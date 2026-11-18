@@ -6,26 +6,45 @@ moves: Part A pushes the slice's contract and the fake engine first). Never push
 Prompt: `Read rules.md, tasks/lanes/first-slice.md and tasks/lanes/first-slice-web.md on branch main-work/first-slice-web, then build part B.`
 
 ## Brief
-Goal: the browser half of slice 1 (tasks/lanes/first-slice.md: the six goal steps, the design,
-the web code rules and the UX rules there all apply). Build the React + TypeScript app in
-`web/`, against the front door with its fake engine (`cargo run -p kyubi-front-door --example
-front_door`, updated by Part A with this slice's views), so nothing waits for the real engine.
-Order:
-1. Before Part A's contract lands: the project set-up (Vite, strict TS, lint and type check in
-   tools/checks.py, Vitest, Testing Library, Node fetched by tools/build_setup.py, npm audit and
-   licence check), design tokens from docs/designs/home-export, the strings file, the screen
-   registry, and the generic composite parts (panel, recursive tree, table, status badge, empty
-   state, confirm dialog, page frame with the left navigation of v26), each with tests.
-2. After the contract lands: the typed API client (checked against the engine-api types), and
-   the three screens: Home (sources and health), Sources (each source, readings with meaning,
-   gaps), Model (plant tree, unsure tags with guess, confidence and reason, confirm, correct,
-   confirm all look-alikes, unknown words). Other menu entries show "not in this version".
-3. `npm run build` gives web/dist that Part A serves; no request outside the door at run time.
-What breaks (each needs a test): every part in empty, loading, error, stale and full states;
-a confirm refused because the view is stale shows the reason and reloads; 2,000 unsure tags
-stay paged and responsive; the engine unreachable is shown plainly, never old values as live;
-accessibility checks pass; lint finds no literal text, no magic numbers, no any.
-Check: npm ci; lint; type check; Vitest; npm audit; licence check; build; a short screen
-recording or screenshots of the three screens on the fake engine in Result.
+Rescoped by the owner and reviewer 2026-11-18. Part A (merged to main 2026-11-18) already built
+web/: React 19 + TypeScript strict, Vite, the typed client checked against the contract, the
+composite parts, Home, Sources and Model, 36 Vitest tests, an accessibility check, a
+no-outside-requests check, a first Cypress spec. Part B is now the design pass and the finish,
+not a rebuild. Branch: main-work/first-slice-web (already at main).
+
+Read first: .claude/skills/kyubi-ui-design/SKILL.md (binds; it names the four other web skills
+in .claude/skills/ and which one wins), tasks/lanes/first-slice.md, web/README.md.
+
+Decided (do not reopen without a reason in Result):
+- Stack stays: React 19, Vite, TypeScript strict, no UI kit (no shadcn, Tailwind, MUI), own
+  composite parts, CSS variables in web/src/styles/tokens.css, own small icon set, no chart
+  library in this slice. Any new package: licence and advisory checks, reason in Result.
+- Static files served by the front door; no Next.js, no Node at run time, no outside requests.
+- Data: the existing polling with intervals and page sizes from the engine's screen settings;
+  no client cache library unless a measured problem needs one.
+
+Do, in order:
+1. Design audit of the three screens and the parts against the Kyubi skill's checklist, the
+   AI-slop list and the four skills (Vercel React best practices and composition patterns,
+   ui-ux-pro-max UX and accessibility rules, bencium's reasoning). Write the findings in
+   Result as a table: screen or part, finding, rule, what you changed or why you kept it.
+   Question v26 where it is weak; the design is the idea, not the spec.
+2. Tokens to NOMOS restraint: keep the warm neutral ground, ink and one action colour; colour
+   only for meaning (fault, stale/uncertain, confirmed, selection); tabular figures for every
+   number; one type scale. Show every token you changed, old and new, in Result.
+3. Fill the gaps the slice still owes, each with a test: every part in empty, loading, error,
+   stale and full states; 2,000 unsure tags paged and responsive (measured, not assumed);
+   values never shown as live when stale (age visible); units on every number; keyboard
+   only through all six goal steps.
+4. Performance and structure pass with the Vercel rules that apply to a Vite single-page app
+   (no waterfalls, no inline components, derived state in render, stable callbacks) and the
+   composition rules (no boolean-prop piles; explicit variants).
+5. Screenshots of the three screens on the simulator (fake engine or MELSEC) in Result. The
+   owner and the reviewer judge the screens on the live plant on the laptop; plant
+   screenshots never go in the repo.
+What breaks (tests): as above, plus a stale confirm shows the reason and reloads; the engine
+unreachable drops every value.
+Check: npm ci; lint; type check; Vitest; npm audit; licence check; build; `python3
+tools/checks.py web`; the audit table, token table and screenshots in Result.
 
 ## Result
