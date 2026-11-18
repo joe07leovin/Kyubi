@@ -508,3 +508,37 @@ does not yet match v26's (docs/designs/kyubi-ui-v26.html, its :root and dark var
    1,073,741,824 B); v26 wording ("Runtimes connected", not "Source workers connected");
    plurals ("1 fault"); the state word Fault for a stopped source, as v26.
 Screenshots uncropped at 1440 wide beside v26's, light and dark.
+6. Verbatim misses against v26 (reviewer, element by element; each a line in Result):
+   Shell: Approvals menu item carries its count badge. Ask panel as v26: title "Ask" with
+   "Beside you on <screen>" under it, "New" and x in the header, intro line, suggested
+   questions for the screen as buttons, the input and Send at the bottom (not a textarea at the
+   top). "Log out" is not in v26's top bar: move it to Settings > People or the role menu.
+   Banner as v26: red mark, "Fault." in red then "<source> stopped at <time>"; second line what
+   it reaches; "Show N more: n faults, n warnings"; on the right "See the impact" link and the
+   one primary action button; x.
+   Home: title and summary as v26 ("N sites. n fault, n warning. n signatures waiting." with
+   the parts that exist); the helper "Pick any site or shared system to see what depends on
+   it." top right; flow map legend "Broken / Late"; column heading "What they share" (not
+   "Shared systems"). Site panel as v26: header name, "<purpose>. <fault> at <time>", state;
+   "Affected now" numbered with a sentence each; "Needs" = the systems this site depends on
+   (its sources and shared systems, broken ones marked), not the unsure-tag count; "Also
+   reaches"; button "Open <site>". Sites table: Site (name + purpose), Sources ("2, 1
+   stopped"), Outputs, Signatures; no extra State column. "Waiting for your signature": rows
+   with site chip, item, origin, Review; "Open approvals" button in the header.
+   Sources: "Install an adapter" and "Add a source" sit under the summary line, left, as v26.
+   View tabs are v26's boxed segmented tabs ("Missing, 13"), not underlined tabs (SegmentedTabs
+   part, both kinds). Data flow proportions as v26 (sources left, edge box centred and smaller,
+   outputs right); edge stats as label/value pairs ("Runtimes 3 connected", "Tags named",
+   "Assets", "Stored locally 135 of 700 GB", "Uplink"); a stopped source carries the "Stopped"
+   badge top right and "Nothing read since <time>". Table heading "Sources" (not
+   "Connections"); no second small caption repeating the heading on any table; a chevron to
+   expand each row; "Replace" a link, not a disclosure; found-not-read devices as rows ("+
+   Line 4 PLC ... Suggested: <adapter> / Heard: ... / Found, not read") when discovery has
+   them, else the row region with its state; the network range footer line.
+   Model: subtitle as v26 ("<site> as built: its machines, what they measure, how they connect,
+   and what each type means. Change anything by asking; it waits in Approvals."); "Add a
+   drawing" a button under it; boxed tabs. Plant list as v26: "<site>, N machines in M
+   places", grouped by area headings, machines only with "N measures" right-aligned; measures
+   are never tree nodes. Machine detail header with "A <type>, <area>. Type from <schema>." and
+   "How it leaves Kyubi"; the type's must-have sentence; units shown as symbols (degC -> °C);
+   plurals ("1 measure").
