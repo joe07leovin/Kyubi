@@ -96,8 +96,12 @@ Web code rules (owner, 2026-11-17: "no redos"); the same discipline the Rust aud
   client (including empty, error, stale and loading states); end-to-end with Cypress against
   the real kyubi run on the MELSEC simulator for the six goal steps above, run by the
   reviewer on the laptop and in tools/smoke; an accessibility check in the component tests.
-UX rules (owner, 2026-11-17): exact to the design; one job per screen; real data or a plain
-empty state; plant words, not software words; nothing decorative.
+UX rules (owner, 2026-11-17; changed 2026-11-18): the design is the idea, not the spec:
+question it and record what you changed and why; NOMOS Glashuette restraint; one job per
+screen; real data or a plain empty state; plant words, not software words; nothing decorative;
+no AI slop. All of it is in .claude/skills/kyubi-ui-design/SKILL.md: read it first and run
+its review checklist before Result. Screens are judged on the owner's live plant data on the
+laptop; cloud builders use the simulators and the fake engine.
 Code rules: typed errors with causes; `#[expect(..., reason)]`; Debug; `# Errors` docs; no
 blocking on async workers; one injected clock; no vendor, kind or tag names in code.
 Check: fmt; clippy -D warnings; `cargo test --workspace` (name every test your storage
