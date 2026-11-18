@@ -93,6 +93,7 @@ pub struct Engine {
     slots: BTreeMap<(String, String), Slot>,
     consumers: BTreeSet<String>,
     blocked: BTreeSet<String>,
+    degraded: BTreeMap<String, String>,
     chained: BTreeMap<(String, String, String), RuleResult>,
     chained_refs: BTreeMap<(Hash32, u32), (RecordRef, Hash32)>,
     positions: BTreeMap<LogId, u64>,
@@ -135,6 +136,7 @@ impl Engine {
             policy,
             consumers: consumers(&plans),
             blocked: BTreeSet::new(),
+            degraded: BTreeMap::new(),
             plans,
             pack,
             world: World::default(),
@@ -428,8 +430,34 @@ impl Engine {
             {
                 return Err(Error::Evidence("settings belong to another site".into()));
             }
-            self.world
-                .apply(&log, &envelope, tick.event_time, &self.policy)?;
+            if let Err(cause) = self
+                .world
+                .apply(&log, &envelope, tick.event_time, &self.policy)
+            {
+                if !matches!(cause, Error::History(_)) {
+                    return Err(cause);
+                }
+                let channel = match envelope.record() {
+                    Record::RawPayload(r) => r.channel.id().to_string(),
+                    Record::DataGap(g) => g.channel.to_string(),
+                    _ => return Err(cause),
+                };
+                let affected = self
+                    .world
+                    .subscriptions
+                    .iter()
+                    .filter(|((_, c), _)| c == &channel)
+                    .flat_map(|(_, members)| members.iter().map(|(rule, _)| rule.clone()))
+                    .collect::<BTreeSet<_>>();
+                for plan in self.plans.clone() {
+                    if affected.contains(plan.id.as_str()) {
+                        self.degrade(&plan, tick.event_time, &cause.to_string(), &mut out)?;
+                    }
+                }
+                // No truncated history is ever treated as complete. The affected rules
+                // remain unknown, while unrelated channels retain their own evidence.
+                self.world.histories.remove(&channel);
+            }
             if let Err(cause) = self.definition(envelope.record(), tick.event_time, model, &mut out)
             {
                 let id = match envelope.record() {
@@ -757,7 +785,8 @@ impl Engine {
                     self.slots.insert(slot_key, slot);
                     continue;
                 }
-                let fired = triggers(&plan, &view, pack, &mut slot, at, is_tick, &mut cost)?;
+                let fired = !self.degraded.contains_key(plan.id.as_str())
+                    && triggers(&plan, &view, pack, &mut slot, at, is_tick, &mut cost)?;
                 if !is_tick && !plan.windows.is_empty() {
                     for window in plan.windows.values() {
                         let mut end = at
@@ -859,10 +888,12 @@ impl Engine {
                         model,
                         &mut cost,
                     )?;
-                    if plan.triggers.iter().enumerate().any(|(i, t)| {
-                        matches!(t, Trigger::Hysteresis(_, _))
-                            && slot.edges.get(&i) == Some(&Truth::Unknown)
-                    }) {
+                    if self.degraded.contains_key(plan.id.as_str())
+                        || plan.triggers.iter().enumerate().any(|(i, t)| {
+                            matches!(t, Trigger::Hysteresis(_, _))
+                                && slot.edges.get(&i) == Some(&Truth::Unknown)
+                        })
+                    {
                         result.complete = false;
                         result.value = Value::Unknown;
                         if result.truth != ResultTruth::NotFlag {
@@ -1258,6 +1289,46 @@ impl Engine {
         self.world.points.clear();
         self.world.subscriptions.clear();
         self.plans[index] = std::sync::Arc::new(new);
+        Ok(())
+    }
+    fn degrade(
+        &mut self,
+        plan: &Plan,
+        now: i64,
+        cause: &str,
+        out: &mut Vec<Envelope>,
+    ) -> Result<(), Error> {
+        if self.degraded.contains_key(plan.id.as_str()) {
+            return Ok(());
+        }
+        self.degraded.insert(plan.id.as_str().into(), cause.into());
+        let instances = self
+            .slots
+            .keys()
+            .filter(|(rule, _)| rule == plan.id.as_str())
+            .map(|(_, instance)| instance.clone())
+            .collect::<Vec<_>>();
+        for instance in if instances.is_empty() {
+            vec![String::new()]
+        } else {
+            instances
+        } {
+            self.emit(
+                RulesRecord::RuleHealth(RuleHealth {
+                    site: self.site.clone(),
+                    rule_id: plan.id.clone(),
+                    instance: if instance.is_empty() {
+                        InstanceKey::Across
+                    } else {
+                        instance_key(plan, &instance)
+                    },
+                    state: HealthState::InputsUnavailable,
+                    since: now,
+                    detail: format!("state unknown: {cause}"),
+                }),
+                out,
+            )?;
+        }
         Ok(())
     }
     fn order_graph(&mut self, now: i64, out: &mut Vec<Envelope>) -> Result<(), Error> {

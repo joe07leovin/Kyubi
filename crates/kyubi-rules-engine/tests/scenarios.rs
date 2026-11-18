@@ -2095,3 +2095,93 @@ fn action_suppression_never_claims_healthy_recovery() {
         }
     }
 }
+
+#[test]
+fn resource_overruns_degrade_rules_without_stopping_ticks() {
+    use kyubi_core::{
+        Hash32,
+        rules::{HealthState, ResultTruth, SiteId, Value},
+    };
+    use kyubi_rules_engine::{plan::Plan, runtime::Engine};
+    for checkpoint in [false, true] {
+        let pack = support::pack();
+        let mut policy = support::policy();
+        let plans = [
+            support::rule(),
+            support::rule()
+                .replace("test-rule", "independent")
+                .replace("measure: quantity", "measure: other")
+                .replace(
+                    "condition: 'x > 10', value: 'last(x)'",
+                    "condition: 'true', value: '1'",
+                ),
+        ]
+        .into_iter()
+        .map(|rule| {
+            let binding = if rule.contains("id: independent") {
+                support::binding().replace("test-rule", "independent")
+            } else {
+                support::binding()
+            };
+            Plan::check(&rule, &binding, &pack, &policy, BTreeMap::new()).expect("admitted plan")
+        })
+        .collect();
+        if checkpoint {
+            policy.checkpoint_bytes = 100;
+        } else {
+            policy.samples_per_rule = 2;
+        }
+        let mut engine = Engine::new(
+            SiteId::new("site-a").expect("site"),
+            support::log(LogKind::Rules),
+            plans,
+            pack,
+            policy,
+            Hash32::from_bytes([0; 32]),
+        )
+        .expect("engine");
+        let mut raw = Chain::new(support::log(LogKind::Raw));
+        let mut all = Vec::new();
+        let mut seq = 0;
+        for at in (1000..=16000).step_by(1000) {
+            let mut rows = Vec::new();
+            if at == 1000 {
+                rows.push(raw.append(support::snapshot()).expect("context"));
+            }
+            if at <= 4000 {
+                rows.push(raw.append(support::reading(at, 20)).expect("reading"));
+            }
+            if let Some(last) = rows.last() {
+                seq = last.id().get();
+            }
+            all.extend(
+                engine
+                    .tick(
+                        Tick {
+                            event_time: at,
+                            positions: vec![Position {
+                                log: raw.log().clone(),
+                                seq,
+                            }],
+                        },
+                        BTreeMap::from([(raw.log().clone(), rows)]),
+                        &support::layout(),
+                    )
+                    .expect("site keeps ticking"),
+            );
+        }
+        let cause = if checkpoint {
+            "checkpoint_bytes"
+        } else {
+            "capacity"
+        };
+        assert_eq!(all.iter().filter(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleHealth(h))
+            if h.rule_id.as_str() == "test-rule" && h.state == HealthState::InputsUnavailable && h.detail.contains(cause))).count(), 1);
+        assert!(all.iter().any(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleResult(r))
+            if r.rule_id.as_str() == "test-rule" && r.event_time >= 10000 && r.truth == ResultTruth::Unknown && r.value == Value::Unknown)));
+        if !checkpoint {
+            assert!(all.iter().any(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleResult(r))
+                if r.rule_id.as_str() == "independent" && r.event_time >= 10000 && r.truth == ResultTruth::True)));
+        }
+    }
+}

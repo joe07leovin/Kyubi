@@ -161,18 +161,17 @@ fn gap_uses_log_neighbors_and_backfill_origin_is_bounded() {
     if let Record::RawPayload(r) = &mut backfill {
         r.t_origin = Some(TimestampMs::new(500));
     }
-    assert!(
-        history
-            .push(
-                &log,
-                &chain.append(backfill).expect("seal"),
-                Value::Integer(2, "1".into()),
-                100,
-                5,
-                100
-            )
-            .is_err()
-    );
+    history
+        .push(
+            &log,
+            &chain.append(backfill).expect("seal"),
+            Value::Integer(2, "1".into()),
+            100,
+            5,
+            100,
+        )
+        .expect("out-of-bounds origin is clamped");
+    assert_eq!(history.readings().last().expect("clamped").at, 1000);
     history.retain_since(3500);
     assert_eq!(
         history.readings().len(),

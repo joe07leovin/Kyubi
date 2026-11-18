@@ -98,6 +98,8 @@ struct SlotState {
 struct State {
     site: String,
     log: String,
+    #[serde(default)]
+    degraded: BTreeMap<String, String>,
     now: Option<i64>,
     merged: u64,
     history_start: Option<i64>,
@@ -201,6 +203,7 @@ impl Engine {
             let state = State {
                 site: self.site.as_str().into(),
                 log: self.log.to_string(),
+                degraded: self.degraded.clone(),
                 now: self.now,
                 merged: self.world.merged,
                 history_start: self.world.history_start,
@@ -271,11 +274,17 @@ impl Engine {
             };
             let state = serde_json::to_vec(&state)?;
             if state.len() > self.policy.checkpoint_bytes {
-                return Err(Error::Evidence(format!(
-                    "checkpoint_bytes exceeded: {} > {}",
-                    state.len(),
-                    self.policy.checkpoint_bytes
-                )));
+                self.degrade(
+                    &plan,
+                    self.now.unwrap_or(0),
+                    &format!(
+                        "checkpoint_bytes exceeded: {} > {}",
+                        state.len(),
+                        self.policy.checkpoint_bytes
+                    ),
+                    out,
+                )?;
+                continue;
             }
             let state_digest = Hash32::from_bytes(Sha256::digest(&state).into());
             let positions = self.positions();
@@ -420,6 +429,7 @@ impl Engine {
             .last()
             .ok_or_else(|| Error::Evidence("empty checkpoint group".into()))?;
         let mut next = self.clone();
+        next.degraded = state.degraded.clone();
         next.slots.clear();
         next.chained.clear();
         next.world = crate::world::World::default();

@@ -98,10 +98,10 @@ impl History {
                         .find(|g| &g.reference == gap)
                         .ok_or(Error::Backfill)?;
                     let origin = raw.t_origin.ok_or(Error::Backfill)?.get();
-                    if !(gap.clock_bounds.0..=gap.clock_bounds.1).contains(&origin) {
-                        return Err(Error::Backfill);
-                    }
-                    (origin, TimeSource::BackfillOrigin)
+                    (
+                        origin.clamp(gap.clock_bounds.0, gap.clock_bounds.1),
+                        TimeSource::BackfillOrigin,
+                    )
                 } else if let Some(origin) = raw.t_origin
                     && origin.get().abs_diff(wall) <= skew.unsigned_abs()
                 {
