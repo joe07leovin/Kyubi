@@ -1,5 +1,5 @@
 # 029 — Find and remove the 1,150 readings/s ceiling
-Status: BUILT
+Status: DONE
 
 Builder: the laptop. Branch: main-work/throughput-ceiling, from main-work/scale-no-silent-loss.
 Prompt: `Read rules.md and tasks/029-find-the-1150-ceiling.md, then do it.`

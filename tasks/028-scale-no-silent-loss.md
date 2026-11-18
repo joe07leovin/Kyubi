@@ -1,5 +1,5 @@
 # 028 — 20,000 points with nothing lost silently
-Status: BUILT
+Status: DONE
 
 Builder: the laptop (Windows, real disk). Branch: main-work/scale-no-silent-loss, from
 origin/main. One commit per part. Never push to main.
