@@ -25,6 +25,24 @@ features that happen to exist: later features fill regions, they never force a r
 Questioning v26 (above) is about content and wording inside this layout; a layout change is
 proposed in the Result for the owner, not built.
 
+## Components and state (owner, 2026-11-18)
+
+Build every screen only from the parts in docs/designs/kyubi-ui-components.md. A visual
+pattern drawn twice is a fail; a new pattern is added to that inventory first, then built
+once. State: engine data through one server-state cache (TanStack Query), page state in the
+URL, one small context for the rest; no other global store.
+
+## Banners (owner, 2026-11-18)
+
+At most one banner, the most severe. Only for a fault (a source stopped, an output failing,
+data at risk: what, since when, what it reaches, one action) or the whole view not being live
+(Kyubi not answering, every value stale). No banner when nothing is wrong. A single old value
+shows its age in its own row, never a banner.
+
+"Not available in this version" is only for a feature Kyubi does not have. If Kyubi holds the
+data but the front door does not return it, add the field to the engine API; showing "not
+available" for data Kyubi has is a fail.
+
 ## Base principle: NOMOS Glashuette
 
 A NOMOS watch (Bauhaus / Deutscher Werkbund lineage) is the reference for how a Kyubi screen
