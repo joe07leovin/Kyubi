@@ -131,7 +131,13 @@ now restores length, write time and (Windows) creation time, and the two older t
 the same forger. Checks here: fmt; clippy `-D warnings` on kyubi-fs and kyubi-config (Linux),
 and on kyubi-fs for `x86_64-pc-windows-msvc` (kyubi-config cannot cross-build here: SQLite's C
 build); `cargo test -p kyubi-fs -p kyubi-config` on Linux all pass. Not run here: the Windows
-tests (laptop). Restart CPU after the fix: dnp3-store-forward short being re-run here; numbers follow.
+tests (laptop). Restart CPU after the fix: not re-measured here. The short
+dnp3-store-forward run stopped before load on the stress tool's own disk guard (2 GiB free
+required, 1.6 GiB left; earlier evidence folders were not deleted). On Unix the cache check is
+the same as before the fix (the same metadata fields, one metadata read per file), so the
+earlier Linux numbers stand. On Windows a cached read now opens each package file once for
+its id instead of reading its metadata; the package files are still hashed once per
+process. The reviewer measures the restart CPU on the laptop.
 
 ## Review 1 (laptop, Windows, real disk, 2026-11-18): REDO, one security fault
 Prompt: `Read rules.md and tasks/lanes/stress-findings.md on branch main-work/stress-findings, then fix Review 1.`
