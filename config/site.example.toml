@@ -1,0 +1,6 @@
+# Separate commissioning contract; never merge these keys into channels.toml.
+# Paths are relative to the configuration directory and cannot overlap raw log_dir.
+site = "plant-a"
+rules_log_dir = "rules-log"
+definitions_log_dir = "definitions-log"
+rules_pack_dir = "rules-packs"

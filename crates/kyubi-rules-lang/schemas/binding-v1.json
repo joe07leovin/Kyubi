@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kyubi.local/schemas/binding-v1.json",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "kyubi.binding/v1"
+    },
+    "rule": {
+      "type": "string",
+      "maxLength": 48,
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+    },
+    "site": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "thing": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "thing"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "rule",
+    "site",
+    "version",
+    "binding"
+  ],
+  "additionalProperties": false
+}

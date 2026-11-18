@@ -1,0 +1,707 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kyubi.local/schemas/rule-v1.json",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "kyubi.rule/v1"
+    },
+    "id": {
+      "type": "string",
+      "maxLength": 48,
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "about": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rationale": {
+      "type": "object",
+      "properties": {
+        "cause": {
+          "type": "string",
+          "minLength": 1
+        },
+        "consequence": {
+          "type": "string",
+          "minLength": 1
+        },
+        "response": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "cause",
+        "consequence",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1
+    },
+    "audience": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "for_each": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 1
+            },
+            "where": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        "across": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 1
+            },
+            "where": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "for_each"
+          ]
+        },
+        {
+          "required": [
+            "across"
+          ]
+        }
+      ]
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "of": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "result": {
+                    "type": "string",
+                    "maxLength": 48,
+                    "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+                  },
+                  "instance": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "result",
+                  "instance"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "lookup": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "key": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "at": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "key",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "lookup"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "measure": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sort": {
+            "type": "string",
+            "minLength": 1
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1
+          },
+          "quality": {
+            "enum": [
+              "good",
+              "good_or_uncertain"
+            ]
+          },
+          "hold_up_to": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
+          },
+          "counter": {
+            "type": "object",
+            "properties": {
+              "max": {
+                "type": "string",
+                "pattern": "^[+-]?[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)? [^\\s]+$"
+              },
+              "reset_threshold": {
+                "type": "string",
+                "pattern": "^[+-]?[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)? [^\\s]+$"
+              }
+            },
+            "required": [
+              "max",
+              "reset_threshold"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "of",
+          "unit",
+          "quality",
+          "hold_up_to"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "let": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "windows": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "span": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
+          },
+          "ends_at": {
+            "type": "string",
+            "pattern": "^(trigger|batch|tick [0-9]+(\\.[0-9]+)?(s|m|h|d)|calendar .+|event .+|count [1-9][0-9]*)$"
+          }
+        },
+        "required": [
+          "span",
+          "ends_at"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "when": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "on_change": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "every": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
+          },
+          "sequence": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "then": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "within": {
+                    "type": "string",
+                    "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
+                  }
+                },
+                "required": [
+                  "then",
+                  "within"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "times": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "of": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "within": {
+                    "type": "string",
+                    "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
+                  }
+                },
+                "required": [
+                  "times",
+                  "of",
+                  "within"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "absent": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "after": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "within": {
+                    "type": "string",
+                    "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
+                  }
+                },
+                "required": [
+                  "absent",
+                  "after",
+                  "within"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "hysteresis": {
+            "type": "object",
+            "properties": {
+              "on": {
+                "type": "string",
+                "minLength": 1
+              },
+              "off": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "on",
+              "off"
+            ],
+            "additionalProperties": false
+          },
+          "deadband": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[+-]?[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)? [^\\s]+$"
+            }
+          },
+          "on_rise": {
+            "type": "string",
+            "minLength": 1
+          },
+          "on_fall": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "on_change"
+            ]
+          },
+          {
+            "required": [
+              "every"
+            ]
+          },
+          {
+            "required": [
+              "sequence"
+            ]
+          },
+          {
+            "required": [
+              "on_rise"
+            ]
+          },
+          {
+            "required": [
+              "on_fall"
+            ]
+          },
+          {
+            "required": [
+              "at"
+            ]
+          },
+          {
+            "required": [
+              "hysteresis"
+            ]
+          },
+          {
+            "required": [
+              "deadband"
+            ]
+          }
+        ]
+      },
+      "minItems": 1
+    },
+    "late_up_to": {
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "value",
+            "flag",
+            "event",
+            "alarm",
+            "expectation"
+          ]
+        },
+        "condition": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "alarm": {
+          "type": "object",
+          "properties": {
+            "priority": {
+              "type": "string",
+              "minLength": 1
+            },
+            "on_delay": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
+            },
+            "off_delay": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
+            },
+            "suppress_when": {
+              "type": "string",
+              "minLength": 1
+            },
+            "shelve_max": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
+            }
+          },
+          "required": [
+            "priority",
+            "on_delay",
+            "off_delay",
+            "suppress_when",
+            "shelve_max"
+          ],
+          "additionalProperties": false
+        },
+        "expect": {
+          "type": "string",
+          "minLength": 1
+        },
+        "within": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
+        },
+        "hysteresis": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "string",
+              "minLength": 1
+            },
+            "off": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "on",
+            "off"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "value"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "value"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "flag"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "condition"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "event"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "condition"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "alarm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "condition",
+              "alarm"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "expectation"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "expect",
+              "within"
+            ]
+          }
+        }
+      ]
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "on": {
+            "enum": [
+              "enter",
+              "exit"
+            ]
+          },
+          "act": {
+            "enum": [
+              "early",
+              "final"
+            ]
+          },
+          "do": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 1,
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "cooldown": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
+          },
+          "valid_for": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
+          },
+          "escalate": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "after": {
+                  "type": "string",
+                  "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h|d)$"
+                },
+                "unless": {
+                  "const": "acknowledged"
+                },
+                "do": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "maxProperties": 1,
+                  "additionalProperties": {
+                    "type": "object"
+                  }
+                }
+              },
+              "required": [
+                "after",
+                "unless",
+                "do"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "name",
+          "on",
+          "do"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "tests": {
+      "type": "string",
+      "minLength": 1
+    },
+    "carry_over": {
+      "type": "boolean"
+    },
+    "extends": {
+      "type": "string",
+      "maxLength": 48,
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "version",
+    "about",
+    "owner",
+    "scope",
+    "inputs",
+    "when",
+    "result",
+    "tests"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,5 @@
+schema: "kyubi.binding/v1"
+rule: "agitator-line1-output"
+site: "plant-a"                          # the site id (section 4.8), not free text
+version: 2                               # bumped on every signed change
+binding: { line: { thing: "line 1" }, speed_target: "200 /min", seal_target: "20 atm" }

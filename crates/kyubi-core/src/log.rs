@@ -63,6 +63,10 @@ pub enum LogKind {
     Mapping = 3,
     /// Sealed command requests and review outcomes (ADR 0012).
     Write = 4,
+    /// Plant rule evidence, independently sealed.
+    Rules = 5,
+    /// Rule, binding, settings and pack revisions.
+    Definitions = 6,
 }
 
 impl LogKind {
@@ -78,6 +82,8 @@ impl LogKind {
             2 => Some(Self::Derived),
             3 => Some(Self::Mapping),
             4 => Some(Self::Write),
+            5 => Some(Self::Rules),
+            6 => Some(Self::Definitions),
             _ => None,
         }
     }
@@ -89,6 +95,8 @@ impl LogKind {
             Self::Derived => "derived",
             Self::Mapping => "mapping",
             Self::Write => "write",
+            Self::Rules => "rules",
+            Self::Definitions => "definitions",
         }
     }
 }
@@ -176,6 +184,8 @@ impl FromStr for LogId {
             "derived" => LogKind::Derived,
             "mapping" => LogKind::Mapping,
             "write" => LogKind::Write,
+            "rules" => LogKind::Rules,
+            "definitions" => LogKind::Definitions,
             _ => return Err(invalid()),
         };
         Ok(Self {
@@ -270,7 +280,7 @@ mod tests {
             }
         }
         assert_eq!(LogKind::from_code(0), None);
-        assert_eq!(LogKind::from_code(5), None);
+        assert_eq!(LogKind::from_code(7), None);
     }
 
     #[test]
