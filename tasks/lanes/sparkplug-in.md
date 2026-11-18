@@ -1,5 +1,5 @@
 # Sparkplug B and MQTT as sources (read-only host)
-Status: BRIEF (owner 2026-11-17: a real plant publishes Sparkplug B; we must read it)
+Status: BRIEF, waits for the CLR core (owner 2026-11-17: a real plant publishes Sparkplug B; we must read it)
 
 Branch: adapters/sparkplug-in, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/sparkplug-in.md on branch adapters/sparkplug-in, then build it.`
@@ -72,7 +72,9 @@ Security: TLS required for any broker not on loopback (refuse plain text unless 
 `allow_plain_text` with a reason); credentials only as provider references; client id unique;
 a hostile or huge payload is refused with a count, never a crash.
 Does not cover: commands (writes stay with the gateway); Sparkplug host application STATE.
-Build on: the starter kit (018), source packages' sealed-through acknowledgement (023), the
+Build on: the CLR core (tasks/lanes/clr-core.md; start only after it is merged to main: the
+profile contract, profile files, compiled tables and proof kit come from it, never re-made
+here), the starter kit (018), source packages' sealed-through acknowledgement (023), the
 Sparkplug encoding in kyubi-mqtt (sparkplug_proto.rs, the templates branch's decoder rules),
 tools/kokonoe-sparkplug-check (decoder), the stress tool (026).
 What breaks (each needs a test or stress case):
