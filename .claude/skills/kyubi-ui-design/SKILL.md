@@ -43,6 +43,12 @@ shows its age in its own row, never a banner.
 data but the front door does not return it, add the field to the engine API; showing "not
 available" for data Kyubi has is a fail.
 
+## Theme (owner, 2026-11-18)
+
+Tokens are v26's exactly, light and dark (dark is v26's navy). Fonts (Jost, Atkinson
+Hyperlegible Mono) ship with Kyubi as local files, never fetched. The Ask panel is closed by
+default. A theme change starts in v26's variables, not in a component.
+
 ## Base principle: NOMOS Glashuette
 
 A NOMOS watch (Bauhaus / Deutscher Werkbund lineage) is the reference for how a Kyubi screen

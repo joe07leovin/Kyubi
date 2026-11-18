@@ -11,9 +11,11 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   bottom; the current screen marked. Used: all.
 - **TopBar**: "Home" link, Viewing-as select (role), theme switch. Used: all.
 - **AskPanel**: right side panel; "Beside you on <screen>"; suggested questions for this
-  screen; input and Send; New; close. Open by default on wide screens. Used: all.
-- **FaultBanner**: the one banner (see the UI skill's banner rule): what, since when, what it
-  reaches, links, one primary action, "Show N more". Used: Home, Sources (any screen).
+  screen; input and Send; New; close. Closed by default (owner 2026-11-18); opens from the
+  Ask item in the NavRail; the choice is remembered per viewer. Used: all.
+- **FaultBanner**: the one banner (see the UI skill's banner rule), compact as v26: one
+  headline line, one detail line, links and the one action on the same row, "Show N more"
+  collapsed, a close x remembered per viewer until the fault changes. Used: Home, Sources (any screen).
 
 ## Page structure
 - **PageHeader**: title, one summary line, breadcrumb, actions on the right (Install an
