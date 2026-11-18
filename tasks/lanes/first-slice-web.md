@@ -1,5 +1,5 @@
 # Slice 1, part B: the web app
-Status: BUILT (Review 1 fix, 2026-11-18)
+Status: REDO (Review 2, 2026-11-18)
 
 Branch: main-work/first-slice-web, from origin/main-work/first-slice (merge it whenever it
 moves: Part A pushes the slice's contract and the fake engine first). Never push to main.
@@ -270,3 +270,82 @@ All layout values live in tokens.css; no inline component styling or new colour 
 | Model | ![Model](first-slice-web/review1/model.png) | ![v26 Model](first-slice-web/review1/v26-model.png) |
 Additional evidence: [Needs naming](first-slice-web/review1/naming.png),
 [expanded source readings](first-slice-web/review1/readings.png).
+
+## Review 2 (laptop, 2026-11-18, owner and reviewer): REDO, checklist per screen
+Prompt: `Read rules.md, .claude/skills/kyubi-ui-design/SKILL.md and tasks/lanes/first-slice-web.md on branch main-work/first-slice-web, merge main first, then fix Review 2.`
+Web checks pass (96 tests; the 2,000-tag page is fixed). The screens still miss v26. This
+review is a checklist: every element of v26's screen, where it sits, and what fills it. Mark
+each line in Result as done (with a screenshot crop) or name why not. Pass or fail is per
+line, against v26 rendered beside it (open docs/designs/kyubi-ui-v26.html#sources etc.).
+Data key: [API] the front door already returns it. [ADD] Kyubi holds it but the front door
+does not return it yet: add the field to the engine API view and the real engine (Rust,
+crates/kyubi-engine-api and crates/kyubi-bin front_door), with tests, never secrets
+(addresses yes, credentials never). [LATER] the feature does not exist: keep the region with
+"not available in this version". "Not available" on an [API] or [ADD] line is a fail.
+
+Banner rule (owner): at most one banner, the most severe; only for a fault (source stopped,
+output failing, data at risk: what, since when, what it reaches as far as this site knows,
+one action) or the whole view not live (Kyubi not answering, every value stale). No banner
+when nothing is wrong. One old value shows its age in its row, never a banner.
+
+Sources (v26 #sources), top to bottom:
+1. Title "<site> sources"; breadcrumb "All sites > <site>, <area or purpose>" [API site from
+   settings; "All sites" link LATER]; site tabs in place, one tab for this site [LATER others].
+2. Summary line: "N sources, M stopped." + the writes sentence [API].
+3. Buttons "Install an adapter", "Add a source" in place; they open the existing command's
+   help text until the screen flow exists [LATER flow].
+4. Tabs Systems / Schema / Documents / Missing with count; Missing = points with no value or
+   no name [API readings total, not_tracked, unsure total].
+5. Data flow: left a box per source: name, "<N> tags, read with <adapter/protocol>", a
+   warning line where one exists; a stopped source red with a dashed line and an x [ADD
+   adapter id and version, tag count per source]. Centre "Kyubi edge" box: runtimes
+   connected, tags named, assets, stored locally (used of capacity), uplink [ADD: runtime
+   count, confirmed-name count, plant node count, log bytes and its budget; uplink LATER].
+   Right a box per output: name, "Sends with <format>, <where>", "In testing" when not active
+   [ADD destinations configured with format and state]. Drawn connecting lines.
+6. "New device found" strip under the flow when discovery has a candidate [ADD if the
+   discovery result is stored; else LATER, region kept].
+7. Sources table: icon, name, protocol + address under it [ADD address, no credentials];
+   Profile = adapter and version, "Reviewed." [ADD]; "Replace" in place [LATER]; Last value
+   with age [API]; State [API]. Expanding a row shows its points' readings [API].
+8. Found-not-read rows and "Add a source with Ask" row [LATER, rows kept as one region].
+9. Footer: the network range Kyubi listens on [ADD if configured, else omit the line].
+10. Remove "Business fields" and "Reading adapters" sections: not in v26's Sources.
+11. Ask: the right-hand side panel as v26, open by default on wide screens, with "Ask is not
+    set up here" [LATER answers]; not a small link at the bottom. "Viewing as" in the top
+    bar as v26 [LATER roles]. Top bar: "Home" link and the theme switch as v26.
+
+Home (v26 #home): fault banner per the rule; "All sites" title becomes "<site>" with the
+summary line (sources, faults, warnings, signatures waiting [LATER]); "How the sites connect"
+region with this site and its shared systems = its outputs [ADD from 5], other sites LATER;
+the selected-site panel on the right: Affected now / Needs / Also reaches from this site's
+sources and outputs [ADD], cross-site LATER; Sites table with one row for this site [API+ADD
+counts]; "Waiting for your signature" region [LATER] with names to confirm counted [API].
+
+Model (v26 #model): keep the current layout (it now follows v26). Machine detail: fill
+Measure, Kind, Unit, Bound tag, From (source), Now with age from the confirmed mapping and
+latest readings [ADD join of mapping row and reading]; dashes are a fail where the mapping
+has the value. Relations: "Part of" from the tree [API]; others LATER. Context LATER.
+"Add a drawing" button in place [LATER].
+
+Shared part, Flow map (owner 2026-11-18): Sources' data flow (5) and Home's "How the sites
+connect" are the same reusable composite, later used by Nexo's all sites, Outputs and impact
+views. One part, fed by data: columns of nodes (name, subtitle, state ok / warning / stopped /
+not set up / in testing, optional stats rows), links between nodes with a state (ok, broken
+drawn red with an x, late, testing dashed), a selected node raised to the page (Home's
+right-hand panel reads the selection). Layout computed from the data (no positions in code;
+2 or 50 nodes without change), colours only from state tokens, keyboard selectable, links
+described for screen readers. Tests: empty, one node, 50 nodes, a broken link, a stopped
+node, selection. Sources and Home both use it; no screen draws its own lines.
+
+Parts and state (owner 2026-11-18): build the three screens only from the parts in
+docs/designs/kyubi-ui-components.md (merge main first: it is there), one component each,
+reused across screens; list in Result which parts each screen uses and any part added to the
+inventory. Move engine data to one TanStack Query cache (refresh and staleness from the
+engine's screen settings; confirm and correct update every view; "not answering" still
+clears values) and page state (site, tab, selection, Ask open) to the URL, as the inventory's
+State section says; licence and advisory checks for the new package.
+
+All screens: the left menu as v26 (Ask and Settings at the bottom); screenshots in Result
+uncropped (whole window) beside v26's at the same width; fake engine extended with the [ADD]
+fields so the screenshots show them.
