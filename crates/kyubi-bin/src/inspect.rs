@@ -572,6 +572,10 @@ fn preview_with_policy(
                 ("Detected ms", g.detected_at.get().to_string()),
             ]);
         }
+        Record::AccessAudit(a) => {
+            e.at = Some(a.at);
+            e.summary = a.to_string();
+        }
         Record::RuntimeConfig(r) => {
             e.at = Some(r.at);
             e.summary = r.to_string();

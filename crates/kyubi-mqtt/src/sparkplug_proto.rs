@@ -1,7 +1,8 @@
 //! Sparkplug B protobuf types (ADR 0018, M6 step 7), hand-derived with
 //! `prost` from `sparkplug_b.proto` (Eclipse Tahu; vendored in
 //! `tests/fixtures/sparkplug/`). Only the fields Kokonoe writes are declared;
-//! the rest (metadata, datasets, templates, extensions) are skipped on decode.
+//! the rest (metadata, datasets, template parameters, extensions) are skipped
+//! on decode.
 
 use crate::kokonoe_sparkplug::{self as sp, MetricValue, PropertyValue as SpProp};
 use prost::Message;
@@ -54,8 +55,25 @@ pub struct Metric {
     #[prost(message, optional, tag = "9")]
     pub properties: Option<PropertySet>,
     /// Value.
-    #[prost(oneof = "metric::Value", tags = "10, 11, 12, 13, 14, 15, 16")]
+    #[prost(oneof = "metric::Value", tags = "10, 11, 12, 13, 14, 15, 16, 18")]
     pub value: Option<metric::Value>,
+}
+
+/// `Payload.Template` (parameters are not written).
+#[derive(Clone, PartialEq, Message)]
+pub struct Template {
+    /// Definition version.
+    #[prost(string, optional, tag = "1")]
+    pub version: Option<String>,
+    /// Members.
+    #[prost(message, repeated, tag = "2")]
+    pub metrics: Vec<Metric>,
+    /// An instance's definition.
+    #[prost(string, optional, tag = "4")]
+    pub template_ref: Option<String>,
+    /// A definition.
+    #[prost(bool, optional, tag = "5")]
+    pub is_definition: Option<bool>,
 }
 
 /// `Payload.Metric` nested types.
@@ -84,6 +102,9 @@ pub mod metric {
         /// `bytes_value`.
         #[prost(bytes = "vec", tag = "16")]
         BytesValue(Vec<u8>),
+        /// `template_value`.
+        #[prost(message, tag = "18")]
+        TemplateValue(super::Template),
     }
 }
 
@@ -108,7 +129,7 @@ pub struct PropertyValue {
     #[prost(bool, optional, tag = "2")]
     pub is_null: Option<bool>,
     /// Value.
-    #[prost(oneof = "property_value::Value", tags = "3, 4, 8")]
+    #[prost(oneof = "property_value::Value", tags = "3, 4, 6, 8")]
     pub value: Option<property_value::Value>,
 }
 
@@ -123,6 +144,9 @@ pub mod property_value {
         /// `long_value`.
         #[prost(uint64, tag = "4")]
         LongValue(u64),
+        /// `double_value`.
+        #[prost(double, tag = "6")]
+        DoubleValue(f64),
         /// `string_value`.
         #[prost(string, tag = "8")]
         StringValue(String),
@@ -131,6 +155,7 @@ pub mod property_value {
 
 const UINT32: u32 = 7;
 const UINT64: u32 = 8;
+const DOUBLE: u32 = 10;
 const STRING: u32 = 12;
 
 fn property(value: &SpProp) -> PropertyValue {
@@ -139,6 +164,7 @@ fn property(value: &SpProp) -> PropertyValue {
         SpProp::UInt32(v) => (UINT32, v.map(V::IntValue)),
         SpProp::UInt64(v) => (UINT64, v.map(V::LongValue)),
         SpProp::String(v) => (STRING, v.clone().map(V::StringValue)),
+        SpProp::Double(v) => (DOUBLE, v.map(V::DoubleValue)),
     };
     PropertyValue {
         r#type: Some(code),
@@ -157,6 +183,12 @@ fn metric(m: &sp::Metric) -> Metric {
         MetricValue::Boolean(x) => V::BooleanValue(*x),
         MetricValue::String(x) => V::StringValue(x.clone()),
         MetricValue::Bytes(x) => V::BytesValue(x.clone()),
+        MetricValue::Template(t) => V::TemplateValue(Template {
+            version: t.version.clone(),
+            metrics: t.metrics.iter().map(metric).collect(),
+            template_ref: t.template_ref.clone(),
+            is_definition: Some(t.is_definition),
+        }),
     });
     let properties = (!m.properties.is_empty()).then(|| PropertySet {
         keys: m.properties.iter().map(|p| p.key.to_owned()).collect(),

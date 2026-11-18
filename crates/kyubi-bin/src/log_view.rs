@@ -147,7 +147,7 @@ pub fn verify(config: &Path, args: &VerifyArgs) -> anyhow::Result<()> {
 
 /// The log's folder: `--log` if given, else `[edge] log_dir` of the configuration, else
 /// `data/raw`. A configuration that cannot be read is not an error here; `read` says so itself.
-fn log_dir(config: &Path, given: Option<&Path>) -> PathBuf {
+pub(crate) fn log_dir(config: &Path, given: Option<&Path>) -> PathBuf {
     match given {
         Some(dir) => dir.to_owned(),
         None => Channels::load(config).map_or_else(
@@ -411,6 +411,99 @@ impl Names {
     }
 }
 
+/// A point's latest record as `kyubi read --json` describes it, for the screens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Latest {
+    pub point: String,
+    pub meaning: Option<String>,
+    pub value: Option<String>,
+    pub unit: Option<String>,
+    pub quality: Option<String>,
+    pub at_ms: Option<i64>,
+    pub gap: Option<(String, i64)>,
+}
+
+impl Names {
+    /// Names with one mapped meaning and its channel, for tests that need no installed source.
+    #[cfg(test)]
+    pub(crate) fn with_meaning(
+        channel: &SourceChannel,
+        meaning: &str,
+        unit: Option<&str>,
+        also: &[SourceChannel],
+    ) -> Self {
+        let mut names = Self::default();
+        for other in also {
+            names.channels.insert(other.id(), other.clone());
+        }
+        names.mapped.insert(
+            (channel.device.as_str().to_owned(), channel.address.as_str().to_owned()),
+            (meaning.to_owned(), unit.map(str::to_owned)),
+        );
+        names.channels.insert(channel.id(), channel.clone());
+        names
+    }
+
+    /// The source's own name for a channel id, the same text a reading shows as its PLC tag.
+    pub(crate) fn point_of(&self, envelope: &Envelope) -> Option<String> {
+        let channel = match envelope.record() {
+            Record::RawPayload(reading) => Some(&reading.channel),
+            Record::DataGap(gap) => self.channels.get(&gap.channel),
+            _ => return None,
+        };
+        Some(match channel {
+            Some(c) => format!("{} {}", c.device.as_str(), crate::adapter_names::name(c)),
+            None => match envelope.record() {
+                Record::DataGap(gap) => format!("channel {}", &gap.channel.to_string()[..8]),
+                _ => return None,
+            },
+        })
+    }
+
+    /// The same reading or gap `read` would show, named with the current mapping.
+    pub(crate) fn latest_of(&self, envelope: &Envelope, policy: InspectionPolicy) -> Option<Latest> {
+        let point = self.point_of(envelope)?;
+        let meaning = |channel: Option<&SourceChannel>| {
+            channel.and_then(|c| {
+                self.mapped
+                    .get(&(c.device.as_str().to_owned(), c.address.as_str().to_owned()))
+                    .cloned()
+            })
+        };
+        let default_words = kyubi_core::presentation::QualityWords::default();
+        let words = self.quality.as_ref().unwrap_or(&default_words);
+        let line = Line::of(envelope, self, policy);
+        let at_ms = line.time.map(TimestampMs::get);
+        match (&line.what, envelope.record()) {
+            (What::Reading { value, quality, .. }, Record::RawPayload(reading)) => {
+                let mapped = meaning(Some(&reading.channel));
+                Some(Latest {
+                    point,
+                    meaning: mapped.as_ref().map(|m| m.0.clone()),
+                    value: Some(value.text.clone()),
+                    unit: mapped.and_then(|m| m.1),
+                    quality: quality.map(|(class, _)| words.word(class).to_owned()),
+                    at_ms,
+                    gap: None,
+                })
+            }
+            (What::Gap { cause, last_seen, .. }, Record::DataGap(gap)) => {
+                let mapped = meaning(self.channels.get(&gap.channel));
+                Some(Latest {
+                    point,
+                    meaning: mapped.as_ref().map(|m| m.0.clone()),
+                    value: None,
+                    unit: mapped.and_then(|m| m.1),
+                    quality: None,
+                    at_ms,
+                    gap: Some((cause_word(*cause).to_owned(), last_seen.get())),
+                })
+            }
+            _ => None,
+        }
+    }
+}
+
 /// The confirmed mappings in the mapping file `file`, checked against the configuration. A
 /// missing file gives none.
 pub(crate) fn mappings_at(
@@ -588,6 +681,11 @@ impl Line {
                 what: What::Other(event.to_string()),
             },
             Record::RuntimeConfig(event) => Self {
+                id,
+                time: Some(event.at),
+                what: What::Other(event.to_string()),
+            },
+            Record::AccessAudit(event) => Self {
                 id,
                 time: Some(event.at),
                 what: What::Other(event.to_string()),

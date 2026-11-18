@@ -1,6 +1,9 @@
 # Development-only resource limits. Percent CPU is one logical core = 100%.
 default_scenario = "cycles"
 poll_seconds = 0.5
+# Only the expendable atomic status cache retries Windows rename-sharing errors.
+snapshot_read_attempts = 8
+snapshot_read_retry_seconds = 0.01
 catchup_seconds = 90
 # Independent read/count drain starts after the collector stops; it must not
 # inherit a destination catch-up deadline that has already expired.
@@ -109,3 +112,11 @@ phase = [{ name = "outage", fraction = 1.0, available = false, kills = 5 }]
 [scenario.steady]
 description = "Selected-channel scale/readiness measurement without repeated restarts"
 phase = [{ name = "steady", fraction = 1.0, available = true, kills = 0 }]
+
+[scenario.restarts]
+description = "Load, destination outage and catch-up, with one kill in each phase"
+phase = [
+    { name = "load", fraction = 0.25, available = true, kills = 1 },
+    { name = "outage", fraction = 0.25, available = false, kills = 1 },
+    { name = "catch-up", fraction = 0.5, available = true, kills = 1 },
+]

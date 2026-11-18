@@ -34,8 +34,21 @@ Done, in the product:
 - [x] Generic shape: relationship rules, derived normalised tables, writing into a site's own tables
 - [x] Stress tool, stage one: counts sent, sealed and delivered through outages and kills
 - [x] Core code follows the Rust guidelines audit: typed errors, documented errors, one public path
+- [x] 20,000 points: nothing lost silently; OPC UA and Kafka about 12x faster (2026-11-18)
+- [x] Rules 1A0, web slice part A, Sparkplug templates, more stress protocols merged (2026-11-18)
 
 Built, waiting for inspection on the laptop, in this order:
+
+First use, found by walking through Kyubi as a new user (2026-11-17; for the service and installer work, M2):
+- [ ] No command packs an adapter: copy, hash and manifest by hand
+- [ ] Discovered addresses are printed but not put into the form; typed twice; the channel line format is shown nowhere
+- [ ] "enterprise: required hierarchy component" does not say where to set it; a missing dictionary makes even "temperature" unknown, and a wrong guess gives a generic schema error
+- [ ] After editing the config, every command (even read) fails with "refresh and apply the workspace" without naming how; the workspace preview shows 0 enabled
+- [ ] Status says Fresh and up for about 20 s after Kyubi was killed; counts only the current run
+- [ ] verify shows an acknowledged head below the head with no explanation
+- [ ] A restart log line prints Rust debug text; piped output shows broken characters (encoding)
+- [ ] The terminal workspace says "Collection is not running" while it is collecting
+- [ ] mapping export complains about --keep that was never passed
 
 Parked (raised by the owner 2026-11-17; nothing starts until the pieces in flight are done):
 - [ ] Packaging: installer with machine code only, signed image, Helm chart, licence per site,
@@ -55,7 +68,20 @@ Parked (raised by the owner 2026-11-17; nothing starts until the pieces in fligh
       remote and privileged access through the site's existing PAM/bastion, never our own
 - [ ] Retention at the site ("keep N days or N GB"), with the log compression item below
 - [ ] NATS output; Ask with a small scoped model; vector index for Ask
+- [ ] OCPP: Kyubi as the chargers' management system (owner 2026-11-18), after NATS
+- [ ] Self-adjusting sizes: reader pages and destination batches sized from memory budget and
+      measured acknowledgements, no fixed counts; then every adapter's read and write tested
+      to its own measured top rate (owner 2026-11-18)
 - [ ] Bias in mapping evidence: rubber-stamped confirms, unmapped things never counted
+
+Found by the stress cases merged 2026-11-18 (fix next, on the laptop, before new work):
+- [ ] Collector CPU over its budget right after each restart (230-283 % sampled vs 200 %), and
+      fresh channels not seen within the restart readiness budget; every stress case (hole 39)
+- [ ] DNP3 order after a kill: an event sent just before a kill is re-sent after the class 0
+      snapshot, so the destination gets an older value after a newer one (nothing lost)
+- [ ] The declared-address list is capped at 4,096 bytes per setup (about 500 MELSEC words /
+      300 DNP3 points); large selections are refused
+- [ ] Stress cases need ~1.4 GB of disk each; the smoke set stops on low disk (14 GB free now)
 
 Next, in this order:
 - [ ] Log trimming and compression (design shown to the owner first)

@@ -1,0 +1,103 @@
+# See your machine make sense, in a browser
+
+Like the dial board in a control room: one screen shows which machines are talking, what each
+one says right now, and which signals nobody has named yet, and you name them there. Kyubi
+serves this page itself, on this computer only, behind a login. It needs no internet.
+
+## Try it
+
+From the repository root, with the pinned Rust toolchain, Python 3.11 or later and Node.js 22.
+`python3 tools/build_setup.py` names any tool that is missing.
+
+1. Build the page and Kyubi (the page is built into the `kyubi` program):
+
+```bash
+python3 tools/checks.py web
+```
+
+Expect, at the end: `CHECKED: web type check, lint, build, tests, licences and advisories`.
+(Until the owner records the two open web dependency decisions, it ends with
+`CHECK FAILED: web dependency policy: axe-core@... MPL-2.0; picomatch ...` after the build
+and tests have passed; the page is built either way.)
+
+```bash
+cargo build --locked -p kyubi-bin -p native-melsec-mc
+```
+
+2. In a second terminal, start the Mitsubishi memory simulator on a fixed port:
+
+```bash
+python3 connectors/native-melsec-mc/simulate.py 15020
+```
+
+Expect: `READY 127.0.0.1:15020`. Leave it running.
+
+3. Prepare a new folder: the package installed, four memory points connected (D:100, D:101,
+D:102, M:7), and Kyubi's first guesses stored as tags it is not sure of:
+
+```bash
+python3 tools/first-slice/prepare.py "$HOME/kyubi-first-slice" --endpoint 127.0.0.1:15020 --no-build
+```
+
+Expect the last two lines: `Prepared /home/you/kyubi-first-slice` and
+`Start Kyubi: .../target/debug/kyubi --config /home/you/kyubi-first-slice/channels.toml run`.
+The folder's `front-door.toml` has `enabled = true`: the page opens on 127.0.0.1 only.
+
+4. Choose your login token and start Kyubi with it (PowerShell: `$env:KYUBI_FRONT_DOOR_TOKEN = "..."`):
+
+```bash
+export KYUBI_FRONT_DOOR_TOKEN=my-own-long-local-token-2026
+./target/debug/kyubi --config "$HOME/kyubi-first-slice/channels.toml" run
+```
+
+Expect, among the first lines:
+
+```text
+Web front door: http://127.0.0.1:9470/ (log in with your front door token)
+Devices:  press-line (4 channels)
+Channels: 4 (0 mapped, 4 unmapped)
+Running; stop with Ctrl+C or SIGTERM.
+```
+
+5. Open http://127.0.0.1:9470/ and click through:
+
+| Click | What you see |
+| --- | --- |
+| Log in with a wrong token | "That token was not accepted. Check it and try again." Nothing else opens. |
+| Log in with your token | **Home**: "Sources" says `1 of 1 reading`; "Needs you" says `4 tags Kyubi is not sure of` and *Review them*. |
+| **Sources** in the left rail | The source `press-line`, state **Reading**, its last reading time and count. Below, *Latest readings*: `press-line D:100` ... `press-line M:7`, values changing every refresh, meaning "Not mapped yet", quality "No quality from source" (this memory protocol sends none). |
+| **Model** | *Tags Kyubi is not sure of*: D:100, D:101, D:102 and M:7, each with Kyubi's guess (`Signal: d-100`), confidence `Low` and why. D:100 offers **Confirm this and 2 like it**. *Plant*: "Not in the plant: 4 not sure, 0 answered No, 0 not in the mapping." |
+| **Confirm this and 2 like it** on D:100, then **Confirm** in the question | "Recorded in the mapping history." D:100 to D:102 leave the list. |
+| **Correct** on M:7, set *Signal* to `door-closed`, **Confirm with these values**, **Confirm** | "Recorded in the mapping history." and "Kyubi is sure of every tag it has seen." |
+| **Sources** again | D:100 shows `demo-company/demo-site/press-hall/line-1/press-1/d-100`; M:7 shows `.../press-1/door-closed`. |
+| **Model**, *Plant* | `demo-company` (enterprise); open it down to `press-1` and its four signals. |
+| **Rules**, **Approvals**, **Outputs** or **Settings** | "Not in this version". |
+
+The changes are recorded exactly as a workbook import would record them:
+
+```bash
+./target/debug/kyubi --config "$HOME/kyubi-first-slice/channels.toml" read --mapping-history
+```
+
+Expect two lines from the preparation (by your own user name) and one per change you
+confirmed: `mapping import by local-operator of kyubi-web.csv: 3 added ...` for the look-alikes
+and `... 1 added ...` for the correction.
+
+## When it goes wrong
+
+- **Stop Kyubi** (Ctrl+C) with the page open: within one refresh the page says
+  "Kyubi is not answering ... Nothing on this page is live until it answers again." and stops
+  showing values. Start Kyubi again and log in again.
+- **Stop the simulator**: within a few seconds the source shows **Down, trying again** with the
+  cause (`connect failed: source operation rejected: Disconnected`) and the next try; each
+  reading turns into "No data since ... (disconnected)" under its meaning.
+- **Someone changed the mapping since you opened Model** (for example an import in another
+  window): your confirm is refused with "Someone changed the mapping since you opened this.
+  Look at it again before you confirm." Nothing is stored.
+- **A tag Kyubi cannot confirm as it stands** shows "Before it can be confirmed" with what is
+  missing, and **Confirm** is greyed out; use **Correct**.
+- `kyubi run` stops with "the web front door opens only on this computer's own address
+  (127.0.0.1) and with login_required = true" if `front-door.toml` asks for anything else, and
+  with "Front door credentials are missing or ambiguous" if `KYUBI_FRONT_DOOR_TOKEN` is unset.
+- Every refusal (no login, a wrong token, a stale or unknown change) is sealed in
+  `state/access-log` beside the readings, without the token.

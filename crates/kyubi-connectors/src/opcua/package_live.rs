@@ -17,7 +17,7 @@ use std::{
         Arc,
         atomic::{AtomicU64, Ordering},
     },
-    task::{Context, Poll, Waker},
+    task::Poll,
 };
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -73,6 +73,18 @@ impl AlarmSink for Notices {
             self.lost();
         }
     }
+}
+
+/// One non-blocking look at a stream, outside Tokio's cooperative budget.
+///
+/// A page is filled with whatever the driver already holds. Polled inside the
+/// budget, Tokio answers Pending after about 128 channel operations although
+/// values are ready; the page then ended early and every read carried 127
+/// values, capping intake near 1,200 values/s whatever the plant offered.
+async fn look<S: futures_core::Stream + ?Sized>(
+    mut stream: std::pin::Pin<&mut S>,
+) -> Poll<Option<S::Item>> {
+    tokio::task::unconstrained(poll_fn(|cx| Poll::Ready(stream.as_mut().poll_next(cx)))).await
 }
 
 /// Local control state only; subscriptions, reconnects, gaps, timers and the
@@ -253,10 +265,7 @@ impl Live {
                 } else if self.ended {
                     break;
                 } else {
-                    let polled = {
-                        let mut cx = Context::from_waker(Waker::noop());
-                        self.stream.as_mut().poll_next(&mut cx)
-                    };
+                    let polled = look(self.stream.as_mut()).await;
                     let item = match polled {
                         Poll::Ready(item) => item,
                         Poll::Pending if self.stopping && events.is_empty() => {
@@ -317,5 +326,36 @@ impl Live {
 impl Drop for Live {
     fn drop(&mut self) {
         self.stop.cancel();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Regression (2026-11-18): a page stopped at 127 ready values because a
+    /// budget-forced Pending was read as "nothing ready". Every queued value
+    /// must be seen in one task, with no await between looks.
+    #[tokio::test(flavor = "current_thread")]
+    async fn one_look_per_value_sees_every_ready_value_past_the_cooperative_budget() {
+        const READY: usize = 1_000;
+        let (sender, mut receiver) = mpsc::channel(READY);
+        for value in 0..READY {
+            sender.try_send(value).expect("capacity holds every value");
+        }
+        let mut stream = futures_util::stream::poll_fn(move |cx| receiver.poll_recv(cx));
+        let mut stream = std::pin::Pin::new(&mut stream);
+        let mut seen = Vec::with_capacity(READY);
+        while let Poll::Ready(Some(value)) = look(stream.as_mut()).await {
+            seen.push(value);
+            if seen.len() == READY {
+                break;
+            }
+        }
+        assert_eq!(seen, (0..READY).collect::<Vec<_>>());
+        assert!(
+            look(stream.as_mut()).await.is_pending(),
+            "nothing more is ready"
+        );
     }
 }

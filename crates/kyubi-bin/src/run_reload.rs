@@ -587,7 +587,7 @@ pub(crate) async fn serve(
         let mut tick=tokio::time::interval(Duration::from_millis(policy.reload_interval_ms.get()));tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tokio::select! {biased;()=stop.cancelled()=>break,_=tick.tick()=>{}}
-            match crate::names::poll(&watch.config,factory.browse.as_ref()).await {
+            match crate::names::poll(&watch.config,&watch.active,factory.browse.as_ref()).await {
                 Ok(())=>names_error=None,
                 Err(error)=>{let cause=format!("{error:#}");if names_error.as_ref()!=Some(&cause){tracing::warn!("Names file not imported; previous proposals retained: {cause}");names_error=Some(cause);}}
             }

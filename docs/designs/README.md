@@ -3,12 +3,15 @@
 Every screen design lives here on main, so nothing waits on a side branch. Open a file in a
 browser to see it. Newest first.
 
+Design principles that bind every screen (and say how to read the designs below): .claude/skills/kyubi-ui-design/SKILL.md.
+
 | File | What it is | Made | Status |
 |---|---|---|---|
+| kyubi-ui-v26.html | The owner's v26: all sites and impact of a fault on Home, data flow per site (sources, edge, outputs), Ask with its structural fix, roles to view as, a new PLC found, add an adapter | 2026-11-17 | Owner's, the current target |
 | kyubi-ui-v3.html | New-site set-up, screen by screen: name, schema, In, tag names, Out, check and start | 2026-11-14 | Waiting for the owner's reaction |
 | kyubi-ui-one-spine.html | A builder's attempt at one coherent mockup: one spine, one change path, three ways into a new site | 2026-11-13 | Draft; not accepted. The owner's method is screen by screen, not a whole rewrite |
 | kyubi-ui-v2.html | The owner's second mockup | 2026-11-13 | Owner's |
-| kyubi-ui.html | The owner's first mockup: the target the web screen is built towards | 2026-11-13 | Owner's, the target |
+| kyubi-ui.html | The owner's first mockup | 2026-11-13 | Owner's; superseded by v26 |
 | home-export/ | The Home screen exported with exact colours, type and spacing | 2026-11-13 | Reference for building |
 
 Records of how each was made: tasks/lanes/ui-mockup.md, tasks/lanes/ui-onboarding.md.

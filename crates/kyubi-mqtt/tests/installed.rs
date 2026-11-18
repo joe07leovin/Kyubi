@@ -316,6 +316,92 @@ async fn installed_sparkplug_delivery_contract() {
     .await;
 }
 
+/// The same unmodified delivery and context contracts (kills, broker down,
+/// restart, replica, context change) with `shape = "templates"`: this test
+/// binary runs itself again with the shipped layout, switched to templates,
+/// pinned through the reviewed package-data envelope.
+#[tokio::test]
+async fn installed_sparkplug_contracts_pass_with_templates_on() {
+    use sha2::Digest as _;
+    if std::env::var_os(kyubi_fs::TEXT_PINS_ENV).is_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let text = include_str!("../../../config/publication-layout.toml")
+            .replace(r#"shape = "flat""#, r#"shape = "templates""#);
+        let path = dir.path().join("layout.toml");
+        std::fs::write(&path, &text).unwrap();
+        let pin = kyubi_fs::PinnedText {
+            path,
+            sha256: sha2::Sha256::digest(text.as_bytes())
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect(),
+            bytes: text.len().try_into().unwrap(),
+        };
+        let envelope =
+            serde_json::to_string(&std::collections::BTreeMap::from([("layout.toml", pin)]))
+                .unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "installed_sparkplug_contracts_pass_with_templates_on",
+                "--exact",
+                "--nocapture",
+            ])
+            .env(kyubi_fs::TEXT_PINS_ENV, envelope)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && stdout.contains("1 passed"),
+            "{stdout}\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        return;
+    }
+    let layout = kyubi_mqtt::layout::Layout::load("layout.toml").unwrap();
+    assert!(
+        layout.sparkplug.unwrap().templates(),
+        "the pinned layout is in use"
+    );
+    conformance::contract(
+        Installed::new(Format::Sparkplug),
+        Installed::new(Format::Sparkplug),
+        Installed::new(Format::Sparkplug),
+    )
+    .await;
+    let installed = Installed::new(Format::Sparkplug);
+    conformance::context_contract(installed.as_ref(), &installed.policy()).await;
+    // The context model's kind is born as a definition and the point as its instance.
+    let messages = installed.publications.lock().unwrap();
+    let template = |topic: &str| {
+        messages
+            .iter()
+            .filter(|(t, _, _)| t.contains(topic))
+            .filter_map(|(_, body, _)| kyubi_mqtt::sparkplug_proto::decode(body).ok())
+            .flat_map(|p| p.metrics)
+            .filter_map(|m| match m.value {
+                Some(kyubi_mqtt::sparkplug_proto::metric::Value::TemplateValue(t)) => {
+                    Some((m.name, t))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let definitions = template("/NBIRTH/");
+    assert!(
+        definitions
+            .iter()
+            .any(|(name, t)| name.as_deref() == Some("_types_/vessel")
+                && t.is_definition == Some(true)),
+        "{definitions:?}"
+    );
+    assert!(
+        template("/DBIRTH/")
+            .iter()
+            .any(|(_, t)| t.template_ref.as_deref() == Some("vessel"))
+    );
+    println!("templates: {} definitions born", definitions.len());
+}
+
 #[tokio::test]
 async fn delivery_preserves_transport_cause_instead_of_hiding_it_until_timeout() {
     let installed = Installed::new(Format::Json);

@@ -43,6 +43,8 @@ pub fn run(
         kyubi_core::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<ReadServices>,
 ) -> anyhow::Result<()> {
+    let door = crate::front_door::door_settings(config)?;
+    let door_credentials = credentials.clone();
     let setup = prepare_setup(config, args, credentials)?;
     let packages = build_packages(config, setup.edge.clone(), setup.settings)?;
     let status_every = Duration::from_millis(setup.settings.runtime.status_interval_ms.get());
@@ -53,6 +55,19 @@ pub fn run(
     runtime.block_on(async {
         let stop = CancellationToken::new();
         tokio::spawn(stop_on_signal(stop.clone()));
+        if let Some(settings) = door {
+            // In this process: no second program to start, and it stops with the run.
+            let ports = crate::front_door::Ports::start(config, crate::log_view::now)?;
+            let server =
+                kyubi_front_door::Server::bind(settings, ports.engine(), door_credentials.as_ref())
+                    .await
+                    .map_err(|e| anyhow!("the web front door cannot start: {e}"))?;
+            let address = server
+                .local_addr()
+                .map_err(|e| anyhow!("the web front door cannot start: {e}"))?;
+            println!("Web front door: http://{address}/ (log in with your front door token)");
+            tokio::spawn(server.serve(stop.clone().cancelled_owned()));
+        }
         let mut out = std::io::stdout();
         pipeline(setup, stop, status_every, &mut out, packages)
             .await
@@ -380,6 +395,12 @@ async fn pipeline(
         mpsc::channel::<BackfillOutput>(runtime_policy.backfill_queue.get());
     let recent = Arc::new(Recent::with_policy(setup.settings.recovery));
     let runtime_reader = wal.reader();
+    // The writer already verified this log. Its lock-free reader publishes only
+    // synced batches and the growing sparse index. A detached reopen would verify
+    // everything again and leave delivery rescanning each new segment per batch.
+    let kokonoe = setup.kokonoe.map(|prepared| {
+        crate::run_kokonoe::KokonoeTasks::from_writer(prepared.alarmed(&sink), &wal)
+    });
     let (runtime_audit, runtime_requests) = mpsc::channel(runtime_policy.audit_queue.get());
     let writer = tokio::spawn(seal(
         wal,
@@ -396,29 +417,6 @@ async fn pipeline(
         stop.clone(),
     ));
 
-    // A reader of the same log, without its lock, for the backfill tasks; if it cannot be opened
-    // the run goes on without backfill.
-    let reader = match crate::log_view::open_with_policy(&setup.log_dir, setup.settings.storage) {
-        Ok(reader) => Some(reader),
-        Err(e) => {
-            tracing::warn!("backfill is off: {e:#}");
-            None
-        }
-    };
-    // Kokonoe: its own tasks over the same detached reader; never on the ingest path.
-    let kokonoe = match (setup.kokonoe, &reader) {
-        (Some(prepared), Some(reader)) => {
-            Some(crate::run_kokonoe::KokonoeTasks::spawn(
-                prepared.alarmed(&sink),
-                reader,
-            ))
-        }
-        (Some(_), None) => {
-            tracing::warn!("kokonoe is off: the log cannot be read");
-            None
-        }
-        (None, _) => None,
-    };
     let factory = SourceFactory {
         browse: packages.browse,
         packages: packages.source,

@@ -6,3 +6,9 @@ __pycache__/
 
 # Optional durable local build tools, never shipped or committed.
 /.build-tools/
+
+# Web screens: dependencies and the build are made from web/package-lock.json.
+/web/node_modules/
+/web/dist/
+/web/cypress/screenshots/
+/web/cypress/videos/

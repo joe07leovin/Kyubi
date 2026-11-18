@@ -1,6 +1,49 @@
 """Sample only the owned collector tree using psutil's portable process API."""
 import time
 import os
+import json
+
+
+def cache_open(path):
+    if os.name != "nt":
+        return path.open("rb")
+    import _winapi
+    import msvcrt
+    # Win32 format constants: GENERIC_READ, FILE_SHARE_READ|WRITE|DELETE,
+    # OPEN_EXISTING. Python io.open discards winerror, so use the standard
+    # library Win32 binding to retain the exact replacement failure code.
+    handle = _winapi.CreateFile(str(path), 0x80000000, 0x1 | 0x2 | 0x4, 0, 3, 0, 0)
+    try:
+        descriptor = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    except BaseException:
+        _winapi.CloseHandle(handle)
+        raise
+    try:
+        return os.fdopen(descriptor, "rb")
+    except BaseException:
+        os.close(descriptor)
+        raise
+
+
+def snapshot(path, policy):
+    """Read an atomic cache, retrying only Windows replacement sharing failures.
+
+    MoveFileEx can leave the replaced name briefly delete-pending (ERROR_ACCESS_DENIED)
+    or shared (ERROR_SHARING_VIOLATION). Neither means a partial JSON file. Bound the
+    wait; permanent ACL errors and all other faults still fail the measurement.
+    """
+    for attempt in range(policy["snapshot_read_attempts"]):
+        try:
+            with cache_open(path) as source:
+                data = source.read(policy["maximum_line_bytes"] + 1)
+            if len(data) > policy["maximum_line_bytes"]:
+                raise RuntimeError("Operations snapshot exceeds measurement input budget")
+            return json.loads(data.decode("utf-8"))
+        except PermissionError as error:
+            if (getattr(error, "winerror", None) not in (5, 32)
+                    or attempt + 1 == policy["snapshot_read_attempts"]):
+                raise
+            time.sleep(policy["snapshot_read_retry_seconds"])
 
 
 def normalized(path):

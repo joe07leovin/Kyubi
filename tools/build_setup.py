@@ -94,6 +94,10 @@ def environment(require_java=False, docker=False):
                                 text=True, capture_output=True)
         if result.returncode:
             raise RuntimeError(f"Build tool {name} failed: install a working copy")
+        if name == "node":
+            major = result.stdout.strip().lstrip("v").split(".")[0]
+            if major != str(POLICY["node"]["major"]):
+                raise RuntimeError(f"Missing pinned Node.js {POLICY['node']['major']}: found {result.stdout.strip()}")
         if name == "rustc":
             pinned = tomllib.loads((ROOT / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
             if pinned not in result.stdout.split():

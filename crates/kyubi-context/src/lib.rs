@@ -38,6 +38,7 @@ pub mod dictionary_pack;
 pub mod pack_files;
 pub mod source_names;
 
+pub mod engineering;
 /// Declared context projections.
 pub mod shape;
 

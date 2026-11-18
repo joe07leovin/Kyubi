@@ -1,0 +1,12 @@
+# Permissive licences npm packages use that the Rust allow-list (deny.toml) does not name.
+# The web check allows deny.toml's list plus these. Anything else (copyleft, unknown) is a
+# dated owner decision in .github/checks.toml with scope "npm-licence", never added here.
+[[allow]]
+licence = "BlueOak-1.0.0"
+reason = "Blue Oak Model License: OSI-approved permissive, no copyleft (glob tooling under the linter)"
+[[allow]]
+licence = "Python-2.0"
+reason = "Python Software Foundation licence: OSI-approved permissive (argparse port under the linter)"
+[[allow]]
+licence = "CC-BY-4.0"
+reason = "Attribution-only data licence for the browser support table read at build time; not shipped"

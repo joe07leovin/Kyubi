@@ -1,0 +1,116 @@
+// The API layer: the only code that talks to the engine. Same origin only; the person's token
+// is sent as a bearer header and never stored beyond this browser tab.
+import * as d from './decode';
+import type {
+  ErrorCode,
+  JobHandle,
+  LookQuery,
+  MappingEdit,
+  PageRequest,
+  PlantView,
+  Progress,
+  ReadingsView,
+  Review,
+  ScreenSettings,
+  SourcesView,
+  UnknownWord,
+  Page,
+  UnsureView,
+} from './types';
+
+/** The engine did not answer at all: Kyubi is stopped or the network is down. */
+export class Unreachable extends Error {
+  constructor() {
+    super('unreachable');
+    this.name = 'Unreachable';
+  }
+}
+
+/** The engine answered with a fixed refusal. */
+export class Refused extends Error {
+  constructor(readonly code: ErrorCode) {
+    super(code);
+    this.name = 'Refused';
+  }
+}
+
+export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
+
+export class Client {
+  constructor(
+    private readonly token: string,
+    private readonly fetcher: Fetch = (input, init) => fetch(input, init),
+  ) {}
+
+  private async call<T>(path: string, body: unknown, decoder: (v: unknown) => T): Promise<T> {
+    let response: Response;
+    try {
+      response = await this.fetcher(path, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        credentials: 'omit',
+        cache: 'no-store',
+      });
+    } catch {
+      throw new Unreachable();
+    }
+    let value: unknown;
+    try {
+      value = await response.json();
+    } catch {
+      throw new Unreachable();
+    }
+    if (!response.ok) {
+      throw new Refused(d.decode(d.refusal, value).error);
+    }
+    return decoder(value);
+  }
+
+  private look<T>(query: LookQuery, decoder: Parameters<typeof d.decode<T>>[0]): Promise<T> {
+    return this.call('/v1/look', query, (v) => d.decode(decoder, v));
+  }
+
+  screens(): Promise<ScreenSettings> {
+    return this.look({ operation: 'screens' }, d.screenSettings);
+  }
+
+  sources(): Promise<SourcesView> {
+    return this.look({ operation: 'sources' }, d.sourcesView);
+  }
+
+  readings(page: PageRequest): Promise<ReadingsView> {
+    return this.look({ operation: 'readings', ...page }, d.readingsView);
+  }
+
+  plant(parent: string | null, page: PageRequest): Promise<PlantView> {
+    return this.look({ operation: 'plant', parent, ...page }, d.plantView);
+  }
+
+  unsure(page: PageRequest): Promise<UnsureView> {
+    return this.look({ operation: 'unsure', ...page }, d.unsureView);
+  }
+
+  unknownWords(page: PageRequest): Promise<Page<UnknownWord>> {
+    return this.look({ operation: 'unknown_words', ...page }, d.unknownWords);
+  }
+
+  /** Review an edit on the view it was made on; a stale view is refused with `conflict`. */
+  review(view: string, edit: MappingEdit): Promise<Review> {
+    return this.call(
+      '/v1/context/review',
+      { resource: 'mapping', candidate: { id: 'mapping', digest: view }, edit },
+      (v) => d.decode(d.reviewResult, v),
+    );
+  }
+
+  apply(review: Review): Promise<JobHandle> {
+    return this.call('/v1/context/apply', { digest: review.digest, approvals: [] }, (v) =>
+      d.decode(d.jobHandle, v),
+    );
+  }
+
+  progress(job: JobHandle): Promise<Progress> {
+    return this.call('/v1/jobs/progress', job, (v) => d.decode(d.progress, v));
+  }
+}

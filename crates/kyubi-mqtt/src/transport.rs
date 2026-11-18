@@ -71,6 +71,10 @@ struct Shared {
     broker: Option<usize>,
     observer: Option<Arc<dyn PublishObserver>>,
     sent: HashMap<PublishToken, Instant>,
+    /// Publications received on the subscribed filters, bounded.
+    inbound: Option<mpsc::Sender<(String, Vec<u8>)>>,
+    /// Received publications dropped because the inbound queue was full.
+    inbound_dropped: u64,
 }
 
 type SharedState = Arc<Mutex<Shared>>;
@@ -122,6 +126,8 @@ pub struct MqttKokonoeTransport {
     shared: SharedState,
     acks: Option<mpsc::Receiver<PublishToken>>,
     next_token: u64,
+    subscriptions: Vec<String>,
+    inbound: Option<mpsc::Receiver<(String, Vec<u8>)>>,
 }
 
 impl MqttKokonoeTransport {
@@ -149,6 +155,8 @@ impl MqttKokonoeTransport {
             shared: SharedState::default(),
             acks: None,
             next_token: 0,
+            subscriptions: Vec::new(),
+            inbound: None,
         }
     }
 
@@ -320,6 +328,21 @@ impl KokonoeTransport for MqttKokonoeTransport {
                         }
                         let (tx, rx) = mpsc::channel(self.settings.ack_capacity as usize);
                         lock(&self.shared).pending_session = Some(ack.session_present);
+                        // Received publications share the request handoff's bound.
+                        let (inbound_tx, inbound_rx) =
+                            mpsc::channel(self.settings.request_capacity as usize);
+                        lock(&self.shared).inbound =
+                            (!self.subscriptions.is_empty()).then_some(inbound_tx);
+                        self.inbound = Some(inbound_rx);
+                        for filter in &self.subscriptions {
+                            if let Err(err) = client.try_subscribe(filter.clone(), QoS::AtLeastOnce)
+                            {
+                                tracing::warn!(error = %err, "kokonoe transport could not subscribe");
+                                return Err(KokonoeTransportError::Connection(format!(
+                                    "{broker}: subscribe refused"
+                                )));
+                            }
+                        }
                         self.client = Some(client);
                         self.acks = Some(rx);
                         self.driver = Some(spawn_driver(
@@ -363,6 +386,14 @@ impl KokonoeTransport for MqttKokonoeTransport {
 
     fn set_will(&mut self, topic: &str, payload: Vec<u8>) {
         self.will = Some((topic.to_owned(), payload));
+    }
+
+    fn set_subscriptions(&mut self, filters: Vec<String>) {
+        self.subscriptions = filters;
+    }
+
+    fn try_next_message(&mut self) -> Option<(String, Vec<u8>)> {
+        self.inbound.as_mut()?.try_recv().ok()
     }
 
     fn try_next_session(&mut self) -> Option<bool> {
@@ -599,6 +630,21 @@ fn spawn_driver(
                                     "MQTT acknowledgement budget invariant failed; replay from persisted position required"
                                 );
                                 return;
+                            }
+                        }
+                    }
+                }
+                Ok(Event::Incoming(Incoming::Publish(publish))) => {
+                    let mut shared = lock(&shared);
+                    if let Some(inbound) = &shared.inbound {
+                        let message = (publish.topic.clone(), publish.payload.to_vec());
+                        if let Err(mpsc::error::TrySendError::Full(_)) = inbound.try_send(message) {
+                            shared.inbound_dropped += 1;
+                            if shared.inbound_dropped.is_power_of_two() {
+                                tracing::warn!(
+                                    dropped = shared.inbound_dropped,
+                                    "kokonoe transport inbound queue full; received messages dropped"
+                                );
                             }
                         }
                     }
@@ -972,6 +1018,89 @@ mod tests {
 
         transport.disconnect().await.unwrap();
         assert!(!transport.is_connected());
+    }
+
+    /// A broker that accepts, reads what the client sends (CONNECT, then the
+    /// SUBSCRIBEs), then sends `count` QoS 0 publications on `topic`.
+    async fn commanding(
+        count: usize,
+        topic: &'static str,
+    ) -> (u16, tokio::sync::mpsc::Receiver<Vec<u8>>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (tx, rx) = tokio::sync::mpsc::channel(16);
+        tokio::spawn(async move {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                return;
+            };
+            let mut buf = vec![0u8; 512];
+            let _ = socket.read(&mut buf).await;
+            let _ = socket.write_all(&[0x20, 0x02, 0x00, 0x00]).await;
+            // The subscriptions follow the CONNACK.
+            let mut seen = Vec::new();
+            while !seen.windows(topic.len()).any(|w| w == topic.as_bytes()) {
+                let n = socket.read(&mut buf).await.unwrap_or(0);
+                if n == 0 {
+                    return;
+                }
+                seen.extend_from_slice(&buf[..n]);
+            }
+            let _ = tx.send(seen).await;
+            let payload = b"rebirth";
+            let mut publish = vec![0x30, u8::try_from(2 + topic.len() + payload.len()).unwrap()];
+            publish.extend_from_slice(&u16::try_from(topic.len()).unwrap().to_be_bytes());
+            publish.extend_from_slice(topic.as_bytes());
+            publish.extend_from_slice(payload);
+            for _ in 0..count {
+                if socket.write_all(&publish).await.is_err() {
+                    return;
+                }
+            }
+            let mut sink = [0u8; 64];
+            while let Ok(n) = socket.read(&mut sink).await {
+                if n == 0 {
+                    break;
+                }
+            }
+        });
+        (port, rx)
+    }
+
+    #[tokio::test]
+    async fn subscriptions_are_made_on_connect_and_received_messages_are_bounded() {
+        let topic = "spBv1.0/g/NCMD/n";
+        let (port, mut subscribed) = commanding(500, topic).await;
+        let mut transport = MqttKokonoeTransportBuilder::new("edge-1")
+            .broker(BrokerAddr::new("127.0.0.1", port, false).unwrap())
+            .connect_timeout(Duration::from_secs(2))
+            .build()
+            .unwrap();
+        assert!(transport.try_next_message().is_none());
+        transport.set_subscriptions(vec![topic.into()]);
+        transport.connect().await.unwrap();
+        let sent = timeout(Duration::from_secs(2), subscribed.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(sent.contains(&0x82), "a SUBSCRIBE packet was sent");
+        // A flood of 500 is held to the request budget; nothing blocks or crashes.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let mut got = 0;
+        while let Some((t, payload)) = transport.try_next_message() {
+            assert_eq!(
+                (t.as_str(), payload.as_slice()),
+                (topic, b"rebirth".as_slice())
+            );
+            got += 1;
+        }
+        let budget = usize::try_from(crate::DEFAULT_SETTINGS.request_capacity).unwrap();
+        assert!(
+            (1..=budget).contains(&got),
+            "{got} of 500 kept, budget {budget}"
+        );
+        assert!(lock(&transport.shared).inbound_dropped > 0);
+        transport.disconnect().await.unwrap();
     }
 
     /// Accepts one connection, sends the CONNECT bytes back on the channel,

@@ -45,6 +45,8 @@ macro_rules! text_id {
     };
 }
 
+/// Entrance decisions sealed in the access log.
+pub mod access_audit;
 pub mod adapter;
 pub mod adapter_capabilities;
 pub mod adapter_sink;

@@ -1,0 +1,44 @@
+# Kyubi web screens
+
+React with TypeScript (strict), built by Vite into static files that the `kyubi` binary embeds
+and its front door serves on the same address. Nothing is fetched from the internet at run
+time: no CDN, no outside font, no analytics. It works in a plant with no internet.
+
+## Guides followed
+
+| Guide | How it is enforced |
+| --- | --- |
+| [Rules of React](https://react.dev/reference/rules) | `eslint-plugin-react-hooks` (recommended rules, including refs and purity) |
+| [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html) | `typescript-eslint` `strict-type-checked` and `stylistic-type-checked`; TypeScript `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; no `any`, no `!`, no `as` outside `src/api/decode.ts` |
+| [Bulletproof React](https://github.com/alan2207/bulletproof-react) structure | `src/features/*` never import each other; `src/components`, `src/api` and `src/strings` never import a feature (lint `no-restricted-imports`) |
+| Accessibility | `eslint-plugin-jsx-a11y` strict; an accessibility check (`src/test/a11y.ts`) in the component tests |
+| Words and numbers | every visible word from `src/strings/en.ts` (`react/jsx-no-literals`); no numbers in code but 0, 1 and -1 (`no-magic-numbers`); colours, type and spacing only as tokens in `src/styles/tokens.css`, taken from the owner's design `docs/designs/kyubi-ui-v26.html` |
+
+## Layout
+
+- `src/api/` the API layer: `types.ts` (the engine's shapes), `decode.ts` (the one checked
+  boundary), `client.ts` (the only code that calls the engine). `contract.json` is written by
+  the Rust test `web_contract_samples_match` from the engine's own types and decoded by
+  `decode.test.ts`, so the page and the engine cannot drift.
+- `src/components/` small generic parts: panel, table, tree node, status badge, empty state,
+  confirm dialog, banner, navigation. Each renders one node of data and composes children.
+- `src/app/registry.tsx` screens and the navigation as data: id, route, engine views, screen.
+  Adding a screen adds an entry and its parts.
+- `src/features/` one folder per screen: `home`, `sources`, `model`, and `auth` for the login.
+- Screen numbers (refresh, page size, stale time) come from the engine (`config/screens.toml`).
+
+## Checks
+
+```bash
+python3 tools/checks.py web
+```
+
+Installs exactly the lockfile, then type check, lint, build, component tests (Vitest), the
+built-file check (no address outside Kyubi), licences (deny.toml's list plus `licences.toml`)
+and `npm audit`; an advisory or another licence needs a dated decision in
+`.github/checks.toml`. End to end (Cypress) against a running Kyubi, see
+`docs/tutorials/first-slice.md`:
+
+```bash
+KYUBI_FRONT_DOOR_TOKEN=... KYUBI_STOP_COMMAND='pkill -f "[k]yubi --config"' npx cypress run
+```

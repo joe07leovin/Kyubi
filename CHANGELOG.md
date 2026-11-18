@@ -3,6 +3,18 @@
 Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
+## 2026-11-18
+- 20,000 points lose nothing silently: OPC UA pages no longer stop at 127 values, reading
+  rose from ~1,150 to ~13,900 values/s and Kafka delivery from ~1,100 to ~12,000/s; the full
+  20,000-point run with kills and a broker outage sealed 845,500 and delivered 845,500.
+  Still open: processor spikes right after a restart (hole 39). Other destinations still use
+  fixed batch sizes; batch and page sizes become self-adjusting next.
+  (tasks/028-scale-no-silent-loss.md, tasks/029-find-the-1150-ceiling.md)
+- Merged with it: rules 1A0, the first web slice part A (front door on the real engine),
+  Sparkplug templates, more stress protocols. (tasks/lanes/)
+- Owner decision: OCPP chargers get Kyubi as their management system (no charger-vendor
+  cloud); parked behind the pilot lanes and NATS.
+
 ## 2026-11-17
 - Core code follows the Rust guidelines audit: typed errors that keep their causes, every
   error documented, one public path per item, lints enforced. The 20,000-point stress case

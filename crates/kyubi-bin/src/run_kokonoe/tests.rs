@@ -29,6 +29,7 @@ fn install(root: &Path, version: &str) -> InstalledConnection {
     let mut delivery: DeliveryPolicy =
         toml::from_str(kyubi_config::installed_sinks::DEFAULTS).unwrap();
     delivery.batch_records = 2.try_into().unwrap();
+    delivery.idle_ms = 1.try_into().unwrap();
     let mut manifest = kyubi_sink_process::package::manifest(
         kyubi_sink_process::package::NativeArtifact { file: PackageFile {
             path: "fixture.py".into(),
@@ -276,6 +277,70 @@ async fn upgrade(root: &Path) {
 async fn upgraded_installed_package_resumes_the_destination_without_republishing_its_prefix() {
     let root = tempfile::tempdir().unwrap();
     upgrade(root.path()).await;
+}
+
+#[tokio::test]
+async fn collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("channels.toml");
+    std::fs::write(&path, format!("[edge]\nid='fixture'\nstate_dir={:?}\n", root.path().join("state"))).unwrap();
+    let executable = PathBuf::from(std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap());
+    let runtime = RuntimeProfile {
+        id: "fixture-python".into(),
+        sha256: kyubi_config::installed_sources::fingerprint(&executable, crate::settings::bootstrap().packages.executable_bytes).unwrap(),
+        executable: executable.to_str().unwrap().into(), arguments: vec!["{artifact}".into()],
+    };
+    let faults = kyubi_wal::testing::FaultyStorage::new();
+    faults.set_filesystem("ntfs");
+    let config = WalConfig::builder(root.path().join("wal"), sample_log(), LogMode::Sealing, Arc::new(RecordingAlarms::default()))
+        .storage(Arc::new(faults.clone()))
+        .acked_every_batches(u32::MAX).acked_interval(Duration::from_secs(3600))
+        .clock(Arc::new(|| kyubi_core::TimestampMs::new(1)))
+        .build().unwrap();
+    let mut wal = WalWriter::<Sealing>::open(config).await.unwrap();
+    let destination = install(root.path(), "1.0.0");
+    let (prepared, receipt, metrics) = prepare(root.path(), destination, &runtime);
+    // Reproduce the former binding on the same disk. Without an ACKED update,
+    // its view deterministically stays empty, regardless of waiting or timing.
+    let detached = crate::log_view::open_with_policy(
+        wal.reader().directory(), crate::settings::bootstrap().storage,
+    ).unwrap();
+    let former = detached.reader();
+    let before = faults.ops().len();
+    let tasks = KokonoeTasks::from_writer(prepared, &wal);
+    assert_eq!(faults.ops().len(), before, "delivery must not reopen and verify the log");
+    // Stall only the idle fixture. Grow the same segment after delivery started,
+    // and let the real package consume the new batches with ACKED still absent.
+    let waiting = receipt.parent().unwrap().join("maintaining");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !waiting.exists() { tokio::time::sleep(Duration::from_millis(10)).await; }
+    }).await.unwrap();
+    let mut through = 0;
+    for _ in 0..4 {
+        let end = through + 32;
+        wal.append(sample_records(through+1..end+1)).await.unwrap();
+        assert_eq!(wal.reader().acked_head().unwrap(), None);
+        assert_eq!(former.checked_head().unwrap(), None);
+        std::fs::remove_file(&waiting).unwrap();
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !metrics.faces().iter().any(|(_, sample)| sample.acknowledged == SeqId::new(end).ok()) || !waiting.exists() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }).await.unwrap_or_else(|error| panic!("delivery wait {error}: {:?}; receipt {:?}", metrics.faces(), std::fs::read_to_string(&receipt)));
+        through = end;
+    }
+    let mut finish = Box::pin(tasks.finish());
+    std::future::poll_fn(|cx| {
+        assert!(std::future::Future::poll(finish.as_mut(), cx).is_pending());
+        std::task::Poll::Ready(())
+    }).await;
+    std::fs::remove_file(waiting).unwrap();
+    assert!(finish.await[0].1.as_ref().unwrap().drained);
+    let delivered = std::fs::read_to_string(receipt).unwrap().lines().map(str::to_owned).collect::<Vec<_>>();
+    assert_eq!(delivered, (1..=through).map(|id| id.to_string()).collect::<Vec<_>>());
+    wal.record_acked_head().await.unwrap();
+    assert_eq!(former.checked_head().unwrap().unwrap().id().get(), through);
+    wal.close().await.unwrap();
 }
 
 #[tokio::test]
