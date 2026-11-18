@@ -323,6 +323,22 @@ fn a_confirm_from_the_page_seals_the_same_bytes_as_the_same_confirm_from_the_wor
 }
 
 #[test]
+fn unsure_cohorts_name_exactly_the_existing_review_group() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let view = unsure(&ports);
+    assert!(!view.page.items.is_empty());
+    for tag in &view.page.items {
+        let same: Vec<_> = view.page.items.iter().filter(|other| other.cohort == tag.cohort).collect();
+        assert_eq!(same.len() as u64, tag.look_alikes + 1);
+        assert_eq!(same[0].tag, tag.cohort);
+    }
+    // Read-only cohort inspection neither seals an import nor changes its revision.
+    assert_eq!(unsure(&ports).view, view.view);
+}
+
+#[test]
 fn a_change_on_a_stale_view_is_refused_with_its_reason_and_nothing_changes() {
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());

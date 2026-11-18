@@ -105,6 +105,7 @@ export interface ColumnView {
 }
 
 export interface UnsureTag {
+  readonly cohort: TagRef;
   readonly tag: TagRef;
   readonly name: string;
   readonly guess: readonly CellView[];
@@ -153,9 +154,26 @@ export interface PageRequest {
 }
 
 export type LookQuery =
+  | { readonly operation: 'status' }
   | { readonly operation: 'screens' }
   | { readonly operation: 'sources' }
   | ({ readonly operation: 'readings' } & PageRequest)
   | ({ readonly operation: 'plant'; readonly parent: string | null } & PageRequest)
   | ({ readonly operation: 'unsure' } & PageRequest)
   | ({ readonly operation: 'unknown_words' } & PageRequest);
+
+/** The existing front-door status view, only the fields used by these screens. */
+export interface OutputView {
+  readonly name: string;
+  readonly state: string | null;
+  readonly diagnostic: string | null;
+  readonly backlog_records: number | null;
+  readonly puback_at_ms: number | null;
+}
+export interface RuntimeView {
+  readonly at_ms: number;
+  readonly phase: 'running' | 'stopped' | 'failed';
+  readonly sealed_values: number;
+  readonly sealed_gaps: number;
+  readonly faces: readonly OutputView[];
+}

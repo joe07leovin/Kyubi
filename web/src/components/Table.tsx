@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import type { Tone } from './StatusBadge';
 
 export interface Column<T> {
@@ -15,11 +15,12 @@ export interface TableProps<T> {
   readonly rows: readonly T[];
   readonly rowKey: (row: T) => string;
   /** A row that is lost (fault) or old (warn) is washed in that meaning's colour. */
+  readonly details?: (row: T) => ReactNode;
   readonly rowTone?: (row: T) => Tone;
 }
 
 /** One row per item; each cell is rendered by its column. */
-export function Table<T>({ caption, columns, rows, rowKey, rowTone }: TableProps<T>) {
+export function Table<T>({ caption, columns, rows, rowKey, rowTone, details }: TableProps<T>) {
   return (
     <div className="table-wrap">
       <table>
@@ -34,15 +35,15 @@ export function Table<T>({ caption, columns, rows, rowKey, rowTone }: TableProps
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={rowKey(row)} className={`row-${rowTone?.(row) ?? 'none'}`}>
+          {rows.map((row) => { const detail = details?.(row); return (
+            <Fragment key={rowKey(row)}><tr className={`row-${rowTone?.(row) ?? 'none'}`}>
               {columns.map((c) => (
                 <td key={c.key} className={c.align === 'end' ? 'end' : undefined}>
                   {c.cell(row)}
                 </td>
               ))}
-            </tr>
-          ))}
+            </tr>{detail === undefined || detail === null ? null : <tr className="detail-row"><td colSpan={columns.length}>{detail}</td></tr>}</Fragment>
+          ); })}
         </tbody>
       </table>
     </div>

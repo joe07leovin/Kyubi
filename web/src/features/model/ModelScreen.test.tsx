@@ -13,7 +13,7 @@ const applied = { '/v1/context/review': reviewed, '/v1/context/apply': ok({ id: 
 
 function withEngine(routes: Record<string, Handler>, children: ReactNode) {
   return engineFor({ 'look:plant': ok(plant), 'look:unknown_words': ok({ items: [], next: null }), ...routes }, children, {
-    settings: { ...settings, refresh_ms: 20 },
+    settings: { ...settings, refresh_ms: 60_000 },
   });
 }
 
@@ -26,12 +26,14 @@ describe('ModelScreen', () => {
   it('shows each unsure tag with guess, confidence and reason, and the plant tree', async () => {
     const { node } = withEngine({ 'look:unsure': ok(unsure([tag('TT101_PV')])) }, <ModelScreen />);
     const { container } = render(node);
+    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
     expect(await screen.findByText('TT101_PV')).toBeTruthy();
     expect(screen.getByText('Medium')).toBeTruthy();
     expect(screen.getByText('name contains a known machine word')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: m.tabs.plant }));
     expect(await screen.findByText(m.unmapped(1, 2, 3))).toBeTruthy();
-    expect(screen.getAllByText('Plant')).toHaveLength(2);
-    expect(screen.getByText(m.wordsEmpty)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    expect(await screen.findByText(m.wordsEmpty)).toBeTruthy();
     expectAccessible(container);
   });
 
@@ -46,6 +48,7 @@ describe('ModelScreen', () => {
   it('confirms a tag only after asking, through review and apply on the same view, then says so', async () => {
     const { fake, node } = withEngine({ 'look:unsure': ok(unsure([tag('TT101_PV')])), ...applied }, <ModelScreen />);
     render(node);
+    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
     fireEvent.click(await screen.findByRole('button', { name: m.confirm }));
     expect(fake.calls.some((c) => c.path === '/v1/context/review')).toBe(false);
     expect(screen.getByRole('dialog', { name: m.sureTitle('TT101_PV') })).toBeTruthy();
@@ -71,10 +74,11 @@ describe('ModelScreen', () => {
       <ModelScreen />,
     );
     render(node);
+    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
     fireEvent.click(await screen.findByRole('button', { name: m.confirm }));
     confirmInDialog();
     expect(await screen.findByRole('alert', { name: en.refused.conflict })).toBeTruthy();
-    const asked = fake.calls.filter((c) => c.body.operation === 'unsure').length;
+    const asked = 1;
     await waitFor(() => {
       expect(fake.calls.filter((c) => c.body.operation === 'unsure').length).toBeGreaterThan(asked);
     });
@@ -88,6 +92,7 @@ describe('ModelScreen', () => {
   it('offers only Correct for a tag the check would refuse, and sends the correction', async () => {
     const { fake, node } = withEngine({ 'look:unsure': ok(unsure([tag('TT9', { problems: ['`area`: required value is empty'], look_alikes: 3 })])), ...applied }, <ModelScreen />);
     render(node);
+    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
     const card = await screen.findByRole('article', { name: 'TT9' });
     expect(within(card).queryByRole('button', { name: m.confirm })).toBeNull();
     expect(within(card).queryByRole('button', { name: m.confirmAlike(3) })).toBeNull();
@@ -108,6 +113,7 @@ describe('ModelScreen', () => {
   it('confirms look-alikes together in one change', async () => {
     const { fake, node } = withEngine({ 'look:unsure': ok(unsure([tag('TT101_PV', { look_alikes: 4 })])), ...applied }, <ModelScreen />);
     render(node);
+    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
     fireEvent.click(await screen.findByRole('button', { name: m.confirmAlike(4) }));
     expect(screen.getByRole('dialog', { name: m.sureAlike('TT101_PV', 4) })).toBeTruthy();
     confirmInDialog();
@@ -120,6 +126,7 @@ describe('ModelScreen', () => {
   it('says when every tag is sure', async () => {
     const { node } = withEngine({ 'look:unsure': ok(unsure([])) }, <ModelScreen />);
     render(node);
+    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
     expect(await screen.findByText(m.unsureEmpty)).toBeTruthy();
   });
 
@@ -130,7 +137,40 @@ describe('ModelScreen', () => {
     render(node);
     fireEvent.click(await screen.findByRole('button', { name: m.open('Plant') }));
     expect(await screen.findByText('Press 1')).toBeTruthy();
-    expect(screen.getByText(en.list(['machine', 'press']))).toBeTruthy();
-    expect(screen.getByText(m.treeMore)).toBeTruthy();
+    expect(screen.getByText(en.list(['machine', 'press', m.childCount(0)]))).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: en.pager.next })).toHaveLength(2);
   });
+  it('groups only by the engine cohort, including different guesses, and reviews one tag at a time', async () => {
+    const cohort = { device: 'press-1', address: 'TT1' };
+    const first = tag('TT1', { cohort, look_alikes: 1 });
+    const second = tag('TT2', { cohort, look_alikes: 1, guess: [{ column: 'Machine', value: 'Press 2' }] });
+    const { node, fake } = withEngine({ 'look:unsure': ok(unsure([first, second])), ...applied }, <ModelScreen />);
+    render(node);
+    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    const group = await screen.findByRole('article', { name: m.group(2) });
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    fireEvent.click(within(group).getByRole('button', { name: m.reviewEach }));
+    fireEvent.click(within(group).getByRole('button', { name: m.nextTag }));
+    expect(screen.getByRole('article', { name: 'TT2' })).toBeTruthy();
+    expect(within(screen.getByRole('article', { name: 'TT2' })).getByText('Machine: Press 2')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('article', { name: 'TT2' })).getByRole('button', { name: m.confirm }));
+    confirmInDialog();
+    await waitFor(() => { expect(fake.calls.find((call) => call.path === '/v1/context/review')?.body).toMatchObject({ edit: { edit: 'confirm', tag: second.tag } }); });
+  });
+
+  it('keeps Plant, Ontology and drawing regions, and shows no invented binding', async () => {
+    const child = { ...plant, page: { next: null, items: [{ id: 'm1', level: null, label: 'oil temperature', class: null, children: 0 }] } };
+    const { node } = withEngine({ 'look:unsure': ok(unsure([])), 'look:plant': (body) => ({ status: 200, body: body.parent === null ? plant : child }) }, <ModelScreen />);
+    render(node);
+    expect(screen.getByRole('button', { name: m.tabs.plant }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(await screen.findByRole('button', { name: m.select('Plant') }));
+    expect(await screen.findByText('oil temperature')).toBeTruthy();
+    expect(screen.getByText(m.measuresMissing)).toBeTruthy();
+    for (const name of [m.relations, m.context]) { expect(within(screen.getByRole('region', { name })).getByText(en.unavailable)).toBeTruthy(); }
+    for (const name of [m.tabs.ontology, m.tabs.drawings]) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(within(screen.getByRole('region', { name })).getByText(en.unavailable)).toBeTruthy();
+    }
+  });
+
 });

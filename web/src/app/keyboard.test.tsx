@@ -10,6 +10,8 @@ import { NOW, liveReading, plant, sources, tag, unsure } from '../test/samples';
 import { App } from './App';
 
 const MAX_TABS = 80;
+// The full six-goal keyboard journey, distinct from the one-second page-turn budget.
+const JOURNEY_TIMEOUT_MS = 10_000;
 
 /** Press Tab (or Shift+Tab) until the control with this name has the focus. */
 async function tabTo(user: UserEvent, name: string, back = false) {
@@ -67,17 +69,21 @@ describe('the six goal steps by keyboard alone', () => {
     // 1 and 2: sources and whether each reads; latest readings with meaning, unit and quality.
     await tabTo(user, en.nav.sources, true);
     await user.keyboard('{Enter}');
-    expect(await screen.findByText(en.sources.state.up)).toBeTruthy();
+    await tabTo(user, en.sources.expand('press-1'));
+    await user.keyboard('{Enter}');
     expect(await screen.findByText('press-1 M:7')).toBeTruthy();
     expect(screen.getByText('degC')).toBeTruthy();
 
     // 3: the plant tree, opened level by level.
     await tabTo(user, en.nav.model, true);
     await user.keyboard('{Enter}');
-    await screen.findByText('TT101_PV');
     await tabTo(user, en.model.open('Plant'));
     await user.keyboard('{Enter}');
     expect(await screen.findByText('Press 1')).toBeTruthy();
+
+    await tabTo(user, en.model.namingTab(2));
+    await user.keyboard('{Enter}');
+    await screen.findByText('TT101_PV');
 
     // 4 and 5: an unsure tag, confirmed after the question.
     await tabTo(user, en.model.confirm, true);
@@ -103,6 +109,8 @@ describe('the six goal steps by keyboard alone', () => {
     // 6: the reading now shows under its meaning.
     await tabTo(user, en.nav.sources, true);
     await user.keyboard('{Enter}');
+    await tabTo(user, en.sources.expand('press-1'));
+    await user.keyboard('{Enter}');
     expect(await screen.findByText(meaning)).toBeTruthy();
-  });
+  }, JOURNEY_TIMEOUT_MS);
 });

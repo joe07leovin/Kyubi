@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { en } from '../strings/en';
 
 /**
  * The screen's title. It takes the keyboard focus when the screen opens, so after choosing a
@@ -11,9 +12,9 @@ export function ScreenHeader({ title, sub }: { readonly title: string; readonly 
   }, []);
   return (
     <header className="screen-head">
-      <h1 ref={heading} className="h1" tabIndex={-1}>
+      <div className="screen-title"><h1 ref={heading} className="h1" tabIndex={-1}>
         {title}
-      </h1>
+      </h1><details className="viewing-as"><summary>{en.viewingAs}</summary><p>{en.unavailable}</p></details></div>
       {sub === undefined ? null : <p className="sub">{sub}</p>}
     </header>
   );

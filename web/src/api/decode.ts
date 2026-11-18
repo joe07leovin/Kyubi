@@ -1,6 +1,8 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
 import type {
+  OutputView,
+  RuntimeView,
   CellView,
   ColumnView,
   ErrorCode,
@@ -179,6 +181,7 @@ const cellView = object<CellView>({ column: text, value: text });
 const columnView = object<ColumnView>({ column: text, header: text });
 
 const unsureTag = object<UnsureTag>({
+  cohort: tagRef,
   tag: tagRef,
   name: text,
   guess: list(cellView),
@@ -233,3 +236,12 @@ export const progress: Decoder<Progress> = (value, path) => {
 export function decode<T>(decoder: Decoder<T>, value: unknown): T {
   return decoder(value, 'answer');
 }
+
+const outputView = object<OutputView>({
+  name: text, state: nullable(text), diagnostic: nullable(text),
+  backlog_records: nullable(count), puback_at_ms: nullable(count),
+});
+export const runtimeView = object<RuntimeView>({
+  at_ms: count, phase: oneOf(['running', 'stopped', 'failed']),
+  sealed_values: count, sealed_gaps: count, faces: list(outputView),
+});

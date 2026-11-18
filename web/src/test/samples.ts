@@ -25,6 +25,7 @@ export const readings: ReadingsView = {
 
 export const tag = (name: string, extra: Partial<UnsureTag> = {}): UnsureTag => ({
   tag: { device: 'press-1', address: name },
+  cohort: { device: 'press-1', address: name },
   name,
   guess: [{ column: 'Machine', value: 'Press 1' }],
   confidence: 'Medium',
@@ -49,7 +50,7 @@ export const plant: PlantView = {
 
 /** `n` unsure tags served a page at a time by cursor, as the engine pages them. */
 export function manyUnsure(n: number) {
-  const all = Array.from({ length: n }, (_, i) => tag(`TT${String(i).padStart(4, '0')}`, { look_alikes: 1 }));
+  const all = Array.from({ length: n }, (_, i) => tag(`TT${String(i).padStart(4, '0')}`, { look_alikes: n - 1, cohort: { device: 'press-1', address: 'TT0000' } }));
   return (body: Record<string, unknown>) => {
     const from = typeof body.after === 'string' ? Number(body.after) : 0;
     const limit = typeof body.limit === 'number' ? body.limit : 0;

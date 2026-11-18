@@ -13,6 +13,8 @@ export default defineConfig({
     defaultCommandTimeout: 15000,
     setupNodeEvents(on) {
       on('task', {
+        log: (message: string) => { console.info(message); return null; },
+        referenceUrl: () => process.env.KYUBI_REFERENCE_URL ?? '',
         token: () => process.env.KYUBI_FRONT_DOOR_TOKEN ?? '',
         canStopKyubi: () => (process.env.KYUBI_STOP_COMMAND ?? '') !== '',
         stopKyubi: () => {

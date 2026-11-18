@@ -1,6 +1,6 @@
 // Every panel that shows engine data, in each state it can be in: loading, empty, refused,
 // no answer, full, and old (stale). One table, so a new panel adds a row, not a new test file.
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { describe, expect, it } from 'vitest';
 import { HomeScreen } from '../features/home/HomeScreen';
@@ -25,7 +25,7 @@ interface Case {
 }
 
 const oldReading = { ...readings, page: { next: null, items: [{ ...liveReading, at_ms: NOW - 3 * 60_000 }] } };
-const oldSources = { ...sources, at_ms: NOW, sampled_ms: NOW - 3 * 60_000 };
+const oldSources = { ...sources, at_ms: NOW, sources: [{ ...sources.sources[0], source: 'press-1', state: 'up', cause: null, down_since_ms: null, next_try_ms: null, received: 1, last_received_ms: NOW - 3 * 60_000 }], sampled_ms: NOW - 3 * 60_000 };
 const words = { items: [{ column: 'Machine type', word: 'glorbinator' }], next: null };
 
 const background: Record<string, Handler> = {
@@ -73,37 +73,45 @@ const cases: readonly Case[] = [
   { panel: en.model.words, Screen: ModelScreen, view: 'look:unknown_words', empty: { items: [], next: null }, emptyText: en.model.wordsEmpty, full: words, fullText: 'glorbinator', old: null },
 ];
 
-function show(c: Case, handler: Handler) {
+async function show(c: Case, handler: Handler) {
   const { node } = engineFor({ ...background, [c.view]: handler }, <c.Screen />);
   const view = render(node);
+  // Flush the independent background views before checking the target panel.
+  await act(async () => { await Promise.resolve(); });
+  if (c.panel === en.model.unsure || c.panel === en.model.words) {
+    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+  }
+  if (c.panel === en.sources.readings) {
+    fireEvent.click(await screen.findByRole('button', { name: en.sources.expand('press-1') }));
+  }
   return { ...view, panel: () => screen.getByRole('region', { name: c.panel }) };
 }
 
 describe.each(cases)('$panel', (c) => {
-  it('loading: says so, shows no value', () => {
-    const { panel } = show(c, () => 'hang');
+  it('loading: says so, shows no value', async () => {
+    const { panel } = await show(c, () => 'hang');
     expect(within(panel()).getByRole('status').textContent).toBe(en.loading);
   });
   it('empty: says what is missing and what to do', async () => {
-    const { panel } = show(c, ok(c.empty));
+    const { panel } = await show(c, ok(c.empty));
     expect(await within(panel()).findByText(c.emptyText)).toBeTruthy();
   });
   it('refused: says why in words', async () => {
-    const { panel } = show(c, refuse(503, 'try_later'));
+    const { panel } = await show(c, refuse(503, 'try_later'));
     expect(await within(panel()).findByText(en.refused.try_later)).toBeTruthy();
   });
   it('no answer: shows nothing, says why', async () => {
-    const { panel } = show(c, () => 'unreachable');
+    const { panel } = await show(c, () => 'unreachable');
     expect(await within(panel()).findByText(en.unreachable.panel)).toBeTruthy();
     expect(within(panel()).queryByText(c.fullText)).toBeNull();
   });
   it('full: shows the data, accessibly', async () => {
-    const { panel, container } = show(c, ok(c.full));
+    const { panel, container } = await show(c, ok(c.full));
     expect(await within(panel()).findByText(c.fullText)).toBeTruthy();
     expectAccessible(container);
   });
   it.runIf(c.old !== null)('old: shows the age and marks it old, never as live', async () => {
-    const { panel } = show(c, ok(c.old?.data));
+    const { panel } = await show(c, ok(c.old?.data));
     expect(await within(panel()).findByText(c.old?.text ?? '')).toBeTruthy();
     expect(within(panel()).getByText(en.age.ago(3 * 60_000))).toBeTruthy();
   });

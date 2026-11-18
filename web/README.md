@@ -20,14 +20,18 @@ time: no CDN, no outside font, no analytics. It works in a plant with no interne
   boundary), `client.ts` (the only code that calls the engine). `contract.json` is written by
   the Rust test `web_contract_samples_match` from the engine's own types and decoded by
   `decode.test.ts`, so the page and the engine cannot drift.
-- `src/components/` small generic parts: panel, screen header, table, pager, tree node, status
+- `src/components/` small generic parts: panel, screen header, section switch, expandable table,
+  count-free cursor controls (when no total exists), pager, tree node, status
   badge, age, quantity (value and unit), empty state, confirm dialog, banner, navigation. Each
   renders one node of data and composes children.
 - `src/app/engine.tsx` polling (one call per view at a time, cancelled after the engine's stale
   time) and paging by the engine's cursors; `src/app/reach.ts` whether Kyubi is answering.
 - `src/app/registry.tsx` screens and the navigation as data: id, route, engine views, screen.
   Adding a screen adds an entry and its parts.
-- `src/features/` one folder per screen: `home`, `sources`, `model`, and `auth` for the login.
+- `src/features/` one folder per screen: `home`, `sources`, `model`, and `auth` for the login. Model opens on the plant; its naming queue has its own tab.
+  Naming cards use opaque cohorts supplied by the engine, never a browser pattern matcher.
+  Sources keeps readings behind each source row. The flow and Home output counts use the
+  existing read-only status operation.
 - Screen numbers (refresh, page size, stale time) come from the engine (`config/screens.toml`).
 - Tests: `src/app/states.test.tsx` (every data panel loading, empty, refused, no answer, full,
   old), `src/app/keyboard.test.tsx` (the six goal steps by keyboard alone),
@@ -48,3 +52,9 @@ and `npm audit`; an advisory or another licence needs a dated decision in
 ```bash
 KYUBI_FRONT_DOOR_TOKEN=... KYUBI_STOP_COMMAND='pkill -f "[k]yubi --config"' npx cypress run
 ```
+
+The layout-evidence Cypress spec uses the existing Rust fake-engine example (not plant data).
+Set `KYUBI_WEB_URL` and `KYUBI_FRONT_DOOR_TOKEN` for that disposable server. Serve only
+`docs/designs` with a loopback static server and set `KYUBI_REFERENCE_URL` to its address.
+Run `npm run e2e -- --spec cypress/e2e/review-layout.cy.ts`. It checks the screen regions,
+walks the naming pages and captures the three screens beside their local v26 references.

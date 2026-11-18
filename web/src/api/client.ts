@@ -2,6 +2,7 @@
 // is sent as a bearer header and never stored beyond this browser tab.
 import * as d from './decode';
 import type {
+  RuntimeView,
   ErrorCode,
   JobHandle,
   LookQuery,
@@ -74,6 +75,10 @@ export class Client {
 
   // Every look takes the signal of the screen that asked, so a screen that gives up on a slow
   // answer (or closes) cancels the call instead of leaving it open.
+
+  status(signal: AbortSignal | null = null): Promise<RuntimeView> {
+    return this.look({ operation: 'status' }, d.runtimeView, signal);
+  }
 
   screens(signal: AbortSignal | null = null): Promise<ScreenSettings> {
     return this.look({ operation: 'screens' }, d.screenSettings, signal);

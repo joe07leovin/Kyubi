@@ -79,6 +79,12 @@
   --radius-2: 8px;
   --disabled: 0.5;
   --column-min: 440px;
+  /* V26 region proportions, owned by the theme. */
+  --plant-width: 300px;
+  --detail-grow: 2;
+  --map-height: 260px;
+  --flow-min: 220px;
+  --flow-arrow: '\2192';
   --dialog-width: 560px;
   --login-width: 420px;
 }

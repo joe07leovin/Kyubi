@@ -16,9 +16,6 @@ python3 tools/checks.py web
 ```
 
 Expect, at the end: `CHECKED: web type check, lint, build, tests, licences and advisories`.
-(Until the owner records the two open web dependency decisions, it ends with
-`CHECK FAILED: web dependency policy: axe-core@... MPL-2.0; picomatch ...` after the build
-and tests have passed; the page is built either way.)
 
 ```bash
 cargo build --locked -p kyubi-bin -p native-melsec-mc
@@ -64,13 +61,14 @@ Running; stop with Ctrl+C or SIGTERM.
 | Click | What you see |
 | --- | --- |
 | Log in with a wrong token | "That token was not accepted. Check it and try again." Nothing else opens. |
-| Log in with your token | **Home**: "Sources" says `1 of 1 sources reading`; "Needs you" says `4 tags Kyubi is not sure of` and *Review them in Model*. If a source is not reading, Home names it with its state and cause. |
-| **Sources** in the left rail | *Connections*: the source `press-line`, state **Reading**, its last reading time with its age (`2 s ago`) and count. Below, *Latest readings* (`1–4 of 4`): `press-line D:100` ... `press-line M:7`, each value followed by `no unit` (no unit is mapped yet), meaning "Not mapped yet", quality "No quality from source" (this memory protocol sends none), and the time with its age. A reading older than the stale time (15 s) is washed amber and marked **Old**. |
-| **Model** | Left, *Tags Kyubi is not sure of* (`1–4 of 4`; with more than 100, **Next page** and **Previous page**): D:100, D:101, D:102 and M:7, each with Kyubi's guess (`Signal: d-100`), confidence `Low` and why. D:100 offers **Confirm this and 2 like it**. Right, *Plant*: "Not in the plant: 4 not sure, 0 answered No, 0 not in the mapping." |
-| **Confirm this and 2 like it** on D:100, then **Confirm** in the question | "Recorded in the mapping history." D:100 to D:102 leave the list. |
+| Log in with your token | **Home**: the site map region remains unavailable; *This site* says `1 of 1 sources reading`; "Needs you" says `4 tags Kyubi is not sure of` and *Review them in Model*. If a source is not reading, Home names it with its state and cause. |
+| **Sources** in the left rail | *Connections*: the source `press-line`, state **Reading**, its last reading time with its age (`2 s ago`). Open **Readings from press-line** in that row: *Latest readings* (`1–4 of 4`): `press-line D:100` ... `press-line M:7`, each value followed by `no unit` (no unit is mapped yet), meaning "Not mapped yet", quality "No quality from source" (this memory protocol sends none), and the time with its age. A reading older than the stale time (15 s) carries its age and **Old**. When the whole page is old, one notice says so and the rows stay neutral. |
+| **Model** | **Plant** is first: the confirmed tree at left, selected measures at right, with Relations and Context regions below. Empty tree: "Not in the plant: 4 not sure, 0 answered No, 0 not in the mapping." Open **Needs naming (4)**: `1–4 of 4`, grouped look-alikes with an example guess. **Review one by one** opens individual guesses, confidence and reasons. Unknown words remain in this tab. **Next page** and **Previous page** use the engine page size. |
+| In **Needs naming**, **Confirm this and 2 like it** on the D:100 group, then **Confirm** in the question | "Recorded in the mapping history." D:100 to D:102 leave the list. |
 | **Correct** on M:7, set *Signal* to `door-closed`, **Confirm with these values**, **Confirm** | "Recorded in the mapping history." and "Kyubi is sure of every tag it has seen." |
-| **Sources** again | D:100 shows `demo-company/demo-site/press-hall/line-1/press-1/d-100`; M:7 shows `.../press-1/door-closed`. |
-| **Model**, *Plant* | `demo-company` (enterprise); open it down to `press-1` and its four signals. |
+| **Sources** again, open **Readings from press-line** | D:100 shows `demo-company/demo-site/press-hall/line-1/press-1/d-100`; M:7 shows `.../press-1/door-closed`. |
+| **Model**, **Plant** | `demo-company` (enterprise); open it down to `press-1` and its four confirmed signal names. Structured kind/unit/tag/source/now bindings are not exposed by this view yet: their columns say unavailable rather than guessing from the names. |
+| **Ontology** / **From drawings** in Model, **Schema** / **Documents** / **Missing** in Sources, closed **Viewing as** / **Ask** | The reserved region says "Not available in this version." No fake answers or changes. |
 | **Rules**, **Approvals**, **Outputs** or **Settings** (greyed in the rail) | "Not in this version". |
 | The same steps with the keyboard only | **Tab** moves through the rail and the screen; **Enter** opens a screen (the focus lands on its title) or presses a button; in the question, **Tab** stays inside it and **Escape** cancels; **Correct** puts the cursor in the first field and **Enter** sends it. |
 

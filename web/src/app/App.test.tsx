@@ -65,6 +65,7 @@ describe('App', () => {
       'look:readings': () => (answering ? { status: 200, body: readings } : 'unreachable'),
     });
     go('#/sources');
+    fireEvent.click(await screen.findByRole('button', { name: en.sources.expand('press-1') }));
     expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
     answering = false;
     go('#/');
@@ -86,6 +87,7 @@ describe('App', () => {
       { refresh_ms: 20, page_items: 50, stale_after_ms: 120 },
     );
     go('#/sources');
+    fireEvent.click(await screen.findByRole('button', { name: en.sources.expand('press-1') }));
     expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
     hanging = true;
     expect(await screen.findByRole('alert', { name: en.unreachable.title })).toBeTruthy();

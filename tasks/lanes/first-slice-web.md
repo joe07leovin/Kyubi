@@ -1,5 +1,5 @@
 # Slice 1, part B: the web app
-Status: REDO (Review 1, 2026-11-18)
+Status: BUILT (Review 1 fix, 2026-11-18)
 
 Branch: main-work/first-slice-web, from origin/main-work/first-slice (merge it whenever it
 moves: Part A pushes the slice's contract and the fake engine first). Never push to main.
@@ -47,7 +47,7 @@ unreachable drops every value.
 Check: npm ci; lint; type check; Vitest; npm audit; licence check; build; `python3
 tools/checks.py web`; the audit table, token table and screenshots in Result.
 
-## Result
+## Result before Review 1 (historical)
 One commit on claude/zealous-pasteur-o5ne9g (from main-work/first-slice-web). Web code only, plus
 the tutorial, the Cypress spec's changed words and the screenshots; no engine change.
 
@@ -195,3 +195,78 @@ different layout. Later features fill regions; they never force a redesign.
    look-alikes (1) and paging must bring it under the bound; measure it, do not raise it.
 Screenshots of all three screens beside v26's in Result. Every other rule of this brief and
 the Kyubi design skill stands.
+
+
+## Result: Review 1
+Merged origin/main first on main-work/first-slice-web (merge a77ee6e); main was not changed. A documentation-only CLR lane brief advanced origin/main during
+testing and was also merged before the fix commit; no tested code changed in that merge.
+This pass restores the requested screen regions. It is not a claim that every v26 feature
+or every desired model binding exists. No dependencies, palette, WAL format, mapping write
+semantics, gateways or adapter settings changed. The one read-only contract addition is
+`UnsureTag.cohort`: the existing engine group representative, so the browser does not copy
+its matcher. The real engine and fake engine emit it; the Rust-written contract verifies it.
+
+### Design audit and decisions
+| Screen / part | Review finding | Rule | Built / retained |
+| --- | --- | --- | --- |
+| Model | Naming displaced the plant | Review 1.1; Kyubi layout rule | Plant first: confirmed tree left, selection and measures region right, Relations / Context underneath. Ontology and From drawings remain in place with an unavailable state. |
+| Needs naming | One large card per tag | Review 1.1 / 5; reuse before writing | Its own counted tab, one card per engine cohort on the current bounded page; example guess, engine-counted confirmation, individual review and correction. Unknown words remain here. No browser pattern rules. |
+| Plant counts and measures | Current tree nodes expose labels, levels, class and child counts, but no structured measure bindings | Real data only; no schema-name checks | Counts explicitly say children, never fabricated measure counts. Confirmed detail labels stay opaque. Kind/unit/bound-tag/source/now columns remain, with unavailable values and an explanation. Binding those columns and exposing measure counts still requires the engine view to supply them; this pass does not claim them implemented. |
+| Sources | Long detached readings list; no flow | Review 1.2 | Sources → Kyubi edge → observed outputs from sources/status; real sealed-reading/gap counts and output backlog/ack ages. Expand a source row for its readings. Systems / Schema / Documents / Missing regions remain. |
+| Sources metadata | Screen views do not include profiles or a source-filtered reading cursor | Honest states; no vendor heuristics | Profile explicitly unavailable. Source membership uses the existing engine point display format, only for an unambiguous known source prefix. Paging stays bounded across all readings, with that scope and empty-page continuation explained. No full-catalogue download. |
+| Stale values | Every old row painted amber | Review 1.2; semantic colour | When all readings on the displayed source page are old, one notice; neutral rows retain each age and Old label. Gaps remain red. Old status gets its own notice. |
+| Home | No map / impact / signature regions | Review 1.3 | Fault first, source/cause/down-since/local scope, then map/site left and Needs you/signatures/impact right. Source/output counts come from the engine; no invented cross-site effects. |
+| Shared controls | Ask and Viewing as absent | Review 1.4 | Closed native disclosures in their regions; unavailable explanation when opened, no fake role switching or answers. |
+| Layout fidelity | v26 sample facts could be mistaken for engine data | Kyubi debate / number test | Keep region positions, not prototype data or commands. Layout screenshots below compare the same local Windows font fallbacks. No layout redesign proposed. |
+
+### Tokens
+Palette, type scale, weights, existing spacing and status meanings are unchanged.
+| Token | Old | New | Purpose |
+| --- | --- | --- | --- |
+| `--plant-width` | absent | `300px` | Tree column basis, wraps with the detail region |
+| `--detail-grow` | absent | `2` | Detail / home-map region growth |
+| `--map-height` | absent | `260px` | Preserve the map region while Nexo is unavailable |
+| `--flow-min` | absent | `220px` | Flow and subordinate panel wrap basis |
+| `--flow-arrow` | absent | CSS `\2192` | Neutral direction cue |
+All layout values live in tokens.css; no inline component styling or new colour literals.
+
+### Evidence and checks
+- `python tools/build_setup.py -- python tools/checks.py web`: **CHECKED** (npm ci,
+  type check, lint, build, Vitest **96 passed**, built-file outside-request checks,
+  licences, npm audit). Five pre-existing stale cases skip only because their metadata
+  panels have no timestamp; stale-view refusal and timestamped stale cases run.
+- Native pinned-toolchain `cargo fmt --check`, Clippy `-D warnings` on the three affected
+  crates/all targets, engine API tests (3 conformance + contract + compile-fail doctest),
+  front-door tests **21 passed**, and real-engine `front_door::tests` **9 passed**.
+  Docker tests disabled; no ignored or full-workspace gate. A filename-based filter initially
+  selected zero tests; the corrected module filter above actually ran all nine.
+- Regression proofs: engine cohort identity/counts match the existing review group;
+  stale review reloads; confirm/correct retain the audited import path (real-engine byte
+  comparison); hostile calls are refused and audited; hostile names render only as text;
+  a stopped/hanging engine drops readings; bounded pages and the one-call-at-a-time poll
+  tests run. No new ingress, egress or device-command path; collector capacity is unchanged.
+- 2,000-tag test: all 20 pages walked; one cohort card per page; first **198 ms**, mean
+  **36 ms**, slowest **198 ms** in the focused jsdom run. The one-second bound is unchanged.
+  Built-app Cypress: **19 turns**, mean **101 ms**, slowest **127 ms** in the final capture run.
+- Cypress `review-layout.cy.ts` against the disposable Rust fake engine: **7 passed**,
+  including Home/Sources/Model, grouped naming, source expansion, no document-width overflow,
+  and the locally served v26 references. Main-region element captures avoid Cypress's
+  viewport clipping / repeated sticky-rail stitching. No plant data used or captured.
+- Test fixes: initial layout assertions assumed the removed always-visible lists; corrected
+  to exercise tabs/expansion. The read-once assertion used an unrelated 20 ms periodic poll;
+  now it observes the explicit load. The full six-goal keyboard journey took 6.3 s, so its
+  fixture timeout is 10 s; the separate one-second page performance bound was not raised.
+  Lint caught a deprecated Cypress.env call, replaced with the existing Node-task mechanism.
+- Warnings retained from the current toolchain: Node 22.20 emits jsdom/serializer patch-version
+  engine warnings, and Cypress emits its existing allowCypressEnv notice. No packages changed;
+  dependency checks passed. This is not a newer-Node, real-PLC or live-plant visual qualification.
+- Tutorial updated: docs/tutorials/first-slice.md. Global installed executables were not replaced.
+
+### Screenshots beside v26 (simulator / reference only)
+| Screen | Built main region | v26 reference main region |
+| --- | --- | --- |
+| Home | ![Home](first-slice-web/review1/home.png) | ![v26 Home](first-slice-web/review1/v26-home.png) |
+| Sources | ![Sources](first-slice-web/review1/sources.png) | ![v26 Sources](first-slice-web/review1/v26-sources.png) |
+| Model | ![Model](first-slice-web/review1/model.png) | ![v26 Model](first-slice-web/review1/v26-model.png) |
+Additional evidence: [Needs naming](first-slice-web/review1/naming.png),
+[expanded source readings](first-slice-web/review1/readings.png).

@@ -149,6 +149,7 @@ export function App({ fetcher, now = systemClock }: AppProps) {
           ) : (
             <Screen key={entry.id} />
           )}
+          <details className="ask-region"><summary>{en.ask}</summary><Panel title={en.ask}><EmptyState text={en.unavailable} /></Panel></details>
         </main>
       </div>
     </EngineContext.Provider>

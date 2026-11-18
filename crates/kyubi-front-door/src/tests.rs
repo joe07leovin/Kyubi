@@ -910,6 +910,15 @@ async fn the_fake_plant_serves_every_slice_view_and_a_confirm_changes_them() {
             .unwrap()
             .is_empty()
     );
+    let items = unsure["page"]["items"].as_array().unwrap();
+    for tag in items {
+        let peers: Vec<_> = items
+            .iter()
+            .filter(|other| other["cohort"] == tag["cohort"])
+            .collect();
+        assert_eq!(peers.len() as u64, tag["look_alikes"].as_u64().unwrap() + 1);
+        assert_eq!(peers[0]["tag"], tag["cohort"]);
+    }
     let view = unsure["view"].clone();
     let lic = unsure["page"]["items"][0]["tag"].clone();
     let tt = unsure["page"]["items"][1]["tag"].clone();

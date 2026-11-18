@@ -243,6 +243,10 @@
     "page": {
       "items": [
         {
+          "cohort": {
+            "address": "D:100",
+            "device": "press-1"
+          },
           "confidence": "Medium",
           "guess": [
             {

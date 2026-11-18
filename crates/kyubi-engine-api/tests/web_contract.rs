@@ -95,7 +95,7 @@ fn samples() -> serde_json::Value {
             columns: vec![ColumnView { column: "equipment".into(), header: "Machine".into() }],
             total: 1,
             page: Page {
-                items: vec![UnsureTag { tag: tag.clone(), name: "TT101_PV".into(), guess: vec![CellView { column: "Machine".into(), value: "Press 1".into() }], confidence: "Medium".into(), reason: "a known word".into(), look_alikes: 4, problems: vec!["`area`: required value is empty".into()] }],
+                items: vec![UnsureTag { cohort: tag.clone(), tag: tag.clone(), name: "TT101_PV".into(), guess: vec![CellView { column: "Machine".into(), value: "Press 1".into() }], confidence: "Medium".into(), reason: "a known word".into(), look_alikes: 4, problems: vec!["`area`: required value is empty".into()] }],
                 next: None,
             },
         },

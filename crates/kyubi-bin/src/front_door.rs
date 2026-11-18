@@ -743,11 +743,14 @@ impl Ports {
             .map(|&i| {
                 let row = &p.rows[i];
                 let columns = guessed_columns(row);
-                let alikes = p
-                    .look_alikes
-                    .get(&(shape(row.source_name()), columns.clone()))
-                    .map_or(0, |v| v.len().saturating_sub(1));
+                let group = p.look_alikes.get(&(shape(row.source_name()), columns.clone()));
+                let alikes = group.map_or(0, |v| v.len().saturating_sub(1));
+                let representative = group.and_then(|v| v.first()).map_or(row, |i| &p.rows[*i]);
                 api::UnsureTag {
+                    cohort: api::TagRef {
+                        device: representative.device.clone(),
+                        address: representative.address.clone(),
+                    },
                     tag: api::TagRef {
                         device: row.device.clone(),
                         address: row.address.clone(),

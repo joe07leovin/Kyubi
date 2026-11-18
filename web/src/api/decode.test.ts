@@ -54,4 +54,12 @@ describe('the engine contract', () => {
     delete broken.not_shown;
     expect(() => d.decode(d.sourcesView, broken)).toThrow(d.ShapeError);
   });
+  it('checks the existing status wire fields consumed by flow and site counts', async () => {
+    const status = { at_ms: 1, phase: 'running', sealed_values: 12, sealed_gaps: 2, faces: [{ name: 'archive', state: 'delivering', diagnostic: null, backlog_records: 3, puback_at_ms: 1 }] };
+    const fake = fakeEngine({ 'look:status': ok(status) });
+    expect(await new Client('t', fake.fetcher).status()).toEqual(status);
+    expect(fake.calls[0]?.body).toEqual({ operation: 'status' });
+    expect(() => d.decode(d.runtimeView, { ...status, faces: [{ name: 1 }] })).toThrow(d.ShapeError);
+  });
+
 });

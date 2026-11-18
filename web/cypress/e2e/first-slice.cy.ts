@@ -11,6 +11,7 @@ function logIn(path = '/') {
   });
   cy.contains('button', 'Log in').click();
   cy.get('nav[aria-label="Main"]').should('be.visible');
+  if (path.includes('/sources')) { cy.get('button[aria-label="Readings from press-line"]').click(); }
 }
 
 Cypress.Commands.add('findLabel', (text: string) => cy.contains('label', text).invoke('attr', 'for').then((id) => cy.get(`#${String(id)}`)));
@@ -61,7 +62,9 @@ describe('first slice on the Mitsubishi memory simulator', () => {
 
   it('4. shows the tags Kyubi is not sure of, each with its guess, confidence and reason', () => {
     logIn('/#/model');
-    cy.contains('article', 'D:100').within(() => {
+    cy.contains('button', 'Needs naming').click();
+    cy.contains('button', 'Review one by one').click();
+    cy.contains('article[aria-label="D:100"]', 'D:100').within(() => {
       cy.contains('Signal: d-100');
       cy.contains('Low');
       cy.contains('No known pattern matched');
@@ -71,6 +74,7 @@ describe('first slice on the Mitsubishi memory simulator', () => {
 
   it('5. confirms look-alikes together and corrects one tag, recorded as an import is', () => {
     logIn('/#/model');
+    cy.contains('button', 'Needs naming').click();
     cy.contains('article', 'D:100').contains('button', 'Confirm this and 2 like it').click();
     cy.get('[role="dialog"]').contains('button', 'Confirm').click();
     cy.contains('Recorded in the mapping history.');

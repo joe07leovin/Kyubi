@@ -186,6 +186,9 @@ pub struct ColumnView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnsureTag {
+    /// Representative of the engine-owned look-alike group on this mapping view.
+    /// Opaque to clients; confirmation still uses review/apply, never this identity alone.
+    pub cohort: TagRef,
     /// Identity.
     pub tag: TagRef,
     /// The source's own name.

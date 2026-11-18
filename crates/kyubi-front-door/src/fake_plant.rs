@@ -154,7 +154,13 @@ impl Plant {
             .iter()
             .filter(|t| !t.confirmed && t.shape() == tag.shape())
             .count();
+        let representative = state
+            .tags
+            .iter()
+            .find(|t| !t.confirmed && t.shape() == tag.shape())
+            .unwrap_or(tag);
         UnsureTag {
+            cohort: representative.tag.clone(),
             tag: tag.tag.clone(),
             name: tag.name.clone(),
             guess: COLUMNS
