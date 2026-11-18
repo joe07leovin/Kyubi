@@ -12,7 +12,7 @@ use kyubi_rules_lang::{
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Admission and runtime bounds. No bound is inferred from machine memory.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
     /// Maximum proposal bytes.
@@ -41,6 +41,10 @@ pub struct Policy {
     pub unavailable_after: i64,
     /// Declared peak samples per input per second, used to refuse state oversubscription.
     pub input_rate: u64,
+    /// Per-input peak rates keyed by `rule_id.input_name`; sealed settings use
+    /// `input_rate.<rule_id>.<input_name>`. The scalar is the bootstrap fallback.
+    #[serde(default)]
+    pub input_rates: BTreeMap<String, u64>,
     /// Maximum estimated bytes per retained projected sample (including lineage).
     pub sample_bytes: usize,
     /// Maximum records retained in a rehearsal report; larger ranges must be paged by the host.
@@ -90,7 +94,11 @@ impl Policy {
                 return Err(Error::Policy(name));
             }
         }
-        if self.max_source_skew < 0 || self.unavailable_after < 0 || self.input_rate == 0 {
+        if self.max_source_skew < 0
+            || self.unavailable_after < 0
+            || self.input_rate == 0
+            || self.input_rates.values().any(|r| *r == 0)
+        {
             return Err(Error::Policy("time/rate"));
         }
         if self.checkpoint_bytes >= MAX_FRAME_BYTES {
@@ -537,20 +545,27 @@ impl Plan {
         horizon = horizon
             .checked_add(late)
             .ok_or(Error::Policy("retention horizon"))?;
+        let rate = inputs
+            .keys()
+            .map(|name| {
+                u128::from(
+                    policy
+                        .input_rates
+                        .get(&format!("{}.{}", id.as_str(), name))
+                        .copied()
+                        .unwrap_or(policy.input_rate),
+                )
+            })
+            .sum::<u128>();
         let samples = u128::try_from(horizon)
             .unwrap_or(u128::MAX)
-            .saturating_mul(u128::from(policy.input_rate))
-            .saturating_mul(inputs.len() as u128)
+            .saturating_mul(rate)
             .saturating_mul(policy.instances_per_rule as u128)
             .div_ceil(1000);
         // The same configured cell estimate also charges resident trigger values,
         // incident/cooldown state and pending window revisions, not just readings.
         let pending = if windows.is_empty() {
-            1u128.saturating_add(
-                (late as u128)
-                    .saturating_mul(policy.input_rate as u128)
-                    .div_ceil(1000),
-            )
+            1u128.saturating_add((late as u128).saturating_mul(rate).div_ceil(1000))
         } else {
             windows
                 .values()

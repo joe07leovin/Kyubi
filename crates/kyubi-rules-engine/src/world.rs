@@ -111,6 +111,13 @@ impl World {
             }),
             Record::Rules(RulesRecord::SettingsRevision(s)) => {
                 for entry in &s.entries {
+                    if self
+                        .settings
+                        .get(&entry.name)
+                        .is_some_and(|values| values.iter().any(|v| v.reference == reference))
+                    {
+                        continue;
+                    }
                     self.settings
                         .entry(entry.name.clone())
                         .or_default()

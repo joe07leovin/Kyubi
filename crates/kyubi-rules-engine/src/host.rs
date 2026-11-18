@@ -759,6 +759,7 @@ pub async fn replay_derived(
         .into());
     }
     engine.policy.tick_interval = 1;
+    engine.base_policy.tick_interval = 1;
     let mut now = start;
     let mut pending = BTreeMap::<LogId, Vec<Envelope>>::new();
     let mut positions = engine

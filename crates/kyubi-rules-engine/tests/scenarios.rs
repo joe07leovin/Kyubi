@@ -2278,3 +2278,125 @@ async fn recovery_streams_from_latest_checkpoint_with_a_small_transaction_budget
             .expect("live")
     );
 }
+
+#[test]
+fn sealed_runtime_settings_activate_at_their_effective_tick_and_survive_restore() {
+    use kyubi_core::rules::{Setting, SettingsRevision, SiteId, Value, settings_digest};
+    let mut engine = support::engine();
+    let mut replay = support::engine();
+    let mut raw = Chain::new(support::log(LogKind::Raw));
+    let mut defs = Chain::new(support::log(LogKind::Definitions));
+    let entries = [
+        ("checkpoint_bytes", 1_000_000, ""),
+        ("checkpoint_interval", 2, "s"),
+        ("input_rate.test-rule.x", 2, ""),
+        ("max_source_skew", 1, "s"),
+        ("rule_state_budget", 2_000_000, ""),
+        ("tick_interval", 2, "s"),
+    ]
+    .into_iter()
+    .map(|(name, n, unit)| Setting {
+        name: name.into(),
+        value: Value::Integer(n, unit.into()),
+        effective_from: 3000,
+    })
+    .collect::<Vec<_>>();
+    let revision = defs
+        .append(
+            RulesRecord::SettingsRevision(SettingsRevision {
+                site: SiteId::new("site-a").expect("site"),
+                previous: None,
+                digest: settings_digest(&entries).expect("digest"),
+                entries,
+                author: "test".into(),
+                reason: "runtime bounds".into(),
+            })
+            .into_record()
+            .expect("revision"),
+        )
+        .expect("seal");
+    let source = vec![
+        raw.append(support::snapshot()).expect("context"),
+        raw.append(support::reading(1000, 20)).expect("reading"),
+    ];
+    let evidence = source
+        .iter()
+        .map(|e| ((raw.log().clone(), e.id()), e.clone()))
+        .chain(std::iter::once((
+            (defs.log().clone(), revision.id()),
+            revision.clone(),
+        )))
+        .collect();
+    for time in [1000, 2000, 3000, 4000, 6000] {
+        let tick = Tick {
+            event_time: time,
+            positions: vec![
+                Position {
+                    log: raw.log().clone(),
+                    seq: 2,
+                },
+                Position {
+                    log: defs.log().clone(),
+                    seq: 1,
+                },
+            ],
+        };
+        let rows = if time == 1000 {
+            BTreeMap::from([
+                (raw.log().clone(), source.clone()),
+                (defs.log().clone(), vec![revision.clone()]),
+            ])
+        } else {
+            BTreeMap::new()
+        };
+        let output = engine
+            .tick(tick.clone(), rows.clone(), &support::layout())
+            .expect("live");
+        let actual = replay.tick(tick, rows, &support::layout()).expect("replay");
+        assert!(output == actual, "continuation differs at {time}");
+        if time < 3000 {
+            assert_eq!(engine.policy().tick_interval, 1000);
+        } else {
+            assert_eq!(engine.policy().tick_interval, 2000);
+            assert_eq!(engine.policy().checkpoint_interval, 2000);
+            assert_eq!(engine.policy().checkpoint_bytes, 1_000_000);
+            assert_eq!(engine.policy().rule_state_budget, 2_000_000);
+            assert_eq!(engine.policy().max_source_skew, 1000);
+            assert_eq!(engine.policy().input_rates.get("test-rule.x"), Some(&2));
+        }
+        if time == 4000 {
+            let checkpoints = output
+                .into_iter()
+                .filter(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleCheckpoint(_))))
+                .collect::<Vec<_>>();
+            assert_eq!(checkpoints.len(), 1);
+            replay = support::engine();
+            replay
+                .restore(&checkpoints, &evidence)
+                .expect("restore effective policy");
+            assert_eq!(replay.policy(), engine.policy());
+        }
+    }
+    let mut policy = support::policy();
+    policy.input_rates.insert("test-rule.x".into(), 1_000_000);
+    assert!(
+        kyubi_rules_engine::plan::Plan::check(
+            &support::rule(),
+            &support::binding(),
+            &support::pack(),
+            &policy,
+            BTreeMap::new()
+        )
+        .is_err()
+    );
+    assert!(
+        kyubi_rules_engine::plan::Plan::check(
+            &support::rule().replace("test-rule", "other"),
+            &support::binding().replace("test-rule", "other"),
+            &support::pack(),
+            &policy,
+            BTreeMap::new()
+        )
+        .is_ok()
+    );
+}

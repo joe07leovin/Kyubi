@@ -87,6 +87,7 @@ pub struct Engine {
     pub(crate) site: SiteId,
     pub(crate) log: LogId,
     pub(crate) policy: Policy,
+    pub(crate) base_policy: Policy,
     pub(crate) plans: Vec<std::sync::Arc<Plan>>,
     pub(crate) pack: Pack,
     pub(crate) world: World,
@@ -133,6 +134,7 @@ impl Engine {
         Ok(Self {
             site,
             log,
+            base_policy: policy.clone(),
             policy,
             consumers: consumers(&plans),
             blocked: BTreeSet::new(),
@@ -152,6 +154,90 @@ impl Engine {
             retained: Vec::new(),
             intent_policy,
         })
+    }
+    /// Effective runtime bounds after the latest sealed tick.
+    pub fn policy(&self) -> &Policy {
+        &self.policy
+    }
+
+    fn effective_policy(&self, at: i64) -> Result<Policy, Error> {
+        let mut policy = self.base_policy.clone();
+        let pack = self.world.pack(at).map(|p| &p.value).unwrap_or(&self.pack);
+        for (name, target) in [
+            ("tick_interval", &mut policy.tick_interval),
+            ("checkpoint_interval", &mut policy.checkpoint_interval),
+            ("max_source_skew", &mut policy.max_source_skew),
+        ] {
+            let value = self.world.setting(name, at);
+            if value == Value::Unknown {
+                continue;
+            }
+            let (number, unit) = match &value {
+                Value::Integer(n, u) => (*n as f64, u.as_str()),
+                Value::Quantity(n, u) => (n.get(), u.as_str()),
+                _ => {
+                    return Err(Error::Evidence(format!(
+                        "setting {name} requires a duration"
+                    )));
+                }
+            };
+            let millis = if unit.is_empty() {
+                number
+            } else {
+                pack.convert(number, unit, "ms")?.get()
+            };
+            if !millis.is_finite()
+                || millis.fract() != 0.0
+                || millis < 0.0
+                || millis >= i64::MAX as f64
+            {
+                return Err(Error::Evidence(format!(
+                    "setting {name} is not a bounded millisecond duration"
+                )));
+            }
+            *target = millis as i64;
+        }
+        for (name, target) in [
+            ("checkpoint_bytes", &mut policy.checkpoint_bytes),
+            ("rule_state_budget", &mut policy.rule_state_budget),
+        ] {
+            match self.world.setting(name, at) {
+                Value::Unknown => {}
+                Value::Integer(n, unit) if unit.is_empty() || unit == "1" => {
+                    *target = usize::try_from(n)
+                        .map_err(|_| Error::Evidence(format!("setting {name} must be positive")))?;
+                }
+                _ => {
+                    return Err(Error::Evidence(format!(
+                        "setting {name} requires an integer byte count"
+                    )));
+                }
+            }
+        }
+        for name in self
+            .world
+            .settings
+            .keys()
+            .filter(|name| name.starts_with("input_rate."))
+        {
+            match self.world.setting(name, at) {
+                Value::Unknown => {}
+                Value::Integer(n, unit) if unit.is_empty() || unit == "1" => {
+                    let rate = u64::try_from(n)
+                        .map_err(|_| Error::Evidence(format!("setting {name} must be positive")))?;
+                    policy
+                        .input_rates
+                        .insert(name["input_rate.".len()..].into(), rate);
+                }
+                _ => {
+                    return Err(Error::Evidence(format!(
+                        "setting {name} requires an integer samples-per-second rate"
+                    )));
+                }
+            }
+        }
+        policy.validate()?;
+        Ok(policy)
     }
     /// Last computed envelope; the host is responsible for durably sealing it before advancing.
     pub fn head(&self) -> Option<&Envelope> {
@@ -350,9 +436,7 @@ impl Engine {
         model: &dyn Model,
     ) -> Result<Vec<Envelope>, Error> {
         RulesRecord::Tick(tick.clone()).validate()?;
-        if self.now.is_some_and(|now| tick.event_time <= now)
-            || tick.event_time.rem_euclid(self.policy.tick_interval) != 0
-        {
+        if self.now.is_some_and(|now| tick.event_time <= now) {
             return Err(Error::Order);
         }
         let requested = tick
@@ -412,9 +496,54 @@ impl Engine {
         if !rows.is_empty() {
             return Err(Error::Order);
         }
+        // Capture settings before projecting this tick's readings. Their activation
+        // boundary is still the merging tick, never their backdated proposal time.
+        for (log, envelope) in &merged {
+            if let Record::Rules(RulesRecord::SettingsRevision(revision)) = envelope.record() {
+                if revision.site != self.site {
+                    return Err(Error::Evidence("settings belong to another site".into()));
+                }
+                for entry in &revision.entries {
+                    self.world
+                        .settings
+                        .entry(entry.name.clone())
+                        .or_default()
+                        .push(crate::world::Dated {
+                            at: entry.effective_from.max(tick.event_time),
+                            reference: RecordRef {
+                                log: log.clone(),
+                                seq: envelope.id(),
+                            },
+                            value: entry.value.clone(),
+                        });
+                }
+            }
+        }
+        let previous_interval = self.policy.tick_interval;
+        let effective = self.effective_policy(tick.event_time)?;
+        let policy_changed = effective != self.policy;
+        if tick.event_time.rem_euclid(effective.tick_interval) != 0
+            && !(policy_changed && tick.event_time.rem_euclid(previous_interval) == 0)
+        {
+            return Err(Error::Order);
+        }
+        self.policy = effective;
         self.index(model)?;
         let mut out = Vec::new();
         self.emit(RulesRecord::Tick(tick.clone()), &mut out)?;
+        if policy_changed {
+            for plan in self.plans.clone() {
+                if let Err(cause) = Plan::check(
+                    std::str::from_utf8(&plan.canonical)?,
+                    std::str::from_utf8(&plan.binding_canonical)?,
+                    &self.pack,
+                    &self.policy,
+                    plan.names.clone(),
+                ) {
+                    self.degrade(&plan, tick.event_time, &cause.to_string(), &mut out)?;
+                }
+            }
+        }
         let tick_ref = RecordRef {
             log: self.log.clone(),
             seq: out[0].id(),

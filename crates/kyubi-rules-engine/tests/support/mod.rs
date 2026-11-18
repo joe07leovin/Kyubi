@@ -26,6 +26,7 @@ pub fn policy() -> Policy {
         max_source_skew: 10000,
         unavailable_after: 2000,
         input_rate: 10,
+        input_rates: BTreeMap::new(),
         sample_bytes: 256,
         report_records: 100000,
         input_records_per_tick: 100000,

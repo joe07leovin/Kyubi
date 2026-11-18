@@ -410,7 +410,7 @@ impl Engine {
         }
         state
             .retained
-            .sort_by(|a, b| (a.3, &a.0, a.1).cmp(&(b.3, &b.0, b.1)));
+            .sort_by_cached_key(|a| (a.3, a.0.parse::<kyubi_core::LogId>().ok(), a.1));
         state.retained.dedup();
         Ok(state)
     }
@@ -434,6 +434,18 @@ impl Engine {
         next.chained.clear();
         next.world = crate::world::World::default();
         next.retained.clear();
+        for (log, seq, _, at) in &state.retained {
+            let key = (log.parse()?, SeqId::new(*seq)?);
+            if let Some(envelope) = evidence.get(&key)
+                && matches!(
+                    envelope.record(),
+                    Record::Rules(RulesRecord::SettingsRevision(_))
+                )
+            {
+                next.world.apply(&key.0, envelope, *at, &next.policy)?;
+            }
+        }
+        next.world.merged = 0;
         for (log, seq, hash, at) in state.retained {
             let log: kyubi_core::LogId = log.parse()?;
             let seq = SeqId::new(seq)?;
@@ -446,9 +458,11 @@ impl Engine {
                     "checkpoint source evidence hash mismatch".into(),
                 ));
             }
+            next.policy = next.effective_policy(at)?;
             next.world.apply(&log, &envelope, at, &next.policy)?;
             next.retained.push((log, envelope, at));
         }
+        next.policy = next.effective_policy(state.now.unwrap_or(0))?;
         next.world.merged = state.merged;
         next.world.history_start = state.history_start;
         let mut plans = Vec::new();
