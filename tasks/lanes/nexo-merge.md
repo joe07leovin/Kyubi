@@ -18,6 +18,10 @@ schema at line 2": the candidate schema does not take `context`/`naming`).
 Do: make enrolment set the site the way a person would on today's main (the product path, not
 a test shortcut: if no command can change `edge.site` through review and apply, add the
 smallest one, with its test), and make both cases pass. Name the cause in Result.
+Also: the site in the plant's settings and the site in its issued certificate must agree. On
+every start and every link session the plant compares them; a mismatch refuses the link with a
+plain cause (never silently relabels). Test: change the settings' site through review and
+apply to a different site, the link is refused and says why.
 Also (laptop note): on Windows the simulator's `openssl` must have a valid config; the reviewer
 sets OPENSSL_CONF. Do not hard-code a path.
 Check: fmt; clippy -D warnings; `cargo test --workspace --no-fail-fast`; the sealed-link smoke
