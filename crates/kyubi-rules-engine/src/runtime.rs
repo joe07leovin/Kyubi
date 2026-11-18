@@ -1666,7 +1666,10 @@ fn triggers(
             }
             Trigger::Rise(e) | Trigger::Fall(e) => {
                 let truth = eval(e, plan, view, pack, at, cost)?.truth();
-                let previous = slot.edges.insert(index, truth);
+                let previous = slot.edges.get(&index).copied();
+                if truth != Truth::Unknown {
+                    slot.edges.insert(index, truth);
+                }
                 fire |= if matches!(trigger, Trigger::Rise(_)) {
                     previous == Some(Truth::False) && truth == Truth::True
                 } else {

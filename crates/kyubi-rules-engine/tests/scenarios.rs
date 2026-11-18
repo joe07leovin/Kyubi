@@ -1691,3 +1691,69 @@ fn sealed_dependency_graph_orders_downstream_first_and_isolates_cycles() {
         ));
     }
 }
+
+#[test]
+fn edges_compare_with_last_known_value_across_unknown() {
+    use kyubi_core::{Hash32, QualityClass, SourceQuality, rules::SiteId};
+    use kyubi_rules_engine::{plan::Plan, runtime::Engine};
+    for (trigger, values) in [("on_rise", [0, 0, 20]), ("on_fall", [20, 0, 0])] {
+        let text = support::rule()
+            .replace("late_up_to: 2s", "late_up_to: 0s")
+            .replace("windows:\n  sample: {span: 2s, ends_at: tick 2s}\n", "")
+            .replace(
+                "when: [{on_change: [x]}, {every: 2s}]",
+                &format!("when: [{{{trigger}: 'x > 10'}}]"),
+            );
+        let pack = support::pack();
+        let policy = support::policy();
+        let plan =
+            Plan::check(&text, &support::binding(), &pack, &policy, BTreeMap::new()).expect("plan");
+        let mut engine = Engine::new(
+            SiteId::new("site-a").expect("site"),
+            support::log(LogKind::Rules),
+            vec![plan],
+            pack,
+            policy,
+            Hash32::from_bytes([0; 32]),
+        )
+        .expect("engine");
+        let mut raw = Chain::new(support::log(LogKind::Raw));
+        let mut observed = Vec::new();
+        for (i, value) in values.into_iter().enumerate() {
+            let at = (i as i64 + 1) * 1000;
+            let mut reading = support::reading(at, value);
+            if i == 1
+                && let Record::RawPayload(r) = &mut reading
+            {
+                r.source_quality = Some(SourceQuality {
+                    class: QualityClass::Bad,
+                    native: None,
+                });
+            }
+            let mut rows = Vec::new();
+            if i == 0 {
+                rows.push(raw.append(support::snapshot()).expect("context"));
+            }
+            rows.push(raw.append(reading).expect("reading"));
+            let seq = rows.last().expect("last").id().get();
+            let out = engine
+                .tick(
+                    Tick {
+                        event_time: at,
+                        positions: vec![Position {
+                            log: raw.log().clone(),
+                            seq,
+                        }],
+                    },
+                    BTreeMap::from([(raw.log().clone(), rows)]),
+                    &support::layout(),
+                )
+                .expect("tick");
+            observed.extend(out.into_iter().filter_map(|e| match e.record() {
+                Record::Rules(RulesRecord::RuleResult(r)) if r.final_result => Some(r.event_time),
+                _ => None,
+            }));
+        }
+        assert_eq!(observed, vec![3000], "{trigger}");
+    }
+}
