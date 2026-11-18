@@ -7,8 +7,10 @@ Nothing new is built until the top five are FIXED.
 ## Critical gaps (owner 2026-11-18: shown in every report, never hidden)
 
 Core product:
-- [ ] Guessing from behaviour (value shape, co-movement, address neighbours, device profiles): NOT STARTED
-- [ ] Learning across sites (confirmed names teach other sites): NOT STARTED
+- [ ] Value-pattern evidence for naming (on/off, counter, percent, moves with another tag, address
+      neighbours, device profiles); matters for plants whose tag names say nothing. Name patterns,
+      source names, learning from corrections and per-machine-type statistics are BUILT: NOT STARTED
+- [ ] Learning across sites beyond shared naming packs and corrections: PARTLY BUILT
 - [ ] Device discovery on the network (broker listing, protocol identity requests, files as evidence): DESIGNED
 - [ ] Set-up from the screens (the Form, six steps): DESIGNED (tasks/lanes/setup-form.md)
 - [ ] Kyubi reads the real plant (Sparkplug reader): BRIEFED, waits for the CLR core
