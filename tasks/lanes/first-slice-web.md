@@ -1,5 +1,5 @@
 # Slice 1, part B: the web app
-Status: BUILT (Review 2, 2026-11-18; ready for laptop review)
+Status: REDO (Review 3, 2026-11-18)
 
 Branch: main-work/first-slice-web, from origin/main-work/first-slice (merge it whenever it
 moves: Part A pushes the slice's contract and the fake engine first). Never push to main.
@@ -482,3 +482,87 @@ run. Crops above show regions below the initial fold. No plant screenshots or to
 
 Additional [naming view](first-slice-web/review2/naming.png). Live-plant appearance remains
 the owner's/reviewer's laptop check; BUILT is ready for that review, not its acceptance.
+
+## Review 3 (laptop, 2026-11-18, owner and reviewer): REDO, theme, banner, Ask
+Prompt: `Read rules.md, .claude/skills/kyubi-ui-design/SKILL.md and tasks/lanes/first-slice-web.md on branch main-work/first-slice-web, merge main first, then fix Review 3.`
+Review 2 moved the screens much closer to v26 (web checks pass, 99 tests). The design system
+does not yet match v26's (docs/designs/kyubi-ui-v26.html, its :root and dark variables):
+1. Tokens exactly as v26, light and dark: the dark theme is v26's navy (ground #0C1828, panel
+   #12233A, field #182C47 ...), not the warm grey now in tokens.css; add v26's tertiary and
+   tertiary-wash, pending and pending-wash, cat-1 to cat-7 (categorical, for the flow map and
+   charts), radius-3 12px, row 48px (now 40px); keep any extra token only with a reason in
+   Result. One token table in Result: v26 value, ours, same or why not.
+2. Fonts shipped with Kyubi, never fetched: Jost 300/400/500 and Atkinson Hyperlegible Mono
+   300/400/500 as local font files under web/ with @font-face (both OFL; licence and notice
+   recorded); today the page falls back to Century Gothic. Weights as v26 (300 for large
+   titles where v26 uses it).
+3. Banner too tall: v26's fault banner is compact: one headline line (what and since when),
+   one detail line (what it reaches), links and the one action on the right on the same row,
+   "Show N more" collapsed, a close x that hides it until the fault changes (remembered per
+   viewer). No stacked heading + three lines + a button row. Measure: the built banner's
+   height beside v26's at 1440 wide.
+4. Ask panel closed by default (owner): opens from the Ask item in the left menu, closes with
+   its x; the choice remembered per viewer (local preference, not the URL). The content never
+   reflows under a half-open panel.
+5. Numbers and words: human units with tabular figures (1 MB of 1 GB, not 1,048,576 B of
+   1,073,741,824 B); v26 wording ("Runtimes connected", not "Source workers connected");
+   plurals ("1 fault"); the state word Fault for a stopped source, as v26.
+Screenshots uncropped at 1440 wide beside v26's, light and dark.
+6. Verbatim misses against v26 (reviewer, element by element; each a line in Result):
+   Shell: Approvals menu item carries its count badge. Ask panel as v26: title "Ask" with
+   "Beside you on <screen>" under it, "New" and x in the header, intro line, suggested
+   questions for the screen as buttons, the input and Send at the bottom (not a textarea at the
+   top). "Log out" is not in v26's top bar: move it to Settings > People or the role menu.
+   Banner as v26: red mark, "Fault." in red then "<source> stopped at <time>"; second line what
+   it reaches; "Show N more: n faults, n warnings"; on the right "See the impact" link and the
+   one primary action button; x.
+   Home: title and summary as v26 ("N sites. n fault, n warning. n signatures waiting." with
+   the parts that exist); the helper "Pick any site or shared system to see what depends on
+   it." top right; flow map legend "Broken / Late"; column heading "What they share" (not
+   "Shared systems"). Site panel as v26: header name, "<purpose>. <fault> at <time>", state;
+   "Affected now" numbered with a sentence each; "Needs" = the systems this site depends on
+   (its sources and shared systems, broken ones marked), not the unsure-tag count; "Also
+   reaches"; button "Open <site>". Sites table: Site (name + purpose), Sources ("2, 1
+   stopped"), Outputs, Signatures; no extra State column. "Waiting for your signature": rows
+   with site chip, item, origin, Review; "Open approvals" button in the header.
+   Sources: "Install an adapter" and "Add a source" sit under the summary line, left, as v26.
+   View tabs are v26's boxed segmented tabs ("Missing, 13"), not underlined tabs (SegmentedTabs
+   part, both kinds). Data flow proportions as v26 (sources left, edge box centred and smaller,
+   outputs right); edge stats as label/value pairs ("Runtimes 3 connected", "Tags named",
+   "Assets", "Stored locally 135 of 700 GB", "Uplink"); a stopped source carries the "Stopped"
+   badge top right and "Nothing read since <time>". Table heading "Sources" (not
+   "Connections"); no second small caption repeating the heading on any table; a chevron to
+   expand each row; "Replace" a link, not a disclosure; found-not-read devices as rows ("+
+   Line 4 PLC ... Suggested: <adapter> / Heard: ... / Found, not read") when discovery has
+   them, else the row region with its state; the network range footer line.
+   Model: subtitle as v26 ("<site> as built: its machines, what they measure, how they connect,
+   and what each type means. Change anything by asking; it waits in Approvals."); "Add a
+   drawing" a button under it; boxed tabs. Plant list as v26: "<site>, N machines in M
+   places", grouped by area headings, machines only with "N measures" right-aligned; measures
+   are never tree nodes. Machine detail header with "A <type>, <area>. Type from <schema>." and
+   "How it leaves Kyubi"; the type's must-have sentence; units shown as symbols (degC -> °C);
+   plurals ("1 measure").
+7. Design system (owner 2026-11-18, docs/designs/kyubi-design-system.md; merge main first).
+   The reviewer replaced web/src/styles/tokens.css with the design-system tokens (v26 base
+   values light and navy dark, role names, two type families, 12-32 scale, 8-point spacing,
+   radii 4 / 8 / pill, motion tokens, reduced motion); older names are aliases, so it builds
+   and all web tests pass unchanged. Now move the components onto it:
+   a. Role names only in components (--bg-*, --text-*, --border-*, --accent-primary,
+      --status-*); delete the aliases from tokens.css when nothing uses them.
+   b. Ship the fonts: Jost 300/400/500, Atkinson Hyperlegible Next 400/500, Atkinson
+      Hyperlegible Mono 400/500 as local files with @font-face and their OFL notices.
+   c. Headings in --font-heading with the --type-h* tokens; body and UI --type-body /
+      --type-body-sm; captions and labels --type-caption / --type-label (capitals with
+      --label-tracking); every figure --figures; numeric table columns right-aligned;
+      paragraphs max-width --measure.
+   d. Fewer cards: only interactive, compared or separate groups keep a border; screen
+      headings, summaries and tables sit on the canvas.
+   e. One primary action per screen; the rest ghost or outline; five states on every
+      clickable element; press feedback with --press-scale; motion only on transform and
+      opacity with the duration and easing tokens.
+   f. Checks added to `python tools/checks.py web` (stylelint and eslint rules): raw colour,
+      raw pixel outside tokens.css, `transition: all`, animated layout properties, em dash in
+      strings, index keys, focus-visible on every interactive selector, an axe contrast test in
+      both themes, one primary action per screen.
+   Result: the Before / After / Why table of the design system doc filled with the real values
+   and screenshots light and dark beside v26.

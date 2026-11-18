@@ -1,8 +1,10 @@
-/* Design tokens. Origin: the owner's design (docs/designs/kyubi-ui-v26.html), brought to NOMOS
-   restraint: a warm neutral ground, near-black ink, one action colour, and colour otherwise only
-   for meaning (fault = loss or alarm, warn = stale or uncertain, ok = confirmed healthy).
-   Components use these variables only, never literal values. Fonts are local names with system
-   fallbacks: nothing is fetched from outside. */
+/* Kyubi design tokens (owner 2026-11-18). Source: docs/designs/kyubi-design-system.md.
+   Base values are v26's (docs/designs/kyubi-ui-v26.html), light and dark. Components use the
+   semantic role names below; the v26 base names and the older scale names stay as aliases so
+   existing components keep working while they move to the role names. No component holds a
+   raw colour, size, radius, duration or easing. Fonts are local files, never fetched. */
+
+/* ---------- Base palette: v26, light ---------- */
 :root,
 [data-theme='light'] {
   color-scheme: light;
@@ -18,86 +20,233 @@
   --action-hover: #1a3478;
   --on-action: #ffffff;
   --selected: #edeff5;
-  --scrim: rgba(17, 17, 17, 0.32);
-  --ok: #2a6b5f;
-  --ok-wash: #e3efea;
+  --pending: var(--action);
+  --pending-wash: #edeff5;
+  --secondary: #2a6b5f;
+  --secondary-wash: #e3efea;
+  --tertiary: #8c5728;
+  --tertiary-wash: #f3ebe1;
   --fault: #b8321c;
   --fault-wash: #f9e7e2;
   --warn: #75570c;
   --warn-wash: #f4ecd8;
+  --lane: #f8f8f6;
+  --scrim: rgba(17, 17, 17, 0.32);
+  --cat-1: #005b9c;
+  --cat-2: #017862;
+  --cat-3: #e26922;
+  --cat-4: #b19168;
+  --cat-5: #665d72;
+  --cat-6: #a9604f;
+  --cat-7: #00344c;
+}
+
+/* ---------- Base palette: v26, dark (navy) ---------- */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --ground: #0c1828;
+  --panel: #12233a;
+  --field: #182c47;
+  --line: rgba(255, 255, 255, 0.1);
+  --edge: #6e7f98;
+  --ink: #f3f1ea;
+  --ink-2: #c3c6cc;
+  --ink-3: #9aa3b0;
+  --action: #a6bdf2;
+  --action-hover: #c2d2f7;
+  --on-action: #0c1828;
+  --selected: #1f3556;
+  --pending: var(--action);
+  --pending-wash: #1b2f4c;
+  --secondary: #7fcab8;
+  --secondary-wash: #123029;
+  --tertiary: #e1b386;
+  --tertiary-wash: #33261a;
+  --fault: #ff8e76;
+  --fault-wash: #3a1e1e;
+  --warn: #e6c46c;
+  --warn-wash: #332b17;
+  --lane: #152940;
+  --scrim: rgba(0, 0, 0, 0.56);
+  --cat-1: #5fa0d6;
+  --cat-2: #3fb39b;
+  --cat-3: #f2884a;
+  --cat-4: #cdb08a;
+  --cat-5: #a598b8;
+  --cat-6: #d08a78;
+  --cat-7: #6aa3bf;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --ground: #161614;
-    --panel: #1f1f1c;
-    --field: #262623;
+    --ground: #0c1828;
+    --panel: #12233a;
+    --field: #182c47;
     --line: rgba(255, 255, 255, 0.1);
-    --edge: #7a7a74;
-    --ink: #f1f0ea;
-    --ink-2: #c4c3bc;
-    --ink-3: #9d9c95;
+    --edge: #6e7f98;
+    --ink: #f3f1ea;
+    --ink-2: #c3c6cc;
+    --ink-3: #9aa3b0;
     --action: #a6bdf2;
     --action-hover: #c2d2f7;
-    --on-action: #161614;
-    --selected: #2a2f3a;
-    --scrim: rgba(0, 0, 0, 0.56);
-    --ok: #7fcab8;
-    --ok-wash: #17302a;
+    --on-action: #0c1828;
+    --selected: #1f3556;
+    --pending: var(--action);
+    --pending-wash: #1b2f4c;
+    --secondary: #7fcab8;
+    --secondary-wash: #123029;
+    --tertiary: #e1b386;
+    --tertiary-wash: #33261a;
     --fault: #ff8e76;
-    --fault-wash: #3a1f1b;
+    --fault-wash: #3a1e1e;
     --warn: #e6c46c;
     --warn-wash: #332b17;
+    --lane: #152940;
+    --scrim: rgba(0, 0, 0, 0.56);
+    --cat-1: #5fa0d6;
+    --cat-2: #3fb39b;
+    --cat-3: #f2884a;
+    --cat-4: #cdb08a;
+    --cat-5: #a598b8;
+    --cat-6: #d08a78;
+    --cat-7: #6aa3bf;
   }
-}
-:root {
-  --font-sans: 'Jost', 'Futura', 'Century Gothic', sans-serif;
-  --font-mono: 'Atkinson Hyperlegible Mono', 'Cascadia Mono', ui-monospace, monospace;
-  /* One type scale, two weights. Every number uses tabular figures. */
-  --text-1: 400 13px/20px var(--font-sans);
-  --text-2: 400 15px/24px var(--font-sans);
-  --text-3: 400 19px/28px var(--font-sans);
-  --text-4: 400 28px/36px var(--font-sans);
-  --weight-strong: 500;
-  --figures: tabular-nums;
-  --nav-rail: 72px;
-  --app-gap: 24px;
-  --app-padding: 24px;
-  --row: 40px;
-  --control: 40px;
-  --rail-item: 64px;
-  --icon: 24px;
-  --icon-stroke: 1.5;
-  --mark: 10px;
-  --rule: 1px;
-  --focus: 2px;
-  --gap-1: 8px;
-  --gap-2: 16px;
-  --gap-3: 24px;
-  --gap-4: 48px;
-  --radius-1: 4px;
-  --radius-2: 8px;
-  --disabled: 0.5;
-  --column-min: 440px;
-  /* V26 region proportions, owned by the theme. */
-  --plant-width: 300px;
-  --detail-grow: 2;
-  --map-height: 260px;
-  --flow-min: 220px;
-  --flow-arrow: '\2192';
-  --dialog-width: 560px;
-  --login-width: 420px;
 }
 
 :root {
-  --ask-width: 300px;
+  /* ---------- Semantic roles: what components use ---------- */
+  --bg-canvas: var(--ground);
+  --bg-surface: var(--panel);
+  --bg-field: var(--field);
+  --bg-selected: var(--selected);
+  --bg-band: var(--lane);
+  --text-primary: var(--ink);
+  --text-secondary: var(--ink-2);
+  --text-muted: var(--ink-3);
+  --border-subtle: var(--line);
+  --border-strong: var(--edge);
+  --accent-primary: var(--action);
+  --accent-primary-hover: var(--action-hover);
+  --on-accent: var(--on-action);
+  --status-error: var(--fault);
+  --status-error-bg: var(--fault-wash);
+  --status-warning: var(--warn);
+  --status-warning-bg: var(--warn-wash);
+  --status-success: var(--secondary);
+  --status-success-bg: var(--secondary-wash);
+  --status-pending: var(--pending);
+  --status-pending-bg: var(--pending-wash);
+  --note: var(--tertiary);
+  --note-bg: var(--tertiary-wash);
+  /* Older names, kept as aliases until every component uses the role names. */
+  --ok: var(--secondary);
+  --ok-wash: var(--secondary-wash);
+
+  /* ---------- Typography: two families, plus the data face of the body family ---------- */
+  --font-heading: 'Jost', 'Futura', 'Century Gothic', sans-serif;
+  --font-body: 'Atkinson Hyperlegible Next', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-data: 'Atkinson Hyperlegible Mono', 'Cascadia Mono', ui-monospace, monospace;
+  /* Strict modular scale. Body 1.5, headings 1.2. */
+  --size-caption: 12px;
+  --size-body-sm: 14px;
+  --size-body: 16px;
+  --size-h4: 20px;
+  --size-h3: 24px;
+  --size-h2: 32px;
+  --lh-body: 1.5;
+  --lh-heading: 1.2;
+  --weight-light: 300;
+  --weight-regular: 400;
+  --weight-strong: 500;
+  --type-caption: var(--weight-regular) var(--size-caption) / var(--lh-body) var(--font-body);
+  --type-label: var(--weight-strong) var(--size-caption) / var(--lh-body) var(--font-body);
+  --type-body-sm: var(--weight-regular) var(--size-body-sm) / var(--lh-body) var(--font-body);
+  --type-body: var(--weight-regular) var(--size-body) / var(--lh-body) var(--font-body);
+  --type-h4: var(--weight-strong) var(--size-h4) / var(--lh-heading) var(--font-heading);
+  --type-h3: var(--weight-regular) var(--size-h3) / var(--lh-heading) var(--font-heading);
+  --type-h2: var(--weight-light) var(--size-h2) / var(--lh-heading) var(--font-heading);
+  --label-tracking: 0.06em;
+  --figures: tabular-nums;
+  --measure: 70ch;
+  /* Older names, aliases of the scale above. */
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-data);
+  --text-1: var(--type-body-sm);
+  --text-2: var(--type-body);
+  --text-3: var(--type-h4);
+  --text-4: var(--type-h2);
+
+  /* ---------- Spacing: 8-point grid only ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 32px;
+  --space-6: 48px;
+  --space-7: 64px;
+  /* Older names, aliases. */
+  --gap-1: var(--space-2);
+  --gap-2: var(--space-3);
+  --gap-3: var(--space-4);
+  --gap-4: var(--space-6);
+  --app-gap: var(--space-4);
+  --app-padding: var(--space-4);
+
+  /* ---------- Sizes ---------- */
+  --row: 48px;
+  --control: 40px;
+  --nav-rail: 72px;
+  --rail-item: 64px;
+  --header-height: 64px;
+  --icon: 24px;
+  --icon-stroke: 1.5;
+  --mark: 8px;
+  --rule: 1px;
+  --focus: 2px;
+  --disabled: 0.5;
+  --column-min: 440px;
+  --plant-width: 296px;
+  --detail-grow: 2;
+  --map-height: 256px;
+  --flow-min: 224px;
+  --flow-arrow: '\2192';
+  --dialog-width: 560px;
+  --login-width: 416px;
+  --ask-width: 320px;
   --ask-auto-width: var(--ask-width);
   --ask-auto-display: flex;
-  --link-dash: 5 4;
-  --flow-gap: 48px;
+  --link-dash: 4 4;
+  --flow-gap: var(--space-6);
   --sr-size: 1px;
+
+  /* ---------- Shape: three radii, flat with 1px borders, no shadows ---------- */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-pill: 9999px;
+  --radius-1: var(--radius-sm);
+  --radius-2: var(--radius-md);
+  --border: var(--rule) solid var(--border-subtle);
+
+  /* ---------- Motion: transform and opacity only ---------- */
+  --ease-ui: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-layout: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 250ms;
+  --press-scale: 0.98;
 }
-/* Responsive decisions belong to the central theme, like the rest of its static values. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+    --press-scale: 1;
+  }
+}
+/* Responsive decisions belong to the theme, like the rest of its static values. */
 @media (max-width: 1000px) {
-  :root { --ask-auto-width: 0px; --ask-auto-display: none; }
+  :root {
+    --ask-auto-width: 0px;
+    --ask-auto-display: none;
+  }
 }
