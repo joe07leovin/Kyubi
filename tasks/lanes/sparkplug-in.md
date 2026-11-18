@@ -43,6 +43,31 @@ Sparkplug host behaviour, read-only by default:
   engLow/engHigh, Documentation) are offered to the context as source-authored names, like
   the other name readers (WANT 2a3a3c).
 MQTT JSON source (same reader): topics and payload keys are a layout (data), like the output.
+One model, many wire languages (owner 2026-11-18, "like the CLR"): every MQTT wire language
+is a profile that translates between that language and Kyubi's one model (channel, value,
+time, quality, unit, source-authored names offered to the context schema), in both
+directions. The reader, rules, context and screens only ever see Kyubi's model. Text and JSON
+languages are profile files (data, no code): a profile names the topic segments (device,
+point), the payload keys or paths for value, time, quality and unit, and the time format.
+Binary languages are decoder modules behind one interface. Ship in this lane, each with a
+round-trip test through a local broker and a profile file in the package:
+- Sparkplug B (decoder; the rules above).
+- One tag per topic, raw value (`plant/line1/pump3/speed` -> `1480`).
+- ISA-95 / UNS JSON (`{"value","timestamp","quality"}` under an enterprise/site/area/line path).
+- Kepware IoT Gateway JSON (`{"timestamp","values":[{"id","v","q","t"}]}`).
+- OPC UA PubSub over MQTT, JSON encoding (IEC 62541-14), as a profile file.
+- InfluxDB line protocol over MQTT.
+OPC UA PubSub binary (UADP) is a second decoder module: build it last in this lane if time
+allows, else name it in Result; the interface must already take it without change. A new
+vendor's JSON shape must need only a new profile file: prove it with a test profile.
+Same files both ways: the profile files and layouts are the ones the MQTT output (egress)
+uses, so one profile describes a broker's language for reading and writing; the output's
+existing JSON layout and Sparkplug format are expressed through the same profile mechanism
+(no behaviour change for existing output; its tests stay byte-identical).
+One crate, two roles (owner 2026-11-18): reuse kyubi-mqtt (connection, TLS, credentials,
+Sparkplug codec, topics, templates); the reader is a source role of that code, not a copy.
+A source and a destination stay separate package roles (a source holds readings until sealed;
+a destination waits for the far side's acknowledgement), from one codebase.
 Security: TLS required for any broker not on loopback (refuse plain text unless a person sets
 `allow_plain_text` with a reason); credentials only as provider references; client id unique;
 a hostile or huge payload is refused with a count, never a crash.
@@ -55,7 +80,9 @@ What breaks (each needs a test or stress case):
   the same channels, values, units and names (round trip through a local broker).
 - seq gap, missing birth, NDEATH, broker restart, client kicked off: declared gaps; nothing
   silent; recovery on the next birth.
-- load: 20,000 metrics over 500 devices at the stress tool's rate; a birth of 10,000 metrics.
+- load: measure and report the reader's top sustained rate (messages and metrics per second)
+  and a birth of 10,000 metrics; it fails only on loss, doubling, reordering or memory over
+  its budget, never on a fixed target number (owner 2026-11-18: no fixed numbers).
 - hostile: malformed protobuf, a metric name with / + #, an alias collision, a 100 MB message:
   refused and counted.
 - read-only: a test proves no PUBLISH leaves the client in the default setting.
