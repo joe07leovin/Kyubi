@@ -1,0 +1,5 @@
+protocol = "chat"
+url = "http://127.0.0.1:8080/v1/chat/completions"
+model = "local"
+constrained = true
+max_tokens = 16000
