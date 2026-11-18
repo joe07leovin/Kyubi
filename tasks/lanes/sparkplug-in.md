@@ -76,9 +76,21 @@ Real plant first (owner 2026-11-17: development is built around the real plant n
   connection or returns a failure code. Each is a setting or a declared condition with a test
   against a local broker, never a silent empty stream (an empty subscription for longer than a
   configured time is reported in status with the topic filter).
-Data rule: real plant data is never put in the repo or given to a cloud builder; build and test
-only on simulators, local brokers and look-alike plans. The reviewer records, replays and tests
-against the real plant on the laptop.
+Data rule (changed by the owner 2026-11-18: develop against the live plant to catch issues
+early; the engineer agreed): connect to the real broker during development with the plant's
+`kyubi` login, given to you only as secrets in this instance's environment
+(KYUBI_PLANT_MQTT_HOST, KYUBI_PLANT_MQTT_PORT, KYUBI_PLANT_MQTT_USER, KYUBI_PLANT_MQTT_PASSWORD).
+Four rules, each a REDO if broken:
+1. The password and host never appear in the repo, a commit, a test file, a log line, a
+   Result or a recording you commit; tests that need them read the environment and skip with
+   a stated reason when it is absent.
+2. A unique MQTT client id per run (prefix `kyubi-dev-`, plus a random part); never reuse the
+   laptop recorder's id. Two clients with one id knock each other off the broker.
+3. Read only: subscribe to `spBv1.0/#` and nothing else; never publish, never retain, never
+   subscribe to `$SYS` or `#`.
+4. Real messages stay out of the repo: replay and shape tests use look-alike plans; a real
+   recording may sit in the instance's scratch space only.
+The reviewer also records, replays and tests against the real plant on the laptop.
 Code rules: as rules.md and the audit (typed errors, # Errors docs, no blocking on async
 workers, no vendor names in code).
 Check: fmt; clippy -D warnings; `cargo test --workspace` (name refused tests); the round-trip
