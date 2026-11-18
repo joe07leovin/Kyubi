@@ -1,0 +1,173 @@
+# MELSEC MC: a PLC Kyubi polls, no server-side queue. Sizes, rates, faults are data;
+# the reader and the tool are unchanged. Witness: connectors/native-melsec-mc/simulate.py.
+[[case]]
+id = "melsec-store-forward"
+source_finished = true
+source_claims = true
+source = "native-melsec-mc"
+destination = "template-sink"
+offered_values_per_second = 40
+minimum_initial_readings = 4
+minimum_initial_channels = 4
+source_duplicates = "identical-state"
+producer_replays = true
+fixture = "4 D words polled every 100 ms by the unchanged package, independent SLMP 3E loopback fixture; template-sink destination. Polled state: repeated reads of one generation are identical-state replays."
+[case.source_override]
+simulator_command = ["{python}", "{root}/connectors/native-melsec-mc/simulate.py", "{port}", "--stress", "{work}/source-profile.json"]
+ready_line = '(?s)POINTS (?P<points>[^\r\n]+).*?READY (?P<endpoint>[^\r\n]+)'
+channels_file = "{work}/channels.json"
+settings = { endpoint = "{endpoint}", points = "{points}" }
+policy = { interval_ms = 100, request_bytes = 1000000, response_bytes = 1000000 }
+[case.source_profile]
+source = "native-melsec-mc"
+points = 4
+address_prefix = "D:"
+channel = { protocol = { namespace = "melsec-mc" }, encoding = "u16be" }
+# A polled PLC has no queue: a D word holds (address + generation) mod 65,536, one
+# generation per period. At 1 s a word repeats after about 18 hours, beyond both lengths.
+period_seconds = 1.0
+control_poll_seconds = 0.05
+# Stop: the generation freezes; finished once every word re-answered it this often.
+finish_repeats = 3
+run_seconds = "{seconds}"
+ledger = "{work}/sent.jsonl"
+ledger_bytes = 536870912
+inventory = "{work}/channels.json"
+start = "{work}/start"
+stop = "{work}/stop"
+finished = "{work}/finished"
+claims = "{work}/claims.json"
+# Far side, as fractions of the run: slow answers in the load phase (each still inside
+# the package's 3 s timeout), then the PLC drops every connection during catch-up.
+faults = [{ at = 0.10, fraction = 0.05, mode = "slow", delay_ms = 500 }, { at = 0.70, fraction = 0.05, mode = "refuse" }]
+
+[[case]]
+id = "melsec-store-forward-kafka"
+source_finished = true
+source_claims = true
+source = "native-melsec-mc"
+destination = "kafka-loopback"
+offered_values_per_second = 40
+minimum_initial_readings = 4
+minimum_initial_channels = 4
+source_duplicates = "identical-state"
+producer_replays = true
+fixture = "4 D words polled every 100 ms by the unchanged package, independent SLMP 3E loopback fixture; kafka-loopback destination. Polled state: repeated reads of one generation are identical-state replays."
+[case.destination_override]
+duplicates = "identical-evidence"
+[case.source_override]
+simulator_command = ["{python}", "{root}/connectors/native-melsec-mc/simulate.py", "{port}", "--stress", "{work}/source-profile.json"]
+ready_line = '(?s)POINTS (?P<points>[^\r\n]+).*?READY (?P<endpoint>[^\r\n]+)'
+channels_file = "{work}/channels.json"
+settings = { endpoint = "{endpoint}", points = "{points}" }
+policy = { interval_ms = 100, request_bytes = 1000000, response_bytes = 1000000 }
+[case.source_profile]
+source = "native-melsec-mc"
+points = 4
+address_prefix = "D:"
+channel = { protocol = { namespace = "melsec-mc" }, encoding = "u16be" }
+# A polled PLC has no queue: a D word holds (address + generation) mod 65,536, one
+# generation per period. At 1 s a word repeats after about 18 hours, beyond both lengths.
+period_seconds = 1.0
+control_poll_seconds = 0.05
+# Stop: the generation freezes; finished once every word re-answered it this often.
+finish_repeats = 3
+run_seconds = "{seconds}"
+ledger = "{work}/sent.jsonl"
+ledger_bytes = 536870912
+inventory = "{work}/channels.json"
+start = "{work}/start"
+stop = "{work}/stop"
+finished = "{work}/finished"
+claims = "{work}/claims.json"
+# Far side, as fractions of the run: slow answers in the load phase (each still inside
+# the package's 3 s timeout), then the PLC drops every connection during catch-up.
+faults = [{ at = 0.10, fraction = 0.05, mode = "slow", delay_ms = 500 }, { at = 0.70, fraction = 0.05, mode = "refuse" }]
+
+[[case]]
+id = "melsec-scale"
+source_finished = true
+source_claims = true
+source = "native-melsec-mc"
+destination = "template-sink"
+offered_values_per_second = 5000
+minimum_initial_readings = 500
+minimum_initial_channels = 500
+source_duplicates = "identical-state"
+producer_replays = true
+fixture = "500 D words (package channel bound raised by reviewed policy data), 100 ms polls; template-sink destination. Load measurement, no far-side faults."
+[case.source_override]
+simulator_command = ["{python}", "{root}/connectors/native-melsec-mc/simulate.py", "{port}", "--stress", "{work}/source-profile.json"]
+ready_line = '(?s)POINTS (?P<points>[^\r\n]+).*?READY (?P<endpoint>[^\r\n]+)'
+channels_file = "{work}/channels.json"
+settings = { endpoint = "{endpoint}", points = "{points}" }
+policy = { interval_ms = 100, request_bytes = 1000000, response_bytes = 1000000 }
+# The shipped package admits 64 points; the large size raises that bound by reviewed
+# policy data. 500 keeps the declared-address list (3,891 bytes) inside the setup's 4,096.
+[case.source_override.runtime_documents."policy.toml"]
+source = "connectors/native-melsec-mc/policy.toml"
+replacements = { "channels = 64" = "channels = 500" }
+[case.source_profile]
+source = "native-melsec-mc"
+points = 500
+address_prefix = "D:"
+channel = { protocol = { namespace = "melsec-mc" }, encoding = "u16be" }
+# A polled PLC has no queue: a D word holds (address + generation) mod 65,536, one
+# generation per period. At 1 s a word repeats after about 18 hours, beyond both lengths.
+period_seconds = 1.0
+control_poll_seconds = 0.05
+# Stop: the generation freezes; finished once every word re-answered it this often.
+finish_repeats = 3
+run_seconds = "{seconds}"
+ledger = "{work}/sent.jsonl"
+ledger_bytes = 4294967296
+inventory = "{work}/channels.json"
+start = "{work}/start"
+stop = "{work}/stop"
+finished = "{work}/finished"
+claims = "{work}/claims.json"
+
+[[case]]
+id = "melsec-scale-kafka"
+source_finished = true
+source_claims = true
+source = "native-melsec-mc"
+destination = "kafka-loopback"
+offered_values_per_second = 5000
+minimum_initial_readings = 500
+minimum_initial_channels = 500
+source_duplicates = "identical-state"
+producer_replays = true
+fixture = "500 D words (package channel bound raised by reviewed policy data), 100 ms polls; kafka-loopback destination. Load measurement, no far-side faults."
+[case.destination_override]
+duplicates = "identical-evidence"
+[case.source_override]
+simulator_command = ["{python}", "{root}/connectors/native-melsec-mc/simulate.py", "{port}", "--stress", "{work}/source-profile.json"]
+ready_line = '(?s)POINTS (?P<points>[^\r\n]+).*?READY (?P<endpoint>[^\r\n]+)'
+channels_file = "{work}/channels.json"
+settings = { endpoint = "{endpoint}", points = "{points}" }
+policy = { interval_ms = 100, request_bytes = 1000000, response_bytes = 1000000 }
+# The shipped package admits 64 points; the large size raises that bound by reviewed
+# policy data. 500 keeps the declared-address list (3,891 bytes) inside the setup's 4,096.
+[case.source_override.runtime_documents."policy.toml"]
+source = "connectors/native-melsec-mc/policy.toml"
+replacements = { "channels = 64" = "channels = 500" }
+[case.source_profile]
+source = "native-melsec-mc"
+points = 500
+address_prefix = "D:"
+channel = { protocol = { namespace = "melsec-mc" }, encoding = "u16be" }
+# A polled PLC has no queue: a D word holds (address + generation) mod 65,536, one
+# generation per period. At 1 s a word repeats after about 18 hours, beyond both lengths.
+period_seconds = 1.0
+control_poll_seconds = 0.05
+# Stop: the generation freezes; finished once every word re-answered it this often.
+finish_repeats = 3
+run_seconds = "{seconds}"
+ledger = "{work}/sent.jsonl"
+ledger_bytes = 4294967296
+inventory = "{work}/channels.json"
+start = "{work}/start"
+stop = "{work}/stop"
+finished = "{work}/finished"
+claims = "{work}/claims.json"
