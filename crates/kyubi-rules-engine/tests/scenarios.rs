@@ -111,16 +111,9 @@ async fn one_hundred_partial_seals_recover_every_record_once() {
             .await
             .expect("partial durable prefix");
         let mut engine = support::engine();
-        host::recover(
-            &mut engine,
-            &prefix,
-            &readers,
-            &mut writer,
-            model.clone(),
-            page,
-        )
-        .await
-        .expect("recover tail");
+        host::recover(&mut engine, &readers, &mut writer, model.clone(), page)
+            .await
+            .expect("recover tail");
         let last_tick = prefix
             .iter()
             .filter_map(|e| {
@@ -1795,6 +1788,7 @@ async fn advance_retry_uses_the_durable_prefix_head() {
     assert!(expected.len() > 1);
     for count in 1..expected.len() {
         let mut writer = cut::Cut {
+            read_floor: 1,
             store: InMemoryLogStore::new(support::log(LogKind::Rules)),
             remaining: Some(count),
             hang: false,
@@ -2184,4 +2178,103 @@ fn resource_overruns_degrade_rules_without_stopping_ticks() {
                 if r.rule_id.as_str() == "independent" && r.event_time >= 10000 && r.truth == ResultTruth::True)));
         }
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn recovery_streams_from_latest_checkpoint_with_a_small_transaction_budget() {
+    use kyubi_core::{
+        Hash32, Limit, LogStore, RowReader, rules::SiteId, testing::InMemoryLogStore,
+    };
+    use kyubi_rules_engine::{host, plan::Plan, runtime::Engine};
+    use std::sync::Arc;
+    let new_engine = || {
+        let pack = support::pack();
+        let mut policy = support::policy();
+        policy.output_records_per_tick = 32;
+        let plan = Plan::check(
+            &support::rule(),
+            &support::binding(),
+            &pack,
+            &policy,
+            BTreeMap::new(),
+        )
+        .expect("plan");
+        Engine::new(
+            SiteId::new("site-a").expect("site"),
+            support::log(LogKind::Rules),
+            vec![plan],
+            pack,
+            policy,
+            Hash32::from_bytes([0; 32]),
+        )
+        .expect("engine")
+    };
+    let mut raw = InMemoryLogStore::new(support::log(LogKind::Raw));
+    let input = raw
+        .append(vec![support::snapshot(), support::reading(1000, 20)])
+        .await
+        .expect("raw");
+    let readers = host::Readers::from([(
+        support::log(LogKind::Raw),
+        Arc::new(raw) as Arc<dyn RowReader>,
+    )]);
+    let mut writer = cut::Cut {
+        store: InMemoryLogStore::new(support::log(LogKind::Rules)),
+        read_floor: 1,
+        remaining: None,
+        hang: false,
+        partial: None,
+    };
+    let mut live = new_engine();
+    let mut latest_tick = 0;
+    for time in (1000..=1000000).step_by(1000) {
+        let out = live
+            .tick(
+                Tick {
+                    event_time: time,
+                    positions: vec![Position {
+                        log: support::log(LogKind::Raw),
+                        seq: 2,
+                    }],
+                },
+                if time == 1000 {
+                    BTreeMap::from([(support::log(LogKind::Raw), input.clone())])
+                } else {
+                    BTreeMap::new()
+                },
+                &support::layout(),
+            )
+            .expect("tick");
+        latest_tick = out[0].id().get();
+        writer
+            .append(out.into_iter().map(|e| e.record().clone()).collect())
+            .await
+            .expect("seal");
+    }
+    assert!(latest_tick > 1000);
+    writer.read_floor = latest_tick - 3; // One page may start just before the last tick.
+    let mut restored = new_engine();
+    host::recover(
+        &mut restored,
+        &readers,
+        &mut writer,
+        Arc::new(support::layout()),
+        Limit::new(4).expect("page"),
+    )
+    .await
+    .expect("bounded checkpoint recovery");
+    let next = Tick {
+        event_time: 1001000,
+        positions: vec![Position {
+            log: support::log(LogKind::Raw),
+            seq: 2,
+        }],
+    };
+    assert_eq!(
+        restored
+            .tick(next.clone(), BTreeMap::new(), &support::layout())
+            .expect("restored"),
+        live.tick(next, BTreeMap::new(), &support::layout())
+            .expect("live")
+    );
 }

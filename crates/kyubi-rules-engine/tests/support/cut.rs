@@ -5,6 +5,7 @@ use kyubi_core::{
 #[derive(Debug)]
 pub struct Cut<S> {
     pub store: S,
+    pub read_floor: u64,
     pub remaining: Option<usize>,
     pub hang: bool,
     pub partial: Option<kyubi_wal::testing::FaultyStorage>,
@@ -14,6 +15,10 @@ impl<S: LogStore> LogReplay for Cut<S> {
         self.store.log()
     }
     fn replay(&self, from: SeqId) -> BoxStream<'_, Result<Envelope, LogStoreError>> {
+        assert!(
+            from.get() >= self.read_floor,
+            "recovery read obsolete rules history"
+        );
         self.store.replay(from)
     }
     fn head(&self) -> Option<ChainHead> {

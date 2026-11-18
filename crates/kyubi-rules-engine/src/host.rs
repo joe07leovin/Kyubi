@@ -220,6 +220,182 @@ pub async fn replay(
 /// Refuses a fork or missing input and propagates durable write failures.
 pub async fn recover(
     engine: &mut Engine,
+    readers: &Readers,
+    writer: &mut dyn LogStore,
+    model: Arc<dyn Model>,
+    page: Limit,
+) -> Result<(), Error> {
+    let page = Limit::new(
+        page.get()
+            .min(u32::try_from(engine.policy.output_records_per_tick).unwrap_or(u32::MAX)),
+    )?;
+    let head = writer.checked_head()?.map(|h| h.id().get()).unwrap_or(0);
+    let mut end = head;
+    let mut resume = 0;
+    while end > 0 {
+        let transaction = previous_transaction(writer, end, page, engine).await?;
+        let first = transaction.first().ok_or(Error::Fork(end))?.id().get();
+        let group = transaction
+            .iter()
+            .filter(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleCheckpoint(_))))
+            .cloned()
+            .collect::<Vec<_>>();
+        if !group.is_empty() {
+            if group.iter().any(|e| {
+                matches!(e.record(), Record::Rules(RulesRecord::RuleCheckpoint(c))
+                if c.state_format != crate::runtime::checkpoint::STATE_FORMAT)
+            }) {
+                // Only tick positions are needed before the unreadable transaction.
+                // Forgotten incident/latch/cooldown history stays explicitly unknown.
+                let now = transaction
+                    .iter()
+                    .find_map(|e| match e.record() {
+                        Record::Rules(RulesRecord::Tick(t)) => Some(t.event_time),
+                        _ => None,
+                    })
+                    .ok_or(Error::Fork(first))?;
+                let floor =
+                    now.saturating_sub(engine.plans.iter().map(|p| p.horizon).max().unwrap_or(0));
+                let mut prior = first.saturating_sub(1);
+                let mut ticks = Vec::new();
+                while prior > 0 {
+                    let old = previous_transaction(writer, prior, page, engine).await?;
+                    prior = old
+                        .first()
+                        .ok_or(Error::Fork(prior))?
+                        .id()
+                        .get()
+                        .saturating_sub(1);
+                    if let Some(tick) = old
+                        .into_iter()
+                        .find(|e| matches!(e.record(), Record::Rules(RulesRecord::Tick(_))))
+                    {
+                        let reached = matches!(tick.record(), Record::Rules(RulesRecord::Tick(t)) if t.event_time < floor);
+                        ticks.push(tick);
+                        if ticks.len() > engine.policy.output_records_per_tick {
+                            return Err(recovery_budget());
+                        }
+                        if reached {
+                            break;
+                        }
+                    }
+                }
+                ticks.reverse();
+                ticks.extend(transaction);
+                check_recovery_buffer(&ticks, engine)?;
+                recover_slice(engine, &ticks, readers, writer, model.clone(), page).await?;
+                resume = end;
+                break;
+            }
+            let probe = engine.clone();
+            let candidate = group.clone();
+            if tokio::task::spawn_blocking(move || probe.checkpoint_evidence(&candidate))
+                .await?
+                .is_ok()
+            {
+                recover_slice(engine, &group, readers, writer, model.clone(), page).await?;
+                resume = group.last().ok_or(Error::Fork(end))?.id().get();
+                break;
+            }
+        }
+        end = first.saturating_sub(1);
+    }
+    while resume < head {
+        let mut transaction = Vec::new();
+        let mut cursor = resume;
+        'read: loop {
+            let rows = rules_page(writer, cursor + 1, head, page).await?;
+            if rows.is_empty() {
+                break;
+            }
+            for envelope in rows {
+                if !transaction.is_empty()
+                    && matches!(envelope.record(), Record::Rules(RulesRecord::Tick(_)))
+                {
+                    break 'read;
+                }
+                cursor = envelope.id().get();
+                transaction.push(envelope);
+                check_recovery_buffer(&transaction, engine)?;
+            }
+            if cursor == head {
+                break;
+            }
+        }
+        if transaction.is_empty() {
+            return Err(Error::Fork(resume));
+        }
+        recover_slice(engine, &transaction, readers, writer, model.clone(), page).await?;
+        resume = cursor;
+    }
+    Ok(())
+}
+fn recovery_budget() -> Error {
+    crate::runtime::Error::Evidence(
+        "rules recovery transaction exceeds configured record/state budget".into(),
+    )
+    .into()
+}
+fn check_recovery_buffer(rows: &[Envelope], engine: &Engine) -> Result<(), Error> {
+    if rows.len() > engine.policy.output_records_per_tick {
+        return Err(recovery_budget());
+    }
+    Ok(())
+}
+async fn rules_page(
+    store: &dyn LogStore,
+    start: u64,
+    end: u64,
+    page: Limit,
+) -> Result<Vec<Envelope>, Error> {
+    let mut stream = store.replay(SeqId::new(start)?);
+    let mut rows = Vec::new();
+    while rows.len() < page.get() as usize {
+        let Some(row) = std::future::poll_fn(|cx| stream.as_mut().poll_next(cx)).await else {
+            break;
+        };
+        let row = row?;
+        if row.id().get() > end {
+            break;
+        }
+        if row.id().get() != start + rows.len() as u64 {
+            return Err(Error::Fork(row.id().get()));
+        }
+        rows.push(row);
+    }
+    Ok(rows)
+}
+async fn previous_transaction(
+    store: &dyn LogStore,
+    end: u64,
+    page: Limit,
+    engine: &Engine,
+) -> Result<Vec<Envelope>, Error> {
+    let mut cursor = end;
+    let mut rows = Vec::new();
+    while cursor > 0 {
+        let start = cursor.saturating_sub(u64::from(page.get()) - 1).max(1);
+        let batch = rules_page(store, start, cursor, page).await?;
+        if batch.is_empty() {
+            return Err(Error::Fork(cursor));
+        }
+        for row in batch.into_iter().rev() {
+            let is_tick = matches!(row.record(), Record::Rules(RulesRecord::Tick(_)));
+            rows.push(row);
+            check_recovery_buffer(&rows, engine)?;
+            if is_tick {
+                rows.reverse();
+                return Ok(rows);
+            }
+        }
+        cursor = start - 1;
+    }
+    rows.reverse();
+    Ok(rows)
+}
+
+async fn recover_slice(
+    engine: &mut Engine,
     existing: &[Envelope],
     readers: &Readers,
     writer: &mut dyn LogStore,

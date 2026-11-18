@@ -81,6 +81,7 @@ fn rules_crash_child() -> Result<(), Failure> {
         let writer =
             WalWriter::<Sealing>::open(config(Path::new(&directory), storage.clone())?).await?;
         let mut writer = cut::Cut {
+            read_floor: 1,
             store: writer,
             remaining: Some(cut),
             hang: true,
@@ -229,15 +230,7 @@ fn hundred_process_kills_deduplicate_all_rules_records() -> Result<(), Failure> 
             )]);
             let mut engine = support::engine();
             let model = Arc::new(support::layout());
-            host::recover(
-                &mut engine,
-                &prefix,
-                &readers,
-                &mut writer,
-                model.clone(),
-                page,
-            )
-            .await?;
+            host::recover(&mut engine, &readers, &mut writer, model.clone(), page).await?;
             let last = prefix
                 .iter()
                 .filter_map(|e| {

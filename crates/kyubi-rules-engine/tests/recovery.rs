@@ -112,16 +112,9 @@ async fn unreadable_checkpoint_keeps_latch_and_cooldown_unknown_until_proved() {
     let mut recovered = engine();
     let page = Limit::new(10000).expect("page");
     let model = Arc::new(support::layout());
-    host::recover(
-        &mut recovered,
-        &records,
-        &readers,
-        &mut writer,
-        model.clone(),
-        page,
-    )
-    .await
-    .expect("bounded rebuild");
+    host::recover(&mut recovered, &readers, &mut writer, model.clone(), page)
+        .await
+        .expect("bounded rebuild");
     let all = writer.rows_since(None, page).await.expect("read");
     let rebuilt = &all[records.len()..];
     for detail in [
@@ -142,16 +135,9 @@ async fn unreadable_checkpoint_keeps_latch_and_cooldown_unknown_until_proved() {
             .append(all[..cut].iter().map(|e| e.record().clone()).collect())
             .await
             .expect("partial recovery seal");
-        host::recover(
-            &mut engine(),
-            &all[..cut],
-            &readers,
-            &mut partial,
-            model.clone(),
-            page,
-        )
-        .await
-        .expect("recover interrupted rebuild");
+        host::recover(&mut engine(), &readers, &mut partial, model.clone(), page)
+            .await
+            .expect("recover interrupted rebuild");
         assert_eq!(
             partial.rows_since(None, page).await.expect("read resumed"),
             all,
@@ -160,7 +146,7 @@ async fn unreadable_checkpoint_keeps_latch_and_cooldown_unknown_until_proved() {
     }
     // A second restart reads the new checkpoint and preserves the unknown markers.
     let mut again = engine();
-    host::recover(&mut again, &all, &readers, &mut writer, model.clone(), page)
+    host::recover(&mut again, &readers, &mut writer, model.clone(), page)
         .await
         .expect("second restart");
     assert_eq!(writer.rows_since(None, page).await.expect("read"), all);
