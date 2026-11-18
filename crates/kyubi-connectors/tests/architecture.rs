@@ -18,6 +18,7 @@ const CONFIG: &str = "kyubi-config";
 const INTEGRATION: &str = "kyubi-integration";
 const PROCESS: &str = "kyubi-process";
 const CONTEXT: &str = "kyubi-context";
+const CLR: &str = "kyubi-clr";
 const NAMES: &str = "kyubi-names";
 const BENCH: &str = "kyubi-context-bench";
 const SINK: &str = "kyubi-sink-process";
@@ -181,6 +182,7 @@ fn workspace_has_the_expected_crates() {
             &INTEGRATION,
             &PROCESS,
             &CONTEXT,
+            &CLR,
             &NAMES,
             &BENCH,
             &SINK,
@@ -310,6 +312,7 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             SECURITY,
             PROCESS,
             CONTEXT,
+            CLR,
             NAMES,
             // Shared page delivery/intake framework used by the business starter.
             "kyubi-ingest-json",
@@ -351,6 +354,18 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             );
         }
     }
+}
+
+#[test]
+fn translation_core_depends_only_on_existing_ports_context_and_leaf_infrastructure() {
+    let metadata = metadata();
+    let workspace = workspace_packages(&metadata);
+    let dependencies = normal_workspace_deps(workspace[CLR], &workspace);
+    let allowed = BTreeSet::from([CORE, CONTEXT, PROCESS, FS].map(str::to_owned));
+    assert!(
+        dependencies.is_subset(&allowed),
+        "Translation core crosses its ports: {dependencies:?}"
+    );
 }
 
 #[test]
