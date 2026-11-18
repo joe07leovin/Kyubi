@@ -1,5 +1,5 @@
 # Slice 1, part B: the web app
-Status: BUILT (Review 2, 2026-11-18; ready for laptop review)
+Status: REDO (Review 3, 2026-11-18)
 
 Branch: main-work/first-slice-web, from origin/main-work/first-slice (merge it whenever it
 moves: Part A pushes the slice's contract and the fake engine first). Never push to main.
@@ -482,3 +482,29 @@ run. Crops above show regions below the initial fold. No plant screenshots or to
 
 Additional [naming view](first-slice-web/review2/naming.png). Live-plant appearance remains
 the owner's/reviewer's laptop check; BUILT is ready for that review, not its acceptance.
+
+## Review 3 (laptop, 2026-11-18, owner and reviewer): REDO, theme, banner, Ask
+Prompt: `Read rules.md, .claude/skills/kyubi-ui-design/SKILL.md and tasks/lanes/first-slice-web.md on branch main-work/first-slice-web, merge main first, then fix Review 3.`
+Review 2 moved the screens much closer to v26 (web checks pass, 99 tests). The design system
+does not yet match v26's (docs/designs/kyubi-ui-v26.html, its :root and dark variables):
+1. Tokens exactly as v26, light and dark: the dark theme is v26's navy (ground #0C1828, panel
+   #12233A, field #182C47 ...), not the warm grey now in tokens.css; add v26's tertiary and
+   tertiary-wash, pending and pending-wash, cat-1 to cat-7 (categorical, for the flow map and
+   charts), radius-3 12px, row 48px (now 40px); keep any extra token only with a reason in
+   Result. One token table in Result: v26 value, ours, same or why not.
+2. Fonts shipped with Kyubi, never fetched: Jost 300/400/500 and Atkinson Hyperlegible Mono
+   300/400/500 as local font files under web/ with @font-face (both OFL; licence and notice
+   recorded); today the page falls back to Century Gothic. Weights as v26 (300 for large
+   titles where v26 uses it).
+3. Banner too tall: v26's fault banner is compact: one headline line (what and since when),
+   one detail line (what it reaches), links and the one action on the right on the same row,
+   "Show N more" collapsed, a close x that hides it until the fault changes (remembered per
+   viewer). No stacked heading + three lines + a button row. Measure: the built banner's
+   height beside v26's at 1440 wide.
+4. Ask panel closed by default (owner): opens from the Ask item in the left menu, closes with
+   its x; the choice remembered per viewer (local preference, not the URL). The content never
+   reflows under a half-open panel.
+5. Numbers and words: human units with tabular figures (1 MB of 1 GB, not 1,048,576 B of
+   1,073,741,824 B); v26 wording ("Runtimes connected", not "Source workers connected");
+   plurals ("1 fault"); the state word Fault for a stopped source, as v26.
+Screenshots uncropped at 1440 wide beside v26's, light and dark.
