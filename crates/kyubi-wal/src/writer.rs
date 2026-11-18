@@ -178,7 +178,7 @@ impl Core {
         let mut chain = self.chain.clone();
         let mut envelopes = Vec::with_capacity(records.len());
         for record in records {
-            envelopes.push(chain.append(record)?);
+            envelopes.push(chain.append_at_site(record, self.config.site.as_ref())?);
         }
         self.write_envelopes(&envelopes).map_err(storage)?;
         self.chain = chain;
