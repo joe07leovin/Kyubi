@@ -130,7 +130,14 @@ FINS, IEC 104, MTConnect and the template: all their crate tests, their shared c
 suites and smoke cases (short and deep) against their simulators, the architecture guard; all tests of those crates (Docker/opc-plc tests ignored by
 KYUBI_SKIP_DOCKER_TESTS); MELSEC, DNP3, BACnet and HTTP-in conformance against their
 simulators; `cargo check --all-targets` of the other plant/push sources, FINS and IEC 104.
-Not run: the whole workspace (does not fit this session's disk allowance) - due at the end.
+Whole workspace (interim, before Telegraf in; Linux, debug info off, Docker tests skipped):
+`cargo check --workspace --all-targets` clean; `cargo test --workspace --no-fail-fast`:
+2052 passed, 37 ignored, 2 refused by this machine, neither touched by this lane (no file of
+kyubi-bin or kyubi-wal changed): kyubi-bin `run_kokonoe::tests::collector_delivery_follows_
+synced_appends_without_reopening_or_waiting_for_acked` fakes an NTFS WAL, which only Windows
+builds trust (kyubi-wal fs_kind), so it can pass only on the laptop; kyubi-bin `parquet_export`
+needs KYUBI_PARQUET_DUCKDB_PYTHON (Python with duckdb), not present here. Due again on the
+laptop after Telegraf in.
 Seen: `kyubi-clr --test contract shared_profile_proof_measures_real_file_delivery` failed once
 here on the untouched code too (fast fsync makes translation the slowest measured step); it
 passed on later runs. Seen again in the FINS session: 1 of 7 runs failed (debug CSV translation
