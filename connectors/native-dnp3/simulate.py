@@ -88,21 +88,27 @@ async def handle(reader, writer, policy, control):
                 COUNTER += 1
                 PENDING = None
             continue
-        if function != 1 or app[2:] not in (bytes([60,1,6]), bytes([60,2,6,60,3,6,60,4,6])):
+        # Class 0 alone, class 1-3 events, or the standard integrity poll: class 1-3 then 0 in
+        # one request, answered events first and static values after them.
+        requests = {bytes([60,1,6]): (False, True), bytes([60,2,6,60,3,6,60,4,6]): (True, False),
+                    bytes([60,2,6,60,3,6,60,4,6,60,1,6]): (True, True)}
+        if function != 1 or app[2:] not in requests:
             return
-        integrity = app[2:] == bytes([60,1,6])
-        drained = not integrity and stress is not None and stress.stopping() and PENDING is None
-        if integrity:
-            objects, witnessed = static(points)
-        elif drained:
-            # Stress stop: every offered event is confirmed (so sealed); offer no new ones.
-            objects, witnessed = b'', []
-            stress.finish()
-        else:
+        asks_events, asks_static = requests[app[2:]]
+        drained = asks_events and stress is not None and stress.stopping() and PENDING is None
+        objects, witnessed = b'', []
+        offered = asks_events and not drained
+        if offered:
             objects, witnessed = events(points)
             PENDING = sequence
+        elif drained:
+            # Stress stop: every offered event is confirmed (so sealed); offer no new ones.
+            stress.finish()
+        if asks_static:
+            more, seen = static(points)
+            objects, witnessed = objects+more, witnessed+seen
         iin = 0x0800 if COMMON['mode'](control) == 'overflow' else 0
-        confirm = 0 if integrity or drained else 0x20
+        confirm = 0x20 if offered else 0
         application = bytes([0xc0|sequence|confirm, 0x81])+struct.pack('<H', iin)+objects
         response = b''.join(frame(destination, source, segment) for segment in segments(application))
         bad = COMMON['mode'](control) == 'bad'

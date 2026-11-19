@@ -466,6 +466,39 @@ class Boundaries(unittest.TestCase):
                 meter.sample(child, {})
         self.assertEqual(failure.exception.totals["collector"]["cpu_percent"], 300)
 
+    def test_one_clock_tick_over_a_millisecond_is_not_a_cpu_rate_and_is_not_dropped(self):
+        # The run loop samples again right after a restart's start-up observation. One 10 ms
+        # CPU tick over a 1 ms window used to read as 1,000 % and fail the budget.
+        fake = Mock()
+        fake.NoSuchProcess = ProcessLookupError
+        fake.virtual_memory.return_value.available = 100
+        root = fake.Process.return_value
+        root.pid = 1
+        root.children.return_value = []
+        root.create_time.return_value = 0
+        root.memory_info.return_value = Mock(rss=20, peak_wset=20)
+        cpu = [0, 0.5, 0.51, 1.0, 4.0]
+        root.cpu_times.side_effect = [Mock(user=value, system=0) for value in cpu]
+        child = Mock()
+        child.process.pid = 1
+        policy = copy.deepcopy(RUN["POLICY"])
+        policy["minimum_free_bytes"] = 1
+        with patch.object(RUN["MEASURE"]["time"], "monotonic", side_effect=[0, 0, 1, 1.001, 2, 3]):
+            meter = RUN["MEASURE"]["Meter"](fake, policy, None)
+            meter.sample(child, {})
+            self.assertEqual(meter.sample(child, {})["collector"]["cpu_percent"], 50)
+            short = meter.sample(child, {})["collector"]
+            self.assertEqual(short["cpu_percent"], 50)
+            self.assertEqual(short["cpu_seconds"], 0)
+            # The tick from the short window is in the next full one: 0.5 s over 1 s.
+            full = meter.sample(child, {})["collector"]
+            self.assertEqual(full["cpu_percent"], 50)
+            self.assertAlmostEqual(full["cpu_seconds"], 0.5)
+            # A real overload over a full window still fails the budget.
+            with self.assertRaises(RUN["MEASURE"]["BudgetExceeded"]) as failure:
+                meter.sample(child, {})
+        self.assertEqual(failure.exception.totals["collector"]["cpu_percent"], 300)
+
     def test_seeded_kills_leave_a_restart_reserve_without_extending_phases(self):
         policy = RUN["POLICY"]
         for seed in range(100):

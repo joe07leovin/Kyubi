@@ -68,11 +68,19 @@ class Meter:
         self.previous = {}
         self.peaks = {}
         self.last = time.monotonic()
+        self.rates = {}
 
     def sample(self, collector, artifacts):
         memory_guard(self.psutil, self.policy["minimum_free_bytes"])
         now = time.monotonic()
         interval = now - self.last
+        # Process CPU time moves in clock ticks (10 ms on Linux, about 16 ms on Windows). Over a
+        # window much shorter than the declared poll interval, as when the run loop samples
+        # again right after a restart's start-up observation, one tick reads as several hundred
+        # percent. Such a sample measures memory as usual, keeps the last CPU rates, and leaves
+        # its CPU time to the next sample, whose window is at least one poll interval: no CPU
+        # time is dropped and none is counted twice.
+        short = interval < self.policy["poll_seconds"]
         root = self.psutil.Process(collector.process.pid)
         children = root.children(recursive=True)
         if len(children) > self.policy["maximum_processes"]:
@@ -90,17 +98,23 @@ class Meter:
                 cpu = process.cpu_times()
                 total = cpu.user + cpu.system
                 elapsed_cpu = max(0, total - self.previous.get(identity, total))
-                self.previous[identity] = total
+                if not short or identity not in self.previous:
+                    self.previous[identity] = total
                 active.add(identity)
                 memory = process.memory_info()
                 row = totals.setdefault(role, dict(rss_bytes=0, cpu_percent=0.0, cpu_seconds=0.0, interval_seconds=interval))
                 row["rss_bytes"] += max(memory.rss, getattr(memory, "peak_wset", memory.rss))
-                row["cpu_percent"] += elapsed_cpu / interval * self.policy["cpu_percent_scale"]
-                row["cpu_seconds"] += elapsed_cpu
+                if short:
+                    row["cpu_percent"] = self.rates.get(role, 0.0)
+                else:
+                    row["cpu_percent"] += elapsed_cpu / interval * self.policy["cpu_percent_scale"]
+                    row["cpu_seconds"] += elapsed_cpu
             except self.psutil.NoSuchProcess:
                 continue  # A captured package exited between enumeration and sample.
         self.previous = {key: value for key, value in self.previous.items() if key in active}
-        self.last = now
+        if not short:
+            self.last = now
+            self.rates = {role: row["cpu_percent"] for role, row in totals.items()}
         totals["runtime"] = {key: sum(row[key] for row in totals.values())
                              for key in ("rss_bytes", "cpu_percent", "cpu_seconds")}
         totals["runtime"]["interval_seconds"] = interval
