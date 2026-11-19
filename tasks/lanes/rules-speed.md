@@ -9,7 +9,8 @@ Prompt: `Read rules.md, docs/designs/rules-engine.md and tasks/lanes/rules-speed
 Load case (crates/kyubi-rules-engine/tests/bounds.rs, `lag_at_two_thousand_points_and_one_hundred_rules`,
 fixtures/bounds.json: 2,000 points x 100 rules, every point changes every tick, 100 ticks):
 - Cloud (Linux, 4 cores, earlier round): p99 13.6 s per batch, peak 3.9 GB.
-- Laptop (Windows, release): about 24.6 s per batch, test process 3.6 GB. Target: 250 ms.
+- Laptop (Windows 16 GB, release, 2026-11-19): p99 29.0 s per batch, 100 batches in 2,531 s,
+  20,000,000 results, test process 3.6 GB. Target: 250 ms (about 116x).
 
 ## Where the time goes (read from the code; prove with phase timings)
 1. host.rs `advance`: `evaluate(engine.clone(), ...)` copies the whole Engine every tick (all
