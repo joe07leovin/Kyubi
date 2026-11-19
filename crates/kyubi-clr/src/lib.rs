@@ -1,5 +1,7 @@
 //! Immutable translation tables over existing context and sealed-log ports.
 #![deny(missing_debug_implementations)]
+/// Fixed-layout binary values as profile data.
+pub mod layout;
 /// Language profiles and codec port.
 pub mod profile;
 /// Shared adapter conformance and performance proof.

@@ -74,8 +74,16 @@ pub fn payload(value: &RawValue) -> Result<(PayloadEncoding, Vec<u8>), Error> {
                 E::Bytes => return Err(bad()),
                 E::Bool => vec![u8::from(serde_json::from_str::<bool>(text)?)],
                 // The standard parser rounds correctly; serde_json's default one may not.
-                E::F32Be => text.parse::<f32>().map_err(|_| bad())?.to_be_bytes().to_vec(),
-                E::F64Be => text.parse::<f64>().map_err(|_| bad())?.to_be_bytes().to_vec(),
+                E::F32Be => text
+                    .parse::<f32>()
+                    .map_err(|_| bad())?
+                    .to_be_bytes()
+                    .to_vec(),
+                E::F64Be => text
+                    .parse::<f64>()
+                    .map_err(|_| bad())?
+                    .to_be_bytes()
+                    .to_vec(),
                 E::I8 => serde_json::from_str::<i8>(text)?.to_be_bytes().to_vec(),
                 E::U8 => serde_json::from_str::<u8>(text)?.to_be_bytes().to_vec(),
                 E::I16Be => serde_json::from_str::<i16>(text)?.to_be_bytes().to_vec(),
@@ -104,7 +112,7 @@ fn hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn unhex(text: &str) -> Result<Vec<u8>, Error> {
+pub(crate) fn unhex(text: &str) -> Result<Vec<u8>, Error> {
     if !text.len().is_multiple_of(2) {
         return Err(Error::Wire("odd hex length"));
     }

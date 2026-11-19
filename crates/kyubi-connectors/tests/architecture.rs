@@ -328,6 +328,7 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
     let family_ports = BTreeSet::from([
         CORE.to_owned(),
         PROCESS.to_owned(),
+        CLR.to_owned(),
         "kyubi-source-process".to_owned(),
     ]);
     for family in [PLANT_SOURCE, PUSH_SOURCE] {
