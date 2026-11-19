@@ -170,7 +170,13 @@ Not yet (steps 2-6 and secrets): schema packs, sources, secret store, outputs, s
 
 Checks run here (Linux cloud builder): cargo test kyubi-engine-api, kyubi-front-door, kyubi-bin
 front_door (19 passed, 5 new); web: tsc, eslint, stylelint, vitest (112 passed, 8 new),
-build. tools/affected.py: fmt ok, clippy ok; architecture and crate tests: see the next line.
+build. tools/affected.py (5 crates: kyubi-bin, kyubi-engine-api, kyubi-front-door, kyubi-nexo,
+sealed-link): fmt ok, clippy -D warnings ok, architecture ok; kyubi-engine-api, kyubi-front-door,
+kyubi-nexo, sealed-link tests all pass. kyubi-bin: the same 16 tests fail in this cloud
+container on unchanged origin/main and on this branch (diffed, identical): DuckDB for Python
+missing, adapter package tests that need built packages, the log refusing the temp storage.
+The laptop run is still owed for those. web: tools/checks.py web not run here (no Cypress
+desktop libraries); its parts (tsc, lint, stylelint, vitest, build) were run one by one.
 Real kyubi on the first-slice simulator: tutorial steps followed, output as written.
 Tutorial: docs/tutorials/setup-form.md.
 
