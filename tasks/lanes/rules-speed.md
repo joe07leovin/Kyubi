@@ -147,3 +147,29 @@ result's value comes from the channels of the version it names, and equals the s
 Not done: slot state is still found by name per rule (a map per rule, not per slot); the
 seal floor (0.20 s here) is unchanged, so 250 ms for the worst case is still out of reach.
 Laptop number still owed (owner step).
+
+## Round 3 Result (slot state in the read side)
+Changed: kyubi-rules-engine only (runtime, runtime/slots, checkpoint, recovery, world) and its
+bounds test. Built: each rule's slot state is a row vector (a row per thing, the slot's fields
+in the row, its sleep state beside it); names are only an edge index into the rows (records,
+checkpoints, restore). The undo journal is per rule, by row number (no names). Derived,
+memory-only lookups turn names into numbers once: per plan its members as slot rows (and
+read-table rows, by position), per channel number the slots a reading wakes, in plan order.
+One lane executor per rule serves the serial, parallel tick and batched reading passes;
+slots that stay asleep (a tick before their due time, or a reading that repeats their held
+value) are settled while the pass is built, so they cost no visit. A slot whose windows all
+closed may also sleep when every input is known and it has no open health state (its next
+visit's availability check is then provably a no-op), so the second batch no longer visits
+every slot. Retention builds its sets on borrowed log names.
+Measured, this box, 2,000 x 100, 4 workers, 100 batches:
+- 5 % case: p99 0.133 s (round 2: 0.48 s), p50 0.109 s; per batch 20,000 visits and 10,001
+  records; mean phases evaluate 62 ms, encode 20, inputs 12, retain 12. First batch (every
+  point new, plus building the read tables) 2.3 s; second 0.11 s.
+- Worst case (stress test): p99 1.38 s (round 2: 1.70 s), every result sealed, nothing lost.
+- Rebuild after a new site of things: 0.73 s; restart 20,000 points 0.62 s, byte-identical;
+  30-day month passes; crash test passes. Resident peak 1.48 GB.
+Proof: fixtures/exception.expected unchanged and matched (from the start and from each
+checkpoint); 1, 2, 3 and 8 workers seal identical bytes; the swap test passes; the
+over-budget refusal rolls back exactly with the per-rule journal. Target (5 % case p99 at or
+under 250 ms) is met here; the laptop number, the reference, is still the owner's step (the
+laptop was 2-3x slower than this box in round 1).

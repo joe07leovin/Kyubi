@@ -501,7 +501,7 @@ impl Engine {
             .last()
             .ok_or_else(|| Error::Evidence("empty checkpoint group".into()))?;
         let mut next = self.clone();
-        next.dormant.clear();
+        next.forget();
         next.degraded = state.degraded.clone();
         next.slots.clear();
         next.chained.clear();

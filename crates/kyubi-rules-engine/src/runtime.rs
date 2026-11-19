@@ -17,7 +17,7 @@ use kyubi_core::rules::{
 };
 use kyubi_core::{Envelope, Hash32, LogId, LogKind, Record, RecordRef, SeqId};
 use kyubi_rules_lang::{expression::Expression, pack::Pack};
-use slots::{Slots, Small};
+use slots::{RuleSlots, Slots, Small};
 
 /// An engine refusal never advances the caller's durable input bookmark.
 #[derive(Debug, thiserror::Error)]
@@ -159,92 +159,144 @@ pub struct Engine {
     meter: Option<Meter>,
     phases: Phases,
     phases_last_records: usize,
-    dormant: BTreeMap<String, Dormant>,
+    derived: Derived,
 }
-/// Slots whose next visit is provably a no-op until a known time, per rule (a cache:
-/// never sealed or checkpointed; clearing it only costs evaluations). A slot sleeps when no
-/// trigger fired, no window is pending and its availability cannot change by time alone;
-/// it wakes at the next boundary of its inputs (a held value expiring, a future-dated
-/// reading or metadata becoming effective), on any changed reading, and on any metadata.
+/// Derived, memory-only lookups that turn names into row numbers once (caches: rebuilt
+/// from the read tables and the slot rows; forgotten whenever metadata, plans or slot
+/// numbering change, which only costs rebuilding them).
+#[derive(Debug, Clone, Default)]
+struct Derived {
+    /// Identity of the plans these were built for.
+    plans: Vec<usize>,
+    /// Per plan (by position): its members' slot rows for the context version last used.
+    binds: Vec<Option<Bind>>,
+    /// Per context version, per channel number: the slots a reading on it wakes, in plan
+    /// order and then thing name order.
+    wakes: BTreeMap<String, Vec<Option<std::sync::Arc<[Target]>>>>,
+}
+/// A plan's members in one context version, as slot rows (and read-table rows, when the
+/// table's rows are exactly these members).
 #[derive(Debug, Clone)]
-struct Dormant {
+struct Bind {
     version: String,
-    positions: BTreeMap<String, usize>,
-    /// Per member: (time it fell asleep, time it must wake).
-    asleep: Vec<Option<(i64, i64)>>,
-}
-/// One rule's share of a parallel tick pass: its slots and dormancy, taken out of the
-/// engine for the worker, and the unsealed records it produced.
-struct Job<'w> {
-    plan: std::sync::Arc<Plan>,
-    instances: Vec<&'w str>,
-    /// The read table whose rows are exactly `instances`, in order (rows by position).
+    rule: usize,
+    members: std::sync::Arc<Vec<String>>,
+    slots: std::sync::Arc<[u32]>,
     table: Option<std::sync::Arc<crate::world::PlanTable>>,
-    slots: BTreeMap<String, Slot>,
-    dormant: Option<Dormant>,
+}
+/// One slot a reading wakes: its plan position, slot row and read-table row.
+#[derive(Debug, Clone, Copy)]
+struct Target {
+    plan: u32,
+    slot: u32,
+    row: Option<u32>,
+}
+/// One slot visit of a pass, by numbers.
+struct Visit<'w> {
+    /// Which reading of a batched pass (0 otherwise): records are sealed in this order.
+    key: usize,
+    at: i64,
+    trigger: &'w RecordRef,
+    slot: u32,
+    row: Option<u32>,
+    /// A repeated reading: (its time, the time of the value it repeats, next later reading).
+    repeat: Option<(i64, i64, i64)>,
+    /// Next context, pack or setting effective after the repeat.
+    metadata: i64,
+}
+/// One rule's share of a pass: its slot rows (taken out of the engine), its visits in
+/// order, and the unsealed records each produced. Runs on any worker.
+struct Lane<'w> {
+    plan: std::sync::Arc<Plan>,
+    rule: usize,
+    rows: RuleSlots,
+    table: Option<std::sync::Arc<crate::world::PlanTable>>,
+    sleeps: bool,
+    is_tick: bool,
     generation: Option<u64>,
-    journal: Vec<(String, Option<Box<Slot>>)>,
-    records: Vec<RulesRecord>,
+    visits: Vec<Visit<'w>>,
+    records: Vec<(usize, Vec<RulesRecord>)>,
     visited: u64,
     error: Option<Error>,
 }
-impl Job<'_> {
-    fn run(&mut self, ctx: &Ctx<'_>, at: i64, now: i64, trigger: &RecordRef, model: &dyn Model) {
+impl Lane<'_> {
+    fn run(&mut self, ctx: &Ctx<'_>, now: i64, model: &dyn Model) {
+        let plan = self.plan.clone();
+        let hold = plan.inputs.values().map(|i| i.hold).min().unwrap_or(0);
+        let single = plan.inputs.len() == 1;
         let table = self.table.clone();
-        for (index, &instance) in self.instances.iter().enumerate() {
-            let row = match &table {
-                Some(table) => Some((table.as_ref(), u32::try_from(index).unwrap_or(u32::MAX))),
-                None => ctx.world.row(&self.plan, instance, at),
+        for visit in &self.visits {
+            let row = |rows: &RuleSlots| match (&table, visit.row) {
+                (Some(table), Some(row)) => Some((table.as_ref(), row)),
+                _ => ctx.world.row(&plan, rows.name(visit.slot), visit.at),
             };
-            let position = self
-                .dormant
-                .as_ref()
-                .and_then(|d| d.positions.get(instance).copied());
-            if let (Some(position), Some(d)) = (position, self.dormant.as_mut()) {
-                if d.asleep[position].is_some_and(|(_, until)| at < until) {
+            // A sleeping slot stays asleep through its due time and through readings that
+            // repeat its held value; anything else wakes it for a full visit.
+            if self.sleeps {
+                let asleep = self.rows.asleep[visit.slot as usize];
+                let keep = asleep.is_some_and(|(since, until)| {
+                    if self.is_tick {
+                        visit.at < until
+                    } else {
+                        visit.repeat.is_some_and(|(at, previous, _)| {
+                            at >= since
+                                && at < until
+                                && at.abs_diff(previous) <= hold.unsigned_abs()
+                        })
+                    }
+                });
+                let next = match (keep, self.is_tick, asleep, visit.repeat) {
+                    (true, false, Some((since, _)), Some((at, _, later))) => {
+                        let until = if single {
+                            at.saturating_add(hold.abs())
+                                .saturating_add(1)
+                                .min(later)
+                                .min(visit.metadata)
+                        } else {
+                            let r = row(&self.rows);
+                            ctx.wake_at(&plan, self.rows.name(visit.slot), r, at, model)
+                        };
+                        Some((since, until))
+                    }
+                    (true, _, asleep, _) => asleep,
+                    (false, ..) => None,
+                };
+                self.rows.asleep[visit.slot as usize] = next;
+                if keep {
                     continue;
                 }
-                d.asleep[position] = None;
             }
             self.visited += 1;
-            let fresh = !self.slots.contains_key(instance);
-            if fresh {
-                self.slots.insert(instance.to_owned(), Slot::default());
-            }
-            let Some(slot) = self.slots.get_mut(instance) else {
-                continue;
-            };
-            if let Some(old) = self
-                .generation
-                .and_then(|g| slots::first_write(slot, g, fresh))
-            {
-                self.journal.push((instance.to_owned(), old));
-            }
+            let r = row(&self.rows);
+            let (name, slot) = self.rows.write(visit.slot, self.generation);
+            let mut records = Vec::new();
             let visited = ctx.visit(
-                &self.plan,
-                instance,
-                row,
+                &plan,
+                name,
+                r,
                 slot,
-                at,
+                visit.at,
                 now,
-                trigger,
-                true,
+                visit.trigger,
+                self.is_tick,
                 model,
-                &mut self.records,
+                &mut records,
             );
             let sleep = match &visited {
                 Ok(Some((false, Some(complete)))) => {
-                    slot.windows.is_empty()
+                    self.sleeps
+                        && slot.windows.is_empty()
                         && (*complete || slot.health)
-                        && !ctx.degraded.contains_key(self.plan.id.as_str())
+                        && !ctx.degraded.contains_key(plan.id.as_str())
                 }
                 _ => false,
             };
-            if let (true, Some(position)) = (sleep, position) {
-                let until = ctx.wake_at(&self.plan, instance, row, at, model);
-                if let Some(d) = self.dormant.as_mut() {
-                    d.asleep[position] = Some((at, until));
-                }
+            if sleep {
+                let until = ctx.wake_at(&plan, self.rows.name(visit.slot), r, visit.at, model);
+                self.rows.asleep[visit.slot as usize] = Some((visit.at, until));
+            }
+            if !records.is_empty() {
+                self.records.push((visit.key, records));
             }
             if let Err(error) = visited {
                 self.error = Some(error);
@@ -253,93 +305,64 @@ impl Job<'_> {
         }
     }
 }
-/// One slot a reading wakes, in a batched reading pass.
-struct Wake<'w> {
-    reading: usize,
+/// The lane's sleep test, applied while building visits (see `Lane::run`, which applies
+/// the same test): `true` when the slot stays asleep and needs no visit; a repeat extends
+/// the sleep. Rules with several inputs, whose extension needs a full wake-up computation,
+/// are left to the lane.
+fn settle(
+    rows: &mut RuleSlots,
+    sleep: Sleep,
+    slot: u32,
     at: i64,
-    trigger: &'w RecordRef,
-    instance: &'w str,
+    is_tick: bool,
     repeat: Option<(i64, i64, i64)>,
     metadata: i64,
+) -> bool {
+    let Sleep {
+        sleeps,
+        single,
+        hold,
+    } = sleep;
+    if !sleeps {
+        return false;
+    }
+    let Some((since, until)) = rows.asleep.get(slot as usize).copied().flatten() else {
+        return false;
+    };
+    if is_tick {
+        return at < until;
+    }
+    match repeat {
+        Some((at, previous, later))
+            if single
+                && at >= since
+                && at < until
+                && at.abs_diff(previous) <= hold.unsigned_abs() =>
+        {
+            let until = at
+                .saturating_add(hold.abs())
+                .saturating_add(1)
+                .min(later)
+                .min(metadata);
+            rows.asleep[slot as usize] = Some((since, until));
+            true
+        }
+        _ => false,
+    }
 }
-/// One rule's share of a batched reading pass, records kept per reading.
-struct Batch<'w> {
-    plan: std::sync::Arc<Plan>,
-    slots: BTreeMap<String, Slot>,
-    dormant: Option<Dormant>,
-    generation: Option<u64>,
-    journal: Vec<(String, Option<Box<Slot>>)>,
-    visits: Vec<Wake<'w>>,
-    records: Vec<(usize, Vec<RulesRecord>)>,
-    visited: u64,
-    error: Option<Error>,
+/// What a rule's sleep test needs, worked out once per rule.
+#[derive(Debug, Clone, Copy)]
+struct Sleep {
+    sleeps: bool,
+    single: bool,
+    hold: i64,
 }
-impl Batch<'_> {
-    fn run(&mut self, ctx: &Ctx<'_>, now: i64, model: &dyn Model) {
-        let hold = self.plan.inputs.values().map(|i| i.hold).min().unwrap_or(0);
-        for wake in &self.visits {
-            let position = self
-                .dormant
-                .as_ref()
-                .and_then(|d| d.positions.get(wake.instance).copied());
-            if let (Some(position), Some(d)) = (position, self.dormant.as_mut()) {
-                let asleep = d.asleep[position];
-                let kept = match (asleep, wake.repeat) {
-                    (Some((since, until)), Some((at, previous, later)))
-                        if at >= since
-                            && at < until
-                            && at.abs_diff(previous) <= hold.unsigned_abs() =>
-                    {
-                        Some((
-                            since,
-                            at.saturating_add(hold.abs())
-                                .saturating_add(1)
-                                .min(later)
-                                .min(wake.metadata),
-                        ))
-                    }
-                    _ => None,
-                };
-                d.asleep[position] = kept;
-                if kept.is_some() {
-                    continue;
-                }
-            }
-            self.visited += 1;
-            let fresh = !self.slots.contains_key(wake.instance);
-            if fresh {
-                self.slots.insert(wake.instance.to_owned(), Slot::default());
-            }
-            let Some(slot) = self.slots.get_mut(wake.instance) else {
-                continue;
-            };
-            if let Some(old) = self
-                .generation
-                .and_then(|g| slots::first_write(slot, g, fresh))
-            {
-                self.journal.push((wake.instance.to_owned(), old));
-            }
-            let mut records = Vec::new();
-            let row = ctx.world.row(&self.plan, wake.instance, wake.at);
-            let visited = ctx.visit(
-                &self.plan,
-                wake.instance,
-                row,
-                slot,
-                wake.at,
-                now,
-                wake.trigger,
-                false,
-                model,
-                &mut records,
-            );
-            if !records.is_empty() {
-                self.records.push((wake.reading, records));
-            }
-            if let Err(error) = visited {
-                self.error = Some(error);
-                return;
-            }
+impl Sleep {
+    fn of(plan: &Plan) -> Self {
+        Self {
+            sleeps: can_sleep(plan),
+            single: plan.inputs.len() == 1,
+            hold: plan.inputs.values().map(|i| i.hold).min().unwrap_or(0),
         }
     }
 }
@@ -484,7 +507,7 @@ impl Engine {
             meter: None,
             phases: Phases::default(),
             phases_last_records: 0,
-            dormant: BTreeMap::new(),
+            derived: Derived::default(),
         })
     }
     /// What one slot visit reads, borrowed from this engine.
@@ -694,10 +717,10 @@ impl Engine {
     }
     fn begin(&mut self) -> Undo {
         let slots = std::mem::take(&mut self.slots);
-        let dormant = std::mem::take(&mut self.dormant);
+        let derived = std::mem::take(&mut self.derived);
         let base = Box::new(self.clone());
         self.slots = slots;
-        self.dormant = dormant;
+        self.derived = derived;
         self.slots.begin();
         Undo { base }
     }
@@ -716,7 +739,7 @@ impl Engine {
         self.meter = meter;
         self.phases = phases;
         // Dormancy is a cache; after an undo every slot is visited again.
-        self.dormant.clear();
+        self.forget();
     }
     /// The same configuration with no state, left in place while a worker owns the engine.
     /// If the worker is lost, this is what remains: recover it from the rules log.
@@ -750,7 +773,7 @@ impl Engine {
             meter: self.meter.clone(),
             phases: Phases::default(),
             phases_last_records: 0,
-            dormant: BTreeMap::new(),
+            derived: Derived::default(),
         }
     }
     fn retain_evidence(&mut self, log: LogId, envelope: Envelope, at: i64) {
@@ -1074,7 +1097,7 @@ impl Engine {
                 .iter()
                 .any(|(_, e)| !matches!(e.record(), Record::RawPayload(_) | Record::DataGap(_)))
         {
-            self.dormant.clear();
+            self.forget();
         }
         self.index(model)?;
         // Room for as many records as the last tick sealed (bounded by the output budget),
@@ -1111,8 +1134,8 @@ impl Engine {
             )
         });
         self.index(model)?;
-        let merged = if self.batchable(&merged) {
-            self.evaluate_batch(merged, tick.event_time, model, &mut out)?;
+        let merged = if let Some(channels) = self.batchable(&merged) {
+            self.evaluate_batch(merged, channels, tick.event_time, model, &mut out)?;
             Vec::new()
         } else {
             merged
@@ -1287,25 +1310,37 @@ impl Engine {
         {
             return Err(Error::Evidence("instance state budget exceeded".into()));
         }
-        let mut keep = BTreeSet::new();
+        // What retained evidence is still needed, by borrowed log name (no text copied).
+        let mut keep = BTreeMap::<&LogId, BTreeSet<SeqId>>::new();
         for history in self.world.histories.values() {
             for r in history.readings() {
-                keep.insert((r.reference.log.clone(), r.reference.seq));
+                keep.entry(&r.reference.log)
+                    .or_default()
+                    .insert(r.reference.seq);
             }
             for g in history.gaps() {
-                keep.insert((g.reference.log.clone(), g.reference.seq));
+                keep.entry(&g.reference.log)
+                    .or_default()
+                    .insert(g.reference.seq);
             }
         }
         for s in self.world.snapshots.iter() {
-            keep.insert((s.reference.log.clone(), s.reference.seq));
+            keep.entry(&s.reference.log)
+                .or_default()
+                .insert(s.reference.seq);
         }
         for p in self.world.packs.iter() {
-            keep.insert((p.reference.log.clone(), p.reference.seq));
+            keep.entry(&p.reference.log)
+                .or_default()
+                .insert(p.reference.seq);
         }
         for s in self.world.settings.values().flatten() {
-            keep.insert((s.reference.log.clone(), s.reference.seq));
+            keep.entry(&s.reference.log)
+                .or_default()
+                .insert(s.reference.seq);
         }
         let mut definitions = BTreeSet::new();
+        let mut kept_definitions = BTreeSet::new();
         for (log, envelope, _) in self.retained.iter().rev() {
             let identity = match envelope.record() {
                 Record::Rules(RulesRecord::RuleDefinition(d))
@@ -1327,14 +1362,16 @@ impl Engine {
                 _ => None,
             };
             if identity.is_some_and(|id| definitions.insert(id)) {
-                keep.insert((log.clone(), envelope.id()));
+                kept_definitions.insert((log.clone(), envelope.id()));
             }
         }
         self.retained.retain(|(l, e, _)| {
-            let key = (l.clone(), e.id());
-            if keep.contains(&key) {
+            if keep.get(l).is_some_and(|k| k.contains(&e.id()))
+                || (!kept_definitions.is_empty() && kept_definitions.contains(&(l.clone(), e.id())))
+            {
                 true
             } else {
+                let key = (l.clone(), e.id());
                 self.retained_bytes = self
                     .retained_bytes
                     .saturating_sub(self.retained_sizes.remove(&key).unwrap_or(0));
@@ -1444,7 +1481,9 @@ impl Engine {
         model: &dyn Model,
         out: &mut Vec<Envelope>,
     ) -> Result<(), Error> {
-        let Some(snapshot) = self.world.snapshot(at) else {
+        // The context in force, held by its own handle so slot rows can be written meanwhile.
+        let snapshots = self.world.snapshots.clone();
+        let Some(snapshot) = snapshots.iter().filter(|r| r.at <= at).max_by_key(|r| r.at) else {
             return Ok(());
         };
         let version = snapshot.value.version.clone();
@@ -1478,194 +1517,339 @@ impl Engine {
         let repeat_metadata = repeat.as_ref().map(|r| metadata_after(&self.world, r.at));
         // A reading wakes only the slots subscribed to its channel (inputs index); every
         // other trigger visits each plan's members. Plans keep their dependency order.
-        let subscriptions = self.world.subscriptions.clone();
-        let mut held = Vec::new();
-        let work: Vec<(std::sync::Arc<Plan>, Vec<&str>)> = if let Some(channel) = &affected {
-            let Some(set) = subscriptions.get(&(version.clone(), channel.clone())) else {
+        let mut lanes = Vec::new();
+        if let Some(channel) = &affected {
+            let Some(targets) = self.wakes(&version, channel) else {
                 return Ok(());
             };
-            let order = self.plan_order();
-            let mut groups = BTreeMap::<usize, Vec<&str>>::new();
-            for (rule, instance) in set {
-                if let Some(index) = order.get(rule.as_str()) {
-                    groups.entry(*index).or_default().push(instance.as_str());
+            let mut start = 0;
+            while start < targets.len() {
+                let index = targets[start].plan;
+                let end = start
+                    + targets[start..]
+                        .iter()
+                        .take_while(|t| t.plan == index)
+                        .count();
+                let plan = self.plans[index as usize].clone();
+                let group = &targets[start..end];
+                start = end;
+                if self.blocked.contains(plan.id.as_str()) {
+                    continue;
                 }
-            }
-            groups
-                .into_iter()
-                .map(|(i, instances)| (self.plans[i].clone(), instances))
-                .collect()
-        } else {
-            for plan in &self.plans {
-                held.push((
-                    plan.clone(),
-                    self.world
-                        .members
-                        .get(&(version.clone(), plan.kind.clone()))
-                        .cloned()
-                        .unwrap_or_else(|| {
-                            std::sync::Arc::new(model.instances(&snapshot.value, &plan.kind))
-                        }),
+                if group.len() > self.policy.instances_per_rule {
+                    return Err(Error::Evidence(format!(
+                        "{} instance budget exceeded",
+                        plan.id.as_str()
+                    )));
+                }
+                let rule = self.slots.rule(plan.id.as_str());
+                let repeated = repeat.as_ref().map(|r| (r.at, r.since, r.later));
+                let metadata = repeat_metadata.unwrap_or(i64::MAX);
+                let visits = if plan.across {
+                    let slot = self.slots.rows(rule).id("");
+                    vec![(slot, None)]
+                } else {
+                    let mut visits = Vec::new();
+                    for t in group {
+                        if !self.stays_asleep(&plan, rule, t.slot, at, false, repeated, metadata) {
+                            visits.push((t.slot, t.row));
+                        }
+                    }
+                    visits
+                };
+                let table = self.world.table(&version, &plan).cloned();
+                lanes.push(self.lane(
+                    plan,
+                    rule,
+                    table,
+                    false,
+                    visits.into_iter().map(|(slot, row)| Visit {
+                        key: 0,
+                        at,
+                        trigger,
+                        slot,
+                        row,
+                        repeat: repeat.as_ref().map(|r| (r.at, r.since, r.later)),
+                        metadata: repeat_metadata.unwrap_or(i64::MAX),
+                    }),
                 ));
             }
-            held.iter()
-                .map(|(plan, members)| (plan.clone(), members.iter().map(String::as_str).collect()))
-                .collect()
-        };
+        } else {
+            for index in 0..self.plans.len() {
+                let plan = self.plans[index].clone();
+                if self.blocked.contains(plan.id.as_str()) {
+                    continue;
+                }
+                let bind = self.bind(index, &version, &snapshot.value, model);
+                if bind.members.len() > self.policy.instances_per_rule {
+                    return Err(Error::Evidence(format!(
+                        "{} instance budget exceeded",
+                        plan.id.as_str()
+                    )));
+                }
+                let visits: Vec<(u32, Option<u32>)> = if plan.across {
+                    if bind.members.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![(self.slots.rows(bind.rule).id(""), None)]
+                    }
+                } else {
+                    let aligned = bind.table.is_some();
+                    let mut visits = Vec::new();
+                    for (i, slot) in bind.slots.iter().enumerate() {
+                        if is_tick && self.stays_asleep(&plan, bind.rule, *slot, at, true, None, 0)
+                        {
+                            continue;
+                        }
+                        visits.push((*slot, aligned.then(|| u32::try_from(i).unwrap_or(u32::MAX))));
+                    }
+                    visits
+                };
+                lanes.push(self.lane(
+                    plan,
+                    bind.rule,
+                    bind.table.clone(),
+                    is_tick,
+                    visits.into_iter().map(|(slot, row)| Visit {
+                        key: 0,
+                        at,
+                        trigger,
+                        slot,
+                        row,
+                        repeat: None,
+                        metadata: i64::MAX,
+                    }),
+                ));
+            }
+        }
         // Independent rules of one tick pass (neither reading nor feeding another rule's
         // result) run together on the configured workers; their records are sealed in rule
         // order afterwards, so the output is byte-identical to the serial pass.
         let independent = |engine: &Self, plan: &Plan| {
-            !engine.blocked.contains(plan.id.as_str())
-                && !engine.consumers.contains(plan.id.as_str())
+            !engine.consumers.contains(plan.id.as_str())
                 && plan.inputs.values().all(|i| i.of.get("result").is_none())
         };
-        let mut skip_until = 0;
-        for (index, (plan, instances)) in work.iter().enumerate() {
-            if index < skip_until {
-                continue;
-            }
-            if is_tick && self.policy.evaluation_workers > 1 && independent(self, plan) {
-                let end = index
-                    + work[index..]
-                        .iter()
-                        .take_while(|(p, _)| independent(self, p))
-                        .count();
-                if end - index > 1 {
-                    self.evaluate_group(&work[index..end], &version, at, now, trigger, model, out)?;
-                    skip_until = end;
-                    continue;
+        let parallel = is_tick && self.policy.evaluation_workers > 1;
+        let mut lanes = lanes.into_iter().peekable();
+        while let Some(lane) = lanes.next() {
+            let mut group = vec![lane];
+            if parallel && independent(self, &group[0].plan) {
+                while let Some(next) = lanes.next_if(|l| independent(self, &l.plan)) {
+                    group.push(next);
                 }
             }
-            if self.blocked.contains(plan.id.as_str()) {
-                continue;
-            }
-            if instances.len() > self.policy.instances_per_rule {
-                return Err(Error::Evidence(format!(
-                    "{} instance budget exceeded",
-                    plan.id.as_str()
-                )));
-            }
-            let instances: &[&str] = if plan.across && !instances.is_empty() {
-                &[""]
-            } else {
-                instances
-            };
-            let sleeps = self.prepare_dormant(plan, &version);
-            let hold = plan.inputs.values().map(|i| i.hold).min().unwrap_or(0);
-            let single = plan.inputs.len() == 1;
-            for &instance in instances {
-                // A sleeping slot stays asleep through its due time and through readings
-                // that repeat its held value; anything else wakes it for a full visit.
-                let position = sleeps
-                    .then(|| {
-                        self.dormant
-                            .get(plan.id.as_str())
-                            .and_then(|d| d.positions.get(instance).copied())
-                    })
-                    .flatten();
-                if let Some(position) = position {
-                    let asleep = self
-                        .dormant
-                        .get(plan.id.as_str())
-                        .and_then(|d| d.asleep[position]);
-                    let keep = asleep.is_some_and(|(since, until)| {
-                        if is_tick {
-                            at < until
-                        } else {
-                            repeat.as_ref().is_some_and(|r| {
-                                r.at >= since
-                                    && r.at < until
-                                    && r.at.abs_diff(r.since) <= hold.unsigned_abs()
-                            })
-                        }
-                    });
-                    let next = match (keep, is_tick, asleep, &repeat) {
-                        // A repeat extends the held value: sleep on to its new next change.
-                        (true, false, Some((since, _)), Some(r)) => {
-                            let until = if single {
-                                r.at.saturating_add(hold.abs())
-                                    .saturating_add(1)
-                                    .min(r.later)
-                                    .min(repeat_metadata.unwrap_or(i64::MAX))
-                            } else {
-                                let ctx = self.ctx();
-                                let row = ctx.world.row(plan, instance, r.at);
-                                ctx.wake_at(plan, instance, row, r.at, model)
-                            };
-                            Some((since, until))
-                        }
-                        (true, _, asleep, _) => asleep,
-                        (false, ..) => None,
-                    };
-                    if let Some(d) = self.dormant.get_mut(plan.id.as_str()) {
-                        d.asleep[position] = next;
-                    }
-                    if keep {
-                        continue;
-                    }
-                }
-                self.phases.slots += 1;
-                let mut slot = std::mem::take(self.slots.entry(plan.id.as_str(), instance));
-                let mut records = Vec::new();
-                let ctx = self.ctx();
-                let row = ctx.world.row(plan, instance, at);
-                let visited = ctx.visit(
-                    plan,
-                    instance,
-                    row,
-                    &mut slot,
-                    at,
-                    now,
-                    trigger,
-                    is_tick,
-                    model,
-                    &mut records,
-                );
-                let visited = match visited {
-                    Ok(v) => v,
-                    Err(e) => {
-                        self.slots.put(plan.id.as_str(), instance, slot);
-                        return Err(e);
-                    }
-                };
-                for record in records {
-                    self.emit(record, out)?;
-                }
-                if let (Some(position), Some((false, Some(complete)))) = (position, visited)
-                    && slot.windows.is_empty()
-                    && (complete || slot.health)
-                    && !self.degraded.contains_key(plan.id.as_str())
-                {
-                    let ctx = self.ctx();
-                    let row = ctx.world.row(plan, instance, at);
-                    let until = ctx.wake_at(plan, instance, row, at, model);
-                    if let Some(dormant) = self.dormant.get_mut(plan.id.as_str()) {
-                        dormant.asleep[position] = Some((at, until));
-                    }
-                }
-                self.slots.put(plan.id.as_str(), instance, slot);
-            }
+            self.run_lanes(group, now, model, out)?;
         }
         Ok(())
+    }
+    /// Settle a sleeping slot before building its visit, exactly as the lane would: `true`
+    /// when it stays asleep (a tick before its due time, or a reading that repeats its held
+    /// value, the sleep then extended), so no visit is needed. Rules whose extension needs a
+    /// full wake-up computation (several inputs) are left to the lane.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the lane's sleep test, by its parts"
+    )]
+    fn stays_asleep(
+        &mut self,
+        plan: &Plan,
+        rule: usize,
+        slot: u32,
+        at: i64,
+        is_tick: bool,
+        repeat: Option<(i64, i64, i64)>,
+        metadata: i64,
+    ) -> bool {
+        settle(
+            self.slots.rows(rule),
+            Sleep::of(plan),
+            slot,
+            at,
+            is_tick,
+            repeat,
+            metadata,
+        )
+    }
+    /// A lane for one rule: its slot rows taken out of the engine until `run_lanes`.
+    fn lane<'w>(
+        &mut self,
+        plan: std::sync::Arc<Plan>,
+        rule: usize,
+        table: Option<std::sync::Arc<crate::world::PlanTable>>,
+        is_tick: bool,
+        visits: impl Iterator<Item = Visit<'w>>,
+    ) -> Lane<'w> {
+        Lane {
+            sleeps: can_sleep(&plan),
+            plan,
+            rule,
+            rows: self.slots.take_rule(rule),
+            table,
+            is_tick,
+            generation: self.slots.generation(),
+            visits: visits.collect(),
+            records: Vec::new(),
+            visited: 0,
+            error: None,
+        }
+    }
+    /// Run lanes (together on the workers when more than one), give their rows back and
+    /// seal their records in lane order, then visit order.
+    fn run_lanes(
+        &mut self,
+        mut lanes: Vec<Lane<'_>>,
+        now: i64,
+        model: &dyn Model,
+        out: &mut Vec<Envelope>,
+    ) -> Result<(), Error> {
+        {
+            let ctx = self.ctx();
+            if lanes.len() == 1 {
+                lanes[0].run(&ctx, now, model);
+            } else {
+                let workers = self.policy.evaluation_workers.min(lanes.len()).max(1);
+                let size = lanes.len().div_ceil(workers);
+                std::thread::scope(|scope| {
+                    for part in lanes.chunks_mut(size) {
+                        let ctx = &ctx;
+                        scope.spawn(move || {
+                            for lane in part {
+                                lane.run(ctx, now, model);
+                            }
+                        });
+                    }
+                });
+            }
+        }
+        let mut failure = None;
+        let mut sealed = Vec::with_capacity(lanes.len());
+        for lane in lanes {
+            self.slots.put_rule(lane.rule, lane.rows);
+            self.phases.slots += lane.visited;
+            if failure.is_none() {
+                failure = lane.error;
+            }
+            sealed.push(lane.records);
+        }
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        for (_, records) in sealed.into_iter().flatten() {
+            self.seal_all(records, out)?;
+        }
+        Ok(())
+    }
+    /// Forget every derived lookup and wake every slot (metadata, plans or numbering changed).
+    pub(crate) fn forget(&mut self) {
+        self.derived = Derived::default();
+        self.slots.wake_all();
+    }
+    fn derived_current(&mut self) {
+        let current = self
+            .plans
+            .iter()
+            .map(|p| std::sync::Arc::as_ptr(p) as usize)
+            .collect::<Vec<_>>();
+        if current != self.derived.plans {
+            self.forget();
+            self.derived.binds = vec![None; current.len()];
+            self.derived.plans = current;
+        }
+    }
+    /// A plan's members as slot rows for a context version (built once per version).
+    fn bind(
+        &mut self,
+        index: usize,
+        version: &str,
+        snapshot: &kyubi_core::context_rows::Snapshot,
+        model: &dyn Model,
+    ) -> Bind {
+        self.derived_current();
+        if let Some(Some(bind)) = self.derived.binds.get(index)
+            && bind.version == version
+        {
+            return bind.clone();
+        }
+        let plan = self.plans[index].clone();
+        let members = self
+            .world
+            .members
+            .get(&(version.to_owned(), plan.kind.clone()))
+            .cloned()
+            .unwrap_or_else(|| std::sync::Arc::new(model.instances(snapshot, &plan.kind)));
+        let rule = self.slots.rule(plan.id.as_str());
+        let rows = self.slots.rows(rule);
+        let slots = members.iter().map(|m| rows.id(m)).collect::<Vec<_>>();
+        let table = self
+            .world
+            .table(version, &plan)
+            .filter(|t| t.aligned(&members))
+            .cloned();
+        let bind = Bind {
+            version: version.to_owned(),
+            rule,
+            members,
+            slots: slots.into(),
+            table,
+        };
+        self.derived.binds[index] = Some(bind.clone());
+        bind
+    }
+    /// The slots a reading on `channel` wakes, in plan order (built once per channel).
+    fn wakes(&mut self, version: &str, channel: &str) -> Option<std::sync::Arc<[Target]>> {
+        self.derived_current();
+        let id = self.world.histories.id(channel)? as usize;
+        if let Some(Some(targets)) = self.derived.wakes.get(version).and_then(|w| w.get(id)) {
+            return Some(targets.clone());
+        }
+        let subscriptions = self.world.subscriptions.clone();
+        let set = subscriptions.get(&(version.to_owned(), channel.to_owned()))?;
+        let order = self.plan_order();
+        let mut targets = Vec::with_capacity(set.len());
+        for (rule, instance) in set {
+            let Some(index) = order.get(rule.as_str()).copied() else {
+                continue;
+            };
+            let plan = self.plans[index].clone();
+            let row = self
+                .world
+                .table(version, &plan)
+                .and_then(|t| t.rows.get(instance).copied());
+            let rule = self.slots.rule(rule);
+            let slot = self.slots.rows(rule).id(instance);
+            targets.push(Target {
+                plan: u32::try_from(index).unwrap_or(u32::MAX),
+                slot,
+                row,
+            });
+        }
+        targets.sort_by_key(|t| t.plan);
+        let targets: std::sync::Arc<[Target]> = targets.into();
+        let wakes = self.derived.wakes.entry(version.to_owned()).or_default();
+        if wakes.len() <= id {
+            wakes.resize(id + 1, None);
+        }
+        wakes[id] = Some(targets.clone());
+        Some(targets)
     }
     /// Whether this tick's readings can be evaluated together on the workers with the same
     /// result as one after another: only ordinary readings, each channel once, no history at
     /// its bound, and every rule they wake reads one input of its own (so no visit can see
     /// another reading of the tick).
-    fn batchable(&self, merged: &[(LogId, Envelope)]) -> bool {
+    /// Returns each reading's channel name, in merged order, when batchable.
+    fn batchable(&self, merged: &[(LogId, Envelope)]) -> Option<Vec<String>> {
         // One captured context at a time keeps every reading on the same members.
         if self.policy.evaluation_workers < 2 || merged.len() < 2 || self.world.snapshots.len() > 1
         {
-            return false;
+            return None;
         }
-        let mut channels = BTreeSet::new();
+        let mut names = Vec::with_capacity(merged.len());
         for (_, envelope) in merged {
             let Record::RawPayload(raw) = envelope.record() else {
-                return false;
+                return None;
             };
             if raw.late.is_some() {
-                return false;
+                return None;
             }
             let channel = raw.channel.id().to_string();
             let used = self
@@ -1673,35 +1857,39 @@ impl Engine {
                 .histories
                 .get(&channel)
                 .map_or(0, |h| h.readings().len() + h.gaps().len());
-            if used.saturating_add(1) >= self.policy.samples_per_rule || !channels.insert(channel) {
-                return false;
+            if used.saturating_add(1) >= self.policy.samples_per_rule {
+                return None;
             }
+            names.push(channel);
         }
-        self.plans.iter().all(|plan| {
+        let mut distinct = names.iter().map(String::as_str).collect::<Vec<_>>();
+        distinct.sort_unstable();
+        if distinct.windows(2).any(|w| w[0] == w[1]) {
+            return None;
+        }
+        let single = self.plans.iter().all(|plan| {
             self.blocked.contains(plan.id.as_str())
                 || (plan.inputs.len() == 1
                     && !plan.across
                     && plan.selector.is_none()
                     && !self.consumers.contains(plan.id.as_str())
                     && plan.inputs.values().all(|i| i.of.get("result").is_none()))
-        })
+        });
+        single.then_some(names)
     }
     /// Merge every reading of the tick, then evaluate the slots each one wakes on the
     /// workers (one rule per job) and seal in reading order, then rule order.
     fn evaluate_batch(
         &mut self,
         merged: Vec<(LogId, Envelope)>,
+        channels: Vec<String>,
         now: i64,
         model: &dyn Model,
         out: &mut Vec<Envelope>,
     ) -> Result<(), Error> {
         let mut readings = Vec::with_capacity(merged.len());
-        for (log, envelope) in merged {
+        for ((log, envelope), channel) in merged.into_iter().zip(channels) {
             self.world.apply(&log, &envelope, now, &self.policy)?;
-            let Record::RawPayload(raw) = envelope.record() else {
-                return Err(Error::Order);
-            };
-            let channel = raw.channel.id().to_string();
             let reference = RecordRef {
                 log: log.clone(),
                 seq: envelope.id(),
@@ -1723,9 +1911,8 @@ impl Engine {
         model: &dyn Model,
         out: &mut Vec<Envelope>,
     ) -> Result<(), Error> {
-        let order = self.plan_order();
-        let subscriptions = self.world.subscriptions.clone();
-        let mut jobs: BTreeMap<usize, Batch<'_>> = BTreeMap::new();
+        // Every reading's wake list first: they number slots, which lanes then take out.
+        let mut woken = Vec::with_capacity(readings.len());
         for (k, (channel, reference)) in readings.iter().enumerate() {
             let at = self
                 .world
@@ -1738,100 +1925,99 @@ impl Engine {
                 continue;
             };
             let version = snapshot.value.version.clone();
-            let Some(set) = subscriptions.get(&(version.clone(), channel.clone())) else {
+            let Some(targets) = self.wakes(&version, channel) else {
                 continue;
             };
-            let repeat = self.repeat(channel, reference);
-            let metadata = repeat.as_ref().map_or(i64::MAX, |r| {
+            let repeat = self
+                .repeat(channel, reference)
+                .map(|r| (r.at, r.since, r.later));
+            let metadata = repeat.map_or(i64::MAX, |(at, _, _)| {
                 self.world
                     .snapshots
                     .iter()
                     .map(|s| s.at)
                     .chain(self.world.packs.iter().map(|s| s.at))
                     .chain(self.world.settings.values().flatten().map(|s| s.at))
-                    .filter(|t| *t > r.at)
+                    .filter(|t| *t > at)
                     .min()
                     .unwrap_or(i64::MAX)
             });
-            // The set is ordered by rule, so each rule's instances are one run.
-            let mut current: Option<(&str, Option<usize>, usize)> = None;
-            let mut runs = Vec::new();
-            for (rule, _) in set {
-                match &mut current {
-                    Some((r, _, count)) if *r == rule.as_str() => *count += 1,
-                    _ => {
-                        if let Some(run) = current.take() {
-                            runs.push(run);
-                        }
-                        current = Some((rule.as_str(), order.get(rule.as_str()).copied(), 1));
-                    }
-                }
-            }
-            runs.extend(current);
-            let mut members = set.iter().map(|(_, i)| i.as_str());
-            let mut by_plan = Vec::with_capacity(runs.len());
-            for (_, index, count) in runs {
-                let instances = members.by_ref().take(count).collect::<Vec<_>>();
-                if let Some(index) = index {
-                    by_plan.push((index, instances));
-                }
-            }
-            by_plan.sort_by_key(|(index, _)| *index);
-            for (index, instances) in by_plan {
-                let plan = self.plans[index].clone();
-                if self.blocked.contains(plan.id.as_str()) {
+            woken.push((k, at, reference, version, targets, repeat, metadata));
+        }
+        // Per rule, worked out once for the whole batch: blocked or not, and its sleep test.
+        let blocked = self
+            .plans
+            .iter()
+            .map(|p| self.blocked.contains(p.id.as_str()))
+            .collect::<Vec<_>>();
+        let sleep = self.plans.iter().map(|p| Sleep::of(p)).collect::<Vec<_>>();
+        let mut lanes: Vec<Option<Lane<'_>>> = (0..self.plans.len()).map(|_| None).collect();
+        for (k, at, reference, version, targets, repeat, metadata) in &woken {
+            let mut start = 0;
+            while start < targets.len() {
+                let index = targets[start].plan;
+                let end = start
+                    + targets[start..]
+                        .iter()
+                        .take_while(|t| t.plan == index)
+                        .count();
+                let group = &targets[start..end];
+                start = end;
+                let position = index as usize;
+                if blocked[position] {
                     continue;
                 }
-                if instances.len() > self.policy.instances_per_rule {
+                if group.len() > self.policy.instances_per_rule {
                     return Err(Error::Evidence(format!(
                         "{} instance budget exceeded",
-                        plan.id.as_str()
+                        self.plans[position].id.as_str()
                     )));
                 }
-                let job = match jobs.entry(index) {
-                    std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
-                    std::collections::btree_map::Entry::Vacant(e) => {
-                        let sleeps = self.prepare_dormant(&plan, &version);
-                        e.insert(Batch {
-                            slots: self.slots.take_rule(plan.id.as_str()),
-                            dormant: if sleeps {
-                                self.dormant.remove(plan.id.as_str())
-                            } else {
-                                None
-                            },
-                            generation: self.slots.generation(),
-                            journal: Vec::new(),
-                            plan,
-                            visits: Vec::new(),
-                            records: Vec::new(),
-                            visited: 0,
-                            error: None,
-                        })
-                    }
-                };
-                for instance in instances {
-                    job.visits.push(Wake {
-                        reading: k,
-                        at,
-                        trigger: reference,
-                        instance,
-                        repeat: repeat.as_ref().map(|r| (r.at, r.since, r.later)),
-                        metadata,
-                    });
+                if lanes[position].is_none() {
+                    let plan = self.plans[position].clone();
+                    let rule = self.slots.rule(plan.id.as_str());
+                    let table = self.world.table(version, &plan).cloned();
+                    lanes[position] = Some(self.lane(plan, rule, table, false, std::iter::empty()));
                 }
+                let Some(lane) = lanes[position].as_mut() else {
+                    continue;
+                };
+                let mut awake = Vec::with_capacity(group.len());
+                for t in group {
+                    if !settle(
+                        &mut lane.rows,
+                        sleep[position],
+                        t.slot,
+                        *at,
+                        false,
+                        *repeat,
+                        *metadata,
+                    ) {
+                        awake.push(*t);
+                    }
+                }
+                lane.visits.extend(awake.iter().map(|t| Visit {
+                    key: *k,
+                    at: *at,
+                    trigger: reference,
+                    slot: t.slot,
+                    row: t.row,
+                    repeat: *repeat,
+                    metadata: *metadata,
+                }));
             }
         }
-        let mut jobs = jobs.into_values().collect::<Vec<_>>();
-        let workers = self.policy.evaluation_workers.min(jobs.len()).max(1);
-        let size = jobs.len().div_ceil(workers).max(1);
+        let mut lanes = lanes.into_iter().flatten().collect::<Vec<_>>();
         {
             let ctx = self.ctx();
+            let workers = self.policy.evaluation_workers.min(lanes.len()).max(1);
+            let size = lanes.len().div_ceil(workers).max(1);
             std::thread::scope(|scope| {
-                for part in jobs.chunks_mut(size) {
+                for part in lanes.chunks_mut(size) {
                     let ctx = &ctx;
                     scope.spawn(move || {
-                        for job in part {
-                            job.run(ctx, now, model);
+                        for lane in part {
+                            lane.run(ctx, now, model);
                         }
                     });
                 }
@@ -1839,18 +2025,13 @@ impl Engine {
         }
         let mut failure = None;
         let mut by_reading = vec![Vec::new(); readings.len()];
-        for job in jobs {
-            let rule = job.plan.id.as_str();
-            self.slots.remember(rule, job.journal);
-            self.slots.put_rule(rule, job.slots);
-            if let Some(dormant) = job.dormant {
-                self.dormant.insert(rule.to_owned(), dormant);
-            }
-            self.phases.slots += job.visited;
+        for lane in lanes {
+            self.slots.put_rule(lane.rule, lane.rows);
+            self.phases.slots += lane.visited;
             if failure.is_none() {
-                failure = job.error;
+                failure = lane.error;
             }
-            for (k, records) in job.records {
+            for (k, records) in lane.records {
                 by_reading[k].push(records);
             }
         }
@@ -1858,128 +2039,6 @@ impl Engine {
             return Err(error);
         }
         for records in by_reading.into_iter().flatten() {
-            self.seal_all(records, out)?;
-        }
-        Ok(())
-    }
-    /// Whether this rule's slots can sleep, creating its dormancy table when first needed.
-    fn prepare_dormant(&mut self, plan: &Plan, version: &str) -> bool {
-        if !can_sleep(plan) {
-            return false;
-        }
-        if let Some(d) = self.dormant.get(plan.id.as_str()) {
-            return d.version == version;
-        }
-        let Some(members) = self
-            .world
-            .members
-            .get(&(version.to_owned(), plan.kind.clone()))
-        else {
-            return false;
-        };
-        let dormant = Dormant {
-            version: version.to_owned(),
-            positions: members
-                .iter()
-                .enumerate()
-                .map(|(i, m)| (m.clone(), i))
-                .collect(),
-            asleep: vec![None; members.len()],
-        };
-        self.dormant.insert(plan.id.as_str().to_owned(), dormant);
-        true
-    }
-    /// Tick pass of independent rules on the configured workers, sealed in rule order.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the group shares the tick pass's time, trigger and output"
-    )]
-    fn evaluate_group(
-        &mut self,
-        group: &[(std::sync::Arc<Plan>, Vec<&str>)],
-        version: &str,
-        at: i64,
-        now: i64,
-        trigger: &RecordRef,
-        model: &dyn Model,
-        out: &mut Vec<Envelope>,
-    ) -> Result<(), Error> {
-        let mut jobs = Vec::with_capacity(group.len());
-        for (plan, instances) in group {
-            if instances.len() > self.policy.instances_per_rule {
-                return Err(Error::Evidence(format!(
-                    "{} instance budget exceeded",
-                    plan.id.as_str()
-                )));
-            }
-            let sleeps = self.prepare_dormant(plan, version);
-            let members = self
-                .world
-                .members
-                .get(&(version.to_owned(), plan.kind.clone()));
-            let table = self
-                .world
-                .table(version, plan)
-                .filter(|t| {
-                    !plan.across
-                        && members.is_some_and(|m| t.aligned(m) && m.len() == instances.len())
-                })
-                .cloned();
-            jobs.push(Job {
-                table,
-                plan: plan.clone(),
-                instances: if plan.across && !instances.is_empty() {
-                    vec![""]
-                } else {
-                    instances.clone()
-                },
-                slots: self.slots.take_rule(plan.id.as_str()),
-                dormant: if sleeps {
-                    self.dormant.remove(plan.id.as_str())
-                } else {
-                    None
-                },
-                generation: self.slots.generation(),
-                journal: Vec::new(),
-                records: Vec::new(),
-                visited: 0,
-                error: None,
-            });
-        }
-        let workers = self.policy.evaluation_workers.min(jobs.len()).max(1);
-        let size = jobs.len().div_ceil(workers);
-        {
-            let ctx = self.ctx();
-            std::thread::scope(|scope| {
-                for part in jobs.chunks_mut(size) {
-                    let ctx = &ctx;
-                    scope.spawn(move || {
-                        for job in part {
-                            job.run(ctx, at, now, trigger, model);
-                        }
-                    });
-                }
-            });
-        }
-        let mut failure = None;
-        let mut sealed = Vec::with_capacity(jobs.len());
-        for job in jobs {
-            let rule = job.plan.id.as_str();
-            self.slots.remember(rule, job.journal);
-            self.slots.put_rule(rule, job.slots);
-            if let Some(dormant) = job.dormant {
-                self.dormant.insert(rule.to_owned(), dormant);
-            }
-            self.phases.slots += job.visited;
-            if failure.is_none() {
-                failure = job.error;
-            }
-            sealed.push(job.records);
-        }
-        if let Some(error) = failure {
-            return Err(error);
-        }
-        for records in sealed {
             self.seal_all(records, out)?;
         }
         Ok(())
@@ -2198,7 +2257,7 @@ impl Engine {
         if self.degraded.contains_key(plan.id.as_str()) {
             return Ok(());
         }
-        self.dormant.clear();
+        self.forget();
         self.degraded.insert(plan.id.as_str().into(), cause.into());
         let instances = self.slots.instances(plan.id.as_str());
         for instance in if instances.is_empty() {
@@ -2225,7 +2284,7 @@ impl Engine {
         Ok(())
     }
     fn order_graph(&mut self, now: i64, out: &mut Vec<Envelope>) -> Result<(), Error> {
-        self.dormant.clear();
+        self.forget();
         let plans = self
             .plans
             .iter()
@@ -2573,6 +2632,31 @@ impl Ctx<'_> {
             };
             self.availability(plan, slot, instance, complete, now, detail, out)?;
             settled = Some(complete);
+        } else if is_tick && had_pending && slot.windows.is_empty() && !plan.across {
+            // Every window closed in this visit. The next visit would only check
+            // availability over the inputs; with every input known and no open health
+            // state that check changes nothing, so the slot may sleep until an input can
+            // change. Otherwise it stays awake (no claim is made).
+            let view = InstanceView {
+                world: self.world,
+                plan,
+                model,
+                instance: instance.into(),
+                pack: self.pack,
+                chained: self.chained,
+                window: None,
+                chained_refs: self.chained_refs,
+                row,
+            };
+            if !slot.health
+                && slot.unavailable.is_none()
+                && plan
+                    .inputs
+                    .keys()
+                    .all(|name| view.value(name, at).complete())
+            {
+                settled = Some(true);
+            }
         }
         Ok(Some((fired, settled)))
     }

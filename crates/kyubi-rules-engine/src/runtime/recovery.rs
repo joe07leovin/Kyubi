@@ -36,7 +36,7 @@ impl Engine {
         model: &dyn Model,
     ) -> Result<Vec<Envelope>, Error> {
         let mut next = self.clone();
-        next.dormant.clear();
+        next.forget();
         next.world = World::default();
         next.next_wake = None;
         next.slots.clear();

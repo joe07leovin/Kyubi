@@ -151,7 +151,8 @@ impl World {
                     Some(ScalarValue::Boolean(v)) => Value::Bool(v),
                     None => Value::Unknown,
                 };
-                self.histories.entry(&raw.channel.id().to_string()).push(
+                let channel = raw.channel.id().to_string();
+                self.histories.entry(&channel).push(
                     log,
                     envelope,
                     value,
@@ -161,7 +162,7 @@ impl World {
                 )?;
                 if let Some(reading) = self
                     .histories
-                    .get(&raw.channel.id().to_string())
+                    .get(&channel)
                     .and_then(|h| h.readings().last())
                 {
                     self.reading_times.entry(log.clone()).or_default().insert(
@@ -269,14 +270,17 @@ impl World {
         for history in self.histories.values_mut() {
             history.retain_since(cutoff);
         }
-        let references = self
-            .histories
-            .values()
-            .flat_map(|h| h.readings())
-            .map(|r| (r.reference.log.clone(), r.reference.seq.get()))
-            .collect::<BTreeSet<_>>();
+        // Borrowed log names: retention copies no text.
+        let mut references = BTreeMap::<&LogId, BTreeSet<u64>>::new();
+        for r in self.histories.values().flat_map(|h| h.readings()) {
+            references
+                .entry(&r.reference.log)
+                .or_default()
+                .insert(r.reference.seq.get());
+        }
         self.reading_times.retain(|log, times| {
-            times.retain(|seq, _| references.contains(&(log.clone(), *seq)));
+            let kept = references.get(log);
+            times.retain(|seq, _| kept.is_some_and(|k| k.contains(seq)));
             !times.is_empty()
         });
         fn retain<T>(values: &mut Vec<Dated<T>>, cutoff: i64) {
