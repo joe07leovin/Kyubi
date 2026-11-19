@@ -64,3 +64,27 @@ unit = "unit"
 sort = "sort"
 fields = "fields"
 entity = "entity"
+
+# Sparkplug B shape. "flat": one metric per signal. "templates": each kind in the
+# context model is one Template definition (a UDT in hosts that have them) and each
+# thing of that kind is an instance of it. The model names below are the context
+# types and attributes the selected schema pack declares.
+[sparkplug]
+shape = "flat"
+rebirth_pace_ms = 2000
+max_birth_bytes = 1048576
+max_members = 1000
+max_name_bytes = 128
+rebirth_requests_kept = 100
+definition_prefix = "_types_/"
+[sparkplug.model]
+thing = "asset"
+kind = "kind"
+member = "point"
+owner = "asset"
+measure = "measure"
+[sparkplug.properties]
+unit = "engUnit"
+low = "engLow"
+high = "engHigh"
+documentation = "Documentation"

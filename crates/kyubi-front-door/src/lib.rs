@@ -10,6 +10,7 @@ mod rights;
 mod server;
 /// Captured settings and typed startup refusals.
 pub mod settings;
+mod web;
 mod wire;
 pub use limiter::Clock;
 pub use server::{Application, Engine, Server, Usage};
@@ -17,6 +18,8 @@ pub use server::{Application, Engine, Server, Usage};
 /// Explicit simulator/test support, with no real engine wiring.
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
+#[cfg(any(test, feature = "test-support"))]
+mod fake_plant;
 
 #[cfg(test)]
 mod tests;

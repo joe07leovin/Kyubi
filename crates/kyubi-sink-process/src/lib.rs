@@ -141,22 +141,44 @@ pub trait DeliveryFactory: Send + Sync {
 /// Reviewed child factory shared across sessions; mutable resources remain session-owned.
 pub struct Host {
     context: bool,
+    rules: bool,
     configuration: Configuration,
     admission: Arc<Admission>,
     kept: Option<std::num::NonZeroUsize>,
 }
 fn context_support(manifest: &kyubi_core::adapter::AdapterManifest) -> Result<bool, Error> {
-    let enabled = manifest.sink.as_ref().is_some_and(|d| {
-        d.capabilities
-            .contains(&kyubi_core::adapter_sink::Capability::Context)
-    });
+    evidence_support(
+        manifest,
+        kyubi_core::adapter_sink::Capability::Context,
+        kyubi_core::context_rows::LABEL,
+        kyubi_core::context_rows::VERSION,
+    )
+}
+fn rules_support(manifest: &kyubi_core::adapter::AdapterManifest) -> Result<bool, Error> {
+    evidence_support(
+        manifest,
+        kyubi_core::adapter_sink::Capability::Rules,
+        kyubi_core::rules::LABEL,
+        kyubi_core::rules::VERSION,
+    )
+}
+fn evidence_support(
+    manifest: &kyubi_core::adapter::AdapterManifest,
+    capability: kyubi_core::adapter_sink::Capability,
+    label: &str,
+    version: &str,
+) -> Result<bool, Error> {
+    let enabled = manifest
+        .sink
+        .as_ref()
+        .is_some_and(|d| d.capabilities.contains(&capability));
     if enabled {
         let compatibility = kyubi_core::adapter_versions::Compatibility {
             speaks: manifest
                 .compatibility
                 .speaks
                 .iter()
-                .filter(|r| r.label == kyubi_core::context_rows::LABEL)
+                .filter(|r| r.label == label)
                 .cloned()
                 .collect(),
             serves: vec![],
@@ -164,14 +186,14 @@ fn context_support(manifest: &kyubi_core::adapter::AdapterManifest) -> Result<bo
         if compatibility.speaks.is_empty()
             || compatibility
                 .check_peer(&[kyubi_core::adapter_versions::PeerVersion {
-                    label: kyubi_core::context_rows::LABEL.into(),
-                    version: Some(kyubi_core::context_rows::VERSION.into()),
+                    label: label.into(),
+                    version: Some(version.into()),
                 }])
                 .is_err()
         {
-            return Err(Error::Detail(
-                "Context capability requires a supported context-rows version declaration".into(),
-            ));
+            return Err(Error::Detail(format!(
+                "{capability:?} capability requires a supported {label} version declaration"
+            )));
         }
     }
     Ok(enabled)
@@ -189,6 +211,7 @@ impl Host {
             .map_err(|_| Error::Protocol)?;
         let manifest = &configuration.package.manifest;
         let context = context_support(manifest)?;
+        let rules = rules_support(manifest)?;
         manifest
             .compatibility
             .check_selection(&configuration.settings)
@@ -238,6 +261,7 @@ impl Host {
         }
         Ok(Self {
             context,
+            rules,
             configuration,
             admission,
             kept: None,
@@ -309,6 +333,7 @@ impl Host {
             .ok_or(Error::Io)?;
         Ok(Session {
             context: self.context,
+            rules: self.rules,
             peers: Vec::new(),
             child,
             stdin,
@@ -347,6 +372,15 @@ impl DeliveryFactory for Host {
     }
 
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
+        if matches!(
+            log.kind,
+            kyubi_core::LogKind::Rules | kyubi_core::LogKind::Definitions
+        ) && !self.rules
+        {
+            return Err(Error::Detail(
+                "Package does not declare rules capability".into(),
+            ));
+        }
         let mut session = self.spawn(Some(log))?;
         match self.open_session(&mut session, log).await {
             Ok(()) => Ok(Box::new(session)),
@@ -388,6 +422,7 @@ impl Host {
 }
 struct Session {
     context: bool,
+    rules: bool,
     peers: Vec<kyubi_core::adapter_versions::PeerVersion>,
     path: std::path::PathBuf,
     secrets: CredentialValues,
@@ -546,6 +581,11 @@ impl Session {
         // before acknowledging the original contiguous host batch.
         let mut run = Vec::new();
         for (bytes, envelope) in envelopes.into_iter().zip(decoded) {
+            if !self.rules && matches!(envelope.record(), kyubi_core::Record::Rules(_)) {
+                return Err(Error::Detail(
+                    "Package does not declare rules capability".into(),
+                ));
+            }
             if !self.context && matches!(envelope.record(), kyubi_core::Record::ContextSnapshot(_))
             {
                 if !run.is_empty() {
@@ -1278,6 +1318,27 @@ mod context_contract_tests {
             .collect(),
             policy,
         });
+        assert!(!super::rules_support(&manifest).unwrap());
+        manifest
+            .sink
+            .as_mut()
+            .unwrap()
+            .capabilities
+            .insert(kyubi_core::adapter_sink::Capability::Rules);
+        assert!(super::rules_support(&manifest).is_err());
+        manifest
+            .compatibility
+            .speaks
+            .push(kyubi_core::adapter_versions::VersionRule {
+                label: kyubi_core::rules::LABEL.into(),
+                accepted: vec![kyubi_core::rules::VERSION.into()],
+                minimum: None,
+                maximum: None,
+            });
+        assert!(super::rules_support(&manifest).unwrap());
+        manifest.compatibility.speaks[0].accepted = vec!["unsupported".into()];
+        assert!(super::rules_support(&manifest).is_err());
+        manifest.compatibility.speaks.clear();
         assert!(!super::context_support(&manifest).unwrap());
         manifest
             .sink

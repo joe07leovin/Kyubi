@@ -4,6 +4,30 @@ One page. Every hole we know of, worst first. Marks: FIXED, DOING, WAITING.
 Kyubi works on a good day; this list is what we do not yet know or handle on a bad day.
 Nothing new is built until the top five are FIXED.
 
+## Critical gaps (owner 2026-11-18: shown in every report, never hidden)
+
+Core product:
+- [ ] Value-pattern evidence for naming (on/off, counter, percent, moves with another tag, address
+      neighbours, device profiles); matters for plants whose tag names say nothing. Name patterns,
+      source names, learning from corrections and per-machine-type statistics are BUILT: NOT STARTED
+- [ ] Learning across sites beyond shared naming packs and corrections: PARTLY BUILT
+- [ ] Device discovery on the network (broker listing, protocol identity requests, files as evidence): DESIGNED
+- [ ] Set-up from the screens (the Form, six steps): DESIGNED (tasks/lanes/setup-form.md)
+- [ ] Kyubi reads the real plant (Sparkplug reader): BRIEFED, waits for the CLR core
+- [ ] DEXPI drawings and PLCopen 2.00 files: NOT STARTED
+Rules:
+- [ ] Engine speed: 13.6 s against 250 ms, 3.9 GB: SPEED ROUND NEXT
+- [ ] Rules from sentences (Ask): BUILT, waiting for check; replay not built
+- [ ] Actions sent (tickets, setpoints), signing, Git sync, versions: NOT STARTED
+Running it for real:
+- [ ] Sign-in with work accounts (OIDC) and roles: NOT STARTED, before the first customer
+- [ ] Installer, service, container: NOT STARTED
+- [ ] Retention (log trimming): NOT STARTED; the disk filled on 2026-11-18
+- [ ] Destinations other than Kafka unmeasured; self-adjusting sizes: NOT STARTED
+- [ ] Restart CPU spike and DNP3 order: BUILT, waiting for check; dnp3-scale capacity fails
+- [ ] Multi-site (Nexo): BUILT, two link checks being fixed
+- [ ] Security design (zones, users, certificates, IEC 62443): NOT STARTED
+
 ## Checklist (kept current; the stored copy of what the owner sees in reports)
 
 Goal: first make Kyubi safe on a bad day, then restructure so a web screen is possible.
@@ -34,6 +58,8 @@ Done, in the product:
 - [x] Generic shape: relationship rules, derived normalised tables, writing into a site's own tables
 - [x] Stress tool, stage one: counts sent, sealed and delivered through outages and kills
 - [x] Core code follows the Rust guidelines audit: typed errors, documented errors, one public path
+- [x] 20,000 points: nothing lost silently; OPC UA and Kafka about 12x faster (2026-11-18)
+- [x] Rules 1A0, web slice part A, Sparkplug templates, more stress protocols merged (2026-11-18)
 
 Built, waiting for inspection on the laptop, in this order:
 
@@ -66,7 +92,20 @@ Parked (raised by the owner 2026-11-17; nothing starts until the pieces in fligh
       remote and privileged access through the site's existing PAM/bastion, never our own
 - [ ] Retention at the site ("keep N days or N GB"), with the log compression item below
 - [ ] NATS output; Ask with a small scoped model; vector index for Ask
+- [ ] OCPP: Kyubi as the chargers' management system (owner 2026-11-18), after NATS
+- [ ] Self-adjusting sizes: reader pages and destination batches sized from memory budget and
+      measured acknowledgements, no fixed counts; then every adapter's read and write tested
+      to its own measured top rate (owner 2026-11-18)
 - [ ] Bias in mapping evidence: rubber-stamped confirms, unmapped things never counted
+
+Found by the stress cases merged 2026-11-18 (fix next, on the laptop, before new work):
+- [ ] Collector CPU over its budget right after each restart (230-283 % sampled vs 200 %), and
+      fresh channels not seen within the restart readiness budget; every stress case (hole 39)
+- [ ] DNP3 order after a kill: an event sent just before a kill is re-sent after the class 0
+      snapshot, so the destination gets an older value after a newer one (nothing lost)
+- [ ] The declared-address list is capped at 4,096 bytes per setup (about 500 MELSEC words /
+      300 DNP3 points); large selections are refused
+- [ ] Stress cases need ~1.4 GB of disk each; the smoke set stops on low disk (14 GB free now)
 
 Next, in this order:
 - [ ] Log trimming and compression (design shown to the owner first)

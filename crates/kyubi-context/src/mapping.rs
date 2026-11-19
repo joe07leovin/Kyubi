@@ -20,6 +20,8 @@ pub struct ChannelMapping {
     pub uom_ucum: Option<String>,
     /// The engineering range.
     pub range: Option<EngineeringRange>,
+    /// The confirmed measure from the selected dictionary, when one is known.
+    pub measure: Option<String>,
 }
 
 impl ChannelMapping {

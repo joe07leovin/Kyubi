@@ -1,0 +1,57 @@
+// The other half of the Rust test `web_contract_samples_match`: every sample the engine's
+// types produce is decoded here, and every request this client sends equals the engine's own.
+import { describe, expect, it } from 'vitest';
+import { fakeEngine, ok } from '../test/fakeEngine';
+import { Client } from './client';
+import contract from './contract.json';
+import * as d from './decode';
+
+describe('the engine contract', () => {
+  it('has exactly the error codes the engine has', () => {
+    expect([...d.errorCodes].sort()).toEqual([...contract.errors].sort());
+  });
+  it('decodes every view the engine sends', () => {
+    expect(d.decode(d.screenSettings, contract.screens).page_items).toBe(contract.screens.page_items);
+    expect(d.decode(d.sourcesView, contract.sources).sources.map((s) => s.state)).toEqual(['up', 'stale', 'retrying', 'stopped', 'unknown']);
+    expect(d.decode(d.readingsView, contract.readings).page.items[1]?.gap?.cause).toBe('disconnected');
+    expect(d.decode(d.plantView, contract.plant).unmapped.not_in_mapping).toBe(contract.plant.unmapped.not_in_mapping);
+    expect(d.decode(d.unsureView, contract.unsure).page.items[0]?.problems).toEqual(contract.unsure.page.items[0]?.problems);
+    expect(d.decode(d.unknownWords, contract.unknown_words).items[0]?.word).toBe('glorbinator');
+    expect(d.decode(d.reviewResult, contract.review).digest).toBe(contract.review.value.digest);
+    expect(d.decode(d.jobHandle, contract.job).id).toBe('change-1');
+    expect(contract.progress.map((p) => d.decode(d.progress, p).state)).toEqual(['queued', 'running', 'complete', 'failed']);
+  });
+  it('sends requests in exactly the engine shapes', async () => {
+    const fake = fakeEngine({
+      'look:screens': ok(contract.screens),
+      'look:sources': ok(contract.sources),
+      'look:readings': ok(contract.readings),
+      'look:plant': ok(contract.plant),
+      'look:unsure': ok(contract.unsure),
+      'look:unknown_words': ok(contract.unknown_words),
+      '/v1/context/review': ok(contract.review),
+      '/v1/context/apply': ok(contract.job),
+    });
+    const client = new Client('t', fake.fetcher);
+    await client.screens();
+    await client.sources();
+    await client.readings({ after: '10', limit: 1 });
+    await client.plant('n1', { after: null, limit: 1 });
+    await client.unsure({ after: null, limit: 1 });
+    await client.unknownWords({ after: null, limit: 1 });
+    const edit = contract.edits[0];
+    if (edit?.edit !== 'confirm') {
+      throw new Error('the first sample edit is a confirm');
+    }
+    const review = await client.review(contract.change.candidate.digest, { edit: 'confirm', tag: edit.tag });
+    await client.apply(review);
+    expect(fake.calls.slice(0, contract.queries.length).map((c) => c.body)).toEqual(contract.queries);
+    expect(fake.calls[contract.queries.length]?.body).toEqual(contract.change);
+    expect(fake.calls[contract.queries.length + 1]?.body).toEqual(contract.apply);
+  });
+  it('refuses a view that lost a field', () => {
+    const broken: Record<string, unknown> = { ...contract.sources };
+    delete broken.not_shown;
+    expect(() => d.decode(d.sourcesView, broken)).toThrow(d.ShapeError);
+  });
+});

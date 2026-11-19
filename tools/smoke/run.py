@@ -104,13 +104,17 @@ class Owned:
             self.output.close()
 
 
-def wait(check, children=()):
+def wait(check, children=(), observe=None):
     until = time.monotonic() + POLICY["deadline_seconds"]
     last = "deadline elapsed"
     while time.monotonic() < until:
         for child in children:
             if child.process.poll() is not None:
                 raise RuntimeError(f"child exited; see {child.path}")
+        # Resource/safety observations must escape immediately, not be retried
+        # as transient readiness or atomic-cache replacement failures.
+        if observe is not None:
+            observe()
         try:
             result = check()
             if result:

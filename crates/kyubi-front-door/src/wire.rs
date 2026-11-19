@@ -21,6 +21,12 @@ impl Serialize for Reply {
             Self::Look(LookReply::Health(value)) => value.serialize(s),
             Self::Look(LookReply::Lag(value)) => value.serialize(s),
             Self::Look(LookReply::Log(value)) => value.serialize(s),
+            Self::Look(LookReply::Screens(value)) => value.serialize(s),
+            Self::Look(LookReply::Sources(value)) => value.serialize(s),
+            Self::Look(LookReply::Readings(value)) => value.serialize(s),
+            Self::Look(LookReply::Plant(value)) => value.serialize(s),
+            Self::Look(LookReply::Unsure(value)) => value.serialize(s),
+            Self::Look(LookReply::UnknownWords(value)) => value.serialize(s),
             Self::Look(LookReply::Alarms(value)) => {
                 let mut m = s.serialize_map(Some(2))?;
                 m.serialize_entry("items", &Alarms(&value.items))?;

@@ -13,6 +13,7 @@ mod connections;
 mod demo_plant;
 mod demo_reset;
 mod equipment_templates;
+mod front_door;
 mod inspect;
 mod kokonoe_config;
 mod log_view;

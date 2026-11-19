@@ -1,0 +1,235 @@
+// The one checked boundary: every byte from the engine is parsed here into the types in
+// types.ts or refused. Type assertions are allowed in this file only, and only after a check.
+import type {
+  CellView,
+  ColumnView,
+  ErrorCode,
+  GapView,
+  JobHandle,
+  Page,
+  PlantNode,
+  PlantView,
+  Progress,
+  ReadingView,
+  ReadingsView,
+  Review,
+  ScreenSettings,
+  SourceState,
+  SourceView,
+  SourcesView,
+  TagRef,
+  UnknownWord,
+  Unmapped,
+  UnsureTag,
+  UnsureView,
+} from './types';
+
+export class ShapeError extends Error {
+  constructor(readonly path: string) {
+    super(`The engine sent an unexpected answer at ${path}`);
+    this.name = 'ShapeError';
+  }
+}
+
+type Decoder<T> = (value: unknown, path: string) => T;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function object<T>(fields: { readonly [K in keyof T]: Decoder<T[K]> }): Decoder<T> {
+  return (value, path) => {
+    if (!isRecord(value)) {
+      throw new ShapeError(path);
+    }
+    const out: Partial<Record<keyof T, unknown>> = {};
+    for (const key of Object.keys(fields) as (keyof T & string)[]) {
+      out[key] = fields[key](value[key], `${path}.${key}`);
+    }
+    return out as T;
+  };
+}
+
+const text: Decoder<string> = (value, path) => {
+  if (typeof value !== 'string') {
+    throw new ShapeError(path);
+  }
+  return value;
+};
+
+const count: Decoder<number> = (value, path) => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new ShapeError(path);
+  }
+  return value;
+};
+
+const flag: Decoder<boolean> = (value, path) => {
+  if (typeof value !== 'boolean') {
+    throw new ShapeError(path);
+  }
+  return value;
+};
+
+function nullable<T>(inner: Decoder<T>): Decoder<T | null> {
+  return (value, path) => (value === null || value === undefined ? null : inner(value, path));
+}
+
+function list<T>(inner: Decoder<T>): Decoder<readonly T[]> {
+  return (value, path) => {
+    if (!Array.isArray(value)) {
+      throw new ShapeError(path);
+    }
+    return value.map((item: unknown, index) => inner(item, `${path}[${String(index)}]`));
+  };
+}
+
+function oneOf<T extends string>(words: readonly T[]): Decoder<T> {
+  return (value, path) => {
+    const found = words.find((word) => word === value);
+    if (found === undefined) {
+      throw new ShapeError(path);
+    }
+    return found;
+  };
+}
+
+function page<T>(inner: Decoder<T>): Decoder<Page<T>> {
+  return object<Page<T>>({ items: list(inner), next: nullable(text) });
+}
+
+export const errorCodes: readonly ErrorCode[] = [
+  'unauthorized',
+  'forbidden',
+  'try_later',
+  'timeout',
+  'budget',
+  'invalid_request',
+  'unknown_review',
+  'conflict',
+  'approval_required',
+  'expired',
+  'not_found',
+  'unsupported',
+  'unavailable',
+  'audit_unavailable',
+];
+
+export const errorCode = oneOf(errorCodes);
+
+export const refusal = object<{ error: ErrorCode }>({ error: errorCode });
+
+export const screenSettings = object<ScreenSettings>({
+  refresh_ms: count,
+  page_items: count,
+  stale_after_ms: count,
+});
+
+const sourceStates: readonly SourceState[] = ['up', 'stale', 'retrying', 'stopped', 'unknown'];
+
+const sourceView = object<SourceView>({
+  source: text,
+  state: oneOf(sourceStates),
+  cause: nullable(text),
+  down_since_ms: nullable(count),
+  last_received_ms: nullable(count),
+  next_try_ms: nullable(count),
+  received: count,
+});
+
+export const sourcesView = object<SourcesView>({
+  at_ms: count,
+  sampled_ms: nullable(count),
+  sources: list(sourceView),
+  not_shown: count,
+});
+
+const gapView = object<GapView>({ cause: text, last_seen_ms: count });
+
+const readingView = object<ReadingView>({
+  point: text,
+  meaning: nullable(text),
+  value: nullable(text),
+  unit: nullable(text),
+  quality: nullable(text),
+  at_ms: nullable(count),
+  gap: nullable(gapView),
+});
+
+export const readingsView = object<ReadingsView>({
+  total: count,
+  not_tracked: count,
+  page: page(readingView),
+});
+
+const plantNode = object<PlantNode>({
+  id: text,
+  level: nullable(text),
+  label: text,
+  class: nullable(text),
+  children: count,
+});
+
+const unmapped = object<Unmapped>({ declined: count, not_sure: count, not_in_mapping: count });
+
+export const plantView = object<PlantView>({ view: text, unmapped, page: page(plantNode) });
+
+const tagRef = object<TagRef>({ device: text, address: text });
+const cellView = object<CellView>({ column: text, value: text });
+const columnView = object<ColumnView>({ column: text, header: text });
+
+const unsureTag = object<UnsureTag>({
+  tag: tagRef,
+  name: text,
+  guess: list(cellView),
+  confidence: text,
+  reason: text,
+  look_alikes: count,
+  problems: list(text),
+});
+
+export const unsureView = object<UnsureView>({
+  view: text,
+  columns: list(columnView),
+  total: count,
+  page: page(unsureTag),
+});
+
+export const unknownWords = page(object<UnknownWord>({ column: text, word: text }));
+
+const review = object<Review>({ digest: text, expires_at_ms: count, approval_required: flag });
+
+export const reviewResult: Decoder<Review> = (value, path) => {
+  if (!isRecord(value) || value.state !== 'ready') {
+    throw new ShapeError(path);
+  }
+  return review(value.value, `${path}.value`);
+};
+
+export const jobHandle = object<JobHandle>({ id: text });
+
+export const progress: Decoder<Progress> = (value, path) => {
+  if (!isRecord(value)) {
+    throw new ShapeError(path);
+  }
+  switch (value.state) {
+    case 'queued':
+      return { state: 'queued' };
+    case 'complete':
+      return { state: 'complete' };
+    case 'running':
+      return {
+        state: 'running',
+        completed: count(value.completed, `${path}.completed`),
+        total: nullable(count)(value.total, `${path}.total`),
+      };
+    case 'failed':
+      return { state: 'failed', error: errorCode(value.error, `${path}.error`) };
+    default:
+      throw new ShapeError(`${path}.state`);
+  }
+};
+
+export function decode<T>(decoder: Decoder<T>, value: unknown): T {
+  return decoder(value, 'answer');
+}

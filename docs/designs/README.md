@@ -3,6 +3,11 @@
 Every screen design lives here on main, so nothing waits on a side branch. Open a file in a
 browser to see it. Newest first.
 
+Design system (tokens, type, spacing, motion, checks): kyubi-design-system.md.
+Screen parts (every screen is built only from these): kyubi-ui-components.md.
+
+Design principles that bind every screen (and say how to read the designs below): .claude/skills/kyubi-ui-design/SKILL.md.
+
 | File | What it is | Made | Status |
 |---|---|---|---|
 | kyubi-ui-v26.html | The owner's v26: all sites and impact of a fault on Home, data flow per site (sources, edge, outputs), Ask with its structural fix, roles to view as, a new PLC found, add an adapter | 2026-11-17 | Owner's, the current target |

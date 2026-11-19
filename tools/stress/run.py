@@ -39,8 +39,11 @@ def smoke_case(name):
 
 
 def validate(policy, case, length):
+    if type(policy["snapshot_read_attempts"]) is not int:
+        raise ValueError("Snapshot read attempts must be an integer")
     for key in ("poll_seconds", "catchup_seconds", "counting_seconds", "warmup_seconds", "minimum_free_bytes", "minimum_free_disk_bytes",
-                "maximum_processes", "maximum_records", "maximum_line_bytes", "tail_lines_per_poll", "restart_reserve_seconds", "cleanup_seconds"):
+                "maximum_processes", "maximum_records", "maximum_line_bytes", "tail_lines_per_poll", "restart_reserve_seconds", "cleanup_seconds",
+                "snapshot_read_attempts", "snapshot_read_retry_seconds"):
         if type(policy[key]) not in (int, float) or not math.isfinite(policy[key]) or policy[key] <= 0:
             raise ValueError("Invalid stress budget: " + key)
     if policy["length"][length]["seconds"] <= 0:
@@ -74,6 +77,8 @@ def failure_cause(result):
                if result.get(key)]
     if result.get("counting_complete") and result.get("silently_lost"):
         details.insert(0, f"{result['silently_lost']} readings are not explained by sealed gaps")
+    if result.get("restart_readiness_complete") is False:
+        details.append("Fresh channels were not observed within the restart readiness budget")
     return "; ".join(details) or "Counting or catch-up invariants failed; see result.json"
 
 
@@ -145,12 +150,14 @@ class Exercise:
         self.summary["readiness_kill"] = dict(witness=str(marker), sealed_records=0,
                                               next_start="normal reviewed apply")
 
-    def start(self, variables, environment, owned):
+    def start(self, variables, environment, owned, observe=lambda: None):
         child = SMOKE["Owned"]([variables["binary"], "--config", str(variables["config"]), "run"],
                                 self.evidence.path / f"collector-{len(self.summary['kills'])}.log", env=environment)
         owned.append(child)
-        SMOKE["wait"](lambda: SMOKE["POLICY"]["collector_ready_line"] in child.path.read_text(encoding="utf-8", errors="replace"), [child])
         self.collector = child
+        def ready():
+            return SMOKE["POLICY"]["collector_ready_line"] in child.path.read_text(encoding="utf-8", errors="replace")
+        SMOKE["wait"](ready, [child], observe=observe)
 
     def run(self, destination, variables, cli, environment, simulations, owned):
         last_cleanup = time.monotonic()
@@ -182,11 +189,42 @@ class Exercise:
         source_paused = []
         target = 0
         auditor = None
+        starts = self.summary.setdefault("starts", [])
+        def capture_snapshot():
+            nonlocal snapshot
+            snapshot = MEASURE["snapshot"](operations, self.policy)
+        def resources():
+            try:
+                return meter.sample(self.collector, artifacts)
+            except MEASURE["BudgetExceeded"] as error:
+                # Keep counting after a resource failure, including during boot.
+                # Memory/disk safety floors still abort rather than restart.
+                self.summary["budget_error"] = str(error)
+                return error.totals
+        def start():
+            at = time.monotonic()
+            previous = max((s.get("epoch") or 0 for s in snapshot.get("sources", [])
+                            if s["device"] == source["id"]), default=0)
+            row = dict(at_seconds=at-started, previous_epoch=previous,
+                       running_line_seconds=None, all_channels_ready_seconds=None)
+            starts.append(row)
+            last = None
+            def observe():
+                nonlocal last
+                if last is None or time.monotonic()-last >= self.policy["poll_seconds"]:
+                    measured = resources()
+                    last = time.monotonic()
+                    with (self.evidence.path/"startup-measurements.jsonl").open("a", encoding="utf-8") as output:
+                        output.write(json.dumps(dict(start=len(starts), at_seconds=last-started,
+                                                     resources=measured)) + "\n")
+                    evidence_guard()
+            self.start(variables, environment, owned, observe)
+            row["running_line_seconds"] = time.monotonic()-at
         try:
             # Connection review/tests are outside the measurement window. The
             # simulator keeps its original update loop throughout setup.
             (self.evidence.path / "start").touch()
-            self.start(variables, environment, owned)
+            start()
             auditor = SMOKE["Owned"]([variables["binary"], "--config", str(variables["config"]), "read", "--since", "1", "--follow", "--json"],
                                       observed.path, env=environment)
             owned.append(auditor)
@@ -208,24 +246,24 @@ class Exercise:
                     raise RuntimeError("A simulator exited; not restarted")
                 if auditor.process.poll() is not None:
                     raise RuntimeError("Read-only WAL witness exited; see read.jsonl")
-                try:
-                    resources = meter.sample(self.collector, artifacts)
-                except MEASURE["BudgetExceeded"] as error:
-                    # A budget violation fails the result, but finish counting to
-                    # distinguish resource failure from actual loss. Low-memory and
-                    # disk safety floors still abort immediately, with no restart.
-                    resources = error.totals
-                    self.summary["budget_error"] = str(error)
+                measured = resources()
                 if operations.exists():
-                    if operations.stat().st_size > self.policy["maximum_line_bytes"]:
-                        raise RuntimeError("Operations snapshot exceeds measurement input budget")
-                    snapshot = json.loads(operations.read_text(encoding="utf-8"))
+                    capture_snapshot()
                     face = next((f for f in snapshot.get("faces", []) if f["name"] == destination["id"]), {})
                     amount = face.get("backlog_records")
                     if amount is None and snapshot.get("raw_head") is not None:
                         amount = snapshot["raw_head"]  # Unknown ack is not zero backlog.
                     backlog = max(backlog, amount or 0)
                 ingest()
+                row = starts[-1]
+                if row["all_channels_ready_seconds"] is None:
+                    epoch = max((s.get("epoch") or 0 for s in snapshot.get("sources", [])
+                                 if s["device"] == source["id"]), default=0)
+                    if epoch > row["previous_epoch"] and ledger.initial_ready(
+                            self.case["minimum_initial_readings"],
+                            self.case.get("minimum_initial_channels", self.case["minimum_initial_readings"]), since=epoch):
+                        row["source_epoch"] = epoch
+                        row["all_channels_ready_seconds"] = time.monotonic()-started-row["at_seconds"]
                 for window in catchups:
                     if window["seconds"] is None:
                         window["receipts_cover"] = window["receipts_cover"] or ledger.prefix_delivered(window["head"], destination["consumed_kinds"])
@@ -233,7 +271,10 @@ class Exercise:
                                 SMOKE["covers"](SMOKE["acknowledged_by"](snapshot, destination["id"]), [{"record": window["head"]}])):
                             window["seconds"] = time.monotonic() - started - window["start_seconds"]
                 output.write(json.dumps(dict(at_seconds=time.monotonic() - started,
-                                            resources=resources, budget_failed="budget_error" in self.summary, head=snapshot.get("raw_head"),
+                                            resources=measured, budget_failed="budget_error" in self.summary, head=snapshot.get("raw_head"),
+                                            instance=snapshot.get("instance"), sealed_values=snapshot.get("sealed_values"),
+                                            sealed_gaps=snapshot.get("sealed_gaps"),
+                                            phase=self.summary["phases"][-1]["name"] if self.summary["phases"] else None,
                                             acknowledged=SMOKE["acknowledged_by"](snapshot, destination["id"]))) + "\n")
                 output.flush()
                 evidence_guard()
@@ -242,10 +283,11 @@ class Exercise:
                 # Check a fixed real WAL prefix against independent receipts AND position.
                 # A broker containing the bytes does not prove that restart is safe.
                 def source_ready(through=None):
-                    if not operations.exists():
+                    epoch = starts[-1].get("source_epoch")
+                    if not operations.exists() or epoch is None:
                         return False
                     return ledger.initial_ready(self.case["minimum_initial_readings"],
-                        self.case.get("minimum_initial_channels", self.case["minimum_initial_readings"]), through)
+                        self.case.get("minimum_initial_channels", self.case["minimum_initial_readings"]), through, since=epoch)
                 initial_deadline = time.monotonic() + self.policy["warmup_seconds"]
                 while not source_ready():
                     sample(output)
@@ -316,7 +358,7 @@ class Exercise:
                             self.collector.stop()  # Existing owned-tree hard kill, never a name-based kill.
                             self.summary["kills"].append(dict(phase=phase["name"], seconds=elapsed))
                             killed += 1
-                            self.start(variables, environment, owned)
+                            start()
                         sample(output)
                         time.sleep(self.policy["poll_seconds"])
                     if killed != phase["kills"]:
@@ -344,9 +386,9 @@ class Exercise:
                         connection["enabled"] = False
                 SMOKE["apply_candidate"](document, candidate, cli)
                 SMOKE["wait"](lambda: source["id"] not in {
-                    s["device"] for s in json.loads(operations.read_text(encoding="utf-8")).get("sources", [])}, [self.collector])
+                    s["device"] for s in snapshot.get("sources", [])}, [self.collector], observe=capture_snapshot)
                 source_paused = MEASURE["suspend_tree"](self.psutil, source_child)
-                target = max(ledger.head(), json.loads(operations.read_text(encoding="utf-8")).get("raw_head") or 0)
+                target = max(ledger.head(), snapshot.get("raw_head") or 0)
                 catchup = time.monotonic()
                 until = catchup + self.policy["catchup_seconds"]
                 while time.monotonic() < until:
@@ -400,6 +442,11 @@ class Exercise:
                     self.summary["position_fault"] = "Destination held the warm-up evidence but acknowledged position did not cover it"
                     self.summary["passed"] = False
                 self.summary["passed"] &= not self.summary.get("catchup_timed_out", False)
+                self.summary["restart_readiness_complete"] = all(
+                    row["all_channels_ready_seconds"] is not None and
+                    row["all_channels_ready_seconds"]-row["running_line_seconds"] <= self.policy["warmup_seconds"]
+                    for row in starts)
+                self.summary["passed"] &= self.summary["restart_readiness_complete"]
                 self.summary["passed"] &= "budget_error" not in self.summary and "position_fault" not in self.summary
         finally:
             if self.summary.get("destination_down"):

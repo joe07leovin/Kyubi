@@ -32,6 +32,9 @@ use kyubi_core::TimestampMs;
 use kyubi_core::{LateDelivery, QualityClass, RawReading};
 use kyubi_core::{LogId, RecordRef};
 
+use crate::kokonoe_template::{Engineering, Instance, Model, TemplateError, TemplateLayout};
+use kyubi_core::context_rows::Snapshot;
+
 /// The Sparkplug B topic namespace.
 pub const NAMESPACE: &str = "spBv1.0";
 
@@ -150,6 +153,11 @@ impl MetricDef {
     /// The alias, from 1.
     pub fn alias(&self) -> u64 {
         self.alias
+    }
+
+    /// How its payload is encoded.
+    pub fn encoding(&self) -> PayloadEncoding {
+        self.encoding
     }
 }
 
@@ -271,6 +279,10 @@ pub enum MessageType {
     DBirth,
     /// Device data.
     DData,
+    /// Node command (a host's rebirth request).
+    NCmd,
+    /// Device command.
+    DCmd,
 }
 
 impl MessageType {
@@ -281,6 +293,8 @@ impl MessageType {
             Self::NDeath => "NDEATH",
             Self::DBirth => "DBIRTH",
             Self::DData => "DDATA",
+            Self::NCmd => "NCMD",
+            Self::DCmd => "DCMD",
         }
     }
 }
@@ -302,6 +316,7 @@ pub enum DataType {
     Boolean,
     String,
     Bytes,
+    Template,
 }
 
 impl DataType {
@@ -321,10 +336,11 @@ impl DataType {
             Self::Boolean => 11,
             Self::String => 12,
             Self::Bytes => 17,
+            Self::Template => 19,
         }
     }
 
-    fn of(encoding: PayloadEncoding) -> Self {
+    pub(crate) fn of(encoding: PayloadEncoding) -> Self {
         use PayloadEncoding as E;
         match encoding {
             E::F32Be => Self::Float,
@@ -361,10 +377,25 @@ pub enum MetricValue {
     String(String),
     /// `bytes_value`.
     Bytes(Vec<u8>),
+    /// `template_value`: a definition (NBIRTH) or an instance (DBIRTH, DDATA).
+    Template(TemplateValue),
+}
+
+/// A Sparkplug Template: a definition or an instance of one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TemplateValue {
+    /// The definition's version.
+    pub version: Option<String>,
+    /// An instance's definition name; `None` on a definition.
+    pub template_ref: Option<String>,
+    /// A definition (NBIRTH) rather than an instance.
+    pub is_definition: bool,
+    /// The members.
+    pub metrics: Vec<Metric>,
 }
 
 /// A metric property value; `None` is published `is_null`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum PropertyValue {
     /// Type UInt32.
     UInt32(Option<u32>),
@@ -372,10 +403,12 @@ pub enum PropertyValue {
     UInt64(Option<u64>),
     /// Type String.
     String(Option<String>),
+    /// Type Double.
+    Double(Option<f64>),
 }
 
 /// One metric property.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Property {
     /// The key.
     pub key: String,
@@ -428,6 +461,17 @@ struct Current {
     metric: Metric,
 }
 
+/// Template state: the model the last birth announced and the one waiting
+/// for the next (paced) rebirth.
+#[derive(Debug, Clone)]
+struct Templates {
+    layout: TemplateLayout,
+    born: Model,
+    pending: Option<Model>,
+    refused: Option<TemplateError>,
+    facts: BTreeMap<ChannelId, Engineering>,
+}
+
 /// The state of one edge node: the current value per metric (rebuilt from
 /// the log), what it has seen, and the message `seq`.
 #[derive(Debug, Clone)]
@@ -439,6 +483,8 @@ pub struct SparkplugFace {
     current: BTreeMap<ChannelId, Current>,
     through: Option<SeqId>,
     seq: u8,
+    templates: Option<Templates>,
+    rebirth: Option<TemplateLayout>,
 }
 
 fn millis(t: TimestampMs) -> Option<u64> {
@@ -456,6 +502,143 @@ impl SparkplugFace {
             current: BTreeMap::new(),
             through: None,
             seq: 0,
+            templates: None,
+            rebirth: None,
+        }
+    }
+
+    /// Publish things as instances of their kind's Template when `layout`
+    /// says `templates`; `flat` leaves the face as it was.
+    #[must_use]
+    pub fn with_templates(mut self, layout: TemplateLayout) -> Self {
+        self.rebirth = Some(layout.clone());
+        if layout.templates() {
+            self.templates = Some(Templates {
+                layout,
+                born: Model::default(),
+                pending: None,
+                refused: None,
+                facts: BTreeMap::new(),
+            });
+        }
+        self
+    }
+
+    /// Each point's engineering facts (unit, range, meaning) from its
+    /// mapping; templates publish them as member properties.
+    #[must_use]
+    pub fn with_engineering(mut self, facts: BTreeMap<ChannelId, Engineering>) -> Self {
+        if let Some(t) = self.templates.as_mut() {
+            t.facts = facts;
+        }
+        self
+    }
+
+    /// Builds the templates of `snapshot` now (layout time): the first birth
+    /// carries them. Without templates on, does nothing.
+    ///
+    /// # Errors
+    /// A name, member count, conflict or birth size the layout refuses.
+    pub fn with_context(mut self, snapshot: &Snapshot) -> Result<Self, TemplateError> {
+        if let Some(model) = self.model_of(snapshot)?
+            && let Some(t) = self.templates.as_mut()
+        {
+            t.born = model;
+        }
+        Ok(self)
+    }
+
+    /// The pacing of a wanted rebirth: `Some` once a context change gave a
+    /// new template model that no birth has announced yet.
+    pub fn rebirth_wanted(&self) -> Option<std::time::Duration> {
+        let t = self.templates.as_ref()?;
+        t.pending
+            .as_ref()
+            .map(|_| std::time::Duration::from_millis(t.layout.rebirth_pace_ms))
+    }
+
+    /// The layout section whose pacing and limits rebirths follow, if given.
+    pub fn rebirth_layout(&self) -> Option<&TemplateLayout> {
+        self.templates
+            .as_ref()
+            .map(|t| &t.layout)
+            .or(self.rebirth.as_ref())
+    }
+
+    /// The model the last birth announced (templates on).
+    pub fn templates(&self) -> Option<&Model> {
+        self.templates.as_ref().map(|t| &t.born)
+    }
+
+    fn model_of(&self, snapshot: &Snapshot) -> Result<Option<Model>, TemplateError> {
+        let Some(t) = &self.templates else {
+            return Ok(None);
+        };
+        let model = Model::build(&t.layout, &self.map, snapshot, &t.facts)?;
+        let limit = t.layout.max_birth_bytes;
+        // The first message is the NBIRTH; the rest are DBIRTHs.
+        for (index, msg) in self
+            .births(
+                Some(&model),
+                BdSeq::new(u8::MAX),
+                TimestampMs::new(i64::MAX),
+            )
+            .into_iter()
+            .enumerate()
+        {
+            let bytes = crate::sparkplug_proto::encode(&msg.payload).len()
+                + msg.topic.len()
+                + crate::kokonoe_template::PUBLISH_OVERHEAD;
+            if bytes as u64 > limit {
+                let device = msg.topic.rsplit('/').next().unwrap_or_default();
+                let (message, kind) = if index == 0 {
+                    let largest = model
+                        .kinds
+                        .iter()
+                        .max_by_key(|(_, k)| k.members.len())
+                        .map(|(name, _)| name.clone())
+                        .unwrap_or_default();
+                    (MessageType::NBirth.as_str().to_owned(), largest)
+                } else {
+                    (
+                        format!("{} {device}", MessageType::DBirth.as_str()),
+                        model
+                            .instances
+                            .get(device)
+                            .map(|i| i.kind.clone())
+                            .unwrap_or_default(),
+                    )
+                };
+                return Err(TemplateError::BirthTooLarge {
+                    message,
+                    kind,
+                    bytes,
+                    limit,
+                });
+            }
+        }
+        Ok(Some(model))
+    }
+
+    /// A sealed context change: a new model waits for the paced rebirth; a
+    /// model the layout refuses is logged once and the born one kept.
+    fn context(&mut self, snapshot: &Snapshot) {
+        let result = self.model_of(snapshot);
+        let Some(t) = self.templates.as_mut() else {
+            return;
+        };
+        match result {
+            Ok(Some(model)) => {
+                t.refused = None;
+                t.pending = (model != t.born).then_some(model);
+            }
+            Ok(None) => {}
+            Err(err) => {
+                if t.refused.as_ref() != Some(&err) {
+                    tracing::warn!(error = %err, "kokonoe sparkplug keeps its announced templates");
+                    t.refused = Some(err);
+                }
+            }
         }
     }
 
@@ -505,45 +688,126 @@ impl SparkplugFace {
     /// each of its metrics' current value (a metric with no record yet is
     /// `is_null`, quality bad).
     pub fn birth(&mut self, bd_seq: BdSeq, now: TimestampMs) -> Vec<SparkplugMessage> {
-        self.seq = 0;
+        if let Some(t) = self.templates.as_mut()
+            && let Some(model) = t.pending.take()
+        {
+            t.born = model;
+        }
+        let out = self.births(self.templates.as_ref().map(|t| &t.born), bd_seq, now);
+        self.seq = (out.len() % 256) as u8;
+        out
+    }
+
+    /// NBIRTH and the DBIRTHs under `model` (flat when `None`), `seq` from 0.
+    fn births(
+        &self,
+        model: Option<&Model>,
+        bd_seq: BdSeq,
+        now: TimestampMs,
+    ) -> Vec<SparkplugMessage> {
+        let mut seq = 0u8;
+        let mut next_seq = || {
+            let s = seq;
+            seq = seq.wrapping_add(1);
+            Some(u64::from(s))
+        };
         let timestamp = millis(now);
+        let mut node_metrics = vec![
+            bd_seq_metric(bd_seq),
+            Metric {
+                name: Some(REBIRTH_METRIC.to_owned()),
+                alias: None,
+                timestamp,
+                datatype: DataType::Boolean,
+                is_historical: false,
+                value: Some(MetricValue::Boolean(false)),
+                properties: Vec::new(),
+            },
+        ];
+        let templates = self.templates.as_ref().zip(model);
+        if let Some((t, model)) = templates {
+            node_metrics.extend(model.kinds.iter().map(|(kind, def)| {
+                Metric {
+                    name: Some(format!("{}{kind}", t.layout.definition_prefix)),
+                    alias: None,
+                    timestamp,
+                    datatype: DataType::Template,
+                    is_historical: false,
+                    value: Some(MetricValue::Template(TemplateValue {
+                        version: Some(def.version.clone()),
+                        template_ref: None,
+                        is_definition: true,
+                        metrics: def
+                            .members
+                            .iter()
+                            .map(|(name, m)| Metric {
+                                name: Some(name.clone()),
+                                alias: None,
+                                timestamp: None,
+                                datatype: m.datatype,
+                                is_historical: false,
+                                value: None,
+                                properties: engineering(&t.layout, &m.engineering),
+                            })
+                            .collect(),
+                    })),
+                    properties: Vec::new(),
+                }
+            }));
+        }
         let mut out = vec![SparkplugMessage {
             topic: self.map.topic(MessageType::NBirth, None),
             payload: Payload {
                 timestamp,
-                seq: Some(self.next_seq()),
-                metrics: vec![
-                    bd_seq_metric(bd_seq),
-                    Metric {
-                        name: Some(REBIRTH_METRIC.to_owned()),
-                        alias: None,
-                        timestamp,
-                        datatype: DataType::Boolean,
-                        is_historical: false,
-                        value: Some(MetricValue::Boolean(false)),
-                        properties: Vec::new(),
-                    },
-                ],
+                seq: next_seq(),
+                metrics: node_metrics,
             },
         }];
         let mut devices: BTreeMap<String, Vec<Metric>> = BTreeMap::new();
+        let mut members: BTreeMap<String, Vec<Metric>> = BTreeMap::new();
         for (channel, def) in self.map.metrics() {
             let mut metric = self
                 .current
                 .get(&channel)
                 .map_or_else(|| self.no_data_metric(def), |c| c.metric.clone());
-            metric.name = Some(def.name.clone());
-            metric.alias = Some(def.alias);
             metric.is_historical = false;
             self.identify(&mut metric, channel);
-            devices.entry(def.device.clone()).or_default().push(metric);
+            if let Some((t, (_, member))) =
+                templates.and_then(|(t, m)| Some((t, m.member(&channel)?)))
+            {
+                metric.name = Some(member.name.clone());
+                metric.alias = None;
+                metric
+                    .properties
+                    .extend(engineering(&t.layout, &member.engineering));
+                members.entry(def.device.clone()).or_default().push(metric);
+                devices.entry(def.device.clone()).or_default();
+            } else {
+                metric.name = Some(def.name.clone());
+                metric.alias = Some(def.alias);
+                devices.entry(def.device.clone()).or_default().push(metric);
+            }
         }
-        for (device, metrics) in devices {
+        for (device, flat) in devices {
+            let mut metrics = Vec::with_capacity(flat.len() + 1);
+            if let Some(model) = model
+                && let Some(instance) = model.instances.get(&device)
+            {
+                metrics.push(instance_metric(
+                    model,
+                    instance,
+                    timestamp,
+                    true,
+                    false,
+                    members.remove(&device).unwrap_or_default(),
+                ));
+            }
+            metrics.extend(flat);
             out.push(SparkplugMessage {
                 topic: self.map.topic(MessageType::DBirth, Some(&device)),
                 payload: Payload {
                     timestamp,
-                    seq: Some(self.next_seq()),
+                    seq: next_seq(),
                     metrics,
                 },
             });
@@ -558,6 +822,14 @@ impl SparkplugFace {
         let def = self.map.metric(&channel)?;
         metric.alias = Some(def.alias);
         metric.is_historical = !current;
+        if let Some(model) = self.templates.as_ref().map(|t| &t.born)
+            && let Some((instance, member)) = model.member(&channel)
+        {
+            metric.alias = None;
+            metric.name = Some(member.name.clone());
+            let timestamp = metric.timestamp;
+            metric = instance_metric(model, instance, timestamp, false, !current, vec![metric]);
+        }
         let topic = self.map.topic(MessageType::DData, Some(&def.device));
         Some(SparkplugMessage {
             topic,
@@ -594,6 +866,10 @@ impl SparkplugFace {
                     self.value_metric(r, def, &record_ref),
                     r.t_wall,
                 )
+            }
+            Record::ContextSnapshot(snapshot) => {
+                self.context(snapshot);
+                return None;
             }
             Record::DataGap(g) => {
                 let def = self.map.metric(&g.channel)?;
@@ -746,6 +1022,58 @@ fn prop(key: impl Into<String>, value: PropertyValue) -> Property {
         key: key.into(),
         value,
     }
+}
+
+/// The instance metric of `instance` holding `members`; named in a birth,
+/// by alias alone in DDATA.
+fn instance_metric(
+    model: &Model,
+    instance: &Instance,
+    timestamp: Option<u64>,
+    birth: bool,
+    is_historical: bool,
+    members: Vec<Metric>,
+) -> Metric {
+    Metric {
+        name: birth.then(|| instance.name.clone()),
+        alias: Some(instance.alias),
+        timestamp,
+        datatype: DataType::Template,
+        is_historical,
+        value: Some(MetricValue::Template(TemplateValue {
+            version: model.kinds.get(&instance.kind).map(|k| k.version.clone()),
+            template_ref: Some(instance.kind.clone()),
+            is_definition: false,
+            metrics: members,
+        })),
+        properties: Vec::new(),
+    }
+}
+
+/// The engineering properties a member's facts give, each only when known.
+fn engineering(layout: &TemplateLayout, facts: &Engineering) -> Vec<Property> {
+    let keys = &layout.properties;
+    let number = |text: &Option<String>| {
+        text.as_deref()
+            .and_then(|t| t.trim().parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+    };
+    let unit = match (&facts.unit_name, &facts.unit) {
+        (Some(name), Some(code)) if name != code => Some(format!("{name} ({code})")),
+        (name, code) => name.clone().or_else(|| code.clone()),
+    };
+    [
+        unit.map(|u| prop(&keys.unit, PropertyValue::String(Some(u)))),
+        number(&facts.low).map(|v| prop(&keys.low, PropertyValue::Double(Some(v)))),
+        number(&facts.high).map(|v| prop(&keys.high, PropertyValue::Double(Some(v)))),
+        facts
+            .meaning
+            .clone()
+            .map(|m| prop(&keys.documentation, PropertyValue::String(Some(m)))),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 fn bd_seq_metric(bd_seq: BdSeq) -> Metric {

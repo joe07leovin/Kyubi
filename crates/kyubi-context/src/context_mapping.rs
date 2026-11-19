@@ -183,7 +183,7 @@ pub fn check(
         };
         if selected("uom_ucum")
             && !row.uom_ucum.is_empty()
-            && !crate::mapping_rules::ucum_well_formed(&row.uom_ucum)
+            && !kyubi_core::ucum_well_formed(&row.uom_ucum)
         {
             problem("uom_ucum", "malformed unit expression".into());
         }
@@ -199,6 +199,14 @@ pub fn check(
                 uom_ucum: (selected("uom_ucum") && !row.uom_ucum.is_empty())
                     .then(|| row.uom_ucum.clone()),
                 range,
+                measure: {
+                    let certain = fields
+                        .keys()
+                        .filter(|k| !row.is_guess(k))
+                        .cloned()
+                        .collect();
+                    engine.point(&fields, &certain).measure.value().cloned()
+                },
             });
         }
     }

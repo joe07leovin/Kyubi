@@ -10,17 +10,20 @@ use std::{
 };
 
 #[derive(Default, Serialize)]
-struct Node {
-    class: Option<String>,
-    details: Vec<String>,
-    children: BTreeMap<String, Node>,
+pub(crate) struct Node {
+    /// The level's id from the schema pack and its segment; not part of `model show --json`.
+    #[serde(skip)]
+    pub(crate) level: (String, String),
+    pub(crate) class: Option<String>,
+    pub(crate) details: Vec<String>,
+    pub(crate) children: BTreeMap<String, Node>,
 }
 #[derive(Default, Serialize)]
-struct Model {
-    nodes: BTreeMap<String, Node>,
-    declined: usize,
-    not_sure: usize,
-    not_in_mapping: usize,
+pub(crate) struct Model {
+    pub(crate) nodes: BTreeMap<String, Node>,
+    pub(crate) declined: usize,
+    pub(crate) not_sure: usize,
+    pub(crate) not_in_mapping: usize,
 }
 fn details(row: &RawMappingRow) -> String {
     [
@@ -59,7 +62,7 @@ fn resolved(
     Ok(engine.resolve(&fields, &row.address)?)
 }
 impl Model {
-    fn build(
+    pub(crate) fn build(
         stored: &Stored,
         configured: &[SourceChannel],
         classes: Option<&HashSet<&str>>,
@@ -96,7 +99,10 @@ impl Model {
             for (at, level) in levels.iter().enumerate() {
                 let node = children
                     .entry(format!("{} {}", level.id, level.segment))
-                    .or_default();
+                    .or_insert_with(|| Node {
+                        level: (level.id.clone(), level.segment.clone()),
+                        ..Node::default()
+                    });
                 if at + 1 == levels.len() {
                     node.class
                         .get_or_insert_with(|| row.equipment_class.clone());

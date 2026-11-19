@@ -269,9 +269,62 @@ def security(plan):
     print('CHECKED: dependency policy; complete local history; tracked and unignored working files')
 
 
+def web_licences(lock, allowed, plan):
+    """Every package in the lockfile, shipped or tool, has an allowed licence or a dated decision."""
+    dated = {name for exception in plan.get('exceptions', []) if exception.get('scope') == 'npm-licence'
+             for name in exception.get('packages', [])}
+    failures = []
+    for path, entry in lock['packages'].items():
+        if not path:
+            continue
+        name = path.rsplit('node_modules/', 1)[-1]
+        licence = entry.get('license') or ''
+        words = [w for w in re.split(r'[()\s]+', licence) if w and w not in ('OR', 'AND', 'WITH')]
+        either = ' OR ' in licence and ' AND ' not in licence
+        ok = bool(words) and (any(w in allowed for w in words) if either else all(w in allowed for w in words))
+        if not ok and name not in dated:
+            failures.append(f'{name}@{entry.get("version")}: {licence or "no licence declared"}')
+    return failures
+
+
+def web_advisories(report, plan):
+    """An advisory in any package needs a dated owner decision naming it; none is assumed."""
+    decided = {e['name'] for e in plan.get('exceptions', []) if e.get('scope') == 'npm-advisory'}
+    failures = []
+    for name, finding in report.get('vulnerabilities', {}).items():
+        for via in finding.get('via', []):
+            if isinstance(via, dict):
+                advisory = via.get('url', '').rsplit('/', 1)[-1] or str(via.get('source'))
+                if advisory not in decided:
+                    failures.append(f'{name} {via.get("range", "")}: {advisory} {via.get("title", "")}'.strip())
+    return sorted(set(failures))
+
+
+def web(plan):
+    """The web screens: pinned install, type check, lint, build, component tests, built-file
+    check, licences and advisories, the same way the Rust side is checked."""
+    folder = ROOT / 'web'
+    env = dict(os.environ, CYPRESS_INSTALL_BINARY='0')
+    npm = 'npm.cmd' if os.name == 'nt' else 'npm'
+    run([npm, 'ci', '--no-audit', '--no-fund'], cwd=folder, env=env)
+    for script in ('typecheck', 'lint', 'build', 'test'):
+        run([npm, 'run', script], cwd=folder, env=env)
+    allowed = set(tomllib.loads((ROOT / 'deny.toml').read_text())['licenses']['allow'])
+    allowed |= {entry['licence'] for entry in tomllib.loads((folder / 'licences.toml').read_text())['allow']}
+    failures = web_licences(json.loads((folder / 'package-lock.json').read_text()), allowed, plan)
+    audit = subprocess.run([npm, 'audit', '--json'], cwd=folder, env=env, text=True, capture_output=True)
+    failures += web_advisories(json.loads(audit.stdout or '{}'), plan)
+    shipped = subprocess.run([npm, 'audit', '--omit=dev', '--json'], cwd=folder, env=env, text=True, capture_output=True)
+    if json.loads(shipped.stdout or '{}').get('metadata', {}).get('vulnerabilities', {}).get('total', 1):
+        failures.append('a package shipped in the web app has a known advisory')
+    if failures:
+        raise RuntimeError('web dependency policy: ' + '; '.join(failures))
+    print('CHECKED: web type check, lint, build, tests, licences and advisories')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('check', choices=['tests', 'security'])
+    parser.add_argument('check', choices=['tests', 'security', 'web'])
     parser.add_argument('suite', nargs='?', default='local')
     args = parser.parse_args()
     try:
@@ -279,6 +332,8 @@ def main():
         check_expiry(plan)
         if args.check == "tests":
             tests(plan, args.suite)
+        elif args.check == "web":
+            web(plan)
         else:
             security(plan)
     except (RuntimeError, OSError, KeyError, ValueError, subprocess.TimeoutExpired) as error:

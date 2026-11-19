@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kyubi.local/schemas/settings-v1.json",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "kyubi.settings/v1"
+    }
+  },
+  "required": [
+    "schema"
+  ],
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "value": {
+        "type": "string",
+        "minLength": 1
+      },
+      "effective_from": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "required": [
+      "value",
+      "effective_from"
+    ],
+    "additionalProperties": false
+  }
+}

@@ -635,6 +635,7 @@ fn kokonoe_never_uses_channel_mapping_topic() {
         uom: None,
         uom_ucum: None,
         range: None,
+        measure: None,
     };
     let tree = TopicTree::default();
     let state = tree.state(&PointPath::mapped(path));

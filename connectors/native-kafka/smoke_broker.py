@@ -26,7 +26,9 @@ if sys.argv[1:] == ['--prepare']:
     print('Simulator image is available: ' + POLICY['image'], flush=True)
     raise SystemExit(0)
 
-owner, port, receipts = sys.argv[1:]
+# Optional fourth argument: the observer's build profile ("debug" by default); capacity
+# cases use "release" so the observer is never slower than the product it measures.
+owner, port, receipts, *profile = sys.argv[1:]
 print('Starting owned broker ' + owner, flush=True)
 run('docker','run','--pull','never','-d','--name',owner,'--label',f'kyubi.smoke={owner}',
     '-p',f"127.0.0.1:{port}:{POLICY['external_port']}",POLICY['image'],'redpanda','start',
@@ -46,7 +48,7 @@ while True:
         time.sleep(POLICY['poll_seconds'])
 run('docker','exec',owner,'rpk','topic','create',CONTEXT,'--partitions','1','--brokers',f"127.0.0.1:{POLICY['internal_port']}",timeout=POLICY['probe_seconds'])
 print('Topics ready; starting independent consumer', flush=True)
-observer = ROOT / 'target/debug/examples' / ('kafka_smoke_consumer.exe' if sys.platform == 'win32' else 'kafka_smoke_consumer')
+observer = ROOT / 'target' / (profile[0] if profile else 'debug') / 'examples' /('kafka_smoke_consumer.exe' if sys.platform == 'win32' else 'kafka_smoke_consumer')
 child = subprocess.Popen([str(observer),f'127.0.0.1:{port}',owner,receipts],stdout=subprocess.PIPE,text=True)
 if child.stdout.readline().strip() != 'READY':
     raise RuntimeError('independent consumer did not become ready')

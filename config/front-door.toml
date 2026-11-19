@@ -1,4 +1,7 @@
 # Bootstrap only. The embedding composition captures and validates these settings.
+# kyubi run opens the door (and the web app on the same address) only when enabled = true;
+# it then refuses any address but this computer's own and requires login.
+enabled = false
 bind = "127.0.0.1:9470"
 login_required = true
 
