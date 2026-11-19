@@ -26,7 +26,7 @@ export function siteFlow(view: SourcesView, variant: 'sources' | 'sites'): { col
   const edge = { id: `edge:${o.collector}`, name: en.r2.edge, subtitle: o.collector, state: 'ok', stats: [
     { label: en.r2.runtimes, value: en.r3.connected(o.runtimes) }, { label: en.r2.named, value: en.count(o.named) }, { label: en.r2.assets, value: en.count(o.assets) },
     { label: en.r2.locally, value: o.log_bytes === null || o.capacity_bytes === null ? en.r2.unmeasured : en.r2.storage(o.log_bytes, o.capacity_bytes) },
-    { label: en.r2.uplink, value: en.unavailable },
+    { label: en.r2.uplink, value: en.r2.notSetUp },
   ] } satisfies import('../components/FlowMap').FlowNode;
   return { columns: [{ id: 'sources', title: en.r2.sources, nodes: inputs }, { id: 'edge', title: en.r2.edge, nodes: [edge] }, { id: 'outputs', title: en.r2.outputs, nodes: outputs }], links: [
     ...inputs.map((source) => ({ id: source.id, from: source.id, to: edge.id, state: source.state === 'stopped' ? 'broken' : source.state === 'warning' ? 'late' : 'ok' } satisfies FlowLink)),

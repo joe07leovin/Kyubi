@@ -127,10 +127,12 @@ export function SourcesScreen() {
   const stopped = view?.sources.filter((source) => source.state === 'stopped' || source.state === 'retrying').length ?? 0;
   const tabs = Object.entries(s.tabs).map(([id, label]) => ({ id, label: id === 'missing' && view !== null ? r.missing(view.overview.missing) : label }));
   return <>
-    <ScreenHeader title={r.sourcesTitle(name)} sub={view === null ? en.loading : `${r.summary(view.sources.length + view.not_shown, stopped)} ${r.writes}`} breadcrumb={<span>{r.breadcrumb(en.list([name, view?.overview.site?.purpose ?? '']))}</span>} actions={<div className="acts"><button type="button" className="btn-2" onClick={() => { setHelp('install'); }}>{r.install}</button><button type="button" className={attention.visible ? "btn-2" : "btn"} data-primary={attention.visible ? undefined : true} onClick={() => { setHelp('source'); }}>{r.addSource}</button></div>} />
-    {view === null ? null : <ViewTabs label={r.siteScope} tabs={[{ id: view.overview.site?.id ?? view.overview.collector, label: name }]} selected={siteScope === '' ? view.overview.site?.id ?? view.overview.collector : siteScope} onSelect={setSiteScope} />}
+    <ScreenHeader title={r.sourcesTitle(name)} sub={view === null ? en.loading : r.summary(view.sources.length + view.not_shown, stopped)} breadcrumb={<span>{r.breadcrumb(en.list([name, view?.overview.site?.purpose ?? '']))}</span>} actions={<div className="acts"><button type="button" className="btn-2" onClick={() => { setHelp('install'); }}>{r.install}</button><button type="button" className={attention.visible ? "btn-2" : "btn"} data-primary={attention.visible ? undefined : true} onClick={() => { setHelp('source'); }}>{r.addSource}</button></div>} />
+    <div className="tab-row">
+      {view === null ? null : <ViewTabs label={r.siteScope} tabs={[{ id: view.overview.site?.id ?? view.overview.collector, label: name }]} selected={siteScope === '' ? view.overview.site?.id ?? view.overview.collector : siteScope} onSelect={setSiteScope} />}
+      <ViewTabs label={s.sections} tabs={tabs} selected={tab} onSelect={setTab} />
+    </div>
     {help === '' ? null : <Panel title={r.commandHelp} actions={<button type="button" className="linkish" onClick={() => { setHelp(''); }}>{r.close}</button>}><pre className="panel-body command-help">{help === 'replace' ? en.r3.replaceHelp : view?.overview.command_help[help] ?? en.loading}</pre></Panel>}
-    <ViewTabs label={s.sections} tabs={tabs} selected={tab} onSelect={setTab} />
     {tab !== 'systems' ? <Panel title={tabs.find((item) => item.id === tab)?.label ?? s.title}><Unavailable /></Panel> : <>
       <Panel title={r.flow}><Show state={state}>{() => flow === null ? null : <FlowMap columns={flow.columns} links={flow.links} selected={selected} onSelect={setSelected} />}</Show></Panel>
       <DiscoveryStrip title={r.discovery}><p className="help">{r.discoveryMissing}</p></DiscoveryStrip>

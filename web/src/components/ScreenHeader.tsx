@@ -11,12 +11,11 @@ export function ScreenHeader({ title, sub, actions, breadcrumb }: { readonly tit
   }, []);
   return (
     <header className="screen-head">
+      {breadcrumb === undefined ? null : <div className="caption">{breadcrumb}</div>}
       <div className="screen-title"><h1 ref={heading} className="h1" tabIndex={-1}>
         {title}
-      </h1></div>
-      {breadcrumb === undefined ? null : <div className="caption">{breadcrumb}</div>}
+      </h1>{actions === undefined ? null : <div className="acts">{actions}</div>}</div>
       {sub === undefined ? null : <p className="sub">{sub}</p>}
-      {actions === undefined ? null : <div className="acts">{actions}</div>}
     </header>
   );
 }

@@ -76,7 +76,7 @@ export const en = {
     missing: (n: number) => `Missing, ${count(n)}`, profileMissing: 'No reviewed package is recorded.', addressMissing: 'No physical address declared.',
     sourceSubtitle: (tags: number, adapter: string) => `${plural(tags, 'tag', 'tags')}, read with ${adapter}`,
     outputSubtitle: (format: string, where: string) => `Sends with ${format}, ${where}`,
-    runtimes: 'Runtimes', named: 'Tags named', assets: 'Assets', locally: 'Stored locally', uplink: 'Uplink',
+    runtimes: 'Runtimes', named: 'Tags named', assets: 'Assets', locally: 'Stored locally', uplink: 'Uplink', notSetUp: 'Not set up',
     unmeasured: 'Not measured yet', noQuota: 'Volume capacity, not a WAL quota', storage: (used: number, capacity: number) => `${bytes(used)} of ${bytes(capacity)}`,
     discovery: 'New device found', discoveryMissing: 'Device discovery is not available in this version.', found: 'Found, not read', askSource: 'Add a source with Ask',
     network: 'Listening range', noKind: 'Not classified', noUnit: 'No unit set', partOf: 'Part of', measures: (n: number) => plural(n, 'measure', 'measures'),

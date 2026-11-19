@@ -52,13 +52,13 @@ describe('Review 3', () => {
           const height = doc.querySelector('.band')?.getBoundingClientRect().height;
           return height;
         }).then((height) => cy.task('log', `MEASURE built ${screen} ${theme} banner=${String(height)}px`));
-        cy.scrollTo('top');
+        cy.scrollTo('top', { ensureScrollable: false });
         cy.screenshot(`review3-${screen}-${theme}`, { capture: 'viewport' });
         if (screen === 'home') {
           cy.get('.band').screenshot(`review3-banner-${theme}`);
           cy.contains('button.rail-action', en.ask).click();
           cy.get('aside[aria-label="Ask"]').should('be.visible');
-          cy.scrollTo('top');
+          cy.scrollTo('top', { ensureScrollable: false });
           cy.screenshot(`review3-ask-${theme}`, { capture: 'viewport' });
         }
       });

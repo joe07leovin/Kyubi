@@ -614,3 +614,35 @@ h3, .node-select strong { font-family: var(--font-heading); }
 .fault-copy .fault-detail { display: inline; margin-inline-end: var(--space-2); }
 
 .role-menu summary { display: flex; align-items: center; min-height: var(--control); cursor: pointer; }
+
+/* Layout pass (owner 2026-11-19): compact header, no container cards, one 8-point rhythm.
+   Sections sit on the canvas: a heading, a rule, the content, aligned to the page edge.
+   Only interactive things (flow nodes, rows, lists, tabs, controls) keep a border. */
+main { gap: var(--space-4); padding: var(--space-3) var(--space-4) var(--space-6); }
+.screen-head { gap: var(--space-1); }
+.screen-title { flex-wrap: nowrap; align-items: center; }
+.screen-title .acts { flex: none; }
+.screen-head .sub { font: var(--type-body-sm); }
+.tab-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.band { align-items: center; padding: var(--space-2) var(--space-3); }
+.band .mark { margin-top: 0; }
+.fault-copy { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); }
+.panel, .list-detail-list > .column > .panel, .list-detail-overview > .column:last-child > .panel, .list-detail .columns > .panel { background: transparent; border: 0; border-radius: 0; }
+.panel { display: flex; flex-direction: column; }
+.panel-head { padding: 0 0 var(--space-2); }
+.panel-body { padding: var(--space-3) 0 0; }
+.panel-foot { padding: var(--space-2) 0 0; }
+.flow-map-scroll { padding: var(--space-3) 0 0; }
+.flow-legend { padding: var(--space-2) 0 0; }
+.empty { padding: var(--space-3) 0; }
+th:first-child, td:first-child, .table-compact th:first-child, .table-compact td:first-child { padding-left: 0; }
+th:last-child, td:last-child, .table-compact th:last-child, .table-compact td:last-child { padding-right: 0; }
+caption { padding: var(--space-2) 0; }
+.pager { padding: var(--space-2) 0; }
+.tag { padding: var(--space-3) 0; }
+.machine-list .group-heading, .machine-select { padding-left: 0; padding-right: 0; }
+.discovery-strip { padding: var(--space-2) var(--space-3); }
+.stats-card .facts dd { white-space: nowrap; }
+.arrow path { fill: var(--border-strong); }
+.arrow-broken path { fill: var(--status-error); }
+.arrow-late path { fill: var(--status-warning); }
