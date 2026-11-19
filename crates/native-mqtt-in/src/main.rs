@@ -53,7 +53,7 @@ async fn record(args: &[String]) -> Result<(), String> {
         .map_err(|_| "Invalid --port")?;
     let tls = match flag(args, "--ca") {
         Some(ca) => Some(
-            kyubi_mqtt::TlsOptions::from_files(
+            kyubi_protocol::TlsOptions::from_files(
                 std::path::Path::new(ca),
                 None,
                 std::num::NonZeroUsize::new(policy.limits.message_bytes).ok_or("bound")?,
@@ -79,7 +79,7 @@ async fn record(args: &[String]) -> Result<(), String> {
                 }
                 None => user,
             };
-            Some(kyubi_mqtt::Credentials::new(user, password))
+            Some(kyubi_protocol::Credentials::new(user, password))
         }
         (None, None) => None,
         _ => return Err("Give both --user-env and --password-env".into()),
@@ -153,7 +153,10 @@ async fn run(args: Vec<String>) -> Result<(), String> {
                 .map_err(|_| "Invalid --listen")?;
             let broker = Broker::start(
                 listen,
-                Options::new(policy.max_packet_bytes.get().saturating_mul(4), 65_536),
+                Options::new(
+                    policy.max_packet_bytes.get().saturating_mul(4),
+                    policy.simulator_queue.get(),
+                ),
             )
             .await?;
             println!("READY {}", broker.address());
@@ -174,8 +177,11 @@ async fn run(args: Vec<String>) -> Result<(), String> {
                 .parse()
                 .map_err(|_| "Invalid port")?,
             };
-            let broker =
-                Broker::start(listen, Options::new(policy.max_packet_bytes.get(), 65_536)).await?;
+            let broker = Broker::start(
+                listen,
+                Options::new(policy.max_packet_bytes.get(), policy.simulator_queue.get()),
+            )
+            .await?;
             println!("READY {}", broker.address());
             let period = Duration::from_millis(
                 flag(&args, "--period-ms")
@@ -196,7 +202,7 @@ async fn run(args: Vec<String>) -> Result<(), String> {
                     &package::client_id("kyubi-simulate-"),
                     &message,
                     Speed::Max,
-                    policy.max_packet_bytes.get(),
+                    policy.pace(),
                 )
                 .await?;
                 tokio::time::sleep(period).await;
@@ -213,7 +219,7 @@ async fn run(args: Vec<String>) -> Result<(), String> {
                 &package::client_id("kyubi-replay-"),
                 &recording.messages,
                 speed(&args)?,
-                policy.max_packet_bytes.get(),
+                policy.pace(),
             )
             .await?;
             println!("REPLAYED messages={sent}");
@@ -254,7 +260,7 @@ async fn run(args: Vec<String>) -> Result<(), String> {
                 &package::client_id("kyubi-plant-"),
                 &messages,
                 speed(&args)?,
-                policy.max_packet_bytes.get(),
+                policy.pace(),
             )
             .await?;
             println!("PLANTED messages={sent}");

@@ -1,8 +1,8 @@
 # MQTT and Sparkplug B subscribe (read only)
 
-The source role of the MQTT package: the same connection, TLS, credential and
-Sparkplug protobuf code as the MQTT output (`kyubi-mqtt`), reading instead of
-publishing. Binary `native-mqtt-in`. A source holds readings until Kyubi has sealed
+The MQTT source: TLS, logins and reconnect waits from the shared protocol layer
+(`kyubi-protocol`) and the Sparkplug B codec (`kyubi-sparkplug`) that the MQTT output
+also uses, reading instead of publishing. Binary `native-mqtt-in`. A source holds readings until Kyubi has sealed
 them; the output waits for the broker's acknowledgement. Built on the shared
 translation core (`kyubi-clr`) and the shared sealed-through handoff
 (`kyubi-push-source`); MQTT by rumqttc, protobuf by prost, line protocol by

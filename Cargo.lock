@@ -2620,19 +2620,18 @@ dependencies = [
  "crc32c",
  "futures-core",
  "futures-util",
- "influxdb-line-protocol",
- "kyubi-clr",
  "kyubi-context",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
  "kyubi-process",
- "kyubi-push-source",
+ "kyubi-protocol",
  "kyubi-security",
  "kyubi-sink-process",
- "kyubi-source-process",
+ "kyubi-sparkplug",
  "kyubi-wal",
+ "native-mqtt-in",
  "proptest",
  "prost",
  "prost-reflect",
@@ -2772,12 +2771,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-protocol"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-security",
+ "rustls",
+]
+
+[[package]]
 name = "kyubi-push-source"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
  "flate2",
+ "form_urlencoded",
  "kyubi-config",
  "kyubi-core",
  "kyubi-process",
@@ -2877,6 +2886,29 @@ dependencies = [
  "tokio",
  "toml",
  "zeroize",
+]
+
+[[package]]
+name = "kyubi-sparkplug"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "prost",
+ "thiserror",
+]
+
+[[package]]
+name = "kyubi-sparkplug-write"
+version = "0.1.0"
+dependencies = [
+ "kyubi-command",
+ "kyubi-core",
+ "kyubi-protocol",
+ "kyubi-sparkplug",
+ "native-mqtt-in",
+ "rumqttc",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
@@ -3336,6 +3368,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-mqtt-in"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "futures-util",
+ "influxdb-line-protocol",
+ "kyubi-clr",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-process",
+ "kyubi-protocol",
+ "kyubi-push-source",
+ "kyubi-security",
+ "kyubi-source-process",
+ "kyubi-sparkplug",
+ "prost",
+ "rumqttc",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "toml",
+ "tracing",
+]
+
+[[package]]
 name = "native-mtconnect"
 version = "0.1.0"
 dependencies = [
@@ -3439,7 +3501,6 @@ dependencies = [
  "tokio",
  "tokio-util",
  "toml",
- "url",
 ]
 
 [[package]]

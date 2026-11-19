@@ -1,6 +1,6 @@
 [package]
 name = "native-mqtt-in"
-description = "Read-only MQTT source package: Sparkplug B host and profile-file wire languages through the shared translation core (kyubi-clr), the shared sealed-through handoff (kyubi-push-source) and the shared MQTT library (kyubi-mqtt)."
+description = "Read-only MQTT source package: Sparkplug B host and profile-file wire languages through the shared translation core (kyubi-clr), the shared sealed-through handoff (kyubi-push-source) the shared protocol layer (kyubi-protocol: TLS, logins, reconnect waits) and the Sparkplug B codec (kyubi-sparkplug); MQTT client rumqttc."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,13 +8,15 @@ publish.workspace = true
 
 [package.metadata.kyubi]
 package = true
+family = "mqtt"
 
 [[bin]]
 name = "native-mqtt-in"
 path = "src/main.rs"
 
 [dependencies]
-kyubi-mqtt = { path = "../kyubi-mqtt" }
+kyubi-protocol.workspace = true
+kyubi-sparkplug.workspace = true
 kyubi-clr = { path = "../kyubi-clr" }
 kyubi-push-source = { path = "../kyubi-push-source" }
 kyubi-source-process.workspace = true

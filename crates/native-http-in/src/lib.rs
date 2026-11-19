@@ -1,6 +1,6 @@
 //! JSON pointer mapping of posted records. HTTP and source lifecycle remain in one shared crate.
 use kyubi_core::{adapter_source::*, connection_setup::SetupDraft};
-use kyubi_push_source::{Batch, Codec, Documents, Issue, Observation, Policy, config};
+use kyubi_push_source::{Address, Batch, Codec, Documents, Issue, Observation, Policy, config};
 use std::collections::BTreeSet;
 mod json;
 /// Immutable package descriptors.
@@ -107,8 +107,8 @@ impl Codec for JsonPush {
             .collect()
     }
     /// Decode input records without admission or acknowledgement side effects.
-    fn parse(s: &SetupDraft, body: &[u8], query: &str, p: &Policy) -> Result<Batch, Issue> {
-        if !query.is_empty() {
+    fn parse(s: &SetupDraft, body: &[u8], address: &Address, p: &Policy) -> Result<Batch, Issue> {
+        if !address.parameters.is_empty() {
             return Err(Issue::new(0, "query_not_supported"));
         }
         let raw: Box<serde_json::value::RawValue> =
@@ -219,6 +219,20 @@ impl Codec for JsonPush {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    /// A test address with these `name=value&...` parameters.
+    fn at(parameters: &str) -> Address {
+        Address {
+            path: String::new(),
+            parameters: parameters
+                .split('&')
+                .filter(|pair| !pair.is_empty())
+                .map(|pair| {
+                    let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+                    (name.to_owned(), value.to_owned())
+                })
+                .collect(),
+        }
+    }
     fn settings() -> SetupDraft {
         DOCUMENTS.declaration().unwrap().initial_draft().unwrap()
     }
@@ -229,7 +243,7 @@ mod tests {
         s.values.insert("value_pointer".into(), "/data/x~0y".into());
         JsonPush::points(&s).unwrap();
         let wire=br#"{"meta":{"a/b":"temperature"},"data":{"x~y":123456789012345678901234567890},"time_ms":7,"quality":2,"unmapped":{"text":"original"}}"#;
-        let b = JsonPush::parse(&s, wire, "", &policy().unwrap()).unwrap();
+        let b = JsonPush::parse(&s, wire, &at(""), &policy().unwrap()).unwrap();
         assert!(b.errors.is_empty());
         let exact: &serde_json::value::RawValue =
             serde_json::from_slice(&b.readings[0].payload).unwrap();
@@ -263,7 +277,7 @@ mod tests {
         let result = JsonPush::parse(
             &settings(),
             br#"{"name":"temperature","value":"\ud800"}"#,
-            "",
+            &at(""),
             &policy().unwrap(),
         );
         let issue = match result {
@@ -278,7 +292,7 @@ mod tests {
     #[test]
     fn malformed_time_and_quality_do_not_remove_valid_siblings() {
         let wire=br#"[{"name":"temperature","value":1,"time_ms":9},{"name":"temperature","value":2,"time_ms":"later"},{"name":"temperature","value":3,"quality":99}]"#;
-        let b = JsonPush::parse(&settings(), wire, "", &policy().unwrap()).unwrap();
+        let b = JsonPush::parse(&settings(), wire, &at(""), &policy().unwrap()).unwrap();
         assert_eq!(b.readings.len(), 1);
         assert_eq!(b.errors.len(), 2);
         assert_eq!(b.errors[0].cause, "time_requires_integer_unix_ms");
@@ -289,7 +303,7 @@ mod tests {
         let b = JsonPush::parse(
             &settings(),
             br#"{"name":"temperature","value":null}"#,
-            "",
+            &at(""),
             &policy().unwrap(),
         )
         .unwrap();
@@ -309,11 +323,11 @@ mod tests {
         let b = JsonPush::parse(
             &settings(),
             br#"{"name":"temperature","value":{"x":1}}"#,
-            "",
+            &at(""),
             &p,
         )
         .unwrap();
         assert_eq!(b.errors[0].cause, "json_depth_budget");
-        assert!(JsonPush::parse(&settings(), b"{}", "token=secret", &p).is_err());
+        assert!(JsonPush::parse(&settings(), b"{}", &at("token=secret"), &p).is_err());
     }
 }

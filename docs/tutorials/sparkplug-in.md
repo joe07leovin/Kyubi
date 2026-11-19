@@ -14,7 +14,7 @@ Only loopback brokers are used here. No plant broker is contacted.
 From the repository root in PowerShell, with the pinned toolchain:
 
 ```powershell
-python tools/build_setup.py -- cargo build -p kyubi-mqtt --bin native-mqtt-in
+python tools/build_setup.py -- cargo build -p native-mqtt-in --bin native-mqtt-in
 ```
 
 **1. A local broker.** In a second PowerShell window:
@@ -68,7 +68,7 @@ through a loopback broker, the Sparkplug births/aliases/sequence/death rules, th
 seal-before-acknowledge rule, the broker behaviours and the measured rate:
 
 ```powershell
-python tools/build_setup.py -- cargo test -p kyubi-mqtt --test subscribe -- --nocapture
+python tools/build_setup.py -- cargo test -p native-mqtt-in --test subscribe -- --nocapture
 ```
 
 Expect `test result: ok. 21 passed`, a line

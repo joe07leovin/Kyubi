@@ -9,6 +9,11 @@ use kyubi_core::{
     },
     connection_setup::SetupDraft,
 };
+use kyubi_source_process::server::{Backend, RequestContext};
+use kyubi_sparkplug::proto::{
+    Metric, Payload, PropertySet, PropertyValue, Template, metric::Value as V,
+    property_value::Value as P,
+};
 use native_mqtt_in::{
     broker::{Broker, Options},
     language::{Loaded, Out, Reader, STATUS_HISTORICAL, STATUS_NO_BIRTH, Scope},
@@ -16,11 +21,6 @@ use native_mqtt_in::{
     recording::{self, Speed},
     session::{Endpoint, Subscription},
 };
-use kyubi_mqtt::sparkplug_proto::{
-    Metric, Payload, PropertySet, PropertyValue, Template, metric::Value as V,
-    property_value::Value as P,
-};
-use kyubi_source_process::server::{Backend, RequestContext};
 use prost::Message;
 use rumqttc::QoS;
 use std::{
@@ -70,7 +70,10 @@ async fn send(addr: SocketAddr, messages: &[(String, Vec<u8>)]) {
         &package::client_id("kyubi-pub-"),
         &timed,
         Speed::Max,
-        8 << 20,
+        recording::Pace {
+            max_packet_bytes: 8 << 20,
+            ..DOCUMENTS.policy().unwrap().pace()
+        },
     )
     .await
     .unwrap();
@@ -1638,7 +1641,10 @@ async fn record_replay_and_shape_keep_order_counts_and_no_source_text() {
         "kyubi-replay-test",
         &rec.messages,
         Speed::Times(50.0),
-        8 << 20,
+        recording::Pace {
+            max_packet_bytes: 8 << 20,
+            ..DOCUMENTS.policy().unwrap().pace()
+        },
     )
     .await
     .unwrap();
@@ -1720,7 +1726,7 @@ async fn live_plant_read_only_when_the_instance_has_its_secrets() {
     };
     let tls = match get("KYUBI_PLANT_MQTT_CA") {
         Some(ca) => Some(
-            kyubi_mqtt::TlsOptions::from_files(
+            kyubi_protocol::TlsOptions::from_files(
                 std::path::Path::new(&ca),
                 None,
                 (1 << 20).try_into().unwrap(),
@@ -1744,7 +1750,10 @@ async fn live_plant_read_only_when_the_instance_has_its_secrets() {
     e.port = port.parse().unwrap();
     e.tls = tls;
     e.client_id = package::client_id("kyubi-dev-");
-    e.login = Some(kyubi_mqtt::Credentials::new(secret(user), secret(password)));
+    e.login = Some(kyubi_protocol::Credentials::new(
+        secret(user),
+        secret(password),
+    ));
     let mut sub = Subscription::open(&e, &["spBv1.0/#".to_owned()])
         .await
         .expect("live broker subscription");

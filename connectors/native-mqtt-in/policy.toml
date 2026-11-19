@@ -4,7 +4,9 @@ keep_alive_ms = 30000
 connect_timeout_ms = 5000
 # Longest wait inside one host read for the first message.
 pull_ms = 100
+# Reconnect waits: the first, doubling per failure up to the longest.
 retry_ms = 1000
+retry_max_ms = 30000
 # Largest MQTT packet read; a bigger one is refused and counted, its payload never read.
 max_packet_bytes = 1048576
 # QoS 1 deliveries waiting for a seal before the broker stops sending more.
@@ -16,6 +18,10 @@ sample_bytes = 65536
 browse_ms = 5000
 browse_channels = 20000
 close_ms = 1000
+# Replay and simulator: longest wait for the broker to take a message or acknowledge the last.
+replay_ack_wait_ms = 60000
+# Loopback broker fixture (simulate, broker): queued packets per client.
+simulator_queue = 65536
 status_ms = 5000
 empty_subscription_ms = 60000
 # Bounds for language files and the messages they translate.

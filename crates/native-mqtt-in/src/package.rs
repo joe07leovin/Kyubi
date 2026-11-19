@@ -7,7 +7,6 @@ use super::{
     language::{Loaded, Out, Reader, STATUS_HISTORICAL, STATUS_NO_BIRTH, Scope},
     session::{Acker, Endpoint, Failure, Subscription},
 };
-use crate::{Credentials, TlsOptions};
 use async_trait::async_trait;
 use kyubi_core::{
     GapCause,
@@ -19,6 +18,7 @@ use kyubi_core::{
     credentials::{CredentialDeclaration, CredentialPurpose, CredentialValues, SecretValue},
     operations::LinkState,
 };
+use kyubi_protocol::{Backoff, Credentials, Jitter, TlsOptions};
 use kyubi_push_source::handoff::{Bounds, Handoff, Release};
 use kyubi_source_process::server::{Backend, ReplyBudget, RequestContext};
 use rumqttc::{Publish, QoS};
@@ -44,8 +44,10 @@ pub struct Policy {
     pub connect_timeout_ms: NonZeroU64,
     /// Longest wait inside one host read for the first message.
     pub pull_ms: NonZeroU64,
-    /// Delay before reconnecting after a failure.
+    /// First wait before reconnecting after a failure; doubles per failure.
     pub retry_ms: NonZeroU64,
+    /// Longest wait between reconnects.
+    pub retry_max_ms: NonZeroU64,
     /// Largest MQTT packet read.
     pub max_packet_bytes: NonZeroUsize,
     /// QoS 1 deliveries waiting for a seal.
@@ -66,8 +68,25 @@ pub struct Policy {
     pub status_ms: NonZeroU64,
     /// Default for the empty-subscription report.
     pub empty_subscription_ms: u64,
+    /// Loopback broker fixture: queued packets per client before it is dropped.
+    pub simulator_queue: NonZeroUsize,
+    /// Longest replay wait for the broker to take a message or acknowledge the last.
+    pub replay_ack_wait_ms: NonZeroU64,
     /// Bounds for language files and translated messages.
     pub limits: kyubi_clr::Limits,
+}
+
+impl Policy {
+    /// Replay and simulator pacing from this policy.
+    pub fn pace(&self) -> crate::recording::Pace {
+        crate::recording::Pace {
+            max_packet_bytes: self.max_packet_bytes.get(),
+            keep_alive: Duration::from_millis(self.keep_alive_ms.get()),
+            inflight: self.inflight.get(),
+            ack_wait: Duration::from_millis(self.replay_ack_wait_ms.get()),
+            close_wait: Duration::from_millis(self.close_ms.get()),
+        }
+    }
 }
 
 /// Immutable package documents.
@@ -468,6 +487,7 @@ struct Active {
     reader: Box<dyn Reader>,
     link: Option<(Subscription, Acker)>,
     retry: Instant,
+    backoff: Backoff,
     handoff: Handoff,
     stash: Option<(Vec<WireEvent>, Option<Release>)>,
     finished: bool,
@@ -719,7 +739,7 @@ impl Native {
         Self::admit(active, events, release, bounds);
     }
 
-    fn lost(&mut self, failure: Failure, retry: Duration) {
+    fn lost(&mut self, failure: Failure) {
         let Some(active) = self.active.as_mut() else {
             return;
         };
@@ -748,7 +768,7 @@ impl Native {
         };
         Self::admit(active, events, None, bounds);
         active.handoff.loss(GapCause::Disconnected);
-        active.retry = Instant::now() + retry;
+        active.retry = Instant::now() + active.backoff.next_delay();
         active.subscribed_at = None;
     }
 
@@ -773,6 +793,7 @@ impl Native {
                     s.qos_downgraded = true;
                 }
                 let acker = subscription.acker();
+                active.backoff.reset();
                 active.link = Some((subscription, acker));
                 active.subscribed_at = Some(Instant::now());
                 active.received = false;
@@ -798,7 +819,7 @@ impl Native {
                 };
                 Self::admit(active, vec![notice], None, bounds);
                 active.handoff.loss(GapCause::Disconnected);
-                active.retry = Instant::now() + Duration::from_millis(policy.retry_ms.get());
+                active.retry = Instant::now() + active.backoff.next_delay();
                 // Refusals that retrying cannot fix end the session with their cause.
                 active.issue = match failure {
                     Failure::Authentication => Some(SourceFailure::Authentication),
@@ -823,7 +844,6 @@ impl Native {
             events: policy.pending_events.get(),
             bytes: policy.pending_bytes.get(),
         };
-        let retry = Duration::from_millis(policy.retry_ms.get());
         let pull = Duration::from_millis(policy.pull_ms.get());
         {
             let active = self.active.as_mut().ok_or(SourceFailure::Configuration)?;
@@ -871,7 +891,7 @@ impl Native {
             match subscription.next(deadline).await {
                 Ok(Some(publish)) => self.receive(publish, &policy, bounds),
                 Ok(None) => break,
-                Err(failure) => self.lost(failure, retry),
+                Err(failure) => self.lost(failure),
             }
             if self
                 .active
@@ -1137,6 +1157,11 @@ impl Native {
                     reader,
                     link: None,
                     retry: Instant::now(),
+                    backoff: Backoff::doubling(
+                        Duration::from_millis(policy.retry_ms.get()),
+                        Duration::from_millis(policy.retry_max_ms.get()),
+                        Jitter::NONE,
+                    ),
                     handoff: Handoff::open(last_token),
                     stash: None,
                     finished: false,

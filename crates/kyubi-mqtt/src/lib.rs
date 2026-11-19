@@ -11,7 +11,8 @@ pub use settings::{DEFAULT_SETTINGS, MqttSettings, MqttSettingsOwner, SETTINGS_D
 mod position;
 mod publisher;
 mod sparkplug;
-pub mod sparkplug_proto;
+/// The Sparkplug B protobuf form, from the shared codec.
+pub use kyubi_sparkplug::proto as sparkplug_proto;
 mod transport;
 
 pub use builder::DEFAULT_FAILOVER_AFTER;
@@ -58,4 +59,3 @@ mod selection;
 mod schema_fixture;
 
 pub mod layout;
-

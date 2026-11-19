@@ -1,7 +1,7 @@
-//! One read-only MQTT 3.1.1 subscription. The connection, TLS and credentials are the
-//! output's own (`TlsOptions`, `Credentials`). Nothing is published: QoS 1 deliveries
+//! One read-only MQTT 3.1.1 subscription. TLS and logins come from the shared protocol
+//! layer (`TlsOptions`, `Credentials`). Nothing is published: QoS 1 deliveries
 //! are acknowledged by hand, and only once Kyubi has sealed what they carried.
-use crate::{Credentials, TlsOptions};
+use kyubi_protocol::{Credentials, TlsOptions};
 use rumqttc::{
     AsyncClient, ConnectReturnCode, ConnectionError, Event, EventLoop, MqttOptions, Packet,
     Publish, QoS, StateError, SubscribeFilter, SubscribeReasonCode, TlsConfiguration, Transport,

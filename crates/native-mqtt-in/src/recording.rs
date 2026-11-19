@@ -2,7 +2,8 @@
 //! loopback broker in order, and shape a recording into a look-alike plan whose every
 //! name and value is replaced, then play that plan as a generated plant.
 use super::session::{Endpoint, Subscription};
-use kyubi_mqtt::sparkplug_proto::{self as proto, Metric, Payload, metric::Value as V};
+use kyubi_sparkplug::proto::{self as proto, Metric, Payload, metric::Value as V};
+use kyubi_sparkplug::{BD_SEQ_METRIC, MessageType, NAMESPACE, topic::format};
 use prost::Message;
 use rumqttc::{AsyncClient, Event, MqttOptions, Packet, QoS};
 use serde::{Deserialize, Serialize};
@@ -304,34 +305,61 @@ pub enum Speed {
     Times(f64),
 }
 
+/// Replay session values and waits, all from the package policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pace {
+    /// Largest packet written.
+    pub max_packet_bytes: usize,
+    /// MQTT keep-alive, whole seconds.
+    pub keep_alive: Duration,
+    /// Messages in flight before the next one waits.
+    pub inflight: u16,
+    /// Longest wait for the broker to take one message, and for the last PUBACK.
+    pub ack_wait: Duration,
+    /// Longest wait for an orderly DISCONNECT.
+    pub close_wait: Duration,
+}
+
+/// Aborts the acknowledgement task on every way out, so none outlives the replay.
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 /// Publish messages into a loopback broker in order at QoS 1, waiting for every PUBACK.
+/// Every wait is bounded by `pace`; nothing keeps running once this returns.
 /// # Errors
-/// The broker is not on loopback or does not acknowledge every message.
+/// The broker is not on loopback, stalls past the wait, or does not acknowledge every message.
 pub async fn publish(
     broker: SocketAddr,
     client_id: &str,
     messages: &[(String, Vec<u8>, i64)],
     speed: Speed,
-    max_packet_bytes: usize,
+    pace: Pace,
 ) -> Result<u64, String> {
     if !broker.ip().is_loopback() {
         return Err("Replay and look-alike plants publish to a loopback broker only".into());
     }
     let mut options = MqttOptions::new(client_id, broker.ip().to_string(), broker.port());
     options
-        .set_keep_alive(Duration::from_secs(30))
-        .set_max_packet_size(max_packet_bytes, max_packet_bytes)
-        .set_inflight(64);
-    let (client, mut events) = AsyncClient::new(options, 64);
+        .set_keep_alive(pace.keep_alive)
+        .set_max_packet_size(pace.max_packet_bytes, pace.max_packet_bytes)
+        .set_inflight(pace.inflight.max(1));
+    let (client, mut events) = AsyncClient::new(options, usize::from(pace.inflight.max(1)));
     let counter = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     let counted = counter.clone();
-    let acks = tokio::spawn(async move {
+    let (done_tx, mut done) = tokio::sync::watch::channel(false);
+    let acks = AbortOnDrop(tokio::spawn(async move {
         while let Ok(event) = events.poll().await {
             if matches!(event, Event::Incoming(Packet::PubAck(_))) {
                 counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                done_tx.send_replace(true);
             }
         }
-    });
+        done_tx.send_replace(true);
+    }));
     let started = Instant::now();
     let first = messages.first().map_or(0, |m| m.2);
     for (topic, payload, at) in messages {
@@ -341,22 +369,34 @@ pub async fn publish(
             let offset = Duration::from_secs_f64(((at - first).max(0) as f64 / 1000.0) / factor);
             tokio::time::sleep_until(started + offset).await;
         }
-        client
-            .publish(topic.clone(), QoS::AtLeastOnce, false, payload.clone())
-            .await
-            .map_err(|e| e.to_string())?;
+        tokio::time::timeout(
+            pace.ack_wait,
+            client.publish(topic.clone(), QoS::AtLeastOnce, false, payload.clone()),
+        )
+        .await
+        .map_err(|_| "The broker stopped taking messages".to_owned())?
+        .map_err(|e| e.to_string())?;
     }
     let total = messages.len() as u64;
-    // Wait for every acknowledgement, then leave cleanly.
-    let deadline = Instant::now() + Duration::from_secs(60);
-    while counter.load(std::sync::atomic::Ordering::SeqCst) < total
-        && Instant::now() < deadline
-        && !acks.is_finished()
-    {
-        tokio::time::sleep(Duration::from_millis(10)).await;
+    // Wait for every acknowledgement (woken by each one), then leave cleanly.
+    let deadline = Instant::now() + pace.ack_wait;
+    while counter.load(std::sync::atomic::Ordering::SeqCst) < total && !acks.0.is_finished() {
+        if tokio::time::timeout_at(deadline, done.changed())
+            .await
+            .is_err()
+        {
+            break;
+        }
     }
     let _ = client.try_disconnect();
-    let _ = tokio::time::timeout(Duration::from_secs(2), acks).await;
+    let _ = tokio::time::timeout(pace.close_wait, async {
+        while !acks.0.is_finished() {
+            if done.changed().await.is_err() {
+                break;
+            }
+        }
+    })
+    .await;
     let acked = counter.load(std::sync::atomic::Ordering::SeqCst);
     if acked != total {
         return Err(format!("Broker acknowledged {acked} of {total}"));
@@ -477,7 +517,7 @@ pub fn shape(recording: &Recording, seed: u64) -> Plan {
     let mut other = 0;
     for (topic, payload, _) in &recording.messages {
         let parts = topic.split('/').collect::<Vec<_>>();
-        let (Some(&"spBv1.0"), Some(group), Some(kind), Some(node)) =
+        let (Some(&NAMESPACE), Some(group), Some(kind), Some(node)) =
             (parts.first(), parts.get(1), parts.get(2), parts.get(3))
         else {
             other += 1;
@@ -491,10 +531,10 @@ pub fn shape(recording: &Recording, seed: u64) -> Plan {
         let n = nodes
             .entry(((*group).to_owned(), (*node).to_owned()))
             .or_default();
-        if *kind != "NDEATH"
+        if *kind != MessageType::NDeath.as_str()
             && let Some(seq) = p.seq
         {
-            if *kind != "NBIRTH" && n.next_seq.is_some_and(|e| e != seq) {
+            if *kind != MessageType::NBirth.as_str() && n.next_seq.is_some_and(|e| e != seq) {
                 n.seq_gaps += 1;
             }
             n.next_seq = Some((seq + 1) % 256);
@@ -698,7 +738,7 @@ pub fn plant(plan: &Plan) -> Vec<(String, Vec<u8>, i64)> {
                 };
                 seq = 0;
                 let mut birth = vec![Metric {
-                    name: Some("bdSeq".into()),
+                    name: Some(BD_SEQ_METRIC.into()),
                     alias: None,
                     timestamp: None,
                     datatype: Some(8),
@@ -715,7 +755,7 @@ pub fn plant(plan: &Plan) -> Vec<(String, Vec<u8>, i64)> {
                         .map(|(i, m)| metric(i, m, true, n)),
                 );
                 push(
-                    format!("spBv1.0/{}/NBIRTH/{}", group.name, node.name),
+                    format(&group.name, MessageType::NBirth, &node.name, None),
                     birth,
                     Some(seq),
                 );
@@ -729,9 +769,11 @@ pub fn plant(plan: &Plan) -> Vec<(String, Vec<u8>, i64)> {
                         .map(|(i, (_, m))| metric(offset + i, m, true, n))
                         .collect();
                     push(
-                        format!(
-                            "spBv1.0/{}/DBIRTH/{}/{}",
-                            group.name, node.name, device.name
+                        format(
+                            &group.name,
+                            MessageType::DBirth,
+                            &node.name,
+                            Some(&device.name),
                         ),
                         metrics,
                         Some(seq),
@@ -752,7 +794,7 @@ pub fn plant(plan: &Plan) -> Vec<(String, Vec<u8>, i64)> {
                             .collect();
                         seq = (seq + 1) % 256;
                         push(
-                            format!("spBv1.0/{}/NDATA/{}", group.name, node.name),
+                            format(&group.name, MessageType::NData, &node.name, None),
                             metrics,
                             Some(seq),
                         );
@@ -769,7 +811,12 @@ pub fn plant(plan: &Plan) -> Vec<(String, Vec<u8>, i64)> {
                         }
                         seq = (seq + 1) % 256;
                         push(
-                            format!("spBv1.0/{}/DDATA/{}/{}", group.name, node.name, device.name),
+                            format(
+                                &group.name,
+                                MessageType::DData,
+                                &node.name,
+                                Some(&device.name),
+                            ),
                             metrics,
                             Some(seq),
                         );
@@ -777,9 +824,9 @@ pub fn plant(plan: &Plan) -> Vec<(String, Vec<u8>, i64)> {
                 }
                 if life < node.deaths {
                     push(
-                        format!("spBv1.0/{}/NDEATH/{}", group.name, node.name),
+                        format(&group.name, MessageType::NDeath, &node.name, None),
                         vec![Metric {
-                            name: Some("bdSeq".into()),
+                            name: Some(BD_SEQ_METRIC.into()),
                             alias: None,
                             timestamp: None,
                             datatype: Some(8),

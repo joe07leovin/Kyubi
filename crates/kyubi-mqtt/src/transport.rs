@@ -588,6 +588,10 @@ fn spawn_driver(
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut failures = 0u32;
+        // The shared reconnect waits; the declared policy is one constant wait.
+        let delay = Duration::from_millis(settings.reconnect_delay_ms);
+        let mut backoff =
+            kyubi_protocol::Backoff::doubling(delay, delay, kyubi_protocol::Jitter::NONE);
         loop {
             // rumqttc clears pending retransmissions AND requests drained by clean()
             // when the broker has no session. Requests admitted while reconnecting
@@ -651,6 +655,7 @@ fn spawn_driver(
                 }
                 Ok(Event::Incoming(Incoming::ConnAck(ack))) => {
                     failures = 0;
+                    backoff.reset();
                     tracing::info!(
                         session_present = ack.session_present,
                         "kokonoe transport reconnected"
@@ -703,7 +708,7 @@ fn spawn_driver(
                             "kokonoe transport moving to the next broker"
                         );
                     }
-                    tokio::time::sleep(Duration::from_millis(settings.reconnect_delay_ms)).await;
+                    tokio::time::sleep(backoff.next_delay()).await;
                 }
             }
         }

@@ -4,15 +4,15 @@
 //! quality, unit, range and documentation, and how partly compliant nodes behave, is
 //! data in the language file, never code.
 use super::language::{Names, Out, Point, Reader, STATUS_HISTORICAL, STATUS_NO_BIRTH, Scope};
-use kyubi_mqtt::sparkplug_proto::{
-    self as proto, Metric, Payload, PropertySet, Template, metric::Value as V,
-    property_value::Value as P,
-};
 use kyubi_clr::{
     Error, Limits,
     profile::{Capability, Language, Model, Wire},
 };
 use kyubi_core::{GapCause, Hash32};
+use kyubi_sparkplug::proto::{
+    self as proto, Metric, Payload, PropertySet, Template, metric::Value as V,
+    property_value::Value as P,
+};
 use prost::Message;
 use serde_json::value::RawValue;
 use std::{
@@ -20,8 +20,9 @@ use std::{
     sync::Arc,
 };
 
-const NAMESPACE: &str = "spBv1.0";
-const TEMPLATE: u32 = 19;
+use kyubi_sparkplug::{BD_SEQ_METRIC, DataType, MessageType as Kind, topic::Topic};
+
+const TEMPLATE: u32 = DataType::Template.code();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -119,67 +120,14 @@ impl SparkplugB {
 /// # Errors
 /// A filter outside `spBv1.0/`.
 pub fn check_filters(filters: &[String]) -> Result<(), &'static str> {
-    if filters.iter().all(|f| {
-        f.strip_prefix("spBv1.0/")
-            .is_some_and(|rest| !rest.is_empty())
-    }) {
+    if filters
+        .iter()
+        .all(|f| kyubi_sparkplug::topic::under_namespace(f))
+    {
         Ok(())
     } else {
         Err("a Sparkplug source subscribes under spBv1.0/ only")
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    NBirth,
-    NDeath,
-    NData,
-    DBirth,
-    DDeath,
-    DData,
-    /// Commands and host state: not data, never read.
-    Other,
-}
-
-struct Topic<'a> {
-    group: &'a str,
-    kind: Kind,
-    node: &'a str,
-    device: Option<&'a str>,
-}
-
-fn topic(text: &str) -> Option<Topic<'_>> {
-    let mut parts = text.split('/');
-    if parts.next()? != NAMESPACE {
-        return None;
-    }
-    let group = parts.next()?;
-    let kind = match parts.next()? {
-        "NBIRTH" => Kind::NBirth,
-        "NDEATH" => Kind::NDeath,
-        "NDATA" => Kind::NData,
-        "DBIRTH" => Kind::DBirth,
-        "DDEATH" => Kind::DDeath,
-        "DDATA" => Kind::DData,
-        "NCMD" | "DCMD" => Kind::Other,
-        _ => return None,
-    };
-    let node = parts.next()?;
-    let device = parts.next();
-    if parts.next().is_some()
-        || group.is_empty()
-        || node.is_empty()
-        || device.is_some_and(str::is_empty)
-        || matches!(kind, Kind::DBirth | Kind::DDeath | Kind::DData) != device.is_some()
-    {
-        return None;
-    }
-    Some(Topic {
-        group,
-        kind,
-        node,
-        device,
-    })
 }
 
 #[derive(Clone, Debug)]
@@ -239,30 +187,6 @@ fn json(value: &V, datatype: u32) -> Option<String> {
         V::StringValue(v) => serde_json::to_string(v).ok()?,
         V::BytesValue(v) => serde_json::to_string(&hex(v)).ok()?,
         V::TemplateValue(_) => return None,
-    })
-}
-
-fn datatype_word(code: u32) -> Option<&'static str> {
-    Some(match code {
-        1 => "Int8",
-        2 => "Int16",
-        3 => "Int32",
-        4 => "Int64",
-        5 => "UInt8",
-        6 => "UInt16",
-        7 => "UInt32",
-        8 => "UInt64",
-        9 => "Float",
-        10 => "Double",
-        11 => "Boolean",
-        12 => "String",
-        13 => "DateTime",
-        14 => "Text",
-        15 => "UUID",
-        17 => "Bytes",
-        18 => "File",
-        19 => "Template",
-        _ => return None,
     })
 }
 
@@ -338,7 +262,10 @@ impl Host {
             low: property(set, &c.low).and_then(number),
             high: property(set, &c.high).and_then(number),
             documentation: property(set, &c.documentation).map(text),
-            datatype: metric.datatype.and_then(datatype_word).map(str::to_owned),
+            datatype: metric
+                .datatype
+                .and_then(DataType::name_of)
+                .map(str::to_owned),
         }
     }
 
@@ -649,11 +576,12 @@ impl Host {
             out.push(Out::Refused("over_budget"));
             return;
         }
-        let Some(t) = topic(text) else {
+        let Some(t) = Topic::parse(text) else {
             out.push(Out::Refused("not_in_language"));
             return;
         };
-        if t.kind == Kind::Other {
+        if matches!(t.kind, Kind::NCmd | Kind::DCmd) {
+            // Commands are not data, never read.
             return;
         }
         let Ok(payload) = proto::Payload::decode(bytes) else {
@@ -677,7 +605,7 @@ impl Host {
                 let bd_seq = payload
                     .metrics
                     .iter()
-                    .find(|m| m.name.as_deref() == Some("bdSeq"))
+                    .find(|m| m.name.as_deref() == Some(BD_SEQ_METRIC))
                     .and_then(|m| match m.value {
                         Some(V::LongValue(v)) => Some(v),
                         Some(V::IntValue(v)) => Some(u64::from(v)),
@@ -730,7 +658,7 @@ impl Host {
                 let bd_seq = payload
                     .metrics
                     .iter()
-                    .find(|m| m.name.as_deref() == Some("bdSeq"))
+                    .find(|m| m.name.as_deref() == Some(BD_SEQ_METRIC))
                     .and_then(|m| match m.value {
                         Some(V::LongValue(v)) => Some(v),
                         Some(V::IntValue(v)) => Some(u64::from(v)),
@@ -756,7 +684,7 @@ impl Host {
                 cause: GapCause::Disconnected,
                 reason: self.no_history(),
             }),
-            Kind::Other => {}
+            Kind::NCmd | Kind::DCmd => {}
         }
     }
 }
@@ -907,8 +835,8 @@ impl Language for SparkplugB {
             });
         }
         let path = match device {
-            Some(d) => format!("{NAMESPACE}/{group}/DDATA/{node}/{d}"),
-            None => format!("{NAMESPACE}/{group}/NDATA/{node}"),
+            Some(d) => kyubi_sparkplug::topic::format(group, Kind::DData, node, Some(d)),
+            None => kyubi_sparkplug::topic::format(group, Kind::NData, node, None),
         };
         let bytes = Payload {
             timestamp: None,

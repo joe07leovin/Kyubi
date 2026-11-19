@@ -271,11 +271,22 @@ pub struct Batch {
     /// Per-item refusal causes; valid siblings remain eligible.
     pub errors: Vec<Issue>,
 }
+/// Where one message arrived, in neutral terms: the path it was addressed to (a
+/// request path, a broker topic, a file path) and the name/value parameters the
+/// transport delivered with it, already decoded, in arrival order. A codec reads
+/// only what its own format names and refuses the rest.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Address {
+    /// The path the message was addressed to.
+    pub path: String,
+    /// Decoded name/value parameters, in order; a name may repeat.
+    pub parameters: Vec<(String, String)>,
+}
 /// Concrete codecs own only format vocabulary and configured address interpretation.
 /// A connection-owned decoder compiled before the listener is opened.
 pub trait PreparedCodec: Send + Sync {
-    /// Decode one bounded request using only captured configuration.
-    fn parse(&self, body: &[u8], query: &str) -> Result<Batch, Issue>;
+    /// Decode one bounded message using only captured configuration.
+    fn parse(&self, body: &[u8], address: &Address) -> Result<Batch, Issue>;
 }
 struct Captured<C> {
     settings: SetupDraft,
@@ -283,8 +294,8 @@ struct Captured<C> {
     codec: std::marker::PhantomData<C>,
 }
 impl<C: Codec> PreparedCodec for Captured<C> {
-    fn parse(&self, body: &[u8], query: &str) -> Result<Batch, Issue> {
-        C::parse(&self.settings, body, query, &self.policy)
+    fn parse(&self, body: &[u8], address: &Address) -> Result<Batch, Issue> {
+        C::parse(&self.settings, body, address, &self.policy)
     }
 }
 /// Concrete codecs own format vocabulary and configured address interpretation.
@@ -309,7 +320,7 @@ pub trait Codec: Send + Sync + Sized + 'static {
     fn parse(
         settings: &SetupDraft,
         body: &[u8],
-        query: &str,
+        address: &Address,
         policy: &Policy,
     ) -> Result<Batch, Issue>;
 }
@@ -383,7 +394,14 @@ async fn receive<C: Codec>(
     if !app.policy.paths.iter().any(|p| p == request.uri().path()) {
         return reply(StatusCode::NOT_FOUND, vec![Issue::new(0, "unknown_path")]);
     }
-    let query = request.uri().query().unwrap_or_default().to_owned();
+    // This listener is the HTTP transport: it turns the request target into the
+    // neutral address every codec reads.
+    let address = Address {
+        path: request.uri().path().to_owned(),
+        parameters: form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes())
+            .into_owned()
+            .collect(),
+    };
     let encoding = match request
         .headers()
         .get(axum::http::header::CONTENT_ENCODING)
@@ -444,7 +462,7 @@ async fn receive<C: Codec>(
         }
         body.to_vec()
     };
-    let mut batch = match app.decoder.parse(&decoded, &query) {
+    let mut batch = match app.decoder.parse(&decoded, &address) {
         Ok(b) => b,
         Err(e) => {
             if let Ok(mut q) = app.queue.lock() {

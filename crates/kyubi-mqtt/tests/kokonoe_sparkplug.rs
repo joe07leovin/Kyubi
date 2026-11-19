@@ -1767,7 +1767,10 @@ mod read_back {
             "kyubi-output",
             &timed,
             Speed::Max,
-            4 << 20,
+            recording::Pace {
+                max_packet_bytes: 4 << 20,
+                ..policy.pace()
+            },
         )
         .await
         .unwrap();
@@ -1837,11 +1840,7 @@ mod read_back {
                 ("null", Some(3), 0),
                 ("2.5", Some(2), 0),
                 ("null", Some(3), 0),
-                (
-                    "1.25",
-                    Some(2),
-                    native_mqtt_in::language::STATUS_HISTORICAL
-                ),
+                ("1.25", Some(2), native_mqtt_in::language::STATUS_HISTORICAL),
             ]
         );
         assert!(level.iter().all(|l| l.2.as_deref() == Some("m")));
