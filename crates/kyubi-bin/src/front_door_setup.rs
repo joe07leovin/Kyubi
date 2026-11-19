@@ -266,7 +266,7 @@ impl Ports {
                 launches,
                 false,
                 credentials.as_ref(),
-                browse.then(|| (connection.id.as_str(), None)),
+                browse.then_some((connection.id.as_str(), None)),
                 &mut collect,
                 Self::services(credentials.clone()),
             ))?;
@@ -382,7 +382,7 @@ impl Ports {
             Some((id, true, _, Ok(found))) => draft.browsed(id, found)?,
             Some((id, browse, settings, outcome)) => {
                 let cause = outcome.as_ref().err().cloned();
-                let tested = draft.tested(
+                draft.tested(
                     id,
                     api::DraftTest {
                         at_ms: now,
@@ -390,8 +390,7 @@ impl Ports {
                         cause,
                         settings,
                     },
-                )?;
-                tested
+                )?
             }
             None => {
                 let next = draft.edited(edit, person, now, self.screens.cell_bytes, &self.packages()?)?;
