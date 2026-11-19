@@ -1,0 +1,59 @@
+# Shared translation core
+
+Owner-approved revision-boundary design (2026-11-18).
+
+## Three layers
+
+Wire languages decode into and encode from the existing value model. Binary codecs
+implement the same capability interface as the generic JSON/text profile interpreter.
+Profiles declare paths, object-member JSON selectors or CSV columns, value types, time formats and quality
+tables; reviewed bytes and configured bounds are checked before admission. The
+existing confirmed mapping and schema packs supply meaning. Company UNS spellings
+are data compiled from that meaning, not vocabulary embedded in adapters.
+
+Reuse the sealed reading, mapping history, schema validation, package file pinning,
+JSON selectors and existing publication paths. JSON-over-HTTP and CSV reference
+profiles exercise the same interpreter. The HTTP adapter delegates translation to
+the shared interface; adding another shape thereafter changes only profile data.
+
+## Compile and swap
+
+Capture the profile, confirmed mapping and schema-pack revisions together. Compile
+immutable ingress and egress lookup tables, rejecting duplicate claims and path
+collisions and reporting missing template inputs as gaps. Hash the canonical table
+content and its input revisions. Seal the change before publishing the new pointer;
+a failed seal leaves the old table active. Each outward operation captures one table handle
+and retains it through completion, including after a concurrent pointer swap.
+Ingress selection and durable append share the ordered writer boundary below.
+Compilation and ontology access stay off the message path. Unknown addresses retain
+their raw identity and increment an unmapped counter. Resource bounds come from
+settings, including profile size, expansion and channel counts. The table digest
+includes the captured mapping/schema bundle revision, resolved meanings, company
+pack, profile digests and bounds. The caller rebuilds when any captured input changes.
+
+The starter-kit proof checks round trips, malformed/conflicting profiles and packs,
+loss/order/duplication across swaps, and measured codec cost against the adapter's
+measured step costs. A 20,000-channel case reports compilation time and memory.
+
+## Durable provenance and ordering
+
+Each successful swap seals a TranslationTableRevision containing its digest, what
+changed, author and time. Readings and existing encodings stay unchanged. The table
+applying to a reading is the last revision before it in the same log, including
+when the source time predates that revision.
+
+Compilation runs concurrently with traffic. The single-writer append gate orders
+translation and publication: already admitted old-table work seals before the
+revision; new-table readings seal after it. Egress operations may retain immutable
+old snapshots until they finish. A failed or uncertain append stops admission until
+recovery verifies the durable boundary; no successful receipt is returned early.
+This ordered boundary supersedes the original suggestion of a per-reading field.
+
+## Integration scope
+
+The shared host seam accepts the existing LogStore and the confirmed ContextResolver;
+wire packages do not seal revisions themselves. The HTTP reference uses its existing
+listener/receipt lifecycle and prepares an optional reviewed profile once per connection.
+Default collectors, site-owned SQL mapping and MQTT/Sparkplug publication keep their
+existing paths. Installing a profile decoder does not implicitly migrate a collector
+to the new ordered host seam; MQTT/Sparkplug languages remain the following lane.

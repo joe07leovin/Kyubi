@@ -85,6 +85,8 @@ mod record;
 #[cfg(feature = "test-support")]
 pub mod testing;
 mod time;
+/// Translation activation evidence in the raw chain.
+pub mod translation;
 
 pub use alarm::{Alarm, AlarmKind, AlarmSite, Collapser, Delivery, Severity};
 pub use backfill::{

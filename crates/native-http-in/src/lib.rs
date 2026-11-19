@@ -63,13 +63,22 @@ fn select<'a>(
     };
     kyubi_process::json::select(raw, &segments)
 }
+mod translation;
 impl Codec for JsonPush {
+    fn prepare(
+        s: &SetupDraft,
+        p: &Policy,
+    ) -> Result<std::sync::Arc<dyn kyubi_push_source::PreparedCodec>, SourceFailure> {
+        translation::prepare(s, p)
+    }
+
     /// Supply immutable package metadata.
     fn documents() -> &'static Documents {
         &DOCUMENTS
     }
     /// Validate setup and list the exact selectable points.
     fn points(s: &SetupDraft) -> Result<Vec<WireChannel>, SourceFailure> {
+        translation::profile(&DOCUMENTS.policy().map_err(config)?)?;
         for key in [
             "name_pointer",
             "value_pointer",

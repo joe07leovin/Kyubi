@@ -680,6 +680,11 @@ impl Line {
                 time: Some(event.at),
                 what: What::Other(event.to_string()),
             },
+            Record::TranslationTableRevision(event) => Self {
+                id,
+                time: Some(event.at),
+                what: What::Other(event.to_string()),
+            },
             Record::RuntimeConfig(event) => Self {
                 id,
                 time: Some(event.at),

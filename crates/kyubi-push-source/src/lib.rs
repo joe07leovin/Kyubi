@@ -269,7 +269,35 @@ pub struct Batch {
     pub errors: Vec<Issue>,
 }
 /// Concrete codecs own only format vocabulary and configured address interpretation.
-pub trait Codec: Send + Sync + 'static {
+/// A connection-owned decoder compiled before the listener is opened.
+pub trait PreparedCodec: Send + Sync {
+    /// Decode one bounded request using only captured configuration.
+    fn parse(&self, body: &[u8], query: &str) -> Result<Batch, Issue>;
+}
+struct Captured<C> {
+    settings: SetupDraft,
+    policy: Policy,
+    codec: std::marker::PhantomData<C>,
+}
+impl<C: Codec> PreparedCodec for Captured<C> {
+    fn parse(&self, body: &[u8], query: &str) -> Result<Batch, Issue> {
+        C::parse(&self.settings, body, query, &self.policy)
+    }
+}
+/// Concrete codecs own format vocabulary and configured address interpretation.
+pub trait Codec: Send + Sync + Sized + 'static {
+    /// Capture and validate a decoder before accepting messages.
+    fn prepare(
+        settings: &SetupDraft,
+        policy: &Policy,
+    ) -> Result<Arc<dyn PreparedCodec>, SourceFailure> {
+        Ok(Arc::new(Captured::<Self> {
+            settings: settings.clone(),
+            policy: policy.clone(),
+            codec: std::marker::PhantomData,
+        }))
+    }
+
     /// Supply immutable package metadata.
     fn documents() -> &'static Documents;
     /// Validate setup and list the exact selectable points.
@@ -345,6 +373,7 @@ impl Queue {
     }
 }
 struct App<C> {
+    decoder: Arc<dyn PreparedCodec>,
     settings: SetupDraft,
     selected: BTreeMap<String, WireChannel>,
     policy: Policy,
@@ -464,7 +493,7 @@ async fn receive<C: Codec>(
         }
         body.to_vec()
     };
-    let mut batch = match C::parse(&app.settings, &decoded, &query, &app.policy) {
+    let mut batch = match app.decoder.parse(&decoded, &query) {
         Ok(b) => b,
         Err(e) => {
             if let Ok(mut q) = app.queue.lock() {
@@ -683,6 +712,7 @@ impl<C: Codec> Native<C> {
                                 .clone(),
                         )
                     };
+                    let decoder = C::prepare(&settings, &p)?;
                     let listener = TcpListener::bind(bind)
                         .await
                         .map_err(|_| SourceFailure::Unreachable)?;
@@ -692,6 +722,7 @@ impl<C: Codec> Native<C> {
                         ..Default::default()
                     }));
                     let app = Arc::new(App::<C> {
+                        decoder,
                         settings: settings.clone(),
                         selected: channels
                             .iter()

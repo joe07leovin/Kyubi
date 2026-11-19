@@ -11,6 +11,7 @@ package = true
 name = "native-http-in"
 path = "src/main.rs"
 [dependencies]
+kyubi-clr = { path = "../kyubi-clr" }
 kyubi-push-source = { path = "../kyubi-push-source" }
 kyubi-core.workspace = true
 kyubi-source-process.workspace = true
@@ -23,6 +24,7 @@ tokio = { workspace = true, features = ["net", "io-std", "macros", "rt-multi-thr
 tokio-util = { workspace = true, features = ["codec"] }
 futures-util = { workspace = true, features = ["sink"] }
 [dev-dependencies]
+kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-push-source = { path = "../kyubi-push-source", features = ["test-support"] }
 kyubi-config.workspace = true
 kyubi-source-process = { workspace = true, features = ["test-support"] }

@@ -1,0 +1,4 @@
+{
+  "valid_batch": "[{\"name\": \"temperature\", \"reading\": {\"value\": 21, \"time\": 1700000000021, \"quality\": \"good\", \"unit\": \"unit\"}}, {\"name\": \"temperature\", \"reading\": {\"value\": 22, \"time\": 1700000000022, \"quality\": \"good\", \"unit\": \"unit\"}}]",
+  "partial_batch": "[{\"name\": \"temperature\", \"reading\": {\"value\": 21, \"time\": 1700000000021, \"quality\": \"good\", \"unit\": \"unit\"}}, {\"name\": \"temperature\", \"reading\": {\"value\": 9, \"time\": \"bad\", \"quality\": \"good\", \"unit\": \"unit\"}}]"
+}
