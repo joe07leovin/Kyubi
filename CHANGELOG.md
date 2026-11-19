@@ -4,6 +4,15 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-19
+- One shared protocol layer (connect, TLS, login, reconnect, bounded buffers) every adapter
+  can use, and the Sparkplug B codec in its own library; Kyubi now reads MQTT (Sparkplug B and
+  five more languages) and writes Sparkplug commands through the gateway, which takes write
+  drivers as installed packages; settings apply while running, without a restart.
+  (tasks/lanes/protocol-layer.md)
+- Delivery sizes itself: every destination now grows its batch and in-flight window while the
+  far side keeps up and cuts them when it slows, times out or memory runs short, within the
+  package's limits; it starts again from the package's starting point after a restart. A
+  slow far side is the adaptive path, never a failure. (tasks/lanes/delivery-adaptive.md)
 - Merged after the night's full check (2,097 tests, 76 of 76 smoke cases): the web app's
   screens in the owner's layout; Nexo joined to plants, its site name now has to match the
   plant's certificate; the package security fix (stamps a file's writer cannot forge; held

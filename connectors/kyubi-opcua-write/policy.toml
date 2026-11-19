@@ -1,0 +1,10 @@
+# Package-owned bounds of the OPC UA write driver. Its settings declaration is the
+# write operating policy (kyubi-opcua-write-native) the workspace already reviews.
+# The adapter id of the channels it writes: the namespace the OPC UA reader records them under.
+adapter = "opcua"
+protocols = ["opcua"]
+runtime_threads = 1
+# Largest frame on the gateway pipe, newline included (a workspace document travels in it).
+frame_bytes = 1048576
+# Longest wait for the package to take its settings (no device session is opened then).
+open_ms = 10000

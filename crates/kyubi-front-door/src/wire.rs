@@ -240,6 +240,7 @@ impl Serialize for Face<'_> {
             diagnostic: _,
             state: _,
             next_try: _,
+            sizes: _,
         } = v;
 
         let mut m = s.serialize_map(None)?;
@@ -254,6 +255,19 @@ impl Serialize for Face<'_> {
         m.serialize_entry("diagnostic", &v.diagnostic)?;
         m.serialize_entry("state", &v.state)?;
         m.serialize_entry("next_try_ms", &v.next_try.map(|v| v.get()))?;
+        m.serialize_entry("sizes", &v.sizes.as_ref().map(Sizes))?;
+        m.end()
+    }
+}
+struct Sizes<'a>(&'a kyubi_core::operations::DeliverySizes);
+impl Serialize for Sizes<'_> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let v = self.0;
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry("batch_records", &v.batch_records)?;
+        m.serialize_entry("in_flight", &v.in_flight)?;
+        m.serialize_entry("latency_us", &v.latency.as_micros())?;
+        m.serialize_entry("records_per_second", &v.records_per_second)?;
         m.end()
     }
 }

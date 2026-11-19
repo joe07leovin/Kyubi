@@ -5,7 +5,7 @@ use kyubi_clr::{
     profile::{Language, Profile, Wire},
 };
 use kyubi_core::{adapter_source::SourceFailure, connection_setup::SetupDraft};
-use kyubi_push_source::{Batch, Codec, Issue, Observation, Policy, PreparedCodec};
+use kyubi_push_source::{Address, Batch, Codec, Issue, Observation, Policy, PreparedCodec};
 use std::sync::Arc;
 pub(super) fn profile(p: &Policy) -> Result<Option<Profile>, SourceFailure> {
     let text = kyubi_process::data::text("translation-profile.json", "").map_err(config)?;
@@ -41,11 +41,11 @@ struct Prepared {
     policy: Policy,
 }
 impl PreparedCodec for Prepared {
-    fn parse(&self, body: &[u8], query: &str) -> Result<Batch, Issue> {
+    fn parse(&self, body: &[u8], address: &Address) -> Result<Batch, Issue> {
         let Some(profile) = &self.profile else {
-            return JsonPush::parse(&self.settings, body, query, &self.policy);
+            return JsonPush::parse(&self.settings, body, address, &self.policy);
         };
-        if !query.is_empty() {
+        if !address.parameters.is_empty() {
             return Err(Issue::new(0, "query_not_supported"));
         }
         let root: Box<serde_json::value::RawValue> =

@@ -51,16 +51,13 @@ pub fn resolve_instance(
     package_limits: PackageLimits,
     executable_limit: NonZeroUsize,
 ) -> Result<PackageLaunch, String> {
-    let repository = crate::packages::DirectoryPackages::in_state(state, package_limits)?;
-    let (package, artifact) = repository
-        .artifacts()?
-        .into_iter()
-        .find(|(package, _)| {
-            package.manifest.id == instance.adapter
-                && package.manifest.version == instance.version
-                && package.digest == instance.digest
-        })
-        .ok_or("Pinned adapter package is unavailable")?;
+    let (package, artifact) = pinned(
+        state,
+        &instance.adapter,
+        &instance.version,
+        &instance.digest,
+        package_limits,
+    )?;
     if let Some(runtime) = &instance.runtime_profile {
         runtime.validate().map_err(|error| error.to_string())?;
         if fingerprint(Path::new(&runtime.executable), executable_limit)? != runtime.sha256 {
@@ -78,6 +75,57 @@ pub fn resolve_instance(
         package,
         executable,
         arguments,
+    })
+}
+
+fn pinned(
+    state: &Path,
+    adapter: &str,
+    version: &str,
+    digest: &str,
+    package_limits: PackageLimits,
+) -> Result<(InstalledAdapter, PathBuf), String> {
+    let repository = crate::packages::DirectoryPackages::in_state(state, package_limits)?;
+    repository
+        .artifacts()?
+        .into_iter()
+        .find(|(package, _)| {
+            package.manifest.id == adapter
+                && package.manifest.version == version
+                && package.digest == digest
+        })
+        .ok_or_else(|| "Pinned adapter package is unavailable".into())
+}
+
+/// Resolve an exact pinned native package that takes no host-expanded
+/// arguments (the gateway's write and intake packages). Its bytes are
+/// reverified; nothing is launched.
+pub fn resolve_native(
+    state: &Path,
+    adapter: &str,
+    version: &str,
+    digest: &str,
+    package_limits: PackageLimits,
+) -> Result<PackageLaunch, String> {
+    let (package, artifact) = pinned(state, adapter, version, digest, package_limits)?;
+    let EntryPoint::Native { arguments, .. } = &package.manifest.entry else {
+        return Err("Gateway packages are native executables".into());
+    };
+    if arguments.iter().any(|argument| argument.contains('{')) {
+        return Err("Gateway packages take no host-expanded arguments".into());
+    }
+    let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    if !package.manifest.platforms.contains(&platform) {
+        return Err("Installed adapter does not support this host platform".into());
+    }
+    let executable = artifact
+        .canonicalize()
+        .map_err(|error| format!("{}: {error}", artifact.display()))?;
+    Ok(PackageLaunch {
+        data_environment: data_environment(&package, &artifact)?,
+        arguments: arguments.iter().map(OsString::from).collect(),
+        package,
+        executable,
     })
 }
 

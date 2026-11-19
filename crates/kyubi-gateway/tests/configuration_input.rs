@@ -1,5 +1,5 @@
 //! Normal read-only gateway entry point over disposable configuration and policy state.
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 use kyubi_core::{ActorId, TimestampMs, configuration::*};
 use std::{
     num::NonZeroUsize,
@@ -15,15 +15,83 @@ fn describe(config: &Path, database: Option<&Path>) -> Output {
     }
     command.output().unwrap()
 }
+/// The fixture package executable cargo built beside this test.
+fn fixture_executable() -> std::path::PathBuf {
+    let directory = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_owned();
+    std::fs::read_dir(&directory)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| {
+                    name.starts_with("fixture_package-")
+                        && (path.extension().is_none() || name.ends_with(".exe"))
+                })
+        })
+        .max_by_key(|path| std::fs::metadata(path).unwrap().modified().unwrap())
+        .expect("build the fixture package target too: cargo test -p kyubi-gateway")
+}
+/// Install the driver and intake fixture packages once per root through the
+/// real review and install transaction; returns the two pins.
+fn packages(root: &Path) -> (serde_json::Value, serde_json::Value) {
+    use kyubi_config::packages::qualification::{install_candidate, native_candidate};
+    let pins = root.join("fixture-pins.json");
+    if let Ok(bytes) = std::fs::read(&pins) {
+        return serde_json::from_slice(&bytes).unwrap();
+    }
+    let executable = fixture_executable();
+    let install = |name: &str,
+                   argument: &str,
+                   manifest: fn(
+        String,
+        String,
+        u64,
+    ) -> Result<kyubi_core::adapter::AdapterManifest, String>| {
+        let candidate = root.join(name);
+        native_candidate(&candidate, &executable, |path, sha, bytes| {
+            let mut manifest = manifest(path.clone(), sha, bytes)?;
+            manifest.entry = kyubi_core::adapter::EntryPoint::Native {
+                artifact: path,
+                arguments: vec![argument.into()],
+            };
+            Ok(manifest)
+        })
+        .unwrap();
+        let installed = install_candidate(&root.join("packages"), &candidate).unwrap();
+        serde_json::json!({"adapter": installed.package.manifest.id,
+            "version": installed.package.manifest.version, "digest": installed.package.digest})
+    };
+    let driver = install(
+        "driver-candidate",
+        "--serve-driver",
+        kyubi_opcua_write::package::manifest,
+    );
+    let mut intake = install(
+        "intake-candidate",
+        "--serve-intake",
+        kyubi_command_mqtt::package::manifest,
+    );
+    intake["settings"] = serde_json::json!({"broker_host": "127.0.0.1", "broker_port": 1883});
+    std::fs::write(&pins, serde_json::to_vec(&(&driver, &intake)).unwrap()).unwrap();
+    (driver, intake)
+}
 fn fixture(root: &Path) -> Vec<u8> {
+    let (driver, intake) = packages(root);
     toml::to_string(&serde_json::json!({
         "edge": "input-check",
         "write_dir": root.join("write"), "raw_dir": root.join("raw"),
-        "pki_dir": root.join("pki"), "kill_switch": root.join("kill"),
+        "packages": root.join("packages"), "driver_dir": root.join("pki"),
+        "kill_switch": root.join("kill"),
         "acknowledge_insecure_simulator": true,
-        "broker_host": "127.0.0.1", "broker_port": 1883,
         "gateway_user": "gateway", "username": "env:KYUBI_DISPOSABLE_USERNAME", "password": "env:KYUBI_DISPOSABLE_PASSWORD",
         "requesters": ["requester"], "approvers": ["approver"],
+        "driver": driver, "intake": intake,
         "points": [{
             "alias": "point", "device": "opc-plc",
             "endpoint": "opc.tcp://127.0.0.1:50000",
@@ -218,11 +286,11 @@ async fn describe_pins_a_verified_workspace_and_exposes_its_captured_driver_poli
     );
     let description: serde_json::Value = serde_json::from_slice(&active.stdout).unwrap();
     assert_eq!(
-        description["operatingPolicy"]["settings"]["disconnect_timeout_ms"],
+        description["operatingPolicy"]["settings"]["point"]["disconnect_timeout_ms"],
         7
     );
     assert_eq!(
-        description["operatingPolicy"]["settings"]["sdk"]["max_incoming_chunk_size"],
+        description["operatingPolicy"]["settings"]["point"]["sdk"]["max_incoming_chunk_size"],
         24576
     );
     assert_eq!(description["operatingPolicy"]["revision"], revision);
@@ -366,7 +434,7 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
     let mut document: toml::Value =
         toml::from_str(std::str::from_utf8(&fixture(&root)).unwrap()).unwrap();
     document["edge"] = toml::Value::String(edge.to_string());
-    document["broker_port"] = toml::Value::Integer(i64::from(broker_port));
+    document["intake"]["settings"]["broker_port"] = toml::Value::Integer(i64::from(broker_port));
     document["points"][0]["endpoint"] = toml::Value::String(endpoint.clone());
     document["points"][0]["observation_age_ms"] = toml::Value::Integer(60_000);
     document["points"][0]["ttl_ms"] = toml::Value::Integer(30_000);
@@ -394,11 +462,11 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
     std::fs::write(root.join("captured-policy.json"), &described.stdout).unwrap();
     let described: serde_json::Value = serde_json::from_slice(&described.stdout).unwrap();
     assert_eq!(
-        described["operatingPolicy"]["settings"]["disconnect_timeout_ms"],
+        described["operatingPolicy"]["settings"]["point"]["disconnect_timeout_ms"],
         7
     );
     assert_eq!(
-        described["operatingPolicy"]["settings"]["sdk"]["max_incoming_chunk_size"],
+        described["operatingPolicy"]["settings"]["point"]["sdk"]["max_incoming_chunk_size"],
         24576
     );
     struct Quiet;

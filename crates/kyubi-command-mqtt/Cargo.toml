@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-command-mqtt"
-description = "MQTT command intake and result transport, separate from Kokonoe."
+description = "MQTT command intake package for the write gateway (intake-v1): requests in, results out, separate from Kokonoe. Built on rumqttc and kyubi-write-process."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,13 +8,16 @@ publish.workspace = true
 
 [dependencies]
 kyubi-core.workspace = true
+kyubi-write-process.workspace = true
 rumqttc.workspace = true
-tokio = { workspace = true, features = ["rt", "time"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time", "io-std", "macros"] }
 thiserror.workspace = true
 serde.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+kyubi-config = { workspace = true, features = ["test-support"] }
+kyubi-process.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
 

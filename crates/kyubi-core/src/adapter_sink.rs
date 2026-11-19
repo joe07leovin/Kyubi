@@ -25,6 +25,8 @@ pub enum Capability {
     Context,
     /// Independently sealed rules evidence with its own bookmark.
     Rules,
+    /// Takes the host's in-flight window with each delivery, in place of its own number.
+    Window,
 }
 /// Manifest-owned delivery declaration, independent of source capabilities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,13 +57,13 @@ impl Declaration {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeliveryPolicy {
-    /// Maximum records in a single ordered batch.
+    /// Records in the first batch; the host adjusts it from there (the host ceiling caps it).
     pub batch_records: NonZeroUsize,
     /// Maximum encoded request including framing.
     pub request_bytes: NonZeroUsize,
     /// Maximum encoded response including framing.
     pub response_bytes: NonZeroUsize,
-    /// Maximum simultaneous unconfirmed destination messages.
+    /// Unconfirmed destination messages at the start; the host adjusts it from there.
     pub in_flight: NonZeroUsize,
     /// Destination confirmation deadline in milliseconds.
     pub ack_timeout_ms: NonZeroU64,
@@ -153,6 +155,10 @@ pub enum Operation {
     Deliver {
         /// Bounded batch; no mutable WAL handle crosses this boundary.
         envelopes: Vec<Vec<u8>>,
+        /// Unconfirmed messages to keep on the wire, sent only to a package that declares
+        /// [`Capability::Window`]; it stays within the package's own native limit.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        window: Option<NonZeroUsize>,
     },
     /// Maintain destination sessions and rebirth obligations while the sealed head is idle.
     Maintain {},
@@ -176,6 +182,10 @@ pub enum Outcome {
     Delivered {
         /// Last contiguous confirmed sequence.
         through: u64,
+        /// The in-flight window the package actually used, when the host sent one: never
+        /// more than its own native limit. Absent from a package without the capability.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        window: Option<NonZeroUsize>,
     },
     /// The destination will never accept the record `at`. Every record of the batch
     /// before it was confirmed; nothing after it was sent. A package says this only
@@ -217,7 +227,18 @@ pub fn decode_batch(
     bytes: &[Vec<u8>],
     policy: &DeliveryPolicy,
 ) -> Result<Vec<Envelope>, &'static str> {
-    if bytes.is_empty() || bytes.len() > policy.batch_records.get() {
+    if bytes.len() > policy.batch_records.get() {
+        return Err("invalid delivery batch size");
+    }
+    decode_chain(bytes)
+}
+/// Decode one delivery batch whose size the host adjusts: any number of records, bounded
+/// only by the request bytes that carried them.
+///
+/// # Errors
+/// The batch is empty, an envelope is invalid, or the records are not one contiguous chain.
+pub fn decode_chain(bytes: &[Vec<u8>]) -> Result<Vec<Envelope>, &'static str> {
+    if bytes.is_empty() {
         return Err("invalid delivery batch size");
     }
     let mut records: Vec<Envelope> = Vec::with_capacity(bytes.len());
@@ -348,10 +369,30 @@ pub enum StartPoint {
 pub struct HostPolicy {
     /// Where a destination without a bookmark starts.
     pub start: StartPoint,
-    /// Smallest batch a slow destination is retried with.
+    /// Smallest batch: sizes are never cut below it.
     pub min_batch_records: NonZeroUsize,
-    /// Confirmed batches in a row before the batch size doubles again.
+    /// Smallest in-flight window: never cut below it.
+    pub min_in_flight: NonZeroUsize,
+    /// Steady confirmations in a row before the sizes grow one step; after a cut for rising
+    /// latency, confirmations before latency can cut again.
     pub grow_after: std::num::NonZeroU32,
+    /// Records one growth step adds to the batch.
+    pub grow_batch_records: NonZeroUsize,
+    /// Messages one growth step adds to the in-flight window.
+    pub grow_in_flight: NonZeroUsize,
+    /// Share of the sizes a cut keeps, in percent (1..=99): after a timeout, a refusal, an
+    /// error or rising latency.
+    pub keep_percent: u8,
+    /// Time per record this many percent above the steady time per record is rising latency.
+    pub latency_rise_percent: std::num::NonZeroU32,
+    /// Weight of the newest confirmation in the steady latency and rate, in percent (1..=100).
+    pub smoothing_percent: u8,
+    /// Sizes stop growing once one batch takes this share of the confirmation deadline, in
+    /// percent (1..=100).
+    pub ack_target_percent: u8,
+    /// Bytes of batches waiting for confirmation, all destinations of this host together.
+    /// The top-level value is the host's; a destination section cannot change it.
+    pub delivery_memory_bytes: NonZeroUsize,
     /// Timeouts of one record at the smallest batch before the destination stops.
     pub slow_tries: std::num::NonZeroU32,
     /// First wait after a failure, in milliseconds.
@@ -376,9 +417,24 @@ impl HostPolicy {
     ///
     /// # Errors
     /// A setting that cannot work with this package, named in the message.
-    pub fn validate(&self, batch_records: NonZeroUsize) -> Result<(), String> {
-        if self.min_batch_records > batch_records {
-            return Err("min_batch_records exceeds the package's batch size".into());
+    pub fn validate(&self, ceiling: &DeliveryPolicy) -> Result<(), String> {
+        if self.min_batch_records > ceiling.batch_records {
+            return Err("min_batch_records exceeds the host's batch ceiling".into());
+        }
+        if self.min_in_flight > ceiling.in_flight {
+            return Err("min_in_flight exceeds the host's in-flight ceiling".into());
+        }
+        if !(1..=99).contains(&self.keep_percent) {
+            return Err("keep_percent must be 1..=99".into());
+        }
+        if !(1..=100).contains(&self.smoothing_percent) {
+            return Err("smoothing_percent must be 1..=100".into());
+        }
+        if !(1..=100).contains(&self.ack_target_percent) {
+            return Err("ack_target_percent must be 1..=100".into());
+        }
+        if self.delivery_memory_bytes < ceiling.request_bytes {
+            return Err("delivery_memory_bytes is smaller than one request".into());
         }
         if self.wait_initial_ms > self.wait_max_ms {
             return Err("wait_initial_ms exceeds wait_max_ms".into());

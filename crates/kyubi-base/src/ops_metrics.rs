@@ -14,6 +14,7 @@ pub(crate) struct Sample {
     pub puback_at: Option<kyubi_core::TimestampMs>,
     pub state: Option<&'static str>,
     pub next_try: Option<kyubi_core::TimestampMs>,
+    pub sizes: Option<kyubi_core::operations::DeliverySizes>,
 }
 #[derive(Debug, Default)]
 pub(crate) struct LinkMetrics(Mutex<Sample>);
@@ -78,6 +79,9 @@ impl PublishObserver for LinkMetrics {
         let mut sample = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         sample.puback = Some(elapsed);
         sample.puback_at = Some(crate::log_view::now());
+    }
+    fn sizes(&self, sizes: &kyubi_core::operations::DeliverySizes) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).sizes = Some(*sizes);
     }
 }
 #[derive(Debug, Default)]
@@ -167,6 +171,9 @@ impl PublishObserver for Face {
     }
     fn acknowledged(&self, elapsed: Duration) {
         self.sample.acknowledged(elapsed);
+    }
+    fn sizes(&self, sizes: &kyubi_core::operations::DeliverySizes) {
+        self.sample.sizes(sizes);
     }
 }
 

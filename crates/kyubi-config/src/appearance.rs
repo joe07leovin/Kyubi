@@ -72,7 +72,7 @@ impl ConfigurationSettingsOwner for AppearanceOwner {
                     help: if id == "logo" { "Single-line artwork; empty hides the logo.".into() }
                         else if id.starts_with("semantic__") { "RGB triplet [0..255, 0..255, 0..255] or default/red/green/yellow/cyan/magenta/blue/white/black/gray. Severity is distinct from domain hue.".into() }
                         else { "Appearance only; reopen the terminal after saving. Existing collector and data are unaffected.".into() },
-                    required: id != "logo", max_bytes: field_limit, kind, default: Some(value), id }
+                    required: id != "logo", max_bytes: field_limit, kind, default: Some(value), id, apply: None }
             }).collect(), actions: Vec::new(),
         })
     }

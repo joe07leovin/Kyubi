@@ -4,6 +4,8 @@
     clippy::disallowed_types,
     reason = "opt-in write adapter owns its own session; never linked into the read process"
 )]
+pub mod package;
+
 use futures_core::Stream;
 use kyubi_command::{NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome};
 use kyubi_core::{BoxFuture, SourceChannel};

@@ -1,0 +1,27 @@
+[package]
+name = "kyubi-write-process"
+description = "Gateway package pipe: write drivers and command intake as installed packages. Host side (a WriteDriver and an intake over a child process) and package side (serve). Built on kyubi-process and the write-v1 / intake-v1 frames in kyubi-core; knows no protocol."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-core.workspace = true
+kyubi-command.workspace = true
+kyubi-process.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "io-std", "process", "rt", "sync", "time", "macros"] }
+
+[dev-dependencies]
+kyubi-core = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "pipe"
+harness = false

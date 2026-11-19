@@ -950,6 +950,7 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
                         max_bytes: 256.try_into().unwrap(),
                         kind: SetupValueKind::Endpoint,
                         default: None,
+                        apply: None,
                     },
                     SetupField {
                         id: "credential".into(),
@@ -959,6 +960,7 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
                         max_bytes: 256.try_into().unwrap(),
                         kind: SetupValueKind::Reference,
                         default: None,
+                        apply: None,
                     },
                 ],
             };

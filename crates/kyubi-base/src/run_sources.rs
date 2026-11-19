@@ -507,6 +507,7 @@ async fn previous_source(
                     SourceTransition::ReadFailed { .. }
                         | SourceTransition::StillDown { .. }
                         | SourceTransition::Recovered { .. }
+                        | SourceTransition::Revised
                 )
             {
                 found = Some((
@@ -523,7 +524,8 @@ async fn previous_source(
                 SourceTransition::Opened => return Ok(Some((at, event))),
                 SourceTransition::ReadFailed { .. }
                 | SourceTransition::StillDown { .. }
-                | SourceTransition::Recovered { .. } => {}
+                | SourceTransition::Recovered { .. }
+                | SourceTransition::Revised => {}
                 SourceTransition::Closed(opened) | SourceTransition::Failed(opened) => {
                     ensure!(&opened.log == reader.log(), "foreign source epoch");
                     let mut rows = reader.replay(opened.seq);

@@ -1,0 +1,9 @@
+# Package-owned bounds of the Sparkplug B write driver.
+# The adapter id of the channels it writes: the namespace the MQTT reader records them under.
+adapter = "mqtt"
+protocols = ["sparkplug-b"]
+runtime_threads = 1
+# Largest frame on the gateway pipe, newline included.
+frame_bytes = 16384
+# Longest wait for the package to take its settings.
+open_ms = 10000

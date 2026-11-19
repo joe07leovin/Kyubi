@@ -1,0 +1,4 @@
+values_per_second = 5
+warmup_ms = 500
+measurement_ms = 2000
+conditions = "Package simulator: loopback broker fixture, one value per topic published every 100 ms on one topic, QoS 1 held until sealed, host polling every 100 ms, supported local WAL; the measured top rate of the reader is in the package README"

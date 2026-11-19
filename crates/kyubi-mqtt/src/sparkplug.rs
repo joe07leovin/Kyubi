@@ -43,7 +43,7 @@ use crate::position::PositionFile;
 use crate::publisher::{
     PublisherConfig, PublisherConfigError, publish_bounded, read_batch, read_confirmed, wait_tokens,
 };
-use crate::sparkplug_proto::encode;
+use kyubi_sparkplug::proto::encode;
 
 const MAGIC: &[u8; 4] = b"SWBD";
 const VERSION: u8 = 1;
@@ -196,6 +196,8 @@ pub struct SparkplugPublisher<T> {
     config: PublisherConfig,
     idle_ack: Duration,
     birth_ack_allowance: usize,
+    /// Publishes awaiting `PUBACK` at once now: the host's window, never above `config.window`.
+    active: usize,
     view_rebuild_records: usize,
     tracker: AckTracker,
     tokens: HashMap<PublishToken, SeqId>,
@@ -267,6 +269,7 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
             bd_file,
             log,
             birth_ack_allowance: (settings.ack_capacity as usize).saturating_sub(config.window),
+            active: config.window,
             view_rebuild_records: settings.view_rebuild_records as usize,
             config,
             idle_ack: Duration::from_millis(
@@ -352,6 +355,16 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
     /// The persisted position.
     pub fn persisted(&self) -> Option<SeqId> {
         self.persisted
+    }
+
+    /// Publishes awaiting `PUBACK` at once from now on, 1 to the window it opened with.
+    pub fn set_window(&mut self, window: usize) {
+        self.active = window.clamp(1, self.config.window);
+    }
+
+    /// Publishes awaiting `PUBACK` at once now.
+    pub fn window(&self) -> usize {
+        self.active
     }
 
     /// The transport.
@@ -476,7 +489,7 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
                 self.refuse(&format!("{topic}: commands here are not acted on"));
                 continue;
             }
-            let Ok(payload) = crate::sparkplug_proto::decode(&payload) else {
+            let Ok(payload) = kyubi_sparkplug::proto::decode(&payload) else {
                 self.refuse("NCMD payload does not decode");
                 continue;
             };
@@ -484,7 +497,7 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
                 let name = metric.name.clone().unwrap_or_default();
                 if name == REBIRTH_METRIC
                     && metric.value
-                        == Some(crate::sparkplug_proto::metric::Value::BooleanValue(true))
+                        == Some(kyubi_sparkplug::proto::metric::Value::BooleanValue(true))
                 {
                     self.requested = true;
                     seen.push(RebirthRequest {
@@ -519,7 +532,7 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
 
     /// Publishes DDATA after what is in flight, up to the window.
     pub async fn pump(&mut self, log: &mut dyn LogReplay) -> usize {
-        let room = self.config.window.saturating_sub(self.tracker.unacked());
+        let room = self.active.saturating_sub(self.tracker.unacked());
         if room == 0 {
             return 0;
         }
