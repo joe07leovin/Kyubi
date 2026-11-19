@@ -67,6 +67,12 @@ allocations, hashing per result). Design, CQRS:
    in atomically (the CLR table swap pattern, reused); a tick never sees half of a swap.
 4. Keep round 1's workers and change sets as they are; worker count stays a setting.
 Not in this round (owner): grouping by state, a separate name dictionary.
+Targets (reviewer 2026-11-19, on the builder's options): 250 ms p99 is for the 5 % case
+(2,000 points x 100 rules, 5 % change per tick) on the laptop's release build, the reference.
+The every-point-changes case is a stress test: bounded memory, nothing lost, the source slowed
+by backpressure, catching up afterwards; its time is reported, not held to 250 ms. No per-tick
+summaries in place of results. Record and chain format stay frozen (1A0). No new allocator now;
+re-measure after this round.
 Proof: round 1's equivalence file unchanged; worst and 5 % cases with phases; resident memory;
 the time to rebuild after a large graph change (a new site's worth of things), measured; a swap
 during load never mixes versions (test); laptop number.
