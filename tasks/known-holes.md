@@ -19,19 +19,30 @@ Core product:
 - [ ] Learning across sites beyond shared naming packs and corrections: PARTLY BUILT
 - [ ] Device discovery on the network (broker listing, protocol identity requests, files as evidence): DESIGNED
 - [ ] Set-up from the screens (the Form, six steps): DESIGNED (tasks/lanes/setup-form.md)
-- [ ] Kyubi reads the real plant (Sparkplug reader): BRIEFED, waits for the CLR core
+- [ ] Kyubi reads the real plant (Sparkplug reader, two-way through the gateway, live settings):
+      BRIEFED on the shared protocol layer (tasks/lanes/protocol-layer.md); target 2026-11-21
 - [ ] DEXPI drawings and PLCopen 2.00 files: NOT STARTED
 Rules:
 - [ ] Engine speed: 13.6 s against 250 ms, 3.9 GB: SPEED ROUND NEXT
 - [x] Rules from sentences (Ask): MERGED 2026-11-19; replay waits for the engine
 - [ ] Actions sent (tickets, setpoints), signing, Git sync, versions: NOT STARTED
+Coupling (reviewer's audit 2026-11-19; the architecture test did not look here):
+- [ ] The core program welds in every role (screen, Nexo, rules, exports, workbook, terminal):
+      BRIEFED (tasks/lanes/lean-core.md)
+- [ ] The write gateway builds the OPC UA driver itself and uses MQTT's topic layout; no other
+      write driver can plug in: BRIEFED in the protocol layer lane (peer review F08)
+- [ ] The webhook destination depends on the SQL destination's crate for its row layout:
+      reviewer fixes it (layout into a shared library)
+- [ ] Settings need a restart to apply: BRIEFED (live settings in the protocol layer lane);
+      every other package listed pass or fail there
 Running it for real:
 - [ ] Sign-in with work accounts (OIDC) and roles: NOT STARTED, before the first customer
 - [ ] Installer, service, container: NOT STARTED
 - [ ] Retention (log trimming): NOT STARTED; the disk filled on 2026-11-18
-- [ ] Destinations other than Kafka unmeasured; self-adjusting sizes: NOT STARTED
-- [ ] Restart CPU spike and DNP3 order: BUILT, waiting for check; dnp3-scale capacity fails
-- [ ] Multi-site (Nexo): BUILT, two link checks being fixed
+- [ ] Self-adjusting batch sizes and window: BUILT, being checked (one test fault fixed);
+      measuring every destination: target 2026-11-25
+- [x] Restart CPU spike and DNP3 order: MERGED 2026-11-19; dnp3-scale capacity still fails
+- [x] Multi-site (Nexo) first piece: MERGED 2026-11-19; screens and a second site: M4
 - [ ] Security design (zones, users, certificates, IEC 62443): NOT STARTED
 
 ## Checklist (kept current; the stored copy of what the owner sees in reports)
