@@ -53,19 +53,23 @@ Like a Sparkplug birth then data: full state now and then, otherwise changes onl
 - Rules: no hard-coded intervals or sizes (sealed settings), no protocol words, reuse of the
   existing checkpoint and settings records; `tools/affected.py` output pasted.
 
-## Round 2 (owner 2026-11-19: "same compression logic: one id per type and run across it")
+## Round 2 (owner 2026-11-19: "only CQRS makes sense here")
 Push to main-work/rules-speed only. Remaining cost is per check (~10 µs: text-keyed maps, ~50
-allocations, SHA-256 per result key, serial sealing). Design:
-1. One id per name, like Sparkplug aliases: rules, things, points, units and qualities become
-   small integers in one dictionary built when plans compile; reuse the CLR's compiled table ids
-   where they exist, never a second dictionary. Text appears only at the edges (records, screens).
-2. Same type together: rule states as arrays per plan (struct of arrays), one tight loop per
-   plan over its instances; no per-slot maps; no allocation in the loop.
-3. Result keys hashed once at compile, not per tick.
-4. Records encoded in parallel (bytes ready per worker); only the hash-chain link is serial.
-5. Storage compression (dictionary + general-purpose codec) belongs to the retention lane, not
-   here; note what it would gain.
-Proof as round 1: equivalence file unchanged, worst and 5 % cases, phases, laptop number.
+allocations, hashing per result). Design, CQRS:
+1. Write side (truth, unchanged): the plant model graph and the sealed log of readings.
+2. Read side (for speed): when plans compile, each plan's graph questions ("every pump on
+   line 2") are answered once and the plan gets one flat table: a row per thing it applies to,
+   a column per value or state it needs, positions instead of text inside the loop. Text only at
+   the edges (records, screens). No per-slot maps, no allocation in the loop.
+3. The read tables live in memory only and are derived: rebuilt from the graph and the last
+   checkpoint, never stored. Each is stamped with the graph version it was built from; every
+   result carries that stamp. A graph change rebuilds the affected plans' tables and swaps them
+   in atomically (the CLR table swap pattern, reused); a tick never sees half of a swap.
+4. Keep round 1's workers and change sets as they are; worker count stays a setting.
+Not in this round (owner): grouping by state, a separate name dictionary.
+Proof: round 1's equivalence file unchanged; worst and 5 % cases with phases; resident memory;
+the time to rebuild after a large graph change (a new site's worth of things), measured; a swap
+during load never mixes versions (test); laptop number.
 
 ## Result
 Commit: see branch head. Changed: kyubi-rules-engine only (runtime, slots, host, world,
