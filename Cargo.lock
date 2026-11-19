@@ -2647,6 +2647,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-mqtt-subscribe"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "kyubi-core",
+ "kyubi-source-process",
+ "rumqttc",
+ "serde",
+ "tokio",
+]
+
+[[package]]
 name = "kyubi-names"
 version = "0.1.0"
 dependencies = [
@@ -3331,6 +3344,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-mqtt-in"
+version = "0.1.0"
+dependencies = [
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-mqtt-subscribe",
+ "kyubi-source-process",
+ "rumqttc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "native-mtconnect"
 version = "0.1.0"
 dependencies = [
@@ -3373,6 +3402,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-nats"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "kyubi-sink-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+ "zeroize",
+]
+
+[[package]]
 name = "native-postgres"
 version = "0.1.0"
 dependencies = [
@@ -3393,6 +3437,38 @@ dependencies = [
  "tokio",
  "tokio-postgres",
  "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-rabbitmq"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "kyubi-sink-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
+name = "native-sparkplug-in"
+version = "0.1.0"
+dependencies = [
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-mqtt",
+ "kyubi-mqtt-subscribe",
+ "kyubi-source-process",
+ "prost",
+ "rumqttc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
  "toml",
 ]
 

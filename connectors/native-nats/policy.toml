@@ -1,0 +1,17 @@
+# Bounded protocol I/O for the NATS client and its loopback simulator.
+namespace = "nats"
+runtime_threads = 2
+# Longest protocol control line accepted (INFO can list cluster URLs).
+line_bytes = 65536
+# Header budget per publish (NATS/1.0, message id, stream, log, key).
+header_bytes = 4096
+# Largest reply payload accepted from the server (a PubAck is under 200 bytes).
+reply_bytes = 65536
+# Connect, INFO and the first PONG must arrive within this time.
+timeout_ms = 5000
+# Simulator only: announced version, refused version, its stream and limits.
+fixture_version = "2.10.22"
+unsupported_version = "2.1.0"
+simulator_subject = "evidence"
+simulator_stream = "evidence"
+simulator_max_payload = 1048576

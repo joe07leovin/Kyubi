@@ -1,0 +1,29 @@
+# Loopback broker with the fixture edge node, then a real Mosquitto broker in Docker
+# (exact tag, the same owned broker script as the MQTT subscribe-in package).
+[[case]]
+id = "sparkplug-in"
+policy = { interval_ms = 50 }
+artifact = "{root}/target/debug/native-sparkplug-in{suffix}"
+manifest_command = ["{root}/target/debug/native-sparkplug-in{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-sparkplug-in"]]
+simulator_command = ["{root}/target/debug/native-sparkplug-in{suffix}", "--simulate", "127.0.0.1:{port}"]
+ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
+settings = { host = "127.0.0.1", port = "{port}", client_id = "{owner}", group = "plant" }
+channels = [{ protocol = { namespace = "sparkplug-b" }, address = "plant/edge1//Counter", encoding = "u64be" }, { protocol = { namespace = "sparkplug-b" }, address = "plant/edge1//Temperature", encoding = "f64be" }, { protocol = { namespace = "sparkplug-b" }, address = "plant/edge1/dev1/Level", encoding = "f32be" }]
+
+[[case]]
+id = "sparkplug-in-mosquitto"
+policy = { interval_ms = 50 }
+artifact = "{root}/target/debug/native-sparkplug-in{suffix}"
+manifest_command = ["{root}/target/debug/native-sparkplug-in{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+requires_commands = ["docker"]
+image_files = ["connectors/native-mqtt-in/smoke-broker.toml"]
+skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
+prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-sparkplug-in"]]
+prepare_commands = [["{python}", "{root}/connectors/native-mqtt-in/smoke_broker.py", "--prepare"]]
+simulator_command = ["{python}", "{root}/connectors/native-mqtt-in/smoke_broker.py", "{owner}", "{port}", "{root}/target/debug/native-sparkplug-in{suffix}", "spBv1.0/plant/NDATA/edge1"]
+ready_line = "READY"
+cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
+settings = { host = "127.0.0.1", port = "{port}", client_id = "{owner}", group = "plant" }
+channels = [{ protocol = { namespace = "sparkplug-b" }, address = "plant/edge1//Counter", encoding = "u64be" }, { protocol = { namespace = "sparkplug-b" }, address = "plant/edge1//Temperature", encoding = "f64be" }, { protocol = { namespace = "sparkplug-b" }, address = "plant/edge1/dev1/Level", encoding = "f32be" }]

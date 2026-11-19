@@ -1,0 +1,37 @@
+# Loopback simulator first, then a real RabbitMQ broker in Docker with an independent consumer.
+[[case]]
+id = "native-rabbitmq"
+artifact = "{root}/target/debug/native-rabbitmq{suffix}"
+manifest_command = ["{root}/target/debug/native-rabbitmq{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/template-source/smoke.toml"
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-rabbitmq"]]
+simulator_command = ["{root}/target/debug/native-rabbitmq{suffix}", "--simulate", "127.0.0.1:{port}", "{receipts}"]
+ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
+settings = { endpoint = "{endpoint}", routing_key = "evidence", authentication = "anonymous" }
+consumed_kinds = ["reading", "gap", "other"]
+duplicates = "identical-evidence"
+duplicate_reason = "A batch interrupted before its publisher confirms is published again from the saved position; repeats carry the same sealed bytes."
+
+[[case]]
+id = "native-rabbitmq-broker"
+artifact = "{root}/target/debug/native-rabbitmq{suffix}"
+manifest_command = ["{root}/target/debug/native-rabbitmq{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/template-source/smoke.toml"
+requires_commands = ["docker"]
+image_files = ["connectors/native-rabbitmq/smoke-broker.toml"]
+skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
+prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-rabbitmq"], ["cargo", "build", "--locked", "-p", "native-rabbitmq", "--example", "rabbitmq_smoke_consumer"]]
+prepare_commands = [["{python}", "{root}/connectors/native-rabbitmq/smoke_broker.py", "--prepare"]]
+simulator_command = ["{python}", "{root}/connectors/native-rabbitmq/smoke_broker.py", "{owner}", "{port}", "{receipts}"]
+ready_line = "READY"
+cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
+consumed_kinds = ["reading", "gap", "other"]
+settings = { endpoint = "127.0.0.1:{port}", virtual_host = "/", exchange = "", routing_key = "evidence", authentication = "anonymous" }
+duplicates = "identical-evidence"
+duplicate_reason = "RabbitMQ has no publish deduplication: a batch interrupted before its publisher confirms is published again from the saved position; repeats carry the same sealed bytes."
+
+failure_checks = [
+  { id = "missing-exchange", settings = { exchange = "missing-evidence" }, expect = "NOT_FOUND|404" },
+  { id = "wrong-password", settings = { exchange = "", authentication = "password", username = "env:KYUBI_SMOKE_USER", password = "env:KYUBI_SMOKE_WRONG_PASSWORD" }, environment = { KYUBI_SMOKE_USER = "guest", KYUBI_SMOKE_WRONG_PASSWORD = "intentionally-wrong-fixture-password" }, expect = "ACCESS_REFUSED|403" },
+]

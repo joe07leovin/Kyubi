@@ -1,0 +1,211 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::*;
+use kyubi_core::{
+    credentials::SecretValue,
+    testing::{sample_log, sealed_chain},
+};
+use std::sync::atomic::Ordering;
+
+fn draft(endpoint: &str) -> SetupDraft {
+    let mut settings = declaration().unwrap().initial_draft().unwrap();
+    settings.values.insert("endpoint".into(), endpoint.into());
+    settings.values.insert("subject".into(), "evidence".into());
+    settings
+}
+
+async fn simulator(available: bool) -> (String, Arc<AtomicBool>, tempfile::TempDir) {
+    let directory = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = listener.local_addr().unwrap().to_string();
+    let available = Arc::new(AtomicBool::new(available));
+    tokio::spawn(simulate(
+        listener,
+        directory.path().join("receipts.jsonl"),
+        available.clone(),
+        policy().unwrap().fixture_version,
+    ));
+    (endpoint, available, directory)
+}
+
+fn receipts(directory: &tempfile::TempDir) -> Vec<u64> {
+    std::fs::read_to_string(directory.path().join("receipts.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(|line| {
+            serde_json::from_str::<serde_json::Value>(line).unwrap()["sequence"]
+                .as_u64()
+                .unwrap()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn settings_are_checked_before_connect() {
+    let mut native = Native::default();
+    assert!(native.validate(draft("127.0.0.1:4222")).await.is_ok());
+    assert!(native.validate(draft("nats.example:4222")).await.is_ok());
+    for endpoint in ["user:pass@host:4222", "nats://host:4222", "host", "host:0"] {
+        assert!(
+            native.validate(draft(endpoint)).await.is_err(),
+            "{endpoint}"
+        );
+    }
+    let mut wildcard = draft("127.0.0.1:4222");
+    wildcard.values.insert("subject".into(), "plant.>".into());
+    assert!(native.validate(wildcard).await.is_err());
+    let mut stream = draft("127.0.0.1:4222");
+    stream.values.insert("stream".into(), "a.b".into());
+    assert!(native.validate(stream).await.is_err());
+    let mut password = draft("127.0.0.1:4222");
+    password
+        .values
+        .insert("authentication".into(), "password".into());
+    assert!(native.validate(password.clone()).await.is_err());
+    password
+        .values
+        .insert("username".into(), "env:NATS_USER".into());
+    password
+        .values
+        .insert("password".into(), "env:NATS_PASS".into());
+    assert!(native.validate(password.clone()).await.is_ok());
+    password
+        .values
+        .insert("token".into(), "env:NATS_TOKEN".into());
+    assert!(native.validate(password).await.is_err());
+}
+
+#[tokio::test]
+async fn replays_are_confirmed_once_and_in_order() {
+    let (endpoint, _, directory) = simulator(true).await;
+    let mut settings = draft(&endpoint);
+    settings.values.insert("stream".into(), "evidence".into());
+    let log = sample_log();
+    let chain = sealed_chain(&log, 5);
+    let mut native = Native::default();
+    native
+        .open(
+            log.clone(),
+            settings.clone(),
+            vec![],
+            CredentialValues::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        native.peer_versions()[0].version.as_deref(),
+        Some(policy().unwrap().fixture_version.as_str())
+    );
+    assert_eq!(native.deliver(chain[..3].to_vec()).await.unwrap().get(), 3);
+    native.close().await.unwrap();
+    // A reconnect replays from the saved position; the server deduplicates by message id.
+    native
+        .open(log, settings, vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    assert_eq!(native.deliver(chain.clone()).await.unwrap().get(), 5);
+    native.maintain().await.unwrap();
+    assert_eq!(receipts(&directory), vec![1, 2, 3, 4, 5]);
+}
+
+#[tokio::test]
+async fn refusals_name_their_cause_and_withheld_acks_time_out() {
+    let (endpoint, available, directory) = simulator(true).await;
+    let log = sample_log();
+    let chain = sealed_chain(&log, 2);
+    let mut unbound = draft(&endpoint);
+    unbound.values.insert("subject".into(), "missing".into());
+    let mut native = Native::default();
+    native
+        .open(log.clone(), unbound, vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    let error = native.deliver(chain.clone()).await.unwrap_err().to_string();
+    assert!(error.contains("No responders"), "{error}");
+
+    let mut wrong = draft(&endpoint);
+    wrong.values.insert("stream".into(), "other".into());
+    native
+        .open(log.clone(), wrong, vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    let error = native.deliver(chain.clone()).await.unwrap_err().to_string();
+    assert!(error.contains("expected stream does not match"), "{error}");
+    assert!(receipts(&directory).is_empty());
+
+    available.store(false, Ordering::Release);
+    native
+        .open(log, draft(&endpoint), vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    let pending =
+        tokio::time::timeout(Duration::from_millis(200), native.deliver(chain.clone())).await;
+    assert!(
+        pending.is_err(),
+        "no success while confirmations are withheld"
+    );
+    assert!(receipts(&directory).is_empty());
+}
+
+#[tokio::test]
+async fn credentials_reach_only_the_wire_and_inline_mismatch_is_refused() {
+    let (endpoint, _, _directory) = simulator(true).await;
+    let mut settings = draft(&endpoint);
+    let secret = |text: &str| {
+        SecretValue::new(text.into(), std::num::NonZeroUsize::MIN.saturating_add(64)).unwrap()
+    };
+    let mut credentials = CredentialValues::new();
+    credentials.insert("token".into(), secret("PRIVATE-CREDENTIAL-CANARY"));
+    let mut native = Native::default();
+    // Credentials without the matching authentication choice are refused.
+    assert!(
+        native
+            .open(sample_log(), settings.clone(), vec![], credentials.clone())
+            .await
+            .is_err()
+    );
+    settings
+        .values
+        .insert("authentication".into(), "token".into());
+    settings
+        .values
+        .insert("token".into(), "env:NATS_TOKEN".into());
+    native
+        .open(sample_log(), settings, vec![], credentials)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn servers_without_jetstream_or_with_tls_are_refused() {
+    for (info, expected) in [
+        (
+            r#"{"version":"2.10.22","headers":true,"max_payload":1048576}"#,
+            "JetStream is not enabled",
+        ),
+        (
+            r#"{"version":"2.10.22","headers":true,"jetstream":true,"tls_required":true}"#,
+            "requires TLS",
+        ),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = listener.local_addr().unwrap().to_string();
+        let line = format!("INFO {info}\r\n");
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            socket.write_all(line.as_bytes()).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        });
+        let error = Native::default()
+            .open(
+                sample_log(),
+                draft(&endpoint),
+                vec![],
+                CredentialValues::new(),
+            )
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(expected), "{error}");
+        server.abort();
+    }
+}

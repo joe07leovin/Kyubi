@@ -1,0 +1,17 @@
+# Connection budgets and loopback simulator settings for the RabbitMQ package.
+namespace = "rabbitmq"
+runtime_threads = 2
+# Largest AMQP frame this package accepts or sends (RabbitMQ's default frame_max).
+frame_bytes = 131072
+# Connect, login and channel setup deadline.
+timeout_ms = 5000
+# Heartbeat seconds offered to the server; 0 disables heartbeats.
+heartbeat_seconds = 30
+# How long close waits for the server's close-ok.
+close_ms = 1000
+# Simulator: the version it announces, and one the package must refuse.
+fixture_version = "4.1.0"
+unsupported_version = "3.7.0"
+# Simulator: the routing key with a bound queue, and one whose messages it refuses (basic.nack).
+simulator_routing_key = "evidence"
+simulator_refuse_key = "refused"

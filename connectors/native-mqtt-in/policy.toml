@@ -1,0 +1,12 @@
+# Package budgets; the fixture values drive only the loopback simulator.
+namespace = "mqtt"
+runtime_threads = 2
+keep_alive_ms = 30000
+connect_timeout_ms = 5000
+pull_ms = 200
+retry_ms = 1000
+max_packet_bytes = 262144
+browse_ms = 1000
+browse_channels = 10000
+fixture_period_ms = 10
+fixture_queue = 4096
