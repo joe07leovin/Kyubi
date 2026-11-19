@@ -1,12 +1,21 @@
+#![deny(
+    missing_debug_implementations,
+    clippy::allow_attributes_without_reason,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc
+)]
 //! Read-only MQTT source package, plus the real-plant tools: `record` (read only),
 //! `replay` and `plant` (into a loopback broker only), `shape` and a loopback `broker`.
-use kyubi_mqtt::source::{
+use native_mqtt_in::{
     broker::{Broker, Options},
     package::{self, DOCUMENTS},
     recording::{self, Speed},
     session::Endpoint,
 };
 use std::{path::PathBuf, time::Duration};
+
+/// A command-line failure: a usage message or a package error, with its cause.
+type Failure = Box<dyn std::error::Error + Send + Sync>;
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter()
@@ -20,10 +29,10 @@ fn all<'a>(args: &'a [String], name: &str) -> Vec<&'a str> {
         .map(|w| w[1].as_str())
         .collect()
 }
-fn need<'a>(args: &'a [String], name: &str) -> Result<&'a str, String> {
-    flag(args, name).ok_or_else(|| format!("Missing {name}"))
+fn need<'a>(args: &'a [String], name: &str) -> Result<&'a str, Failure> {
+    flag(args, name).ok_or_else(|| format!("Missing {name}").into())
 }
-fn speed(args: &[String]) -> Result<Speed, String> {
+fn speed(args: &[String]) -> Result<Speed, Failure> {
     match flag(args, "--speed").unwrap_or("max") {
         "max" => Ok(Speed::Max),
         n => n
@@ -34,7 +43,7 @@ fn speed(args: &[String]) -> Result<Speed, String> {
             .ok_or_else(|| "--speed is max or a positive factor".into()),
     }
 }
-fn secret(variable: Option<&str>) -> Result<Option<kyubi_core::credentials::SecretValue>, String> {
+fn secret(variable: Option<&str>) -> Result<Option<kyubi_core::credentials::SecretValue>, Failure> {
     let Some(variable) = variable else {
         return Ok(None);
     };
@@ -45,7 +54,7 @@ fn secret(variable: Option<&str>) -> Result<Option<kyubi_core::credentials::Secr
         .map_err(|_| "Invalid secret".into())
 }
 
-async fn record(args: &[String]) -> Result<(), String> {
+async fn record(args: &[String]) -> Result<(), Failure> {
     let policy = DOCUMENTS.policy()?;
     let host = need(args, "--host")?.to_owned();
     let port: u16 = need(args, "--port")?
@@ -95,7 +104,9 @@ async fn record(args: &[String]) -> Result<(), String> {
         host,
         port,
         tls,
-        client_id: package::client_id(flag(args, "--client-prefix").unwrap_or("kyubi-dev-")),
+        client_id: package::client_id(
+            flag(args, "--client-prefix").unwrap_or(&policy.tools.record_client_prefix),
+        ),
         keep_alive: Duration::from_millis(policy.keep_alive_ms.get()),
         login,
         max_packet_bytes: policy.max_packet_bytes.get(),
@@ -121,6 +132,8 @@ async fn record(args: &[String]) -> Result<(), String> {
                     .parse()
                     .map_err(|_| "Invalid --max-seconds")?,
             ),
+            queue: policy.tools.record_queue.get(),
+            close: Duration::from_millis(policy.close_ms.get()),
         },
     )
     .await?;
@@ -131,9 +144,16 @@ async fn record(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-async fn run(args: Vec<String>) -> Result<(), String> {
+async fn run(args: Vec<String>) -> Result<(), Failure> {
     let policy = DOCUMENTS.policy()?;
-    let read_bound = 4 * 1024 * 1024 * 1024_u64;
+    let read_bound = policy.tools.recording_read_bytes.get();
+    let publishing = recording::Publishing::from(&policy);
+    let fixture = |factor: usize| {
+        Options::new(
+            policy.max_packet_bytes.get().saturating_mul(factor),
+            policy.tools.fixture_queue.get(),
+        )
+    };
     match args.first().map(String::as_str) {
         Some("--package-manifest") => {
             if args.len() != 4 {
@@ -151,11 +171,8 @@ async fn run(args: Vec<String>) -> Result<(), String> {
             let listen = need(&args, "--listen")?
                 .parse()
                 .map_err(|_| "Invalid --listen")?;
-            let broker = Broker::start(
-                listen,
-                Options::new(policy.max_packet_bytes.get().saturating_mul(4), 65_536),
-            )
-            .await?;
+            let broker =
+                Broker::start(listen, fixture(policy.tools.fixture_packet_factor.get())).await?;
             println!("READY {}", broker.address());
             std::future::pending::<()>().await;
             Ok(())
@@ -174,29 +191,26 @@ async fn run(args: Vec<String>) -> Result<(), String> {
                 .parse()
                 .map_err(|_| "Invalid port")?,
             };
-            let broker =
-                Broker::start(listen, Options::new(policy.max_packet_bytes.get(), 65_536)).await?;
+            let broker = Broker::start(listen, fixture(1)).await?;
             println!("READY {}", broker.address());
-            let period = Duration::from_millis(
-                flag(&args, "--period-ms")
-                    .unwrap_or("100")
-                    .parse()
-                    .map_err(|_| "Invalid --period-ms")?,
-            );
+            let period = match flag(&args, "--period-ms") {
+                Some(ms) => Duration::from_millis(ms.parse().map_err(|_| "Invalid --period-ms")?),
+                None => Duration::from_millis(policy.tools.simulate_period_ms.get()),
+            };
             let mut n = 0u64;
             loop {
                 n += 1;
                 let message = vec![(
-                    "plant/line1/pump3/speed".to_owned(),
+                    policy.tools.simulate_topic.clone(),
                     n.to_string().into_bytes(),
                     0,
                 )];
                 recording::publish(
                     broker.address(),
-                    &package::client_id("kyubi-simulate-"),
+                    &package::client_id(&policy.tools.simulate_client_prefix),
                     &message,
                     Speed::Max,
-                    policy.max_packet_bytes.get(),
+                    &publishing,
                 )
                 .await?;
                 tokio::time::sleep(period).await;
@@ -204,36 +218,37 @@ async fn run(args: Vec<String>) -> Result<(), String> {
         }
         Some("record") => record(&args).await,
         Some("replay") => {
-            let recording =
-                recording::read(&PathBuf::from(need(&args, "--recording")?), read_bound)?;
+            let recording = read(need(&args, "--recording")?, read_bound).await?;
             let sent = recording::publish(
                 need(&args, "--broker")?
                     .parse()
                     .map_err(|_| "Invalid --broker")?,
-                &package::client_id("kyubi-replay-"),
+                &package::client_id(&policy.tools.replay_client_prefix),
                 &recording.messages,
                 speed(&args)?,
-                policy.max_packet_bytes.get(),
+                &publishing,
             )
             .await?;
             println!("REPLAYED messages={sent}");
             Ok(())
         }
         Some("shape") => {
-            let recording =
-                recording::read(&PathBuf::from(need(&args, "--recording")?), read_bound)?;
+            let recording = read(need(&args, "--recording")?, read_bound).await?;
             let seed = need(&args, "--seed")?
                 .parse()
                 .map_err(|_| "Invalid --seed")?;
             let plan = recording::shape(&recording, seed);
             let out = PathBuf::from(need(&args, "--out")?);
-            let text = serde_json::to_string_pretty(&plan).map_err(|e| e.to_string())?;
-            std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&out)
-                .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()))
-                .map_err(|e| format!("Cannot write the plan: {}", e.kind()))?;
+            let text = serde_json::to_string_pretty(&plan)?;
+            tokio::task::spawn_blocking(move || {
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&out)
+                    .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()))
+            })
+            .await?
+            .map_err(|e| format!("Cannot write the plan: {}", e.kind()))?;
             println!(
                 "SHAPED groups={} other={} duration_ms={}",
                 plan.groups.len(),
@@ -243,7 +258,8 @@ async fn run(args: Vec<String>) -> Result<(), String> {
             Ok(())
         }
         Some("plant") => {
-            let text = std::fs::read_to_string(need(&args, "--plan")?)
+            let text = tokio::fs::read_to_string(need(&args, "--plan")?)
+                .await
                 .map_err(|e| format!("Cannot read the plan: {}", e.kind()))?;
             let plan: recording::Plan = serde_json::from_str(&text).map_err(|_| "Invalid plan")?;
             let messages = recording::plant(&plan);
@@ -251,29 +267,35 @@ async fn run(args: Vec<String>) -> Result<(), String> {
                 need(&args, "--broker")?
                     .parse()
                     .map_err(|_| "Invalid --broker")?,
-                &package::client_id("kyubi-plant-"),
+                &package::client_id(&policy.tools.plant_client_prefix),
                 &messages,
                 speed(&args)?,
-                policy.max_packet_bytes.get(),
+                &publishing,
             )
             .await?;
             println!("PLANTED messages={sent}");
             Ok(())
         }
-        _ => package::serve(&args).await,
+        _ => Ok(package::serve(&args).await?),
     }
+}
+
+/// Read and verify a recording on the blocking pool: it can be large.
+async fn read(path: &str, bound: u64) -> Result<recording::Recording, Failure> {
+    let path = PathBuf::from(path);
+    Ok(tokio::task::spawn_blocking(move || recording::read(&path, bound)).await??)
 }
 
 fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let result = DOCUMENTS.policy().and_then(|policy| {
+    let result = (|| -> Result<(), Failure> {
+        let policy = DOCUMENTS.policy()?;
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(policy.runtime_threads.get())
             .enable_all()
-            .build()
-            .map_err(|e| e.to_string())?
+            .build()?
             .block_on(run(args))
-    });
+    })();
     match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(cause) => {

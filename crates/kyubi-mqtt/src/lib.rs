@@ -15,7 +15,7 @@ pub mod sparkplug_proto;
 mod transport;
 
 pub use builder::DEFAULT_FAILOVER_AFTER;
-pub use builder::{Credentials, MqttKokonoeTransportBuilder, TlsOptions};
+pub use builder::{Credentials, MqttKokonoeTransportBuilder, TlsMaterialError, TlsOptions};
 pub use position::{PositionFile, PositionLoad};
 pub use publisher::{
     KokonoeEncoder, KokonoePublisher, MAX_ACK_TIMEOUT, MAX_WINDOW, MIN_ACK_TIMEOUT,
@@ -58,6 +58,3 @@ mod selection;
 mod schema_fixture;
 
 pub mod layout;
-
-/// Read-only source role over the same connection and codec code.
-pub mod source;

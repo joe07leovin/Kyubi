@@ -1,10 +1,10 @@
 //! One read-only MQTT 3.1.1 subscription. The connection, TLS and credentials are the
 //! output's own (`TlsOptions`, `Credentials`). Nothing is published: QoS 1 deliveries
 //! are acknowledged by hand, and only once Kyubi has sealed what they carried.
-use crate::{Credentials, TlsOptions};
+use kyubi_mqtt::{Credentials, TlsOptions};
 use rumqttc::{
     AsyncClient, ConnectReturnCode, ConnectionError, Event, EventLoop, MqttOptions, Packet,
-    Publish, QoS, StateError, SubscribeFilter, SubscribeReasonCode, TlsConfiguration, Transport,
+    Publish, QoS, StateError, SubscribeFilter, SubscribeReasonCode,
 };
 use std::{collections::VecDeque, time::Duration};
 use tokio::time::{Instant, timeout_at};
@@ -140,11 +140,10 @@ impl Subscription {
             .set_manual_acks(true)
             .set_inflight(endpoint.inflight);
         if let Some(login) = &endpoint.login {
-            options.set_credentials(login.username(), login.password());
+            login.apply(&mut options);
         }
         if let Some(tls) = &endpoint.tls {
-            let config = tls.client_config().map_err(|_| Failure::Tls)?;
-            options.set_transport(Transport::Tls(TlsConfiguration::Rustls(config)));
+            options.set_transport(tls.transport().map_err(|_| Failure::Tls)?);
         }
         // Room for one acknowledgement per delivery in flight, plus the subscription.
         let (client, mut events) = AsyncClient::new(options, usize::from(endpoint.inflight) + 1);

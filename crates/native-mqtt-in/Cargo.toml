@@ -1,0 +1,37 @@
+[package]
+name = "native-mqtt-in"
+description = "Read-only MQTT and Sparkplug B source package, built on the shared MQTT library (kyubi-mqtt: connection, TLS, credentials, Sparkplug codec), the shared translation core (kyubi-clr) and the shared sealed-through handoff (kyubi-push-source)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+[package.metadata.kyubi]
+package = true
+[[bin]]
+name = "native-mqtt-in"
+path = "src/main.rs"
+[dependencies]
+kyubi-mqtt.workspace = true
+kyubi-clr = { path = "../kyubi-clr" }
+kyubi-push-source = { path = "../kyubi-push-source" }
+kyubi-core.workspace = true
+kyubi-source-process.workspace = true
+kyubi-process.workspace = true
+async-trait.workspace = true
+bytes.workspace = true
+influxdb-line-protocol = "2.0.0"
+prost.workspace = true
+rumqttc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "io-std", "io-util", "net", "fs"] }
+[dev-dependencies]
+kyubi-core = { workspace = true, features = ["test-support"] }
+kyubi-push-source = { path = "../kyubi-push-source", features = ["test-support"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time", "test-util"] }
+[lints]
+workspace = true

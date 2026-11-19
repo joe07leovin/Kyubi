@@ -3,11 +3,11 @@
 //! deliveries left unacknowledged at the broker) until the host reports them sealed;
 //! when the handoff is full the reader stops reading the broker, which slows the far
 //! side instead of losing anything.
-use super::{
+use crate::{
+    Error,
     language::{Loaded, Out, Reader, STATUS_HISTORICAL, STATUS_NO_BIRTH, Scope},
     session::{Acker, Endpoint, Failure, Subscription},
 };
-use crate::{Credentials, TlsOptions};
 use async_trait::async_trait;
 use kyubi_core::{
     GapCause,
@@ -19,6 +19,7 @@ use kyubi_core::{
     credentials::{CredentialDeclaration, CredentialPurpose, CredentialValues, SecretValue},
     operations::LinkState,
 };
+use kyubi_mqtt::{Credentials, TlsOptions};
 use kyubi_push_source::handoff::{Bounds, Handoff, Release};
 use kyubi_source_process::server::{Backend, ReplyBudget, RequestContext};
 use rumqttc::{Publish, QoS};
@@ -68,6 +69,44 @@ pub struct Policy {
     pub empty_subscription_ms: u64,
     /// Bounds for language files and translated messages.
     pub limits: kyubi_clr::Limits,
+    /// Real-plant tools and loopback fixtures.
+    pub tools: Tools,
+}
+
+/// Bounds and names for the real-plant tools and the loopback fixtures; all data.
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tools {
+    /// Largest recording file read by replay and shape.
+    pub recording_read_bytes: NonZeroU64,
+    /// Received messages waiting for the recorder's file writer.
+    pub record_queue: NonZeroUsize,
+    /// Recorder client id prefix.
+    pub record_client_prefix: String,
+    /// Replay client id prefix.
+    pub replay_client_prefix: String,
+    /// Look-alike plant client id prefix.
+    pub plant_client_prefix: String,
+    /// Simulator client id prefix.
+    pub simulate_client_prefix: String,
+    /// Keep-alive of a loopback publisher.
+    pub publish_keep_alive_ms: NonZeroU64,
+    /// Messages a loopback publisher keeps in flight.
+    pub publish_inflight: std::num::NonZeroU16,
+    /// Longest wait for every PUBACK.
+    pub publish_ack_wait_ms: NonZeroU64,
+    /// How often the PUBACK count is checked.
+    pub publish_poll_ms: NonZeroU64,
+    /// Orderly close wait of a loopback publisher.
+    pub publish_close_ms: NonZeroU64,
+    /// Fixture broker: queued packets per client.
+    pub fixture_queue: NonZeroUsize,
+    /// Fixture broker packet bound, as a multiple of `max_packet_bytes`.
+    pub fixture_packet_factor: NonZeroUsize,
+    /// The simulator's topic.
+    pub simulate_topic: String,
+    /// The simulator's period.
+    pub simulate_period_ms: NonZeroU64,
 }
 
 /// Immutable package documents.
@@ -85,10 +124,10 @@ pub struct Documents {
 
 /// The shipped package documents.
 pub static DOCUMENTS: Documents = Documents {
-    setup: include_str!("../../../../connectors/native-mqtt-in/setup.toml"),
-    policy: include_str!("../../../../connectors/native-mqtt-in/policy.toml"),
-    versions: include_str!("../../../../connectors/native-mqtt-in/versions.toml"),
-    rating: include_str!("../../../../connectors/native-mqtt-in/rating.toml"),
+    setup: include_str!("../../../connectors/native-mqtt-in/setup.toml"),
+    policy: include_str!("../../../connectors/native-mqtt-in/policy.toml"),
+    versions: include_str!("../../../connectors/native-mqtt-in/versions.toml"),
+    rating: include_str!("../../../connectors/native-mqtt-in/rating.toml"),
 };
 
 /// Language files shipped in the package; a reviewed file of the same or a new name
@@ -96,27 +135,27 @@ pub static DOCUMENTS: Documents = Documents {
 const LANGUAGES: [(&str, &str); 6] = [
     (
         "sparkplug-b.json",
-        include_str!("../../../../connectors/native-mqtt-in/languages/sparkplug-b.json"),
+        include_str!("../../../connectors/native-mqtt-in/languages/sparkplug-b.json"),
     ),
     (
         "topic-value.json",
-        include_str!("../../../../connectors/native-mqtt-in/languages/topic-value.json"),
+        include_str!("../../../connectors/native-mqtt-in/languages/topic-value.json"),
     ),
     (
         "uns-json.json",
-        include_str!("../../../../connectors/native-mqtt-in/languages/uns-json.json"),
+        include_str!("../../../connectors/native-mqtt-in/languages/uns-json.json"),
     ),
     (
         "iot-gateway-json.json",
-        include_str!("../../../../connectors/native-mqtt-in/languages/iot-gateway-json.json"),
+        include_str!("../../../connectors/native-mqtt-in/languages/iot-gateway-json.json"),
     ),
     (
         "opcua-pubsub-json.json",
-        include_str!("../../../../connectors/native-mqtt-in/languages/opcua-pubsub-json.json"),
+        include_str!("../../../connectors/native-mqtt-in/languages/opcua-pubsub-json.json"),
     ),
     (
         "influx-line.json",
-        include_str!("../../../../connectors/native-mqtt-in/languages/influx-line.json"),
+        include_str!("../../../connectors/native-mqtt-in/languages/influx-line.json"),
     ),
 ];
 
@@ -128,19 +167,21 @@ impl Documents {
     /// Decode the package bounds.
     /// # Errors
     /// The document is malformed or a translation bound is zero.
-    pub fn policy(&self) -> Result<Policy, String> {
-        let policy: Policy = kyubi_source_process::data::toml("policy.toml", self.policy)?;
-        policy.limits.validate().map_err(|e| e.to_string())?;
+    pub fn policy(&self) -> Result<Policy, Error> {
+        let policy: Policy = kyubi_source_process::data::toml("policy.toml", self.policy)
+            .map_err(Error::Document)?;
+        policy.limits.validate().map_err(Error::Limits)?;
         if !policy.keep_alive_ms.get().is_multiple_of(1000) {
-            return Err("keep_alive_ms must be whole seconds".into());
+            return Err(Error::Refused("keep_alive_ms must be whole seconds"));
         }
         Ok(policy)
     }
     /// Decode the setup form, with the empty-subscription default from the bounds.
     /// # Errors
     /// The documents are malformed.
-    pub fn declaration(&self) -> Result<SetupAdapter, String> {
-        let mut setup: SetupAdapter = kyubi_source_process::data::toml("setup.toml", self.setup)?;
+    pub fn declaration(&self) -> Result<SetupAdapter, Error> {
+        let mut setup: SetupAdapter =
+            kyubi_source_process::data::toml("setup.toml", self.setup).map_err(Error::Document)?;
         let policy = self.policy()?;
         if let Some(field) = setup
             .fields
@@ -154,9 +195,9 @@ impl Documents {
     /// Declared protocols plus the sealed-through receipt.
     /// # Errors
     /// The document is malformed.
-    pub fn compatibility(&self) -> Result<Compatibility, String> {
-        let mut c: Compatibility =
-            kyubi_source_process::data::toml("versions.toml", self.versions)?;
+    pub fn compatibility(&self) -> Result<Compatibility, Error> {
+        let mut c: Compatibility = kyubi_source_process::data::toml("versions.toml", self.versions)
+            .map_err(Error::Document)?;
         if !c.speaks.iter().any(|r| r.label == POSITION_LABEL) {
             c.speaks.push(VersionRule {
                 label: POSITION_LABEL.into(),
@@ -169,7 +210,7 @@ impl Documents {
     /// Login references, resolved by the host for each session.
     /// # Errors
     /// The setup form is malformed.
-    pub fn credentials(&self) -> Result<Vec<CredentialDeclaration>, String> {
+    pub fn credentials(&self) -> Result<Vec<CredentialDeclaration>, Error> {
         Ok(self
             .declaration()?
             .fields
@@ -194,7 +235,7 @@ impl Documents {
         path: String,
         sha256: String,
         bytes: u64,
-    ) -> Result<AdapterManifest, String> {
+    ) -> Result<AdapterManifest, Error> {
         let mut m = AdapterManifest::native(
             self.declaration()?,
             PackageFile {
@@ -206,17 +247,17 @@ impl Documents {
             "source-v4",
             ResourceKind::Signals,
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| Error::Document(e.to_string()))?;
         m.format_version = CREDENTIAL_PACKAGE_VERSION;
         m.credentials = self.credentials()?;
         m.capabilities = capabilities();
         m.position_bytes = NonZeroUsize::new(u64::MAX.ilog10() as usize + 1);
         m.protocols = vec![self.policy()?.namespace];
         m.compatibility = self.compatibility()?;
-        m.performance = Some(kyubi_source_process::data::toml(
-            "rating.toml",
-            self.rating,
-        )?);
+        m.performance = Some(
+            kyubi_source_process::data::toml("rating.toml", self.rating)
+                .map_err(Error::Document)?,
+        );
         if let EntryPoint::Native { arguments, .. } = &mut m.entry {
             *arguments = [
                 "--request-bytes",
@@ -493,7 +534,7 @@ impl Native {
     /// A session under the package's own bounds.
     /// # Errors
     /// The policy document is malformed.
-    pub fn new() -> Result<Self, String> {
+    pub fn new() -> Result<Self, Error> {
         Ok(Self::with_policy(DOCUMENTS.policy()?))
     }
     /// A session under other bounds (reviewed package data, or a test).
@@ -620,7 +661,8 @@ impl Native {
                     };
                     // A value before any birth is uncertain: the source has not described it.
                     let quality = if point.status & STATUS_NO_BIRTH != 0 {
-                        Some(point.model.quality.unwrap_or(2).max(2))
+                        let uncertain = kyubi_core::QualityClass::Uncertain.code();
+                        Some(point.model.quality.unwrap_or(uncertain).max(uncertain))
                     } else {
                         point.model.quality
                     };
@@ -1212,8 +1254,8 @@ impl Backend for Native {
 /// Serve the host pipes.
 /// # Errors
 /// The arguments or the exchange fail.
-pub async fn serve(args: &[String]) -> Result<(), String> {
-    let limits = kyubi_source_process::server::arguments(args)?;
+pub async fn serve(args: &[String]) -> Result<(), Error> {
+    let limits = kyubi_source_process::server::arguments(args).map_err(Error::Document)?;
     kyubi_source_process::server::serve(
         tokio::io::stdin(),
         tokio::io::stdout(),
@@ -1221,5 +1263,5 @@ pub async fn serve(args: &[String]) -> Result<(), String> {
         limits,
     )
     .await
-    .map_err(|e| e.to_string())
+    .map_err(Error::Exchange)
 }

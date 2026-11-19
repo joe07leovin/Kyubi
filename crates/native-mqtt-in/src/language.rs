@@ -151,9 +151,9 @@ pub enum Loaded {
     /// Profile file run by the shared interpreter.
     Profile(Arc<Profile>),
     /// Sparkplug B decoder module.
-    Sparkplug(Arc<super::sparkplug_in::SparkplugB>),
+    Sparkplug(Arc<crate::sparkplug_in::SparkplugB>),
     /// Line-protocol decoder module.
-    Line(Arc<super::influx::LineProtocol>),
+    Line(Arc<crate::influx::LineProtocol>),
 }
 
 #[derive(serde::Deserialize)]
@@ -176,9 +176,9 @@ impl Loaded {
         };
         match decoder.as_str() {
             "sparkplug_b" => Ok(Self::Sparkplug(Arc::new(
-                super::sparkplug_in::SparkplugB::load(bytes, limits)?,
+                crate::sparkplug_in::SparkplugB::load(bytes, limits)?,
             ))),
-            "influx_line" => Ok(Self::Line(Arc::new(super::influx::LineProtocol::load(
+            "influx_line" => Ok(Self::Line(Arc::new(crate::influx::LineProtocol::load(
                 bytes, limits,
             )?))),
             _ => Err(kyubi_clr::Error::Document("unknown decoder module")),
@@ -195,7 +195,7 @@ impl Loaded {
     /// Fresh per-connection reader.
     pub fn reader(&self) -> Box<dyn Reader> {
         match self {
-            Self::Sparkplug(s) => Box::new(super::sparkplug_in::Host::new(s.clone())),
+            Self::Sparkplug(s) => Box::new(crate::sparkplug_in::Host::new(s.clone())),
             other => Box::new(Stateless(other.language())),
         }
     }
@@ -210,7 +210,7 @@ impl Loaded {
             return Err("a filter over the whole broker or its system topics is refused");
         }
         match self {
-            Self::Sparkplug(_) => super::sparkplug_in::check_filters(filters),
+            Self::Sparkplug(_) => crate::sparkplug_in::check_filters(filters),
             _ => Ok(()),
         }
     }

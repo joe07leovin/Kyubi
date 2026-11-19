@@ -2614,22 +2614,17 @@ name = "kyubi-mqtt"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "bytes",
  "crc32c",
  "futures-core",
  "futures-util",
- "influxdb-line-protocol",
- "kyubi-clr",
  "kyubi-context",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
  "kyubi-process",
- "kyubi-push-source",
  "kyubi-security",
  "kyubi-sink-process",
- "kyubi-source-process",
  "kyubi-wal",
  "proptest",
  "prost",
@@ -3292,6 +3287,30 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-mqtt-in"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "influxdb-line-protocol",
+ "kyubi-clr",
+ "kyubi-core",
+ "kyubi-mqtt",
+ "kyubi-process",
+ "kyubi-push-source",
+ "kyubi-source-process",
+ "prost",
+ "rumqttc",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror",
+ "tokio",
  "toml",
 ]
 

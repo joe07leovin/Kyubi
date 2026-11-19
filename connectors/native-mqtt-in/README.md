@@ -1,8 +1,8 @@
 # MQTT and Sparkplug B subscribe (read only)
 
-The source role of the MQTT package: the same connection, TLS, credential and
-Sparkplug protobuf code as the MQTT output (`kyubi-mqtt`), reading instead of
-publishing. Binary `native-mqtt-in`. A source holds readings until Kyubi has sealed
+A read-only source package (crate and binary `native-mqtt-in`) on the shared MQTT
+library `kyubi-mqtt`: the same connection, TLS, credential and Sparkplug protobuf
+code, topic and datatype tables as the MQTT output, reading instead of publishing. A source holds readings until Kyubi has sealed
 them; the output waits for the broker's acknowledgement. Built on the shared
 translation core (`kyubi-clr`) and the shared sealed-through handoff
 (`kyubi-push-source`); MQTT by rumqttc, protobuf by prost, line protocol by
@@ -48,6 +48,10 @@ TLS is required for any broker not on loopback; plain text needs
   templates. Each metric is a channel `group/node[/device]/metric`; a template
   instance member is `.../instance/member` with the template name as kind hint.
 - Data is read by alias; `seq` is checked per edge node.
+- Metric names may hold `/` (the specification's own `Node Control/Rebirth` does):
+  the shipped file says `"metric_slash":"keep"`. A site that wants `/` refused
+  supplies its own `sparkplug-b.json` with `"metric_slash":"refuse"`. `+` and `#`
+  are always refused and counted.
 - A sequence gap, NDEATH, DDEATH or a lost broker connection is a declared gap for
   the channels it covers. With `store_and_forward: false` its reason is
   `source_keeps_no_history`; nothing is waited on as backfill.
@@ -92,6 +96,8 @@ each message into a chain and seals the file; it refuses a folder inside a
 repository and an existing file. `shape` keeps counts (groups, nodes, devices,
 metrics, datatypes, templates, births, deaths, sequence gaps, rates) and replaces
 every name; no value is kept. `replay` and `plant` publish to a loopback broker only.
+Their bounds, client id prefixes and the simulator's topic and period are the
+`[tools]` section of `policy.toml`.
 
 ## Measured (debug build, Windows laptop, loopback broker)
 

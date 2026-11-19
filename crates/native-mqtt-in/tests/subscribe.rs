@@ -9,18 +9,18 @@ use kyubi_core::{
     },
     connection_setup::SetupDraft,
 };
-use kyubi_mqtt::source::{
+use kyubi_mqtt::sparkplug_proto::{
+    Metric, Payload, PropertySet, PropertyValue, Template, metric::Value as V,
+    property_value::Value as P,
+};
+use kyubi_source_process::server::{Backend, RequestContext};
+use native_mqtt_in::{
     broker::{Broker, Options},
     language::{Loaded, Out, Reader, STATUS_HISTORICAL, STATUS_NO_BIRTH, Scope},
     package::{self, DOCUMENTS, Native, Plan, Policy},
     recording::{self, Speed},
     session::{Endpoint, Subscription},
 };
-use kyubi_mqtt::sparkplug_proto::{
-    Metric, Payload, PropertySet, PropertyValue, Template, metric::Value as V,
-    property_value::Value as P,
-};
-use kyubi_source_process::server::{Backend, RequestContext};
 use prost::Message;
 use rumqttc::QoS;
 use std::{
@@ -70,7 +70,10 @@ async fn send(addr: SocketAddr, messages: &[(String, Vec<u8>)]) {
         &package::client_id("kyubi-pub-"),
         &timed,
         Speed::Max,
-        8 << 20,
+        &recording::Publishing {
+            max_packet_bytes: 8 << 20,
+            ..recording::Publishing::from(&policy())
+        },
     )
     .await
     .unwrap();
@@ -855,7 +858,7 @@ fn hostile_messages_are_refused_and_counted_never_a_crash() {
     // A file that refuses '/' in names refuses it too.
     let strict = Loaded::load(
         include_str!("../../../connectors/native-mqtt-in/languages/sparkplug-b.json")
-            .replace("\"births\"", "\"metric_slash\":\"refuse\",\"births\"")
+            .replace("\"metric_slash\":\"keep\"", "\"metric_slash\":\"refuse\"")
             .as_bytes(),
         policy().limits,
     )
@@ -1595,6 +1598,8 @@ async fn record_replay_and_shape_keep_order_counts_and_no_source_text() {
                 recording::Bounds {
                     bytes: 1 << 20,
                     duration: Duration::from_secs(3),
+                    queue: policy().tools.record_queue.get(),
+                    close: Duration::from_millis(policy().close_ms.get()),
                 },
             )
             .await
@@ -1638,7 +1643,10 @@ async fn record_replay_and_shape_keep_order_counts_and_no_source_text() {
         "kyubi-replay-test",
         &rec.messages,
         Speed::Times(50.0),
-        8 << 20,
+        &recording::Publishing {
+            max_packet_bytes: 8 << 20,
+            ..recording::Publishing::from(&policy())
+        },
     )
     .await
     .unwrap();

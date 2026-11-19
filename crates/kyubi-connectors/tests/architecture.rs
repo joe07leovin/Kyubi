@@ -26,6 +26,9 @@ const SINK_DATA: &str = "kyubi-sql-sink";
 const PLANT_SOURCE: &str = "kyubi-plant-source";
 const PUSH_SOURCE: &str = "kyubi-push-source";
 const COMMAND: &str = "kyubi-command";
+/// Native source packages built on a shared protocol library: each may use that
+/// library (an adapter crate) beside the shared source ports, and nothing else.
+const SOURCE_PACKAGES_ON_A_PROTOCOL_LIBRARY: &[(&str, &str)] = &[("native-mqtt-in", "kyubi-mqtt")];
 const NEW: [&str; 7] = [
     "kyubi-opcua-common",
     "kyubi-opcua-write",
@@ -348,11 +351,47 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
     for (name, package) in &workspace {
         if installed_package(package) && package.targets.iter().any(|target| target.is_bin()) {
             let dependencies = normal_workspace_deps(package, &workspace);
+            let mut allowed = allowed.clone();
+            allowed.extend(
+                SOURCE_PACKAGES_ON_A_PROTOCOL_LIBRARY
+                    .iter()
+                    .filter(|(package, _)| package == name)
+                    .map(|(_, library)| (*library).to_owned()),
+            );
             assert!(
                 dependencies.is_subset(&allowed),
                 "Installed package {name} crosses its ports: {dependencies:?}"
             );
         }
+    }
+}
+
+#[test]
+fn native_source_packages_use_their_protocol_library_and_the_shared_source_ports_only() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    for &(package, library) in SOURCE_PACKAGES_ON_A_PROTOCOL_LIBRARY {
+        assert!(ADAPTERS.contains(&library), "{library} is an adapter crate");
+        let allowed = BTreeSet::from(
+            [
+                library,
+                CORE,
+                PROCESS,
+                CLR,
+                PUSH_SOURCE,
+                "kyubi-source-process",
+            ]
+            .map(str::to_owned),
+        );
+        let dependencies = normal_workspace_deps(ws[package], &ws);
+        assert!(
+            dependencies.is_subset(&allowed),
+            "{package} may depend only on {allowed:?}, found {dependencies:?}"
+        );
+        assert!(
+            !normal_closure(&meta, &ws[library].id).contains(package),
+            "{library} must not know the source role {package}"
+        );
     }
 }
 

@@ -2,6 +2,7 @@
 //! simulator and replay. It grants QoS up to a configured ceiling, can refuse chosen
 //! filters (with a failure code or by closing the connection), can require a login,
 //! can drop retained messages, and counts what each client sends. Never a product broker.
+use crate::Error;
 use bytes::BytesMut;
 use rumqttc::{
     ConnAck, ConnectReturnCode, Packet, PubAck, Publish, QoS, SubAck, SubscribeReasonCode, matches,
@@ -23,7 +24,8 @@ use tokio::{
 pub struct Options {
     /// Largest packet read or written.
     pub max_packet_bytes: usize,
-    /// Queued outgoing packets per client; a full queue disconnects that client.
+    /// Queued outgoing packets per client (a full queue disconnects that client), and
+    /// connections waiting to be accepted.
     pub queue: usize,
     /// When set, only this user name and password are accepted.
     pub login: Option<(String, String)>,
@@ -155,10 +157,16 @@ impl Broker {
     /// Listen on `address` (loopback only; port 0 picks one).
     /// # Errors
     /// The address is not loopback or cannot be bound.
-    pub async fn start(address: SocketAddr, options: Options) -> Result<Self, String> {
+    pub async fn start(address: SocketAddr, options: Options) -> Result<Self, Error> {
         if !address.ip().is_loopback() {
-            return Err("The MQTT broker fixture requires a loopback address".into());
+            return Err(Error::Refused(
+                "The MQTT broker fixture requires a loopback address",
+            ));
         }
+        let socket_error = |source| Error::File {
+            what: "Cannot listen",
+            source,
+        };
         // Address reuse lets a restarted fixture take its old port while closed
         // connections still linger on it.
         let socket = if address.is_ipv4() {
@@ -166,11 +174,13 @@ impl Broker {
         } else {
             tokio::net::TcpSocket::new_v6()
         }
-        .map_err(|e| e.to_string())?;
-        socket.set_reuseaddr(true).map_err(|e| e.to_string())?;
-        socket.bind(address).map_err(|e| e.to_string())?;
-        let listener: TcpListener = socket.listen(1024).map_err(|e| e.to_string())?;
-        let address = listener.local_addr().map_err(|e| e.to_string())?;
+        .map_err(socket_error)?;
+        socket.set_reuseaddr(true).map_err(socket_error)?;
+        socket.bind(address).map_err(socket_error)?;
+        // Waiting connections share the per-client queue bound.
+        let backlog = u32::try_from(options.queue).unwrap_or(u32::MAX);
+        let listener: TcpListener = socket.listen(backlog).map_err(socket_error)?;
+        let address = listener.local_addr().map_err(socket_error)?;
         let hub = Shared::default();
         let accept = tokio::spawn(serve(listener, hub.clone(), options));
         Ok(Self {

@@ -1,8 +1,10 @@
 //! Real plant first: record what a broker sends (read only), replay a recording into a
 //! loopback broker in order, and shape a recording into a look-alike plan whose every
 //! name and value is replaced, then play that plan as a generated plant.
-use super::session::{Endpoint, Subscription};
-use crate::sparkplug_proto::{self as proto, Metric, Payload, metric::Value as V};
+use crate::Error;
+use crate::session::{Endpoint, Subscription};
+use kyubi_mqtt::kokonoe_sparkplug::{self as spec, DataType, MessageType, NAMESPACE, SEQ_VALUES};
+use kyubi_mqtt::sparkplug_proto::{self as proto, Metric, Payload, metric::Value as V};
 use prost::Message;
 use rumqttc::{AsyncClient, Event, MqttOptions, Packet, QoS};
 use serde::{Deserialize, Serialize};
@@ -17,6 +19,8 @@ use std::{
 use tokio::time::Instant;
 
 const FORMAT: &str = "kyubi-mqtt-recording";
+const STOPPED: &str = "Recording writer stopped";
+const WRITE_FAILED: &str = "Recording write failed";
 
 /// Recording header.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -81,13 +85,16 @@ pub struct Recording {
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
-fn unhex(text: &str) -> Result<Vec<u8>, String> {
+fn unhex(text: &str) -> Result<Vec<u8>, Error> {
     if !text.len().is_multiple_of(2) {
-        return Err("odd payload hex".into());
+        return Err(Error::Refused("odd payload hex"));
     }
     (0..text.len())
         .step_by(2)
-        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).map_err(|_| "invalid payload hex".into()))
+        .map(|i| {
+            u8::from_str_radix(&text[i..i + 2], 16)
+                .map_err(|_| Error::Refused("invalid payload hex"))
+        })
         .collect()
 }
 fn chain(previous: &str, topic: &str, payload: &[u8], qos: u8, retain: bool, at: i64) -> String {
@@ -105,16 +112,19 @@ fn chain(previous: &str, topic: &str, payload: &[u8], qos: u8, retain: bool, at:
 /// Refuse a path inside a source checkout: real messages never land in the repository.
 /// # Errors
 /// An ancestor holds `.git`, or the parent cannot be resolved.
-pub fn refuse_inside_repo(path: &Path) -> Result<(), String> {
+pub fn refuse_inside_repo(path: &Path) -> Result<(), Error> {
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let parent = parent
-        .canonicalize()
-        .map_err(|_| "The recording folder must exist".to_owned())?;
+    let parent = parent.canonicalize().map_err(|source| Error::File {
+        what: "The recording folder must exist",
+        source,
+    })?;
     if parent.ancestors().any(|a| a.join(".git").exists()) {
-        return Err("A recording is never written inside a repository".into());
+        return Err(Error::Refused(
+            "A recording is never written inside a repository",
+        ));
     }
     Ok(())
 }
@@ -126,6 +136,10 @@ pub struct Bounds {
     pub bytes: u64,
     /// Longest duration.
     pub duration: Duration,
+    /// Received messages waiting for the file writer.
+    pub queue: usize,
+    /// Orderly close wait.
+    pub close: Duration,
 }
 
 fn now_ms() -> i64 {
@@ -145,51 +159,68 @@ pub async fn record(
     filters: &[String],
     out: &Path,
     bounds: Bounds,
-) -> Result<Seal, String> {
-    refuse_inside_repo(out)?;
-    let file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(out)
-        .map_err(|e| format!("Cannot create the recording: {}", e.kind()))?;
-    // File writes stay off the async workers: one writer thread, a bounded queue.
-    let (tx, rx) =
-        std::sync::mpsc::sync_channel::<(Line, Option<tokio::sync::oneshot::Sender<bool>>)>(64);
-    let writer = std::thread::spawn(move || -> Result<(), String> {
+) -> Result<Seal, Error> {
+    // File work stays off the async workers: the checks and the open run on the
+    // blocking pool, then one writer task there, fed through a bounded queue.
+    let target = out.to_path_buf();
+    let file = tokio::task::spawn_blocking(move || {
+        refuse_inside_repo(&target)?;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)
+            .map_err(|source| Error::File {
+                what: "Cannot create the recording",
+                source,
+            })
+    })
+    .await
+    .map_err(|_| Error::Refused(STOPPED))??;
+    let (tx, mut rx) =
+        tokio::sync::mpsc::channel::<(Line, tokio::sync::oneshot::Sender<bool>)>(bounds.queue);
+    let writer = tokio::task::spawn_blocking(move || -> Result<(), Error> {
         let mut w = std::io::BufWriter::new(file);
-        for (line, done) in rx {
-            let text = serde_json::to_string(&line).map_err(|e| e.to_string())?;
-            let ok = writeln!(w, "{text}").and_then(|()| w.flush()).is_ok();
+        while let Some((line, done)) = rx.blocking_recv() {
             let seal = matches!(line, Line::Seal(_));
-            if seal && ok {
-                w.get_ref().sync_all().map_err(|e| e.kind().to_string())?;
-            }
-            if let Some(done) = done {
-                let _ = done.send(ok);
-            }
-            if !ok {
-                return Err("Recording write failed".into());
-            }
+            let written = serde_json::to_string(&line)
+                .map_err(std::io::Error::other)
+                .and_then(|text| writeln!(w, "{text}"))
+                .and_then(|()| w.flush())
+                .and_then(|()| if seal { w.get_ref().sync_all() } else { Ok(()) });
+            let _ = done.send(written.is_ok());
+            written.map_err(|source| Error::File {
+                what: "Recording write failed",
+                source,
+            })?;
         }
         Ok(())
     });
-    let send = |line: Line| -> Result<tokio::sync::oneshot::Receiver<bool>, String> {
-        let (done, wait) = tokio::sync::oneshot::channel();
-        tx.send((line, Some(done)))
-            .map_err(|_| "Recording writer stopped".to_owned())?;
-        Ok(wait)
+    let send = |line: Line| {
+        let tx = tx.clone();
+        async move {
+            let (done, wait) = tokio::sync::oneshot::channel();
+            tx.send((line, done))
+                .await
+                .map_err(|_| Error::Refused(STOPPED))?;
+            wait.await.map_err(|_| Error::Refused(STOPPED))
+        }
     };
-    send(Line::Header(Header {
+    if !send(Line::Header(Header {
         format: FORMAT.into(),
         version: 1,
         filters: filters.to_vec(),
         started_ms: now_ms(),
-    }))?
-    .await
-    .map_err(|_| "Recording writer stopped".to_owned())?;
+    }))
+    .await?
+    {
+        return Err(Error::Refused(WRITE_FAILED));
+    }
     let mut subscription = Subscription::open(endpoint, filters)
         .await
-        .map_err(|f| format!("Broker refused the recorder: {f:?}"))?;
+        .map_err(|failure| Error::Broker {
+            what: "Broker refused the recorder",
+            failure,
+        })?;
     let acker = subscription.acker();
     let end = Instant::now() + bounds.duration;
     let (mut head, mut messages, mut bytes) = (String::new(), 0u64, 0u64);
@@ -197,7 +228,10 @@ pub async fn record(
         let Some(publish) = subscription
             .next(end)
             .await
-            .map_err(|f| format!("Broker connection ended: {f:?}"))?
+            .map_err(|failure| Error::Broker {
+                what: "Broker connection ended",
+                failure,
+            })?
         else {
             break;
         };
@@ -221,40 +255,48 @@ pub async fn record(
             retain: publish.retain,
             received_ms: at,
             hash: head.clone(),
-        }))?
-        .await
-        .unwrap_or(false);
+        }))
+        .await?;
         if !written {
-            return Err("Recording write failed".into());
+            return Err(Error::Refused(WRITE_FAILED));
         }
         acker.ack(&publish);
         messages += 1;
         bytes += publish.payload.len() as u64;
     }
-    subscription.close(Duration::from_secs(1)).await;
+    subscription.close(bounds.close).await;
     let seal = Seal {
         messages,
         bytes,
         head,
     };
-    let sealed = send(Line::Seal(seal.clone()))?.await.unwrap_or(false);
+    let sealed = send(Line::Seal(seal.clone())).await?;
     drop(tx);
-    writer
-        .join()
-        .map_err(|_| "Recording writer stopped".to_owned())??;
+    writer.await.map_err(|_| Error::Refused(STOPPED))??;
     if !sealed {
-        return Err("Recording seal failed".into());
+        return Err(Error::Refused("Recording seal failed"));
     }
     Ok(seal)
 }
 
-/// Read and verify a recording: every chain hash, the counts and the seal.
+/// Read and verify a recording: every chain hash, the counts and the seal. Blocking
+/// file work: call it from the blocking pool (as the package binary does).
 /// # Errors
 /// The file is unreadable, tampered with, truncated or unsealed.
-pub fn read(path: &Path, max_bytes: u64) -> Result<Recording, String> {
-    let file = std::fs::File::open(path).map_err(|e| format!("Cannot open: {}", e.kind()))?;
-    if file.metadata().map_err(|e| e.kind().to_string())?.len() > max_bytes {
-        return Err("Recording exceeds the read bound".into());
+pub fn read(path: &Path, max_bytes: u64) -> Result<Recording, Error> {
+    let file = std::fs::File::open(path).map_err(|source| Error::File {
+        what: "Cannot open",
+        source,
+    })?;
+    let size = file
+        .metadata()
+        .map_err(|source| Error::File {
+            what: "Cannot read the recording",
+            source,
+        })?
+        .len();
+    if size > max_bytes {
+        return Err(Error::Refused("Recording exceeds the read bound"));
     }
     let mut header = None;
     let mut seal = None;
@@ -262,11 +304,14 @@ pub fn read(path: &Path, max_bytes: u64) -> Result<Recording, String> {
     let mut head = String::new();
     let mut bytes = 0u64;
     for line in std::io::BufReader::new(file).lines() {
-        let line = line.map_err(|e| e.kind().to_string())?;
+        let line = line.map_err(|source| Error::File {
+            what: "Cannot read the recording",
+            source,
+        })?;
         if seal.is_some() {
-            return Err("Data after the seal".into());
+            return Err(Error::Refused("Data after the seal"));
         }
-        match serde_json::from_str::<Line>(&line).map_err(|_| "Malformed recording line")? {
+        match serde_json::from_str::<Line>(&line).map_err(Error::Line)? {
             Line::Header(h) if header.is_none() && h.format == FORMAT && h.version == 1 => {
                 header = Some(h);
             }
@@ -274,24 +319,24 @@ pub fn read(path: &Path, max_bytes: u64) -> Result<Recording, String> {
                 let payload = unhex(&e.payload)?;
                 head = chain(&head, &e.topic, &payload, e.qos, e.retain, e.received_ms);
                 if head != e.hash {
-                    return Err("Recording chain broken".into());
+                    return Err(Error::Refused("Recording chain broken"));
                 }
                 bytes += payload.len() as u64;
                 messages.push((e.topic, payload, e.received_ms));
             }
             Line::Seal(s) if header.is_some() => {
                 if s.head != head || s.messages != messages.len() as u64 || s.bytes != bytes {
-                    return Err("Recording seal does not match".into());
+                    return Err(Error::Refused("Recording seal does not match"));
                 }
                 seal = Some(s);
             }
-            _ => return Err("Unexpected recording line".into()),
+            _ => return Err(Error::Refused("Unexpected recording line")),
         }
     }
     Ok(Recording {
-        header: header.ok_or("Recording has no header")?,
+        header: header.ok_or(Error::Refused("Recording has no header"))?,
         messages,
-        seal: seal.ok_or("Recording is not sealed")?,
+        seal: seal.ok_or(Error::Refused("Recording is not sealed"))?,
     })
 }
 
@@ -304,6 +349,37 @@ pub enum Speed {
     Times(f64),
 }
 
+/// How a loopback publisher behaves; every value from the package policy.
+#[derive(Clone, Debug)]
+pub struct Publishing {
+    /// Largest packet sent or read.
+    pub max_packet_bytes: usize,
+    /// Keep-alive interval.
+    pub keep_alive: Duration,
+    /// Messages kept in flight.
+    pub inflight: u16,
+    /// Longest wait for every PUBACK.
+    pub ack_wait: Duration,
+    /// How often the PUBACK count is checked.
+    pub poll: Duration,
+    /// Orderly close wait.
+    pub close: Duration,
+}
+
+impl From<&crate::package::Policy> for Publishing {
+    fn from(policy: &crate::package::Policy) -> Self {
+        let tools = &policy.tools;
+        Self {
+            max_packet_bytes: policy.max_packet_bytes.get(),
+            keep_alive: Duration::from_millis(tools.publish_keep_alive_ms.get()),
+            inflight: tools.publish_inflight.get(),
+            ack_wait: Duration::from_millis(tools.publish_ack_wait_ms.get()),
+            poll: Duration::from_millis(tools.publish_poll_ms.get()),
+            close: Duration::from_millis(tools.publish_close_ms.get()),
+        }
+    }
+}
+
 /// Publish messages into a loopback broker in order at QoS 1, waiting for every PUBACK.
 /// # Errors
 /// The broker is not on loopback or does not acknowledge every message.
@@ -312,17 +388,19 @@ pub async fn publish(
     client_id: &str,
     messages: &[(String, Vec<u8>, i64)],
     speed: Speed,
-    max_packet_bytes: usize,
-) -> Result<u64, String> {
+    how: &Publishing,
+) -> Result<u64, Error> {
     if !broker.ip().is_loopback() {
-        return Err("Replay and look-alike plants publish to a loopback broker only".into());
+        return Err(Error::Refused(
+            "Replay and look-alike plants publish to a loopback broker only",
+        ));
     }
     let mut options = MqttOptions::new(client_id, broker.ip().to_string(), broker.port());
     options
-        .set_keep_alive(Duration::from_secs(30))
-        .set_max_packet_size(max_packet_bytes, max_packet_bytes)
-        .set_inflight(64);
-    let (client, mut events) = AsyncClient::new(options, 64);
+        .set_keep_alive(how.keep_alive)
+        .set_max_packet_size(how.max_packet_bytes, how.max_packet_bytes)
+        .set_inflight(how.inflight);
+    let (client, mut events) = AsyncClient::new(options, usize::from(how.inflight));
     let counter = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     let counted = counter.clone();
     let acks = tokio::spawn(async move {
@@ -344,22 +422,22 @@ pub async fn publish(
         client
             .publish(topic.clone(), QoS::AtLeastOnce, false, payload.clone())
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(Error::Client)?;
     }
     let total = messages.len() as u64;
     // Wait for every acknowledgement, then leave cleanly.
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + how.ack_wait;
     while counter.load(std::sync::atomic::Ordering::SeqCst) < total
         && Instant::now() < deadline
         && !acks.is_finished()
     {
-        tokio::time::sleep(Duration::from_millis(10)).await;
+        tokio::time::sleep(how.poll).await;
     }
     let _ = client.try_disconnect();
-    let _ = tokio::time::timeout(Duration::from_secs(2), acks).await;
+    let _ = tokio::time::timeout(how.close, acks).await;
     let acked = counter.load(std::sync::atomic::Ordering::SeqCst);
     if acked != total {
-        return Err(format!("Broker acknowledged {acked} of {total}"));
+        return Err(Error::Unacknowledged { acked, total });
     }
     Ok(total)
 }
@@ -477,9 +555,12 @@ pub fn shape(recording: &Recording, seed: u64) -> Plan {
     let mut other = 0;
     for (topic, payload, _) in &recording.messages {
         let parts = topic.split('/').collect::<Vec<_>>();
-        let (Some(&"spBv1.0"), Some(group), Some(kind), Some(node)) =
-            (parts.first(), parts.get(1), parts.get(2), parts.get(3))
-        else {
+        let (Some(&NAMESPACE), Some(group), Some(Some(kind)), Some(node)) = (
+            parts.first(),
+            parts.get(1),
+            parts.get(2).map(|level| MessageType::parse(level)),
+            parts.get(3),
+        ) else {
             other += 1;
             continue;
         };
@@ -491,13 +572,13 @@ pub fn shape(recording: &Recording, seed: u64) -> Plan {
         let n = nodes
             .entry(((*group).to_owned(), (*node).to_owned()))
             .or_default();
-        if *kind != "NDEATH"
+        if kind != MessageType::NDeath
             && let Some(seq) = p.seq
         {
-            if *kind != "NBIRTH" && n.next_seq.is_some_and(|e| e != seq) {
+            if kind != MessageType::NBirth && n.next_seq.is_some_and(|e| e != seq) {
                 n.seq_gaps += 1;
             }
-            n.next_seq = Some((seq + 1) % 256);
+            n.next_seq = Some((seq + 1) % SEQ_VALUES);
         }
         let learn = |n: &mut ShapeNode, m: &Metric, birth: bool| {
             let name = m.name.clone().or_else(|| {
@@ -522,39 +603,39 @@ pub fn shape(recording: &Recording, seed: u64) -> Plan {
             ));
             entry.2 += 1;
         };
-        match *kind {
-            "NBIRTH" => {
+        match kind {
+            MessageType::NBirth => {
                 n.births += 1;
                 n.aliases.clear();
                 for m in &p.metrics {
                     learn(n, m, true);
                 }
             }
-            "NDEATH" => n.deaths += 1,
-            "NDATA" => {
+            MessageType::NDeath => n.deaths += 1,
+            MessageType::NData => {
                 n.data += 1;
                 for m in &p.metrics {
                     learn(n, m, false);
                 }
             }
-            "DBIRTH" | "DDEATH" | "DDATA" => {
+            MessageType::DBirth | MessageType::DDeath | MessageType::DData => {
                 let Some(d) = device.clone() else {
                     other += 1;
                     continue;
                 };
                 let stats = n.devices.entry(d).or_default();
-                match *kind {
-                    "DBIRTH" => stats.0 += 1,
-                    "DDEATH" => stats.1 += 1,
+                match kind {
+                    MessageType::DBirth => stats.0 += 1,
+                    MessageType::DDeath => stats.1 += 1,
                     _ => stats.2 += 1,
                 }
-                if *kind != "DDEATH" {
+                if kind != MessageType::DDeath {
                     for m in &p.metrics {
-                        learn(n, m, *kind == "DBIRTH");
+                        learn(n, m, kind == MessageType::DBirth);
                     }
                 }
             }
-            _ => other += 1,
+            MessageType::NCmd | MessageType::DCmd => other += 1,
         }
     }
     let mut names = Names {
@@ -623,20 +704,23 @@ pub fn shape(recording: &Recording, seed: u64) -> Plan {
 }
 
 fn generated(datatype: u32, n: u64) -> Option<V> {
-    Some(match datatype {
-        1..=3 | 5..=7 => V::IntValue((n % 100) as u32),
-        4 | 8 | 13 => V::LongValue(n % 1000),
-        9 => V::FloatValue((n % 100) as f32 / 4.0),
-        11 => V::BooleanValue(n.is_multiple_of(2)),
-        12 | 14 | 15 => V::StringValue(format!("v{}", n % 10)),
-        17 | 18 => V::BytesValue(vec![(n % 256) as u8]),
-        _ => V::DoubleValue((n % 1000) as f64 / 8.0),
+    use DataType as D;
+    Some(match DataType::from_code(datatype) {
+        Some(D::Int8 | D::Int16 | D::Int32 | D::UInt8 | D::UInt16 | D::UInt32) => {
+            V::IntValue((n % 100) as u32)
+        }
+        Some(D::Int64 | D::UInt64 | D::DateTime) => V::LongValue(n % 1000),
+        Some(D::Float) => V::FloatValue((n % 100) as f32 / 4.0),
+        Some(D::Boolean) => V::BooleanValue(n.is_multiple_of(2)),
+        Some(D::String | D::Text | D::Uuid) => V::StringValue(format!("v{}", n % 10)),
+        Some(D::Bytes | D::File) => V::BytesValue(vec![(n % 256) as u8]),
+        Some(D::Double | D::Template) | None => V::DoubleValue((n % 1000) as f64 / 8.0),
     })
 }
 
 fn metric(index: usize, m: &PlanMetric, birth: bool, n: u64) -> Metric {
-    let datatype = if m.datatype == 19 || m.datatype == 0 {
-        10
+    let datatype = if m.datatype == DataType::Template.code() || m.datatype == 0 {
+        DataType::Double.code()
     } else {
         m.datatype
     };
@@ -698,15 +782,15 @@ pub fn plant(plan: &Plan) -> Vec<(String, Vec<u8>, i64)> {
                 };
                 seq = 0;
                 let mut birth = vec![Metric {
-                    name: Some("bdSeq".into()),
+                    name: Some(spec::BD_SEQ_METRIC.into()),
                     alias: None,
                     timestamp: None,
-                    datatype: Some(8),
+                    datatype: Some(DataType::UInt64.code()),
                     is_historical: None,
                     is_transient: None,
                     is_null: None,
                     properties: None,
-                    value: Some(V::LongValue(life % 256)),
+                    value: Some(V::LongValue(life % SEQ_VALUES)),
                 }];
                 birth.extend(
                     node_metrics
@@ -715,13 +799,13 @@ pub fn plant(plan: &Plan) -> Vec<(String, Vec<u8>, i64)> {
                         .map(|(i, m)| metric(i, m, true, n)),
                 );
                 push(
-                    format!("spBv1.0/{}/NBIRTH/{}", group.name, node.name),
+                    spec::topic(&group.name, MessageType::NBirth, &node.name, None),
                     birth,
                     Some(seq),
                 );
                 let offset = node_metrics.len();
                 for device in &node.devices {
-                    seq = (seq + 1) % 256;
+                    seq = (seq + 1) % SEQ_VALUES;
                     let metrics = device_metrics
                         .iter()
                         .enumerate()
@@ -729,9 +813,11 @@ pub fn plant(plan: &Plan) -> Vec<(String, Vec<u8>, i64)> {
                         .map(|(i, (_, m))| metric(offset + i, m, true, n))
                         .collect();
                     push(
-                        format!(
-                            "spBv1.0/{}/DBIRTH/{}/{}",
-                            group.name, node.name, device.name
+                        spec::topic(
+                            &group.name,
+                            MessageType::DBirth,
+                            &node.name,
+                            Some(&device.name),
                         ),
                         metrics,
                         Some(seq),
@@ -741,7 +827,7 @@ pub fn plant(plan: &Plan) -> Vec<(String, Vec<u8>, i64)> {
                     n = n.wrapping_add(1);
                     // A planned gap skips one sequence number.
                     if gaps > 0 {
-                        seq = (seq + 1) % 256;
+                        seq = (seq + 1) % SEQ_VALUES;
                         gaps -= 1;
                     }
                     if !node_metrics.is_empty() {
@@ -750,9 +836,9 @@ pub fn plant(plan: &Plan) -> Vec<(String, Vec<u8>, i64)> {
                             .enumerate()
                             .map(|(i, m)| metric(i, m, false, n))
                             .collect();
-                        seq = (seq + 1) % 256;
+                        seq = (seq + 1) % SEQ_VALUES;
                         push(
-                            format!("spBv1.0/{}/NDATA/{}", group.name, node.name),
+                            spec::topic(&group.name, MessageType::NData, &node.name, None),
                             metrics,
                             Some(seq),
                         );
@@ -767,9 +853,14 @@ pub fn plant(plan: &Plan) -> Vec<(String, Vec<u8>, i64)> {
                         if metrics.is_empty() {
                             continue;
                         }
-                        seq = (seq + 1) % 256;
+                        seq = (seq + 1) % SEQ_VALUES;
                         push(
-                            format!("spBv1.0/{}/DDATA/{}/{}", group.name, node.name, device.name),
+                            spec::topic(
+                                &group.name,
+                                MessageType::DData,
+                                &node.name,
+                                Some(&device.name),
+                            ),
                             metrics,
                             Some(seq),
                         );
@@ -777,17 +868,17 @@ pub fn plant(plan: &Plan) -> Vec<(String, Vec<u8>, i64)> {
                 }
                 if life < node.deaths {
                     push(
-                        format!("spBv1.0/{}/NDEATH/{}", group.name, node.name),
+                        spec::topic(&group.name, MessageType::NDeath, &node.name, None),
                         vec![Metric {
-                            name: Some("bdSeq".into()),
+                            name: Some(spec::BD_SEQ_METRIC.into()),
                             alias: None,
                             timestamp: None,
-                            datatype: Some(8),
+                            datatype: Some(DataType::UInt64.code()),
                             is_historical: None,
                             is_transient: None,
                             is_null: None,
                             properties: None,
-                            value: Some(V::LongValue(life % 256)),
+                            value: Some(V::LongValue(life % SEQ_VALUES)),
                         }],
                         None,
                     );

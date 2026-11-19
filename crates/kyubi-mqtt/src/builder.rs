@@ -137,11 +137,29 @@ impl TlsOptions {
         Ok(options)
     }
 
+    /// The connection transport for this material: shared by every MQTT role
+    /// (output and source), so both check the broker the same way.
+    ///
+    /// # Errors
+    /// [`TlsMaterialError`] when the authorities, certificate or key are unusable.
+    pub fn transport(&self) -> Result<rumqttc::Transport, TlsMaterialError> {
+        let config = self.client_config().map_err(TlsMaterialError)?;
+        Ok(rumqttc::Transport::Tls(rumqttc::TlsConfiguration::Rustls(
+            config,
+        )))
+    }
+
     #[cfg(test)]
     pub(crate) fn client_auth_pem(&self) -> Option<&(Vec<u8>, Vec<u8>)> {
         self.client_auth_pem.as_ref()
     }
 }
+
+/// TLS material that cannot make a client configuration; the cause names the
+/// file role (authorities, certificate, key), never its bytes.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct TlsMaterialError(String);
 
 /// MQTT username and password (ADR 0018, Config). Read from an env var or a
 /// file by the caller, never from the config text. `Debug` never shows the
@@ -159,6 +177,11 @@ impl Credentials {
         password: kyubi_core::credentials::SecretValue,
     ) -> Self {
         Self { username, password }
+    }
+
+    /// Puts this login on connection options: shared by every MQTT role.
+    pub fn apply(&self, options: &mut rumqttc::MqttOptions) {
+        options.set_credentials(self.username(), self.password());
     }
 
     pub(crate) fn username(&self) -> &str {

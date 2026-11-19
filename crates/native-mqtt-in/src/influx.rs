@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Config {
-    #[allow(dead_code, reason = "names this module; checked by the loader")]
+    #[expect(dead_code, reason = "names this module; checked by the loader")]
     decoder: String,
     path: Vec<String>,
 }

@@ -9,8 +9,7 @@ use std::time::Instant;
 use crate::{BrokerAddr, KokonoeTransport, KokonoeTransportError, PublishToken};
 use async_trait::async_trait;
 use rumqttc::{
-    AsyncClient, Event, EventLoop, Incoming, LastWill, MqttOptions, Outgoing, QoS,
-    TlsConfiguration, Transport,
+    AsyncClient, Event, EventLoop, Incoming, LastWill, MqttOptions, Outgoing, QoS, Transport,
 };
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -195,7 +194,7 @@ impl MqttKokonoeTransport {
         );
         options.set_pending_throttle(Duration::from_millis(self.settings.pending_throttle_ms));
         if let Some(c) = &self.credentials {
-            options.set_credentials(c.username(), c.password());
+            c.apply(&mut options);
         }
         if let Some((topic, payload)) = &self.will {
             options.set_last_will(LastWill::new(
@@ -213,10 +212,10 @@ impl MqttKokonoeTransport {
                         .into(),
                 )
             })?;
-            let config = tls
-                .client_config()
-                .map_err(|cause| KokonoeTransportError::Tls(cause.into()))?;
-            options.set_transport(Transport::Tls(TlsConfiguration::Rustls(config)));
+            options.set_transport(
+                tls.transport()
+                    .map_err(|cause| KokonoeTransportError::Tls(cause.to_string().into()))?,
+            );
         }
 
         Ok(options)

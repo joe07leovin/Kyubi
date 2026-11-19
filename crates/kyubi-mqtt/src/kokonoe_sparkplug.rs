@@ -40,6 +40,8 @@ pub const NAMESPACE: &str = "spBv1.0";
 
 /// The NBIRTH/NDEATH metric that carries the birth-death sequence.
 pub const BD_SEQ_METRIC: &str = "bdSeq";
+/// How many `seq` (and `bdSeq`) values there are: 0-255, then 0 again.
+pub const SEQ_VALUES: u64 = 256;
 
 /// The NBIRTH metric the spec requires for host rebirth requests. It is
 /// born `false`; NCMD is never subscribed (ADR 0012).
@@ -255,28 +257,33 @@ impl SparkplugMap {
 
     /// The topic of a message: `spBv1.0/<group>/<type>/<edge_node>[/<device>]`.
     pub fn topic(&self, kind: MessageType, device: Option<&str>) -> String {
-        let base = format!(
-            "{NAMESPACE}/{}/{}/{}",
-            self.group.as_str(),
-            kind.as_str(),
-            self.node.as_str()
-        );
-        match device {
-            Some(d) => format!("{base}/{d}"),
-            None => base,
-        }
+        topic(self.group.as_str(), kind, self.node.as_str(), device)
     }
 }
 
-/// A Sparkplug message type Kokonoe publishes.
+/// The topic of a message: `spBv1.0/<group>/<type>/<edge_node>[/<device>]`; one
+/// spelling for every MQTT role.
+pub fn topic(group: &str, kind: MessageType, node: &str, device: Option<&str>) -> String {
+    let base = format!("{NAMESPACE}/{group}/{}/{node}", kind.as_str());
+    match device {
+        Some(d) => format!("{base}/{d}"),
+        None => base,
+    }
+}
+
+/// A Sparkplug message type (the topic's third level).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MessageType {
     /// Edge node birth.
     NBirth,
     /// Edge node death (the will).
     NDeath,
+    /// Edge node data.
+    NData,
     /// Device birth.
     DBirth,
+    /// Device death.
+    DDeath,
     /// Device data.
     DData,
     /// Node command (a host's rebirth request).
@@ -286,20 +293,45 @@ pub enum MessageType {
 }
 
 impl MessageType {
+    /// Every message type, node types first.
+    pub const ALL: [Self; 8] = [
+        Self::NBirth,
+        Self::NDeath,
+        Self::NData,
+        Self::NCmd,
+        Self::DBirth,
+        Self::DDeath,
+        Self::DData,
+        Self::DCmd,
+    ];
+
     /// The topic level.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::NBirth => "NBIRTH",
             Self::NDeath => "NDEATH",
+            Self::NData => "NDATA",
             Self::DBirth => "DBIRTH",
+            Self::DDeath => "DDEATH",
             Self::DData => "DDATA",
             Self::NCmd => "NCMD",
             Self::DCmd => "DCMD",
         }
     }
+
+    /// The message type a topic level names.
+    pub fn parse(level: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.as_str() == level)
+    }
+
+    /// The type addresses a device (`/<device>` follows the edge node).
+    pub const fn is_device(self) -> bool {
+        matches!(self, Self::DBirth | Self::DDeath | Self::DData | Self::DCmd)
+    }
 }
 
-/// Sparkplug B datatypes Kokonoe uses (codes from `sparkplug_b.proto`).
+/// Sparkplug B scalar and template datatypes (codes and names from
+/// `sparkplug_b.proto`): one table for every MQTT role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(missing_docs)]
 pub enum DataType {
@@ -315,7 +347,11 @@ pub enum DataType {
     Double,
     Boolean,
     String,
+    DateTime,
+    Text,
+    Uuid,
     Bytes,
+    File,
     Template,
 }
 
@@ -335,8 +371,63 @@ impl DataType {
             Self::Double => 10,
             Self::Boolean => 11,
             Self::String => 12,
+            Self::DateTime => 13,
+            Self::Text => 14,
+            Self::Uuid => 15,
             Self::Bytes => 17,
+            Self::File => 18,
             Self::Template => 19,
+        }
+    }
+
+    /// Every datatype in this table, in code order.
+    pub const ALL: [Self; 18] = [
+        Self::Int8,
+        Self::Int16,
+        Self::Int32,
+        Self::Int64,
+        Self::UInt8,
+        Self::UInt16,
+        Self::UInt32,
+        Self::UInt64,
+        Self::Float,
+        Self::Double,
+        Self::Boolean,
+        Self::String,
+        Self::DateTime,
+        Self::Text,
+        Self::Uuid,
+        Self::Bytes,
+        Self::File,
+        Self::Template,
+    ];
+
+    /// The datatype a proto code names, if it is in this table.
+    pub fn from_code(code: u32) -> Option<Self> {
+        Self::ALL.into_iter().find(|d| d.code() == code)
+    }
+
+    /// The specification's name for the datatype.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Int8 => "Int8",
+            Self::Int16 => "Int16",
+            Self::Int32 => "Int32",
+            Self::Int64 => "Int64",
+            Self::UInt8 => "UInt8",
+            Self::UInt16 => "UInt16",
+            Self::UInt32 => "UInt32",
+            Self::UInt64 => "UInt64",
+            Self::Float => "Float",
+            Self::Double => "Double",
+            Self::Boolean => "Boolean",
+            Self::String => "String",
+            Self::DateTime => "DateTime",
+            Self::Text => "Text",
+            Self::Uuid => "UUID",
+            Self::Bytes => "Bytes",
+            Self::File => "File",
+            Self::Template => "Template",
         }
     }
 

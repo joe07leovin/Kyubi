@@ -26,3 +26,28 @@ depth = 32
 fields = 4096
 channels = 20000
 text_bytes = 1024
+# Real-plant tools (record, replay, plant, shape) and the loopback fixtures.
+[tools]
+# Largest recording file read by replay and shape.
+recording_read_bytes = 4294967296
+# Received messages waiting for the recorder's file writer.
+record_queue = 64
+# Client id prefixes, each followed by a random part per connection.
+record_client_prefix = "kyubi-dev-"
+replay_client_prefix = "kyubi-replay-"
+plant_client_prefix = "kyubi-plant-"
+simulate_client_prefix = "kyubi-simulate-"
+# Publishing into a loopback broker (replay, plant, simulate).
+publish_keep_alive_ms = 30000
+publish_inflight = 64
+# Longest wait for every PUBACK, how often it is checked, and the orderly close.
+publish_ack_wait_ms = 60000
+publish_poll_ms = 10
+publish_close_ms = 2000
+# Loopback fixture broker: queued packets per client, and its packet bound as a
+# multiple of max_packet_bytes (room for the oversized-packet cases).
+fixture_queue = 65536
+fixture_packet_factor = 4
+# The simulator's one value per topic.
+simulate_topic = "plant/line1/pump3/speed"
+simulate_period_ms = 100

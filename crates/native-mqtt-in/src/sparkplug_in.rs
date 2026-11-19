@@ -3,16 +3,19 @@
 //! The protobuf types are the output's own (`sparkplug_proto`). Which property carries
 //! quality, unit, range and documentation, and how partly compliant nodes behave, is
 //! data in the language file, never code.
-use super::language::{Names, Out, Point, Reader, STATUS_HISTORICAL, STATUS_NO_BIRTH, Scope};
-use crate::sparkplug_proto::{
-    self as proto, Metric, Payload, PropertySet, Template, metric::Value as V,
-    property_value::Value as P,
-};
+use crate::language::{Names, Out, Point, Reader, STATUS_HISTORICAL, STATUS_NO_BIRTH, Scope};
 use kyubi_clr::{
     Error, Limits,
     profile::{Capability, Language, Model, Wire},
 };
 use kyubi_core::{GapCause, Hash32};
+use kyubi_mqtt::kokonoe_sparkplug::{
+    self as spec, BD_SEQ_METRIC, DataType, MessageType, NAMESPACE, SEQ_VALUES,
+};
+use kyubi_mqtt::sparkplug_proto::{
+    self as proto, Metric, Payload, PropertySet, Template, metric::Value as V,
+    property_value::Value as P,
+};
 use prost::Message;
 use serde_json::value::RawValue;
 use std::{
@@ -20,8 +23,7 @@ use std::{
     sync::Arc,
 };
 
-const NAMESPACE: &str = "spBv1.0";
-const TEMPLATE: u32 = 19;
+const TEMPLATE: u32 = DataType::Template.code();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -31,11 +33,11 @@ enum Births {
     /// Data that names its metrics is read before any birth, marked as such.
     Optional,
 }
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Slash {
-    /// Keep `/` inside metric names (the specification's own folders use it).
-    #[default]
+    /// Keep `/` inside metric names (the specification's own folders use it; the
+    /// shipped file's choice, owner 2026-11-19). `+` and `#` are always refused.
     Keep,
     /// Refuse metric names holding `/`.
     Refuse,
@@ -49,7 +51,7 @@ struct QualityRule {
 #[derive(Clone, Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Config {
-    #[allow(dead_code, reason = "names this module; checked by the loader")]
+    #[expect(dead_code, reason = "names this module; checked by the loader")]
     decoder: String,
     births: Births,
     store_and_forward: bool,
@@ -59,7 +61,7 @@ struct Config {
     low: Vec<String>,
     high: Vec<String>,
     documentation: Vec<String>,
-    #[serde(default)]
+    /// A site that wants `/` refused supplies its own file with `refuse`.
     metric_slash: Slash,
 }
 
@@ -97,10 +99,9 @@ impl SparkplugB {
         for rule in &config.quality {
             let mut classes = BTreeSet::new();
             if rule.table.is_empty()
-                || rule
-                    .table
-                    .values()
-                    .any(|v| !(1..=3).contains(v) || !classes.insert(*v))
+                || rule.table.values().any(|v| {
+                    kyubi_core::QualityClass::from_code(*v).is_none() || !classes.insert(*v)
+                })
             {
                 return Err(Error::Document(
                     "quality table must be reversible and match its selector",
@@ -120,7 +121,8 @@ impl SparkplugB {
 /// A filter outside `spBv1.0/`.
 pub fn check_filters(filters: &[String]) -> Result<(), &'static str> {
     if filters.iter().all(|f| {
-        f.strip_prefix("spBv1.0/")
+        f.strip_prefix(NAMESPACE)
+            .and_then(|rest| rest.strip_prefix('/'))
             .is_some_and(|rest| !rest.is_empty())
     }) {
         Ok(())
@@ -129,21 +131,9 @@ pub fn check_filters(filters: &[String]) -> Result<(), &'static str> {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    NBirth,
-    NDeath,
-    NData,
-    DBirth,
-    DDeath,
-    DData,
-    /// Commands and host state: not data, never read.
-    Other,
-}
-
 struct Topic<'a> {
     group: &'a str,
-    kind: Kind,
+    kind: MessageType,
     node: &'a str,
     device: Option<&'a str>,
 }
@@ -154,23 +144,14 @@ fn topic(text: &str) -> Option<Topic<'_>> {
         return None;
     }
     let group = parts.next()?;
-    let kind = match parts.next()? {
-        "NBIRTH" => Kind::NBirth,
-        "NDEATH" => Kind::NDeath,
-        "NDATA" => Kind::NData,
-        "DBIRTH" => Kind::DBirth,
-        "DDEATH" => Kind::DDeath,
-        "DDATA" => Kind::DData,
-        "NCMD" | "DCMD" => Kind::Other,
-        _ => return None,
-    };
+    let kind = MessageType::parse(parts.next()?)?;
     let node = parts.next()?;
     let device = parts.next();
     if parts.next().is_some()
         || group.is_empty()
         || node.is_empty()
         || device.is_some_and(str::is_empty)
-        || matches!(kind, Kind::DBirth | Kind::DDeath | Kind::DData) != device.is_some()
+        || kind.is_device() != device.is_some()
     {
         return None;
     }
@@ -243,27 +224,7 @@ fn json(value: &V, datatype: u32) -> Option<String> {
 }
 
 fn datatype_word(code: u32) -> Option<&'static str> {
-    Some(match code {
-        1 => "Int8",
-        2 => "Int16",
-        3 => "Int32",
-        4 => "Int64",
-        5 => "UInt8",
-        6 => "UInt16",
-        7 => "UInt32",
-        8 => "UInt64",
-        9 => "Float",
-        10 => "Double",
-        11 => "Boolean",
-        12 => "String",
-        13 => "DateTime",
-        14 => "Text",
-        15 => "UUID",
-        17 => "Bytes",
-        18 => "File",
-        19 => "Template",
-        _ => return None,
-    })
+    DataType::from_code(code).map(DataType::name)
 }
 
 fn property<'a>(set: Option<&'a PropertySet>, keys: &[String]) -> Option<&'a P> {
@@ -598,17 +559,23 @@ impl Host {
         true
     }
 
-    fn sequence(&mut self, node_key: &str, kind: Kind, payload: &Payload, out: &mut Vec<Out>) {
+    fn sequence(
+        &mut self,
+        node_key: &str,
+        kind: MessageType,
+        payload: &Payload,
+        out: &mut Vec<Out>,
+    ) {
         let Some(seq) = payload.seq else {
             self.depart(node_key, "seq_missing", out);
             return;
         };
-        if seq > 255 {
+        if seq >= SEQ_VALUES {
             self.depart(node_key, "seq_out_of_range", out);
             return;
         }
         let expected = self.nodes.get(node_key).and_then(|n| n.next_seq);
-        if kind == Kind::NBirth {
+        if kind == MessageType::NBirth {
             if seq != 0 {
                 self.depart(node_key, "seq_reset", out);
             }
@@ -622,7 +589,7 @@ impl Host {
                 reason: "seq_gap",
             });
         }
-        self.nodes.entry(node_key.to_owned()).or_default().next_seq = Some((seq + 1) % 256);
+        self.nodes.entry(node_key.to_owned()).or_default().next_seq = Some((seq + 1) % SEQ_VALUES);
     }
 
     fn no_history(&self) -> &'static str {
@@ -653,7 +620,7 @@ impl Host {
             out.push(Out::Refused("not_in_language"));
             return;
         };
-        if t.kind == Kind::Other {
+        if matches!(t.kind, MessageType::NCmd | MessageType::DCmd) {
             return;
         }
         let Ok(payload) = proto::Payload::decode(bytes) else {
@@ -669,15 +636,15 @@ impl Host {
             Some(d) => format!("{node_key}/{d}"),
             None => node_key.clone(),
         };
-        if !retried && t.kind != Kind::NDeath {
+        if !retried && t.kind != MessageType::NDeath {
             self.sequence(&node_key, t.kind, &payload, out);
         }
         match t.kind {
-            Kind::NBirth => {
+            MessageType::NBirth => {
                 let bd_seq = payload
                     .metrics
                     .iter()
-                    .find(|m| m.name.as_deref() == Some("bdSeq"))
+                    .find(|m| m.name.as_deref() == Some(BD_SEQ_METRIC))
                     .and_then(|m| match m.value {
                         Some(V::LongValue(v)) => Some(v),
                         Some(V::IntValue(v)) => Some(u64::from(v)),
@@ -696,7 +663,7 @@ impl Host {
                 self.birth(&node_key, &prefix, &payload, out);
                 self.retry_held(&node_key, out);
             }
-            Kind::DBirth => {
+            MessageType::DBirth => {
                 if !self.nodes.get(&node_key).is_some_and(|n| n.born) {
                     self.depart(&node_key, "device_birth_without_node_birth", out);
                 }
@@ -709,7 +676,7 @@ impl Host {
                 self.birth(&node_key, &prefix, &payload, out);
                 self.retry_held(&node_key, out);
             }
-            Kind::NData | Kind::DData => {
+            MessageType::NData | MessageType::DData => {
                 if !self.data(&node_key, &prefix, &payload, out) {
                     let limit = self.language.config.held_without_birth;
                     let node = self.nodes.entry(node_key.clone()).or_default();
@@ -726,11 +693,11 @@ impl Host {
                     node.held.push_back((text.to_owned(), bytes.to_vec()));
                 }
             }
-            Kind::NDeath => {
+            MessageType::NDeath => {
                 let bd_seq = payload
                     .metrics
                     .iter()
-                    .find(|m| m.name.as_deref() == Some("bdSeq"))
+                    .find(|m| m.name.as_deref() == Some(BD_SEQ_METRIC))
                     .and_then(|m| match m.value {
                         Some(V::LongValue(v)) => Some(v),
                         Some(V::IntValue(v)) => Some(u64::from(v)),
@@ -751,12 +718,12 @@ impl Host {
                     reason: self.no_history(),
                 });
             }
-            Kind::DDeath => out.push(Out::Gap {
+            MessageType::DDeath => out.push(Out::Gap {
                 scope: Scope::Under(format!("{prefix}/")),
                 cause: GapCause::Disconnected,
                 reason: self.no_history(),
             }),
-            Kind::Other => {}
+            MessageType::NCmd | MessageType::DCmd => {}
         }
     }
 }
@@ -787,17 +754,17 @@ impl Reader for Host {
 fn metric_value(value: &RawValue) -> Result<(u32, Option<V>), Error> {
     Ok(
         match serde_json::from_str::<serde_json::Value>(value.get())? {
-            serde_json::Value::Null => (10, None),
-            serde_json::Value::Bool(b) => (11, Some(V::BooleanValue(b))),
-            serde_json::Value::String(s) => (12, Some(V::StringValue(s))),
+            serde_json::Value::Null => (DataType::Double.code(), None),
+            serde_json::Value::Bool(b) => (DataType::Boolean.code(), Some(V::BooleanValue(b))),
+            serde_json::Value::String(s) => (DataType::String.code(), Some(V::StringValue(s))),
             serde_json::Value::Number(n) => {
                 if let Some(i) = n.as_i64().filter(|_| !n.is_f64()) {
-                    (4, Some(V::LongValue(i as u64)))
+                    (DataType::Int64.code(), Some(V::LongValue(i as u64)))
                 } else if let Some(u) = n.as_u64().filter(|_| !n.is_f64()) {
-                    (8, Some(V::LongValue(u)))
+                    (DataType::UInt64.code(), Some(V::LongValue(u)))
                 } else {
                     let f = n.as_f64().ok_or(Error::Wire("number out of range"))?;
-                    (10, Some(V::DoubleValue(f)))
+                    (DataType::Double.code(), Some(V::DoubleValue(f)))
                 }
             }
             _ => return Err(Error::Wire("Sparkplug metrics hold scalars")),
@@ -881,7 +848,7 @@ impl Language for SparkplugB {
                     .ok_or(Error::Wire("quality missing"))?;
                 set.keys.push(rule.property.clone());
                 set.values.push(proto::PropertyValue {
-                    r#type: Some(12),
+                    r#type: Some(DataType::String.code()),
                     is_null: None,
                     value: Some(P::StringValue(word)),
                 });
@@ -889,7 +856,7 @@ impl Language for SparkplugB {
             if let (Some(key), Some(u)) = (unit, &model.unit) {
                 set.keys.push(key.clone());
                 set.values.push(proto::PropertyValue {
-                    r#type: Some(12),
+                    r#type: Some(DataType::String.code()),
                     is_null: None,
                     value: Some(P::StringValue(u.clone())),
                 });
@@ -906,10 +873,12 @@ impl Language for SparkplugB {
                 value,
             });
         }
-        let path = match device {
-            Some(d) => format!("{NAMESPACE}/{group}/DDATA/{node}/{d}"),
-            None => format!("{NAMESPACE}/{group}/NDATA/{node}"),
+        let kind = if device.is_some() {
+            MessageType::DData
+        } else {
+            MessageType::NData
         };
+        let path = spec::topic(group, kind, node, device);
         let bytes = Payload {
             timestamp: None,
             metrics,
