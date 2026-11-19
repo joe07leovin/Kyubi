@@ -161,7 +161,7 @@ fn samples() -> serde_json::Value {
         "edits": edits,
         "setup_drafts": [
             SetupDraftView { view: digest(), draft: SetupDraft::default() },
-            SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), schema: Some("isa95".into()), sources: vec![connection.clone()], outputs: vec![DraftConnection { id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
+            SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), schema: Some("isa95".into()), sources: vec![connection.clone()], outputs: vec![DraftConnection { id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
         ],
         "setup_choices": SetupChoices { schemas: vec![SchemaChoice { id: "isa95".into(), levels: vec!["Enterprise".into(), "Site".into()], example: "demo-company/site".into(), in_use: true }], adapters: vec![AdapterChoice { direction: Direction::In, id: "reader".into(), version: "1.0.0".into(), setup: serde_json::from_value(serde_json::json!({
             "id": "reader", "label": "Reader", "description": "Reads a press", "actions": [],
@@ -184,6 +184,7 @@ fn samples() -> serde_json::Value {
             SetupEdit::Test { id: "press-1".into() },
             SetupEdit::Browse { id: "press-1".into() },
             SetupEdit::Remove { id: "press-1".into() },
+            SetupEdit::Sign {},
         ],
         "viewer": ViewerView { person: Some("engineer".into()), role: Some("operator".into()), roles: vec!["operator".into(), "viewer".into()] },
         "setup_change": SetupChange { resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },

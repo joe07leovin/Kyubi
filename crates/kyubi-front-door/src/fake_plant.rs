@@ -824,6 +824,21 @@ impl Plant {
                         },
                     )?
                 }
+                SetupEdit::Sign {} => {
+                    state.setup.edited(
+                        &edit,
+                        person,
+                        self.settings.at_ms,
+                        self.settings.cell_bytes,
+                        &Self::choices().adapters,
+                    )?;
+                    state.setup.signing(DraftSign {
+                        by: person.as_str().to_owned(),
+                        at_ms: self.settings.at_ms,
+                        ok: true,
+                        cause: None,
+                    })
+                }
                 _ => state.setup.edited(
                     &edit,
                     person,

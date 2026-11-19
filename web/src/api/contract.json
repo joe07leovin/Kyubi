@@ -388,7 +388,9 @@
       "draft": {
         "changed": null,
         "outputs": [],
+        "parts": {},
         "schema": null,
+        "signed": null,
         "site_name": null,
         "sources": []
       },
@@ -412,7 +414,19 @@
             "version": "1.0.0"
           }
         ],
+        "parts": {
+          "name": {
+            "at_ms": 1,
+            "by": "engineer"
+          }
+        },
         "schema": "isa95",
+        "signed": {
+          "at_ms": 4,
+          "by": "engineer",
+          "cause": "Workspace changed during testing; review again",
+          "ok": false
+        },
         "site_name": "Cork packaging",
         "sources": [
           {
@@ -498,6 +512,9 @@
     {
       "edit": "remove",
       "id": "press-1"
+    },
+    {
+      "edit": "sign"
     }
   ],
   "sources": {

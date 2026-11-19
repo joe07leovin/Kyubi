@@ -383,3 +383,38 @@ fn walkdir(dir: &Path) -> Vec<PathBuf> {
     }
     out
 }
+
+#[test]
+fn signing_is_refused_until_every_part_is_there_and_a_failed_apply_is_kept_with_its_cause() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    install_reader(&config, dir.path());
+    let ports = ports(&config);
+    let running = std::fs::read(&config).unwrap();
+    let alice = person("alice");
+    run(async {
+        // Nothing named, no schema, no source: refused before any review.
+        assert_eq!(step(&ports, &alice, api::SetupEdit::Sign {}).await, Err(api::Error::InvalidRequest));
+        step(&ports, &alice, api::SetupEdit::SiteName { name: "Cork packaging".into() }).await.unwrap();
+        step(&ports, &alice, api::SetupEdit::Schema { pack: "isa95".into() }).await.unwrap();
+        step(&ports, &alice, api::SetupEdit::Add { direction: api::Direction::In, id: "press-1".into(), adapter: "fixture-reader".into(), version: "1.0.0".into() }).await.unwrap();
+        // The source never answered its test: still refused.
+        assert_eq!(step(&ports, &alice, api::SetupEdit::Sign {}).await, Err(api::Error::InvalidRequest));
+    });
+    let kept = draft(&ports).draft;
+    assert!(kept.signed.is_none());
+    assert_eq!(kept.parts["name"].by, "alice");
+    assert_eq!(kept.parts["sources"].by, "alice");
+    // A forged passing test cannot be signed into the running setup: the apply tests again.
+    let mut forged = kept.clone();
+    forged.sources[0].test = Some(api::DraftTest { at_ms: AT, ok: true, cause: None, settings: api::Digest(kyubi_core::Hash32::from_bytes([0; 32])) });
+    std::fs::write(crate::state::dir(&config).join("setup-draft.json"), serde_json::to_vec(&forged).unwrap()).unwrap();
+    run(async {
+        assert_eq!(step(&ports, &alice, api::SetupEdit::Sign {}).await.unwrap(), api::Progress::Complete { result: None });
+    });
+    let signed = draft(&ports).draft.signed.unwrap();
+    assert_eq!(signed.by, "alice");
+    assert!(!signed.ok);
+    assert!(signed.cause.is_some_and(|c| !c.is_empty()));
+    assert_eq!(std::fs::read(&config).unwrap(), running);
+}

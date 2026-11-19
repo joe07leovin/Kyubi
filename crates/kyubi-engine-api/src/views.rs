@@ -430,6 +430,12 @@ pub struct SetupDraft {
     /// Outputs to send to, in the order they were added.
     #[serde(default)]
     pub outputs: Vec<DraftConnection>,
+    /// Who last chose each part (name, schema, sources, outputs) and when.
+    #[serde(default)]
+    pub parts: BTreeMap<String, DraftChange>,
+    /// The last signing: who, when, and whether it was applied (with the reason if not).
+    #[serde(default)]
+    pub signed: Option<DraftSign>,
     /// Who changed the draft last, and when by the engine's clock; None for an untouched draft.
     #[serde(default)]
     pub changed: Option<DraftChange>,
@@ -497,6 +503,20 @@ pub struct DraftTest {
     pub cause: Option<String>,
     /// The settings it was tested with; a later change makes the test old.
     pub settings: Digest,
+}
+
+/// A signing of the draft as reviewed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DraftSign {
+    /// The person who signed.
+    pub by: String,
+    /// Engine clock.
+    pub at_ms: i64,
+    /// Whether the signed setup was applied.
+    pub ok: bool,
+    /// Why not, in the engine's own words; never a credential.
+    pub cause: Option<String>,
 }
 
 /// One change to a draft: who and when.
@@ -583,6 +603,8 @@ pub enum SetupEdit {
         /// Connection name.
         id: String,
     },
+    /// Sign the draft exactly as reviewed and apply it.
+    Sign {},
 }
 
 /// A secret as typed. Its debug form and its serialized form in any reply never show it.
@@ -864,9 +886,53 @@ impl SetupDraft {
                 self.connection(id).ok_or(crate::Error::NotFound)?;
                 return Ok(next);
             }
+            SetupEdit::Sign {} => {
+                // Signed only when every part is there and every connection answered its test
+                // with the settings it has now (a settings change clears the test).
+                if self.site_name.is_none()
+                    || self.schema.is_none()
+                    || self.sources.is_empty()
+                    || self
+                        .sources
+                        .iter()
+                        .chain(&self.outputs)
+                        .any(|c| c.test.as_ref().is_none_or(|t| !t.ok))
+                {
+                    return Err(invalid);
+                }
+                return Ok(next);
+            }
         }
+        let part = match edit {
+            SetupEdit::SiteName { .. } => "name",
+            SetupEdit::Schema { .. } => "schema",
+            SetupEdit::Add {
+                direction: Direction::Out,
+                ..
+            } => "outputs",
+            SetupEdit::Add { .. } => "sources",
+            SetupEdit::Remove { id }
+            | SetupEdit::Settings { id, .. }
+            | SetupEdit::Secret { id, .. }
+            | SetupEdit::Points { id, .. } => {
+                if self.outputs.iter().any(|c| &c.id == id) {
+                    "outputs"
+                } else {
+                    "sources"
+                }
+            }
+            SetupEdit::Test { .. } | SetupEdit::Browse { .. } | SetupEdit::Sign {} => "",
+        };
+        next.parts.insert(part.to_owned(), change.clone());
         next.changed = Some(change);
         Ok(next)
+    }
+
+    /// Record a signing and its outcome.
+    pub fn signing(&self, sign: DraftSign) -> Self {
+        let mut next = self.clone();
+        next.signed = Some(sign);
+        next
     }
 
     /// Record a test's outcome on a connection.
@@ -911,6 +977,14 @@ mod setup_tests {
                 schema: None,
                 sources: vec![],
                 outputs: vec![],
+                parts: BTreeMap::from([(
+                    "name".to_owned(),
+                    DraftChange {
+                        by: "engineer".into(),
+                        at_ms: 7
+                    }
+                )]),
+                signed: None,
                 changed: Some(DraftChange {
                     by: "engineer".into(),
                     at_ms: 7

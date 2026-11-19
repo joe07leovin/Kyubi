@@ -315,6 +315,60 @@ pub(crate) fn add_connection(
     Ok(())
 }
 
+/// Recheck exact bytes, runtime and packages, test readiness, review again and store the
+/// desired configuration: `connections apply`. With `confirm`, the first review must match it.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn apply_candidate(
+    config: &Path,
+    candidate: SourceCandidate,
+    text: String,
+    confirm: Option<&String>,
+    trust_runtime: bool,
+    credentials: &dyn kyubi_core::credentials::CredentialProvider,
+    on_found: &mut (dyn FnMut(&kyubi_core::adapter_capabilities::DiscoveredChannel) -> bool + Send),
+    build: impl FnOnce(
+        &Path,
+        kyubi_core::EdgeId,
+        kyubi_core::configuration::ConfigurationPolicy,
+    ) -> Result<ProbeServices>,
+    by: Option<&str>,
+) -> Result<String> {
+    let store = crate::state::store(config);
+    if let Some(parent) = store.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    {
+        let _lock = crate::mapping_export::lock_destination(&store)?;
+        crate::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
+    }
+    let (approved, launches, text) = review_candidate(config, candidate.clone(), text, credentials)?;
+    if let Some(confirm) = confirm {
+        ensure!(
+            &approved.digest == confirm,
+            "Candidate/configuration/runtime changed; review again"
+        );
+    }
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(probe(config, launches, trust_runtime, credentials, None, on_found, build))?;
+    let (final_review, _, final_text) = review_candidate(config, candidate, text.clone(), credentials)?;
+    ensure!(
+        final_review.digest == approved.digest && final_text == text,
+        "Candidate, package or runtime changed during testing; review again"
+    );
+    let mut collection = crate::workspace::capture(config, &store)?;
+    collection.version = 2;
+    collection.replace_package_sources(final_review.desired);
+    let planned=crate::workspace::connection_change(config,&store,collection,Some(text),"Source desired revision stored. A running collector audits validation and affected-source handover; inspect activation and fresh readings separately. No device writes.".into())?;
+    ensure!(
+        planned.collection_base == approved.expected,
+        "Workspace changed during testing; review again"
+    );
+    let digest = planned.digest.clone();
+    crate::workspace::commit_connection_change(config, planned, &digest, by)
+}
+
 /// The command line's view of a found channel: one line each, never a stop.
 pub(crate) fn print_found(named: &kyubi_core::adapter_capabilities::DiscoveredChannel) -> bool {
     let name = if named.name.is_empty() { &named.channel.address } else { &named.name };
@@ -683,53 +737,10 @@ pub(crate) fn command(
             trust_runtime,
             by,
         } => {
-            let store = crate::state::store(config);
-            if let Some(parent) = store.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            {
-                let _lock = crate::mapping_export::lock_destination(&store)?;
-                crate::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
-            }
-            let (approved, launches, text) = review(config, file, credentials)?;
-            ensure!(
-                &approved.digest == confirm,
-                "Candidate/configuration/runtime changed; review again"
-            );
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()?
-                .block_on(probe(
-                    config,
-                    launches,
-                    *trust_runtime,
-                    credentials,
-                    None,
-                    &mut print_found,
-                    build,
-                ))?;
-            let (final_review, _, final_text) = review(config, file, credentials)?;
-            ensure!(
-                final_review.digest == approved.digest && final_text == text,
-                "Candidate, package or runtime changed during testing; review again"
-            );
-            let mut collection = crate::workspace::capture(config, &store)?;
-            collection.version = 2;
-            collection.replace_package_sources(final_review.desired);
-            let planned=crate::workspace::connection_change(config,&store,collection,Some(text),"Source desired revision stored. A running collector audits validation and affected-source handover; inspect activation and fresh readings separately. No device writes.".into())?;
-            ensure!(
-                planned.collection_base == approved.expected,
-                "Workspace changed during testing; review again"
-            );
-            let digest = planned.digest.clone();
+            let (candidate, text) = read(config, file)?;
             println!(
                 "{}",
-                crate::workspace::commit_connection_change(
-                    config,
-                    planned,
-                    &digest,
-                    by.as_deref()
-                )?
+                apply_candidate(config, candidate, text, Some(confirm), *trust_runtime, credentials, &mut print_found, build, by.as_deref())?
             );
         }
     }

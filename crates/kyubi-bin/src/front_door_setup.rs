@@ -138,22 +138,19 @@ impl Ports {
             .collect())
     }
 
-    /// Test or browse one draft connection through the same steps as `connections template`,
-    /// `review`, `test` and `discover`, on a candidate that is never stored. Ok(Err(cause)) is
-    /// the package's or host's own refusal; the found points are bounded by `limit`.
-    fn try_connection(
+    /// The current snapshot plus `connections` from the draft, each through the same step as
+    /// `connections template`, with its settings and chosen points. Never stored here.
+    fn candidate(
         &self,
-        draft: &api::SetupDraft,
-        id: &str,
+        connections: &[&api::DraftConnection],
         browse: bool,
-        limit: usize,
-    ) -> Result<Result<Vec<api::FoundPoint>, String>, api::Error> {
-        let connection = draft.connection(id).ok_or(api::Error::NotFound)?;
-        let attempt = || -> anyhow::Result<Vec<api::FoundPoint>> {
-            let mut candidate = crate::connections::exported(&self.config)?;
+    ) -> anyhow::Result<(kyubi_core::installed_sources::SourceCandidate, String)> {
+        let mut candidate = crate::connections::exported(&self.config)?;
+        for connection in connections {
             anyhow::ensure!(
                 candidate.connections.iter().all(|c| c.id != connection.id),
-                "A connection with this name is already configured here; choose another name"
+                "A connection named {} is already configured here; choose another name",
+                connection.id
             );
             crate::connections::add_connection(
                 &self.config,
@@ -178,7 +175,69 @@ impl Ports {
                 browse || added.resource == kyubi_core::adapter::ResourceKind::Sink || !added.channels.is_empty(),
                 "Browse and choose the points to read first; a test reads the chosen points"
             );
-            let text = toml::to_string_pretty(&candidate)?;
+        }
+        let text = toml::to_string_pretty(&candidate)?;
+        Ok((candidate, text))
+    }
+
+    fn services(
+        credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    ) -> impl FnOnce(
+        &std::path::Path,
+        kyubi_core::EdgeId,
+        kyubi_core::configuration::ConfigurationPolicy,
+    ) -> anyhow::Result<crate::connections::ProbeServices> {
+        move |config, edge, policy| {
+            let factory = crate::package_factory(config, edge, policy, credentials)?;
+            Ok(crate::connections::ProbeServices {
+                source: factory.clone(),
+                browse: factory.clone(),
+                setup: factory,
+            })
+        }
+    }
+
+    /// Apply the signed draft's sources and outputs through the same path as
+    /// `connections apply`: test again, review again, store the desired revision. A running
+    /// collector then activates it. Ok(Err(cause)) is a refusal in the engine's own words.
+    fn apply_signed(&self, draft: &api::SetupDraft, by: &str) -> Result<(), String> {
+        let attempt = || -> anyhow::Result<()> {
+            let all: Vec<&api::DraftConnection> = draft.sources.iter().chain(&draft.outputs).collect();
+            let (candidate, text) = self.candidate(&all, false)?;
+            let credentials = crate::secrets::resolver(&self.config);
+            let outcome = crate::connections::apply_candidate(
+                &self.config,
+                candidate,
+                text,
+                None,
+                false,
+                credentials.as_ref(),
+                &mut |_| true,
+                Self::services(credentials.clone()),
+                Some(by),
+            )?;
+            tracing::info!("set-up signed by {by}: {outcome}");
+            Ok(())
+        };
+        attempt().map_err(|e| {
+            let cause: String = format!("{e:#}").replace(['\r', '\n'], " ");
+            cause.chars().take(self.screens.cell_bytes.get()).collect()
+        })
+    }
+
+    /// Test or browse one draft connection through the same steps as `connections template`,
+    /// `review`, `test` and `discover`, on a candidate that is never stored. Ok(Err(cause)) is
+    /// the package's or host's own refusal; the found points are bounded by `limit`.
+    fn try_connection(
+        &self,
+        draft: &api::SetupDraft,
+        id: &str,
+        browse: bool,
+        limit: usize,
+    ) -> Result<Result<Vec<api::FoundPoint>, String>, api::Error> {
+        let connection = draft.connection(id).ok_or(api::Error::NotFound)?;
+        let attempt = || -> anyhow::Result<Vec<api::FoundPoint>> {
+            let (candidate, text) = self.candidate(&[connection], browse)?;
             let credentials = crate::secrets::resolver(&self.config);
             let (_, mut launches, _) = crate::connections::review_candidate(
                 &self.config,
@@ -208,14 +267,7 @@ impl Ports {
                 credentials.as_ref(),
                 browse.then(|| (connection.id.as_str(), None)),
                 &mut collect,
-                |config, edge, policy| {
-                    let factory = crate::package_factory(config, edge, policy, credentials.clone())?;
-                    Ok(crate::connections::ProbeServices {
-                        source: factory.clone(),
-                        browse: factory.clone(),
-                        setup: factory,
-                    })
-                },
+                Self::services(credentials.clone()),
             ))?;
             Ok(found)
         };
@@ -280,6 +332,30 @@ impl Ports {
         edit: &api::SetupEdit,
     ) -> Result<(), api::Error> {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        if matches!(edit, api::SetupEdit::Sign {}) {
+            let (view, draft) = self.setup_draft()?;
+            if view != base {
+                return Err(api::Error::Conflict);
+            }
+            draft.edited(edit, person, (self.now)().get(), self.screens.cell_bytes, &[])?;
+            let applied = self.apply_signed(&draft, person.as_str());
+            let _one = self.setup_draft.lock().map_err(|_| api::Error::Unavailable)?;
+            let (now_view, now_draft) = self.setup_draft()?;
+            if now_view != base {
+                return Err(api::Error::Conflict);
+            }
+            let next = now_draft.signing(api::DraftSign {
+                by: person.as_str().to_owned(),
+                at_ms: (self.now)().get(),
+                ok: applied.is_ok(),
+                cause: applied.err(),
+            });
+            let bytes = serde_json::to_vec_pretty(&next).map_err(|_| api::Error::Unavailable)?;
+            return crate::mapping_export::write_atomically(&self.setup_path(), &bytes).map_err(|e| {
+                tracing::warn!("the set-up draft was not stored: {e:#}");
+                api::Error::Unavailable
+            });
+        }
         let worked = match edit {
             api::SetupEdit::Test { id } | api::SetupEdit::Browse { id } => {
                 let (view, draft) = self.setup_draft()?;
