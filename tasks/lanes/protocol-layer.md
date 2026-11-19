@@ -37,7 +37,20 @@ Kyubi model and ontology are the common type system. Three tiers:
    on kyubi-protocol, kyubi-sparkplug, kyubi-clr, kyubi-push-source, kyubi-source-process; the
    rest of adapters/sparkplug-in Review 1 (no hard-coded values, Rust guidelines audit, peer
    review F11: replay's uncovered wait and detached task on exit).
-5. Not in this lane: moving other adapters' own TLS, credential and reconnect copies onto
+5. Live settings, never a restart (owner 2026-11-19: "live tuning is a must, we can't depend on
+   restarts"). An approved settings revision is validated by the host (a bad one is refused,
+   the old stays, the reason is shown) and sent to the running package as a "settings N"
+   message on the existing host pipe. Each setup.toml field declares `apply = "live"` (next
+   decision uses it: buffer size, reconnect waits, deadlines, batch and speed limits, topics and
+   language with the CLR's atomic table swap) or `apply = "reconnect"` (host, port, TLS, login:
+   drain, reconnect on the same process, resume; nothing lost: held until sealed, QoS 1
+   redelivery). A smaller buffer stops intake until under the limit, never drops. The sealed
+   log records "connection X on revision N at time". Undo is applying the previous revision.
+   Proof: one shared host conformance test every installed package runs: each live and
+   reconnect field changed while running, value in effect, same process id, nothing lost or
+   doubled. native-mqtt-in and kyubi-mqtt must pass; Result lists every other package pass or
+   fail with the reason, and each failure goes into tasks/known-holes.md by name.
+6. Not in this lane: moving other adapters' own TLS, credential and reconnect copies onto
    kyubi-protocol (they follow one at a time, like the CLR readers lane); list each one found.
 Rules checked first in review: architecture rules not widened beyond the two named tiers, no
 hard-coding, no tight coupling, reuse (moves, never copies), Rust guidelines audit.
