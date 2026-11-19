@@ -58,6 +58,7 @@ impl Observations {
                     kyubi_core::source_lifecycle::SourceTransition::ReadFailed { .. }
                         | kyubi_core::source_lifecycle::SourceTransition::StillDown { .. }
                         | kyubi_core::source_lifecycle::SourceTransition::Recovered { .. }
+                        | kyubi_core::source_lifecycle::SourceTransition::Revised
                 )
             {
                 use kyubi_core::source_lifecycle::{SourceTransition, source_origin};
@@ -69,18 +70,19 @@ impl Observations {
                     self.retained.retain(|channel, _| {
                         !config.points.iter().any(|p| {
                             p.device == event.device.as_str()
-                                && p.target().is_ok_and(|t| t.id() == *channel)
+                                && p.target(config.adapter()).is_ok_and(|t| t.id() == *channel)
                         })
                     });
                     match &event.transition {
                         SourceTransition::ReadFailed { .. }
                         | SourceTransition::StillDown { .. }
-                        | SourceTransition::Recovered { .. } => {}
+                        | SourceTransition::Recovered { .. }
+                        | SourceTransition::Revised => {}
                         SourceTransition::Opened => {
                             self.epochs.remove(&event.device);
                             if config.points.iter().any(|p| {
                                 p.device == event.device.as_str()
-                                    && source_origin("opcua", &p.endpoint) == event.origin
+                                    && source_origin(config.adapter(), &p.endpoint) == event.origin
                             }) {
                                 self.epochs.insert(
                                     event.device.clone(),
@@ -114,7 +116,7 @@ impl Observations {
                 if config
                     .points
                     .iter()
-                    .any(|p| p.target().is_ok_and(|t| t.id() == channel))
+                    .any(|p| p.target(config.adapter()).is_ok_and(|t| t.id() == channel))
                 {
                     if self.epochs.get(&r.channel.device) == Some(&r.run)
                         && r.channel.encoding == PayloadEncoding::I16Be
@@ -170,17 +172,45 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let mut target = kyubi_core::testing::command::target();
         target.adapter = "opcua".into();
+        let declaration = kyubi_core::adapter_write::Declaration {
+            adapter: Some("opcua".into()),
+            frame_bytes: std::num::NonZeroUsize::MIN,
+            open_ms: std::num::NonZeroU64::MIN,
+        };
+        let launch = crate::config::Launch {
+            owner: "driver".into(),
+            spec: kyubi_process::ProcessSpec {
+                executable: "/nonexistent".into(),
+                arguments: Vec::new(),
+                environment: Default::default(),
+            },
+            declaration,
+        };
         let config = Config {
             resolved_operating: None,
-            topics: Default::default(),
+            launches: Some(crate::config::Launches {
+                driver: launch.clone(),
+                intake: launch,
+            }),
+            driver: crate::config::DriverPin {
+                adapter: "driver".into(),
+                version: "1".into(),
+                digest: "d".into(),
+                settings: None,
+            },
+            intake: crate::config::IntakePin {
+                adapter: "intake".into(),
+                version: "1".into(),
+                digest: "i".into(),
+                settings: toml::Table::new(),
+            },
             edge: "test-edge".into(),
             raw_dir: temp.path().join("raw"),
             write_dir: temp.path().join("write"),
-            pki_dir: temp.path().join("pki"),
+            packages: temp.path().join("packages"),
+            driver_dir: temp.path().join("drivers"),
             kill_switch: temp.path().join("kill"),
             acknowledge_insecure_simulator: true,
-            broker_host: "127.0.0.1".into(),
-            broker_port: 1883,
             gateway_user: "gateway".into(),
             username: "env:TEST_USERNAME".into(),
             password: "env:TEST_PASSWORD".into(),

@@ -51,6 +51,7 @@ pub mod adapter;
 pub mod adapter_capabilities;
 pub mod adapter_sink;
 pub mod adapter_source;
+pub mod adapter_write;
 mod alarm;
 mod backfill;
 pub mod business;

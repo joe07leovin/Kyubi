@@ -498,6 +498,11 @@ struct Active {
     received: bool,
     discovery: Option<Vec<DiscoveredChannel>>,
     cursor: usize,
+    /// The settings in effect.
+    settings: SetupDraft,
+    /// A revision with reconnect fields, waiting for everything admitted to be
+    /// sealed and acknowledged before the link is replaced.
+    next: Option<(Plan, SetupDraft)>,
 }
 
 /// One source session.
@@ -854,10 +859,11 @@ impl Native {
                 Self::admit(active, events, release, bounds);
             }
         }
+        self.switch_when_drained(&policy).await;
         let needs_link = self
             .active
             .as_ref()
-            .is_some_and(|a| a.link.is_none() && !a.stopping && !a.finished);
+            .is_some_and(|a| a.link.is_none() && !a.stopping && !a.finished && a.next.is_none());
         if needs_link {
             let wait = self.active.as_ref().map(|a| a.retry);
             if let Some(at) = wait
@@ -878,6 +884,7 @@ impl Native {
             if active.stash.is_some()
                 || active.finished
                 || active.stopping
+                || (active.next.is_some() && active.link.as_ref().is_none_or(|(s, _)| s.quiet()))
                 || active.handoff.pending() >= limit
             {
                 break;
@@ -1093,6 +1100,91 @@ impl Native {
         self.credentials.clear();
     }
 
+    /// "settings N": live fields go into the plan for the next decision; a
+    /// change to a reconnect field waits until everything admitted is sealed
+    /// and acknowledged, then the link is replaced on this process.
+    fn revise(&mut self, revision: String, settings: SetupDraft, policy: &Policy) -> SourceResult {
+        let refuse =
+            |revision: String, reason: String| SourceResult::SettingsRefused { revision, reason };
+        let declaration = match DOCUMENTS.declaration() {
+            Ok(declaration) => declaration,
+            Err(reason) => return refuse(revision, reason),
+        };
+        let Some(active) = self.active.as_mut() else {
+            return refuse(revision, "no open collection session".into());
+        };
+        if active.purpose != SourcePurpose::Collect || active.stopping || active.finished {
+            return refuse(revision, "collection is stopping".into());
+        }
+        let current = active
+            .next
+            .as_ref()
+            .map_or(&active.settings, |(_, next)| next);
+        let needed = match declaration.apply_change(current, &settings) {
+            Ok(needed) => needed,
+            Err(reason) => return refuse(revision, reason),
+        };
+        let plan = match Plan::new(&settings, policy, Some(&self.credentials)) {
+            Ok(plan) => plan,
+            Err(failure) => return refuse(revision, format!("settings refused: {failure:?}")),
+        };
+        let reconnected = match needed {
+            None => false,
+            Some(SettingsApply::Live) if active.next.is_none() => {
+                if value(&active.settings, "language") != value(&settings, "language") {
+                    active.reader = plan.language.reader();
+                }
+                active.plan = plan;
+                active.settings = settings;
+                false
+            }
+            // Live over a pending reconnect, or any reconnect field: one replacement.
+            Some(_) => {
+                active.next = Some((plan, settings));
+                true
+            }
+        };
+        SourceResult::SettingsApplied {
+            revision,
+            reconnected,
+        }
+    }
+
+    /// Once nothing admitted waits for a seal, replace the link with the
+    /// pending revision's; until then the broker is not read.
+    async fn switch_when_drained(&mut self, policy: &Policy) {
+        let Some(active) = self.active.as_mut() else {
+            return;
+        };
+        if active.next.is_none() {
+            return;
+        }
+        // First the broker stops sending; what it already sent is still admitted.
+        if let Some((subscription, _)) = active.link.as_mut()
+            && !subscription.quiet()
+        {
+            subscription.unsubscribe(&active.plan.filters);
+            return;
+        }
+        if active.stash.is_some() || !active.handoff.drained() {
+            return;
+        }
+        if let Some((subscription, _)) = active.link.take() {
+            subscription
+                .close(Duration::from_millis(policy.close_ms.get()))
+                .await;
+        }
+        if let Some((plan, settings)) = active.next.take() {
+            if value(&active.settings, "language") != value(&settings, "language") {
+                active.reader = plan.language.reader();
+            }
+            active.plan = plan;
+            active.settings = settings;
+        }
+        active.retry = Instant::now();
+        active.backoff.reset();
+    }
+
     async fn dispatch(
         &mut self,
         operation: SourceOperation,
@@ -1137,6 +1229,7 @@ impl Native {
                     .map_err(config)?
                     .unwrap_or(0);
                 let plan = Plan::new(&settings, &policy, Some(&self.credentials))?;
+                let captured = settings.clone();
                 let mut selected = HashMap::new();
                 for channel in channels {
                     if channel.protocol.namespace != policy.namespace
@@ -1172,6 +1265,8 @@ impl Native {
                     received: false,
                     discovery: None,
                     cursor: 0,
+                    settings: captured,
+                    next: None,
                 });
                 Ok(SourceResult::Opened {
                     link: LinkState::Connecting,
@@ -1199,6 +1294,9 @@ impl Native {
             SourceOperation::Close {} => {
                 self.close().await;
                 Ok(SourceResult::Closed {})
+            }
+            SourceOperation::Settings { revision, settings } => {
+                Ok(self.revise(revision, settings, &policy))
             }
             _ => Err(SourceFailure::Unsupported),
         }

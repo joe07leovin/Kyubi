@@ -21,6 +21,25 @@ Core product:
 - [ ] Set-up from the screens (the Form, six steps): DESIGNED (tasks/lanes/setup-form.md)
 - [ ] Kyubi reads the real plant (Sparkplug reader): BRIEFED, waits for the CLR core
 - [ ] DEXPI drawings and PLCopen 2.00 files: NOT STARTED
+Live settings (owner 2026-11-19: "live tuning is a must"; protocol layer, step 5):
+- [ ] The collector does not yet send an approved revision to its running workers: the
+  package pipe ("settings N"), host validation, the worker's revision intake and its sealed
+  "connection on revision at time" record are BUILT and proven, but no port carries a revision
+  from the base program's reload to the running worker yet; reload still replaces the worker
+- [ ] Destinations take no live settings: the delivery pipe has no "settings N"; the MQTT
+  output (kyubi-mqtt) fails the live check
+- [ ] Every installed source except the MQTT reader fails the live check: no field declares
+  live or reconnect yet (kyubi-connectors OPC UA, kyubi-fins, kyubi-iec104, native-bacnet,
+  native-dnp3, native-http-in, native-http-json, native-melsec-mc, native-mtconnect,
+  native-telegraf-in, template-source, template-business, the names packages kyubi-cx-names,
+  kyubi-l5x-names, kyubi-plcopen-names, template-names, the java-plc4x package)
+- [ ] Every destination fails it: kyubi-kafka, kyubi-mqtt, native-influxdb, native-mysql,
+  native-postgres, native-sqlserver, native-webhook, sealed-link, template-sink
+- [ ] Gateway write and intake packages take their settings only when started (kyubi-opcua-write,
+  kyubi-sparkplug-write, kyubi-command-mqtt)
+- [ ] MQTT reader: TLS on/off is not exercised live (the loopback simulator has no TLS); topics
+  apply by reconnect, not live; a login change needs a new connection (credentials travel only
+  with Open)
 Rules:
 - [ ] Engine speed: 13.6 s against 250 ms, 3.9 GB: SPEED ROUND NEXT
 - [x] Rules from sentences (Ask): MERGED 2026-11-19; replay waits for the engine

@@ -27,6 +27,17 @@ pub struct Polling {
     pub outage_heartbeat_ms: NonZeroU64,
 }
 
+/// One approved settings revision for a running worker ("settings N").
+pub struct Revision {
+    /// The revision's digest; the sealed record names it.
+    pub selected: kyubi_core::Hash32,
+    /// The complete new settings.
+    pub settings: SetupDraft,
+    /// Applied (`true` when the session reconnected for it), or the reason it
+    /// was refused, in which case the previous revision stays in effect.
+    pub done: tokio::sync::oneshot::Sender<Result<bool, String>>,
+}
+
 /// Existing Source port implemented by a reviewed read-only installed process.
 pub struct ProcessSource {
     retry: super::retry::Retry,
@@ -47,6 +58,7 @@ pub struct ProcessSource {
     lifecycle: Option<kyubi_core::source_lifecycle::SourceLifecycle>,
     observer: Option<std::sync::Arc<dyn kyubi_core::operations::LinkObserver>>,
     alarms: Option<(kyubi_core::LogId, std::sync::Arc<dyn kyubi_core::AlarmSink>)>,
+    revisions: Option<tokio::sync::mpsc::Receiver<Revision>>,
 }
 
 fn wall() -> Result<TimestampMs, SourceError> {
@@ -154,6 +166,7 @@ impl ProcessSource {
             observer: None,
             lifecycle: None,
             alarms: None,
+            revisions: None,
         })
     }
 
@@ -206,6 +219,13 @@ impl ProcessSource {
         lifecycle: Option<kyubi_core::source_lifecycle::SourceLifecycle>,
     ) -> Self {
         self.lifecycle = lifecycle;
+        self
+    }
+
+    /// Take approved settings revisions while running: each is applied to the
+    /// open session between reads and sealed as "connection on revision at time".
+    pub fn with_revisions(mut self, revisions: tokio::sync::mpsc::Receiver<Revision>) -> Self {
+        self.revisions = Some(revisions);
         self
     }
 
@@ -815,6 +835,47 @@ impl Source for ProcessSource {
                             }
                             Some(Ok(())) => {}
                         }
+                    }
+                    let Some(session) = state.source.session.as_mut() else {
+                        continue;
+                    };
+                    if let Some(revision) = state
+                        .source
+                        .revisions
+                        .as_mut()
+                        .and_then(|revisions| revisions.try_recv().ok())
+                    {
+                        match session
+                            .apply_settings(
+                                revision.selected.to_string(),
+                                revision.settings.clone(),
+                            )
+                            .await
+                        {
+                            Ok(Ok(reconnected)) => {
+                                state.source.settings = revision.settings;
+                                if let Some(template) = state.source.lifecycle.as_mut() {
+                                    template.selected = revision.selected;
+                                }
+                                if let Err(error) = state.lifecycle(
+                                    kyubi_core::source_lifecycle::SourceTransition::Revised,
+                                ) {
+                                    let _ = revision.done.send(Err(error.to_string()));
+                                    state.failed(error);
+                                    continue;
+                                }
+                                let _ = revision.done.send(Ok(reconnected));
+                            }
+                            Ok(Err(refused)) => {
+                                let _ = revision.done.send(Err(refused.reason));
+                            }
+                            Err(error) => {
+                                let _ = revision.done.send(Err(error.to_string()));
+                                state.failed(failure(error));
+                                continue;
+                            }
+                        }
+                        continue;
                     }
                     let Some(session) = state.source.session.as_mut() else {
                         continue;

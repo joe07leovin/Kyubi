@@ -206,6 +206,17 @@ pub enum SourceOperation {
     },
     /// Stop device intake and release the adapter's session; no pending writes exist.
     Close {},
+    /// An approved settings revision for the open session ("settings N"). The
+    /// host has validated it against the declaration; the package applies its
+    /// live fields to the next decision and, for reconnect fields, drains,
+    /// reconnects on the same process and resumes. Admitted readings stay
+    /// held until sealed, so nothing is lost.
+    Settings {
+        /// Host-owned revision label.
+        revision: String,
+        /// The complete new settings.
+        settings: SetupDraft,
+    },
 }
 
 /// Lossless value offered by a read-only adapter; the host assigns receive/run times.
@@ -402,6 +413,20 @@ pub enum SourceResult {
     },
     /// Device intake/session closed.
     Closed {},
+    /// The revision is in effect (`reconnected` when the session reconnected for it).
+    SettingsApplied {
+        /// The revision now in effect.
+        revision: String,
+        /// Whether the session reconnected to apply it.
+        reconnected: bool,
+    },
+    /// The package refused the revision; the previous one stays in effect.
+    SettingsRefused {
+        /// The revision refused.
+        revision: String,
+        /// Bounded plain reason.
+        reason: String,
+    },
     /// Fixed error category; never echo vendor diagnostics or credentials on stdout.
     Failed {
         /// Explicit adapter outcome, never inferred from an empty read.

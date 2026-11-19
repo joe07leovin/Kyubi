@@ -411,6 +411,13 @@ async fn run(
                     .acks_sent += 1;
                 None
             }
+            Packet::Unsubscribe(unsubscribe) => {
+                if let Some(c) = lock(hub).clients.get_mut(&id) {
+                    c.filters
+                        .retain(|(filter, _)| !unsubscribe.topics.contains(filter));
+                }
+                Some(Packet::UnsubAck(rumqttc::UnsubAck::new(unsubscribe.pkid)))
+            }
             Packet::PingReq => Some(Packet::PingResp),
             Packet::Disconnect => return true,
             _ => None,

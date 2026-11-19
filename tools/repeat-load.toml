@@ -34,7 +34,7 @@ command = ["cargo", "test", "--locked", "-p", "kyubi-bin", "--bin", "kyubi", "wo
 prepare = ["cargo", "test", "--locked", "-p", "kyubi-bin", "-p", "kyubi-push-source", "--lib", "--bin", "kyubi", "--no-run"]
 command = ["cargo", "test", "--locked", "-p", "kyubi-bin", "-p", "kyubi-push-source", "--lib", "--bin", "kyubi", "workspace::ui::package_"]
 [case.configuration-combination]
-prepare = ["cargo", "test", "--locked", "-p", "kyubi-config", "-p", "kyubi-gateway", "-p", "kyubi-push-source", "--test", "setup", "--test", "configuration_input", "--no-run"]
+prepare = ["cargo", "test", "--locked", "-p", "kyubi-config", "-p", "kyubi-gateway", "-p", "kyubi-push-source", "--test", "setup", "--test", "configuration_input", "--test", "fixture_package", "--no-run"]
 command = ["cargo", "test", "--locked", "-p", "kyubi-config", "-p", "kyubi-gateway", "-p", "kyubi-push-source", "--test", "setup", "--test", "configuration_input"]
 [case.live-read-snapshot]
 prepare = ["cargo", "test", "--locked", "-p", "kyubi-bin", "--bin", "kyubi", "--no-run"]

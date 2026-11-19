@@ -188,6 +188,28 @@ impl DataType {
         }
     }
 
+    /// A writable datatype by its specification name (`Int16`, `Boolean`, ...).
+    pub fn from_name(name: &str) -> Option<Self> {
+        [
+            Self::Int8,
+            Self::Int16,
+            Self::Int32,
+            Self::Int64,
+            Self::UInt8,
+            Self::UInt16,
+            Self::UInt32,
+            Self::UInt64,
+            Self::Float,
+            Self::Double,
+            Self::Boolean,
+            Self::String,
+            Self::Bytes,
+            Self::Template,
+        ]
+        .into_iter()
+        .find(|datatype| Self::name_of(datatype.code()) == Some(name))
+    }
+
     /// The specification's name of any datatype code, including the ones this
     /// codec reads but never writes; `None` for an unknown code.
     pub const fn name_of(code: u32) -> Option<&'static str> {

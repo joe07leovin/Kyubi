@@ -153,6 +153,10 @@ pub enum ResourceKind {
     Sink,
     /// Read-only extraction of labels from supplied engineering documents.
     Names,
+    /// A gateway write driver: one attempt per command, no policy or audit.
+    Write,
+    /// A gateway command intake: requests in, results out, no policy or audit.
+    Intake,
 }
 
 /// Installed code entry point. No shell expansion or post-install script exists.
@@ -274,6 +278,9 @@ pub struct AdapterManifest {
     /// Delivery contract and budgets, required only for sink packages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sink: Option<crate::adapter_sink::Declaration>,
+    /// Gateway package declaration, required only for write and intake packages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<crate::adapter_write::Declaration>,
     /// Optional candidate-generation seed for the shared source outage policy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outage_heartbeat_ms: Option<std::num::NonZeroU64>,
@@ -343,6 +350,13 @@ pub fn package_path(value: &str) -> bool {
         })
 }
 
+impl ResourceKind {
+    /// Kinds that read nothing, so declare no read capability.
+    pub fn delivers_without_reading(self) -> bool {
+        matches!(self, Self::Sink | Self::Write | Self::Intake)
+    }
+}
+
 impl AdapterManifest {
     /// Common native inventory. Packages fill their own capabilities, policies,
     /// protocol declarations and setup; no adapter is registered by this builder.
@@ -384,6 +398,7 @@ impl AdapterManifest {
             resources,
             capabilities: Vec::new(),
             sink: None,
+            command: None,
             outage_heartbeat_ms: None,
             performance: None,
             setup,
@@ -458,7 +473,7 @@ impl AdapterManifest {
             || !text(&self.publisher)
             || self.protocols.is_empty()
             || self.platforms.is_empty()
-            || (self.capabilities.is_empty() && self.resources != ResourceKind::Sink)
+            || (self.capabilities.is_empty() && !self.resources.delivers_without_reading())
             || self
                 .protocols
                 .iter()
@@ -473,7 +488,13 @@ impl AdapterManifest {
         self.validate_credentials()?;
         match (&self.resources, &self.performance) {
             (ResourceKind::Signals, Some(rating)) => rating.validate()?,
-            (ResourceKind::Business | ResourceKind::Names, None) => {}
+            (
+                ResourceKind::Business
+                | ResourceKind::Names
+                | ResourceKind::Write
+                | ResourceKind::Intake,
+                None,
+            ) => {}
             (ResourceKind::Sink, Some(rating)) => rating.validate()?,
             _ => {
                 return Err(ManifestError::MissingRating);
@@ -487,6 +508,8 @@ impl AdapterManifest {
             ResourceKind::Business => "business-v1",
             ResourceKind::Sink => crate::adapter_sink::CONTRACT,
             ResourceKind::Names => "source-v3",
+            ResourceKind::Write => crate::adapter_write::WRITE_CONTRACT,
+            ResourceKind::Intake => crate::adapter_write::INTAKE_CONTRACT,
         };
         if self.contract != expected_contract
             || (self.resources == ResourceKind::Signals
@@ -510,6 +533,19 @@ impl AdapterManifest {
                 .map_err(ManifestError::Declaration)?;
         } else if self.sink.is_some() {
             return Err(ManifestError::SourceAuthority);
+        }
+        let gateway = matches!(self.resources, ResourceKind::Write | ResourceKind::Intake);
+        match &self.command {
+            Some(declaration)
+                if gateway
+                    && self.capabilities.is_empty()
+                    && self.channel_setup.is_none()
+                    && declaration.adapter.is_some() == (self.resources == ResourceKind::Write) =>
+            {
+                declaration.validate().map_err(ManifestError::Declaration)?;
+            }
+            None if !gateway => {}
+            _ => return Err(ManifestError::ResourceContract),
         }
         let unique = |items: &[String]| items.iter().collect::<BTreeSet<_>>().len() == items.len();
         if !unique(&self.protocols)

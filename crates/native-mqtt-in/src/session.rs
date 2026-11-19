@@ -93,6 +93,8 @@ pub struct Subscription {
     events: EventLoop,
     early: VecDeque<Publish>,
     granted: Vec<Option<QoS>>,
+    /// Filters still waiting for the broker's UNSUBACK, once asked to stop.
+    unsubscribing: Option<usize>,
 }
 
 impl std::fmt::Debug for Subscription {
@@ -187,6 +189,7 @@ impl Subscription {
                         events,
                         early,
                         granted,
+                        unsubscribing: None,
                     });
                 }
                 Ok(Ok(Event::Incoming(Packet::Publish(publish)))) => early.push_back(publish),
@@ -221,9 +224,39 @@ impl Subscription {
                 )))) => return Err(Failure::Oversized),
                 Ok(Err(_)) => return Err(Failure::Lost),
                 Ok(Ok(Event::Incoming(Packet::Publish(publish)))) => return Ok(Some(publish)),
+                Ok(Ok(Event::Incoming(Packet::UnsubAck(_)))) => {
+                    if let Some(waiting) = self.unsubscribing.as_mut() {
+                        *waiting = waiting.saturating_sub(1);
+                    }
+                    if self.quiet() {
+                        return Ok(None);
+                    }
+                }
                 Ok(Ok(_)) => {}
             }
         }
+    }
+
+    /// Ask the broker to stop sending on `filters`; what it already sent still
+    /// arrives through [`Self::next`]. False when the request queue is full now.
+    pub fn unsubscribe(&mut self, filters: &[String]) -> bool {
+        if self.unsubscribing.is_some() {
+            return true;
+        }
+        if filters
+            .iter()
+            .all(|filter| self.client.try_unsubscribe(filter.clone()).is_ok())
+        {
+            self.unsubscribing = Some(filters.len());
+            true
+        } else {
+            false
+        }
+    }
+
+    /// The broker confirmed it sends nothing more.
+    pub fn quiet(&self) -> bool {
+        self.unsubscribing == Some(0)
     }
 
     /// Send queued acknowledgements and a DISCONNECT, briefly.

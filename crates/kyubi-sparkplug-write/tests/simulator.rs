@@ -283,3 +283,120 @@ fn bad_configuration_is_refused() {
         Some(ConfigError::Targets)
     );
 }
+
+/// The installed package through the gateway's own path: reviewed install,
+/// the gateway's pinned resolver, the write-v1 pipe, the loopback broker.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_installed_package_writes_through_the_gateway_pipe() {
+    use kyubi_core::adapter_write::DriverOpen;
+    use kyubi_write_process::host::{OpenError, PackageDriver};
+    let root = tempfile::tempdir().unwrap();
+    let installed = kyubi_config::packages::qualification::install_native(
+        root.path(),
+        std::path::Path::new(env!("CARGO_BIN_EXE_kyubi-sparkplug-write")),
+        kyubi_sparkplug_write::package::manifest,
+    )
+    .unwrap();
+    let manifest = &installed.package.manifest;
+    let launch = kyubi_config::installed_sources::resolve_native(
+        &installed.state,
+        &manifest.id,
+        &manifest.version,
+        &installed.package.digest,
+        kyubi_config::bootstrap_policy().unwrap().packages,
+    )
+    .unwrap();
+    let spec = kyubi_process::ProcessSpec {
+        executable: launch.executable,
+        arguments: launch.arguments,
+        environment: launch.data_environment,
+    };
+    let declaration = manifest.command.clone().unwrap();
+    let adapter = declaration.adapter.clone().unwrap();
+    let broker = broker().await;
+    let port = broker.address().port();
+    let mut seen = edge_node(port).await;
+    let device = kyubi_core::testing::command::target().device.to_string();
+    let document = "[sparkplug_write]\nclient_id = 'installed-1'\nreconnect_first_ms = 200\n\
+        [sparkplug_write.metrics.\"pump-1/speed_sp\"]\ngroup = 'plant'\nnode = 'edge01'\n\
+        device = 'pump-1'\nmetric = \"Setpoints/speed'; DROP TABLE x;--\"\ndatatype = 'Int16'\n";
+    let open = |endpoint: String, consent: bool, document: &str| DriverOpen {
+        device: device.clone(),
+        address: "pump-1/speed_sp".into(),
+        endpoint,
+        state: root.path().join("driver").display().to_string(),
+        acknowledge_insecure: consent,
+        document: Some(document.into()),
+        saved: None,
+    };
+    let endpoint = format!("127.0.0.1:{port}");
+    let (mut driver, settings) = PackageDriver::open(
+        spec.clone(),
+        declaration.clone(),
+        open(endpoint.clone(), true, document),
+    )
+    .await
+    .unwrap();
+    assert!(settings.contains("installed-1"), "{settings}");
+    let outcome = driver
+        .write(&command("i-1", "pump-1/speed_sp", &adapter, 42, 2_000))
+        .await;
+    assert!(matches!(outcome, WriteOutcome::Accepted(_)), "{outcome:?}");
+    let (topic, bytes) = tokio::time::timeout(Duration::from_secs(2), seen.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(Topic::parse(&topic).unwrap().kind, MessageType::DCmd);
+    // Hostile text in a metric name stays payload data.
+    assert_eq!(
+        proto::decode(&bytes).unwrap().metrics[0].name.as_deref(),
+        Some("Setpoints/speed'; DROP TABLE x;--")
+    );
+    // Another address is refused before the package; a refusal names its reason.
+    assert_eq!(
+        driver
+            .write(&command("i-2", "node/enable", &adapter, 1, 2_000))
+            .await,
+        WriteOutcome::NotSent(NotSentReason::UnsupportedTarget)
+    );
+    for (endpoint, consent, document) in [
+        (endpoint.clone(), false, document),
+        ("no-port".to_owned(), true, document),
+        (endpoint.clone(), true, "[sparkplug_write]\nunknown = 1\n"),
+        (endpoint.clone(), true, "not toml ["),
+        (
+            endpoint.clone(),
+            true,
+            "[sparkplug_write]\nkeep_alive_ms = 1\n",
+        ),
+    ] {
+        let refused = PackageDriver::open(
+            spec.clone(),
+            declaration.clone(),
+            open(endpoint, consent, document),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(refused, OpenError::Refused(_)), "{refused:?}");
+    }
+    // A far side that is down: not sent, nothing retried inside the wait.
+    let closed = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    };
+    let (mut down, _) = PackageDriver::open(
+        spec,
+        declaration,
+        open(format!("127.0.0.1:{closed}"), true, document),
+    )
+    .await
+    .unwrap();
+    for id in ["i-3", "i-4"] {
+        assert_eq!(
+            down.write(&command(id, "pump-1/speed_sp", &adapter, 43, 1_000))
+                .await,
+            WriteOutcome::NotSent(NotSentReason::NotConnected)
+        );
+    }
+    drop(broker);
+}
