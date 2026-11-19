@@ -131,11 +131,11 @@ fn validate_settings(settings: &SetupDraft) -> Result<(), Error> {
     declaration()
         .map_err(Error::Detail)?
         .validate_draft_details(settings)
-        .map_err(Error::Detail)?;
+        .map_err(|e| Error::Detail(e.to_string()))?;
     compatibility()
         .map_err(Error::Detail)?
         .check_selection(settings)
-        .map_err(Error::Detail)?;
+        .map_err(|e| Error::Detail(e.to_string()))?;
     if !valid_endpoint(value(settings, "endpoint")) {
         return Err(Error::Detail(
             "Server must be host:port without credentials or a scheme".into(),

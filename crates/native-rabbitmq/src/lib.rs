@@ -127,11 +127,11 @@ fn settings(draft: &SetupDraft) -> Result<Settings, Error> {
     declaration()
         .map_err(Error::Detail)?
         .validate_draft_details(draft)
-        .map_err(Error::Detail)?;
+        .map_err(|e| Error::Detail(e.to_string()))?;
     compatibility()
         .map_err(Error::Detail)?
         .check_selection(draft)
-        .map_err(Error::Detail)?;
+        .map_err(|e| Error::Detail(e.to_string()))?;
     let value = |name: &str| draft.values.get(name).map(String::as_str).unwrap_or("");
     let endpoint = value("endpoint");
     let port = endpoint

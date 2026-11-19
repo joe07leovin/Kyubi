@@ -102,7 +102,8 @@ pub fn manifest(
         version,
         "source-v4",
         ResourceKind::Signals,
-    )?;
+    )
+    .map_err(|e| e.to_string())?;
     manifest.format_version = CREDENTIAL_PACKAGE_VERSION;
     manifest.compatibility = protocol.compatibility();
     manifest.protocols = vec![protocol.policy().namespace.clone()];
@@ -121,7 +122,7 @@ pub fn manifest(
         .map(Into::into)
         .into();
     }
-    manifest.validate_credentials()?;
+    manifest.validate_credentials().map_err(|e| e.to_string())?;
     Ok(manifest)
 }
 
