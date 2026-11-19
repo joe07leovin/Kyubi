@@ -2,6 +2,8 @@
 #![deny(missing_debug_implementations)]
 /// Device status flags to quality as profile data.
 pub mod flags;
+/// The line-protocol wire language, one decoder module.
+pub mod influx_line;
 /// Device status text to quality as profile data.
 pub mod labels;
 /// Fixed-layout binary values as profile data.

@@ -222,6 +222,13 @@ fn request_table_is_data_and_hostile_input_is_refused() {
             })
             .is_err()
     );
+    // The settings select the decoder module by name; any other name is refused.
+    let mut settings = DOCUMENTS.declaration().unwrap().initial_draft().unwrap();
+    assert_eq!(settings.values["decoder"], kyubi_clr::influx_line::NAME);
+    for other in ["influx_line", "json", "../influx-line"] {
+        settings.values.insert("decoder".into(), other.into());
+        assert!(LineProtocol::parse(&settings, b"cpu x=1i", &at(""), &p).is_err());
+    }
     // Text aimed at SQL or a path is only ever a value: sealed exactly, never run.
     let model = language
         .decode(&Wire {

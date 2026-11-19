@@ -68,7 +68,7 @@ Shared pieces (kyubi-clr, reused by every reader below; nothing per-vendor in th
 | MTConnect | yes, 82 lines | a canned agent (probe, current, then pages that continue, leave a hole, change instance, repeat and break) with every quality rule, escaping, CDATA, empty values, time offsets and nanoseconds, an undeclared point; and a real run against the package simulator | 218 µs | 1 value/s | `quality.toml` (observation text to quality: `quality` attribute, UNAVAILABLE, the Unavailable condition) | Sequence/instance traversal and the sealed JSON shape are MTConnect itself (code); the element names are the agent's own spelling, kept as data in each reading. |
 | Plant sources (family) | - | - | - | - | - | Its four readers are rows above (MELSEC, DNP3, BACnet, MTConnect); the family itself seals nothing of its own and now loads `layouts.toml`, `flags.toml` and `quality.toml` for them. |
 | Template source | yes, 22 lines | two real simulator runs (plain reads; replay with sealed-through positions), describe, open, browse, close | 36 µs | 1 value/s | `layouts.toml` (the sample point's bytes, order and encoding; the point address names its layout) | - |
-| Telegraf in | yes, 85 lines | requests in every precision (with overflow), every parameter, escaping and typed field, every refused-line cause next to good siblings, invalid UTF-8, SQL/path text, the sample and item budgets, refused requests, point declarations | 414 µs | 1 value/s | `request.toml` (allowed query parameters, default precision, precision multipliers) | The line grammar (escaping, typed suffixes) is no table: it is now one shared codec, `kyubi-line-protocol`, see below. |
+| Telegraf in | yes, 85 lines | requests in every precision (with overflow), every parameter, escaping and typed field, every refused-line cause next to good siblings, invalid UTF-8, SQL/path text, the sample and item budgets, refused requests, point declarations | 414 µs | 1 value/s | `request.toml` (allowed query parameters, default precision, precision multipliers) | The line grammar (escaping, typed suffixes) is no table: it is the core's one `influx-line` decoder module, shared with the MQTT source; see Telegraf notes. |
 
 Per reader the proof kit runs round trip (byte-equal for MELSEC and DNP3; semantic for OPC UA
 and BACnet with the fidelity stated), translation cost beside the reader's own step, a table
@@ -96,7 +96,7 @@ type, wrong width, impossible time, non-canonical or SQL/path addresses) and a f
 refused. native-telegraf-in `request_table_is_data_and_hostile_input_is_refused` (several
 lines, a stray carriage return, duplicate fields, unknown/out-of-order parameters, unknown
 precision, timestamp overflow, invalid UTF-8; SQL text sealed only as a value; forged models;
-hostile request tables). template-source `hostile_values_points_and_layouts_are_refused` (a peer value too
+hostile request tables; a decoder name other than `influx-line`). template-source `hostile_values_points_and_layouts_are_refused` (a peer value too
 short, too long or empty is a Configuration failure and nothing is sealed; a point with no
 layout, an SQL/path address or another encoding is refused at open; hostile layout files).
 native-mtconnect `quality_is_data_and_hostile_observations_are_refused` (an empty,
@@ -109,17 +109,22 @@ fields a language names, beside `flags` for bits) and kyubi-plant-source `labels
 package's `quality.toml`. The observation language is semantic, not byte-lossless (XML
 escaping, CDATA and attribute order are not kept), as stated by its fidelity.
 
-Telegraf notes: the merged protocol layer gave the MQTT source its own copy of the line
-grammar (native-mqtt-in influx.rs) beside Telegraf's (rule 11). Both now use one codec crate,
-`kyubi-line-protocol` (family `influx-line`, library only, built on influxdb-line-protocol).
-A package may now declare a list of families: native-mqtt-in is `["mqtt", "influx-line"]`,
-native-telegraf-in `influx-line`; the architecture guard (a package may use codecs of any of
-its families) and the adapter-word scan read both forms. MQTT line payloads keep their exact
-values; one refusal text can differ: a line with both an over-long key and a duplicate field
-now says "duplicate field" first (the whole message is refused either way). The DNP3 merge:
-main's poll order (event classes before class 0 on the integrity poll) is now `classes.toml`;
-the golden's one integrity-request line follows main (owner's decision through that merge).
-native-mqtt-in's model literals gained `status: None` (the lane's optional field).
+Telegraf notes (owner decision 2026-11-19): line protocol is a wire language, not a transport
+family. The line grammar is one decoder module in the translation core, `kyubi_clr::influx_line`
+(name `influx-line`, behind the Language port, built on the influxdb-line-protocol parser,
+imported under the neutral alias `line_grammar` so the core's adapter-word scan holds): `parse`
+reads one line into measurement, sorted tags, typed fields and time; `LineProtocol` is the
+language. MQTT-in's decoder moved into it (git move, no copy left) and MQTT-in selects it by
+name, as before, from its `influx-line.json` language file, whose spelling `influx_line` is kept
+because the file's bytes are pinned into the table digest. Telegraf-in uses `parse`; its
+settings gained `decoder` (one choice, `influx-line`, default; a connection saved without it
+has the default; any other name is refused, `unknown_decoder`). No architecture rule or family
+changed. Goldens: MQTT-in `line_golden.rs` (every field type, escaping, CRLF, comments, SQL/path
+text, duplicate tags and fields, every refused shape, topic mismatch, key, record and message
+budgets) recorded on its own decoder before the move; Telegraf-in's recorded before its move;
+both byte-identical after. The DNP3 merge: main's poll order (event classes before class 0 on
+the integrity poll) is now `classes.toml`; the golden's one integrity-request line follows main
+(owner's decision through that merge). native-mqtt-in's model literals gained `status: None`.
 
 Template notes: before, a selected point of any address sealed the counter's bytes, and a
 wrong-width value reached the host, which refused the batch (its payload shape check); now the
@@ -141,7 +146,7 @@ Tutorial: none; a user can do nothing new (same readings, same settings).
 Checks run (Linux, debug info off to fit the session's disk): fmt; clippy -D warnings on
 kyubi-clr, kyubi-plant-source, kyubi-source-process, kyubi-connectors, native-melsec-mc,
 native-dnp3, native-bacnet, kyubi-fins, kyubi-iec104, native-mtconnect, template-source,
-native-telegraf-in, native-mqtt-in, kyubi-line-protocol; FINS, IEC 104, MTConnect, the template,
+native-telegraf-in, native-mqtt-in; FINS, IEC 104, MTConnect, the template,
 Telegraf in (its Docker Telegraf case skipped) and, after the merge, DNP3 and the MQTT source:
 all their crate tests, their shared conformance
 suites and smoke cases (short and deep) against their simulators, the architecture guard; all tests of those crates (Docker/opc-plc tests ignored by

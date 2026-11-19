@@ -51,3 +51,14 @@ type = "unsigned"
 min = 0
 max = 9223372036854775807
 unit = "ms"
+
+[[fields]]
+id = "decoder"
+label = "Wire language"
+help = "The translation core's decoder module that reads request bodies"
+required = false
+max_bytes = 64
+default = "influx-line"
+[fields.kind]
+type = "choice"
+options = [{value="influx-line",label="InfluxDB line protocol"}]

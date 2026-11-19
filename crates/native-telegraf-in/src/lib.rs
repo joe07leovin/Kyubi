@@ -41,7 +41,7 @@ pub fn point_name(
     tags: &BTreeMap<String, String>,
     field: &str,
 ) -> Result<String, SourceFailure> {
-    kyubi_line_protocol::point_key(measurement, tags, field).map_err(config)
+    kyubi_clr::influx_line::point_key(measurement, tags, field).map_err(config)
 }
 /// Influx line-protocol decoder.
 pub struct LineProtocol;
@@ -77,7 +77,15 @@ impl Codec for LineProtocol {
             .collect()
     }
     /// Decode input records without admission or acknowledgement side effects.
-    fn parse(_: &SetupDraft, body: &[u8], address: &Address, p: &Policy) -> Result<Batch, Issue> {
+    fn parse(s: &SetupDraft, body: &[u8], address: &Address, p: &Policy) -> Result<Batch, Issue> {
+        // The settings select the decoder module by name; a connection saved before the
+        // field existed has its declared default.
+        if s.values
+            .get("decoder")
+            .is_some_and(|d| d != kyubi_clr::influx_line::NAME)
+        {
+            return Err(Issue::new(0, "unknown_decoder"));
+        }
         let language =
             language::LineLanguage::load(p.clone()).map_err(|_| Issue::new(0, "configuration"))?;
         let query = language.query(address)?;
@@ -93,7 +101,7 @@ impl Codec for LineProtocol {
                     continue;
                 }
             };
-            let parsed = kyubi_line_protocol::parse(line);
+            let parsed = kyubi_clr::influx_line::parse(line);
             if matches!(parsed, Ok(None)) {
                 continue;
             }
@@ -108,6 +116,10 @@ impl Codec for LineProtocol {
                     continue;
                 }
             };
+            if parsed.duplicated() {
+                batch.errors.push(Issue::new(at, "duplicate_field"));
+                continue;
+            }
             let timestamp = match parsed.timestamp {
                 None => None,
                 Some(value) => match value.checked_mul(query.multiplier) {

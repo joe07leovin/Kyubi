@@ -1,7 +1,8 @@
 //! Line-protocol writes on the shared translation port. One line, at the request parameters
 //! it was written with (`k=v&...`), decodes into one value model per field: the sealed
-//! payload, its point key and source time. The line grammar is the shared line codec; the
-//! request parameters and precisions are the reviewed `request.toml`.
+//! payload, its point key and source time. The line grammar is the translation core's
+//! line-protocol module; the request parameters and precisions are the reviewed
+//! `request.toml`.
 use kyubi_clr::{
     Error,
     profile::{Capability, Language, Model, Wire},
@@ -115,13 +116,13 @@ impl LineLanguage {
     pub(crate) fn model(
         &self,
         line: &str,
-        parsed: &kyubi_line_protocol::Line,
+        parsed: &kyubi_clr::influx_line::Line,
         field: &str,
-        value: &kyubi_line_protocol::Value,
+        value: &kyubi_clr::influx_line::Value,
         timestamp: Option<i64>,
         query: &Query,
     ) -> Result<Model, &'static str> {
-        let point = kyubi_line_protocol::point_key(&parsed.measurement, &parsed.tags, field)
+        let point = kyubi_clr::influx_line::point_key(&parsed.measurement, &parsed.tags, field)
             .map_err(|_| "invalid_point")?;
         let id = kyubi_push_source::identity(
             serde_json::to_string(&(&point, line, &query.precision))
@@ -205,9 +206,12 @@ impl Language for LineLanguage {
         if line.contains('\n') || line.ends_with('\r') {
             return Err(Error::Wire("exactly one line"));
         }
-        let parsed = kyubi_line_protocol::parse(line)
+        let parsed = kyubi_clr::influx_line::parse(line)
             .map_err(Error::Wire)?
             .ok_or(Error::Wire("no line"))?;
+        if parsed.duplicated() {
+            return Err(Error::Wire("duplicate_field"));
+        }
         let timestamp = parsed
             .timestamp
             .map(|t| t.checked_mul(query.multiplier))
