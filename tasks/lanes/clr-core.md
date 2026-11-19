@@ -1,5 +1,5 @@
 # CLR core: one model, many languages (shared by every adapter)
-Status: BUILT
+Status: DONE (merged 2026-11-19 after the laptop review: workspace and smoke)
 
 Branch: main-work/clr-core, from main. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/clr-core.md on branch main-work/clr-core, then build it.`

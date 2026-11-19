@@ -17,7 +17,7 @@ Core product:
 - [ ] DEXPI drawings and PLCopen 2.00 files: NOT STARTED
 Rules:
 - [ ] Engine speed: 13.6 s against 250 ms, 3.9 GB: SPEED ROUND NEXT
-- [ ] Rules from sentences (Ask): BUILT, waiting for check; replay not built
+- [x] Rules from sentences (Ask): MERGED 2026-11-19; replay waits for the engine
 - [ ] Actions sent (tickets, setpoints), signing, Git sync, versions: NOT STARTED
 Running it for real:
 - [ ] Sign-in with work accounts (OIDC) and roles: NOT STARTED, before the first customer

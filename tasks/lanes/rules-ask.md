@@ -1,5 +1,5 @@
 # Rules, Ask: a sentence becomes a checked draft rule
-Status: BUILT (owner 2026-11-18: Ask moved up from piece 5; drafting and checking now, replay
+Status: DONE (merged 2026-11-19; reviewer fixed the live Claude call, see Review 1)
 when the engine fix (1A1) lands)
 
 Branch: main-work/rules-ask, from main. Never push to main.
@@ -85,3 +85,14 @@ what the command printed for each (recorded answers if no key).
   `timed_release_survives_real_wal_restart_without_redispatch`, `fins_package_passes_unchanged_shared_suite`,
   `installed_kafka_delivery_contract` and `old_sealed_records_reopen_from_a_real_disposable_wal`.
   Checks ran on Linux. Windows verification remains for review.
+
+## Review 1 (laptop, 2026-11-19): fixed by the reviewer, merged
+Workspace and no-Docker smoke pass with the CLR core. The live Claude call failed (400): the
+copy of the rule schema sent to the API carried keywords constrained decoding does not take
+(maxProperties, length and number limits, oneOf, structural keys beside anyOf) and, once
+those were handled, more optional fields (40) than the strict format allows (24). Fixed: the
+Claude address, API version and beta flags are in the provider file; unsupported limits are
+stripped from the copy sent (Kyubi's checker still enforces them on the answer); oneOf is sent
+as anyOf with shared fields moved into each branch; strict format is a provider setting, off
+for Claude, and a fenced JSON answer is read. The live test drafts and checks a rule from a
+sentence in about 9 s; the key never appears in output. Replay still waits for the engine.
