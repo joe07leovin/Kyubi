@@ -33,14 +33,18 @@ flowchart LR
     GW[Write gateway — simulator only]
 ```
 
-Planned, in the order given in [WANT.md](WANT.md): 25-30 adapters each way built in
-batches from the starter kit beside the main work; names from operator-screen files; a
-locked context edition with evidence counts; database and warehouse destinations; a rules engine
-that reads sealed values and seals its results back into the log
-([ADR 0040](docs/adr/0040-rules-ask-signing-web.md)); write rules through the command
-gateway with two signers; Ask, a separate service that only proposes into Approvals;
-Ed25519 signing and roles; a verified cloud replica and Nexo; a web app built to the
-owner's design.
+Working since 2026-11-19: one model for every wire language (profiles compiled into
+tables); Ask drafts a rule from a sentence and checks it, nothing runs until approved; the
+rules engine reads sealed values and seals its results back into the log, surviving process
+kills without duplicates ([ADR 0040](docs/adr/0040-rules-ask-signing-web.md)); Nexo, the
+central verified copy, joined to plants over the sealed link; the web app's Home, Sources,
+Value, Model and Approvals screens in the owner's design.
+
+Planned, in the order given in [WANT.md](WANT.md): the shared protocol layer and the Sparkplug
+reader on it; 25-30 adapters each way built in batches from the starter kit; names from
+operator-screen files; a locked context edition with evidence counts; database and warehouse
+destinations; write rules through the command gateway with two signers; Ed25519 signing and
+roles; passwords typed in the set-up form, kept in a secret store.
 
 ## Main commands
 
@@ -57,6 +61,8 @@ owner's design.
 - `kyubi kokonoe` — deliver sealed data without starting collection.
 - `kyubi replica` — import acknowledged sealed data into a local replica.
 - `kyubi settings` — show or revise runtime settings.
+- `kyubi rules` — draft and check a rule proposal from a sentence.
+- `kyubi nexo` / `kyubi sites` — run the central verified copy; see the sites it holds.
 - `python tools/smoke/run.py` — smoke-test every installed package against a simulator.
 - `python tools/build_setup.py -- python tools/stress/run.py --case template-store-forward` — count store-and-forward delivery through load, outages and owned collector kills; [rehearsal guide](docs/tutorials/026-stress.md).
 
