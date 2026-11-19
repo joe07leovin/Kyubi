@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-mqtt"
-description = "MQTT adapter for Kokonoe (KokonoeTransport over rumqttc, ADR 0018)."
+description = "MQTT adapter for Kokonoe (KokonoeTransport over rumqttc, ADR 0018) and the shared MQTT library (connection, TLS, credentials, Sparkplug B codec, topics, templates) that the MQTT source package native-mqtt-in reuses."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,6 +14,7 @@ name = "kyubi-mqtt-adapter"
 path = "src/main.rs"
 
 [dependencies]
+bytes.workspace = true
 kyubi-context.workspace = true
 kyubi-sink-process.workspace = true
 kyubi-process.workspace = true
@@ -33,10 +34,12 @@ rumqttc.workspace = true
 kyubi-security.workspace = true
 kyubi-core.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "io-std"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "io-std", "io-util", "net"] }
 tracing.workspace = true
 
 [dev-dependencies]
+# Test only: our own Sparkplug output read back through the source package.
+native-mqtt-in = { path = "../native-mqtt-in" }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 kyubi-mapping-csv.workspace = true
 kyubi-mapping-xlsx.workspace = true
