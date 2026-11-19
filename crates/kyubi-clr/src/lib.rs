@@ -6,6 +6,8 @@ pub mod profile;
 pub mod proof;
 /// Ordered sealed publication boundary.
 pub mod runtime;
+/// Exact device sample values shared by every binary language.
+pub mod sample;
 /// Compiled routing and company path packs.
 pub mod table;
 mod validation;

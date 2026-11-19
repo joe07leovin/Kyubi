@@ -2303,6 +2303,7 @@ dependencies = [
  "cargo_metadata",
  "futures-core",
  "futures-util",
+ "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
  "kyubi-fs",

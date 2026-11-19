@@ -274,3 +274,36 @@ impl Case {
         })
     }
 }
+
+/// Compare what a reader seals for a fixed run with its recorded golden file, byte for byte.
+/// Set `KYUBI_GOLDEN_RECORD=1` to write a missing golden from the current code; an existing
+/// golden is never rewritten, so a changed result fails until the owner replaces the file.
+/// # Errors
+/// The golden is missing (and recording was not asked for), unreadable or differs.
+pub fn golden(path: &std::path::Path, actual: &str) -> Result<(), Error> {
+    match std::fs::read_to_string(path) {
+        Ok(expected) if expected == actual => Ok(()),
+        Ok(expected) => {
+            let line = expected
+                .lines()
+                .zip(actual.lines())
+                .position(|(a, b)| a != b)
+                .unwrap_or(expected.lines().count().min(actual.lines().count()));
+            eprintln!(
+                "golden {} differs at line {}:\n  expected {:?}\n  actual   {:?}",
+                path.display(),
+                line + 1,
+                expected.lines().nth(line),
+                actual.lines().nth(line)
+            );
+            Err(Error::Wire("sealed output differs from the golden"))
+        }
+        Err(error)
+            if error.kind() == std::io::ErrorKind::NotFound
+                && std::env::var_os("KYUBI_GOLDEN_RECORD").is_some() =>
+        {
+            std::fs::write(path, actual).map_err(Error::Pin)
+        }
+        Err(error) => Err(Error::Pin(error)),
+    }
+}

@@ -255,7 +255,8 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
     let ws = workspace_packages(&meta);
     for &adapter in ADAPTERS {
         let deps = normal_workspace_deps(ws[adapter], &ws);
-        let mut allowed = BTreeSet::from([CORE.to_string()]);
+        // Every reader speaks through the shared translation port (its own ports only).
+        let mut allowed = BTreeSet::from([CORE.to_string(), CLR.to_string()]);
         if matches!(adapter, "kyubi-wal" | "kyubi-mqtt") {
             allowed.insert(FS.to_string());
         }
