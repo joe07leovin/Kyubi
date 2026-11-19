@@ -30,7 +30,9 @@ included. See [the business rehearsal](tutorials/020-business-template.md).
    (`strawberry/perl`, `cmake/data`, `openssl`, `java`, `maven`). Temporary task folders
    are refused. A prebuilt OpenSSL SDK is optional; otherwise the normal vendored
    dependency build uses the checked compiler and Perl.
-2. **Declare the contract.** Edit your copied setup, policy, rating and version files.
+2. **Declare the contract.** Edit your copied setup, policy, rating and version files,
+   and `layouts.toml`: each point's value bytes, byte order and sealed encoding, read by
+   the shared translation core (a new point layout is a data change, not code).
    Keep labels opaque to the host. Exact versions may be arbitrary tokens; ranges
    use inclusive dotted-numeric bounds. Declare only levels/shapes the code actually
    implements. Setup choices come from that list. Adding a representation is allowed;

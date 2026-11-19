@@ -1,0 +1,24 @@
+run replay=false
+Described { id: "template-source", version: "0.1.0", capabilities: [Read, Browse, Setup, SealedThrough], protocols: [WireProtocol { namespace: "template-source" }], credentials: [] }
+Opened { link: Up }
+peers [PeerVersion { label: "Loopback fixture", version: Some("1.0") }, PeerVersion { label: "source-position", version: Some("1") }]
+Read { samples: [WireSample { channel: WireChannel { settings: {}, protocol: WireProtocol { namespace: "template-source" }, address: "counter", encoding: "u64be" }, payload: [0, 0, 0, 0, 0, 0, 0, 1], source_time_ms: None, quality: Some(1), status: None }] }
+Read { samples: [WireSample { channel: WireChannel { settings: {}, protocol: WireProtocol { namespace: "template-source" }, address: "counter", encoding: "u64be" }, payload: [0, 0, 0, 0, 0, 0, 0, 2], source_time_ms: None, quality: Some(1), status: None }] }
+Read { samples: [WireSample { channel: WireChannel { settings: {}, protocol: WireProtocol { namespace: "template-source" }, address: "counter", encoding: "u64be" }, payload: [0, 0, 0, 0, 0, 0, 0, 3], source_time_ms: None, quality: Some(1), status: None }] }
+Read { samples: [WireSample { channel: WireChannel { settings: {}, protocol: WireProtocol { namespace: "template-source" }, address: "counter", encoding: "u64be" }, payload: [0, 0, 0, 0, 0, 0, 0, 4], source_time_ms: None, quality: Some(1), status: None }] }
+Browsed { channels: [WireChannel { settings: {}, protocol: WireProtocol { namespace: "template-source" }, address: "counter", encoding: "u64be" }], names: [], issues: [], next: None, complete: true }
+Closed
+run replay=true
+Described { id: "template-source", version: "0.1.0", capabilities: [Read, Browse, Setup, SealedThrough], protocols: [WireProtocol { namespace: "template-source" }], credentials: [] }
+Opened { link: Up }
+peers [PeerVersion { label: "Loopback fixture", version: Some("1.0") }, PeerVersion { label: "source-position", version: Some("1") }]
+Positioned { batch: Read { samples: [WireSample { channel: WireChannel { settings: {}, protocol: WireProtocol { namespace: "template-source" }, address: "counter", encoding: "u64be" }, payload: [0, 0, 0, 0, 0, 0, 0, 1], source_time_ms: None, quality: Some(1), status: None }] }, token: "1" }
+SealedThrough
+Positioned { batch: Read { samples: [WireSample { channel: WireChannel { settings: {}, protocol: WireProtocol { namespace: "template-source" }, address: "counter", encoding: "u64be" }, payload: [0, 0, 0, 0, 0, 0, 0, 2], source_time_ms: None, quality: Some(1), status: None }] }, token: "2" }
+SealedThrough
+Positioned { batch: Read { samples: [WireSample { channel: WireChannel { settings: {}, protocol: WireProtocol { namespace: "template-source" }, address: "counter", encoding: "u64be" }, payload: [0, 0, 0, 0, 0, 0, 0, 3], source_time_ms: None, quality: Some(1), status: None }] }, token: "3" }
+SealedThrough
+Positioned { batch: Read { samples: [WireSample { channel: WireChannel { settings: {}, protocol: WireProtocol { namespace: "template-source" }, address: "counter", encoding: "u64be" }, payload: [0, 0, 0, 0, 0, 0, 0, 4], source_time_ms: None, quality: Some(1), status: None }] }, token: "4" }
+SealedThrough
+Browsed { channels: [WireChannel { settings: {}, protocol: WireProtocol { namespace: "template-source" }, address: "counter", encoding: "u64be" }], names: [], issues: [], next: None, complete: true }
+Closed

@@ -59,15 +59,39 @@ pub fn declaration() -> Result<SetupAdapter, String> {
     )
     .map_err(|e| e.to_string())
 }
-/// Replace the sample point with protocol-derived addresses and encodings.
+/// Reviewed value layouts (`layouts.toml`) on the shared translation port: replace the table,
+/// keep the language.
+pub fn layouts() -> Result<kyubi_clr::layout::Layouts, String> {
+    let bytes = policy()?.frame_bytes.get();
+    kyubi_clr::layout::Layouts::new(
+        kyubi_source_process::data::toml(
+            "layouts.toml",
+            include_str!("../../../connectors/template-source/layouts.toml"),
+        )?,
+        // Every bound is the package's own frame bound; a layout table is flat.
+        &kyubi_clr::Limits {
+            document_bytes: bytes,
+            message_bytes: bytes,
+            depth: 1,
+            fields: bytes,
+            channels: bytes,
+            text_bytes: bytes,
+        },
+    )
+    .map_err(|e| e.to_string())
+}
+/// The sample point: its address names its layout, which gives its encoding.
 pub fn channel() -> Result<WireChannel, String> {
+    const ADDRESS: &str = "counter";
+    let layouts = layouts()?;
+    let layout = layouts.get(ADDRESS).ok_or("Missing point layout")?;
     Ok(WireChannel {
         settings: Default::default(),
         protocol: WireProtocol {
             namespace: policy()?.namespace,
         },
-        address: "counter".into(),
-        encoding: "u64be".into(),
+        address: ADDRESS.into(),
+        encoding: layout.encoding().name().into(),
     })
 }
 /// Standard inventory generation; this is not a new manifest format or registration.
@@ -205,6 +229,14 @@ impl Native {
                 } else if resume.is_some() {
                     return Err(SourceFailure::Configuration);
                 }
+                let layouts = layouts().map_err(|_| SourceFailure::Configuration)?;
+                if channels.iter().any(|c| {
+                    layouts
+                        .get(&c.address)
+                        .is_none_or(|l| l.encoding().name() != c.encoding)
+                }) {
+                    return Err(SourceFailure::Configuration);
+                }
                 self.offered = None;
                 self.stream = Some(stream);
                 self.selected = channels;
@@ -246,18 +278,27 @@ impl Native {
                         samples: Vec::new(),
                     });
                 }
+                // Each point's reviewed layout seals the value; a value that does not fit is
+                // refused, never sealed.
+                let layouts = layouts().map_err(|_| SourceFailure::Configuration)?;
                 let samples = self
                     .selected
                     .iter()
                     .take(limit)
-                    .map(|channel| WireSample {
-                        channel: channel.clone(),
-                        payload: payload.clone(),
-                        source_time_ms: None,
-                        quality: Some(kyubi_core::QualityClass::Good.code()),
-                        status: None,
+                    .map(|channel| {
+                        Ok(WireSample {
+                            channel: channel.clone(),
+                            payload: layouts
+                                .get(&channel.address)
+                                .ok_or(SourceFailure::Configuration)?
+                                .payload(&channel.address, &payload)
+                                .map_err(|_| SourceFailure::Configuration)?,
+                            source_time_ms: None,
+                            quality: Some(kyubi_core::QualityClass::Good.code()),
+                            status: None,
+                        })
                     })
-                    .collect();
+                    .collect::<Result<Vec<_>, SourceFailure>>()?;
                 if self.replay {
                     let value = u64::from_be_bytes(
                         payload
