@@ -155,7 +155,9 @@ enumeration!(ResultTruth { False=1, True=2, Unknown=3, NotFlag=4 });
 enumeration!(Quality { Good=1, Uncertain=2 });
 enumeration!(TimeSource { Origin=1, Wall=2, BackfillOrigin=3, Mixed=4 });
 enumeration!(SkipReason { AfterClose=1, UnitRefused=2, QualityRefused=3, OutsideBinding=4 });
-enumeration!(HealthState { Ok=1, InputsUnavailable=2, Lagging=3, Refused=4 });
+// Additive action outcomes preserve the original four health-state encodings.
+enumeration!(HealthState { Ok=1, InputsUnavailable=2, Lagging=3, Refused=4,
+    ActionCooldown=5, ActionBudget=6, ActionExpired=7 });
 enumeration!(IncidentKind { Enter=1, Exit=2, Confirmed=3, Retracted=4 });
 enumeration!(BudgetScope { Rule=1, Target=2, Site=3 });
 
