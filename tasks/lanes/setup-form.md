@@ -68,7 +68,18 @@ small one-shot changes later (add one output, change a password).
 4. Operator words only: no system wording ("stored locally", "kept by Kyubi", file or folder
    names); every label and line says what matters to the person at the screen. Review all
    screens' text.
-Then post the screenshots for the owner and continue with step 2.
+5. One way to show a name, everywhere (owner: "naming is not uniform, way confusing"). Today
+   the Model screen mixes raw tag paths (CSGroup/Burnaby/PLC1/GAA3/TAC1/PV), machine-made
+   slugs (water-pressure-pv), labels and column headers in different styles. Rule for every
+   screen (Sources, Model, Form, Approvals): the primary text is the readable name built from
+   the model ("MAA1 · Water pressure", machine then measure, sentence case); the raw source tag
+   is secondary, small, mono, one line, under or beside it; slugs and internal keys never shown.
+   One column order on every table (name, value with unit and age, quality, source tag). A tag
+   with no confirmed name shows its guess marked "suggested" with its confidence, never a slug.
+   The naming lane (main-work/naming-evidence) owns what the names are; this item owns how they
+   look; both use the same name component.
+Then post the screenshots for the owner (1280x720 and 1440, live plant data where possible on the
+reviewer's laptop) and continue with step 2.
 
 ## Site templates (owner 2026-11-19: "keep a form as a saved template for rapid onboarding")
 - "Save as template" from a signed draft; "Start from template" for a new site. A template is the
