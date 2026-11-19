@@ -83,13 +83,14 @@ matters, nothing else on the face.
   side region exists only if it carries something the main region does not.
 - Regions are separated by space and one thin rule, never by nested boxes. A border is used
   only for something interactive, compared side by side, or separate from the page (a dialog).
-- Few columns on one grid; edges line up across regions; no centred text or content blocks.
-  Exception (owner 2026-11-19): a whole-page task (set-up) may centre as one block about
-  1,100 px wide for its short steps, like a dialog; text inside stays left-aligned; steps with
-  wide tables use the full width. Never filler panels to fill space.
+- Few columns on one grid; edges line up across regions; no centred blocks.
 - Progressive disclosure: details on demand ("Why this step"), never all at once.
 - One primary action, always in the same place (bottom right of the content for a sequence,
   title row for a page action), like the crown: you know where it is without looking.
+- Small screens first (owner 2026-11-19): every screen is designed and checked at 1280x720 and
+  1366x768 before 1440, with a compact density from tokens; bloated at 1280x720 is REDO.
+- Pictures minimal: single-colour line icons that packages and packs bring as data; none baked
+  into the web code.
 - Long tasks (set-up, naming thousands of tags) are full pages with their own address and a
   Close that keeps the work; dialogs only for short one-shot changes.
 
