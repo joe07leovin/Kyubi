@@ -252,3 +252,134 @@ fn the_schema_step_offers_the_configured_packs_with_their_levels_and_keeps_the_c
     });
     assert_eq!(draft(&ports).draft.schema.as_deref(), Some("isa95"));
 }
+
+/// One installed source package that declares an address and a password reference. Its file is
+/// metadata only: a test or browse launches nothing that can answer.
+fn install_reader(config: &Path, dir: &Path) {
+    use kyubi_core::{adapter::*, connection_setup::*};
+    let artifact = dir.join("reader.bin");
+    std::fs::write(&artifact, b"metadata fixture, never executed").unwrap();
+    let candidate = dir.join("reader-candidate");
+    kyubi_config::packages::qualification::native_candidate(&candidate, &artifact, |path, sha256, bytes| {
+        let field = |id: &str, kind: SetupValueKind, default: Option<&str>| SetupField {
+            id: id.into(),
+            label: id.into(),
+            help: String::new(),
+            required: id == "host",
+            max_bytes: 64.try_into().unwrap(),
+            kind,
+            default: default.map(Into::into),
+            apply: None,
+        };
+        let setup = SetupAdapter {
+            id: "fixture-reader".into(),
+            label: "Fixture reader".into(),
+            description: "Reads nothing; metadata only".into(),
+            device_identity: vec![kyubi_core::device_identity::Part {
+                field: "host".into(),
+                kind: kyubi_core::device_identity::Kind::NetworkHost,
+                first_before: None,
+            }],
+            actions: vec![],
+            fields: vec![
+                field("host", SetupValueKind::Text, Some("127.0.0.1")),
+                field("password", SetupValueKind::Reference, None),
+            ],
+        };
+        let mut manifest = AdapterManifest::native(setup, PackageFile { path, sha256, bytes }, "1.0.0", "source-v3", ResourceKind::Signals).unwrap();
+        manifest.protocols = vec!["fixture".into()];
+        manifest.capabilities = vec![ReadCapability::Read, ReadCapability::Browse, ReadCapability::Setup];
+        manifest.performance = Some(serde_json::from_str(include_str!("../../../testdata/source-rating.json")).unwrap());
+        Ok(manifest)
+    })
+    .unwrap();
+    kyubi_config::packages::qualification::install_candidate(&crate::state::dir(config), &candidate).unwrap();
+}
+
+fn edit_it(view: api::Digest, edit: api::SetupEdit) -> api::SetupChange {
+    let mut change = name_it(view, "x");
+    change.edit = Some(edit);
+    change
+}
+
+async fn step(ports: &Ports, who: &api::Caller, edit: api::SetupEdit) -> Result<api::Progress, api::Error> {
+    let reviewed = review_setup(ports, who, edit_it(draft(ports).view, edit)).await?;
+    apply_setup(ports, who, reviewed).await
+}
+
+#[test]
+fn a_source_is_added_from_the_package_fields_and_its_secret_goes_only_to_the_store() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    install_reader(&config, dir.path());
+    let ports = ports(&config);
+    let offered = choices(&ports);
+    let reader = offered.adapters.iter().find(|a| a.id == "fixture-reader").unwrap();
+    assert_eq!(reader.direction, api::Direction::In);
+    assert_eq!(reader.setup.fields.len(), 2);
+    assert_eq!(offered.collector.as_deref(), Some("edge-test"));
+    let alice = person("alice");
+    let add = api::SetupEdit::Add { direction: api::Direction::In, id: "press-1".into(), adapter: "fixture-reader".into(), version: "1.0.0".into() };
+    let secret = |field: &str, value: Option<&str>| api::SetupEdit::Secret { id: "press-1".into(), field: field.into(), value: value.map(|v| api::SecretText(v.into())) };
+    run(async {
+        assert_eq!(step(&ports, &alice, add).await.unwrap(), api::Progress::Complete { result: None });
+        // A secret typed into a field the package does not declare secret: refused, nothing kept.
+        assert_eq!(step(&ports, &alice, secret("host", Some("Hunter2-secret"))).await, Err(api::Error::InvalidRequest));
+        assert_eq!(step(&ports, &alice, secret("password", Some("Hunter2-secret"))).await.unwrap(), api::Progress::Complete { result: None });
+    });
+    let kept = draft(&ports).draft;
+    assert_eq!(kept.sources[0].values["host"], "127.0.0.1");
+    assert_eq!(kept.sources[0].values["password"], "kyubi:press_1__password");
+    assert_eq!(kept.sources[0].secrets["password"].by, "alice");
+    // The value is in the store, readable only through the credential port...
+    let resolver = crate::secrets::resolver(&config);
+    assert_eq!(resolver.resolve("kyubi:press_1__password", 64.try_into().unwrap()).unwrap().expose(), "Hunter2-secret");
+    // ...and nowhere else in the state folder: not the draft, the review drafts or the logs.
+    let mut seen = Vec::new();
+    for entry in walkdir(&crate::state::dir(&config)) {
+        if std::fs::read(&entry).unwrap().windows(14).any(|w| w == b"Hunter2-secret") {
+            seen.push(entry);
+        }
+    }
+    assert!(seen.is_empty(), "{seen:?}");
+    run(async {
+        // Changed, then the source removed: its secret leaves the store with it.
+        step(&ports, &alice, secret("password", Some("Second-secret"))).await.unwrap();
+        assert_eq!(resolver.resolve("kyubi:press_1__password", 64.try_into().unwrap()).unwrap().expose(), "Second-secret");
+        step(&ports, &alice, api::SetupEdit::Remove { id: "press-1".into() }).await.unwrap();
+    });
+    assert!(resolver.resolve("kyubi:press_1__password", 64.try_into().unwrap()).is_err());
+    assert!(draft(&ports).draft.sources.is_empty());
+}
+
+#[test]
+fn a_test_or_browse_that_cannot_reach_the_device_says_why_and_changes_nothing_else() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    install_reader(&config, dir.path());
+    let ports = ports(&config);
+    let running = std::fs::read(&config).unwrap();
+    let alice = person("alice");
+    run(async {
+        step(&ports, &alice, api::SetupEdit::Add { direction: api::Direction::In, id: "press-1".into(), adapter: "fixture-reader".into(), version: "1.0.0".into() }).await.unwrap();
+        assert_eq!(step(&ports, &alice, api::SetupEdit::Test { id: "press-1".into() }).await.unwrap(), api::Progress::Complete { result: None });
+        let tested = draft(&ports).draft.sources[0].test.clone().unwrap();
+        assert!(!tested.ok);
+        assert!(tested.cause.as_deref().is_some_and(|c| c.contains("Browse and choose the points")), "{tested:?}");
+        step(&ports, &alice, api::SetupEdit::Browse { id: "press-1".into() }).await.unwrap();
+        let browsed = draft(&ports).draft.sources[0].clone();
+        assert!(browsed.found.is_empty());
+        let cause = browsed.test.and_then(|t| t.cause).unwrap_or_default();
+        assert!(!cause.is_empty() && !cause.contains('\n'), "{cause}");
+    });
+    assert_eq!(std::fs::read(&config).unwrap(), running);
+}
+
+fn walkdir(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() { out.extend(walkdir(&path)); } else { out.push(path); }
+    }
+    out
+}

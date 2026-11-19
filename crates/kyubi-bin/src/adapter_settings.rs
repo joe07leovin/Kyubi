@@ -8,7 +8,7 @@ pub(crate) fn read(path: &Path, limit: NonZeroUsize) -> Result<Vec<u8>> {
 }
 /// Only verified installed packages advertising setup enter this metadata list.
 /// An arbitrary descriptor file never installs or registers an implementation.
-fn installed_packages(config: &Path) -> Result<Vec<kyubi_core::adapter::InstalledAdapter>> {
+pub(crate) fn installed_packages(config: &Path) -> Result<Vec<kyubi_core::adapter::InstalledAdapter>> {
     use kyubi_core::adapter::{PackageRepository as _, ReadCapability};
     // Refuse invalid configuration instead of falling back to diagnostic state.
     crate::channels::Channels::load(config)?;

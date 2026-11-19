@@ -44,9 +44,16 @@ impl Ports {
             api::Error::Unavailable
         };
         let channels = crate::workspace::load(&self.config).map_err(|e| unavailable(&e))?;
+        let collector = channels.edge_id(None).ok().map(|e| e.to_string());
+        let mut adapters = self.packages()?;
+        adapters.truncate(budget.items.get());
         let selection = channels.context_choice(&self.config);
         let Some(directory) = selection.directory.clone() else {
-            return Ok(api::SetupChoices { schemas: vec![] });
+            return Ok(api::SetupChoices {
+                schemas: vec![],
+                adapters,
+                collector,
+            });
         };
         let limit = crate::settings::bootstrap().runtime.runtime_input_max_bytes;
         let catalog = kyubi_context::schema_pack::Catalog::load(&directory, limit)
@@ -99,7 +106,123 @@ impl Ports {
                 example,
             });
         }
-        Ok(api::SetupChoices { schemas })
+        Ok(api::SetupChoices {
+            schemas,
+            adapters,
+            collector,
+        })
+    }
+
+    /// Installed packages that read a source or send to an output, with their declared fields.
+    fn packages(&self) -> Result<Vec<api::AdapterChoice>, api::Error> {
+        use kyubi_core::adapter::ResourceKind as R;
+        let installed = crate::adapter_settings::installed_packages(&self.config).map_err(|e| {
+            tracing::warn!("the installed packages cannot be read: {e:#}");
+            api::Error::Unavailable
+        })?;
+        Ok(installed
+            .into_iter()
+            .filter_map(|p| {
+                let direction = match p.manifest.resources {
+                    R::Signals | R::Business => api::Direction::In,
+                    R::Sink => api::Direction::Out,
+                    R::Names | R::Write | R::Intake => return None,
+                };
+                Some(api::AdapterChoice {
+                    direction,
+                    id: p.manifest.id.clone(),
+                    version: p.manifest.version.clone(),
+                    setup: p.manifest.setup,
+                })
+            })
+            .collect())
+    }
+
+    /// Test or browse one draft connection through the same steps as `connections template`,
+    /// `review`, `test` and `discover`, on a candidate that is never stored. Ok(Err(cause)) is
+    /// the package's or host's own refusal; the found points are bounded by `limit`.
+    fn try_connection(
+        &self,
+        draft: &api::SetupDraft,
+        id: &str,
+        browse: bool,
+        limit: usize,
+    ) -> Result<Result<Vec<api::FoundPoint>, String>, api::Error> {
+        let connection = draft.connection(id).ok_or(api::Error::NotFound)?;
+        let attempt = || -> anyhow::Result<Vec<api::FoundPoint>> {
+            let mut candidate = crate::connections::exported(&self.config)?;
+            anyhow::ensure!(
+                candidate.connections.iter().all(|c| c.id != connection.id),
+                "A connection with this name is already configured here; choose another name"
+            );
+            crate::connections::add_connection(
+                &self.config,
+                &mut candidate,
+                &connection.adapter,
+                &connection.version,
+                &connection.id,
+                None,
+            )?;
+            let added = candidate
+                .connections
+                .last_mut()
+                .ok_or_else(|| anyhow::anyhow!("the connection was not added"))?;
+            added.settings.values.extend(connection.values.clone());
+            added.channels = connection
+                .points
+                .iter()
+                .filter_map(|p| connection.found.iter().find(|f| &f.channel.address == p))
+                .map(|f| f.channel.clone())
+                .collect();
+            anyhow::ensure!(
+                browse || added.resource == kyubi_core::adapter::ResourceKind::Sink || !added.channels.is_empty(),
+                "Browse and choose the points to read first; a test reads the chosen points"
+            );
+            let text = toml::to_string_pretty(&candidate)?;
+            let credentials = crate::secrets::resolver(&self.config);
+            let (_, mut launches, _) = crate::connections::review_candidate(
+                &self.config,
+                candidate,
+                text,
+                credentials.as_ref(),
+            )?;
+            launches.retain(|l| l.connection.id == connection.id);
+            let mut found = Vec::new();
+            let mut collect = |named: &kyubi_core::adapter_capabilities::DiscoveredChannel| {
+                if found.len() < limit {
+                    found.push(api::FoundPoint {
+                        channel: named.channel.clone(),
+                        name: Some(named.name.clone()).filter(|n| !n.is_empty()),
+                        group: Some(named.path.join(" / ")).filter(|g| !g.is_empty()),
+                    });
+                }
+                found.len() < limit
+            };
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
+            runtime.block_on(crate::connections::probe(
+                &self.config,
+                launches,
+                false,
+                credentials.as_ref(),
+                browse.then(|| (connection.id.as_str(), None)),
+                &mut collect,
+                |config, edge, policy| {
+                    let factory = crate::package_factory(config, edge, policy, credentials.clone())?;
+                    Ok(crate::connections::ProbeServices {
+                        source: factory.clone(),
+                        browse: factory.clone(),
+                        setup: factory,
+                    })
+                },
+            ))?;
+            Ok(found)
+        };
+        Ok(attempt().map_err(|e| {
+            let cause: String = format!("{e:#}").replace(['\r', '\n'], " ");
+            cause.chars().take(self.screens.cell_bytes.get()).collect()
+        }))
     }
 
     fn setup_review_now(
@@ -130,7 +253,14 @@ impl Ports {
         }
         let now = (self.now)().get();
         // The same checks the store makes; a refused edit is refused here, before any review.
-        draft.edited(&edit, person, now, self.screens.cell_bytes)?;
+        draft.edited(&edit, person, now, self.screens.cell_bytes, &self.packages()?)?;
+        // A secret is refused with its reason when the store cannot keep it; nothing is kept.
+        if matches!(edit, api::SetupEdit::Secret { .. }) {
+            crate::secrets::store(&self.config).map_err(|e| {
+                tracing::warn!("{e}");
+                api::Error::Unavailable
+            })?;
+        }
         let mut hasher = Sha256::new();
         hasher.update(view.0.as_bytes());
         hasher.update(person.as_str().as_bytes());
@@ -140,7 +270,9 @@ impl Ports {
         self.pend(key, caller, api::Group::SetUp, Work::Setup { base: view, edit })
     }
 
-    /// Store the edit if the draft is still the one it was reviewed on.
+    /// Store the edit if the draft is still the one it was reviewed on. A secret goes to the
+    /// store before the draft keeps its reference; a test or browse runs outside the draft's
+    /// lock and is kept only if nobody changed the draft meanwhile.
     fn setup_store(
         &self,
         caller: &api::Caller,
@@ -148,6 +280,18 @@ impl Ports {
         edit: &api::SetupEdit,
     ) -> Result<(), api::Error> {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        let worked = match edit {
+            api::SetupEdit::Test { id } | api::SetupEdit::Browse { id } => {
+                let (view, draft) = self.setup_draft()?;
+                if view != base {
+                    return Err(api::Error::Conflict);
+                }
+                let browse = matches!(edit, api::SetupEdit::Browse { .. });
+                let settings = sha(&serde_json::to_vec(&draft.connection(id)).map_err(|_| api::Error::Unavailable)?);
+                Some((id, browse, settings, self.try_connection(&draft, id, browse, self.screens.page_items.get())?))
+            }
+            _ => None,
+        };
         let _one = self
             .setup_draft
             .lock()
@@ -156,7 +300,56 @@ impl Ports {
         if view != base {
             return Err(api::Error::Conflict);
         }
-        let next = draft.edited(edit, person, (self.now)().get(), self.screens.cell_bytes)?;
+        let now = (self.now)().get();
+        let next = match worked {
+            Some((id, true, _, Ok(found))) => draft.browsed(id, found)?,
+            Some((id, browse, settings, outcome)) => {
+                let cause = outcome.as_ref().err().cloned();
+                let tested = draft.tested(
+                    id,
+                    api::DraftTest {
+                        at_ms: now,
+                        ok: cause.is_none() && !browse,
+                        cause,
+                        settings,
+                    },
+                )?;
+                tested
+            }
+            None => {
+                let next = draft.edited(edit, person, now, self.screens.cell_bytes, &self.packages()?)?;
+                let store = || crate::secrets::store(&self.config).map_err(|e| {
+                    tracing::warn!("{e}");
+                    api::Error::Unavailable
+                });
+                match edit {
+                    api::SetupEdit::Secret { id, field, value } => {
+                        let reference = api::secret_reference(id, field);
+                        let name = reference.split_once(':').map_or("", |(_, n)| n);
+                        match value {
+                            Some(text) => store()?.put(name, &text.0),
+                            None => store()?.remove(name),
+                        }
+                        .map_err(|e| {
+                            tracing::warn!("{e}");
+                            api::Error::Unavailable
+                        })?;
+                        tracing::info!("secret {field} of {id} changed by {}", person.as_str());
+                    }
+                    api::SetupEdit::Remove { id } => {
+                        if let Some(gone) = draft.connection(id) {
+                            for field in gone.secrets.keys() {
+                                let reference = api::secret_reference(id, field);
+                                let name = reference.split_once(':').map_or("", |(_, n)| n);
+                                store()?.remove(name).map_err(|_| api::Error::Unavailable)?;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                next
+            }
+        };
         let bytes = serde_json::to_vec_pretty(&next).map_err(|_| api::Error::Unavailable)?;
         crate::mapping_export::write_atomically(&self.setup_path(), &bytes).map_err(|e| {
             tracing::warn!("the set-up draft was not stored: {e:#}");

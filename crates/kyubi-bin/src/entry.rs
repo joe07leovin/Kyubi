@@ -15,6 +15,7 @@ mod demo_plant;
 mod demo_reset;
 mod equipment_templates;
 mod front_door;
+mod secrets;
 mod inspect;
 mod kokonoe_config;
 mod log_view;
@@ -239,7 +240,7 @@ fn run() -> anyhow::Result<()> {
         state::refuse_old_layout(&cli.config)?;
     }
     let credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider> =
-        std::sync::Arc::new(kyubi_security::credentials::Resolver::environment());
+        crate::secrets::resolver(&cli.config);
     match &cli.command {
         Some(Command::Rules(cli::RulesCommand::Draft { sentence })) => {
             rules_ask::run(&cli.config, sentence, credentials.as_ref())

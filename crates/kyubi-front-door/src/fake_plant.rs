@@ -667,7 +667,62 @@ impl Plant {
                     in_use: false,
                 },
             ],
+            adapters: [
+                (
+                    Direction::In,
+                    "simulated-reader",
+                    "Simulated reader",
+                    "Reads the simulated press over its address and port.",
+                ),
+                (
+                    Direction::Out,
+                    "simulated-sender",
+                    "Simulated sender",
+                    "Sends sealed readings to the simulated broker.",
+                ),
+            ]
+            .into_iter()
+            .map(|(direction, id, label, description)| AdapterChoice {
+                direction,
+                id: id.into(),
+                version: "1.0.0".into(),
+                setup: Self::fixture_setup(id, label, description),
+            })
+            .collect(),
+            collector: Some("simulated-edge".into()),
         }
+    }
+
+    /// Fixture setup fields: an address, a port and a password reference.
+    #[allow(clippy::expect_used, reason = "fixed fixture data")]
+    fn fixture_setup(
+        id: &str,
+        label: &str,
+        description: &str,
+    ) -> kyubi_core::connection_setup::SetupAdapter {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "label": label, "description": description, "actions": [],
+            "fields": [
+                {"id": "host", "label": "Address", "help": "The device's address on the plant network.", "required": true, "max_bytes": 64, "kind": {"type": "text"}, "default": "127.0.0.1"},
+                {"id": "port", "label": "Port", "help": "", "required": true, "max_bytes": 5, "kind": {"type": "unsigned", "min": 1, "max": 65535, "unit": ""}, "default": "5020"},
+                {"id": "password", "label": "Password", "help": "Kept in Kyubi's secret store; never shown again.", "required": false, "max_bytes": 128, "kind": {"type": "reference"}}
+            ]
+        }))
+        .expect("valid fixture setup")
+    }
+
+    /// Fixture browse: four points, as the simulated press declares them.
+    #[allow(clippy::expect_used, reason = "fixed fixture data")]
+    fn fixture_points() -> Vec<FoundPoint> {
+        ["D:100", "D:101", "D:102", "M:7"]
+            .into_iter()
+            .map(|address| FoundPoint {
+                channel: serde_json::from_value(serde_json::json!({"protocol": {"namespace": "simulated"}, "address": address, "encoding": "u16be"}))
+                    .expect("valid fixture channel"),
+                name: None,
+                group: Some(if address.starts_with('M') { "Bits" } else { "Words" }.into()),
+            })
+            .collect()
     }
 
     fn setup_view(state: &State) -> Result<Digest, Error> {
@@ -698,9 +753,13 @@ impl Plant {
         {
             return Err(Error::NotFound);
         }
-        state
-            .setup
-            .edited(edit, person, self.settings.at_ms, self.settings.cell_bytes)?;
+        state.setup.edited(
+            edit,
+            person,
+            self.settings.at_ms,
+            self.settings.cell_bytes,
+            &Self::choices().adapters,
+        )?;
         if state.setup_reviews.len() >= self.settings.jobs.get() {
             return Err(Error::TryLater);
         }
@@ -746,10 +805,33 @@ impl Plant {
                 error: Error::Conflict,
             }
         } else {
-            state.setup =
-                state
-                    .setup
-                    .edited(&edit, person, self.settings.at_ms, self.settings.cell_bytes)?;
+            state.setup = match &edit {
+                // A simulated device: it answers on 127.0.0.1 only.
+                SetupEdit::Browse { id } => state.setup.browsed(id, Self::fixture_points())?,
+                SetupEdit::Test { id } => {
+                    let host = state
+                        .setup
+                        .connection(id)
+                        .and_then(|c| c.values.get("host").cloned());
+                    let ok = host.as_deref() == Some("127.0.0.1");
+                    state.setup.tested(
+                        id,
+                        DraftTest {
+                            at_ms: self.settings.at_ms,
+                            ok,
+                            cause: (!ok).then(|| "connect failed: connection refused".into()),
+                            settings: Self::setup_view(&state)?,
+                        },
+                    )?
+                }
+                _ => state.setup.edited(
+                    &edit,
+                    person,
+                    self.settings.at_ms,
+                    self.settings.cell_bytes,
+                    &Self::choices().adapters,
+                )?,
+            };
             Progress::Complete { result: None }
         };
         let id = Name::new(format!("simulated-change-{}", state.next_job))?;

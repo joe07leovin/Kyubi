@@ -424,9 +424,79 @@ pub struct SetupDraft {
     /// The schema pack chosen to hold the site's context; None until chosen.
     #[serde(default)]
     pub schema: Option<String>,
+    /// Sources to read, in the order they were added.
+    #[serde(default)]
+    pub sources: Vec<DraftConnection>,
+    /// Outputs to send to, in the order they were added.
+    #[serde(default)]
+    pub outputs: Vec<DraftConnection>,
     /// Who changed the draft last, and when by the engine's clock; None for an untouched draft.
     #[serde(default)]
     pub changed: Option<DraftChange>,
+}
+
+/// Which way a connection carries data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Direction {
+    /// A source Kyubi reads.
+    In,
+    /// An output Kyubi sends to.
+    Out,
+}
+
+/// One source or output in the draft, on an installed package. Secret fields hold only the
+/// store's reference in `values`; the value itself never enters the draft.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DraftConnection {
+    /// Connection name, as the device is called in the log.
+    pub id: String,
+    /// Installed package identifier.
+    pub adapter: String,
+    /// Installed package version.
+    pub version: String,
+    /// Settings by the package's field identifiers.
+    #[serde(default)]
+    pub values: BTreeMap<String, String>,
+    /// Secret fields kept in the secret store: who changed each and when.
+    #[serde(default)]
+    pub secrets: BTreeMap<String, DraftChange>,
+    /// Points chosen to read, by address; empty reads what the package declares.
+    #[serde(default)]
+    pub points: Vec<String>,
+    /// Points the last browse found, bounded by the engine.
+    #[serde(default)]
+    pub found: Vec<FoundPoint>,
+    /// The last test, if any.
+    #[serde(default)]
+    pub test: Option<DraftTest>,
+}
+
+/// A point a browse found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FoundPoint {
+    /// The channel exactly as the package reads it (its address, protocol and encoding).
+    pub channel: kyubi_core::adapter_source::WireChannel,
+    /// The source's own name for it, if it gives one.
+    pub name: Option<String>,
+    /// Group it was found under, if any.
+    pub group: Option<String>,
+}
+
+/// What the last test of a connection showed. A test reads a sample and never writes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DraftTest {
+    /// Engine clock.
+    pub at_ms: i64,
+    /// Whether it was ready.
+    pub ok: bool,
+    /// The package's or host's own reason when it was not; never a credential.
+    pub cause: Option<String>,
+    /// The settings it was tested with; a later change makes the test old.
+    pub settings: Digest,
 }
 
 /// One change to a draft: who and when.
@@ -463,6 +533,71 @@ pub enum SetupEdit {
         /// One of the engine's offered packs; the engine checks it is offered.
         pack: String,
     },
+    /// Add a source or an output on an installed package, with its declared defaults.
+    Add {
+        /// Source or output.
+        direction: Direction,
+        /// New connection name.
+        id: String,
+        /// Installed package identifier.
+        adapter: String,
+        /// Installed package version.
+        version: String,
+    },
+    /// Remove a source or an output; its secrets are removed from the store.
+    Remove {
+        /// Connection name.
+        id: String,
+    },
+    /// Set plain (not secret) settings of a connection.
+    Settings {
+        /// Connection name.
+        id: String,
+        /// Field identifier to value; a secret field is refused here.
+        values: BTreeMap<String, String>,
+    },
+    /// Keep a secret in the secret store, or remove it. Only a field the package declares as a
+    /// reference takes a secret; the value never enters the draft, the review or a log.
+    Secret {
+        /// Connection name.
+        id: String,
+        /// Field identifier.
+        field: String,
+        /// The value, or None to remove it.
+        value: Option<SecretText>,
+    },
+    /// Choose the points to read from what the last browse found.
+    Points {
+        /// Connection name.
+        id: String,
+        /// Addresses, each one the browse found.
+        points: Vec<String>,
+    },
+    /// Test a connection with its current settings: reads a sample, never writes.
+    Test {
+        /// Connection name.
+        id: String,
+    },
+    /// Browse a source for its points; reads only.
+    Browse {
+        /// Connection name.
+        id: String,
+    },
+}
+
+/// A secret as typed. Its debug form and its serialized form in any reply never show it.
+#[derive(Clone, PartialEq, Eq, Deserialize)]
+#[serde(transparent)]
+pub struct SecretText(pub String);
+impl std::fmt::Debug for SecretText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SecretText(..)")
+    }
+}
+impl Serialize for SecretText {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str("")
+    }
 }
 
 /// What the set-up form can offer, from the engine's own packs and packages.
@@ -471,7 +606,33 @@ pub enum SetupEdit {
 pub struct SetupChoices {
     /// Schema packs in the configured schema folder that can be chosen.
     pub schemas: Vec<SchemaChoice>,
+    /// Installed packages that can read a source or send to an output, with their fields.
+    #[serde(default)]
+    pub adapters: Vec<AdapterChoice>,
+    /// The computer this Kyubi runs on, as its collector names it.
+    #[serde(default)]
+    pub collector: Option<String>,
 }
+
+/// One installed package a source or output can use, with the fields it declares.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdapterChoice {
+    /// Source or output.
+    pub direction: Direction,
+    /// Installed package identifier.
+    pub id: String,
+    /// Installed version.
+    pub version: String,
+    /// The package's own setup declaration: label, what it is for, fields in order.
+    pub setup: kyubi_core::connection_setup::SetupAdapter,
+}
+impl PartialEq for AdapterChoice {
+    fn eq(&self, other: &Self) -> bool {
+        self.direction == other.direction && self.id == other.id && self.version == other.version
+    }
+}
+impl Eq for AdapterChoice {}
 
 /// One schema pack a site can keep its context in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -487,25 +648,93 @@ pub struct SchemaChoice {
     pub in_use: bool,
 }
 
+/// The secret store's scheme, as a settings reference names it (`kyubi:<name>`).
+pub const SECRET_SCHEME: &str = "kyubi";
+
+/// The store's reference for one connection's secret field: letters, digits and `_` only.
+pub fn secret_reference(connection: &str, field: &str) -> String {
+    let clean = |s: &str| -> String {
+        s.chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect()
+    };
+    format!("{SECRET_SCHEME}:{}__{}", clean(connection), clean(field))
+}
+
+fn plain_text(value: &str, max_bytes: usize) -> bool {
+    value.len() <= max_bytes && !value.chars().any(char::is_control)
+}
+
+/// Whether `value` fits a declared field; adapter-owned meaning is checked by the package.
+fn fits(field: &kyubi_core::connection_setup::SetupField, value: &str) -> bool {
+    use kyubi_core::connection_setup::SetupValueKind as K;
+    if !plain_text(value, field.max_bytes.get()) || (field.required && value.trim().is_empty()) {
+        return false;
+    }
+    if value.is_empty() {
+        return true;
+    }
+    match &field.kind {
+        K::Text | K::Endpoint => true,
+        K::Unsigned { min, max, .. } => value
+            .parse::<u64>()
+            .is_ok_and(|v| (*min..=*max).contains(&v)),
+        K::Decimal { min, max, .. } => value
+            .parse::<f64>()
+            .is_ok_and(|v| v.is_finite() && v >= *min && v <= *max),
+        K::Boolean => value == "true" || value == "false",
+        K::Choice { options } => options.iter().any(|o| o.value == value),
+        K::Reference => false,
+    }
+}
+
 impl SetupDraft {
-    /// The draft after `edit` by `by` at `at_ms`. A value longer than `max_bytes`, empty, or
-    /// holding a control character is refused and the draft is unchanged.
+    fn connection_mut(&mut self, id: &str) -> Result<&mut DraftConnection, crate::Error> {
+        self.sources
+            .iter_mut()
+            .chain(self.outputs.iter_mut())
+            .find(|c| c.id == id)
+            .ok_or(crate::Error::NotFound)
+    }
+
+    /// A connection by name, sources first.
+    pub fn connection(&self, id: &str) -> Option<&DraftConnection> {
+        self.sources
+            .iter()
+            .chain(&self.outputs)
+            .find(|c| c.id == id)
+    }
+
+    /// The draft after `edit` by `by` at `at_ms`, checked against the installed `packages`. A
+    /// value longer than `max_bytes` (or a field's own limit), empty where required, holding a
+    /// control character, or not fitting the field's declared kind is refused and the draft is
+    /// unchanged. Test and browse are engine work and are recorded by [`Self::tested`] and
+    /// [`Self::browsed`]; a secret edit records only who changed it and the store's reference.
     pub fn edited(
         &self,
         edit: &SetupEdit,
         by: &Name,
         at_ms: i64,
         max_bytes: NonZeroUsize,
+        packages: &[AdapterChoice],
     ) -> Result<Self, crate::Error> {
+        let invalid = crate::Error::InvalidRequest;
         let mut next = self.clone();
+        let change = DraftChange {
+            by: by.as_str().to_owned(),
+            at_ms,
+        };
+        let package = |adapter: &str, version: &str| {
+            packages
+                .iter()
+                .find(|p| p.id == adapter && p.version == version)
+                .ok_or(crate::Error::NotFound)
+        };
         match edit {
             SetupEdit::SiteName { name } => {
                 let name = name.trim();
-                if name.is_empty()
-                    || name.len() > max_bytes.get()
-                    || name.chars().any(char::is_control)
-                {
-                    return Err(crate::Error::InvalidRequest);
+                if name.is_empty() || !plain_text(name, max_bytes.get()) {
+                    return Err(invalid);
                 }
                 next.site_name = Some(name.to_owned());
             }
@@ -516,15 +745,145 @@ impl SetupDraft {
                         .bytes()
                         .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
                 {
-                    return Err(crate::Error::InvalidRequest);
+                    return Err(invalid);
                 }
                 next.schema = Some(pack.clone());
             }
+            SetupEdit::Add {
+                direction,
+                id,
+                adapter,
+                version,
+            } => {
+                // A connection name is a log identity: lower-case letters, digits and hyphens.
+                if kyubi_core::EdgeId::new(id.as_str()).is_err() || self.connection(id).is_some() {
+                    return Err(invalid);
+                }
+                let found = package(adapter, version)?;
+                if found.direction != *direction {
+                    return Err(invalid);
+                }
+                let connection = DraftConnection {
+                    id: id.clone(),
+                    adapter: adapter.clone(),
+                    version: version.clone(),
+                    values: found
+                        .setup
+                        .fields
+                        .iter()
+                        .filter(|f| {
+                            !matches!(
+                                f.kind,
+                                kyubi_core::connection_setup::SetupValueKind::Reference
+                            )
+                        })
+                        .filter_map(|f| f.default.clone().map(|d| (f.id.clone(), d)))
+                        .collect(),
+                    secrets: BTreeMap::new(),
+                    points: vec![],
+                    found: vec![],
+                    test: None,
+                };
+                match direction {
+                    Direction::In => next.sources.push(connection),
+                    Direction::Out => next.outputs.push(connection),
+                }
+            }
+            SetupEdit::Remove { id } => {
+                let before = next.sources.len() + next.outputs.len();
+                next.sources.retain(|c| &c.id != id);
+                next.outputs.retain(|c| &c.id != id);
+                if next.sources.len() + next.outputs.len() == before {
+                    return Err(crate::Error::NotFound);
+                }
+            }
+            SetupEdit::Settings { id, values } => {
+                let connection = next.connection_mut(id)?;
+                let declared = package(&connection.adapter, &connection.version)?;
+                for (field, value) in values {
+                    let field = declared
+                        .setup
+                        .fields
+                        .iter()
+                        .find(|f| &f.id == field)
+                        .ok_or(invalid)?;
+                    if !fits(field, value) {
+                        return Err(invalid);
+                    }
+                    connection.values.insert(field.id.clone(), value.clone());
+                }
+                connection.test = None;
+            }
+            SetupEdit::Secret { id, field, value } => {
+                let connection = next.connection_mut(id)?;
+                let declared = package(&connection.adapter, &connection.version)?;
+                let field = declared
+                    .setup
+                    .fields
+                    .iter()
+                    .find(|f| &f.id == field)
+                    .ok_or(invalid)?;
+                // Only a field the package declares as a reference holds a secret.
+                if !matches!(
+                    field.kind,
+                    kyubi_core::connection_setup::SetupValueKind::Reference
+                ) {
+                    return Err(invalid);
+                }
+                match value {
+                    Some(text) => {
+                        if text.0.is_empty()
+                            || !plain_text(&text.0, field.max_bytes.get().max(max_bytes.get()))
+                        {
+                            return Err(invalid);
+                        }
+                        connection
+                            .values
+                            .insert(field.id.clone(), secret_reference(id, &field.id));
+                        connection.secrets.insert(field.id.clone(), change.clone());
+                    }
+                    None => {
+                        connection.values.remove(&field.id);
+                        connection.secrets.remove(&field.id);
+                    }
+                }
+                connection.test = None;
+            }
+            SetupEdit::Points { id, points } => {
+                let connection = next.connection_mut(id)?;
+                if points
+                    .iter()
+                    .any(|p| !connection.found.iter().any(|f| &f.channel.address == p))
+                {
+                    return Err(invalid);
+                }
+                connection.points = points.clone();
+            }
+            SetupEdit::Test { id } | SetupEdit::Browse { id } => {
+                // Engine work, recorded by `tested` / `browsed`; here only that it exists.
+                self.connection(id).ok_or(crate::Error::NotFound)?;
+                return Ok(next);
+            }
         }
-        next.changed = Some(DraftChange {
-            by: by.as_str().to_owned(),
-            at_ms,
-        });
+        next.changed = Some(change);
+        Ok(next)
+    }
+
+    /// Record a test's outcome on a connection.
+    pub fn tested(&self, id: &str, test: DraftTest) -> Result<Self, crate::Error> {
+        let mut next = self.clone();
+        next.connection_mut(id)?.test = Some(test);
+        Ok(next)
+    }
+
+    /// Record what a browse found, keeping chosen points that are still there.
+    pub fn browsed(&self, id: &str, found: Vec<FoundPoint>) -> Result<Self, crate::Error> {
+        let mut next = self.clone();
+        let connection = next.connection_mut(id)?;
+        connection
+            .points
+            .retain(|p| found.iter().any(|f| &f.channel.address == p));
+        connection.found = found;
         Ok(next)
     }
 }
@@ -544,12 +903,14 @@ mod setup_tests {
         let edit = SetupEdit::SiteName {
             name: "  Cork packaging ".into(),
         };
-        let next = SetupDraft::default().edited(&edit, &by(), 7, MAX);
+        let next = SetupDraft::default().edited(&edit, &by(), 7, MAX, &[]);
         assert_eq!(
             next,
             Ok(SetupDraft {
                 site_name: Some("Cork packaging".into()),
                 schema: None,
+                sources: vec![],
+                outputs: vec![],
                 changed: Some(DraftChange {
                     by: "engineer".into(),
                     at_ms: 7
@@ -563,7 +924,7 @@ mod setup_tests {
         for name in ["", "   ", "Cork\npackaging", "a\u{0}b", "seventeen bytes!!"] {
             let edit = SetupEdit::SiteName { name: name.into() };
             assert_eq!(
-                SetupDraft::default().edited(&edit, &by(), 1, MAX),
+                SetupDraft::default().edited(&edit, &by(), 1, MAX, &[]),
                 Err(crate::Error::InvalidRequest),
                 "{name:?}"
             );
@@ -571,7 +932,7 @@ mod setup_tests {
         // Text aimed at a query language or a path is only a name: kept as typed, never run.
         for name in ["x'; DROP t;--", "../../etc"] {
             let edit = SetupEdit::SiteName { name: name.into() };
-            let next = SetupDraft::default().edited(&edit, &by(), 1, MAX);
+            let next = SetupDraft::default().edited(&edit, &by(), 1, MAX, &[]);
             assert_eq!(next.map(|d| d.site_name), Ok(Some(name.into())));
         }
     }
@@ -579,7 +940,13 @@ mod setup_tests {
     #[test]
     fn a_schema_is_kept_by_its_identifier_and_anything_else_is_refused() {
         let pick = |pack: &str| {
-            SetupDraft::default().edited(&SetupEdit::Schema { pack: pack.into() }, &by(), 1, MAX)
+            SetupDraft::default().edited(
+                &SetupEdit::Schema { pack: pack.into() },
+                &by(),
+                1,
+                MAX,
+                &[],
+            )
         };
         assert_eq!(pick("isa95").map(|d| d.schema), Ok(Some("isa95".into())));
         for hostile in [
@@ -595,5 +962,161 @@ mod setup_tests {
                 "{hostile:?}"
             );
         }
+    }
+
+    fn package(direction: Direction) -> AdapterChoice {
+        let setup: kyubi_core::connection_setup::SetupAdapter = serde_json::from_value(serde_json::json!({
+            "id": "reader", "label": "Reader", "description": "reads", "actions": [],
+            "fields": [
+                {"id": "host", "label": "Host", "help": "", "required": true, "max_bytes": 32, "kind": {"type": "text"}, "default": "127.0.0.1"},
+                {"id": "port", "label": "Port", "help": "", "required": true, "max_bytes": 8, "kind": {"type": "unsigned", "min": 1, "max": 65535, "unit": ""}},
+                {"id": "password", "label": "Password", "help": "", "required": false, "max_bytes": 64, "kind": {"type": "reference"}}
+            ]
+        })).unwrap();
+        AdapterChoice {
+            direction,
+            id: "reader".into(),
+            version: "1.0.0".into(),
+            setup,
+        }
+    }
+
+    #[test]
+    fn a_connection_takes_declared_defaults_and_only_values_that_fit_its_fields() {
+        let packages = [package(Direction::In)];
+        let edit = |d: &SetupDraft, e: SetupEdit| d.edited(&e, &by(), 1, MAX, &packages);
+        let add = SetupEdit::Add {
+            direction: Direction::In,
+            id: "press-1".into(),
+            adapter: "reader".into(),
+            version: "1.0.0".into(),
+        };
+        let d = edit(&SetupDraft::default(), add.clone()).unwrap();
+        assert_eq!(
+            d.sources[0].values,
+            BTreeMap::from([("host".to_owned(), "127.0.0.1".to_owned())])
+        );
+        // The same name twice, a name that is not a log identity, a wrong direction, an unknown package.
+        assert_eq!(edit(&d, add.clone()), Err(crate::Error::InvalidRequest));
+        for (id, direction, adapter) in [
+            ("Press 1", Direction::In, "reader"),
+            ("p2", Direction::Out, "reader"),
+            ("p3", Direction::In, "other"),
+        ] {
+            let e = SetupEdit::Add {
+                direction,
+                id: id.into(),
+                adapter: adapter.into(),
+                version: "1.0.0".into(),
+            };
+            assert!(edit(&d, e).is_err(), "{id}");
+        }
+        let set = |field: &str, value: &str| SetupEdit::Settings {
+            id: "press-1".into(),
+            values: BTreeMap::from([(field.to_owned(), value.to_owned())]),
+        };
+        assert_eq!(
+            edit(&d, set("port", "1502")).unwrap().sources[0].values["port"],
+            "1502"
+        );
+        for (field, value) in [
+            ("port", "0"),
+            ("port", "70000"),
+            ("port", "x"),
+            ("host", ""),
+            ("host", "a\nb"),
+            ("unknown", "1"),
+            ("password", "hunter2"),
+        ] {
+            assert_eq!(
+                edit(&d, set(field, value)),
+                Err(crate::Error::InvalidRequest),
+                "{field}={value}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_secret_goes_only_into_a_reference_field_and_the_draft_keeps_only_its_reference() {
+        let packages = [package(Direction::In)];
+        let edit = |d: &SetupDraft, e: SetupEdit| d.edited(&e, &by(), 9, MAX, &packages);
+        let d = edit(
+            &SetupDraft::default(),
+            SetupEdit::Add {
+                direction: Direction::In,
+                id: "press-1".into(),
+                adapter: "reader".into(),
+                version: "1.0.0".into(),
+            },
+        )
+        .unwrap();
+        let secret = |field: &str, value: Option<&str>| SetupEdit::Secret {
+            id: "press-1".into(),
+            field: field.into(),
+            value: value.map(|v| SecretText(v.into())),
+        };
+        // Typing a secret into a field not declared secret is refused.
+        assert_eq!(
+            edit(&d, secret("host", Some("hunter2"))),
+            Err(crate::Error::InvalidRequest)
+        );
+        let kept = edit(&d, secret("password", Some("hunter2"))).unwrap();
+        let text = serde_json::to_string(&kept).unwrap();
+        assert!(!text.contains("hunter2"), "{text}");
+        assert_eq!(
+            kept.sources[0].values["password"],
+            "kyubi:press_1__password"
+        );
+        assert_eq!(kept.sources[0].secrets["password"].at_ms, 9);
+        // The edit itself never shows the value either.
+        let shown = format!(
+            "{:?} {}",
+            secret("password", Some("hunter2")),
+            serde_json::to_string(&secret("password", Some("hunter2"))).unwrap()
+        );
+        assert!(!shown.contains("hunter2"), "{shown}");
+        let removed = edit(&kept, secret("password", None)).unwrap();
+        assert!(!removed.sources[0].values.contains_key("password"));
+        assert!(removed.sources[0].secrets.is_empty());
+    }
+
+    #[test]
+    fn points_are_chosen_only_from_what_a_browse_found() {
+        let packages = [package(Direction::In)];
+        let d = SetupDraft::default()
+            .edited(
+                &SetupEdit::Add {
+                    direction: Direction::In,
+                    id: "press-1".into(),
+                    adapter: "reader".into(),
+                    version: "1.0.0".into(),
+                },
+                &by(),
+                1,
+                MAX,
+                &packages,
+            )
+            .unwrap();
+        let channel: kyubi_core::adapter_source::WireChannel = serde_json::from_value(serde_json::json!({"protocol": {"namespace": "test"}, "address": "D:100", "encoding": "u16be"})).unwrap();
+        let found = vec![FoundPoint {
+            channel,
+            name: None,
+            group: None,
+        }];
+        let d = d.browsed("press-1", found).unwrap();
+        let pick = |p: &str| {
+            d.edited(
+                &SetupEdit::Points {
+                    id: "press-1".into(),
+                    points: vec![p.into()],
+                },
+                &by(),
+                1,
+                MAX,
+                &packages,
+            )
+        };
+        assert_eq!(pick("D:100").unwrap().sources[0].points, ["D:100"]);
+        assert_eq!(pick("D:999"), Err(crate::Error::InvalidRequest));
     }
 }
