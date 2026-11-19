@@ -1,5 +1,6 @@
 # Set up a site, the Form: add an adapter and a source end to end from the screen
-Status: BRIEF (owner 2026-11-18: "we go first with the form"; shown to the owner before build;
+Status: BRIEF, owner checkpoint 1 (step 1 on screen, steps 2-6 wait for the owner's answer)
+Brief: (owner 2026-11-18: "we go first with the form"; shown to the owner before build;
 secrets typed in the Form, owner 2026-11-19: "like MQTT Explorer does")
 
 Branch: main-work/setup-form, from main after part B (Review 2) merges: it reuses the shell,
@@ -114,3 +115,62 @@ Check: as part B (web checks, cargo checks, uncropped screenshots beside v26), p
 end path recorded step by step in Result.
 
 ## Result
+
+### Checkpoint 1: shell and step 1 (Name), 2026-11-19
+Built: the Form shell (six steps, each step's "what is missing" hint, "<site> so far" beside it)
+and step 1 over an engine-held set-up draft; Ask kept as a region ("not available", Open Form).
+Steps 2-6 show their place, "Not available in this version." and a disabled Continue.
+
+Engine: the front door's empty set-up port is now built. `LookQuery::SetupDraft` returns the
+draft and its digest; `SetupChange` carries a `SetupEdit` (site name) reviewed on that digest
+and applied by an engine-owned job after its access record is sealed. One draft file per site
+in the state folder (`setup-draft.json`, written atomically, one writer at a time), so it
+survives a reload and a restart; it never touches the running configuration. The edit rule
+(trim, non-empty, one line, length from `cell_bytes` in screens.toml) lives once in
+kyubi-engine-api and is used by the engine and the simulator. The mapping review's pending /
+expiry / seal-then-job code is shared, not copied: a review now records its group and is
+applied only through it. Web: TextField (Login uses it too), StepList, StepProgress, added to
+kyubi-ui-components.md first; the review-apply-wait helper moved to app/change.ts for Naming
+and the Form.
+
+Screens, 1440 x 1000, uncropped, beside v26 (Ask closed): `setup-form/checkpoint1/`
+form-step1-light.png (real kyubi, first-slice folder), form-step2-after-name.png,
+form-step1-dark-simulator.png (fake engine: its fixture fault banner is expected),
+v26-setup-form.png.
+
+Questioned in v26, for the owner:
+1. Ask / Form switch: v26 puts "Switch to Ask chat" at the foot of the side panel; I put Ask |
+   Form as view tabs at the title's right so the mode is visible before scrolling. Keep or move?
+2. "Technical rationale" became "Why this step" (an operator's words); same content.
+3. Unnamed title: v26 invents "Site E"; I show "Set up a new site" / "The new site so far".
+4. The plan ("Or let me fill every step") and the side's "Suggested: ..." lines are Ask's
+   proposals [LATER]; the plan region says so, the side lines are left out, not invented.
+5. Site name field capped at the reading measure (70ch) instead of the full panel width.
+6. Added under the field: who kept the draft and when ("Kept by Kyubi. Changed by <who>,
+   <time>.") so a second person sees the draft is shared and not theirs alone.
+
+Load and security (rules 14) for this path, each with its test:
+- Stale draft / two people: the second review on an old digest is refused `conflict` before
+  any review; a reviewed edit applied after another one fails `conflict`, nothing stored
+  (two_people_on_one_draft_..., SetupScreen "refuses an edit on a draft someone else changed").
+- Hostile name (empty, two lines, control/escape characters, longer than cell_bytes, no
+  person): refused `invalid_request` / `unauthorized`, file not written; SQL- or path-looking
+  text is only text, kept as typed, never run (hostile_names_are_refused..., views.rs
+  setup_tests). Wrong resource `not_found`, no edit `unsupported`.
+- A review applied through another group, or by another person: `unknown_review`
+  (a_review_is_applied_only_through_the_group_it_was_made_in, two_people_...).
+- Audit: the apply's access record is sealed before the draft is written; refused audit means
+  no change (a_site_name_is_kept_..., existing seal path shared with mapping).
+- Restart / reload mid-way: same draft after a new engine on the same folder (a_site_name_is_
+  kept_by_the_engine_across_a_restart...; SetupScreen "after a reload or a restart").
+- Damaged draft file: `unavailable` and one log line, never shown as empty (a_draft_file_...).
+- Bounded: one draft per site; pending reviews bounded by `reviews` and expire by `review_ms`.
+- Keyboard only through step 1 (SetupScreen "can be done by keyboard alone").
+Not yet (steps 2-6 and secrets): schema packs, sources, secret store, outputs, sign, templates.
+
+Checks run here (Linux cloud builder): cargo test kyubi-engine-api, kyubi-front-door, kyubi-bin
+front_door (19 passed, 5 new); web: tsc, eslint, stylelint, vitest (112 passed, 8 new),
+build. tools/affected.py: fmt ok, clippy ok; architecture and crate tests: see the next line.
+Real kyubi on the first-slice simulator: tutorial steps followed, output as written.
+Tutorial: docs/tutorials/setup-form.md.
+

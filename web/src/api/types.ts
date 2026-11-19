@@ -166,7 +166,30 @@ export type LookQuery =
   | ({ readonly operation: 'readings'; readonly source: string | null } & PageRequest)
   | ({ readonly operation: 'plant'; readonly parent: string | null } & PageRequest)
   | ({ readonly operation: 'unsure' } & PageRequest)
-  | ({ readonly operation: 'unknown_words' } & PageRequest);
+  | ({ readonly operation: 'unknown_words' } & PageRequest)
+  | { readonly operation: 'setup_draft' };
+
+/** Who changed a draft last, and when by the engine's clock. */
+export interface DraftChange {
+  readonly by: string;
+  readonly at_ms: number;
+}
+
+/** What a person has chosen so far for the site being set up, held by the engine. */
+export interface SetupDraft {
+  readonly site_name: string | null;
+  readonly changed: DraftChange | null;
+}
+
+export interface SetupDraftView {
+  readonly view: string;
+  readonly draft: SetupDraft;
+}
+
+export interface SetupEdit {
+  readonly edit: 'site_name';
+  readonly name: string;
+}
 
 /** The existing front-door status view, only the fields used by these screens. */
 export interface OutputView {

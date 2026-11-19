@@ -204,6 +204,9 @@
       "after": null,
       "limit": 1,
       "operation": "unknown_words"
+    },
+    {
+      "operation": "setup_draft"
     }
   ],
   "readings": {
@@ -251,6 +254,36 @@
     "refresh_ms": 2000,
     "stale_after_ms": 15000
   },
+  "setup_change": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "setup-draft"
+    },
+    "edit": {
+      "edit": "site_name",
+      "name": "Cork packaging"
+    },
+    "resource": "draft"
+  },
+  "setup_drafts": [
+    {
+      "draft": {
+        "changed": null,
+        "site_name": null
+      },
+      "view": "abababababababababababababababababababababababababababababababab"
+    },
+    {
+      "draft": {
+        "changed": {
+          "at_ms": 1,
+          "by": "engineer"
+        },
+        "site_name": "Cork packaging"
+      },
+      "view": "abababababababababababababababababababababababababababababababab"
+    }
+  ],
   "sources": {
     "at_ms": 1,
     "not_shown": 0,

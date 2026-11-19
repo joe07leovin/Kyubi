@@ -111,7 +111,7 @@ function Workspace({ onLogout }: { readonly onLogout: () => void }) {
       <div className={`shell shell-ask-${askOpen ? 'open' : 'closed'}`}>
         <Nav
           label={en.nav.label}
-          current={entry.id}
+          current={entry.rail ?? entry.id}
           items={screens.filter((s) => s.placement === 'top').map(item)}
           end={screens.filter((s) => s.placement === 'end').map(item)}
         >

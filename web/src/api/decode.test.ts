@@ -23,6 +23,8 @@ describe('the engine contract', () => {
     expect(d.decode(d.unknownWords, contract.unknown_words).items[0]?.word).toBe('glorbinator');
     expect(d.decode(d.reviewResult, contract.review).digest).toBe(contract.review.value.digest);
     expect(d.decode(d.jobHandle, contract.job).id).toBe('change-1');
+    expect(contract.setup_drafts.map((v) => d.decode(d.setupDraftView, v).draft.site_name)).toEqual([null, 'Cork packaging']);
+    expect(d.decode(d.setupDraftView, contract.setup_drafts[1]).draft.changed?.by).toBe('engineer');
     expect(contract.progress.map((p) => d.decode(d.progress, p).state)).toEqual(['queued', 'running', 'complete', 'failed']);
   });
   it('sends requests in exactly the engine shapes', async () => {
@@ -33,8 +35,11 @@ describe('the engine contract', () => {
       'look:plant': ok(contract.plant), 'look:machines': ok(contract.machines),
       'look:unsure': ok(contract.unsure), 'look:measures': ok(contract.measures),
       'look:unknown_words': ok(contract.unknown_words),
+      'look:setup_draft': ok(contract.setup_drafts[0]),
       '/v1/context/review': ok(contract.review),
       '/v1/context/apply': ok(contract.job),
+      '/v1/set-up/review': ok(contract.review),
+      '/v1/set-up/apply': ok(contract.job),
     });
     const client = new Client('t', fake.fetcher);
     await client.screens();
@@ -45,6 +50,7 @@ describe('the engine contract', () => {
     await client.measures('n1', { after: null, limit: 1 });
     await client.unsure({ after: null, limit: 1 });
     await client.unknownWords({ after: null, limit: 1 });
+    await client.setupDraft();
     const edit = contract.edits[0];
     if (edit?.edit !== 'confirm') {
       throw new Error('the first sample edit is a confirm');
@@ -54,6 +60,11 @@ describe('the engine contract', () => {
     expect(fake.calls.slice(0, contract.queries.length).map((c) => c.body)).toEqual(contract.queries);
     expect(fake.calls[contract.queries.length]?.body).toEqual(contract.change);
     expect(fake.calls[contract.queries.length + 1]?.body).toEqual(contract.apply);
+    const setup = contract.setup_change;
+    const reviewed = await client.reviewSetup(setup.candidate.digest, { edit: 'site_name', name: setup.edit.name });
+    await client.applySetup(reviewed);
+    expect(fake.calls[contract.queries.length + 2]?.body).toEqual(setup);
+    expect(fake.calls[contract.queries.length + 3]?.body).toEqual(contract.apply);
   });
   it('refuses a view that lost a field', () => {
     const broken: Record<string, unknown> = { ...contract.sources };

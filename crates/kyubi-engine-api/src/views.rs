@@ -399,3 +399,125 @@ pub struct MachinesView {
     /// Bounded inventory page.
     pub page: Page<MachineView>,
 }
+
+/// What a person has chosen so far for the site being set up, held by the engine. Nothing in it
+/// runs until the reviewed draft is signed. It never holds a secret value.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupDraft {
+    /// The site's name as people say it; None until someone types it.
+    #[serde(default)]
+    pub site_name: Option<String>,
+    /// Who changed the draft last, and when by the engine's clock; None for an untouched draft.
+    #[serde(default)]
+    pub changed: Option<DraftChange>,
+}
+
+/// One change to a draft: who and when.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DraftChange {
+    /// The person who made it.
+    pub by: String,
+    /// Engine clock, milliseconds.
+    pub at_ms: i64,
+}
+
+/// The set-up draft as the screen sees it, with the digest an edit must be made on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupDraftView {
+    /// Digest of the stored draft; an edit made on another one is refused as stale.
+    pub view: Digest,
+    /// The draft.
+    pub draft: SetupDraft,
+}
+
+/// One edit a person makes to the set-up draft.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "edit", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SetupEdit {
+    /// Name the site.
+    SiteName {
+        /// The name as typed; surrounding spaces are dropped.
+        name: String,
+    },
+}
+
+impl SetupDraft {
+    /// The draft after `edit` by `by` at `at_ms`. A value longer than `max_bytes`, empty, or
+    /// holding a control character is refused and the draft is unchanged.
+    pub fn edited(
+        &self,
+        edit: &SetupEdit,
+        by: &Name,
+        at_ms: i64,
+        max_bytes: NonZeroUsize,
+    ) -> Result<Self, crate::Error> {
+        let mut next = self.clone();
+        match edit {
+            SetupEdit::SiteName { name } => {
+                let name = name.trim();
+                if name.is_empty()
+                    || name.len() > max_bytes.get()
+                    || name.chars().any(char::is_control)
+                {
+                    return Err(crate::Error::InvalidRequest);
+                }
+                next.site_name = Some(name.to_owned());
+            }
+        }
+        next.changed = Some(DraftChange {
+            by: by.as_str().to_owned(),
+            at_ms,
+        });
+        Ok(next)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod setup_tests {
+    use super::*;
+
+    fn by() -> Name {
+        Name::new("engineer").unwrap()
+    }
+    const MAX: NonZeroUsize = NonZeroUsize::new(16).unwrap();
+
+    #[test]
+    fn a_name_is_trimmed_and_records_who_and_when() {
+        let edit = SetupEdit::SiteName {
+            name: "  Cork packaging ".into(),
+        };
+        let next = SetupDraft::default().edited(&edit, &by(), 7, MAX);
+        assert_eq!(
+            next,
+            Ok(SetupDraft {
+                site_name: Some("Cork packaging".into()),
+                changed: Some(DraftChange {
+                    by: "engineer".into(),
+                    at_ms: 7
+                }),
+            })
+        );
+    }
+
+    #[test]
+    fn hostile_or_empty_names_are_refused() {
+        for name in ["", "   ", "Cork\npackaging", "a\u{0}b", "seventeen bytes!!"] {
+            let edit = SetupEdit::SiteName { name: name.into() };
+            assert_eq!(
+                SetupDraft::default().edited(&edit, &by(), 1, MAX),
+                Err(crate::Error::InvalidRequest),
+                "{name:?}"
+            );
+        }
+        // Text aimed at a query language or a path is only a name: kept as typed, never run.
+        for name in ["x'; DROP t;--", "../../etc"] {
+            let edit = SetupEdit::SiteName { name: name.into() };
+            let next = SetupDraft::default().edited(&edit, &by(), 1, MAX);
+            assert_eq!(next.map(|d| d.site_name), Ok(Some(name.into())));
+        }
+    }
+}

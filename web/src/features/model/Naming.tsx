@@ -10,7 +10,7 @@ import { Pager } from '../../components/Pager';
 import { Panel } from '../../components/Panel';
 import type { Pages, Polled } from '../../app/engine';
 import { en } from '../../strings/en';
-import { change, type Outcome } from './change';
+import { change, type Outcome } from '../../app/change';
 
 const m = en.model;
 
@@ -211,7 +211,8 @@ export function Naming({ state, reload, pages }: { readonly state: Polled<Unsure
       new Promise<void>((resolve) => {
         window.setTimeout(resolve, settings.refresh_ms);
       });
-    void change(client, pending.view, pending.ask.edit, wait).then(async (result) => {
+    const { view, ask } = pending;
+    void change(client, () => client.review(view, ask.edit).then((review) => client.apply(review)), wait).then(async (result) => {
       await cache.invalidateQueries({ queryKey: ['engine'] });
       setBusy(false);
       setPending(null);

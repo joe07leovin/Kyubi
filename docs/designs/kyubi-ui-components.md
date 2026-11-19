@@ -65,6 +65,16 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   Result). Used: Rules.
 - **DiscoveryStrip**: dashed strip with a found item and one action (New PLC found ...
   Connect). Used: Sources; later Model (suggested from P&ID).
+- **StepList**: v26's numbered set-up steps; done steps summarised with Change, later steps
+  "After <previous>", the current one open on the surface with its body (guidance, the step's
+  form, and a foot with what is missing next and the one Continue). Takes steps (id, title,
+  state, summary, change) and the current body. Used: Set up (Form).
+- **StepProgress**: v26's "<site> so far" side list: every step with Done / Now and one line
+  (what was chosen, or "Next: <what is missing>"), the current step marked, then blocks below
+  (Reads with, Kyubi on <computer>, Sends with). Used: Set up (Form).
+- **TextField**: one labelled text input, label above, the refusal reason under it
+  (`role="alert"`, `aria-invalid`). Takes id, label, value, type, placeholder, error. Used:
+  Login (token), Set up (site name; later every adapter-declared field).
 - **InlineAsk**: one-line input + Ask button scoped to the thing on screen ("Ask to change
   this rule"). Used: Rules; later Model.
 

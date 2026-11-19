@@ -89,6 +89,7 @@ fn samples() -> serde_json::Value {
             after: None,
             limit: NonZeroUsize::MIN,
         },
+        LookQuery::SetupDraft {},
     ];
     serde_json::json!({
         "errors": Error::ALL,
@@ -146,6 +147,11 @@ fn samples() -> serde_json::Value {
         "queries": queries,
         "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()) },
         "edits": edits,
+        "setup_drafts": [
+            SetupDraftView { view: digest(), draft: SetupDraft::default() },
+            SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
+        ],
+        "setup_change": SetupChange { resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },
         "review": ReviewResult::Ready(Review { digest: digest(), expires_at_ms: 5, approval_required: false }),
         "apply": Apply { digest: digest(), approvals: vec![] },
         "job": JobHandle { id: name("change-1") },

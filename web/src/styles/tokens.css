@@ -179,6 +179,8 @@
   --sr-size: 1px;
   --layer-menu: 10;
   --flow-edge-width: 280px;
+  --progress-width: 280px;
+  --step-num-width: 64px;
 
   /* ---------- Shape: three radii, flat with 1px borders, no shadows ---------- */
   --radius-sm: 4px;

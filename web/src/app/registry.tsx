@@ -3,20 +3,24 @@
 import type { ComponentType, ReactNode } from 'react';
 import { HomeScreen } from '../features/home/HomeScreen';
 import { ModelScreen } from '../features/model/ModelScreen';
+import { SetupScreen } from '../features/setup/SetupScreen';
 import { SourcesScreen } from '../features/sources/SourcesScreen';
 import type { Strings } from '../strings/en';
 import { icons } from './icons';
 
-export type View = 'status' | 'sources' | 'readings' | 'machines' | 'measures' | 'unsure' | 'unknown_words';
+export type View = 'status' | 'sources' | 'readings' | 'machines' | 'measures' | 'unsure' | 'unknown_words' | 'setup_draft';
 
 export interface ScreenEntry {
-  readonly id: keyof Strings['nav'] & keyof typeof icons;
+  readonly id: keyof Strings['nav'];
   readonly route: string;
   /** Engine views the screen reads. */
   readonly views: readonly View[];
   /** None: shown in the rail, opens "not in this version". */
   readonly Screen: ComponentType | null;
-  readonly placement: 'top' | 'end';
+  /** Where the rail shows it; 'none' is reached from another screen and marks `rail`. */
+  readonly placement: 'top' | 'end' | 'none';
+  /** The rail item marked while this screen is open. */
+  readonly rail?: keyof Strings['nav'];
 }
 
 export const screens: readonly ScreenEntry[] = [
@@ -27,6 +31,7 @@ export const screens: readonly ScreenEntry[] = [
   { id: 'model', route: '#/model', views: ['machines', 'measures', 'unsure', 'unknown_words'], Screen: ModelScreen, placement: 'top' },
   { id: 'outputs', route: '#/outputs', views: [], Screen: null, placement: 'top' },
   { id: 'settings', route: '#/settings', views: [], Screen: null, placement: 'end' },
+  { id: 'setup', route: '#/setup', views: ['setup_draft', 'sources'], Screen: SetupScreen, placement: 'none', rail: 'home' },
 ];
 
 export function screenFor(hash: string): ScreenEntry {
@@ -37,6 +42,7 @@ export function screenFor(hash: string): ScreenEntry {
   return found;
 }
 
+const railIcons: Partial<Record<keyof Strings['nav'], ReactNode>> = icons;
 export function icon(entry: ScreenEntry): ReactNode {
-  return icons[entry.id];
+  return railIcons[entry.id] ?? null;
 }

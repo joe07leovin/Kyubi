@@ -1,0 +1,125 @@
+//! The set-up draft behind the front door's set-up port: one draft for the site being set up,
+//! held by the engine in its state folder, never in the browser. Every edit is reviewed on the
+//! draft it was made on (a stale view is refused, as for mapping) and stored by an engine-owned
+//! job after its access record is sealed. Nothing here touches the running configuration.
+use super::{Ports, Work, sha};
+use async_trait::async_trait;
+use kyubi_engine_api as api;
+use sha2::{Digest as _, Sha256};
+use std::path::PathBuf;
+
+/// The one engine-owned resource name a draft edit is made on.
+const DRAFT: &str = "setup-draft";
+
+impl Ports {
+    fn setup_path(&self) -> PathBuf {
+        crate::state::dir(&self.config).join("setup-draft.json")
+    }
+
+    /// The stored draft and its digest; an untouched site has the empty draft.
+    pub(super) fn setup_draft(&self) -> Result<(api::Digest, api::SetupDraft), api::Error> {
+        let draft = match std::fs::read(self.setup_path()) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
+                tracing::warn!("the set-up draft cannot be read: {e}");
+                api::Error::Unavailable
+            })?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => api::SetupDraft::default(),
+            Err(e) => {
+                tracing::warn!("the set-up draft cannot be read: {e}");
+                return Err(api::Error::Unavailable);
+            }
+        };
+        let bytes = serde_json::to_vec(&draft).map_err(|_| api::Error::Unavailable)?;
+        Ok((sha(&bytes), draft))
+    }
+
+    fn setup_review_now(
+        &self,
+        caller: &api::Caller,
+        change: api::SetupChange,
+    ) -> Result<api::ReviewResult, api::Error> {
+        let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        let edit = change.edit.ok_or(api::Error::Unsupported)?;
+        if change.resource != api::SetupResource::Draft || change.candidate.id.as_str() != DRAFT {
+            return Err(api::Error::NotFound);
+        }
+        let (view, draft) = self.setup_draft()?;
+        if change.candidate.digest != view {
+            return Err(api::Error::Conflict);
+        }
+        let now = (self.now)().get();
+        // The same checks the store makes; a refused edit is refused here, before any review.
+        draft.edited(&edit, person, now, self.screens.cell_bytes)?;
+        let mut hasher = Sha256::new();
+        hasher.update(view.0.as_bytes());
+        hasher.update(person.as_str().as_bytes());
+        hasher.update(serde_json::to_vec(&edit).map_err(|_| api::Error::InvalidRequest)?);
+        hasher.update(now.to_be_bytes());
+        let key: [u8; 32] = hasher.finalize().into();
+        self.pend(key, caller, api::Group::SetUp, Work::Setup { base: view, edit })
+    }
+
+    /// Store the edit if the draft is still the one it was reviewed on.
+    fn setup_store(
+        &self,
+        caller: &api::Caller,
+        base: api::Digest,
+        edit: &api::SetupEdit,
+    ) -> Result<(), api::Error> {
+        let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        let _one = self
+            .setup_draft
+            .lock()
+            .map_err(|_| api::Error::Unavailable)?;
+        let (view, draft) = self.setup_draft()?;
+        if view != base {
+            return Err(api::Error::Conflict);
+        }
+        let next = draft.edited(edit, person, (self.now)().get(), self.screens.cell_bytes)?;
+        let bytes = serde_json::to_vec_pretty(&next).map_err(|_| api::Error::Unavailable)?;
+        crate::mapping_export::write_atomically(&self.setup_path(), &bytes).map_err(|e| {
+            tracing::warn!("the set-up draft was not stored: {e:#}");
+            api::Error::Unavailable
+        })
+    }
+}
+
+#[async_trait]
+impl api::SetUp for Ports {
+    async fn inspect(
+        &self,
+        _caller: &api::Caller,
+        _resource: api::SetupResource,
+        _budget: api::ReadBudget,
+    ) -> Result<api::Page<api::Artifact>, api::Error> {
+        Err(api::Error::Unsupported)
+    }
+
+    async fn review(
+        &self,
+        caller: &api::Caller,
+        change: api::SetupChange,
+    ) -> Result<api::ReviewResult, api::Error> {
+        let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
+        let caller = caller.clone();
+        tokio::task::spawn_blocking(move || me.setup_review_now(&caller, change))
+            .await
+            .map_err(|_| api::Error::Unavailable)?
+    }
+
+    async fn apply(
+        &self,
+        caller: &api::Caller,
+        reviewed: api::Apply,
+    ) -> Result<api::JobHandle, api::Error> {
+        let pending = self.take(caller, &reviewed, api::Group::SetUp)?;
+        let Work::Setup { base, edit } = pending.work else {
+            return Err(api::Error::UnknownReview);
+        };
+        let owner = caller.clone();
+        self.submit(caller, api::Group::SetUp, move |me| {
+            me.setup_store(&owner, base, &edit)
+        })
+        .await
+    }
+}

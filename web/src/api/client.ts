@@ -14,6 +14,8 @@ import type {
   ReadingsView,
   Review,
   ScreenSettings,
+  SetupDraftView,
+  SetupEdit,
   SourcesView,
   UnknownWord,
   Page,
@@ -110,6 +112,25 @@ export class Client {
 
   unknownWords(page: PageRequest, signal: AbortSignal | null = null): Promise<Page<UnknownWord>> {
     return this.look({ operation: 'unknown_words', ...page }, d.unknownWords, signal);
+  }
+
+  setupDraft(signal: AbortSignal | null = null): Promise<SetupDraftView> {
+    return this.look({ operation: 'setup_draft' }, d.setupDraftView, signal);
+  }
+
+  /** Review an edit on the set-up draft it was made on; a stale draft is refused with `conflict`. */
+  reviewSetup(view: string, edit: SetupEdit): Promise<Review> {
+    return this.call(
+      '/v1/set-up/review',
+      { resource: 'draft', candidate: { id: 'setup-draft', digest: view }, edit },
+      (v) => d.decode(d.reviewResult, v),
+    );
+  }
+
+  applySetup(review: Review): Promise<JobHandle> {
+    return this.call('/v1/set-up/apply', { digest: review.digest, approvals: [] }, (v) =>
+      d.decode(d.jobHandle, v),
+    );
   }
 
   /** Review an edit on the view it was made on; a stale view is refused with `conflict`. */

@@ -17,6 +17,7 @@ import type {
   ReadingsView,
   Review,
   ScreenSettings,
+  SetupDraftView,
   SourceState,
   SourceView,
   SourcesView,
@@ -224,6 +225,11 @@ export const reviewResult: Decoder<Review> = (value, path) => {
 };
 
 export const jobHandle = object<JobHandle>({ id: text });
+
+export const setupDraftView = object<SetupDraftView>({
+  view: text,
+  draft: object({ site_name: nullable(text), changed: nullable(object({ by: text, at_ms: count })) }),
+});
 
 export const progress: Decoder<Progress> = (value, path) => {
   if (!isRecord(value)) {

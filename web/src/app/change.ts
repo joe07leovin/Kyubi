@@ -1,13 +1,14 @@
-// A mapping change: review on the view it was made on, apply, then wait for the engine's job.
-import { Refused, Unreachable, type Client } from '../../api/client';
-import type { ErrorCode, MappingEdit } from '../../api/types';
+// One engine change: review on the view it was made on, apply, then wait for the engine's job.
+// Every screen that changes something (a mapping edit, a set-up draft edit) goes through here.
+import { Refused, Unreachable, type Client } from '../api/client';
+import type { ErrorCode, JobHandle } from '../api/types';
 
 export type Outcome = { readonly kind: 'done' } | { readonly kind: 'refused'; readonly code: ErrorCode } | { readonly kind: 'unreachable' };
 
-export async function change(client: Client, view: string, edit: MappingEdit, wait: () => Promise<void>): Promise<Outcome> {
+/** `submit` reviews and applies; the result is the engine's own job. */
+export async function change(client: Client, submit: () => Promise<JobHandle>, wait: () => Promise<void>): Promise<Outcome> {
   try {
-    const review = await client.review(view, edit);
-    const job = await client.apply(review);
+    const job = await submit();
     for (;;) {
       const progress = await client.progress(job);
       if (progress.state === 'complete') {

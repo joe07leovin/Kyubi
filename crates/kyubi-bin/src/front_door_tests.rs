@@ -1218,3 +1218,6 @@ fn hostile_calls_through_the_real_door_are_refused_audited_and_change_nothing() 
     assert!(refused >= 6, "every refusal is sealed: {sealed:?}");
     assert!(sealed.iter().all(|a| !a.outcome.contains(token)));
 }
+
+#[path = "front_door_setup_tests.rs"]
+mod setup;
