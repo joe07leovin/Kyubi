@@ -33,13 +33,14 @@ These check the rules themselves. Expect:
 
 ```text
 test adapt::tests::a_batch_cut_by_bytes_holds_at_what_fits ... ok
+test adapt::tests::a_destination_that_uses_a_smaller_window_sets_the_window_ceiling ... ok
 test adapt::tests::a_slow_first_batch_does_not_hide_a_later_slowdown ... ok
 test adapt::tests::flapping_latency_changes_the_sizes_within_a_stated_bound ... ok
 test adapt::tests::growth_stops_at_the_latency_target ... ok
 test adapt::tests::rising_latency_timeouts_and_errors_cut_sharply_to_the_floor_at_most ... ok
 test adapt::tests::settings_that_cannot_work_are_refused_by_name ... ok
 test adapt::tests::steady_confirmations_grow_additively_up_to_the_ceiling_not_past_it ... ok
-test result: ok. 7 passed; 0 failed
+test result: ok. 8 passed; 0 failed
 ```
 
 Now a real destination package, run as its own process, behind a far side the test speeds

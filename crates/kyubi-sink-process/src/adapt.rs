@@ -282,12 +282,16 @@ mod tests {
     #[test]
     fn a_destination_that_uses_a_smaller_window_sets_the_window_ceiling() {
         let mut s = sizes(1024, 64);
+        for _ in 0..200 {
+            s.confirmed(1024, MS, Filled::Full);
+        }
+        assert!(s.window() > 100, "{}", s.window());
+        // Asked for more, the destination used 100: its own limit.
         s.native_window(100);
         for _ in 0..200 {
             s.confirmed(1024, MS, Filled::Full);
         }
-        assert_eq!(s.window(), 64.max(s.window().min(100)));
-        assert!(s.window() <= 100, "{}", s.window());
+        assert_eq!(s.window(), 100);
         assert_eq!(s.report(true).in_flight, Some(s.window()));
     }
     #[test]
