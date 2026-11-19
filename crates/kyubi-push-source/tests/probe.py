@@ -14,8 +14,8 @@ ROOT=Path(__file__).resolve().parents[3]
 DEFAULTS=tomllib.loads((ROOT/'config/source-process-defaults.toml').read_text())
 
 class Source:
-    def __init__(self,binary,settings,channels,credentials):
-        self.child=subprocess.Popen([str(binary),'--request-bytes',str(DEFAULTS['request_bytes']),'--reply-bytes',str(DEFAULTS['response_bytes']),'--json-depth',str(DEFAULTS['json_depth'])],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    def __init__(self,binary,settings,channels,credentials,environment=None):
+        self.child=subprocess.Popen([str(binary),'--request-bytes',str(DEFAULTS['request_bytes']),'--reply-bytes',str(DEFAULTS['response_bytes']),'--json-depth',str(DEFAULTS['json_depth'])],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,env=environment)
         self.serial=0;self.offer=None
         try:
             self.call(dict(kind='describe'))
@@ -35,12 +35,18 @@ class Source:
         for stream in [self.child.stdin,self.child.stdout,self.child.stderr]:stream.close()
 
 
-def probe(name,binary=None):
+def probe(name,binary=None,profile=None,fixture_override=None):
     case=tomllib.loads((ROOT/'connectors'/name/'smoke.toml').read_text())['case'][0]
     fixture=tomllib.loads((ROOT/'connectors'/name/'fixture.toml').read_text())
+    if fixture_override: fixture.update(json.loads(Path(fixture_override).read_text()))
+    environment=dict(os.environ)
+    if profile:
+        import hashlib
+        path=Path(profile).resolve(); content=path.read_bytes()
+        environment['KYUBI_PACKAGE_DATA_V1']=json.dumps({'translation-profile.json':dict(path=str(path),sha256=hashlib.sha256(content).hexdigest(),bytes=len(content))})
     policy=tomllib.loads((ROOT/'connectors'/name/'policy.toml').read_text())
     binary=Path(binary or ROOT/'target/debug'/(name+('.exe' if os.name=='nt' else ''))).absolute()
-    manifest=tomllib.loads(subprocess.check_output([str(binary),'--package-manifest',binary.name,'0'*64,str(binary.stat().st_size)],text=True))
+    manifest=tomllib.loads(subprocess.check_output([str(binary),'--package-manifest',binary.name,'0'*64,str(binary.stat().st_size)],text=True,env=environment))
     with socket.socket() as listener:
         listener.bind(('127.0.0.1',0));port=listener.getsockname()[1]
     values={f['id']:f.get('default','') for f in manifest['setup']['fields']};values['listen']='127.0.0.1:'+str(port)
@@ -54,7 +60,7 @@ def probe(name,binary=None):
             connection.request('POST',path or fixture['path'],body,headers);response=connection.getresponse();return response.status,response.read(fixture['response_bytes'])
         except OSError:return 0,b''
         finally:connection.close()
-    def open_source():return Source(binary,settings,channels,dict(token='fixture-token'))
+    def open_source():return Source(binary,settings,channels,dict(token='fixture-token'),environment)
     def read(limit=1):
         response=source.call(dict(kind='read',limit=limit))
         if response['kind']=='positioned':
@@ -154,4 +160,9 @@ def probe(name,binary=None):
             if source is not None:source.stop()
 
 if __name__=='__main__':
-    probe(sys.argv[1],sys.argv[2] if len(sys.argv)>2 else None)
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument('name');parser.add_argument('binary',nargs='?')
+    parser.add_argument('--profile');parser.add_argument('--fixture')
+    args=parser.parse_args()
+    probe(args.name,args.binary,args.profile,args.fixture)

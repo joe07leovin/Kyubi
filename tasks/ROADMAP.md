@@ -34,6 +34,33 @@ Lead with:
 Basics to match before a pilot: login, roles, single sign-on; a clear screen for meaning,
 lineage, alerts; installer and service; retention at the site.
 
+## Core engines (owner 2026-11-18: the map, their state, and the order they are finished)
+
+| # | Engine | There | Not there | Order and target |
+|---|---|---|---|---|
+| 1 | Collection | 30+ readers, sealed log, nothing lost at 20,000 points | Sparkplug reader (real plant) | Sparkplug reader on the CLR: 2026-11-21 |
+| 2 | Translation (CLR) | profiles, files for new languages, compiled tables, swap | existing readers moved onto it | CLR merged: 2026-11-19; readers move as they are touched |
+| 3 | Naming / context | name and structure patterns, source names, learning from corrections, machine-type statistics, confirm and correct | value-pattern evidence, fast onboarding read, "make it move", ask someone, DEXPI and PLCopen 2.00 | value patterns + fast read + make it move: 2026-11-26; ask someone: 2026-11-28; DEXPI and PLCopen 2.00: M1 |
+| 4 | Discovery | a connected device's points | finding devices (broker listing, protocol identity requests, files as evidence), passive listening | broker listing + identity requests: 2026-11-26; files as evidence: 2026-11-28; passive: after the pilot |
+| 5 | Set-up | everything from the command line, reviewed and signed | the Form on screen, bundles | the Form: 2026-12-01; bundles: M4 |
+| 6 | Rules | language, engine (11 of 12), Ask built | speed (13.6 s vs 250 ms), replay, actions sent, signing and Git | Ask merged: 2026-11-20; speed: 2026-11-24; 1A2 and replay: M1; actions: M3; signing and Git: M3 |
+| 7 | Delivery | about 10 destinations through outages; Kafka about 12,000/s | self-adjusting sizes, other destinations measured | measure all: 2026-11-25; self-adjusting: M1 |
+| 8 | Multi-site (Nexo) | joining with certificates, verified copies | merged, multi-site screens, cross-site rules | merged: 2026-11-20; screens and second site: M4 |
+| 9 | Identity | one shared token | work-account sign-in (OIDC), roles | M2, before any customer |
+| 10 | Operations | started by hand | installer, service, container, retention, upgrades | M2 (retention first: the disk filled on 2026-11-18) |
+
+Parked, owner 2026-11-19: Package feed and trust (the "NuGet" for Kyubi): a feed to browse
+and download packages with versions, publisher signing and per-site trust, version
+resolution before install, codec packages from third parties on the shared protocol layer,
+and the install screen (the Form's library). After the Form, before the first customer.
+
+New milestone M0.5, the onboarding proof (target 2026-12-01): the plant engineer sets up his
+plant from the screen (the Form, with discovery and fast naming), sees it live in Home,
+Sources and Model in the v26 design, and names it, with no command line or config file.
+Web screens to v26 and the design system (docs/designs/kyubi-design-system.md) run alongside:
+Home, Sources, Model by 2026-11-21; Outputs and the Ask panel by 2026-11-28; Rules and
+Approvals with M1.
+
 ## Milestones
 
 Each milestone ends with a tutorial the owner follows on the laptop. Dates assume three

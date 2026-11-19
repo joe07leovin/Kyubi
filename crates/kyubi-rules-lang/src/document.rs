@@ -108,6 +108,23 @@ impl Document {
         let value = parse_value(text, limits)?;
         Self::checked(kind, value, pack, limits)
     }
+    /// Check strict JSON with the same contracts and duplicate-key refusal as YAML.
+    ///
+    /// # Errors
+    /// Refuses invalid JSON, admission budgets and all document contract failures.
+    pub fn from_json(kind: Kind, text: &str, limits: Limits, pack: &Pack) -> Result<Self, Error> {
+        if text.len() > limits.bytes {
+            return Err(Error::Bytes);
+        }
+        let _: Value = serde_json::from_str(text)?;
+        Self::parse(kind, text, limits, pack)
+    }
+
+    /// Borrow the checked, normalized document.
+    pub fn value(&self) -> &Value {
+        &self.value
+    }
+
     fn checked(kind: Kind, mut value: Value, pack: &Pack, limits: Limits) -> Result<Self, Error> {
         let ordered: crate::canonical::Schema = serde_json::from_str(kind.schema())?;
         ordered.integers(&value, "")?;

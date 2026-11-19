@@ -12,6 +12,10 @@ name = "kyubi"
 path = "src/main.rs"
 
 [dependencies]
+kyubi-rules-lang = { path = "../kyubi-rules-lang" }
+reqwest.workspace = true
+url.workspace = true
+thiserror.workspace = true
 kyubi-engine-api.workspace = true
 kyubi-front-door.workspace = true
 kyubi-context.workspace = true

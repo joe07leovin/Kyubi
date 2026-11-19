@@ -89,6 +89,8 @@ pub enum RecordType {
     /// An entrance's decision on one call, in the access log. 18 to 63 belong to the rules
     /// contract (31 to 63 reserved); the context lane continues at 65.
     AccessAudit = 64,
+    /// Immutable translation table selected for subsequent readings.
+    TranslationTableRevision = 65,
 }
 
 impl RecordType {
@@ -131,6 +133,7 @@ impl RecordType {
             29 => Some(Self::SettingsRevision),
             30 => Some(Self::RulesPackRevision),
             64 => Some(Self::AccessAudit),
+            65 => Some(Self::TranslationTableRevision),
 
             _ => None,
         }
@@ -209,6 +212,8 @@ impl TombstoneReason {
 /// of its channel, by order, without invalidating either reading.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Record {
+    /// Translation table boundary; subsequent readings use this digest.
+    TranslationTableRevision(crate::translation::TranslationTableRevision),
     /// Frozen rules and definitions evidence; never belongs in the raw log.
     Rules(crate::rules::RulesRecord),
     /// Complete confirmed context with its mapping revision and effective time.
@@ -283,6 +288,7 @@ impl Record {
     /// Returns the kind of this record.
     pub fn kind(&self) -> RecordType {
         match self {
+            Record::TranslationTableRevision(_) => RecordType::TranslationTableRevision,
             Record::Rules(v) => v.kind(),
             Record::ContextSnapshot(_) => RecordType::ContextSnapshot,
             Record::SourcePosition(_) => RecordType::SourcePosition,
@@ -310,6 +316,7 @@ impl Record {
     pub(crate) fn encode(&self, enc: &mut Encoder) {
         enc.u8(self.kind().code());
         match self {
+            Record::TranslationTableRevision(value) => value.encode(enc),
             Record::Rules(value) => value.encode(enc),
             Record::ContextSnapshot(value) => value.encode(enc),
             Record::SourcePosition(value) => value.encode(enc),
@@ -380,6 +387,9 @@ impl Record {
             RecordType::AccessAudit => {
                 Record::AccessAudit(crate::access_audit::AccessAudit::decode(dec)?)
             }
+            RecordType::TranslationTableRevision => Record::TranslationTableRevision(
+                crate::translation::TranslationTableRevision::decode(dec)?,
+            ),
             RecordType::RawPayload => Record::RawPayload(RawReading::decode(dec)?),
             RecordType::DataGap => Record::DataGap(DataGap::decode(dec)?),
             RecordType::CheckResult => Record::CheckResult {
@@ -469,7 +479,7 @@ mod tests {
     }
 
     /// Every record kind. The match below does not compile until a new kind is listed here.
-    const EVERY_RECORD_TYPE: [RecordType; 31] = {
+    const EVERY_RECORD_TYPE: [RecordType; 32] = {
         use RecordType::*;
         [
             RawPayload,
@@ -503,6 +513,7 @@ mod tests {
             SettingsRevision,
             RulesPackRevision,
             AccessAudit,
+            TranslationTableRevision,
         ]
     };
     const fn listed(kind: RecordType) -> bool {
@@ -538,7 +549,8 @@ mod tests {
             | BindingDefinition
             | SettingsRevision
             | RulesPackRevision
-            | AccessAudit => true,
+            | AccessAudit
+            | TranslationTableRevision => true,
         }
     }
 

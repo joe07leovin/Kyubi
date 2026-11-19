@@ -3,6 +3,16 @@
 Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
+## 2026-11-19
+- One model, many languages (the CLR core): every adapter's wire language is a profile that
+  translates both ways into Kyubi's one model; JSON and CSV languages are files, binary ones
+  decoder modules; compiled tables swap without a pause; a sealed record names the table each
+  reading was translated with. (tasks/lanes/clr-core.md)
+- Ask drafts a rule from a sentence: `kyubi rules draft "<sentence>"` finds the site's matching
+  things, asks a model (Claude now, a local model later, chosen by a provider file), checks the
+  draft with Kyubi's own checker and prints a plain summary with its assumptions. Nothing runs
+  until approved. (tasks/lanes/rules-ask.md)
+
 ## 2026-11-18
 - 20,000 points lose nothing silently: OPC UA pages no longer stop at 127 values, reading
   rose from ~1,150 to ~13,900 values/s and Kafka delivery from ~1,100 to ~12,000/s; the full

@@ -1,0 +1,1 @@
+{"capability":"both","format":{"kind":"csv","columns":["name","value","time","quality","unit"],"delimiter":44},"path":["feed","{key}"],"fields":{"key":["name"],"value":["value"],"time":["time"],"quality":["quality"],"unit":["unit"]},"value_type":"number","time_format":"unix_ms","quality":{"good":1,"uncertain":2,"bad":3}}

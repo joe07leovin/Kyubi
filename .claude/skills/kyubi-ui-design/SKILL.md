@@ -15,6 +15,46 @@ design has two jobs, a decorative element, a number without a decision behind it
 operator would not use, say so in the task's Result with the alternative you built and why.
 Silently copying a weak idea is as wrong as silently ignoring a good one.
 
+## Layout rule: v26's layout, real data, regions kept (owner, 2026-11-18)
+
+Build each screen in v26's layout (docs/designs/kyubi-ui-v26.html; open it in a browser with
+#home, #sources, #model, #rules, #approvals, #outputs, #settings). Put real data where Kyubi
+has it. Where a region needs a feature Kyubi does not have yet, keep the region in its place
+with a plain "not available in this version" state. Never rearrange a screen around the
+features that happen to exist: later features fill regions, they never force a redesign.
+Questioning v26 (above) is about content and wording inside this layout; a layout change is
+proposed in the Result for the owner, not built.
+
+## Components and state (owner, 2026-11-18)
+
+Build every screen only from the parts in docs/designs/kyubi-ui-components.md. A visual
+pattern drawn twice is a fail; a new pattern is added to that inventory first, then built
+once. State: engine data through one server-state cache (TanStack Query), page state in the
+URL, one small context for the rest; no other global store.
+
+## Banners (owner, 2026-11-18)
+
+At most one banner, the most severe. Only for a fault (a source stopped, an output failing,
+data at risk: what, since when, what it reaches, one action) or the whole view not being live
+(Kyubi not answering, every value stale). No banner when nothing is wrong. A single old value
+shows its age in its own row, never a banner.
+
+"Not available in this version" is only for a feature Kyubi does not have. If Kyubi holds the
+data but the front door does not return it, add the field to the engine API; showing "not
+available" for data Kyubi has is a fail.
+
+## Design system (owner, 2026-11-18)
+
+Tokens, type, spacing, shape, cards, actions, states, motion and their checks are in
+docs/designs/kyubi-design-system.md. It binds every screen; where it and an older line here
+differ, it wins. Theme section below kept for the v26 base and the Ask default.
+
+## Theme (owner, 2026-11-18)
+
+Tokens are v26's exactly, light and dark (dark is v26's navy). Fonts (Jost, Atkinson
+Hyperlegible Mono) ship with Kyubi as local files, never fetched. The Ask panel is closed by
+default. A theme change starts in v26's variables, not in a component.
+
 ## Base principle: NOMOS Glashuette
 
 A NOMOS watch (Bauhaus / Deutscher Werkbund lineage) is the reference for how a Kyubi screen

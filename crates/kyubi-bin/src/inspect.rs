@@ -576,6 +576,11 @@ fn preview_with_policy(
             e.at = Some(a.at);
             e.summary = a.to_string();
         }
+        Record::TranslationTableRevision(r) => {
+            e.at = Some(r.at);
+            e.summary = r.to_string();
+            fields.extend([("Author", r.author.to_string()), ("Table digest", r.digest.to_string()), ("Changed", r.changed.clone())]);
+        }
         Record::RuntimeConfig(r) => {
             e.at = Some(r.at);
             e.summary = r.to_string();

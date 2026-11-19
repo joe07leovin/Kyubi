@@ -41,9 +41,19 @@ pub struct Cli {
     pub command: Option<Command>,
 }
 
+/// Read-only rule authoring commands.
+#[derive(Debug, Subcommand)]
+pub enum RulesCommand {
+    /// Turn a sentence into a checked draft.
+    Draft { sentence: String },
+}
+
 /// A one-off task.
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Draft and check a rule proposal.
+    #[command(subcommand)]
+    Rules(RulesCommand),
     /// Source-authored names from installed read-only document readers.
     #[command(subcommand)]
     Names(NamesCommand),

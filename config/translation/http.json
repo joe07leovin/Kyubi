@@ -1,0 +1,1 @@
+{"capability":"both","format":{"kind":"json"},"path":["push","{key}"],"fields":{"key":["name"],"value":["reading","value"],"time":["reading","time"],"quality":["reading","quality"],"unit":["reading","unit"]},"value_type":"number","time_format":"unix_ms","quality":{"good":1,"uncertain":2,"bad":3}}

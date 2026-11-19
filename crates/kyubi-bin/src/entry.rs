@@ -33,6 +33,7 @@ mod operations;
 mod ops_metrics;
 mod parquet_export;
 mod replica;
+mod rules_ask;
 mod run;
 mod run_alarms;
 mod run_backfill;
@@ -222,7 +223,11 @@ fn run() -> anyhow::Result<()> {
     style::init(cli.color);
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
-        .with_max_level(tracing::Level::WARN)
+        .with_max_level(if matches!(cli.command, Some(Command::Rules(_))) {
+            tracing::Level::INFO
+        } else {
+            tracing::Level::WARN
+        })
         .with_ansi(style::enabled(style::Stream::Err))
         .init();
     if let Some(dir) = &cli.state {
@@ -234,6 +239,9 @@ fn run() -> anyhow::Result<()> {
     let credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider> =
         std::sync::Arc::new(kyubi_security::credentials::Resolver::environment());
     match &cli.command {
+        Some(Command::Rules(cli::RulesCommand::Draft { sentence })) => {
+            rules_ask::run(&cli.config, sentence, credentials.as_ref())
+        }
         Some(Command::Names(args)) => names::command(&cli.config, args, |edge, policy| {
             package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
                 factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>
