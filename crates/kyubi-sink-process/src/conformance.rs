@@ -1166,6 +1166,14 @@ pub async fn adaptive<F: Fixture + 'static>(fixture: Arc<F>) {
                     sent.push(sink.position().map_or(0, SeqId::get) - at);
                 }
                 Ok(false) => break,
+                // A confirmation timeout is the far side being too slow for this batch: the
+                // sink has already cut the size; the host reopens the session and tries again.
+                Err(crate::Error::Timeout) => {
+                    sizes.push(sink.batch_size());
+                    sent.push(0);
+                    let _ = session.session.close().await;
+                    session.session = fixture.open(log.log()).await.unwrap();
+                }
                 Err(error) => panic!(
                     "progress stopped at {:?} with batch {}: {error}",
                     sink.position(),

@@ -69,8 +69,11 @@ pub fn hang() -> ! {
     let mut out = std::io::stdout();
     // A leading line break: the test harness may have printed `test name ... ` without one,
     // and the marker must still be a line of its own for the parent.
-    let _ = writeln!(out, "
-HANG");
+    let _ = writeln!(
+        out,
+        "
+HANG"
+    );
     let _ = out.flush();
     loop {
         std::thread::sleep(Duration::from_secs(3600));
