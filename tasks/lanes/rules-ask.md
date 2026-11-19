@@ -1,5 +1,5 @@
 # Rules, Ask: a sentence becomes a checked draft rule
-Status: BRIEF (owner 2026-11-18: Ask moved up from piece 5; drafting and checking now, replay
+Status: DONE (merged 2026-11-19; reviewer fixed the live Claude call, see Review 1)
 when the engine fix (1A1) lands)
 
 Branch: main-work/rules-ask, from main. Never push to main.
@@ -73,3 +73,26 @@ Check: fmt; clippy -D warnings; the affected crates' tests; `cargo test --worksp
 what the command printed for each (recorded answers if no key).
 
 ## Result
+
+- `kyubi rules draft` uses confirmed site mappings and declared relations, verifies the provider digest, checks the answer locally, and prints a proposal. Replay awaits evaluator support.
+- `projection_uses_the_packs_declared_relationships_and_readings` checks the mapping projection. `a_large_match_is_refused_instead_of_silently_truncated` uses 10,000 things. `slice_refuses_oversize_and_missing_matches` covers 100 kB input, the slice budget, and no site match.
+- `hostile_answers_are_refused_even_when_the_sentence_matches` refuses invented readings, targets, another site, wrong sorts and units, unknown functions and paths. `recorded_provider_retry_checks_rule_and_bounds_work` checks bounded repair after malformed output.
+- `provider_refusal_cutoff_and_unavailability_do_not_retry` and `hanging_provider_is_bounded_and_called_once` cover the provider failure paths. `echoed_credential_is_refused_even_inside_escaped_json` checks credential echoes.
+- The loopback chat and reviewed process tests pass. Live Claude skipped because `KYUBI_ASK_LIVE_TEST_KEY` was unset.
+- The pinned Rust toolchain passed formatting, all-target Clippy for both touched crates, the Ask suite and the 13 rules-language contract tests. [Three recorded demo commands and outputs](../../docs/tutorials/030-draft-a-rule.md).
+- The wider CLI suite refused the container's overlay filesystem for WAL-backed fixtures in the binary and `adapter_packages`, `command_audit`, `context_schema`, `parquet_export` and `workspace_cli`.
+- The workspace run passed Ask and reached the same WAL refusal in existing fixtures, including
+  `timed_release_survives_real_wal_restart_without_redispatch`, `fins_package_passes_unchanged_shared_suite`,
+  `installed_kafka_delivery_contract` and `old_sealed_records_reopen_from_a_real_disposable_wal`.
+  Checks ran on Linux. Windows verification remains for review.
+
+## Review 1 (laptop, 2026-11-19): fixed by the reviewer, merged
+Workspace and no-Docker smoke pass with the CLR core. The live Claude call failed (400): the
+copy of the rule schema sent to the API carried keywords constrained decoding does not take
+(maxProperties, length and number limits, oneOf, structural keys beside anyOf) and, once
+those were handled, more optional fields (40) than the strict format allows (24). Fixed: the
+Claude address, API version and beta flags are in the provider file; unsupported limits are
+stripped from the copy sent (Kyubi's checker still enforces them on the answer); oneOf is sent
+as anyOf with shared fields moved into each branch; strict format is a provider setting, off
+for Claude, and a fenced JSON answer is read. The live test drafts and checks a rule from a
+sentence in about 9 s; the key never appears in output. Replay still waits for the engine.
