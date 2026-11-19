@@ -1,5 +1,5 @@
 # The shared protocol layer, and the Sparkplug split on it
-Status: BUILT, partly: step 5 not built, see Result (owner decided 2026-11-19: "one proto through which all traverse ... it can be
+Status: BUILT, partly: steps 5, 7 and 8 not built, see Result (owner decided 2026-11-19: "one proto through which all traverse ... it can be
 implemented, no further debate")
 
 Branch: main-work/protocol-layer, from main. Never push to main.
@@ -61,7 +61,18 @@ Kyubi model and ontology are the common type system. Three tiers:
    real plant's policy allows no writes. Fix the leak in the generic push port: `parse(body,
    query)` takes a neutral message address (topic, path), the HTTP reader adjusted in the
    same change; no protocol word left in generic code.
-7. Not in this lane: moving other adapters' own TLS, credential and reconnect copies onto
+7. Gateway decoupled (reviewer's coupling audit 2026-11-19, peer review F08): kyubi-gateway
+   today builds the OPC UA write driver itself (kyubi-opcua-write, kyubi-opcua-common), uses
+   kyubi-command-mqtt's topic layout and has the text "opcua" in config.rs and observation.rs.
+   The gateway takes write drivers only through the WriteDriver port, as installed packages
+   (reviewed and installed like adapters); the OPC UA driver becomes such a package, the
+   Sparkplug driver is the second. Command intake transport is injected the same way. After
+   this, kyubi-gateway depends on no protocol crate and names no protocol.
+8. One architecture rule added with the two tiers: generic crates (core basics, source and
+   destination hosts, push and poll families, gateway, command, the base program) depend on no
+   protocol, codec or adapter crate; no adapter or package depends on another adapter or
+   package (shared code moves into a library crate both use).
+9. Not in this lane: moving other adapters' own TLS, credential and reconnect copies onto
    kyubi-protocol (they follow one at a time, like the CLR readers lane); list each one found.
 Rules checked first in review: architecture rules not widened beyond the two named tiers, no
 hard-coding, no tight coupling, reuse (moves, never copies), Rust guidelines audit.
@@ -111,7 +122,9 @@ Merged wip/sparkplug-split first (clean merge; its CLR, handoff and native-mqtt-
   sending. Rejected: never over MQTT 3.1.1 (PUBACK carries no refusal). Not wired into the
   gateway's composition yet (its driver choice is OPC UA only today); native-mqtt-in still owns
   its subscribe loop rather than sitting on a generic push host (there is none for brokers yet).
-- 7 Own TLS/credential/reconnect copies still outside kyubi-protocol: kyubi-iec104 (tls.rs),
+- 7, 8 (added to the brief while this was built) NOT built: the gateway still builds the OPC UA
+  driver itself; no rule yet keeps generic crates off protocol crates or packages off each other.
+- 9 Own TLS/credential/reconnect copies still outside kyubi-protocol: kyubi-iec104 (tls.rs),
   kyubi-front-door (encryption.rs), kyubi-connectors OPC UA (session/transport reconnect),
   kyubi-kafka, kyubi-ingest-json (traversal retry), native-http-json and sealed-link (logins),
   reqwest/tiberius/mysql_async TLS in the database and webhook destinations.
