@@ -14,12 +14,13 @@ token. Then open http://127.0.0.1:9470/ and log in.
 
 | Click | What you see |
 | --- | --- |
-| **New site** at the top right of **All sites** | **Set up a new site**, with **Ask** / **Form** at the right and **Form** selected. Six numbered steps: **1 Name** is open; 2 to 6 say "After name", "After schema" and so on. At the right, **The new site so far** marks Name as **Now** with "Next: type the site’s name", and shows "Kyubi on first-slice". **Continue to schema** is greyed out. Under the field: "Nothing kept yet. Kyubi keeps each step when you continue; nothing runs until you sign." |
+| **New site** at the top right of **All sites** | **Set up a new site**, with **Close** where New site was. Under it: "Kyubi keeps each step when you continue, and Close keeps it; nothing runs until you sign." At the left, the steps 1 to 6 with **1 Name** marked and "Next: type the site’s name"; under them **Start from a template** and **Ask instead**. At the right, only **Name**: "What is this site called?", **Why this step**, the **Site name** field and a greyed-out **Continue** at the bottom right. |
 | Type `Cork packaging` in **Site name** | The title becomes **Set up Cork packaging** as you type. |
-| Press **Enter** (or **Continue to schema**) | Step 1 closes to "Name  Cork packaging  Change"; **2 Schema** is open and says "Not available in this version."; the side list says **Cork packaging so far**, Name **Done**. |
-| Reload the page, or stop Kyubi (Ctrl+C), start it again and log in | The page opens on **2 Schema** with the name kept. |
-| **Change** on step 1 | The name is back in the field, with "Kept by Kyubi. Changed by local-operator, <time>." |
-| **Ask** at the top right | "Setting up a site by describing it to Ask is not available in this version. Use the form." and **Open Form**. |
+| Press **Enter** (or **Continue**) | In the list, Name gets a tick with "Cork packaging" under it; **2 Schema** is marked with "Next: pick a schema". At the right, **Schema** says "Not available in this version.", with **Back** and a greyed-out **Continue**. |
+| **Close**, then **New site** again; or reload; or stop Kyubi (Ctrl+C), start it again and log in | The page opens on **Schema** with the name kept, and "Kept by Kyubi until signed; Close keeps it. Last changed by local-operator, <time>." |
+| **Back**, or the ticked **Name** in the list | The name is back in the field. |
+| **Ask instead** or **Start from a template** | At the right: "… is not available in this version." and **Back to the steps**. |
+| **Viewing as** at the top | `local-operator, operator`; `observer (needs its own login)` is listed but cannot be chosen: a role comes with its own login. |
 
 The draft is held by Kyubi, not by the browser, in the state folder. It never changes the
 running configuration:

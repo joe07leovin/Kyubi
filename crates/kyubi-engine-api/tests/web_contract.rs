@@ -90,6 +90,7 @@ fn samples() -> serde_json::Value {
             limit: NonZeroUsize::MIN,
         },
         LookQuery::SetupDraft {},
+        LookQuery::Viewer {},
     ];
     serde_json::json!({
         "errors": Error::ALL,
@@ -151,6 +152,7 @@ fn samples() -> serde_json::Value {
             SetupDraftView { view: digest(), draft: SetupDraft::default() },
             SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
         ],
+        "viewer": ViewerView { person: Some("engineer".into()), role: Some("operator".into()), roles: vec!["operator".into(), "viewer".into()] },
         "setup_change": SetupChange { resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },
         "review": ReviewResult::Ready(Review { digest: digest(), expires_at_ms: 5, approval_required: false }),
         "apply": Apply { digest: digest(), approvals: vec![] },

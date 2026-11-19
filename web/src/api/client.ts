@@ -17,6 +17,7 @@ import type {
   SetupDraftView,
   SetupEdit,
   SourcesView,
+  ViewerView,
   UnknownWord,
   Page,
   UnsureView,
@@ -112,6 +113,10 @@ export class Client {
 
   unknownWords(page: PageRequest, signal: AbortSignal | null = null): Promise<Page<UnknownWord>> {
     return this.look({ operation: 'unknown_words', ...page }, d.unknownWords, signal);
+  }
+
+  viewer(signal: AbortSignal | null = null): Promise<ViewerView> {
+    return this.look({ operation: 'viewer' }, d.viewerView, signal);
   }
 
   setupDraft(signal: AbortSignal | null = null): Promise<SetupDraftView> {

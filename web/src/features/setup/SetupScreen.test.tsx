@@ -5,7 +5,7 @@ import type { SetupDraftView } from '../../api/types';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
 import { engineFor, ok, refuse, type Handler } from '../../test/fakeEngine';
-import { AT, sources } from '../../test/samples';
+import { AT, NOW } from '../../test/samples';
 import { SetupScreen } from './SetupScreen';
 
 const t = en.setup;
@@ -18,7 +18,6 @@ function draftEngine(start: SetupDraftView, extra: Record<string, Handler> = {})
   let draft = start;
   return {
     'look:setup_draft': () => ({ status: 200, body: draft }),
-    'look:sources': ok(sources),
     '/v1/set-up/review': reviewed,
     '/v1/set-up/apply': () => {
       draft = named;
@@ -29,68 +28,75 @@ function draftEngine(start: SetupDraftView, extra: Record<string, Handler> = {})
   };
 }
 
-function step(name: string) {
-  const heading = screen.getByRole('heading', { name, level: 2 });
-  const item = heading.closest('li');
-  if (item === null) {
-    throw new Error(`${name} is not a step`);
+const list = () => screen.getByRole('navigation', { name: t.steps });
+const item = (name: string) => {
+  const found = within(list()).getByText(name).closest('li');
+  if (found === null) {
+    throw new Error(`${name} is not in the step list`);
   }
-  return item;
-}
+  return found;
+};
+const page = () => screen.getByRole('heading', { level: 2 });
+const go = () => screen.getByRole('button', { name: t.go });
 
 afterEach(() => {
   window.location.hash = '';
 });
 
-describe('SetupScreen, the Form', () => {
-  it('opens on the name with what is missing, every later step waiting, and nothing kept yet', async () => {
+describe('SetupScreen', () => {
+  it('opens on the name: the list marks it with what is missing, the right holds only that step', async () => {
     const { node } = engineFor(draftEngine(empty), <SetupScreen />);
     const { container } = render(node);
     const field = await screen.findByLabelText(t.siteName);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(t.title(t.unnamed));
-    expect(step(t.step.name).getAttribute('aria-current')).toBe('step');
-    expect(step(t.step.schema).textContent).toContain(t.after(t.step.name));
-    expect(step(t.step.sign).textContent).toContain(t.after(t.step.outputs));
-    expect(screen.getAllByText(t.next(t.missing.name)).length).toBe(2);
+    expect(page().textContent).toBe(t.step.name);
+    expect(item(t.step.name).getAttribute('aria-current')).toBe('step');
+    // Each fact once: the missing hint is in the list only.
+    expect(screen.getAllByText(t.next(t.missing.name))).toHaveLength(1);
+    expect(item(t.step.schema).textContent).toBe(`2${t.step.schema}`);
     expect(screen.getByText(t.notKept)).toBeTruthy();
-    expect(screen.getByText(t.planMissing)).toBeTruthy();
-    expect(screen.getByRole('button', { name: t.go(t.step.schema) }).hasAttribute('disabled')).toBe(true);
+    expect(go().hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: t.back })).toBeNull();
+    expect(screen.getByRole('link', { name: t.closeName }).getAttribute('href')).toBe('#/');
     expect(field.getAttribute('placeholder')).toBe(t.example);
-    expect(await screen.findByText(t.kyubiOn('edge'))).toBeTruthy();
+    expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
     expectAccessible(container);
   });
 
-  it('keeps a typed name in the engine through review and apply, then goes on to the schema', async () => {
+  it('keeps a typed name in the engine through review and apply, then the list shows it done', async () => {
     const { fake, node } = engineFor(draftEngine(empty), <SetupScreen />);
     render(node);
-    const field = await screen.findByLabelText(t.siteName);
-    fireEvent.change(field, { target: { value: '  Cork packaging ' } });
+    fireEvent.change(await screen.findByLabelText(t.siteName), { target: { value: '  Cork packaging ' } });
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(t.title('Cork packaging'));
-    fireEvent.click(screen.getByRole('button', { name: t.go(t.step.schema) }));
+    fireEvent.click(go());
     await waitFor(() => {
-      expect(step(t.step.schema).getAttribute('aria-current')).toBe('step');
+      expect(page().textContent).toBe(t.step.schema);
     });
     expect(fake.calls.find((c) => c.path === '/v1/set-up/review')?.body).toEqual({ resource: 'draft', candidate: { id: 'setup-draft', digest: 'draft-1' }, edit: { edit: 'site_name', name: 'Cork packaging' } });
     expect(fake.calls.find((c) => c.path === '/v1/set-up/apply')?.body).toEqual({ digest: 'cd'.repeat(32), approvals: [] });
-    expect(step(t.step.name).textContent).toContain('Cork packaging');
+    expect(within(list()).getByRole('button', { name: t.open(t.step.name, 'Cork packaging') })).toBeTruthy();
+    expect(item(t.step.schema).getAttribute('aria-current')).toBe('step');
     expect(screen.getByText(en.unavailable)).toBeTruthy();
-    expect(screen.getByRole('button', { name: t.go(t.step.sources) }).hasAttribute('disabled')).toBe(true);
+    expect(go().hasAttribute('disabled')).toBe(true);
     expect(window.location.hash).toContain('step=schema');
+    // Back returns to the name with it filled in.
+    fireEvent.click(screen.getByRole('button', { name: t.back }));
+    expect(await screen.findByLabelText(t.siteName)).toHaveProperty('value', 'Cork packaging');
   });
 
-  it('after a reload or a restart, opens where the kept draft left off, and Change goes back with the name filled', async () => {
+  it('after a reload or a restart, opens where the kept draft left off; the list opens a done step', async () => {
     const { fake, node } = engineFor(draftEngine(named), <SetupScreen />);
     render(node);
     expect(await screen.findByRole('heading', { level: 1, name: t.title('Cork packaging') })).toBeTruthy();
-    expect(step(t.step.schema).getAttribute('aria-current')).toBe('step');
-    fireEvent.click(within(step(t.step.name)).getByRole('button', { name: t.changeStep(t.step.name) }));
+    expect(page().textContent).toBe(t.step.schema);
+    expect(screen.getByText(t.kept('engineer', en.when(AT, NOW)))).toBeTruthy();
+    fireEvent.click(within(list()).getByRole('button', { name: t.open(t.step.name, 'Cork packaging') }));
     const field = await screen.findByLabelText(t.siteName);
     expect(field).toHaveProperty('value', 'Cork packaging');
-    expect(screen.getByText(t.kept('engineer', en.when(AT, AT + 4_000)))).toBeTruthy();
     // The same name again changes nothing in the engine.
     fireEvent.submit(field);
     await waitFor(() => {
-      expect(step(t.step.schema).getAttribute('aria-current')).toBe('step');
+      expect(page().textContent).toBe(t.step.schema);
     });
     expect(fake.calls.some((c) => c.path === '/v1/set-up/review')).toBe(false);
   });
@@ -99,26 +105,25 @@ describe('SetupScreen, the Form', () => {
     const { fake, node } = engineFor(draftEngine(empty, { '/v1/set-up/review': refuse(409, 'conflict') }), <SetupScreen />);
     render(node);
     fireEvent.change(await screen.findByLabelText(t.siteName), { target: { value: 'Cork plant' } });
-    fireEvent.click(screen.getByRole('button', { name: t.go(t.step.schema) }));
+    fireEvent.click(go());
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', t.conflict);
     expect(fake.calls.filter((c) => c.body.operation === 'setup_draft').length).toBeGreaterThan(1);
-    expect(step(t.step.name).getAttribute('aria-current')).toBe('step');
+    expect(page().textContent).toBe(t.step.name);
   });
 
-  it('shows the engine refusing a name under the field, and an unreachable engine plainly', async () => {
+  it('shows the engine refusing a name under the field', async () => {
     const { node } = engineFor(draftEngine(empty, { '/v1/set-up/review': refuse(400, 'invalid_request') }), <SetupScreen />);
     render(node);
     const field = await screen.findByLabelText(t.siteName);
     fireEvent.change(field, { target: { value: 'x'.repeat(300) } });
-    fireEvent.click(screen.getByRole('button', { name: t.go(t.step.schema) }));
+    fireEvent.click(go());
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', t.badName);
     expect(field.getAttribute('aria-invalid')).toBe('true');
-    // Typing again clears the old reason.
     fireEvent.change(field, { target: { value: 'Cork' } });
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('shows loading, refused and no-answer states for the draft itself', async () => {
+  it('shows refused and no-answer states for the draft itself, never an empty form', async () => {
     const refused = engineFor({ 'look:setup_draft': refuse(503, 'unavailable') }, <SetupScreen />);
     const first = render(refused.node);
     expect(await screen.findByText(en.refused.unavailable)).toBeTruthy();
@@ -129,16 +134,20 @@ describe('SetupScreen, the Form', () => {
     expect(screen.queryByLabelText(t.siteName)).toBeNull();
   });
 
-  it('keeps Ask in its place as not available, with Open Form', async () => {
-    window.location.hash = '#/setup?mode=ask';
+  it('keeps Start from a template and Ask instead at the foot of the list, plainly not available', async () => {
     const { node } = engineFor(draftEngine(empty), <SetupScreen />);
     render(node);
+    await screen.findByLabelText(t.siteName);
+    fireEvent.click(within(list()).getByRole('button', { name: t.ask }));
+    expect(page().textContent).toBe(t.ask);
     expect(screen.getByText(t.askMissing)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: t.openForm }));
+    fireEvent.click(within(list()).getByRole('button', { name: t.template }));
+    expect(screen.getByText(t.templateMissing)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t.toForm }));
     expect(await screen.findByLabelText(t.siteName)).toBeTruthy();
   });
 
-  it('can be done by keyboard alone: type, Enter, and the next step opens', async () => {
+  it('can be done by keyboard alone: type, Enter, and the next step takes the focus', async () => {
     const user = userEvent.setup();
     const { node } = engineFor(draftEngine(empty), <SetupScreen />);
     render(node);
@@ -149,7 +158,8 @@ describe('SetupScreen, the Form', () => {
     }
     await user.keyboard('Cork packaging{Enter}');
     await waitFor(() => {
-      expect(step(t.step.schema).getAttribute('aria-current')).toBe('step');
+      expect(document.activeElement).toBe(page());
     });
+    expect(page().textContent).toBe(t.step.schema);
   });
 });

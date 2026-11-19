@@ -977,7 +977,8 @@ impl Ports {
                 R::SetupDraft(api::SetupDraftView { view, draft })
             }),
             // Sites are the central (Nexo) view; one plant's engine does not answer them.
-            Q::Lag {} | Q::Alarms { .. } | Q::ReadLog { .. } | Q::Sites { .. } => {
+            // Who is asking is answered by the door itself.
+            Q::Viewer {} | Q::Lag {} | Q::Alarms { .. } | Q::ReadLog { .. } | Q::Sites { .. } => {
                 Err(api::Error::Unsupported)
             }
         }

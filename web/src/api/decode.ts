@@ -19,6 +19,7 @@ import type {
   ScreenSettings,
   SetupDraftView,
   SourceState,
+  ViewerView,
   SourceView,
   SourcesView,
   TagRef,
@@ -225,6 +226,8 @@ export const reviewResult: Decoder<Review> = (value, path) => {
 };
 
 export const jobHandle = object<JobHandle>({ id: text });
+
+export const viewerView = object<ViewerView>({ person: nullable(text), role: nullable(text), roles: list(text) });
 
 export const setupDraftView = object<SetupDraftView>({
   view: text,

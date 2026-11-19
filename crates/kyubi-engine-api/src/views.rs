@@ -400,6 +400,19 @@ pub struct MachinesView {
     pub page: Page<MachineView>,
 }
 
+/// Who is asking, as the door identified them from their login, and the roles the door knows.
+/// A person's role comes with their login; another role needs another login.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ViewerView {
+    /// The person; None for configured local anonymous access.
+    pub person: Option<String>,
+    /// Their role from the door's settings.
+    pub role: Option<String>,
+    /// Every role the door's settings name, in name order.
+    pub roles: Vec<String>,
+}
+
 /// What a person has chosen so far for the site being set up, held by the engine. Nothing in it
 /// runs until the reviewed draft is signed. It never holds a secret value.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

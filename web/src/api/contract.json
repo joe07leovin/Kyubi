@@ -207,6 +207,9 @@
     },
     {
       "operation": "setup_draft"
+    },
+    {
+      "operation": "viewer"
     }
   ],
   "readings": {
@@ -457,5 +460,13 @@
     },
     "total": 1,
     "view": "abababababababababababababababababababababababababababababababab"
+  },
+  "viewer": {
+    "person": "engineer",
+    "role": "operator",
+    "roles": [
+      "operator",
+      "viewer"
+    ]
   }
 }

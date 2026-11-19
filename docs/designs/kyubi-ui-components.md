@@ -11,7 +11,9 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   accessible action label and callback. Uses the common focus, press and disabled states.
 - **NavRail**: left menu; icon + label; a count badge (Approvals 14); Ask and Settings at the
   bottom; the current screen marked. Used: all.
-- **TopBar**: "Home" link, Viewing-as select (role), theme switch. Used: all.
+- **TopBar**: "Home" link, "Viewing as" with the role picker (the person and role the door
+  identified; other roles listed but not choosable, a role comes with its own login), theme
+  switch, Log out. Used: all.
 - **AskPanel**: right side panel; "Beside you on <screen>"; suggested questions for this
   screen; input and Send; New; close. Closed by default (owner 2026-11-18); opens from the
   Ask item in the NavRail; the choice is remembered per viewer. Used: all.
@@ -65,13 +67,12 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   Result). Used: Rules.
 - **DiscoveryStrip**: dashed strip with a found item and one action (New PLC found ...
   Connect). Used: Sources; later Model (suggested from P&ID).
-- **StepList**: v26's numbered set-up steps; done steps summarised with Change, later steps
-  "After <previous>", the current one open on the surface with its body (guidance, the step's
-  form, and a foot with what is missing next and the one Continue). Takes steps (id, title,
-  state, summary, change) and the current body. Used: Set up (Form).
-- **StepProgress**: v26's "<site> so far" side list: every step with Done / Now and one line
-  (what was chosen, or "Next: <what is missing>"), the current step marked, then blocks below
-  (Reads with, Kyubi on <computer>, Sends with). Used: Set up (Form).
+- **StepList**: the set-up steps as one narrow list at the left of a full page, progress and
+  summary in one (owner 2026-11-19): done steps show a tick, the title and the chosen value and
+  open to be changed; the current one is marked with what it still needs; later ones are plain;
+  actions that leave the steps ("Start from a template", "Ask instead") sit at its foot. The
+  current step alone fills the right, Back / Continue at its bottom right. Takes steps (id,
+  title, state, line, open) and the foot. Used: Set up.
 - **TextField**: one labelled text input, label above, the refusal reason under it
   (`role="alert"`, `aria-invalid`). Takes id, label, value, type, placeholder, error. Used:
   Login (token), Set up (site name; later every adapter-declared field).

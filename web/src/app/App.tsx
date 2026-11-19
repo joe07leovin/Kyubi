@@ -14,7 +14,7 @@ import { Panel } from '../components/Panel';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { Login, type Session } from '../features/auth/Login';
 import { en } from '../strings/en';
-import { EngineContext, type Engine } from './engine';
+import { EngineContext, usePoll, type Engine } from './engine';
 import { useSite } from './site';
 import { icon, screenFor, screens } from './registry';
 
@@ -103,6 +103,7 @@ function Workspace({ onLogout }: { readonly onLogout: () => void }) {
   const { theme, askOpen, setTheme, setAskOpen } = preferences;
   const hash = useLocationHash();
   const [site] = useSite();
+  const [viewer] = usePoll((client, signal) => client.viewer(signal), 'viewer');
   const entry = screenFor(hash);
   const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready', countDescription: s.id === 'approvals' && site.kind === 'ready' ? en.r3.namingReviews(site.data.overview.needs_naming) : undefined, count: s.id === 'approvals' && site.kind === 'ready' ? site.data.overview.needs_naming : undefined });
   const Screen = entry.Screen;
@@ -118,7 +119,7 @@ function Workspace({ onLogout }: { readonly onLogout: () => void }) {
           <button type="button" className="rail-action" aria-expanded={askOpen} onClick={() => { setAskOpen(!askOpen); }}>{icons.ask}{en.ask}</button>
 
         </Nav>
-        <div className="workspace"><TopBar theme={theme} onTheme={() => { setTheme(theme === 'light' ? 'dark' : 'light'); }} >          <button
+        <div className="workspace"><TopBar theme={theme} viewer={viewer.kind === 'ready' ? viewer.data : null} onTheme={() => { setTheme(theme === 'light' ? 'dark' : 'light'); }} >          <button
             type="button"
             className="linkish"
             onClick={onLogout}

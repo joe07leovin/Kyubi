@@ -45,6 +45,7 @@ impl Serialize for Look<'_> {
             LookReply::Unsure(value) => value.serialize(s),
             LookReply::UnknownWords(value) => value.serialize(s),
             LookReply::SetupDraft(value) => value.serialize(s),
+            LookReply::Viewer(value) => value.serialize(s),
             LookReply::Alarms(value) => {
                 let mut m = s.serialize_map(Some(2))?;
                 m.serialize_entry("items", &Alarms(&value.items))?;

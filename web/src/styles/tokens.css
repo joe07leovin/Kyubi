@@ -137,7 +137,6 @@
   --type-h4: var(--weight-strong) var(--size-h4) / var(--lh-heading) var(--font-heading);
   --type-h3: var(--weight-regular) var(--size-h3) / var(--lh-heading) var(--font-heading);
   --type-h2: var(--weight-light) var(--size-h2) / var(--lh-heading) var(--font-heading);
-  --label-tracking: 0.06em;
   --figures: tabular-nums;
   --measure: 70ch;
 

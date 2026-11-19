@@ -275,6 +275,8 @@ pub enum LookQuery {
     },
     /// The set-up draft of the site being set up.
     SetupDraft {},
+    /// Who is asking, as the door identified them, and the roles it knows.
+    Viewer {},
 }
 impl LookQuery {
     /// The page size a query asks for, so a transport can refuse one above its budget.
@@ -294,7 +296,8 @@ impl LookQuery {
             | Self::Lag {}
             | Self::Screens {}
             | Self::Sources {}
-            | Self::SetupDraft {} => None,
+            | Self::SetupDraft {}
+            | Self::Viewer {} => None,
         }
     }
 }
@@ -384,6 +387,8 @@ pub enum LookReply {
     UnknownWords(Page<UnknownWord>),
     /// The set-up draft.
     SetupDraft(SetupDraftView),
+    /// Who is asking.
+    Viewer(ViewerView),
 }
 impl LookReply {
     /// Whether this reply answers `query`'s kind.
@@ -405,6 +410,7 @@ impl LookReply {
                 | (LookQuery::Unsure { .. }, Self::Unsure(_))
                 | (LookQuery::UnknownWords { .. }, Self::UnknownWords(_))
                 | (LookQuery::SetupDraft {}, Self::SetupDraft(_))
+                | (LookQuery::Viewer {}, Self::Viewer(_))
         )
     }
     /// Items in the reply's list or page.
@@ -422,6 +428,7 @@ impl LookReply {
             Self::Measures(v) => v.page.items.len(),
             Self::Unsure(v) => v.page.items.len().max(v.columns.len()),
             Self::UnknownWords(p) => p.items.len(),
+            Self::Viewer(v) => v.roles.len(),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }
     }

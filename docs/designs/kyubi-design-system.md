@@ -15,8 +15,8 @@ CTA conversion, SEO, bento grids) apply only to a future marketing site, never t
   sibling for tags, addresses, codes and figures. Shipped as local files (OFL), never fetched.
   Never Inter, Roboto, Arial, Open Sans or Montserrat.
 - Scale: 12 caption and label, 14 small body, 16 body, 20 h4, 24 h3, 32 h2. Line height 1.5 body,
-  1.2 headings. Paragraphs at most 70 characters (--measure). Labels in capitals use
-  --label-tracking. Every number (metrics, dates, times, counts, table columns) uses tabular
+  1.2 headings. Paragraphs at most 70 characters (--measure). Labels in sentence case
+  (owner 2026-11-19), marked by weight, never capitals. Every number (metrics, dates, times, counts, table columns) uses tabular
   figures; numeric table columns are right-aligned.
 - Spacing on the 8-point grid only: 4, 8, 16, 24, 32, 48, 64. No other pixel value in a component.
 - Shape: flat surfaces and 1px borders; no shadows. Three radii: 4 (inputs, tags), 8 (buttons,

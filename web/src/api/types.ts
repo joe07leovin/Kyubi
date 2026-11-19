@@ -167,7 +167,15 @@ export type LookQuery =
   | ({ readonly operation: 'plant'; readonly parent: string | null } & PageRequest)
   | ({ readonly operation: 'unsure' } & PageRequest)
   | ({ readonly operation: 'unknown_words' } & PageRequest)
-  | { readonly operation: 'setup_draft' };
+  | { readonly operation: 'setup_draft' }
+  | { readonly operation: 'viewer' };
+
+/** Who is asking, as the door identified them, and every role it knows. */
+export interface ViewerView {
+  readonly person: string | null;
+  readonly role: string | null;
+  readonly roles: readonly string[];
+}
 
 /** Who changed a draft last, and when by the engine's clock. */
 export interface DraftChange {

@@ -378,6 +378,8 @@ impl Look for FakeEngine {
             | LookQuery::Unsure { .. }
             | LookQuery::UnknownWords { .. }
             | LookQuery::SetupDraft {} => self.plant.look(&query, budget),
+            // The door answers who is asking; an engine never does.
+            LookQuery::Viewer {} => Err(Error::Unsupported),
             LookQuery::ReadLog { query } => {
                 if query.log.0 != kyubi_core::testing::sample_log() {
                     return Err(Error::NotFound);

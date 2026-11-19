@@ -1,5 +1,5 @@
 # Set up a site, the Form: add an adapter and a source end to end from the screen
-Status: BRIEF, owner checkpoint 1 (step 1 on screen, steps 2-6 wait for the owner's answer)
+Status: BRIEF, owner checkpoint 2 (step 1 rebuilt in the NOMOS layout after the owner's REDO; steps 2-6 wait for the owner's answer)
 Brief: (owner 2026-11-18: "we go first with the form"; shown to the owner before build;
 secrets typed in the Form, owner 2026-11-19: "like MQTT Explorer does")
 
@@ -189,4 +189,49 @@ The laptop run is still owed for those. web: tools/checks.py web not run here (n
 desktop libraries); its parts (tsc, lint, stylelint, vitest, build) were run one by one.
 Real kyubi on the first-slice simulator: tutorial steps followed, output as written.
 Tutorial: docs/tutorials/setup-form.md.
+
+### Checkpoint 2: step 1 rebuilt as a full page (owner REDO of checkpoint 1), 2026-11-19
+Built to the Layout section, the skill's "Layout, the NOMOS way" and the design system, which
+win over v26:
+- Full page at #/setup; the frame (rail, top bar) stays. Title row: "Set up <site>" with Close
+  at the top right (back to Home, the draft kept), in the same place as Home's New site. Under
+  the title, the draft's one status line: kept by Kyubi, Close keeps it, who changed it last.
+- Left: one narrow step list, progress and summary in one (done: tick, title, chosen value,
+  opens to change; current: marked, with what it still needs; later: plain). At its foot,
+  Start from a template and Ask instead (each opens on the right as "not available in this
+  version" with Back to the steps). One thin rule between list and step; no cards, no boxes.
+- Right: the current step only. Its title, the question, Why this step on demand, the field,
+  then Back / Continue at the bottom right (one primary). A newly opened step takes the focus.
+- Removed as shown twice or decorative: the "so far" side panel, the Ask / Form tabs, the
+  plan region ("Or let me fill every step", now Ask instead), the hint beside Continue (the
+  list carries it), the sub-line that repeated what the steps are.
+- Labels in sentence case everywhere (the one label rule in app.css; design system updated);
+  `--label-tracking` removed.
+- Viewing as: a real role picker. The door answers `LookQuery::Viewer` itself (person, role,
+  every role in its settings) from the caller it identified; no engine is asked. Other roles
+  are listed but cannot be chosen: a role comes with its own login. Log out sits beside it.
+  Test: the_door_says_who_is_asking_and_the_set_up_draft_round_trips_over_the_listener (also
+  set-up review/apply/stale/hostile over the real listener).
+- StepProgress removed; StepList rewritten; inventory updated (StepList, TopBar).
+
+Screens (real kyubi on the first-slice simulator, 1440 x 1000, uncropped), in
+`setup-form/checkpoint2/`: home-light.png beside step1-light.png, home-dark.png beside
+step1-dark.png, step2-after-name.png, ask-instead.png.
+
+For the owner:
+1. Step title size: the page title (32) stays the largest; the step title is 24. Should the
+   current step's title be the focal point instead (page title smaller)?
+2. The done tick is green (confirmed). Keep, or neutral ink with only the accent on the current?
+3. Start from a template / Ask instead are link-style buttons at the list's foot; they open a
+   "not available" page on the right rather than being greyed out, so the reason is readable.
+Proof (rule 16), cloud builder, `python tools/affected.py --base origin/main-work/setup-form`
+(kyubi-bin, kyubi-engine-api, kyubi-front-door, kyubi-nexo, sealed-link): fmt ok, clippy
+-D warnings ok, architecture ok; tests: all pass except two kyubi-bin tests that fail the same
+way on unchanged main in this container (collector_delivery_follows_synced_appends...: the log
+refuses this container's temp storage; parquet export: DuckDB for Python not installed). Web
+gate: install, type check, lint, build, 117 component tests, built-file, licence and advisory
+checks pass; its Cypress step cannot run here (the Cypress browser download does not complete).
+In its place, Playwright with axe on the set-up page, step 1 empty and typed and step 2, light
+and dark: 0 contrast violations, exactly 1 primary action each. The laptop run owes the
+Cypress step and the two container-only tests.
 
