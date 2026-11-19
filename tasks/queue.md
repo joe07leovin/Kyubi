@@ -26,15 +26,17 @@ main-work/first-slice-web until it merges).
   (F13 purpose inferred from field names), CLI formatting blind spot (F14): one lane.
 
 ## Owner decision needed (morning debate)
-- Shared protocol library tier. Splitting the Sparkplug source out of kyubi-mqtt (Review 1)
-  meets two rules in architecture.rs: installed packages may use only infrastructure plus
-  library-only package crates (kyubi-mqtt has a binary, the output, so native-mqtt-in cannot
-  use it), and adapters may use only core infrastructure (so kyubi-mqtt cannot use a new shared
-  crate). Reviewer's recommendation: a "protocol library" tier, a library-only crate per
-  protocol family (kyubi-mqtt-proto: connection, TLS, credentials, Sparkplug codec, topics),
-  dependencies limited to infrastructure, usable by that family's adapter and packages, the
-  tier named and enforced in architecture.rs. Not done without the owner. Work so far:
-  branch wip/sparkplug-split (source moved into native-mqtt-in; not compiled yet).
+- Shared protocol layer (owner 2026-11-19: "one proto through which all traverse"). Splitting
+  the Sparkplug source out of kyubi-mqtt meets two rules in architecture.rs (packages may use
+  only infrastructure and library-only crates; adapters only core infrastructure). Proposal:
+  (1) ONE shared protocol layer every adapter and package goes through: connection and
+  reconnect with backoff, TLS and certificates, credentials, bounded buffers and the
+  hold-until-sealed handoff, plus the CLR translation; protocol-agnostic, pulled out of the
+  adapters that each carry a copy today; named as a tier in architecture.rs, usable by all.
+  (2) protocol codecs (Sparkplug protobuf, MQTT topics, OPC UA nodes, Modbus framing) stay
+  small library-only crates per family, plugged into the layer through ports, used only by
+  their family; never one crate holding every protocol (that would couple them all).
+  Work so far: branch wip/sparkplug-split (source moved into native-mqtt-in; not compiled).
 
 ## Fixed directly by the reviewer
 - Ask live Claude call (merged), Ask provider address/version/beta into the provider file
