@@ -1,10 +1,10 @@
 //! Sparkplug B protobuf types (ADR 0018, M6 step 7), hand-derived with
 //! `prost` from `sparkplug_b.proto` (Eclipse Tahu; vendored in
-//! `tests/fixtures/sparkplug/`). Only the fields Kokonoe writes are declared;
+//! kyubi-mqtt `tests/fixtures/sparkplug/`). Only the fields the output writes are declared;
 //! the rest (metadata, datasets, template parameters, extensions) are skipped
 //! on decode.
 
-use crate::kokonoe_sparkplug::{self as sp, MetricValue, PropertyValue as SpProp};
+use crate::{self as sp, MetricValue, PropertyValue as SpProp};
 use prost::Message;
 
 /// `Payload`.

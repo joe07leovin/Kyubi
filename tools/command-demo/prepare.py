@@ -1,6 +1,7 @@
 """Prepare a fresh, isolated, loopback-only OPC UA return-path demo."""
 import argparse
 import json
+import os
 from pathlib import Path
 import secrets
 import shutil
@@ -51,19 +52,35 @@ def prepare(out, broker_port=18840, plc_port=50000):
     runpy.run_path(str(ROOT / "tools/package_demo.py"))["append"](out / "channels.toml", "opc-plc", {
         "endpoint": f"opc.tcp://127.0.0.1:{plc_port}", "security_mode": "none", "acknowledge_insecure": "true",
     }, [{"protocol": {"namespace": "opcua"}, "address": ADDRESS, "encoding": "i16be"}])
+    demo = runpy.run_path(str(ROOT / "tools/package_demo.py"))
+    suffix = ".exe" if os.name == "nt" else ""
+    pins = {}
+    for role, crate in (("driver", "kyubi-opcua-write"), ("intake", "kyubi-command-mqtt")):
+        manifest, digest = demo["install"](out / "channels.toml", ROOT / "target/debug" / (crate + suffix), f"{role}-package")
+        pins[role] = dict(adapter=manifest["id"], version=manifest["version"], digest=digest)
     (out / "gateway.toml").write_text(f'''edge = "return-demo"
 write_dir = {q(str(out/'state/write'))}
 raw_dir = {q(str(out/'state/raw'))}
-pki_dir = {q(str(out/'gateway-pki'))}
+packages = {q(str(out/'state'))}
+driver_dir = {q(str(out/'gateway-pki'))}
 kill_switch = {q(str(out/'kill-switch'))}
 acknowledge_insecure_simulator = true
-broker_host = "127.0.0.1"
-broker_port = {broker_port}
 gateway_user = "gateway"
 username = "env:KYUBI_GATEWAY_MQTT_USERNAME"
 password = "env:KYUBI_GATEWAY_MQTT_PASSWORD"
 requesters = ["consumer-a", "consumer-c"]
 approvers = ["operator-b"]
+[driver]
+adapter = {q(pins['driver']['adapter'])}
+version = {q(pins['driver']['version'])}
+digest = {q(pins['driver']['digest'])}
+[intake]
+adapter = {q(pins['intake']['adapter'])}
+version = {q(pins['intake']['version'])}
+digest = {q(pins['intake']['digest'])}
+[intake.settings]
+broker_host = "127.0.0.1"
+broker_port = {broker_port}
 [[points]]
 alias = "setpoint"
 device = "opc-plc"

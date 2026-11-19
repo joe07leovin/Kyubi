@@ -8,6 +8,7 @@ pub mod proof;
 pub mod runtime;
 /// Compiled routing and company path packs.
 pub mod table;
+mod time;
 mod validation;
 use kyubi_core::{Hash32, LogStoreError};
 use serde::{Deserialize, Serialize};

@@ -4,6 +4,11 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-19
+- One shared protocol layer (connect, TLS, login, reconnect, bounded buffers) every adapter
+  can use, and the Sparkplug B codec in its own library; Kyubi now reads MQTT (Sparkplug B and
+  five more languages) and writes Sparkplug commands through the gateway, which takes write
+  drivers as installed packages; settings apply while running, without a restart.
+  (tasks/lanes/protocol-layer.md)
 - Delivery sizes itself: every destination now grows its batch and in-flight window while the
   far side keeps up and cuts them when it slows, times out or memory runs short, within the
   package's limits; it starts again from the package's starting point after a restart. A

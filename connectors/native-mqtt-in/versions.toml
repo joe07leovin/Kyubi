@@ -1,0 +1,7 @@
+# Neither MQTT 3.1.1 nor Sparkplug B announces a release; reported as not announced.
+[[speaks]]
+label = "MQTT"
+accepted = ["3.1.1"]
+[[speaks]]
+label = "Sparkplug B"
+accepted = ["3.0"]

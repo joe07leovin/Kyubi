@@ -22,7 +22,7 @@ if __name__ == "__main__":
     a=p.parse_args();demo=a.demo.resolve()
     config=tomllib.loads((demo/"gateway.toml").read_text())
     passwords=json.loads((demo/"credentials.json").read_text())
-    connection=["-h",config["broker_host"],"-p",str(config["broker_port"]),"-u",a.actor,"-P",passwords[a.actor]]
+    connection=["-h",config["intake"]["settings"]["broker_host"],"-p",str(config["intake"]["settings"]["broker_port"]),"-u",a.actor,"-P",passwords[a.actor]]
     if a.action=="watch":
         args=[tool("mosquitto_sub"),*connection,"-v","-t",f"kyubi-result/{config['edge']}/#"]
         if a.actor=="observer":

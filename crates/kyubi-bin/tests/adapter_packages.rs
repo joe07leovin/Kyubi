@@ -34,6 +34,7 @@ fn candidate(root: &Path, id: &str) -> std::path::PathBuf {
         platforms: vec!["portable".into()],
         resources: ResourceKind::Signals,
         sink: None,
+        command: None,
         capabilities: vec![ReadCapability::Read],
         setup: SetupAdapter {
             device_identity: Vec::new(),
@@ -48,6 +49,7 @@ fn candidate(root: &Path, id: &str) -> std::path::PathBuf {
                 max_bytes: NonZeroUsize::new(256).unwrap(),
                 kind: SetupValueKind::Text,
                 default: None,
+                apply: None,
             }],
             actions: vec![],
         },
@@ -367,6 +369,7 @@ fn installed_source_candidate_commits_exact_revision_and_rejects_stale_or_change
         max_bytes: NonZeroUsize::new(128).unwrap(),
         kind: SetupValueKind::Reference,
         default: None,
+        apply: None,
     });
     manifest
         .credentials

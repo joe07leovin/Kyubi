@@ -58,6 +58,7 @@ impl Installed {
                 max_bytes: 1024.try_into().unwrap(),
                 kind: SetupValueKind::Reference,
                 default: None,
+                apply: None,
             }],
             actions: vec![],
         };

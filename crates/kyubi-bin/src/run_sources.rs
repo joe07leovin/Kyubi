@@ -499,7 +499,7 @@ async fn previous_source(
             }
             if let Record::SourceLifecycle(event) = row.record()
                 && &event.device == device
-                && !matches!(event.transition,SourceTransition::ReadFailed{..}|SourceTransition::StillDown{..}|SourceTransition::Recovered{..})
+                && !matches!(event.transition,SourceTransition::ReadFailed{..}|SourceTransition::StillDown{..}|SourceTransition::Recovered{..}|SourceTransition::Revised)
             {
                 found = Some((
                     RecordRef {
@@ -513,7 +513,7 @@ async fn previous_source(
         if let Some((at, event)) = found {
             match &event.transition {
                 SourceTransition::Opened => return Ok(Some((at, event))),
-                SourceTransition::ReadFailed{..}|SourceTransition::StillDown{..}|SourceTransition::Recovered{..} => {},
+                SourceTransition::ReadFailed{..}|SourceTransition::StillDown{..}|SourceTransition::Recovered{..}|SourceTransition::Revised => {},
                 SourceTransition::Closed(opened) | SourceTransition::Failed(opened) => {
                     ensure!(&opened.log == reader.log(), "foreign source epoch");
                     let mut rows = reader.replay(opened.seq);

@@ -705,6 +705,7 @@ mod tests {
             platforms: vec!["portable".into()],
             resources: ResourceKind::Signals,
             sink: None,
+            command: None,
             capabilities: vec![ReadCapability::Read],
             setup: SetupAdapter {
                 device_identity: Vec::new(),
@@ -719,6 +720,7 @@ mod tests {
                     max_bytes: NonZeroUsize::new(256).unwrap(),
                     kind: kyubi_core::connection_setup::SetupValueKind::Text,
                     default: None,
+                    apply: None,
                 }],
                 actions: vec![],
             },

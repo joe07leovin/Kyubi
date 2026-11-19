@@ -28,6 +28,36 @@ pub async fn fixture(
     channels: Vec<WireChannel>,
     poll_ms: std::num::NonZeroU64,
 ) {
+    let mut command = Command::new(
+        std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").expect("explicit fixture interpreter"),
+    );
+    command.arg(simulator);
+    with_simulator(
+        binary,
+        manifest,
+        command,
+        channels,
+        poll_ms,
+        |settings, endpoint| {
+            settings.values.insert("listen".into(), endpoint.into());
+            settings.values.insert("token".into(), String::new());
+            settings
+                .values
+                .insert("unauthenticated_loopback".into(), "true".into());
+        },
+    )
+    .await;
+}
+/// The same composition for any push source: `simulator` gets a free loopback port as
+/// its last argument and prints `READY <endpoint>`; `configure` points the settings at it.
+pub async fn with_simulator(
+    binary: &Path,
+    manifest: impl Fn(String, String, u64) -> Result<AdapterManifest, String>,
+    mut simulator: Command,
+    channels: Vec<WireChannel>,
+    poll_ms: std::num::NonZeroU64,
+    configure: impl FnOnce(&mut kyubi_core::connection_setup::SetupDraft, &str),
+) {
     let directory = tempfile::tempdir().unwrap();
     let installation =
         kyubi_source_process::conformance::install_native(directory.path(), binary, manifest)
@@ -36,14 +66,11 @@ pub async fn fixture(
     let port = listener.local_addr().unwrap().port();
     drop(listener);
     let mut sender = Producer(
-        Command::new(
-            std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").expect("explicit fixture interpreter"),
-        )
-        .arg(simulator)
-        .arg(port.to_string())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap(),
+        simulator
+            .arg(port.to_string())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
     );
     let mut ready = String::new();
     BufReader::new(sender.0.stdout.take().unwrap())
@@ -51,14 +78,7 @@ pub async fn fixture(
         .unwrap();
     assert!(ready.starts_with("READY "));
     let mut settings = installation.package.manifest.setup.initial_draft().unwrap();
-    settings.values.insert(
-        "listen".into(),
-        ready.trim().strip_prefix("READY ").unwrap().into(),
-    );
-    settings.values.insert("token".into(), String::new());
-    settings
-        .values
-        .insert("unauthenticated_loopback".into(), "true".into());
+    configure(&mut settings, ready.trim().strip_prefix("READY ").unwrap());
     let mut policy: SourcePolicy =
         toml::from_str(kyubi_config::installed_sources::DEFAULTS).unwrap();
     policy.interval_ms = poll_ms;

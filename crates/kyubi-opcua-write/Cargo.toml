@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-opcua-write"
-description = "Opt-in OPC UA write driver; no approval or WAL logic."
+description = "Opt-in OPC UA write-driver package for the gateway (write-v1): one attempt per command, no approval or WAL logic. Built on async-opcua and kyubi-write-process."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,12 +12,18 @@ async-opcua = { workspace = true, features = ["client"] }
 kyubi-core.workspace = true
 kyubi-command.workspace = true
 kyubi-opcua-common = { workspace = true, features = ["native-sdk"] }
-tokio = { workspace = true, features = ["rt", "time"] }
+kyubi-write-process.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time", "io-std"] }
 thiserror.workspace = true
 
 [dev-dependencies]
 kyubi-core = { workspace = true, features = ["test-support"] }
-tokio = { workspace = true, features = ["net", "test-util"] }
+kyubi-config = { workspace = true, features = ["test-support"] }
+kyubi-process.workspace = true
+tokio = { workspace = true, features = ["net", "test-util", "macros", "rt-multi-thread"] }
 proptest.workspace = true
 tempfile.workspace = true
 

@@ -73,6 +73,23 @@ looks and behaves:
 - Fine, honest details: units always shown, timestamps and age of a value always available,
   gaps shown as gaps, uncertainty shown with its reason.
 
+### Layout, the NOMOS way (owner 2026-11-19: "in layouts as well, not only the design system")
+A NOMOS dial is a layout lesson: a fixed case, one scale, hands that show the one thing that
+matters, nothing else on the face.
+- One focal point per screen: the current task or the one value that needs action is the
+  largest thing, in the reading position (top left of the content); everything else is quieter.
+- The frame stays still (side navigation, top bar), like the case; only the content changes.
+- Each fact appears once. No summary that repeats a list beside it; no step shown twice; a
+  side region exists only if it carries something the main region does not.
+- Regions are separated by space and one thin rule, never by nested boxes. A border is used
+  only for something interactive, compared side by side, or separate from the page (a dialog).
+- Few columns on one grid; edges line up across regions; no centred blocks.
+- Progressive disclosure: details on demand ("Why this step"), never all at once.
+- One primary action, always in the same place (bottom right of the content for a sequence,
+  title row for a page action), like the crown: you know where it is without looking.
+- Long tasks (set-up, naming thousands of tags) are full pages with their own address and a
+  Close that keeps the work; dialogs only for short one-shot changes.
+
 Tokens: implement through the design tokens (CSS variables) in docs/designs/home-export. If a
 v26 token fights these principles (a gradient, a saturated decorative colour), propose the
 changed token in the Result; do not hard-code a replacement.
