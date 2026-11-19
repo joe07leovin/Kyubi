@@ -21,6 +21,7 @@ Engine designs (technical, read with the lane brief named inside each):
 
 | File | What it is | Made | Status |
 |---|---|---|---|
+| naming-evidence.md | Naming from behaviour: value patterns, events, honest answers | 2026-11-19 | Owner agreed; lane briefed |
 | lean-core.md | Lean core: a small base and optional roles, install profiles as data | 2026-11-19 | Owner asked; lane briefed |
 | clr-core.md | One model, many languages: profiles compiled into tables | 2026-11-18 | Merged |
 | rules-engine.md | The rules engine | 2026-11-17 | Being built in rounds |

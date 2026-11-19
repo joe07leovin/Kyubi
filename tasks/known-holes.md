@@ -15,7 +15,8 @@ Core product:
   "changed" (never the value) in the sealed log. BRIEFED in the Form lane (tasks/lanes/setup-form.md).
 - [ ] Value-pattern evidence for naming (on/off, counter, percent, moves with another tag, address
       neighbours, device profiles); matters for plants whose tag names say nothing. Name patterns,
-      source names, learning from corrections and per-machine-type statistics are BUILT: NOT STARTED
+      source names, learning from corrections and per-machine-type statistics are BUILT: BRIEFED
+      (tasks/lanes/naming-evidence.md)
 - [ ] Learning across sites beyond shared naming packs and corrections: PARTLY BUILT
 - [ ] Device discovery on the network (broker listing, protocol identity requests, files as evidence): DESIGNED
 - [ ] Set-up from the screens (the Form, six steps): DESIGNED (tasks/lanes/setup-form.md)
