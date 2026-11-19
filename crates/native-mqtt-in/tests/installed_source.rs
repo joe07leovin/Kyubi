@@ -2,7 +2,7 @@
 //! host resolution, sealed-through receipts and the WAL checks of the shared helper.
 #![allow(clippy::unwrap_used)]
 use kyubi_core::adapter_source::{WireChannel, WireProtocol};
-use kyubi_mqtt::source::package::DOCUMENTS;
+use native_mqtt_in::package::DOCUMENTS;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn installed_shared_source_contract() {

@@ -1729,7 +1729,7 @@ mod templates {
 /// The source role reading this output back through a local broker.
 mod read_back {
     use super::*;
-    use kyubi_mqtt::source::{
+    use native_mqtt_in::{
         broker::{Broker, Options},
         language::{Out, Point},
         package,
@@ -1840,7 +1840,7 @@ mod read_back {
                 (
                     "1.25",
                     Some(2),
-                    kyubi_mqtt::source::language::STATUS_HISTORICAL
+                    native_mqtt_in::language::STATUS_HISTORICAL
                 ),
             ]
         );

@@ -2,7 +2,7 @@
 //! loopback broker in order, and shape a recording into a look-alike plan whose every
 //! name and value is replaced, then play that plan as a generated plant.
 use super::session::{Endpoint, Subscription};
-use crate::sparkplug_proto::{self as proto, Metric, Payload, metric::Value as V};
+use kyubi_mqtt::sparkplug_proto::{self as proto, Metric, Payload, metric::Value as V};
 use prost::Message;
 use rumqttc::{AsyncClient, Event, MqttOptions, Packet, QoS};
 use serde::{Deserialize, Serialize};

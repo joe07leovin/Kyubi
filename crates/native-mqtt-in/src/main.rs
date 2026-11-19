@@ -1,6 +1,6 @@
 //! Read-only MQTT source package, plus the real-plant tools: `record` (read only),
 //! `replay` and `plant` (into a loopback broker only), `shape` and a loopback `broker`.
-use kyubi_mqtt::source::{
+use native_mqtt_in::{
     broker::{Broker, Options},
     package::{self, DOCUMENTS},
     recording::{self, Speed},

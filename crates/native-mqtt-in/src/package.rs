@@ -85,10 +85,10 @@ pub struct Documents {
 
 /// The shipped package documents.
 pub static DOCUMENTS: Documents = Documents {
-    setup: include_str!("../../../../connectors/native-mqtt-in/setup.toml"),
-    policy: include_str!("../../../../connectors/native-mqtt-in/policy.toml"),
-    versions: include_str!("../../../../connectors/native-mqtt-in/versions.toml"),
-    rating: include_str!("../../../../connectors/native-mqtt-in/rating.toml"),
+    setup: include_str!("../../../connectors/native-mqtt-in/setup.toml"),
+    policy: include_str!("../../../connectors/native-mqtt-in/policy.toml"),
+    versions: include_str!("../../../connectors/native-mqtt-in/versions.toml"),
+    rating: include_str!("../../../connectors/native-mqtt-in/rating.toml"),
 };
 
 /// Language files shipped in the package; a reviewed file of the same or a new name
@@ -96,27 +96,27 @@ pub static DOCUMENTS: Documents = Documents {
 const LANGUAGES: [(&str, &str); 6] = [
     (
         "sparkplug-b.json",
-        include_str!("../../../../connectors/native-mqtt-in/languages/sparkplug-b.json"),
+        include_str!("../../../connectors/native-mqtt-in/languages/sparkplug-b.json"),
     ),
     (
         "topic-value.json",
-        include_str!("../../../../connectors/native-mqtt-in/languages/topic-value.json"),
+        include_str!("../../../connectors/native-mqtt-in/languages/topic-value.json"),
     ),
     (
         "uns-json.json",
-        include_str!("../../../../connectors/native-mqtt-in/languages/uns-json.json"),
+        include_str!("../../../connectors/native-mqtt-in/languages/uns-json.json"),
     ),
     (
         "iot-gateway-json.json",
-        include_str!("../../../../connectors/native-mqtt-in/languages/iot-gateway-json.json"),
+        include_str!("../../../connectors/native-mqtt-in/languages/iot-gateway-json.json"),
     ),
     (
         "opcua-pubsub-json.json",
-        include_str!("../../../../connectors/native-mqtt-in/languages/opcua-pubsub-json.json"),
+        include_str!("../../../connectors/native-mqtt-in/languages/opcua-pubsub-json.json"),
     ),
     (
         "influx-line.json",
-        include_str!("../../../../connectors/native-mqtt-in/languages/influx-line.json"),
+        include_str!("../../../connectors/native-mqtt-in/languages/influx-line.json"),
     ),
 ];
 

@@ -4,7 +4,7 @@
 //! quality, unit, range and documentation, and how partly compliant nodes behave, is
 //! data in the language file, never code.
 use super::language::{Names, Out, Point, Reader, STATUS_HISTORICAL, STATUS_NO_BIRTH, Scope};
-use crate::sparkplug_proto::{
+use kyubi_mqtt::sparkplug_proto::{
     self as proto, Metric, Payload, PropertySet, Template, metric::Value as V,
     property_value::Value as P,
 };
