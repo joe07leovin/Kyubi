@@ -1,15 +1,18 @@
 //! Checkpoints encode retained evidence and transition state, never unbounded output history.
-use super::{Engine, Error, Pending, Slot};
+use super::{Engine, Error, Last, Pending, Slot};
 use kyubi_core::{
     Envelope, Hash32, Record, SeqId,
-    rules::{Bytes, Finite, RuleCheckpoint, RulesRecord, Truth, Value, WindowKey},
+    rules::{
+        Bytes, Finite, InstanceKey, Quality, ResultTruth, RuleCheckpoint, RulesRecord, Truth,
+        Value, WindowKey,
+    },
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Internal checkpoint state version; an unknown version requests bounded historical recovery.
-pub const STATE_FORMAT: u32 = 2;
+pub const STATE_FORMAT: u32 = 3;
 #[derive(Debug, Serialize, Deserialize)]
 enum Cell {
     Unknown,
@@ -73,10 +76,54 @@ struct WindowState {
     end: i64,
     previous: Option<Vec<u8>>,
 }
+/// A slot's last sealed result: with every slot of every rule in a checkpoint, the full
+/// state a reader starts from before applying the results sealed after it.
+#[derive(Debug, Serialize, Deserialize)]
+struct LastState {
+    truth: u8,
+    value: Cell,
+    complete: bool,
+    quality: u8,
+    event_time: i64,
+    final_result: bool,
+}
+impl LastState {
+    fn capture(l: &Last) -> Self {
+        Self {
+            truth: l.truth as u8,
+            value: Cell::from(&l.value),
+            complete: l.complete,
+            quality: l.quality as u8,
+            event_time: l.event_time,
+            final_result: l.final_result,
+        }
+    }
+    fn restore(self) -> Result<Last, Error> {
+        Ok(Last {
+            truth: match self.truth {
+                1 => ResultTruth::False,
+                2 => ResultTruth::True,
+                3 => ResultTruth::Unknown,
+                4 => ResultTruth::NotFlag,
+                _ => return Err(Error::Evidence("checkpoint result truth".into())),
+            },
+            value: self.value.value()?,
+            complete: self.complete,
+            quality: match self.quality {
+                1 => Quality::Good,
+                2 => Quality::Uncertain,
+                _ => return Err(Error::Evidence("checkpoint result quality".into())),
+            },
+            event_time: self.event_time,
+            final_result: self.final_result,
+        })
+    }
+}
 #[derive(Debug, Serialize, Deserialize)]
 struct SlotState {
     rule: String,
     instance: String,
+    last: Option<LastState>,
     windows: Vec<WindowState>,
     last_values: BTreeMap<String, Cell>,
     edges: BTreeMap<usize, u8>,
@@ -114,6 +161,33 @@ struct State {
     pending_definitions: super::PendingDefinitions,
     chained_refs: Vec<(String, u32, String, u64, String)>,
 }
+/// The last sealed result of every slot of a checkpoint's rule, for readers that rebuild
+/// each rule's result at every second as "last value" from a checkpoint and later results.
+/// # Errors
+/// Refuses an unknown state format, a digest mismatch or a corrupt state.
+pub fn last_results(checkpoint: &RuleCheckpoint) -> Result<Vec<(InstanceKey, Last)>, Error> {
+    if checkpoint.state_format != STATE_FORMAT {
+        return Err(Error::CheckpointFormat(checkpoint.state_format));
+    }
+    if Hash32::from_bytes(Sha256::digest(&checkpoint.state.0).into()) != checkpoint.state_digest {
+        return Err(Error::Evidence("checkpoint digest mismatch".into()));
+    }
+    let state: State = serde_json::from_slice(&checkpoint.state.0)?;
+    state
+        .slots
+        .into_iter()
+        .filter(|s| s.rule == checkpoint.rule_id.as_str())
+        .filter_map(|s| {
+            // An `across` rule keeps its one slot under the empty instance name.
+            let instance = if s.instance.is_empty() {
+                InstanceKey::Across
+            } else {
+                InstanceKey::Thing(s.instance)
+            };
+            s.last.map(|l| l.restore().map(|l| (instance, l)))
+        })
+        .collect()
+}
 fn encoded(record: RulesRecord) -> Result<Vec<u8>, Error> {
     Ok(Envelope::seal(
         SeqId::FIRST,
@@ -146,18 +220,15 @@ impl Engine {
                 .filter(|r| r.rule_id == plan.id)
                 .chain(
                     self.slots
-                        .iter()
-                        .filter(|((rule, _), _)| rule == plan.id.as_str())
+                        .of(plan.id.as_str())
                         .flat_map(|(_, s)| s.windows.values())
                         .filter_map(|w| w.previous.as_ref()),
                 )
                 .map(|r| (r.result_key, r.revision))
                 .collect::<BTreeSet<_>>();
             let mut slots = Vec::new();
-            for ((rule, instance), slot) in &self.slots {
-                if rule != plan.id.as_str() {
-                    continue;
-                }
+            for (instance, slot) in self.slots.of(plan.id.as_str()) {
+                let rule = plan.id.as_str();
                 let mut windows = Vec::new();
                 for (key, w) in &slot.windows {
                     windows.push(WindowState {
@@ -172,8 +243,9 @@ impl Engine {
                     });
                 }
                 slots.push(SlotState {
-                    rule: rule.clone(),
-                    instance: instance.clone(),
+                    rule: rule.to_owned(),
+                    instance: instance.to_owned(),
+                    last: slot.last.as_ref().map(LastState::capture),
                     windows,
                     last_values: slot
                         .last_values
@@ -181,7 +253,7 @@ impl Engine {
                         .map(|(n, v)| (n.clone(), Cell::from(v)))
                         .collect(),
                     edges: slot.edges.iter().map(|(k, v)| (*k, *v as u8)).collect(),
-                    last_every: slot.last_every.clone(),
+                    last_every: slot.last_every.iter().map(|(k, v)| (*k, *v)).collect(),
                     incident: slot
                         .incident
                         .clone()
@@ -429,6 +501,7 @@ impl Engine {
             .last()
             .ok_or_else(|| Error::Evidence("empty checkpoint group".into()))?;
         let mut next = self.clone();
+        next.dormant.clear();
         next.degraded = state.degraded.clone();
         next.slots.clear();
         next.chained.clear();
@@ -499,7 +572,7 @@ impl Engine {
             .collect();
         next.consumers = super::consumers(&next.plans);
         for s in state.slots {
-            let mut windows = BTreeMap::new();
+            let mut windows = super::Small::default();
             for w in s.windows {
                 let previous = w
                     .previous
@@ -540,8 +613,11 @@ impl Engine {
                 })
                 .collect::<Result<_, Error>>()?;
             next.slots.insert(
-                (s.rule, s.instance),
+                &s.rule,
+                &s.instance,
                 Slot {
+                    journaled: 0,
+                    last: s.last.map(LastState::restore).transpose()?,
                     windows,
                     last_values: s
                         .last_values
@@ -549,7 +625,7 @@ impl Engine {
                         .map(|(k, v)| Ok((k, v.value()?)))
                         .collect::<Result<_, Error>>()?,
                     edges,
-                    last_every: s.last_every,
+                    last_every: s.last_every.into_iter().collect(),
                     incident,
                     incident_start: s.incident_start,
                     incident_provisional: s.incident_provisional,

@@ -1,24 +1,18 @@
 //! Reproducible evaluator measurements; sizes/rates/budgets are fixture data.
 #![expect(clippy::expect_used, reason = "measurement fixtures name failures")]
+#[path = "support/measured.rs"]
+mod measured;
 #[expect(
     dead_code,
     reason = "measurement builds an indexed captured model and its own plans"
 )]
 mod support;
 use kyubi_core::{
-    Chain, ChannelAddress, Envelope, Hash32, Limit, LogId, LogKind, LogStore, Record, RowReader,
-    SourceChannel,
-    context_rows::{Definition, Snapshot, Thing},
+    Chain, Envelope, Hash32, Limit, LogId, LogKind, LogStore, Record, RowReader, SourceChannel,
     rules::{Position, RulesRecord, SiteId, Tick, Value},
     testing::InMemoryLogStore,
 };
-use kyubi_rules_engine::{
-    host,
-    model::{Model, Point},
-    plan::Plan,
-    runtime::Engine,
-};
-use kyubi_rules_lang::pack::Pack;
+use kyubi_rules_engine::{host, plan::Plan, runtime::Engine};
 use std::{collections::BTreeMap, sync::Arc, time::Instant};
 #[derive(Debug, serde::Deserialize)]
 struct Case {
@@ -28,10 +22,16 @@ struct Case {
     ticks: i64,
     reading_every: i64,
     checkpoint_every: i64,
+    #[serde(default = "every_point")]
+    change_percent: usize,
+}
+fn every_point() -> usize {
+    100
 }
 #[derive(Debug, serde::Deserialize)]
 struct Bounds {
     load: Case,
+    realistic: Case,
     restart: Case,
     month: Case,
     checkpoint_bytes: usize,
@@ -39,99 +39,34 @@ struct Bounds {
     output_records_per_tick: usize,
     restart_seconds: u64,
     maximum_resident_bytes: u64,
+    evaluation_workers: usize,
+}
+/// Monotonic elapsed time for phase timings.
+pub struct Elapsed(pub std::time::Instant);
+impl kyubi_core::retry::Clock for Elapsed {
+    fn now(&self) -> std::time::Duration {
+        self.0.elapsed()
+    }
+}
+/// Peak resident bytes of this process where the platform reports it (Linux), else none.
+pub fn resident_peak() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = status.lines().find(|l| l.starts_with("VmHWM:"))?;
+    let kib = line.split_whitespace().nth(1)?.parse::<u64>().ok()?;
+    Some(kib * 1024)
 }
 fn bounds() -> Bounds {
     serde_json::from_str(include_str!("fixtures/bounds.json")).expect("bounds")
 }
-struct Indexed {
-    version: String,
-    instances: BTreeMap<String, Vec<String>>,
-    points: BTreeMap<String, Point>,
-}
-impl Model for Indexed {
-    fn instances(&self, s: &Snapshot, kind: &str) -> Vec<String> {
-        if s.version == self.version {
-            self.instances.get(kind).cloned().unwrap_or_default()
-        } else {
-            Vec::new()
-        }
-    }
-    fn thing(&self, s: &Snapshot, instance: &str, path: &[String]) -> Option<String> {
-        (s.version == self.version && path.is_empty() && self.points.contains_key(instance))
-            .then(|| instance.to_owned())
-    }
-    fn attribute(&self, _: &Snapshot, _: &str, _: &str, _: &Pack) -> Value {
-        Value::Unknown
-    }
-    fn point(&self, s: &Snapshot, instance: &str, measure: &str, sort: &str) -> Option<Point> {
-        if s.version == self.version && measure == "quantity" && sort == "reading" {
-            self.points.get(instance).cloned()
-        } else {
-            None
-        }
-    }
-}
 struct Fixture {
     engine: Engine,
-    model: Arc<Indexed>,
+    model: Arc<measured::Indexed>,
     snapshot: Record,
     channels: Vec<SourceChannel>,
     log: LogId,
 }
 fn fixture(case: &Case, limits: &Bounds, month: bool) -> Fixture {
-    let mut snapshot = Snapshot::new("measurement".into(), 0);
-    let mut model = Indexed {
-        version: snapshot.version.clone(),
-        instances: BTreeMap::new(),
-        points: BTreeMap::new(),
-    };
-    let mut channels = Vec::new();
-    for i in 0..case.points {
-        let kind = format!("group-{}", i % case.groups);
-        let id = format!("member-{i}");
-        let mut channel = support::channel();
-        channel.address = ChannelAddress::new(format!("value-{i}")).expect("address");
-        snapshot
-            .schema
-            .entry(kind.clone())
-            .or_insert_with(|| Definition {
-                attributes: [
-                    ("channel".into(), "text".into()),
-                    ("unit".into(), "text".into()),
-                    ("measure".into(), "text".into()),
-                    ("sort".into(), "text".into()),
-                ]
-                .into(),
-                ..Definition::default()
-            });
-        snapshot.things.push(Thing {
-            entity: kind.clone(),
-            id: id.clone(),
-            fields: [
-                ("channel".into(), Some(channel.id().to_string())),
-                ("unit".into(), Some("1".into())),
-                ("measure".into(), Some("quantity".into())),
-                ("sort".into(), Some("reading".into())),
-            ]
-            .into(),
-        });
-        model
-            .instances
-            .entry(kind.clone())
-            .or_default()
-            .push(id.clone());
-        model.points.insert(
-            id,
-            Point {
-                channel: channel.id().to_string(),
-                unit: "1".into(),
-                kind,
-                measure: "quantity".into(),
-            },
-        );
-        channels.push(channel);
-    }
-    snapshot.transition(None).expect("captured context");
+    let captured = measured::captured(case.points, case.groups);
     let mut policy = support::policy();
     policy.instances_per_rule = case.points.div_ceil(case.groups);
     policy.rules = case.rules;
@@ -141,6 +76,7 @@ fn fixture(case: &Case, limits: &Bounds, month: bool) -> Fixture {
     policy.checkpoint_interval = case.checkpoint_every * 1000;
     policy.input_records_per_tick = case.points + 1;
     policy.output_records_per_tick = limits.output_records_per_tick;
+    policy.evaluation_workers = limits.evaluation_workers;
     let pack = support::pack();
     let mut plans = Vec::new();
     for i in 0..case.rules {
@@ -175,42 +111,51 @@ fn fixture(case: &Case, limits: &Bounds, month: bool) -> Fixture {
             Hash32::from_bytes([0; 32]),
         )
         .expect("engine"),
-        model: Arc::new(model),
-        snapshot: Record::ContextSnapshot(snapshot),
-        channels,
+        model: Arc::new(captured.model),
+        snapshot: captured.snapshot,
+        channels: captured.channels,
         log: support::log(LogKind::Raw),
     }
 }
 fn readings(f: &Fixture, at: i64, value: i64) -> Vec<Record> {
     f.channels
         .iter()
-        .map(|channel| {
-            let mut r = support::reading(at, value);
-            if let Record::RawPayload(raw) = &mut r {
-                raw.channel = channel.clone();
-            }
-            r
-        })
+        .map(|channel| measured::reading(channel, at, at, value))
         .collect()
 }
-#[test]
-#[ignore = "explicit 2,000 point x 100 rule measurement"]
-fn lag_at_two_thousand_points_and_one_hundred_rules() {
-    let limits = bounds();
-    let case = &limits.load;
-    let mut f = fixture(case, &limits, false);
+/// Feeds every point every second; `change_percent` of them carry a new value (the worst
+/// case is 100). Each batch waits for the previous one: the source is slowed, never dropped.
+fn lag(case: &Case, limits: &Bounds, name: &str) {
+    let mut f = fixture(case, limits, false);
+    f.engine.meter(Arc::new(Elapsed(Instant::now())));
     let mut raw = Chain::new(f.log.clone());
     let mut latencies = Vec::new();
+    let mut phases = Vec::new();
     let started = Instant::now();
     let mut results = 0usize;
+    let mut values = vec![0i64; case.points];
+    let changing = (case.points * case.change_percent).div_ceil(100);
     for second in 1..=case.ticks {
         let mut rows = Vec::new();
         if second == 1 {
             rows.push(raw.append(f.snapshot.clone()).expect("snapshot"));
         }
+        // A rotating share of points changes; the first second every point is new.
+        let first = (second as usize * changing) % case.points;
+        let mut changed = std::collections::BTreeSet::new();
+        for (i, value) in values.iter_mut().enumerate() {
+            if second == 1 || (i + case.points - first) % case.points < changing {
+                *value = second;
+                changed.insert(format!("member-{i}"));
+            }
+        }
         rows.extend(
-            readings(&f, second * 1000, second)
-                .into_iter()
+            f.channels
+                .iter()
+                .zip(&values)
+                .map(|(channel, value)| {
+                    measured::reading(channel, second * 1000, second * 1000, *value)
+                })
                 .map(|r| raw.append(r).expect("reading")),
         );
         let seq = rows.last().expect("batch").id().get();
@@ -230,39 +175,67 @@ fn lag_at_two_thousand_points_and_one_hundred_rules() {
             )
             .expect("backpressured tick loses no input");
         latencies.push(at.elapsed().as_secs_f64());
-        let count=out.iter().filter(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleResult(r)) if r.final_result)).count();
-        assert_eq!(count, case.points * case.rules);
+        phases.push(f.engine.phases());
         let mut identities = std::collections::BTreeSet::new();
         for envelope in &out {
-            if let Record::Rules(RulesRecord::RuleResult(r)) = envelope.record()
-                && r.final_result
-            {
+            if let Record::Rules(RulesRecord::RuleResult(r)) = envelope.record() {
+                assert!(
+                    r.final_result,
+                    "a closing window seals only its final result"
+                );
                 assert_eq!(r.value, Value::Integer(second, "1".into()));
                 let kyubi_core::rules::InstanceKey::Thing(instance) = &r.instance else {
                     panic!("point instance")
                 };
+                assert!(
+                    changed.contains(instance),
+                    "only a changed point has a new result"
+                );
                 assert!(
                     identities.insert((r.rule_id.as_str(), instance.as_str())),
                     "each rule/point occurs once"
                 );
             }
         }
-        assert_eq!(identities.len(), case.points * case.rules);
-        results += count;
+        assert_eq!(identities.len(), changed.len() * case.rules);
+        results += identities.len();
         if second % 10 == 0 {
             println!(
-                "load {second}/{}: {:.3}s per batch",
+                "{name} {second}/{}: {:.3}s per batch",
                 case.ticks,
                 latencies.last().expect("latency")
             );
         }
     }
-    latencies.sort_by(f64::total_cmp);
-    let p99 = latencies[(latencies.len() * 99).div_ceil(100) - 1];
+    let mut order = (0..latencies.len()).collect::<Vec<_>>();
+    order.sort_by(|a, b| latencies[*a].total_cmp(&latencies[*b]));
+    let p99 = order[(order.len() * 99).div_ceil(100) - 1];
+    let mean = |pick: fn(&kyubi_rules_engine::runtime::Phases) -> u64| {
+        phases.iter().map(pick).sum::<u64>() as f64 / phases.len() as f64 / 1e6
+    };
+    let resident = resident_peak();
+    if let Some(peak) = resident {
+        assert!(
+            peak <= limits.maximum_resident_bytes,
+            "resident peak {peak} bytes"
+        );
+    }
     println!(
         "{}",
-        serde_json::json!({"case":"load","points":case.points,"rules":case.rules,"batches":case.ticks,"p99_batch_lag_seconds":p99,"seconds":started.elapsed().as_secs_f64(),"final_results":results,"source_behavior":"one bounded batch at a time; next batch waits for acknowledgement","resident_limit":limits.maximum_resident_bytes})
+        serde_json::json!({"case":name,"points":case.points,"rules":case.rules,"change_percent":case.change_percent,"batches":case.ticks,"p99_batch_lag_seconds":latencies[p99],"p99_phases_ns":phases[p99],"last_phases_ns":phases.last(),"mean_phase_ms":{"inputs":mean(|p|p.inputs),"evaluate":mean(|p|p.evaluate),"encode":mean(|p|p.encode),"retain":mean(|p|p.retain),"wake":mean(|p|p.wake),"slots":mean(|p|p.slots)*1e6,"records":mean(|p|p.records)*1e6},"seconds":started.elapsed().as_secs_f64(),"results":results,"resident_peak_bytes":resident,"source_behavior":"one bounded batch at a time; next batch waits for acknowledgement","resident_limit":limits.maximum_resident_bytes})
     );
+}
+#[test]
+#[ignore = "explicit 2,000 point x 100 rule measurement, every point changes every second"]
+fn lag_at_two_thousand_points_and_one_hundred_rules() {
+    let limits = bounds();
+    lag(&limits.load, &limits, "load");
+}
+#[test]
+#[ignore = "explicit 2,000 point x 100 rule measurement, 5 % of points change per second"]
+fn lag_scales_with_changes_when_five_percent_change() {
+    let limits = bounds();
+    lag(&limits.realistic, &limits, "realistic");
 }
 #[test]
 #[ignore = "explicit thirty-day virtual clock with 1,000 instances and one-second ticks"]

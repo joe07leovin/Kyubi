@@ -1,5 +1,5 @@
 # Rules engine speed: change only (report by exception)
-Status: BRIEF (owner 2026-11-19: "take a leaf out of Sparkplug B, save only what changes";
+Status: BUILT (brief: owner 2026-11-19: "take a leaf out of Sparkplug B, save only what changes";
 roadmap: engine speed, target 2026-11-24)
 
 Branch: main-work/rules-speed, from main. Never push to main.
@@ -54,3 +54,32 @@ Like a Sparkplug birth then data: full state now and then, otherwise changes onl
   existing checkpoint and settings records; `tools/affected.py` output pasted.
 
 ## Result
+Commit: see branch head. Changed: kyubi-rules-engine only (runtime, slots, host, world,
+history, plan, checkpoint, evaluate), its tests, design §4.5 text.
+Measured, this cloud box (Linux, 4 cores, release, 4 workers), 2,000 points x 100 rules:
+- Worst case (every point changes every second, 100 batches): p99 1.93 s per batch (main on
+  the same box: 10.19 s; 5.3x). Mean phases: evaluate 1,040 ms, encode 472 ms, inputs 25 ms,
+  retain 21 ms, wake <1 ms; 200,001 records/tick (was 400,001: provisional+final per result).
+  Resident peak 1.61 GB (main: 3.64 GB). Still over 250 ms; reason: each of 400,000 slot visits
+  costs ~10 µs of worker time (string-keyed maps, ~50 allocations, SHA-256 per result key,
+  lineage and envelope) and sealing is one hash chain (serial). Next: integer slot ids with
+  resolved inputs per slot, and pre-encoded records. Laptop number still owed (owner step).
+- 5 % case: steady ~0.33 s per batch, 40,000 visits and 10,001 records per tick (worst case
+  400,000), so work follows the changes (last_phases_ns in the JSON). p99 0.64 s (first ticks).
+- Restart 20,000 points 0.70 s (target 60 s), byte-identical continuation; 30-day month passes
+  (peak checkpoint 2.2 MB of 15 MB); hundred-kills crash test passes.
+Equivalence: tests/exception.rs rebuilds every rule's result at every second as last value,
+from the start and from each checkpoint (30/60/90/120 s), and matches
+fixtures/exception.expected recorded from main's engine line for line (8 rules: value, flag
+with action, window mean, early-act window flag; repeats, 5 % change, silences, out-of-order,
+after-close reading, gap); results sealed 9,060 -> 3,209. 1, 2, 3 and 8 workers seal
+identical bytes.
+Load and security: over the output bound a tick is refused whole, nothing sealed, state undone
+(slot journal), the source sends the same readings in smaller ticks and the bytes equal an
+engine that never saw the refused tick (an_over_budget_tick_..., 1 and 4 workers); failed
+append rolls back (failed_output_..., advance_retry_...). No new path for hostile input.
+Settings: evaluation_workers is policy and a sealed setting; no new constants.
+Tutorial: nothing to try; nothing outside this crate runs the engine yet.
+tools/affected.py: fmt ok, clippy ok, architecture ok, tests ok; "AFFECTED RUN PASSED: base
+origin/main, 1 crates". Problems: target not met (above); STATE_FORMAT 2 -> 3 (old checkpoints
+take the bounded rebuild path).

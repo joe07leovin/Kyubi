@@ -205,6 +205,31 @@ impl History {
             })
             .collect()
     }
+    /// The first time after `now` at which the held value can change without new evidence:
+    /// the deciding reading's expiry, a later-dated reading, or a gap edge.
+    pub fn next_change(&self, now: i64, hold: i64) -> i64 {
+        let deciding = self
+            .readings
+            .iter()
+            .filter(|r| r.at <= now)
+            .max_by_key(|r| (r.at, r.order));
+        let expiry =
+            deciding.and_then(|r| r.at.checked_add(hold.abs()).and_then(|v| v.checked_add(1)));
+        let later = self.readings.iter().map(|r| r.at).filter(|at| *at > now);
+        let gaps = self
+            .gaps
+            .iter()
+            .flat_map(|g| [Some(g.start.saturating_add(1)), g.end])
+            .flatten()
+            .filter(|at| *at > now);
+        expiry
+            .into_iter()
+            .chain(later)
+            .chain(gaps)
+            .filter(|at| *at > now)
+            .min()
+            .unwrap_or(i64::MAX)
+    }
     /// Boundaries where a sample, gap or expiry can change the held value.
     pub fn boundaries(&self, start: i64, end: i64, hold: i64) -> Vec<i64> {
         let mut times = Vec::new();
