@@ -50,7 +50,29 @@ Kyubi model and ontology are the common type system. Three tiers:
    reconnect field changed while running, value in effect, same process id, nothing lost or
    doubled. native-mqtt-in and kyubi-mqtt must pass; Result lists every other package pass or
    fail with the reason, and each failure goes into tasks/known-holes.md by name.
-6. Not in this lane: moving other adapters' own TLS, credential and reconnect copies onto
+6. Two-way, protocol-agnostic (owner 2026-11-19: "write driver and read driver should be
+   agnostic, not MQTT specific"). Reading stays on the generic families (push:
+   kyubi-push-source Codec; poll: kyubi-plant-source Driver); native-mqtt-in is wiring only:
+   the generic push host + the Sparkplug codec / CLR profiles + kyubi-protocol's connection.
+   Writing uses the existing generic gateway (kyubi-command WriteDriver port: policy,
+   approvals, audit, never twice, read-back through the normal reader stay in the gateway);
+   add one Sparkplug WriteDriver (NCMD/DCMD through kyubi-sparkplug, connection through
+   kyubi-protocol), one attempt, Accepted / Rejected / Uncertain / NotSent. Simulator only; the
+   real plant's policy allows no writes. Fix the leak in the generic push port: `parse(body,
+   query)` takes a neutral message address (topic, path), the HTTP reader adjusted in the
+   same change; no protocol word left in generic code.
+7. Gateway decoupled (reviewer's coupling audit 2026-11-19, peer review F08): kyubi-gateway
+   today builds the OPC UA write driver itself (kyubi-opcua-write, kyubi-opcua-common), uses
+   kyubi-command-mqtt's topic layout and has the text "opcua" in config.rs and observation.rs.
+   The gateway takes write drivers only through the WriteDriver port, as installed packages
+   (reviewed and installed like adapters); the OPC UA driver becomes such a package, the
+   Sparkplug driver is the second. Command intake transport is injected the same way. After
+   this, kyubi-gateway depends on no protocol crate and names no protocol.
+8. One architecture rule added with the two tiers: generic crates (core basics, source and
+   destination hosts, push and poll families, gateway, command, the base program) depend on no
+   protocol, codec or adapter crate; no adapter or package depends on another adapter or
+   package (shared code moves into a library crate both use).
+9. Not in this lane: moving other adapters' own TLS, credential and reconnect copies onto
    kyubi-protocol (they follow one at a time, like the CLR readers lane); list each one found.
 Rules checked first in review: architecture rules not widened beyond the two named tiers, no
 hard-coding, no tight coupling, reuse (moves, never copies), Rust guidelines audit.
