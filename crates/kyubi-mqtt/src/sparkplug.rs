@@ -43,7 +43,7 @@ use crate::position::PositionFile;
 use crate::publisher::{
     PublisherConfig, PublisherConfigError, publish_bounded, read_batch, read_confirmed, wait_tokens,
 };
-use crate::sparkplug_proto::encode;
+use kyubi_sparkplug::proto::encode;
 
 const MAGIC: &[u8; 4] = b"SWBD";
 const VERSION: u8 = 1;
@@ -489,7 +489,7 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
                 self.refuse(&format!("{topic}: commands here are not acted on"));
                 continue;
             }
-            let Ok(payload) = crate::sparkplug_proto::decode(&payload) else {
+            let Ok(payload) = kyubi_sparkplug::proto::decode(&payload) else {
                 self.refuse("NCMD payload does not decode");
                 continue;
             };
@@ -497,7 +497,7 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
                 let name = metric.name.clone().unwrap_or_default();
                 if name == REBIRTH_METRIC
                     && metric.value
-                        == Some(crate::sparkplug_proto::metric::Value::BooleanValue(true))
+                        == Some(kyubi_sparkplug::proto::metric::Value::BooleanValue(true))
                 {
                     self.requested = true;
                     seen.push(RebirthRequest {

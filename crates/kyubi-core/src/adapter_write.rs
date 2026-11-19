@@ -1,0 +1,244 @@
+//! Installed gateway packages: write drivers and command intake, each its own
+//! process on a pipe of newline-delimited JSON frames.
+//!
+//! The gateway owns policy, approvals, audit, "never twice" and read-back; a
+//! write package performs one attempt per frame, an intake package carries
+//! requests in and results out. Neither knows the other or the gateway's log.
+//! Every value here is neutral: addresses, endpoints and settings documents
+//! are opaque text interpreted only by the package that declared them.
+use crate::connection_setup::SetupDraft;
+use serde::{Deserialize, Serialize};
+use std::num::{NonZeroU64, NonZeroUsize};
+
+/// Contract of a write-driver package.
+pub const WRITE_CONTRACT: &str = "write-v1";
+/// Contract of a command-intake package.
+pub const INTAKE_CONTRACT: &str = "intake-v1";
+
+/// Manifest-owned declaration of a gateway package.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Declaration {
+    /// The adapter id of the channels a write driver owns (the same id its
+    /// read-back source records); absent for intake.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adapter: Option<String>,
+    /// Largest frame either side writes, newline included.
+    pub frame_bytes: NonZeroUsize,
+    /// Longest wait for the package's answer to `open`.
+    pub open_ms: NonZeroU64,
+}
+impl Declaration {
+    /// Refuse an empty or control-character adapter id.
+    ///
+    /// # Errors
+    /// The adapter id is unusable.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if self
+            .adapter
+            .as_ref()
+            .is_some_and(|a| a.is_empty() || a.chars().any(|c| c.is_control() || c == '/'))
+        {
+            return Err("invalid write-driver adapter id");
+        }
+        Ok(())
+    }
+}
+
+/// Host to write-driver package.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum DriverRequest {
+    /// First frame: the one target this process owns.
+    Open(DriverOpen),
+    /// One attempt; answered by exactly one [`DriverReply::Outcome`].
+    Write(WriteFrame),
+}
+
+/// The target and settings of one driver process.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DriverOpen {
+    /// Device id.
+    pub device: String,
+    /// Channel address, opaque to the host.
+    pub address: String,
+    /// Far-side endpoint, opaque to the host.
+    pub endpoint: String,
+    /// Package-private absolute state directory (trust stores and the like).
+    pub state: String,
+    /// The person's explicit consent to an unsecured simulator connection.
+    pub acknowledge_insecure: bool,
+    /// The reviewed settings document (TOML text) the package reads its own
+    /// table from: the selected workspace configuration, or the driver's file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document: Option<String>,
+    /// The retained settings draft for this package, when the workspace holds one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved: Option<SetupDraft>,
+}
+
+/// One command attempt.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WriteFrame {
+    /// Command id, for correlation only (never a retry instruction).
+    pub id: String,
+    /// Native value.
+    pub value: i16,
+    /// The attempt's budget, ms.
+    pub timeout_ms: u32,
+}
+
+/// Write-driver package to host.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum DriverReply {
+    /// The target is owned; `settings` is the canonical effective settings
+    /// document (JSON text) the gateway binds into its policy digest.
+    Ready {
+        /// Canonical settings as JSON text.
+        settings: String,
+    },
+    /// Open refused; the reason is shown and nothing was sent.
+    Refused {
+        /// Bounded plain reason.
+        reason: String,
+    },
+    /// The result of the last write frame.
+    Outcome(WireOutcome),
+}
+
+/// One attempt's result, mirroring the gateway's write port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum WireOutcome {
+    /// The far side accepted; read-back still decides.
+    Accepted(u32),
+    /// The far side refused.
+    Rejected(u32),
+    /// It may have reached the device.
+    Uncertain,
+    /// Nothing was sent.
+    NotSent(WireNotSent),
+}
+
+/// Why nothing was sent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireNotSent {
+    /// No connection.
+    NotConnected,
+    /// Not this driver's target.
+    UnsupportedTarget,
+    /// The value cannot be represented.
+    InvalidValue,
+    /// The deadline passed before sending.
+    DeadlineExpired,
+}
+
+/// Host to intake package.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum IntakeRequest {
+    /// First frame.
+    Open(IntakeOpen),
+    /// Publish one result to `actor`; best effort, never awaited for durability.
+    Result {
+        /// The requester or approver the result is for.
+        actor: String,
+        /// Result body (JSON text).
+        body: String,
+    },
+}
+impl std::fmt::Debug for IntakeRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Open(open) => f.debug_tuple("Open").field(&open.edge).finish(),
+            Self::Result { actor, .. } => f.debug_struct("Result").field("actor", actor).finish(),
+        }
+    }
+}
+
+/// Intake identity, login and opaque transport settings.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IntakeOpen {
+    /// Collector identity the intake serves.
+    pub edge: String,
+    /// Client identity on the transport.
+    pub client: String,
+    /// Login name, resolved by the host's credential provider.
+    pub username: String,
+    /// Login secret, resolved by the host's credential provider.
+    pub password: String,
+    /// The package's own settings document (TOML text).
+    pub settings: String,
+}
+
+impl std::fmt::Debug for IntakeOpen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IntakeOpen")
+            .field("edge", &self.edge)
+            .field("client", &self.client)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Intake package to host.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum IntakeReply {
+    /// Open accepted.
+    Ready,
+    /// Open refused.
+    Refused {
+        /// Bounded plain reason.
+        reason: String,
+    },
+    /// One received message, already split into neutral parts.
+    Delivery(Delivery),
+    /// A message arrived outside the transport's address contract (an ACL fault).
+    Foreign,
+    /// The transport is down; the package reconnects by itself.
+    Down,
+}
+
+/// A received request or approval.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Delivery {
+    /// The transport-authenticated principal.
+    pub actor: String,
+    /// `request` or `approve` (or anything else, which the host refuses).
+    pub action: String,
+    /// Whether the transport replayed a stored message.
+    pub retained: bool,
+    /// Raw bounded body; parsing is the host's.
+    pub payload: Vec<u8>,
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "test fixture")]
+    use super::*;
+    #[test]
+    fn frames_round_trip_and_refuse_unknown_fields() {
+        let frame = DriverReply::Outcome(WireOutcome::NotSent(WireNotSent::NotConnected));
+        let text = serde_json::to_string(&frame).unwrap();
+        assert_eq!(text, r#"{"outcome":{"not_sent":"not_connected"}}"#);
+        assert_eq!(serde_json::from_str::<DriverReply>(&text).unwrap(), frame);
+        assert!(
+            serde_json::from_str::<DriverRequest>(
+                r#"{"write":{"id":"a","value":1,"timeout_ms":1,"x":1}}"#
+            )
+            .is_err()
+        );
+        let declaration = Declaration {
+            adapter: Some(String::new()),
+            frame_bytes: NonZeroUsize::MIN,
+            open_ms: NonZeroU64::MIN,
+        };
+        assert!(declaration.validate().is_err());
+    }
+}

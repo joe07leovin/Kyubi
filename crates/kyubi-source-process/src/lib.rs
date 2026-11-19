@@ -15,7 +15,7 @@ use kyubi_core::{
     connection_setup::SetupDraft,
 };
 use kyubi_process::{Admission, ManagedChild, ProcessSpec};
-pub use source::{Polling, ProcessSource};
+pub use source::{Polling, ProcessSource, Revision};
 use std::{
     collections::{BTreeMap, BTreeSet},
     num::{NonZeroU64, NonZeroUsize},
@@ -253,6 +253,7 @@ impl Host {
             link: kyubi_core::operations::LinkState::Connecting,
             selection: BTreeMap::new(),
             credentials: self.credentials.clone(),
+            settings: None,
         };
         match session.exchange(SourceOperation::Describe {}).await? {
             SourceResult::Described {
@@ -341,8 +342,98 @@ pub struct Session {
     link: kyubi_core::operations::LinkState,
     selection: BTreeMap<kyubi_core::ChannelId, WireChannel>,
     credentials: Arc<kyubi_core::credentials::CredentialValues>,
+    /// The settings in effect and the revision label they were applied as
+    /// (`None` for the settings the session was opened with).
+    settings: Option<(Option<String>, SetupDraft)>,
+}
+/// A settings revision the host or the package refused; the previous one stays.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("settings revision {revision} refused: {reason}")]
+pub struct SettingsRefused {
+    /// The refused revision.
+    pub revision: String,
+    /// Plain reason shown to the person.
+    pub reason: String,
 }
 impl Session {
+    /// The settings declaration of the running package.
+    pub fn declaration(&self) -> &kyubi_core::connection_setup::SetupAdapter {
+        &self.package.manifest.setup
+    }
+    /// The package process id while the session lives (for proofs that a
+    /// change kept the same process).
+    pub fn process_id(&mut self) -> Option<u32> {
+        self.io.as_mut()?.child.get().ok()?.id()
+    }
+    /// The revision and settings in effect on the open session.
+    pub fn settings(&self) -> Option<&(Option<String>, SetupDraft)> {
+        self.settings.as_ref()
+    }
+    /// Apply an approved settings revision to the open session ("settings N").
+    ///
+    /// The host validates it against the package's declaration first: a value
+    /// outside its declaration, a changed field that declares no live apply, or
+    /// a changed login reference is refused here and nothing is sent. Otherwise
+    /// the package applies it on the same process. Returns whether the session
+    /// reconnected. On `Ok(Err(refused))` the previous revision stays in effect
+    /// and the session stays open.
+    ///
+    /// # Errors
+    /// The session is not open or the exchange failed (the session is then gone).
+    pub async fn apply_settings(
+        &mut self,
+        revision: String,
+        next: SetupDraft,
+    ) -> Result<Result<bool, SettingsRefused>, Error> {
+        if self.phase != Phase::Open {
+            return Err(Error::Phase);
+        }
+        let refuse = |reason: String| {
+            Ok(Err(SettingsRefused {
+                revision: revision.clone(),
+                reason,
+            }))
+        };
+        let Some((_, current)) = &self.settings else {
+            return Err(Error::Phase);
+        };
+        let manifest = &self.package.manifest;
+        let needed = match manifest.setup.apply_change(current, &next) {
+            Ok(needed) => needed,
+            Err(reason) => return refuse(reason),
+        };
+        if manifest
+            .credentials
+            .iter()
+            .any(|c| current.values.get(&c.field) != next.values.get(&c.field))
+        {
+            return refuse("a login reference changes only with a new connection".into());
+        }
+        if needed.is_none() {
+            self.settings = Some((Some(revision), next));
+            return Ok(Ok(false));
+        }
+        match self
+            .exchange(SourceOperation::Settings {
+                revision: revision.clone(),
+                settings: next.clone(),
+            })
+            .await?
+        {
+            SourceResult::SettingsApplied {
+                revision: applied,
+                reconnected,
+            } if applied == revision => {
+                self.settings = Some((Some(revision), next));
+                Ok(Ok(reconnected))
+            }
+            SourceResult::SettingsRefused {
+                revision: refused,
+                reason,
+            } if refused == revision => refuse(reason),
+            _ => Err(Error::Protocol),
+        }
+    }
     /// Actual current peer evidence, separate from sealed history.
     pub fn peer_versions(&self) -> &[kyubi_core::adapter_versions::PeerVersion] {
         &self.peers
@@ -461,6 +552,10 @@ impl Session {
                         SourceResult::IntakeStopped {}
                     )
                     | (SourceOperation::Close {}, SourceResult::Closed {})
+                    | (
+                        SourceOperation::Settings { .. },
+                        SourceResult::SettingsApplied { .. } | SourceResult::SettingsRefused { .. }
+                    )
             )
         {
             return Err(Error::Protocol);
@@ -548,6 +643,7 @@ impl Session {
                 return Err(Error::Configuration);
             }
         }
+        let captured = settings.clone();
         match self
             .exchange(SourceOperation::Open {
                 resume: self.resume.clone(),
@@ -565,6 +661,7 @@ impl Session {
                 self.selection = selection;
                 self.phase = Phase::Open;
                 self.purpose = purpose;
+                self.settings = Some((None, captured));
                 let compatibility = self.package.manifest.compatibility.clone();
                 if !compatibility.speaks.is_empty() {
                     let SourceResult::PeerVersions { versions } =

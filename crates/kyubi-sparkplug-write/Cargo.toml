@@ -1,0 +1,37 @@
+[package]
+name = "kyubi-sparkplug-write"
+description = "Sparkplug B write driver for the gateway's WriteDriver port: one NCMD/DCMD attempt per command, encoded by kyubi-sparkplug, connected through kyubi-protocol over rumqttc. No policy, approval, audit or read-back."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[package.metadata.kyubi]
+package = true
+family = "mqtt"
+
+[dependencies]
+kyubi-core.workspace = true
+kyubi-command.workspace = true
+kyubi-protocol.workspace = true
+kyubi-sparkplug.workspace = true
+kyubi-write-process.workspace = true
+rumqttc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time", "io-std"] }
+
+[dev-dependencies]
+kyubi-core = { workspace = true, features = ["test-support"] }
+kyubi-config = { workspace = true, features = ["test-support"] }
+kyubi-process.workspace = true
+tempfile.workspace = true
+# Test only: the loopback broker fixture.
+native-mqtt-in = { path = "../native-mqtt-in" }
+rumqttc.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time"] }
+
+[lints]
+workspace = true

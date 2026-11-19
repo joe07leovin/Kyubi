@@ -1,7 +1,6 @@
 //! Installed delivery host. No protocol implementation or mutable log port exists here.
 mod adapt;
 pub use adapt::MemoryBudget;
-mod framing;
 pub mod package;
 mod position;
 pub mod server;
@@ -81,6 +80,11 @@ pub enum Error {
     },
 }
 
+impl From<kyubi_process::framing::FrameError> for Error {
+    fn from(error: kyubi_process::framing::FrameError) -> Self {
+        Self::frame(error)
+    }
+}
 impl Error {
     /// Preserve a concrete package error at the shared capability boundary.
     pub fn cause(source: impl std::error::Error + Send + Sync + 'static) -> Self {
@@ -89,6 +93,15 @@ impl Error {
         }
     }
 
+    /// Frame reader outcomes keep their established meaning.
+    fn frame(error: kyubi_process::framing::FrameError) -> Self {
+        use kyubi_process::framing::FrameError;
+        match error {
+            FrameError::TooLarge => Self::Protocol,
+            FrameError::Closed => Self::Io,
+            FrameError::Io(detail) => Self::Detail(detail),
+        }
+    }
     /// Retain an operating-system error together with the failed path.
     pub fn io(path: &std::path::Path, error: impl std::fmt::Display) -> Self {
         Self::Detail(format!("{}: {error}", path.display()).replace(['\r', '\n'], " "))
@@ -375,7 +388,10 @@ impl Host {
             peers: Vec::new(),
             child,
             stdin,
-            input: framing::PrivateInput::new(stdout, self.configuration.policy.response_bytes),
+            input: kyubi_process::framing::PrivateInput::new(
+                stdout,
+                self.configuration.policy.response_bytes,
+            ),
             next: 1,
             path: specification.executable,
             secrets: self.configuration.credentials.clone(),
@@ -469,7 +485,7 @@ struct Session {
     secrets: CredentialValues,
     child: ManagedChild,
     stdin: tokio::process::ChildStdin,
-    input: framing::PrivateInput<tokio::process::ChildStdout>,
+    input: kyubi_process::framing::PrivateInput<tokio::process::ChildStdout>,
     next: u64,
     policy: DeliveryPolicy,
     tail: Option<kyubi_process::ErrorTail>,
@@ -577,7 +593,7 @@ impl Session {
                     .input
                     .frame()
                     .await
-                    .map_err(|error| Error::io(&self.path, error))?;
+                    .map_err(|error| Error::io(&self.path, Error::from(error)))?;
                 if !kyubi_process::json::within_depth(frame, self.policy.json_depth.get()) {
                     return Err(Error::Protocol);
                 }

@@ -1,4 +1,5 @@
 //! Command MQTT adapter. It owns transport only; policy and WAL stay elsewhere.
+pub mod package;
 use rumqttc::v5::mqttbytes::{
     QoS,
     v5::{Filter, Subscribe},
@@ -14,6 +15,18 @@ pub struct Delivery {
     pub retained: bool,
     /// Bounded raw input; parsing/validation is owned by the composition root.
     pub payload: Vec<u8>,
+}
+/// Broker session bounds; every value is the package's data.
+#[derive(Clone, Debug, serde::Deserialize)]
+pub struct Session {
+    /// MQTT keep-alive, ms (whole seconds).
+    pub keep_alive_ms: std::num::NonZeroU64,
+    /// Largest packet.
+    pub max_packet_bytes: std::num::NonZeroU32,
+    /// In-flight QoS 1 messages each way.
+    pub inflight: std::num::NonZeroU16,
+    /// Client request queue.
+    pub queue: std::num::NonZeroUsize,
 }
 /// MQTT transport error without exposing credentials.
 #[derive(Debug, thiserror::Error)]
@@ -39,17 +52,18 @@ impl CommandMqtt {
         user: &str,
         password: &str,
         edge: &str,
+        session: &Session,
     ) -> Result<Self, TransportError> {
         if !matches!(host, "127.0.0.1" | "localhost" | "::1") {
             return Err(TransportError);
         }
         let mut options = MqttOptions::new(id, host, port);
         options.set_credentials(user, password);
-        options.set_keep_alive(Duration::from_secs(5));
-        options.set_max_packet_size(Some(8192));
-        options.set_outgoing_inflight_upper_limit(64);
-        options.set_receive_maximum(Some(64));
-        let (client, events) = AsyncClient::new(options, 64);
+        options.set_keep_alive(Duration::from_millis(session.keep_alive_ms.get()));
+        options.set_max_packet_size(Some(session.max_packet_bytes.get()));
+        options.set_outgoing_inflight_upper_limit(session.inflight.get());
+        options.set_receive_maximum(Some(session.inflight.get()));
+        let (client, events) = AsyncClient::new(options, session.queue.get());
         Ok(Self {
             client,
             events,
@@ -126,6 +140,7 @@ mod tests {
     use super::*;
     #[tokio::test]
     async fn reconnect_subscription_does_not_wait_on_a_full_result_queue() {
+        let policy = package::policy().unwrap();
         let mut mqtt = CommandMqtt::local(
             "127.0.0.1",
             18840,
@@ -133,6 +148,7 @@ mod tests {
             "gateway",
             "local-test",
             "return-demo",
+            &policy.session,
         )
         .await
         .unwrap();

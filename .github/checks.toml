@@ -20,7 +20,7 @@ timeout_seconds = 600
 commands = [{ args = ["-p", "kyubi-bin", "-p", "kyubi-connectors", "-p", "kyubi-tui", "--lib", "--bins"] }, { args = ["-p", "kyubi-bin", "--test", "workspace_cli", "--test", "command_audit"] }]
 [suites.rehearsals]
 timeout_seconds = 600
-commands = [{ args = ["-p", "kyubi-bin", "--bin", "kyubi"], ignored = true, filter = "configured_business_preview_reads_fixture_through_the_adapter_process" }, { args = ["-p", "kyubi-gateway", "--test", "configuration_input"], ignored = true, filter = "configured_broker_dispatch_uses_reviewed_settings" }]
+commands = [{ args = ["-p", "kyubi-bin", "--bin", "kyubi"], ignored = true, filter = "configured_business_preview_reads_fixture_through_the_adapter_process" }, { args = ["-p", "kyubi-gateway", "--test", "configuration_input", "--test", "fixture_package"], ignored = true, filter = "configured_broker_dispatch_uses_reviewed_settings" }]
 
 [[expected]]
 package = "kyubi-source-process"

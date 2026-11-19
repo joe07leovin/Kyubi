@@ -1,0 +1,67 @@
+# Sparkplug B write driver: one NCMD/DCMD per approved command, QoS 1, one attempt.
+# Values live in the settings document's [sparkplug_write] table; the metric each
+# channel address writes is [sparkplug_write.metrics."<address>"].
+id = "kyubi-sparkplug-write"
+label = "Sparkplug B command driver"
+description = "Sends one NCMD or DCMD per approved command and reports the broker's acknowledgement; never resends; the reader confirms the value"
+actions = []
+
+[[fields]]
+id = "client_id"
+label = "Client id"
+help = "Unique on the broker"
+required = true
+max_bytes = 64
+default = "kyubi-gateway-write"
+
+[[fields]]
+id = "keep_alive_ms"
+label = "Keep-alive"
+help = "Whole seconds"
+required = true
+max_bytes = 8
+default = "5000"
+[fields.kind]
+type = "unsigned"
+min = 1000
+max = 65535000
+unit = "ms"
+
+[[fields]]
+id = "max_packet_bytes"
+label = "Largest packet"
+help = "Largest command or acknowledgement packet"
+required = true
+max_bytes = 9
+default = "65536"
+[fields.kind]
+type = "unsigned"
+min = 64
+max = 268435455
+unit = "bytes"
+
+[[fields]]
+id = "reconnect_first_ms"
+label = "First reconnect wait"
+help = "Commands in this wait are not sent; doubles per failure"
+required = true
+max_bytes = 9
+default = "300"
+[fields.kind]
+type = "unsigned"
+min = 1
+max = 600000
+unit = "ms"
+
+[[fields]]
+id = "reconnect_ceiling_ms"
+label = "Longest reconnect wait"
+help = "Upper bound of the doubling wait"
+required = true
+max_bytes = 9
+default = "5000"
+[fields.kind]
+type = "unsigned"
+min = 1
+max = 600000
+unit = "ms"

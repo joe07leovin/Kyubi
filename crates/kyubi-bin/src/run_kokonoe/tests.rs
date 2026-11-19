@@ -50,6 +50,7 @@ fn install(root: &Path, version: &str) -> InstalledConnection {
                 max_bytes: 256.try_into().unwrap(),
                 kind: SetupValueKind::Text,
                 default: Some("fixture://destination".into()),
+                apply: None,
             }],
             actions: vec![],
         },

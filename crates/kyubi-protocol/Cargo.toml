@@ -1,0 +1,15 @@
+[package]
+name = "kyubi-protocol"
+description = "Shared protocol layer, library only and protocol-agnostic: TLS options (rustls), logins from the credential provider, reconnect backoff (the core's retry scheduler)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-core.workspace = true
+kyubi-security.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+
+[lints]
+workspace = true

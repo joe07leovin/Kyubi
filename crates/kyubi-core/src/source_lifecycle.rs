@@ -41,6 +41,9 @@ pub enum SourceTransition {
         /// Original loss time.
         since: TimestampMs,
     },
+    /// The running connection took a settings revision on the same process:
+    /// from here on it reads on the revision named by `selected`. Not a new epoch.
+    Revised,
 }
 /// Earliest safe history/dedupe context after an origin change.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -133,6 +136,9 @@ impl SourceLifecycle {
             SourceTransition::Recovered { since } => {
                 e.u8(5).i64(since.get());
             }
+            SourceTransition::Revised => {
+                e.u8(7);
+            }
         }
     }
     pub(crate) fn decode(d: &mut Decoder<'_>) -> Result<Self, DecodeError> {
@@ -173,6 +179,7 @@ impl SourceLifecycle {
             5 => SourceTransition::Recovered {
                 since: TimestampMs::new(d.i64()?),
             },
+            7 => SourceTransition::Revised,
             n => {
                 return Err(DecodeError::UnknownCode {
                     field: "source transition",
@@ -221,6 +228,15 @@ impl std::fmt::Display for SourceLifecycle {
                     "source {} recovered (down since {})",
                     self.device,
                     since.get()
+                );
+            }
+            SourceTransition::Revised => {
+                return write!(
+                    f,
+                    "connection {} on revision {} at {}",
+                    self.device,
+                    self.selected,
+                    self.at.get()
                 );
             }
             _ => {}
