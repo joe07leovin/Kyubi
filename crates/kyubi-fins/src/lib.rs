@@ -2,6 +2,7 @@
 mod codec;
 pub mod package;
 mod point;
+mod profile;
 mod settings;
 #[cfg(test)]
 mod tests;

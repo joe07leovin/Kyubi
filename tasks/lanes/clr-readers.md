@@ -34,8 +34,8 @@ comparison. Whole workspace once at the end (name refused tests). Result: a tabl
 (golden equal, cost per message, rate, anything not moved and why).
 
 ## Result
-IN PROGRESS (2026-11-19): readers 1-4 moved, one commit each; 5-9 not started. Status stays
-BRIEF so the next session continues from FINS.
+IN PROGRESS (2026-11-19): readers 1-5 moved, one commit each; 6-9 not started. Status stays
+BRIEF so the next session continues from IEC 104.
 
 Shared pieces (kyubi-clr, reused by every reader below; nothing per-vendor in them):
 - `sample`: one exact value shape for device samples (`{"encoding","value"}`, or `"hex"`
@@ -58,7 +58,8 @@ Shared pieces (kyubi-clr, reused by every reader below; nothing per-vendor in th
 | MELSEC MC | yes, 28 lines | simulator reply frames: words, bit nibbles, bad end code, wrong lengths; channel encodings | 29-39 µs | 1 value/s | `layouts.toml` (word byte order, bit nibble table); devices were already data | - |
 | DNP3 | yes, 142 lines | every reviewed object/variation with each flag class, non-finite floats, IIN overflow, the exact integrity and event request frames | 51 µs | 1 value/s | `classes.toml` (read requests), `flags.toml` (flag quality); objects were already data | - |
 | BACnet | yes | two real simulator runs (single and multiple read services), 4 polls each, browse | 77 µs | 1 value/s | `flags.toml` (Status_Flags quality); object types were already data | The simulator only serves flags 0; flag rules are proven by the language tests, not the golden. |
-| FINS, IEC 104, MTConnect, Telegraf in, plant/template sources | - | - | - | - | - | Not started in this session. |
+| FINS | yes, 599 lines | two real simulator runs (UDP, TCP): every area and bank x every point type, bits 3 and 15, top-of-memory edges, the exact memory reads sent; a failed-poll gap; browse; address and setting refusals | 25-34 µs | 5 values/s | `memory.toml` (area names, word/bit area codes, banked families, read order), `layouts.toml` (point types and read extent, sealed as raw bytes) | Frame, header and node handling are FINS itself (code). |
+| IEC 104, MTConnect, Telegraf in, plant/template sources | - | - | - | - | - | Not started yet. |
 
 Per reader the proof kit runs round trip (byte-equal for MELSEC and DNP3; semantic for OPC UA
 and BACnet with the fidelity stated), translation cost beside the reader's own step, a table
@@ -72,7 +73,19 @@ files (zero/oversized widths, irreversible tables, unknown encodings, unknown fi
 looking requests). Tests: `opcua_golden.rs` (hostile_wire...), `kyubi-clr` sample/layout/flags
 tests, native-melsec-mc `layouts_are_data_and_hostile_layouts_are_refused`, native-dnp3
 `hostile_objects_and_tables_are_refused`, native-bacnet
-`flag_quality_is_data_and_hostile_values_are_refused`. Load: the swap proof per reader.
+`flag_quality_is_data_and_hostile_values_are_refused`, kyubi-fins
+`areas_and_types_are_data_and_hostile_tables_are_refused` (duplicate codes or names, SQL/path
+text as an area name, a bank outside its family, codes over one byte, unknown fields, defaults
+naming no type, widths that do not fit a read unit, unknown encodings). A FINS reply whose value
+does not fit its point's layout is a disconnect gap for every point, as a short reply already
+was (`failed_polls_gap_every_point...`). Load: the swap proof per reader.
+
+FINS notes: the shared layout gained a read-only `bytes()` (read extent). Area and type
+refusal texts are unchanged (the golden holds them); two spellings the old parser let
+through are now refused: `EM+5` and `EM05` (a sign or leading zero in a bank number, which
+never round-tripped to the same address). The crate's own unit tests that named the old
+area/type enum variants now spell the same areas through the profile; their assertions are
+unchanged.
 
 External settings: none changed. New reviewed package files (layouts/classes/flags) have
 compiled defaults equal to the old code, so existing installs behave the same.
@@ -80,10 +93,13 @@ Tutorial: none; a user can do nothing new (same readings, same settings).
 
 Checks run (Linux, debug info off to fit the session's disk): fmt; clippy -D warnings on
 kyubi-clr, kyubi-plant-source, kyubi-source-process, kyubi-connectors, native-melsec-mc,
-native-dnp3, native-bacnet; all tests of those crates (Docker/opc-plc tests ignored by
+native-dnp3, native-bacnet, kyubi-fins; FINS: all kyubi-fins tests, its shared conformance
+suite and its smoke case (short and deep) against its simulator, the architecture guard; all tests of those crates (Docker/opc-plc tests ignored by
 KYUBI_SKIP_DOCKER_TESTS); MELSEC, DNP3, BACnet and HTTP-in conformance against their
 simulators; `cargo check --all-targets` of the other plant/push sources, FINS and IEC 104.
 Not run: the whole workspace (does not fit this session's disk allowance) - due at the end.
 Seen: `kyubi-clr --test contract shared_profile_proof_measures_real_file_delivery` failed once
 here on the untouched code too (fast fsync makes translation the slowest measured step); it
-passed on later runs.
+passed on later runs. Seen again in the FINS session: 1 of 7 runs failed (debug CSV translation
+219 µs against a 218 µs fsync step). Its assertion is a shared-core design point; left for the
+reviewer or owner, not changed here.

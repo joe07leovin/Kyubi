@@ -1,0 +1,42 @@
+# FINS memory areas and point types (W342 memory area read 0101 and its area designation
+# table). Each area has a word-access code and a bit-access code. A banked area is written
+# with a colon (EM1:200); its family is the spelling shared by its banks. Areas are read in
+# the order listed. Point types are the layouts in layouts.toml; `bit` names the type of an
+# address with a bit number and `word` the type of an address without a declared type.
+area = [
+  { name = "CIO", word = 0xb0, bit = 0x30 },
+  { name = "WR", word = 0xb1, bit = 0x31 },
+  { name = "HR", word = 0xb2, bit = 0x32 },
+  { name = "AR", word = 0xb3, bit = 0x33 },
+  { name = "DM", word = 0x82, bit = 0x02 },
+  { name = "EM", word = 0x98, bit = 0x0a },
+  { name = "EM0", word = 0xa0, bit = 0x20, family = "EM" },
+  { name = "EM1", word = 0xa1, bit = 0x21, family = "EM" },
+  { name = "EM2", word = 0xa2, bit = 0x22, family = "EM" },
+  { name = "EM3", word = 0xa3, bit = 0x23, family = "EM" },
+  { name = "EM4", word = 0xa4, bit = 0x24, family = "EM" },
+  { name = "EM5", word = 0xa5, bit = 0x25, family = "EM" },
+  { name = "EM6", word = 0xa6, bit = 0x26, family = "EM" },
+  { name = "EM7", word = 0xa7, bit = 0x27, family = "EM" },
+  { name = "EM8", word = 0xa8, bit = 0x28, family = "EM" },
+  { name = "EM9", word = 0xa9, bit = 0x29, family = "EM" },
+  { name = "EM10", word = 0xaa, bit = 0x2a, family = "EM" },
+  { name = "EM11", word = 0xab, bit = 0x2b, family = "EM" },
+  { name = "EM12", word = 0xac, bit = 0x2c, family = "EM" },
+  { name = "EM13", word = 0xad, bit = 0x2d, family = "EM" },
+  { name = "EM14", word = 0xae, bit = 0x2e, family = "EM" },
+  { name = "EM15", word = 0xaf, bit = 0x2f, family = "EM" },
+  { name = "EM16", word = 0x60, bit = 0xe0, family = "EM" },
+  { name = "EM17", word = 0x61, bit = 0xe1, family = "EM" },
+  { name = "EM18", word = 0x62, bit = 0xe2, family = "EM" },
+  { name = "EM19", word = 0x63, bit = 0xe3, family = "EM" },
+  { name = "EM20", word = 0x64, bit = 0xe4, family = "EM" },
+  { name = "EM21", word = 0x65, bit = 0xe5, family = "EM" },
+  { name = "EM22", word = 0x66, bit = 0xe6, family = "EM" },
+  { name = "EM23", word = 0x67, bit = 0xe7, family = "EM" },
+  { name = "EM24", word = 0x68, bit = 0xe8, family = "EM" },
+]
+
+[point]
+bit = "bit"
+word = "word"

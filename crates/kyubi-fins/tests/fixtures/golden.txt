@@ -1,0 +1,599 @@
+run tcp=false
+reading fins CIO7 bytes {"address": "7", "area": "CIO", "bit": "", "type": "word"} Some(1) Some(0) None b007
+reading fins CIO9 bytes {"address": "9", "area": "CIO", "bit": "", "type": "dword"} Some(1) Some(0) None b009b00a
+reading fins CIO11 bytes {"address": "11", "area": "CIO", "bit": "", "type": "signed"} Some(1) Some(0) None b00b
+reading fins CIO13 bytes {"address": "13", "area": "CIO", "bit": "", "type": "unsigned"} Some(1) Some(0) None b00d
+reading fins CIO15 bytes {"address": "15", "area": "CIO", "bit": "", "type": "real"} Some(1) Some(0) None b00fb010
+reading fins CIO9.03 bytes {"address": "9", "area": "CIO", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins CIO9.15 bytes {"address": "9", "area": "CIO", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins WR7 bytes {"address": "7", "area": "WR", "bit": "", "type": "word"} Some(1) Some(0) None b107
+reading fins WR9 bytes {"address": "9", "area": "WR", "bit": "", "type": "dword"} Some(1) Some(0) None b109b10a
+reading fins WR11 bytes {"address": "11", "area": "WR", "bit": "", "type": "signed"} Some(1) Some(0) None b10b
+reading fins WR13 bytes {"address": "13", "area": "WR", "bit": "", "type": "unsigned"} Some(1) Some(0) None b10d
+reading fins WR15 bytes {"address": "15", "area": "WR", "bit": "", "type": "real"} Some(1) Some(0) None b10fb110
+reading fins WR9.03 bytes {"address": "9", "area": "WR", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins WR9.15 bytes {"address": "9", "area": "WR", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins HR7 bytes {"address": "7", "area": "HR", "bit": "", "type": "word"} Some(1) Some(0) None b207
+reading fins HR9 bytes {"address": "9", "area": "HR", "bit": "", "type": "dword"} Some(1) Some(0) None b209b20a
+reading fins HR11 bytes {"address": "11", "area": "HR", "bit": "", "type": "signed"} Some(1) Some(0) None b20b
+reading fins HR13 bytes {"address": "13", "area": "HR", "bit": "", "type": "unsigned"} Some(1) Some(0) None b20d
+reading fins HR15 bytes {"address": "15", "area": "HR", "bit": "", "type": "real"} Some(1) Some(0) None b20fb210
+reading fins HR9.03 bytes {"address": "9", "area": "HR", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins HR9.15 bytes {"address": "9", "area": "HR", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins AR7 bytes {"address": "7", "area": "AR", "bit": "", "type": "word"} Some(1) Some(0) None b307
+reading fins AR9 bytes {"address": "9", "area": "AR", "bit": "", "type": "dword"} Some(1) Some(0) None b309b30a
+reading fins AR11 bytes {"address": "11", "area": "AR", "bit": "", "type": "signed"} Some(1) Some(0) None b30b
+reading fins AR13 bytes {"address": "13", "area": "AR", "bit": "", "type": "unsigned"} Some(1) Some(0) None b30d
+reading fins AR15 bytes {"address": "15", "area": "AR", "bit": "", "type": "real"} Some(1) Some(0) None b30fb310
+reading fins AR9.03 bytes {"address": "9", "area": "AR", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins AR9.15 bytes {"address": "9", "area": "AR", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins DM7 bytes {"address": "7", "area": "DM", "bit": "", "type": "word"} Some(1) Some(0) None 8207
+reading fins DM9 bytes {"address": "9", "area": "DM", "bit": "", "type": "dword"} Some(1) Some(0) None 8209820a
+reading fins DM11 bytes {"address": "11", "area": "DM", "bit": "", "type": "signed"} Some(1) Some(0) None 820b
+reading fins DM13 bytes {"address": "13", "area": "DM", "bit": "", "type": "unsigned"} Some(1) Some(0) None 820d
+reading fins DM15 bytes {"address": "15", "area": "DM", "bit": "", "type": "real"} Some(1) Some(0) None 820f8210
+reading fins DM9.03 bytes {"address": "9", "area": "DM", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins DM9.15 bytes {"address": "9", "area": "DM", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM7 bytes {"address": "7", "area": "EM", "bit": "", "type": "word"} Some(1) Some(0) None 9807
+reading fins EM9 bytes {"address": "9", "area": "EM", "bit": "", "type": "dword"} Some(1) Some(0) None 9809980a
+reading fins EM11 bytes {"address": "11", "area": "EM", "bit": "", "type": "signed"} Some(1) Some(0) None 980b
+reading fins EM13 bytes {"address": "13", "area": "EM", "bit": "", "type": "unsigned"} Some(1) Some(0) None 980d
+reading fins EM15 bytes {"address": "15", "area": "EM", "bit": "", "type": "real"} Some(1) Some(0) None 980f9810
+reading fins EM9.03 bytes {"address": "9", "area": "EM", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM9.15 bytes {"address": "9", "area": "EM", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM0:7 bytes {"address": "7", "area": "EM0", "bit": "", "type": "word"} Some(1) Some(0) None a007
+reading fins EM0:9 bytes {"address": "9", "area": "EM0", "bit": "", "type": "dword"} Some(1) Some(0) None a009a00a
+reading fins EM0:11 bytes {"address": "11", "area": "EM0", "bit": "", "type": "signed"} Some(1) Some(0) None a00b
+reading fins EM0:13 bytes {"address": "13", "area": "EM0", "bit": "", "type": "unsigned"} Some(1) Some(0) None a00d
+reading fins EM0:15 bytes {"address": "15", "area": "EM0", "bit": "", "type": "real"} Some(1) Some(0) None a00fa010
+reading fins EM0:9.03 bytes {"address": "9", "area": "EM0", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM0:9.15 bytes {"address": "9", "area": "EM0", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM1:7 bytes {"address": "7", "area": "EM1", "bit": "", "type": "word"} Some(1) Some(0) None a107
+reading fins EM1:9 bytes {"address": "9", "area": "EM1", "bit": "", "type": "dword"} Some(1) Some(0) None a109a10a
+reading fins EM1:11 bytes {"address": "11", "area": "EM1", "bit": "", "type": "signed"} Some(1) Some(0) None a10b
+reading fins EM1:13 bytes {"address": "13", "area": "EM1", "bit": "", "type": "unsigned"} Some(1) Some(0) None a10d
+reading fins EM1:15 bytes {"address": "15", "area": "EM1", "bit": "", "type": "real"} Some(1) Some(0) None a10fa110
+reading fins EM1:9.03 bytes {"address": "9", "area": "EM1", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM1:9.15 bytes {"address": "9", "area": "EM1", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM2:7 bytes {"address": "7", "area": "EM2", "bit": "", "type": "word"} Some(1) Some(0) None a207
+reading fins EM2:9 bytes {"address": "9", "area": "EM2", "bit": "", "type": "dword"} Some(1) Some(0) None a209a20a
+reading fins EM2:11 bytes {"address": "11", "area": "EM2", "bit": "", "type": "signed"} Some(1) Some(0) None a20b
+reading fins EM2:13 bytes {"address": "13", "area": "EM2", "bit": "", "type": "unsigned"} Some(1) Some(0) None a20d
+reading fins EM2:15 bytes {"address": "15", "area": "EM2", "bit": "", "type": "real"} Some(1) Some(0) None a20fa210
+reading fins EM2:9.03 bytes {"address": "9", "area": "EM2", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM2:9.15 bytes {"address": "9", "area": "EM2", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM3:7 bytes {"address": "7", "area": "EM3", "bit": "", "type": "word"} Some(1) Some(0) None a307
+reading fins EM3:9 bytes {"address": "9", "area": "EM3", "bit": "", "type": "dword"} Some(1) Some(0) None a309a30a
+reading fins EM3:11 bytes {"address": "11", "area": "EM3", "bit": "", "type": "signed"} Some(1) Some(0) None a30b
+reading fins EM3:13 bytes {"address": "13", "area": "EM3", "bit": "", "type": "unsigned"} Some(1) Some(0) None a30d
+reading fins EM3:15 bytes {"address": "15", "area": "EM3", "bit": "", "type": "real"} Some(1) Some(0) None a30fa310
+reading fins EM3:9.03 bytes {"address": "9", "area": "EM3", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM3:9.15 bytes {"address": "9", "area": "EM3", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM4:7 bytes {"address": "7", "area": "EM4", "bit": "", "type": "word"} Some(1) Some(0) None a407
+reading fins EM4:9 bytes {"address": "9", "area": "EM4", "bit": "", "type": "dword"} Some(1) Some(0) None a409a40a
+reading fins EM4:11 bytes {"address": "11", "area": "EM4", "bit": "", "type": "signed"} Some(1) Some(0) None a40b
+reading fins EM4:13 bytes {"address": "13", "area": "EM4", "bit": "", "type": "unsigned"} Some(1) Some(0) None a40d
+reading fins EM4:15 bytes {"address": "15", "area": "EM4", "bit": "", "type": "real"} Some(1) Some(0) None a40fa410
+reading fins EM4:9.03 bytes {"address": "9", "area": "EM4", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM4:9.15 bytes {"address": "9", "area": "EM4", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM5:7 bytes {"address": "7", "area": "EM5", "bit": "", "type": "word"} Some(1) Some(0) None a507
+reading fins EM5:9 bytes {"address": "9", "area": "EM5", "bit": "", "type": "dword"} Some(1) Some(0) None a509a50a
+reading fins EM5:11 bytes {"address": "11", "area": "EM5", "bit": "", "type": "signed"} Some(1) Some(0) None a50b
+reading fins EM5:13 bytes {"address": "13", "area": "EM5", "bit": "", "type": "unsigned"} Some(1) Some(0) None a50d
+reading fins EM5:15 bytes {"address": "15", "area": "EM5", "bit": "", "type": "real"} Some(1) Some(0) None a50fa510
+reading fins EM5:9.03 bytes {"address": "9", "area": "EM5", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM5:9.15 bytes {"address": "9", "area": "EM5", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM6:7 bytes {"address": "7", "area": "EM6", "bit": "", "type": "word"} Some(1) Some(0) None a607
+reading fins EM6:9 bytes {"address": "9", "area": "EM6", "bit": "", "type": "dword"} Some(1) Some(0) None a609a60a
+reading fins EM6:11 bytes {"address": "11", "area": "EM6", "bit": "", "type": "signed"} Some(1) Some(0) None a60b
+reading fins EM6:13 bytes {"address": "13", "area": "EM6", "bit": "", "type": "unsigned"} Some(1) Some(0) None a60d
+reading fins EM6:15 bytes {"address": "15", "area": "EM6", "bit": "", "type": "real"} Some(1) Some(0) None a60fa610
+reading fins EM6:9.03 bytes {"address": "9", "area": "EM6", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM6:9.15 bytes {"address": "9", "area": "EM6", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM7:7 bytes {"address": "7", "area": "EM7", "bit": "", "type": "word"} Some(1) Some(0) None a707
+reading fins EM7:9 bytes {"address": "9", "area": "EM7", "bit": "", "type": "dword"} Some(1) Some(0) None a709a70a
+reading fins EM7:11 bytes {"address": "11", "area": "EM7", "bit": "", "type": "signed"} Some(1) Some(0) None a70b
+reading fins EM7:13 bytes {"address": "13", "area": "EM7", "bit": "", "type": "unsigned"} Some(1) Some(0) None a70d
+reading fins EM7:15 bytes {"address": "15", "area": "EM7", "bit": "", "type": "real"} Some(1) Some(0) None a70fa710
+reading fins EM7:9.03 bytes {"address": "9", "area": "EM7", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM7:9.15 bytes {"address": "9", "area": "EM7", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM8:7 bytes {"address": "7", "area": "EM8", "bit": "", "type": "word"} Some(1) Some(0) None a807
+reading fins EM8:9 bytes {"address": "9", "area": "EM8", "bit": "", "type": "dword"} Some(1) Some(0) None a809a80a
+reading fins EM8:11 bytes {"address": "11", "area": "EM8", "bit": "", "type": "signed"} Some(1) Some(0) None a80b
+reading fins EM8:13 bytes {"address": "13", "area": "EM8", "bit": "", "type": "unsigned"} Some(1) Some(0) None a80d
+reading fins EM8:15 bytes {"address": "15", "area": "EM8", "bit": "", "type": "real"} Some(1) Some(0) None a80fa810
+reading fins EM8:9.03 bytes {"address": "9", "area": "EM8", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM8:9.15 bytes {"address": "9", "area": "EM8", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM9:7 bytes {"address": "7", "area": "EM9", "bit": "", "type": "word"} Some(1) Some(0) None a907
+reading fins EM9:9 bytes {"address": "9", "area": "EM9", "bit": "", "type": "dword"} Some(1) Some(0) None a909a90a
+reading fins EM9:11 bytes {"address": "11", "area": "EM9", "bit": "", "type": "signed"} Some(1) Some(0) None a90b
+reading fins EM9:13 bytes {"address": "13", "area": "EM9", "bit": "", "type": "unsigned"} Some(1) Some(0) None a90d
+reading fins EM9:15 bytes {"address": "15", "area": "EM9", "bit": "", "type": "real"} Some(1) Some(0) None a90fa910
+reading fins EM9:9.03 bytes {"address": "9", "area": "EM9", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM9:9.15 bytes {"address": "9", "area": "EM9", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM10:7 bytes {"address": "7", "area": "EM10", "bit": "", "type": "word"} Some(1) Some(0) None aa07
+reading fins EM10:9 bytes {"address": "9", "area": "EM10", "bit": "", "type": "dword"} Some(1) Some(0) None aa09aa0a
+reading fins EM10:11 bytes {"address": "11", "area": "EM10", "bit": "", "type": "signed"} Some(1) Some(0) None aa0b
+reading fins EM10:13 bytes {"address": "13", "area": "EM10", "bit": "", "type": "unsigned"} Some(1) Some(0) None aa0d
+reading fins EM10:15 bytes {"address": "15", "area": "EM10", "bit": "", "type": "real"} Some(1) Some(0) None aa0faa10
+reading fins EM10:9.03 bytes {"address": "9", "area": "EM10", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM10:9.15 bytes {"address": "9", "area": "EM10", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM11:7 bytes {"address": "7", "area": "EM11", "bit": "", "type": "word"} Some(1) Some(0) None ab07
+reading fins EM11:9 bytes {"address": "9", "area": "EM11", "bit": "", "type": "dword"} Some(1) Some(0) None ab09ab0a
+reading fins EM11:11 bytes {"address": "11", "area": "EM11", "bit": "", "type": "signed"} Some(1) Some(0) None ab0b
+reading fins EM11:13 bytes {"address": "13", "area": "EM11", "bit": "", "type": "unsigned"} Some(1) Some(0) None ab0d
+reading fins EM11:15 bytes {"address": "15", "area": "EM11", "bit": "", "type": "real"} Some(1) Some(0) None ab0fab10
+reading fins EM11:9.03 bytes {"address": "9", "area": "EM11", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM11:9.15 bytes {"address": "9", "area": "EM11", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM12:7 bytes {"address": "7", "area": "EM12", "bit": "", "type": "word"} Some(1) Some(0) None ac07
+reading fins EM12:9 bytes {"address": "9", "area": "EM12", "bit": "", "type": "dword"} Some(1) Some(0) None ac09ac0a
+reading fins EM12:11 bytes {"address": "11", "area": "EM12", "bit": "", "type": "signed"} Some(1) Some(0) None ac0b
+reading fins EM12:13 bytes {"address": "13", "area": "EM12", "bit": "", "type": "unsigned"} Some(1) Some(0) None ac0d
+reading fins EM12:15 bytes {"address": "15", "area": "EM12", "bit": "", "type": "real"} Some(1) Some(0) None ac0fac10
+reading fins EM12:9.03 bytes {"address": "9", "area": "EM12", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM12:9.15 bytes {"address": "9", "area": "EM12", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM13:7 bytes {"address": "7", "area": "EM13", "bit": "", "type": "word"} Some(1) Some(0) None ad07
+reading fins EM13:9 bytes {"address": "9", "area": "EM13", "bit": "", "type": "dword"} Some(1) Some(0) None ad09ad0a
+reading fins EM13:11 bytes {"address": "11", "area": "EM13", "bit": "", "type": "signed"} Some(1) Some(0) None ad0b
+reading fins EM13:13 bytes {"address": "13", "area": "EM13", "bit": "", "type": "unsigned"} Some(1) Some(0) None ad0d
+reading fins EM13:15 bytes {"address": "15", "area": "EM13", "bit": "", "type": "real"} Some(1) Some(0) None ad0fad10
+reading fins EM13:9.03 bytes {"address": "9", "area": "EM13", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM13:9.15 bytes {"address": "9", "area": "EM13", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM14:7 bytes {"address": "7", "area": "EM14", "bit": "", "type": "word"} Some(1) Some(0) None ae07
+reading fins EM14:9 bytes {"address": "9", "area": "EM14", "bit": "", "type": "dword"} Some(1) Some(0) None ae09ae0a
+reading fins EM14:11 bytes {"address": "11", "area": "EM14", "bit": "", "type": "signed"} Some(1) Some(0) None ae0b
+reading fins EM14:13 bytes {"address": "13", "area": "EM14", "bit": "", "type": "unsigned"} Some(1) Some(0) None ae0d
+reading fins EM14:15 bytes {"address": "15", "area": "EM14", "bit": "", "type": "real"} Some(1) Some(0) None ae0fae10
+reading fins EM14:9.03 bytes {"address": "9", "area": "EM14", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM14:9.15 bytes {"address": "9", "area": "EM14", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM15:7 bytes {"address": "7", "area": "EM15", "bit": "", "type": "word"} Some(1) Some(0) None af07
+reading fins EM15:9 bytes {"address": "9", "area": "EM15", "bit": "", "type": "dword"} Some(1) Some(0) None af09af0a
+reading fins EM15:11 bytes {"address": "11", "area": "EM15", "bit": "", "type": "signed"} Some(1) Some(0) None af0b
+reading fins EM15:13 bytes {"address": "13", "area": "EM15", "bit": "", "type": "unsigned"} Some(1) Some(0) None af0d
+reading fins EM15:15 bytes {"address": "15", "area": "EM15", "bit": "", "type": "real"} Some(1) Some(0) None af0faf10
+reading fins EM15:9.03 bytes {"address": "9", "area": "EM15", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM15:9.15 bytes {"address": "9", "area": "EM15", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM16:7 bytes {"address": "7", "area": "EM16", "bit": "", "type": "word"} Some(1) Some(0) None 6007
+reading fins EM16:9 bytes {"address": "9", "area": "EM16", "bit": "", "type": "dword"} Some(1) Some(0) None 6009600a
+reading fins EM16:11 bytes {"address": "11", "area": "EM16", "bit": "", "type": "signed"} Some(1) Some(0) None 600b
+reading fins EM16:13 bytes {"address": "13", "area": "EM16", "bit": "", "type": "unsigned"} Some(1) Some(0) None 600d
+reading fins EM16:15 bytes {"address": "15", "area": "EM16", "bit": "", "type": "real"} Some(1) Some(0) None 600f6010
+reading fins EM16:9.03 bytes {"address": "9", "area": "EM16", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM16:9.15 bytes {"address": "9", "area": "EM16", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM17:7 bytes {"address": "7", "area": "EM17", "bit": "", "type": "word"} Some(1) Some(0) None 6107
+reading fins EM17:9 bytes {"address": "9", "area": "EM17", "bit": "", "type": "dword"} Some(1) Some(0) None 6109610a
+reading fins EM17:11 bytes {"address": "11", "area": "EM17", "bit": "", "type": "signed"} Some(1) Some(0) None 610b
+reading fins EM17:13 bytes {"address": "13", "area": "EM17", "bit": "", "type": "unsigned"} Some(1) Some(0) None 610d
+reading fins EM17:15 bytes {"address": "15", "area": "EM17", "bit": "", "type": "real"} Some(1) Some(0) None 610f6110
+reading fins EM17:9.03 bytes {"address": "9", "area": "EM17", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM17:9.15 bytes {"address": "9", "area": "EM17", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM18:7 bytes {"address": "7", "area": "EM18", "bit": "", "type": "word"} Some(1) Some(0) None 6207
+reading fins EM18:9 bytes {"address": "9", "area": "EM18", "bit": "", "type": "dword"} Some(1) Some(0) None 6209620a
+reading fins EM18:11 bytes {"address": "11", "area": "EM18", "bit": "", "type": "signed"} Some(1) Some(0) None 620b
+reading fins EM18:13 bytes {"address": "13", "area": "EM18", "bit": "", "type": "unsigned"} Some(1) Some(0) None 620d
+reading fins EM18:15 bytes {"address": "15", "area": "EM18", "bit": "", "type": "real"} Some(1) Some(0) None 620f6210
+reading fins EM18:9.03 bytes {"address": "9", "area": "EM18", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM18:9.15 bytes {"address": "9", "area": "EM18", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM19:7 bytes {"address": "7", "area": "EM19", "bit": "", "type": "word"} Some(1) Some(0) None 6307
+reading fins EM19:9 bytes {"address": "9", "area": "EM19", "bit": "", "type": "dword"} Some(1) Some(0) None 6309630a
+reading fins EM19:11 bytes {"address": "11", "area": "EM19", "bit": "", "type": "signed"} Some(1) Some(0) None 630b
+reading fins EM19:13 bytes {"address": "13", "area": "EM19", "bit": "", "type": "unsigned"} Some(1) Some(0) None 630d
+reading fins EM19:15 bytes {"address": "15", "area": "EM19", "bit": "", "type": "real"} Some(1) Some(0) None 630f6310
+reading fins EM19:9.03 bytes {"address": "9", "area": "EM19", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM19:9.15 bytes {"address": "9", "area": "EM19", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM20:7 bytes {"address": "7", "area": "EM20", "bit": "", "type": "word"} Some(1) Some(0) None 6407
+reading fins EM20:9 bytes {"address": "9", "area": "EM20", "bit": "", "type": "dword"} Some(1) Some(0) None 6409640a
+reading fins EM20:11 bytes {"address": "11", "area": "EM20", "bit": "", "type": "signed"} Some(1) Some(0) None 640b
+reading fins EM20:13 bytes {"address": "13", "area": "EM20", "bit": "", "type": "unsigned"} Some(1) Some(0) None 640d
+reading fins EM20:15 bytes {"address": "15", "area": "EM20", "bit": "", "type": "real"} Some(1) Some(0) None 640f6410
+reading fins EM20:9.03 bytes {"address": "9", "area": "EM20", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM20:9.15 bytes {"address": "9", "area": "EM20", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM21:7 bytes {"address": "7", "area": "EM21", "bit": "", "type": "word"} Some(1) Some(0) None 6507
+reading fins EM21:9 bytes {"address": "9", "area": "EM21", "bit": "", "type": "dword"} Some(1) Some(0) None 6509650a
+reading fins EM21:11 bytes {"address": "11", "area": "EM21", "bit": "", "type": "signed"} Some(1) Some(0) None 650b
+reading fins EM21:13 bytes {"address": "13", "area": "EM21", "bit": "", "type": "unsigned"} Some(1) Some(0) None 650d
+reading fins EM21:15 bytes {"address": "15", "area": "EM21", "bit": "", "type": "real"} Some(1) Some(0) None 650f6510
+reading fins EM21:9.03 bytes {"address": "9", "area": "EM21", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM21:9.15 bytes {"address": "9", "area": "EM21", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM22:7 bytes {"address": "7", "area": "EM22", "bit": "", "type": "word"} Some(1) Some(0) None 6607
+reading fins EM22:9 bytes {"address": "9", "area": "EM22", "bit": "", "type": "dword"} Some(1) Some(0) None 6609660a
+reading fins EM22:11 bytes {"address": "11", "area": "EM22", "bit": "", "type": "signed"} Some(1) Some(0) None 660b
+reading fins EM22:13 bytes {"address": "13", "area": "EM22", "bit": "", "type": "unsigned"} Some(1) Some(0) None 660d
+reading fins EM22:15 bytes {"address": "15", "area": "EM22", "bit": "", "type": "real"} Some(1) Some(0) None 660f6610
+reading fins EM22:9.03 bytes {"address": "9", "area": "EM22", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM22:9.15 bytes {"address": "9", "area": "EM22", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM23:7 bytes {"address": "7", "area": "EM23", "bit": "", "type": "word"} Some(1) Some(0) None 6707
+reading fins EM23:9 bytes {"address": "9", "area": "EM23", "bit": "", "type": "dword"} Some(1) Some(0) None 6709670a
+reading fins EM23:11 bytes {"address": "11", "area": "EM23", "bit": "", "type": "signed"} Some(1) Some(0) None 670b
+reading fins EM23:13 bytes {"address": "13", "area": "EM23", "bit": "", "type": "unsigned"} Some(1) Some(0) None 670d
+reading fins EM23:15 bytes {"address": "15", "area": "EM23", "bit": "", "type": "real"} Some(1) Some(0) None 670f6710
+reading fins EM23:9.03 bytes {"address": "9", "area": "EM23", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM23:9.15 bytes {"address": "9", "area": "EM23", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM24:7 bytes {"address": "7", "area": "EM24", "bit": "", "type": "word"} Some(1) Some(0) None 6807
+reading fins EM24:9 bytes {"address": "9", "area": "EM24", "bit": "", "type": "dword"} Some(1) Some(0) None 6809680a
+reading fins EM24:11 bytes {"address": "11", "area": "EM24", "bit": "", "type": "signed"} Some(1) Some(0) None 680b
+reading fins EM24:13 bytes {"address": "13", "area": "EM24", "bit": "", "type": "unsigned"} Some(1) Some(0) None 680d
+reading fins EM24:15 bytes {"address": "15", "area": "EM24", "bit": "", "type": "real"} Some(1) Some(0) None 680f6810
+reading fins EM24:9.03 bytes {"address": "9", "area": "EM24", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM24:9.15 bytes {"address": "9", "area": "EM24", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins DM65535 bytes {"address": "65535", "area": "DM", "bit": "", "type": "word"} Some(1) Some(0) None 7dff
+reading fins DM65534 bytes {"address": "65534", "area": "DM", "bit": "", "type": "dword"} Some(1) Some(0) None 7dfe7dff
+reading fins CIO65535.15 bytes {"address": "65535", "area": "CIO", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+read code=b0 word=7 bit=0 count=10
+read code=30 word=9 bit=3 count=1998
+read code=30 word=65535 bit=15 count=1
+read code=b1 word=7 bit=0 count=10
+read code=31 word=9 bit=3 count=13
+read code=b2 word=7 bit=0 count=10
+read code=32 word=9 bit=3 count=13
+read code=b3 word=7 bit=0 count=10
+read code=33 word=9 bit=3 count=13
+read code=82 word=7 bit=0 count=200
+read code=82 word=65534 bit=0 count=2
+read code=02 word=9 bit=3 count=13
+read code=98 word=7 bit=0 count=10
+read code=0a word=9 bit=3 count=13
+read code=a0 word=7 bit=0 count=10
+read code=20 word=9 bit=3 count=13
+read code=a1 word=7 bit=0 count=10
+read code=21 word=9 bit=3 count=13
+read code=a2 word=7 bit=0 count=10
+read code=22 word=9 bit=3 count=13
+read code=a3 word=7 bit=0 count=10
+read code=23 word=9 bit=3 count=13
+read code=a4 word=7 bit=0 count=10
+read code=24 word=9 bit=3 count=13
+read code=a5 word=7 bit=0 count=10
+read code=25 word=9 bit=3 count=13
+read code=a6 word=7 bit=0 count=10
+read code=26 word=9 bit=3 count=13
+read code=a7 word=7 bit=0 count=10
+read code=27 word=9 bit=3 count=13
+read code=a8 word=7 bit=0 count=10
+read code=28 word=9 bit=3 count=13
+read code=a9 word=7 bit=0 count=10
+read code=29 word=9 bit=3 count=13
+read code=aa word=7 bit=0 count=10
+read code=2a word=9 bit=3 count=13
+read code=ab word=7 bit=0 count=10
+read code=2b word=9 bit=3 count=13
+read code=ac word=7 bit=0 count=10
+read code=2c word=9 bit=3 count=13
+read code=ad word=7 bit=0 count=10
+read code=2d word=9 bit=3 count=13
+read code=ae word=7 bit=0 count=10
+read code=2e word=9 bit=3 count=13
+read code=af word=7 bit=0 count=10
+read code=2f word=9 bit=3 count=13
+read code=60 word=7 bit=0 count=10
+read code=e0 word=9 bit=3 count=13
+read code=61 word=7 bit=0 count=10
+read code=e1 word=9 bit=3 count=13
+read code=62 word=7 bit=0 count=10
+read code=e2 word=9 bit=3 count=13
+read code=63 word=7 bit=0 count=10
+read code=e3 word=9 bit=3 count=13
+read code=64 word=7 bit=0 count=10
+read code=e4 word=9 bit=3 count=13
+read code=65 word=7 bit=0 count=10
+read code=e5 word=9 bit=3 count=13
+read code=66 word=7 bit=0 count=10
+read code=e6 word=9 bit=3 count=13
+read code=67 word=7 bit=0 count=10
+read code=e7 word=9 bit=3 count=13
+read code=68 word=7 bit=0 count=10
+read code=e8 word=9 bit=3 count=13
+run tcp=true
+reading fins CIO7 bytes {"address": "7", "area": "CIO", "bit": "", "type": "word"} Some(1) Some(0) None b007
+reading fins CIO9 bytes {"address": "9", "area": "CIO", "bit": "", "type": "dword"} Some(1) Some(0) None b009b00a
+reading fins CIO11 bytes {"address": "11", "area": "CIO", "bit": "", "type": "signed"} Some(1) Some(0) None b00b
+reading fins CIO13 bytes {"address": "13", "area": "CIO", "bit": "", "type": "unsigned"} Some(1) Some(0) None b00d
+reading fins CIO15 bytes {"address": "15", "area": "CIO", "bit": "", "type": "real"} Some(1) Some(0) None b00fb010
+reading fins CIO9.03 bytes {"address": "9", "area": "CIO", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins CIO9.15 bytes {"address": "9", "area": "CIO", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins WR7 bytes {"address": "7", "area": "WR", "bit": "", "type": "word"} Some(1) Some(0) None b107
+reading fins WR9 bytes {"address": "9", "area": "WR", "bit": "", "type": "dword"} Some(1) Some(0) None b109b10a
+reading fins WR11 bytes {"address": "11", "area": "WR", "bit": "", "type": "signed"} Some(1) Some(0) None b10b
+reading fins WR13 bytes {"address": "13", "area": "WR", "bit": "", "type": "unsigned"} Some(1) Some(0) None b10d
+reading fins WR15 bytes {"address": "15", "area": "WR", "bit": "", "type": "real"} Some(1) Some(0) None b10fb110
+reading fins WR9.03 bytes {"address": "9", "area": "WR", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins WR9.15 bytes {"address": "9", "area": "WR", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins HR7 bytes {"address": "7", "area": "HR", "bit": "", "type": "word"} Some(1) Some(0) None b207
+reading fins HR9 bytes {"address": "9", "area": "HR", "bit": "", "type": "dword"} Some(1) Some(0) None b209b20a
+reading fins HR11 bytes {"address": "11", "area": "HR", "bit": "", "type": "signed"} Some(1) Some(0) None b20b
+reading fins HR13 bytes {"address": "13", "area": "HR", "bit": "", "type": "unsigned"} Some(1) Some(0) None b20d
+reading fins HR15 bytes {"address": "15", "area": "HR", "bit": "", "type": "real"} Some(1) Some(0) None b20fb210
+reading fins HR9.03 bytes {"address": "9", "area": "HR", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins HR9.15 bytes {"address": "9", "area": "HR", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins AR7 bytes {"address": "7", "area": "AR", "bit": "", "type": "word"} Some(1) Some(0) None b307
+reading fins AR9 bytes {"address": "9", "area": "AR", "bit": "", "type": "dword"} Some(1) Some(0) None b309b30a
+reading fins AR11 bytes {"address": "11", "area": "AR", "bit": "", "type": "signed"} Some(1) Some(0) None b30b
+reading fins AR13 bytes {"address": "13", "area": "AR", "bit": "", "type": "unsigned"} Some(1) Some(0) None b30d
+reading fins AR15 bytes {"address": "15", "area": "AR", "bit": "", "type": "real"} Some(1) Some(0) None b30fb310
+reading fins AR9.03 bytes {"address": "9", "area": "AR", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins AR9.15 bytes {"address": "9", "area": "AR", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins DM7 bytes {"address": "7", "area": "DM", "bit": "", "type": "word"} Some(1) Some(0) None 8207
+reading fins DM9 bytes {"address": "9", "area": "DM", "bit": "", "type": "dword"} Some(1) Some(0) None 8209820a
+reading fins DM11 bytes {"address": "11", "area": "DM", "bit": "", "type": "signed"} Some(1) Some(0) None 820b
+reading fins DM13 bytes {"address": "13", "area": "DM", "bit": "", "type": "unsigned"} Some(1) Some(0) None 820d
+reading fins DM15 bytes {"address": "15", "area": "DM", "bit": "", "type": "real"} Some(1) Some(0) None 820f8210
+reading fins DM9.03 bytes {"address": "9", "area": "DM", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins DM9.15 bytes {"address": "9", "area": "DM", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM7 bytes {"address": "7", "area": "EM", "bit": "", "type": "word"} Some(1) Some(0) None 9807
+reading fins EM9 bytes {"address": "9", "area": "EM", "bit": "", "type": "dword"} Some(1) Some(0) None 9809980a
+reading fins EM11 bytes {"address": "11", "area": "EM", "bit": "", "type": "signed"} Some(1) Some(0) None 980b
+reading fins EM13 bytes {"address": "13", "area": "EM", "bit": "", "type": "unsigned"} Some(1) Some(0) None 980d
+reading fins EM15 bytes {"address": "15", "area": "EM", "bit": "", "type": "real"} Some(1) Some(0) None 980f9810
+reading fins EM9.03 bytes {"address": "9", "area": "EM", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM9.15 bytes {"address": "9", "area": "EM", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM0:7 bytes {"address": "7", "area": "EM0", "bit": "", "type": "word"} Some(1) Some(0) None a007
+reading fins EM0:9 bytes {"address": "9", "area": "EM0", "bit": "", "type": "dword"} Some(1) Some(0) None a009a00a
+reading fins EM0:11 bytes {"address": "11", "area": "EM0", "bit": "", "type": "signed"} Some(1) Some(0) None a00b
+reading fins EM0:13 bytes {"address": "13", "area": "EM0", "bit": "", "type": "unsigned"} Some(1) Some(0) None a00d
+reading fins EM0:15 bytes {"address": "15", "area": "EM0", "bit": "", "type": "real"} Some(1) Some(0) None a00fa010
+reading fins EM0:9.03 bytes {"address": "9", "area": "EM0", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM0:9.15 bytes {"address": "9", "area": "EM0", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM1:7 bytes {"address": "7", "area": "EM1", "bit": "", "type": "word"} Some(1) Some(0) None a107
+reading fins EM1:9 bytes {"address": "9", "area": "EM1", "bit": "", "type": "dword"} Some(1) Some(0) None a109a10a
+reading fins EM1:11 bytes {"address": "11", "area": "EM1", "bit": "", "type": "signed"} Some(1) Some(0) None a10b
+reading fins EM1:13 bytes {"address": "13", "area": "EM1", "bit": "", "type": "unsigned"} Some(1) Some(0) None a10d
+reading fins EM1:15 bytes {"address": "15", "area": "EM1", "bit": "", "type": "real"} Some(1) Some(0) None a10fa110
+reading fins EM1:9.03 bytes {"address": "9", "area": "EM1", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM1:9.15 bytes {"address": "9", "area": "EM1", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM2:7 bytes {"address": "7", "area": "EM2", "bit": "", "type": "word"} Some(1) Some(0) None a207
+reading fins EM2:9 bytes {"address": "9", "area": "EM2", "bit": "", "type": "dword"} Some(1) Some(0) None a209a20a
+reading fins EM2:11 bytes {"address": "11", "area": "EM2", "bit": "", "type": "signed"} Some(1) Some(0) None a20b
+reading fins EM2:13 bytes {"address": "13", "area": "EM2", "bit": "", "type": "unsigned"} Some(1) Some(0) None a20d
+reading fins EM2:15 bytes {"address": "15", "area": "EM2", "bit": "", "type": "real"} Some(1) Some(0) None a20fa210
+reading fins EM2:9.03 bytes {"address": "9", "area": "EM2", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM2:9.15 bytes {"address": "9", "area": "EM2", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM3:7 bytes {"address": "7", "area": "EM3", "bit": "", "type": "word"} Some(1) Some(0) None a307
+reading fins EM3:9 bytes {"address": "9", "area": "EM3", "bit": "", "type": "dword"} Some(1) Some(0) None a309a30a
+reading fins EM3:11 bytes {"address": "11", "area": "EM3", "bit": "", "type": "signed"} Some(1) Some(0) None a30b
+reading fins EM3:13 bytes {"address": "13", "area": "EM3", "bit": "", "type": "unsigned"} Some(1) Some(0) None a30d
+reading fins EM3:15 bytes {"address": "15", "area": "EM3", "bit": "", "type": "real"} Some(1) Some(0) None a30fa310
+reading fins EM3:9.03 bytes {"address": "9", "area": "EM3", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM3:9.15 bytes {"address": "9", "area": "EM3", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM4:7 bytes {"address": "7", "area": "EM4", "bit": "", "type": "word"} Some(1) Some(0) None a407
+reading fins EM4:9 bytes {"address": "9", "area": "EM4", "bit": "", "type": "dword"} Some(1) Some(0) None a409a40a
+reading fins EM4:11 bytes {"address": "11", "area": "EM4", "bit": "", "type": "signed"} Some(1) Some(0) None a40b
+reading fins EM4:13 bytes {"address": "13", "area": "EM4", "bit": "", "type": "unsigned"} Some(1) Some(0) None a40d
+reading fins EM4:15 bytes {"address": "15", "area": "EM4", "bit": "", "type": "real"} Some(1) Some(0) None a40fa410
+reading fins EM4:9.03 bytes {"address": "9", "area": "EM4", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM4:9.15 bytes {"address": "9", "area": "EM4", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM5:7 bytes {"address": "7", "area": "EM5", "bit": "", "type": "word"} Some(1) Some(0) None a507
+reading fins EM5:9 bytes {"address": "9", "area": "EM5", "bit": "", "type": "dword"} Some(1) Some(0) None a509a50a
+reading fins EM5:11 bytes {"address": "11", "area": "EM5", "bit": "", "type": "signed"} Some(1) Some(0) None a50b
+reading fins EM5:13 bytes {"address": "13", "area": "EM5", "bit": "", "type": "unsigned"} Some(1) Some(0) None a50d
+reading fins EM5:15 bytes {"address": "15", "area": "EM5", "bit": "", "type": "real"} Some(1) Some(0) None a50fa510
+reading fins EM5:9.03 bytes {"address": "9", "area": "EM5", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM5:9.15 bytes {"address": "9", "area": "EM5", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM6:7 bytes {"address": "7", "area": "EM6", "bit": "", "type": "word"} Some(1) Some(0) None a607
+reading fins EM6:9 bytes {"address": "9", "area": "EM6", "bit": "", "type": "dword"} Some(1) Some(0) None a609a60a
+reading fins EM6:11 bytes {"address": "11", "area": "EM6", "bit": "", "type": "signed"} Some(1) Some(0) None a60b
+reading fins EM6:13 bytes {"address": "13", "area": "EM6", "bit": "", "type": "unsigned"} Some(1) Some(0) None a60d
+reading fins EM6:15 bytes {"address": "15", "area": "EM6", "bit": "", "type": "real"} Some(1) Some(0) None a60fa610
+reading fins EM6:9.03 bytes {"address": "9", "area": "EM6", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM6:9.15 bytes {"address": "9", "area": "EM6", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM7:7 bytes {"address": "7", "area": "EM7", "bit": "", "type": "word"} Some(1) Some(0) None a707
+reading fins EM7:9 bytes {"address": "9", "area": "EM7", "bit": "", "type": "dword"} Some(1) Some(0) None a709a70a
+reading fins EM7:11 bytes {"address": "11", "area": "EM7", "bit": "", "type": "signed"} Some(1) Some(0) None a70b
+reading fins EM7:13 bytes {"address": "13", "area": "EM7", "bit": "", "type": "unsigned"} Some(1) Some(0) None a70d
+reading fins EM7:15 bytes {"address": "15", "area": "EM7", "bit": "", "type": "real"} Some(1) Some(0) None a70fa710
+reading fins EM7:9.03 bytes {"address": "9", "area": "EM7", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM7:9.15 bytes {"address": "9", "area": "EM7", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM8:7 bytes {"address": "7", "area": "EM8", "bit": "", "type": "word"} Some(1) Some(0) None a807
+reading fins EM8:9 bytes {"address": "9", "area": "EM8", "bit": "", "type": "dword"} Some(1) Some(0) None a809a80a
+reading fins EM8:11 bytes {"address": "11", "area": "EM8", "bit": "", "type": "signed"} Some(1) Some(0) None a80b
+reading fins EM8:13 bytes {"address": "13", "area": "EM8", "bit": "", "type": "unsigned"} Some(1) Some(0) None a80d
+reading fins EM8:15 bytes {"address": "15", "area": "EM8", "bit": "", "type": "real"} Some(1) Some(0) None a80fa810
+reading fins EM8:9.03 bytes {"address": "9", "area": "EM8", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM8:9.15 bytes {"address": "9", "area": "EM8", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM9:7 bytes {"address": "7", "area": "EM9", "bit": "", "type": "word"} Some(1) Some(0) None a907
+reading fins EM9:9 bytes {"address": "9", "area": "EM9", "bit": "", "type": "dword"} Some(1) Some(0) None a909a90a
+reading fins EM9:11 bytes {"address": "11", "area": "EM9", "bit": "", "type": "signed"} Some(1) Some(0) None a90b
+reading fins EM9:13 bytes {"address": "13", "area": "EM9", "bit": "", "type": "unsigned"} Some(1) Some(0) None a90d
+reading fins EM9:15 bytes {"address": "15", "area": "EM9", "bit": "", "type": "real"} Some(1) Some(0) None a90fa910
+reading fins EM9:9.03 bytes {"address": "9", "area": "EM9", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM9:9.15 bytes {"address": "9", "area": "EM9", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM10:7 bytes {"address": "7", "area": "EM10", "bit": "", "type": "word"} Some(1) Some(0) None aa07
+reading fins EM10:9 bytes {"address": "9", "area": "EM10", "bit": "", "type": "dword"} Some(1) Some(0) None aa09aa0a
+reading fins EM10:11 bytes {"address": "11", "area": "EM10", "bit": "", "type": "signed"} Some(1) Some(0) None aa0b
+reading fins EM10:13 bytes {"address": "13", "area": "EM10", "bit": "", "type": "unsigned"} Some(1) Some(0) None aa0d
+reading fins EM10:15 bytes {"address": "15", "area": "EM10", "bit": "", "type": "real"} Some(1) Some(0) None aa0faa10
+reading fins EM10:9.03 bytes {"address": "9", "area": "EM10", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM10:9.15 bytes {"address": "9", "area": "EM10", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM11:7 bytes {"address": "7", "area": "EM11", "bit": "", "type": "word"} Some(1) Some(0) None ab07
+reading fins EM11:9 bytes {"address": "9", "area": "EM11", "bit": "", "type": "dword"} Some(1) Some(0) None ab09ab0a
+reading fins EM11:11 bytes {"address": "11", "area": "EM11", "bit": "", "type": "signed"} Some(1) Some(0) None ab0b
+reading fins EM11:13 bytes {"address": "13", "area": "EM11", "bit": "", "type": "unsigned"} Some(1) Some(0) None ab0d
+reading fins EM11:15 bytes {"address": "15", "area": "EM11", "bit": "", "type": "real"} Some(1) Some(0) None ab0fab10
+reading fins EM11:9.03 bytes {"address": "9", "area": "EM11", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM11:9.15 bytes {"address": "9", "area": "EM11", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM12:7 bytes {"address": "7", "area": "EM12", "bit": "", "type": "word"} Some(1) Some(0) None ac07
+reading fins EM12:9 bytes {"address": "9", "area": "EM12", "bit": "", "type": "dword"} Some(1) Some(0) None ac09ac0a
+reading fins EM12:11 bytes {"address": "11", "area": "EM12", "bit": "", "type": "signed"} Some(1) Some(0) None ac0b
+reading fins EM12:13 bytes {"address": "13", "area": "EM12", "bit": "", "type": "unsigned"} Some(1) Some(0) None ac0d
+reading fins EM12:15 bytes {"address": "15", "area": "EM12", "bit": "", "type": "real"} Some(1) Some(0) None ac0fac10
+reading fins EM12:9.03 bytes {"address": "9", "area": "EM12", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM12:9.15 bytes {"address": "9", "area": "EM12", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM13:7 bytes {"address": "7", "area": "EM13", "bit": "", "type": "word"} Some(1) Some(0) None ad07
+reading fins EM13:9 bytes {"address": "9", "area": "EM13", "bit": "", "type": "dword"} Some(1) Some(0) None ad09ad0a
+reading fins EM13:11 bytes {"address": "11", "area": "EM13", "bit": "", "type": "signed"} Some(1) Some(0) None ad0b
+reading fins EM13:13 bytes {"address": "13", "area": "EM13", "bit": "", "type": "unsigned"} Some(1) Some(0) None ad0d
+reading fins EM13:15 bytes {"address": "15", "area": "EM13", "bit": "", "type": "real"} Some(1) Some(0) None ad0fad10
+reading fins EM13:9.03 bytes {"address": "9", "area": "EM13", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM13:9.15 bytes {"address": "9", "area": "EM13", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM14:7 bytes {"address": "7", "area": "EM14", "bit": "", "type": "word"} Some(1) Some(0) None ae07
+reading fins EM14:9 bytes {"address": "9", "area": "EM14", "bit": "", "type": "dword"} Some(1) Some(0) None ae09ae0a
+reading fins EM14:11 bytes {"address": "11", "area": "EM14", "bit": "", "type": "signed"} Some(1) Some(0) None ae0b
+reading fins EM14:13 bytes {"address": "13", "area": "EM14", "bit": "", "type": "unsigned"} Some(1) Some(0) None ae0d
+reading fins EM14:15 bytes {"address": "15", "area": "EM14", "bit": "", "type": "real"} Some(1) Some(0) None ae0fae10
+reading fins EM14:9.03 bytes {"address": "9", "area": "EM14", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM14:9.15 bytes {"address": "9", "area": "EM14", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM15:7 bytes {"address": "7", "area": "EM15", "bit": "", "type": "word"} Some(1) Some(0) None af07
+reading fins EM15:9 bytes {"address": "9", "area": "EM15", "bit": "", "type": "dword"} Some(1) Some(0) None af09af0a
+reading fins EM15:11 bytes {"address": "11", "area": "EM15", "bit": "", "type": "signed"} Some(1) Some(0) None af0b
+reading fins EM15:13 bytes {"address": "13", "area": "EM15", "bit": "", "type": "unsigned"} Some(1) Some(0) None af0d
+reading fins EM15:15 bytes {"address": "15", "area": "EM15", "bit": "", "type": "real"} Some(1) Some(0) None af0faf10
+reading fins EM15:9.03 bytes {"address": "9", "area": "EM15", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM15:9.15 bytes {"address": "9", "area": "EM15", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM16:7 bytes {"address": "7", "area": "EM16", "bit": "", "type": "word"} Some(1) Some(0) None 6007
+reading fins EM16:9 bytes {"address": "9", "area": "EM16", "bit": "", "type": "dword"} Some(1) Some(0) None 6009600a
+reading fins EM16:11 bytes {"address": "11", "area": "EM16", "bit": "", "type": "signed"} Some(1) Some(0) None 600b
+reading fins EM16:13 bytes {"address": "13", "area": "EM16", "bit": "", "type": "unsigned"} Some(1) Some(0) None 600d
+reading fins EM16:15 bytes {"address": "15", "area": "EM16", "bit": "", "type": "real"} Some(1) Some(0) None 600f6010
+reading fins EM16:9.03 bytes {"address": "9", "area": "EM16", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM16:9.15 bytes {"address": "9", "area": "EM16", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM17:7 bytes {"address": "7", "area": "EM17", "bit": "", "type": "word"} Some(1) Some(0) None 6107
+reading fins EM17:9 bytes {"address": "9", "area": "EM17", "bit": "", "type": "dword"} Some(1) Some(0) None 6109610a
+reading fins EM17:11 bytes {"address": "11", "area": "EM17", "bit": "", "type": "signed"} Some(1) Some(0) None 610b
+reading fins EM17:13 bytes {"address": "13", "area": "EM17", "bit": "", "type": "unsigned"} Some(1) Some(0) None 610d
+reading fins EM17:15 bytes {"address": "15", "area": "EM17", "bit": "", "type": "real"} Some(1) Some(0) None 610f6110
+reading fins EM17:9.03 bytes {"address": "9", "area": "EM17", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM17:9.15 bytes {"address": "9", "area": "EM17", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM18:7 bytes {"address": "7", "area": "EM18", "bit": "", "type": "word"} Some(1) Some(0) None 6207
+reading fins EM18:9 bytes {"address": "9", "area": "EM18", "bit": "", "type": "dword"} Some(1) Some(0) None 6209620a
+reading fins EM18:11 bytes {"address": "11", "area": "EM18", "bit": "", "type": "signed"} Some(1) Some(0) None 620b
+reading fins EM18:13 bytes {"address": "13", "area": "EM18", "bit": "", "type": "unsigned"} Some(1) Some(0) None 620d
+reading fins EM18:15 bytes {"address": "15", "area": "EM18", "bit": "", "type": "real"} Some(1) Some(0) None 620f6210
+reading fins EM18:9.03 bytes {"address": "9", "area": "EM18", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM18:9.15 bytes {"address": "9", "area": "EM18", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM19:7 bytes {"address": "7", "area": "EM19", "bit": "", "type": "word"} Some(1) Some(0) None 6307
+reading fins EM19:9 bytes {"address": "9", "area": "EM19", "bit": "", "type": "dword"} Some(1) Some(0) None 6309630a
+reading fins EM19:11 bytes {"address": "11", "area": "EM19", "bit": "", "type": "signed"} Some(1) Some(0) None 630b
+reading fins EM19:13 bytes {"address": "13", "area": "EM19", "bit": "", "type": "unsigned"} Some(1) Some(0) None 630d
+reading fins EM19:15 bytes {"address": "15", "area": "EM19", "bit": "", "type": "real"} Some(1) Some(0) None 630f6310
+reading fins EM19:9.03 bytes {"address": "9", "area": "EM19", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM19:9.15 bytes {"address": "9", "area": "EM19", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM20:7 bytes {"address": "7", "area": "EM20", "bit": "", "type": "word"} Some(1) Some(0) None 6407
+reading fins EM20:9 bytes {"address": "9", "area": "EM20", "bit": "", "type": "dword"} Some(1) Some(0) None 6409640a
+reading fins EM20:11 bytes {"address": "11", "area": "EM20", "bit": "", "type": "signed"} Some(1) Some(0) None 640b
+reading fins EM20:13 bytes {"address": "13", "area": "EM20", "bit": "", "type": "unsigned"} Some(1) Some(0) None 640d
+reading fins EM20:15 bytes {"address": "15", "area": "EM20", "bit": "", "type": "real"} Some(1) Some(0) None 640f6410
+reading fins EM20:9.03 bytes {"address": "9", "area": "EM20", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM20:9.15 bytes {"address": "9", "area": "EM20", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM21:7 bytes {"address": "7", "area": "EM21", "bit": "", "type": "word"} Some(1) Some(0) None 6507
+reading fins EM21:9 bytes {"address": "9", "area": "EM21", "bit": "", "type": "dword"} Some(1) Some(0) None 6509650a
+reading fins EM21:11 bytes {"address": "11", "area": "EM21", "bit": "", "type": "signed"} Some(1) Some(0) None 650b
+reading fins EM21:13 bytes {"address": "13", "area": "EM21", "bit": "", "type": "unsigned"} Some(1) Some(0) None 650d
+reading fins EM21:15 bytes {"address": "15", "area": "EM21", "bit": "", "type": "real"} Some(1) Some(0) None 650f6510
+reading fins EM21:9.03 bytes {"address": "9", "area": "EM21", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM21:9.15 bytes {"address": "9", "area": "EM21", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM22:7 bytes {"address": "7", "area": "EM22", "bit": "", "type": "word"} Some(1) Some(0) None 6607
+reading fins EM22:9 bytes {"address": "9", "area": "EM22", "bit": "", "type": "dword"} Some(1) Some(0) None 6609660a
+reading fins EM22:11 bytes {"address": "11", "area": "EM22", "bit": "", "type": "signed"} Some(1) Some(0) None 660b
+reading fins EM22:13 bytes {"address": "13", "area": "EM22", "bit": "", "type": "unsigned"} Some(1) Some(0) None 660d
+reading fins EM22:15 bytes {"address": "15", "area": "EM22", "bit": "", "type": "real"} Some(1) Some(0) None 660f6610
+reading fins EM22:9.03 bytes {"address": "9", "area": "EM22", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM22:9.15 bytes {"address": "9", "area": "EM22", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM23:7 bytes {"address": "7", "area": "EM23", "bit": "", "type": "word"} Some(1) Some(0) None 6707
+reading fins EM23:9 bytes {"address": "9", "area": "EM23", "bit": "", "type": "dword"} Some(1) Some(0) None 6709670a
+reading fins EM23:11 bytes {"address": "11", "area": "EM23", "bit": "", "type": "signed"} Some(1) Some(0) None 670b
+reading fins EM23:13 bytes {"address": "13", "area": "EM23", "bit": "", "type": "unsigned"} Some(1) Some(0) None 670d
+reading fins EM23:15 bytes {"address": "15", "area": "EM23", "bit": "", "type": "real"} Some(1) Some(0) None 670f6710
+reading fins EM23:9.03 bytes {"address": "9", "area": "EM23", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM23:9.15 bytes {"address": "9", "area": "EM23", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM24:7 bytes {"address": "7", "area": "EM24", "bit": "", "type": "word"} Some(1) Some(0) None 6807
+reading fins EM24:9 bytes {"address": "9", "area": "EM24", "bit": "", "type": "dword"} Some(1) Some(0) None 6809680a
+reading fins EM24:11 bytes {"address": "11", "area": "EM24", "bit": "", "type": "signed"} Some(1) Some(0) None 680b
+reading fins EM24:13 bytes {"address": "13", "area": "EM24", "bit": "", "type": "unsigned"} Some(1) Some(0) None 680d
+reading fins EM24:15 bytes {"address": "15", "area": "EM24", "bit": "", "type": "real"} Some(1) Some(0) None 680f6810
+reading fins EM24:9.03 bytes {"address": "9", "area": "EM24", "bit": "3", "type": "bit"} Some(1) Some(0) None 01
+reading fins EM24:9.15 bytes {"address": "9", "area": "EM24", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+reading fins DM65535 bytes {"address": "65535", "area": "DM", "bit": "", "type": "word"} Some(1) Some(0) None 7dff
+reading fins DM65534 bytes {"address": "65534", "area": "DM", "bit": "", "type": "dword"} Some(1) Some(0) None 7dfe7dff
+reading fins CIO65535.15 bytes {"address": "65535", "area": "CIO", "bit": "15", "type": "bit"} Some(1) Some(0) None 01
+read code=b0 word=7 bit=0 count=10
+read code=30 word=9 bit=3 count=1998
+read code=30 word=65535 bit=15 count=1
+read code=b1 word=7 bit=0 count=10
+read code=31 word=9 bit=3 count=13
+read code=b2 word=7 bit=0 count=10
+read code=32 word=9 bit=3 count=13
+read code=b3 word=7 bit=0 count=10
+read code=33 word=9 bit=3 count=13
+read code=82 word=7 bit=0 count=200
+read code=82 word=65534 bit=0 count=2
+read code=02 word=9 bit=3 count=13
+read code=98 word=7 bit=0 count=10
+read code=0a word=9 bit=3 count=13
+read code=a0 word=7 bit=0 count=10
+read code=20 word=9 bit=3 count=13
+read code=a1 word=7 bit=0 count=10
+read code=21 word=9 bit=3 count=13
+read code=a2 word=7 bit=0 count=10
+read code=22 word=9 bit=3 count=13
+read code=a3 word=7 bit=0 count=10
+read code=23 word=9 bit=3 count=13
+read code=a4 word=7 bit=0 count=10
+read code=24 word=9 bit=3 count=13
+read code=a5 word=7 bit=0 count=10
+read code=25 word=9 bit=3 count=13
+read code=a6 word=7 bit=0 count=10
+read code=26 word=9 bit=3 count=13
+read code=a7 word=7 bit=0 count=10
+read code=27 word=9 bit=3 count=13
+read code=a8 word=7 bit=0 count=10
+read code=28 word=9 bit=3 count=13
+read code=a9 word=7 bit=0 count=10
+read code=29 word=9 bit=3 count=13
+read code=aa word=7 bit=0 count=10
+read code=2a word=9 bit=3 count=13
+read code=ab word=7 bit=0 count=10
+read code=2b word=9 bit=3 count=13
+read code=ac word=7 bit=0 count=10
+read code=2c word=9 bit=3 count=13
+read code=ad word=7 bit=0 count=10
+read code=2d word=9 bit=3 count=13
+read code=ae word=7 bit=0 count=10
+read code=2e word=9 bit=3 count=13
+read code=af word=7 bit=0 count=10
+read code=2f word=9 bit=3 count=13
+read code=60 word=7 bit=0 count=10
+read code=e0 word=9 bit=3 count=13
+read code=61 word=7 bit=0 count=10
+read code=e1 word=9 bit=3 count=13
+read code=62 word=7 bit=0 count=10
+read code=e2 word=9 bit=3 count=13
+read code=63 word=7 bit=0 count=10
+read code=e3 word=9 bit=3 count=13
+read code=64 word=7 bit=0 count=10
+read code=e4 word=9 bit=3 count=13
+read code=65 word=7 bit=0 count=10
+read code=e5 word=9 bit=3 count=13
+read code=66 word=7 bit=0 count=10
+read code=e6 word=9 bit=3 count=13
+read code=67 word=7 bit=0 count=10
+read code=e7 word=9 bit=3 count=13
+read code=68 word=7 bit=0 count=10
+read code=e8 word=9 bit=3 count=13
+fault end [Loss { cause: 1 }]
+browse CIO0 CIO0 Â· CJ2M-CPU SIM 2.00 ["CIO"] {"address": "0", "area": "CIO", "bit": "", "type": "word"}
+browse CIO1 CIO1 Â· CJ2M-CPU SIM 2.00 ["CIO"] {"address": "1", "area": "CIO", "bit": "", "type": "word"}
+browse DM12 DM12 Â· CJ2M-CPU SIM 2.00 ["DM"] {"address": "12", "area": "DM", "bit": "", "type": "word"}
+browse DM14 DM14 Â· CJ2M-CPU SIM 2.00 ["DM"] {"address": "14", "area": "DM", "bit": "", "type": "word"}
+browse EM24:5 EM24:5 Â· CJ2M-CPU SIM 2.00 ["EM24"] {"address": "5", "area": "EM24", "bit": "", "type": "word"}
+parse "DM0" Ok("DM0")
+parse "EM:0" Err("Only a banked EM address uses a colon")
+parse "EM0:1" Ok("EM0:1")
+parse "EM25:0" Err("Unsupported EM bank")
+parse "EM1" Ok("EM1")
+parse "CIO0.16" Err("Point type/bit/range mismatch")
+parse "CIO0.5" Ok("CIO0.05")
+parse "DM65536" Err("Invalid word")
+parse "dm0" Err("Invalid memory area")
+parse "DM0;" Err("Invalid word")
+parse "XX0" Err("Invalid memory area")
+parse "DM-1" Err("Invalid memory area")
+parse "WR1:0" Err("Invalid memory area")
+parse "" Err("Missing word")
+parse "." Err("Invalid bit")
+parse "EM24:65535.15" Ok("EM24:65535.15")
+values DM 65535 "" real Err("Point type/bit/range mismatch")
+values DM 0 "1" word Err("Point type/bit/range mismatch")
+values DM 0 "" bit Err("Point type/bit/range mismatch")
+values DM 0 "" float Err("Invalid point type")
+values EM24 0 "" dword Ok({"address": "0", "area": "EM24", "bit": "", "type": "dword"})
+values EM25 0 "" word Err("Unsupported EM bank")
+values HR 65534 "" dword Ok({"address": "65534", "area": "HR", "bit": "", "type": "dword"})

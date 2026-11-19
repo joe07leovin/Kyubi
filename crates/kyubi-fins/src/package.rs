@@ -217,14 +217,20 @@ impl Active {
         }
         let mut events = Vec::new();
         for (channel, p) in &self.points {
-            let mut payload = Vec::new();
+            let mut device = Vec::new();
             for unit in p.start()..p.start() + p.kind.units() {
-                payload.extend(
+                device.extend(
                     units
                         .get(&(p.area, p.bit.is_some(), unit))
                         .ok_or(Error::Protocol)?,
                 );
             }
+            // The point's reviewed layout on the shared translation port seals the value.
+            let payload = p
+                .kind
+                .layout()
+                .payload(&channel.address, &device)
+                .map_err(|_| Error::Protocol)?;
             events.push(WireEvent::Reading {
                 selected: channel.clone(),
                 sample: WireSample {
@@ -354,6 +360,7 @@ impl Active {
                     Err(e) => return Err(failure(e)),
                 }
             }
+            let kind = point::Kind::word().map_err(|_| SourceFailure::Configuration)?;
             self.discovery = Some(
                 readable
                     .into_iter()
@@ -362,7 +369,7 @@ impl Active {
                             area,
                             word,
                             bit: None,
-                            kind: point::Kind::Word,
+                            kind,
                         };
                         let channel = p.channel();
                         DiscoveredChannel {

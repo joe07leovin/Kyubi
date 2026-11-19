@@ -163,6 +163,11 @@ impl FieldLanguage {
         self.encoding
     }
 
+    /// Device bytes per value, the read extent of this layout.
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
+
     /// Sealed payload bytes for one device value read at `address`.
     /// # Errors
     /// The value does not match the layout.
