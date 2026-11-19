@@ -41,6 +41,22 @@ output, signed, live) without a command line or a config file. Ask mode stays a 
 - Data key per line: [API] front door returns it now; [ADD] Kyubi has it, add it to the setup
   port with tests; [LATER] feature missing, region kept, "not available in this version".
 
+## Site templates (owner 2026-11-19: "keep a form as a saved template for rapid onboarding")
+- "Save as template" from a signed draft; "Start from template" for a new site. A template is the
+  draft with per-site values left as blanks: the adapter's field declaration marks per-site
+  fields (address, host, certificate, every secret); everything else is kept, with the schema,
+  outputs and the site's naming corrections as a naming pack. Secrets and certificates are never
+  in a template.
+- Templates are versioned and signed like settings; a site records the template and version it
+  started from. Sharing through Nexo and "update sites from v2" wait for the multi-site screens.
+- Tests: a template never contains a secret or per-site value; a site from a template differs
+  from its source only in the filled blanks; a template from an older adapter version is
+  refused with the reason.
+
+## Owner checkpoint
+After step 1 is on screen, stop and post a screenshot beside v26 for the owner to tweak; build
+steps 2-6 after his answer, screen by screen.
+
 ## Checklist (v26 Form, each line done with a screenshot crop, or why not)
 Shell: stepper with the six steps and each step's "what is missing" hint (v26: "type the
 site's name", "pick a schema", "upload the file", "accept the comparison with the standard").
