@@ -173,3 +173,11 @@ checkpoint); 1, 2, 3 and 8 workers seal identical bytes; the swap test passes; t
 over-budget refusal rolls back exactly with the per-rule journal. Target (5 % case p99 at or
 under 250 ms) is met here; the laptop number, the reference, is still the owner's step (the
 laptop was 2-3x slower than this box in round 1).
+
+## Reviewer, laptop (2026-11-19, Windows 16 GB, release, the reference)
+- 5 % case: p50 0.227 s (meets 0.25 s), p99 0.824 s (misses); p99 phases evaluate 576 ms,
+  encode 176 ms, inputs 40 ms. First batch 5.99 s (every slot counts as changed at start).
+- Worst case p99 4.46 s (main this afternoon: 29.0 s). Restart 20,000 points 2.6 s,
+  byte-identical; 30-day month passes; affected run passed.
+Merged for the gain (no regression, equivalence proven). Target open: p99 and the first batch
+on the laptop; next round from the p99 phases, not guessed.

@@ -4,6 +4,10 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-19
+- The rules engine works only on what changed (results sealed on change, a full checkpoint now
+  and then, flat read tables built from the plant model): on the laptop a second with 5 % of
+  values changing takes 0.23 s typically (was up to 29 s), the slowest 1 % 0.8 s; results are
+  identical to before. (tasks/lanes/rules-speed.md)
 - One shared protocol layer (connect, TLS, login, reconnect, bounded buffers) every adapter
   can use, and the Sparkplug B codec in its own library; Kyubi now reads MQTT (Sparkplug B and
   five more languages) and writes Sparkplug commands through the gateway, which takes write
