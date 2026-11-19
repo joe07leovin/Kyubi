@@ -8,6 +8,7 @@ use serde::{
 };
 use std::fmt;
 pub(crate) enum Reply {
+    LinkAdmin(kyubi_engine_api::link::AdminReply),
     Look(Box<LookReply>),
     Review(ReviewResult),
     Job(JobHandle),
@@ -17,6 +18,7 @@ pub(crate) enum Reply {
 impl Serialize for Reply {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         match self {
+            Self::LinkAdmin(value) => value.serialize(s),
             Self::Look(value) => Look(value).serialize(s),
             Self::Review(value) => value.serialize(s),
             Self::Job(value) => value.serialize(s),
@@ -29,6 +31,7 @@ struct Look<'a>(&'a LookReply);
 impl Serialize for Look<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         match self.0 {
+            LookReply::Sites(value) => value.serialize(s),
             LookReply::Status(value) => Status(value).serialize(s),
             LookReply::Health(value) => value.serialize(s),
             LookReply::Lag(value) => value.serialize(s),

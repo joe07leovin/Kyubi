@@ -19,6 +19,8 @@ pub struct Channels {
     pub mapping_catalog: Option<Vec<kyubi_core::SourceChannel>>,
     /// `[edge] id`, if the file sets it.
     pub edge: Option<EdgeId>,
+    /// Approved site for newly sealed records; older evidence retains the box identity.
+    pub site: Option<EdgeId>,
     /// Captured schema selection and resolver. No selection retains exact addresses.
     pub context: Engine,
     context_selection: Selection,
@@ -79,6 +81,7 @@ struct BackfillSection {
 struct EdgeSection {
     /// This edge's id (ADR 0004): `[a-z0-9-]`, 1 to 64 characters.
     id: String,
+    site: Option<String>,
     /// The raw log's folder; `data/raw` if not set.
     log_dir: Option<PathBuf>,
     business_log_dir: Option<PathBuf>,
@@ -170,6 +173,7 @@ impl Channels {
             .as_ref()
             .and_then(|edge| edge.business_log_dir.clone());
         let state_dir = file.edge.as_ref().and_then(|edge| edge.state_dir.clone());
+        let site = file.edge.as_ref().and_then(|e| e.site.as_ref()).map(|s| EdgeId::new(s.clone())).transpose()?;
         let edge = file
             .edge
             .map(|edge| EdgeId::new(edge.id.as_str()).map_err(|e| anyhow!("[edge] id: {e}")))
@@ -193,6 +197,7 @@ impl Channels {
             installed,
             installed_channels,
             mapping_catalog: None,
+            site,
             edge,
             context: Engine::empty(crate::settings::bootstrap().runtime.runtime_input_max_bytes),
             context_selection: file.context,

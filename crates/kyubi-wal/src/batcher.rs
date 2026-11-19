@@ -29,7 +29,12 @@ impl From<&WalConfig> for BatchPolicy {
     fn from(c: &WalConfig) -> Self {
         Self {
             max_records: c.max_batch_records,
-            max_bytes: c.max_batch_bytes,
+            // Reserve the maximum attribution overhead for the complete batch.
+            max_bytes: c
+                .max_batch_bytes
+                .saturating_sub(c.site.as_ref().map_or(0, |s| {
+                    (1 + 4 + s.as_str().len()).saturating_mul(c.max_batch_records)
+                })),
             max_wait: c.max_batch_wait,
         }
     }

@@ -17,6 +17,13 @@ use x509_cert::{
 /// Redacted errors preserve existing material and never contain private bytes.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// Original parser, signature or certificate-builder failure, retained for diagnostics.
+    #[error("certificate operation failed: {source}")]
+    Cause {
+        /// Original typed causal chain; no key material is formatted by these parsers.
+        #[source]
+        source: std::sync::Arc<dyn std::error::Error + Send + Sync>,
+    },
     /// Local file operation failed.
     #[error("certificate storage operation failed: {0}")]
     Io(#[from] std::io::Error),
@@ -44,6 +51,14 @@ pub enum Error {
     /// Preparation happened but completion evidence failed.
     #[error("local action may have completed; inspect before retrying")]
     Uncertain,
+}
+impl Error {
+    /// Preserve a typed cause at the shared certificate boundary.
+    pub fn cause(source: impl std::error::Error + Send + Sync + 'static) -> Self {
+        Self::Cause {
+            source: std::sync::Arc::new(source),
+        }
+    }
 }
 /// SHA-256 of exact bytes, independent of any protocol's display fingerprint.
 pub fn fingerprint(bytes: &[u8]) -> String {

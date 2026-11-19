@@ -533,3 +533,26 @@ async fn a_writer_needs_a_sealing_log() {
         Some(WalError::WrongMode { .. })
     ));
 }
+
+#[tokio::test]
+async fn enrolled_site_survives_restart_without_rewriting_earlier_records() {
+    let e = env();
+    let mut writer = e.writer(e.builder()).await;
+    let old = writer.append(sample_records(0..3)).await.unwrap();
+    writer.close().await.unwrap();
+    let site = kyubi_core::EdgeId::new("plant-one").unwrap();
+    let mut writer = e.writer(e.builder().site(Some(site.clone()))).await;
+    let new = writer.append(sample_records(0..3)).await.unwrap();
+    writer.close().await.unwrap();
+    let writer = e.writer(e.builder().site(Some(site.clone()))).await;
+    let replay = replay_all(&writer, SeqId::FIRST).await;
+    assert_eq!(&replay[..old.len()], &old);
+    assert_eq!(&replay[old.len()..], &new);
+    assert!(
+        old.iter()
+            .all(|r| r.site(&sample_log()) == &sample_log().edge)
+    );
+    assert!(new.iter().all(|r| r.site(&sample_log()) == &site));
+    verify(&sample_log(), &replay).unwrap();
+    writer.close().await.unwrap();
+}

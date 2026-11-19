@@ -1,0 +1,14 @@
+[[case]]
+id = "sealed-link"
+artifact = "{root}/target/debug/sealed-link{suffix}"
+manifest_command = ["{root}/target/debug/sealed-link{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/template-source/smoke.toml"
+source_case = "template-source-queue"
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "template-source", "-p", "sealed-link", "-p", "kyubi-nexo", "--example", "copy_witness"]]
+requires_commands = ["openssl"]
+simulator_command = ["{python}", "{root}/connectors/sealed-link/simulate.py", "{binary}", "{port}", "{receipts}", "{config}"]
+ready_line = "READY (?P<endpoint>[^ ]+) (?P<ca>[^|]+)\\|(?P<ca_sha256>[a-f0-9]+) (?P<certificate>[^|]+)\\|(?P<certificate_sha256>[a-f0-9]+) (?P<site>[^\\r\\n]+)"
+settings = { endpoint = "https://{endpoint}/v1/link", site = "{site}", ca = "{ca}", ca_sha256 = "{ca_sha256}", certificate = "{certificate}", certificate_sha256 = "{certificate_sha256}", client_key = "env:KYUBI_LINK_KEY" }
+environment_files = { KYUBI_LINK_KEY = { path = "{work}/link-fixture/box.key", max_bytes = 65536 } }
+consumed_kinds = ["reading", "gap", "other"]
+duplicates = "identical-evidence"

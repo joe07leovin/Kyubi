@@ -26,7 +26,7 @@ const SINK_DATA: &str = "kyubi-sql-sink";
 const PLANT_SOURCE: &str = "kyubi-plant-source";
 const PUSH_SOURCE: &str = "kyubi-push-source";
 const COMMAND: &str = "kyubi-command";
-const NEW: [&str; 8] = [
+const NEW: [&str; 9] = [
     "kyubi-opcua-common",
     "kyubi-opcua-write",
     "kyubi-command-mqtt",
@@ -35,6 +35,7 @@ const NEW: [&str; 8] = [
     "kyubi-front-door",
     "kyubi-rules-lang",
     "kyubi-rules-engine",
+    "kyubi-nexo",
 ];
 const ADAPTERS: &[&str] = &[
     "kyubi-wal",
@@ -315,6 +316,8 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             CONTEXT,
             CLR,
             NAMES,
+            // Neutral capability/value ports; this does not admit a central engine or HTTP server.
+            "kyubi-engine-api",
             // Shared page delivery/intake framework used by the business starter.
             "kyubi-ingest-json",
             "kyubi-source-process",

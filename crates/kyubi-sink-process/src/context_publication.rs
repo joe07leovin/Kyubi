@@ -73,6 +73,7 @@ impl Layout {
         }
         for k in [
             "point_identity",
+            "site",
             "log",
             "sequence",
             "version",
@@ -120,7 +121,7 @@ impl Layout {
         let Record::ContextSnapshot(snapshot) = envelope.record() else {
             return Ok(vec![]);
         };
-        self.render(log, envelope.id(), snapshot)
+        self.render_at_site(log, envelope.id(), snapshot, envelope.site(log))
     }
     /// Render an admitted neutral projection while preserving the original sealed position.
     pub fn render(
@@ -128,6 +129,19 @@ impl Layout {
         log: &LogId,
         sequence: kyubi_core::SeqId,
         snapshot: &kyubi_core::context_rows::Snapshot,
+    ) -> Result<Vec<(String, String, Vec<u8>)>, Error> {
+        self.render_at_site(log, sequence, snapshot, &log.edge)
+    }
+    /// Render attribution carried by the sealed envelope.
+    ///
+    /// # Errors
+    /// Refuses invalid snapshots, missing or ambiguous selections, or JSON encoding failures.
+    pub fn render_at_site(
+        &self,
+        log: &LogId,
+        sequence: kyubi_core::SeqId,
+        snapshot: &kyubi_core::context_rows::Snapshot,
+        site: &kyubi_core::EdgeId,
     ) -> Result<Vec<(String, String, Vec<u8>)>, Error> {
         snapshot
             .validate()
@@ -155,6 +169,7 @@ impl Layout {
                     .filter(|row| self.groups.values().any(|group| belongs(row, group)))
                     .collect();
                 let mut value = serde_json::Map::from_iter([
+                    ("site".into(), json!(site.as_str())),
                     ("log".into(), json!(log.genesis().to_string())),
                     ("sequence".into(), json!(sequence.get())),
                     ("version".into(), json!(snapshot.version)),

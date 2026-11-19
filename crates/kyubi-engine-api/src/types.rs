@@ -195,6 +195,13 @@ pub struct ReadBudget {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LookQuery {
+    /// Bounded plant or central site observations.
+    Sites {
+        /// Last returned box identity; absent starts the page.
+        after: Option<Name>,
+        /// Maximum sites.
+        limit: NonZeroUsize,
+    },
     /// Existing operational snapshot, not an inferred healthy state.
     Status {},
     /// Engine health.
@@ -271,7 +278,8 @@ impl LookQuery {
     /// The page size a query asks for, so a transport can refuse one above its budget.
     pub fn limit(&self) -> Option<NonZeroUsize> {
         match self {
-            Self::Alarms { limit, .. }
+            Self::Sites { limit, .. }
+            | Self::Alarms { limit, .. }
             | Self::Readings { limit, .. }
             | Self::Plant { limit, .. }
             | Self::Machines { limit, .. }
@@ -343,6 +351,8 @@ impl LogEntry {
 /// Reuses the existing operational/alarm shapes rather than defining a second engine status.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LookReply {
+    /// Plant or central site observations in the same shape.
+    Sites(Page<crate::sites::Site>),
     /// Existing status snapshot.
     Status(Box<Snapshot>),
     /// Engine health.
@@ -375,7 +385,8 @@ impl LookReply {
     pub fn answers(&self, query: &LookQuery) -> bool {
         matches!(
             (query, self),
-            (LookQuery::Status {}, Self::Status(_))
+            (LookQuery::Sites { .. }, Self::Sites(_))
+                | (LookQuery::Status {}, Self::Status(_))
                 | (LookQuery::Health {}, Self::Health(_))
                 | (LookQuery::Lag {}, Self::Lag(_))
                 | (LookQuery::Alarms { .. }, Self::Alarms(_))
@@ -394,6 +405,7 @@ impl LookReply {
     pub fn items(&self) -> usize {
         match self {
             Self::Status(s) => s.sources.len().max(s.faces.len()),
+            Self::Sites(p) => p.items.len(),
             Self::Alarms(p) => p.items.len(),
             Self::Lag(p) => p.len(),
             Self::Log(p) => p.items.len(),

@@ -1,0 +1,21 @@
+{
+  "format_version": 1,
+  "adapter": {
+    "id": "kyubi-site",
+    "label": "Approved site",
+    "description": "The site newly sealed records belong to; does not change the box identity, its log, its sources or its links",
+    "actions": [],
+    "fields": [
+      {
+        "id": "site",
+        "label": "Site",
+        "help": "The site a central approved for this box (lower-case letters, digits and hyphens). Empty keeps records under the box itself. Captured at collector startup; review, save and restart to activate. A link refuses to send when this differs from the site in its certificate.",
+        "required": false,
+        "max_bytes": 64,
+        "kind": {
+          "type": "text"
+        }
+      }
+    ]
+  }
+}

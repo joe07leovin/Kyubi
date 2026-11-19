@@ -17,18 +17,53 @@ pub struct Envelope {
     prev_hash: Hash32,
     record: Record,
     hash: Hash32,
+    site: Option<crate::EdgeId>,
 }
 
 impl Envelope {
     /// Seals `record` at position `id`, linked to the envelope whose hash is `prev_hash`.
     pub fn seal(id: SeqId, prev_hash: Hash32, record: Record) -> Self {
-        let hash = compute_hash(id, &prev_hash, &record);
+        let hash = compute_hash(id, &prev_hash, &record, None);
         Self {
             id,
             prev_hash,
             record,
             hash,
+            site: None,
         }
+    }
+
+    /// Seal with an enrolled site identity. Existing, unassigned envelopes remain byte-identical.
+    pub fn seal_at_site(id: SeqId, prev_hash: Hash32, record: Record, site: crate::EdgeId) -> Self {
+        let hash = compute_hash(id, &prev_hash, &record, Some(&site));
+        Self {
+            id,
+            prev_hash,
+            record,
+            hash,
+            site: Some(site),
+        }
+    }
+
+    /// Site covered by this seal; pre-enrolment records belong to their original box.
+    pub fn site<'a>(&'a self, log: &'a crate::LogId) -> &'a crate::EdgeId {
+        self.site.as_ref().unwrap_or(&log.edge)
+    }
+
+    /// Complete record identity including its immutable site attribution.
+    pub fn identity(&self, log: &crate::LogId) -> crate::log::SiteRecordRef {
+        crate::log::SiteRecordRef {
+            site: self.site(log).clone(),
+            record: crate::RecordRef {
+                log: log.clone(),
+                seq: self.id,
+            },
+        }
+    }
+
+    /// Explicit enrolled attribution, if this is a new-format envelope.
+    pub fn assigned_site(&self) -> Option<&crate::EdgeId> {
+        self.site.as_ref()
     }
 
     /// Rebuilds an envelope read from storage, verifying the stored hash.
@@ -78,7 +113,13 @@ impl Envelope {
     /// `ENVELOPE_TAG ‖ body` (see ADR 0003).
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut enc = Encoder::default();
-        encode_body(&mut enc, self.id, &self.prev_hash, &self.record);
+        encode_body(
+            &mut enc,
+            self.id,
+            &self.prev_hash,
+            &self.record,
+            self.site.as_ref(),
+        );
         enc.hash(&self.hash);
         enc.into_bytes()
     }
@@ -87,6 +128,11 @@ impl Envelope {
     /// id (8), `prev_hash` (32), the record, and the hash (32).
     pub fn stored_len(record: &Record) -> usize {
         8 + 32 + record.encoded_len() + 32
+    }
+
+    /// Exact stored size, including an enrolled site if present.
+    pub fn stored_size(&self) -> usize {
+        Self::stored_len(&self.record) + self.site.as_ref().map_or(0, |s| 1 + 4 + s.as_str().len())
     }
 
     /// Reads the storage form back, then verifies the stored hash through
@@ -100,20 +146,52 @@ impl Envelope {
         let id = SeqId::new(dec.u64()?)?;
         let prev_hash = dec.hash()?;
         let record = Record::decode(&mut dec)?;
+        let site = if dec.remaining() > 32 {
+            dec.code("envelope extension", |code| (code == 1).then_some(()))?;
+            Some(crate::EdgeId::new(dec.text()?)?)
+        } else {
+            None
+        };
         let stored = dec.hash()?;
         dec.finish()?;
-        Ok(Self::from_parts(id, prev_hash, record, stored)?)
+        let envelope = match site {
+            Some(site) => Self::seal_at_site(id, prev_hash, record, site),
+            None => Self::seal(id, prev_hash, record),
+        };
+        if envelope.hash != stored {
+            return Err(EnvelopeError::HashMismatch {
+                id,
+                stored,
+                computed: envelope.hash,
+            }
+            .into());
+        }
+        Ok(envelope)
     }
 }
 
-fn encode_body(enc: &mut Encoder, id: SeqId, prev_hash: &Hash32, record: &Record) {
+fn encode_body(
+    enc: &mut Encoder,
+    id: SeqId,
+    prev_hash: &Hash32,
+    record: &Record,
+    site: Option<&crate::EdgeId>,
+) {
     enc.u64(id.get()).hash(prev_hash);
     record.encode(enc);
+    if let Some(site) = site {
+        enc.u8(1).text(site.as_str());
+    }
 }
 
-fn compute_hash(id: SeqId, prev_hash: &Hash32, record: &Record) -> Hash32 {
+fn compute_hash(
+    id: SeqId,
+    prev_hash: &Hash32,
+    record: &Record,
+    site: Option<&crate::EdgeId>,
+) -> Hash32 {
     let mut enc = Encoder::new(ENVELOPE_TAG);
-    encode_body(&mut enc, id, prev_hash, record);
+    encode_body(&mut enc, id, prev_hash, record, site);
     enc.finish()
 }
 
@@ -128,6 +206,32 @@ mod tests {
     };
     use crate::record::{ActorId, CheckId, CheckOutcome, TombstoneReason};
     use crate::time::{MonoNs, RunId, TimestampMs};
+
+    #[test]
+    fn site_is_sealed_without_rewriting_legacy_evidence() {
+        let log = LogId::raw(EdgeId::new("box-one").unwrap());
+        let record = Record::RawPayload(reading());
+        let old = Envelope::seal(SeqId::FIRST, log.genesis(), record.clone());
+        assert_eq!(old.site(&log), &log.edge);
+        assert_eq!(old.to_bytes().len(), Envelope::stored_len(&record));
+        assert_eq!(Envelope::decode(&old.to_bytes()).unwrap(), old);
+        let site = EdgeId::new("plant-one").unwrap();
+        let new =
+            Envelope::seal_at_site(old.id().next().unwrap(), *old.hash(), record, site.clone());
+        assert_eq!(new.site(&log), &site);
+        assert_eq!(Envelope::decode(&new.to_bytes()).unwrap(), new);
+        crate::verify(&log, [&old, &new]).unwrap();
+        let mut altered = new.to_bytes();
+        let at = altered
+            .windows(site.as_str().len())
+            .position(|v| v == site.as_str().as_bytes())
+            .unwrap();
+        altered[at] = b'x';
+        assert!(Envelope::decode(&altered).is_err());
+        for n in 0..new.to_bytes().len() {
+            assert!(Envelope::decode(&new.to_bytes()[..n]).is_err());
+        }
+    }
 
     fn reading() -> RawReading {
         RawReading {

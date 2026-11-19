@@ -1160,7 +1160,7 @@ fn hostile_calls_through_the_real_door_are_refused_audited_and_change_nothing() 
         let server = kyubi_front_door::Server::bind(
             settings,
             ports.engine(),
-            &crate::credential_tests::provider(),
+            std::sync::Arc::new(crate::credential_tests::provider()),
         )
         .await
         .unwrap();
