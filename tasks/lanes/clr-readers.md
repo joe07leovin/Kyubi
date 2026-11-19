@@ -16,6 +16,10 @@ Order (most used first), one reader per commit, each finished before the next st
 4. BACnet (native-bacnet), 5. FINS (kyubi-fins), 6. IEC 104 (kyubi-iec104),
 7. MTConnect (native-mtconnect), 8. Telegraf in (native-telegraf-in), 9. the plant and
 template sources.
+Overlap (reviewer 2026-11-19): the protocol layer lane changes the shared push port
+(`parse(body, query)` becomes a neutral message address) and moves the MQTT reader. Do 5, 6, 7
+and 9 first; Telegraf in (8) only after main-work/protocol-layer is merged to main, then merge
+main first. Never touch native-mqtt-in, kyubi-mqtt or kyubi-push-source in this lane.
 Per reader:
 - Golden proof first: before changing it, record what it seals today for its existing
   simulator runs (records, channels, values, qualities, times, gaps) as a golden file; after
