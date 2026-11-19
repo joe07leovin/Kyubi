@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { useAttention } from '../../app/Faults';
 import { en } from '../../strings/en';
 
 const t = en.setup;
@@ -29,14 +30,18 @@ export function StepPage({ title, guide, reason, children }: { readonly title: s
 
 /** Back and the one Continue, always at the step's bottom right; the reason a step refuses sits above. */
 export function StepFoot({ back, label, disabled, problem = null, onGo }: { readonly back: (() => void) | null; readonly label: string; readonly disabled: boolean; readonly problem?: string | null; readonly onGo?: () => void }) {
+  // While a fault banner shows, its action is the one primary; Continue steps back to secondary.
+  const attention = useAttention();
+  const kind = attention.visible ? 'btn-2' : 'btn';
+  const primary = attention.visible ? undefined : true;
   return (
     <>
       {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
       <div className="step-foot">
         {back === null ? null : <button type="button" className="btn-2" onClick={back}>{t.back}</button>}
         {onGo === undefined
-          ? <button type="submit" className="btn" data-primary disabled={disabled}>{label}</button>
-          : <button type="button" className="btn" data-primary disabled={disabled} onClick={onGo}>{label}</button>}
+          ? <button type="submit" className={kind} data-primary={primary} disabled={disabled}>{label}</button>
+          : <button type="button" className={kind} data-primary={primary} disabled={disabled} onClick={onGo}>{label}</button>}
       </div>
     </>
   );

@@ -690,6 +690,7 @@ button.step-item:hover { background: var(--bg-selected); }
 .setup-add .field, .secret .field { max-width: var(--measure); }
 .connection-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
 .field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--flow-min), 1fr)); gap: var(--space-3); }
+.more-settings summary { cursor: pointer; color: var(--accent-primary); font: var(--type-body-sm); margin-bottom: var(--space-2); }
 .field-with-help { display: flex; flex-direction: column; gap: var(--space-1); }
 .field-with-help .help, .field .help { margin: 0; }
 .field-problem { margin: 0; color: var(--status-error); font: var(--type-body-sm); }

@@ -114,9 +114,10 @@ impl Ports {
     }
 
     /// Installed packages that read a source or send to an output, with their declared fields.
+    /// A delivery package declares its fields without the read-side setup capability.
     fn packages(&self) -> Result<Vec<api::AdapterChoice>, api::Error> {
         use kyubi_core::adapter::ResourceKind as R;
-        let installed = crate::adapter_settings::installed_packages(&self.config).map_err(|e| {
+        let installed = crate::adapter_settings::all_installed(&self.config).map_err(|e| {
             tracing::warn!("the installed packages cannot be read: {e:#}");
             api::Error::Unavailable
         })?;

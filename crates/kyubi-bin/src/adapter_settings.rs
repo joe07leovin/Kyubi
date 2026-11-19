@@ -6,10 +6,9 @@ use std::{io::Write as _, num::NonZeroUsize, path::Path};
 pub(crate) fn read(path: &Path, limit: NonZeroUsize) -> Result<Vec<u8>> {
     kyubi_config::input::read_bounded(path, limit).context("Cannot read adapter document")
 }
-/// Only verified installed packages advertising setup enter this metadata list.
-/// An arbitrary descriptor file never installs or registers an implementation.
-pub(crate) fn installed_packages(config: &Path) -> Result<Vec<kyubi_core::adapter::InstalledAdapter>> {
-    use kyubi_core::adapter::{PackageRepository as _, ReadCapability};
+/// Every verified installed package, integrity-checked; no code runs.
+pub(crate) fn all_installed(config: &Path) -> Result<Vec<kyubi_core::adapter::InstalledAdapter>> {
+    use kyubi_core::adapter::PackageRepository as _;
     // Refuse invalid configuration instead of falling back to diagnostic state.
     crate::channels::Channels::load(config)?;
     let policy = crate::settings::effective(config)?;
@@ -18,9 +17,13 @@ pub(crate) fn installed_packages(config: &Path) -> Result<Vec<kyubi_core::adapte
         policy.packages,
     )
     .map_err(anyhow::Error::msg)?;
-    Ok(repository
-        .installed()
-        .map_err(anyhow::Error::msg)?
+    repository.installed().map_err(anyhow::Error::msg)
+}
+/// Only verified installed packages advertising setup enter this metadata list.
+/// An arbitrary descriptor file never installs or registers an implementation.
+fn installed_packages(config: &Path) -> Result<Vec<kyubi_core::adapter::InstalledAdapter>> {
+    use kyubi_core::adapter::ReadCapability;
+    Ok(all_installed(config)?
         .into_iter()
         .filter(|package| {
             package

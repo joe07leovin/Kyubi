@@ -1,5 +1,5 @@
 # Set up a site, the Form: add an adapter and a source end to end from the screen
-Status: BRIEF, owner checkpoint 2 (step 1 rebuilt in the NOMOS layout after the owner's REDO; steps 2-6 wait for the owner's answer)
+Status: BUILT, owner checkpoint 3 (steps 2-6 built after checkpoint 2 was approved; the gaps listed below are for the owner)
 Brief: (owner 2026-11-18: "we go first with the form"; shown to the owner before build;
 secrets typed in the Form, owner 2026-11-19: "like MQTT Explorer does")
 
@@ -234,4 +234,78 @@ checks pass; its Cypress step cannot run here (the Cypress browser download does
 In its place, Playwright with axe on the set-up page, step 1 empty and typed and step 2, light
 and dark: 0 contrast violations, exactly 1 primary action each. The laptop run owes the
 Cypress step and the two container-only tests.
+
+### Checkpoint 3: steps 2 to 6, 2026-11-19
+Owner's changes to checkpoint 2: short steps (Name, Schema, Outputs, Check and sign) are one
+block of the list and the step, 1,100 px at most, centred in the content (`--setup-block`); wide
+steps (Sources, Tag names) use the full width. Schema text: where the site's context is stored.
+Times in a sentence are 24-hour without seconds (`en.at24`; the fault banner's short clock too);
+evidence times keep their seconds.
+
+Built, each step on the engine-held draft through the set-up port (review on the draft's digest,
+apply after the sealed access record):
+2. Schema: every selectable pack of the configured schema folder (abstract packs never) with its
+   levels by the pack's own headers, how a value is named (its template over its column
+   examples) and "In use here"; a chosen pack must be one offered. [ADD] list done; upload and
+   the comparison with a standard: "not available in this version" (not built).
+3. Sources: where Kyubi runs (this computer, from the engine) [API]; another computer and
+   discovery kept as "not available" [LATER]; a source by name on an installed package (choice
+   cards); its form drawn from the package's declared field kinds (text, endpoint, number with
+   unit and bounds, decimal, yes/no, choice; optional ones under More settings); a secret field
+   (declared `reference`) typed once into a new local secret store; Test ("Reads a sample. Never
+   writes.") and Choose points (browse, a table to tick), both through the same template, review,
+   probe and discover code as `kyubi connections` (extracted, not copied; the CLI prints through
+   a callback). Not built: the library dialog and package upload, certificates (3f), "read the
+   rest the same way".
+4. Tag names: the Needs naming parts from Model, moved to app/Naming.tsx and used by both, on
+   the same engine view. Not built: guesses for the points chosen in the set-up before they are
+   first read (they appear once the signed sources read), "what the files said", "ask someone".
+5. Outputs: the same ConnectionStep for sending packages (every installed sink; a delivery
+   package declares no read-side setup capability), Check settings (validates, never connects).
+6. Check and sign: Part / Your setup / Chosen by (who last chose each part) / Change; Sign and
+   start applies the draft's sources and outputs through `connections apply`'s path
+   (`apply_candidate`, shared with the CLI): tests again, reviews again, stores the desired
+   revision; outcome and cause kept on the draft; once applied, "See the sources reading" is the
+   primary action. Refused until named, schema chosen, a source, and every connection's test
+   passed with its current settings.
+Secret store: crates/kyubi-security/src/secret_store.rs. ChaCha20-Poly1305 (ring 0.17, already
+in the build through rustls; now also a direct dependency of kyubi-security: decision for the
+owner per rules 15), one file per secret, the name bound into the seal, an owner-only key file
+and folder (kyubi-fs), registered in the one credential resolver as `kyubi:` at the composition
+root (crates/kyubi-bin/src/secrets.rs). Windows DPAPI is not used: on Windows the key file is
+protected by the existing owner-only ACL; a DPAPI provider is still owed. Change and remove are
+one action each; the log line is "secret <field> of <source> changed by <who>", never the value.
+
+End to end on the real `kyubi` (first-slice folder, a second MELSEC simulator, the MQTT loopback
+broker, the MQTT JSON package installed): named Cork packaging, isa95, source press-2 browsed (4
+points) and read a sample, output corporate-uns checked, signed and applied. press-2 Reading;
+corporate-uns link up, 2,872 records acknowledged by the broker's own consumer, press-2 among
+them. A first run with a broker login stored in the secret store: the running package sent it
+and the test broker (which takes no logins) answered NotAuthorized; the typed password was in
+no file of the site folder in plain text. Screens: `setup-form/checkpoint3/` 1-name to
+7-sources-after-sign, 2-schema-dark.
+
+Not done, for the owner:
+- The signed site name and schema are kept in the draft but not applied to this Kyubi
+  ([edge] site needs an id, `[context]` has no settings owner yet): Sources still says the
+  configured site. The next piece of this lane.
+- After signing, the source started reading without a restart; the output's delivery was seen
+  after a restart (whether a running collector starts a new destination live is not confirmed).
+- The Sources screen shows an output delivering as "Not set up": it reads a status field this
+  package leaves empty while its link is up (a part B mapping, not this lane).
+- Site templates (save, start from) are not built; "Start from a template" says so.
+- Discovery, another computer, library and upload, certificates, the schema comparison, guesses
+  before first read, Ask: regions kept with "not available in this version".
+
+Tests (rules 14): engine (kyubi-bin front_door::tests::setup, 9): restart; two people; hostile
+names; review only through its group; damaged draft; schema offered and kept; a source from the
+package fields with its secret only in the store (and nowhere else in the state folder), changed
+and removed with the source; a test or browse that cannot reach the device keeps its cause and
+changes no configuration; signing refused until complete, a failed apply kept with its cause.
+API (kyubi-engine-api, 8): field kinds and bounds, secret only into a reference field and never
+in the draft, its debug or its serialized edit; points only from what browse found. Secret
+store (kyubi-security, 3): encrypted on disk, restart, change, remove, hostile names, a moved
+file does not open, owner-only. Door (kyubi-front-door, 22 incl. viewer and set-up over the
+listener). Web (vitest, 122; setup 18): every step's states, a stale draft, keyboard on step 1,
+the secret sent once and never shown, browse and choose, a failing then passing test, sign.
 

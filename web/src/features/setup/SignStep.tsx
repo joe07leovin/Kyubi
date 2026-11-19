@@ -23,6 +23,7 @@ export function SignStep({ view, reload, back, onChange }: {
   const rows = STEPS.filter((s) => s !== 'sign');
   const open = rows.filter((s) => missing(s, draft) !== '');
   const signed = draft.signed;
+  const applied = signed?.ok === true && (draft.changed === null || draft.changed.at_ms <= signed.at_ms);
   const sign = () => {
     edit.submit({ edit: 'sign' }, () => undefined);
   };
@@ -45,8 +46,15 @@ export function SignStep({ view, reload, back, onChange }: {
           {signed.ok ? t.signedOk(signed.by, en.at24(signed.at_ms, now())) : t.signedFailed(en.at24(signed.at_ms, now()), signed.cause ?? '')}
         </p>
       )}
-      {signed?.ok === true ? <a className="btn-2" href="#/sources">{t.toSources}</a> : null}
-      <StepFoot back={back} label={edit.busy ? t.signing : t.sign} disabled={open.length > 0 || edit.busy} problem={edit.problem} onGo={sign} />
+      {applied ? (
+        // Signed as it stands: the next thing is to see it run; signing again is not offered.
+        <div className="step-foot">
+          <button type="button" className="btn-2" onClick={back}>{t.back}</button>
+          <a className="btn" data-primary href="#/sources">{t.toSources}</a>
+        </div>
+      ) : (
+        <StepFoot back={back} label={edit.busy ? t.signing : t.sign} disabled={open.length > 0 || edit.busy} problem={edit.problem} onGo={sign} />
+      )}
     </div>
   );
 }

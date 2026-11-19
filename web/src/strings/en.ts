@@ -169,6 +169,7 @@ export const en = {
     remove: (id: string) => `Remove ${id}`,
     removeLabel: 'Remove',
     sendsOnSign: 'It sends once you sign.',
+    moreSettings: (n: number) => `More settings (${count(n)})`,
     tagsScope: 'Kyubi’s guesses for the tags it reads now, with look-alikes you can confirm together. Confirmed names apply at once; the rest wait in Model.',
     tagsMissing: 'Guesses for the points chosen in this set-up, before they are first read, are not available in this version: they appear here once the signed sources read.',
     nothingNeeded: 'Nothing needed',

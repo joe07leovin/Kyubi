@@ -11,6 +11,8 @@ const t = en.setup;
 
 export interface DraftEdit {
   readonly busy: boolean;
+  /** Which edit is running, so only its own button says so. */
+  readonly running: SetupEdit['edit'] | null;
   /** Why the last edit was not kept, in plain words. */
   readonly problem: string | null;
   readonly clear: () => void;
@@ -22,13 +24,14 @@ export interface DraftEdit {
 export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdit {
   const { client, settings } = useEngine();
   const cache = useQueryClient();
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState<SetupEdit['edit'] | null>(null);
+  const busy = running !== null;
   const [problem, setProblem] = useState<string | null>(null);
   const run = (edits: readonly SetupEdit[], done: () => void) => {
     if (busy) {
       return;
     }
-    setBusy(true);
+    setRunning(edits.at(-1)?.edit ?? null);
     setProblem(null);
     const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
     const one = (on: string, edit: SetupEdit) => change(client, () => client.reviewSetup(on, edit).then((review) => client.applySetup(review)), wait);
@@ -47,7 +50,7 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
     };
     void all().then(async (outcome) => {
       await cache.invalidateQueries({ queryKey: ['engine', 'setup_draft'] });
-      setBusy(false);
+      setRunning(null);
       if (outcome.kind === 'done') {
         done();
         return;
@@ -62,5 +65,5 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       setProblem(outcome.code === 'conflict' ? t.conflict : outcome.code === 'invalid_request' ? t.badValue : en.refused[outcome.code]);
     });
   };
-  return { busy, problem, clear: () => { setProblem(null); }, submit: (edit, done) => { run([edit], done); }, then: (first, second, done) => { run([first, second], done); } };
+  return { busy, running, problem, clear: () => { setProblem(null); }, submit: (edit, done) => { run([edit], done); }, then: (first, second, done) => { run([first, second], done); } };
 }

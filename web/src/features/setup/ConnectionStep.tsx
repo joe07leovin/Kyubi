@@ -61,9 +61,9 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
             />
             {connections.length === 0 ? <EmptyState text={t.noneYet(direction)} /> : null}
             {shown === null ? null : (
-              <Connection key={`${shown.id}:${view.view}`} connection={shown} direction={direction} pack={packages.find((p) => p.id === shown.adapter && p.version === shown.version) ?? null} edit={edit} />
+              <Connection key={shown.id} connection={shown} direction={direction} pack={packages.find((p) => p.id === shown.adapter && p.version === shown.version) ?? null} edit={edit} />
             )}
-            {direction === 'out' ? <p className="help">{t.sendsOnSign}</p> : null}
+            {direction === 'out' && connections.length === 0 ? <p className="help">{t.sendsOnSign}</p> : null}
             <StepFoot back={back} label={label} disabled={!ready || edit.busy} problem={edit.problem} onGo={onDone} />
           </div>
         );
@@ -111,7 +111,7 @@ function AddConnection({ direction, packages, edit, onAdded }: {
             choices={packages.map((p) => ({ id: p.id, title: p.setup.label, flag: t.installed, detail: <><span>{p.setup.description}</span><span className="help">{t.version(p.version)}</span></> }))}
           />
           <div className="acts">
-            <button type="button" className="btn-2" disabled={pack === null || id === '' || edit.busy} onClick={add}>{edit.busy ? t.adding : t.add}</button>
+            <button type="button" className="btn-2" disabled={pack === null || id === '' || edit.busy} onClick={add}>{edit.running === 'add' ? t.adding : t.add}</button>
           </div>
         </>
       )}
@@ -129,6 +129,9 @@ function Connection({ connection, direction, pack, edit }: {
   const { now } = useEngine();
   const fields = pack?.setup.fields ?? [];
   const plain = fields.filter((f) => f.kind.type !== 'reference');
+  // What a person must fill is shown; optional settings wait behind More settings.
+  const asked = plain.filter((f) => f.required);
+  const more = plain.filter((f) => !f.required);
   const secret = fields.filter((f) => f.kind.type === 'reference');
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(plain.map((f) => [f.id, connection.values[f.id] ?? f.default ?? ''])));
   const changed = Object.fromEntries(Object.entries(values).filter(([k, v]) => (connection.values[k] ?? '') !== v));
@@ -150,12 +153,20 @@ function Connection({ connection, direction, pack, edit }: {
       </div>
       <p className="help">{pack === null ? t.noPackages(direction) : pack.setup.description}</p>
       <div className="field-grid">
-        {plain.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
+        {asked.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
       </div>
+      {more.length === 0 ? null : (
+        <details className="more-settings">
+          <summary>{t.moreSettings(more.length)}</summary>
+          <div className="field-grid">
+            {more.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
+          </div>
+        </details>
+      )}
       {secret.map((f) => <Secret key={f.id} connection={connection} field={f} edit={edit} />)}
       <div className="acts">
         <button type="button" className="btn-2" disabled={!dirty || edit.busy} onClick={save}>{t.save}</button>
-        <button type="button" className="btn-2" disabled={edit.busy} onClick={() => { run('test'); }}>{edit.busy ? (direction === 'in' ? t.testing : t.checking) : direction === 'in' ? t.test : t.check}</button>
+        <button type="button" className="btn-2" disabled={edit.busy} onClick={() => { run('test'); }}>{edit.running === 'test' ? (direction === 'in' ? t.testing : t.checking) : direction === 'in' ? t.test : t.check}</button>
         <span className="help">{direction === 'in' ? t.testHelp : t.checkHelp}</span>
       </div>
       {test === null ? null : (
@@ -231,7 +242,7 @@ function Points({ connection, edit, onBrowse }: { readonly connection: DraftConn
   return (
     <div className="points">
       <div className="acts">
-        <button type="button" className="btn-2" disabled={edit.busy} onClick={onBrowse}>{edit.busy ? t.browsing : t.browse}</button>
+        <button type="button" className="btn-2" disabled={edit.busy} onClick={onBrowse}>{edit.running === 'browse' ? t.browsing : t.browse}</button>
         <span className="help">{t.browseHelp}</span>
       </div>
       {connection.found.length === 0 ? <p className="help">{t.noneFound}</p> : (
