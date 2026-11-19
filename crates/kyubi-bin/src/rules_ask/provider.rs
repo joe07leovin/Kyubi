@@ -14,6 +14,10 @@ pub enum Profile {
         api_version: String,
         #[serde(default)]
         beta: Vec<String>,
+        /// Ask the API to force the answer into the rule schema. Off when the schema is larger
+        /// than the API's grammar allows; Kyubi's checker validates every answer either way.
+        #[serde(default)]
+        constrained: bool,
         model: String,
         credential: String,
         credential_bytes: NonZeroUsize,
@@ -105,6 +109,7 @@ impl Drafter for HttpDrafter {
                 url,
                 api_version,
                 beta,
+                constrained,
                 model,
                 max_tokens,
                 ..
@@ -123,12 +128,15 @@ impl Drafter for HttpDrafter {
                 if !beta.is_empty() {
                     builder = builder.header("anthropic-beta", beta.join(","));
                 }
-                let body = json!({
+                let mut body = json!({
                     "model":model,"max_tokens":max_tokens,"fallbacks":"default",
                     "system":[{"type":"text","text":static_text,"cache_control":{"type":"ephemeral"}}],
                     "messages":[{"role":"user","content":data.to_string()}],
-                    "output_config":{"effort":"high","format":{"type":"json_schema","schema":output_schema}}
+                    "output_config":{"effort":"high"}
                 });
+                if *constrained {
+                    body["output_config"]["format"] = json!({"type":"json_schema","schema":output_schema});
+                }
                 (builder, body, true)
             }
             Profile::Chat {
@@ -207,8 +215,19 @@ impl Drafter for HttpDrafter {
         {
             return Err(Failure::Invalid);
         }
-        Ok(answer.to_owned())
+        Ok(unfenced(answer).to_owned())
     }
+}
+
+/// An unconstrained answer may wrap its JSON in a Markdown code fence; the checker reads the
+/// object inside. Anything else is left for the checker to refuse.
+fn unfenced(answer: &str) -> &str {
+    let trimmed = answer.trim();
+    let Some(rest) = trimmed.strip_prefix("```") else {
+        return trimmed;
+    };
+    let body = rest.strip_prefix("json").unwrap_or(rest);
+    body.strip_suffix("```").map_or(trimmed, str::trim)
 }
 
 /// Strict-output APIs need closed objects. Allocate bounded aliases before passing
@@ -253,7 +272,92 @@ fn constrained_schema(request: &Request<'_>) -> Value {
     );
     tests["expected"] = sample;
     schema["$defs"] = Value::Object(definitions);
+    strip_unsupported(&mut schema);
     schema
+}
+
+/// JSON Schema keywords that constrained decoding does not accept (numeric, length, count and
+/// pattern limits). They are removed only from the copy sent to the model; Kyubi's own checker
+/// still enforces every one of them on the returned draft before anything is shown.
+const UNSUPPORTED_KEYWORDS: [&str; 13] = [
+    "maxProperties",
+    "minProperties",
+    "minLength",
+    "maxLength",
+    "minimum",
+    "maximum",
+    "exclusiveMinimum",
+    "exclusiveMaximum",
+    "multipleOf",
+    "minItems",
+    "maxItems",
+    "uniqueItems",
+    "pattern",
+];
+
+/// Constrained decoding takes no structural keywords beside `anyOf`; "these fields AND one
+/// of these shapes" is the same as each shape carrying the fields too, so move them in.
+fn distribute_into_choices(map: &mut serde_json::Map<String, Value>) {
+    const SIBLINGS: [&str; 4] = ["type", "properties", "required", "additionalProperties"];
+    if !map.contains_key("anyOf") || !SIBLINGS.iter().any(|key| map.contains_key(*key)) {
+        return;
+    }
+    let shared: Vec<(String, Value)> = SIBLINGS
+        .iter()
+        .filter_map(|key| map.remove(*key).map(|value| ((*key).to_owned(), value)))
+        .collect();
+    let Some(Value::Array(choices)) = map.get_mut("anyOf") else {
+        return;
+    };
+    for choice in choices {
+        let Some(branch) = choice.as_object_mut() else {
+            continue;
+        };
+        for (key, value) in &shared {
+            match (key.as_str(), branch.get_mut(key), value) {
+                ("properties", Some(Value::Object(own)), Value::Object(common)) => {
+                    for (name, schema) in common {
+                        own.entry(name.clone()).or_insert_with(|| schema.clone());
+                    }
+                }
+                ("required", Some(Value::Array(own)), Value::Array(common)) => {
+                    for name in common {
+                        if !own.contains(name) {
+                            own.push(name.clone());
+                        }
+                    }
+                }
+                (_, Some(_), _) => {}
+                (_, None, _) => {
+                    branch.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+}
+
+fn strip_unsupported(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            for keyword in UNSUPPORTED_KEYWORDS {
+                map.remove(keyword);
+            }
+            // Exactly-one is checked by Kyubi afterwards; the model gets any-of.
+            if let Some(choices) = map.remove("oneOf") {
+                map.insert("anyOf".into(), choices);
+            }
+            distribute_into_choices(map);
+            for child in map.values_mut() {
+                strip_unsupported(child);
+            }
+        }
+        Value::Array(items) => {
+            for child in items {
+                strip_unsupported(child);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn close_named_object(

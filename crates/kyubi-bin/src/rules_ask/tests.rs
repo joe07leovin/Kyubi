@@ -311,6 +311,7 @@ async fn live_messages_when_explicit_test_key_is_present() {
         url,
         api_version,
         beta,
+        constrained,
         model,
         credential_bytes,
         max_tokens,
@@ -327,6 +328,7 @@ async fn live_messages_when_explicit_test_key_is_present() {
             url,
             api_version,
             beta,
+            constrained,
             model,
             credential: "env:KYUBI_ASK_LIVE_TEST_KEY".into(),
             credential_bytes,
@@ -338,11 +340,8 @@ async fn live_messages_when_explicit_test_key_is_present() {
     )
     .unwrap();
     let sentence = "For each pump, flag seal temperature above 80 degrees Celsius. Check the reading at each change and hold it up to 10 seconds.";
-    assert!(
-        draft(&provider, &site(&limits), sentence, &limits, &pack())
-            .await
-            .is_ok()
-    );
+    let result = draft(&provider, &site(&limits), sentence, &limits, &pack()).await;
+    assert!(result.is_ok(), "{:?}", result.err().map(|e| e.to_string()));
 }
 
 #[test]
