@@ -16,17 +16,20 @@ use kyubi_core::{
     credentials::{CredentialDeclaration, CredentialPurpose, CredentialValues, SecretValue},
     operations::LinkState,
 };
-use kyubi_source_process::server::{Backend, EventsBudget, ReplyBudget, RequestContext};
+use kyubi_source_process::server::{Backend, ReplyBudget, RequestContext};
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::BTreeMap,
     io::Read,
     num::{NonZeroU64, NonZeroUsize},
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use subtle::ConstantTimeEq;
 use tokio::{net::TcpListener, sync::oneshot};
+/// Sealed-through handoff shared by every push source.
+pub mod handoff;
 mod listener;
+use handoff::{Bounds, Handoff, Refusal};
 /// All deployment limits come from the concrete package's data.
 #[derive(Clone, serde::Deserialize)]
 pub struct Policy {
@@ -320,65 +323,13 @@ pub fn payload(value: &impl serde::Serialize, p: &Policy) -> Result<Vec<u8>, Iss
     kyubi_process::encode_bounded(value, p.sample_bytes.get())
         .map_err(|_| Issue::new(0, "sample_byte_budget"))
 }
-struct Ticket {
-    remaining: usize,
-    reply: Option<oneshot::Sender<bool>>,
-}
-struct Entry {
-    sample: WireSample,
-    ticket: Arc<Mutex<Ticket>>,
-    bytes: usize,
-}
-#[derive(Default)]
-struct Queue {
-    pending: VecDeque<Entry>,
-    offered: Vec<Entry>,
-    bytes: usize,
-    loss: bool,
-    last_delivery: Option<Instant>,
-    silence_reported: bool,
-    accepting: bool,
-    /// Token of the offered batch the host has not yet reported sealed.
-    offered_token: Option<u64>,
-    /// Last token handed out, continuing from the sealed one the host resumes with.
-    last_token: u64,
-}
-impl Queue {
-    /// The host sealed the offered batch: its senders may now be told it was delivered.
-    fn sealed(&mut self) {
-        for entry in self.offered.drain(..) {
-            self.bytes = self.bytes.saturating_sub(entry.bytes);
-            if let Ok(mut ticket) = entry.ticket.lock() {
-                ticket.remaining -= 1;
-                if ticket.remaining == 0
-                    && let Some(reply) = ticket.reply.take()
-                {
-                    let _ = reply.send(true);
-                }
-            }
-        }
-    }
-    fn close(&mut self) {
-        self.accepting = false;
-        for entry in self.pending.iter().chain(self.offered.iter()) {
-            if let Ok(mut ticket) = entry.ticket.lock()
-                && let Some(reply) = ticket.reply.take()
-            {
-                let _ = reply.send(false);
-            }
-        }
-        self.pending.clear();
-        self.offered.clear();
-        self.bytes = 0;
-    }
-}
 struct App<C> {
     decoder: Arc<dyn PreparedCodec>,
     settings: SetupDraft,
     selected: BTreeMap<String, WireChannel>,
     policy: Policy,
     token: Option<SecretValue>,
-    queue: Arc<Mutex<Queue>>,
+    queue: Arc<Mutex<Handoff>>,
     _codec: std::marker::PhantomData<C>,
 }
 fn reply(status: StatusCode, errors: Vec<Issue>) -> Response {
@@ -420,7 +371,7 @@ async fn receive<C: Codec>(
         return axum::Json(serde_json::json!({
             "silence_detection": if interval == 0 { "disabled" } else { "enabled" },
             "expected_interval_ms": interval,
-            "state": if queue.silence_reported { "down" } else if queue.last_delivery.is_some() { "receiving" } else { "waiting" }
+            "state": if queue.silent() { "down" } else if queue.last_delivery().is_some() { "receiving" } else { "waiting" }
         })).into_response();
     }
     if request.method() != axum::http::Method::POST {
@@ -497,7 +448,7 @@ async fn receive<C: Codec>(
         Ok(b) => b,
         Err(e) => {
             if let Ok(mut q) = app.queue.lock() {
-                q.loss = true;
+                q.loss(kyubi_core::GapCause::Disconnected);
             }
             return reply(StatusCode::BAD_REQUEST, vec![e]);
         }
@@ -538,41 +489,36 @@ async fn receive<C: Codec>(
             );
         };
         if !batch.errors.is_empty() {
-            queue.loss = true;
+            queue.loss(kyubi_core::GapCause::Disconnected);
         }
-        if !queue.accepting {
-            return reply(
-                StatusCode::SERVICE_UNAVAILABLE,
-                vec![Issue::new(0, "intake_stopped")],
-            );
-        }
-        if queue
-            .pending
-            .len()
-            .saturating_add(queue.offered.len())
-            .saturating_add(count)
-            > app.policy.pending_samples.get()
-            || queue.bytes.saturating_add(size) > app.policy.pending_bytes.get()
-        {
-            queue.loss = true;
-            return reply(
-                StatusCode::SERVICE_UNAVAILABLE,
-                vec![Issue::new(0, "pending_budget_retry_same_input")],
-            );
-        }
-        if count > 0 {
-            let ticket = Arc::new(Mutex::new(Ticket {
-                remaining: count,
-                reply: Some(tx),
-            }));
-            queue.bytes += size;
-            for sample in samples {
-                let bytes = sample.payload.len();
-                queue.pending.push_back(Entry {
-                    sample,
-                    ticket: ticket.clone(),
-                    bytes,
-                });
+        let events = samples
+            .into_iter()
+            .map(|sample| WireEvent::Reading {
+                selected: sample.channel.clone(),
+                sample,
+            })
+            .collect();
+        let release: handoff::Release = Box::new(move |sealed| {
+            let _ = tx.send(sealed);
+        });
+        let bounds = Bounds {
+            events: app.policy.pending_samples.get(),
+            bytes: app.policy.pending_bytes.get(),
+        };
+        match queue.admit(events, (count > 0).then_some(release), bounds) {
+            Ok(()) => {}
+            Err((Refusal::Stopped, _)) => {
+                return reply(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    vec![Issue::new(0, "intake_stopped")],
+                );
+            }
+            Err((Refusal::Full, _)) => {
+                queue.loss(kyubi_core::GapCause::Disconnected);
+                return reply(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    vec![Issue::new(0, "pending_budget_retry_same_input")],
+                );
             }
         }
     }
@@ -599,7 +545,7 @@ async fn receive<C: Codec>(
 pub struct Native<C: Codec> {
     settings: Option<SetupDraft>,
     selected: Vec<WireChannel>,
-    queue: Arc<Mutex<Queue>>,
+    queue: Arc<Mutex<Handoff>>,
     server: Option<tokio::task::JoinHandle<()>>,
     stop: Option<tokio::sync::watch::Sender<bool>>,
     credentials: CredentialValues,
@@ -611,7 +557,7 @@ impl<C: Codec> Default for Native<C> {
         Self {
             settings: None,
             selected: vec![],
-            queue: Arc::new(Mutex::new(Queue::default())),
+            queue: Arc::new(Mutex::new(Handoff::default())),
             server: None,
             stop: None,
             credentials: CredentialValues::new(),
@@ -716,11 +662,7 @@ impl<C: Codec> Native<C> {
                     let listener = TcpListener::bind(bind)
                         .await
                         .map_err(|_| SourceFailure::Unreachable)?;
-                    self.queue = Arc::new(Mutex::new(Queue {
-                        accepting: true,
-                        last_token,
-                        ..Default::default()
-                    }));
+                    self.queue = Arc::new(Mutex::new(Handoff::open(last_token)));
                     let app = Arc::new(App::<C> {
                         decoder,
                         settings: settings.clone(),
@@ -808,100 +750,27 @@ impl<C: Codec> Native<C> {
                     return Err(SourceFailure::Disconnected);
                 }
                 let mut queue = self.queue.lock().map_err(config)?;
-                if queue.offered_token.is_some() {
-                    // The host reports a seal before the next Read; never confirm without one.
-                    return Err(SourceFailure::Configuration);
-                }
                 let interval = self
                     .settings
                     .as_ref()
                     .map(|s| expected_interval(s, &p))
                     .unwrap_or(p.expected_interval_ms);
-                let silent = !self.stopped
-                    && interval > 0
-                    && queue.pending.is_empty()
-                    && !queue.silence_reported
-                    && queue
-                        .last_delivery
-                        .is_some_and(|at| at.elapsed() > Duration::from_millis(interval));
-                let mut budget = EventsBudget::new(c)?;
-                let mut events = Vec::new();
-                if queue.loss || silent {
-                    let event = WireEvent::Loss {
-                        cause: if silent {
-                            kyubi_core::GapCause::Silence.code()
-                        } else {
-                            kyubi_core::GapCause::Disconnected.code()
-                        },
-                    };
-                    if !budget.admit(&event) {
-                        return Err(SourceFailure::Budget);
-                    }
-                    events.push(event);
-                    queue.loss = false;
-                    queue.silence_reported |= silent;
-                }
-                while events.len() < limit {
-                    let Some(front) = queue.pending.front() else {
-                        break;
-                    };
-                    let event = WireEvent::Reading {
-                        selected: front.sample.channel.clone(),
-                        sample: front.sample.clone(),
-                    };
-                    if !budget.admit(&event) {
-                        if events.is_empty() {
-                            return Err(SourceFailure::Budget);
-                        }
-                        break;
-                    }
-                    if let Some(entry) = queue.pending.pop_front() {
-                        events.push(event);
-                        queue.offered.push(entry);
-                        queue.last_delivery = Some(Instant::now());
-                        queue.silence_reported = false;
-                    }
-                }
-                let batch = SourceResult::Events {
-                    link: if queue.silence_reported {
-                        LinkState::Down
-                    } else {
-                        LinkState::Up
-                    },
-                    finished: self.stopped
-                        && events.is_empty()
-                        && queue.pending.is_empty()
-                        && queue.offered.is_empty(),
-                    events,
-                    issue: None,
-                };
-                if matches!(&batch, SourceResult::Events { events, .. } if events.is_empty()) {
-                    return Ok(batch);
-                }
-                let token = queue
-                    .last_token
-                    .checked_add(1)
-                    .ok_or(SourceFailure::Budget)?;
-                queue.last_token = token;
-                queue.offered_token = Some(token);
-                Ok(SourceResult::Positioned {
-                    batch: Box::new(batch),
-                    token: token.to_string(),
-                })
+                queue.read(
+                    limit,
+                    c,
+                    self.stopped,
+                    (interval > 0).then(|| Duration::from_millis(interval)),
+                    LinkState::Up,
+                )
             }
             SourceOperation::SealedThrough { token } => {
-                let mut queue = self.queue.lock().map_err(config)?;
-                if queue.offered_token.map(|t| t.to_string()).as_ref() != Some(&token) {
-                    return Err(SourceFailure::Configuration);
-                }
-                queue.offered_token = None;
-                queue.sealed();
+                self.queue.lock().map_err(config)?.sealed(&token)?;
                 Ok(SourceResult::SealedThrough {})
             }
             SourceOperation::StopIntake {} => {
                 self.stopped = true;
                 if let Ok(mut q) = self.queue.lock() {
-                    q.accepting = false;
+                    q.stop();
                 }
                 Ok(SourceResult::IntakeStopped {})
             }
