@@ -1,0 +1,42 @@
+[package]
+name = "kyubi-role-central"
+description = "Central role: Nexo, sites and replicas. Built on the base's role port and the shared Nexo, front door and engine API libraries."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-base = { path = "../kyubi-base" }
+kyubi-nexo = { path = "../kyubi-nexo" }
+kyubi-front-door.workspace = true
+kyubi-engine-api.workspace = true
+kyubi-core.workspace = true
+kyubi-fs.workspace = true
+kyubi-process.workspace = true
+kyubi-security.workspace = true
+kyubi-wal.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+tracing.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "sync"] }
+tokio-util.workspace = true
+
+[dev-dependencies]
+kyubi-base = { path = "../kyubi-base", features = ["test-support"] }
+kyubi-core = { workspace = true, features = ["test-support"] }
+kyubi-wal = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true
+
+[package.metadata.kyubi]
+# An optional role of the program (crates/kyubi-bin/profiles.toml).
+role = true

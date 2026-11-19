@@ -15,6 +15,7 @@ pub mod mapping_rules;
 pub mod mapping_schema;
 pub mod mapping_suggest;
 pub mod mapping_template;
+pub mod mapping_workbook;
 pub mod mapping_workspace;
 pub mod naming_pack;
 pub mod ports;

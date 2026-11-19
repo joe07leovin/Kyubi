@@ -1,0 +1,25 @@
+[package]
+name = "kyubi-role-exports"
+description = "Exports role: a sealed log segment to a Parquet file. Built on the base's role port and the shared Parquet writer."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-base = { path = "../kyubi-base" }
+kyubi-parquet.workspace = true
+kyubi-config.workspace = true
+kyubi-core.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+toml.workspace = true
+kyubi-fs.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+
+[lints]
+workspace = true
+
+[package.metadata.kyubi]
+# An optional role of the program (crates/kyubi-bin/profiles.toml).
+role = true

@@ -12,6 +12,8 @@ use cargo_metadata::{DependencyKind, Metadata, MetadataCommand, Package, Package
 
 const CORE: &str = "kyubi-core";
 const BIN: &str = "kyubi-bin";
+/// The base program every profile carries; optional roles join it through its role port.
+const BASE: &str = "kyubi-base";
 const FS: &str = "kyubi-fs";
 const SECURITY: &str = "kyubi-security";
 const CONFIG: &str = "kyubi-config";
@@ -86,6 +88,11 @@ fn workspace_packages(meta: &Metadata) -> HashMap<String, &Package> {
 
 fn installed_package(package: &Package) -> bool {
     package.metadata["kyubi"]["package"].as_bool() == Some(true)
+}
+
+/// An optional role of the program, marked in its own manifest; never listed here.
+fn role_package(package: &Package) -> bool {
+    package.metadata["kyubi"]["role"].as_bool() == Some(true)
 }
 
 // Optional helpers are excluded only when enabled solely by the explicit
@@ -169,7 +176,7 @@ fn workspace_has_the_expected_crates() {
     let workspace = workspace_packages(&meta);
     let names: BTreeSet<String> = workspace
         .iter()
-        .filter(|(_, package)| !installed_package(package))
+        .filter(|(_, package)| !installed_package(package) && !role_package(package))
         .map(|(name, _)| name.clone())
         .collect();
     let mut expected: BTreeSet<String> = ADAPTERS
@@ -177,6 +184,7 @@ fn workspace_has_the_expected_crates() {
         .chain([
             &CORE,
             &BIN,
+            &BASE,
             &FS,
             &COMMAND,
             &SECURITY,
@@ -388,7 +396,11 @@ fn core_pulls_in_no_runtime_io_or_protocol_crate() {
 fn only_bin_depends_on_anyhow() {
     let meta = metadata();
     for package in meta.workspace_packages() {
-        if matches!(package.name.as_str(), BIN | "kyubi-gateway" | BENCH) {
+        // The program is the base, its roles and the crate that registers them: the code the
+        // one composition crate held before the roles moved out of it.
+        if matches!(package.name.as_str(), BIN | BASE | "kyubi-gateway" | BENCH)
+            || role_package(package)
+        {
             continue;
         }
         let uses_anyhow = package
@@ -398,6 +410,46 @@ fn only_bin_depends_on_anyhow() {
         assert!(
             !uses_anyhow,
             "{} must use thiserror, not anyhow",
+            package.name
+        );
+    }
+}
+
+/// The base depends on no role, a role depends on no other role (only on the base's port and
+/// shared libraries), and only the program crate registers roles.
+#[test]
+fn the_base_names_no_role_and_roles_never_depend_on_each_other() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let roles: BTreeSet<String> = ws
+        .iter()
+        .filter(|(_, p)| role_package(p))
+        .map(|(name, _)| name.clone())
+        .collect();
+    assert!(!roles.is_empty(), "no package is marked as a role");
+    let base = normal_closure(&meta, &ws[BASE].id);
+    let leaked: Vec<_> = roles.iter().filter(|r| base.contains(*r)).collect();
+    assert!(leaked.is_empty(), "{BASE} depends on role {leaked:?}");
+    for role in &roles {
+        let closure = normal_closure(&meta, &ws[role.as_str()].id);
+        assert!(
+            closure.contains(BASE),
+            "{role} does not join through {BASE}"
+        );
+        let others: Vec<_> = roles.iter().filter(|r| closure.contains(*r)).collect();
+        assert!(others.is_empty(), "{role} depends on role {others:?}");
+    }
+    for package in ws.values() {
+        if package.name.as_str() == BIN {
+            continue;
+        }
+        let users: Vec<_> = normal_workspace_deps(package, &ws)
+            .into_iter()
+            .filter(|d| roles.contains(d))
+            .collect();
+        assert!(
+            users.is_empty(),
+            "{} depends on role {users:?}",
             package.name
         );
     }

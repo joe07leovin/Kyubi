@@ -2186,7 +2186,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kyubi-bin"
+name = "kyubi-base"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -2199,24 +2199,18 @@ dependencies = [
  "kyubi-config",
  "kyubi-context",
  "kyubi-core",
- "kyubi-engine-api",
- "kyubi-front-door",
  "kyubi-fs",
  "kyubi-ingest-json",
  "kyubi-integration",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
- "kyubi-nexo",
- "kyubi-parquet",
  "kyubi-process",
- "kyubi-rules-lang",
  "kyubi-security",
  "kyubi-sink-process",
  "kyubi-source-process",
  "kyubi-tui",
  "kyubi-wal",
  "proptest",
- "reqwest",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -2228,7 +2222,32 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
- "url",
+]
+
+[[package]]
+name = "kyubi-bin"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "kyubi-base",
+ "kyubi-config",
+ "kyubi-context",
+ "kyubi-core",
+ "kyubi-mapping-csv",
+ "kyubi-mapping-xlsx",
+ "kyubi-role-central",
+ "kyubi-role-exports",
+ "kyubi-role-rules",
+ "kyubi-role-screen",
+ "kyubi-role-terminal",
+ "kyubi-role-workbook",
+ "kyubi-wal",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "tokio",
+ "toml",
 ]
 
 [[package]]
@@ -2784,6 +2803,118 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "kyubi-role-central"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "clap",
+ "kyubi-base",
+ "kyubi-core",
+ "kyubi-engine-api",
+ "kyubi-front-door",
+ "kyubi-fs",
+ "kyubi-nexo",
+ "kyubi-process",
+ "kyubi-security",
+ "kyubi-wal",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
+]
+
+[[package]]
+name = "kyubi-role-exports"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "kyubi-base",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-parquet",
+ "tokio",
+ "toml",
+]
+
+[[package]]
+name = "kyubi-role-rules"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "clap",
+ "kyubi-base",
+ "kyubi-context",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-process",
+ "kyubi-rules-lang",
+ "kyubi-security",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "toml",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "kyubi-role-screen"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "clap",
+ "kyubi-base",
+ "kyubi-config",
+ "kyubi-context",
+ "kyubi-core",
+ "kyubi-engine-api",
+ "kyubi-front-door",
+ "kyubi-mapping-csv",
+ "kyubi-security",
+ "kyubi-wal",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
+]
+
+[[package]]
+name = "kyubi-role-terminal"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "kyubi-base",
+ "kyubi-tui",
+]
+
+[[package]]
+name = "kyubi-role-workbook"
+version = "0.1.0"
+dependencies = [
+ "kyubi-base",
+ "kyubi-context",
+ "kyubi-mapping-xlsx",
 ]
 
 [[package]]

@@ -1,0 +1,52 @@
+# Install profiles: which optional roles a kyubi build carries. The base (collection, the log,
+# settings, connections, adapters, browse, mapping as CSV, model, ontology, certificates) is in
+# every profile. Build one with: python tools/profile.py build <profile>
+#
+# [roles.<name>].commands lists the commands a role adds ("parent child" for a nested one), so a
+# build without the role can say which role and profile provide them. [help].order is the order
+# the help lists commands in.
+
+[profiles.edge]
+title = "edge collector"
+roles = []
+
+[profiles.edge-screen]
+title = "edge + screen"
+roles = ["screen"]
+
+[profiles.central]
+title = "central"
+roles = ["central", "screen", "exports"]
+
+[profiles.everything]
+title = "everything"
+roles = ["screen", "central", "rules", "exports", "workbook", "terminal"]
+
+[roles.screen]
+commands = []
+
+[roles.central]
+commands = ["nexo", "sites", "replica", "kokonoe run"]
+
+[roles.rules]
+commands = ["rules"]
+
+[roles.exports]
+commands = ["export-parquet"]
+
+[roles.workbook]
+commands = []
+provides = ["xlsx"]
+
+[roles.terminal]
+commands = []
+provides = ["terminal"]
+
+[help]
+order = [
+    "rules", "nexo", "sites", "names", "replica", "kokonoe", "connections", "adapters",
+    "settings", "adapter-settings", "status", "open", "export", "export-parquet", "import",
+    "check", "workspace", "browse", "cert", "run", "read", "verify", "mapping", "ontology",
+    "state", "demo", "model",
+    "kokonoe run", "kokonoe bookmark", "kokonoe resend",
+]
