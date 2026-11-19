@@ -38,9 +38,9 @@ comparison. Whole workspace once at the end (name refused tests). Result: a tabl
 (golden equal, cost per message, rate, anything not moved and why).
 
 ## Result
-IN PROGRESS (2026-11-19): readers 1-6 moved, one commit each; 7-9 not started. Status stays
-BRIEF so the next session continues from MTConnect (then 9; Telegraf in, 8, waits as the
-Overlap note says).
+IN PROGRESS (2026-11-19): readers 1-7 moved, one commit each; 8-9 not started. Status stays
+BRIEF so the next session continues from the plant and template sources (9); Telegraf in (8)
+waits as the Overlap note says.
 
 Shared pieces (kyubi-clr, reused by every reader below; nothing per-vendor in them):
 - `sample`: one exact value shape for device samples (`{"encoding","value"}`, or `"hex"`
@@ -65,7 +65,8 @@ Shared pieces (kyubi-clr, reused by every reader below; nothing per-vendor in th
 | BACnet | yes | two real simulator runs (single and multiple read services), 4 polls each, browse | 77 µs | 1 value/s | `flags.toml` (Status_Flags quality); object types were already data | The simulator only serves flags 0; flag rules are proven by the language tests, not the golden. |
 | FINS | yes, 599 lines | two real simulator runs (UDP, TCP): every area and bank x every point type, bits 3 and 15, top-of-memory edges, the exact memory reads sent; a failed-poll gap; browse; address and setting refusals | 25-34 µs | 5 values/s | `memory.toml` (area names, word/bit area codes, banked families, read order), `layouts.toml` (point types and read extent, sealed as raw bytes) | Frame, header and node handling are FINS itself (code). |
 | IEC 104 | yes, 722 lines | every type id 0-255 (supported or not) x 13 status octets x valid, invalid and impossible time tags; sequential, listed, truncated and GI ASDUs; three real simulator runs (every cause of transmission incl. test flag, live, untimed); point refusals | 65-80 µs | 5 values/s | `types.toml` (type ids, element octets, time tag, status octet), `flags.toml` (status octet to quality, three tables on the shared flag rules) | APCI frames, ASDU header, IOA, CP56 time and the test-flag and invalid-time rules are IEC 104 itself (code). |
-| MTConnect, Telegraf in, plant/template sources | - | - | - | - | - | Not started yet. |
+| MTConnect | yes, 82 lines | a canned agent (probe, current, then pages that continue, leave a hole, change instance, repeat and break) with every quality rule, escaping, CDATA, empty values, time offsets and nanoseconds, an undeclared point; and a real run against the package simulator | 218 µs | 1 value/s | `quality.toml` (observation text to quality: `quality` attribute, UNAVAILABLE, the Unavailable condition) | Sequence/instance traversal and the sealed JSON shape are MTConnect itself (code); the element names are the agent's own spelling, kept as data in each reading. |
+| Telegraf in, plant/template sources | - | - | - | - | - | Not started yet. |
 
 Per reader the proof kit runs round trip (byte-equal for MELSEC and DNP3; semantic for OPC UA
 and BACnet with the fidelity stated), translation cost beside the reader's own step, a table
@@ -90,7 +91,15 @@ the interrogation id, a status octet outside its element, widths over one APDU, 
 path-like flags table, unknown fields, out-of-range qualities) and, in
 `information_objects_call_the_shared_translation_contract`, hostile objects (empty, unknown
 type, wrong width, impossible time, non-canonical or SQL/path addresses) and a forged model are
-refused. Load: the swap proof per reader.
+refused. native-mtconnect `quality_is_data_and_hostile_observations_are_refused` (an empty,
+mismatched, doubled, nested, unterminated, oversized or document-escaping element, a bad time,
+undefined entities and a DTD; SQL text sealed only as a value; forged models; hostile quality
+tables) and kyubi-clr `labels` tests. Load: the swap proof per reader.
+
+MTConnect notes: the shared core gained `labels` (ordered exact-text-to-quality rules over the
+fields a language names, beside `flags` for bits) and kyubi-plant-source `labels()` loads a
+package's `quality.toml`. The observation language is semantic, not byte-lossless (XML
+escaping, CDATA and attribute order are not kept), as stated by its fidelity.
 
 FINS notes: the shared layout gained a read-only `bytes()` (read extent). Area and type
 refusal texts are unchanged (the golden holds them); two spellings the old parser let
@@ -105,8 +114,8 @@ Tutorial: none; a user can do nothing new (same readings, same settings).
 
 Checks run (Linux, debug info off to fit the session's disk): fmt; clippy -D warnings on
 kyubi-clr, kyubi-plant-source, kyubi-source-process, kyubi-connectors, native-melsec-mc,
-native-dnp3, native-bacnet, kyubi-fins, kyubi-iec104; FINS and IEC 104: all their crate
-tests, their shared conformance suites and smoke cases (short and deep) against their
+native-dnp3, native-bacnet, kyubi-fins, kyubi-iec104, native-mtconnect; FINS, IEC 104 and
+MTConnect: all their crate tests, their shared conformance suites and smoke cases (short and deep) against their
 simulators, the architecture guard; all tests of those crates (Docker/opc-plc tests ignored by
 KYUBI_SKIP_DOCKER_TESTS); MELSEC, DNP3, BACnet and HTTP-in conformance against their
 simulators; `cargo check --all-targets` of the other plant/push sources, FINS and IEC 104.

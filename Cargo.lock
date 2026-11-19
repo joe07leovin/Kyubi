@@ -3304,6 +3304,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "futures-util",
+ "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
  "kyubi-ingest-json",

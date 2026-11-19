@@ -2,6 +2,8 @@
 #![deny(missing_debug_implementations)]
 /// Device status flags to quality as profile data.
 pub mod flags;
+/// Device status text to quality as profile data.
+pub mod labels;
 /// Fixed-layout binary values as profile data.
 pub mod layout;
 /// Language profiles and codec port.

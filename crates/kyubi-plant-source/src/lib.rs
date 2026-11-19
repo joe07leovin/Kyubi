@@ -62,6 +62,15 @@ pub fn flags(default: &str, p: &Policy) -> Result<kyubi_clr::flags::FlagQuality,
     kyubi_clr::flags::FlagQuality::new(document("flags.toml", default).map_err(config)?, &limits(p))
         .map_err(config)
 }
+/// The package's reviewed status-text-to-quality table (`quality.toml`, or the compiled
+/// default).
+pub fn labels(default: &str, p: &Policy) -> Result<kyubi_clr::labels::LabelQuality, SourceFailure> {
+    kyubi_clr::labels::LabelQuality::new(
+        document("quality.toml", default).map_err(config)?,
+        &limits(p),
+    )
+    .map_err(config)
+}
 /// Immutable package documents injected by the concrete adapter.
 pub struct Documents {
     /// Setup form.
