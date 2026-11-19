@@ -1,5 +1,5 @@
 # Sparkplug B and MQTT as sources (read-only host)
-Status: BUILT (2026-11-19; stress cases and the egress-through-profiles refactor not done, see Result)
+Status: REDO (Review 1, 2026-11-19)
 
 Branch: adapters/sparkplug-in, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/sparkplug-in.md on branch adapters/sparkplug-in, then build it.`
@@ -64,7 +64,7 @@ Same files both ways: the profile files and layouts are the ones the MQTT output
 uses, so one profile describes a broker's language for reading and writing; the output's
 existing JSON layout and Sparkplug format are expressed through the same profile mechanism
 (no behaviour change for existing output; its tests stay byte-identical).
-One crate, two roles (owner 2026-11-18): reuse kyubi-mqtt (connection, TLS, credentials,
+One shared library, two thin packages (owner 2026-11-18, clarified 2026-11-19): reuse kyubi-mqtt (connection, TLS, credentials,
 Sparkplug codec, topics, templates); the reader is a source role of that code, not a copy.
 A source and a destination stay separate package roles (a source holds readings until sealed;
 a destination waits for the far side's acknowledgement), from one codebase.
@@ -170,3 +170,30 @@ Not done, and why
 - `kyubi mqtt record|shape` in the kyubi CLI: built as `native-mqtt-in record|shape|replay|plant`; not wired into kyubi-bin.
 - `send_rebirth_requests`: not built (the package never publishes).
 - Technical deviations: (1) a "source keeps no history" gap is the existing Disconnected cause with reason `source_keeps_no_history` in status (no new core gap cause); the package declares no history capability, so nothing is backfilled. (2) `is_historical` values carry status bit 2 and `historical` in the payload; a source-v4 sample has no host `late` field to set. (3) `/` inside Sparkplug metric names is kept by default (the specification's own `Node Control/Rebirth` uses it); `+` and `#` are always refused; `"metric_slash":"refuse"` in the language file refuses `/` as the brief lists (tested). Owner question: keep the specification's default, or refuse `/` as the brief says?
+
+## Review 1 (laptop, 2026-11-19): REDO, architecture
+Prompt: `Read rules.md and tasks/lanes/sparkplug-in.md on branch adapters/sparkplug-in, merge main first, then fix Review 1.`
+Owner's standing rules first: follow the architecture rules and the Rust guidelines audit,
+loose coupling, no hard-coding, reuse. Whole-workspace run on today's main: one failure,
+`kyubi-connectors/tests/architecture.rs` `adapters_depend_only_on_core_and_the_leaf_filesystem_utility`:
+kyubi-mqtt now depends on kyubi-clr, kyubi-push-source, kyubi-source-process (and more) because
+the source role was put inside the adapter crate. The rule stays as it is (the reviewer's
+attempt to widen it was reverted).
+1. Move the source role out of kyubi-mqtt into its own package crate, `native-mqtt-in`, like
+   native-http-in and native-telegraf-in: it depends on kyubi-mqtt (the shared MQTT library:
+   connection, TLS, credentials, Sparkplug codec, topics, templates) and on the shared layers
+   through their public ports (kyubi-clr, kyubi-push-source, kyubi-source-process). kyubi-mqtt
+   keeps exactly the dependencies the architecture rule allows; nothing in kyubi-mqtt knows the
+   source role. Add native-mqtt-in to the architecture test's package list with its allowed set,
+   the same shape as the other native source packages.
+2. No hard-coded values: every limit, timeout, queue size, rate and default now in code goes to
+   settings or the package's declared files (rules.md, Rust guidelines audit); list what moved.
+3. Reuse, not copies: the profile files and layouts are the CLR's; anything duplicated from
+   kyubi-mqtt's output or another package is replaced by the shared code.
+4. Rust guidelines audit as for the core: typed errors with causes, `# Errors` docs, no
+   unwrap/expect outside tests, Debug, `#[expect(..., reason)]`, no blocking on async workers.
+5. Owner decision on the open question: `/` in metric names is allowed by default (the
+   Sparkplug spec uses it); `+` and `#` always refused; `metric_slash = "refuse"` per site.
+Check: fmt; clippy -D warnings; kyubi-mqtt, native-mqtt-in, kyubi-clr, kyubi-push-source tests;
+the architecture test; `cargo test --workspace --no-fail-fast` (name refused tests). The
+reviewer runs the live plant test and the smoke cases on the laptop.
