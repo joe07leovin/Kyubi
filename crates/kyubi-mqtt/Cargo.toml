@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-mqtt"
-description = "MQTT adapter for Kokonoe (KokonoeTransport over rumqttc, ADR 0018)."
+description = "MQTT adapter for Kokonoe (KokonoeTransport over rumqttc, ADR 0018), and its read-only source role: Sparkplug B, line protocol and profile-file languages through the shared translation core (kyubi-clr) and the shared sealed-through handoff (kyubi-push-source)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,7 +13,17 @@ package = true
 name = "kyubi-mqtt-adapter"
 path = "src/main.rs"
 
+# Source role of the same code: one crate, two package roles.
+[[bin]]
+name = "native-mqtt-in"
+path = "src/bin/native_mqtt_in.rs"
+
 [dependencies]
+kyubi-clr = { path = "../kyubi-clr" }
+kyubi-push-source = { path = "../kyubi-push-source" }
+kyubi-source-process.workspace = true
+bytes.workspace = true
+influxdb-line-protocol = "2.0.0"
 kyubi-context.workspace = true
 kyubi-sink-process.workspace = true
 kyubi-process.workspace = true
@@ -33,10 +43,11 @@ rumqttc.workspace = true
 kyubi-security.workspace = true
 kyubi-core.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "io-std"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "io-std", "io-util", "net"] }
 tracing.workspace = true
 
 [dev-dependencies]
+kyubi-push-source = { path = "../kyubi-push-source", features = ["test-support"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 kyubi-mapping-csv.workspace = true
 kyubi-mapping-xlsx.workspace = true

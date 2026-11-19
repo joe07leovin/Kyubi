@@ -1,0 +1,1 @@
+{"capability":"both","format":{"kind":"json"},"path":["iotgateway"],"records":["values","[]"],"fields":{"key":["id"],"value":["v"],"time":["t"],"quality":["q"]},"value_type":"json","time_format":"unix_ms","quality":{"true":1,"false":3}}

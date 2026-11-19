@@ -1,0 +1,161 @@
+# Read-only MQTT source. One reader; the wire language (Sparkplug B, one value per
+# topic, UNS JSON, gateway JSON, OPC UA PubSub JSON, line protocol) is a file.
+device_identity = [{ field = "host", kind = "network_host" }]
+id = "native-mqtt-in"
+label = "MQTT and Sparkplug B subscribe"
+description = "Read-only broker subscription; nothing is published; QoS 1 deliveries are acknowledged only after Kyubi sealed them"
+actions = []
+
+[[fields]]
+id = "host"
+label = "Broker host"
+help = "Host name or address; TLS is required off loopback"
+required = true
+max_bytes = 253
+default = "127.0.0.1"
+
+[[fields]]
+id = "port"
+label = "Broker port"
+help = "Usually 8883 with TLS, 1883 without"
+required = true
+max_bytes = 5
+default = "8883"
+[fields.kind]
+type = "unsigned"
+min = 1
+max = 65535
+unit = "TCP port"
+
+[[fields]]
+id = "tls"
+label = "TLS"
+help = "Encrypt and check the broker certificate against the CA file"
+required = true
+max_bytes = 5
+default = "true"
+[fields.kind]
+type = "boolean"
+
+[[fields]]
+id = "ca_file"
+label = "Broker CA file"
+help = "PEM certificate(s) that sign the broker certificate; required with TLS"
+required = false
+max_bytes = 4096
+default = ""
+
+[[fields]]
+id = "allow_plain_text"
+label = "Allow plain text off loopback"
+help = "Only when a person accepted an unencrypted broker; give the reason below"
+required = true
+max_bytes = 5
+default = "false"
+[fields.kind]
+type = "boolean"
+
+[[fields]]
+id = "plain_text_reason"
+label = "Why plain text is accepted"
+help = "Required when plain text is allowed off loopback"
+required = false
+max_bytes = 512
+default = ""
+
+[[fields]]
+id = "username"
+label = "User name reference"
+help = "provider:name, e.g. env:KYUBI_MQTT_USER; set together with the password"
+required = false
+max_bytes = 4096
+default = ""
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "password"
+label = "Password reference"
+help = "provider:name, e.g. env:KYUBI_MQTT_PASSWORD"
+required = false
+max_bytes = 4096
+default = ""
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "virtual_host"
+label = "Virtual host"
+help = "Brokers that carry a virtual host in the user name get vhost:user"
+required = false
+max_bytes = 256
+default = ""
+
+[[fields]]
+id = "client_id_prefix"
+label = "Client id prefix"
+help = "A random part is added on every connection, so two readers never share an id"
+required = true
+max_bytes = 64
+default = "kyubi-"
+
+[[fields]]
+id = "topics"
+label = "Topic filters"
+help = "JSON array; never # or $SYS. Sparkplug B: spBv1.0/<group>/# per group"
+required = true
+max_bytes = 8192
+default = "[\"spBv1.0/plant/#\"]"
+
+[[fields]]
+id = "language"
+label = "Wire language file"
+help = "sparkplug-b.json, topic-value.json, uns-json.json, iot-gateway-json.json, opcua-pubsub-json.json, influx-line.json, or a reviewed file of your own"
+required = true
+max_bytes = 128
+default = "sparkplug-b.json"
+
+[[fields]]
+id = "qos"
+label = "Subscription QoS"
+help = "1 holds each delivery at the broker until Kyubi sealed it; 0 does not"
+required = true
+max_bytes = 1
+default = "1"
+[fields.kind]
+type = "unsigned"
+min = 0
+max = 1
+unit = "QoS level"
+
+[[fields]]
+id = "clean_session"
+label = "Clean session"
+help = "false keeps undelivered QoS 1 messages at the broker across reconnects"
+required = true
+max_bytes = 5
+default = "true"
+[fields.kind]
+type = "boolean"
+
+[[fields]]
+id = "accept_retained"
+label = "Accept retained messages"
+help = "false counts and skips a broker's stored last values"
+required = true
+max_bytes = 5
+default = "true"
+[fields.kind]
+type = "boolean"
+
+[[fields]]
+id = "empty_subscription_ms"
+label = "Report an empty subscription after"
+help = "No message for this long after subscribing is reported with the filters; 0 disables"
+required = true
+max_bytes = 20
+[fields.kind]
+type = "unsigned"
+min = 0
+max = 86400000
+unit = "ms"

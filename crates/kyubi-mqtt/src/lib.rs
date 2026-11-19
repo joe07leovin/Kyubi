@@ -58,3 +58,6 @@ mod selection;
 mod schema_fixture;
 
 pub mod layout;
+
+/// Read-only source role over the same connection and codec code.
+pub mod source;

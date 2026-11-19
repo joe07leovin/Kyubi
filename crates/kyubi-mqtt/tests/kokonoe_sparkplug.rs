@@ -1657,4 +1657,208 @@ mod templates {
             ]
         );
     }
+
+    /// Our templated output, read back by the source through a local broker.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn our_template_output_reads_back_per_member_with_kind_and_unit() {
+        let site = small_site();
+        let mut f = templated(&site, layout());
+        let tk1_level = channel(&site[0]);
+        let (_store, envs) = sealed_log(vec![
+            Record::ContextSnapshot(snapshot("v1", &site)),
+            reading(
+                &tk1_level,
+                1_700_000_000_000,
+                2.5f64.to_be_bytes().to_vec(),
+                None,
+            ),
+        ])
+        .await;
+        f.rebuild(&envs[0]);
+        let mut sent: Vec<(String, Vec<u8>)> = f
+            .birth(BdSeq::new(1), TimestampMs::new(1_700_000_000_000))
+            .into_iter()
+            .map(|m| (m.topic, sparkplug_proto::encode(&m.payload)))
+            .collect();
+        sent.extend(
+            envs[1..]
+                .iter()
+                .filter_map(|e| f.data(e))
+                .map(|m| (m.topic, sparkplug_proto::encode(&m.payload))),
+        );
+        let points = super::read_back::through_broker(&sent).await;
+        let level = points
+            .iter()
+            .filter(|p| p.model.key == "gis/edge01/gis-tk-1/tank/level")
+            .collect::<Vec<_>>();
+        assert_eq!(
+            level
+                .iter()
+                .map(|p| p.model.value.get())
+                .collect::<Vec<_>>(),
+            ["null", "2.5"],
+            "birth (no value yet, unknown), then the data value: {:?}",
+            points.iter().map(|p| &p.model.key).collect::<Vec<_>>()
+        );
+        let names = level[1].names.clone().unwrap();
+        assert_eq!(names.kind.as_deref(), Some("tank"));
+        assert_eq!(level[1].model.unit.as_deref(), Some("m"));
+        assert_eq!(
+            level[1].model.quality,
+            Some(2),
+            "no source quality: the output says uncertain"
+        );
+        // Every member of every instance is a channel.
+        for thing in [
+            "gis-tk-1/tank/level",
+            "gis-tk-1/tank/temp",
+            "gis-tk-2/tank/level",
+            "gis-p-1/pump/run",
+            "gis-x-1/flow",
+        ] {
+            assert!(
+                points
+                    .iter()
+                    .any(|p| p.model.key == format!("gis/edge01/{thing}")),
+                "{thing}"
+            );
+        }
+    }
+}
+
+/// The source role reading this output back through a local broker.
+mod read_back {
+    use super::*;
+    use kyubi_mqtt::source::{
+        broker::{Broker, Options},
+        language::{Out, Point},
+        package,
+        recording::{self, Speed},
+        session::{Endpoint, Subscription},
+    };
+
+    pub(super) async fn through_broker(messages: &[(String, Vec<u8>)]) -> Vec<Point> {
+        let policy = package::DOCUMENTS.policy().unwrap();
+        let broker = Broker::start("127.0.0.1:0".parse().unwrap(), Options::new(4 << 20, 4096))
+            .await
+            .unwrap();
+        let endpoint = Endpoint {
+            host: "127.0.0.1".into(),
+            port: broker.address().port(),
+            tls: None,
+            client_id: package::client_id("kyubi-test-"),
+            keep_alive: Duration::from_secs(30),
+            login: None,
+            max_packet_bytes: policy.max_packet_bytes.get(),
+            connect_timeout: Duration::from_secs(5),
+            qos: rumqttc::QoS::AtLeastOnce,
+            clean_session: true,
+            inflight: policy.inflight.get(),
+        };
+        let mut subscription = Subscription::open(&endpoint, &["spBv1.0/#".to_owned()])
+            .await
+            .unwrap();
+        let timed: Vec<_> = messages
+            .iter()
+            .map(|(t, b)| (t.clone(), b.clone(), 0))
+            .collect();
+        recording::publish(
+            broker.address(),
+            "kyubi-output",
+            &timed,
+            Speed::Max,
+            4 << 20,
+        )
+        .await
+        .unwrap();
+        let mut reader = package::language("sparkplug-b.json", &policy)
+            .unwrap()
+            .reader();
+        let mut out = Vec::new();
+        for _ in messages {
+            let p = subscription
+                .next(tokio::time::Instant::now() + Duration::from_secs(5))
+                .await
+                .unwrap()
+                .unwrap(); // every published message arrives
+            reader.accept(&p.topic, &p.payload, &mut out);
+        }
+        assert!(
+            !out.iter()
+                .any(|o| matches!(o, Out::Refused(_) | Out::Gap { .. })),
+            "{out:?}"
+        );
+        out.into_iter()
+            .filter_map(|o| match o {
+                Out::Reading(p) => Some(*p),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Our flat output, read back: the same channels, values, units, names and quality.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn our_flat_output_reads_back_as_the_same_channels_values_and_units() {
+        let sent: Vec<(String, Vec<u8>)> = transcript()
+            .await
+            .into_iter()
+            .map(|(t, p)| (t, sparkplug_proto::encode(&p)))
+            .collect();
+        let points = through_broker(&sent).await;
+        let series = |suffix: &str| {
+            points
+                .iter()
+                .filter(|p| p.model.key.ends_with(suffix))
+                .map(|p| {
+                    (
+                        p.model.value.get().to_owned(),
+                        p.model.quality,
+                        p.model.unit.clone(),
+                        p.status,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let device = "gis/edge01/gis-pbg-salts-u200-tk-201";
+        assert!(
+            points
+                .iter()
+                .any(|p| p.model.key == format!("{device}/level"))
+        );
+        let level = series("tk-201/level");
+        // Birth (no record yet: bad, unknown), value and backfill (no source quality: the
+        // output says uncertain), gap (bad, unknown); the backfill is historical.
+        assert_eq!(
+            level
+                .iter()
+                .map(|l| (l.0.as_str(), l.1, l.3))
+                .collect::<Vec<_>>(),
+            [
+                ("null", Some(3), 0),
+                ("2.5", Some(2), 0),
+                ("null", Some(3), 0),
+                (
+                    "1.25",
+                    Some(2),
+                    kyubi_mqtt::source::language::STATUS_HISTORICAL
+                ),
+            ]
+        );
+        assert!(level.iter().all(|l| l.2.as_deref() == Some("m")));
+        let temp = series("tk-201/temp");
+        assert_eq!(
+            temp.last().map(|t| (t.0.as_str(), t.2.as_deref())),
+            Some(("-3", Some("degC")))
+        );
+        assert!(!series("p-101/run").is_empty());
+        let names = points
+            .iter()
+            .find(|p| p.model.key.ends_with("tk-201/temp"))
+            .and_then(|p| p.names.clone())
+            .unwrap();
+        assert_eq!(
+            (names.name.as_str(), names.datatype.as_deref()),
+            ("temp", Some("Int16"))
+        );
+    }
 }
