@@ -120,3 +120,36 @@ for process discovery, open, peer versions and the first selected readings; each
 exchange keeps its own 10-second limit. An incompatible shorter whole budget is
 refused when loading/reviewing configuration. Live reads finish at one sealed head;
 smoke polls resume after the last observed record instead of re-reading the log.
+
+## Language profiles and translation proof
+
+Keep wire codecs behind `kyubi_clr::profile::Language`; binary formats implement that
+port in the adapter, while JSON and CSV shapes use `Profile::pinned`. Supply the
+profile's capability and round-trip fidelity explicitly. Compilation takes the
+existing confirmed cells and `ContextResolver`; no adapter copies ontology logic.
+The reusable `schema_pack::render_template` renders company slots; the captured
+mapping/schema bundle revision participates in the table digest. Missing confirmed
+slots become table gaps; conflicting routes refuse the whole candidate.
+
+A fixture supplies `kyubi_clr::proof::Case` with representative messages, two compiled
+tables, source identity, and hostile profile/pack bytes. Keep the shared suite call:
+
+```rust,ignore
+kyubi_clr::proof::contract(store, case, adapter_step).await?;
+```
+
+`adapter_step` executes the real representative transport/storage operation. The
+suite reports its measured per-message time beside decode+encode time and refuses
+when translation is the slowest step; do not add sleeps to manufacture a pass.
+It checks semantic round trips, hostile admission, loss/order/duplication through a
+swap and each reading's preceding revision. Use the existing memory log fixture for
+portable logic and the real WAL on supported storage for durable qualification.
+See `crates/kyubi-clr/tests/contract.rs` for JSON and CSV fixture assembly and the
+concurrent old-append/swap case; the core also tests 20,000 compiled channels.
+
+The host owns `Runtime`, not a wire decoder. It serializes durable old-table appends,
+revision append, pointer swap, then new-table appends. `resume` requires the exact
+last sealed table digest; callers retain reviewed inputs needed to rebuild it.
+This lane supplies that host seam and the HTTP profile decoder; existing collectors
+and their established write paths are not automatically migrated to it. MQTT and
+Sparkplug language integration is the following lane.

@@ -675,37 +675,47 @@ impl Engine {
         template: &str,
         fields: &BTreeMap<String, String>,
     ) -> Result<String, ContextError> {
-        let mut out = String::new();
-        let mut remaining = template;
-        while let Some((literal, tail)) = remaining.split_once('{') {
-            if literal.contains('}') {
-                return Err(invalid("template", "unexpected closing delimiter"));
-            }
-            let (key, rest) = tail
-                .split_once('}')
-                .ok_or_else(|| invalid("template", "unclosed placeholder"))?;
-            let value = fields
-                .get(key)
-                .filter(|s| !s.is_empty())
-                .ok_or_else(|| invalid(key, "missing template value"))?;
-            if out
-                .len()
-                .checked_add(literal.len())
-                .and_then(|n| n.checked_add(value.len()))
-                .is_none_or(|n| n > self.limit.get())
-            {
-                return Err(invalid("template", "rendered context exceeds budget"));
-            }
-            out.push_str(literal);
-            out.push_str(value);
-            remaining = rest;
-        }
-        if remaining.contains('}') || out.len().saturating_add(remaining.len()) > self.limit.get() {
-            return Err(invalid("template", "invalid or excessive rendered context"));
-        }
-        out.push_str(remaining);
-        Ok(out)
+        render_template(template, fields, self.limit)
     }
+}
+/// Render a bounded data-owned template using captured confirmed fields.
+/// # Errors
+/// A slot is absent, the template is malformed or the output exceeds its budget.
+pub fn render_template(
+    template: &str,
+    fields: &BTreeMap<String, String>,
+    limit: NonZeroUsize,
+) -> Result<String, ContextError> {
+    let mut out = String::new();
+    let mut remaining = template;
+    while let Some((literal, tail)) = remaining.split_once('{') {
+        if literal.contains('}') {
+            return Err(invalid("template", "unexpected closing delimiter"));
+        }
+        let (key, rest) = tail
+            .split_once('}')
+            .ok_or_else(|| invalid("template", "unclosed placeholder"))?;
+        let value = fields
+            .get(key)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| invalid(key, "missing template value"))?;
+        if out
+            .len()
+            .checked_add(literal.len())
+            .and_then(|n| n.checked_add(value.len()))
+            .is_none_or(|n| n > limit.get())
+        {
+            return Err(invalid("template", "rendered context exceeds budget"));
+        }
+        out.push_str(literal);
+        out.push_str(value);
+        remaining = rest;
+    }
+    if remaining.contains('}') || out.len().saturating_add(remaining.len()) > limit.get() {
+        return Err(invalid("template", "invalid or excessive rendered context"));
+    }
+    out.push_str(remaining);
+    Ok(out)
 }
 impl ContextResolver for Engine {
     fn shape(&self) -> BTreeMap<String, kyubi_core::context_rows::Definition> {
