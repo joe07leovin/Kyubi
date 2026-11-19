@@ -2,6 +2,7 @@
 mod codec;
 mod link;
 pub mod package;
+mod profile;
 mod settings;
 mod tls;
 

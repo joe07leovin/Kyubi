@@ -1,4 +1,9 @@
 //! Wire constants and parser from IEC 60870-5-104/101 wire descriptions, not implementation code.
+use crate::profile::ElementLanguage;
+use kyubi_clr::{
+    profile::{Language, Wire},
+    sample,
+};
 use kyubi_core::QualityClass;
 
 pub(crate) const START: u8 = 0x68;
@@ -21,9 +26,10 @@ pub(crate) const ACTIVATION_END: u8 = 10;
 pub(crate) const IOA_MAX: u32 = 0x00ff_ffff;
 const ASDU_HEADER: usize = 6;
 const IOA_BYTES: usize = 3;
-const CP56_BYTES: usize = 7;
+pub(crate) const CP56_BYTES: usize = 7;
+/// Most element octets one information object can carry in one APDU.
+pub(crate) const MAX_ELEMENT: usize = MAX_BODY - CONTROL - ASDU_HEADER - IOA_BYTES;
 const IV: u8 = 0x80;
-const QUESTIONABLE: u8 = 0x71; // NT, SB, BL, OV (not value bits).
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Frame {
@@ -105,27 +111,11 @@ impl Frame {
     }
 }
 
-/// Information-element width, timestamp flag and quality-octet offset.
+/// Information-element width, timestamp flag and status-octet offset, from the reviewed
+/// type table (`types.toml`).
 pub(crate) fn layout(id: u8) -> Option<(usize, bool, usize)> {
-    let (base, timed) = match id {
-        1 | 3 | 5 | 7 | 9 | 11 | 13 | 15 => (id, false),
-        30 => (1, true),
-        31 => (3, true),
-        32 => (5, true),
-        33 => (7, true),
-        34 => (9, true),
-        35 => (11, true),
-        36 => (13, true),
-        37 => (15, true),
-        _ => return None,
-    };
-    let width = match base {
-        1 | 3 => 1,
-        5 => 2,
-        9 | 11 => 3,
-        _ => 5,
-    };
-    Some((width, timed, width - 1))
+    let t = crate::profile::profile().ok()?.get(id)?;
+    Some((t.width, t.timed, t.status))
 }
 pub(crate) fn interrogation(casdu: u16, cot: u8) -> Vec<u8> {
     let ca = casdu.to_le_bytes();
@@ -171,7 +161,8 @@ pub(crate) fn asdu(bytes: &[u8], offset_minutes: i32) -> Result<Asdu, Invalid> {
         }
         return Ok(Asdu::Interrogation { casdu, cot });
     }
-    let Some((width, timed, quality_index)) = layout(id) else {
+    let language = ElementLanguage::new(offset_minutes).map_err(|_| Invalid)?;
+    let Some((width, timed, _)) = layout(id) else {
         return Ok(Asdu::Unknown);
     };
     let count = usize::from(bytes[1] & 0x7f);
@@ -203,29 +194,30 @@ pub(crate) fn asdu(bytes: &[u8], offset_minutes: i32) -> Result<Asdu, Invalid> {
                 .filter(|v| *v <= IOA_MAX)
                 .ok_or(Invalid)?;
         }
-        let element = &bytes[position..position + stride];
-        let status = element[quality_index];
-        let mut quality = quality(id, status);
-        let time = if timed {
-            let time = cp56(&element[width..], offset_minutes)?;
-            if time.is_none() && quality != QualityClass::Bad {
-                quality = QualityClass::Uncertain;
-            }
-            time
-        } else {
-            None
-        };
-        // Type id + exact element (including raw flags, float bits and time).
+        // Type id + exact element (including raw flags, float bits and time), interpreted
+        // by the reviewed element language on the shared translation port.
         let mut payload = vec![id];
-        payload.extend(element);
+        payload.extend(&bytes[position..position + stride]);
+        let model = language
+            .decode(&Wire {
+                path: format!("{casdu}/{ioa}"),
+                bytes: payload,
+            })
+            .map_err(|_| Invalid)?;
         objects.push(Object {
             type_id: id,
             casdu,
             ioa,
-            payload,
-            status,
-            quality,
-            time,
+            payload: sample::payload(&model.value).map_err(|_| Invalid)?.1,
+            status: model
+                .status
+                .and_then(|s| u8::try_from(s).ok())
+                .ok_or(Invalid)?,
+            quality: model
+                .quality
+                .and_then(QualityClass::from_code)
+                .ok_or(Invalid)?,
+            time: model.time_ms,
         });
         position += stride;
     }
@@ -235,24 +227,13 @@ pub(crate) fn asdu(bytes: &[u8], offset_minutes: i32) -> Result<Asdu, Invalid> {
         objects,
     })
 }
+/// Quality of one status octet of this type, from the reviewed flag tables.
+#[cfg(test)]
 pub(crate) fn quality(id: u8, status: u8) -> QualityClass {
-    if status & IV != 0 {
-        QualityClass::Bad
-    } else {
-        // BCR has carry/adjusted bits, unlike QDS; sequence bits are not quality.
-        let mask = if matches!(id, 15 | 37) {
-            0x60
-        } else if matches!(id, 1 | 3 | 30 | 31) {
-            QUESTIONABLE & !1
-        } else {
-            QUESTIONABLE
-        };
-        if status & mask != 0 {
-            QualityClass::Uncertain
-        } else {
-            QualityClass::Good
-        }
-    }
+    crate::profile::profile()
+        .ok()
+        .and_then(|p| p.get(id))
+        .map_or(QualityClass::Bad, |t| t.quality(status))
 }
 fn leap(year: i64) -> bool {
     year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)

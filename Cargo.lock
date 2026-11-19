@@ -2512,6 +2512,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
  "kyubi-fs",

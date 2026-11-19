@@ -1,0 +1,17 @@
+# Status octet to quality (IEC 60870-5-101 clause 7.2.6); the first matching rule decides.
+# 1 good, 2 uncertain, 3 bad. A timed value whose time tag is invalid is at most uncertain.
+
+# QDS: IV invalid; NT, SB, BL, OV doubtful.
+[qds]
+otherwise = 1
+quality = [{ any = 0x80, quality = 3 }, { any = 0x71, quality = 2 }]
+
+# SIQ/DIQ: the low bits are the indication itself, not overflow.
+[indication]
+otherwise = 1
+quality = [{ any = 0x80, quality = 3 }, { any = 0x70, quality = 2 }]
+
+# BCR sequence octet: IV invalid; CA adjusted and CY carry doubtful; SQ bits are not quality.
+[counter]
+otherwise = 1
+quality = [{ any = 0x80, quality = 3 }, { any = 0x60, quality = 2 }]
