@@ -92,7 +92,7 @@ target/debug/kyubi-gateway.exe --config (Join-Path $demo 'gateway.toml') --descr
 Expect one line of JSON with `"targets":["speed-sp"]`, a `policyDigest`, and under
 `operatingPolicy.settings."speed-sp"` the driver's own reading of its settings:
 `"metric":{"datatype":"Int16","device":"pump-1","group":"plant","metric":"Setpoints/speed","node":"edge01"}`
-and `"client_id":"kyubi-writer-demo"`. Nothing was connected: describing opens the
+and, under `values`, `"client_id":"kyubi-writer-demo"` with the other session values at their defaults. Nothing was connected: describing opens the
 driver package (it checks its settings) but no broker, device or write log.
 
 ## When it goes wrong

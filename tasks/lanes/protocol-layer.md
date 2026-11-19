@@ -187,11 +187,25 @@ Load and security (tests): write driver: tests/simulator.rs in kyubi-sparkplug-w
 (far side down: NotSent + no retry inside the wait; silent far side: Uncertain, one connection
 only; hostile text in a metric name stays payload data; foreign or `#` addresses refused).
 Read path unchanged and proven by native-mqtt-in subscribe (21) and installed_source (1).
-Checks (this container, Linux, CARGO_PROFILE_DEV_DEBUG=0): fmt PASS; clippy -D warnings PASS on
-kyubi-protocol, kyubi-sparkplug, kyubi-sparkplug-write, kyubi-mqtt, native-mqtt-in,
-kyubi-push-source, native-http-in, native-telegraf-in; architecture 18/18 PASS; tests of those
-crates PASS (kyubi-mqtt 82+all integration files, native-mqtt-in 22, write driver 5, http-in
-13, telegraf-in 6). NOT run: `python tools/affected.py` and `cargo test --workspace` (the
-lock-file change makes every crate affected; no disk for it here). Rules.md 16 proof is owed.
-Tutorial: nothing to try yet: the reader and output behave as before, and Sparkplug writes are
-not reachable until the gateway can choose the driver.
+Checks (this container, Linux, CARGO_PROFILE_DEV_DEBUG=0, KYUBI_SKIP_DOCKER_TESTS=1):
+`python tools/affected.py` (base origin/main, 64 crates): fmt ok, clippy -D warnings ok,
+architecture ok (20/20), tests: every crate passes except 5 kyubi-bin tests, all environmental:
+```
+error: 3 targets failed:
+    `-p kyubi-bin --bin kyubi`
+    `-p kyubi-bin --test parquet_export`
+    `-p kyubi-bin --test workspace_cli`
+== tests: FAILED
+AFFECTED RUN FAILED: base origin/main, 64 crates, head d5d2946
+```
+- settings::tests::loading_refuses_a_readiness_deadline..., workspace_cli (2): "cannot tell who
+  is importing" (the container has no USER); with USER set all PASS.
+- run_kokonoe::tests::collector_delivery_follows_synced_appends...: its fault store reports
+  "ntfs", trusted only on Windows (kyubi-wal fs_kind); unchanged by this lane, Windows-only.
+- parquet_export: needs KYUBI_PARQUET_DUCKDB_PYTHON (duckdb); not installed here.
+The reviewer's laptop run (Windows) is the deciding one. New proofs: kyubi-write-process pipe
+(all cases), kyubi-gateway 5 + fixture install, kyubi-opcua-write, kyubi-sparkplug-write 6,
+kyubi-command-mqtt installed intake, native-mqtt-in 22 + 2 (incl. live settings), adapter-agnostic.
+Tutorial: docs/tutorials/031-write-driver-packages.md (install the Sparkplug driver and the
+intake, the gateway describes its policy, three refusals); every step run here with the stated
+output. Live settings have nothing to try yet: the collector does not send revisions.
