@@ -58,6 +58,9 @@ pub(crate) struct Screens {
     pub audit_queue: NonZeroUsize,
     /// Name the mapping history records for a change made on a page.
     pub change_file: String,
+    /// Optional explicit site assignment, independent of schema level names.
+    #[serde(default)]
+    pub site: Option<api::SiteView>,
 }
 
 fn beside(config: &Path, name: &str) -> PathBuf {
@@ -200,6 +203,9 @@ struct Prepared {
     tree: HashMap<Option<api::Name>, Vec<api::PlantNode>>,
     unmapped: api::Unmapped,
     words: Vec<api::UnknownWord>,
+    machines: Vec<api::MachineView>,
+    bindings: HashMap<api::Name, Vec<usize>>,
+    nodes: HashMap<api::Name, (api::PlantNode, Option<api::PlantNode>)>,
 }
 
 fn is_unsure(row: &RawMappingRow) -> bool {
@@ -232,6 +238,7 @@ fn flatten(
         let mut signals = Vec::with_capacity(node.details.len());
         for (at, detail) in node.details.iter().enumerate() {
             signals.push(api::PlantNode {
+                measures: 1,
                 id: node_id(&format!("{here}#{at}"))?,
                 level: None,
                 label: detail.clone(),
@@ -240,6 +247,7 @@ fn flatten(
             });
         }
         level.push(api::PlantNode {
+            measures: node.bindings.len() as u64,
             id: id.clone(),
             level: Some(node.level.0.clone()),
             label: node.level.1.clone(),
@@ -295,7 +303,9 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
     for &i in &unsure {
         let mut row = rows[i].clone();
         row.status = MappingStatus::Confirmed.as_str().to_owned();
-        if let Err(found) = kyubi_context::context_mapping::check(&channels.context, &configured, &[row]) {
+        if let Err(found) =
+            kyubi_context::context_mapping::check(&channels.context, &configured, &[row])
+        {
             problems.insert(i, found.iter().map(|p| p.kind.to_string()).collect());
         }
     }
@@ -303,6 +313,21 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
     let model = crate::model_show::Model::build(&stored, &configured, None, &channels.context)?;
     let mut tree = HashMap::new();
     flatten(None, "", &model.nodes, &mut tree).map_err(|e| anyhow!("{e}"))?;
+    let mut bindings = HashMap::new();
+    views::bindings("", &model.nodes, &rows, &mut bindings).map_err(|e| anyhow!("{e}"))?;
+    let flat_nodes: HashMap<_, _> = tree
+        .values()
+        .flatten()
+        .map(|node| (node.id.clone(), node.clone()))
+        .collect();
+    let mut nodes = HashMap::new();
+    for (parent, children) in &tree {
+        let parent_node = parent.as_ref().and_then(|id| flat_nodes.get(id)).cloned();
+        for node in children {
+            nodes.insert(node.id.clone(), (node.clone(), parent_node.clone()));
+        }
+    }
+    let machines = views::machine_inventory(&nodes, &channels);
     let ontology = crate::ontology::selected(channels.ontology.as_ref());
     let check = kyubi_context::mapping_ontology::check_ontology(&ontology, &rows);
     let words = check
@@ -328,6 +353,9 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
             not_in_mapping: model.not_in_mapping as u64,
         },
         words,
+        machines,
+        bindings,
+        nodes,
     })
 }
 
@@ -435,7 +463,9 @@ impl Tracker {
         let (refresh, scan, step, tracked) = (
             Duration::from_millis(screens.refresh_ms.get()),
             screens.scan_records.get(),
-            kyubi_core::Limit::new(u32::try_from(screens.follow_records.get()).unwrap_or(u32::MAX))?,
+            kyubi_core::Limit::new(
+                u32::try_from(screens.follow_records.get()).unwrap_or(u32::MAX),
+            )?,
             screens.tracked_points.get(),
         );
         let worker = tracker.clone();
@@ -460,9 +490,9 @@ impl Tracker {
                     let mut caught_up = true;
                     if let Some(reader) = &reader {
                         let start = *after.get_or_insert_with(|| {
-                            reader.head().and_then(|h| {
-                                SeqId::new(h.id().get().saturating_sub(scan)).ok()
-                            })
+                            reader
+                                .head()
+                                .and_then(|h| SeqId::new(h.id().get().saturating_sub(scan)).ok())
                         });
                         if let Ok(rows) = reader.rows_since_blocking(start, step) {
                             caught_up = (rows.len() as u64) < u64::from(step.get());
@@ -478,9 +508,8 @@ impl Tracker {
                                         envelope.record(),
                                         Record::RawPayload(_) | Record::DataGap(_)
                                     );
-                                    let Some(point) = is_point
-                                        .then(|| names.point_of(&envelope))
-                                        .flatten()
+                                    let Some(point) =
+                                        is_point.then(|| names.point_of(&envelope)).flatten()
                                     else {
                                         continue;
                                     };
@@ -594,6 +623,8 @@ impl Ports {
             context: Some(self.clone()),
             act: None,
             move_data: None,
+            link: None,
+            link_admin: None,
         }
     }
 
@@ -619,25 +650,52 @@ impl Ports {
     }
 
     fn sources(&self, budget: api::ReadBudget) -> Result<api::SourcesView, api::Error> {
-        let policy = crate::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let policy =
+            crate::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
         let now = (self.now)();
         let snapshot = crate::operations::Backend {
             state: crate::state::dir(&self.config),
             max_bytes: policy.runtime.operations_max_bytes.get(),
         }
         .snapshot();
-        let Ok(snapshot) = snapshot else {
+        let channels = crate::workspace::load(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let profiles = views::profiles(&self.config, &channels, policy.packages)?;
+        let overview = self.overview(snapshot.as_ref().ok(), &channels, &profiles, budget)?;
+        let snapshot = snapshot.ok();
+        let mut configured = BTreeMap::new();
+        for connection in &channels.installed.connections {
+            if connection.resource != kyubi_core::adapter::ResourceKind::Sink {
+                configured.insert(
+                    connection.id.clone(),
+                    api::SourceView {
+                        profile: profiles.get(&connection.id).cloned(),
+                        source: connection.id.clone(),
+                        state: api::SourceState::Unknown,
+                        cause: None,
+                        down_since_ms: None,
+                        last_received_ms: None,
+                        next_try_ms: None,
+                        received: 0,
+                    },
+                );
+            }
+        }
+        let Some(snapshot) = snapshot else {
+            let mut sources: Vec<_> = configured.into_values().collect();
+            let not_shown = sources.len().saturating_sub(budget.items.get()) as u64;
+            sources.truncate(budget.items.get());
             return Ok(api::SourcesView {
+                overview,
                 at_ms: now.get(),
                 sampled_ms: None,
-                sources: Vec::new(),
-                not_shown: 0,
+                sources,
+                not_shown,
             });
         };
         let fresh = snapshot.freshness(now, Duration::from_millis(policy.ui.freshness_ms.get()))
             == Freshness::Fresh;
         let stale_after = i64::try_from(self.screens.stale_after_ms.get()).unwrap_or(i64::MAX);
-        let mut sources: Vec<_> = snapshot
+        let sources: Vec<_> = snapshot
             .sources
             .iter()
             .map(|s| {
@@ -661,6 +719,7 @@ impl Ports {
                     api::SourceState::Up
                 };
                 api::SourceView {
+                    profile: profiles.get(s.device.as_str()).cloned(),
                     source: s.device.to_string(),
                     state,
                     cause: s.diagnostic.clone(),
@@ -671,10 +730,15 @@ impl Ports {
                 }
             })
             .collect();
+        for source in sources {
+            configured.insert(source.source.clone(), source);
+        }
+        let mut sources: Vec<_> = configured.into_values().collect();
         let shown = budget.items.get().min(sources.len());
         let not_shown = (sources.len() - shown) as u64;
         sources.truncate(shown);
         Ok(api::SourcesView {
+            overview,
             at_ms: now.get(),
             sampled_ms: Some(snapshot.at.get()),
             sources,
@@ -684,23 +748,42 @@ impl Ports {
 
     fn readings(
         &self,
+        source: Option<&str>,
         after: Option<&api::Name>,
         limit: NonZeroUsize,
     ) -> Result<api::ReadingsView, api::Error> {
-        let policy = crate::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let policy =
+            crate::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
         let names = self
             .tracker
             .names
             .read()
             .map_err(|_| api::Error::Unavailable)?
             .clone();
-        let points = self.tracker.points.read().map_err(|_| api::Error::Unavailable)?;
-        let total = points.len();
+        let points = self
+            .tracker
+            .points
+            .read()
+            .map_err(|_| api::Error::Unavailable)?;
+        let scoped: Vec<_> = points
+            .values()
+            .filter(|envelope| {
+                source.is_none_or(|source| {
+                    names
+                        .channel_of(envelope)
+                        .is_some_and(|channel| channel.device.as_str() == source)
+                })
+            })
+            .collect();
+        let total = scoped.len();
         let start = offset(after, total)?;
         let mut items = Vec::new();
-        for envelope in points.values().skip(start).take(limit.get()) {
+        for envelope in scoped.into_iter().skip(start).take(limit.get()) {
             if let Some(l) = names.latest_of(envelope, policy.inspection) {
                 items.push(api::ReadingView {
+                    source: names
+                        .channel_of(envelope)
+                        .map(|channel| channel.device.to_string()),
                     point: l.point,
                     meaning: l.meaning,
                     value: l.value,
@@ -743,11 +826,16 @@ impl Ports {
             .map(|&i| {
                 let row = &p.rows[i];
                 let columns = guessed_columns(row);
-                let alikes = p
+                let group = p
                     .look_alikes
-                    .get(&(shape(row.source_name()), columns.clone()))
-                    .map_or(0, |v| v.len().saturating_sub(1));
+                    .get(&(shape(row.source_name()), columns.clone()));
+                let alikes = group.map_or(0, |v| v.len().saturating_sub(1));
+                let representative = group.and_then(|v| v.first()).map_or(row, |i| &p.rows[*i]);
                 api::UnsureTag {
+                    cohort: api::TagRef {
+                        device: representative.device.clone(),
+                        address: representative.address.clone(),
+                    },
                     tag: api::TagRef {
                         device: row.device.clone(),
                         address: row.address.clone(),
@@ -780,7 +868,11 @@ impl Ports {
         })
     }
 
-    fn look_now(&self, query: api::LookQuery, budget: api::ReadBudget) -> Result<api::LookReply, api::Error> {
+    fn look_now(
+        &self,
+        query: api::LookQuery,
+        budget: api::ReadBudget,
+    ) -> Result<api::LookReply, api::Error> {
         use api::{LookQuery as Q, LookReply as R};
         if query.limit().is_some_and(|l| l > budget.items) {
             return Err(api::Error::Budget);
@@ -796,8 +888,8 @@ impl Ports {
                 stale_after_ms: self.screens.stale_after_ms,
             })),
             Q::Status {} => {
-                let policy =
-                    crate::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
+                let policy = crate::settings::effective(&self.config)
+                    .map_err(|_| api::Error::Unavailable)?;
                 let mut snapshot = crate::operations::Backend {
                     state: crate::state::dir(&self.config),
                     max_bytes: policy.runtime.operations_max_bytes.get(),
@@ -809,7 +901,35 @@ impl Ports {
                 Ok(R::Status(Box::new(snapshot)))
             }
             Q::Sources {} => self.sources(budget).map(R::Sources),
-            Q::Readings { after, limit } => self.readings(after.as_ref(), limit).map(R::Readings),
+            Q::Readings {
+                source,
+                after,
+                limit,
+            } => self
+                .readings(source.as_deref(), after.as_ref(), limit)
+                .map(R::Readings),
+            Q::Machines { after, limit } => {
+                let p = self.prepared()?;
+                Ok(R::Machines(api::MachinesView {
+                    view: p.view,
+                    total: p.machines.len() as u64,
+                    places: p
+                        .machines
+                        .iter()
+                        .filter(|m| !m.place.is_empty())
+                        .map(|m| &m.place)
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .len() as u64,
+                    page: page(&p.machines, after.as_ref(), limit)?,
+                }))
+            }
+            Q::Measures {
+                parent,
+                after,
+                limit,
+            } => self
+                .measures(&parent, after.as_ref(), limit)
+                .map(R::Measures),
             Q::Plant {
                 parent,
                 after,
@@ -828,12 +948,19 @@ impl Ports {
                 let p = self.prepared()?;
                 page(&p.words, after.as_ref(), limit).map(R::UnknownWords)
             }
-            Q::Lag {} | Q::Alarms { .. } | Q::ReadLog { .. } => Err(api::Error::Unsupported),
+            // Sites are the central (Nexo) view; one plant's engine does not answer them.
+            Q::Lag {} | Q::Alarms { .. } | Q::ReadLog { .. } | Q::Sites { .. } => {
+                Err(api::Error::Unsupported)
+            }
         }
     }
 
     /// Rows after the edit, exactly as a person would leave them in the workbook.
-    fn edited(&self, p: &Prepared, edit: &api::MappingEdit) -> Result<Vec<RawMappingRow>, api::Error> {
+    fn edited(
+        &self,
+        p: &Prepared,
+        edit: &api::MappingEdit,
+    ) -> Result<Vec<RawMappingRow>, api::Error> {
         let find = |tag: &api::TagRef| {
             p.rows
                 .iter()
@@ -853,7 +980,9 @@ impl Ports {
                 let at = find(tag)?;
                 let allowed = &p.columns;
                 for (column, value) in cells {
-                    if !allowed.iter().any(|c| c.column.eq_ignore_ascii_case(column))
+                    if !allowed
+                        .iter()
+                        .any(|c| c.column.eq_ignore_ascii_case(column))
                         || value.len() > self.screens.cell_bytes.get()
                         || value.chars().any(char::is_control)
                     {
@@ -878,7 +1007,12 @@ impl Ports {
         Ok(rows)
     }
 
-    fn draft(&self, p: &Prepared, rows: &[RawMappingRow], key: &[u8; 32]) -> anyhow::Result<PathBuf> {
+    fn draft(
+        &self,
+        p: &Prepared,
+        rows: &[RawMappingRow],
+        key: &[u8; 32],
+    ) -> anyhow::Result<PathBuf> {
         let channels = crate::workspace::load(&self.config)?;
         let schema = channels.context.mapping_schema()?;
         let metadata = kyubi_context::mapping_revision::ExportMetadata {
@@ -903,10 +1037,16 @@ impl Ports {
         Ok(path)
     }
 
-    fn review_now(&self, caller: &api::Caller, change: api::ContextChange) -> Result<api::ReviewResult, api::Error> {
+    fn review_now(
+        &self,
+        caller: &api::Caller,
+        change: api::ContextChange,
+    ) -> Result<api::ReviewResult, api::Error> {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
         let edit = change.edit.as_ref().ok_or(api::Error::Unsupported)?;
-        if change.resource != api::ContextResource::Mapping || change.candidate.id.as_str() != "mapping" {
+        if change.resource != api::ContextResource::Mapping
+            || change.candidate.id.as_str() != "mapping"
+        {
             return Err(api::Error::NotFound);
         }
         let p = self.prepared()?;
@@ -943,7 +1083,10 @@ impl Ports {
             );
             let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(&draft));
             return Err(
-                if error.downcast_ref::<kyubi_core::MappingApplyError>().is_some() {
+                if error
+                    .downcast_ref::<kyubi_core::MappingApplyError>()
+                    .is_some()
+                {
                     api::Error::Conflict
                 } else {
                     api::Error::InvalidRequest
@@ -951,7 +1094,8 @@ impl Ports {
             );
         }
         let now = (self.now)().get();
-        let expires = now.saturating_add(i64::try_from(self.screens.review_ms.get()).unwrap_or(i64::MAX));
+        let expires =
+            now.saturating_add(i64::try_from(self.screens.review_ms.get()).unwrap_or(i64::MAX));
         let mut reviews = self.reviews.lock().map_err(|_| api::Error::Unavailable)?;
         reviews.retain(|_, r| {
             let keep = r.expires > now;
@@ -1012,7 +1156,11 @@ impl Ports {
         let _ = std::fs::remove_dir_all(pending.draft.parent().unwrap_or(&pending.draft));
         match result {
             Ok(_) => Ok(()),
-            Err(error) if error.downcast_ref::<kyubi_core::MappingApplyError>().is_some() => {
+            Err(error)
+                if error
+                    .downcast_ref::<kyubi_core::MappingApplyError>()
+                    .is_some() =>
+            {
                 Err(api::Error::Conflict)
             }
             Err(error) => {
@@ -1084,7 +1232,11 @@ impl api::Context for Ports {
             .map_err(|_| api::Error::Unavailable)?
     }
 
-    async fn apply(&self, caller: &api::Caller, reviewed: api::Apply) -> Result<api::JobHandle, api::Error> {
+    async fn apply(
+        &self,
+        caller: &api::Caller,
+        reviewed: api::Apply,
+    ) -> Result<api::JobHandle, api::Error> {
         let pending = self.take(caller, &reviewed)?;
         // The change's own access record is sealed before anything is stored.
         let (done, sealed) = tokio::sync::oneshot::channel();
@@ -1125,7 +1277,11 @@ impl api::Context for Ports {
 
 #[async_trait]
 impl api::Jobs for Ports {
-    async fn progress(&self, caller: &api::Caller, job: &api::JobHandle) -> Result<api::Progress, api::Error> {
+    async fn progress(
+        &self,
+        caller: &api::Caller,
+        job: &api::JobHandle,
+    ) -> Result<api::Progress, api::Error> {
         let jobs = self.jobs.lock().map_err(|_| api::Error::Unavailable)?;
         match jobs.get(job.id.as_str()) {
             Some((owner, progress)) if owner == caller => Ok(progress.clone()),
@@ -1137,3 +1293,6 @@ impl api::Jobs for Ports {
 #[cfg(test)]
 #[path = "front_door_tests.rs"]
 mod tests;
+
+#[path = "front_door_views.rs"]
+mod views;

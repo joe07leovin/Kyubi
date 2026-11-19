@@ -4,6 +4,25 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-19
+- One shared protocol layer (connect, TLS, login, reconnect, bounded buffers) every adapter
+  can use, and the Sparkplug B codec in its own library; Kyubi now reads MQTT (Sparkplug B and
+  five more languages) and writes Sparkplug commands through the gateway, which takes write
+  drivers as installed packages; settings apply while running, without a restart.
+  (tasks/lanes/protocol-layer.md)
+- Delivery sizes itself: every destination now grows its batch and in-flight window while the
+  far side keeps up and cuts them when it slows, times out or memory runs short, within the
+  package's limits; it starts again from the package's starting point after a restart. A
+  slow far side is the adaptive path, never a failure. (tasks/lanes/delivery-adaptive.md)
+- Merged after the night's full check (2,097 tests, 76 of 76 smoke cases): the web app's
+  screens in the owner's layout; Nexo joined to plants, its site name now has to match the
+  plant's certificate; the package security fix (stamps a file's writer cannot forge; held
+  files stay removable); the rules engine's crash fix; a rules read error never drops stored
+  rules; Ask's external mode is HTTPS only. (tasks/lanes/first-slice-web.md, nexo-merge.md,
+  stress-findings.md, rules-engine-1a1.md, docs/review/peer-review.md)
+- Owner decisions: one shared protocol layer every adapter goes through
+  (tasks/lanes/protocol-layer.md); merges are gated on the changed crates and their
+  dependents, the full run is nightly (rules.md 16); a package feed with publisher trust is
+  parked after the Form (tasks/ROADMAP.md).
 - One model, many languages (the CLR core): every adapter's wire language is a profile that
   translates both ways into Kyubi's one model; JSON and CSV languages are files, binary ones
   decoder modules; compiled tables swap without a pause; a sealed record names the table each

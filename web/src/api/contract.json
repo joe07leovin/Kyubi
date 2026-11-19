@@ -62,6 +62,70 @@
   "job": {
     "id": "change-1"
   },
+  "machines": {
+    "page": {
+      "items": [
+        {
+          "kind": "press",
+          "node": {
+            "children": 0,
+            "class": "press",
+            "id": "n1",
+            "label": "Press 1",
+            "level": "custom-owner",
+            "measures": 1
+          },
+          "place": "Packaging",
+          "requirements": [
+            "press must have temperature"
+          ],
+          "schema": "company-schema"
+        }
+      ],
+      "next": null
+    },
+    "places": 1,
+    "total": 1,
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
+  "measures": {
+    "machine": null,
+    "node": {
+      "children": 0,
+      "class": null,
+      "id": "n1",
+      "label": "Press 1",
+      "level": null,
+      "measures": 1
+    },
+    "page": {
+      "items": [
+        {
+          "kind": "reading",
+          "measure": "oil temperature",
+          "reading": {
+            "at_ms": 1,
+            "gap": null,
+            "meaning": null,
+            "point": "press-1 D:100",
+            "quality": "good",
+            "source": "press-1",
+            "unit": "degC",
+            "value": "41"
+          },
+          "tag": {
+            "address": "D:100",
+            "device": "press-1"
+          },
+          "unit": "degC"
+        }
+      ],
+      "next": null
+    },
+    "parent": null,
+    "total": 1,
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
   "plant": {
     "page": {
       "items": [
@@ -70,7 +134,8 @@
           "class": null,
           "id": "n1",
           "label": "Plant",
-          "level": "site"
+          "level": "site",
+          "measures": 1
         }
       ],
       "next": null
@@ -110,12 +175,24 @@
     {
       "after": "10",
       "limit": 1,
-      "operation": "readings"
+      "operation": "readings",
+      "source": null
     },
     {
       "after": null,
       "limit": 1,
       "operation": "plant",
+      "parent": "n1"
+    },
+    {
+      "after": null,
+      "limit": 1,
+      "operation": "machines"
+    },
+    {
+      "after": null,
+      "limit": 1,
+      "operation": "measures",
       "parent": "n1"
     },
     {
@@ -139,6 +216,7 @@
           "meaning": "site/press/oil",
           "point": "press-1 D:100",
           "quality": "good",
+          "source": "press-1",
           "unit": "degC",
           "value": "41"
         },
@@ -151,6 +229,7 @@
           "meaning": null,
           "point": "press-1 D:7",
           "quality": null,
+          "source": "press-1",
           "unit": null,
           "value": null
         }
@@ -175,6 +254,41 @@
   "sources": {
     "at_ms": 1,
     "not_shown": 0,
+    "overview": {
+      "assets": 1,
+      "capacity_bytes": null,
+      "collector": "edge",
+      "command_help": {},
+      "log_bytes": null,
+      "missing": 1,
+      "named": 1,
+      "needs_naming": 1,
+      "outputs": [
+        {
+          "at_ms": 1,
+          "backlog": 0,
+          "cause": null,
+          "id": "archive",
+          "profile": {
+            "adapter": "independent-adapter",
+            "address": "127.0.0.1:1234",
+            "enabled": true,
+            "protocol": "Independent transport",
+            "tags": 2,
+            "version": "1.2.3"
+          },
+          "state": "sending"
+        }
+      ],
+      "outputs_not_shown": 0,
+      "runtimes": 1,
+      "site": {
+        "id": "plant",
+        "label": "Plant",
+        "purpose": "Packaging"
+      },
+      "storage_at_ms": null
+    },
     "sampled_ms": 1,
     "sources": [
       {
@@ -182,6 +296,14 @@
         "down_since_ms": 1,
         "last_received_ms": null,
         "next_try_ms": 2,
+        "profile": {
+          "adapter": "independent-adapter",
+          "address": "127.0.0.1:1234",
+          "enabled": true,
+          "protocol": "Independent transport",
+          "tags": 2,
+          "version": "1.2.3"
+        },
         "received": 3,
         "source": "press-1",
         "state": "up"
@@ -191,6 +313,14 @@
         "down_since_ms": 1,
         "last_received_ms": null,
         "next_try_ms": 2,
+        "profile": {
+          "adapter": "independent-adapter",
+          "address": "127.0.0.1:1234",
+          "enabled": true,
+          "protocol": "Independent transport",
+          "tags": 2,
+          "version": "1.2.3"
+        },
         "received": 3,
         "source": "press-1",
         "state": "stale"
@@ -200,6 +330,14 @@
         "down_since_ms": 1,
         "last_received_ms": null,
         "next_try_ms": 2,
+        "profile": {
+          "adapter": "independent-adapter",
+          "address": "127.0.0.1:1234",
+          "enabled": true,
+          "protocol": "Independent transport",
+          "tags": 2,
+          "version": "1.2.3"
+        },
         "received": 3,
         "source": "press-1",
         "state": "retrying"
@@ -209,6 +347,14 @@
         "down_since_ms": 1,
         "last_received_ms": null,
         "next_try_ms": 2,
+        "profile": {
+          "adapter": "independent-adapter",
+          "address": "127.0.0.1:1234",
+          "enabled": true,
+          "protocol": "Independent transport",
+          "tags": 2,
+          "version": "1.2.3"
+        },
         "received": 3,
         "source": "press-1",
         "state": "stopped"
@@ -218,6 +364,14 @@
         "down_since_ms": 1,
         "last_received_ms": null,
         "next_try_ms": 2,
+        "profile": {
+          "adapter": "independent-adapter",
+          "address": "127.0.0.1:1234",
+          "enabled": true,
+          "protocol": "Independent transport",
+          "tags": 2,
+          "version": "1.2.3"
+        },
         "received": 3,
         "source": "press-1",
         "state": "unknown"
@@ -243,6 +397,10 @@
     "page": {
       "items": [
         {
+          "cohort": {
+            "address": "D:100",
+            "device": "press-1"
+          },
           "confidence": "Medium",
           "guess": [
             {

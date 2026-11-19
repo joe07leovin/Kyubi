@@ -20,6 +20,12 @@ impl Backend for Native {
     fn context_capable(&self) -> bool {
         self.package.as_ref().is_some_and(Backend::context_capable)
     }
+    fn window(&mut self, in_flight: std::num::NonZeroUsize) -> std::num::NonZeroUsize {
+        match self.package.as_mut() {
+            Some(package) => package.window(in_flight),
+            None => in_flight,
+        }
+    }
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
         self.package
             .as_ref()
@@ -209,6 +215,25 @@ fn main() -> std::process::ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn native_wrapper_passes_the_hosts_window_and_answers_the_clients_limit() -> Result<(), String>
+    {
+        let package = Package::new(Format::Json, package::policy()?, PathBuf::new(), None);
+        let mut native = Native {
+            format: Format::Json,
+            package: Some(package),
+            directory: PathBuf::new(),
+        };
+        let asked = std::num::NonZeroUsize::new(518).ok_or("window")?;
+        let limit = kyubi_mqtt::DEFAULT_SETTINGS
+            .max_window
+            .min(kyubi_mqtt::DEFAULT_SETTINGS.inflight_limit)
+            .min(kyubi_mqtt::DEFAULT_SETTINGS.ack_capacity);
+        assert_eq!(native.window(asked).get() as u64, limit);
+        let small = std::num::NonZeroUsize::new(8).ok_or("window")?;
+        assert_eq!(native.window(small), small);
+        Ok(())
+    }
     #[test]
     fn native_wrapper_preserves_package_peer_evidence() -> Result<(), String> {
         for format in [Format::Json, Format::Sparkplug] {

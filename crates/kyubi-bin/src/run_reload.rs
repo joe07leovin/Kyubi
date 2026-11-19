@@ -536,20 +536,53 @@ fn capture_context(watch:&Watch,snapshot:&Snapshot,channels:&crate::channels::Ch
     let configured=channels.mapping_catalog.clone().unwrap_or_else(||crate::workspace::sources(channels));
     kyubi_context::context_mapping::snapshot(&channels.context,&configured,&rows,provenance.digest.to_string(),change.at.get()).map(Some).map_err(anyhow::Error::msg)
 }
-async fn previous_context(watch:&Watch,raw:&WalReader)->Result<Option<kyubi_core::context_rows::Snapshot>> {
+/// Where the last context record was sealed: a hint in the state folder, so a start reads that
+/// one record instead of searching back through the log for it. The log stays the truth: the
+/// hint is used only if the record it names is a context record of this log.
+fn context_hint(config:&Path)->PathBuf {crate::state::dir(config).join("context-sealed")}
+fn remember_context(hint:&Path,at:&RecordRef) {
+    let temporary=hint.with_extension("tmp");
+    let written=std::fs::write(&temporary,format!("{}\n{}\n",at.log,at.seq.get())).and_then(|()|kyubi_fs::rename(&temporary,hint));
+    if let Err(error)=written {tracing::warn!("context position hint not kept; the next start searches the log: {error}");}
+}
+fn hinted_context(hint:&Path,raw:&WalReader,maximum:usize)->Result<Option<kyubi_core::context_rows::Snapshot>> {
+    let Some(bytes)=read(hint,maximum)? else {return Ok(None)};
+    let text=String::from_utf8(bytes).unwrap_or_default();
+    let mut lines=text.lines();
+    let (Some(log),Some(seq))=(lines.next(),lines.next().and_then(|n|n.parse::<u64>().ok())) else {return Ok(None)};
+    if log!=raw.log().to_string() || seq==0 {return Ok(None)}
+    let before=(seq>1).then(||SeqId::new(seq-1)).transpose()?;
+    let rows=raw.rows_since_blocking(before,Limit::new(1)?)?;
+    Ok(rows.first().filter(|r|r.id().get()==seq).and_then(|r|match r.record() {Record::ContextSnapshot(s)=>Some(s.clone()),_=>None}))
+}
+/// The context sealed last, which this start's context continues from. Looked up only when this
+/// start has a context: without one nothing is compared or sealed, and the search back through
+/// a log that holds no context would read all of it at every start. With a context, the hint
+/// names the record; only without a usable hint (the first start after an upgrade, or a lost
+/// state folder) is the log searched, each window (the `import_history_scan` setting) on the
+/// blocking pool, one at a time, never on the async workers that run sources and delivery.
+async fn previous_context(watch:&Watch,raw:&WalReader,active:Option<&kyubi_core::context_rows::Snapshot>)->Result<Option<kyubi_core::context_rows::Snapshot>> {
+    if active.is_none() {return Ok(None)}
     let policy=crate::settings::existing(&watch.config)?.map_or_else(||crate::settings::bootstrap().runtime,|s|s.policy.runtime);
+    let (hint,maximum)=(context_hint(&watch.config),policy.operations_max_bytes.get());
+    let reader=raw.clone();
+    if let Some(context)=tokio::task::spawn_blocking(move||hinted_context(&hint,&reader,maximum)).await?? {return Ok(Some(context))}
     let Some(head)=raw.durable_head()? else {return Ok(None)};
     let mut through=head.id().get();let batch=policy.import_history_scan.get();
     loop {
         let before=through.saturating_sub(u64::from(batch));
         let since=(before>0).then(||SeqId::new(before)).transpose()?;
-        let rows=raw.rows_since_blocking(since,Limit::new(batch)?)?;
+        let (window,limit)=(raw.clone(),Limit::new(batch)?);
+        let rows=tokio::task::spawn_blocking(move||window.rows_since_blocking(since,limit)).await??;
         if let Some(context)=rows.into_iter().rev().filter(|r|r.id().get()<=through).find_map(|r|match r.record() {Record::ContextSnapshot(s)=>Some(s.clone()),_=>None}) {return Ok(Some(context))}
         if before==0 {return Ok(None)}through=before;tokio::task::yield_now().await;
     }
 }
-async fn seal_context(context:&Option<kyubi_core::context_rows::Snapshot>,previous:&Option<kyubi_core::context_rows::Snapshot>,sender:&mpsc::Sender<AuditRequest>,stop:&CancellationToken)->Result<()> {
-    if let Some(context)=context && previous.as_ref().is_none_or(|p|p.version!=context.version) {seal_record(sender,Record::ContextSnapshot(context.clone()),Some(stop)).await?;}
+async fn seal_context(context:&Option<kyubi_core::context_rows::Snapshot>,previous:&Option<kyubi_core::context_rows::Snapshot>,sender:&mpsc::Sender<AuditRequest>,stop:&CancellationToken,hint:&Path)->Result<()> {
+    if let Some(context)=context && previous.as_ref().is_none_or(|p|p.version!=context.version) {
+        let at=seal_record(sender,Record::ContextSnapshot(context.clone()),Some(stop)).await?;
+        remember_context(hint,&at);
+    }
     Ok(())
 }
 pub(crate) struct Services {
@@ -578,11 +611,11 @@ pub(crate) async fn serve(
     let mut previous_probe = None;
     let mut names_error = None;
     let result:Result<()>=async {
-        let previous=previous_context(&watch,&reader).await?;
         let mut active_context=capture_context(&watch,&watch.snapshot,&watch.active)?;
+        let previous=previous_context(&watch,&reader,active_context.as_ref()).await?;
         if let Some(context)=&mut active_context {context.transition(previous.as_ref()).map_err(anyhow::Error::msg)?;}
         watch.audit(&watch.snapshot,ActivationOutcome::Started,"startup snapshot selected",None,&sender,&stop).await?;
-        seal_context(&active_context,&previous,&sender,&stop).await?;
+        seal_context(&active_context,&previous,&sender,&stop,&context_hint(&watch.config)).await?;
         let policy=crate::settings::existing(&watch.config)?.map_or_else(||crate::settings::bootstrap().runtime,|s|s.policy.runtime);
         let mut tick=tokio::time::interval(Duration::from_millis(policy.reload_interval_ms.get()));tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
@@ -664,7 +697,7 @@ pub(crate) async fn serve(
             }
             // Seal after readiness; the writer drains the already-enqueued first readings.
             let reference=watch.audit(&snapshot,ActivationOutcome::Activated,"workers ready; runtime selected; broker acknowledgement is separate",Some(watch.snapshot.digest),&sender,&stop).await?;
-            seal_context(&candidate.context,&active_context,&sender,&stop).await?;
+            seal_context(&candidate.context,&active_context,&sender,&stop,&context_hint(&watch.config)).await?;
             active_context=candidate.context;
             kokonoe=replacement_faces.map(|p|crate::run_kokonoe::KokonoeTasks::spawn(p,&reader));
             watch.configured=crate::workspace::sources(&candidate.channels);
@@ -1275,9 +1308,62 @@ log_dir={:?}
     }
     #[tokio::test]
     async fn context_uses_the_same_durable_receipt_and_replay_does_not_seal_a_second_transition() {
-        let (dir,watch)=fixture();let cfg=WalConfig::builder(dir.path().join("context-wal"),LogId::raw(watch.edge.clone()),LogMode::Sealing,Arc::new(crate::log_view::NoAlarms)).build().unwrap();let mut writer=WalWriter::<Sealing>::open(cfg).await.unwrap();let reader=writer.reader();let (tx,mut rx)=mpsc::channel::<AuditRequest>(1);let stop=CancellationToken::new();let mut context=kyubi_core::testing::context::snapshot("approved",1000,"temperature");context.transition(None).unwrap();let wanted=context.clone();let sender=tx.clone();let child_stop=stop.clone();let task=tokio::spawn(async move {seal_context(&Some(context),&None,&sender,&child_stop).await});
-        let request=rx.recv().await.unwrap();assert!(!task.is_finished());validate_batch(&request.events).unwrap();let sealed=writer.append(request.events).await.unwrap();request.sealed.send(RecordRef {log:writer.log().clone(),seq:sealed[0].id()}).unwrap();task.await.unwrap().unwrap();writer.close().await.unwrap();assert_eq!(previous_context(&watch,&reader).await.unwrap(),Some(wanted.clone()));
-        seal_context(&Some(wanted.clone()),&Some(wanted),&tx,&stop).await.unwrap();assert!(rx.try_recv().is_err());
+        let (dir,watch)=fixture();let cfg=WalConfig::builder(dir.path().join("context-wal"),LogId::raw(watch.edge.clone()),LogMode::Sealing,Arc::new(crate::log_view::NoAlarms)).build().unwrap();let mut writer=WalWriter::<Sealing>::open(cfg).await.unwrap();let reader=writer.reader();let (tx,mut rx)=mpsc::channel::<AuditRequest>(1);let stop=CancellationToken::new();let mut context=kyubi_core::testing::context::snapshot("approved",1000,"temperature");context.transition(None).unwrap();let wanted=context.clone();let sender=tx.clone();let child_stop=stop.clone();let hint_config=watch.config.clone();let task=tokio::spawn(async move {seal_context(&Some(context),&None,&sender,&child_stop,&context_hint(&hint_config)).await});
+        let request=rx.recv().await.unwrap();assert!(!task.is_finished());validate_batch(&request.events).unwrap();let sealed=writer.append(request.events).await.unwrap();request.sealed.send(RecordRef {log:writer.log().clone(),seq:sealed[0].id()}).unwrap();task.await.unwrap().unwrap();writer.close().await.unwrap();assert_eq!(previous_context(&watch,&reader,Some(&wanted)).await.unwrap(),Some(wanted.clone()));
+        seal_context(&Some(wanted.clone()),&Some(wanted),&tx,&stop,&context_hint(&watch.config)).await.unwrap();assert!(rx.try_recv().is_err());
+    }
+
+    /// The position hint names one record; it is used only when that record is a context
+    /// record of this very log, and anything else (another log, a record that is not there, an
+    /// unreadable file) falls back to searching the log.
+    #[tokio::test]
+    async fn the_context_hint_is_trusted_only_for_a_context_record_of_this_log() {
+        let (dir, watch) = fixture();
+        let cfg = WalConfig::builder(dir.path().join("context-wal"), LogId::raw(watch.edge.clone()), LogMode::Sealing, Arc::new(crate::log_view::NoAlarms)).build().unwrap();
+        let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
+        let reader = writer.reader();
+        let mut context = kyubi_core::testing::context::snapshot("approved", 1000, "temperature");
+        context.transition(None).unwrap();
+        let sealed = writer.append(vec![Record::ContextSnapshot(context.clone())]).await.unwrap();
+        writer.close().await.unwrap();
+        let hint = context_hint(&watch.config);
+        std::fs::create_dir_all(hint.parent().unwrap()).unwrap();
+        let at = RecordRef { log: reader.log().clone(), seq: sealed[0].id() };
+        remember_context(&hint, &at);
+        assert_eq!(hinted_context(&hint, &reader, 4096).unwrap(), Some(context.clone()));
+        let other = RecordRef { log: LogId::raw(EdgeId::new("another-edge").unwrap()), seq: sealed[0].id() };
+        remember_context(&hint, &other);
+        assert_eq!(hinted_context(&hint, &reader, 4096).unwrap(), None);
+        remember_context(&hint, &RecordRef { log: reader.log().clone(), seq: SeqId::new(7).unwrap() });
+        assert_eq!(hinted_context(&hint, &reader, 4096).unwrap(), None);
+        std::fs::write(&hint, b"\xff not a position").unwrap();
+        assert_eq!(hinted_context(&hint, &reader, 4096).unwrap(), None);
+        // Without a usable hint the search still finds it.
+        assert_eq!(previous_context(&watch, &reader, Some(&context)).await.unwrap(), Some(context));
+    }
+
+    /// A start with no context reads none of the log looking for an earlier one (it used to
+    /// read the whole log at every start when no context was ever sealed). The log here cannot
+    /// be read at all, so any search fails the call; with a context the search still runs.
+    #[tokio::test]
+    async fn a_start_without_a_context_reads_none_of_the_log_for_an_earlier_one() {
+        let (dir, watch) = fixture();
+        let folder = dir.path().join("context-wal");
+        let cfg = WalConfig::builder(&folder, LogId::raw(watch.edge.clone()), LogMode::Sealing, Arc::new(crate::log_view::NoAlarms)).build().unwrap();
+        let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
+        let reader = writer.reader();
+        let mut readings = kyubi_core::testing::context::snapshot("approved", 1000, "temperature");
+        readings.transition(None).unwrap();
+        writer.append(vec![Record::ContextSnapshot(readings.clone())]).await.unwrap();
+        writer.close().await.unwrap();
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|e| e == "seg") {
+                std::fs::write(&path, b"").unwrap();
+            }
+        }
+        assert_eq!(previous_context(&watch, &reader, None).await.unwrap(), None);
+        assert!(previous_context(&watch, &reader, Some(&readings)).await.is_err());
     }
 
 }

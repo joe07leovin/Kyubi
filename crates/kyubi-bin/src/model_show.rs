@@ -1,7 +1,10 @@
 //! Read-only model projection over the active context, with no built-in hierarchy.
 use crate::{cli::ModelShowArgs, mapping_view::Stored};
 use kyubi_context::{mapping_rules::RawMappingRow, schema_pack::Engine};
-use kyubi_core::{SourceChannel, context::{ContextResolver, Level}, WorkspaceReference, WorkspaceReferenceEntry};
+use kyubi_core::{
+    SourceChannel, WorkspaceReference, WorkspaceReferenceEntry,
+    context::{ContextResolver, Level},
+};
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, HashSet},
@@ -14,6 +17,11 @@ pub(crate) struct Node {
     /// The level's id from the schema pack and its segment; not part of `model show --json`.
     #[serde(skip)]
     pub(crate) level: (String, String),
+    /// Exact bound tags in this subtree; shared by the screen projection.
+    #[serde(skip)]
+    pub(crate) bindings: Vec<(String, String)>,
+    #[serde(skip)]
+    pub(crate) detail_bindings: Vec<(String, String)>,
     pub(crate) class: Option<String>,
     pub(crate) details: Vec<String>,
     pub(crate) children: BTreeMap<String, Node>,
@@ -103,7 +111,11 @@ impl Model {
                         level: (level.id.clone(), level.segment.clone()),
                         ..Node::default()
                     });
+                node.bindings
+                    .push((row.device.clone(), row.address.clone()));
                 if at + 1 == levels.len() {
+                    node.detail_bindings
+                        .push((row.device.clone(), row.address.clone()));
                     node.class
                         .get_or_insert_with(|| row.equipment_class.clone());
                     node.details

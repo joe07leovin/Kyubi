@@ -15,10 +15,7 @@ From the repository root, with the pinned Rust toolchain, Python 3.11 or later a
 python3 tools/checks.py web
 ```
 
-Expect, at the end: `CHECKED: web type check, lint, build, tests, licences and advisories`.
-(Until the owner records the two open web dependency decisions, it ends with
-`CHECK FAILED: web dependency policy: axe-core@... MPL-2.0; picomatch ...` after the build
-and tests have passed; the page is built either way.)
+Expect, at the end: `CHECKED: web type check, lint, build, tests, licences, advisories and browser design checks`.
 
 ```bash
 cargo build --locked -p kyubi-bin -p native-melsec-mc
@@ -64,14 +61,22 @@ Running; stop with Ctrl+C or SIGTERM.
 | Click | What you see |
 | --- | --- |
 | Log in with a wrong token | "That token was not accepted. Check it and try again." Nothing else opens. |
-| Log in with your token | **Home**: "Sources" says `1 of 1 reading`; "Needs you" says `4 tags Kyubi is not sure of` and *Review them*. |
-| **Sources** in the left rail | The source `press-line`, state **Reading**, its last reading time and count. Below, *Latest readings*: `press-line D:100` ... `press-line M:7`, values changing every refresh, meaning "Not mapped yet", quality "No quality from source" (this memory protocol sends none). |
-| **Model** | *Tags Kyubi is not sure of*: D:100, D:101, D:102 and M:7, each with Kyubi's guess (`Signal: d-100`), confidence `Low` and why. D:100 offers **Confirm this and 2 like it**. *Plant*: "Not in the plant: 4 not sure, 0 answered No, 0 not in the mapping." |
-| **Confirm this and 2 like it** on D:100, then **Confirm** in the question | "Recorded in the mapping history." D:100 to D:102 leave the list. |
+| Log in with your token | **All sites**: `1 site. 0 faults, 0 warnings.` The site is **Demo site**. Signatures are explicitly unavailable. The map shows the local site and its configured outputs; the Sites table shows this site's counts. *Waiting for your signature* counts `4 tags Kyubi is not sure of` with a link to Model; signing itself is unavailable. A source fault produces one compact banner with source, stopped-at time, known reach and an action. **Show more** reveals the causes; its x hides that same fault until it changes. Source and map fault states stay visible. |
+| **Sources** in the left rail | **Demo site sources**, a site tab, Systems / Schema / Documents / Missing. The connected flow shows the source, Kyubi edge and configured outputs. *Sources*: the source `press-line`, state **Reading**, its last reading time with its age (`2 s ago`). Open **Readings from press-line** in that row: *Latest readings* (`1–4 of 4`): `press-line D:100` ... `press-line M:7`, each value followed by `no unit` (no unit is mapped yet), meaning "Not mapped yet", quality "No quality from source" (this memory protocol sends none), and the time with its age. A reading older than the stale time (15 s) carries its age and **Old**. When the whole page is old, one notice says so and the rows stay neutral. |
+| **Model** | **Plant** is first: machine inventory at left, selected measures at right, with Relations and Context regions below. Initially it says `0 machines in 0 places` and "Nothing is mapped yet. Confirm tags in the list and they appear here." Open **Needs naming (4)**: `1–4 of 4`, grouped look-alikes with an example guess. **Review one by one** opens individual guesses, confidence and reasons. Unknown words remain in this tab. **Next page** and **Previous page** use the engine page size. |
+| In **Needs naming**, **Confirm this and 2 like it** on the D:100 group, then **Confirm** in the question | "Recorded in the mapping history." D:100 to D:102 leave the list. |
 | **Correct** on M:7, set *Signal* to `door-closed`, **Confirm with these values**, **Confirm** | "Recorded in the mapping history." and "Kyubi is sure of every tag it has seen." |
-| **Sources** again | D:100 shows `demo-company/demo-site/press-hall/line-1/press-1/d-100`; M:7 shows `.../press-1/door-closed`. |
-| **Model**, *Plant* | `demo-company` (enterprise); open it down to `press-1` and its four signals. |
-| **Rules**, **Approvals**, **Outputs** or **Settings** | "Not in this version". |
+| **Sources** again, open **Readings from press-line** | D:100 shows `demo-company/demo-site/press-hall/line-1/press-1/d-100`; M:7 shows `.../press-1/door-closed`. |
+| **Model**, **Plant** | **Demo site**, `1 machine in 1 place`, with `press-1` grouped under its containing `line-1`. Only machines are selectable, never measures. Select `press-1`: its measures show the actual bound tag, source, latest value and age. The header shows type, containing place and selected schema; declared must-have statements appear below it. **How it leaves Kyubi** opens Outputs (unavailable here). Kind and unit appear where the approved mapping holds them, with dictionary symbols such as °C; unmapped units say “No unit set”. Relations includes the immediate *Part of* parent. |
+| **Ontology** / **From drawings** in Model, **Schema** / **Documents** / **Missing** in Sources | The reserved region says "Not available in this version." Missing counts points without a name or value. *Add a drawing* and *Replace* explain the future action. Ask starts closed; **Ask** in the left rail opens the side panel with page questions and a bottom input, all honestly disabled until an Ask service exists. The x closes it. **Viewing as** opens a role menu with availability and **Log out**. Theme switching works. |
+| **Rules**, **Approvals**, **Outputs** or **Settings** (greyed in the rail) | "Not in this version". |
+| The same steps with the keyboard only | **Tab** moves through the rail and the screen; **Enter** opens a screen (the focus lands on its title) or presses a button; in the question, **Tab** stays inside it and **Escape** cancels; **Correct** puts the cursor in the first field and **Enter** sends it. |
+
+*Install an adapter* and *Add a source* show the existing CLI help, not an install or activation.
+Expand a source or choose a Model tab and reload: the URL retains that page state. Ask, theme and dismissal are remembered in this browser profile for this front-door address, outside the URL. Fonts are local even without internet.
+The preparation names the site in `screens.toml` using an explicit `[site]` (id, label,
+purpose), separate from the mapping schema. Existing folders without a site show “Site not
+named”; copy `config/screens.toml` beside their `channels.toml` before adding `[site]`.
 
 The changes are recorded exactly as a workbook import would record them:
 
@@ -86,16 +91,19 @@ and `... 1 added ...` for the correction.
 ## When it goes wrong
 
 - **Stop Kyubi** (Ctrl+C) with the page open: within one refresh the page says
-  "Kyubi is not answering ... Nothing on this page is live until it answers again." and stops
-  showing values. Start Kyubi again and log in again.
-- **Stop the simulator**: within a few seconds the source shows **Down, trying again** with the
+  "Kyubi is not answering ... Nothing on this page is live until it answers again." with the time
+  of the last answer, and each panel says "No answer from Kyubi, so nothing is shown here." The
+  same happens if Kyubi stays silent longer than the stale time without stopping. Start Kyubi
+  again and log in again.
+- **Stop the simulator**: within a few seconds the source shows **Fault** with the
   cause (`connect failed: source operation rejected: Disconnected`) and the next try; each
   reading turns into "No data since ... (disconnected)" under its meaning.
 - **Someone changed the mapping since you opened Model** (for example an import in another
   window): your confirm is refused with "Someone changed the mapping since you opened this.
-  Look at it again before you confirm." Nothing is stored.
-- **A tag Kyubi cannot confirm as it stands** shows "Before it can be confirmed" with what is
-  missing, and **Confirm** is greyed out; use **Correct**.
+  The list has been loaded again; look at it before you confirm." Nothing is stored, and the
+  list shows the current tags.
+- **A tag Kyubi cannot confirm as it stands** shows "Missing" with what is missing, and offers
+  only **Correct**.
 - `kyubi run` stops with "the web front door opens only on this computer's own address
   (127.0.0.1) and with login_required = true" if `front-door.toml` asks for anything else, and
   with "Front door credentials are missing or ambiguous" if `KYUBI_FRONT_DOOR_TOKEN` is unset.

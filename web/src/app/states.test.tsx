@@ -1,0 +1,117 @@
+// Every panel that shows engine data, in each state it can be in: loading, empty, refused,
+// no answer, full, and old (stale). One table, so a new panel adds a row, not a new test file.
+import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import type { ComponentType } from 'react';
+import { describe, expect, it } from 'vitest';
+import { HomeScreen } from '../features/home/HomeScreen';
+import { ModelScreen } from '../features/model/ModelScreen';
+import { SourcesScreen } from '../features/sources/SourcesScreen';
+import { en } from '../strings/en';
+import { expectAccessible } from '../test/a11y';
+import { engineFor, ok, refuse, type Handler } from '../test/fakeEngine';
+import { NOW, liveReading, plant, readings, sources, tag, unsure, machines } from '../test/samples';
+
+interface Case {
+  readonly panel: string;
+  readonly Screen: ComponentType;
+  /** The view the panel reads; the other views of the screen answer with `full` data. */
+  readonly view: string;
+  readonly empty: unknown;
+  readonly emptyText: string;
+  readonly full: unknown;
+  readonly fullText: string;
+  /** Old data and what the panel shows for it; null where the panel has no time (the mapping). */
+  readonly old: { readonly data: unknown; readonly text: string } | null;
+}
+
+const oldReading = { ...readings, page: { next: null, items: [{ ...liveReading, at_ms: NOW - 3 * 60_000 }] } };
+const oldSources = { ...sources, at_ms: NOW, sources: [{ ...sources.sources[0], source: 'press-1', state: 'up', cause: null, down_since_ms: null, next_try_ms: null, received: 1, last_received_ms: NOW - 3 * 60_000 }], sampled_ms: NOW - 3 * 60_000 };
+const words = { items: [{ column: 'Machine type', word: 'glorbinator' }], next: null };
+
+const background: Record<string, Handler> = {
+  'look:sources': ok(sources),
+  'look:readings': ok(readings),
+  'look:unsure': ok(unsure([tag('TT1')])),
+  'look:plant': ok(plant), 'look:machines': ok(machines),
+  'look:unknown_words': ok(words),
+};
+
+const cases: readonly Case[] = [
+  { panel: en.r2.sites, Screen: HomeScreen, view: 'look:sources', empty: { ...sources, sources: [] }, emptyText: en.r2.siteSummary(0, 0, 0), full: sources, fullText: en.r2.siteSummary(2, 1, 0), old: null },
+  {
+    panel: en.sources.connections,
+    Screen: SourcesScreen,
+    view: 'look:sources',
+    empty: { ...sources, sources: [] },
+    emptyText: en.sources.empty,
+    full: sources,
+    fullText: 'press-2',
+    old: { data: oldSources, text: en.age.stale },
+  },
+  {
+    panel: en.sources.readings,
+    Screen: SourcesScreen,
+    view: 'look:readings',
+    empty: { total: 0, not_tracked: 0, page: { items: [], next: null } },
+    emptyText: en.sources.readingsEmpty,
+    full: readings,
+    fullText: 'Plant/Press 1/oil temperature',
+    old: { data: oldReading, text: en.age.stale },
+  },
+  { panel: en.model.unsure, Screen: ModelScreen, view: 'look:unsure', empty: unsure([]), emptyText: en.model.unsureEmpty, full: unsure([tag('TT1')]), fullText: 'TT1', old: null },
+  {
+    panel: en.model.tree,
+    Screen: ModelScreen,
+    view: 'look:machines',
+    empty: { ...machines, total: 0, places: 0, page: { items: [], next: null } },
+    emptyText: en.model.treeEmpty,
+    full: machines,
+    fullText: 'Press 1',
+    old: null,
+  },
+  { panel: en.model.words, Screen: ModelScreen, view: 'look:unknown_words', empty: { items: [], next: null }, emptyText: en.model.wordsEmpty, full: words, fullText: 'glorbinator', old: null },
+];
+
+async function show(c: Case, handler: Handler) {
+  const { node } = engineFor({ ...background, [c.view]: handler }, <c.Screen />);
+  const view = render(node);
+  // Flush the independent background views before checking the target panel.
+  await act(async () => { await Promise.resolve(); });
+  if (c.panel === en.model.unsure || c.panel === en.model.words) {
+    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+  }
+  if (c.panel === en.sources.readings) {
+    fireEvent.click(await screen.findByRole('button', { name: en.sources.expand('press-1') }));
+  }
+  return { ...view, panel: () => c.Screen === HomeScreen || c.panel === en.model.tree ? view.container : screen.queryAllByRole('region', { name: c.panel }).at(-1) ?? view.container };
+}
+
+describe.each(cases)('$panel', (c) => {
+  it('loading: says so, shows no value', async () => {
+    const { panel } = await show(c, () => 'hang');
+    expect(within(panel()).getByRole('status').textContent).toBe(en.loading);
+  });
+  it('empty: says what is missing and what to do', async () => {
+    const { panel } = await show(c, ok(c.empty));
+    expect(await within(panel()).findByText(c.emptyText)).toBeTruthy();
+  });
+  it('refused: says why in words', async () => {
+    const { panel } = await show(c, refuse(503, 'try_later'));
+    expect(await within(panel()).findByText(en.refused.try_later)).toBeTruthy();
+  });
+  it('no answer: shows nothing, says why', async () => {
+    const { panel } = await show(c, () => 'unreachable');
+    await waitFor(() => { expect(within(panel()).getAllByText(en.unreachable.panel).length).toBeGreaterThan(0); });
+    expect(within(panel()).queryByText(c.fullText)).toBeNull();
+  });
+  it('full: shows the data, accessibly', async () => {
+    const { panel, container } = await show(c, ok(c.full));
+    expect(await within(panel()).findByText(c.fullText)).toBeTruthy();
+    expectAccessible(container);
+  });
+  it.runIf(c.old !== null)('old: shows the age and marks it old, never as live', async () => {
+    const { panel } = await show(c, ok(c.old?.data));
+    expect((await within(panel()).findAllByText(c.old?.text ?? '')).length).toBeGreaterThan(0);
+    expect(within(panel()).getAllByText(en.age.ago(3 * 60_000))).toBeTruthy();
+  });
+});

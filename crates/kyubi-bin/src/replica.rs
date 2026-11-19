@@ -11,7 +11,7 @@ use kyubi_core::{Alarm, AlarmSink, ImportReceipt, LogImport as _, LogReplay as _
 use kyubi_wal::{Importing, LogMode, WalConfig, WalReader, WalWriter};
 use tokio_util::sync::CancellationToken;
 
-struct ImportAlarms;
+pub(crate) struct ImportAlarms;
 impl AlarmSink for ImportAlarms {
     fn raise(&self, alarm: Alarm) {
         tracing::error!(?alarm, "replica import alarm");
@@ -119,7 +119,7 @@ pub(crate) async fn import(
         if envelope.id() > head.id() {
             break;
         }
-        let size = kyubi_wal::framed_len(envelope.record());
+        let size = kyubi_wal::framed_len(envelope.record()) + envelope.stored_size() - kyubi_core::Envelope::stored_len(envelope.record());
         ensure!(
             size <= max_bytes,
             "sealed envelope exceeds configured import batch bytes"

@@ -1,0 +1,1 @@
+{"capability":"both","format":{"kind":"json"},"path":["opcua","json","data","publisher"],"records":["Messages","[]","Payload","{}"],"fields":{"value":["Value"],"time":["SourceTimestamp"],"quality":["StatusCode"]},"value_type":"json","time_format":"rfc3339","quality":{"0":1,"1073741824":2,"2147483648":3},"optional":["time","quality"],"quality_absent":1}

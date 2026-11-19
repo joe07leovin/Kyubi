@@ -74,6 +74,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
         )],
         resources: ResourceKind::Signals,
         sink: None,
+        command: None,
         capabilities: capabilities(),
         performance: Some(
             kyubi_source_process::data::toml(
@@ -551,6 +552,8 @@ impl Native {
                 }
                 Ok(SourceResult::Closed {})
             }
+            // Its fields declare no live apply, so the host never sends one.
+            SourceOperation::Settings { .. } => Err(SourceFailure::Unsupported),
         }
     }
 }

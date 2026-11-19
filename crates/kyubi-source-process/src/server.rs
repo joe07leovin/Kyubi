@@ -5,7 +5,7 @@ use kyubi_core::adapter_source::{
     SOURCE_VERSION, SourceFailure, SourceOperation, SourceReply, SourceResult, WireEvent,
 };
 use std::num::NonZeroUsize;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 
 /// Explicit package-process budgets supplied by its reviewed invocation.
 #[derive(Clone, Copy)]
@@ -161,57 +161,13 @@ pub enum Error {
     Shutdown,
 }
 
-/// Private framing owns and clears read-ahead bytes too, not just decoded values.
-/// One fixed admitted allocation avoids plaintext leftovers after Vec growth.
-struct PrivateInput<R> {
-    input: R,
-    bytes: zeroize::Zeroizing<Vec<u8>>,
-    used: usize,
-    consumed: usize,
-}
-impl<R: AsyncRead + Unpin> PrivateInput<R> {
-    fn new(input: R, limit: NonZeroUsize) -> Self {
-        Self {
-            input,
-            bytes: zeroize::Zeroizing::new(vec![0; limit.get()]),
-            used: 0,
-            consumed: 0,
+impl From<kyubi_process::framing::FrameError> for Error {
+    fn from(error: kyubi_process::framing::FrameError) -> Self {
+        match error {
+            kyubi_process::framing::FrameError::TooLarge => Self::Protocol,
+            kyubi_process::framing::FrameError::Closed
+            | kyubi_process::framing::FrameError::Io(_) => Self::Io,
         }
-    }
-    async fn frame(&mut self) -> Result<&[u8], Error> {
-        use zeroize::Zeroize as _;
-        if self.consumed != 0 {
-            self.bytes.copy_within(self.consumed..self.used, 0);
-            let remaining = self.used - self.consumed;
-            self.bytes[remaining..self.used].zeroize();
-            self.used = remaining;
-            self.consumed = 0;
-        }
-        loop {
-            if let Some(end) = self.bytes[..self.used]
-                .iter()
-                .position(|byte| *byte == b'\n')
-            {
-                self.consumed = end + 1; // Includes the immutable frame delimiter.
-                return Ok(&self.bytes[..end]);
-            }
-            if self.used == self.bytes.len() {
-                return Err(Error::Protocol);
-            }
-            let count = self
-                .input
-                .read(&mut self.bytes[self.used..])
-                .await
-                .map_err(|_| Error::Io)?;
-            if count == 0 {
-                return Err(Error::Io);
-            }
-            self.used += count;
-        }
-    }
-    fn clear_frame(&mut self) {
-        use zeroize::Zeroize as _;
-        self.bytes[..self.consumed].zeroize();
     }
 }
 
@@ -251,7 +207,7 @@ where
     R: AsyncRead + Unpin + Send,
     W: AsyncWrite + Unpin + Send,
 {
-    let mut input = PrivateInput::new(input, limits.request_bytes);
+    let mut input = kyubi_process::framing::PrivateInput::new(input, limits.request_bytes);
     let version = backend.wire_version();
     let mut expected = 1_u64; // Immutable first RPC correlation, not a deployment setting.
     let mut described = false;
@@ -341,40 +297,7 @@ where
     }
 }
 
-// Pre-admission scan only; serde still validates UTF-8, grammar, field uniqueness
-// and the typed shape. Structural JSON bytes are immutable format constants.
-fn within_depth(bytes: &[u8], maximum: usize) -> bool {
-    let (mut depth, mut string, mut escaped) = (0_usize, false, false);
-    for &byte in bytes {
-        if string {
-            if escaped {
-                escaped = false;
-            } else if byte == b'\\' {
-                escaped = true;
-            } else if byte == b'"' {
-                string = false;
-            }
-        } else {
-            match byte {
-                b'"' => string = true,
-                b'{' | b'[' => {
-                    depth += 1;
-                    if depth > maximum {
-                        return false;
-                    }
-                }
-                b'}' | b']' => {
-                    let Some(previous) = depth.checked_sub(1) else {
-                        return false;
-                    };
-                    depth = previous;
-                }
-                _ => {}
-            }
-        }
-    }
-    depth == 0 && !string
-}
+use kyubi_process::json::within_depth;
 
 #[cfg(test)]
 mod tests {
@@ -531,6 +454,7 @@ mod tests {
 #[cfg(test)]
 mod private_open_tests {
     use super::*;
+    use tokio::io::AsyncReadExt;
     struct Private {
         values: kyubi_core::credentials::CredentialValues,
     }

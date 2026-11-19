@@ -1,0 +1,62 @@
+id = "sealed-link"
+label = "Verified site link"
+description = "Outbound HTTPS with one approved certificate per box; confirms only a matching durable seal head"
+actions = []
+
+[[fields]]
+id = "endpoint"
+label = "Nexo HTTPS address"
+help = "Captured site setting; certificates are public and private keys remain credential references"
+required = true
+max_bytes = 4096
+default = "https://localhost/v1/link"
+[fields.kind]
+type = "endpoint"
+
+[[fields]]
+id = "site"
+label = "Approved site identity"
+help = "Captured site setting; certificates are public and private keys remain credential references"
+required = true
+max_bytes = 4096
+default = "plant-one"
+
+[[fields]]
+id = "ca"
+label = "Public server CA file"
+help = "Captured site setting; certificates are public and private keys remain credential references"
+required = true
+max_bytes = 4096
+default = "ca.pem"
+
+[[fields]]
+id = "ca_sha256"
+label = "Reviewed CA file fingerprint"
+help = "Captured site setting; certificates are public and private keys remain credential references"
+required = true
+max_bytes = 4096
+
+[[fields]]
+id = "certificate"
+label = "Approved public box certificate"
+help = "Captured site setting; certificates are public and private keys remain credential references"
+required = true
+max_bytes = 4096
+default = "box.pem"
+
+[[fields]]
+id = "certificate_sha256"
+label = "Reviewed certificate file fingerprint"
+help = "Captured site setting; certificates are public and private keys remain credential references"
+required = true
+max_bytes = 4096
+
+[[fields]]
+id = "client_key"
+label = "Private key reference"
+help = "Captured site setting; certificates are public and private keys remain credential references"
+required = true
+max_bytes = 4096
+default = "env:KYUBI_LINK_KEY"
+[fields.kind]
+type = "reference"

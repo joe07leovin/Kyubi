@@ -1,0 +1,1 @@
+{"capability":"both","format":{"kind":"json"},"path":["{key*}"],"fields":{"value":["value"],"time":["timestamp"],"quality":["quality"]},"value_type":"json","time_format":"unix_ms","quality":{"good":1,"uncertain":2,"bad":3},"optional":["time","quality"]}

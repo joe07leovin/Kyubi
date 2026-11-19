@@ -45,6 +45,21 @@ pub trait PublishObserver: LinkObserver {
     fn broker(&self, _address: &str) {}
     /// A correlated destination confirmation, measured from publish submission with a monotonic clock.
     fn acknowledged(&self, elapsed: Duration);
+    /// The sizes the host settled on after a confirmation or a cut.
+    fn sizes(&self, _sizes: &DeliverySizes) {}
+}
+/// What one destination's self-adjusting delivery is doing now, for `status`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DeliverySizes {
+    /// Records the next batch may hold.
+    pub batch_records: usize,
+    /// Unconfirmed messages the package keeps on the wire; `None` when the package keeps
+    /// its own number (it does not take the host's window).
+    pub in_flight: Option<usize>,
+    /// Smoothed confirmation time of one batch.
+    pub latency: Duration,
+    /// Smoothed delivered records per second.
+    pub records_per_second: u64,
 }
 /// A destination's state for `status`: what it does, why, and when it tries next.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -195,6 +210,8 @@ pub struct FaceStatus {
     pub state: Option<String>,
     /// Local wall time of the next try while waiting or down.
     pub next_try: Option<TimestampMs>,
+    /// Current self-adjusted sizes, measured latency and rate; absent before the first batch.
+    pub sizes: Option<DeliverySizes>,
 }
 /// Most recent runtime decision, resolved from its sealed raw record.
 #[derive(Debug, Clone, PartialEq, Eq)]

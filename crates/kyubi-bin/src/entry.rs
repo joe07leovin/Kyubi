@@ -2,6 +2,7 @@
 
 mod adapter_names;
 mod adapter_settings;
+mod site_settings;
 mod adapters;
 mod browse;
 mod business_preview;
@@ -26,6 +27,7 @@ mod mapping_review;
 mod mapping_view;
 mod model_show;
 mod names;
+mod nexo;
 mod ontology;
 mod ontology_proposals;
 mod ontology_show;
@@ -207,7 +209,7 @@ fn run() -> anyhow::Result<()> {
         && cli.command.is_some()
         && !matches!(
             cli.command,
-            Some(Command::ExportParquet { .. } | Command::Replica(_))
+            Some(Command::ExportParquet { .. } | Command::Replica(_) | Command::Nexo { .. })
         )
     {
         workspace_context::resolve(&mut cli)?;
@@ -233,7 +235,7 @@ fn run() -> anyhow::Result<()> {
     if let Some(dir) = &cli.state {
         state::set_override(dir.clone());
     }
-    if !matches!(cli.command, Some(Command::State(StateCommand::Migrate))) {
+    if !matches!(cli.command, Some(Command::State(StateCommand::Migrate) | Command::Nexo { .. })) {
         state::refuse_old_layout(&cli.config)?;
     }
     let credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider> =
@@ -242,6 +244,8 @@ fn run() -> anyhow::Result<()> {
         Some(Command::Rules(cli::RulesCommand::Draft { sentence })) => {
             rules_ask::run(&cli.config, sentence, credentials.as_ref())
         }
+        Some(Command::Nexo { settings }) => nexo::run(settings, credentials.clone()).map_err(Into::into),
+        Some(Command::Sites) => nexo::plant_sites(&cli.config).map_err(Into::into),
         Some(Command::Names(args)) => names::command(&cli.config, args, |edge, policy| {
             package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
                 factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>

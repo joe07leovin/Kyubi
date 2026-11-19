@@ -8,6 +8,9 @@ use kyubi_core::{
     credentials::CredentialValues,
 };
 use kyubi_sink_process::{Error, server::Backend};
+/// A cap well inside librdkafka's accepted range for `queue.buffering.max.messages`; the
+/// window and the request size keep the queue far below it.
+const LOCAL_QUEUE_RECORDS: usize = 10_000_000;
 use rdkafka::{
     ClientConfig, ClientContext,
     config::RDKafkaLogLevel,
@@ -69,6 +72,7 @@ pub fn manifest(
         compatibility()?,
     )?;
     kyubi_sink_process::package::enable_context(&mut manifest)?;
+    kyubi_sink_process::package::enable_window(&mut manifest)?;
     Ok(manifest)
 }
 /// Callback diagnostics are not logged. Typed failures cross only the redacted reply.
@@ -100,6 +104,8 @@ pub struct Producer {
     topic: String,
     log: Option<LogId>,
     policy: DeliveryPolicy,
+    /// Unconfirmed messages on the wire: the package's number until the host sends its own.
+    window: std::num::NonZeroUsize,
     context_layout: Option<kyubi_sink_process::context_publication::Layout>,
     /// Bound for one topic metadata lookup, fixed at Open.
     metadata_timeout: std::time::Duration,
@@ -115,6 +121,7 @@ impl Producer {
             producer: None,
             topic: String::new(),
             log: None,
+            window: policy.in_flight,
             policy,
             context_layout: None,
             metadata_timeout: std::time::Duration::ZERO,
@@ -140,9 +147,16 @@ impl Producer {
             .set("retry.backoff.ms", self.policy.retry_ms.to_string())
             .set("retry.backoff.max.ms", self.policy.retry_ms.to_string())
             .set("request.timeout.ms", self.policy.ack_timeout_ms.to_string())
+            // The host's window bounds what waits in the local queue, and it can grow past
+            // the package's starting number. A request of N bytes never holds more than N
+            // records, so the queue never holds more than one request either way.
             .set(
                 "queue.buffering.max.messages",
-                self.policy.in_flight.to_string(),
+                self.policy
+                    .request_bytes
+                    .get()
+                    .min(LOCAL_QUEUE_RECORDS)
+                    .to_string(),
             );
         // librdkafka's protocol-defined idempotence ceiling is five in-flight requests.
         config.set("max.in.flight.requests.per.connection", "5");
@@ -173,6 +187,10 @@ impl Producer {
 impl Backend for Producer {
     fn context_capable(&self) -> bool {
         true
+    }
+    fn window(&mut self, in_flight: std::num::NonZeroUsize) -> std::num::NonZeroUsize {
+        self.window = in_flight;
+        in_flight
     }
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
         compatibility().map(|v| v.unannounced()).unwrap_or_default()
@@ -276,7 +294,7 @@ impl Backend for Producer {
                 records.push((self.topic.clone(), key, envelope.to_bytes()));
             }
         }
-        deliver_window(records, &self.policy, |(topic, key, bytes)| {
+        deliver_window(records, &self.policy, self.window, |(topic, key, bytes)| {
             producer
                 .send_result(FutureRecord::to(topic).key(key).payload(bytes).headers(
                     OwnedHeaders::new().insert(Header {
@@ -342,6 +360,7 @@ impl Producer {
 async fn deliver_window<T, F, D>(
     records: impl IntoIterator<Item = T>,
     policy: &DeliveryPolicy,
+    window: std::num::NonZeroUsize,
     mut enqueue: F,
 ) -> Result<(), Error>
 where
@@ -368,7 +387,7 @@ where
             }
         };
         pending.push_back(delivery);
-        if pending.len() == policy.in_flight.get() {
+        if pending.len() >= window.get() {
             pending.next().await.ok_or(Error::Protocol)??;
         }
     }

@@ -19,6 +19,7 @@ toml.workspace = true
 tokio = { workspace = true, features = ["net", "io-util", "io-std", "sync", "time", "macros", "rt-multi-thread"] }
 axum = "0.8"
 flate2 = "1"
+form_urlencoded = "1"
 subtle = "2"
 sha2.workspace = true
 [lints]

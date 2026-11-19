@@ -26,7 +26,37 @@ const SINK_DATA: &str = "kyubi-sql-sink";
 const PLANT_SOURCE: &str = "kyubi-plant-source";
 const PUSH_SOURCE: &str = "kyubi-push-source";
 const COMMAND: &str = "kyubi-command";
-const NEW: [&str; 7] = [
+/// The shared protocol layer: usable by every adapter and installed package.
+const PROTOCOL: &str = "kyubi-protocol";
+/// The gateway's package pipe (write drivers and command intake as packages).
+const WRITE_PROCESS: &str = "kyubi-write-process";
+/// Generic crates: core basics, source and destination hosts, the push and
+/// poll families, the gateway and its command layer, the base program. They
+/// depend on no protocol layer, codec or package; protocols reach them only as
+/// installed packages through their ports.
+const GENERIC: [&str; 18] = [
+    CORE,
+    FS,
+    SECURITY,
+    PROCESS,
+    CONFIG,
+    CONTEXT,
+    CLR,
+    NAMES,
+    INTEGRATION,
+    SINK,
+    SINK_DATA,
+    "kyubi-source-process",
+    PLANT_SOURCE,
+    PUSH_SOURCE,
+    COMMAND,
+    WRITE_PROCESS,
+    "kyubi-gateway",
+    BIN,
+];
+/// What the protocol layer and the codec crates may build on.
+const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
+const NEW: [&str; 9] = [
     "kyubi-opcua-common",
     "kyubi-opcua-write",
     "kyubi-command-mqtt",
@@ -34,6 +64,8 @@ const NEW: [&str; 7] = [
     "kyubi-engine-api",
     "kyubi-front-door",
     "kyubi-rules-lang",
+    "kyubi-rules-engine",
+    "kyubi-nexo",
 ];
 const ADAPTERS: &[&str] = &[
     "kyubi-wal",
@@ -84,6 +116,29 @@ fn workspace_packages(meta: &Metadata) -> HashMap<String, &Package> {
 
 fn installed_package(package: &Package) -> bool {
     package.metadata["kyubi"]["package"].as_bool() == Some(true)
+}
+
+/// The protocol family a crate declares as data (`[package.metadata.kyubi] family`).
+fn family(package: &Package) -> Option<&str> {
+    package.metadata["kyubi"]["family"].as_str()
+}
+
+/// A codec crate: a library declaring a family that is not itself an installed package.
+fn codec(package: &Package) -> bool {
+    family(package).is_some() && !installed_package(package)
+}
+
+/// The shared protocol layer and the codecs of `package`'s own family.
+fn protocol_tiers(package: &Package, workspace: &HashMap<String, &Package>) -> BTreeSet<String> {
+    let mut tiers = BTreeSet::from([PROTOCOL.to_owned()]);
+    tiers.extend(
+        workspace
+            .iter()
+            .filter(|(_, other)| codec(other) && family(other) == family(package))
+            .filter(|_| family(package).is_some())
+            .map(|(name, _)| name.clone()),
+    );
+    tiers
 }
 
 // Optional helpers are excluded only when enabled solely by the explicit
@@ -167,7 +222,7 @@ fn workspace_has_the_expected_crates() {
     let workspace = workspace_packages(&meta);
     let names: BTreeSet<String> = workspace
         .iter()
-        .filter(|(_, package)| !installed_package(package))
+        .filter(|(_, package)| !installed_package(package) && !codec(package))
         .map(|(name, _)| name.clone())
         .collect();
     let mut expected: BTreeSet<String> = ADAPTERS
@@ -189,6 +244,8 @@ fn workspace_has_the_expected_crates() {
             &SINK_DATA,
             &PLANT_SOURCE,
             &PUSH_SOURCE,
+            &PROTOCOL,
+            &WRITE_PROCESS,
         ])
         .chain(NEW.iter())
         .map(|s| s.to_string())
@@ -257,6 +314,8 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
         let deps = normal_workspace_deps(ws[adapter], &ws);
         // Every reader speaks through the shared translation port (its own ports only).
         let mut allowed = BTreeSet::from([CORE.to_string(), CLR.to_string()]);
+        // The two named protocol tiers: the shared layer, and its own family's codecs.
+        allowed.extend(protocol_tiers(ws[adapter], &ws));
         if matches!(adapter, "kyubi-wal" | "kyubi-mqtt") {
             allowed.insert(FS.to_string());
         }
@@ -315,6 +374,8 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             CONTEXT,
             CLR,
             NAMES,
+            // Neutral capability/value ports; this does not admit a central engine or HTTP server.
+            "kyubi-engine-api",
             // Shared page delivery/intake framework used by the business starter.
             "kyubi-ingest-json",
             "kyubi-source-process",
@@ -322,6 +383,9 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             SINK_DATA,
             PLANT_SOURCE,
             PUSH_SOURCE,
+            // The gateway's write port and package pipe, for write and intake packages.
+            COMMAND,
+            WRITE_PROCESS,
         ]
         .map(str::to_owned),
     );
@@ -350,11 +414,135 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
     for (name, package) in &workspace {
         if installed_package(package) && package.targets.iter().any(|target| target.is_bin()) {
             let dependencies = normal_workspace_deps(package, &workspace);
+            let mut allowed = allowed.clone();
+            allowed.extend(protocol_tiers(package, &workspace));
             assert!(
                 dependencies.is_subset(&allowed),
                 "Installed package {name} crosses its ports: {dependencies:?}"
             );
         }
+    }
+}
+
+#[test]
+fn protocol_layer_is_a_library_on_core_infrastructure_only() {
+    let metadata = metadata();
+    let workspace = workspace_packages(&metadata);
+    let protocol = workspace[PROTOCOL];
+    let dependencies = normal_workspace_deps(protocol, &workspace);
+    let allowed = BTreeSet::from(INFRASTRUCTURE.map(str::to_owned));
+    assert!(
+        dependencies.is_subset(&allowed),
+        "{PROTOCOL} crosses into {dependencies:?}"
+    );
+    assert!(
+        protocol.targets.iter().all(|t| t.is_lib()) && !installed_package(protocol),
+        "{PROTOCOL} is a library only"
+    );
+    assert!(
+        family(protocol).is_none(),
+        "{PROTOCOL} belongs to no family"
+    );
+    let closure = normal_closure(&metadata, &protocol.id);
+    assert!(
+        !closure.iter().any(|name| {
+            workspace
+                .get(name)
+                .is_some_and(|p| codec(p) || installed_package(p))
+        }),
+        "{PROTOCOL} reaches a codec or package: {closure:?}"
+    );
+}
+
+#[test]
+fn codecs_are_libraries_on_infrastructure_and_protocol_used_only_by_their_family() {
+    let metadata = metadata();
+    let workspace = workspace_packages(&metadata);
+    let mut allowed = BTreeSet::from(INFRASTRUCTURE.map(str::to_owned));
+    allowed.insert(PROTOCOL.to_owned());
+    let codecs: BTreeSet<&String> = workspace
+        .iter()
+        .filter(|(_, p)| codec(p))
+        .map(|(name, _)| name)
+        .collect();
+    assert!(
+        codecs.contains(&"kyubi-sparkplug".to_owned()),
+        "the Sparkplug codec declares its family"
+    );
+    for name in &codecs {
+        let package = workspace[name.as_str()];
+        let dependencies = normal_workspace_deps(package, &workspace);
+        assert!(
+            dependencies.is_subset(&allowed),
+            "codec {name} crosses into {dependencies:?}"
+        );
+        assert!(
+            package.targets.iter().all(|t| t.is_lib()),
+            "codec {name} is a library only"
+        );
+    }
+    for (user, package) in &workspace {
+        for dependency in normal_workspace_deps(package, &workspace) {
+            if codecs.contains(&dependency) {
+                assert_eq!(
+                    family(package),
+                    family(workspace[dependency.as_str()]),
+                    "{user} uses codec {dependency} outside its family"
+                );
+                assert!(
+                    installed_package(package) || ADAPTERS.contains(&user.as_str()),
+                    "only packages and adapters use codec {dependency}, not {user}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn generic_crates_depend_on_no_protocol_codec_or_package() {
+    let metadata = metadata();
+    let workspace = workspace_packages(&metadata);
+    for name in GENERIC {
+        let package = workspace[name];
+        assert!(
+            !installed_package(package) && family(package).is_none(),
+            "{name} is generic: it declares no package or family"
+        );
+        let protocol: BTreeSet<String> = normal_workspace_deps(package, &workspace)
+            .into_iter()
+            .filter(|dependency| {
+                let other = workspace[dependency.as_str()];
+                dependency == PROTOCOL
+                    || codec(other)
+                    || installed_package(other)
+                    || family(other).is_some()
+            })
+            .collect();
+        assert!(
+            protocol.is_empty(),
+            "generic {name} depends on protocol, codec or package crates {protocol:?}"
+        );
+    }
+}
+
+#[test]
+fn no_adapter_or_package_depends_on_another_adapter_or_package() {
+    let metadata = metadata();
+    let workspace = workspace_packages(&metadata);
+    // An executable adapter or package; shared code lives in a library both use.
+    let executable = |package: &Package| {
+        (installed_package(package) || ADAPTERS.contains(&package.name.as_str()))
+            && package.targets.iter().any(|target| target.is_bin())
+    };
+    for (name, package) in &workspace {
+        let crossing: BTreeSet<String> = normal_workspace_deps(package, &workspace)
+            .into_iter()
+            .filter(|dependency| executable(workspace[dependency.as_str()]))
+            .collect();
+        assert!(
+            crossing.is_empty(),
+            "{name} depends on adapter or package executables {crossing:?}; move the shared code into a library crate"
+        );
     }
 }
 
@@ -528,11 +716,16 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-mqtt"], &ws),
-        BTreeSet::from([CORE.into()])
+        BTreeSet::from([CORE.into(), WRITE_PROCESS.into()])
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-opcua-write"], &ws),
-        BTreeSet::from([CORE.into(), COMMAND.into(), "kyubi-opcua-common".into()])
+        BTreeSet::from([
+            CORE.into(),
+            COMMAND.into(),
+            "kyubi-opcua-common".into(),
+            WRITE_PROCESS.into()
+        ])
     );
     for name in ADAPTERS.iter().copied().chain([BIN]) {
         let deps = normal_closure(&meta, &ws[name].id);

@@ -129,6 +129,55 @@ pub struct SetupField {
     /// A provided default; absence requires operator input where required.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<String>,
+    /// How a running package takes a change to this field; absent means only a
+    /// new process takes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apply: Option<SettingsApply>,
+}
+/// How a running package takes one field's new value, never by a restart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SettingsApply {
+    /// The next decision uses the new value.
+    Live,
+    /// Drain, reconnect on the same process, resume; nothing admitted is lost.
+    Reconnect,
+}
+impl SetupAdapter {
+    /// What applying `next` over `current` needs: `Ok(None)` when nothing
+    /// changed, `Ok(Some(Live))` when every changed field is live,
+    /// `Ok(Some(Reconnect))` when any is reconnect.
+    ///
+    /// # Errors
+    /// A changed field declares no live apply (it is named), or `next` fails
+    /// the declared validation.
+    pub fn apply_change(
+        &self,
+        current: &SetupDraft,
+        next: &SetupDraft,
+    ) -> Result<Option<SettingsApply>, String> {
+        self.validate_draft_details(next)
+            .map_err(|error| error.to_string())?;
+        let mut needed = None;
+        for field in &self.fields {
+            if current.values.get(&field.id) == next.values.get(&field.id) {
+                continue;
+            }
+            match field.apply {
+                Some(SettingsApply::Live) => {
+                    needed.get_or_insert(SettingsApply::Live);
+                }
+                Some(SettingsApply::Reconnect) => needed = Some(SettingsApply::Reconnect),
+                None => {
+                    return Err(format!(
+                        "{} cannot change while running; it declares no live apply",
+                        field.label
+                    ));
+                }
+            }
+        }
+        Ok(needed)
+    }
 }
 /// Installed adapter's setup schema. Only working host registrations are listed.
 #[derive(Debug, Clone, Serialize, Deserialize)]

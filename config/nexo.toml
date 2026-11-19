@@ -1,0 +1,66 @@
+# Fill public certificate paths/fingerprints and provide private-key/token environment references.
+role = "central"
+runtime_threads = 2
+[authority]
+certificate = "ca.pem"
+sha256 = "REPLACE_WITH_PUBLIC_CA_SHA256"
+private_key_reference = "env:KYUBI_NEXO_CA_KEY"
+[engine]
+directory = "/absolute/path/to/central-state"
+sites = 1000
+pending = 100
+decisions = 100000
+registry_bytes = 16777216
+database_bytes = 67108864
+copy_bytes = 107374182400
+queue = 16
+batch_records = 256
+request_bytes = 8388608
+certificate_bytes = 65536
+rsa_bits = 2048
+invitation_ms = 900000
+certificate_ms = 2592000000
+[engine.storage]
+segment_bytes = 67108864
+batch_records = 1024
+batch_wait_ms = 100
+index_stride = 4096
+acked_every_batches = 10
+acked_interval_ms = 1000
+reader_chunk_bytes = 1048576
+replay_queue = 16
+[door]
+bind = "0.0.0.0:443"
+login_required = true
+[door.tls]
+certificate = "server.pem"
+private_key_reference = "env:KYUBI_NEXO_SERVER_KEY"
+client_ca = "ca.pem"
+[door.limits]
+body_bytes = 8388608
+reply_bytes = 8388608
+header_bytes = 16384
+header_count = 64
+connections = 128
+in_flight = 32
+per_caller = 4
+call_timeout_ms = 30000
+connection_timeout_ms = 30000
+tls_handshake_ms = 2000
+shutdown_ms = 30000
+calls_per_window = 100
+window_ms = 1000
+max_people = 128
+max_roles = 32
+max_tokens = 256
+identity_bytes = 128
+token_bytes = 256
+page_items = 256
+tls_material_bytes = 65536
+[door.roles]
+observer = ["look"]
+operator = ["look", "set_up"]
+[[door.identities]]
+person = "site-owner"
+role = "operator"
+reference = "env:KYUBI_NEXO_TOKEN"

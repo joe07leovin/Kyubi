@@ -1,5 +1,8 @@
 # Read requests (function READ only, in code): object headers as hex, IEEE 1815 group 60
-# class data with qualifier 06 (all objects). The integrity poll at connect reads static
-# data; every later poll reads the event classes.
-integrity = ["3c0106"]
+# class data with qualifier 06 (all objects). Every poll reads the event classes 1, 2 and 3;
+# the integrity poll at connect adds class 0 after them in the same request. An outstation
+# answers events before static values, so an event it still holds from before a disconnect
+# (sent, never confirmed because Kyubi had not sealed it) reaches the log before the newer
+# static value of the same point.
+integrity = ["3c0206", "3c0306", "3c0406", "3c0106"]
 events = ["3c0206", "3c0306", "3c0406"]

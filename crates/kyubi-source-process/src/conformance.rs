@@ -25,6 +25,8 @@ mod replay;
 pub use replay::{ReplayProbe, exercise_replay};
 mod outage;
 pub use outage::{OutageFixture, exercise_transport_outage};
+mod live;
+pub use live::{LiveFixture, exercise_live_settings};
 
 /// Fixture-owned admission for the shared suite. There are no implicit timers,
 /// page limits or throughput targets in this module.

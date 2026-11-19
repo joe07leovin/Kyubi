@@ -103,7 +103,22 @@ pub(crate) fn encode(s: &Snapshot) -> Value {
     "append_us":s.append.map(micros),"worst_append_us":s.worst_append.map(micros),"append_failures":s.append_failures,
     "storage":s.storage,"raw_head":s.raw_head.map(SeqId::get),"decision":decision_json(&s.decision),
     "sources":s.sources.iter().map(|d|json!({"diagnostic": d.diagnostic,"next_try_ms":d.next_try.map(TimestampMs::get),"device":d.device.as_str(),"peer_versions":d.peer_versions,"down_since_ms":d.down_since.map(TimestampMs::get),"sealed_through_ms":d.sealed_through.map(TimestampMs::get),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
-    "faces":s.faces.iter().map(|f|json!({"name":f.name,"peer_versions":f.peer_versions,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic,"state":f.state,"next_try_ms":f.next_try.map(TimestampMs::get)})).collect::<Vec<_>>()})
+    "faces":s.faces.iter().map(|f|json!({"name":f.name,"peer_versions":f.peer_versions,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic,"state":f.state,"next_try_ms":f.next_try.map(TimestampMs::get),"sizes":f.sizes.map(sizes_json)})).collect::<Vec<_>>()})
+}
+fn sizes_json(s: kyubi_core::operations::DeliverySizes) -> Value {
+    json!({"batch_records":s.batch_records,"in_flight":s.in_flight,"latency_us":micros(s.latency),"records_per_second":s.records_per_second})
+}
+fn sizes(v: &Value) -> Result<Option<kyubi_core::operations::DeliverySizes>> {
+    if v.is_null() {
+        return Ok(None);
+    }
+    let count = |k: &str| usize::try_from(number(v, k)?).map_err(anyhow::Error::from);
+    Ok(Some(kyubi_core::operations::DeliverySizes {
+        batch_records: count("batch_records")?,
+        in_flight: if v["in_flight"].is_null() { None } else { Some(count("in_flight")?) },
+        latency: Duration::from_micros(number(v, "latency_us")?),
+        records_per_second: number(v, "records_per_second")?,
+    }))
 }
 fn number(v: &Value, k: &str) -> Result<u64> {
     v[k].as_u64()
@@ -283,6 +298,7 @@ peer_versions: peers(d)?,
                         Some(text(f, "state")?.into())
                     },
                     next_try: opt_time(f, "next_try_ms")?,
+                    sizes: sizes(&f["sizes"])?,
                 })
             })
             .collect::<Result<_>>()?,
@@ -356,6 +372,7 @@ impl Inputs {
                     diagnostic,
                     state: sample.state.map(str::to_owned),
                     next_try: sample.next_try,
+                    sizes: sample.sizes,
                 }
             })
             .collect();
@@ -680,6 +697,17 @@ pub(crate) fn status(config: &Path, json_output: bool) -> Result<()> {
                 .as_ref()
                 .map_or(String::new(), |s| format!(" | {s}"))
         );
+        if let Some(s) = &f.sizes {
+            println!(
+                "  {}: batch {} records | in flight {} | latency {} | {} records/s",
+                f.name,
+                s.batch_records,
+                s.in_flight
+                    .map_or_else(|| "the package's own".into(), |n| n.to_string()),
+                duration(Some(s.latency)),
+                s.records_per_second
+            );
+        }
         if let Some(state) = &f.state {
             println!(
                 "  {}: {state}{}",
@@ -779,6 +807,8 @@ mod tests {
             peer_versions: vec![], name: "db".into(), broker: None, link: None, acknowledged: None,
             backlog_records: None, puback: None, puback_at: None, diagnostic: sample.diagnostic,
             state: sample.state.map(str::to_owned), next_try: sample.next_try,
+            sizes: Some(kyubi_core::operations::DeliverySizes { batch_records: 288, in_flight: Some(40),
+                latency: std::time::Duration::from_micros(1500), records_per_second: 4000 }),
         };
         let snapshot = Snapshot {
             storage: None, version: 1, instance: SeqId::FIRST, at: TimestampMs::new(10), phase: Phase::Running,
@@ -790,8 +820,10 @@ mod tests {
         let mut legacy = encode(&snapshot);
         legacy["faces"][0].as_object_mut().unwrap().remove("state");
         legacy["faces"][0].as_object_mut().unwrap().remove("next_try_ms");
+        legacy["faces"][0].as_object_mut().unwrap().remove("sizes");
         let decoded = decode(&legacy).unwrap();
         assert!(decoded.faces[0].state.is_none() && decoded.faces[0].next_try.is_none());
+        assert!(decoded.faces[0].sizes.is_none());
     }
     fn fixture() -> (
         tempfile::TempDir,

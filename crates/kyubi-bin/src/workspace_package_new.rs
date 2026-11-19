@@ -65,6 +65,7 @@ fn form(config: &Path, package: &InstalledAdapter) -> anyhow::Result<SetupAdapte
             max_bytes: limit,
             kind: SetupValueKind::Text,
             default: None,
+            apply: None,
         },
     );
     if matches!(package.manifest.entry, EntryPoint::Runtime { .. }) {
@@ -91,6 +92,7 @@ fn form(config: &Path, package: &InstalledAdapter) -> anyhow::Result<SetupAdapte
                 } else {
                     SetupValueKind::Choice { options }
                 },
+                apply: None,
             },
         );
     }

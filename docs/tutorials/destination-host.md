@@ -17,8 +17,9 @@ every destination package gets it without writing any of it.
   another log, or ahead of the log is never read as "start again": the destination stops,
   raises one alarm and waits for a person to choose. If the log itself cannot be read for a
   moment, Kyubi tries again; it never reads that as "empty".
-- **A slow far side.** A batch that is not confirmed in time is sent again with half as many
-  records, down to one, and grows back after a few confirmed batches. One record that still
+- **A slow far side.** Batch size and in-flight window adjust themselves from every
+  confirmation (see "Delivery that finds its own pace"): a timeout, a refusal, an error or
+  rising latency cuts them, steady confirmations grow them back. One record that still
   cannot be confirmed in time after the stated tries stops the destination with one alarm.
   It was not refused, so it is not set aside.
 - **Waiting and pacing.** After a failure Kyubi waits, a little longer each time up to a
@@ -40,8 +41,16 @@ Shipped defaults are in `config/destination-host.toml` (times in milliseconds):
 
 ```toml
 start = "beginning"         # or "now": where a destination with no bookmark starts
-min_batch_records = 1       # smallest batch after timeouts
-grow_after = 4              # confirmed batches before the batch doubles back
+min_batch_records = 1       # sizes are never cut below these
+min_in_flight = 1
+grow_after = 2              # steady confirmations before the sizes grow one step
+grow_batch_records = 32     # one growth step
+grow_in_flight = 8
+keep_percent = 50           # share of the sizes a cut keeps
+latency_rise_percent = 50   # time per record this far above steady is "rising"
+smoothing_percent = 20      # weight of the newest confirmation in steady latency and rate
+ack_target_percent = 20     # no growth once a batch takes this share of its deadline
+delivery_memory_bytes = 268435456  # bytes of unconfirmed batches, whole host
 slow_tries = 5              # timeouts of one record before stop and alarm
 wait_initial_ms = 1000      # first wait after a failure
 wait_max_ms = 60000         # longest wait
@@ -90,9 +99,10 @@ What that run checked, in plain words:
    the records after the chosen one are sent. A new destination set to "now" sends nothing
    old. A log head that cannot be read is retried. A save cut off half way leaves the old
    bookmark or the new one, never a broken one.
-2. A far side that takes just under the time limit per record: batches shrink to one,
-   every record arrives once, in order. A record that never finishes in time: stop, one
-   alarm, nothing set aside.
+2. A far side that takes just under the time limit per record: batches shrink to one and
+   stay there, every record arrives once, in order. A record that never finishes in time:
+   stop, one alarm, nothing set aside. Sizes that find their own pace: see the delivery
+   pace tutorial.
 3. A far side down for 500 tries: the waits reach the ceiling, each try is one attempt and
    nothing more, one outage line and one recovery line, nothing lost.
 4. Three destinations failing at the same moment: their next tries are spread apart.

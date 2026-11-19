@@ -5,8 +5,9 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 use windows_sys::Win32::Storage::FileSystem::{
-    FILE_FLAG_BACKUP_SEMANTICS, GetDriveTypeW, GetVolumeInformationByHandleW, GetVolumePathNameW,
-    MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, GetDriveTypeW,
+    GetVolumeInformationByHandleW, GetVolumePathNameW, MOVEFILE_REPLACE_EXISTING,
+    MOVEFILE_WRITE_THROUGH, MoveFileExW,
 };
 
 fn wide(path: &Path) -> io::Result<Vec<u16>> {
@@ -177,6 +178,65 @@ pub(super) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     } else {
         Err(error)
     }
+}
+
+/// A package file held open for reading so that nobody can write it while held (no write
+/// sharing), with its volume and file id. Delete sharing is allowed so the owner can still
+/// remove or replace an installed package folder (and a process-wide cache never pins folders
+/// for the life of the process); a removed or replaced file has no name or another file id,
+/// so `holds` turns false and the file is verified again.
+#[derive(Debug)]
+pub(super) struct Held {
+    _file: std::fs::File,
+    id: (u64, [u8; 16]),
+}
+impl Held {
+    pub(super) fn take(path: &Path) -> io::Result<Self> {
+        use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_DELETE, FILE_SHARE_READ};
+        // No FILE_SHARE_WRITE: an open for writing fails while this handle lives, and one
+        // already open makes this open fail. A rename or delete is allowed and detected.
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_DELETE)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)?;
+        if !file.metadata()?.is_file() {
+            return Err(io::Error::other("not a regular file"));
+        }
+        let id = file_id(&file)?;
+        Ok(Self { _file: file, id })
+    }
+    pub(super) fn holds(&self, path: &Path) -> bool {
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        };
+        std::fs::OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)
+            .and_then(|probe| file_id(&probe))
+            .is_ok_and(|id| id == self.id)
+    }
+}
+fn file_id(file: &std::fs::File) -> io::Result<(u64, [u8; 16])> {
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ID_INFO, FileIdInfo, GetFileInformationByHandleEx,
+    };
+    let mut info = FILE_ID_INFO::default();
+    // SAFETY: the handle is owned by file; info is a writable FILE_ID_INFO of the stated size.
+    let ok = unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            FileIdInfo,
+            std::ptr::addr_of_mut!(info).cast(),
+            std::mem::size_of::<FILE_ID_INFO>() as u32,
+        )
+    };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok((info.VolumeSerialNumber, info.FileId.Identifier))
 }
 
 pub(super) fn filesystem(dir: &Path) -> io::Result<String> {

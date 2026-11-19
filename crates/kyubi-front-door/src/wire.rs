@@ -8,7 +8,8 @@ use serde::{
 };
 use std::fmt;
 pub(crate) enum Reply {
-    Look(LookReply),
+    LinkAdmin(kyubi_engine_api::link::AdminReply),
+    Look(Box<LookReply>),
     Review(ReviewResult),
     Job(JobHandle),
     Progress(Progress),
@@ -17,26 +18,38 @@ pub(crate) enum Reply {
 impl Serialize for Reply {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         match self {
-            Self::Look(LookReply::Status(value)) => Status(value).serialize(s),
-            Self::Look(LookReply::Health(value)) => value.serialize(s),
-            Self::Look(LookReply::Lag(value)) => value.serialize(s),
-            Self::Look(LookReply::Log(value)) => value.serialize(s),
-            Self::Look(LookReply::Screens(value)) => value.serialize(s),
-            Self::Look(LookReply::Sources(value)) => value.serialize(s),
-            Self::Look(LookReply::Readings(value)) => value.serialize(s),
-            Self::Look(LookReply::Plant(value)) => value.serialize(s),
-            Self::Look(LookReply::Unsure(value)) => value.serialize(s),
-            Self::Look(LookReply::UnknownWords(value)) => value.serialize(s),
-            Self::Look(LookReply::Alarms(value)) => {
+            Self::LinkAdmin(value) => value.serialize(s),
+            Self::Look(value) => Look(value).serialize(s),
+            Self::Review(value) => value.serialize(s),
+            Self::Job(value) => value.serialize(s),
+            Self::Progress(value) => value.serialize(s),
+            Self::Resources(value) => value.serialize(s),
+        }
+    }
+}
+struct Look<'a>(&'a LookReply);
+impl Serialize for Look<'_> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self.0 {
+            LookReply::Sites(value) => value.serialize(s),
+            LookReply::Status(value) => Status(value).serialize(s),
+            LookReply::Health(value) => value.serialize(s),
+            LookReply::Lag(value) => value.serialize(s),
+            LookReply::Log(value) => value.serialize(s),
+            LookReply::Screens(value) => value.serialize(s),
+            LookReply::Sources(value) => value.serialize(s),
+            LookReply::Readings(value) => value.serialize(s),
+            LookReply::Plant(value) => value.serialize(s),
+            LookReply::Machines(value) => value.serialize(s),
+            LookReply::Measures(value) => value.serialize(s),
+            LookReply::Unsure(value) => value.serialize(s),
+            LookReply::UnknownWords(value) => value.serialize(s),
+            LookReply::Alarms(value) => {
                 let mut m = s.serialize_map(Some(2))?;
                 m.serialize_entry("items", &Alarms(&value.items))?;
                 m.serialize_entry("next", &value.next)?;
                 m.end()
             }
-            Self::Review(value) => value.serialize(s),
-            Self::Job(value) => value.serialize(s),
-            Self::Progress(value) => value.serialize(s),
-            Self::Resources(value) => value.serialize(s),
         }
     }
 }
@@ -227,6 +240,7 @@ impl Serialize for Face<'_> {
             diagnostic: _,
             state: _,
             next_try: _,
+            sizes: _,
         } = v;
 
         let mut m = s.serialize_map(None)?;
@@ -241,6 +255,19 @@ impl Serialize for Face<'_> {
         m.serialize_entry("diagnostic", &v.diagnostic)?;
         m.serialize_entry("state", &v.state)?;
         m.serialize_entry("next_try_ms", &v.next_try.map(|v| v.get()))?;
+        m.serialize_entry("sizes", &v.sizes.as_ref().map(Sizes))?;
+        m.end()
+    }
+}
+struct Sizes<'a>(&'a kyubi_core::operations::DeliverySizes);
+impl Serialize for Sizes<'_> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let v = self.0;
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry("batch_records", &v.batch_records)?;
+        m.serialize_entry("in_flight", &v.in_flight)?;
+        m.serialize_entry("latency_us", &v.latency.as_micros())?;
+        m.serialize_entry("records_per_second", &v.records_per_second)?;
         m.end()
     }
 }

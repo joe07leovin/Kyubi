@@ -90,6 +90,7 @@ pub fn snapshot() -> Snapshot {
                 diagnostic: None,
                 state: None,
                 next_try: None,
+                sizes: None,
             },
             FaceStatus {
                 peer_versions: Vec::new(),
@@ -106,6 +107,7 @@ pub fn snapshot() -> Snapshot {
                 diagnostic: Some("position unavailable".into()),
                 state: None,
                 next_try: None,
+                sizes: None,
             },
         ],
         decision: Some(DecisionStatus {

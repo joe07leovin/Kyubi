@@ -137,6 +137,6 @@ reading analog:17 analog:17 json time=None quality=Some(1) status=Some(1) {"addr
 reading analog:18 analog:18 json time=Some(6618611909121) quality=Some(1) status=Some(1) {"address":"analog:18","flags":1,"group":32,"source_time_ms":6618611909121,"value":5e-324,"variation":8,"wire_hex":"010100000000000000010203040506"}
 reading analog:20 analog:20 json time=None quality=Some(1) status=Some(1) {"address":"analog:20","flags":1,"group":30,"source_time_ms":null,"value":1,"variation":1,"wire_hex":"0101000000"}
 reading analog:21 analog:21 json time=None quality=Some(1) status=Some(129) {"address":"analog:21","flags":129,"group":30,"source_time_ms":null,"value":2,"variation":1,"wire_hex":"8102000000"}
-request integrity=true 05640bc40a000100acd1c0c0013c0106ff50
+request integrity=true 056414c40a0001008fedc0c0013c02063c03063c04063c01068a51
 request integrity=false 056411c40a0001000615c1c1013c02063c03063c0406f7ca
 request integrity=false 056411c40a0001000615c2c2013c02063c03063c04063589

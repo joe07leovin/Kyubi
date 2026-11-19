@@ -1,0 +1,92 @@
+// Real browser rendering, local fonts, and Rust fake-engine facts. Never live plant data.
+import type axe from 'axe-core';
+import { en } from '../../src/strings/en';
+
+import { login, reviewClock } from '../support/disposable';
+
+declare global { interface Window { axe?: typeof axe } }
+
+function contrast() {
+  // A same-origin test-only response runs axe in the application's window. No eval, inline
+  // script or CSP relaxation, and no axe code is bundled with the shipped application.
+  cy.task('axeSource').then((source) => {
+    if (typeof source !== 'string') { throw new Error('axe browser source missing'); }
+    cy.intercept('GET', '/__screen_check__/axe.js', { body: source, headers: { 'content-type': 'text/javascript' } });
+  });
+  cy.document().then((doc) => new Promise<void>((resolve, reject) => {
+    const script = doc.createElement('script'); script.src = '/__screen_check__/axe.js';
+    script.onload = () => { resolve(); }; script.onerror = () => { reject(new Error('same-origin axe fixture failed')); }; doc.head.append(script);
+  }));
+  cy.window().then(async (win) => {
+    if (win.axe === undefined) { throw new Error('axe was not loaded in the application window'); }
+    const result = await win.axe.run(win.document, { runOnly: { type: 'rule', values: ['color-contrast'] } });
+    const incomplete = result.incomplete.flatMap((item) => item.nodes.map((node) => ({ target: node.target, summary: node.failureSummary })));
+    expect(JSON.stringify(incomplete), 'contrast must be measured, not skipped').to.equal('[]');
+    expect(result.violations.map((violation) => ({ id: violation.id, nodes: violation.nodes.map((node) => ({ target: node.target, summary: node.failureSummary })) }))).to.deep.equal([]);
+  });
+}
+
+beforeEach(() => { cy.viewport(1440, 1000); reviewClock(); });
+
+describe('design-system gate', () => {
+  it('ships every font face, uses heading weights and makes no outside requests', () => {
+    const outside: string[] = [];
+    cy.intercept({ url: /^https?:\/\// }, (request) => {
+      if (new URL(request.url).hostname !== '127.0.0.1') { outside.push(request.url); request.destroy(); }
+    });
+    login('/#/sources');
+    cy.document().then(async (doc) => {
+      for (const [family, weights] of [['Jost', [300, 400, 500]], ['Atkinson Hyperlegible Next', [400, 500]], ['Atkinson Hyperlegible Mono', [300, 400, 500]]] as const) {
+        for (const weight of weights) { expect(await doc.fonts.load(`${String(weight)} 16px "${family}"`)).to.have.length.greaterThan(0); }
+      }
+      const style = doc.defaultView?.getComputedStyle(doc.querySelector('h1') ?? doc.body);
+      expect(style?.fontFamily).to.contain('Jost');
+      expect(style?.fontWeight).to.equal('300');
+      expect(style?.fontSize).to.equal('32px');
+      expect(outside).to.deep.equal([]);
+    });
+  });
+
+  it('remembers Ask locally and dismisses only the current fault', () => {
+    login('/#/');
+    cy.get('aside[aria-label="Ask"]').should('not.exist');
+    cy.contains('button.rail-action', en.ask).click();
+    cy.get('aside[aria-label="Ask"]').should('be.visible').within(() => {
+      cy.contains('h2', en.ask);
+      cy.contains('button', en.r2.newAsk).should('be.disabled');
+      cy.get('.ask-suggestions button').should('have.length.greaterThan', 0);
+      cy.get('.ask-input').should('be.visible');
+    });
+    cy.url().should('not.contain', 'ask=');
+    cy.reload();
+    cy.get('aside[aria-label="Ask"]').should('be.visible');
+    cy.get(`button[aria-label="${en.r3.closeAsk}"]`).click();
+    cy.get(`button[aria-label="${en.r3.hideFault}"]`).click();
+    cy.get('.band').should('not.exist');
+    cy.get('.state-fault').should('have.length.greaterThan', 0);
+    cy.reload();
+    cy.get('.state-fault').should('have.length.greaterThan', 0);
+    cy.get('.band').should('not.exist');
+    cy.get('aside[aria-label="Ask"]').should('not.exist');
+    cy.window().then((win) => { expect(win.localStorage.getItem('kyubi.viewer.preferences.v1')).not.to.contain('disposable-screen-check-only'); });
+  });
+
+  for (const theme of ['light', 'dark']) {
+    it(`checks real contrast, one primary action and layout in ${theme}`, () => {
+      login('/#/');
+      if (theme === 'dark') { cy.contains('button', en.r2.dark).click(); }
+      for (const route of ['#/', '#/sources', '#/model', '#/model/naming']) {
+        cy.get(`nav a[href="${route === '#/model/naming' ? '#/model' : route}"]`).click();
+        if (route === '#/model/naming') { cy.contains('button', /Needs naming/).click(); }
+        cy.get('h1').should('be.visible');
+        cy.get('main .btn').filter(':visible').should('have.length', 1);
+        contrast();
+        cy.document().then((doc) => {
+          expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
+        });
+      }
+      cy.contains('button.rail-action', en.ask).click();
+      contrast();
+    });
+  }
+});

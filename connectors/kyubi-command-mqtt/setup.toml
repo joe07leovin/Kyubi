@@ -1,0 +1,41 @@
+# MQTT command intake for the write gateway: requests and approvals in on the
+# request topics, results out on the result topics. Settings are the gateway's
+# [intake.settings] table: broker_host, broker_port, optional topics and reconnect_ms.
+id = "kyubi-command-mqtt"
+label = "MQTT command intake"
+description = "Carries requests and approvals from a local broker to the gateway and its results back; holds no policy, approval or audit"
+actions = []
+
+[[fields]]
+id = "broker_host"
+label = "Broker host"
+help = "Local broker only (loopback)"
+required = true
+max_bytes = 253
+default = "127.0.0.1"
+
+[[fields]]
+id = "broker_port"
+label = "Broker port"
+help = "The local broker's port"
+required = true
+max_bytes = 5
+default = "1883"
+[fields.kind]
+type = "unsigned"
+min = 1
+max = 65535
+unit = "TCP port"
+
+[[fields]]
+id = "reconnect_ms"
+label = "Reconnect wait"
+help = "Wait after the broker fails before trying again"
+required = false
+max_bytes = 9
+default = "1000"
+[fields.kind]
+type = "unsigned"
+min = 1
+max = 600000
+unit = "ms"

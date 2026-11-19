@@ -2206,6 +2206,7 @@ dependencies = [
  "kyubi-integration",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
+ "kyubi-nexo",
  "kyubi-parquet",
  "kyubi-process",
  "kyubi-rules-lang",
@@ -2266,7 +2267,10 @@ dependencies = [
 name = "kyubi-command-mqtt"
 version = "0.1.0"
 dependencies = [
+ "kyubi-config",
  "kyubi-core",
+ "kyubi-process",
+ "kyubi-write-process",
  "proptest",
  "rumqttc",
  "serde",
@@ -2479,8 +2483,10 @@ dependencies = [
  "kyubi-fs",
  "kyubi-opcua-common",
  "kyubi-opcua-write",
+ "kyubi-process",
  "kyubi-security",
  "kyubi-wal",
+ "kyubi-write-process",
  "proptest",
  "serde",
  "serde_json",
@@ -2504,6 +2510,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-sink-process",
  "reqwest",
+ "thiserror",
 ]
 
 [[package]]
@@ -2617,6 +2624,7 @@ name = "kyubi-mqtt"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bytes",
  "crc32c",
  "futures-core",
  "futures-util",
@@ -2626,9 +2634,12 @@ dependencies = [
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
  "kyubi-process",
+ "kyubi-protocol",
  "kyubi-security",
  "kyubi-sink-process",
+ "kyubi-sparkplug",
  "kyubi-wal",
+ "native-mqtt-in",
  "proptest",
  "prost",
  "prost-reflect",
@@ -2666,6 +2677,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-nexo"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "getrandom 0.4.3",
+ "kyubi-core",
+ "kyubi-engine-api",
+ "kyubi-fs",
+ "kyubi-process",
+ "kyubi-security",
+ "kyubi-wal",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "toml",
+ "tracing",
+]
+
+[[package]]
 name = "kyubi-opcua-common"
 version = "0.1.0"
 dependencies = [
@@ -2686,12 +2719,18 @@ dependencies = [
  "async-opcua",
  "futures-core",
  "kyubi-command",
+ "kyubi-config",
  "kyubi-core",
  "kyubi-opcua-common",
+ "kyubi-process",
+ "kyubi-write-process",
  "proptest",
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror",
  "tokio",
+ "toml",
 ]
 
 [[package]]
@@ -2747,12 +2786,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-protocol"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-security",
+ "rustls",
+]
+
+[[package]]
 name = "kyubi-push-source"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
  "flate2",
+ "form_urlencoded",
  "kyubi-config",
  "kyubi-core",
  "kyubi-process",
@@ -2764,6 +2813,22 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "kyubi-rules-engine"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "kyubi-rules-lang",
+ "kyubi-wal",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
@@ -2839,6 +2904,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-sparkplug"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "prost",
+ "thiserror",
+]
+
+[[package]]
+name = "kyubi-sparkplug-write"
+version = "0.1.0"
+dependencies = [
+ "kyubi-command",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-process",
+ "kyubi-protocol",
+ "kyubi-sparkplug",
+ "kyubi-write-process",
+ "native-mqtt-in",
+ "rumqttc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-sql-sink"
 version = "0.1.0"
 dependencies = [
@@ -2890,6 +2985,19 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "kyubi-write-process"
+version = "0.1.0"
+dependencies = [
+ "kyubi-command",
+ "kyubi-core",
+ "kyubi-process",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
@@ -3298,6 +3406,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-mqtt-in"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "futures-util",
+ "influxdb-line-protocol",
+ "kyubi-clr",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-process",
+ "kyubi-protocol",
+ "kyubi-push-source",
+ "kyubi-security",
+ "kyubi-source-process",
+ "kyubi-sparkplug",
+ "prost",
+ "rumqttc",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "toml",
+ "tracing",
+]
+
+[[package]]
 name = "native-mtconnect"
 version = "0.1.0"
 dependencies = [
@@ -3402,7 +3541,6 @@ dependencies = [
  "tokio",
  "tokio-util",
  "toml",
- "url",
 ]
 
 [[package]]
@@ -4685,6 +4823,30 @@ name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
+
+[[package]]
+name = "sealed-link"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "kyubi-engine-api",
+ "kyubi-front-door",
+ "kyubi-http-sink",
+ "kyubi-nexo",
+ "kyubi-process",
+ "kyubi-security",
+ "kyubi-sink-process",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "toml",
+ "zeroize",
+]
 
 [[package]]
 name = "secrecy"

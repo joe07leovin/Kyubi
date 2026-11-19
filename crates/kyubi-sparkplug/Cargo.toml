@@ -1,0 +1,18 @@
+[package]
+name = "kyubi-sparkplug"
+description = "Sparkplug B codec, library only: wire model, protobuf (prost) and topic namespace, shared by the MQTT output and the MQTT source."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[package.metadata.kyubi]
+family = "mqtt"
+
+[dependencies]
+kyubi-core.workspace = true
+prost.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

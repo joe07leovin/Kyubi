@@ -129,6 +129,34 @@ pub struct Peer {
     catalog: Vec<String>,
 }
 impl Peer {
+    /// A new session: the integrity poll (retained events, then static values), held as the
+    /// first poll's answer and the catalog. Its events are confirmed only once sealed.
+    async fn start(
+        stream: tokio::net::TcpStream,
+        source: u16,
+        destination: u16,
+    ) -> Result<Self, SourceFailure> {
+        let mut peer = Self {
+            stream,
+            source,
+            destination,
+            tx: 0,
+            app: 0,
+            confirm: None,
+            initial: None,
+            catalog: vec![],
+        };
+        let initial = peer.query(true).await?;
+        peer.catalog = initial
+            .1
+            .iter()
+            .map(|r| r.address.clone())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        peer.initial = Some(initial);
+        Ok(peer)
+    }
     async fn send(&mut self, application: &[u8]) -> Result<(), SourceFailure> {
         let mut payload = vec![0xc0 | self.tx];
         self.tx = (self.tx + 1) & 63;
@@ -254,28 +282,10 @@ impl Driver for Peer {
         }
         let link: Link =
             kyubi_plant_source::document("policy.toml", DOCUMENTS.policy).map_err(config)?;
-        let mut peer = Self {
-            stream: kyubi_plant_source::tcp(&s.values["endpoint"], &policy().map_err(config)?)
-                .await?,
-            source: link.link_source,
-            destination: link.link_destination,
-            tx: 0,
-            app: 0,
-            confirm: None,
-            initial: None,
-            catalog: vec![],
-        };
-        let initial = peer.query(true).await?;
-        peer.catalog = initial
-            .1
-            .iter()
-            .map(|r| r.address.clone())
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .collect();
-        peer.initial = Some(initial);
+        let stream =
+            kyubi_plant_source::tcp(&s.values["endpoint"], &policy().map_err(config)?).await?;
         Ok((
-            peer,
+            Self::start(stream, link.link_source, link.link_destination).await?,
             DOCUMENTS.compatibility().map_err(config)?.unannounced(),
         ))
     }
@@ -540,7 +550,10 @@ mod golden_tests {
         assert!(flags(&text.replace("any = 0x18\n", "")).is_err());
         let classes = |t: &str| toml::from_str::<language::Classes>(t);
         let parsed = classes(include_str!("../../../connectors/native-dnp3/classes.toml")).unwrap();
-        assert_eq!(parsed.request(true), [60, 1, 6]);
+        assert_eq!(
+            parsed.request(true),
+            [60, 2, 6, 60, 3, 6, 60, 4, 6, 60, 1, 6]
+        );
         for hostile in [
             "integrity = [\"3c01\"]\nevents = [\"3c0206\"]",
             "integrity = [\"3c0106\"]\nevents = []",
@@ -549,5 +562,138 @@ mod golden_tests {
         ] {
             assert!(classes(hostile).unwrap().validate(&p).is_err(), "{hostile}");
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod reconnect {
+    //! A kill between the outstation's send and Kyubi's seal leaves the event unconfirmed, so
+    //! the outstation still holds it when Kyubi connects again. That event is older than the
+    //! static value the integrity poll reads, so it must reach the log first.
+    use super::*;
+    use tokio::net::{TcpListener, TcpStream};
+
+    const MASTER: u16 = 1;
+    const OUTSTATION: u16 = 10;
+    /// The value the outstation reported in its event before the kill, and the newer one now.
+    const BEFORE_KILL: i32 = 541;
+    const NOW: i32 = 697;
+
+    fn response(sequence: u8, confirm: bool, objects: &[u8]) -> Vec<u8> {
+        let mut application = vec![0xc0 | sequence | if confirm { 0x20 } else { 0 }, 0x81, 0, 0];
+        application.extend(objects);
+        let mut data = vec![0xc0];
+        data.extend(application);
+        let mut out = vec![5, 0x64, u8::try_from(data.len() + 5).unwrap(), 0x44];
+        out.extend(MASTER.to_le_bytes());
+        out.extend(OUTSTATION.to_le_bytes());
+        out.extend(codec::crc(&out).to_le_bytes());
+        for chunk in data.chunks(16) {
+            out.extend(chunk);
+            out.extend(codec::crc(chunk).to_le_bytes());
+        }
+        out
+    }
+
+    /// One outstation connection holding one unconfirmed timed event for point 0 (g32v3) and
+    /// a newer static value (g30v1). It answers class 0, class 1-3, or both in one request
+    /// (events first, as the standard says), and drops the event only on confirmation.
+    async fn outstation(listener: TcpListener) {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut retained = true;
+        loop {
+            let mut header = [0; 10];
+            if stream.read_exact(&mut header).await.is_err() {
+                return;
+            }
+            let n = usize::from(header[2] - 5);
+            let mut wire = vec![0; n + 2 * n.div_ceil(16)];
+            stream.read_exact(&mut wire).await.unwrap();
+            let data = codec::blocks(&wire, n).unwrap();
+            let app = &data[1..];
+            let (sequence, function, asked) = (app[0] & 15, app[1], &app[2..]);
+            if function == 0 {
+                retained = false;
+                continue;
+            }
+            let classes = asked.chunks(3).map(|o| o[1]).collect::<Vec<_>>();
+            let mut objects = vec![];
+            let events = retained && classes.contains(&2);
+            if events {
+                objects.extend([32, 3, 0x17, 1, 0, 1]);
+                objects.extend(BEFORE_KILL.to_le_bytes());
+                objects.extend(&1_700_000_000_000_i64.to_le_bytes()[..6]);
+            }
+            if classes.contains(&1) {
+                objects.extend([30, 1, 0, 0, 0, 1]);
+                objects.extend(NOW.to_le_bytes());
+            }
+            stream
+                .write_all(&response(sequence, events, &objects))
+                .await
+                .unwrap();
+        }
+    }
+
+    fn values(events: &[WireEvent]) -> Vec<i64> {
+        events
+            .iter()
+            .filter_map(|e| match e {
+                WireEvent::Reading { sample, .. } => {
+                    let v: serde_json::Value = serde_json::from_slice(&sample.payload).unwrap();
+                    v["value"].as_i64()
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn an_event_retained_across_a_kill_is_delivered_before_the_newer_snapshot() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let far = tokio::spawn(outstation(listener));
+        let stream = TcpStream::connect(address).await.unwrap();
+        let mut peer = Peer::start(stream, MASTER, OUTSTATION).await.unwrap();
+        let selected = vec![DOCUMENTS.channel("analog:0", "json").unwrap()];
+        let mut delivered = vec![];
+        for _ in 0..3 {
+            delivered.extend(values(&peer.poll(&selected).await.unwrap()));
+            peer.sealed().await.unwrap();
+        }
+        drop(peer);
+        far.await.unwrap();
+        let first_now = delivered.iter().position(|v| *v == i64::from(NOW)).unwrap();
+        assert!(
+            !delivered[first_now..].contains(&i64::from(BEFORE_KILL)),
+            "the event from before the kill came after the newer value: {delivered:?}"
+        );
+        assert!(
+            delivered.contains(&i64::from(BEFORE_KILL)),
+            "the retained event was lost: {delivered:?}"
+        );
+        assert_eq!(
+            peer_catalog_after_start().await,
+            vec!["analog:0".to_owned()]
+        );
+    }
+
+    /// The catalog a fresh session reports for browsing is the points the outstation has.
+    async fn peer_catalog_after_start() -> Vec<String> {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let far = tokio::spawn(outstation(listener));
+        let peer = Peer::start(
+            TcpStream::connect(address).await.unwrap(),
+            MASTER,
+            OUTSTATION,
+        )
+        .await
+        .unwrap();
+        let catalog = peer.catalog.clone();
+        drop(peer);
+        far.await.unwrap();
+        catalog
     }
 }

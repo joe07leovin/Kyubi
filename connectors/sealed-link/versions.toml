@@ -1,0 +1,6 @@
+[[speaks]]
+label = "sealed-link"
+accepted = ["1.0"]
+[[serves]]
+level = "1.0"
+shape = "sealed-envelope-v1"

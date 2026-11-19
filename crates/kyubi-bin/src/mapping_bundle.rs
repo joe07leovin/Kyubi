@@ -178,7 +178,7 @@ pub(crate) fn stage_revision(
     create_dir_durable(&dir)?;
     let kept_rules = match rules {
         Some(_) => None,
-        None => std::fs::read(current(store)?.rules).ok(),
+        None => read_optional(&current(store)?.rules)?,
     };
     let name = format!("{:04}", highest(&dir)? + 1);
     let folder = dir.join(&name);
@@ -338,5 +338,35 @@ mod tests {
         let found = current(&store_path).unwrap();
         assert_eq!(found.mapping, store_path);
         assert_eq!(found.rules, dir.path().join("site-rules.csv"));
+    }
+}
+
+/// An optional stored file: only "not found" means absent. Any other read failure (permissions,
+/// a directory in its place, an I/O error) is an error, never silently "no rules", so a new
+/// revision can never be staged without the rules it should carry over (peer review F01).
+pub(crate) fn read_optional(path: &std::path::Path) -> anyhow::Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e).with_context(|| format!("cannot read {}", path.display())),
+    }
+}
+
+#[cfg(test)]
+mod optional_file_tests {
+    use super::read_optional;
+
+    /// Peer review F01: only a missing file is "no rules"; a directory in its place (any read
+    /// failure) is an error, so a revision is never staged without the rules it carries.
+    #[test]
+    fn only_not_found_means_absent() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("rules.csv");
+        assert_eq!(read_optional(&missing).unwrap(), None);
+        std::fs::write(&missing, b"rule").unwrap();
+        assert_eq!(read_optional(&missing).unwrap().as_deref(), Some(&b"rule"[..]));
+        let not_a_file = dir.path().join("rules-dir");
+        std::fs::create_dir(&not_a_file).unwrap();
+        assert!(read_optional(&not_a_file).is_err());
     }
 }

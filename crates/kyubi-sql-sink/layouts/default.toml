@@ -121,3 +121,12 @@ field = "native_status"
 type = "signed"
 sql_type = "status"
 json_scope = "readable"
+
+[[column]]
+name = "site"
+field = "site"
+type = "text"
+sql_type = "identity_log"
+json_scope = ""
+influx_name = "site"
+tag = true

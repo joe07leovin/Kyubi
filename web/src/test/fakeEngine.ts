@@ -1,10 +1,16 @@
 // A fake engine behind the same fetch the client uses; replies are typed engine shapes.
-import type { Fetch } from '../api/client';
+// `engineFor` puts a screen under it, with the page's one clock fixed.
+import { createElement, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Client, type Fetch } from '../api/client';
 import type { ScreenSettings } from '../api/types';
+import { EngineContext, type Engine } from '../app/engine';
+import { NOW } from './samples';
 
 export const settings: ScreenSettings = { refresh_ms: 60_000, page_items: 50, stale_after_ms: 15_000 };
 
-export type Handler = (body: Record<string, unknown>) => { status: number; body: unknown } | 'unreachable';
+/** `hang`: the call is never answered until the page gives up on it. */
+export type Handler = (body: Record<string, unknown>) => { status: number; body: unknown } | 'unreachable' | 'hang';
 
 export interface Fake {
   readonly fetcher: Fetch;
@@ -24,6 +30,13 @@ export function fakeEngine(routes: Record<string, Handler>): Fake {
     if (reply === 'unreachable') {
       return Promise.reject(new TypeError('Failed to fetch'));
     }
+    if (reply === 'hang') {
+      return new Promise((_, reject) => {
+        init.signal?.addEventListener('abort', () => {
+          reject(new DOMException('aborted', 'AbortError'));
+        });
+      });
+    }
     return Promise.resolve(new Response(JSON.stringify(reply.body), { status: reply.status }));
   };
   return { fetcher, calls };
@@ -31,3 +44,21 @@ export function fakeEngine(routes: Record<string, Handler>): Fake {
 
 export const ok = (body: unknown) => () => ({ status: 200, body });
 export const refuse = (status: number, error: string) => () => ({ status, body: { error, message: error } });
+
+/** A screen under the fake engine, with the clock fixed at NOW. */
+export function engineFor(
+  routes: Record<string, Handler>,
+  children: ReactNode,
+  overrides: Partial<Pick<Engine, 'settings' | 'lost' | 'now'>> = {},
+): { fake: Fake; node: ReactNode } {
+  const fake = fakeEngine(routes);
+  const engine: Engine = {
+    client: new Client('t', fake.fetcher),
+    settings,
+    now: () => NOW,
+    answered: () => undefined,
+    lost: () => undefined,
+    ...overrides,
+  };
+  return { fake, node: createElement(QueryClientProvider, { client: new QueryClient() }, createElement(EngineContext.Provider, { value: engine }, children)) };
+}

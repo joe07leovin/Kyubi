@@ -26,6 +26,10 @@ use tokio::{net::TcpListener, sync::Semaphore, task::JoinSet};
 /// Composition supplies each capability independently; absent groups stay unavailable.
 #[derive(Clone)]
 pub struct Engine {
+    /// Human-authorized enrolment administration, never granted by a box certificate.
+    pub link_admin: Option<Arc<dyn kyubi_engine_api::link::Administer>>,
+    /// Optional central enrolment/import capability; independent of human capability grants.
+    pub link: Option<Arc<dyn kyubi_engine_api::link::Link>>,
     /// Read-only observations.
     pub look: Arc<dyn Look>,
     /// Immediate bounded engine-owned audit handoff.
@@ -150,17 +154,26 @@ pub struct Server {
 }
 impl Server {
     /// Validate security and load TLS before binding. Remote plaintext/login bypasses fail here.
+    ///
+    /// # Errors
+    /// Returns configuration, credential, TLS, task or listener failures with their causes.
     pub async fn bind(
         settings: Settings,
         engine: Engine,
-        provider: &dyn CredentialProvider,
+        provider: Arc<dyn CredentialProvider>,
     ) -> Result<Self, StartError> {
         settings.validate()?;
-        let tls = encryption::capture(&settings, provider)?;
-        let application = Application::new(settings.clone(), engine, provider)?;
+        if engine.link.is_some() && settings.tls.as_ref().is_none_or(|t| t.client_ca.is_none()) {
+            return Err(StartError::LinkEncryption);
+        }
+        let application = Application::new(settings.clone(), engine, provider.as_ref())?;
+        let captured = settings.clone();
+        let tls =
+            tokio::task::spawn_blocking(move || encryption::capture(&captured, provider.as_ref()))
+                .await??;
         let listener = TcpListener::bind(settings.bind)
             .await
-            .map_err(|_| StartError::Listener)?;
+            .map_err(StartError::Listener)?;
         Ok(Self {
             application,
             listener,
@@ -173,7 +186,7 @@ impl Server {
     }
     /// Actual listener address, including a kernel-selected test port.
     pub fn local_addr(&self) -> Result<SocketAddr, StartError> {
-        self.listener.local_addr().map_err(|_| StartError::Listener)
+        self.listener.local_addr().map_err(StartError::Listener)
     }
     /// Serve one-request connections with bounded admission and total lifetime.
     /// Engine jobs survive shutdown/cancellation; no engine shutdown port is held.
@@ -181,8 +194,8 @@ impl Server {
         let mut shutdown = std::pin::pin!(shutdown);
         let mut tasks = JoinSet::new();
         loop {
-            let permit = tokio::select! {biased;()=&mut shutdown=>break,_ = tasks.join_next(),if !tasks.is_empty()=>continue,p=self.application.shared.connections.clone().acquire_owned()=>p.map_err(|_|StartError::Listener)?};
-            let socket = tokio::select! {biased;()=&mut shutdown=>break,_ = tasks.join_next(),if !tasks.is_empty()=>continue,result=self.listener.accept()=>result.map_err(|_|StartError::Listener)?.0};
+            let permit = tokio::select! {biased;()=&mut shutdown=>break,_ = tasks.join_next(),if !tasks.is_empty()=>continue,p=self.application.shared.connections.clone().acquire_owned()=>p?};
+            let socket = tokio::select! {biased;()=&mut shutdown=>break,_ = tasks.join_next(),if !tasks.is_empty()=>continue,result=self.listener.accept()=>result.map_err(StartError::Listener)?.0};
             let shared = self.application.shared.clone();
             let router = self.application.router();
             let tls = self.tls.clone();
@@ -209,7 +222,22 @@ impl Server {
                         )
                         .await
                         {
-                            Ok(Ok(stream)) => connection(stream, router, shared.clone()).await,
+                            Ok(Ok(stream)) => {
+                                let peer = kyubi_engine_api::link::Peer {
+                                    certificate: stream
+                                        .get_ref()
+                                        .1
+                                        .peer_certificates()
+                                        .and_then(|certs| certs.first())
+                                        .map(|c| kyubi_security::fingerprint(c.as_ref())),
+                                };
+                                connection(
+                                    stream,
+                                    router.layer(axum::Extension(peer)),
+                                    shared.clone(),
+                                )
+                                .await;
+                            }
                             _ => {
                                 let _ = audit::submit(
                                     shared.engine.audit.as_ref(),
@@ -308,6 +336,9 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     if path == "/v1/jobs/progress" && method == Method::POST {
         return Ok((Group::Look, Phase::Read));
     }
+    if path == "/v1/link/admin" && method == Method::POST {
+        return Ok((Group::SetUp, Phase::Apply));
+    }
     let parts: Vec<_> = path.split('/').collect();
     if parts.len() != 4 || parts[1] != "v1" || method != Method::POST {
         return Err(Error::NotFound);
@@ -334,6 +365,9 @@ async fn handle(State(shared): State<Arc<Shared>>, request: Request) -> Response
         && crate::web::is_app(request.uri().path())
     {
         return crate::web::serve(request.uri().path());
+    }
+    if request.uri().path() == "/v1/link" {
+        return handle_link(shared, request).await;
     }
     let mut caller = Caller::anonymous();
     let mut group = None;
@@ -413,6 +447,80 @@ async fn handle(State(shared): State<Arc<Shared>>, request: Request) -> Response
         }
     }
 }
+#[derive(Debug, thiserror::Error)]
+enum LinkFailure {
+    #[error("Link admission refused: {0}")]
+    Api(#[from] Error),
+    #[error("Link concurrency admission refused: {0}")]
+    Admission(#[from] tokio::sync::TryAcquireError),
+    #[error("Link body admission failed: {0}")]
+    Body(#[from] axum::Error),
+    #[error("Link representation failed: {0}")]
+    Document(#[from] serde_json::Error),
+}
+impl LinkFailure {
+    fn category(&self) -> Error {
+        match self {
+            Self::Api(e) => *e,
+            Self::Admission(_) => Error::TryLater,
+            Self::Body(_) => Error::Budget,
+            Self::Document(_) => Error::InvalidRequest,
+        }
+    }
+}
+async fn handle_link(shared: Arc<Shared>, request: Request) -> Response {
+    let result = crate::deadline::limit(shared.settings.limits.call_timeout_ms, async {
+        let _permit = shared.calls.clone().try_acquire_owned()?;
+        if request.method() != Method::POST || request.uri().query().is_some() {
+            return Err(LinkFailure::Api(Error::InvalidRequest));
+        }
+        let peer = request
+            .extensions()
+            .get::<kyubi_engine_api::link::Peer>()
+            .cloned()
+            .ok_or(Error::Unauthorized)?;
+        let bytes = to_bytes(request.into_body(), shared.settings.limits.body_bytes.get()).await?;
+        let reply = shared
+            .engine
+            .link
+            .as_ref()
+            .ok_or(Error::Unsupported)?
+            .exchange(peer, serde_json::from_slice(&bytes)?)
+            .await?;
+        Ok(kyubi_process::encode_bounded(
+            &reply,
+            shared.settings.limits.reply_bytes.get(),
+        )?)
+    })
+    .await;
+    let result = match result {
+        Ok(value) => value,
+        Err(error) => Err(LinkFailure::Api(error)),
+    };
+    match result {
+        Ok(bytes) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            bytes,
+        )
+            .into_response(),
+        Err(failure) => {
+            // Only a fixed category crosses the security boundary. The typed causal chain
+            // remains in `failure` until that boundary, never a request body or private key.
+            let error = failure.category();
+            let error = audit::submit(
+                shared.engine.audit.as_ref(),
+                &Caller::anonymous(),
+                None,
+                Phase::Transport,
+                AuditDecision::Refused { error },
+            )
+            .err()
+            .unwrap_or(error);
+            refusal(error)
+        }
+    }
+}
 fn refusal(error: Error) -> Response {
     let status = match error {
         Error::Unauthorized => StatusCode::UNAUTHORIZED,
@@ -448,6 +556,16 @@ async fn dispatch(
         items: shared.settings.limits.page_items,
         bytes: shared.settings.limits.reply_bytes,
     };
+    if path == "/v1/link/admin" {
+        return shared
+            .engine
+            .link_admin
+            .as_ref()
+            .ok_or(Error::Unsupported)?
+            .administer(caller, decode(&bytes)?)
+            .await
+            .map(Reply::LinkAdmin);
+    }
     if path == "/v1/jobs/progress" {
         let job: JobHandle = decode(&bytes)?;
         return shared
@@ -488,7 +606,7 @@ async fn dispatch(
             return Err(Error::Unavailable);
         }
         validate_reply(&reply, budget)?;
-        return Ok(Reply::Look(reply));
+        return Ok(Reply::Look(Box::new(reply)));
     }
     if phase == Phase::Read {
         return match group {

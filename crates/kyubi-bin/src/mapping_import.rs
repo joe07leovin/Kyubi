@@ -225,7 +225,7 @@ fn process(
     let rules_path = held.rules.clone();
     let new_rules = if workbook {
         let bytes = rules_bytes(&rules)?;
-        let stored = std::fs::read(&rules_path).ok();
+        let stored = crate::mapping_bundle::read_optional(&rules_path)?;
         let nothing_to_keep = rules.is_empty() && stored.is_none();
         (!nothing_to_keep && stored.as_deref() != Some(&bytes[..])).then_some(bytes)
     } else {

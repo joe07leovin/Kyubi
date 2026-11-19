@@ -1,0 +1,9 @@
+{
+  "finals": [
+    {"end": 0, "truth": "unknown", "value": null, "complete": false},
+    {"end": 2000, "truth": "true", "value": 20, "complete": true},
+    {"end": 4000, "truth": "true", "value": 20, "complete": true}
+  ],
+  "incidents": ["enter"],
+  "actions": ["note"]
+}

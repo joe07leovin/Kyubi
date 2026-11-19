@@ -96,6 +96,9 @@ def probe(case_file, binary=None, endpoint=None, case_index=0):
             loss_observed = False
             audit = control.with_suffix('.confirm.jsonl')
             auditing = case.get('probe_receipt_audit', False) and simulator is not None and 'docker' not in case.get('requires_commands',[])
+            # A peer whose Open read also carries events (DNP3's integrity poll) takes a receipt
+            # for it too; every other peer's first answer needs none. Declared per package.
+            opened = 1 if case.get('probe_open_receipt', False) else 0
             def confirmed():
                 return len(audit.read_text().splitlines()) if audit.exists() else 0
             offer = None
@@ -112,7 +115,7 @@ def probe(case_file, binary=None, endpoint=None, case_index=0):
                 if auditing:
                     # The reply to this poll proves the peer handled any earlier confirm.
                     assert offer is not None, 'a peer with delivery receipts must take the sealed-through receipt'
-                    assert confirmed() == max(0, turn-1), 'peer confirmed a response that was not reported sealed'
+                    assert confirmed() == max(0, turn-1+opened), 'peer confirmed a response that was not reported sealed, or missed one that was'
                 assert all(sample['payload'] for sample in samples)
             if auditing:
                 # A Read is not a receipt: with the last batch unsealed it is refused, never confirmed.

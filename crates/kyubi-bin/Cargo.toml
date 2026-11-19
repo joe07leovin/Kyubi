@@ -15,9 +15,10 @@ path = "src/main.rs"
 kyubi-rules-lang = { path = "../kyubi-rules-lang" }
 reqwest.workspace = true
 url.workspace = true
-thiserror.workspace = true
-kyubi-engine-api.workspace = true
+kyubi-nexo = { path = "../kyubi-nexo" }
 kyubi-front-door.workspace = true
+kyubi-engine-api.workspace = true
+thiserror.workspace = true
 kyubi-context.workspace = true
 kyubi-fs.workspace = true
 kyubi-security.workspace = true
@@ -50,6 +51,7 @@ termtree.workspace = true
 indicatif.workspace = true
 
 [dev-dependencies]
+kyubi-config = { workspace = true, features = ["test-support"] }
 kyubi-wal = { workspace = true, features = ["test-support"] }
 crossterm.workspace = true
 proptest.workspace = true

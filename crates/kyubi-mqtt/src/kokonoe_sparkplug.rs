@@ -35,25 +35,19 @@ use kyubi_core::{LogId, RecordRef};
 use crate::kokonoe_template::{Engineering, Instance, Model, TemplateError, TemplateLayout};
 use kyubi_core::context_rows::Snapshot;
 
-/// The Sparkplug B topic namespace.
-pub const NAMESPACE: &str = "spBv1.0";
-
-/// The NBIRTH/NDEATH metric that carries the birth-death sequence.
-pub const BD_SEQ_METRIC: &str = "bdSeq";
-
-/// The NBIRTH metric the spec requires for host rebirth requests. It is
-/// born `false`; NCMD is never subscribed (ADR 0012).
-pub const REBIRTH_METRIC: &str = "Node Control/Rebirth";
+/// The wire model is the shared Sparkplug codec's; this face only maps the
+/// site's channels onto it.
+pub use kyubi_sparkplug::{
+    BD_SEQ_METRIC, BdSeq, DataType, IdError, MessageType, Metric, MetricValue, NAMESPACE, Payload,
+    Property, PropertyValue, REBIRTH_METRIC, SparkplugId, SparkplugMessage, TemplateValue,
+};
 
 /// A rejected Sparkplug id or map.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SparkplugError {
     /// A group or edge node id that is empty or holds `/`, `+` or `#`.
-    #[error("invalid Sparkplug id {value:?}: non-empty, no '/', '+' or '#'")]
-    InvalidId {
-        /// The rejected id.
-        value: String,
-    },
+    #[error(transparent)]
+    Id(#[from] IdError),
     /// An equipment path with nothing left once folded.
     #[error("equipment path {path:?} folds to nothing")]
     Unfoldable {
@@ -72,48 +66,6 @@ pub enum SparkplugError {
         /// The channel that collided with it.
         second: ChannelId,
     },
-}
-
-/// A group or edge node id from config.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SparkplugId(String);
-
-impl SparkplugId {
-    /// Validates an id: non-empty, no `/`, `+` or `#`.
-    pub fn new(value: impl Into<String>) -> Result<Self, SparkplugError> {
-        let value = value.into();
-        if value.is_empty() || value.contains(['/', '+', '#', '\0']) {
-            return Err(SparkplugError::InvalidId { value });
-        }
-        Ok(Self(value))
-    }
-
-    /// The id as text.
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-/// The birth-death sequence of one connection, 0-255, wrapping.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
-pub struct BdSeq(u8);
-
-impl BdSeq {
-    /// Wraps a value.
-    pub const fn new(value: u8) -> Self {
-        Self(value)
-    }
-
-    /// The value.
-    pub const fn get(self) -> u8 {
-        self.0
-    }
-
-    /// The next one, wrapping 255 to 0.
-    #[must_use]
-    pub const fn next(self) -> Self {
-        Self(self.0.wrapping_add(1))
-    }
 }
 
 /// One channel to publish on Sparkplug.
@@ -255,204 +207,8 @@ impl SparkplugMap {
 
     /// The topic of a message: `spBv1.0/<group>/<type>/<edge_node>[/<device>]`.
     pub fn topic(&self, kind: MessageType, device: Option<&str>) -> String {
-        let base = format!(
-            "{NAMESPACE}/{}/{}/{}",
-            self.group.as_str(),
-            kind.as_str(),
-            self.node.as_str()
-        );
-        match device {
-            Some(d) => format!("{base}/{d}"),
-            None => base,
-        }
+        kyubi_sparkplug::topic::format(self.group.as_str(), kind, self.node.as_str(), device)
     }
-}
-
-/// A Sparkplug message type Kokonoe publishes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MessageType {
-    /// Edge node birth.
-    NBirth,
-    /// Edge node death (the will).
-    NDeath,
-    /// Device birth.
-    DBirth,
-    /// Device data.
-    DData,
-    /// Node command (a host's rebirth request).
-    NCmd,
-    /// Device command.
-    DCmd,
-}
-
-impl MessageType {
-    /// The topic level.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::NBirth => "NBIRTH",
-            Self::NDeath => "NDEATH",
-            Self::DBirth => "DBIRTH",
-            Self::DData => "DDATA",
-            Self::NCmd => "NCMD",
-            Self::DCmd => "DCMD",
-        }
-    }
-}
-
-/// Sparkplug B datatypes Kokonoe uses (codes from `sparkplug_b.proto`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(missing_docs)]
-pub enum DataType {
-    Int8,
-    Int16,
-    Int32,
-    Int64,
-    UInt8,
-    UInt16,
-    UInt32,
-    UInt64,
-    Float,
-    Double,
-    Boolean,
-    String,
-    Bytes,
-    Template,
-}
-
-impl DataType {
-    /// The proto `DataType` code.
-    pub const fn code(self) -> u32 {
-        match self {
-            Self::Int8 => 1,
-            Self::Int16 => 2,
-            Self::Int32 => 3,
-            Self::Int64 => 4,
-            Self::UInt8 => 5,
-            Self::UInt16 => 6,
-            Self::UInt32 => 7,
-            Self::UInt64 => 8,
-            Self::Float => 9,
-            Self::Double => 10,
-            Self::Boolean => 11,
-            Self::String => 12,
-            Self::Bytes => 17,
-            Self::Template => 19,
-        }
-    }
-
-    pub(crate) fn of(encoding: PayloadEncoding) -> Self {
-        use PayloadEncoding as E;
-        match encoding {
-            E::F32Be => Self::Float,
-            E::F64Be => Self::Double,
-            E::I8 => Self::Int8,
-            E::U8 => Self::UInt8,
-            E::I16Be => Self::Int16,
-            E::U16Be => Self::UInt16,
-            E::I32Be => Self::Int32,
-            E::U32Be => Self::UInt32,
-            E::I64Be => Self::Int64,
-            E::U64Be => Self::UInt64,
-            E::Bool => Self::Boolean,
-            E::Utf8 | E::Json => Self::String,
-            E::Bytes => Self::Bytes,
-        }
-    }
-}
-
-/// A metric value (the proto `Metric.value` oneof).
-#[derive(Debug, Clone, PartialEq)]
-pub enum MetricValue {
-    /// `int_value`: unsigned up to 32 bits, signed as two's complement.
-    Int(u32),
-    /// `long_value`: 64-bit, signed as two's complement.
-    Long(u64),
-    /// `float_value`.
-    Float(f32),
-    /// `double_value`.
-    Double(f64),
-    /// `boolean_value`.
-    Boolean(bool),
-    /// `string_value`.
-    String(String),
-    /// `bytes_value`.
-    Bytes(Vec<u8>),
-    /// `template_value`: a definition (NBIRTH) or an instance (DBIRTH, DDATA).
-    Template(TemplateValue),
-}
-
-/// A Sparkplug Template: a definition or an instance of one.
-#[derive(Debug, Clone, PartialEq)]
-pub struct TemplateValue {
-    /// The definition's version.
-    pub version: Option<String>,
-    /// An instance's definition name; `None` on a definition.
-    pub template_ref: Option<String>,
-    /// A definition (NBIRTH) rather than an instance.
-    pub is_definition: bool,
-    /// The members.
-    pub metrics: Vec<Metric>,
-}
-
-/// A metric property value; `None` is published `is_null`.
-#[derive(Debug, Clone, PartialEq)]
-pub enum PropertyValue {
-    /// Type UInt32.
-    UInt32(Option<u32>),
-    /// Type UInt64.
-    UInt64(Option<u64>),
-    /// Type String.
-    String(Option<String>),
-    /// Type Double.
-    Double(Option<f64>),
-}
-
-/// One metric property.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Property {
-    /// The key.
-    pub key: String,
-    /// The value.
-    pub value: PropertyValue,
-}
-
-/// One metric.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Metric {
-    /// The name (births only).
-    pub name: Option<String>,
-    /// The alias.
-    pub alias: Option<u64>,
-    /// The source time, ms since the epoch.
-    pub timestamp: Option<u64>,
-    /// The datatype.
-    pub datatype: DataType,
-    /// Not the current value.
-    pub is_historical: bool,
-    /// The value; `None` is published `is_null`.
-    pub value: Option<MetricValue>,
-    /// The proof: quality, status, unit, recordRef, seq, ...
-    pub properties: Vec<Property>,
-}
-
-/// One Sparkplug payload.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Payload {
-    /// When the message was made, ms since the epoch.
-    pub timestamp: Option<u64>,
-    /// The Sparkplug `seq` (0-255); `None` on NDEATH.
-    pub seq: Option<u64>,
-    /// The metrics.
-    pub metrics: Vec<Metric>,
-}
-
-/// A message ready to encode and publish (never retained).
-#[derive(Debug, Clone, PartialEq)]
-pub struct SparkplugMessage {
-    /// The topic.
-    pub topic: String,
-    /// The payload.
-    pub payload: Payload,
 }
 
 #[derive(Debug, Clone)]
@@ -586,7 +342,7 @@ impl SparkplugFace {
             .into_iter()
             .enumerate()
         {
-            let bytes = crate::sparkplug_proto::encode(&msg.payload).len()
+            let bytes = kyubi_sparkplug::proto::encode(&msg.payload).len()
                 + msg.topic.len()
                 + crate::kokonoe_template::PUBLISH_OVERHEAD;
             if bytes as u64 > limit {
@@ -893,6 +649,10 @@ impl SparkplugFace {
             }
             _ => return None,
         };
+        metric.properties.push(prop(
+            self.layout.key("site"),
+            PropertyValue::String(Some(envelope.site(&self.log).to_string())),
+        ));
         self.identify(&mut metric, channel);
         let latest = Latest::of(envelope.record())?;
         let late = matches!(

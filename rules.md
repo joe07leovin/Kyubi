@@ -53,3 +53,10 @@
    a review date in the scan's exception list, decided by the owner or the reviewer, never
    by the builder. No code copied from a vendor SDK. A package says in its own description
    what it is built on.
+16. Proof before push (owner 2026-11-19: "more time in tests and rework than dev"). Before a
+   push asks for review, the builder runs, on the real disk, `python tools/affected.py` (fmt,
+   clippy -D warnings, the architecture tests, and the tests of every crate the change touches
+   or that depends on one) and pastes its last lines in Result. A push without that proof, or
+   one that changes an architecture or dependency rule to pass, is not reviewed; it is REDO.
+   The reviewer merges on the same affected run on the laptop; the whole workspace and smoke
+   set run once a night on main as the safety net, not before every merge.

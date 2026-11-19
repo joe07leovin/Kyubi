@@ -269,7 +269,7 @@ def security(plan):
     print('CHECKED: dependency policy; complete local history; tracked and unignored working files')
 
 
-def web_licences(lock, allowed, plan):
+def web_licences(lock, allowed, plan, installed=None):
     """Every package in the lockfile, shipped or tool, has an allowed licence or a dated decision."""
     dated = {name for exception in plan.get('exceptions', []) if exception.get('scope') == 'npm-licence'
              for name in exception.get('packages', [])}
@@ -279,6 +279,19 @@ def web_licences(lock, allowed, plan):
             continue
         name = path.rsplit('node_modules/', 1)[-1]
         licence = entry.get('license') or ''
+        # npm omits the deprecated `licenses` array from its lockfile. Read that declared
+        # metadata from the version npm ci verified, never guess a licence from a name.
+        if not licence and installed is not None:
+            package = (installed / path / 'package.json').resolve()
+            if package.is_relative_to(installed.resolve()) and package.is_file():
+                metadata = json.loads(package.read_text(encoding='utf-8'))
+                legacy = metadata.get('licenses', [])
+                if (metadata.get('name') == name and metadata.get('version') == entry.get('version')
+                        and isinstance(legacy, list) and legacy
+                        and all(isinstance(item, dict) and isinstance(item.get('type'), str) for item in legacy)):
+                    # Require every listed licence to be allowed when the old array did
+                    # not say whether they were alternatives. Unknown still fails closed.
+                    licence = ' AND '.join(item['type'] for item in legacy)
         words = [w for w in re.split(r'[()\s]+', licence) if w and w not in ('OR', 'AND', 'WITH')]
         either = ' OR ' in licence and ' AND ' not in licence
         ok = bool(words) and (any(w in allowed for w in words) if either else all(w in allowed for w in words))
@@ -304,14 +317,14 @@ def web(plan):
     """The web screens: pinned install, type check, lint, build, component tests, built-file
     check, licences and advisories, the same way the Rust side is checked."""
     folder = ROOT / 'web'
-    env = dict(os.environ, CYPRESS_INSTALL_BINARY='0')
+    env = dict(os.environ)
     npm = 'npm.cmd' if os.name == 'nt' else 'npm'
     run([npm, 'ci', '--no-audit', '--no-fund'], cwd=folder, env=env)
     for script in ('typecheck', 'lint', 'build', 'test'):
         run([npm, 'run', script], cwd=folder, env=env)
     allowed = set(tomllib.loads((ROOT / 'deny.toml').read_text())['licenses']['allow'])
     allowed |= {entry['licence'] for entry in tomllib.loads((folder / 'licences.toml').read_text())['allow']}
-    failures = web_licences(json.loads((folder / 'package-lock.json').read_text()), allowed, plan)
+    failures = web_licences(json.loads((folder / 'package-lock.json').read_text()), allowed, plan, folder)
     audit = subprocess.run([npm, 'audit', '--json'], cwd=folder, env=env, text=True, capture_output=True)
     failures += web_advisories(json.loads(audit.stdout or '{}'), plan)
     shipped = subprocess.run([npm, 'audit', '--omit=dev', '--json'], cwd=folder, env=env, text=True, capture_output=True)
@@ -319,7 +332,8 @@ def web(plan):
         failures.append('a package shipped in the web app has a known advisory')
     if failures:
         raise RuntimeError('web dependency policy: ' + '; '.join(failures))
-    print('CHECKED: web type check, lint, build, tests, licences and advisories')
+    run([sys.executable, str(ROOT / 'tools/first-slice/check_web.py')], cwd=ROOT, env=env)
+    print('CHECKED: web type check, lint, build, tests, licences, advisories and browser design checks')
 
 
 def main():

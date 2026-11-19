@@ -1,0 +1,13 @@
+# Package-owned bounds of the MQTT command intake (requests in, results out).
+runtime_threads = 1
+# Largest frame on the gateway pipe, newline included (a 4 KiB request travels as numbers).
+frame_bytes = 65536
+# Longest wait for the broker client to be set up (no connection is awaited then).
+open_ms = 10000
+# Session values used when the gateway's [intake.settings] table does not set them.
+keep_alive_ms = 5000
+max_packet_bytes = 8192
+inflight = 64
+queue = 64
+reconnect_ms = 1000
+publish_timeout_ms = 2000

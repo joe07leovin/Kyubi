@@ -153,13 +153,12 @@ pub fn forward_only(received: &[Received], expected: &[u64]) -> Result<(), Strin
 /// Direct backend session exercises exactly the same decode/confirmation contract as server dispatch.
 pub struct BackendSession {
     backend: Box<dyn Backend>,
-    policy: DeliveryPolicy,
+    applied: Option<std::num::NonZeroUsize>,
     confirmed: Arc<Mutex<Vec<SeqId>>>,
 }
 /// Record only completed confirmations from a genuine child-process session.
 pub struct RecordedDelivery {
     session: Box<dyn Delivery>,
-    policy: DeliveryPolicy,
     confirmed: Arc<Mutex<Vec<SeqId>>>,
 }
 impl RecordedDelivery {
@@ -169,17 +168,22 @@ impl RecordedDelivery {
         policy: DeliveryPolicy,
         confirmed: Arc<Mutex<Vec<SeqId>>>,
     ) -> Self {
-        Self {
-            session,
-            policy,
-            confirmed,
-        }
+        // The host adjusts the batch; the policy no longer bounds what is recorded.
+        let _ = policy;
+        Self { session, confirmed }
     }
 }
 #[async_trait]
 impl Delivery for RecordedDelivery {
+    fn window(&mut self, in_flight: std::num::NonZeroUsize) -> bool {
+        self.session.window(in_flight)
+    }
+    fn applied_window(&self) -> Option<std::num::NonZeroUsize> {
+        self.session.applied_window()
+    }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
-        let ids: Vec<_> = kyubi_core::adapter_sink::decode_batch(&envelopes, &self.policy)
+        // The host adjusts the batch; the package's request bytes bound it.
+        let ids: Vec<_> = kyubi_core::adapter_sink::decode_chain(&envelopes)
             .map_err(|_| Error::Protocol)?
             .iter()
             .map(Envelope::id)
@@ -205,18 +209,27 @@ impl BackendSession {
         policy: DeliveryPolicy,
         confirmed: Arc<Mutex<Vec<SeqId>>>,
     ) -> Self {
+        let _ = policy;
         Self {
             backend,
-            policy,
+            applied: None,
             confirmed,
         }
     }
 }
 #[async_trait]
 impl Delivery for BackendSession {
+    /// In process the backend takes the window directly, as the package server gives it.
+    fn window(&mut self, in_flight: std::num::NonZeroUsize) -> bool {
+        self.applied = Some(self.backend.window(in_flight));
+        true
+    }
+    fn applied_window(&self) -> Option<std::num::NonZeroUsize> {
+        self.applied
+    }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
-        let envelopes = kyubi_core::adapter_sink::decode_batch(&envelopes, &self.policy)
-            .map_err(|_| Error::Protocol)?;
+        let envelopes =
+            kyubi_core::adapter_sink::decode_chain(&envelopes).map_err(|_| Error::Protocol)?;
         let expected = envelopes.last().ok_or(Error::Protocol)?.id();
         let ids: Vec<_> = envelopes.iter().map(Envelope::id).collect();
         let ack = self.backend.deliver(envelopes).await?;
@@ -454,6 +467,7 @@ pub async fn contract<F: Fixture + 'static>(
     refusals(fixture.clone()).await;
     bookmarks(fixture.clone()).await;
     slow(fixture.clone()).await;
+    adaptive(fixture.clone()).await;
     slow_disk(fixture.clone()).await;
     outage(fixture.clone()).await;
     together(fixture.clone()).await;
@@ -486,8 +500,12 @@ pub fn month<F: Fixture + 'static>(fixture: Arc<F>) {
     sink.failures = u32::MAX;
     assert!(sink.next_wait(&Error::Timeout) <= highest);
     assert_eq!(sink.failures(), u32::MAX);
-    sink.successes = u32::MAX;
-    sink.confirmed_in_time();
+    // A month of steady confirmations: the sizes stay at their ceiling, never past it.
+    for _ in 0..100_000 {
+        let batch = sink.batch_size();
+        sink.sizes
+            .confirmed(batch, Duration::from_millis(1), crate::adapt::Filled::Full);
+    }
     assert!(sink.batch_size() <= sink.policy.batch_records.get());
     // A cause of any size is kept at the setting's size.
     let kept = host.kept_output_bytes.get();
@@ -953,6 +971,12 @@ struct Slow {
 }
 #[async_trait]
 impl Delivery for Slow {
+    fn window(&mut self, in_flight: std::num::NonZeroUsize) -> bool {
+        self.session.window(in_flight)
+    }
+    fn applied_window(&self) -> Option<std::num::NonZeroUsize> {
+        self.session.applied_window()
+    }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
         let records = u32::try_from(envelopes.len()).unwrap();
         tokio::time::sleep(self.per_record * records).await;
@@ -966,7 +990,8 @@ impl Delivery for Slow {
     }
 }
 
-/// Far side slow: batches shrink, progress never stops, nothing is resent. One record that
+/// Far side slow: batches shrink, progress never stops, nothing is resent, and a batch that
+/// already takes more than the latency target does not grow into the next timeout. One record that
 /// can never finish in time stops the destination with one alarm and is not set aside.
 pub async fn slow<F: Fixture + 'static>(fixture: Arc<F>) {
     use kyubi_core::adapter_sink::SetAsideStore;
@@ -1018,7 +1043,10 @@ pub async fn slow<F: Fixture + 'static>(fixture: Arc<F>) {
         let _ = session.close().await;
     }
     assert_eq!(smallest, 1, "batches shrank to one record");
-    assert!(grew, "batches grow back after confirmed batches");
+    assert!(
+        !grew,
+        "one record already takes past the latency target: no growth"
+    );
     assert!(timeouts >= 1);
     let sent: Vec<u64> = fixture.confirmed()[before..]
         .iter()
@@ -1075,6 +1103,168 @@ pub async fn slow<F: Fixture + 'static>(fixture: Arc<F>) {
     wal.close().await.unwrap();
 }
 
+/// Sizes adjust themselves, nothing is lost, every guarantee holds:
+/// - another destination holds most of the host's memory: batches stay within what is left;
+/// - the far side is fast: sizes grow, one step at a time, never past the host's ceilings;
+/// - the far side slows mid-run: sizes come down;
+/// - the far side flaps between fast and slow: cuts stay within the stated bound;
+/// - restart: a new destination task starts again from the package's starting point.
+pub async fn adaptive<F: Fixture + 'static>(fixture: Arc<F>) {
+    let directory = tempfile::tempdir().unwrap();
+    let records = 4000;
+    let wal = sealed(&directory.path().join("log"), "adaptive", records).await;
+    let mut log = wal.reader();
+    let mut policy = fixture.policy();
+    policy.ack_timeout_ms = 4000.try_into().unwrap();
+    let mut ceiling = policy.clone();
+    ceiling.batch_records = 256.try_into().unwrap();
+    ceiling.in_flight = 64.try_into().unwrap();
+    let mut host = host();
+    host.grow_after = 1.try_into().unwrap();
+    host.grow_batch_records = 64.try_into().unwrap();
+    host.grow_in_flight = 16.try_into().unwrap();
+    let memory = crate::MemoryBudget::new(policy.request_bytes);
+    let store = Arc::new(FilePositions::new(directory.path().join("adaptive")));
+    let open = |host: kyubi_core::adapter_sink::HostPolicy| {
+        ProcessSink::new(
+            "adaptive".into(),
+            policy.clone(),
+            host,
+            fixture.clone(),
+            store.clone(),
+        )
+        .unwrap()
+        .bounded(&ceiling)
+        .unwrap()
+        .sharing(memory.clone())
+        .unwrap()
+    };
+    let mut sink = open(host.clone());
+    let start = sink.batch_size();
+    assert_eq!(start, policy.batch_records.get().min(256));
+    let before = fixture.confirmed().len();
+    // One turn after another at `per_record(turn)` until `until` is delivered; the batch
+    // size after each confirmed turn, and the records each turn actually delivered.
+    async fn drive(
+        sink: &mut ProcessSink,
+        log: &mut kyubi_wal::WalReader,
+        fixture: &dyn DeliveryFactory,
+        per_record: impl Fn(usize) -> Duration,
+        until: u64,
+    ) -> (Vec<usize>, Vec<u64>) {
+        let (mut sizes, mut sent) = (Vec::new(), Vec::new());
+        let mut session = Slow {
+            session: fixture.open(log.log()).await.unwrap(),
+            per_record: Duration::ZERO,
+        };
+        while sink.position().map_or(0, SeqId::get) < until {
+            let at = sink.position().map_or(0, SeqId::get);
+            session.per_record = per_record(sizes.len());
+            match sink.turn(log, &mut session).await {
+                Ok(true) => {
+                    sizes.push(sink.batch_size());
+                    sent.push(sink.position().map_or(0, SeqId::get) - at);
+                }
+                Ok(false) => break,
+                // A confirmation timeout is the far side being too slow for this batch: the
+                // sink has already cut the size; the host reopens the session and tries again.
+                Err(crate::Error::Timeout) => {
+                    sizes.push(sink.batch_size());
+                    sent.push(0);
+                    let _ = session.session.close().await;
+                    session.session = fixture.open(log.log()).await.unwrap();
+                }
+                Err(error) => panic!(
+                    "progress stopped at {:?} with batch {}: {error}",
+                    sink.position(),
+                    sink.batch_size()
+                ),
+            }
+        }
+        let _ = session.close().await;
+        (sizes, sent)
+    }
+    // Another destination holds all but about twenty records' worth of the memory.
+    let mut replay = kyubi_core::LogReplay::replay(&log, SeqId::FIRST);
+    let first = futures_util::StreamExt::next(&mut replay)
+        .await
+        .unwrap()
+        .unwrap();
+    drop(replay);
+    let one = kyubi_process::encode_bounded(&first.to_bytes(), usize::MAX)
+        .unwrap()
+        .len()
+        + 1;
+    let room = 20 * one + 512;
+    let held = memory
+        .take(memory.bytes().saturating_sub(room))
+        .await
+        .unwrap();
+    let (_, sent) = drive(&mut sink, &mut log, &*fixture, |_| Duration::ZERO, 200).await;
+    assert!(
+        sent.iter().skip(1).all(|&n| n as usize * one <= room),
+        "within the memory left: {sent:?}"
+    );
+    drop(held);
+    // Fast far side: sizes grow, one step at a time, up to the ceilings and not past them.
+    let (sizes, _) = drive(&mut sink, &mut log, &*fixture, |_| Duration::ZERO, 1500).await;
+    assert!(sizes.iter().all(|&size| size <= 256), "{sizes:?}");
+    assert!(sizes.windows(2).all(|w| w[1] <= w[0] + 64), "{sizes:?}");
+    let grown = *sizes.iter().max().unwrap();
+    assert!(grown > 20, "sizes grew once memory was free: {sizes:?}");
+    let shown = sink.sizes();
+    assert!(
+        shown
+            .in_flight
+            .is_none_or(|window| window <= 64 && window <= shown.batch_records)
+    );
+    // The far side slows mid-run: each record now takes four times what it measured (at
+    // least 2 ms) on top, and sizes come down.
+    let fast = sink.batch_size();
+    let measured = shown
+        .latency
+        .checked_div(u32::try_from(shown.batch_records.max(1)).unwrap())
+        .unwrap_or_default();
+    let slower = (measured * 4).max(Duration::from_millis(2));
+    let (sizes, _) = drive(&mut sink, &mut log, &*fixture, |_| slower, 2300).await;
+    assert!(
+        sizes.iter().min().unwrap() < &fast,
+        "sizes came down from {fast} ({shown:?}, {slower:?} more per record): {sizes:?}"
+    );
+    // Flapping: every other batch is slow. Cuts for latency are at most one per
+    // `grow_after` + 1 confirmations.
+    let (sizes, _) = drive(
+        &mut sink,
+        &mut log,
+        &*fixture,
+        |turn| Duration::from_micros(if turn % 2 == 0 { 0 } else { 500 }),
+        3500,
+    )
+    .await;
+    assert!(sizes.len() >= 4, "flapping over several batches: {sizes:?}");
+    let cuts = sizes.windows(2).filter(|w| w[1] < w[0]).count();
+    assert!(
+        cuts <= sizes.len() / (host.grow_after.get() as usize + 1) + 1,
+        "{cuts} cuts in {sizes:?}"
+    );
+    // Restart: a new destination task starts again from the package's starting point.
+    drop(sink);
+    let mut sink = open(host);
+    assert_eq!(sink.batch_size(), start);
+    drive(&mut sink, &mut log, &*fixture, |_| Duration::ZERO, records).await;
+    let sent: Vec<u64> = fixture.confirmed()[before..]
+        .iter()
+        .map(|s| s.get())
+        .collect();
+    assert_eq!(
+        sent,
+        (1..=records).collect::<Vec<_>>(),
+        "nothing lost or resent"
+    );
+    drop(log);
+    wal.close().await.unwrap();
+}
+
 /// A log whose head cannot be read until told otherwise; replay is the real log's.
 struct Unreadable<'a> {
     log: &'a mut dyn kyubi_core::LogReplay,
@@ -1124,7 +1314,8 @@ pub async fn bookmarks<F: Fixture + 'static>(fixture: Arc<F>) {
         ("ahead of the log", Some(ahead.to_bytes().to_vec())),
         ("unreadable", None),
     ];
-    for (case, bytes) in cases {
+    let ordered = fixture.policy().ordered;
+    for (index, (case, bytes)) in cases.into_iter().enumerate() {
         let store = Arc::new(FilePositions::new(directory.path().join(case)));
         let path = store.bookmark_path("bookmarked", log.log());
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1173,6 +1364,31 @@ pub async fn bookmarks<F: Fixture + 'static>(fixture: Arc<F>) {
             .set("bookmarked", log.log(), Some(SeqId::new(4).unwrap()))
             .unwrap();
         store.resume("bookmarked", log.log()).unwrap();
+        let mut expected = vec![5, 6];
+        if ordered && index == 0 {
+            // An ordered far side holds nothing of this log yet: skipping 1 to 4 would leave
+            // a hole, so record 5 is refused, the destination stops with one more alarm and
+            // nothing is confirmed. The person then chooses the start of the log instead.
+            let mut sink = make();
+            assert!(matches!(
+                sink.turn(&mut log, &mut *session).await,
+                Err(Error::Stopped(_))
+            ));
+            assert_eq!(
+                fixture.confirmed().len(),
+                before,
+                "{case}: nothing after a hole"
+            );
+            let raised = alarms.alarms();
+            assert_eq!(raised.len(), 2, "{case}: one alarm for the refusal");
+            assert!(matches!(
+                &raised[1].location,
+                kyubi_core::AlarmSite::Record(at) if at.seq.get() == 5
+            ));
+            store.set("bookmarked", log.log(), None).unwrap();
+            store.resume("bookmarked", log.log()).unwrap();
+            expected = (1..=6).collect();
+        }
         let mut sink = make();
         while sink.turn(&mut log, &mut *session).await.unwrap() {}
         let _ = session.close().await;
@@ -1181,7 +1397,7 @@ pub async fn bookmarks<F: Fixture + 'static>(fixture: Arc<F>) {
             .iter()
             .map(|s| s.get())
             .collect();
-        assert_eq!(sent, [5, 6], "{case}: only what the person chose");
+        assert_eq!(sent, expected, "{case}: only what the person chose");
     }
 
     // A missing bookmark is a new destination; with `start = now` it begins after the head.
@@ -1493,10 +1709,123 @@ async fn drive(
     Ok(())
 }
 
+/// A package that declares itself ordered keeps an exact copy of the chain, so it can never
+/// skip a record: the first refusal stops it with one alarm naming the record and the cause,
+/// nothing after it is sent, and once it is accepted delivery continues exactly from it.
+async fn ordered_refusal<F: Fixture + 'static>(fixture: Arc<F>) {
+    use kyubi_core::adapter_sink::SetAsideStore;
+    const RECORDS: u64 = 1_000;
+    const REFUSED: u64 = 500;
+    let directory = tempfile::tempdir().unwrap();
+    let store = Arc::new(FilePositions::new(
+        directory.path().join("ordered-positions"),
+    ));
+    let before = fixture.confirmed().len();
+    let wal = sealed(
+        &directory.path().join("ordered"),
+        "refusal-ordered",
+        RECORDS,
+    )
+    .await;
+    let mut log = wal.reader();
+    let factory = RefusingFactory::new(fixture.clone(), |seq| seq == REFUSED);
+    let alarms = RecordingAlarms::default();
+    // The set-aside setting allows skipping; an ordered destination ignores it and stops.
+    let sink = |alarms: &RecordingAlarms| {
+        refusing_sink(
+            factory.clone(),
+            store.clone(),
+            store.clone(),
+            aside_policy(5, 64 << 20),
+            alarms,
+        )
+    };
+    let mut ordered = sink(&alarms);
+    let mut session = factory.open(log.log()).await.unwrap();
+    assert!(matches!(
+        drive(&mut ordered, &mut log, &mut *session).await,
+        Err(Error::Stopped(_))
+    ));
+    assert!(matches!(
+        ordered.turn(&mut log, &mut *session).await,
+        Err(Error::Stopped(_))
+    ));
+    let _ = session.close().await;
+    drop(session);
+    drop(ordered);
+    assert_eq!(
+        store.load("refusing", log.log()).unwrap().map(SeqId::get),
+        Some(REFUSED - 1)
+    );
+    let sent = |fixture: &F| -> Vec<u64> {
+        fixture.confirmed()[before..]
+            .iter()
+            .map(|s| s.get())
+            .collect()
+    };
+    assert_eq!(
+        sent(&fixture),
+        (1..REFUSED).collect::<Vec<_>>(),
+        "nothing after the refused record is sent"
+    );
+    let summary = store.summary("refusing", log.log()).unwrap();
+    assert_eq!(
+        summary.count, 0,
+        "an ordered destination sets nothing aside"
+    );
+    assert!(summary.stopped.is_some());
+    // After a restart it still waits for a person: no delivery, no second alarm.
+    let mut restarted = sink(&alarms);
+    let mut session = factory.open(log.log()).await.unwrap();
+    assert!(matches!(
+        restarted.turn(&mut log, &mut *session).await,
+        Err(Error::Stopped(_))
+    ));
+    let _ = session.close().await;
+    drop(session);
+    drop(restarted);
+    let raised = alarms.alarms();
+    assert_eq!(raised.len(), 1, "one alarm");
+    assert!(matches!(
+        &raised[0].location,
+        kyubi_core::AlarmSite::Record(at) if at.seq.get() == REFUSED
+    ));
+    assert!(matches!(
+        &raised[0].kind,
+        kyubi_core::AlarmKind::DeliveryStopped { destination, reason }
+            if destination == "refusing"
+                && reason.contains(&format!("record {REFUSED}"))
+                && reason.contains("far side never accepts this record")
+    ));
+    // A person fixed the cause and resumes: delivery continues exactly from the refused record.
+    factory.refuse(|_| false);
+    let report = crate::resend(&*factory, &*store, "refusing", log.log())
+        .await
+        .unwrap();
+    assert_eq!((report.delivered, report.resumed), (0, true));
+    let mut resumed = sink(&alarms);
+    let mut session = factory.open(log.log()).await.unwrap();
+    drive(&mut resumed, &mut log, &mut *session).await.unwrap();
+    session.close().await.unwrap();
+    drop(session);
+    assert_eq!(resumed.position().map(SeqId::get), Some(RECORDS));
+    assert_eq!(
+        sent(&fixture),
+        (1..=RECORDS).collect::<Vec<_>>(),
+        "nothing lost, doubled or reordered"
+    );
+    assert_eq!(alarms.alarms().len(), 1);
+    drop(log);
+    wal.close().await.unwrap();
+}
+
 /// Records the far side never accepts: set aside, counted, limited, resent. Every package
 /// runs this unchanged against its own real session; only the far side's answer is chosen.
 pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
     use kyubi_core::adapter_sink::SetAsideStore;
+    if fixture.policy().ordered {
+        return ordered_refusal(fixture).await;
+    }
     let directory = tempfile::tempdir().unwrap();
     let store_at = |name: &str| Arc::new(FilePositions::new(directory.path().join(name)));
     let skipped_before = fixture.confirmed().len();

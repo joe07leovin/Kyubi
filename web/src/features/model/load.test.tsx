@@ -1,0 +1,42 @@
+// 2,000 tags Kyubi is not sure of: the page holds one page of them (the engine's page size),
+// walks all of them by cursor, and each page turn is measured, not assumed.
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { en } from '../../strings/en';
+import { engineFor, ok } from '../../test/fakeEngine';
+import { manyUnsure, plant } from '../../test/samples';
+import { ModelScreen } from './ModelScreen';
+
+const TAGS = 2_000;
+const PAGE = 100; // config/screens.toml page_items
+const BUDGET_MS = 1_000; // the slice's "under one second"
+
+describe('2,000 unsure tags', () => {
+  it('are paged, the screen holds one page, and every page turn is under one second', async () => {
+    const { node, fake } = engineFor(
+      { 'look:unsure': manyUnsure(TAGS), 'look:plant': ok(plant), 'look:unknown_words': ok({ items: [], next: null }) },
+      <ModelScreen />,
+      { settings: { refresh_ms: 60_000, page_items: PAGE, stale_after_ms: 15_000 } },
+    );
+    const first = performance.now();
+    render(node);
+    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    await screen.findByText('TT0000');
+    const turns = [performance.now() - first];
+    for (let page = 1; page < TAGS / PAGE; page += 1) {
+      const started = performance.now();
+      fireEvent.click(screen.getByRole('button', { name: en.pager.next }));
+      await screen.findByText(`TT${String(page * PAGE).padStart(4, '0')}`);
+      turns.push(performance.now() - started);
+      expect(screen.getAllByRole('article')).toHaveLength(1);
+    }
+    expect(screen.getByText(en.pager.range(TAGS - PAGE + 1, TAGS, TAGS))).toBeTruthy();
+    expect(screen.getByRole('button', { name: en.pager.next }).hasAttribute('disabled')).toBe(true);
+    const asks = fake.calls.filter((c) => c.body.operation === 'unsure');
+    expect(asks.every((c) => c.body.limit === PAGE)).toBe(true);
+    const slowest = Math.max(...turns);
+    const mean = turns.reduce((a, b) => a + b, 0) / turns.length;
+    console.info(`2,000 unsure tags: ${String(turns.length)} pages; first ${turns[0]?.toFixed(0) ?? ''} ms, mean ${mean.toFixed(0)} ms, slowest ${slowest.toFixed(0)} ms`);
+    expect(slowest).toBeLessThan(BUDGET_MS);
+  });
+});

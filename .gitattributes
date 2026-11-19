@@ -21,7 +21,11 @@
 *.pdf binary
 *.woff binary
 *.woff2 binary
+*.ttf binary
 *.der binary
+
+# Preserve the pinned upstream font notices byte for byte, including their whitespace.
+/web/src/fonts/**/OFL.txt -text -whitespace
 
 # Frozen pre-migration answers must retain their exact original CRLF bytes.
 # -text preserves those bytes in both the repository and every checkout.
