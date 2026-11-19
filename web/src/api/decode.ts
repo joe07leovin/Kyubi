@@ -17,8 +17,14 @@ import type {
   ReadingsView,
   Review,
   ScreenSettings,
+  AdapterChoice,
+  Direction,
+  DraftConnection,
+  FieldKind,
+  FoundPoint,
   SetupChoices,
   SetupDraftView,
+  SetupField,
   SourceState,
   ViewerView,
   SourceView,
@@ -230,13 +236,58 @@ export const jobHandle = object<JobHandle>({ id: text });
 
 export const viewerView = object<ViewerView>({ person: nullable(text), role: nullable(text), roles: list(text) });
 
+function record<T>(inner: Decoder<T>): Decoder<Readonly<Record<string, T>>> {
+  return (value, path) => {
+    if (!isRecord(value)) {
+      throw new ShapeError(path);
+    }
+    const out: Record<string, T> = {};
+    for (const [key, item] of Object.entries(value)) {
+      out[key] = inner(item, `${path}.${key}`);
+    }
+    return out;
+  };
+}
+
+const fieldKind: Decoder<FieldKind> = (value, path) => {
+  if (!isRecord(value)) {
+    throw new ShapeError(path);
+  }
+  switch (value.type) {
+    case 'text':
+    case 'endpoint':
+    case 'boolean':
+    case 'reference':
+      return { type: value.type };
+    case 'unsigned':
+    case 'decimal':
+      return { type: value.type, min: count(value.min, `${path}.min`), max: count(value.max, `${path}.max`), unit: text(value.unit, `${path}.unit`) };
+    case 'choice':
+      return { type: 'choice', options: list(object({ value: text, label: text }))(value.options, `${path}.options`) };
+    default:
+      throw new ShapeError(`${path}.type`);
+  }
+};
+
+const setupField = object<SetupField>({ id: text, label: text, help: text, required: flag, max_bytes: count, kind: fieldKind, default: nullable(text) });
+
 export const setupChoices = object<SetupChoices>({
   schemas: list(object({ id: text, levels: list(text), example: text, in_use: flag })),
+  adapters: list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }) })),
+  collector: nullable(text),
+});
+
+const draftChange = object({ by: text, at_ms: count });
+const draftConnection = object<DraftConnection>({
+  id: text, adapter: text, version: text,
+  values: record(text), secrets: record(draftChange), points: list(text),
+  found: list(object<FoundPoint>({ channel: object({ address: text, encoding: text }), name: nullable(text), group: nullable(text) })),
+  test: nullable(object({ at_ms: count, ok: flag, cause: nullable(text) })),
 });
 
 export const setupDraftView = object<SetupDraftView>({
   view: text,
-  draft: object({ site_name: nullable(text), schema: nullable(text), changed: nullable(object({ by: text, at_ms: count })) }),
+  draft: object({ site_name: nullable(text), schema: nullable(text), sources: list(draftConnection), outputs: list(draftConnection), changed: nullable(draftChange) }),
 });
 
 export const progress: Decoder<Progress> = (value, path) => {

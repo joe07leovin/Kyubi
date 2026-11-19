@@ -9,13 +9,13 @@ import { AT, NOW } from '../../test/samples';
 import { SetupScreen } from './SetupScreen';
 
 const t = en.setup;
-const empty: SetupDraftView = { view: 'draft-1', draft: { site_name: null, schema: null, changed: null } };
-const named: SetupDraftView = { view: 'draft-2', draft: { site_name: 'Cork packaging', schema: null, changed: { by: 'engineer', at_ms: AT } } };
+const empty: SetupDraftView = { view: 'draft-1', draft: { site_name: null, schema: null, sources: [], outputs: [], changed: null } };
+const named: SetupDraftView = { view: 'draft-2', draft: { site_name: 'Cork packaging', schema: null, sources: [], outputs: [], changed: { by: 'engineer', at_ms: AT } } };
 const schemaChosen: SetupDraftView = { view: 'draft-3', draft: { ...named.draft, schema: 'isa95' } };
 const choices = { schemas: [
   { id: 'isa95', levels: ['Enterprise', 'Site', 'Area'], example: 'acme/cork/press-hall', in_use: false },
   { id: 'company', levels: ['Site', 'Line'], example: 'cork/line-1', in_use: true },
-] };
+], adapters: [], collector: null };
 const reviewed = ok({ state: 'ready', value: { digest: 'cd'.repeat(32), expires_at_ms: AT, approval_required: false } });
 
 /** The engine's draft, which an applied edit really changes. */
@@ -88,7 +88,7 @@ describe('SetupScreen, the schema step', () => {
   });
 
   it('says plainly when this Kyubi has no schema folder', async () => {
-    const { node } = engineFor({ ...draftEngine(named), 'look:setup_choices': ok({ schemas: [] }) }, <SetupScreen />);
+    const { node } = engineFor({ ...draftEngine(named), 'look:setup_choices': ok({ schemas: [], adapters: [], collector: null }) }, <SetupScreen />);
     render(node);
     expect(await screen.findByText(t.noSchemas)).toBeTruthy();
   });

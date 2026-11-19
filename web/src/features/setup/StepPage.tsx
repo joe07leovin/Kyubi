@@ -28,13 +28,15 @@ export function StepPage({ title, guide, reason, children }: { readonly title: s
 }
 
 /** Back and the one Continue, always at the step's bottom right; the reason a step refuses sits above. */
-export function StepFoot({ back, label, disabled, problem = null }: { readonly back: (() => void) | null; readonly label: string; readonly disabled: boolean; readonly problem?: string | null }) {
+export function StepFoot({ back, label, disabled, problem = null, onGo }: { readonly back: (() => void) | null; readonly label: string; readonly disabled: boolean; readonly problem?: string | null; readonly onGo?: () => void }) {
   return (
     <>
       {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
       <div className="step-foot">
         {back === null ? null : <button type="button" className="btn-2" onClick={back}>{t.back}</button>}
-        <button type="submit" className="btn" data-primary disabled={disabled}>{label}</button>
+        {onGo === undefined
+          ? <button type="submit" className="btn" data-primary disabled={disabled}>{label}</button>
+          : <button type="button" className="btn" data-primary disabled={disabled} onClick={onGo}>{label}</button>}
       </div>
     </>
   );

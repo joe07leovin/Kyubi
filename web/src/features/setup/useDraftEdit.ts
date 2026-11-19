@@ -15,6 +15,8 @@ export interface DraftEdit {
   readonly problem: string | null;
   readonly clear: () => void;
   readonly submit: (edit: SetupEdit, done: () => void) => void;
+  /** Two edits in one action (save, then test): the second is reviewed on the draft the first left. */
+  readonly then: (first: SetupEdit, second: SetupEdit, done: () => void) => void;
 }
 
 export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdit {
@@ -22,14 +24,28 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const submit = (edit: SetupEdit, done: () => void) => {
+  const run = (edits: readonly SetupEdit[], done: () => void) => {
     if (busy) {
       return;
     }
     setBusy(true);
     setProblem(null);
     const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
-    void change(client, () => client.reviewSetup(view.view, edit).then((review) => client.applySetup(review)), wait).then(async (outcome) => {
+    const one = (on: string, edit: SetupEdit) => change(client, () => client.reviewSetup(on, edit).then((review) => client.applySetup(review)), wait);
+    const all = async () => {
+      let on = view.view;
+      let last = await one(on, edits[0] ?? { edit: 'site_name', name: '' });
+      for (const edit of edits.slice(1)) {
+        if (last.kind !== 'done') {
+          break;
+        }
+        // Only this person's own first edit is between the two: its result is the base.
+        on = (await client.setupDraft()).view;
+        last = await one(on, edit);
+      }
+      return last;
+    };
+    void all().then(async (outcome) => {
       await cache.invalidateQueries({ queryKey: ['engine', 'setup_draft'] });
       setBusy(false);
       if (outcome.kind === 'done') {
@@ -46,5 +62,5 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       setProblem(outcome.code === 'conflict' ? t.conflict : outcome.code === 'invalid_request' ? t.badValue : en.refused[outcome.code]);
     });
   };
-  return { busy, problem, clear: () => { setProblem(null); }, submit };
+  return { busy, problem, clear: () => { setProblem(null); }, submit: (edit, done) => { run([edit], done); }, then: (first, second, done) => { run([first, second], done); } };
 }

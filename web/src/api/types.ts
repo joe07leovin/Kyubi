@@ -178,8 +178,62 @@ export interface SchemaChoice {
   readonly in_use: boolean;
 }
 
+export type Direction = 'in' | 'out';
+
+/** A package-declared setting kind; `reference` is a secret kept in Kyubi's store. */
+export type FieldKind =
+  | { readonly type: 'text' }
+  | { readonly type: 'endpoint' }
+  | { readonly type: 'unsigned'; readonly min: number; readonly max: number; readonly unit: string }
+  | { readonly type: 'decimal'; readonly min: number; readonly max: number; readonly unit: string }
+  | { readonly type: 'boolean' }
+  | { readonly type: 'choice'; readonly options: readonly { readonly value: string; readonly label: string }[] }
+  | { readonly type: 'reference' };
+
+export interface SetupField {
+  readonly id: string;
+  readonly label: string;
+  readonly help: string;
+  readonly required: boolean;
+  readonly max_bytes: number;
+  readonly kind: FieldKind;
+  readonly default: string | null;
+}
+
+export interface AdapterChoice {
+  readonly direction: Direction;
+  readonly id: string;
+  readonly version: string;
+  readonly setup: { readonly label: string; readonly description: string; readonly fields: readonly SetupField[] };
+}
+
 export interface SetupChoices {
   readonly schemas: readonly SchemaChoice[];
+  readonly adapters: readonly AdapterChoice[];
+  readonly collector: string | null;
+}
+
+export interface FoundPoint {
+  readonly channel: { readonly address: string; readonly encoding: string };
+  readonly name: string | null;
+  readonly group: string | null;
+}
+
+export interface DraftTest {
+  readonly at_ms: number;
+  readonly ok: boolean;
+  readonly cause: string | null;
+}
+
+export interface DraftConnection {
+  readonly id: string;
+  readonly adapter: string;
+  readonly version: string;
+  readonly values: Readonly<Record<string, string>>;
+  readonly secrets: Readonly<Record<string, DraftChange>>;
+  readonly points: readonly string[];
+  readonly found: readonly FoundPoint[];
+  readonly test: DraftTest | null;
 }
 
 /** Who is asking, as the door identified them, and every role it knows. */
@@ -199,6 +253,8 @@ export interface DraftChange {
 export interface SetupDraft {
   readonly site_name: string | null;
   readonly schema: string | null;
+  readonly sources: readonly DraftConnection[];
+  readonly outputs: readonly DraftConnection[];
   readonly changed: DraftChange | null;
 }
 
@@ -209,7 +265,14 @@ export interface SetupDraftView {
 
 export type SetupEdit =
   | { readonly edit: 'site_name'; readonly name: string }
-  | { readonly edit: 'schema'; readonly pack: string };
+  | { readonly edit: 'schema'; readonly pack: string }
+  | { readonly edit: 'add'; readonly direction: Direction; readonly id: string; readonly adapter: string; readonly version: string }
+  | { readonly edit: 'remove'; readonly id: string }
+  | { readonly edit: 'settings'; readonly id: string; readonly values: Readonly<Record<string, string>> }
+  | { readonly edit: 'secret'; readonly id: string; readonly field: string; readonly value: string | null }
+  | { readonly edit: 'points'; readonly id: string; readonly points: readonly string[] }
+  | { readonly edit: 'test'; readonly id: string }
+  | { readonly edit: 'browse'; readonly id: string };
 
 /** The existing front-door status view, only the fields used by these screens. */
 export interface OutputView {

@@ -18,8 +18,24 @@ export function missing(step: StepId, draft: SetupDraft): string {
       return draft.site_name === null ? t.missing.name : '';
     case 'schema':
       return draft.schema === null ? t.missing.schema : '';
-    default:
-      return t.missing[step];
+    case 'sources': {
+      if (draft.sources.length === 0) {
+        return t.missing.sources;
+      }
+      const untested = draft.sources.find((s) => s.test?.ok !== true);
+      return untested === undefined ? '' : t.missingTest(untested.id);
+    }
+    case 'tags':
+      return '';
+    case 'outputs': {
+      if (draft.outputs.length === 0) {
+        return t.missing.outputs;
+      }
+      const unchecked = draft.outputs.find((s) => s.test?.ok !== true);
+      return unchecked === undefined ? '' : t.missingCheck(unchecked.id);
+    }
+    case 'sign':
+      return t.missing.sign;
   }
 }
 
@@ -30,7 +46,13 @@ export function chosen(step: StepId, draft: SetupDraft): string {
       return draft.site_name ?? '';
     case 'schema':
       return draft.schema ?? '';
-    default:
+    case 'sources':
+      return en.list(draft.sources.map((s) => s.id));
+    case 'tags':
+      return t.tagsChosen(draft.sources.reduce((n, s) => n + s.points.length, 0));
+    case 'outputs':
+      return en.list(draft.outputs.map((s) => s.id));
+    case 'sign':
       return '';
   }
 }

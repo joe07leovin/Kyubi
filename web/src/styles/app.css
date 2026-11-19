@@ -683,6 +683,15 @@ button.step-item:hover { background: var(--bg-selected); }
 .choice-title { font-weight: var(--weight-strong); }
 .choice-detail { display: flex; flex-direction: column; gap: var(--space-1); font: var(--type-body-sm); overflow-wrap: anywhere; }
 .choice-detail .mono { white-space: normal; }
+.setup-frame[data-width='wide'] .step-page { max-width: none; }
+.setup-facts, .setup-add, .connection, .points, .secret { display: flex; flex-direction: column; gap: var(--space-2); }
+.setup-facts p, .setup-add p, .connection p, .secret p { margin: 0; }
+.setup-add, .connection { padding-top: var(--space-3); border-top: var(--border); }
+.setup-add .field, .secret .field { max-width: var(--measure); }
+.connection-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--flow-min), 1fr)); gap: var(--space-3); }
+.field-with-help { display: flex; flex-direction: column; gap: var(--space-1); }
+.field-with-help .help, .field .help { margin: 0; }
 .field-problem { margin: 0; color: var(--status-error); font: var(--type-body-sm); }
 .step-foot { display: flex; justify-content: flex-end; gap: var(--space-3); padding-top: var(--space-4); margin-top: var(--space-2); border-top: var(--border); }
 @media (max-width: 47.9375em) {

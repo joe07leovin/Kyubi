@@ -3,7 +3,7 @@
 // right. Short steps sit with the list as one centred block; wide steps (tables) use the full
 // width. Every step edits one set-up draft that the engine holds; Close keeps it; nothing runs
 // until the reviewed draft is signed.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { SetupDraftView } from '../../api/types';
 import { usePoll, useEngine } from '../../app/engine';
 import { Show } from '../../app/Polled';
@@ -12,6 +12,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { StepList, type StepItem, type StepState } from '../../components/StepList';
 import { en } from '../../strings/en';
+import { ConnectionStep } from './ConnectionStep';
 import { NameStep } from './NameStep';
 import { SchemaStep } from './SchemaStep';
 import { StepFoot, StepPage } from './StepPage';
@@ -53,6 +54,13 @@ function Steps({ view, typed, onType, reload }: {
   const firstOpen = openOf(draft);
   const at = (s: StepId) => STEPS.indexOf(s);
   const current = currentStep(asked, draft);
+  // The open step is pinned in the address: finishing what a step needs never moves the page
+  // on by itself; only Continue does.
+  useEffect(() => {
+    if (asked !== current) {
+      setStep(current, true);
+    }
+  }, [asked, current, setStep]);
   const stateOf = (s: StepId): StepState => (s === current ? 'current' : at(s) < at(firstOpen) ? 'done' : 'later');
   const next = STEPS[at(current) + 1] ?? null;
   const previous = STEPS[at(current) - 1] ?? null;
@@ -79,6 +87,9 @@ function Steps({ view, typed, onType, reload }: {
         return <NameStep view={view} typed={typed} onType={onType} reload={reload} onDone={onDone} label={label} />;
       case 'schema':
         return <SchemaStep view={view} reload={reload} back={back} onDone={onDone} label={label} />;
+      case 'sources':
+      case 'outputs':
+        return <ConnectionStep direction={current === 'sources' ? 'in' : 'out'} view={view} reload={reload} back={back} onDone={onDone} label={label} ready={missing(current, draft) === ''} />;
       default:
         return (
           <>
