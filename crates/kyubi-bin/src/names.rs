@@ -318,10 +318,14 @@ pub(crate) fn command(
     args: &crate::cli::NamesCommand,
     build: impl FnOnce(kyubi_core::EdgeId, ConfigurationPolicy) -> Result<Arc<dyn BrowseFactory>>,
 ) -> Result<()> {
+    use crate::cli::NamesCommand;
+    if let NamesCommand::Behaviour { key } = args {
+        return crate::behaviour::report(config, key.as_deref(), &mut std::io::stdout().lock());
+    }
     let channels = crate::workspace::load_for_edit(config)?;
     let policy = crate::settings::effective(config)?;
-    use crate::cli::NamesCommand;
     match args {
+        NamesCommand::Behaviour { .. } => {}
         NamesCommand::Import {
             reader,
             device,

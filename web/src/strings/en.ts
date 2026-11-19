@@ -1,5 +1,5 @@
 // Every word the page shows, in plant words. Another language is another file of this shape.
-import type { ErrorCode, SourceState } from '../api/types';
+import type { ErrorCode, NameState, SourceState } from '../api/types';
 
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
 const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
@@ -12,6 +12,7 @@ const HOUR_S = 3600;
 const DAY_S = 86_400;
 
 const count = (n: number) => counted.format(n);
+const fullClock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 const shortClock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
 // Binary byte magnitudes, the immutable representation of the storage measurements.
 const BYTE_STEP = 1024;
@@ -43,6 +44,8 @@ function age(ms: number): string {
 function when(at: number, now: number): string {
   return new Date(at).toDateString() === new Date(now).toDateString() ? clock.format(at) : day.format(at);
 }
+
+const unknownWhy: Readonly<Record<string, string>> = { no_clue: 'Unknown: nothing to go on', stopped: 'Unknown: it has not moved', conflict: 'Unknown: the clues disagree', weak: 'Unknown: the clues are too weak', out_of_range: 'Unknown: outside every known range' };
 
 export const en = {
   shortWhen: (at: number) => shortClock.format(at),
@@ -240,10 +243,6 @@ export const en = {
     measuresMissing: 'Structured measures and their reading bindings are not available in this version. Confirmed names are shown below.',
     measureColumns: { measure: 'Measure', kind: 'Kind', unit: 'Unit', tag: 'Bound tag', from: 'From', now: 'Now with age' },
     childCount: (n: number) => `${count(n)} children`,
-    group: (n: number) => `${count(n)} tags look alike`,
-    groupScope: (n: number) => `${count(n)} shown on this page. The guess below is one example; Kyubi checks the whole group before confirming.`,
-    reviewEach: 'Review one by one',
-    nextTag: 'Next tag',
     tree: 'Plant',
     treeEmpty: 'Nothing is mapped yet. Confirm tags in the list and they appear here.',
     treeMore: 'More items here than one page shows.',
@@ -254,22 +253,48 @@ export const en = {
     unsure: 'Tags Kyubi is not sure of',
     unsurePages: 'tags',
     unsureEmpty: 'Kyubi is sure of every tag it has seen. New tags appear here when a source finds them.',
-    guess: 'Kyubi’s guess',
-    noGuess: 'No guess',
-    confidence: 'Confidence',
-    reason: 'Why',
+    columns: { tag: 'Tag', proposed: 'Proposed name', why: 'Why', confidence: 'Confidence', action: 'Your answer' },
+    noProposal: 'No proposal',
+    noMachine: 'No machine yet',
+    tagCount: (n: number) => plural(n, 'tag', 'tags'),
+    states: { unknown: 'Unknown', proposed: 'Proposed', confirmed: 'Confirmed', to_reconfirm: 'Check again', rejected: 'Rejected' } satisfies Record<NameState, string>,
+    /** Why Kyubi proposes nothing, by the engine's code; a code not listed shows the state word. */
+    unknownWhy: unknownWhy,
     needs: 'Missing',
     confirm: 'Confirm',
     correct: 'Correct',
+    reject: 'Reject',
     confirmAlike: (n: number) => `Confirm this and ${count(n)} like it`,
+    alike: (n: number) => `${plural(n, 'other tag looks', 'other tags look')} like this one.`,
+    confirmSure: (machine: string) => `Confirm all sure in ${machine}`,
     correcting: (name: string) => `Correct ${name}`,
+    rejecting: (name: string) => `Reject the name for ${name}`,
+    rejectReason: 'Why it is wrong',
     saveCorrection: 'Confirm with these values',
     cancel: 'Cancel',
     working: 'Recording the change…',
     done: 'Recorded in the mapping history.',
     sureTitle: (name: string) => `Confirm ${name}?`,
     sureAlike: (name: string, n: number) => `Confirm ${name} and ${plural(n, 'tag', 'tags')} like it?`,
+    sureAllTitle: (machine: string) => `Confirm all sure names in ${machine}?`,
+    sureAllBody: (n: number, more: boolean) => more
+      ? `${plural(n, 'sure name', 'sure names')} on this page, and every other sure name of this machine on the other pages. The rest stay in the list.`
+      : `This confirms ${plural(n, 'sure name', 'sure names')}. The rest stay in the list.`,
+    rejectTitle: (name: string) => `Reject the name for ${name}?`,
+    rejectBody: 'The tag stays in the list as rejected, with your reason. Its readings are still kept.',
     sureBody: 'This is recorded in the mapping history, exactly as an import of the workbook.',
+    evidence: 'How these names are checked',
+    evidenceNone: 'Choose one',
+    evidenceNeeded: 'Choose how the names are checked. Confirm stays off until you do.',
+    evidenceShift: 'With this choice a name can be confirmed only after its tag moved while Kyubi was watching. Confirming several at once and correcting need another choice.',
+    starting: (machine: string) => machine === '' ? 'I am moving these now' : `I am starting ${machine} now`,
+    watching: (machine: string, at: number) => `Watching ${machine === '' ? 'these tags' : machine} since ${fullClock.format(at)}. Kyubi only watches; it does not start anything.`,
+    stopWatching: 'Stop watching',
+    stopWatchingOf: (machine: string) => `Stop watching ${machine === '' ? 'these tags' : machine}`,
+    movedAt: (at: number) => `Moved at ${fullClock.format(at)}`,
+    notMoved: 'No movement seen yet.',
+    tagNames: 'Tag names',
+    tagNamesSub: 'Every tag Kyubi could not name for sure. Each answer is recorded at once, so you can close this page and come back.',
     words: 'Words the dictionary does not know',
     wordsEmpty: 'Every word in the mapping is in the dictionary.',
     wordsMore: 'More words than one page shows.',

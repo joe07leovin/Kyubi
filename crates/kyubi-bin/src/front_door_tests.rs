@@ -123,6 +123,14 @@ fn confirmable(view: &api::UnsureView) -> Vec<api::TagRef> {
     found
 }
 
+fn confirm(tag: api::TagRef) -> api::MappingEdit {
+    api::MappingEdit::Confirm {
+        tag,
+        evidence: String::new(),
+        asked_at_ms: None,
+    }
+}
+
 fn change(view: api::Digest, edit: api::MappingEdit) -> api::ContextChange {
     api::ContextChange {
         resource: api::ContextResource::Mapping,
@@ -289,7 +297,7 @@ fn a_confirm_from_the_page_seals_the_same_bytes_as_the_same_confirm_from_the_wor
         let digest = review(
             &ports,
             &tester,
-            change(view.view, api::MappingEdit::Confirm { tag: tag.clone() }),
+            change(view.view, confirm(tag.clone())),
         )
         .await
         .unwrap();
@@ -380,7 +388,7 @@ fn a_change_on_a_stale_view_is_refused_with_its_reason_and_nothing_changes() {
             review(
                 &ports,
                 &alice,
-                change(old, api::MappingEdit::Confirm { tag: first.clone() })
+                change(old, confirm(first.clone()))
             )
             .await,
             Err(api::Error::Conflict)
@@ -389,14 +397,14 @@ fn a_change_on_a_stale_view_is_refused_with_its_reason_and_nothing_changes() {
         let pending = review(
             &ports,
             &alice,
-            change(view.view, api::MappingEdit::Confirm { tag: first }),
+            change(view.view, confirm(first)),
         )
         .await
         .unwrap();
         let other = review(
             &ports,
             &alice,
-            change(view.view, api::MappingEdit::Confirm { tag: second }),
+            change(view.view, confirm(second)),
         )
         .await
         .unwrap();
@@ -434,7 +442,7 @@ fn hostile_changes_are_refused_and_audited_and_nothing_changes() {
             review(
                 &ports,
                 &alice,
-                change(view.view, api::MappingEdit::Confirm { tag: missing })
+                change(view.view, confirm(missing))
             )
             .await,
             Err(api::Error::NotFound)
@@ -445,6 +453,7 @@ fn hostile_changes_are_refused_and_audited_and_nothing_changes() {
             (view.columns[0].column.clone(), "x".repeat(10_000)),
         ] {
             let edit = api::MappingEdit::Correct {
+                evidence: String::new(),
                 tag: tag.clone(),
                 cells: BTreeMap::from([(column, value)]),
             };
@@ -457,7 +466,7 @@ fn hostile_changes_are_refused_and_audited_and_nothing_changes() {
         let digest = review(
             &ports,
             &alice,
-            change(view.view, api::MappingEdit::Confirm { tag }),
+            change(view.view, confirm(tag)),
         )
         .await
         .unwrap();
@@ -833,7 +842,7 @@ fn a_confirmed_measure_is_joined_by_tag_with_its_parent_unit_and_latest_value() 
         let digest = review(
             &ports,
             &person("operator"),
-            change(view.view, api::MappingEdit::Confirm { tag: tag.clone() }),
+            change(view.view, confirm(tag.clone())),
         )
         .await
         .unwrap();
@@ -1219,4 +1228,259 @@ fn hostile_calls_through_the_real_door_are_refused_audited_and_change_nothing() 
         .count();
     assert!(refused >= 6, "every refusal is sealed: {sealed:?}");
     assert!(sealed.iter().all(|a| !a.outcome.contains(token)));
+}
+
+/// The shipped packs copied beside the configuration and selected, so a test may change them.
+fn with_packs(dir: &Path) -> PathBuf {
+    let config = stored_prefill(dir);
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for folder in ["patterns", "units"] {
+        std::fs::create_dir_all(dir.join(folder)).unwrap();
+        for entry in std::fs::read_dir(shipped.join("context").join(folder)).unwrap() {
+            let entry = entry.unwrap();
+            std::fs::copy(entry.path(), dir.join(folder).join(entry.file_name())).unwrap();
+        }
+    }
+    let settings = std::fs::read_to_string(shipped.join("config/naming-evidence.toml")).unwrap();
+    std::fs::write(
+        dir.join("naming-evidence.toml"),
+        format!(
+            "{settings}pump = \"drawing\"\n[patterns]\ndirectory = \"patterns\"\npacks = [\"process\"]\n[units]\ndirectory = \"units\"\npacks = [\"common\"]\n"
+        ),
+    )
+    .unwrap();
+    config
+}
+
+const DEMO: &str = "nsu=urn:demo:plant/;s=";
+
+fn demo_reading(name: &str, second: i64, value: u16) -> Record {
+    Record::RawPayload(RawReading {
+        channel: SourceChannel {
+            device: DeviceId::new("demo-plant").unwrap(),
+            adapter: "fixture".into(),
+            address: ChannelAddress::new(format!("{DEMO}{name}")).unwrap(),
+            encoding: PayloadEncoding::U16Be,
+        },
+        payload: value.to_be_bytes().to_vec().into(),
+        run: RunId::new(1),
+        t_wall: TimestampMs::new(AT - 500_000 + second * 1000),
+        t_mono: MonoNs::new(1),
+        t_origin: None,
+        source_id: None,
+        source_quality: None,
+        late: None,
+    })
+}
+
+fn named<'a>(view: &'a api::UnsureView, name: &str) -> &'a api::UnsureTag {
+    view.page
+        .items
+        .iter()
+        .find(|t| t.name == name)
+        .unwrap_or_else(|| panic!("{name} is not in the view"))
+}
+
+const RUNNING: &str = "Salts Area.U200.P-205.Running";
+const SPEED: &str = "Salts Area.U200.P-205.Speed";
+const SPARE: &str = "Plant_Spare_01";
+const COUNTER: &str = "Diag.Counter";
+
+#[test]
+fn behaviour_names_tags_on_the_page_and_a_confirmation_carries_its_evidence() {
+    let dir = TempDir::new().unwrap();
+    let config = with_packs(dir.path());
+    run(async {
+        let mut records = Vec::new();
+        for second in 0..400_i64 {
+            let flip = u16::from(second % 100 >= 50);
+            records.push(demo_reading(RUNNING, second, flip));
+            // Out of step with the run signal, so the two are not the same tag twice.
+            records.push(demo_reading(SPEED, second, u16::from((25..75).contains(&(second % 100)))));
+            records.push(demo_reading(SPARE, second, flip));
+            records.push(demo_reading(COUNTER, second, 7));
+        }
+        seal(&config, records).await;
+        let ports = ports(&config);
+        caught_up(&ports, 4).await;
+        let view = unsure(&ports);
+        assert_eq!(view.evidence[0].id, "injected-signal");
+        assert!(view.evidence.iter().any(|e| e.id == "requested-start" && e.needs_shift));
+
+        // No name clue for the measure: behaviour proposes it, with its reason in words.
+        let spare = named(&view, SPARE);
+        assert_eq!((spare.state.as_str(), spare.confidence.as_str()), ("proposed", "High"));
+        assert!(spare.guess.iter().any(|c| c.column == "Measures" && c.value == "state"));
+        assert!(spare.reason.contains("only ever reads 0 or 1"), "{}", spare.reason);
+        assert!(spare.shifted_at_ms.is_some());
+        // Name and behaviour agree: weighed together.
+        let running = named(&view, RUNNING);
+        assert_eq!((running.machine.as_str(), running.unknown.as_str()), ("P-205", ""));
+        // The name says speed, the values say on or off: said plainly, nobody wins silently.
+        let speed = named(&view, SPEED);
+        assert_eq!((speed.unknown.as_str(), speed.confidence.as_str()), ("conflict", "Low"));
+        assert!(speed.reason.contains("speed") && speed.reason.contains("state"), "{}", speed.reason);
+        assert_eq!(speed.proposed, "");
+        // It never moved: the name's guess stands and a person is asked to make it move.
+        let counter = named(&view, COUNTER);
+        assert!(counter.ask.contains("Start it"), "{}", counter.ask);
+
+        let tester = person("tester");
+        let tag = running.tag.clone();
+        let shifted = running.shifted_at_ms.unwrap();
+        let confirm_with = |evidence: &str, asked_at_ms: Option<i64>| api::MappingEdit::Confirm {
+            tag: tag.clone(),
+            evidence: evidence.into(),
+            asked_at_ms,
+        };
+        // No evidence, an unknown kind, a kind weaker than a pump's minimum, a start that was
+        // not asked for or not seen afterwards: each refused at review, nothing stored.
+        let before = history(&config);
+        for edit in [
+            confirm_with("", None),
+            confirm_with("made-up'; DROP TABLE x;--", None),
+            confirm_with("two-people", None),
+            confirm_with("requested-start", None),
+            confirm_with("requested-start", Some(shifted + 1)),
+            api::MappingEdit::Reject {
+                tag: tag.clone(),
+                reason: " ".into(),
+            },
+            api::MappingEdit::ConfirmSure {
+                machine: "no-such-machine".into(),
+                evidence: "drawing".into(),
+            },
+            api::MappingEdit::Maintenance {
+                machine: "P-205".into(),
+            },
+        ] {
+            let refused = review(&ports, &tester, change(view.view, edit.clone())).await;
+            assert!(refused.is_err(), "{edit:?}");
+        }
+        assert_eq!(history(&config), before);
+
+        // Started on request and seen moving after the request.
+        let digest = review(
+            &ports,
+            &tester,
+            change(view.view, confirm_with("requested-start", Some(shifted))),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &tester, digest).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+        assert_eq!(history(&config).len(), before.len() + 1, "one sealed mapping change");
+        let stored = ports.prepared().unwrap();
+        let row = stored
+            .rows
+            .iter()
+            .find(|r| r.source_name() == RUNNING)
+            .unwrap();
+        assert_eq!(row.cell("name_state"), "confirmed");
+        assert_eq!(row.cell("name_evidence"), "requested-start");
+        assert!(row.cell("name_baseline").contains("mean"));
+        let view = unsure(&ports);
+        assert!(view.page.items.iter().all(|t| t.name != RUNNING));
+
+        // Work on the pump: its confirmed name comes back for a new look, with the reason.
+        let digest = review(
+            &ports,
+            &tester,
+            change(
+                view.view,
+                api::MappingEdit::Maintenance {
+                    machine: "P-205".into(),
+                },
+            ),
+        )
+        .await
+        .unwrap();
+        apply(&ports, &tester, digest).await.unwrap();
+        let view = unsure(&ports);
+        let again = named(&view, RUNNING);
+        assert_eq!(again.state, "to_reconfirm");
+        assert!(again.reason.contains("Work was done"), "{}", again.reason);
+        let digest = review(
+            &ports,
+            &tester,
+            change(view.view, confirm_with("drawing", None)),
+        )
+        .await
+        .unwrap();
+        apply(&ports, &tester, digest).await.unwrap();
+        assert!(unsure(&ports).page.items.iter().all(|t| t.name != RUNNING));
+
+        // The same answers on the command line, scored against a key.
+        let key = dir.path().join("key.csv");
+        std::fs::write(
+            &key,
+            format!(
+                "demo-plant,{DEMO}{SPARE},signal_property,state\ndemo-plant,{DEMO}{SPEED},signal_property,speed\ndemo-plant,{DEMO}{COUNTER},signal_property,count\n"
+            ),
+        )
+        .unwrap();
+        let mut out = Vec::new();
+        crate::behaviour::report(&config, Some(&key), &mut out).unwrap();
+        let out = String::from_utf8(out).unwrap();
+        assert!(out.contains("1600 sealed records read"), "{out}");
+        assert!(out.contains("right 1, wrong 0, unknown 2"), "{out}");
+        assert!(out.lines().any(|l| l.starts_with("right") && l.contains(SPARE)), "{out}");
+
+        // A changed pack is taken without a restart and changes the answer.
+        std::fs::write(
+            dir.path().join("patterns/site.toml"),
+            "id = \"site\"\n[[shapes]]\nid = \"two-state\"\nwhy = \"Site rule.\"\nwhen = [{ number = \"distinct\", max = 2.0 }, { number = \"changes\", min = 1.0 }]\nsupports = [{ field = \"signal_property\", value = \"position\", yes = 30.0 }]\n",
+        )
+        .unwrap();
+        let settings = dir.path().join("naming-evidence.toml");
+        let text = std::fs::read_to_string(&settings).unwrap();
+        std::fs::write(&settings, text.replace("[\"process\"]", "[\"process\", \"site\"]")).unwrap();
+    });
+    // The pack selection is a setting read at start; the pack files are swapped while running.
+    run(async {
+        let ports = ports(&config);
+        caught_up(&ports, 4).await;
+        let spare = named(&unsure(&ports), SPARE).clone();
+        assert!(spare.guess.iter().any(|c| c.value == "position"), "{spare:?}");
+        let site = dir.path().join("patterns/site.toml");
+        let text = std::fs::read_to_string(&site).unwrap();
+        std::fs::write(&site, text.replace("position", "state").replace("Site rule.", "Changed while running.")).unwrap();
+        tokio::time::timeout(Duration::from_secs(60), async {
+            loop {
+                if named(&unsure(&ports), SPARE).reason.contains("Changed while running.") {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("the changed pack was not taken while running");
+    });
+}
+
+#[test]
+fn with_no_pack_behaviour_says_nothing_and_everything_else_works_as_before() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    run(async {
+        seal(
+            &config,
+            (0..200).map(|s| demo_reading(SPARE, s, u16::from(s % 40 >= 20))).collect(),
+        )
+        .await;
+        let ports = ports(&config);
+        caught_up(&ports, 1).await;
+        let view = unsure(&ports);
+        assert!(view.evidence.is_empty());
+        let spare = named(&view, SPARE);
+        assert_eq!((spare.proposed.as_str(), spare.ask.as_str()), ("", ""));
+        assert!(spare.questions.is_empty());
+        assert!(!spare.guess.iter().any(|c| c.column == "Measures"));
+        let mut out = Vec::new();
+        crate::behaviour::report(&config, None, &mut out).unwrap();
+        let out = String::from_utf8(out).unwrap();
+        assert!(out.contains("unknown (no_clue)"), "{out}");
+    });
 }

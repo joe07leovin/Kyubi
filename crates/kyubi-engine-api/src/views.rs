@@ -211,6 +211,35 @@ pub struct UnsureTag {
     pub look_alikes: u64,
     /// What the mapping check says a Yes would still need; empty when it can be confirmed as is.
     pub problems: Vec<String>,
+    /// Where the tag's name stands: `unknown`, `proposed`, `confirmed`, `to_reconfirm` or
+    /// `rejected`.
+    pub state: String,
+    /// The machine the tag belongs to, known or proposed; empty when neither.
+    pub machine: String,
+    /// The name proposed from how the tag behaves; empty when none.
+    pub proposed: String,
+    /// Why behaviour proposes nothing, as a stable code (`no_clue`, `stopped`, `conflict`,
+    /// `weak`, `out_of_range`); empty when it proposes. The words are in `reason`.
+    pub unknown: String,
+    /// What a person could do so behaviour can answer, such as starting the machine; empty
+    /// when nothing. The engine never does it.
+    pub ask: String,
+    /// Questions for a person, such as a suspected unit; a question changes nothing.
+    pub questions: Vec<String>,
+    /// When the tag's level last shifted, if the engine saw it.
+    pub shifted_at_ms: Option<i64>,
+}
+
+/// One way a name can be confirmed, from the pattern pack; listed strongest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EvidenceView {
+    /// Identity sent back with a confirmation.
+    pub id: String,
+    /// What a person reads.
+    pub label: String,
+    /// The engine must have seen the tag shift after the person was asked.
+    pub needs_shift: bool,
 }
 
 /// Unsure tags page.
@@ -221,6 +250,9 @@ pub struct UnsureView {
     pub view: Digest,
     /// Columns a correction may set.
     pub columns: Vec<ColumnView>,
+    /// Evidence kinds a confirmation may carry, strongest first; empty when the packs list
+    /// none.
+    pub evidence: Vec<EvidenceView>,
     /// Unsure tags in all.
     pub total: u64,
     /// Bounded page.
@@ -245,6 +277,12 @@ pub enum MappingEdit {
     Confirm {
         /// The tag.
         tag: TagRef,
+        /// Evidence kind, from the view's list; empty when the view lists none.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        evidence: String,
+        /// When the person was asked to make it move, for kinds that need a shift seen.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asked_at_ms: Option<i64>,
     },
     /// Set cells, then answer Yes.
     Correct {
@@ -252,11 +290,37 @@ pub enum MappingEdit {
         tag: TagRef,
         /// Schema column to value.
         cells: BTreeMap<String, String>,
+        /// Evidence kind, from the view's list; empty when the view lists none.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        evidence: String,
+    },
+    /// Answer Yes for every tag of one machine whose proposal is sure.
+    ConfirmSure {
+        /// The machine, as the view names it.
+        machine: String,
+        /// Evidence kind, from the view's list; empty when the view lists none.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        evidence: String,
+    },
+    /// Turn a proposal down; the reason is kept with the tag.
+    Reject {
+        /// The tag.
+        tag: TagRef,
+        /// Why.
+        reason: String,
+    },
+    /// Work was done on a machine: its confirmed names need a new look.
+    Maintenance {
+        /// The machine, as the view names it.
+        machine: String,
     },
     /// Answer Yes for this tag and every unsure tag of the same shape.
     ConfirmLookAlikes {
         /// The example tag.
         tag: TagRef,
+        /// Evidence kind, from the view's list; empty when the view lists none.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        evidence: String,
     },
 }
 

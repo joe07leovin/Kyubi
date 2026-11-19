@@ -28,7 +28,8 @@ describe('2,000 unsure tags', () => {
       fireEvent.click(screen.getByRole('button', { name: en.pager.next }));
       await screen.findByText(`TT${String(page * PAGE).padStart(4, '0')}`);
       turns.push(performance.now() - started);
-      expect(screen.getAllByRole('article')).toHaveLength(1);
+      // One row per tag, under the column headings and the one machine heading.
+      expect(screen.getAllByRole('row')).toHaveLength(PAGE + 2);
     }
     expect(screen.getByText(en.pager.range(TAGS - PAGE + 1, TAGS, TAGS))).toBeTruthy();
     expect(screen.getByRole('button', { name: en.pager.next }).hasAttribute('disabled')).toBe(true);

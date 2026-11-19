@@ -48,6 +48,15 @@ impl Budgets {
     }
 }
 impl Lease {
+    /// Change this connection's interval; the slowest active one on the device still wins.
+    pub fn set(&self, interval: NonZeroU64) -> Result<(), crate::Error> {
+        self.gate
+            .intervals
+            .lock()
+            .map_err(|_| crate::Error::Configuration)?
+            .insert(self.id, interval);
+        Ok(())
+    }
     pub async fn wait(&self) -> Result<(), crate::Error> {
         let mut last = self.gate.last.lock().await;
         loop {
@@ -108,6 +117,70 @@ mod tests {
             .unwrap();
         again.wait().await.unwrap();
         assert_eq!(start.elapsed(), Duration::from_millis(220));
+    }
+    fn policy(text: &str) -> kyubi_core::installed_sources::SourcePolicy {
+        let mut policy = toml::from_str::<toml::Table>(include_str!(
+            "../../../config/source-process-defaults.toml"
+        ))
+        .unwrap();
+        policy.extend(toml::from_str::<toml::Table>(text).unwrap());
+        policy.try_into().unwrap()
+    }
+    /// Read as the collector does: wait at the gate, then set the next interval.
+    async fn read(
+        lease: &Lease,
+        policy: &kyubi_core::installed_sources::SourcePolicy,
+        floor: NonZeroU64,
+        completed: &mut u64,
+    ) -> Instant {
+        lease.wait().await.unwrap();
+        *completed += 1;
+        lease.set(policy.read_interval(floor, *completed)).unwrap();
+        Instant::now()
+    }
+    #[tokio::test(start_paused = true)]
+    async fn onboarding_reads_never_beat_the_device_cap_and_the_normal_rate_returns() {
+        let floor = NonZeroU64::new(10).unwrap();
+        let policy = policy(
+            "interval_ms = 1000\nread_cap_interval_ms = 200\nonboarding = { interval_ms = 50, reads = 3 }",
+        );
+        let budgets = Budgets::default();
+        let lease = budgets
+            .register("one".into(), policy.read_interval(floor, 0))
+            .unwrap();
+        let mut completed = 0;
+        let mut times = Vec::new();
+        for _ in 0..6 {
+            times.push(read(&lease, &policy, floor, &mut completed).await);
+        }
+        let gaps: Vec<_> = times
+            .windows(2)
+            .map(|w| w[1].duration_since(w[0]).as_millis())
+            .collect();
+        assert_eq!(gaps, [200, 200, 1000, 1000, 1000]);
+    }
+    #[tokio::test(start_paused = true)]
+    async fn an_onboarding_connection_still_shares_the_slowest_interval_on_its_device() {
+        let floor = NonZeroU64::new(10).unwrap();
+        let policy = policy("interval_ms = 1000\nonboarding = { interval_ms = 50, reads = 2 }");
+        let budgets = Budgets::default();
+        let onboarding = budgets
+            .register("one".into(), policy.read_interval(floor, 0))
+            .unwrap();
+        let steady = budgets
+            .register("one".into(), NonZeroU64::new(300).unwrap())
+            .unwrap();
+        let (mut completed, start) = (0, Instant::now());
+        read(&onboarding, &policy, floor, &mut completed).await;
+        steady.wait().await.unwrap();
+        assert_eq!(start.elapsed(), Duration::from_millis(300));
+        read(&onboarding, &policy, floor, &mut completed).await;
+        assert_eq!(start.elapsed(), Duration::from_millis(600));
+        steady.wait().await.unwrap();
+        assert_eq!(start.elapsed(), Duration::from_millis(1600));
+        drop(steady);
+        read(&onboarding, &policy, floor, &mut completed).await;
+        assert_eq!(start.elapsed(), Duration::from_millis(2600));
     }
     #[tokio::test(start_paused = true)]
     async fn cancelled_wait_does_not_reserve_a_read_or_allow_a_burst() {

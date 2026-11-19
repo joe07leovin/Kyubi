@@ -18,10 +18,42 @@ export interface TableProps<T> {
   /** A row that is lost (fault) or old (warn) is washed in that meaning's colour. */
   readonly details?: (row: T) => ReactNode;
   readonly rowTone?: (row: T) => Tone;
+  /** Rows under one heading row per group, in the order the groups first appear. */
+  readonly group?: TableGroup<T>;
+}
+
+export interface TableGroup<T> {
+  readonly of: (row: T) => string;
+  readonly title: (key: string, rows: readonly T[]) => ReactNode;
+  /** The group's own actions, at the end of its heading row. */
+  readonly actions?: (key: string, rows: readonly T[]) => ReactNode;
+}
+
+// The heading row's title spans the first two columns; its actions take the rest.
+const TITLE_COLUMNS = 2;
+
+function grouped<T>(rows: readonly T[], of: (row: T) => string): readonly (readonly [string, readonly T[]])[] {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const key = of(row);
+    const found = groups.get(key);
+    if (found === undefined) { groups.set(key, [row]); } else { found.push(row); }
+  }
+  return [...groups];
 }
 
 /** One row per item; each cell is rendered by its column. */
-export function Table<T>({ caption, columns, rows, rowKey, rowTone, details, density = 'standard' }: TableProps<T>) {
+export function Table<T>({ caption, columns, rows, rowKey, rowTone, details, group, density = 'standard' }: TableProps<T>) {
+  const body = (items: readonly T[]) => items.map((row) => { const detail = details?.(row); return (
+    <Fragment key={rowKey(row)}><tr className={`row-${rowTone?.(row) ?? 'none'}`}>
+      {columns.map((c) => (
+        <td key={c.key} className={c.align === 'end' ? 'end' : undefined}>
+          {c.cell(row)}
+        </td>
+      ))}
+    </tr>{detail === undefined || detail === null ? null : <tr className="detail-row"><td colSpan={columns.length}>{detail}</td></tr>}</Fragment>
+  ); });
+  const titleSpan = group?.actions === undefined ? columns.length : Math.min(TITLE_COLUMNS, columns.length - 1);
   return (
     <div className="table-wrap">
       <table className={`table-${density}`}>
@@ -35,17 +67,15 @@ export function Table<T>({ caption, columns, rows, rowKey, rowTone, details, den
             ))}
           </tr>
         </thead>
-        <tbody>
-          {rows.map((row) => { const detail = details?.(row); return (
-            <Fragment key={rowKey(row)}><tr className={`row-${rowTone?.(row) ?? 'none'}`}>
-              {columns.map((c) => (
-                <td key={c.key} className={c.align === 'end' ? 'end' : undefined}>
-                  {c.cell(row)}
-                </td>
-              ))}
-            </tr>{detail === undefined || detail === null ? null : <tr className="detail-row"><td colSpan={columns.length}>{detail}</td></tr>}</Fragment>
-          ); })}
-        </tbody>
+        {group === undefined ? <tbody>{body(rows)}</tbody> : grouped(rows, group.of).map(([key, items]) => (
+          <tbody key={key}>
+            <tr className="group-row">
+              <th scope="rowgroup" colSpan={titleSpan}>{group.title(key, items)}</th>
+              {group.actions === undefined ? null : <td colSpan={columns.length - titleSpan}>{group.actions(key, items)}</td>}
+            </tr>
+            {body(items)}
+          </tbody>
+        ))}
       </table>
     </div>
   );

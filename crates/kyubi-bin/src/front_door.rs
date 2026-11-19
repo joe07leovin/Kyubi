@@ -206,13 +206,20 @@ struct Prepared {
     machines: Vec<api::MachineView>,
     bindings: HashMap<api::Name, Vec<usize>>,
     nodes: HashMap<api::Name, (api::PlantNode, Option<api::PlantNode>)>,
+    /// What the engine already knows about measures on machine types, for weighing behaviour.
+    weights: kyubi_context::mapping_evidence::EvidenceWeights,
+    /// The schema's names for the cells behaviour speaks about.
+    naming: crate::behaviour::Columns,
 }
 
+/// A row a person still has to look at: not answered yet, or confirmed and waiting for a new
+/// look. Its readings are kept and sealed either way.
 fn is_unsure(row: &RawMappingRow) -> bool {
-    !matches!(
-        MappingStatus::parse(&row.status),
-        Some(MappingStatus::Confirmed | MappingStatus::Ignore)
-    )
+    crate::behaviour::doubted(row)
+        || !matches!(
+            MappingStatus::parse(&row.status),
+            Some(MappingStatus::Confirmed | MappingStatus::Ignore)
+        )
 }
 
 fn node_id(path: &str) -> Result<api::Name, api::Error> {
@@ -338,7 +345,10 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
             word: word.clone(),
         })
         .collect();
+    let (naming, weights) = crate::behaviour::context(&channels, &schema, &rows);
     Ok(Prepared {
+        weights,
+        naming,
         view: sha(&bytes),
         base,
         rows,
@@ -450,6 +460,7 @@ impl Tracker {
     fn start(
         config: PathBuf,
         screens: &Screens,
+        behaviour: Arc<crate::behaviour::Behaviour>,
         stop: mpsc::Receiver<()>,
     ) -> anyhow::Result<Arc<Self>> {
         let tracker = Arc::new(Self {
@@ -496,6 +507,9 @@ impl Tracker {
                         });
                         if let Ok(rows) = reader.rows_since_blocking(start, step) {
                             caught_up = (rows.len() as u64) < u64::from(step.get());
+                            // The value profiler reads the same sealed records, in the same
+                            // order: one read, no second collection path.
+                            behaviour.feed(&rows);
                             let names = worker
                                 .names
                                 .read()
@@ -523,6 +537,7 @@ impl Tracker {
                         }
                     }
                     if caught_up {
+                        behaviour.refresh();
                         match stop.recv_timeout(refresh) {
                             Err(mpsc::RecvTimeoutError::Timeout) => {}
                             _ => break,
@@ -542,6 +557,9 @@ struct Pending {
     expires: i64,
 }
 
+/// Live doubts as last found: mapping view, pack generation, when, rows.
+type Doubts = (api::Digest, u64, i64, Arc<Vec<usize>>);
+
 /// The real engine behind the door's Look, Context, Jobs and audit ports.
 pub(crate) struct Ports {
     me: std::sync::Weak<Ports>,
@@ -551,6 +569,10 @@ pub(crate) struct Ports {
     screens: Screens,
     now: Clock,
     tracker: Arc<Tracker>,
+    behaviour: Arc<crate::behaviour::Behaviour>,
+    /// Confirmed rows whose behaviour asks for a new look, found at most once per stale
+    /// period: mapping view, pack generation, when, rows.
+    doubts: Mutex<Option<Doubts>>,
     _stop: mpsc::SyncSender<()>,
     access: AccessLog,
     prepared: Mutex<Option<Arc<Prepared>>>,
@@ -582,7 +604,8 @@ impl Ports {
             screens.audit_queue.get(),
         )?;
         let (stop, stopped) = mpsc::sync_channel(1);
-        let tracker = Tracker::start(config.to_owned(), &screens, stopped)?;
+        let behaviour = crate::behaviour::Behaviour::load(config)?;
+        let tracker = Tracker::start(config.to_owned(), &screens, behaviour.clone(), stopped)?;
         let ports = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             config: config.to_owned(),
@@ -590,6 +613,8 @@ impl Ports {
             screens,
             now,
             tracker,
+            behaviour,
+            doubts: Mutex::new(None),
             _stop: stop,
             access,
             prepared: Mutex::new(None),
@@ -810,6 +835,50 @@ impl Ports {
         })
     }
 
+    /// Confirmed rows that no longer behave as when confirmed, or that have a unit question.
+    /// Only rows confirmed with a baseline are looked at, and at most once per stale period.
+    fn live_doubts(&self, p: &Prepared) -> Arc<Vec<usize>> {
+        let now = (self.now)().get();
+        let generation = self.behaviour.generation();
+        let fresh_for = i64::try_from(self.screens.stale_after_ms.get()).unwrap_or(i64::MAX);
+        let mut held = self.doubts.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((view, at_generation, at, rows)) = held.as_ref()
+            && *view == p.view
+            && *at_generation == generation
+            && now.saturating_sub(*at) < fresh_for
+        {
+            return rows.clone();
+        }
+        let candidates: Vec<usize> = (0..p.rows.len())
+            .filter(|i| {
+                let row = &p.rows[*i];
+                !is_unsure(row)
+                    && MappingStatus::parse(&row.status) == Some(MappingStatus::Confirmed)
+                    && !row.cell(crate::behaviour::cell::BASELINE).is_empty()
+            })
+            .collect();
+        let mut found = Vec::new();
+        for chunk in candidates.chunks(self.screens.page_items.get()) {
+            let tagged = self
+                .behaviour
+                .tagged(&p.rows, chunk, &p.naming, &p.weights, now);
+            found.extend(chunk.iter().zip(&tagged).filter_map(|(i, t)| {
+                (t.name.state == kyubi_context::behaviour::name_state::NameState::ToReconfirm)
+                    .then_some(*i)
+            }));
+        }
+        let found = Arc::new(found);
+        *held = Some((p.view, generation, now, found.clone()));
+        found
+    }
+
+    /// Every row a person still has to look at: the stored ones, then the live doubts.
+    fn to_look_at(&self, p: &Prepared) -> Vec<usize> {
+        let mut all = p.unsure.clone();
+        all.extend(self.live_doubts(p).iter());
+        all
+    }
+
     fn unsure(
         &self,
         after: Option<&api::Name>,
@@ -819,11 +888,18 @@ impl Ports {
         let schema = crate::workspace::load(&self.config)
             .and_then(|c| Ok(c.context.mapping_schema()?))
             .map_err(|_| api::Error::Unavailable)?;
-        let start = offset(after, p.unsure.len())?;
-        let end = start.saturating_add(limit.get()).min(p.unsure.len());
-        let items = p.unsure[start..end]
+        let listed = self.to_look_at(&p);
+        let start = offset(after, listed.len())?;
+        let end = start.saturating_add(limit.get()).min(listed.len());
+        let wanted = &listed[start..end];
+        let tagged =
+            self.behaviour
+                .tagged(&p.rows, wanted, &p.naming, &p.weights, (self.now)().get());
+        let conflict = self.behaviour.conflict_words();
+        let items = wanted
             .iter()
-            .map(|&i| {
+            .zip(&tagged)
+            .map(|(&i, tagged)| {
                 let row = &p.rows[i];
                 let columns = guessed_columns(row);
                 let group = p
@@ -831,6 +907,23 @@ impl Ports {
                     .get(&(shape(row.source_name()), columns.clone()));
                 let alikes = group.map_or(0, |v| v.len().saturating_sub(1));
                 let representative = group.and_then(|v| v.first()).map_or(row, |i| &p.rows[*i]);
+                let shown = crate::behaviour::shown(row, tagged, &conflict);
+                let proposed = match &tagged.proposal.answer {
+                    kyubi_context::behaviour::weigh::Answer::Proposed { name, .. }
+                        if !tagged.cells.is_empty() && tagged.clash.is_none() =>
+                    {
+                        name.clone()
+                    }
+                    _ => String::new(),
+                };
+                let machine = match row.cell(&p.naming.object) {
+                    "" => tagged
+                        .cells
+                        .get(&p.naming.object)
+                        .cloned()
+                        .unwrap_or_default(),
+                    held => held.to_owned(),
+                };
                 api::UnsureTag {
                     cohort: api::TagRef {
                         device: representative.device.clone(),
@@ -843,25 +936,41 @@ impl Ports {
                     name: row.source_name().to_owned(),
                     guess: columns
                         .iter()
-                        .map(|c| api::CellView {
-                            column: schema.label(c).to_owned(),
-                            value: row.cell(c).to_owned(),
+                        .map(|c| (c.as_str(), row.cell(c)))
+                        .chain(
+                            tagged
+                                .cells
+                                .iter()
+                                .filter(|_| tagged.clash.is_none())
+                                .map(|(c, v)| (c.as_str(), v.as_str())),
+                        )
+                        .map(|(column, value)| api::CellView {
+                            column: schema.label(column).to_owned(),
+                            value: value.to_owned(),
                         })
                         .collect(),
-                    confidence: row.confidence.clone(),
-                    reason: row.confidence_reason.clone(),
+                    confidence: shown.confidence,
+                    reason: shown.reason,
                     look_alikes: alikes as u64,
                     problems: p.problems.get(&i).cloned().unwrap_or_default(),
+                    state: tagged.name.state.code().to_owned(),
+                    machine,
+                    proposed,
+                    unknown: shown.unknown,
+                    ask: tagged.proposal.ask.clone(),
+                    questions: tagged.proposal.questions.clone(),
+                    shifted_at_ms: tagged.shifted_at_ms,
                 }
             })
             .collect();
         Ok(api::UnsureView {
             view: p.view,
             columns: p.columns.clone(),
-            total: p.unsure.len() as u64,
+            evidence: self.behaviour.evidence(),
+            total: listed.len() as u64,
             page: api::Page {
                 items,
-                next: (end < p.unsure.len())
+                next: (end < listed.len())
                     .then(|| api::Name::new(end.to_string()))
                     .transpose()?,
             },
@@ -967,40 +1076,131 @@ impl Ports {
                 .position(|r| r.device == tag.device && r.address == tag.address)
                 .ok_or(api::Error::NotFound)
         };
-        let mut rows = p.rows.clone();
-        let confirm = |row: &mut RawMappingRow| {
-            row.status = MappingStatus::Confirmed.as_str().to_owned();
+        let plain = |text: &str| {
+            text.len() <= self.screens.cell_bytes.get() && !text.chars().any(char::is_control)
         };
+        let now = (self.now)().get();
+        let tagged = |at: &[usize]| {
+            self.behaviour
+                .tagged(&p.rows, at, &p.naming, &p.weights, now)
+        };
+        let mut rows = p.rows.clone();
         match edit {
-            api::MappingEdit::Confirm { tag } => {
+            api::MappingEdit::Confirm {
+                tag,
+                evidence,
+                asked_at_ms,
+            } => {
                 let at = find(tag)?;
-                confirm(&mut rows[at]);
+                let answer = tagged(&[at]);
+                self.behaviour.confirm(
+                    &mut rows[at],
+                    &answer[0],
+                    true,
+                    evidence,
+                    *asked_at_ms,
+                    &p.naming,
+                )?;
             }
-            api::MappingEdit::Correct { tag, cells } => {
+            api::MappingEdit::Correct {
+                tag,
+                cells,
+                evidence,
+            } => {
                 let at = find(tag)?;
                 let allowed = &p.columns;
                 for (column, value) in cells {
                     if !allowed
                         .iter()
                         .any(|c| c.column.eq_ignore_ascii_case(column))
-                        || value.len() > self.screens.cell_bytes.get()
-                        || value.chars().any(char::is_control)
+                        || !plain(value)
                     {
                         return Err(api::Error::InvalidRequest);
                     }
                     rows[at].set_cell(column, value.clone());
                 }
-                confirm(&mut rows[at]);
+                let answer = tagged(&[at]);
+                self.behaviour.confirm(
+                    &mut rows[at],
+                    &answer[0],
+                    false,
+                    evidence,
+                    None,
+                    &p.naming,
+                )?;
             }
-            api::MappingEdit::ConfirmLookAlikes { tag } => {
+            api::MappingEdit::ConfirmLookAlikes { tag, evidence } => {
                 let at = find(tag)?;
                 let row = &p.rows[at];
                 if !is_unsure(row) {
                     return Err(api::Error::InvalidRequest);
                 }
                 let key = (shape(row.source_name()), guessed_columns(row));
-                for &i in p.look_alikes.get(&key).ok_or(api::Error::NotFound)? {
-                    confirm(&mut rows[i]);
+                let all = p.look_alikes.get(&key).ok_or(api::Error::NotFound)?;
+                for (&i, answer) in all.iter().zip(&tagged(all)) {
+                    self.behaviour
+                        .confirm(&mut rows[i], answer, false, evidence, None, &p.naming)?;
+                }
+            }
+            api::MappingEdit::ConfirmSure { machine, evidence } => {
+                if machine.is_empty() || !plain(machine) {
+                    return Err(api::Error::InvalidRequest);
+                }
+                let listed = self.to_look_at(p);
+                let high = kyubi_context::mapping_confidence::Confidence::High.as_str();
+                let conflict = self.behaviour.conflict_words();
+                let mut confirmed = 0_usize;
+                for chunk in listed.chunks(self.screens.page_items.get()) {
+                    for (&i, answer) in chunk.iter().zip(&tagged(chunk)) {
+                        let row = &p.rows[i];
+                        let of_machine = match row.cell(&p.naming.object) {
+                            "" => answer.cells.get(&p.naming.object).map(String::as_str),
+                            held => Some(held),
+                        } == Some(machine.as_str());
+                        let sure = crate::behaviour::shown(row, answer, &conflict).confidence
+                            == high
+                            && answer.name.state
+                                == kyubi_context::behaviour::name_state::NameState::Proposed;
+                        if of_machine && sure {
+                            self.behaviour.confirm(
+                                &mut rows[i],
+                                answer,
+                                true,
+                                evidence,
+                                None,
+                                &p.naming,
+                            )?;
+                            confirmed += 1;
+                        }
+                    }
+                }
+                if confirmed == 0 {
+                    return Err(api::Error::NotFound);
+                }
+            }
+            api::MappingEdit::Reject { tag, reason } => {
+                let at = find(tag)?;
+                if !plain(reason) {
+                    return Err(api::Error::InvalidRequest);
+                }
+                self.behaviour.reject(&mut rows[at], reason)?;
+            }
+            api::MappingEdit::Maintenance { machine } => {
+                if machine.is_empty() || !plain(machine) {
+                    return Err(api::Error::InvalidRequest);
+                }
+                let reason = self.behaviour.maintenance();
+                let mut touched = 0_usize;
+                for row in rows.iter_mut().filter(|r| {
+                    r.cell(&p.naming.object) == machine
+                        && MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed)
+                        && !crate::behaviour::doubted(r)
+                }) {
+                    self.behaviour.doubt(row, &reason);
+                    touched += 1;
+                }
+                if touched == 0 {
+                    return Err(api::Error::NotFound);
                 }
             }
         }

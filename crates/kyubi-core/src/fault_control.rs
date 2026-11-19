@@ -25,6 +25,14 @@ pub enum FaultControlError {
         /// Host minimum read interval in milliseconds.
         minimum_ms: NonZeroU64,
     },
+    /// The onboarding read interval is slower than the normal read interval.
+    #[error(
+        "Source {id}: onboarding read interval is slower than the normal read interval; choose a faster one or remove it"
+    )]
+    OnboardingInterval {
+        /// Captured source identity.
+        id: String,
+    },
     /// Source {id}: reconnect wait exceeds host maximum fault wait.
     #[error("Source {id}: reconnect wait exceeds host maximum fault wait")]
     ReconnectDelay {
@@ -93,10 +101,13 @@ impl FaultControls {
         }
         Ok(())
     }
-    /// A profile may increase the interval but cannot lower the host floor.
+    /// A profile may increase the interval but cannot lower the host floor. An onboarding
+    /// interval faster than the read cap is not refused: `SourcePolicy::read_interval`
+    /// raises it to the cap.
     ///
     /// # Errors
-    /// The source interval is below the host floor, its reconnect delay exceeds the ceiling, or its device address is invalid.
+    /// The source interval is below the host floor, its onboarding interval is slower than its
+    /// normal interval, its reconnect delay exceeds the ceiling, or its device address is invalid.
     pub fn validate_source(
         self,
         id: &str,
@@ -108,6 +119,9 @@ impl FaultControls {
                 interval_ms: p.interval_ms,
                 minimum_ms: self.min_read_interval_ms,
             });
+        }
+        if p.onboarding.is_some_and(|o| o.interval_ms > p.interval_ms) {
+            return Err(FaultControlError::OnboardingInterval { id: id.to_owned() });
         }
         if p.reconnect_ms > self.max_fault_wait_ms {
             return Err(FaultControlError::ReconnectDelay { id: id.to_owned() });
@@ -198,5 +212,22 @@ mod tests {
             assert_eq!(canonical_device_address(v).unwrap(), "::1");
         }
         assert!(canonical_device_address("tcp://user:secret@host").is_err());
+    }
+    #[test]
+    fn onboarding_slower_than_the_normal_interval_is_refused_and_a_fast_one_is_left_to_the_cap() {
+        use crate::installed_sources::read_interval_tests::policy;
+        let controls: FaultControls = serde_json::from_str(
+            r#"{"min_read_interval_ms":100,"max_fault_wait_ms":60000,"backoff_multiplier":2,"malformed_retry_ms":60000,"restart_limit_per_hour":3,"uncertain_release_ms":1000}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            controls.validate_source("s", &policy(None, Some((1001, 3)))),
+            Err(FaultControlError::OnboardingInterval { id }) if id == "s"
+        ));
+        for onboarding in [None, Some((1000, 3)), Some((1, 3))] {
+            controls
+                .validate_source("s", &policy(Some(1), onboarding))
+                .unwrap();
+        }
     }
 }

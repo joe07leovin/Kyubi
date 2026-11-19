@@ -2209,6 +2209,7 @@ dependencies = [
  "kyubi-nexo",
  "kyubi-parquet",
  "kyubi-process",
+ "kyubi-profiler",
  "kyubi-rules-lang",
  "kyubi-security",
  "kyubi-sink-process",
@@ -2782,6 +2783,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-profiler"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-context",
+ "kyubi-core",
+ "serde",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-protocol"
 version = "0.1.0"
 dependencies = [
@@ -2896,6 +2910,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "toml",
+ "tracing",
  "zeroize",
 ]
 

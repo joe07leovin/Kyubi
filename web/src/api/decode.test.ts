@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { fakeEngine, ok } from '../test/fakeEngine';
 import { Client } from './client';
+import type { MappingEdit } from './types';
 import contract from './contract.json';
 import * as d from './decode';
 
@@ -20,6 +21,9 @@ describe('the engine contract', () => {
     expect(d.decode(d.machinesView, contract.machines).page.items[0]?.place).toBe('Packaging');
     expect(d.decode(d.measuresView, contract.measures).page.items[0]?.reading?.value).toBe('41');
     expect(d.decode(d.unsureView, contract.unsure).page.items[0]?.problems).toEqual(contract.unsure.page.items[0]?.problems);
+    const named = d.decode(d.unsureView, contract.unsure);
+    expect(named.evidence).toEqual(contract.unsure.evidence);
+    expect(named.page.items[0]).toEqual(contract.unsure.page.items[0]);
     expect(d.decode(d.unknownWords, contract.unknown_words).items[0]?.word).toBe('glorbinator');
     expect(d.decode(d.reviewResult, contract.review).digest).toBe(contract.review.value.digest);
     expect(d.decode(d.jobHandle, contract.job).id).toBe('change-1');
@@ -46,7 +50,7 @@ describe('the engine contract', () => {
     await client.unsure({ after: null, limit: 1 });
     await client.unknownWords({ after: null, limit: 1 });
     const edit = contract.edits[0];
-    if (edit?.edit !== 'confirm') {
+    if (edit?.edit !== 'confirm' || edit.tag === undefined) {
       throw new Error('the first sample edit is a confirm');
     }
     const review = await client.review(contract.change.candidate.digest, { edit: 'confirm', tag: edit.tag });
@@ -54,6 +58,23 @@ describe('the engine contract', () => {
     expect(fake.calls.slice(0, contract.queries.length).map((c) => c.body)).toEqual(contract.queries);
     expect(fake.calls[contract.queries.length]?.body).toEqual(contract.change);
     expect(fake.calls[contract.queries.length + 1]?.body).toEqual(contract.apply);
+  });
+  it('sends every mapping edit exactly as the engine reads it', async () => {
+    const fake = fakeEngine({ '/v1/context/review': ok(contract.review) });
+    const client = new Client('t', fake.fetcher);
+    const tag = { device: 'press-1', address: 'D:100' };
+    const edits: MappingEdit[] = [
+      { edit: 'confirm', tag },
+      { edit: 'correct', tag, cells: { equipment: 'Press 1' } },
+      { edit: 'confirm_look_alikes', tag, evidence: 'drawing' },
+      { edit: 'confirm', tag, evidence: 'requested-start', asked_at_ms: 4 },
+      { edit: 'confirm_sure', machine: 'Press 1', evidence: 'drawing' },
+      { edit: 'reject', tag, reason: 'not on this machine' },
+      { edit: 'maintenance', machine: 'Press 1' },
+    ];
+    for (const edit of edits) { await client.review('v', edit); }
+    const sent = fake.calls.map((c) => c.body.edit);
+    for (const sample of contract.edits) { expect(sent).toContainEqual(sample); }
   });
   it('refuses a view that lost a field', () => {
     const broken: Record<string, unknown> = { ...contract.sources };

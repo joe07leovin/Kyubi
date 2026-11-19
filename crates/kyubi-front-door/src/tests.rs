@@ -938,13 +938,74 @@ async fn the_fake_plant_serves_every_slice_view_and_a_confirm_changes_them() {
     )
     .await;
     assert_eq!(status, 400);
+    // Naming from behaviour: a proposal names its machine, an unknown says what a person
+    // could do, and the evidence kinds are listed strongest first.
+    assert_eq!(unsure["evidence"][0]["id"], "requested-start");
+    let first = &unsure["page"]["items"][0];
+    assert_eq!(
+        (first["state"].as_str(), first["unknown"].as_str()),
+        (Some("unknown"), Some("stopped"))
+    );
+    assert!(first["ask"].as_str().unwrap().contains("Start it"));
+    let second = &unsure["page"]["items"][1];
+    assert_eq!(
+        (second["state"].as_str(), second["machine"].as_str()),
+        (Some("proposed"), Some("press-1"))
+    );
+    let at = second["shifted_at_ms"].as_i64().unwrap();
+    // A confirmation needs a listed evidence kind; one that needs a shift needs it seen after
+    // the person was asked; an unknown machine has nothing to confirm.
+    for (edit, expected) in [
+        (serde_json::json!({"edit": "confirm", "tag": tt}), 400),
+        (
+            serde_json::json!({"edit": "confirm", "tag": tt, "evidence": "made-up"}),
+            400,
+        ),
+        (
+            serde_json::json!({"edit": "confirm", "tag": tt, "evidence": "requested-start"}),
+            400,
+        ),
+        (
+            serde_json::json!({"edit": "confirm", "tag": tt, "evidence": "requested-start", "asked_at_ms": at + 1}),
+            400,
+        ),
+        (
+            serde_json::json!({"edit": "confirm", "tag": tt, "evidence": "requested-start", "asked_at_ms": at}),
+            200,
+        ),
+        (
+            serde_json::json!({"edit": "confirm_sure", "machine": "'; DROP TABLE tags;--", "evidence": "drawing"}),
+            404,
+        ),
+        (
+            serde_json::json!({"edit": "confirm_sure", "machine": "press-1"}),
+            400,
+        ),
+        (
+            serde_json::json!({"edit": "reject", "tag": tt, "reason": " "}),
+            400,
+        ),
+        (
+            serde_json::json!({"edit": "maintenance", "machine": "press-1"}),
+            404,
+        ),
+    ] {
+        let (status, _) = json(
+            &app,
+            "/v1/context/review",
+            ALICE,
+            change(edit.clone(), &view),
+        )
+        .await;
+        assert_eq!(status, expected, "{edit}");
+    }
     // Confirm all look-alikes, through review, apply and progress.
     let (status, review) = json(
         &app,
         "/v1/context/review",
         ALICE,
         change(
-            serde_json::json!({"edit": "confirm_look_alikes", "tag": tt}),
+            serde_json::json!({"edit": "confirm_look_alikes", "tag": tt, "evidence": "drawing"}),
             &view,
         ),
     )
@@ -972,9 +1033,9 @@ async fn the_fake_plant_serves_every_slice_view_and_a_confirm_changes_them() {
     assert_eq!(after["total"].as_u64().unwrap(), 1);
     assert!(total > 1);
     // The old view is stale now.
-    let (status, refused) = json(&app, "/v1/context/review", ALICE, change(serde_json::json!({"edit": "correct", "tag": lic, "cells": {"area": "tank-farm", "equipment": "tank-1"}}), &view)).await;
+    let (status, refused) = json(&app, "/v1/context/review", ALICE, change(serde_json::json!({"edit": "correct", "tag": lic, "cells": {"area": "tank-farm", "equipment": "tank-1"}, "evidence": "drawing"}), &view)).await;
     assert_eq!((status, refused["error"].as_str()), (409, Some("conflict")));
-    let (_, review) = json(&app, "/v1/context/review", ALICE, change(serde_json::json!({"edit": "correct", "tag": lic, "cells": {"area": "tank-farm", "equipment": "tank-1"}}), &after["view"])).await;
+    let (_, review) = json(&app, "/v1/context/review", ALICE, change(serde_json::json!({"edit": "correct", "tag": lic, "cells": {"area": "tank-farm", "equipment": "tank-1"}, "evidence": "drawing"}), &after["view"])).await;
     let (_, job) = json(
         &app,
         "/v1/context/apply",
@@ -999,6 +1060,58 @@ async fn the_fake_plant_serves_every_slice_view_and_a_confirm_changes_them() {
     assert_eq!(plant["unmapped"]["not_sure"], 0);
     let (_, words) = json(&app, "/v1/look", ALICE, look("unknown_words")).await;
     assert_eq!(words["items"][0]["word"], "glorbinator");
+    // Work on a machine sends its confirmed names back for a new look; the sure ones are then
+    // confirmed in one action and a turned-down one keeps its reason.
+    let (_, now) = json(&app, "/v1/look", ALICE, look("unsure")).await;
+    let mut view = now["view"].clone();
+    for edit in [
+        serde_json::json!({"edit": "maintenance", "machine": "press-1"}),
+        serde_json::json!({"edit": "reject", "tag": tt, "reason": "not on this press"}),
+        serde_json::json!({"edit": "confirm_sure", "machine": "press-1", "evidence": "drawing"}),
+    ] {
+        let (status, review) = json(
+            &app,
+            "/v1/context/review",
+            ALICE,
+            change(edit.clone(), &view),
+        )
+        .await;
+        assert_eq!(status, 200, "{edit}");
+        let (_, job) = json(
+            &app,
+            "/v1/context/apply",
+            ALICE,
+            serde_json::json!({"digest": review["value"]["digest"], "approvals": []}),
+        )
+        .await;
+        let (_, progress) = json(&app, "/v1/jobs/progress", ALICE, job).await;
+        assert_eq!(progress["state"], "complete", "{edit}");
+        let (_, after) = json(&app, "/v1/look", ALICE, look("unsure")).await;
+        view = after["view"].clone();
+        let items = after["page"]["items"].as_array().unwrap();
+        match edit["edit"].as_str().unwrap() {
+            "maintenance" => {
+                assert_eq!(after["total"].as_u64().unwrap(), total - 1);
+                assert!(items.iter().all(|t| t["state"] == "to_reconfirm"));
+            }
+            "reject" => {
+                let rejected = items.iter().find(|t| t["tag"] == tt).unwrap();
+                assert_eq!(
+                    (rejected["state"].as_str(), rejected["reason"].as_str()),
+                    (Some("rejected"), Some("not on this press"))
+                );
+                assert_eq!(rejected["proposed"], "");
+            }
+            _ => {
+                assert!(
+                    items
+                        .iter()
+                        .all(|t| t["confidence"] != "High" || t["state"] == "rejected")
+                );
+                assert!(items.len() < (total - 1) as usize);
+            }
+        }
+    }
     // Every change request was handed to the audit port.
     assert!(
         engine

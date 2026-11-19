@@ -1,0 +1,215 @@
+# Pattern pack: how values behave, in rules over the profiler's numbers. DRAFT: the shapes and
+# weights are a first cut and need a plant engineer's review; a site adds or replaces rules with
+# its own pack beside this one. Columns and values are the schema's and the dictionary's.
+id = "process"
+address_block = "^(.*?)[0-9]{1,2}$"
+name_stem = "^(.*)[._/:-][^._/:-]+$"
+name = "{equipment} {signal_property}"
+compare = ["mean", "span"]
+spread = "span"
+low = "min"
+high = "max"
+unit_field = "signal_property"
+
+[thresholds]
+warmup_samples = 30
+shift_slack = 0.5
+shift_limit = 8.0
+together_ms = 5000
+moves_with = 0.6
+group_max = 64
+tolerance = 0.02
+propose_at = 0.55
+high_at = 0.8
+conflict_margin = 0.1
+out_of_range_no = 8.0
+drift = 0.5
+
+[wording]
+no_clue = "Nothing in how it behaves says what it is."
+conflict = "Its behaviour fits {a} and {b} equally."
+out_of_range = "Its readings are outside every range Kyubi knows."
+weak = "Its behaviour hints at more than one thing and none strongly enough."
+identical = "It behaves the same as {other}. Behaviour cannot tell them apart; a drawing or a person decides."
+unit_question = "It moves with {other} at a steady ratio. Is this one in {unit} and the other in {other_unit}?"
+drift = "It no longer behaves as it did when it was confirmed."
+maintenance = "Work was done on this machine since the name was confirmed."
+
+[[evidence]]
+id = "injected-signal"
+label = "A test signal was injected and seen"
+[[evidence]]
+id = "requested-start"
+label = "Started on request and seen"
+needs_shift = true
+[[evidence]]
+id = "passive-start"
+label = "A start was seen"
+needs_shift = true
+[[evidence]]
+id = "work-order"
+label = "Matches a work order"
+[[evidence]]
+id = "drawing"
+label = "Matches a drawing"
+[[evidence]]
+id = "two-people"
+label = "Two people attest"
+
+[[rungs]]
+id = "fast"
+when = [{ number = "sample_ms", max = 10.0 }, { number = "changes", min = 1.0 }]
+track_hz = [50.0, 60.0]
+sweep = true
+
+[[shapes]]
+id = "never-moved"
+why = "It has not changed since Kyubi started reading it."
+ask = "Start it, or change it by hand, and Kyubi will watch what moves."
+stops = true
+when = [{ number = "count", min = 30.0 }, { number = "changes", max = 0.0 }]
+
+[[shapes]]
+id = "stuck"
+why = "It moved before and has now held one value for over an hour. The sensor may be stuck."
+stops = true
+when = [
+  { number = "distinct", min = 9.0 },
+  { number = "changes", min = 5.0 },
+  { number = "still_ms", min = 3600000.0 },
+]
+
+[[shapes]]
+id = "two-state"
+why = "It only ever reads 0 or 1."
+when = [
+  { number = "count", min = 30.0 },
+  { number = "changes", min = 1.0 },
+  { number = "distinct", max = 2.0 },
+  { number = "min", min = 0.0 },
+  { number = "max", max = 1.0 },
+  { number = "whole", min = 1.0 },
+]
+supports = [{ field = "signal_property", value = "state", yes = 20.0 }]
+
+[[shapes]]
+id = "counter"
+why = "It counts up in whole steps and never comes down except to start again."
+when = [
+  { number = "changes", min = 20.0 },
+  { number = "distinct", min = 9.0 },
+  { number = "whole", min = 1.0 },
+  { number = "rise_share", min = 0.95 },
+]
+supports = [{ field = "signal_property", value = "count", yes = 12.0 }]
+
+[[shapes]]
+id = "running-total"
+why = "It only ever rises, in fractions."
+when = [
+  { number = "changes", min = 20.0 },
+  { number = "distinct", min = 9.0 },
+  { number = "whole", max = 0.0 },
+  { number = "rise_share", min = 0.98 },
+]
+supports = [{ field = "signal_property", value = "energy", yes = 6.0 }]
+
+[[shapes]]
+id = "slow-and-smooth"
+why = "It changes slowly and smoothly."
+when = [
+  { number = "changes", min = 20.0 },
+  { number = "distinct", min = 9.0 },
+  { number = "rise_share", min = 0.1, max = 0.9 },
+  { number = "jitter", max = 0.02 },
+]
+supports = [
+  { field = "signal_property", value = "temperature", yes = 2.0 },
+  { field = "signal_property", value = "level", yes = 2.0 },
+]
+
+[[shapes]]
+id = "quick-and-restless"
+why = "It never rests and changes quickly."
+when = [
+  { number = "changes", min = 20.0 },
+  { number = "distinct", min = 9.0 },
+  { number = "rise_share", min = 0.1, max = 0.9 },
+  { number = "jitter", min = 0.05 },
+]
+supports = [
+  { field = "signal_property", value = "flow", yes = 2.5 },
+  { field = "signal_property", value = "pressure", yes = 2.5 },
+]
+
+[[shapes]]
+id = "mains-ripple"
+why = "Its fast readings carry the mains frequency."
+when = [{ number = "track_share", min = 0.5 }]
+supports = [{ field = "signal_property", value = "power", yes = 12.0 }]
+
+[[events]]
+id = "drive-start"
+why = "They reacted in the order of a drive starting: {order}."
+step_yes = 6.0
+steps = [
+  { field = "signal_property", value = "state" },
+  { field = "signal_property", value = "power", within_ms = 5000 },
+]
+
+[[groups]]
+id = "moves-with"
+why = "It moves together with {other}, which is confirmed."
+inherits = ["equipment", "equipment_class"]
+yes = 12.0
+
+[[ranges]]
+field = "signal_property"
+value = "state"
+min = 0.0
+max = 1.0
+[[ranges]]
+field = "signal_property"
+value = "ph"
+min = 0.0
+max = 14.0
+[[ranges]]
+field = "signal_property"
+value = "temperature"
+min = -273.15
+max = 3000.0
+[[ranges]]
+field = "signal_property"
+value = "pressure"
+min = -1.0
+max = 1000000.0
+[[ranges]]
+field = "signal_property"
+value = "level"
+min = 0.0
+max = 100000.0
+[[ranges]]
+field = "signal_property"
+value = "flow"
+min = -1000000.0
+max = 1000000.0
+[[ranges]]
+field = "signal_property"
+value = "speed"
+min = -100000.0
+max = 100000.0
+[[ranges]]
+field = "signal_property"
+value = "power"
+min = -1000000000.0
+max = 1000000000.0
+[[ranges]]
+field = "signal_property"
+value = "count"
+min = 0.0
+max = 1000000000000.0
+[[ranges]]
+field = "signal_property"
+value = "energy"
+min = 0.0
+max = 1000000000000.0

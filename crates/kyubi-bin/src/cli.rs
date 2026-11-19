@@ -188,6 +188,13 @@ pub enum NamesCommand {
         source: Option<String>,
         file: PathBuf,
     },
+    /// Name tags from how their values behave: read the sealed log and print, per mapped tag,
+    /// what is proposed and why, or why nothing is. Changes nothing.
+    Behaviour {
+        /// Answer key to score against: lines of device,address,column,value.
+        #[arg(long)]
+        key: Option<PathBuf>,
+    },
     /// Show all source choices side by side, including changed/vanished names.
     Show,
     /// Open the ordinary mapping review with these source proposals.

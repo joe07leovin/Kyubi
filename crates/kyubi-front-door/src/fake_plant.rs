@@ -24,6 +24,11 @@ pub(crate) struct PlantSettings {
 
 const DEVICE: &str = "simulated-source";
 const NEEDS_CORRECTION: &str = "LIC100";
+/// Simulated evidence kinds, strongest first: id, label, whether a shift must have been seen.
+const EVIDENCE: [(&str, &str, bool); 2] = [
+    ("requested-start", "Started on request and seen", true),
+    ("drawing", "Matches a drawing", false),
+];
 const COLUMNS: [(&str, &str); 3] = [
     ("equipment", "Machine"),
     ("signal", "Signal"),
@@ -36,6 +41,12 @@ struct Tag {
     name: String,
     cells: BTreeMap<String, String>,
     confirmed: bool,
+    /// The simulated behaviour proposal is sure.
+    sure: bool,
+    /// A person turned the proposal down, with this reason.
+    rejected: Option<String>,
+    /// Confirmed before; work on the machine asks for a new look.
+    doubted: bool,
 }
 
 impl Tag {
@@ -116,6 +127,9 @@ impl Plant {
             name: NEEDS_CORRECTION.into(),
             cells: cells(&[("signal", "level")]),
             confirmed: false,
+            sure: false,
+            rejected: None,
+            doubted: false,
         }];
         for i in 1..settings.unsure_tags.get() {
             tags.push(Tag {
@@ -130,6 +144,9 @@ impl Plant {
                     ("signal", &format!("temperature-{i}")),
                 ]),
                 confirmed: false,
+                sure: i % 2 == 0,
+                rejected: None,
+                doubted: false,
             });
         }
         Self {
@@ -166,7 +183,7 @@ impl Plant {
             outputs: vec![DestinationView { id: "simulated-output".into(), profile: Self::profile(false, 0), state: None, cause: None, at_ms: None, backlog: None }], outputs_not_shown: 0 }
     }
 
-    fn unsure_tag(state: &State, tag: &Tag) -> UnsureTag {
+    fn unsure_tag(state: &State, tag: &Tag, at_ms: i64) -> UnsureTag {
         let look_alikes = state
             .tags
             .iter()
@@ -190,15 +207,54 @@ impl Plant {
                     })
                 })
                 .collect(),
-            confidence: if tag.problems().is_empty() {
-                "Medium"
-            } else {
+            confidence: if !tag.problems().is_empty() {
                 "Low"
+            } else if tag.sure {
+                "High"
+            } else {
+                "Medium"
             }
             .into(),
-            reason: "simulated: the name looks like a temperature transmitter".into(),
+            reason: match (&tag.rejected, tag.doubted, tag.problems().is_empty()) {
+                (Some(reason), ..) => reason.clone(),
+                (None, true, _) => "simulated: work was done on this machine".into(),
+                (None, false, false) => "simulated: it has not changed since reading began".into(),
+                (None, false, true) => {
+                    "simulated: the name looks like a temperature transmitter".into()
+                }
+            },
             look_alikes: look_alikes.saturating_sub(1) as u64,
             problems: tag.problems(),
+            state: match (&tag.rejected, tag.doubted, tag.problems().is_empty()) {
+                (Some(_), ..) => "rejected",
+                (None, true, _) => "to_reconfirm",
+                (None, false, true) => "proposed",
+                (None, false, false) => "unknown",
+            }
+            .into(),
+            machine: tag.cells.get("equipment").cloned().unwrap_or_default(),
+            proposed: if tag.problems().is_empty() && tag.rejected.is_none() {
+                format!(
+                    "{} {}",
+                    tag.cells.get("equipment").map_or("", String::as_str),
+                    tag.cells.get("signal").map_or("", String::as_str)
+                )
+            } else {
+                String::new()
+            },
+            unknown: if tag.problems().is_empty() {
+                ""
+            } else {
+                "stopped"
+            }
+            .into(),
+            ask: if tag.problems().is_empty() {
+                String::new()
+            } else {
+                "Start it, or change it by hand, and Kyubi will watch what moves.".into()
+            },
+            questions: Vec::new(),
+            shifted_at_ms: tag.problems().is_empty().then_some(at_ms),
         }
     }
 
@@ -349,7 +405,7 @@ impl Plant {
                     .tags
                     .iter()
                     .filter(|t| !t.confirmed)
-                    .map(|t| Self::unsure_tag(&state, t))
+                    .map(|t| Self::unsure_tag(&state, t, self.settings.at_ms))
                     .collect();
                 Ok(LookReply::Unsure(UnsureView {
                     view: Self::view(&state),
@@ -358,6 +414,14 @@ impl Plant {
                         .map(|(c, h)| ColumnView {
                             column: (*c).into(),
                             header: (*h).into(),
+                        })
+                        .collect(),
+                    evidence: EVIDENCE
+                        .iter()
+                        .map(|(id, label, needs_shift)| EvidenceView {
+                            id: (*id).into(),
+                            label: (*label).into(),
+                            needs_shift: *needs_shift,
                         })
                         .collect(),
                     total: tags.len() as u64,
@@ -518,7 +582,7 @@ impl Plant {
         }
     }
 
-    fn edited(state: &State, edit: &MappingEdit) -> Result<Vec<usize>, Error> {
+    fn edited(&self, state: &State, edit: &MappingEdit) -> Result<Vec<usize>, Error> {
         let find = |tag: &TagRef| {
             state
                 .tags
@@ -526,15 +590,37 @@ impl Plant {
                 .position(|t| &t.tag == tag && !t.confirmed)
                 .ok_or(Error::NotFound)
         };
+        // A confirmation carries a listed evidence kind; one that needs a shift is accepted
+        // only when the tag moved after the person was asked.
+        let evidence = |kind: &str, asked: Option<i64>| match EVIDENCE.iter().find(|e| e.0 == kind)
+        {
+            Some((_, _, true)) if asked.is_none_or(|at| at > self.settings.at_ms) => {
+                Err(Error::InvalidRequest)
+            }
+            Some(_) => Ok(()),
+            None => Err(Error::InvalidRequest),
+        };
+        let of_machine =
+            |machine: &str, tag: &Tag| tag.cells.get("equipment").is_some_and(|m| m == machine);
         match edit {
-            MappingEdit::Confirm { tag } => {
+            MappingEdit::Confirm {
+                tag,
+                evidence: kind,
+                asked_at_ms,
+            } => {
+                evidence(kind, *asked_at_ms)?;
                 let at = find(tag)?;
                 if !state.tags[at].problems().is_empty() {
                     return Err(Error::InvalidRequest);
                 }
                 Ok(vec![at])
             }
-            MappingEdit::Correct { tag, cells } => {
+            MappingEdit::Correct {
+                tag,
+                cells,
+                evidence: kind,
+            } => {
+                evidence(kind, None)?;
                 if cells.keys().any(|c| !COLUMNS.iter().any(|(k, _)| k == c))
                     || cells.values().any(|v| v.chars().any(char::is_control))
                 {
@@ -548,7 +634,11 @@ impl Plant {
                 }
                 Ok(vec![at])
             }
-            MappingEdit::ConfirmLookAlikes { tag } => {
+            MappingEdit::ConfirmLookAlikes {
+                tag,
+                evidence: kind,
+            } => {
+                evidence(kind, None)?;
                 let at = find(tag)?;
                 let shape = state.tags[at].shape();
                 let all: Vec<usize> = (0..state.tags.len())
@@ -556,6 +646,41 @@ impl Plant {
                     .collect();
                 if all.iter().any(|i| !state.tags[*i].problems().is_empty()) {
                     return Err(Error::InvalidRequest);
+                }
+                Ok(all)
+            }
+            MappingEdit::ConfirmSure {
+                machine,
+                evidence: kind,
+            } => {
+                evidence(kind, None)?;
+                let all: Vec<usize> = (0..state.tags.len())
+                    .filter(|i| {
+                        let tag = &state.tags[*i];
+                        !tag.confirmed
+                            && tag.sure
+                            && tag.rejected.is_none()
+                            && of_machine(machine, tag)
+                            && tag.problems().is_empty()
+                    })
+                    .collect();
+                if all.is_empty() {
+                    return Err(Error::NotFound);
+                }
+                Ok(all)
+            }
+            MappingEdit::Reject { tag, reason } => {
+                if reason.trim().is_empty() || reason.chars().any(char::is_control) {
+                    return Err(Error::InvalidRequest);
+                }
+                Ok(vec![find(tag)?])
+            }
+            MappingEdit::Maintenance { machine } => {
+                let all: Vec<usize> = (0..state.tags.len())
+                    .filter(|i| state.tags[*i].confirmed && of_machine(machine, &state.tags[*i]))
+                    .collect();
+                if all.is_empty() {
+                    return Err(Error::NotFound);
                 }
                 Ok(all)
             }
@@ -577,7 +702,7 @@ impl Plant {
         if change.candidate.digest != Self::view(&state) {
             return Err(Error::Conflict);
         }
-        Self::edited(&state, edit)?;
+        self.edited(&state, edit)?;
         let mut hasher = Sha256::new();
         hasher.update(state.version.to_be_bytes());
         hasher.update(serde_json::to_vec(&(caller, edit)).map_err(|_| Error::InvalidRequest)?);
@@ -617,14 +742,23 @@ impl Plant {
                 error: Error::Conflict,
             }
         } else {
-            let touched = Self::edited(&state, &edit)?;
+            let touched = self.edited(&state, &edit)?;
             if let MappingEdit::Correct { cells, .. } = &edit
                 && let Some(&at) = touched.first()
             {
                 state.tags[at].cells.extend(cells.clone());
             }
             for at in touched {
-                state.tags[at].confirmed = true;
+                let tag = &mut state.tags[at];
+                match &edit {
+                    MappingEdit::Reject { reason, .. } => {
+                        tag.rejected = Some(reason.trim().to_owned());
+                    }
+                    MappingEdit::Maintenance { .. } => {
+                        (tag.confirmed, tag.doubted) = (false, true);
+                    }
+                    _ => (tag.confirmed, tag.doubted, tag.rejected) = (true, false, None),
+                }
             }
             state.version += 1;
             Progress::Complete { result: None }

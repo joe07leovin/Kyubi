@@ -52,12 +52,36 @@ fn samples() -> serde_json::Value {
         ..Default::default()
     };
     let edits = [
-        MappingEdit::Confirm { tag: tag.clone() },
+        MappingEdit::Confirm {
+            tag: tag.clone(),
+            evidence: String::new(),
+            asked_at_ms: None,
+        },
         MappingEdit::Correct {
             tag: tag.clone(),
             cells: BTreeMap::from([("equipment".to_owned(), "Press 1".to_owned())]),
+            evidence: String::new(),
         },
-        MappingEdit::ConfirmLookAlikes { tag: tag.clone() },
+        MappingEdit::ConfirmLookAlikes {
+            tag: tag.clone(),
+            evidence: "drawing".into(),
+        },
+        MappingEdit::Confirm {
+            tag: tag.clone(),
+            evidence: "requested-start".into(),
+            asked_at_ms: Some(4),
+        },
+        MappingEdit::ConfirmSure {
+            machine: "Press 1".into(),
+            evidence: "drawing".into(),
+        },
+        MappingEdit::Reject {
+            tag: tag.clone(),
+            reason: "not on this machine".into(),
+        },
+        MappingEdit::Maintenance {
+            machine: "Press 1".into(),
+        },
     ];
     let queries = [
         LookQuery::Screens {},
@@ -136,9 +160,10 @@ fn samples() -> serde_json::Value {
         "unsure": UnsureView {
             view: digest(),
             columns: vec![ColumnView { column: "equipment".into(), header: "Machine".into() }],
+            evidence: vec![EvidenceView { id: "requested-start".into(), label: "Started on request and seen".into(), needs_shift: true }],
             total: 1,
             page: Page {
-                items: vec![UnsureTag { cohort: tag.clone(), tag: tag.clone(), name: "TT101_PV".into(), guess: vec![CellView { column: "Machine".into(), value: "Press 1".into() }], confidence: "Medium".into(), reason: "a known word".into(), look_alikes: 4, problems: vec!["`area`: required value is empty".into()] }],
+                items: vec![UnsureTag { cohort: tag.clone(), tag: tag.clone(), name: "TT101_PV".into(), guess: vec![CellView { column: "Machine".into(), value: "Press 1".into() }], confidence: "Medium".into(), reason: "a known word".into(), look_alikes: 4, problems: vec!["`area`: required value is empty".into()], state: "proposed".into(), machine: "Press 1".into(), proposed: "Press 1 temperature".into(), unknown: String::new(), ask: "Start it and Kyubi will watch.".into(), questions: vec!["Is this one in degF?".into()], shifted_at_ms: Some(3) }],
                 next: None,
             },
         },

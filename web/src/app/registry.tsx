@@ -3,6 +3,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import { HomeScreen } from '../features/home/HomeScreen';
 import { ModelScreen } from '../features/model/ModelScreen';
+import { TagNames } from '../features/model/TagNames';
 import { SourcesScreen } from '../features/sources/SourcesScreen';
 import type { Strings } from '../strings/en';
 import { icons } from './icons';
@@ -16,7 +17,8 @@ export interface ScreenEntry {
   readonly views: readonly View[];
   /** None: shown in the rail, opens "not in this version". */
   readonly Screen: ComponentType | null;
-  readonly placement: 'top' | 'end';
+  /** page: a long task with its own address, not in the rail; `id` is the rail item it belongs to. */
+  readonly placement: 'top' | 'end' | 'page';
 }
 
 export const screens: readonly ScreenEntry[] = [
@@ -25,6 +27,7 @@ export const screens: readonly ScreenEntry[] = [
   { id: 'approvals', route: '#/approvals', views: [], Screen: null, placement: 'top' },
   { id: 'rules', route: '#/rules', views: [], Screen: null, placement: 'top' },
   { id: 'model', route: '#/model', views: ['machines', 'measures', 'unsure', 'unknown_words'], Screen: ModelScreen, placement: 'top' },
+  { id: 'model', route: '#/setup/tag-names', views: ['unsure'], Screen: TagNames, placement: 'page' },
   { id: 'outputs', route: '#/outputs', views: [], Screen: null, placement: 'top' },
   { id: 'settings', route: '#/settings', views: [], Screen: null, placement: 'end' },
 ];

@@ -63,23 +63,24 @@ describe('first slice on the Mitsubishi memory simulator', () => {
   it('4. shows the tags Kyubi is not sure of, each with its guess, confidence and reason', () => {
     logIn('/#/model');
     cy.contains('button', 'Needs naming').click();
-    cy.contains('button', 'Review one by one').click();
-    cy.contains('article[aria-label="D:100"]', 'D:100').within(() => {
+    cy.contains('tr', 'D:100').within(() => {
       cy.contains('Signal: d-100');
       cy.contains('Low');
       cy.contains('No known pattern matched');
-      cy.contains('button', 'Confirm this and 2 like it');
+      cy.contains('button', 'Correct').click();
     });
+    cy.contains('button', 'Confirm this and 2 like it');
   });
 
   it('5. confirms look-alikes together and corrects one tag, recorded as an import is', () => {
     logIn('/#/model');
     cy.contains('button', 'Needs naming').click();
-    cy.contains('article', 'D:100').contains('button', 'Confirm this and 2 like it').click();
+    cy.contains('tr', 'D:100').contains('button', 'Correct').click();
+    cy.contains('button', 'Confirm this and 2 like it').click();
     cy.get('[role="dialog"]').contains('button', 'Confirm').click();
     cy.contains('Recorded in the mapping history.');
-    cy.contains('article', 'M:7').contains('button', 'Correct').click();
-    cy.contains('article', 'M:7').within(() => {
+    cy.contains('tr', 'M:7').contains('button', 'Correct').click();
+    cy.get('form.correction').within(() => {
       cy.findLabel('Signal').clear().type('door-closed');
       cy.contains('button', 'Confirm with these values').click();
     });

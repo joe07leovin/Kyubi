@@ -97,7 +97,13 @@ impl Factory {
                 .map_err(|e| SourceError::Configuration(e.into()))?;
                 host.read_gate = Some(
                     self.budgets
-                        .register(address, instance.policy.interval_ms)
+                        .register(
+                            address,
+                            // The normal rate; a collecting source sets its onboarding rate.
+                            instance
+                                .policy
+                                .read_interval(controls.min_read_interval_ms, u64::MAX),
+                        )
                         .map_err(failure)?,
                 );
             }
@@ -185,6 +191,7 @@ impl SourceFactory for Factory {
                     outage_heartbeat_ms: connection.policy.outage_heartbeat_ms,
                 },
             )?
+            .with_read_policy(connection.policy.clone())?
             .with_lifecycle(context.lifecycle)
             .with_last_seen(context.last_seen)?
             .with_position(context.position)?

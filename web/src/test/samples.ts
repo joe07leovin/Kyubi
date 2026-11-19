@@ -35,14 +35,23 @@ export const tag = (name: string, extra: Partial<UnsureTag> = {}): UnsureTag => 
   reason: 'name contains a known machine word',
   look_alikes: 0,
   problems: [],
+  state: 'proposed',
+  machine: '',
+  proposed: '',
+  unknown: '',
+  ask: '',
+  questions: [],
+  shifted_at_ms: null,
   ...extra,
 });
 
-export const unsure = (tags: UnsureTag[]): UnsureView => ({
+export const unsure = (tags: UnsureTag[], extra: Partial<UnsureView> = {}): UnsureView => ({
   view: 'view-1',
   columns: [{ column: 'equipment', header: 'Machine' }],
+  evidence: [],
   total: tags.length,
   page: { items: tags, next: null },
+  ...extra,
 });
 
 export const plant: PlantView = {

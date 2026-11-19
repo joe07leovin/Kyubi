@@ -184,6 +184,8 @@ fn capability_definition() -> kyubi_core::adapter_capabilities::SourceDefinition
                 device_address: Some("fixture://local".into()),
                 recovery: defaults.recovery,
                 interval_ms: ms(1),
+                read_cap_interval_ms: None,
+                onboarding: None,
                 reconnect_ms: ms(1),
                 outage_heartbeat_ms: ms(1),
                 request_timeout_ms: defaults.request_timeout_ms,

@@ -37,10 +37,37 @@
     },
     {
       "edit": "confirm_look_alikes",
+      "evidence": "drawing",
       "tag": {
         "address": "D:100",
         "device": "press-1"
       }
+    },
+    {
+      "asked_at_ms": 4,
+      "edit": "confirm",
+      "evidence": "requested-start",
+      "tag": {
+        "address": "D:100",
+        "device": "press-1"
+      }
+    },
+    {
+      "edit": "confirm_sure",
+      "evidence": "drawing",
+      "machine": "Press 1"
+    },
+    {
+      "edit": "reject",
+      "reason": "not on this machine",
+      "tag": {
+        "address": "D:100",
+        "device": "press-1"
+      }
+    },
+    {
+      "edit": "maintenance",
+      "machine": "Press 1"
     }
   ],
   "errors": [
@@ -394,9 +421,17 @@
         "header": "Machine"
       }
     ],
+    "evidence": [
+      {
+        "id": "requested-start",
+        "label": "Started on request and seen",
+        "needs_shift": true
+      }
+    ],
     "page": {
       "items": [
         {
+          "ask": "Start it and Kyubi will watch.",
           "cohort": {
             "address": "D:100",
             "device": "press-1"
@@ -409,15 +444,23 @@
             }
           ],
           "look_alikes": 4,
+          "machine": "Press 1",
           "name": "TT101_PV",
           "problems": [
             "`area`: required value is empty"
           ],
+          "proposed": "Press 1 temperature",
+          "questions": [
+            "Is this one in degF?"
+          ],
           "reason": "a known word",
+          "shifted_at_ms": 3,
+          "state": "proposed",
           "tag": {
             "address": "D:100",
             "device": "press-1"
-          }
+          },
+          "unknown": ""
         }
       ],
       "next": null

@@ -1,11 +1,13 @@
 import { useAttention } from '../../app/Faults';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MappingEdit, UnsureTag, UnsureView } from '../../api/types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { UnsureView } from '../../api/types';
 import { Show } from '../../app/Polled';
-import { useEngine, usePoll } from '../../app/engine';
+import { useEngine, usePages, usePoll } from '../../app/engine';
+import { useUrlState } from '../../app/url';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EmptyState } from '../../components/EmptyState';
+import { NamingTable, type NamingAsk } from '../../components/NamingTable';
 import { Pager } from '../../components/Pager';
 import { Panel } from '../../components/Panel';
 import type { Pages, Polled } from '../../app/engine';
@@ -13,187 +15,45 @@ import { en } from '../../strings/en';
 import { change, type Outcome } from './change';
 
 const m = en.model;
+const SPLIT = '~';
 
-interface Ask {
-  readonly edit: MappingEdit;
-  readonly title: string;
+export interface Unsure { readonly state: Polled<UnsureView>; readonly reload: () => void; readonly pages: Pages }
+
+/** The one question for the tags Kyubi is not sure of; every part that shows them shares it. */
+export function useUnsure(): Unsure {
+  const { settings } = useEngine();
+  const pages = usePages('naming');
+  const [state, reload] = usePoll((client, signal) => client.unsure({ after: pages.after, limit: settings.page_items }, signal), `unsure:${pages.after ?? ''}`);
+  return { state, reload, pages };
 }
 
-function Correction({ tag, view, onAsk, onCancel, intent }: { readonly tag: UnsureTag; readonly view: UnsureView; readonly onAsk: (cells: Record<string, string>) => void; readonly onCancel: () => void; readonly intent: 'primary' | 'secondary' }) {
-  const [cells, setCells] = useState<Record<string, string>>(() =>
-    Object.fromEntries(view.columns.map((c) => [c.column, tag.guess.find((g) => g.column === c.header)?.value ?? ''])),
-  );
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    form.current?.querySelector('input')?.focus();
-  }, []);
-  return (
-    <form
-      ref={form}
-      className="correction"
-      aria-label={m.correcting(tag.name)}
-      onSubmit={(e) => {
-        e.preventDefault();
-        onAsk(Object.fromEntries(Object.entries(cells).filter(([, v]) => v.trim() !== '')));
-      }}
-    >
-      {view.columns.map((c) => {
-        const id = `cell-${tag.tag.device}-${tag.tag.address}-${c.column}`;
-        return (
-          <div className="field" key={c.column}>
-            <label htmlFor={id}>{c.header}</label>
-            <input
-              id={id}
-              className="input"
-              value={cells[c.column] ?? ''}
-              onChange={(e) => {
-                const value = e.target.value;
-                setCells((now) => ({ ...now, [c.column]: value }));
-              }}
-            />
-          </div>
-        );
-      })}
-      <div className="acts">
-        <button type="submit" className={intent === 'primary' ? 'btn' : 'btn-2'}>
-          {m.saveCorrection}
-        </button>
-        <button type="button" className="btn-2" onClick={onCancel}>
-          {m.cancel}
-        </button>
-      </div>
-    </form>
-  );
-}
-
-/** A tag the check would accept: confirm it (with its look-alikes) or correct it. */
-function ConfirmActions({ tag, onAsk, onCorrect, intent }: { readonly tag: UnsureTag; readonly onAsk: (a: Ask) => void; readonly onCorrect: () => void; readonly intent: 'primary' | 'secondary' }) {
-  return (
-    <div className="acts">
-      <button
-        type="button"
-        className={intent === 'primary' ? 'btn' : 'btn-2'} data-primary={intent === 'primary' ? true : undefined}
-        onClick={() => {
-          onAsk({ edit: { edit: 'confirm', tag: tag.tag }, title: m.sureTitle(tag.name) });
-        }}
-      >
-        {m.confirm}
-      </button>
-      {tag.look_alikes > 0 ? (
-        <button
-          type="button"
-          className="btn-2"
-          onClick={() => {
-            onAsk({ edit: { edit: 'confirm_look_alikes', tag: tag.tag }, title: m.sureAlike(tag.name, tag.look_alikes) });
-          }}
-        >
-          {m.confirmAlike(tag.look_alikes)}
-        </button>
-      ) : null}
-      <button type="button" className="btn-2" onClick={onCorrect}>
-        {m.correct}
-      </button>
-    </div>
-  );
-}
-
-/** A tag the check would refuse as it stands: the only way on is to correct it. */
-function CorrectActions({ onCorrect, intent }: { readonly onCorrect: () => void; readonly intent: 'primary' | 'secondary' }) {
-  return (
-    <div className="acts">
-      <button type="button" className={intent === 'primary' ? 'btn' : 'btn-2'} data-primary={intent === 'primary' ? true : undefined} onClick={onCorrect}>
-        {m.correct}
-      </button>
-    </div>
-  );
-}
-
-function Tag({ tag, view, onAsk, intent }: { readonly tag: UnsureTag; readonly view: UnsureView; readonly onAsk: (a: Ask) => void; readonly intent: 'primary' | 'secondary' }) {
-  const [correcting, setCorrecting] = useState(false);
-  const correct = useCallback(() => {
-    setCorrecting(true);
-  }, []);
-  const sure = tag.problems.length === 0;
-  return (
-    <li className="tag">
-      <article aria-label={tag.name}>
-        <h3 className="tag-name mono">{tag.name}</h3>
-        <dl className="facts">
-          <dt>{m.guess}</dt>
-          <dd>{tag.guess.length === 0 ? m.noGuess : en.list(tag.guess.map((g) => en.cell(g.column, g.value)))}</dd>
-          <dt>{m.confidence}</dt>
-          <dd>{tag.confidence}</dd>
-          <dt>{m.reason}</dt>
-          <dd>{tag.reason}</dd>
-          {sure ? null : (
-            <>
-              <dt className="state-warn">{m.needs}</dt>
-              <dd>{en.list(tag.problems)}</dd>
-            </>
-          )}
-        </dl>
-        {correcting ? (
-          <Correction intent={intent}
-            tag={tag}
-            view={view}
-            onCancel={() => {
-              setCorrecting(false);
-            }}
-            onAsk={(cells) => {
-              onAsk({ edit: { edit: 'correct', tag: tag.tag, cells }, title: m.sureTitle(tag.name) });
-            }}
-          />
-        ) : sure ? (
-          <ConfirmActions intent={intent} tag={tag} onAsk={onAsk} onCorrect={correct} />
-        ) : (
-          <CorrectActions intent={intent} onCorrect={correct} />
-        )}
-      </article>
-    </li>
-  );
-}
-
-/** One card per engine-owned cohort; the browser never repeats the pattern matcher. */
-function Groups({ tags, view, onAsk }: { readonly tags: readonly UnsureTag[]; readonly view: UnsureView; readonly onAsk: (a: Ask) => void }) {
-  const groups = useMemo(() => {
-    const grouped = new Map<string, UnsureTag[]>();
-    for (const tag of tags) {
-      const key = JSON.stringify(tag.cohort);
-      const found = grouped.get(key);
-      if (found === undefined) { grouped.set(key, [tag]); } else { found.push(tag); }
+/** Which machines a person said they were starting, and when: kept in the address. */
+function useWatching(): readonly [Readonly<Record<string, number>>, (machine: string, at: number | null) => void] {
+  const [encoded, setEncoded] = useUrlState('watch');
+  const watching = useMemo(() => {
+    const found: Record<string, number> = {};
+    for (const part of encoded === '' ? [] : encoded.split(',')) {
+      const cut = part.lastIndexOf(SPLIT);
+      const at = Number(part.slice(cut + 1));
+      if (cut >= 0 && Number.isFinite(at)) { try { found[decodeURIComponent(part.slice(0, cut))] = at; } catch { /* a damaged address watches nothing */ } }
     }
-    return [...grouped.values()];
-  }, [tags]);
+    return found;
+  }, [encoded]);
+  const set = (machine: string, at: number | null) => {
+    const next = { ...watching };
+    if (at === null) { Reflect.deleteProperty(next, machine); } else { next[machine] = at; }
+    setEncoded(Object.entries(next).map(([name, when]) => `${encodeURIComponent(name)}${SPLIT}${String(when)}`).join(','));
+  };
+  return [watching, set];
+}
+
+export function Naming({ state, reload, pages }: Unsure) {
+  const { client, settings, now } = useEngine();
   const attention = useAttention();
-  return <>{groups.map((group, position) => {
-    const first = group[0];
-    return first === undefined ? null : <Group key={`${first.tag.device}\u0000${first.tag.address}`} intent={position === 0 && !attention.visible ? 'primary' : 'secondary'} tags={group} view={view} onAsk={onAsk} />;
-  })}</>;
-}
-
-function Group({ tags, view, onAsk, intent }: { readonly tags: readonly UnsureTag[]; readonly view: UnsureView; readonly onAsk: (a: Ask) => void; readonly intent: 'primary' | 'secondary' }) {
-  const [reviewing, setReviewing] = useState(false);
-  const [index, setIndex] = useState(0);
-  const tag = tags[index] ?? tags[0];
-  if (tag === undefined) { return null; }
-  if (tags.length === 1) { return <Tag intent={intent} tag={tag} view={view} onAsk={onAsk} />; }
-  return <li className="tag"><article aria-label={m.group(tag.look_alikes + 1)}>
-    <h3 className="h3">{m.group(tag.look_alikes + 1)}</h3><span className="tag-name mono">{tag.name}</span>
-    <p>{en.list(tag.guess.map((cell) => en.cell(cell.column, cell.value)))}</p>
-    <p className="help">{tag.reason}</p>
-    <p className="help">{m.groupScope(tags.length)}</p>
-    <div className="acts">
-      {tag.problems.length === 0 && tag.look_alikes > 0 ? <button type="button" className={intent === 'primary' && !reviewing ? 'btn' : 'btn-2'} data-primary={intent === 'primary' && !reviewing ? true : undefined} onClick={() => { onAsk({ edit: { edit: 'confirm_look_alikes', tag: tag.tag }, title: m.sureAlike(tag.name, tag.look_alikes) }); }}>{m.confirmAlike(tag.look_alikes)}</button> : null}
-      <button type="button" className={intent === 'primary' && !reviewing && !(tag.problems.length === 0 && tag.look_alikes > 0) ? 'btn' : 'btn-2'} aria-expanded={reviewing} onClick={() => { setReviewing(!reviewing); }}>{m.reviewEach}</button>
-    </div>
-    {reviewing ? <><p>{en.pager.range(index + 1, index + 1, tags.length)}</p><ul className="plain"><Tag intent={intent} key={tag.tag.address} tag={tag} view={view} onAsk={onAsk} /></ul><button type="button" className="btn-2" disabled={index + 1 >= tags.length} onClick={() => { setIndex(index + 1); }}>{m.nextTag}</button></> : null}
-  </article></li>;
-}
-
-export function Naming({ state, reload, pages }: { readonly state: Polled<UnsureView>; readonly reload: () => void; readonly pages: Pages }) {
-  const { client, settings } = useEngine();
+  const [evidence, setEvidence] = useUrlState('evidence');
+  const [watching, watch] = useWatching();
   const cache = useQueryClient();
-  const [pending, setPending] = useState<{ readonly ask: Ask; readonly view: string } | null>(null);
+  const [pending, setPending] = useState<{ readonly ask: NamingAsk; readonly view: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const said = useRef<HTMLDivElement>(null);
@@ -234,7 +94,7 @@ export function Naming({ state, reload, pages }: { readonly state: Polled<Unsure
       {pending === null ? null : (
         <ConfirmDialog
           title={pending.ask.title}
-          body={m.sureBody}
+          body={pending.ask.body}
           confirmLabel={busy ? m.working : m.confirm}
           cancelLabel={m.cancel}
           busy={busy}
@@ -267,12 +127,19 @@ export function Naming({ state, reload, pages }: { readonly state: Polled<Unsure
                       }
                 }
               />
-              <ul className="tag-list plain">
-                <Groups tags={view.page.items} view={view} onAsk={(ask) => {
+              <NamingTable
+                view={view}
+                morePages={pages.index > 0 || next !== null}
+                evidence={evidence}
+                onEvidence={setEvidence}
+                watching={watching}
+                onWatch={(machine, on) => { watch(machine, on ? now() : null); }}
+                primary={!attention.visible}
+                onAsk={(ask) => {
                   setOutcome(null);
                   setPending({ ask, view: view.view });
-                }} />
-              </ul>
+                }}
+              />
             </>
           );
         }}

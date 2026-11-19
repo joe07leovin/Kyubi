@@ -4,6 +4,7 @@ mod adapter_names;
 mod adapter_settings;
 mod site_settings;
 mod adapters;
+mod behaviour;
 mod browse;
 mod business_preview;
 mod cert;

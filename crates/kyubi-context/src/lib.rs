@@ -1,5 +1,7 @@
 //! Context schema and mapping behavior, driven by injected data packs.
 pub use kyubi_core::*;
+/// Naming from how values behave.
+pub mod behaviour;
 pub mod mapping;
 pub mod mapping_asset;
 pub mod mapping_confidence;
