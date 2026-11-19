@@ -90,12 +90,22 @@ fn reviewed_device_table_changes_native_validation_and_tampering_is_refused() {
     let admitted = exchange();
     assert!(admitted.0);
     assert_eq!(admitted.1["result"]["kind"], "validated");
-    std::fs::write(
+    // Tampering is refused either way: where the verified file is held against writers
+    // (Windows) the write itself fails and the reviewed table still validates; elsewhere the
+    // changed table is refused at use.
+    match std::fs::write(
         installed.artifact.parent().unwrap().join("devices.toml"),
         text.replace("8191", "8190"),
-    )
-    .unwrap();
-    let (_, refused) = exchange();
-    assert_eq!(refused["result"]["kind"], "failed");
-    assert_eq!(refused["result"]["reason"], "configuration");
+    ) {
+        Err(_) => {
+            let (ok, unchanged) = exchange();
+            assert!(ok);
+            assert_eq!(unchanged["result"]["kind"], "validated");
+        }
+        Ok(()) => {
+            let (_, refused) = exchange();
+            assert_eq!(refused["result"]["kind"], "failed");
+            assert_eq!(refused["result"]["reason"], "configuration");
+        }
+    }
 }

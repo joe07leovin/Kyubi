@@ -49,6 +49,11 @@ lineage, alerts; installer and service; retention at the site.
 | 9 | Identity | one shared token | work-account sign-in (OIDC), roles | M2, before any customer |
 | 10 | Operations | started by hand | installer, service, container, retention, upgrades | M2 (retention first: the disk filled on 2026-11-18) |
 
+Parked, owner 2026-11-19: Package feed and trust (the "NuGet" for Kyubi): a feed to browse
+and download packages with versions, publisher signing and per-site trust, version
+resolution before install, codec packages from third parties on the shared protocol layer,
+and the install screen (the Form's library). After the Form, before the first customer.
+
 New milestone M0.5, the onboarding proof (target 2026-12-01): the plant engineer sets up his
 plant from the screen (the Form, with discovery and fast naming), sees it live in Home,
 Sources and Model in the v26 design, and names it, with no command line or config file.

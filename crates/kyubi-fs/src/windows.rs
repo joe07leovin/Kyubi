@@ -180,8 +180,11 @@ pub(super) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
-/// A package file held open for reading so that nobody can write, rename or delete it while
-/// held (no write or delete sharing), with its volume and file id.
+/// A package file held open for reading so that nobody can write it while held (no write
+/// sharing), with its volume and file id. Delete sharing is allowed so the owner can still
+/// remove or replace an installed package folder (and a process-wide cache never pins folders
+/// for the life of the process); a removed or replaced file has no name or another file id,
+/// so `holds` turns false and the file is verified again.
 #[derive(Debug)]
 pub(super) struct Held {
     _file: std::fs::File,
@@ -189,12 +192,12 @@ pub(super) struct Held {
 }
 impl Held {
     pub(super) fn take(path: &Path) -> io::Result<Self> {
-        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
-        // No FILE_SHARE_WRITE or FILE_SHARE_DELETE: an open for writing, a rename or a
-        // delete fails while this handle lives, and one already open makes this open fail.
+        use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_DELETE, FILE_SHARE_READ};
+        // No FILE_SHARE_WRITE: an open for writing fails while this handle lives, and one
+        // already open makes this open fail. A rename or delete is allowed and detected.
         let file = std::fs::OpenOptions::new()
             .read(true)
-            .share_mode(FILE_SHARE_READ)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_DELETE)
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
             .open(path)?;
         if !file.metadata()?.is_file() {

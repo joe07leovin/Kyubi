@@ -183,7 +183,8 @@ mod windows;
 /// Evidence that a regular file still has the bytes it had when this was taken, made of
 /// something the file's writer cannot put back: on Unix the change time (set by the kernel on
 /// every write, rename or metadata change) with length, write time and identity; on Windows a
-/// handle that refuses writers, renames and deletion while held, with the file id. Creation
+/// handle that refuses writers while held, with the file id (a rename or delete is allowed, so
+/// held folders stay removable, and leaves no file with that id at the path). Creation
 /// and write times are not used: on Windows both, and the NTFS change time, can be set back
 /// by anyone allowed to write the file.
 #[derive(Debug)]
@@ -386,6 +387,20 @@ mod tests {
             Err(_) => assert!(unchanged.holds(&path)),
             Ok(()) => assert!(!unchanged.holds(&path)),
         }
+    }
+    /// Evidence never pins its folder: the owner can still remove an installed package, and
+    /// the removed file is no longer unchanged.
+    #[test]
+    fn a_held_file_and_its_folder_stay_removable() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("object");
+        std::fs::create_dir(&folder).unwrap();
+        let path = folder.join("package.bin");
+        std::fs::write(&path, b"verified bytes").unwrap();
+        let unchanged = Unchanged::take(&path).unwrap().unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(!folder.exists());
+        assert!(!unchanged.holds(&path));
     }
     #[cfg(unix)]
     #[test]
