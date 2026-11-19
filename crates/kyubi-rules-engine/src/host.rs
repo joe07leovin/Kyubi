@@ -142,12 +142,31 @@ pub async fn advance(
     page: Limit,
 ) -> Result<Vec<Envelope>, Error> {
     let rows = inputs(engine, &tick, readers, page).await?;
-    let (proposed, expected) = evaluate(engine.clone(), tick, rows, model).await?;
-    let head = writer.checked_head()?;
     if writer.log() != &engine.log {
         return Err(Error::Fork(0));
     }
     let previous = engine.head().map(kyubi_core::ChainHead::of);
+    let (expected, undo) = evaluate(engine, tick, rows, model).await?;
+    let started = engine.clock();
+    match seal(writer, previous, &expected).await {
+        Ok(()) => {
+            engine.record_append(engine.clock().saturating_sub(started));
+            engine.commit(undo);
+            Ok(expected)
+        }
+        Err(error) => {
+            // Engine state advances only after the durable append succeeds.
+            engine.rollback(undo);
+            Err(error)
+        }
+    }
+}
+async fn seal(
+    writer: &mut dyn LogStore,
+    previous: Option<kyubi_core::ChainHead>,
+    expected: &[Envelope],
+) -> Result<(), Error> {
+    let head = writer.checked_head()?;
     let already = if head == previous {
         0
     } else {
@@ -175,8 +194,7 @@ pub async fn advance(
             ));
         }
     }
-    *engine = proposed;
-    Ok(expected)
+    Ok(())
 }
 /// Deterministic replay report. It deliberately has no output-log writer capability.
 #[derive(Debug, Clone)]
@@ -199,14 +217,14 @@ pub async fn replay(
     let mut records = Vec::new();
     for tick in ticks {
         let rows = inputs(&engine, tick, readers, page).await?;
-        let (next, output) = evaluate(engine, tick.clone(), rows, model.clone()).await?;
-        if records.len().saturating_add(output.len()) > next.policy.report_records {
+        let (output, undo) = evaluate(&mut engine, tick.clone(), rows, model.clone()).await?;
+        engine.commit(undo);
+        if records.len().saturating_add(output.len()) > engine.policy.report_records {
             return Err(crate::runtime::Error::Evidence(
                 "replay report record budget exceeded".into(),
             )
             .into());
         }
-        engine = next;
         records.extend(output);
     }
     Ok(Report {
@@ -463,30 +481,43 @@ async fn recover_slice(
             return Err(Error::Fork(existing[at].id().get()));
         };
         let rows = inputs(engine, tick, readers, page).await?;
-        let (proposed, expected) =
-            evaluate(engine.clone(), tick.clone(), rows, model.clone()).await?;
+        let (expected, undo) = evaluate(engine, tick.clone(), rows, model.clone()).await?;
         let mut missing = Vec::new();
+        let mut fork = None;
         for envelope in expected {
             if let Some(stored) = existing.get(at) {
                 if stored != &envelope {
-                    return Err(Error::Fork(stored.id().get()));
+                    fork = Some(stored.id().get());
+                    break;
                 }
                 at += 1;
             } else {
                 missing.push(envelope);
             }
         }
+        if let Some(seq) = fork {
+            engine.rollback(undo);
+            return Err(Error::Fork(seq));
+        }
         if !missing.is_empty() {
-            let sealed = writer
+            let sealed = match writer
                 .append(missing.iter().map(|e| e.record().clone()).collect())
-                .await?;
+                .await
+            {
+                Ok(sealed) => sealed,
+                Err(error) => {
+                    engine.rollback(undo);
+                    return Err(error.into());
+                }
+            };
             if sealed != missing {
+                engine.rollback(undo);
                 return Err(Error::Fork(
                     sealed.first().map(|e| e.id().get()).unwrap_or(0),
                 ));
             }
         }
-        *engine = proposed;
+        engine.commit(undo);
     }
     Ok(())
 }
@@ -702,17 +733,24 @@ async fn recover_unreadable(
     Ok(())
 }
 
+/// Evaluate one tick in place on the blocking worker. The engine is advanced and the undo
+/// returned: the caller commits after sealing, or rolls back. A refused tick is rolled back
+/// already. If the worker itself is lost, the engine is left empty and must be recovered.
 async fn evaluate(
-    mut engine: Engine,
+    engine: &mut Engine,
     tick: Tick,
     rows: BTreeMap<LogId, Vec<Envelope>>,
     model: Arc<dyn Model>,
-) -> Result<(Engine, Vec<Envelope>), Error> {
-    tokio::task::spawn_blocking(move || {
-        let output = engine.tick_owned(tick, rows, model.as_ref())?;
-        Ok((engine, output))
+) -> Result<(Vec<Envelope>, crate::runtime::Undo), Error> {
+    let shell = engine.shell();
+    let mut owned = std::mem::replace(engine, shell);
+    let (owned, result) = tokio::task::spawn_blocking(move || {
+        let result = owned.transaction(tick, rows, model.as_ref());
+        (owned, result)
     })
-    .await?
+    .await?;
+    *engine = owned;
+    Ok(result?)
 }
 
 /// Replay an unticked range using only monotonically merged reading event times.
@@ -799,15 +837,20 @@ pub async fn replay_derived(
                     })
                     .collect(),
             };
-            let (next, output) =
-                evaluate(engine, tick, std::mem::take(&mut pending), model.clone()).await?;
-            if records.len().saturating_add(output.len()) > next.policy.report_records {
+            let (output, undo) = evaluate(
+                &mut engine,
+                tick,
+                std::mem::take(&mut pending),
+                model.clone(),
+            )
+            .await?;
+            engine.commit(undo);
+            if records.len().saturating_add(output.len()) > engine.policy.report_records {
                 return Err(crate::runtime::Error::Evidence(
                     "replay report record budget exceeded".into(),
                 )
                 .into());
             }
-            engine = next;
             records.extend(output);
         }
         now = at;
@@ -822,8 +865,9 @@ pub async fn replay_derived(
                 .map(|(log, seq)| Position { log, seq })
                 .collect(),
         };
-        let (next, output) = evaluate(engine, tick, pending, model).await?;
-        if records.len().saturating_add(output.len()) > next.policy.report_records {
+        let (output, undo) = evaluate(&mut engine, tick, pending, model).await?;
+        engine.commit(undo);
+        if records.len().saturating_add(output.len()) > engine.policy.report_records {
             return Err(crate::runtime::Error::Evidence(
                 "replay report record budget exceeded".into(),
             )

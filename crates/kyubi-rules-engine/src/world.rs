@@ -19,8 +19,14 @@ pub(crate) struct Dated<T> {
     pub reference: RecordRef,
     pub value: T,
 }
-type PointIndex =
-    BTreeMap<(String, kyubi_core::Hash32, String, String), Option<crate::model::Point>>;
+/// Resolved points by snapshot version, definition, instance and input name; nested so a
+/// lookup borrows its names instead of building an owned key.
+pub(crate) type PointIndex = BTreeMap<
+    String,
+    BTreeMap<kyubi_core::Hash32, BTreeMap<String, BTreeMap<String, Option<crate::model::Point>>>>,
+>;
+/// Captured members of each kind, by snapshot version.
+type Members = BTreeMap<(String, String), std::sync::Arc<Vec<String>>>;
 type Subscriptions = BTreeMap<(String, String), BTreeSet<(String, String)>>;
 #[derive(Debug, Clone, Default)]
 pub(crate) struct World {
@@ -34,7 +40,7 @@ pub(crate) struct World {
     pub history_start: Option<i64>,
     pub indexed: std::sync::Arc<BTreeSet<(String, kyubi_core::Hash32)>>,
     pub points: std::sync::Arc<PointIndex>,
-    pub members: std::sync::Arc<BTreeMap<(String, String), Vec<String>>>,
+    pub members: std::sync::Arc<Members>,
     pub subscriptions: std::sync::Arc<Subscriptions>,
 }
 fn current<T>(rows: &[Dated<T>], at: i64) -> Option<&Dated<T>> {
@@ -248,8 +254,7 @@ impl World {
                 .map(|s| s.value.version.clone())
                 .collect::<BTreeSet<_>>();
             std::sync::Arc::make_mut(&mut self.indexed).retain(|(v, _)| versions.contains(v));
-            std::sync::Arc::make_mut(&mut self.points)
-                .retain(|(v, _, _, _), _| versions.contains(v));
+            std::sync::Arc::make_mut(&mut self.points).retain(|v, _| versions.contains(v));
             std::sync::Arc::make_mut(&mut self.members).retain(|(v, _), _| versions.contains(v));
             std::sync::Arc::make_mut(&mut self.subscriptions)
                 .retain(|(v, _), _| versions.contains(v));
@@ -263,14 +268,18 @@ pub(crate) struct InstanceView<'a> {
     pub world: &'a World,
     pub plan: &'a Plan,
     pub model: &'a dyn Model,
-    pub instance: String,
+    pub instance: std::borrow::Cow<'a, str>,
     pub pack: &'a Pack,
     pub chained: &'a BTreeMap<(String, String, String), kyubi_core::rules::RuleResult>,
     pub window: Option<&'a kyubi_core::rules::WindowKey>,
     pub chained_refs: &'a BTreeMap<(kyubi_core::Hash32, u32), (RecordRef, kyubi_core::Hash32)>,
 }
 impl InstanceView<'_> {
-    fn point(&self, input: &crate::plan::Input, at: i64) -> Option<crate::model::Point> {
+    fn point(
+        &self,
+        input: &crate::plan::Input,
+        at: i64,
+    ) -> Option<std::borrow::Cow<'_, crate::model::Point>> {
         let snapshot = &self.world.snapshot(at)?.value;
         let name = self
             .plan
@@ -278,20 +287,23 @@ impl InstanceView<'_> {
             .iter()
             .find(|(_, v)| std::ptr::eq(*v, input))
             .map(|(n, _)| n)?;
-        if let Some(point) = self.world.points.get(&(
-            snapshot.version.clone(),
-            self.plan.definition,
-            self.instance.clone(),
-            name.clone(),
-        )) {
-            return point.clone();
+        if let Some(point) = self
+            .world
+            .points
+            .get(&snapshot.version)
+            .and_then(|d| d.get(&self.plan.definition))
+            .and_then(|i| i.get(self.instance.as_ref()))
+            .and_then(|n| n.get(name))
+        {
+            return point.as_ref().map(std::borrow::Cow::Borrowed);
         }
         resolve_point(self.model, snapshot, self.plan, &self.instance, input)
+            .map(std::borrow::Cow::Owned)
     }
     fn chained_instance(&self, input: &crate::plan::Input, at: i64) -> Option<String> {
         let selector = input.of["instance"].as_str()?;
         if matches!(selector, "this" | "all") {
-            return Some(self.instance.clone());
+            return Some(self.instance.to_string());
         }
         let path = selector.strip_prefix("this.")?;
         self.model.thing(
@@ -385,9 +397,27 @@ impl InstanceView<'_> {
         &self,
         input: &crate::plan::Input,
         at: i64,
-    ) -> Option<(&History, crate::model::Point)> {
+    ) -> Option<(&History, std::borrow::Cow<'_, crate::model::Point>)> {
         let point = self.point(input, at)?;
         Some((self.world.histories.get(&point.channel)?, point))
+    }
+    /// The first time after `now` at which any input's held value can change by time alone,
+    /// or at which context, a pack or a setting becomes effective.
+    pub fn next_change(&self, now: i64) -> i64 {
+        let mut wake = i64::MAX;
+        for input in self.plan.inputs.values() {
+            if let Some((history, _)) = self.history(input, now) {
+                wake = wake.min(history.next_change(now, input.hold));
+            }
+        }
+        self.world
+            .snapshots
+            .iter()
+            .map(|s| s.at)
+            .chain(self.world.packs.iter().map(|s| s.at))
+            .chain(self.world.settings.values().flatten().map(|s| s.at))
+            .filter(|at| *at > now)
+            .fold(wake, i64::min)
     }
     fn converted(&self, value: Evaluated, from: &str, to: &str, at: i64) -> Evaluated {
         let pack = self.world.pack(at).map(|r| &r.value).unwrap_or(self.pack);
@@ -408,8 +438,8 @@ impl InstanceView<'_> {
             quality: value.quality,
         }
     }
-    fn channels(&self, input: &crate::plan::Input, start: i64, end: i64) -> BTreeSet<String> {
-        std::iter::once(start)
+    fn channels(&self, input: &crate::plan::Input, start: i64, end: i64) -> Vec<String> {
+        let mut channels = std::iter::once(start)
             .chain(std::iter::once(end))
             .chain(
                 self.world
@@ -418,8 +448,11 @@ impl InstanceView<'_> {
                     .filter(|s| s.at >= start && s.at <= end)
                     .map(|s| s.at),
             )
-            .filter_map(|at| self.point(input, at).map(|p| p.channel))
-            .collect()
+            .filter_map(|at| self.point(input, at).map(|p| p.channel.clone()))
+            .collect::<Vec<_>>();
+        channels.sort_unstable();
+        channels.dedup();
+        channels
     }
     pub fn lineage(&self, start: i64, end: i64) -> Vec<InputLineage> {
         let mut result = Vec::new();
@@ -427,7 +460,7 @@ impl InstanceView<'_> {
             if let Some(snapshot) = self.world.snapshot(end) {
                 for instance in self.model.instances(&snapshot.value, &self.plan.kind) {
                     let member = InstanceView {
-                        instance: instance.clone(),
+                        instance: instance.clone().into(),
                         ..self.clone_view()
                     };
                     for mut row in member.lineage(start, end) {
@@ -474,8 +507,9 @@ impl InstanceView<'_> {
             }
             let mut logs: BTreeMap<LogId, Vec<(u64, kyubi_core::Hash32, TimeSource)>> =
                 BTreeMap::new();
-            for channel in self.channels(input, start, end) {
-                let Some(history) = self.world.histories.get(&channel) else {
+            let channels = self.channels(input, start, end);
+            for channel in &channels {
+                let Some(history) = self.world.histories.get(channel) else {
                     continue;
                 };
                 let predecessor = history
@@ -491,7 +525,7 @@ impl InstanceView<'_> {
                 {
                     if self
                         .point(input, reading.at)
-                        .is_some_and(|p| p.channel == channel)
+                        .is_some_and(|p| &p.channel == channel)
                     {
                         logs.entry(reading.reference.log.clone())
                             .or_default()
@@ -503,8 +537,8 @@ impl InstanceView<'_> {
                     }
                 }
             }
-            for channel in self.channels(input, start, end) {
-                if let Some(history) = self.world.histories.get(&channel) {
+            for channel in &channels {
+                if let Some(history) = self.world.histories.get(channel) {
                     for gap in history
                         .gaps()
                         .iter()
@@ -615,7 +649,7 @@ impl View for InstanceView<'_> {
                 world: self.world,
                 plan: self.plan,
                 model: self.model,
-                instance,
+                instance: instance.into(),
                 pack: self.pack,
                 chained: self.chained,
                 window: self.window,

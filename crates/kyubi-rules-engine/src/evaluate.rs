@@ -897,9 +897,11 @@ fn call(
     }
     let input = atom(first).unwrap_or("");
     if args.len() == 1 {
+        if name == "last" {
+            return Ok(view.value(input, at));
+        }
         let samples = view.samples(input, i64::MIN, at);
         return Ok(match name {
-            "last" => view.value(input, at),
             "previous" => samples
                 .iter()
                 .rev()

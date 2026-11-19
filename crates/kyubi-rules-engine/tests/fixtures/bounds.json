@@ -1,10 +1,12 @@
 {
   "load": {"points": 2000, "rules": 100, "groups": 1, "ticks": 100, "reading_every": 1, "checkpoint_every": 1000000},
+  "realistic": {"points": 2000, "rules": 100, "groups": 1, "ticks": 100, "reading_every": 1, "checkpoint_every": 1000000, "change_percent": 5},
   "restart": {"points": 20000, "rules": 100, "groups": 100, "ticks": 10, "reading_every": 1000000, "checkpoint_every": 10},
   "month": {"points": 1000, "rules": 1, "groups": 1, "ticks": 2592000, "reading_every": 3600, "checkpoint_every": 86400},
   "checkpoint_bytes": 15000000,
   "rule_state_budget": 32000000,
   "output_records_per_tick": 500000,
   "restart_seconds": 60,
-  "maximum_resident_bytes": 6442450944
+  "maximum_resident_bytes": 6442450944,
+  "evaluation_workers": 4
 }

@@ -2,6 +2,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 pub mod checkpoint;
 pub(crate) mod recovery;
+mod slots;
 use crate::{
     evaluate::{self, Evaluated, View},
     model::Model,
@@ -16,6 +17,7 @@ use kyubi_core::rules::{
 };
 use kyubi_core::{Envelope, Hash32, LogId, LogKind, Record, RecordRef, SeqId};
 use kyubi_rules_lang::{expression::Expression, pack::Pack};
+use slots::{Slots, Small};
 
 /// An engine refusal never advances the caller's durable input bookmark.
 #[derive(Debug, thiserror::Error)]
@@ -60,12 +62,57 @@ struct Pending {
     end: i64,
     previous: Option<RuleResult>,
 }
+/// The part of a result that "last value" readers rebuild: sealed only when it changes.
+#[derive(Debug, Clone, PartialEq)]
+struct Outcome {
+    truth: ResultTruth,
+    value: Value,
+    complete: bool,
+    quality: Quality,
+}
+/// The last sealed result of a slot, as the checkpoint ("birth") carries it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Last {
+    /// Flag truth, or not a flag.
+    pub truth: ResultTruth,
+    /// Value carried with the result.
+    pub value: Value,
+    /// Whether known inputs decided it.
+    pub complete: bool,
+    /// Good or uncertain.
+    pub quality: Quality,
+    /// Event time of the sealed result.
+    pub event_time: i64,
+    /// Whether the sealed result was final.
+    pub final_result: bool,
+}
+impl Last {
+    fn of(r: &RuleResult) -> Self {
+        Self {
+            truth: r.truth,
+            value: r.value.clone(),
+            complete: r.complete,
+            quality: r.quality,
+            event_time: r.event_time,
+            final_result: r.final_result,
+        }
+    }
+    fn same(&self, o: &Outcome) -> bool {
+        self.truth == o.truth
+            && self.value == o.value
+            && self.complete == o.complete
+            && self.quality == o.quality
+    }
+}
 #[derive(Debug, Clone, Default)]
 struct Slot {
-    windows: BTreeMap<Hash32, Pending>,
-    last_values: BTreeMap<String, Value>,
-    edges: BTreeMap<usize, Truth>,
-    last_every: BTreeMap<usize, i64>,
+    /// Transaction that last journaled this slot (runtime only; never checkpointed).
+    journaled: u64,
+    last: Option<Last>,
+    windows: Small<Hash32, Pending>,
+    last_values: Small<String, Value>,
+    edges: Small<usize, Truth>,
+    last_every: Small<usize, i64>,
     incident: Option<IncidentEvent>,
     incident_start: Option<i64>,
     incident_provisional: bool,
@@ -91,7 +138,7 @@ pub struct Engine {
     pub(crate) plans: Vec<std::sync::Arc<Plan>>,
     pub(crate) pack: Pack,
     pub(crate) world: World,
-    slots: BTreeMap<(String, String), Slot>,
+    slots: Slots,
     consumers: BTreeSet<String>,
     blocked: BTreeSet<String>,
     refused_cycles: BTreeSet<String>,
@@ -108,8 +155,263 @@ pub struct Engine {
     retained_sizes: BTreeMap<(LogId, SeqId), usize>,
     retained_bytes: usize,
     intent_policy: Hash32,
+    order: PlanOrder,
+    meter: Option<Meter>,
+    phases: Phases,
+    dormant: BTreeMap<String, Dormant>,
+}
+/// Slots whose next visit is provably a no-op until a known time, per rule (a cache:
+/// never sealed or checkpointed; clearing it only costs evaluations). A slot sleeps when no
+/// trigger fired, no window is pending and its availability cannot change by time alone;
+/// it wakes at the next boundary of its inputs (a held value expiring, a future-dated
+/// reading or metadata becoming effective), on any changed reading, and on any metadata.
+#[derive(Debug, Clone)]
+struct Dormant {
+    version: String,
+    positions: BTreeMap<String, usize>,
+    /// Per member: (time it fell asleep, time it must wake).
+    asleep: Vec<Option<(i64, i64)>>,
+}
+/// One rule's share of a parallel tick pass: its slots and dormancy, taken out of the
+/// engine for the worker, and the unsealed records it produced.
+struct Job<'w> {
+    plan: std::sync::Arc<Plan>,
+    instances: Vec<&'w str>,
+    slots: BTreeMap<String, Slot>,
+    dormant: Option<Dormant>,
+    generation: Option<u64>,
+    journal: Vec<(String, Option<Box<Slot>>)>,
+    records: Vec<RulesRecord>,
+    visited: u64,
+    error: Option<Error>,
+}
+impl Job<'_> {
+    fn run(&mut self, ctx: &Ctx<'_>, at: i64, now: i64, trigger: &RecordRef, model: &dyn Model) {
+        for &instance in &self.instances {
+            let position = self
+                .dormant
+                .as_ref()
+                .and_then(|d| d.positions.get(instance).copied());
+            if let (Some(position), Some(d)) = (position, self.dormant.as_mut()) {
+                if d.asleep[position].is_some_and(|(_, until)| at < until) {
+                    continue;
+                }
+                d.asleep[position] = None;
+            }
+            self.visited += 1;
+            let fresh = !self.slots.contains_key(instance);
+            if fresh {
+                self.slots.insert(instance.to_owned(), Slot::default());
+            }
+            let Some(slot) = self.slots.get_mut(instance) else {
+                continue;
+            };
+            if let Some(old) = self
+                .generation
+                .and_then(|g| slots::first_write(slot, g, fresh))
+            {
+                self.journal.push((instance.to_owned(), old));
+            }
+            let visited = ctx.visit(
+                &self.plan,
+                instance,
+                slot,
+                at,
+                now,
+                trigger,
+                true,
+                model,
+                &mut self.records,
+            );
+            let sleep = match &visited {
+                Ok(Some((false, Some(complete)))) => {
+                    slot.windows.is_empty()
+                        && (*complete || slot.health)
+                        && !ctx.degraded.contains_key(self.plan.id.as_str())
+                }
+                _ => false,
+            };
+            if let (true, Some(position)) = (sleep, position) {
+                let until = ctx.wake_at(&self.plan, instance, at, model);
+                if let Some(d) = self.dormant.as_mut() {
+                    d.asleep[position] = Some((at, until));
+                }
+            }
+            if let Err(error) = visited {
+                self.error = Some(error);
+                return;
+            }
+        }
+    }
+}
+/// One slot a reading wakes, in a batched reading pass.
+struct Wake<'w> {
+    reading: usize,
+    at: i64,
+    trigger: &'w RecordRef,
+    instance: &'w str,
+    repeat: Option<(i64, i64, i64)>,
+    metadata: i64,
+}
+/// One rule's share of a batched reading pass, records kept per reading.
+struct Batch<'w> {
+    plan: std::sync::Arc<Plan>,
+    slots: BTreeMap<String, Slot>,
+    dormant: Option<Dormant>,
+    generation: Option<u64>,
+    journal: Vec<(String, Option<Box<Slot>>)>,
+    visits: Vec<Wake<'w>>,
+    records: Vec<(usize, Vec<RulesRecord>)>,
+    visited: u64,
+    error: Option<Error>,
+}
+impl Batch<'_> {
+    fn run(&mut self, ctx: &Ctx<'_>, now: i64, model: &dyn Model) {
+        let hold = self.plan.inputs.values().map(|i| i.hold).min().unwrap_or(0);
+        for wake in &self.visits {
+            let position = self
+                .dormant
+                .as_ref()
+                .and_then(|d| d.positions.get(wake.instance).copied());
+            if let (Some(position), Some(d)) = (position, self.dormant.as_mut()) {
+                let asleep = d.asleep[position];
+                let kept = match (asleep, wake.repeat) {
+                    (Some((since, until)), Some((at, previous, later)))
+                        if at >= since
+                            && at < until
+                            && at.abs_diff(previous) <= hold.unsigned_abs() =>
+                    {
+                        Some((
+                            since,
+                            at.saturating_add(hold.abs())
+                                .saturating_add(1)
+                                .min(later)
+                                .min(wake.metadata),
+                        ))
+                    }
+                    _ => None,
+                };
+                d.asleep[position] = kept;
+                if kept.is_some() {
+                    continue;
+                }
+            }
+            self.visited += 1;
+            let fresh = !self.slots.contains_key(wake.instance);
+            if fresh {
+                self.slots.insert(wake.instance.to_owned(), Slot::default());
+            }
+            let Some(slot) = self.slots.get_mut(wake.instance) else {
+                continue;
+            };
+            if let Some(old) = self
+                .generation
+                .and_then(|g| slots::first_write(slot, g, fresh))
+            {
+                self.journal.push((wake.instance.to_owned(), old));
+            }
+            let mut records = Vec::new();
+            let visited = ctx.visit(
+                &self.plan,
+                wake.instance,
+                slot,
+                wake.at,
+                now,
+                wake.trigger,
+                false,
+                model,
+                &mut records,
+            );
+            if !records.is_empty() {
+                self.records.push((wake.reading, records));
+            }
+            if let Err(error) = visited {
+                self.error = Some(error);
+                return;
+            }
+        }
+    }
+}
+/// Whether a rule's slots can sleep: on-change triggers over its own inputs only, no
+/// windows, no selector, no set or chained inputs. Everything else is visited every tick.
+fn can_sleep(plan: &Plan) -> bool {
+    !plan.across
+        && plan.selector.is_none()
+        && plan.windows.is_empty()
+        && !plan.triggers.is_empty()
+        && plan
+            .triggers
+            .iter()
+            .all(|t| matches!(t, Trigger::Change(_, _)))
+        && plan.inputs.values().all(|i| i.of.get("result").is_none())
+}
+/// A reading that repeats the held value: same value and quality as the latest earlier
+/// reading, in time order, inside that reading's hold, with no gap or metadata between.
+struct Repeat {
+    at: i64,
+    since: i64,
+    /// Earliest later-dated reading of the channel, if any.
+    later: i64,
+}
+/// Where the last tick's time went, in nanoseconds of the injected meter clock. Measured
+/// only when a meter is injected; never part of state, records or their order.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Phases {
+    /// Validating and merging the tick's input records into the evaluation world.
+    pub inputs: u64,
+    /// Evaluating woken slots (triggers, windows, results, incidents), excluding encode.
+    pub evaluate: u64,
+    /// Encoding and sealing output records, including checkpoints.
+    pub encode: u64,
+    /// Pruning evidence and history no longer needed by any open window.
+    pub retain: u64,
+    /// Scheduling the next wake-up.
+    pub wake: u64,
+    /// Durable append of the output (host only).
+    pub append: u64,
+    /// Slots evaluated in this tick.
+    pub slots: u64,
+    /// Records sealed in this tick.
+    pub records: u64,
+}
+#[derive(Clone)]
+struct Meter(std::sync::Arc<dyn kyubi_core::retry::Clock>);
+impl std::fmt::Debug for Meter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Meter")
+    }
+}
+/// What undoes a tick: the engine without its slots as it was before (slots are restored
+/// from their own journal of first writes).
+#[derive(Debug)]
+pub(crate) struct Undo {
+    base: Box<Engine>,
+}
+/// Plan position by rule id, rebuilt whenever the admitted plans change (checked by identity).
+#[derive(Debug, Clone, Default)]
+struct PlanOrder {
+    plans: Vec<usize>,
+    index: std::sync::Arc<BTreeMap<String, usize>>,
 }
 impl Engine {
+    fn plan_order(&mut self) -> std::sync::Arc<BTreeMap<String, usize>> {
+        let current = self
+            .plans
+            .iter()
+            .map(|p| std::sync::Arc::as_ptr(p) as usize)
+            .collect::<Vec<_>>();
+        if current != self.order.plans {
+            self.order.index = std::sync::Arc::new(
+                self.plans
+                    .iter()
+                    .enumerate()
+                    .map(|(i, p)| (p.id.as_str().to_owned(), i))
+                    .collect(),
+            );
+            self.order.plans = current;
+        }
+        self.order.index.clone()
+    }
     /// Construct a single-site evaluator from explicitly admitted plans and captured pack data.
     /// # Errors
     /// Refuses wrong output log and invalid bounds. Invalid graph components get
@@ -152,7 +454,7 @@ impl Engine {
             plans,
             pack,
             world: World::default(),
-            slots: BTreeMap::new(),
+            slots: Slots::default(),
             chained: BTreeMap::new(),
             chained_refs: BTreeMap::new(),
             positions: BTreeMap::new(),
@@ -165,7 +467,67 @@ impl Engine {
             retained_sizes: BTreeMap::new(),
             retained_bytes: 0,
             intent_policy,
+            order: PlanOrder::default(),
+            meter: None,
+            phases: Phases::default(),
+            dormant: BTreeMap::new(),
         })
+    }
+    /// What one slot visit reads, borrowed from this engine.
+    pub(crate) fn ctx(&self) -> Ctx<'_> {
+        Ctx {
+            site: &self.site,
+            policy: &self.policy,
+            pack: &self.pack,
+            world: &self.world,
+            chained: &self.chained,
+            chained_refs: &self.chained_refs,
+            consumers: &self.consumers,
+            degraded: &self.degraded,
+            intent_policy: self.intent_policy,
+        }
+    }
+    /// Seal records produced by a visit, in their order.
+    fn seal_all(
+        &mut self,
+        records: Vec<RulesRecord>,
+        out: &mut Vec<Envelope>,
+    ) -> Result<(), Error> {
+        for record in records {
+            self.emit(record, out)?;
+        }
+        Ok(())
+    }
+    pub(crate) fn health(
+        &mut self,
+        plan: &Plan,
+        instance: &str,
+        state: HealthState,
+        since: i64,
+        detail: &str,
+        out: &mut Vec<Envelope>,
+    ) -> Result<(), Error> {
+        let mut records = Vec::new();
+        self.ctx()
+            .health(plan, instance, state, since, detail, &mut records)?;
+        self.seal_all(records, out)
+    }
+    /// Measure each tick's phases with this monotonic clock (diagnostics only).
+    pub fn meter(&mut self, clock: std::sync::Arc<dyn kyubi_core::retry::Clock>) {
+        self.meter = Some(Meter(clock));
+    }
+    /// Phase timings of the last tick; all zero without a meter.
+    pub fn phases(&self) -> Phases {
+        self.phases
+    }
+    pub(crate) fn record_append(&mut self, nanos: u64) {
+        self.phases.append = nanos;
+    }
+    pub(crate) fn clock(&self) -> u64 {
+        self.meter
+            .as_ref()
+            .map(|m| u64::try_from(m.0.now().as_nanos()).unwrap_or(u64::MAX))
+            .unwrap_or(0)
     }
     /// Effective runtime bounds after the latest sealed tick.
     pub fn policy(&self) -> &Policy {
@@ -212,6 +574,7 @@ impl Engine {
         for (name, target) in [
             ("checkpoint_bytes", &mut policy.checkpoint_bytes),
             ("rule_state_budget", &mut policy.rule_state_budget),
+            ("evaluation_workers", &mut policy.evaluation_workers),
         ] {
             match self.world.setting(name, at) {
                 Value::Unknown => {}
@@ -221,7 +584,7 @@ impl Engine {
                 }
                 _ => {
                     return Err(Error::Evidence(format!(
-                        "setting {name} requires an integer byte count"
+                        "setting {name} requires an integer count"
                     )));
                 }
             }
@@ -285,24 +648,95 @@ impl Engine {
                 .all(|(log, values)| values.is_empty() && self.positions.contains_key(log))
         {
             RulesRecord::Tick(tick.clone()).validate()?;
+            self.phases = Phases::default();
             let mut output = Vec::new();
             self.emit(RulesRecord::Tick(tick.clone()), &mut output)?;
             self.now = Some(tick.event_time);
             return Ok(output);
         }
-        let mut next = self.clone();
-        let output = next.apply_tick(tick, rows, model)?;
-        *self = next;
+        let (output, undo) = self.transaction(tick, rows, model)?;
+        self.commit(undo);
         Ok(output)
     }
-    // The host already owns a disposable proposed state; avoid a second transaction clone.
-    pub(crate) fn tick_owned(
+    /// Evaluate one tick in place and keep what it needs to be undone. The caller seals the
+    /// output, then commits; if sealing fails it rolls back and the engine is as before.
+    /// No copy of the slots is made: only slots the tick writes are saved, on first write.
+    /// # Errors
+    /// As `tick`; on error the engine is already rolled back.
+    pub(crate) fn transaction(
         &mut self,
         tick: Tick,
         rows: BTreeMap<LogId, Vec<Envelope>>,
         model: &dyn Model,
-    ) -> Result<Vec<Envelope>, Error> {
-        self.apply_tick(tick, rows, model)
+    ) -> Result<(Vec<Envelope>, Undo), Error> {
+        let undo = self.begin();
+        match self.apply_tick(tick, rows, model) {
+            Ok(output) => Ok((output, undo)),
+            Err(error) => {
+                self.rollback(undo);
+                Err(error)
+            }
+        }
+    }
+    fn begin(&mut self) -> Undo {
+        let slots = std::mem::take(&mut self.slots);
+        let dormant = std::mem::take(&mut self.dormant);
+        let base = Box::new(self.clone());
+        self.slots = slots;
+        self.dormant = dormant;
+        self.slots.begin();
+        Undo { base }
+    }
+    /// Keep a sealed tick's changes.
+    pub(crate) fn commit(&mut self, _undo: Undo) {
+        self.slots.commit();
+    }
+    /// Return to the state before the tick: saved slots restored, the rest put back.
+    pub(crate) fn rollback(&mut self, undo: Undo) {
+        self.slots.rollback();
+        let slots = std::mem::take(&mut self.slots);
+        let meter = self.meter.take();
+        let phases = self.phases;
+        *self = *undo.base;
+        self.slots = slots;
+        self.meter = meter;
+        self.phases = phases;
+        // Dormancy is a cache; after an undo every slot is visited again.
+        self.dormant.clear();
+    }
+    /// The same configuration with no state, left in place while a worker owns the engine.
+    /// If the worker is lost, this is what remains: recover it from the rules log.
+    pub(crate) fn shell(&self) -> Self {
+        Self {
+            site: self.site.clone(),
+            log: self.log.clone(),
+            policy: self.policy.clone(),
+            base_policy: self.base_policy.clone(),
+            plans: self.plans.clone(),
+            pack: self.pack.clone(),
+            world: World::default(),
+            slots: Slots::default(),
+            consumers: self.consumers.clone(),
+            blocked: self.blocked.clone(),
+            refused_cycles: self.refused_cycles.clone(),
+            degraded: BTreeMap::new(),
+            chained: BTreeMap::new(),
+            chained_refs: BTreeMap::new(),
+            positions: BTreeMap::new(),
+            input_heads: BTreeMap::new(),
+            pending_definitions: BTreeMap::new(),
+            now: None,
+            next_wake: None,
+            head: None,
+            retained: Vec::new(),
+            retained_sizes: BTreeMap::new(),
+            retained_bytes: 0,
+            intent_policy: self.intent_policy,
+            order: PlanOrder::default(),
+            meter: self.meter.clone(),
+            phases: Phases::default(),
+            dormant: BTreeMap::new(),
+        }
     }
     fn retain_evidence(&mut self, log: LogId, envelope: Envelope, at: i64) {
         let bytes = Envelope::stored_len(envelope.record());
@@ -312,6 +746,13 @@ impl Engine {
         self.retained.push((log, std::sync::Arc::new(envelope), at));
     }
     fn emit(&mut self, record: RulesRecord, out: &mut Vec<Envelope>) -> Result<(), Error> {
+        let started = self.clock();
+        let result = self.seal(record, out);
+        self.phases.encode += self.clock().saturating_sub(started);
+        self.phases.records += 1;
+        result
+    }
+    fn seal(&mut self, record: RulesRecord, out: &mut Vec<Envelope>) -> Result<(), Error> {
         if out.len() >= self.policy.output_records_per_tick {
             return Err(Error::Evidence(
                 "output_records_per_tick exceeded; bookmark not advanced".into(),
@@ -436,25 +877,56 @@ impl Engine {
                                     ));
                             }
                         }
-                        std::sync::Arc::make_mut(&mut self.world.points).insert(
-                            (
-                                snapshot.value.version.clone(),
-                                plan.definition,
-                                instance.clone(),
-                                name.clone(),
-                            ),
-                            point,
-                        );
+                        std::sync::Arc::make_mut(&mut self.world.points)
+                            .entry(snapshot.value.version.clone())
+                            .or_default()
+                            .entry(plan.definition)
+                            .or_default()
+                            .entry(instance.clone())
+                            .or_default()
+                            .insert(name.clone(), point);
                     }
                 }
-                std::sync::Arc::make_mut(&mut self.world.members)
-                    .insert((snapshot.value.version.clone(), plan.kind.clone()), members);
+                std::sync::Arc::make_mut(&mut self.world.members).insert(
+                    (snapshot.value.version.clone(), plan.kind.clone()),
+                    std::sync::Arc::new(members),
+                );
                 std::sync::Arc::make_mut(&mut self.world.indexed).insert(key);
             }
         }
         Ok(())
     }
     fn apply_tick(
+        &mut self,
+        tick: Tick,
+        rows: BTreeMap<LogId, Vec<Envelope>>,
+        model: &dyn Model,
+    ) -> Result<Vec<Envelope>, Error> {
+        self.phases = Phases::default();
+        let started = self.clock();
+        let out = self.apply_tick_timed(tick, rows, model);
+        let total = self.clock().saturating_sub(started);
+        let p = &mut self.phases;
+        p.inputs = total.saturating_sub(p.evaluate + p.encode + p.retain + p.wake);
+        out
+    }
+    fn evaluate_all(
+        &mut self,
+        at: i64,
+        now: i64,
+        trigger: &RecordRef,
+        is_tick: bool,
+        model: &dyn Model,
+        out: &mut Vec<Envelope>,
+    ) -> Result<(), Error> {
+        let started = self.clock();
+        let encoded = self.phases.encode;
+        let result = self.evaluate_slots(at, now, trigger, is_tick, model, out);
+        let spent = self.clock().saturating_sub(started);
+        self.phases.evaluate += spent.saturating_sub(self.phases.encode - encoded);
+        result
+    }
+    fn apply_tick_timed(
         &mut self,
         tick: Tick,
         mut rows: BTreeMap<LogId, Vec<Envelope>>,
@@ -553,6 +1025,14 @@ impl Engine {
             return Err(Error::Order);
         }
         self.policy = effective;
+        // Any metadata (context, pack, settings, definitions) or bound change wakes every slot.
+        if policy_changed
+            || merged
+                .iter()
+                .any(|(_, e)| !matches!(e.record(), Record::RawPayload(_) | Record::DataGap(_)))
+        {
+            self.dormant.clear();
+        }
         self.index(model)?;
         let mut out = Vec::new();
         self.emit(RulesRecord::Tick(tick.clone()), &mut out)?;
@@ -582,6 +1062,13 @@ impl Engine {
                 Record::Rules(RulesRecord::RuleDefinition(_) | RulesRecord::BindingDefinition(_))
             )
         });
+        self.index(model)?;
+        let merged = if self.batchable(&merged) {
+            self.evaluate_batch(merged, tick.event_time, model, &mut out)?;
+            Vec::new()
+        } else {
+            merged
+        };
         for (log, envelope) in merged {
             if matches!(envelope.record(),Record::Rules(RulesRecord::SettingsRevision(s)) if s.site != self.site)
             {
@@ -627,9 +1114,9 @@ impl Engine {
                 self.pending_definitions.remove(id.as_str());
                 let instances = self
                     .slots
-                    .keys()
-                    .filter(|(rule, _)| rule == id.as_str())
-                    .map(|(_, instance)| {
+                    .instances(id.as_str())
+                    .into_iter()
+                    .map(|instance| {
                         if instance.is_empty() {
                             InstanceKey::Across
                         } else {
@@ -655,7 +1142,13 @@ impl Engine {
                     )?;
                 }
             }
-            self.index(model)?;
+            // Indexes follow context and definitions; a reading or gap never changes them.
+            if !matches!(
+                envelope.record(),
+                Record::RawPayload(_) | Record::DataGap(_)
+            ) {
+                self.index(model)?;
+            }
             self.retain_evidence(log.clone(), envelope.clone(), tick.event_time);
             if matches!(
                 envelope.record(),
@@ -699,6 +1192,7 @@ impl Engine {
         )?;
         self.positions = requested;
         self.now = Some(tick.event_time);
+        let retaining = self.clock();
         let horizon = self.plans.iter().map(|p| p.horizon).max().unwrap_or(0);
         let cutoff = tick.event_time.saturating_sub(horizon);
         self.world.prune(cutoff);
@@ -809,10 +1303,17 @@ impl Engine {
                 "checkpoint evidence retention budget exceeded".into(),
             ));
         }
+        self.phases.retain = self.clock().saturating_sub(retaining);
         if tick.event_time.rem_euclid(self.policy.checkpoint_interval) == 0 {
+            let started = self.clock();
+            let encoded = self.phases.encode;
             self.checkpoint(&mut out)?;
+            let spent = self.clock().saturating_sub(started);
+            self.phases.encode += spent.saturating_sub(self.phases.encode - encoded);
         }
+        let waking = self.clock();
         self.schedule_idle();
+        self.phases.wake = self.clock().saturating_sub(waking);
         Ok(out)
     }
     fn schedule_idle(&mut self) {
@@ -848,10 +1349,15 @@ impl Engine {
                 }
             }
         }
-        for ((rule, _), slot) in &self.slots {
-            if let Some(plan) = self.plans.iter().find(|p| p.id.as_str() == rule) {
+        let plans = self
+            .plans
+            .iter()
+            .map(|p| (p.id.as_str(), p.late))
+            .collect::<BTreeMap<_, _>>();
+        for (rule, _, slot) in self.slots.iter() {
+            if let Some(late) = plans.get(rule).copied() {
                 for pending in slot.windows.values() {
-                    let close = pending.end.saturating_add(plan.late);
+                    let close = pending.end.saturating_add(late);
                     if close > now {
                         wake = wake.min(close);
                     }
@@ -880,7 +1386,7 @@ impl Engine {
         }
         self.next_wake = Some(wake);
     }
-    fn evaluate_all(
+    fn evaluate_slots(
         &mut self,
         at: i64,
         now: i64,
@@ -889,413 +1395,555 @@ impl Engine {
         model: &dyn Model,
         out: &mut Vec<Envelope>,
     ) -> Result<(), Error> {
-        for plan in self.plans.clone() {
+        let Some(snapshot) = self.world.snapshot(at) else {
+            return Ok(());
+        };
+        let version = snapshot.value.version.clone();
+        let affected = self
+            .retained
+            .last()
+            .filter(|(log, envelope, _)| {
+                !is_tick && log == &trigger.log && envelope.id() == trigger.seq
+            })
+            .and_then(|(_, envelope, _)| match envelope.record() {
+                Record::RawPayload(r) => Some(r.channel.id().to_string()),
+                Record::DataGap(g) => Some(g.channel.to_string()),
+                _ => None,
+            });
+        let repeat = affected
+            .as_ref()
+            .and_then(|channel| self.repeat(channel, trigger));
+        // Next context, pack or setting effective after a repeated reading: a sleeping slot
+        // extended by the repeat must still wake for it.
+        let metadata_after = |world: &World, after: i64| {
+            world
+                .snapshots
+                .iter()
+                .map(|s| s.at)
+                .chain(world.packs.iter().map(|s| s.at))
+                .chain(world.settings.values().flatten().map(|s| s.at))
+                .filter(|at| *at > after)
+                .min()
+                .unwrap_or(i64::MAX)
+        };
+        let repeat_metadata = repeat.as_ref().map(|r| metadata_after(&self.world, r.at));
+        // A reading wakes only the slots subscribed to its channel (inputs index); every
+        // other trigger visits each plan's members. Plans keep their dependency order.
+        let subscriptions = self.world.subscriptions.clone();
+        let mut held = Vec::new();
+        let work: Vec<(std::sync::Arc<Plan>, Vec<&str>)> = if let Some(channel) = &affected {
+            let Some(set) = subscriptions.get(&(version.clone(), channel.clone())) else {
+                return Ok(());
+            };
+            let order = self.plan_order();
+            let mut groups = BTreeMap::<usize, Vec<&str>>::new();
+            for (rule, instance) in set {
+                if let Some(index) = order.get(rule.as_str()) {
+                    groups.entry(*index).or_default().push(instance.as_str());
+                }
+            }
+            groups
+                .into_iter()
+                .map(|(i, instances)| (self.plans[i].clone(), instances))
+                .collect()
+        } else {
+            for plan in &self.plans {
+                held.push((
+                    plan.clone(),
+                    self.world
+                        .members
+                        .get(&(version.clone(), plan.kind.clone()))
+                        .cloned()
+                        .unwrap_or_else(|| {
+                            std::sync::Arc::new(model.instances(&snapshot.value, &plan.kind))
+                        }),
+                ));
+            }
+            held.iter()
+                .map(|(plan, members)| (plan.clone(), members.iter().map(String::as_str).collect()))
+                .collect()
+        };
+        // Independent rules of one tick pass (neither reading nor feeding another rule's
+        // result) run together on the configured workers; their records are sealed in rule
+        // order afterwards, so the output is byte-identical to the serial pass.
+        let independent = |engine: &Self, plan: &Plan| {
+            !engine.blocked.contains(plan.id.as_str())
+                && !engine.consumers.contains(plan.id.as_str())
+                && plan.inputs.values().all(|i| i.of.get("result").is_none())
+        };
+        let mut skip_until = 0;
+        for (index, (plan, instances)) in work.iter().enumerate() {
+            if index < skip_until {
+                continue;
+            }
+            if is_tick && self.policy.evaluation_workers > 1 && independent(self, plan) {
+                let end = index
+                    + work[index..]
+                        .iter()
+                        .take_while(|(p, _)| independent(self, p))
+                        .count();
+                if end - index > 1 {
+                    self.evaluate_group(&work[index..end], &version, at, now, trigger, model, out)?;
+                    skip_until = end;
+                    continue;
+                }
+            }
             if self.blocked.contains(plan.id.as_str()) {
                 continue;
             }
-            let Some(snapshot) = self.world.snapshot(at) else {
-                continue;
-            };
-            let affected = self
-                .retained
-                .last()
-                .filter(|(log, envelope, _)| {
-                    !is_tick && log == &trigger.log && envelope.id() == trigger.seq
-                })
-                .and_then(|(_, envelope, _)| match envelope.record() {
-                    Record::RawPayload(r) => Some(r.channel.id().to_string()),
-                    Record::DataGap(g) => Some(g.channel.to_string()),
-                    _ => None,
-                });
-            let mut instances = if let Some(channel) = affected {
-                self.world
-                    .subscriptions
-                    .get(&(snapshot.value.version.clone(), channel))
-                    .map(|members| {
-                        members
-                            .iter()
-                            .filter(|(rule, _)| rule == plan.id.as_str())
-                            .map(|(_, instance)| instance.clone())
-                            .collect()
-                    })
-                    .unwrap_or_default()
-            } else {
-                self.world
-                    .members
-                    .get(&(snapshot.value.version.clone(), plan.kind.clone()))
-                    .cloned()
-                    .unwrap_or_else(|| model.instances(&snapshot.value, &plan.kind))
-            };
             if instances.len() > self.policy.instances_per_rule {
                 return Err(Error::Evidence(format!(
                     "{} instance budget exceeded",
                     plan.id.as_str()
                 )));
             }
-            if plan.across && !instances.is_empty() {
-                instances = vec![String::new()];
-            }
-            for instance in instances {
-                let mut cost = self.policy.expression_cost;
-                let slot_key = (plan.id.as_str().into(), instance.clone());
-                let mut slot = self.slots.remove(&slot_key).unwrap_or_default();
-                let pack = self.world.pack(at).map(|p| &p.value).unwrap_or(&self.pack);
-                let view = InstanceView {
-                    world: &self.world,
-                    plan: &plan,
-                    model,
-                    instance: instance.clone(),
-                    pack,
-                    chained: &self.chained,
-                    window: None,
-                    chained_refs: &self.chained_refs,
-                };
-                if let Some(selector) = &plan.selector
-                    && !plan.across
-                    && eval(selector, &plan, &view, pack, at, &mut cost)?.truth() != Truth::True
-                {
-                    self.slots.insert(slot_key, slot);
-                    continue;
-                }
-                let fired = !self.degraded.contains_key(plan.id.as_str())
-                    && triggers(&plan, &view, pack, &mut slot, at, is_tick, &mut cost)?;
-                if !is_tick && !plan.windows.is_empty() {
-                    for window in plan.windows.values() {
-                        let mut end = at
-                            .div_euclid(window.interval)
-                            .saturating_mul(window.interval);
-                        if end < at {
-                            end = end.saturating_add(window.interval);
-                        }
-                        while end <= at.saturating_add(window.span)
-                            && slot.closed_until.is_some_and(|closed| end <= closed)
-                        {
-                            self.emit(
-                                RulesRecord::RuleSkip(RuleSkip {
-                                    site: self.site.clone(),
-                                    rule_id: plan.id.clone(),
-                                    rule_def: plan.definition,
-                                    instance: instance_key(&plan, &instance),
-                                    window: WindowKey::Span(end.saturating_sub(window.span), end),
-                                    reading: trigger.clone(),
-                                    reason: SkipReason::AfterClose,
-                                }),
-                                out,
-                            )?;
-                            let Some(next) = end.checked_add(window.interval) else {
-                                break;
-                            };
-                            end = next;
-                        }
-                    }
-                }
-                if fired || (is_tick && !plan.windows.is_empty()) {
-                    let windows = if plan.windows.is_empty() {
-                        vec![(WindowKey::Trigger(trigger.clone()), at)]
-                    } else {
-                        plan.windows
-                            .values()
-                            .map(|w| {
-                                let end = if is_tick {
-                                    at.div_euclid(w.interval) * w.interval
-                                } else {
-                                    at.div_euclid(w.interval)
-                                        .saturating_add(1)
-                                        .saturating_mul(w.interval)
-                                };
-                                (WindowKey::Span(end.saturating_sub(w.span), end), end)
+            let instances: &[&str] = if plan.across && !instances.is_empty() {
+                &[""]
+            } else {
+                instances
+            };
+            let sleeps = self.prepare_dormant(plan, &version);
+            let hold = plan.inputs.values().map(|i| i.hold).min().unwrap_or(0);
+            let single = plan.inputs.len() == 1;
+            for &instance in instances {
+                // A sleeping slot stays asleep through its due time and through readings
+                // that repeat its held value; anything else wakes it for a full visit.
+                let position = sleeps
+                    .then(|| {
+                        self.dormant
+                            .get(plan.id.as_str())
+                            .and_then(|d| d.positions.get(instance).copied())
+                    })
+                    .flatten();
+                if let Some(position) = position {
+                    let asleep = self
+                        .dormant
+                        .get(plan.id.as_str())
+                        .and_then(|d| d.asleep[position]);
+                    let keep = asleep.is_some_and(|(since, until)| {
+                        if is_tick {
+                            at < until
+                        } else {
+                            repeat.as_ref().is_some_and(|r| {
+                                r.at >= since
+                                    && r.at < until
+                                    && r.at.abs_diff(r.since) <= hold.unsigned_abs()
                             })
-                            .collect()
-                    };
-                    for (window, end) in windows {
-                        if slot.closed_until.is_some_and(|closed| end <= closed) {
-                            continue;
                         }
-                        let episode = Episode {
-                            binding: BindingId {
-                                site: self.site.clone(),
-                                rule: plan.id.clone(),
-                            },
-                            instance: instance_key(&plan, &instance),
-                            window: window.clone(),
-                        };
-                        slot.windows
-                            .entry(episode.result_key(&plan.definition, &plan.binding))
-                            .or_insert(Pending {
-                                window,
-                                end,
-                                previous: None,
-                            });
-                    }
-                }
-                if slot.windows.len() > self.policy.windows_per_instance {
-                    return Err(Error::Evidence("provisional window budget exceeded".into()));
-                }
-                let had_pending = !slot.windows.is_empty();
-                let mut keys = slot.windows.keys().copied().collect::<Vec<_>>();
-                keys.sort_by_key(|key| slot.windows.get(key).map(|w| (w.end, *key)));
-                for key in keys {
-                    let Some(mut pending) = slot.windows.remove(&key) else {
-                        continue;
-                    };
-                    let upstream_final = InstanceView {
-                        world: &self.world,
-                        plan: &plan,
-                        model,
-                        instance: instance.clone(),
-                        pack: &self.pack,
-                        chained: &self.chained,
-                        window: Some(&pending.window),
-                        chained_refs: &self.chained_refs,
-                    }
-                    .upstream_final(pending.end, &mut cost)?;
-                    let final_result =
-                        is_tick && now >= pending.end.saturating_add(plan.late) && upstream_final;
-                    let mut result = self.result(
-                        &plan,
-                        &instance,
-                        &pending,
-                        key,
-                        final_result,
-                        model,
-                        &mut cost,
-                    )?;
-                    if self.degraded.contains_key(plan.id.as_str())
-                        || plan.triggers.iter().enumerate().any(|(i, t)| {
-                            matches!(t, Trigger::Hysteresis(_, _))
-                                && slot.edges.get(&i) == Some(&Truth::Unknown)
-                        })
-                    {
-                        result.complete = false;
-                        result.value = Value::Unknown;
-                        if result.truth != ResultTruth::NotFlag {
-                            result.truth = ResultTruth::Unknown;
-                        }
-                    }
-                    let complete = result.complete;
-                    let changed = pending.previous.as_ref().is_none_or(|p| {
-                        p.truth != result.truth
-                            || p.value != result.value
-                            || p.complete != result.complete
-                            || p.quality != result.quality
                     });
-                    if (changed
-                        && (pending.previous.is_some() || result.truth != ResultTruth::False))
-                        || final_result
-                    {
-                        self.emit(RulesRecord::RuleResult(result.clone()), out)?;
-                        self.incident(&plan, &mut slot, &result, now, out)?;
-                        pending.previous = Some(result);
-                    }
-                    let detail = if !complete && plan.across {
-                        let view = InstanceView {
-                            world: &self.world,
-                            plan: &plan,
-                            model,
-                            instance: instance.clone(),
-                            pack: &self.pack,
-                            chained: &self.chained,
-                            window: Some(&pending.window),
-                            chained_refs: &self.chained_refs,
-                        };
-                        Some(format!(
-                            "inputs unavailable on {}; open incident retained",
-                            view.unavailable_members(pending.end, &mut cost)?.join(", ")
-                        ))
-                    } else {
-                        None
+                    let next = match (keep, is_tick, asleep, &repeat) {
+                        // A repeat extends the held value: sleep on to its new next change.
+                        (true, false, Some((since, _)), Some(r)) => {
+                            let until = if single {
+                                r.at.saturating_add(hold.abs())
+                                    .saturating_add(1)
+                                    .min(r.later)
+                                    .min(repeat_metadata.unwrap_or(i64::MAX))
+                            } else {
+                                self.ctx().wake_at(plan, instance, r.at, model)
+                            };
+                            Some((since, until))
+                        }
+                        (true, _, asleep, _) => asleep,
+                        (false, ..) => None,
                     };
-                    self.availability(&plan, &mut slot, &instance, complete, now, detail, out)?;
-                    if final_result {
-                        slot.closed_until =
-                            Some(slot.closed_until.unwrap_or(i64::MIN).max(pending.end));
-                    } else {
-                        slot.windows.insert(key, pending);
+                    if let Some(d) = self.dormant.get_mut(plan.id.as_str()) {
+                        d.asleep[position] = next;
+                    }
+                    if keep {
+                        continue;
                     }
                 }
-                if is_tick && !had_pending {
-                    let view = InstanceView {
-                        world: &self.world,
-                        plan: &plan,
-                        model,
-                        instance: instance.clone(),
-                        pack: &self.pack,
-                        chained: &self.chained,
-                        window: None,
-                        chained_refs: &self.chained_refs,
-                    };
-                    let (complete, detail) = if plan.across {
-                        let members = view.unavailable_members(at, &mut cost)?;
-                        (
-                            members.is_empty(),
-                            Some(format!(
-                                "inputs unavailable on {}; open incident retained",
-                                members.join(", ")
-                            )),
-                        )
-                    } else {
-                        (
-                            plan.inputs
-                                .keys()
-                                .all(|name| view.value(name, at).complete()),
-                            None,
-                        )
-                    };
-                    self.availability(&plan, &mut slot, &instance, complete, now, detail, out)?;
+                self.phases.slots += 1;
+                let mut slot = std::mem::take(self.slots.entry(plan.id.as_str(), instance));
+                let mut records = Vec::new();
+                let visited = self.ctx().visit(
+                    plan,
+                    instance,
+                    &mut slot,
+                    at,
+                    now,
+                    trigger,
+                    is_tick,
+                    model,
+                    &mut records,
+                );
+                let visited = match visited {
+                    Ok(v) => v,
+                    Err(e) => {
+                        self.slots.put(plan.id.as_str(), instance, slot);
+                        return Err(e);
+                    }
+                };
+                for record in records {
+                    self.emit(record, out)?;
                 }
-                self.slots.insert(slot_key, slot);
+                if let (Some(position), Some((false, Some(complete)))) = (position, visited)
+                    && slot.windows.is_empty()
+                    && (complete || slot.health)
+                    && !self.degraded.contains_key(plan.id.as_str())
+                {
+                    let until = self.ctx().wake_at(plan, instance, at, model);
+                    if let Some(dormant) = self.dormant.get_mut(plan.id.as_str()) {
+                        dormant.asleep[position] = Some((at, until));
+                    }
+                }
+                self.slots.put(plan.id.as_str(), instance, slot);
             }
         }
         Ok(())
     }
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "availability transition shares rule, instance and seal transaction"
-    )]
-    fn availability(
+    /// Whether this tick's readings can be evaluated together on the workers with the same
+    /// result as one after another: only ordinary readings, each channel once, no history at
+    /// its bound, and every rule they wake reads one input of its own (so no visit can see
+    /// another reading of the tick).
+    fn batchable(&self, merged: &[(LogId, Envelope)]) -> bool {
+        // One captured context at a time keeps every reading on the same members.
+        if self.policy.evaluation_workers < 2 || merged.len() < 2 || self.world.snapshots.len() > 1
+        {
+            return false;
+        }
+        let mut channels = BTreeSet::new();
+        for (_, envelope) in merged {
+            let Record::RawPayload(raw) = envelope.record() else {
+                return false;
+            };
+            if raw.late.is_some() {
+                return false;
+            }
+            let channel = raw.channel.id().to_string();
+            let used = self
+                .world
+                .histories
+                .get(&channel)
+                .map_or(0, |h| h.readings().len() + h.gaps().len());
+            if used.saturating_add(1) >= self.policy.samples_per_rule || !channels.insert(channel) {
+                return false;
+            }
+        }
+        self.plans.iter().all(|plan| {
+            self.blocked.contains(plan.id.as_str())
+                || (plan.inputs.len() == 1
+                    && !plan.across
+                    && plan.selector.is_none()
+                    && !self.consumers.contains(plan.id.as_str())
+                    && plan.inputs.values().all(|i| i.of.get("result").is_none()))
+        })
+    }
+    /// Merge every reading of the tick, then evaluate the slots each one wakes on the
+    /// workers (one rule per job) and seal in reading order, then rule order.
+    fn evaluate_batch(
         &mut self,
-        plan: &Plan,
-        slot: &mut Slot,
-        instance: &str,
-        complete: bool,
+        merged: Vec<(LogId, Envelope)>,
         now: i64,
-        detail: Option<String>,
+        model: &dyn Model,
         out: &mut Vec<Envelope>,
     ) -> Result<(), Error> {
-        if complete {
-            if slot.health {
-                self.health(
-                    plan,
-                    instance,
-                    HealthState::Ok,
-                    now,
-                    "inputs available",
-                    out,
-                )?;
+        let mut readings = Vec::with_capacity(merged.len());
+        for (log, envelope) in merged {
+            self.world.apply(&log, &envelope, now, &self.policy)?;
+            let Record::RawPayload(raw) = envelope.record() else {
+                return Err(Error::Order);
+            };
+            let channel = raw.channel.id().to_string();
+            let reference = RecordRef {
+                log: log.clone(),
+                seq: envelope.id(),
+            };
+            self.retain_evidence(log, envelope, now);
+            readings.push((channel, reference));
+        }
+        let started = self.clock();
+        let encoded = self.phases.encode;
+        let result = self.evaluate_readings(&readings, now, model, out);
+        let spent = self.clock().saturating_sub(started);
+        self.phases.evaluate += spent.saturating_sub(self.phases.encode - encoded);
+        result
+    }
+    fn evaluate_readings(
+        &mut self,
+        readings: &[(String, RecordRef)],
+        now: i64,
+        model: &dyn Model,
+        out: &mut Vec<Envelope>,
+    ) -> Result<(), Error> {
+        let order = self.plan_order();
+        let subscriptions = self.world.subscriptions.clone();
+        let mut jobs: BTreeMap<usize, Batch<'_>> = BTreeMap::new();
+        for (k, (channel, reference)) in readings.iter().enumerate() {
+            let at = self
+                .world
+                .histories
+                .get(channel)
+                .and_then(|h| h.readings().last())
+                .map(|r| r.at)
+                .unwrap_or(now);
+            let Some(snapshot) = self.world.snapshot(at) else {
+                continue;
+            };
+            let version = snapshot.value.version.clone();
+            let Some(set) = subscriptions.get(&(version.clone(), channel.clone())) else {
+                continue;
+            };
+            let repeat = self.repeat(channel, reference);
+            let metadata = repeat.as_ref().map_or(i64::MAX, |r| {
+                self.world
+                    .snapshots
+                    .iter()
+                    .map(|s| s.at)
+                    .chain(self.world.packs.iter().map(|s| s.at))
+                    .chain(self.world.settings.values().flatten().map(|s| s.at))
+                    .filter(|t| *t > r.at)
+                    .min()
+                    .unwrap_or(i64::MAX)
+            });
+            // The set is ordered by rule, so each rule's instances are one run.
+            let mut current: Option<(&str, Option<usize>, usize)> = None;
+            let mut runs = Vec::new();
+            for (rule, _) in set {
+                match &mut current {
+                    Some((r, _, count)) if *r == rule.as_str() => *count += 1,
+                    _ => {
+                        if let Some(run) = current.take() {
+                            runs.push(run);
+                        }
+                        current = Some((rule.as_str(), order.get(rule.as_str()).copied(), 1));
+                    }
+                }
             }
-            slot.unavailable = None;
-            slot.health = false;
-        } else {
-            let since = *slot.unavailable.get_or_insert(now);
-            if !slot.health && now.saturating_sub(since) >= self.policy.unavailable_after {
-                self.health(
-                    plan,
-                    instance,
-                    HealthState::InputsUnavailable,
-                    since,
-                    detail
-                        .as_deref()
-                        .unwrap_or("inputs unavailable; open incident retained"),
-                    out,
-                )?;
-                slot.health = true;
+            runs.extend(current);
+            let mut members = set.iter().map(|(_, i)| i.as_str());
+            let mut by_plan = Vec::with_capacity(runs.len());
+            for (_, index, count) in runs {
+                let instances = members.by_ref().take(count).collect::<Vec<_>>();
+                if let Some(index) = index {
+                    by_plan.push((index, instances));
+                }
             }
+            by_plan.sort_by_key(|(index, _)| *index);
+            for (index, instances) in by_plan {
+                let plan = self.plans[index].clone();
+                if self.blocked.contains(plan.id.as_str()) {
+                    continue;
+                }
+                if instances.len() > self.policy.instances_per_rule {
+                    return Err(Error::Evidence(format!(
+                        "{} instance budget exceeded",
+                        plan.id.as_str()
+                    )));
+                }
+                let job = match jobs.entry(index) {
+                    std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+                    std::collections::btree_map::Entry::Vacant(e) => {
+                        let sleeps = self.prepare_dormant(&plan, &version);
+                        e.insert(Batch {
+                            slots: self.slots.take_rule(plan.id.as_str()),
+                            dormant: if sleeps {
+                                self.dormant.remove(plan.id.as_str())
+                            } else {
+                                None
+                            },
+                            generation: self.slots.generation(),
+                            journal: Vec::new(),
+                            plan,
+                            visits: Vec::new(),
+                            records: Vec::new(),
+                            visited: 0,
+                            error: None,
+                        })
+                    }
+                };
+                for instance in instances {
+                    job.visits.push(Wake {
+                        reading: k,
+                        at,
+                        trigger: reference,
+                        instance,
+                        repeat: repeat.as_ref().map(|r| (r.at, r.since, r.later)),
+                        metadata,
+                    });
+                }
+            }
+        }
+        let mut jobs = jobs.into_values().collect::<Vec<_>>();
+        let workers = self.policy.evaluation_workers.min(jobs.len()).max(1);
+        let size = jobs.len().div_ceil(workers).max(1);
+        {
+            let ctx = self.ctx();
+            std::thread::scope(|scope| {
+                for part in jobs.chunks_mut(size) {
+                    let ctx = &ctx;
+                    scope.spawn(move || {
+                        for job in part {
+                            job.run(ctx, now, model);
+                        }
+                    });
+                }
+            });
+        }
+        let mut failure = None;
+        let mut by_reading = vec![Vec::new(); readings.len()];
+        for job in jobs {
+            let rule = job.plan.id.as_str();
+            self.slots.remember(rule, job.journal);
+            self.slots.put_rule(rule, job.slots);
+            if let Some(dormant) = job.dormant {
+                self.dormant.insert(rule.to_owned(), dormant);
+            }
+            self.phases.slots += job.visited;
+            if failure.is_none() {
+                failure = job.error;
+            }
+            for (k, records) in job.records {
+                by_reading[k].push(records);
+            }
+        }
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        for records in by_reading.into_iter().flatten() {
+            self.seal_all(records, out)?;
         }
         Ok(())
     }
+    /// Whether this rule's slots can sleep, creating its dormancy table when first needed.
+    fn prepare_dormant(&mut self, plan: &Plan, version: &str) -> bool {
+        if !can_sleep(plan) {
+            return false;
+        }
+        if let Some(d) = self.dormant.get(plan.id.as_str()) {
+            return d.version == version;
+        }
+        let Some(members) = self
+            .world
+            .members
+            .get(&(version.to_owned(), plan.kind.clone()))
+        else {
+            return false;
+        };
+        let dormant = Dormant {
+            version: version.to_owned(),
+            positions: members
+                .iter()
+                .enumerate()
+                .map(|(i, m)| (m.clone(), i))
+                .collect(),
+            asleep: vec![None; members.len()],
+        };
+        self.dormant.insert(plan.id.as_str().to_owned(), dormant);
+        true
+    }
+    /// Tick pass of independent rules on the configured workers, sealed in rule order.
     #[expect(
         clippy::too_many_arguments,
-        reason = "result evaluation shares the instance work budget"
+        reason = "the group shares the tick pass's time, trigger and output"
     )]
-    fn result(
-        &self,
-        plan: &Plan,
-        instance: &str,
-        pending: &Pending,
-        key: Hash32,
-        final_result: bool,
+    fn evaluate_group(
+        &mut self,
+        group: &[(std::sync::Arc<Plan>, Vec<&str>)],
+        version: &str,
+        at: i64,
+        now: i64,
+        trigger: &RecordRef,
         model: &dyn Model,
-        cost: &mut usize,
-    ) -> Result<RuleResult, Error> {
-        let time = pending.end;
-        let pack = self
-            .world
-            .pack(time)
-            .map(|p| &p.value)
-            .unwrap_or(&self.pack);
-        let view = InstanceView {
-            world: &self.world,
-            plan,
-            model,
-            instance: instance.into(),
-            pack,
-            chained: &self.chained,
-            window: Some(&pending.window),
-            chained_refs: &self.chained_refs,
-        };
-        let condition = plan
-            .condition
-            .as_ref()
-            .map(|e| eval(e, plan, &view, pack, time, cost))
-            .transpose()?
-            .unwrap_or_else(|| Evaluated::good(Value::Bool(true)));
-        let value = plan
-            .value
-            .as_ref()
-            .map(|e| eval(e, plan, &view, pack, time, cost))
-            .transpose()?
-            .unwrap_or_else(|| condition.clone());
-        let complete = condition.complete() && value.complete();
-        let truth = if plan.result_kind == "value" {
-            ResultTruth::NotFlag
-        } else {
-            match condition.truth() {
-                Truth::True => ResultTruth::True,
-                Truth::False => ResultTruth::False,
-                Truth::Unknown => ResultTruth::Unknown,
+        out: &mut Vec<Envelope>,
+    ) -> Result<(), Error> {
+        let mut jobs = Vec::with_capacity(group.len());
+        for (plan, instances) in group {
+            if instances.len() > self.policy.instances_per_rule {
+                return Err(Error::Evidence(format!(
+                    "{} instance budget exceeded",
+                    plan.id.as_str()
+                )));
             }
-        };
-        let quality =
-            if condition.quality == Quality::Uncertain || value.quality == Quality::Uncertain {
-                Quality::Uncertain
-            } else {
-                Quality::Good
-            };
-        let mut decided = Vec::new();
-        for (name, e) in &plan.lets {
-            let v = eval(e, plan, &view, pack, time, cost)?;
-            if matches!(v.value, Value::Bool(_) | Value::Unknown) {
-                decided.push(Decision {
-                    name: name.clone(),
-                    truth: v.truth(),
-                });
-            }
+            let sleeps = self.prepare_dormant(plan, version);
+            jobs.push(Job {
+                plan: plan.clone(),
+                instances: if plan.across && !instances.is_empty() {
+                    vec![""]
+                } else {
+                    instances.clone()
+                },
+                slots: self.slots.take_rule(plan.id.as_str()),
+                dormant: if sleeps {
+                    self.dormant.remove(plan.id.as_str())
+                } else {
+                    None
+                },
+                generation: self.slots.generation(),
+                journal: Vec::new(),
+                records: Vec::new(),
+                visited: 0,
+                error: None,
+            });
         }
-        decided.sort_by(|a, b| a.name.cmp(&b.name));
-        let start = match pending.window {
-            WindowKey::Span(start, _) => start,
-            _ => time,
-        };
-        let revision = pending
-            .previous
-            .as_ref()
-            .map(|p| p.revision.checked_add(1).ok_or(Error::Order))
-            .transpose()?
-            .unwrap_or(1);
-        Ok(RuleResult {
-            site: self.site.clone(),
-            rule_id: plan.id.clone(),
-            rule_def: plan.definition,
-            binding_def: plan.binding,
-            instance: instance_key(plan, instance),
-            window: pending.window.clone(),
-            event_time: time,
-            result_key: key,
-            revision,
-            final_result,
-            truth,
-            value: value.value,
-            complete,
-            quality,
-            as_of: view.as_of(start, time),
-            inputs: view.lineage(start, time),
-            decided,
-            supersedes: pending.previous.as_ref().and_then(|p| {
-                self.chained_refs
-                    .get(&(p.result_key, p.revision))
-                    .map(|(_, hash)| *hash)
-            }),
-        })
+        let workers = self.policy.evaluation_workers.min(jobs.len()).max(1);
+        let size = jobs.len().div_ceil(workers);
+        {
+            let ctx = self.ctx();
+            std::thread::scope(|scope| {
+                for part in jobs.chunks_mut(size) {
+                    let ctx = &ctx;
+                    scope.spawn(move || {
+                        for job in part {
+                            job.run(ctx, at, now, trigger, model);
+                        }
+                    });
+                }
+            });
+        }
+        let mut failure = None;
+        let mut sealed = Vec::with_capacity(jobs.len());
+        for job in jobs {
+            let rule = job.plan.id.as_str();
+            self.slots.remember(rule, job.journal);
+            self.slots.put_rule(rule, job.slots);
+            if let Some(dormant) = job.dormant {
+                self.dormant.insert(rule.to_owned(), dormant);
+            }
+            self.phases.slots += job.visited;
+            if failure.is_none() {
+                failure = job.error;
+            }
+            sealed.push(job.records);
+        }
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        for records in sealed {
+            self.seal_all(records, out)?;
+        }
+        Ok(())
+    }
+    /// Whether the reading `trigger` on `channel` repeats the value held before it.
+    fn repeat(&self, channel: &str, trigger: &RecordRef) -> Option<Repeat> {
+        let history = self.world.histories.get(channel)?;
+        let (latest, earlier) = history.readings().split_last()?;
+        if latest.reference != *trigger || latest.backfill || !history.gaps().is_empty() {
+            return None;
+        }
+        let previous = earlier.iter().max_by_key(|r| (r.at, r.order))?;
+        let metadata = self
+            .world
+            .snapshots
+            .iter()
+            .map(|s| s.at)
+            .chain(self.world.packs.iter().map(|s| s.at))
+            .any(|at| at > previous.at && at <= latest.at);
+        (latest.at >= previous.at
+            && !previous.backfill
+            && latest.value == previous.value
+            && !metadata)
+            .then_some(Repeat {
+                at: latest.at,
+                since: previous.at,
+                later: earlier
+                    .iter()
+                    .map(|r| r.at)
+                    .filter(|at| *at > latest.at)
+                    .min()
+                    .unwrap_or(i64::MAX),
+            })
     }
     fn definition(
         &mut self,
@@ -1394,30 +2042,30 @@ impl Engine {
         let old_names = old.actions.iter().map(|a| &a.name).collect::<BTreeSet<_>>();
         let new_names = new.actions.iter().map(|a| &a.name).collect::<BTreeSet<_>>();
         if (old_names != new_names || old.result_kind != new.result_kind)
-            && self
-                .slots
-                .iter()
-                .any(|((rule, _), slot)| rule == id && slot.incident.is_some())
+            && self.slots.of(id).any(|(_, slot)| slot.incident.is_some())
         {
             return Err(Error::Evidence(
                 "action renames refused while an incident is open".into(),
             ));
         }
-        for key in self
-            .slots
-            .keys()
-            .filter(|(rule, _)| rule == id)
-            .cloned()
-            .collect::<Vec<_>>()
-        {
-            let Some(mut slot) = self.slots.remove(&key) else {
+        for instance in self.slots.instances(id) {
+            let key = (id.to_owned(), instance);
+            let Some(slot) = self.slots.get_mut(&key.0, &key.1) else {
                 continue;
             };
+            let mut slot = std::mem::take(slot);
             let mut cost = self.policy.expression_cost;
             let previous_windows = std::mem::take(&mut slot.windows);
             for (result_key, pending) in &previous_windows {
-                let mut result =
-                    self.result(&old, &key.1, pending, *result_key, true, model, &mut cost)?;
+                let mut result = self.ctx().result(
+                    &old,
+                    &key.1,
+                    pending,
+                    *result_key,
+                    true,
+                    model,
+                    &mut cost,
+                )?;
                 if pending.end > now {
                     result.complete = false;
                     result.value = Value::Unknown;
@@ -1426,7 +2074,11 @@ impl Engine {
                     }
                 }
                 self.emit(RulesRecord::RuleResult(result.clone()), out)?;
-                self.incident(&old, &mut slot, &result, now, out)?;
+                slot.last = Some(Last::of(&result));
+                let mut records = Vec::new();
+                self.ctx()
+                    .incident(&old, &mut slot, &result, now, &mut records)?;
+                self.seal_all(records, out)?;
             }
             self.health(
                 &old,
@@ -1458,7 +2110,7 @@ impl Engine {
                 slot.last_every.clear();
             }
             slot.closed_until = None;
-            self.slots.insert(key, slot);
+            self.slots.put(&key.0, &key.1, slot);
         }
         std::sync::Arc::make_mut(&mut self.world.indexed).clear();
         std::sync::Arc::make_mut(&mut self.world.points).clear();
@@ -1476,13 +2128,9 @@ impl Engine {
         if self.degraded.contains_key(plan.id.as_str()) {
             return Ok(());
         }
+        self.dormant.clear();
         self.degraded.insert(plan.id.as_str().into(), cause.into());
-        let instances = self
-            .slots
-            .keys()
-            .filter(|(rule, _)| rule == plan.id.as_str())
-            .map(|(_, instance)| instance.clone())
-            .collect::<Vec<_>>();
+        let instances = self.slots.instances(plan.id.as_str());
         for instance in if instances.is_empty() {
             vec![String::new()]
         } else {
@@ -1507,6 +2155,7 @@ impl Engine {
         Ok(())
     }
     fn order_graph(&mut self, now: i64, out: &mut Vec<Envelope>) -> Result<(), Error> {
+        self.dormant.clear();
         let plans = self
             .plans
             .iter()
@@ -1559,14 +2208,520 @@ impl Engine {
         std::sync::Arc::make_mut(&mut self.world.indexed).clear();
         Ok(())
     }
+}
+/// Everything one slot visit reads. Workers share it; a visit writes only its own slot
+/// and the unsealed records it returns, which the engine seals in a fixed order.
+pub(crate) struct Ctx<'a> {
+    site: &'a SiteId,
+    policy: &'a Policy,
+    pack: &'a Pack,
+    world: &'a World,
+    chained: &'a BTreeMap<(String, String, String), RuleResult>,
+    chained_refs: &'a BTreeMap<(Hash32, u32), (RecordRef, Hash32)>,
+    consumers: &'a BTreeSet<String>,
+    degraded: &'a BTreeMap<String, String>,
+    intent_policy: Hash32,
+}
+impl Ctx<'_> {
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "visits share the sealing call shape; sealing itself is the engine's"
+    )]
+    fn emit(&self, record: RulesRecord, out: &mut Vec<RulesRecord>) -> Result<(), Error> {
+        out.push(record);
+        Ok(())
+    }
+    /// Visit one slot: triggers, windows, results, incidents and availability. Returns
+    /// `None` when its selector excludes it, else whether a trigger fired and, when no window
+    /// was pending, the availability it settled on.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one visit reads the trigger, its time and the pass it belongs to"
+    )]
+    fn visit(
+        &self,
+        plan: &Plan,
+        instance: &str,
+        slot: &mut Slot,
+        at: i64,
+        now: i64,
+        trigger: &RecordRef,
+        is_tick: bool,
+        model: &dyn Model,
+        out: &mut Vec<RulesRecord>,
+    ) -> Result<Option<(bool, Option<bool>)>, Error> {
+        let mut cost = self.policy.expression_cost;
+        let mut settled = None;
+        let pack = self.world.pack(at).map(|p| &p.value).unwrap_or(self.pack);
+        let view = InstanceView {
+            world: self.world,
+            plan,
+            model,
+            instance: instance.into(),
+            pack,
+            chained: self.chained,
+            window: None,
+            chained_refs: self.chained_refs,
+        };
+        if let Some(selector) = &plan.selector
+            && !plan.across
+            && eval(selector, plan, &view, pack, at, &mut cost)?.truth() != Truth::True
+        {
+            return Ok(None);
+        }
+        let fired = !self.degraded.contains_key(plan.id.as_str())
+            && triggers(plan, &view, pack, slot, at, is_tick, &mut cost)?;
+        if !is_tick && !plan.windows.is_empty() {
+            for window in plan.windows.values() {
+                let mut end = at
+                    .div_euclid(window.interval)
+                    .saturating_mul(window.interval);
+                if end < at {
+                    end = end.saturating_add(window.interval);
+                }
+                while end <= at.saturating_add(window.span)
+                    && slot.closed_until.is_some_and(|closed| end <= closed)
+                {
+                    self.emit(
+                        RulesRecord::RuleSkip(RuleSkip {
+                            site: self.site.clone(),
+                            rule_id: plan.id.clone(),
+                            rule_def: plan.definition,
+                            instance: instance_key(plan, instance),
+                            window: WindowKey::Span(end.saturating_sub(window.span), end),
+                            reading: trigger.clone(),
+                            reason: SkipReason::AfterClose,
+                        }),
+                        out,
+                    )?;
+                    let Some(next) = end.checked_add(window.interval) else {
+                        break;
+                    };
+                    end = next;
+                }
+            }
+        }
+        if fired || (is_tick && !plan.windows.is_empty()) {
+            let windows = if plan.windows.is_empty() {
+                vec![(WindowKey::Trigger(trigger.clone()), at)]
+            } else {
+                plan.windows
+                    .values()
+                    .map(|w| {
+                        let end = if is_tick {
+                            at.div_euclid(w.interval) * w.interval
+                        } else {
+                            at.div_euclid(w.interval)
+                                .saturating_add(1)
+                                .saturating_mul(w.interval)
+                        };
+                        (WindowKey::Span(end.saturating_sub(w.span), end), end)
+                    })
+                    .collect()
+            };
+            for (window, end) in windows {
+                if slot.closed_until.is_some_and(|closed| end <= closed) {
+                    continue;
+                }
+                let episode = Episode {
+                    binding: BindingId {
+                        site: self.site.clone(),
+                        rule: plan.id.clone(),
+                    },
+                    instance: instance_key(plan, instance),
+                    window: window.clone(),
+                };
+                slot.windows.or_insert_with(
+                    episode.result_key(&plan.definition, &plan.binding),
+                    || Pending {
+                        window,
+                        end,
+                        previous: None,
+                    },
+                );
+            }
+        }
+        if slot.windows.len() > self.policy.windows_per_instance {
+            return Err(Error::Evidence("provisional window budget exceeded".into()));
+        }
+        let had_pending = !slot.windows.is_empty();
+        let mut keys = slot.windows.keys().copied().collect::<Vec<_>>();
+        keys.sort_by_key(|key| slot.windows.get(key).map(|w| (w.end, *key)));
+        for key in keys {
+            let Some(mut pending) = slot.windows.remove(&key) else {
+                continue;
+            };
+            let upstream_final = InstanceView {
+                world: self.world,
+                plan,
+                model,
+                instance: instance.into(),
+                pack: self.pack,
+                chained: self.chained,
+                window: Some(&pending.window),
+                chained_refs: self.chained_refs,
+            }
+            .upstream_final(pending.end, &mut cost)?;
+            let final_result =
+                is_tick && now >= pending.end.saturating_add(plan.late) && upstream_final;
+            let mut outcome = self.outcome(plan, instance, &pending, model, &mut cost)?;
+            if self.degraded.contains_key(plan.id.as_str())
+                || plan.triggers.iter().enumerate().any(|(i, t)| {
+                    matches!(t, Trigger::Hysteresis(_, _))
+                        && slot.edges.get(&i) == Some(&Truth::Unknown)
+                })
+            {
+                outcome.complete = false;
+                outcome.value = Value::Unknown;
+                if outcome.truth != ResultTruth::NotFlag {
+                    outcome.truth = ResultTruth::Unknown;
+                }
+            }
+            let complete = outcome.complete;
+            let changed = pending.previous.as_ref().is_none_or(|p| {
+                p.truth != outcome.truth
+                    || p.value != outcome.value
+                    || p.complete != outcome.complete
+                    || p.quality != outcome.quality
+            });
+            if (changed && (pending.previous.is_some() || outcome.truth != ResultTruth::False))
+                || final_result
+            {
+                // Result by exception: seal only what a reader of "last value" could
+                // not know already, or what an incident, action or chained rule needs.
+                let revision = pending
+                    .previous
+                    .as_ref()
+                    .map(|p| p.revision.checked_add(1).ok_or(Error::Order))
+                    .transpose()?
+                    .unwrap_or(1);
+                let incident = self.incident_due(
+                    plan,
+                    slot,
+                    outcome.truth,
+                    outcome.complete,
+                    final_result,
+                    pending.end,
+                    key,
+                );
+                let needed = incident || self.consumers.contains(plan.id.as_str());
+                let closes_now =
+                    !is_tick && now >= pending.end.saturating_add(plan.late) && upstream_final;
+                // Only a final last result with no other window open is a stable
+                // basis: an open window can still be revised by late data.
+                let unchanged = slot.windows.is_empty()
+                    && slot
+                        .last
+                        .as_ref()
+                        .is_some_and(|l| l.final_result && l.same(&outcome));
+                if needed || !(unchanged || closes_now) {
+                    let result = self.record(
+                        plan,
+                        instance,
+                        &pending,
+                        key,
+                        final_result,
+                        revision,
+                        outcome,
+                        model,
+                        &mut cost,
+                    )?;
+                    self.emit(RulesRecord::RuleResult(result.clone()), out)?;
+                    slot.last = Some(Last::of(&result));
+                    self.incident(plan, slot, &result, now, out)?;
+                    pending.previous = Some(result);
+                }
+            }
+            let detail = if !complete && plan.across {
+                let view = InstanceView {
+                    world: self.world,
+                    plan,
+                    model,
+                    instance: instance.into(),
+                    pack: self.pack,
+                    chained: self.chained,
+                    window: Some(&pending.window),
+                    chained_refs: self.chained_refs,
+                };
+                Some(format!(
+                    "inputs unavailable on {}; open incident retained",
+                    view.unavailable_members(pending.end, &mut cost)?.join(", ")
+                ))
+            } else {
+                None
+            };
+            self.availability(plan, slot, instance, complete, now, detail, out)?;
+            if final_result {
+                slot.closed_until = Some(slot.closed_until.unwrap_or(i64::MIN).max(pending.end));
+            } else {
+                slot.windows.insert(key, pending);
+            }
+        }
+        if is_tick && !had_pending {
+            let view = InstanceView {
+                world: self.world,
+                plan,
+                model,
+                instance: instance.into(),
+                pack: self.pack,
+                chained: self.chained,
+                window: None,
+                chained_refs: self.chained_refs,
+            };
+            let (complete, detail) = if plan.across {
+                let members = view.unavailable_members(at, &mut cost)?;
+                (
+                    members.is_empty(),
+                    Some(format!(
+                        "inputs unavailable on {}; open incident retained",
+                        members.join(", ")
+                    )),
+                )
+            } else {
+                (
+                    plan.inputs
+                        .keys()
+                        .all(|name| view.value(name, at).complete()),
+                    None,
+                )
+            };
+            self.availability(plan, slot, instance, complete, now, detail, out)?;
+            settled = Some(complete);
+        }
+        Ok(Some((fired, settled)))
+    }
+    /// The next time any input of this slot can change without new evidence: a held value
+    /// expiring, a gap edge, a future-dated reading, or metadata becoming effective.
+    fn wake_at(&self, plan: &Plan, instance: &str, now: i64, model: &dyn Model) -> i64 {
+        let view = InstanceView {
+            world: self.world,
+            plan,
+            model,
+            instance: instance.into(),
+            pack: self.pack,
+            chained: self.chained,
+            window: None,
+            chained_refs: self.chained_refs,
+        };
+        view.next_change(now)
+    }
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "availability transition shares rule, instance and seal transaction"
+    )]
+    fn availability(
+        &self,
+        plan: &Plan,
+        slot: &mut Slot,
+        instance: &str,
+        complete: bool,
+        now: i64,
+        detail: Option<String>,
+        out: &mut Vec<RulesRecord>,
+    ) -> Result<(), Error> {
+        if complete {
+            if slot.health {
+                self.health(
+                    plan,
+                    instance,
+                    HealthState::Ok,
+                    now,
+                    "inputs available",
+                    out,
+                )?;
+            }
+            slot.unavailable = None;
+            slot.health = false;
+        } else {
+            let since = *slot.unavailable.get_or_insert(now);
+            if !slot.health && now.saturating_sub(since) >= self.policy.unavailable_after {
+                self.health(
+                    plan,
+                    instance,
+                    HealthState::InputsUnavailable,
+                    since,
+                    detail
+                        .as_deref()
+                        .unwrap_or("inputs unavailable; open incident retained"),
+                    out,
+                )?;
+                slot.health = true;
+            }
+        }
+        Ok(())
+    }
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "result evaluation shares the instance work budget"
+    )]
+    fn result(
+        &self,
+        plan: &Plan,
+        instance: &str,
+        pending: &Pending,
+        key: Hash32,
+        final_result: bool,
+        model: &dyn Model,
+        cost: &mut usize,
+    ) -> Result<RuleResult, Error> {
+        let outcome = self.outcome(plan, instance, pending, model, cost)?;
+        let revision = pending
+            .previous
+            .as_ref()
+            .map(|p| p.revision.checked_add(1).ok_or(Error::Order))
+            .transpose()?
+            .unwrap_or(1);
+        self.record(
+            plan,
+            instance,
+            pending,
+            key,
+            final_result,
+            revision,
+            outcome,
+            model,
+            cost,
+        )
+    }
+    /// Truth, value, completeness and quality of a window: all a reader of "last value" needs.
+    fn outcome(
+        &self,
+        plan: &Plan,
+        instance: &str,
+        pending: &Pending,
+        model: &dyn Model,
+        cost: &mut usize,
+    ) -> Result<Outcome, Error> {
+        let time = pending.end;
+        let pack = self.world.pack(time).map(|p| &p.value).unwrap_or(self.pack);
+        let view = InstanceView {
+            world: self.world,
+            plan,
+            model,
+            instance: instance.into(),
+            pack,
+            chained: self.chained,
+            window: Some(&pending.window),
+            chained_refs: self.chained_refs,
+        };
+        let condition = plan
+            .condition
+            .as_ref()
+            .map(|e| eval(e, plan, &view, pack, time, cost))
+            .transpose()?
+            .unwrap_or_else(|| Evaluated::good(Value::Bool(true)));
+        let value = plan
+            .value
+            .as_ref()
+            .map(|e| eval(e, plan, &view, pack, time, cost))
+            .transpose()?
+            .unwrap_or_else(|| condition.clone());
+        let complete = condition.complete() && value.complete();
+        let truth = if plan.result_kind == "value" {
+            ResultTruth::NotFlag
+        } else {
+            match condition.truth() {
+                Truth::True => ResultTruth::True,
+                Truth::False => ResultTruth::False,
+                Truth::Unknown => ResultTruth::Unknown,
+            }
+        };
+        let quality =
+            if condition.quality == Quality::Uncertain || value.quality == Quality::Uncertain {
+                Quality::Uncertain
+            } else {
+                Quality::Good
+            };
+        Ok(Outcome {
+            truth,
+            value: value.value,
+            complete,
+            quality,
+        })
+    }
+    /// The sealed form of an outcome: lineage, decisions and the settings in force.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the record shares the instance work budget and its window identity"
+    )]
+    fn record(
+        &self,
+        plan: &Plan,
+        instance: &str,
+        pending: &Pending,
+        key: Hash32,
+        final_result: bool,
+        revision: u32,
+        outcome: Outcome,
+        model: &dyn Model,
+        cost: &mut usize,
+    ) -> Result<RuleResult, Error> {
+        let time = pending.end;
+        let pack = self.world.pack(time).map(|p| &p.value).unwrap_or(self.pack);
+        let view = InstanceView {
+            world: self.world,
+            plan,
+            model,
+            instance: instance.into(),
+            pack,
+            chained: self.chained,
+            window: Some(&pending.window),
+            chained_refs: self.chained_refs,
+        };
+        let Outcome {
+            truth,
+            value,
+            complete,
+            quality,
+        } = outcome;
+        let mut decided = Vec::new();
+        for (name, e) in &plan.lets {
+            let v = eval(e, plan, &view, pack, time, cost)?;
+            if matches!(v.value, Value::Bool(_) | Value::Unknown) {
+                decided.push(Decision {
+                    name: name.clone(),
+                    truth: v.truth(),
+                });
+            }
+        }
+        decided.sort_by(|a, b| a.name.cmp(&b.name));
+        let start = match pending.window {
+            WindowKey::Span(start, _) => start,
+            _ => time,
+        };
+        Ok(RuleResult {
+            site: self.site.clone(),
+            rule_id: plan.id.clone(),
+            rule_def: plan.definition,
+            binding_def: plan.binding,
+            instance: instance_key(plan, instance),
+            window: pending.window.clone(),
+            event_time: time,
+            result_key: key,
+            revision,
+            final_result,
+            truth,
+            value,
+            complete,
+            quality,
+            as_of: view.as_of(start, time),
+            inputs: view.lineage(start, time),
+            decided,
+            supersedes: pending.previous.as_ref().and_then(|p| {
+                self.chained_refs
+                    .get(&(p.result_key, p.revision))
+                    .map(|(_, hash)| *hash)
+            }),
+        })
+    }
     fn health(
-        &mut self,
+        &self,
         plan: &Plan,
         instance: &str,
         state: HealthState,
         since: i64,
         detail: &str,
-        out: &mut Vec<Envelope>,
+        out: &mut Vec<RulesRecord>,
     ) -> Result<(), Error> {
         self.emit(
             RulesRecord::RuleHealth(RuleHealth {
@@ -1580,13 +2735,54 @@ impl Engine {
             out,
         )
     }
+    /// Whether `incident` would seal a transition for this result (same conditions, no effects).
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "mirrors the incident transition over the parts of a result it reads"
+    )]
+    fn incident_due(
+        &self,
+        plan: &Plan,
+        slot: &Slot,
+        truth: ResultTruth,
+        complete: bool,
+        final_result: bool,
+        event_time: i64,
+        key: Hash32,
+    ) -> bool {
+        if slot.incident_unknown || plan.result_kind == "value" || !complete {
+            return false;
+        }
+        if (plan.result_kind == "event" && !final_result)
+            || slot
+                .incident_start
+                .is_some_and(|start| slot.incident.is_some() && event_time < start)
+        {
+            return false;
+        }
+        let early = plan.actions.iter().any(|a| a.early);
+        if !final_result && !early {
+            return false;
+        }
+        match truth {
+            ResultTruth::True => {
+                slot.incident.is_none()
+                    || (final_result
+                        && early
+                        && slot.incident_provisional
+                        && slot.incident.as_ref().is_some_and(|e| e.result_key == key))
+            }
+            ResultTruth::False => final_result && slot.incident.is_some(),
+            _ => false,
+        }
+    }
     fn incident(
-        &mut self,
+        &self,
         plan: &Plan,
         slot: &mut Slot,
         result: &RuleResult,
         now: i64,
-        out: &mut Vec<Envelope>,
+        out: &mut Vec<RulesRecord>,
     ) -> Result<(), Error> {
         if slot.incident_unknown || plan.result_kind == "value" || !result.complete {
             return Ok(());
@@ -1695,14 +2891,14 @@ impl Engine {
         reason = "intent transition consumes the immutable result, incident and tick context"
     )]
     fn actions(
-        &mut self,
+        &self,
         plan: &Plan,
         slot: &mut Slot,
         result: &RuleResult,
         event: &IncidentEvent,
         enter: bool,
         now: i64,
-        out: &mut Vec<Envelope>,
+        out: &mut Vec<RulesRecord>,
     ) -> Result<(), Error> {
         let actions = plan
             .actions
