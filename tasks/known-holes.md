@@ -12,7 +12,7 @@ Core product:
   Needed: a secret store behind the existing credential port (OS protected storage on Windows,
   keychain or encrypted file on Linux and Mac, vault or Kubernetes secret in the cloud), the
   form field that writes it and keeps only the reference, change and remove as one action,
-  "changed" (never the value) in the sealed log. Set-up Form lane; blocks any customer onboarding.
+  "changed" (never the value) in the sealed log. BRIEFED in the Form lane (tasks/lanes/setup-form.md).
 - [ ] Value-pattern evidence for naming (on/off, counter, percent, moves with another tag, address
       neighbours, device profiles); matters for plants whose tag names say nothing. Name patterns,
       source names, learning from corrections and per-machine-type statistics are BUILT: NOT STARTED

@@ -1,5 +1,6 @@
 # Set up a site, the Form: add an adapter and a source end to end from the screen
-Status: DESIGN (owner 2026-11-18: "we go first with the form"; shown to the owner before build)
+Status: BRIEF (owner 2026-11-18: "we go first with the form"; shown to the owner before build;
+secrets typed in the Form, owner 2026-11-19: "like MQTT Explorer does")
 
 Branch: main-work/setup-form, from main after part B (Review 2) merges: it reuses the shell,
 the shared parts (docs/designs/kyubi-ui-components.md) and the state approach.
@@ -24,8 +25,17 @@ output, signed, live) without a command line or a config file. Ask mode stays a 
   and apply with its confirm digest. No second copy of any of that logic.
 - Forms are drawn from data: each adapter package declares its setup fields (connection_setup);
   the screen renders them generically. No adapter, vendor or field name in the web code.
-- Secrets: never typed into the Form. "Login / token stored in" takes a credential reference
-  (vault entry); the value never reaches the browser, the draft or a log.
+- Secrets are typed in the Form, like MQTT Explorer (owner 2026-11-19), into a password field
+  declared as secret by the adapter's setup fields. The value goes once, over the front door,
+  straight into a secret store behind the existing credential port; the draft, the settings,
+  logs and every later screen hold only the reference it returns. The value is never sent back
+  to the browser (the field shows "stored, changed <time> by <who>"), never in a draft or a log.
+  Change and remove are one action each; the sealed log records "secret <name> changed by <who>",
+  never the value. Secret store providers, chosen by settings, behind one port: Windows protected
+  storage (DPAPI) on Windows, an encrypted file with an OS-protected key on Linux and macOS; vault
+  and Kubernetes secrets later as further providers, no change to the Form. The existing env:
+  references keep working beside it. Typing a secret into a field not declared secret is
+  refused and nothing is stored.
 - "Sign and start" applies the reviewed draft exactly as reviewed (digest), records who and
   when, starts collection, and lands on Sources with the new source Reading.
 - Data key per line: [API] front door returns it now; [ADD] Kyubi has it, add it to the setup
@@ -79,7 +89,9 @@ site's name", "pick a schema", "upload the file", "accept the comparison with th
 What breaks (tests): every step with its empty, error, stale and full state; a refused
 package; a wrong address; a test that times out; a device that never accepts Kyubi's
 identity; two people editing one draft; reload mid-way; Kyubi restart mid-way; sign with a
-stale review; a credential value pasted into a field (refused, never stored); keyboard only
+stale review; a secret typed into a field not declared secret (refused, never stored); a secret field
+stored, changed and removed, the value never returned and never in a draft, settings or log;
+the secret store unavailable (step refuses with the reason); keyboard only
 through all six steps; the engineer's path end to end on the simulator (Sparkplug once the
 reader exists, else MQTT JSON).
 Check: as part B (web checks, cargo checks, uncropped screenshots beside v26), plus the end to
