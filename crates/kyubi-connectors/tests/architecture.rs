@@ -284,6 +284,14 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
         if adapter == "kyubi-mqtt" {
             // Broker certificate files go through the shared bounded reader.
             allowed.extend([PROCESS.into(), SINK.into(), SECURITY.into()]);
+            // Its source role (native-mqtt-in) uses the shared layers every source uses: the
+            // source host contract, the hold-until-sealed handoff and the CLR translation
+            // core. Ports only; no other crate's internals.
+            allowed.extend([
+                "kyubi-source-process".into(),
+                PUSH_SOURCE.into(),
+                CLR.into(),
+            ]);
         }
         if matches!(adapter, "kyubi-fins" | "kyubi-iec104") {
             allowed.extend(["kyubi-source-process".into(), FS.into()]);
