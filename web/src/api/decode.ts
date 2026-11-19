@@ -17,6 +17,7 @@ import type {
   ReadingsView,
   Review,
   ScreenSettings,
+  SetupChoices,
   SetupDraftView,
   SourceState,
   ViewerView,
@@ -229,9 +230,13 @@ export const jobHandle = object<JobHandle>({ id: text });
 
 export const viewerView = object<ViewerView>({ person: nullable(text), role: nullable(text), roles: list(text) });
 
+export const setupChoices = object<SetupChoices>({
+  schemas: list(object({ id: text, levels: list(text), example: text, in_use: flag })),
+});
+
 export const setupDraftView = object<SetupDraftView>({
   view: text,
-  draft: object({ site_name: nullable(text), changed: nullable(object({ by: text, at_ms: count })) }),
+  draft: object({ site_name: nullable(text), schema: nullable(text), changed: nullable(object({ by: text, at_ms: count })) }),
 });
 
 export const progress: Decoder<Progress> = (value, path) => {

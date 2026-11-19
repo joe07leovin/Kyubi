@@ -672,6 +672,17 @@ button.step-item:hover { background: var(--bg-selected); }
 .step-page details summary { cursor: pointer; color: var(--accent-primary); font: var(--type-body-sm); }
 .step-page details p { margin: var(--space-2) 0 0; }
 .step-form { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-2); }
+.choice-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--flow-min), 1fr)); gap: var(--space-3); margin: 0; padding: 0; border: 0; min-width: 0; }
+.choice-cards legend { font: var(--type-label); margin-bottom: var(--space-2); padding: 0; }
+.choice-card { position: relative; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); border: var(--border); border-radius: var(--radius-md); cursor: pointer; font: var(--type-body); min-width: 0; }
+.choice-card:hover { border-color: var(--border-strong); }
+.choice-card[data-selected='true'] { border-color: var(--accent-primary); box-shadow: inset 0 0 0 var(--rule) var(--accent-primary); background: var(--bg-selected); }
+.choice-card input { position: absolute; opacity: 0; pointer-events: none; }
+.choice-card:has(input:focus-visible) { outline: var(--focus) solid var(--accent-primary); outline-offset: var(--focus); }
+.choice-top { display: flex; justify-content: space-between; gap: var(--space-2); align-items: baseline; }
+.choice-title { font-weight: var(--weight-strong); }
+.choice-detail { display: flex; flex-direction: column; gap: var(--space-1); font: var(--type-body-sm); overflow-wrap: anywhere; }
+.choice-detail .mono { white-space: normal; }
 .field-problem { margin: 0; color: var(--status-error); font: var(--type-body-sm); }
 .step-foot { display: flex; justify-content: flex-end; gap: var(--space-3); padding-top: var(--space-4); margin-top: var(--space-2); border-top: var(--border); }
 @media (max-width: 47.9375em) {

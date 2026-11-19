@@ -73,6 +73,10 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   actions that leave the steps ("Start from a template", "Ask instead") sit at its foot. The
   current step alone fills the right, Back / Continue at its bottom right. Takes steps (id,
   title, state, line, open) and the foot. Used: Set up.
+- **ChoiceCards**: options compared side by side, one to pick: a native radio group drawn as
+  bordered cards (title, a short flag such as "In use here", detail lines). Arrow keys move
+  between them. Takes label, name, choices (id, title, detail, flag), selected. Used: Set up
+  (schemas; adapters for a source or an output).
 - **TextField**: one labelled text input, label above, the refusal reason under it
   (`role="alert"`, `aria-invalid`). Takes id, label, value, type, placeholder, error. Used:
   Login (token), Set up (site name; later every adapter-declared field).

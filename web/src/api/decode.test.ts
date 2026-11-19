@@ -37,6 +37,7 @@ describe('the engine contract', () => {
       'look:unknown_words': ok(contract.unknown_words),
       'look:setup_draft': ok(contract.setup_drafts[0]),
       'look:viewer': ok(contract.viewer),
+      'look:setup_choices': ok(contract.setup_choices),
       '/v1/context/review': ok(contract.review),
       '/v1/context/apply': ok(contract.job),
       '/v1/set-up/review': ok(contract.review),
@@ -53,6 +54,7 @@ describe('the engine contract', () => {
     await client.unknownWords({ after: null, limit: 1 });
     await client.setupDraft();
     expect((await client.viewer()).roles).toEqual(['operator', 'viewer']);
+    expect((await client.setupChoices()).schemas[0]?.levels).toEqual(['Enterprise', 'Site']);
     const edit = contract.edits[0];
     if (edit?.edit !== 'confirm') {
       throw new Error('the first sample edit is a confirm');

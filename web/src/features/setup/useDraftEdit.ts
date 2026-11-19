@@ -1,0 +1,50 @@
+// One edit to the engine-held set-up draft: review on the draft it was made on, apply, wait for
+// the engine's job. A stale draft is loaded again and said so; nothing is kept in the browser.
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import type { SetupDraftView, SetupEdit } from '../../api/types';
+import { change } from '../../app/change';
+import { useEngine } from '../../app/engine';
+import { en } from '../../strings/en';
+
+const t = en.setup;
+
+export interface DraftEdit {
+  readonly busy: boolean;
+  /** Why the last edit was not kept, in plain words. */
+  readonly problem: string | null;
+  readonly clear: () => void;
+  readonly submit: (edit: SetupEdit, done: () => void) => void;
+}
+
+export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdit {
+  const { client, settings } = useEngine();
+  const cache = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const submit = (edit: SetupEdit, done: () => void) => {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    setProblem(null);
+    const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
+    void change(client, () => client.reviewSetup(view.view, edit).then((review) => client.applySetup(review)), wait).then(async (outcome) => {
+      await cache.invalidateQueries({ queryKey: ['engine', 'setup_draft'] });
+      setBusy(false);
+      if (outcome.kind === 'done') {
+        done();
+        return;
+      }
+      if (outcome.kind === 'unreachable') {
+        setProblem(en.unreachable.title);
+        return;
+      }
+      if (outcome.code === 'conflict') {
+        reload();
+      }
+      setProblem(outcome.code === 'conflict' ? t.conflict : outcome.code === 'invalid_request' ? t.badValue : en.refused[outcome.code]);
+    });
+  };
+  return { busy, problem, clear: () => { setProblem(null); }, submit };
+}

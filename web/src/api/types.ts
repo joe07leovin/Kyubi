@@ -168,7 +168,19 @@ export type LookQuery =
   | ({ readonly operation: 'unsure' } & PageRequest)
   | ({ readonly operation: 'unknown_words' } & PageRequest)
   | { readonly operation: 'setup_draft' }
-  | { readonly operation: 'viewer' };
+  | { readonly operation: 'viewer' }
+  | { readonly operation: 'setup_choices' };
+
+export interface SchemaChoice {
+  readonly id: string;
+  readonly levels: readonly string[];
+  readonly example: string;
+  readonly in_use: boolean;
+}
+
+export interface SetupChoices {
+  readonly schemas: readonly SchemaChoice[];
+}
 
 /** Who is asking, as the door identified them, and every role it knows. */
 export interface ViewerView {
@@ -186,6 +198,7 @@ export interface DraftChange {
 /** What a person has chosen so far for the site being set up, held by the engine. */
 export interface SetupDraft {
   readonly site_name: string | null;
+  readonly schema: string | null;
   readonly changed: DraftChange | null;
 }
 
@@ -194,10 +207,9 @@ export interface SetupDraftView {
   readonly draft: SetupDraft;
 }
 
-export interface SetupEdit {
-  readonly edit: 'site_name';
-  readonly name: string;
-}
+export type SetupEdit =
+  | { readonly edit: 'site_name'; readonly name: string }
+  | { readonly edit: 'schema'; readonly pack: string };
 
 /** The existing front-door status view, only the fields used by these screens. */
 export interface OutputView {

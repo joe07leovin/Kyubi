@@ -91,6 +91,7 @@ fn samples() -> serde_json::Value {
         },
         LookQuery::SetupDraft {},
         LookQuery::Viewer {},
+        LookQuery::SetupChoices {},
     ];
     serde_json::json!({
         "errors": Error::ALL,
@@ -150,8 +151,10 @@ fn samples() -> serde_json::Value {
         "edits": edits,
         "setup_drafts": [
             SetupDraftView { view: digest(), draft: SetupDraft::default() },
-            SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
+            SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), schema: Some("isa95".into()), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
         ],
+        "setup_choices": SetupChoices { schemas: vec![SchemaChoice { id: "isa95".into(), levels: vec!["Enterprise".into(), "Site".into()], example: "demo-company/site".into(), in_use: true }] },
+        "setup_edits": [SetupEdit::SiteName { name: "Cork packaging".into() }, SetupEdit::Schema { pack: "isa95".into() }],
         "viewer": ViewerView { person: Some("engineer".into()), role: Some("operator".into()), roles: vec!["operator".into(), "viewer".into()] },
         "setup_change": SetupChange { resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },
         "review": ReviewResult::Ready(Review { digest: digest(), expires_at_ms: 5, approval_required: false }),

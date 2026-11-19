@@ -33,6 +33,75 @@ impl Ports {
         Ok((sha(&bytes), draft))
     }
 
+    /// The schema packs a site can keep its context in: every selectable pack in the configured
+    /// schema folder, each with its levels and how a value is named, and which one is in use.
+    pub(super) fn setup_choices(
+        &self,
+        budget: api::ReadBudget,
+    ) -> Result<api::SetupChoices, api::Error> {
+        let unavailable = |e: &dyn std::fmt::Display| {
+            tracing::warn!("the set-up choices cannot be read: {e}");
+            api::Error::Unavailable
+        };
+        let channels = crate::workspace::load(&self.config).map_err(|e| unavailable(&e))?;
+        let selection = channels.context_choice(&self.config);
+        let Some(directory) = selection.directory.clone() else {
+            return Ok(api::SetupChoices { schemas: vec![] });
+        };
+        let limit = crate::settings::bootstrap().runtime.runtime_input_max_bytes;
+        let catalog = kyubi_context::schema_pack::Catalog::load(&directory, limit)
+            .map_err(|e| unavailable(&e))?;
+        let mut schemas = Vec::new();
+        for id in catalog.selectable().into_iter().take(budget.items.get()) {
+            let engine = catalog
+                .select(&kyubi_context::schema_pack::Selection {
+                    directory: Some(directory.clone()),
+                    packs: vec![id.clone()],
+                    defaults: selection.defaults.clone(),
+                })
+                .map_err(|e| unavailable(&e))?;
+            let pack = &engine.pack;
+            let header = |field: &str| {
+                pack.columns
+                    .iter()
+                    .find(|c| c.name == field)
+                    .map_or_else(|| field.to_owned(), |c| c.header.clone())
+            };
+            let levels = pack
+                .levels
+                .iter()
+                .flatten()
+                .map(|l| header(l.field.as_deref().unwrap_or(&l.id)))
+                .collect();
+            let mut fields: std::collections::BTreeMap<String, String> = pack
+                .columns
+                .iter()
+                .map(|c| {
+                    let shown = if c.example.is_empty() { &c.header } else { &c.example };
+                    (c.name.clone(), shown.clone())
+                })
+                .collect();
+            for level in pack.levels.iter().flatten() {
+                fields
+                    .entry(level.field.clone().unwrap_or_else(|| level.id.clone()))
+                    .or_insert_with(|| level.id.clone());
+            }
+            fields.extend(selection.defaults.clone());
+            let example = pack
+                .topic_template
+                .as_deref()
+                .and_then(|t| kyubi_context::schema_pack::render_template(t, &fields, limit).ok())
+                .unwrap_or_default();
+            schemas.push(api::SchemaChoice {
+                in_use: selection.packs.contains(&id),
+                id,
+                levels,
+                example,
+            });
+        }
+        Ok(api::SetupChoices { schemas })
+    }
+
     fn setup_review_now(
         &self,
         caller: &api::Caller,
@@ -46,6 +115,18 @@ impl Ports {
         let (view, draft) = self.setup_draft()?;
         if change.candidate.digest != view {
             return Err(api::Error::Conflict);
+        }
+        if let api::SetupEdit::Schema { pack } = &edit
+            && !self
+                .setup_choices(api::ReadBudget {
+                    items: std::num::NonZeroUsize::MAX,
+                    bytes: std::num::NonZeroUsize::MAX,
+                })?
+                .schemas
+                .iter()
+                .any(|s| &s.id == pack)
+        {
+            return Err(api::Error::NotFound);
         }
         let now = (self.now)().get();
         // The same checks the store makes; a refused edit is refused here, before any review.

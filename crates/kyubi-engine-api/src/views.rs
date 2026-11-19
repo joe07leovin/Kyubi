@@ -421,6 +421,9 @@ pub struct SetupDraft {
     /// The site's name as people say it; None until someone types it.
     #[serde(default)]
     pub site_name: Option<String>,
+    /// The schema pack chosen to hold the site's context; None until chosen.
+    #[serde(default)]
+    pub schema: Option<String>,
     /// Who changed the draft last, and when by the engine's clock; None for an untouched draft.
     #[serde(default)]
     pub changed: Option<DraftChange>,
@@ -455,6 +458,33 @@ pub enum SetupEdit {
         /// The name as typed; surrounding spaces are dropped.
         name: String,
     },
+    /// Choose the schema pack that holds the site's context, by its identifier.
+    Schema {
+        /// One of the engine's offered packs; the engine checks it is offered.
+        pack: String,
+    },
+}
+
+/// What the set-up form can offer, from the engine's own packs and packages.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupChoices {
+    /// Schema packs in the configured schema folder that can be chosen.
+    pub schemas: Vec<SchemaChoice>,
+}
+
+/// One schema pack a site can keep its context in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SchemaChoice {
+    /// Pack identifier.
+    pub id: String,
+    /// Its levels in order, by the pack's own column headers.
+    pub levels: Vec<String>,
+    /// How a value is named under it, from the pack's template and column examples.
+    pub example: String,
+    /// Whether this engine's configuration uses it now.
+    pub in_use: bool,
 }
 
 impl SetupDraft {
@@ -478,6 +508,17 @@ impl SetupDraft {
                     return Err(crate::Error::InvalidRequest);
                 }
                 next.site_name = Some(name.to_owned());
+            }
+            SetupEdit::Schema { pack } => {
+                if pack.is_empty()
+                    || pack.len() > max_bytes.get()
+                    || !pack
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+                {
+                    return Err(crate::Error::InvalidRequest);
+                }
+                next.schema = Some(pack.clone());
             }
         }
         next.changed = Some(DraftChange {
@@ -508,6 +549,7 @@ mod setup_tests {
             next,
             Ok(SetupDraft {
                 site_name: Some("Cork packaging".into()),
+                schema: None,
                 changed: Some(DraftChange {
                     by: "engineer".into(),
                     at_ms: 7
@@ -531,6 +573,27 @@ mod setup_tests {
             let edit = SetupEdit::SiteName { name: name.into() };
             let next = SetupDraft::default().edited(&edit, &by(), 1, MAX);
             assert_eq!(next.map(|d| d.site_name), Ok(Some(name.into())));
+        }
+    }
+
+    #[test]
+    fn a_schema_is_kept_by_its_identifier_and_anything_else_is_refused() {
+        let pick = |pack: &str| {
+            SetupDraft::default().edited(&SetupEdit::Schema { pack: pack.into() }, &by(), 1, MAX)
+        };
+        assert_eq!(pick("isa95").map(|d| d.schema), Ok(Some("isa95".into())));
+        for hostile in [
+            "",
+            "../isa95",
+            "isa95.toml;rm",
+            "a b",
+            "x".repeat(17).as_str(),
+        ] {
+            assert_eq!(
+                pick(hostile),
+                Err(crate::Error::InvalidRequest),
+                "{hostile:?}"
+            );
         }
     }
 }

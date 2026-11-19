@@ -976,6 +976,7 @@ impl Ports {
             Q::SetupDraft {} => self.setup_draft().map(|(view, draft)| {
                 R::SetupDraft(api::SetupDraftView { view, draft })
             }),
+            Q::SetupChoices {} => self.setup_choices(budget).map(R::SetupChoices),
             // Sites are the central (Nexo) view; one plant's engine does not answer them.
             // Who is asking is answered by the door itself.
             Q::Viewer {} | Q::Lag {} | Q::Alarms { .. } | Q::ReadLog { .. } | Q::Sites { .. } => {

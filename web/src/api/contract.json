@@ -210,6 +210,9 @@
     },
     {
       "operation": "viewer"
+    },
+    {
+      "operation": "setup_choices"
     }
   ],
   "readings": {
@@ -268,10 +271,24 @@
     },
     "resource": "draft"
   },
+  "setup_choices": {
+    "schemas": [
+      {
+        "example": "demo-company/site",
+        "id": "isa95",
+        "in_use": true,
+        "levels": [
+          "Enterprise",
+          "Site"
+        ]
+      }
+    ]
+  },
   "setup_drafts": [
     {
       "draft": {
         "changed": null,
+        "schema": null,
         "site_name": null
       },
       "view": "abababababababababababababababababababababababababababababababab"
@@ -282,9 +299,20 @@
           "at_ms": 1,
           "by": "engineer"
         },
+        "schema": "isa95",
         "site_name": "Cork packaging"
       },
       "view": "abababababababababababababababababababababababababababababababab"
+    }
+  ],
+  "setup_edits": [
+    {
+      "edit": "site_name",
+      "name": "Cork packaging"
+    },
+    {
+      "edit": "schema",
+      "pack": "isa95"
     }
   ],
   "sources": {

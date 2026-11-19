@@ -216,3 +216,39 @@ fn a_draft_file_that_is_not_a_draft_is_reported_unavailable_never_shown_as_empty
         Err(api::Error::Unavailable)
     );
 }
+
+fn choices(ports: &Ports) -> api::SetupChoices {
+    match ports.look_now(api::LookQuery::SetupChoices {}, budget()).unwrap() {
+        api::LookReply::SetupChoices(view) => view,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_schema_step_offers_the_configured_packs_with_their_levels_and_keeps_the_choice() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let offered = choices(&ports);
+    let ids: Vec<_> = offered.schemas.iter().map(|s| s.id.as_str()).collect();
+    // Every selectable pack of the folder; the abstract ones (common, mapping-format) never.
+    assert_eq!(ids, ["isa51", "isa88", "isa95", "isa95-isa88"]);
+    let isa95 = offered.schemas.iter().find(|s| s.id == "isa95").unwrap();
+    assert_eq!(isa95.levels.len(), 6);
+    assert_eq!(isa95.example.split('/').count(), 6);
+    assert!(isa95.example.starts_with("gis/pbg/"), "{}", isa95.example);
+    assert!(!isa95.in_use);
+    assert!(offered.schemas.iter().find(|s| s.id == "isa95-isa88").unwrap().in_use);
+    let alice = person("alice");
+    run(async {
+        let view = draft(&ports).view;
+        let mut unknown = name_it(view, "x");
+        unknown.edit = Some(api::SetupEdit::Schema { pack: "made-up".into() });
+        assert_eq!(review_setup(&ports, &alice, unknown).await, Err(api::Error::NotFound));
+        let mut pick = name_it(view, "x");
+        pick.edit = Some(api::SetupEdit::Schema { pack: "isa95".into() });
+        let reviewed = review_setup(&ports, &alice, pick).await.unwrap();
+        apply_setup(&ports, &alice, reviewed).await.unwrap();
+    });
+    assert_eq!(draft(&ports).draft.schema.as_deref(), Some("isa95"));
+}

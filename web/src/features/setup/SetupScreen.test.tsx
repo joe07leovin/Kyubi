@@ -9,18 +9,28 @@ import { AT, NOW } from '../../test/samples';
 import { SetupScreen } from './SetupScreen';
 
 const t = en.setup;
-const empty: SetupDraftView = { view: 'draft-1', draft: { site_name: null, changed: null } };
-const named: SetupDraftView = { view: 'draft-2', draft: { site_name: 'Cork packaging', changed: { by: 'engineer', at_ms: AT } } };
+const empty: SetupDraftView = { view: 'draft-1', draft: { site_name: null, schema: null, changed: null } };
+const named: SetupDraftView = { view: 'draft-2', draft: { site_name: 'Cork packaging', schema: null, changed: { by: 'engineer', at_ms: AT } } };
+const schemaChosen: SetupDraftView = { view: 'draft-3', draft: { ...named.draft, schema: 'isa95' } };
+const choices = { schemas: [
+  { id: 'isa95', levels: ['Enterprise', 'Site', 'Area'], example: 'acme/cork/press-hall', in_use: false },
+  { id: 'company', levels: ['Site', 'Line'], example: 'cork/line-1', in_use: true },
+] };
 const reviewed = ok({ state: 'ready', value: { digest: 'cd'.repeat(32), expires_at_ms: AT, approval_required: false } });
 
 /** The engine's draft, which an applied edit really changes. */
 function draftEngine(start: SetupDraftView, extra: Record<string, Handler> = {}) {
   let draft = start;
+  let next = draft;
   return {
     'look:setup_draft': () => ({ status: 200, body: draft }),
-    '/v1/set-up/review': reviewed,
+    'look:setup_choices': ok(choices),
+    '/v1/set-up/review': (body: Record<string, unknown>) => {
+      next = JSON.stringify(body.edit).includes('schema') ? { ...schemaChosen, draft: { ...draft.draft, schema: 'company' } } : { ...named, draft: { ...draft.draft, site_name: 'Cork packaging', changed: named.draft.changed } };
+      return reviewed();
+    },
     '/v1/set-up/apply': () => {
-      draft = named;
+      draft = next;
       return { status: 200, body: { id: 'change-1' } };
     },
     '/v1/jobs/progress': ok({ state: 'complete', result: null }),
@@ -41,6 +51,47 @@ const go = () => screen.getByRole('button', { name: t.go });
 
 afterEach(() => {
   window.location.hash = '';
+});
+
+describe('SetupScreen, the schema step', () => {
+  it('offers the schemas Kyubi has with levels and how a value is named, and keeps the choice', async () => {
+    const { fake, node, } = engineFor(draftEngine(named), <SetupScreen />);
+    const { container } = render(node);
+    const group = await screen.findByRole('group', { name: t.schemas });
+    expect(within(group).getAllByRole('radio')).toHaveLength(2);
+    expect(within(group).getByText('Enterprise \u203a Site \u203a Area')).toBeTruthy();
+    expect(within(group).getByText('acme/cork/press-hall')).toBeTruthy();
+    expect(within(group).getByText(t.inUse)).toBeTruthy();
+    expect(screen.getByText(t.uploadMissing)).toBeTruthy();
+    expect(go().hasAttribute('disabled')).toBe(true);
+    expectAccessible(container);
+    fireEvent.click(within(group).getByRole('radio', { name: /company/ }));
+    fireEvent.click(go());
+    await waitFor(() => {
+      expect(page().textContent).toBe(t.step.sources);
+    });
+    expect(fake.calls.find((c) => c.path === '/v1/set-up/review')?.body).toMatchObject({ resource: 'draft', edit: { edit: 'schema', pack: 'company' } });
+    expect(within(list()).getByRole('button', { name: t.open(t.step.schema, 'company') })).toBeTruthy();
+  });
+
+  it('opens a wide step at full width and a short one as the centred block', async () => {
+    const { node } = engineFor(draftEngine(schemaChosen), <SetupScreen />);
+    const { container } = render(node);
+    await waitFor(() => {
+      expect(page().textContent).toBe(t.step.sources);
+    });
+    expect(container.querySelector('.setup-frame')?.getAttribute('data-width')).toBe('wide');
+    fireEvent.click(within(list()).getByRole('button', { name: t.open(t.step.schema, 'isa95') }));
+    await waitFor(() => {
+      expect(container.querySelector('.setup-frame')?.getAttribute('data-width')).toBe('short');
+    });
+  });
+
+  it('says plainly when this Kyubi has no schema folder', async () => {
+    const { node } = engineFor({ ...draftEngine(named), 'look:setup_choices': ok({ schemas: [] }) }, <SetupScreen />);
+    render(node);
+    expect(await screen.findByText(t.noSchemas)).toBeTruthy();
+  });
 });
 
 describe('SetupScreen', () => {
@@ -76,7 +127,7 @@ describe('SetupScreen', () => {
     expect(fake.calls.find((c) => c.path === '/v1/set-up/apply')?.body).toEqual({ digest: 'cd'.repeat(32), approvals: [] });
     expect(within(list()).getByRole('button', { name: t.open(t.step.name, 'Cork packaging') })).toBeTruthy();
     expect(item(t.step.schema).getAttribute('aria-current')).toBe('step');
-    expect(screen.getByText(en.unavailable)).toBeTruthy();
+    expect(await screen.findByRole('group', { name: t.schemas })).toBeTruthy();
     expect(go().hasAttribute('disabled')).toBe(true);
     expect(window.location.hash).toContain('step=schema');
     // Back returns to the name with it filled in.

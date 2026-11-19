@@ -116,6 +116,19 @@ impl Channels {
         Ok(channels)
     }
 
+    /// The configured schema selection with its folder resolved against the configuration.
+    pub(crate) fn context_choice(&self, config: &Path) -> Selection {
+        let mut selection = self.context_selection.clone();
+        selection.directory = selection.directory.map(|d| {
+            if d.is_absolute() {
+                d
+            } else {
+                config.parent().unwrap_or(Path::new(".")).join(d)
+            }
+        });
+        selection
+    }
+
     /// Resolve relative schema directories at the composition root, including draft previews.
     pub(crate) fn load_context(&mut self, config: &Path) -> anyhow::Result<()> {
         let limit = crate::settings::bootstrap().runtime.runtime_input_max_bytes;

@@ -519,6 +519,7 @@ impl Plant {
                 }];
                 page(&words, after.as_ref(), *limit).map(LookReply::UnknownWords)
             }
+            LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices())),
             LookQuery::SetupDraft {} => Ok(LookReply::SetupDraft(SetupDraftView {
                 view: Self::setup_view(&state)?,
                 draft: state.setup.clone(),
@@ -644,6 +645,31 @@ impl Plant {
         Ok(JobHandle { id })
     }
 
+    /// Fixture schema packs; fixture words only.
+    fn choices() -> SetupChoices {
+        SetupChoices {
+            schemas: vec![
+                SchemaChoice {
+                    id: "simulated-plant".into(),
+                    levels: vec![
+                        "Site".into(),
+                        "Area".into(),
+                        "Machine".into(),
+                        "Signal".into(),
+                    ],
+                    example: "simulated-site/press-hall/press-1/temperature".into(),
+                    in_use: true,
+                },
+                SchemaChoice {
+                    id: "simulated-flat".into(),
+                    levels: vec![],
+                    example: "D:100".into(),
+                    in_use: false,
+                },
+            ],
+        }
+    }
+
     fn setup_view(state: &State) -> Result<Digest, Error> {
         Ok(digest(
             &serde_json::to_vec(&state.setup).map_err(|_| Error::Unavailable)?,
@@ -666,6 +692,11 @@ impl Plant {
         let view = Self::setup_view(&state)?;
         if change.candidate.digest != view {
             return Err(Error::Conflict);
+        }
+        if let SetupEdit::Schema { pack } = edit
+            && !Self::choices().schemas.iter().any(|s| &s.id == pack)
+        {
+            return Err(Error::NotFound);
         }
         state
             .setup
