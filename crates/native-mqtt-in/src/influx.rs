@@ -56,7 +56,7 @@ pub fn point_key(
     tags: &BTreeMap<String, String>,
     field: &str,
 ) -> Result<String, Error> {
-    Ok(serde_json::to_string(&(measurement, tags, field))?)
+    Ok(kyubi_line_protocol::point_key(measurement, tags, field)?)
 }
 
 fn escape(text: &str, special: &[char]) -> String {
@@ -100,43 +100,29 @@ impl Language for LineProtocol {
         let text = std::str::from_utf8(&wire.bytes).map_err(|_| Error::Wire("UTF-8 required"))?;
         let mut out = Vec::new();
         for line in text.split('\n') {
-            let line = line.strip_suffix('\r').unwrap_or(line);
-            if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            // The one shared line codec; a refused line refuses the whole message.
+            let Some(parsed) = kyubi_line_protocol::parse(line).map_err(|cause| {
+                Error::Wire(if cause == "duplicate_field" {
+                    "duplicate field"
+                } else {
+                    "line syntax"
+                })
+            })?
+            else {
                 continue;
-            }
-            let parsed = influxdb_line_protocol::parse_lines(line)
-                .next()
-                .ok_or(Error::Wire("line syntax"))?
-                .map_err(|_| Error::Wire("line syntax"))?;
-            let tags: BTreeMap<String, String> = parsed
-                .series
-                .tag_set
-                .unwrap_or_default()
-                .iter()
-                .map(|(k, v)| (k.as_str().to_owned(), v.as_str().to_owned()))
-                .collect();
+            };
             let time_ms = parsed.timestamp.map(|ns| ns.div_euclid(1_000_000));
-            let mut seen = std::collections::BTreeSet::new();
-            for (field, value) in parsed.field_set {
-                if !seen.insert(field.as_str().to_owned()) {
-                    return Err(Error::Wire("duplicate field"));
-                }
-                use influxdb_line_protocol::FieldValue;
-                let value = match value {
-                    FieldValue::I64(v) => v.to_string(),
-                    FieldValue::U64(v) => v.to_string(),
-                    FieldValue::F64(v) if v.is_finite() => serde_json::to_string(&v)?,
-                    FieldValue::Boolean(v) => v.to_string(),
-                    FieldValue::String(v) => serde_json::to_string(v.as_str())?,
-                    FieldValue::F64(_) => return Err(Error::Wire("non-finite float")),
-                };
-                let key = point_key(parsed.series.measurement.as_str(), &tags, field.as_str())?;
+            for (field, value) in &parsed.fields {
+                let value = value
+                    .as_ref()
+                    .map_err(|_| Error::Wire("non-finite float"))?;
+                let key = point_key(&parsed.measurement, &parsed.tags, field)?;
                 if key.len() > self.limits.text_bytes {
                     return Err(Error::Budget("key bytes"));
                 }
                 out.push(Model {
                     key,
-                    value: RawValue::from_string(value)?,
+                    value: RawValue::from_string(serde_json::to_string(&value.value)?)?,
                     time_ms,
                     quality: None,
                     unit: None,

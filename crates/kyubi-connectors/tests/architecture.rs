@@ -118,24 +118,36 @@ fn installed_package(package: &Package) -> bool {
     package.metadata["kyubi"]["package"].as_bool() == Some(true)
 }
 
-/// The protocol family a crate declares as data (`[package.metadata.kyubi] family`).
-fn family(package: &Package) -> Option<&str> {
-    package.metadata["kyubi"]["family"].as_str()
+/// The protocol families a crate declares as data (`[package.metadata.kyubi] family`): one
+/// name, or a list when a package also speaks another family's shared codec.
+fn families(package: &Package) -> BTreeSet<&str> {
+    let declared = &package.metadata["kyubi"]["family"];
+    declared
+        .as_str()
+        .into_iter()
+        .chain(
+            declared
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str()),
+        )
+        .collect()
 }
 
-/// A codec crate: a library declaring a family that is not itself an installed package.
+/// A codec crate: a library declaring one family that is not itself an installed package.
 fn codec(package: &Package) -> bool {
-    family(package).is_some() && !installed_package(package)
+    package.metadata["kyubi"]["family"].is_string() && !installed_package(package)
 }
 
-/// The shared protocol layer and the codecs of `package`'s own family.
+/// The shared protocol layer and the codecs of `package`'s own families.
 fn protocol_tiers(package: &Package, workspace: &HashMap<String, &Package>) -> BTreeSet<String> {
     let mut tiers = BTreeSet::from([PROTOCOL.to_owned()]);
+    let own = families(package);
     tiers.extend(
         workspace
             .iter()
-            .filter(|(_, other)| codec(other) && family(other) == family(package))
-            .filter(|_| family(package).is_some())
+            .filter(|(_, other)| codec(other) && !families(other).is_disjoint(&own))
             .map(|(name, _)| name.clone()),
     );
     tiers
@@ -440,7 +452,7 @@ fn protocol_layer_is_a_library_on_core_infrastructure_only() {
         "{PROTOCOL} is a library only"
     );
     assert!(
-        family(protocol).is_none(),
+        families(protocol).is_empty(),
         "{PROTOCOL} belongs to no family"
     );
     let closure = normal_closure(&metadata, &protocol.id);
@@ -465,10 +477,12 @@ fn codecs_are_libraries_on_infrastructure_and_protocol_used_only_by_their_family
         .filter(|(_, p)| codec(p))
         .map(|(name, _)| name)
         .collect();
-    assert!(
-        codecs.contains(&"kyubi-sparkplug".to_owned()),
-        "the Sparkplug codec declares its family"
-    );
+    for codec in ["kyubi-sparkplug", "kyubi-line-protocol"] {
+        assert!(
+            codecs.contains(&codec.to_owned()),
+            "the {codec} codec declares its family"
+        );
+    }
     for name in &codecs {
         let package = workspace[name.as_str()];
         let dependencies = normal_workspace_deps(package, &workspace);
@@ -484,10 +498,9 @@ fn codecs_are_libraries_on_infrastructure_and_protocol_used_only_by_their_family
     for (user, package) in &workspace {
         for dependency in normal_workspace_deps(package, &workspace) {
             if codecs.contains(&dependency) {
-                assert_eq!(
-                    family(package),
-                    family(workspace[dependency.as_str()]),
-                    "{user} uses codec {dependency} outside its family"
+                assert!(
+                    families(workspace[dependency.as_str()]).is_subset(&families(package)),
+                    "{user} uses codec {dependency} outside its families"
                 );
                 assert!(
                     installed_package(package) || ADAPTERS.contains(&user.as_str()),
@@ -505,7 +518,7 @@ fn generic_crates_depend_on_no_protocol_codec_or_package() {
     for name in GENERIC {
         let package = workspace[name];
         assert!(
-            !installed_package(package) && family(package).is_none(),
+            !installed_package(package) && families(package).is_empty(),
             "{name} is generic: it declares no package or family"
         );
         let protocol: BTreeSet<String> = normal_workspace_deps(package, &workspace)
@@ -515,7 +528,7 @@ fn generic_crates_depend_on_no_protocol_codec_or_package() {
                 dependency == PROTOCOL
                     || codec(other)
                     || installed_package(other)
-                    || family(other).is_some()
+                    || !families(other).is_empty()
             })
             .collect();
         assert!(

@@ -38,9 +38,9 @@ comparison. Whole workspace once at the end (name refused tests). Result: a tabl
 (golden equal, cost per message, rate, anything not moved and why).
 
 ## Result
-IN PROGRESS (2026-11-19): readers 1-7 and 9 moved, one commit each. Status stays BRIEF:
-Telegraf in (8) waits for main-work/protocol-layer to merge to main (Overlap note); then
-merge main, move it, and run the whole workspace once.
+BUILT candidate (2026-11-19): all nine readers moved, one commit each; main (with the protocol
+layer) merged first, as the Overlap note asked. Status stays BRIEF until the laptop runs the
+whole workspace (two tests here need the laptop, see Checks); then the reviewer sets BUILT/DONE.
 
 Shared pieces (kyubi-clr, reused by every reader below; nothing per-vendor in them):
 - `sample`: one exact value shape for device samples (`{"encoding","value"}`, or `"hex"`
@@ -68,7 +68,7 @@ Shared pieces (kyubi-clr, reused by every reader below; nothing per-vendor in th
 | MTConnect | yes, 82 lines | a canned agent (probe, current, then pages that continue, leave a hole, change instance, repeat and break) with every quality rule, escaping, CDATA, empty values, time offsets and nanoseconds, an undeclared point; and a real run against the package simulator | 218 µs | 1 value/s | `quality.toml` (observation text to quality: `quality` attribute, UNAVAILABLE, the Unavailable condition) | Sequence/instance traversal and the sealed JSON shape are MTConnect itself (code); the element names are the agent's own spelling, kept as data in each reading. |
 | Plant sources (family) | - | - | - | - | - | Its four readers are rows above (MELSEC, DNP3, BACnet, MTConnect); the family itself seals nothing of its own and now loads `layouts.toml`, `flags.toml` and `quality.toml` for them. |
 | Template source | yes, 22 lines | two real simulator runs (plain reads; replay with sealed-through positions), describe, open, browse, close | 36 µs | 1 value/s | `layouts.toml` (the sample point's bytes, order and encoding; the point address names its layout) | - |
-| Telegraf in | - | - | - | - | - | Waits for the protocol layer lane (Overlap note). |
+| Telegraf in | yes, 85 lines | requests in every precision (with overflow), every parameter, escaping and typed field, every refused-line cause next to good siblings, invalid UTF-8, SQL/path text, the sample and item budgets, refused requests, point declarations | 414 µs | 1 value/s | `request.toml` (allowed query parameters, default precision, precision multipliers) | The line grammar (escaping, typed suffixes) is no table: it is now one shared codec, `kyubi-line-protocol`, see below. |
 
 Per reader the proof kit runs round trip (byte-equal for MELSEC and DNP3; semantic for OPC UA
 and BACnet with the fidelity stated), translation cost beside the reader's own step, a table
@@ -93,7 +93,10 @@ the interrogation id, a status octet outside its element, widths over one APDU, 
 path-like flags table, unknown fields, out-of-range qualities) and, in
 `information_objects_call_the_shared_translation_contract`, hostile objects (empty, unknown
 type, wrong width, impossible time, non-canonical or SQL/path addresses) and a forged model are
-refused. template-source `hostile_values_points_and_layouts_are_refused` (a peer value too
+refused. native-telegraf-in `request_table_is_data_and_hostile_input_is_refused` (several
+lines, a stray carriage return, duplicate fields, unknown/out-of-order parameters, unknown
+precision, timestamp overflow, invalid UTF-8; SQL text sealed only as a value; forged models;
+hostile request tables). template-source `hostile_values_points_and_layouts_are_refused` (a peer value too
 short, too long or empty is a Configuration failure and nothing is sealed; a point with no
 layout, an SQL/path address or another encoding is refused at open; hostile layout files).
 native-mtconnect `quality_is_data_and_hostile_observations_are_refused` (an empty,
@@ -105,6 +108,18 @@ MTConnect notes: the shared core gained `labels` (ordered exact-text-to-quality 
 fields a language names, beside `flags` for bits) and kyubi-plant-source `labels()` loads a
 package's `quality.toml`. The observation language is semantic, not byte-lossless (XML
 escaping, CDATA and attribute order are not kept), as stated by its fidelity.
+
+Telegraf notes: the merged protocol layer gave the MQTT source its own copy of the line
+grammar (native-mqtt-in influx.rs) beside Telegraf's (rule 11). Both now use one codec crate,
+`kyubi-line-protocol` (family `influx-line`, library only, built on influxdb-line-protocol).
+A package may now declare a list of families: native-mqtt-in is `["mqtt", "influx-line"]`,
+native-telegraf-in `influx-line`; the architecture guard (a package may use codecs of any of
+its families) and the adapter-word scan read both forms. MQTT line payloads keep their exact
+values; one refusal text can differ: a line with both an over-long key and a duplicate field
+now says "duplicate field" first (the whole message is refused either way). The DNP3 merge:
+main's poll order (event classes before class 0 on the integrity poll) is now `classes.toml`;
+the golden's one integrity-request line follows main (owner's decision through that merge).
+native-mqtt-in's model literals gained `status: None` (the lane's optional field).
 
 Template notes: before, a selected point of any address sealed the counter's bytes, and a
 wrong-width value reached the host, which refused the batch (its payload shape check); now the
@@ -125,8 +140,10 @@ Tutorial: none; a user can do nothing new (same readings, same settings).
 
 Checks run (Linux, debug info off to fit the session's disk): fmt; clippy -D warnings on
 kyubi-clr, kyubi-plant-source, kyubi-source-process, kyubi-connectors, native-melsec-mc,
-native-dnp3, native-bacnet, kyubi-fins, kyubi-iec104, native-mtconnect, template-source;
-FINS, IEC 104, MTConnect and the template: all their crate tests, their shared conformance
+native-dnp3, native-bacnet, kyubi-fins, kyubi-iec104, native-mtconnect, template-source,
+native-telegraf-in, native-mqtt-in, kyubi-line-protocol; FINS, IEC 104, MTConnect, the template,
+Telegraf in (its Docker Telegraf case skipped) and, after the merge, DNP3 and the MQTT source:
+all their crate tests, their shared conformance
 suites and smoke cases (short and deep) against their simulators, the architecture guard; all tests of those crates (Docker/opc-plc tests ignored by
 KYUBI_SKIP_DOCKER_TESTS); MELSEC, DNP3, BACnet and HTTP-in conformance against their
 simulators; `cargo check --all-targets` of the other plant/push sources, FINS and IEC 104.

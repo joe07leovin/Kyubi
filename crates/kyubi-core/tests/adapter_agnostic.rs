@@ -51,7 +51,9 @@ fn shared_layers_have_no_adapter_knowledge() -> Result<(), Box<dyn std::error::E
     for package in metadata.workspace_packages() {
         let classification = &package.metadata["kyubi"];
         // Packages and protocol codecs (a declared family) are protocol code by definition.
-        if classification["package"].as_bool() == Some(true) || classification["family"].is_string()
+        if classification["package"].as_bool() == Some(true)
+            || classification["family"].is_string()
+            || classification["family"].is_array()
         {
             continue;
         }

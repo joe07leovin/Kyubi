@@ -2594,6 +2594,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-line-protocol"
+version = "0.1.0"
+dependencies = [
+ "influxdb-line-protocol",
+ "serde_json",
+]
+
+[[package]]
 name = "kyubi-mapping-csv"
 version = "0.1.0"
 dependencies = [
@@ -3412,11 +3420,11 @@ dependencies = [
  "async-trait",
  "bytes",
  "futures-util",
- "influxdb-line-protocol",
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-line-protocol",
  "kyubi-process",
  "kyubi-protocol",
  "kyubi-push-source",
@@ -3529,9 +3537,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
- "influxdb-line-protocol",
+ "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-line-protocol",
  "kyubi-process",
  "kyubi-push-source",
  "kyubi-source-process",

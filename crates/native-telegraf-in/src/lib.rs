@@ -25,6 +25,8 @@ pub fn policy() -> Result<Policy, String> {
 pub async fn run(args: &[String]) -> Result<(), String> {
     kyubi_push_source::serve::<LineProtocol>(args).await
 }
+/// Line-protocol writes on the shared translation port.
+pub mod language;
 /// Concrete source backend on the shared bounded listener.
 pub type Native = kyubi_push_source::Native<LineProtocol>;
 #[derive(serde::Deserialize)]
@@ -39,26 +41,10 @@ pub fn point_name(
     tags: &BTreeMap<String, String>,
     field: &str,
 ) -> Result<String, SourceFailure> {
-    serde_json::to_string(&(measurement, tags, field)).map_err(config)
+    kyubi_line_protocol::point_key(measurement, tags, field).map_err(config)
 }
 /// Influx line-protocol decoder.
 pub struct LineProtocol;
-fn cause(error: &influxdb_line_protocol::Error) -> &'static str {
-    use influxdb_line_protocol::Error::*;
-    match error {
-        DuplicateTag { .. } => "duplicate_tag",
-        MeasurementValueInvalid => "invalid_measurement",
-        FieldSetMissing => "fields_missing",
-        IntegerValueInvalid { .. } => "invalid_signed_integer",
-        UIntegerValueInvalid { .. } => "invalid_unsigned_integer",
-        FloatValueInvalid { .. } => "invalid_float",
-        TimestampValueInvalid { .. } => "invalid_timestamp",
-        EndsWithBackslash => "identifier_ends_with_backslash",
-        CannotParseEntireLine { .. } => "trailing_content",
-        TagSetMalformed => "malformed_tags",
-        _ => "line_syntax",
-    }
-}
 impl Codec for LineProtocol {
     /// Supply immutable package metadata.
     fn documents() -> &'static Documents {
@@ -92,29 +78,9 @@ impl Codec for LineProtocol {
     }
     /// Decode input records without admission or acknowledgement side effects.
     fn parse(_: &SetupDraft, body: &[u8], address: &Address, p: &Policy) -> Result<Batch, Issue> {
-        let mut query_fields = BTreeMap::new();
-        for (key, value) in &address.parameters {
-            if !matches!(
-                key.as_ref(),
-                "db" | "rp" | "org" | "bucket" | "precision" | "consistency"
-            ) || query_fields.insert(key.clone(), value.clone()).is_some()
-            {
-                return Err(Issue::new(0, "unknown_or_duplicate_query_parameter"));
-            }
-        }
-        let precision = query_fields
-            .get("precision")
-            .map(String::as_str)
-            .unwrap_or("ns");
-        let multiplier: i64 = match precision {
-            "ns" | "n" => 1,
-            "us" | "u" => 1000,
-            "ms" => 1_000_000,
-            "s" => 1_000_000_000,
-            "m" => 60_000_000_000,
-            "h" => 3_600_000_000_000,
-            _ => return Err(Issue::new(0, "unsupported_precision")),
-        };
+        let language =
+            language::LineLanguage::load(p.clone()).map_err(|_| Issue::new(0, "configuration"))?;
+        let query = language.query(address)?;
         let mut batch = Batch::default();
         let mut payload_bytes = 0usize;
         for (index, bytes) in body.split(|b| *b == b'\n').enumerate() {
@@ -127,35 +93,24 @@ impl Codec for LineProtocol {
                     continue;
                 }
             };
-            if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            let parsed = kyubi_line_protocol::parse(line);
+            if matches!(parsed, Ok(None)) {
                 continue;
             }
             if batch.readings.len() >= p.samples.get() || batch.errors.len() >= p.samples.get() {
                 return Err(Issue::new(at, "request_item_budget"));
             }
-            let parsed = match influxdb_line_protocol::parse_lines(line).next() {
-                Some(Ok(v)) => v,
-                Some(Err(e)) => {
-                    batch.errors.push(Issue::new(at, cause(&e)));
-                    continue;
-                }
-                None => {
-                    batch.errors.push(Issue::new(at, "line_syntax"));
+            let parsed = match parsed {
+                Ok(Some(v)) => v,
+                Ok(None) => continue,
+                Err(cause) => {
+                    batch.errors.push(Issue::new(at, cause));
                     continue;
                 }
             };
-            let mut names = BTreeSet::new();
-            if parsed
-                .field_set
-                .iter()
-                .any(|(key, _)| !names.insert(key.as_str()))
-            {
-                batch.errors.push(Issue::new(at, "duplicate_field"));
-                continue;
-            }
             let timestamp = match parsed.timestamp {
                 None => None,
-                Some(value) => match value.checked_mul(multiplier) {
+                Some(value) => match value.checked_mul(query.multiplier) {
                     Some(ns) => Some(ns),
                     None => {
                         batch
@@ -165,57 +120,41 @@ impl Codec for LineProtocol {
                     }
                 },
             };
-            let tags: BTreeMap<String, String> = parsed
-                .series
-                .tag_set
-                .unwrap_or_default()
-                .iter()
-                .map(|(k, v)| (k.as_str().to_owned(), v.as_str().to_owned()))
-                .collect();
-            let measurement = parsed.series.measurement.as_str();
-            for (field, value) in parsed.field_set {
+            for (field, value) in &parsed.fields {
                 if batch.readings.len() >= p.samples.get() || batch.errors.len() >= p.samples.get()
                 {
                     return Err(Issue::new(at, "request_item_budget"));
                 }
-                use influxdb_line_protocol::FieldValue;
-                let (kind, value) = match value {
-                    FieldValue::I64(v) => ("i64", serde_json::json!(v)),
-                    FieldValue::U64(v) => ("u64", serde_json::json!(v)),
-                    FieldValue::F64(v) if v.is_finite() => ("f64", serde_json::json!(v)),
-                    FieldValue::Boolean(v) => ("bool", serde_json::json!(v)),
-                    FieldValue::String(v) => ("string", serde_json::json!(v.as_str())),
-                    _ => {
-                        batch.errors.push(Issue::new(at, "non_finite_float"));
-                        continue;
-                    }
-                };
-                let point = point_name(measurement, &tags, field.as_str())
-                    .map_err(|_| Issue::new(at, "invalid_point"))?;
-                let id = kyubi_push_source::identity(
-                    serde_json::to_string(&(&point, line, precision))
-                        .map_err(|_| Issue::new(at, "identity_encoding"))?
-                        .as_bytes(),
-                );
-                let payload=kyubi_push_source::payload(&serde_json::json!({"identity":id,"point":point,"measurement":measurement,"tags":tags,"field":field.as_str(),"value_type":kind,"value":value,"timestamp_ns":timestamp.map(|t|t.to_string()),"precision":precision,"wire_line":line,"request":query_fields}),p).map_err(|e|Issue::new(at,e.cause));
-                let payload = match payload {
+                let value = match value {
                     Ok(v) => v,
-                    Err(e) => {
-                        batch.errors.push(e);
+                    Err(cause) => {
+                        batch.errors.push(Issue::new(at, cause));
                         continue;
                     }
                 };
+                // The field's sealed value comes from the shared translation port.
+                let model = match language.model(line, &parsed, field, value, timestamp, &query) {
+                    Ok(m) => m,
+                    Err(cause @ ("invalid_point" | "identity_encoding")) => {
+                        return Err(Issue::new(at, cause));
+                    }
+                    Err(cause) => {
+                        batch.errors.push(Issue::new(at, cause));
+                        continue;
+                    }
+                };
+                let payload = model.value.get().as_bytes().to_vec();
                 payload_bytes = payload_bytes.saturating_add(payload.len());
                 if payload_bytes > p.pending_bytes.get() {
                     return Err(Issue::new(at, "batch_payload_budget"));
                 }
                 batch.readings.push(Observation {
                     position: at,
-                    point,
+                    point: model.key,
                     payload,
-                    source_time_ms: timestamp.map(|t| t.div_euclid(1_000_000)),
-                    quality: None,
-                    status: None,
+                    source_time_ms: model.time_ms,
+                    quality: model.quality,
+                    status: model.status,
                 });
             }
             if batch.readings.len() > p.samples.get() || batch.errors.len() > p.samples.get() {

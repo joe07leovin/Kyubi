@@ -1,6 +1,6 @@
 [package]
 name = "native-mqtt-in"
-description = "Read-only MQTT source package: Sparkplug B host and profile-file wire languages through the shared translation core (kyubi-clr), the shared sealed-through handoff (kyubi-push-source) the shared protocol layer (kyubi-protocol: TLS, logins, reconnect waits) and the Sparkplug B codec (kyubi-sparkplug); MQTT client rumqttc."
+description = "Read-only MQTT source package: Sparkplug B host and profile-file wire languages through the shared translation core (kyubi-clr), the shared sealed-through handoff (kyubi-push-source) the shared protocol layer (kyubi-protocol: TLS, logins, reconnect waits) and the Sparkplug B codec (kyubi-sparkplug), the line codec (kyubi-line-protocol); MQTT client rumqttc."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,8 @@ publish.workspace = true
 
 [package.metadata.kyubi]
 package = true
-family = "mqtt"
+# Its own MQTT codecs, and the shared line codec for line-protocol payloads.
+family = ["mqtt", "influx-line"]
 
 [[bin]]
 name = "native-mqtt-in"
@@ -24,7 +25,7 @@ kyubi-core.workspace = true
 kyubi-security.workspace = true
 kyubi-fs.workspace = true
 kyubi-process.workspace = true
-influxdb-line-protocol = "2.0.0"
+kyubi-line-protocol = { path = "../kyubi-line-protocol" }
 async-trait.workspace = true
 bytes.workspace = true
 futures-util.workspace = true
