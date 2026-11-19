@@ -16,20 +16,20 @@ pub(crate) fn store(config: &Path) -> Result<SecretStore, StoreError> {
     )
 }
 
-/// Every registered provider; a store that cannot open leaves its references unresolvable
-/// (the package then reports the credential unavailable), never a fallback.
+/// Every registered provider. The store is opened only when a `kyubi:` reference is resolved and
+/// is never created here, so a command that only reads changes nothing; a missing store leaves
+/// its references unresolvable (the package then reports the credential unavailable).
 pub(crate) fn resolver(config: &Path) -> Arc<dyn CredentialProvider> {
     let mut resolver = kyubi_security::credentials::Resolver::environment();
-    match store(config) {
-        Ok(store) => {
-            if resolver
-                .register(kyubi_engine_api::SECRET_SCHEME, Arc::new(store))
-                .is_err()
-            {
-                tracing::warn!("the secret store could not be registered");
-            }
-        }
-        Err(e) => tracing::warn!("{e}"),
+    let provider = kyubi_security::secret_store::StoreProvider::new(
+        crate::state::dir(config).join("secrets"),
+        crate::settings::bootstrap().runtime.runtime_input_max_bytes,
+    );
+    if resolver
+        .register(kyubi_engine_api::SECRET_SCHEME, Arc::new(provider))
+        .is_err()
+    {
+        tracing::warn!("the secret store could not be registered");
     }
     Arc::new(resolver)
 }

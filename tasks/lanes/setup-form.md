@@ -308,4 +308,14 @@ store (kyubi-security, 3): encrypted on disk, restart, change, remove, hostile n
 file does not open, owner-only. Door (kyubi-front-door, 22 incl. viewer and set-up over the
 listener). Web (vitest, 122; setup 18): every step's states, a stale draft, keyboard on step 1,
 the secret sent once and never shown, browse and choose, a failing then passing test, sign.
+Proof (rule 16), `python tools/affected.py --base 3ba7116` (the lock file changed, so all 64
+crates): fmt ok, clippy -D warnings ok, architecture ok. Tests: the run found a real fault, now
+fixed: the resolver created state/secrets and its key on every command, so read-only commands
+changed the state folder (read_only, dictionary_packs). The store is now opened only when a
+`kyubi:` reference is resolved and created only by a Store from the form (StoreProvider; test
+the_provider_never_creates_the_store_and_reads_one_that_exists); both tests pass again. Left:
+two kyubi-bin tests that fail the same way on unchanged main in this container (the log refusing
+its temp storage; parquet export needs DuckDB for Python). The cloud builder needed the curl
+headers (libcurl4-openssl-dev) for librdkafka. Web: 122 vitest, tsc, eslint, stylelint, build;
+Cypress not runnable here. The laptop run owes Cypress and those two tests.
 

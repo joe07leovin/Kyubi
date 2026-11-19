@@ -77,6 +77,17 @@ impl SecretStore {
         })
     }
 
+    /// Open an existing store only; a missing folder or key is not created.
+    ///
+    /// # Errors
+    /// The store is not there, or cannot be read.
+    pub fn open_existing(dir: &Path, max_value: NonZeroUsize) -> Result<Self, StoreError> {
+        if !dir.join(KEY_FILE).is_file() {
+            return Err(StoreError::Unavailable(io::ErrorKind::NotFound));
+        }
+        Self::open(dir, max_value)
+    }
+
     fn path(&self, name: &str) -> Result<PathBuf, StoreError> {
         if !valid_name(name) {
             return Err(StoreError::Name);
@@ -167,6 +178,41 @@ impl CredentialProvider for SecretStore {
     }
 }
 
+/// The store as the credential port sees it: opened when a reference is resolved, never created
+/// by reading, so commands that only read leave the state folder as it was.
+pub struct StoreProvider {
+    dir: PathBuf,
+    max_value: NonZeroUsize,
+}
+
+impl StoreProvider {
+    /// A provider over the store in `dir`; nothing is read or created yet.
+    pub fn new(dir: PathBuf, max_value: NonZeroUsize) -> Self {
+        Self { dir, max_value }
+    }
+}
+
+impl CredentialProvider for StoreProvider {
+    fn validate(&self, reference: &str) -> Result<(), CredentialError> {
+        let (_, name) = reference_parts(reference)?;
+        if valid_name(name) {
+            Ok(())
+        } else {
+            Err(CredentialError::Reference)
+        }
+    }
+
+    fn resolve(
+        &self,
+        reference: &str,
+        limit: NonZeroUsize,
+    ) -> Result<SecretValue, CredentialError> {
+        SecretStore::open_existing(&self.dir, self.max_value)
+            .map_err(|_| CredentialError::Unavailable)?
+            .resolve(reference, limit)
+    }
+}
+
 /// Write owner-only bytes beside the destination, then rename over it.
 fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let temporary = path.with_extension("partial");
@@ -219,6 +265,21 @@ mod tests {
         again.remove("press_1__password").unwrap();
         assert!(!again.holds("press_1__password"));
         assert!(again.resolve("kyubi:press_1__password", LIMIT).is_err());
+    }
+
+    #[test]
+    fn the_provider_never_creates_the_store_and_reads_one_that_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("secrets");
+        let provider = StoreProvider::new(folder.clone(), LIMIT);
+        assert!(provider.validate("kyubi:a").is_ok());
+        assert!(provider.resolve("kyubi:a", LIMIT).is_err());
+        assert!(!folder.exists(), "reading created the store");
+        SecretStore::open(&folder, LIMIT)
+            .unwrap()
+            .put("a", "b")
+            .unwrap();
+        assert_eq!(provider.resolve("kyubi:a", LIMIT).unwrap().expose(), "b");
     }
 
     #[test]
