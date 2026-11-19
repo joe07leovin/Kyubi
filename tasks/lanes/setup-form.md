@@ -52,6 +52,35 @@ no cards; one thin rule between list and form. "Start from a template" and "Ask 
 foot of the step list. Check and sign shows the full summary on the right. Dialogs only for
 small one-shot changes later (add one output, change a password).
 
+## UI fixes across every screen, before step 2 (owner 2026-11-19, live preview)
+1. Ask does not toggle: the Ask button opens and closes the panel every time (test: click twice,
+   keyboard twice).
+2. Small screens first: design and check at 1280x720 and 1366x768 (plant laptops and panel PCs
+   at 125 % scaling), then 1440. A compact density from tokens (type one step smaller, 4 px
+   spacing steps, tighter table rows), no fixed widths, the side navigation narrower with labels
+   under icons, nothing scrolls sideways. Screenshots of every screen at 1280x720 beside 1440;
+   bloated at 1280x720 is REDO.
+3. Small pictures, minimal: each adapter package carries its own single-colour line icon (SVG,
+   ~24 px) declared in its manifest beside its setup fields; the screen draws what the package
+   brings, a plain generic icon when it brings none. Machine types the same, from the ontology
+   pack. No vendor logos or icon lists in web code. Engine side: the manifest field, its size
+   limit and SVG safety check (no script, no external reference) with tests.
+4. Operator words only: no system wording ("stored locally", "kept by Kyubi", file or folder
+   names); every label and line says what matters to the person at the screen. Review all
+   screens' text.
+5. One way to show a name, everywhere (owner: "naming is not uniform, way confusing"). Today
+   the Model screen mixes raw tag paths (CSGroup/Burnaby/PLC1/GAA3/TAC1/PV), machine-made
+   slugs (water-pressure-pv), labels and column headers in different styles. Rule for every
+   screen (Sources, Model, Form, Approvals): the primary text is the readable name built from
+   the model ("MAA1 · Water pressure", machine then measure, sentence case); the raw source tag
+   is secondary, small, mono, one line, under or beside it; slugs and internal keys never shown.
+   One column order on every table (name, value with unit and age, quality, source tag). A tag
+   with no confirmed name shows its guess marked "suggested" with its confidence, never a slug.
+   The naming lane (main-work/naming-evidence) owns what the names are; this item owns how they
+   look; both use the same name component.
+Then post the screenshots for the owner (1280x720 and 1440, live plant data where possible on the
+reviewer's laptop) and continue with step 2.
+
 ## Site templates (owner 2026-11-19: "keep a form as a saved template for rapid onboarding")
 - "Save as template" from a signed draft; "Start from template" for a new site. A template is the
   draft with per-site values left as blanks: the adapter's field declaration marks per-site

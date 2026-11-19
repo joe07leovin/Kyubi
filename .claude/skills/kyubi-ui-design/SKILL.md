@@ -87,6 +87,10 @@ matters, nothing else on the face.
 - Progressive disclosure: details on demand ("Why this step"), never all at once.
 - One primary action, always in the same place (bottom right of the content for a sequence,
   title row for a page action), like the crown: you know where it is without looking.
+- Small screens first (owner 2026-11-19): every screen is designed and checked at 1280x720 and
+  1366x768 before 1440, with a compact density from tokens; bloated at 1280x720 is REDO.
+- Pictures minimal: single-colour line icons that packages and packs bring as data; none baked
+  into the web code.
 - Long tasks (set-up, naming thousands of tags) are full pages with their own address and a
   Close that keeps the work; dialogs only for short one-shot changes.
 
