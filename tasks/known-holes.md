@@ -39,8 +39,8 @@ Running it for real:
 - [ ] Sign-in with work accounts (OIDC) and roles: NOT STARTED, before the first customer
 - [ ] Installer, service, container: NOT STARTED
 - [ ] Retention (log trimming): NOT STARTED; the disk filled on 2026-11-18
-- [ ] Self-adjusting batch sizes and window: BUILT, being checked (one test fault fixed);
-      measuring every destination: target 2026-11-25
+- [x] Self-adjusting batch sizes and window: MERGED 2026-11-19 (owner's tutorial walk-through
+      open); measuring every destination: target 2026-11-25
 - [x] Restart CPU spike and DNP3 order: MERGED 2026-11-19; dnp3-scale capacity still fails
 - [x] Multi-site (Nexo) first piece: MERGED 2026-11-19; screens and a second site: M4
 - [ ] Security design (zones, users, certificates, IEC 62443): NOT STARTED
