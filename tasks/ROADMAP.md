@@ -56,6 +56,13 @@ install ("edge collector", "edge + screen", "central"). Measured first: size and
 before and after. Faster builds and affected runs for us; less to install, update and attack
 for a site.
 
+Edge reference, owner 2026-11-19 ("first fix the memory issues and core refactoring, then the
+Pi and Jetson"): order (1) rules CQRS round 2, lean core, protocol layer; (2) a memory budget
+per engine per install profile (collection buffers, delivery window, rules tables, CLR),
+settings, enforced by slowing the source, never by growing; (3) ARM builds measured on the
+owner's Raspberry Pi (the reference edge box) and Jetson Nano (older system, GPU for an
+offline Ask model later). Targets per profile are then set from those measurements.
+
 Parked, owner 2026-11-19: `kyubi new source|destination|names|business|codec <name>`, the
 starter kit as project templates (like `dotnet new`): a working package with set-up, policy,
 wiring, the shared contract tests and a tutorial page, names filled in. With the package feed.
