@@ -145,3 +145,36 @@ compiled separately per role crate. LTO would win it back; not changed here.
   chaos/windows workflows now name `kyubi-base --lib` for the unit tests; tutorial 030 runs
   its demo from the rules role.
 - Tutorial: docs/tutorials/031-install-profiles.md.
+
+### Merge with main (the protocol layer), 2026-11-19
+- `origin/main` merged in. In the files lean moved to the base, the protocol layer's changes
+  are kept: delivery sizes in `operations.rs`, the `Revised` source transition in
+  `run_sources.rs` (checked line by line against main's own diff). `.github/checks.toml` and
+  `tools/test-linux.ps1` keep lean's `kyubi-base --lib` paths and gain main's gateway
+  `fixture_package` test.
+- Architecture: both rule sets kept, none widened. The expected-crates list leaves out roles
+  (lean) and codecs (protocol layer). The protocol layer's generic-crates rule listed
+  `kyubi-bin` only. It now also covers `kyubi-base` and every role crate, because they hold
+  the code that was in `kyubi-bin`. That makes the rule stricter, not wider. 21/21 pass.
+- Found by the affected run, from lean (not the merge): the central role named the `kokonoe`
+  command as a bare string, which `adapter_agnostic` refuses outside `run_kokonoe.rs`. The
+  label is now `run_kokonoe::COMMAND`, and the role uses it. The test is unchanged.
+- The container had no curl headers (librdkafka build) and no `USER`. With both set, these
+  pass: `workspace_cli`, the base settings tests, `native-mqtt-in` (its timing comparison
+  failed once under the full parallel run and passed alone), and `parquet_export` (duckdb
+  installed this time).
+- `python tools/affected.py --base origin/main` (71 crates; last lines):
+  ```
+  == fmt: ok
+  == clippy: ok
+  == architecture: ok
+  test run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked ... FAILED
+  test result: FAILED. 243 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 30.78s
+  error: 1 target failed:
+      `-p kyubi-base --lib`
+  == tests: FAILED
+  AFFECTED RUN FAILED: base origin/main, 71 crates, head 6ec580f
+  ```
+  The one failure is the fake-NTFS-disk test already named above. It fails the same way on
+  unmerged `origin/main` (`-p kyubi-bin --bin kyubi`, tests.rs:288). It fails on Linux only
+  and should pass on the laptop. Every other test of the 71 crates passes.

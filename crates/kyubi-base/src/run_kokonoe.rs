@@ -17,6 +17,8 @@ use std::{
 use tokio_util::sync::CancellationToken;
 /// The folder, in the state folder, that holds delivery positions.
 pub const DIR: &str = "kokonoe";
+/// The command that runs a Kokonoe process (`kokonoe run`): its immutable CLI identity.
+pub const COMMAND: &str = "kokonoe";
 /// Makes a fresh delivery object for each start of one destination.
 type Start = Box<
     dyn Fn() -> Result<kyubi_sink_process::ProcessSink, kyubi_sink_process::Error> + Send + Sync,
