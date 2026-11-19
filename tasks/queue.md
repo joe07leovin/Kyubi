@@ -25,6 +25,17 @@ main-work/first-slice-web until it merges).
 - Gateway (peer F08 one concrete write driver, F09 command limits are literals), credentials
   (F13 purpose inferred from field names), CLI formatting blind spot (F14): one lane.
 
+## Owner decision needed (morning debate)
+- Shared protocol library tier. Splitting the Sparkplug source out of kyubi-mqtt (Review 1)
+  meets two rules in architecture.rs: installed packages may use only infrastructure plus
+  library-only package crates (kyubi-mqtt has a binary, the output, so native-mqtt-in cannot
+  use it), and adapters may use only core infrastructure (so kyubi-mqtt cannot use a new shared
+  crate). Reviewer's recommendation: a "protocol library" tier, a library-only crate per
+  protocol family (kyubi-mqtt-proto: connection, TLS, credentials, Sparkplug codec, topics),
+  dependencies limited to infrastructure, usable by that family's adapter and packages, the
+  tier named and enforced in architecture.rs. Not done without the owner. Work so far:
+  branch wip/sparkplug-split (source moved into native-mqtt-in; not compiled yet).
+
 ## Fixed directly by the reviewer
 - Ask live Claude call (merged), Ask provider address/version/beta into the provider file
   (merged), F01 and F04 (fix/peer-review-p1, testing next), part B layout pass (pushed).
