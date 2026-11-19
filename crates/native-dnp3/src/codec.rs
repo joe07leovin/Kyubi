@@ -99,7 +99,7 @@ fn objects_with(mut b: &[u8], maximum: usize, table: &crate::Objects) -> Result<
             .iter()
             .find(|o| o.group == g && o.variation == v)
             .ok_or(E::Unsupported)?;
-        let (length, time) = (spec.bytes, spec.time);
+        let length = spec.bytes;
         let (prefix, start, count) = match q {
             0 => {
                 let start = index(&mut b, 1)?;
@@ -143,57 +143,64 @@ fn objects_with(mut b: &[u8], maximum: usize, table: &crate::Objects) -> Result<
                 index(&mut b, prefix)?
             };
             let bytes = read(&mut b, length)?;
-            let flags = bytes[0];
-            let data = &bytes[1..if time { length - 6 } else { length }];
-            let address = format!("{}:{number}", spec.kind);
-            let value = if spec.coding == crate::Coding::FlagBool {
-                serde_json::json!(flags & 128 != 0)
-            } else if spec.coding == crate::Coding::Unsigned {
-                let mut value = [0; 8];
-                value[..data.len()].copy_from_slice(data);
-                serde_json::json!(u64::from_le_bytes(value))
-            } else if spec.coding == crate::Coding::Float32 {
-                let f = f32::from_le_bytes(data.try_into().map_err(config)?);
-                if f.is_finite() {
-                    serde_json::json!(f)
-                } else {
-                    serde_json::json!({"non_finite_hex":kyubi_plant_source::hex(data)})
-                }
-            } else if spec.coding == crate::Coding::Float64 {
-                let f = f64::from_le_bytes(data.try_into().map_err(config)?);
-                if f.is_finite() {
-                    serde_json::json!(f)
-                } else {
-                    serde_json::json!({"non_finite_hex":kyubi_plant_source::hex(data)})
-                }
-            } else {
-                let mut value = if data.last().is_some_and(|b| b & 128 != 0) {
-                    [255; 8]
-                } else {
-                    [0; 8]
-                };
-                value[..data.len()].copy_from_slice(data);
-                serde_json::json!(i64::from_le_bytes(value))
-            };
-            let time = if time {
-                let mut t = [0; 8];
-                t[..6].copy_from_slice(&bytes[length - 6..]);
-                Some(i64::from_le_bytes(t))
-            } else {
-                None
-            };
-            out.push(Value {
-                address,
-                group: g,
-                variation: v,
-                flags,
-                value,
-                raw: bytes.to_vec(),
-                time,
-            });
+            out.push(value(spec, format!("{}:{number}", spec.kind), bytes)?);
         }
     }
     Ok(out)
+}
+/// One object's value as read; `bytes` is exactly its reviewed object size.
+pub(crate) fn value(spec: &crate::Object, address: String, bytes: &[u8]) -> Result<Value, E> {
+    let (length, time) = (spec.bytes, spec.time);
+    if bytes.len() != length {
+        return Err(E::Configuration);
+    }
+    let flags = bytes[0];
+    let data = &bytes[1..if time { length - 6 } else { length }];
+    let value = if spec.coding == crate::Coding::FlagBool {
+        serde_json::json!(flags & 128 != 0)
+    } else if spec.coding == crate::Coding::Unsigned {
+        let mut value = [0; 8];
+        value[..data.len()].copy_from_slice(data);
+        serde_json::json!(u64::from_le_bytes(value))
+    } else if spec.coding == crate::Coding::Float32 {
+        let f = f32::from_le_bytes(data.try_into().map_err(config)?);
+        if f.is_finite() {
+            serde_json::json!(f)
+        } else {
+            serde_json::json!({"non_finite_hex":kyubi_plant_source::hex(data)})
+        }
+    } else if spec.coding == crate::Coding::Float64 {
+        let f = f64::from_le_bytes(data.try_into().map_err(config)?);
+        if f.is_finite() {
+            serde_json::json!(f)
+        } else {
+            serde_json::json!({"non_finite_hex":kyubi_plant_source::hex(data)})
+        }
+    } else {
+        let mut value = if data.last().is_some_and(|b| b & 128 != 0) {
+            [255; 8]
+        } else {
+            [0; 8]
+        };
+        value[..data.len()].copy_from_slice(data);
+        serde_json::json!(i64::from_le_bytes(value))
+    };
+    let time = if time {
+        let mut t = [0; 8];
+        t[..6].copy_from_slice(&bytes[length - 6..]);
+        Some(i64::from_le_bytes(t))
+    } else {
+        None
+    };
+    Ok(Value {
+        address,
+        group: spec.group,
+        variation: spec.variation,
+        flags,
+        value,
+        raw: bytes.to_vec(),
+        time,
+    })
 }
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

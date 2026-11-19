@@ -112,7 +112,10 @@ fn hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-pub(crate) fn unhex(text: &str) -> Result<Vec<u8>, Error> {
+/// Exact bytes of lower-case hex text.
+/// # Errors
+/// Odd length or a character that is not lower-case hex.
+pub fn unhex(text: &str) -> Result<Vec<u8>, Error> {
     if !text.len().is_multiple_of(2) {
         return Err(Error::Wire("odd hex length"));
     }

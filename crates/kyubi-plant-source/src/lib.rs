@@ -36,19 +36,30 @@ pub struct Policy {
 pub fn document<T: serde::de::DeserializeOwned>(key: &str, default: &str) -> Result<T, String> {
     kyubi_source_process::data::toml(key, default)
 }
-/// The package's reviewed value layouts (`layouts.toml`, or the compiled default), bounded by
-/// its own policy, on the shared translation port.
-pub fn layouts(default: &str, p: &Policy) -> Result<kyubi_clr::layout::Layouts, SourceFailure> {
-    let limits = kyubi_clr::Limits {
+/// Translation bounds for one package, from its own policy.
+pub fn limits(p: &Policy) -> kyubi_clr::Limits {
+    kyubi_clr::Limits {
         document_bytes: p.frame_bytes.get(),
         message_bytes: p.frame_bytes.get(),
-        // A layout document has no nesting beyond its table.
+        // Package translation documents are flat tables.
         depth: 1,
         fields: p.channels.get(),
         channels: p.channels.get(),
         text_bytes: p.frame_bytes.get(),
-    };
-    kyubi_clr::layout::Layouts::new(document("layouts.toml", default).map_err(config)?, &limits)
+    }
+}
+/// The package's reviewed value layouts (`layouts.toml`, or the compiled default), bounded by
+/// its own policy, on the shared translation port.
+pub fn layouts(default: &str, p: &Policy) -> Result<kyubi_clr::layout::Layouts, SourceFailure> {
+    kyubi_clr::layout::Layouts::new(
+        document("layouts.toml", default).map_err(config)?,
+        &limits(p),
+    )
+    .map_err(config)
+}
+/// The package's reviewed flag-to-quality table (`flags.toml`, or the compiled default).
+pub fn flags(default: &str, p: &Policy) -> Result<kyubi_clr::flags::FlagQuality, SourceFailure> {
+    kyubi_clr::flags::FlagQuality::new(document("flags.toml", default).map_err(config)?, &limits(p))
         .map_err(config)
 }
 /// Immutable package documents injected by the concrete adapter.
