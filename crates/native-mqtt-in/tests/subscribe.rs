@@ -373,7 +373,15 @@ async fn each_language_passes_the_shared_translation_proof() {
             .iter()
             .map(|m| lang.encode_all(m).unwrap())
             .collect::<Vec<_>>();
-        let measured = kyubi_clr::proof::check(lang.as_ref(), &wires, |wire| {
+        // A representative stream, not two messages: one scheduler stall on a busy
+        // machine must not decide which step is slowest.
+        let stream = wires
+            .iter()
+            .cycle()
+            .take(wires.len() * 100)
+            .cloned()
+            .collect::<Vec<_>>();
+        let measured = kyubi_clr::proof::check(lang.as_ref(), &stream, |wire| {
             file.write_all(&wire.bytes).unwrap();
             file.sync_all().unwrap();
             Ok(())

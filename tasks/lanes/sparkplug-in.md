@@ -1,5 +1,5 @@
 # Sparkplug B and MQTT as sources (read-only host)
-Status: REDO (Review 1, 2026-11-19)
+Status: BUILT (Review 1 fixes, 2026-11-19)
 
 Branch: adapters/sparkplug-in, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/sparkplug-in.md on branch adapters/sparkplug-in, then build it.`
@@ -197,3 +197,70 @@ attempt to widen it was reverted).
 Check: fmt; clippy -D warnings; kyubi-mqtt, native-mqtt-in, kyubi-clr, kyubi-push-source tests;
 the architecture test; `cargo test --workspace --no-fail-fast` (name refused tests). The
 reviewer runs the live plant test and the smoke cases on the laptop.
+
+## Result (Review 1 fixes)
+origin/main merged first (clean, no conflicts). One commit for the move and fixes, one for this
+Result and the proof workload.
+1. Own crate: `crates/native-mqtt-in` (lib + binary) holds the source role, its tests
+   (`subscribe`, `installed_source`) and the read-back round trip (`read_back`). kyubi-mqtt's
+   Cargo.toml and lib.rs are back to main's, byte for byte; it has no source module, no second
+   binary and no kyubi-clr / kyubi-push-source / kyubi-source-process dependency. The
+   architecture test names native-mqtt-in in `SOURCE_PACKAGES_ON_A_PROTOCOL_LIBRARY` with its
+   allowed set (kyubi-mqtt, kyubi-core, kyubi-process, kyubi-clr, kyubi-push-source,
+   kyubi-source-process) and checks kyubi-mqtt never reaches it; 17/17 pass. The read-back test
+   now reads our output's pinned bytes (`kyubi-mqtt/tests/fixtures/sparkplug/*.hex`, plus a new
+   pinned `templates.hex` checked by the output's `template_payloads_are_pinned`), so the round
+   trip needs no output code in the source crate and no source code in the output crate.
+2. Hard-coded values moved to `connectors/native-mqtt-in/policy.toml` `[tools]`: recording read
+   bound (was 4 GiB in code), recorder queue (64), the four client id prefixes (`kyubi-dev-`,
+   `kyubi-replay-`, `kyubi-plant-`, `kyubi-simulate-`), loopback publisher keep-alive (30 s),
+   in-flight (64), PUBACK wait (60 s), poll (10 ms), close (2 s), fixture broker queue (65,536)
+   and packet factor (4), simulator topic and period (100 ms). The recorder's close uses the
+   existing `close_ms`. The fixture broker's listen backlog follows its queue bound (was 1024).
+   Quality numbers use the core's `QualityClass`; Sparkplug codes, names, namespace, message
+   types and seq range come from kyubi-mqtt (item 3). Protocol constants of the specification
+   (seq 0-255) are named once there (`SEQ_VALUES`).
+3. Reuse: the source's second copies are gone. kyubi-mqtt now offers, and both roles use:
+   `TlsOptions::transport` and `Credentials::apply` (the output's transport uses them too),
+   `kokonoe_sparkplug::topic`, `MessageType` (now all eight types, `parse`, `is_device`),
+   `DataType` (now the full table with `from_code` and `name`), `NAMESPACE`, `BD_SEQ_METRIC`,
+   `SEQ_VALUES`. The source's own datatype-name table, topic-type enum, namespace constant and
+   topic spelling are deleted. Profile files remain the CLR's (no change).
+4. Audit: native-mqtt-in denies the core's four lints (missing Debug, allow without reason,
+   missing `# Errors`, missing `# Panics`); `#[allow]` became `#[expect(..., reason)]`. Every
+   public `Result<_, String>` is now `native_mqtt_in::Error` (thiserror enum, causes kept as
+   `source`, messages word for word; three file failures now name the action plus the I/O kind).
+   No unwrap/expect outside tests. Blocking work left the async workers: the recorder's
+   repository check, file open and writer run on the blocking pool (tokio channel instead of a
+   thread joined from async code), `replay`/`shape` read the recording on the blocking pool,
+   the plan is written there and read with tokio::fs. Still on the worker, stated: the small
+   bounded setup reads (package-data language file, broker CA) inside `open`, as the other push
+   sources do.
+5. `/` allowed: the shipped `sparkplug-b.json` now says `"metric_slash":"keep"` explicitly (no
+   code default); a site supplies its own file with `"refuse"`; `+`/`#` always refused. README
+   says so; the hostile test switches the file to `refuse` and sees `/` refused.
+Proof workload: `each_language_passes_the_shared_translation_proof` failed once in the
+workspace run (translation slower than the synced write over 2 messages while the machine ran
+every test). The rule is unchanged; the test now gives the proof 100 x the samples per language;
+5/5 passes with four busy CPU loops beside it.
+
+Checks (Linux container, 4 cores, CARGO_INCREMENTAL=0, KYUBI_SKIP_DOCKER_TESTS=1,
+KYUBI_TEST_PLUGIN_PYTHON=python3)
+- fmt PASS; clippy -D warnings, all targets, on native-mqtt-in, kyubi-mqtt, kyubi-connectors PASS.
+- native-mqtt-in 24/24 (subscribe 21, read_back 2, installed_source 1); kyubi-mqtt all pass
+  (installed 11, kokonoe_sparkplug 22, payload 28, birth 9, position 8, broker_tls 3, gaps 3,
+  context_goldens 3, unit 82; soak 2 ignored as before); kyubi-clr 20/20; kyubi-push-source pass;
+  architecture 17/17.
+- `cargo test --workspace --no-fail-fast`: 2,049 passed, 5 failed, 37 ignored. Ours: the proof
+  case above, fixed. Not ours, all in kyubi-bin (untouched here), from this container:
+  `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked`
+  (WAL refuses /tmp as unsafe storage), `settings::tests::loading_refuses_a_readiness_deadline_below_a_connection_exchange`
+  and `workspace_cli` `ingress_component_file_uses_shared_review_reopen_and_stale_protection`
+  ("cannot tell who is importing": no login user name in the container), `parquet_export`
+  `exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file` (needs
+  KYUBI_PARQUET_DUCKDB_PYTHON). The workspace build first needed libcurl headers for rdkafka-sys,
+  installed in the container only. No test was refused for storage.
+- Not run here: the live plant test (no secrets in this instance) and the laptop smoke cases;
+  the reviewer runs them. The tutorial's commands changed only in the cargo package name.
+Does not cover: everything under "Not done" above still stands (stress.toml cases, egress through
+profile files, UADP, CLI wiring, rebirth requests).
