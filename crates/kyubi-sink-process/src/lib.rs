@@ -1036,8 +1036,12 @@ impl ProcessSink {
         }
         self.answered();
         self.slow = 0;
-        if let Some(applied) = session.applied_window() {
-            self.sizes.native_window(applied.get());
+        if self.windowed {
+            match session.applied_window() {
+                Some(applied) => self.sizes.native_window(applied.get()),
+                // Asked, but no answer about the window: it keeps its own number.
+                None => self.windowed = false,
+            }
         }
         self.sizes.confirmed(count, elapsed, filled);
         self.report_sizes();

@@ -17,6 +17,9 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 struct Native {
     fail: bool,
     refuse: bool,
+    /// Accept deliveries, using at most this many messages in flight.
+    limit: Option<usize>,
+    window: Option<usize>,
     opened: bool,
     maintained: bool,
     closed: bool,
@@ -47,7 +50,15 @@ impl Backend for Native {
         }
         Ok(())
     }
+    fn window(&mut self, in_flight: std::num::NonZeroUsize) -> std::num::NonZeroUsize {
+        let used = in_flight.get().min(self.limit.unwrap_or(usize::MAX));
+        self.window = Some(used);
+        used.try_into().unwrap()
+    }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
+        if self.limit.is_some() {
+            return Ok(envelopes.last().unwrap().id());
+        }
         if self.refuse {
             return Err(Error::Refused {
                 at: envelopes[1].id(),
@@ -185,4 +196,59 @@ async fn a_record_never_accepted_is_an_answer_and_the_session_stays_open() {
     assert_eq!(replies[2].outcome, Outcome::Maintained {});
     assert_eq!(replies[3].outcome, Outcome::Closed {});
     assert!(native.maintained && native.closed);
+}
+
+#[tokio::test]
+async fn the_hosts_window_reaches_the_package_and_the_one_it_used_comes_back() {
+    let policy: DeliveryPolicy = toml::from_str(kyubi_config::installed_sinks::DEFAULTS).unwrap();
+    let log = kyubi_core::testing::sample_log();
+    let envelopes: Vec<Vec<u8>> = kyubi_core::testing::sealed_chain(&log, 3)
+        .iter()
+        .map(Envelope::to_bytes)
+        .collect();
+    let settings = serde_json::json!({"adapter":"fixture", "values":{"token":"fixture:token"}});
+    let input: String = [
+        serde_json::json!({"op":"open", "log":log.to_string(), "settings":settings, "mappings":[], "credentials":{"token":"PRIVATE-CREDENTIAL-CANARY"}}),
+        serde_json::json!({"op":"deliver", "envelopes":envelopes, "window": 518}),
+        serde_json::json!({"op":"deliver", "envelopes":envelopes}),
+        serde_json::json!({"op":"close"}),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, operation)| {
+        format!(
+            "{}\n",
+            serde_json::json!({"version":1, "request_id":index + 1, "operation":operation})
+        )
+    })
+    .collect();
+    let mut native = Native {
+        limit: Some(100),
+        ..Native::default()
+    };
+    let mut output = vec![];
+    server::serve(input.as_bytes(), &mut output, &mut native, policy)
+        .await
+        .unwrap();
+    let replies: Vec<Reply> = output
+        .split(|b| *b == b'\n')
+        .filter(|line| !line.is_empty())
+        .map(|line| serde_json::from_slice(line).unwrap())
+        .collect();
+    assert_eq!(native.window, Some(100));
+    assert_eq!(
+        replies[1].outcome,
+        Outcome::Delivered {
+            through: 3,
+            window: Some(100.try_into().unwrap())
+        }
+    );
+    // Without the host's window (an older host), the answer carries none.
+    assert_eq!(
+        replies[2].outcome,
+        Outcome::Delivered {
+            through: 3,
+            window: None
+        }
+    );
 }
