@@ -31,8 +31,9 @@ Coupling (reviewer's audit 2026-11-19; the architecture test did not look here):
       BRIEFED (tasks/lanes/lean-core.md)
 - [ ] The write gateway builds the OPC UA driver itself and uses MQTT's topic layout; no other
       write driver can plug in: BRIEFED in the protocol layer lane (peer review F08)
-- [ ] The webhook destination depends on the SQL destination's crate for its row layout:
-      reviewer fixes it (layout into a shared library)
+- [x] Not a hole (corrected 2026-11-19): kyubi-sql-sink is the shared library-only data
+      destination family (MySQL, Postgres, SQL Server, InfluxDB, webhook), already listed as
+      infrastructure in the architecture test; only its name says "sql". Rename with the lean core.
 - [ ] Settings need a restart to apply: BRIEFED (live settings in the protocol layer lane);
       every other package listed pass or fail there
 Running it for real:
