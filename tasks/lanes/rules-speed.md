@@ -53,6 +53,20 @@ Like a Sparkplug birth then data: full state now and then, otherwise changes onl
 - Rules: no hard-coded intervals or sizes (sealed settings), no protocol words, reuse of the
   existing checkpoint and settings records; `tools/affected.py` output pasted.
 
+## Round 2 (owner 2026-11-19: "same compression logic: one id per type and run across it")
+Push to main-work/rules-speed only. Remaining cost is per check (~10 µs: text-keyed maps, ~50
+allocations, SHA-256 per result key, serial sealing). Design:
+1. One id per name, like Sparkplug aliases: rules, things, points, units and qualities become
+   small integers in one dictionary built when plans compile; reuse the CLR's compiled table ids
+   where they exist, never a second dictionary. Text appears only at the edges (records, screens).
+2. Same type together: rule states as arrays per plan (struct of arrays), one tight loop per
+   plan over its instances; no per-slot maps; no allocation in the loop.
+3. Result keys hashed once at compile, not per tick.
+4. Records encoded in parallel (bytes ready per worker); only the hash-chain link is serial.
+5. Storage compression (dictionary + general-purpose codec) belongs to the retention lane, not
+   here; note what it would gain.
+Proof as round 1: equivalence file unchanged, worst and 5 % cases, phases, laptop number.
+
 ## Result
 Commit: see branch head. Changed: kyubi-rules-engine only (runtime, slots, host, world,
 history, plan, checkpoint, evaluate), its tests, design §4.5 text.
