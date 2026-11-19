@@ -1,0 +1,55 @@
+# Rules engine speed: change only (report by exception)
+Status: BRIEF (owner 2026-11-19: "take a leaf out of Sparkplug B, save only what changes";
+roadmap: engine speed, target 2026-11-24)
+
+Branch: main-work/rules-speed, from main. Never push to main.
+Prompt: `Read rules.md, docs/designs/rules-engine.md and tasks/lanes/rules-speed.md on branch main-work/rules-speed, then build it.`
+
+## Measured (main, 2026-11-19)
+Load case (crates/kyubi-rules-engine/tests/bounds.rs, `lag_at_two_thousand_points_and_one_hundred_rules`,
+fixtures/bounds.json: 2,000 points x 100 rules, every point changes every tick, 100 ticks):
+- Cloud (Linux, 4 cores, earlier round): p99 13.6 s per batch, peak 3.9 GB.
+- Laptop (Windows, release): about 24.6 s per batch, test process 3.6 GB. Target: 250 ms.
+
+## Where the time goes (read from the code; prove with phase timings)
+1. host.rs `advance`: `evaluate(engine.clone(), ...)` copies the whole Engine every tick (all
+   200,000 slots, each with several maps) so a failed append can be undone.
+2. runtime.rs next-wake (around line 851): walks every slot every tick and finds its plan by a
+   linear search of the plans list: about 200,000 x 100 steps per tick for nothing.
+3. Every rule result is sealed every tick (200,000 RuleResult records per second), unchanged
+   or not.
+
+## Decision (owner 2026-11-19): Sparkplug-style, only what changes
+Like a Sparkplug birth then data: full state now and then, otherwise changes only.
+1. Inputs: an index point -> rules that read it; a tick evaluates only rules whose inputs
+   changed (plus rules whose time triggers or windows are due). Unchanged values trigger nothing.
+2. State: no Engine clone. A tick evaluates against the engine read-only and returns a change
+   set (touched slots, world updates, outputs). The change set is applied only after the
+   durable append succeeds; on failure it is dropped. Same guarantee as today.
+3. Wake-ups: one ordered queue of (time, slot) updated only for touched slots; plans found by
+   index, never by search.
+4. Output by exception: a RuleResult is sealed only when its value, truth or quality changes.
+   A periodic rules checkpoint (the "birth": full state of every slot, interval and bytes from
+   sealed settings, never a constant) lets any reader rebuild the result of every rule at every
+   second as "last value". Incidents, actions and health keep their own records as today.
+5. Slots compact: small vectors in place of per-slot maps where the keys are few and fixed.
+6. Phase timings (inputs, evaluate, wake, encode, append) in the load case's JSON result.
+7. Only if still over 250 ms after 1-6: evaluate plans in parallel, merged in a fixed order so
+   output bytes are identical to the serial run.
+
+## Proof (rules 14, 16)
+- Load case p99 <= 250 ms on the laptop's release build, or the measured number per phase and
+  the reason; resident peak before and after.
+- Equivalence: a test rebuilds every rule's result at every second from checkpoint + changes
+  and matches today's engine (from main) on the same input, record for record. A difference is
+  a fault, never accepted silently.
+- A realistic case beside the worst case: 2,000 points of which 5 % change per tick; work per
+  tick scales with the changes (shown by the phase timings).
+- The 30-day replay and the hundred-kills crash test give identical results; recovery from the
+  last checkpoint forward still works with result-by-exception.
+- Hostile: a rule set where everything changes every tick (the worst case) stays bounded in
+  memory and backpressures the source, never drops.
+- Rules: no hard-coded intervals or sizes (sealed settings), no protocol words, reuse of the
+  existing checkpoint and settings records; `tools/affected.py` output pasted.
+
+## Result
