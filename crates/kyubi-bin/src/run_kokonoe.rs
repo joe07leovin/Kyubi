@@ -174,6 +174,14 @@ impl Pinned {
         let mappings = mapping_rows(&self.configured, &self.mappings, &self.channels.context)?;
         let site = set_aside_settings(&root)?;
         let site_host = site_settings(&root, kyubi_config::installed_sinks::DESTINATION_HOST_FILE)?;
+        // One memory budget for every destination of this host: the top-level setting.
+        let memory = kyubi_sink_process::MemoryBudget::new(
+            kyubi_config::installed_sinks::destination_host(site_host.as_deref(), "")
+                .context("destination-host settings are invalid")?
+                .delivery_memory_bytes,
+        );
+        let ceiling: DeliveryPolicy =
+            kyubi_config::input::parse_toml(kyubi_config::installed_sinks::DEFAULTS)?;
         for launch in launches {
             let id = launch.connection.id.clone();
             let store = Arc::new(positions(&root));
@@ -201,7 +209,9 @@ impl Pinned {
             let name = id.clone();
             let (host_settings, kept_store, shown) =
                 (host_policy.clone(), store.clone(), observer.clone());
+            let (memory, ceiling) = (memory.clone(), ceiling.clone());
             let start: Start = Box::new(move || {
+                // A restart starts again from the package's starting sizes.
                 let mut sink = kyubi_sink_process::ProcessSink::new(
                     name.clone(),
                     policy.clone(),
@@ -209,6 +219,8 @@ impl Pinned {
                     host.clone(),
                     positions.clone(),
                 )?
+                .bounded(&ceiling)?
+                .sharing(memory.clone())?
                 .setting_aside(store.clone(), aside.clone());
                 if let Some(observer) = &observer {
                     sink = sink.observed(observer.clone());

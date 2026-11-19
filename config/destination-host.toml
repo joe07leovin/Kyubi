@@ -2,10 +2,31 @@
 # A site replaces this file with destination-host.toml in the delivery state folder (kokonoe/).
 # Where a destination with no bookmark starts: "beginning" or "now".
 start = "beginning"
-# A batch that runs out of time is tried again with half as many records, down to this.
+# Batch size and in-flight window adjust themselves from every confirmation, like TCP
+# congestion control: they grow a step while confirmations stay steady and are cut sharply
+# on a timeout, a refusal, an error or rising latency. A package's own numbers are only where
+# they start; the ceilings are the host's (sink-process-defaults.toml), the package's request
+# bytes and delivery_memory_bytes below.
+# Sizes are never cut below these.
 min_batch_records = 1
-# Confirmed batches in a row before the batch size doubles back towards the package's size.
-grow_after = 4
+min_in_flight = 1
+# Steady confirmations in a row before the sizes grow one step; after a cut for rising
+# latency, also the confirmations before latency may cut again (this bounds flapping).
+grow_after = 2
+# One growth step.
+grow_batch_records = 32
+grow_in_flight = 8
+# A cut keeps this share of the sizes, in percent.
+keep_percent = 50
+# Time per record this many percent above the steady time per record is rising latency.
+latency_rise_percent = 50
+# Weight of the newest confirmation in the steady latency and rate, in percent.
+smoothing_percent = 20
+# Sizes stop growing once one batch takes this share of the confirmation deadline.
+ack_target_percent = 20
+# Bytes of batches waiting for confirmation, all destinations of this host together (256 MiB).
+# Only the top-level value counts; a destination section cannot change it.
+delivery_memory_bytes = 268435456
 # Timeouts of a single record before the destination stops and alarms (it is not set aside).
 slow_tries = 5
 # Waits after failures grow from the first to the longest, times the multiplier,

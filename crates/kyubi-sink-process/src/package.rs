@@ -68,3 +68,14 @@ pub fn enable_context(manifest: &mut AdapterManifest) -> Result<(), String> {
         });
     Ok(())
 }
+
+/// Declare that the backend takes the host's in-flight window with each delivery.
+pub fn enable_window(manifest: &mut AdapterManifest) -> Result<(), String> {
+    manifest
+        .sink
+        .as_mut()
+        .ok_or("Missing sink declaration")?
+        .capabilities
+        .insert(kyubi_core::adapter_sink::Capability::Window);
+    Ok(())
+}

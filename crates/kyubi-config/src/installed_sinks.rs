@@ -41,7 +41,14 @@ pub fn destination_host(
     site: Option<&str>,
     destination: &str,
 ) -> Result<kyubi_core::adapter_sink::HostPolicy, crate::input::TomlInputError> {
-    per_destination(DESTINATION_HOST, site, destination)
+    let host: kyubi_core::adapter_sink::HostPolicy =
+        per_destination(DESTINATION_HOST, site, destination)?;
+    // The memory budget is the whole host's: a destination section cannot change it.
+    let whole: kyubi_core::adapter_sink::HostPolicy = per_destination(DESTINATION_HOST, site, "")?;
+    if host.delivery_memory_bytes != whole.delivery_memory_bytes {
+        return Err(crate::input::TomlInputError::schema());
+    }
+    Ok(host)
 }
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
@@ -79,5 +86,13 @@ mod tests {
             "unnamed settings keep the file's values"
         );
         assert!(super::destination_host(Some("start = \"later\""), "x").is_err());
+        let site = format!(
+            "{}\n[destinations.db]\ndelivery_memory_bytes = 1\n",
+            super::DESTINATION_HOST
+        );
+        assert!(
+            super::destination_host(Some(&site), "db").is_err(),
+            "the memory budget is the host's, not one destination's"
+        );
     }
 }

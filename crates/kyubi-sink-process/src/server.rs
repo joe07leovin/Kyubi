@@ -37,6 +37,12 @@ pub trait Backend: Send {
     ) -> Result<(), Error>;
     /// Wait for all destination confirmations before returning the last sequence.
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error>;
+    /// The host's in-flight window for the next deliveries, sent only to a package that
+    /// declares the window capability. Returns the window it uses: within its own native
+    /// limit, which the host then learns.
+    fn window(&mut self, in_flight: NonZeroUsize) -> NonZeroUsize {
+        in_flight
+    }
     /// Perform session maintenance without advancing evidence progress.
     async fn maintain(&mut self) -> Result<(), Error> {
         Ok(())
@@ -135,13 +141,18 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                             Outcome::Opened {}
                         })
                 }
-                Operation::Deliver { envelopes } if opened => {
-                    let decoded = kyubi_core::adapter_sink::decode_batch(&envelopes, &policy)
+                Operation::Deliver { envelopes, window } if opened => {
+                    // The host adjusts the batch; the request bytes bound it.
+                    let decoded = kyubi_core::adapter_sink::decode_chain(&envelopes)
                         .map_err(|_| Error::Protocol)?;
+                    let window = window.map(|window| backend.window(window));
                     let first = decoded.first().ok_or(Error::Protocol)?.id();
                     let through = decoded.last().ok_or(Error::Protocol)?.id();
                     match backend.deliver(decoded).await {
-                        Ok(ack) if ack == through => Ok(Outcome::Delivered { through: ack.get() }),
+                        Ok(ack) if ack == through => Ok(Outcome::Delivered {
+                            through: ack.get(),
+                            window,
+                        }),
                         // A record the far side never accepts is an answer, not a failure:
                         // the session stays open and the host decides what happens next.
                         Err(Error::Refused { at, reason }) if first <= at && at <= through => {

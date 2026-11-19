@@ -110,6 +110,7 @@ pub fn manifest(
         ]);
     }
     kyubi_sink_process::package::enable_context(&mut manifest)?;
+    kyubi_sink_process::package::enable_window(&mut manifest)?;
     Ok(manifest)
 }
 enum Publisher<T: KokonoeTransport> {
@@ -148,6 +149,21 @@ pub struct Package<T: KokonoeTransport> {
     context_layout: Option<kyubi_sink_process::context_publication::Layout>,
     context_channels: BTreeSet<String>,
     owned_topics: BTreeSet<String>,
+    /// Publishes awaiting `PUBACK`: the package's number until the host sends its window.
+    window: usize,
+}
+/// The most publishes awaiting `PUBACK` the client takes: its admission, in-flight and
+/// acknowledgement limits from the shipped MQTT settings. The host's window stays below it.
+fn native_window() -> usize {
+    let settings = crate::DEFAULT_SETTINGS;
+    usize::try_from(
+        settings
+            .max_window
+            .min(settings.inflight_limit)
+            .min(settings.ack_capacity),
+    )
+    .unwrap_or(1)
+    .max(1)
 }
 impl<T: KokonoeTransport> Package<T> {
     /// Capture package-owned storage and optionally an injected test transport.
@@ -157,6 +173,7 @@ impl<T: KokonoeTransport> Package<T> {
         directory: PathBuf,
         transport: Option<T>,
     ) -> Self {
+        let in_flight = policy.in_flight.get();
         Self {
             format,
             policy,
@@ -170,6 +187,7 @@ impl<T: KokonoeTransport> Package<T> {
             context_layout: None,
             context_channels: BTreeSet::new(),
             owned_topics: BTreeSet::new(),
+            window: in_flight,
         }
     }
     fn context_messages(
@@ -318,6 +336,16 @@ fn topic_maps(
 
 #[async_trait]
 impl<T: KokonoeTransport> Backend for Package<T> {
+    fn window(&mut self, in_flight: std::num::NonZeroUsize) -> std::num::NonZeroUsize {
+        // The client's own limit caps it; the host learns that from the answer.
+        self.window = in_flight.get().min(native_window());
+        match self.publisher.as_mut() {
+            Some(Publisher::Json(p)) => p.set_window(self.window),
+            Some(Publisher::Sparkplug(p)) => p.set_window(self.window),
+            None => {}
+        }
+        std::num::NonZeroUsize::new(self.window).unwrap_or(std::num::NonZeroUsize::MIN)
+    }
     fn context_capable(&self) -> bool {
         true
     }
@@ -440,7 +468,7 @@ impl<T: KokonoeTransport> Backend for Package<T> {
             .collect();
         let transport = self.transport.take().ok_or(Error::Protocol)?;
         let config = PublisherConfig {
-            window: self.policy.in_flight.get(),
+            window: native_window(),
             poll: Duration::from_millis(self.policy.idle_ms.get()),
             ack_timeout: Duration::from_millis(self.policy.ack_timeout_ms.get()),
         };
@@ -530,8 +558,14 @@ impl<T: KokonoeTransport> Backend for Package<T> {
             }
         });
         match self.publisher.as_mut().ok_or(Error::Protocol)? {
-            Publisher::Json(p) => p.set_context(cached_context),
-            Publisher::Sparkplug(p) => p.set_context(cached_context),
+            Publisher::Json(p) => {
+                p.set_context(cached_context);
+                p.set_window(self.window);
+            }
+            Publisher::Sparkplug(p) => {
+                p.set_context(cached_context);
+                p.set_window(self.window);
+            }
         }
         self.persist_topics()?;
         Ok(())
