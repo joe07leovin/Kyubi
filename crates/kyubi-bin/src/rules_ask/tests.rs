@@ -308,6 +308,9 @@ async fn live_messages_when_explicit_test_key_is_present() {
     ))
     .unwrap();
     let Profile::Messages {
+        url,
+        api_version,
+        beta,
         model,
         credential_bytes,
         max_tokens,
@@ -321,6 +324,9 @@ async fn live_messages_when_explicit_test_key_is_present() {
     limits.response_bytes = 128_000;
     let provider = HttpDrafter::new(
         Profile::Messages {
+            url,
+            api_version,
+            beta,
             model,
             credential: "env:KYUBI_ASK_LIVE_TEST_KEY".into(),
             credential_bytes,

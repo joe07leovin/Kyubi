@@ -10,6 +10,10 @@ use std::num::NonZeroUsize;
 #[serde(tag = "protocol", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Profile {
     Messages {
+        url: String,
+        api_version: String,
+        #[serde(default)]
+        beta: Vec<String>,
         model: String,
         credential: String,
         credential_bytes: NonZeroUsize,
@@ -98,18 +102,27 @@ impl Drafter for HttpDrafter {
         let output_schema = constrained_schema(request);
         let (builder, body, messages_api) = match &self.profile {
             Profile::Messages {
-                model, max_tokens, ..
+                url,
+                api_version,
+                beta,
+                model,
+                max_tokens,
+                ..
             } => {
                 let key = self.key.as_ref().ok_or(Failure::Unavailable)?;
                 let mut header = reqwest::header::HeaderValue::from_str(key.expose())
                     .map_err(|_| Failure::Unavailable)?;
                 header.set_sensitive(true);
-                let builder = self
+                // Address, API version and beta flags come from the provider file; nothing about
+                // a provider is fixed in Kyubi's code (owner 2026-11-18).
+                let mut builder = self
                     .client
-                    .post("https://api.anthropic.com/v1/messages")
+                    .post(url.as_str())
                     .header("x-api-key", header)
-                    .header("anthropic-version", "2026-10-21")
-                    .header("anthropic-beta", "server-side-fallback-2026-07-01");
+                    .header("anthropic-version", api_version.as_str());
+                if !beta.is_empty() {
+                    builder = builder.header("anthropic-beta", beta.join(","));
+                }
                 let body = json!({
                     "model":model,"max_tokens":max_tokens,"fallbacks":"default",
                     "system":[{"type":"text","text":static_text,"cache_control":{"type":"ephemeral"}}],
