@@ -83,7 +83,10 @@ matters, nothing else on the face.
   side region exists only if it carries something the main region does not.
 - Regions are separated by space and one thin rule, never by nested boxes. A border is used
   only for something interactive, compared side by side, or separate from the page (a dialog).
-- Few columns on one grid; edges line up across regions; no centred blocks.
+- Few columns on one grid; edges line up across regions; no centred text or content blocks.
+  Exception (owner 2026-11-19): a whole-page task (set-up) may centre as one block about
+  1,100 px wide for its short steps, like a dialog; text inside stays left-aligned; steps with
+  wide tables use the full width. Never filler panels to fill space.
 - Progressive disclosure: details on demand ("Why this step"), never all at once.
 - One primary action, always in the same place (bottom right of the content for a sequence,
   title row for a page action), like the crown: you know where it is without looking.
