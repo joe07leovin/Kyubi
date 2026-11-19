@@ -85,7 +85,7 @@ async fn queue_full_after_confirmation_keeps_order_and_window() {
         // The fake holds each slot for N admission attempts after confirmation.
         let state = Rc::new(RefCell::new((0_usize, 0_usize, Vec::new(), Vec::new())));
         let records: Vec<_> = (0..window * 3).collect();
-        deliver_window(records.clone(), &policy, |record| {
+        deliver_window(records.clone(), &policy, policy.in_flight, |record| {
             let mut current = state.borrow_mut();
             if current.1 > 0 {
                 current.1 -= 1;
@@ -117,7 +117,7 @@ async fn queue_full_after_confirmation_keeps_order_and_window() {
 async fn queue_full_deadline_preserves_cause_without_confirmation() {
     let policy = policy().unwrap();
     let started = tokio::time::Instant::now();
-    let error = deliver_window(vec![()], &policy, |_| {
+    let error = deliver_window(vec![()], &policy, policy.in_flight, |_| {
         Err::<std::future::Ready<Result<(), Error>>, _>((
             Error::Detail("local queue full".into()),
             true,

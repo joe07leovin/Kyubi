@@ -1,4 +1,6 @@
 //! Installed delivery host. No protocol implementation or mutable log port exists here.
+mod adapt;
+pub use adapt::MemoryBudget;
 pub mod package;
 mod position;
 pub mod server;
@@ -146,6 +148,16 @@ pub trait Delivery: Send {
     }
     /// Confirm the whole batch at the destination, or fail without advancing progress.
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error>;
+    /// Unconfirmed messages to keep on the wire from the next delivery on. Returns whether
+    /// the destination takes the host's window; one that does not keeps its own number.
+    fn window(&mut self, _in_flight: std::num::NonZeroUsize) -> bool {
+        false
+    }
+    /// The window the destination actually used for the last confirmed delivery, when it
+    /// is below the one asked for: its own native limit.
+    fn applied_window(&self) -> Option<std::num::NonZeroUsize> {
+        None
+    }
     /// Maintain adapter session obligations at an idle sealed head.
     async fn maintain(&mut self) -> Result<(), Error> {
         Ok(())
@@ -359,6 +371,18 @@ impl Host {
             .take()
             .ok_or(Error::Io)?;
         Ok(Session {
+            windowed: self
+                .configuration
+                .package
+                .manifest
+                .sink
+                .as_ref()
+                .is_some_and(|d| {
+                    d.capabilities
+                        .contains(&kyubi_core::adapter_sink::Capability::Window)
+                }),
+            window: None,
+            applied: None,
             context: self.context,
             rules: self.rules,
             peers: Vec::new(),
@@ -451,6 +475,9 @@ impl Host {
     }
 }
 struct Session {
+    windowed: bool,
+    window: Option<std::num::NonZeroUsize>,
+    applied: Option<std::num::NonZeroUsize>,
     context: bool,
     rules: bool,
     peers: Vec<kyubi_core::adapter_versions::PeerVersion>,
@@ -503,7 +530,7 @@ impl Session {
         )
     }
     async fn deliver_run(&mut self, envelopes: Vec<Vec<u8>>) -> Result<(), Error> {
-        let expected = kyubi_core::adapter_sink::decode_batch(&envelopes, &self.policy)
+        let expected = kyubi_core::adapter_sink::decode_chain(&envelopes)
             .map_err(|_| Error::Protocol)?
             .last()
             .ok_or(Error::Protocol)?
@@ -511,10 +538,21 @@ impl Session {
             .get();
         let first = expected + 1 - envelopes.len() as u64;
         match self
-            .exchange(Operation::Deliver { envelopes }, None)
+            .exchange(
+                Operation::Deliver {
+                    envelopes,
+                    window: self.window,
+                },
+                None,
+            )
             .await?
         {
-            Outcome::Delivered { through } if through == expected => Ok(()),
+            Outcome::Delivered { through, window } if through == expected => {
+                if self.window.is_some() {
+                    self.applied = window;
+                }
+                Ok(())
+            }
             Outcome::Refused { at, reason } if (first..=expected).contains(&at) => {
                 Err(Error::Refused {
                     at: SeqId::new(at).map_err(|_| Error::Protocol)?,
@@ -582,6 +620,15 @@ impl Delivery for Session {
     fn peer_versions(&self) -> &[kyubi_core::adapter_versions::PeerVersion] {
         &self.peers
     }
+    fn window(&mut self, in_flight: std::num::NonZeroUsize) -> bool {
+        if self.windowed {
+            self.window = Some(in_flight);
+        }
+        self.windowed
+    }
+    fn applied_window(&self) -> Option<std::num::NonZeroUsize> {
+        self.applied
+    }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
         match self.deliver_all(envelopes).await {
             Ok(through) => Ok(through),
@@ -604,8 +651,8 @@ impl Delivery for Session {
 }
 impl Session {
     async fn deliver_all(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
-        let decoded = kyubi_core::adapter_sink::decode_batch(&envelopes, &self.policy)
-            .map_err(|_| Error::Protocol)?;
+        let decoded =
+            kyubi_core::adapter_sink::decode_chain(&envelopes).map_err(|_| Error::Protocol)?;
         let through = decoded.last().ok_or(Error::Protocol)?.id();
         // Legacy binaries never see the new record code. Confirm every non-context run
         // before acknowledging the original contiguous host batch.
@@ -681,10 +728,12 @@ pub struct ProcessSink {
     log: Option<LogId>,
     refusals: refusal::Refusals,
     host: kyubi_core::adapter_sink::HostPolicy,
-    /// Current batch size: halves after a timeout, doubles back after successes.
-    batch: usize,
-    /// Confirmed batches since the size last changed.
-    successes: u32,
+    /// Self-adjusting batch size and in-flight window.
+    sizes: adapt::Sizes,
+    /// Whether the destination took the host's window at the last delivery.
+    windowed: bool,
+    /// Bytes of unconfirmed batches, shared with the host's other destinations.
+    memory: Arc<MemoryBudget>,
     /// Timeouts in a row of one record at the smallest batch.
     slow: u32,
     /// The shared wait-and-retry piece, from the host settings.
@@ -712,7 +761,7 @@ impl ProcessSink {
         if destination.is_empty() || destination.chars().any(char::is_control) {
             return Err(Error::Protocol);
         }
-        host.validate(policy.batch_records).map_err(Error::Detail)?;
+        host.validate(&policy).map_err(Error::Detail)?;
         let wait = kyubi_core::retry::Backoff::new(
             Duration::from_millis(host.wait_initial_ms.get()),
             Duration::from_millis(host.wait_max_ms.get()),
@@ -726,8 +775,9 @@ impl ProcessSink {
             failures: 0,
             paced_until: tokio::time::Instant::now(),
             saving: None,
-            batch: policy.batch_records.get(),
-            successes: 0,
+            sizes: adapt::Sizes::new(&policy, &policy, &host),
+            windowed: false,
+            memory: MemoryBudget::new(host.delivery_memory_bytes),
             slow: 0,
             destination,
             host,
@@ -742,6 +792,27 @@ impl ProcessSink {
                 ..refusal::Refusals::default()
             },
         })
+    }
+    /// Let sizes grow to the host's ceilings (`sink-process-defaults.toml`); the package's
+    /// own batch and in-flight numbers are then only where they start. Without this they
+    /// are also the most it takes. The package's request bytes stay its limit.
+    pub fn bounded(mut self, ceiling: &DeliveryPolicy) -> Result<Self, Error> {
+        let mut bounds = ceiling.clone();
+        bounds.request_bytes = self.policy.request_bytes;
+        self.host.validate(&bounds).map_err(Error::Detail)?;
+        self.sizes = adapt::Sizes::new(&self.policy, &bounds, &self.host);
+        Ok(self)
+    }
+    /// Share one memory budget with the host's other destinations. Without this, the
+    /// destination has a budget of its own of `delivery_memory_bytes`.
+    pub fn sharing(mut self, memory: Arc<MemoryBudget>) -> Result<Self, Error> {
+        if memory.bytes() < self.policy.request_bytes.get() {
+            return Err(Error::Detail(
+                "delivery_memory_bytes is smaller than one request".into(),
+            ));
+        }
+        self.memory = memory;
+        Ok(self)
     }
     /// Keep records the destination never accepts beside the position, within `policy`.
     /// Without a store, the first refusal stops the destination (nothing is skipped).
@@ -898,13 +969,21 @@ impl ProcessSink {
         let empty = Request {
             version: VERSION,
             request_id: u64::MAX,
-            operation: Operation::Deliver { envelopes: vec![] },
+            operation: Operation::Deliver {
+                envelopes: vec![],
+                window: Some(std::num::NonZeroUsize::MAX),
+            },
         };
         let mut used = kyubi_process::encode_private(&empty, self.policy.request_bytes.get())
             .map_err(|_| Error::Protocol)?
             .len();
-        while batch.len() < self.batch {
+        // Memory other destinations hold now; the first record is always taken (it waits).
+        let memory = self.memory.available();
+        let mut filled = adapt::Filled::Full;
+        let mut last = 0;
+        while batch.len() < self.sizes.batch() {
             let Some(next) = replay.next().await else {
+                filled = adapt::Filled::Head;
                 break;
             };
             let envelope = next.map_err(|error| Error::Detail(error.to_string()))?;
@@ -934,37 +1013,72 @@ impl ProcessSink {
                         )
                         .await;
                 }
-                Err(_) => break,
+                Err(_) => {
+                    filled = adapt::Filled::Bytes;
+                    break;
+                }
             };
+            if !batch.is_empty() && used + comma + encoded.len() > memory {
+                filled = adapt::Filled::Bytes;
+                break;
+            }
             used += comma + encoded.len();
+            last = encoded.len() + 1;
             batch.push(bytes);
             through = Some(id);
+        }
+        // A full batch with no room for one more record like the last is at the byte
+        // ceiling: growing the count would only be cut again.
+        if filled == adapt::Filled::Full
+            && used + last > memory.min(self.policy.request_bytes.get())
+        {
+            filled = adapt::Filled::Bytes;
         }
         let Some(through) = through else {
             session.maintain().await?;
             return Ok(false);
         };
-        kyubi_core::adapter_sink::decode_batch(&batch, &self.policy)
-            .map_err(|_| Error::Protocol)?;
+        kyubi_core::adapter_sink::decode_chain(&batch).map_err(|_| Error::Protocol)?;
         drop(replay);
         let count = batch.len();
         self.pace(count).await;
-        let started = std::time::Instant::now();
+        let memory = self.memory.clone();
+        let held = memory.take(used).await.ok_or(Error::Protocol)?;
+        self.windowed = std::num::NonZeroUsize::new(self.sizes.window())
+            .is_some_and(|window| session.window(window));
+        let started = tokio::time::Instant::now();
         let deadline = Duration::from_millis(self.policy.ack_timeout_ms.get());
-        let ack = match tokio::time::timeout(deadline, session.deliver(batch)).await {
+        let answer = tokio::time::timeout(deadline, session.deliver(batch)).await;
+        let elapsed = started.elapsed();
+        drop(held);
+        let ack = match answer {
             Ok(Err(Error::Refused { at, reason })) if from <= at && at <= through => {
+                self.cut(count);
                 return self.refused(log, from, at, reason).await;
             }
             Err(_) | Ok(Err(Error::Timeout)) => {
                 return Err(self.timed_out(log.log(), from, count).await);
             }
-            Ok(result) => result?,
+            Ok(Err(error)) => {
+                self.cut(count);
+                return Err(error);
+            }
+            Ok(Ok(ack)) => ack,
         };
         if ack != through {
             return Err(Error::Protocol);
         }
         self.answered();
-        self.confirmed_in_time();
+        self.slow = 0;
+        if self.windowed {
+            match session.applied_window() {
+                Some(applied) => self.sizes.native_window(applied.get()),
+                // Asked, but no answer about the window: it keeps its own number.
+                None => self.windowed = false,
+            }
+        }
+        self.sizes.confirmed(count, elapsed, filled);
+        self.report_sizes();
         self.refusals.in_row = 0;
         // Confirmed, then saved: the position moves only once the save is on disk.
         self.save(log.log(), ack).await?;
@@ -1054,14 +1168,13 @@ impl ProcessSink {
         }
         Ok(())
     }
-    /// A batch ran out of time: try again with half as many records, down to the smallest.
-    /// One record that still does not finish after the stated tries stops the destination;
-    /// it was not refused, so it is not set aside.
+    /// A batch ran out of time: cut the sizes, down to the smallest batch. One record that
+    /// still does not finish after the stated tries stops the destination; it was not
+    /// refused, so it is not set aside.
     async fn timed_out(&mut self, log: &LogId, from: SeqId, count: usize) -> Error {
-        let smallest = self.host.min_batch_records.get();
-        self.successes = 0;
+        let smallest = self.sizes.smallest();
+        self.cut(count);
         if count > smallest {
-            self.batch = (count / 2).max(smallest);
             self.slow = 0;
             return Error::Timeout;
         }
@@ -1082,21 +1195,23 @@ impl ProcessSink {
         }
         Error::Timeout
     }
-    /// A confirmed batch: after enough in a row, grow back towards the package's size.
-    fn confirmed_in_time(&mut self) {
-        self.slow = 0;
-        self.successes = self.successes.saturating_add(1);
-        if self.successes >= self.host.grow_after.get() {
-            self.successes = 0;
-            self.batch = self
-                .batch
-                .saturating_mul(2)
-                .min(self.policy.batch_records.get());
+    /// Multiplicative decrease after a batch of `sent` records failed.
+    fn cut(&mut self, sent: usize) {
+        self.sizes.cut(sent);
+        self.report_sizes();
+    }
+    fn report_sizes(&self) {
+        if let Some(observer) = &self.observer {
+            observer.sizes(&self.sizes.report(self.windowed));
         }
     }
     /// Current batch size, for status and tests.
     pub fn batch_size(&self) -> usize {
-        self.batch
+        self.sizes.batch()
+    }
+    /// Current sizes, measured latency and rate, as status shows them.
+    pub fn sizes(&self) -> kyubi_core::operations::DeliverySizes {
+        self.sizes.report(self.windowed)
     }
     /// Records before `at` are confirmed. Set `at` aside and move past it, or stop.
     async fn refused(

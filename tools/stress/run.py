@@ -275,7 +275,8 @@ class Exercise:
                                             instance=snapshot.get("instance"), sealed_values=snapshot.get("sealed_values"),
                                             sealed_gaps=snapshot.get("sealed_gaps"),
                                             phase=self.summary["phases"][-1]["name"] if self.summary["phases"] else None,
-                                            acknowledged=SMOKE["acknowledged_by"](snapshot, destination["id"]))) + "\n")
+                                            acknowledged=SMOKE["acknowledged_by"](snapshot, destination["id"]),
+                                            sizes=next((f.get("sizes") for f in snapshot.get("faces", []) if f["name"] == destination["id"]), None))) + "\n")
                 output.flush()
                 evidence_guard()
 

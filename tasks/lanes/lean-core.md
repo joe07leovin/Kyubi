@@ -3,7 +3,8 @@ Status: BRIEF (owner 2026-11-19: "lean is important, it saves time"; roadmap: ne
 protocol layer, in parallel, different code area)
 
 Branch: main-work/lean-core, from main. Never push to main.
-Prompt: `Read rules.md and tasks/lanes/lean-core.md on branch main-work/lean-core, then build it.`
+Prompt: `Read rules.md, docs/designs/lean-core.md and tasks/lanes/lean-core.md on branch main-work/lean-core, then build it.`
+Design: docs/designs/lean-core.md (measured state, file-by-file role map, the couplings to remove).
 
 ## Why
 Today the one `kyubi` program compiles in every role: the web screen and front door, Nexo

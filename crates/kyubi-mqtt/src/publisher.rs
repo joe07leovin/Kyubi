@@ -263,6 +263,8 @@ pub struct KokonoePublisher<T, E> {
     config: PublisherConfig,
     idle_ack: Duration,
     birth_ack_allowance: usize,
+    /// Publishes awaiting `PUBACK` at once now: the host's window, never above `config.window`.
+    active: usize,
     view_rebuild_records: usize,
     tracker: AckTracker,
     tokens: HashMap<PublishToken, SeqId>,
@@ -314,6 +316,7 @@ impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
             file,
             log,
             birth_ack_allowance: (settings.ack_capacity as usize).saturating_sub(config.window),
+            active: config.window,
             view_rebuild_records: settings.view_rebuild_records as usize,
             config,
             idle_ack: Duration::from_millis(
@@ -402,6 +405,16 @@ impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
         self.persisted
     }
 
+    /// Publishes awaiting `PUBACK` at once from now on, 1 to the window it opened with.
+    pub fn set_window(&mut self, window: usize) {
+        self.active = window.clamp(1, self.config.window);
+    }
+
+    /// Publishes awaiting `PUBACK` at once now.
+    pub fn window(&self) -> usize {
+        self.active
+    }
+
     /// The transport.
     pub fn transport(&self) -> &T {
         &self.transport
@@ -419,7 +432,7 @@ impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
         if !self.view_built && !self.rebuild_view(log).await {
             return 0;
         }
-        let room = self.config.window.saturating_sub(self.tracker.unacked());
+        let room = self.active.saturating_sub(self.tracker.unacked());
         if room == 0 {
             return 0;
         }

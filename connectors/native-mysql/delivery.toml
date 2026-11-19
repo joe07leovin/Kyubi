@@ -1,6 +1,8 @@
 # Replace delivery budgets with measured requirements; confirmations remain mandatory.
 batch_records = 256
-request_bytes = 8388608
+# A 20,000-point neutral Open (its mapping rows) is about 10.6 MB, over 8 MiB: the host's
+# ceiling, as for Kafka. Batches stay bounded by the host's self-adjusting sizes.
+request_bytes = 16777216
 response_bytes = 16384
 in_flight = 64
 ack_timeout_ms = 30000
