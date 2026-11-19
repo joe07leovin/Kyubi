@@ -145,7 +145,7 @@ pub async fn advance(
     if writer.log() != &engine.log {
         return Err(Error::Fork(0));
     }
-    let previous = engine.head().map(kyubi_core::ChainHead::of);
+    let previous = engine.head();
     let (expected, undo) = evaluate(engine, tick, rows, model).await?;
     let started = engine.clock();
     match seal(writer, previous, &expected).await {

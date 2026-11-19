@@ -150,7 +150,7 @@ pub struct Engine {
     pending_definitions: PendingDefinitions,
     now: Option<i64>,
     next_wake: Option<i64>,
-    head: Option<Envelope>,
+    head: Option<kyubi_core::ChainHead>,
     pub(crate) retained: Vec<(LogId, std::sync::Arc<Envelope>, i64)>,
     retained_sizes: BTreeMap<(LogId, SeqId), usize>,
     retained_bytes: usize,
@@ -158,6 +158,7 @@ pub struct Engine {
     order: PlanOrder,
     meter: Option<Meter>,
     phases: Phases,
+    phases_last_records: usize,
     dormant: BTreeMap<String, Dormant>,
 }
 /// Slots whose next visit is provably a no-op until a known time, per rule (a cache:
@@ -177,6 +178,8 @@ struct Dormant {
 struct Job<'w> {
     plan: std::sync::Arc<Plan>,
     instances: Vec<&'w str>,
+    /// The read table whose rows are exactly `instances`, in order (rows by position).
+    table: Option<std::sync::Arc<crate::world::PlanTable>>,
     slots: BTreeMap<String, Slot>,
     dormant: Option<Dormant>,
     generation: Option<u64>,
@@ -187,7 +190,12 @@ struct Job<'w> {
 }
 impl Job<'_> {
     fn run(&mut self, ctx: &Ctx<'_>, at: i64, now: i64, trigger: &RecordRef, model: &dyn Model) {
-        for &instance in &self.instances {
+        let table = self.table.clone();
+        for (index, &instance) in self.instances.iter().enumerate() {
+            let row = match &table {
+                Some(table) => Some((table.as_ref(), u32::try_from(index).unwrap_or(u32::MAX))),
+                None => ctx.world.row(&self.plan, instance, at),
+            };
             let position = self
                 .dormant
                 .as_ref()
@@ -215,6 +223,7 @@ impl Job<'_> {
             let visited = ctx.visit(
                 &self.plan,
                 instance,
+                row,
                 slot,
                 at,
                 now,
@@ -232,7 +241,7 @@ impl Job<'_> {
                 _ => false,
             };
             if let (true, Some(position)) = (sleep, position) {
-                let until = ctx.wake_at(&self.plan, instance, at, model);
+                let until = ctx.wake_at(&self.plan, instance, row, at, model);
                 if let Some(d) = self.dormant.as_mut() {
                     d.asleep[position] = Some((at, until));
                 }
@@ -311,9 +320,11 @@ impl Batch<'_> {
                 self.journal.push((wake.instance.to_owned(), old));
             }
             let mut records = Vec::new();
+            let row = ctx.world.row(&self.plan, wake.instance, wake.at);
             let visited = ctx.visit(
                 &self.plan,
                 wake.instance,
+                row,
                 slot,
                 wake.at,
                 now,
@@ -367,6 +378,8 @@ pub struct Phases {
     pub retain: u64,
     /// Scheduling the next wake-up.
     pub wake: u64,
+    /// Building read tables (members, points, channels) after a context or plan change.
+    pub rebuild: u64,
     /// Durable append of the output (host only).
     pub append: u64,
     /// Slots evaluated in this tick.
@@ -470,6 +483,7 @@ impl Engine {
             order: PlanOrder::default(),
             meter: None,
             phases: Phases::default(),
+            phases_last_records: 0,
             dormant: BTreeMap::new(),
         })
     }
@@ -615,8 +629,8 @@ impl Engine {
         Ok(policy)
     }
     /// Last computed envelope; the host is responsible for durably sealing it before advancing.
-    pub fn head(&self) -> Option<&Envelope> {
-        self.head.as_ref()
+    pub fn head(&self) -> Option<kyubi_core::ChainHead> {
+        self.head
     }
     /// Input positions captured in the last accepted tick.
     pub fn positions(&self) -> Vec<Position> {
@@ -735,6 +749,7 @@ impl Engine {
             order: PlanOrder::default(),
             meter: self.meter.clone(),
             phases: Phases::default(),
+            phases_last_records: 0,
             dormant: BTreeMap::new(),
         }
     }
@@ -799,11 +814,18 @@ impl Engine {
                 );
             }
         }
-        self.head = Some(envelope.clone());
+        self.head = Some(kyubi_core::ChainHead::of(&envelope));
         out.push(envelope);
         Ok(())
     }
     fn index(&mut self, model: &dyn Model) -> Result<(), Error> {
+        let started = self.clock();
+        let result = self.build_tables(model);
+        self.phases.rebuild += self.clock().saturating_sub(started);
+        result
+    }
+    /// The read side: answer each plan's graph questions once per context version.
+    fn build_tables(&mut self, model: &dyn Model) -> Result<(), Error> {
         for snapshot in self.world.snapshots.iter() {
             for plan in &self.plans {
                 let key = (snapshot.value.version.clone(), plan.definition);
@@ -814,8 +836,16 @@ impl Engine {
                 if members.len() > self.policy.instances_per_rule {
                     return Err(Error::Evidence("instance budget exceeded".into()));
                 }
+                let mut table =
+                    crate::world::PlanTable::new(snapshot.value.version.clone(), plan.inputs.len());
+                let mut shared = std::mem::take(
+                    std::sync::Arc::make_mut(&mut self.world.shared_points)
+                        .entry(snapshot.value.version.clone())
+                        .or_default(),
+                );
                 for instance in &members {
-                    for (name, input) in &plan.inputs {
+                    let mut cells = Vec::with_capacity(plan.inputs.len());
+                    for input in plan.inputs.values() {
                         let point = crate::world::resolve_point(
                             model,
                             &snapshot.value,
@@ -877,20 +907,33 @@ impl Engine {
                                     ));
                             }
                         }
-                        std::sync::Arc::make_mut(&mut self.world.points)
-                            .entry(snapshot.value.version.clone())
-                            .or_default()
-                            .entry(plan.definition)
-                            .or_default()
-                            .entry(instance.clone())
-                            .or_default()
-                            .insert(name.clone(), point);
+                        cells.push(point.map(|point| {
+                            let channel = self.world.histories.intern(&point.channel);
+                            let same = shared.entry(channel).or_default();
+                            let point = match same.iter().find(|p| p.as_ref() == &point) {
+                                Some(shared) => shared.clone(),
+                                None => {
+                                    let shared = std::sync::Arc::new(point);
+                                    same.push(shared.clone());
+                                    shared
+                                }
+                            };
+                            crate::world::Cell { point, channel }
+                        }));
                     }
+                    table.push(instance.clone(), cells);
                 }
-                std::sync::Arc::make_mut(&mut self.world.members).insert(
-                    (snapshot.value.version.clone(), plan.kind.clone()),
-                    std::sync::Arc::new(members),
-                );
+                std::sync::Arc::make_mut(&mut self.world.shared_points)
+                    .insert(snapshot.value.version.clone(), shared);
+                let members = std::sync::Arc::new(members);
+                table.follows(members.clone());
+                // The whole table is built before it is added: no evaluation sees a part.
+                std::sync::Arc::make_mut(&mut self.world.tables)
+                    .entry(snapshot.value.version.clone())
+                    .or_default()
+                    .insert(plan.definition, std::sync::Arc::new(table));
+                std::sync::Arc::make_mut(&mut self.world.members)
+                    .insert((snapshot.value.version.clone(), plan.kind.clone()), members);
                 std::sync::Arc::make_mut(&mut self.world.indexed).insert(key);
             }
         }
@@ -907,7 +950,7 @@ impl Engine {
         let out = self.apply_tick_timed(tick, rows, model);
         let total = self.clock().saturating_sub(started);
         let p = &mut self.phases;
-        p.inputs = total.saturating_sub(p.evaluate + p.encode + p.retain + p.wake);
+        p.inputs = total.saturating_sub(p.evaluate + p.encode + p.retain + p.wake + p.rebuild);
         out
     }
     fn evaluate_all(
@@ -1034,7 +1077,12 @@ impl Engine {
             self.dormant.clear();
         }
         self.index(model)?;
-        let mut out = Vec::new();
+        // Room for as many records as the last tick sealed (bounded by the output budget),
+        // so a busy tick does not regrow and copy its output many times.
+        let mut out = Vec::with_capacity(
+            self.phases_last_records
+                .min(self.policy.output_records_per_tick),
+        );
         self.emit(RulesRecord::Tick(tick.clone()), &mut out)?;
         if policy_changed {
             for plan in self.plans.clone() {
@@ -1314,6 +1362,7 @@ impl Engine {
         let waking = self.clock();
         self.schedule_idle();
         self.phases.wake = self.clock().saturating_sub(waking);
+        self.phases_last_records = out.len();
         Ok(out)
     }
     fn schedule_idle(&mut self) {
@@ -1540,7 +1589,9 @@ impl Engine {
                                     .min(r.later)
                                     .min(repeat_metadata.unwrap_or(i64::MAX))
                             } else {
-                                self.ctx().wake_at(plan, instance, r.at, model)
+                                let ctx = self.ctx();
+                                let row = ctx.world.row(plan, instance, r.at);
+                                ctx.wake_at(plan, instance, row, r.at, model)
                             };
                             Some((since, until))
                         }
@@ -1557,9 +1608,12 @@ impl Engine {
                 self.phases.slots += 1;
                 let mut slot = std::mem::take(self.slots.entry(plan.id.as_str(), instance));
                 let mut records = Vec::new();
-                let visited = self.ctx().visit(
+                let ctx = self.ctx();
+                let row = ctx.world.row(plan, instance, at);
+                let visited = ctx.visit(
                     plan,
                     instance,
+                    row,
                     &mut slot,
                     at,
                     now,
@@ -1583,7 +1637,9 @@ impl Engine {
                     && (complete || slot.health)
                     && !self.degraded.contains_key(plan.id.as_str())
                 {
-                    let until = self.ctx().wake_at(plan, instance, at, model);
+                    let ctx = self.ctx();
+                    let row = ctx.world.row(plan, instance, at);
+                    let until = ctx.wake_at(plan, instance, row, at, model);
                     if let Some(dormant) = self.dormant.get_mut(plan.id.as_str()) {
                         dormant.asleep[position] = Some((at, until));
                     }
@@ -1857,7 +1913,20 @@ impl Engine {
                 )));
             }
             let sleeps = self.prepare_dormant(plan, version);
+            let members = self
+                .world
+                .members
+                .get(&(version.to_owned(), plan.kind.clone()));
+            let table = self
+                .world
+                .table(version, plan)
+                .filter(|t| {
+                    !plan.across
+                        && members.is_some_and(|m| t.aligned(m) && m.len() == instances.len())
+                })
+                .cloned();
             jobs.push(Job {
+                table,
                 plan: plan.clone(),
                 instances: if plan.across && !instances.is_empty() {
                     vec![""]
@@ -2113,7 +2182,8 @@ impl Engine {
             self.slots.put(&key.0, &key.1, slot);
         }
         std::sync::Arc::make_mut(&mut self.world.indexed).clear();
-        std::sync::Arc::make_mut(&mut self.world.points).clear();
+        std::sync::Arc::make_mut(&mut self.world.tables).clear();
+        std::sync::Arc::make_mut(&mut self.world.shared_points).clear();
         std::sync::Arc::make_mut(&mut self.world.subscriptions).clear();
         self.plans[index] = std::sync::Arc::new(new);
         Ok(())
@@ -2209,6 +2279,8 @@ impl Engine {
         Ok(())
     }
 }
+/// A thing's row in its plan's read table, when one answers.
+type Row<'a> = Option<(&'a crate::world::PlanTable, u32)>;
 /// Everything one slot visit reads. Workers share it; a visit writes only its own slot
 /// and the unsealed records it returns, which the engine seals in a fixed order.
 pub(crate) struct Ctx<'a> {
@@ -2242,6 +2314,7 @@ impl Ctx<'_> {
         &self,
         plan: &Plan,
         instance: &str,
+        row: Row<'_>,
         slot: &mut Slot,
         at: i64,
         now: i64,
@@ -2262,6 +2335,7 @@ impl Ctx<'_> {
             chained: self.chained,
             window: None,
             chained_refs: self.chained_refs,
+            row,
         };
         if let Some(selector) = &plan.selector
             && !plan.across
@@ -2360,11 +2434,12 @@ impl Ctx<'_> {
                 chained: self.chained,
                 window: Some(&pending.window),
                 chained_refs: self.chained_refs,
+                row,
             }
             .upstream_final(pending.end, &mut cost)?;
             let final_result =
                 is_tick && now >= pending.end.saturating_add(plan.late) && upstream_final;
-            let mut outcome = self.outcome(plan, instance, &pending, model, &mut cost)?;
+            let mut outcome = self.outcome(plan, instance, row, &pending, model, &mut cost)?;
             if self.degraded.contains_key(plan.id.as_str())
                 || plan.triggers.iter().enumerate().any(|(i, t)| {
                     matches!(t, Trigger::Hysteresis(_, _))
@@ -2418,6 +2493,7 @@ impl Ctx<'_> {
                     let result = self.record(
                         plan,
                         instance,
+                        row,
                         &pending,
                         key,
                         final_result,
@@ -2426,10 +2502,18 @@ impl Ctx<'_> {
                         model,
                         &mut cost,
                     )?;
-                    self.emit(RulesRecord::RuleResult(result.clone()), out)?;
                     slot.last = Some(Last::of(&result));
-                    self.incident(plan, slot, &result, now, out)?;
-                    pending.previous = Some(result);
+                    // Incident records follow their result; a closing window keeps no
+                    // previous revision, so its result moves into the output uncopied.
+                    let mut follows = Vec::new();
+                    self.incident(plan, slot, &result, now, &mut follows)?;
+                    if final_result {
+                        out.push(RulesRecord::RuleResult(result));
+                    } else {
+                        out.push(RulesRecord::RuleResult(result.clone()));
+                        pending.previous = Some(result);
+                    }
+                    out.append(&mut follows);
                 }
             }
             let detail = if !complete && plan.across {
@@ -2442,6 +2526,7 @@ impl Ctx<'_> {
                     chained: self.chained,
                     window: Some(&pending.window),
                     chained_refs: self.chained_refs,
+                    row,
                 };
                 Some(format!(
                     "inputs unavailable on {}; open incident retained",
@@ -2467,6 +2552,7 @@ impl Ctx<'_> {
                 chained: self.chained,
                 window: None,
                 chained_refs: self.chained_refs,
+                row,
             };
             let (complete, detail) = if plan.across {
                 let members = view.unavailable_members(at, &mut cost)?;
@@ -2492,7 +2578,14 @@ impl Ctx<'_> {
     }
     /// The next time any input of this slot can change without new evidence: a held value
     /// expiring, a gap edge, a future-dated reading, or metadata becoming effective.
-    fn wake_at(&self, plan: &Plan, instance: &str, now: i64, model: &dyn Model) -> i64 {
+    fn wake_at(
+        &self,
+        plan: &Plan,
+        instance: &str,
+        row: Row<'_>,
+        now: i64,
+        model: &dyn Model,
+    ) -> i64 {
         let view = InstanceView {
             world: self.world,
             plan,
@@ -2502,6 +2595,7 @@ impl Ctx<'_> {
             chained: self.chained,
             window: None,
             chained_refs: self.chained_refs,
+            row,
         };
         view.next_change(now)
     }
@@ -2564,7 +2658,8 @@ impl Ctx<'_> {
         model: &dyn Model,
         cost: &mut usize,
     ) -> Result<RuleResult, Error> {
-        let outcome = self.outcome(plan, instance, pending, model, cost)?;
+        let row = self.world.row(plan, instance, pending.end);
+        let outcome = self.outcome(plan, instance, row, pending, model, cost)?;
         let revision = pending
             .previous
             .as_ref()
@@ -2574,6 +2669,7 @@ impl Ctx<'_> {
         self.record(
             plan,
             instance,
+            row,
             pending,
             key,
             final_result,
@@ -2588,6 +2684,7 @@ impl Ctx<'_> {
         &self,
         plan: &Plan,
         instance: &str,
+        row: Row<'_>,
         pending: &Pending,
         model: &dyn Model,
         cost: &mut usize,
@@ -2603,6 +2700,7 @@ impl Ctx<'_> {
             chained: self.chained,
             window: Some(&pending.window),
             chained_refs: self.chained_refs,
+            row,
         };
         let condition = plan
             .condition
@@ -2648,6 +2746,7 @@ impl Ctx<'_> {
         &self,
         plan: &Plan,
         instance: &str,
+        row: Row<'_>,
         pending: &Pending,
         key: Hash32,
         final_result: bool,
@@ -2667,6 +2766,7 @@ impl Ctx<'_> {
             chained: self.chained,
             window: Some(&pending.window),
             chained_refs: self.chained_refs,
+            row,
         };
         let Outcome {
             truth,

@@ -43,7 +43,18 @@ pub struct Captured {
     pub channels: Vec<SourceChannel>,
 }
 pub fn captured(points: usize, groups: usize) -> Captured {
-    let mut snapshot = Snapshot::new("measurement".into(), 0);
+    captured_as(points, groups, "measurement", 0, 0)
+}
+/// A captured graph version: `points` things from `valid_from`, thing `i` reading channel
+/// `value-((i + shift) % points)`.
+pub fn captured_as(
+    points: usize,
+    groups: usize,
+    version: &str,
+    valid_from: i64,
+    shift: usize,
+) -> Captured {
+    let mut snapshot = Snapshot::new(version.into(), valid_from);
     let mut model = Indexed {
         version: snapshot.version.clone(),
         instances: BTreeMap::new(),
@@ -54,7 +65,8 @@ pub fn captured(points: usize, groups: usize) -> Captured {
         let kind = format!("group-{}", i % groups);
         let id = format!("member-{i}");
         let mut channel = crate::support::channel();
-        channel.address = ChannelAddress::new(format!("value-{i}")).expect("address");
+        channel.address =
+            ChannelAddress::new(format!("value-{}", (i + shift) % points)).expect("address");
         snapshot
             .schema
             .entry(kind.clone())
@@ -110,4 +122,25 @@ pub fn reading(channel: &SourceChannel, wall: i64, origin: i64, value: i64) -> R
         raw.t_origin = Some(kyubi_core::TimestampMs::new(origin));
     }
     r
+}
+/// Several captured versions behind one model: each snapshot is answered by its own.
+pub struct Versions(pub Vec<Indexed>);
+impl Versions {
+    fn of(&self, s: &Snapshot) -> Option<&Indexed> {
+        self.0.iter().find(|m| m.version == s.version)
+    }
+}
+impl Model for Versions {
+    fn instances(&self, s: &Snapshot, kind: &str) -> Vec<String> {
+        self.of(s).map(|m| m.instances(s, kind)).unwrap_or_default()
+    }
+    fn thing(&self, s: &Snapshot, instance: &str, path: &[String]) -> Option<String> {
+        self.of(s)?.thing(s, instance, path)
+    }
+    fn attribute(&self, _: &Snapshot, _: &str, _: &str, _: &Pack) -> Value {
+        Value::Unknown
+    }
+    fn point(&self, s: &Snapshot, instance: &str, measure: &str, sort: &str) -> Option<Point> {
+        self.of(s)?.point(s, instance, measure, sort)
+    }
 }

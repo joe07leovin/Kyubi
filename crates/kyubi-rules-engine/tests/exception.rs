@@ -3,6 +3,7 @@
 //! before result-by-exception (tests/fixtures/exception.expected, recorded from that engine).
 #![expect(clippy::expect_used, reason = "fixtures name their failures")]
 #[path = "support/measured.rs"]
+#[expect(dead_code, reason = "this case uses part of the shared captured model")]
 mod measured;
 #[expect(
     dead_code,

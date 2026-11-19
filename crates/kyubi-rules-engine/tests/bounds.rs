@@ -14,7 +14,7 @@ use kyubi_core::{
 };
 use kyubi_rules_engine::{host, plan::Plan, runtime::Engine};
 use std::{collections::BTreeMap, sync::Arc, time::Instant};
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Deserialize)]
 struct Case {
     points: usize,
     rules: usize,
@@ -32,6 +32,7 @@ fn every_point() -> usize {
 struct Bounds {
     load: Case,
     realistic: Case,
+    rebuild: Case,
     restart: Case,
     month: Case,
     checkpoint_bytes: usize,
@@ -427,5 +428,70 @@ fn seal_floor_for_one_second_of_the_load_case() {
     println!(
         "{}",
         serde_json::json!({"case":"seal_floor","results":count,"build_seconds":build,"seal_seconds":seal,"stored_bytes_per_result":sealed[0].stored_size()})
+    );
+}
+/// A large graph change under load: 2,000 things run, then a new context version arrives
+/// with a site's worth more (the restart case's point count) in one tick. Every plan's read
+/// table is rebuilt for it; the tick's `rebuild` phase is that time.
+#[test]
+#[ignore = "explicit measurement of rebuilding read tables after a large graph change"]
+fn rebuild_after_a_new_site_of_things() {
+    let limits = bounds();
+    let case = &limits.rebuild;
+    let grown = case.points + limits.restart.points;
+    let f = fixture(
+        &Case {
+            points: grown,
+            ..case.clone()
+        },
+        &limits,
+        false,
+    );
+    let mut engine = f.engine;
+    engine.meter(Arc::new(Elapsed(Instant::now())));
+    let before = measured::captured_as(case.points, case.groups, "before", 0, 0);
+    let after = measured::captured_as(grown, case.groups, "after", 2500, 0);
+    let channels = after.channels.clone();
+    let model = measured::Versions(vec![before.model, after.model]);
+    let mut raw = Chain::new(f.log.clone());
+    let mut report = serde_json::Map::new();
+    for second in 1..=4 {
+        let mut rows = Vec::new();
+        if second == 1 {
+            rows.push(raw.append(before.snapshot.clone()).expect("before"));
+        }
+        if second == 3 {
+            rows.push(raw.append(after.snapshot.clone()).expect("after"));
+        }
+        let live = if second < 3 { case.points } else { grown };
+        rows.extend(
+            channels[..live]
+                .iter()
+                .map(|c| measured::reading(c, second * 1000, second * 1000, second))
+                .map(|r| raw.append(r).expect("reading")),
+        );
+        let seq = rows.last().expect("rows").id().get();
+        let started = Instant::now();
+        engine
+            .tick(
+                Tick {
+                    event_time: second * 1000,
+                    positions: vec![Position {
+                        log: f.log.clone(),
+                        seq,
+                    }],
+                },
+                BTreeMap::from([(f.log.clone(), rows)]),
+                &model,
+            )
+            .expect("tick");
+        report.insert(
+            format!("second_{second}"),
+            serde_json::json!({"lag_seconds":started.elapsed().as_secs_f64(),"phases_ns":engine.phases()}),
+        );
+    }
+    println!(
+        "{}",
+        serde_json::json!({"case":"rebuild","things_before":case.points,"things_after":grown,"rules":case.rules,"ticks":report,"resident_peak_bytes":resident_peak()})
     );
 }

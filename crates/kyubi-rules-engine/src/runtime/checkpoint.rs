@@ -679,7 +679,7 @@ impl Engine {
             .collect::<Result<_, Error>>()?;
         next.pending_definitions = state.pending_definitions;
         next.now = state.now;
-        next.head = Some(envelope.clone());
+        next.head = Some(kyubi_core::ChainHead::of(envelope));
         next.schedule_idle();
         *self = next;
         Ok(())

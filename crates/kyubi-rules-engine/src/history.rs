@@ -282,5 +282,55 @@ impl History {
         });
     }
 }
-/// Generic histories keyed by the caller's confirmed channel identity.
-pub type Histories = BTreeMap<String, History>;
+/// Channel histories by position: each confirmed channel identity gets a number once (the
+/// read tables refer to it); text is used only to find that number at the edges.
+#[derive(Debug, Clone, Default)]
+pub struct Histories {
+    ids: std::sync::Arc<BTreeMap<String, u32>>,
+    list: Vec<Option<History>>,
+}
+impl Histories {
+    /// The channel's number, giving it one when new.
+    pub fn intern(&mut self, channel: &str) -> u32 {
+        if let Some(id) = self.ids.get(channel) {
+            return *id;
+        }
+        let id = u32::try_from(self.list.len()).unwrap_or(u32::MAX);
+        std::sync::Arc::make_mut(&mut self.ids).insert(channel.to_owned(), id);
+        self.list.push(None);
+        id
+    }
+    /// The channel's number, if it has one.
+    pub fn id(&self, channel: &str) -> Option<u32> {
+        self.ids.get(channel).copied()
+    }
+    /// History of a channel by name.
+    pub fn get(&self, channel: &str) -> Option<&History> {
+        self.by_id(self.id(channel)?)
+    }
+    /// History of a channel by number.
+    pub fn by_id(&self, id: u32) -> Option<&History> {
+        self.list.get(id as usize)?.as_ref()
+    }
+    /// History of a channel for writing, empty when new.
+    pub fn entry(&mut self, channel: &str) -> &mut History {
+        let id = self.intern(channel) as usize;
+        self.list[id].get_or_insert_with(History::default)
+    }
+    /// Forget a channel's history (its number stays).
+    pub fn remove(&mut self, channel: &str) {
+        if let Some(id) = self.id(channel) {
+            self.list[id as usize] = None;
+        }
+    }
+    /// Every history, in channel name order.
+    pub fn values(&self) -> impl Iterator<Item = &History> {
+        self.ids
+            .values()
+            .filter_map(|id| self.list.get(*id as usize).and_then(Option::as_ref))
+    }
+    /// Every history for writing (order does not matter to callers).
+    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut History> {
+        self.list.iter_mut().flatten()
+    }
+}

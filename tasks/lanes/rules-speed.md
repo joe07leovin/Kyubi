@@ -115,3 +115,29 @@ Follow-up (owner: "integer slot ids and pre-encoded records, to reach 250 ms"), 
 - What would change the floor is the owner's: what the worst case must seal per second
   (rules x points x changes), a record or chain format change (frozen, 1A0), the allocator
   of the binary, or the target hardware. The 5 % case is ~0.33 s now.
+
+## Round 2 Result (CQRS read side)
+Changed: kyubi-rules-engine only (world, history, runtime, model) and its tests.
+Built: each plan has a read table per context (graph) version, built when the plan is
+indexed: a row per thing, a column per input, each cell the resolved point (shared per
+channel across the version's tables) and its channel number. Channel histories are stored by
+number (names only at the edges). A visit gets its row once (by position in the tick pass)
+and reads cells by position; lineage, samples and boundaries use channel numbers. Tables are
+derived and memory-only (rebuilt from the graph; never checkpointed), immutable once built
+and added whole beside the old version (the CLR Arc swap); results carry the version as
+their `context` as_of. Also: a sealed result moves into the output instead of being copied;
+the engine's head is id + hash, not a cloned record; output sized from the last tick.
+Measured, this box, 2,000 x 100, 4 workers, 100 batches:
+- Worst case: p99 1.70 s (round 1: 1.93 s); mean evaluate 746 ms (1,040), encode 436 ms
+  (472), inputs 18, retain 20, rebuild 0; resident peak 1.31 GB (1.61 GB).
+- 5 % case: p99 0.48 s (0.64), steady ~0.30 s; 40,000 slots and 10,001 records a tick.
+- Large graph change: 2,000 things running, a version with 20,000 more arrives (100 rules
+  over 10 kinds): rebuild 0.76 s for 100 tables / 220,000 rows inside that tick
+  (`rebuild_after_a_new_site_of_things`, phase `rebuild`).
+- Restart 20,000 points 0.67 s, byte-identical; 30-day month passes; crash test passes.
+Proof: fixtures/exception.expected unchanged and matched (from start and each checkpoint);
+`a_graph_change_under_load_never_mixes_versions` (new version mid-tick, 4 workers): every
+result's value comes from the channels of the version it names, and equals the serial bytes.
+Not done: slot state is still found by name per rule (a map per rule, not per slot); the
+seal floor (0.20 s here) is unchanged, so 250 ms for the worst case is still out of reach.
+Laptop number still owed (owner step).

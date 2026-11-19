@@ -19,12 +19,71 @@ pub(crate) struct Dated<T> {
     pub reference: RecordRef,
     pub value: T,
 }
-/// Resolved points by snapshot version, definition, instance and input name; nested so a
-/// lookup borrows its names instead of building an owned key.
-pub(crate) type PointIndex = BTreeMap<
-    String,
-    BTreeMap<kyubi_core::Hash32, BTreeMap<String, BTreeMap<String, Option<crate::model::Point>>>>,
->;
+/// The read side of one plan (CQRS): the model graph's answers for one context version,
+/// asked once when the plan is indexed. A row per thing the plan applies to, a column per
+/// input; inside evaluation everything is a position. Derived and in memory only: rebuilt
+/// from the graph, never stored. Immutable once built; a new version is a new table, added
+/// beside the old one, so an evaluation holding a table never sees half of a change.
+#[derive(Debug)]
+pub(crate) struct PlanTable {
+    /// The context (graph) version this table answers for: its stamp.
+    pub version: String,
+    /// Row of each thing (used only at the edges: records, checkpoints).
+    pub rows: BTreeMap<String, u32>,
+    columns: usize,
+    cells: Vec<Option<Cell>>,
+    /// The member list the rows were built from; rows are its positions when it had no
+    /// repeated names.
+    members: Option<std::sync::Arc<Vec<String>>>,
+}
+/// One input of one thing: its point and the number of its channel.
+#[derive(Debug)]
+pub(crate) struct Cell {
+    /// Shared by every plan's table of the same version that reads this point.
+    pub point: std::sync::Arc<crate::model::Point>,
+    pub channel: u32,
+}
+impl PlanTable {
+    pub fn new(version: String, columns: usize) -> Self {
+        Self {
+            version,
+            rows: BTreeMap::new(),
+            columns,
+            cells: Vec::new(),
+            members: None,
+        }
+    }
+    /// Record the member list the rows follow.
+    pub fn follows(&mut self, members: std::sync::Arc<Vec<String>>) {
+        self.members = Some(members);
+    }
+    /// Whether row `i` is position `i` of exactly this member list.
+    pub fn aligned(&self, members: &std::sync::Arc<Vec<String>>) -> bool {
+        self.members
+            .as_ref()
+            .is_some_and(|m| std::sync::Arc::ptr_eq(m, members) && self.rows.len() == m.len())
+    }
+    /// Append a row: one cell per input, in the plan's input order.
+    pub fn push(&mut self, instance: String, cells: Vec<Option<Cell>>) {
+        if self.rows.contains_key(&instance) {
+            return;
+        }
+        let row = u32::try_from(self.rows.len()).unwrap_or(u32::MAX);
+        self.rows.insert(instance, row);
+        self.cells.extend(cells);
+    }
+    pub fn cell(&self, row: u32, column: usize) -> Option<&Cell> {
+        self.cells
+            .get(row as usize * self.columns + column)
+            .and_then(Option::as_ref)
+    }
+}
+/// Points shared across a version's tables, by channel number (distinct points of one
+/// channel, rare, are kept apart).
+pub(crate) type SharedPoints =
+    BTreeMap<String, BTreeMap<u32, Vec<std::sync::Arc<crate::model::Point>>>>;
+/// Read tables by context version, then plan definition.
+pub(crate) type Tables = BTreeMap<String, BTreeMap<kyubi_core::Hash32, std::sync::Arc<PlanTable>>>;
 /// Captured members of each kind, by snapshot version.
 type Members = BTreeMap<(String, String), std::sync::Arc<Vec<String>>>;
 type Subscriptions = BTreeMap<(String, String), BTreeSet<(String, String)>>;
@@ -39,7 +98,8 @@ pub(crate) struct World {
     pub merged: u64,
     pub history_start: Option<i64>,
     pub indexed: std::sync::Arc<BTreeSet<(String, kyubi_core::Hash32)>>,
-    pub points: std::sync::Arc<PointIndex>,
+    pub tables: std::sync::Arc<Tables>,
+    pub shared_points: std::sync::Arc<SharedPoints>,
     pub members: std::sync::Arc<Members>,
     pub subscriptions: std::sync::Arc<Subscriptions>,
 }
@@ -91,17 +151,14 @@ impl World {
                     Some(ScalarValue::Boolean(v)) => Value::Bool(v),
                     None => Value::Unknown,
                 };
-                self.histories
-                    .entry(raw.channel.id().to_string())
-                    .or_default()
-                    .push(
-                        log,
-                        envelope,
-                        value,
-                        policy.max_source_skew,
-                        self.merged,
-                        policy.samples_per_rule,
-                    )?;
+                self.histories.entry(&raw.channel.id().to_string()).push(
+                    log,
+                    envelope,
+                    value,
+                    policy.max_source_skew,
+                    self.merged,
+                    policy.samples_per_rule,
+                )?;
                 if let Some(reading) = self
                     .histories
                     .get(&raw.channel.id().to_string())
@@ -113,18 +170,14 @@ impl World {
                     );
                 }
             }
-            Record::DataGap(g) => self
-                .histories
-                .entry(g.channel.to_string())
-                .or_default()
-                .push(
-                    log,
-                    envelope,
-                    Value::Unknown,
-                    policy.max_source_skew,
-                    self.merged,
-                    policy.samples_per_rule,
-                )?,
+            Record::DataGap(g) => self.histories.entry(&g.channel.to_string()).push(
+                log,
+                envelope,
+                Value::Unknown,
+                policy.max_source_skew,
+                self.merged,
+                policy.samples_per_rule,
+            )?,
             Record::ContextSnapshot(s) => {
                 std::sync::Arc::make_mut(&mut self.snapshots).push(Dated {
                     at: s.valid_from,
@@ -254,7 +307,8 @@ impl World {
                 .map(|s| s.value.version.clone())
                 .collect::<BTreeSet<_>>();
             std::sync::Arc::make_mut(&mut self.indexed).retain(|(v, _)| versions.contains(v));
-            std::sync::Arc::make_mut(&mut self.points).retain(|v, _| versions.contains(v));
+            std::sync::Arc::make_mut(&mut self.tables).retain(|v, _| versions.contains(v));
+            std::sync::Arc::make_mut(&mut self.shared_points).retain(|v, _| versions.contains(v));
             std::sync::Arc::make_mut(&mut self.members).retain(|(v, _), _| versions.contains(v));
             std::sync::Arc::make_mut(&mut self.subscriptions)
                 .retain(|(v, _), _| versions.contains(v));
@@ -273,30 +327,48 @@ pub(crate) struct InstanceView<'a> {
     pub chained: &'a BTreeMap<(String, String, String), kyubi_core::rules::RuleResult>,
     pub window: Option<&'a kyubi_core::rules::WindowKey>,
     pub chained_refs: &'a BTreeMap<(kyubi_core::Hash32, u32), (RecordRef, kyubi_core::Hash32)>,
+    /// This thing's row in the plan's read table, found once for the whole visit.
+    pub row: Option<(&'a PlanTable, u32)>,
+}
+impl World {
+    /// The read table of a plan for a context version.
+    pub fn table(&self, version: &str, plan: &Plan) -> Option<&std::sync::Arc<PlanTable>> {
+        self.tables.get(version)?.get(&plan.definition)
+    }
+    /// A thing's row in the read table in force at `at`.
+    pub fn row(&self, plan: &Plan, instance: &str, at: i64) -> Option<(&PlanTable, u32)> {
+        let table = self.table(&self.snapshot(at)?.value.version, plan)?;
+        Some((table.as_ref(), *table.rows.get(instance)?))
+    }
 }
 impl InstanceView<'_> {
+    /// The read-table cell of an input at `at`: `Some(None)` when the table has the thing
+    /// but no point, `None` when no table answers (then the graph is asked directly).
+    fn cell(&self, input: &crate::plan::Input, at: i64) -> Option<Option<&Cell>> {
+        let snapshot = &self.world.snapshot(at)?.value;
+        let column = self
+            .plan
+            .inputs
+            .values()
+            .position(|v| std::ptr::eq(v, input))?;
+        let (table, row) = match self.row {
+            Some((table, row)) if table.version == snapshot.version => (table, row),
+            _ => {
+                let table = self.world.table(&snapshot.version, self.plan)?;
+                (table.as_ref(), *table.rows.get(self.instance.as_ref())?)
+            }
+        };
+        Some(table.cell(row, column))
+    }
     fn point(
         &self,
         input: &crate::plan::Input,
         at: i64,
     ) -> Option<std::borrow::Cow<'_, crate::model::Point>> {
-        let snapshot = &self.world.snapshot(at)?.value;
-        let name = self
-            .plan
-            .inputs
-            .iter()
-            .find(|(_, v)| std::ptr::eq(*v, input))
-            .map(|(n, _)| n)?;
-        if let Some(point) = self
-            .world
-            .points
-            .get(&snapshot.version)
-            .and_then(|d| d.get(&self.plan.definition))
-            .and_then(|i| i.get(self.instance.as_ref()))
-            .and_then(|n| n.get(name))
-        {
-            return point.as_ref().map(std::borrow::Cow::Borrowed);
+        if let Some(cell) = self.cell(input, at) {
+            return cell.map(|c| std::borrow::Cow::Borrowed(c.point.as_ref()));
         }
+        let snapshot = &self.world.snapshot(at)?.value;
         resolve_point(self.model, snapshot, self.plan, &self.instance, input)
             .map(std::borrow::Cow::Owned)
     }
@@ -373,6 +445,7 @@ impl InstanceView<'_> {
             chained: self.chained,
             window: self.window,
             chained_refs: self.chained_refs,
+            row: self.row,
         }
     }
     pub fn unavailable_members(
@@ -398,6 +471,13 @@ impl InstanceView<'_> {
         input: &crate::plan::Input,
         at: i64,
     ) -> Option<(&History, std::borrow::Cow<'_, crate::model::Point>)> {
+        if let Some(cell) = self.cell(input, at) {
+            let cell = cell?;
+            return Some((
+                self.world.histories.by_id(cell.channel)?,
+                std::borrow::Cow::Borrowed(cell.point.as_ref()),
+            ));
+        }
         let point = self.point(input, at)?;
         Some((self.world.histories.get(&point.channel)?, point))
     }
@@ -438,7 +518,14 @@ impl InstanceView<'_> {
             quality: value.quality,
         }
     }
-    fn channels(&self, input: &crate::plan::Input, start: i64, end: i64) -> Vec<String> {
+    /// The number of the channel an input reads at `at`, if it has any evidence.
+    fn channel_id(&self, input: &crate::plan::Input, at: i64) -> Option<u32> {
+        if let Some(cell) = self.cell(input, at) {
+            return cell.map(|c| c.channel);
+        }
+        self.world.histories.id(&self.point(input, at)?.channel)
+    }
+    fn channels(&self, input: &crate::plan::Input, start: i64, end: i64) -> Vec<u32> {
         let mut channels = std::iter::once(start)
             .chain(std::iter::once(end))
             .chain(
@@ -448,7 +535,7 @@ impl InstanceView<'_> {
                     .filter(|s| s.at >= start && s.at <= end)
                     .map(|s| s.at),
             )
-            .filter_map(|at| self.point(input, at).map(|p| p.channel.clone()))
+            .filter_map(|at| self.channel_id(input, at))
             .collect::<Vec<_>>();
         channels.sort_unstable();
         channels.dedup();
@@ -509,7 +596,7 @@ impl InstanceView<'_> {
                 BTreeMap::new();
             let channels = self.channels(input, start, end);
             for channel in &channels {
-                let Some(history) = self.world.histories.get(channel) else {
+                let Some(history) = self.world.histories.by_id(*channel) else {
                     continue;
                 };
                 let predecessor = history
@@ -524,8 +611,8 @@ impl InstanceView<'_> {
                     .chain(predecessor)
                 {
                     if self
-                        .point(input, reading.at)
-                        .is_some_and(|p| &p.channel == channel)
+                        .channel_id(input, reading.at)
+                        .is_some_and(|c| c == *channel)
                     {
                         logs.entry(reading.reference.log.clone())
                             .or_default()
@@ -538,7 +625,7 @@ impl InstanceView<'_> {
                 }
             }
             for channel in &channels {
-                if let Some(history) = self.world.histories.get(channel) {
+                if let Some(history) = self.world.histories.by_id(*channel) {
                     for gap in history
                         .gaps()
                         .iter()
@@ -654,6 +741,7 @@ impl View for InstanceView<'_> {
                 chained: self.chained,
                 window: self.window,
                 chained_refs: self.chained_refs,
+                row: None,
             };
             if let Some(selector) = &self.plan.selector {
                 let selector = expand(selector, &self.plan.lets, cost, self.plan.expression_depth)?;
@@ -811,10 +899,10 @@ impl View for InstanceView<'_> {
         let channels = self.channels(input, start, end);
         let mut samples = Vec::new();
         for channel in channels {
-            if let Some(history) = self.world.histories.get(&channel) {
+            if let Some(history) = self.world.histories.by_id(channel) {
                 for mut sample in history.samples(start, end, input.uncertain) {
-                    if let Some(point) = self.point(input, sample.at)
-                        && point.channel == channel
+                    if self.channel_id(input, sample.at) == Some(channel)
+                        && let Some(point) = self.point(input, sample.at)
                     {
                         sample.value =
                             self.converted(sample.value, &point.unit, &input.unit, sample.at);
@@ -830,7 +918,7 @@ impl View for InstanceView<'_> {
         let mut times = Vec::new();
         for input in self.plan.inputs.values() {
             for channel in self.channels(input, start, end) {
-                if let Some(history) = self.world.histories.get(&channel) {
+                if let Some(history) = self.world.histories.by_id(channel) {
                     times.extend(history.boundaries(start, end, input.hold));
                 }
             }
@@ -981,7 +1069,7 @@ mod tests {
         let mut transaction = world.clone();
         transaction.prune(1000);
         assert!(Arc::ptr_eq(&world.snapshots, &transaction.snapshots));
-        assert!(Arc::ptr_eq(&world.points, &transaction.points));
+        assert!(Arc::ptr_eq(&world.tables, &transaction.tables));
         assert!(Arc::ptr_eq(
             &world.subscriptions,
             &transaction.subscriptions

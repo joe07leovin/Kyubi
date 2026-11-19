@@ -80,7 +80,9 @@ impl Engine {
             .collect();
         next.input_heads = input.input_heads;
         next.now = Some(input.tick.event_time);
-        next.head = input.sealed[..input.tail_start].last().cloned();
+        next.head = input.sealed[..input.tail_start]
+            .last()
+            .map(kyubi_core::ChainHead::of);
         let complete_history = input.sealed.first().is_some_and(|e| e.id().get() == 1)
             && input
                 .sealed
