@@ -42,13 +42,13 @@ pub fn check(
             adapter_step(sample)?;
             a += start.elapsed();
             let start = Instant::now();
-            let model = language.decode(sample)?;
-            let encoded = language.encode(&model)?;
+            let model = language.decode_all(sample)?;
+            let encoded = language.encode_all(&model)?;
             t += start.elapsed();
             if language.lossless() && encoded != *sample {
                 return Err(Error::Wire("lossless language changed wire bytes"));
             }
-            let again = language.decode(&encoded)?;
+            let again = language.decode_all(&encoded)?;
             if serde_json::to_vec(&model)? != serde_json::to_vec(&again)? {
                 return Err(Error::Wire("round trip changed a declared value"));
             }

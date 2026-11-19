@@ -1,6 +1,6 @@
 //! Influx line protocol codec. Listener/admission/handoff are shared with HTTP JSON ingress.
 use kyubi_core::{adapter_source::*, connection_setup::SetupDraft};
-use kyubi_push_source::{Batch, Codec, Documents, Issue, Observation, Policy, config};
+use kyubi_push_source::{Address, Batch, Codec, Documents, Issue, Observation, Policy, config};
 use std::collections::{BTreeMap, BTreeSet};
 /// Immutable package descriptors.
 pub static DOCUMENTS: Documents = Documents {
@@ -91,15 +91,13 @@ impl Codec for LineProtocol {
             .collect()
     }
     /// Decode input records without admission or acknowledgement side effects.
-    fn parse(_: &SetupDraft, body: &[u8], query: &str, p: &Policy) -> Result<Batch, Issue> {
+    fn parse(_: &SetupDraft, body: &[u8], address: &Address, p: &Policy) -> Result<Batch, Issue> {
         let mut query_fields = BTreeMap::new();
-        for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+        for (key, value) in &address.parameters {
             if !matches!(
                 key.as_ref(),
                 "db" | "rp" | "org" | "bucket" | "precision" | "consistency"
-            ) || query_fields
-                .insert(key.into_owned(), value.into_owned())
-                .is_some()
+            ) || query_fields.insert(key.clone(), value.clone()).is_some()
             {
                 return Err(Issue::new(0, "unknown_or_duplicate_query_parameter"));
             }
@@ -231,6 +229,20 @@ impl Codec for LineProtocol {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    /// A test address with these `name=value&...` parameters.
+    fn at(parameters: &str) -> Address {
+        Address {
+            path: String::new(),
+            parameters: parameters
+                .split('&')
+                .filter(|pair| !pair.is_empty())
+                .map(|pair| {
+                    let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+                    (name.to_owned(), value.to_owned())
+                })
+                .collect(),
+        }
+    }
     fn settings() -> SetupDraft {
         DOCUMENTS.declaration().unwrap().initial_draft().unwrap()
     }
@@ -238,7 +250,7 @@ mod tests {
     fn escaping_types_full_timestamp_and_tags_survive() {
         let raw=br#"machine\ room,site=west\,wing temp\ field=12.5,ok=true,signed=-9i,unsigned=18446744073709551615u,text="a\"b\\c" -1"#;
         let batch =
-            LineProtocol::parse(&settings(), raw, "precision=ns", &policy().unwrap()).unwrap();
+            LineProtocol::parse(&settings(), raw, &at("precision=ns"), &policy().unwrap()).unwrap();
         assert!(batch.errors.is_empty());
         assert_eq!(batch.readings.len(), 5);
         for row in &batch.readings {
@@ -262,7 +274,7 @@ mod tests {
         let mut body = b"cpu x=1i 1000000\n".to_vec();
         body.extend([0xff, b'\n']);
         body.extend(b"broken input\ncpu x=2i 2000000\n");
-        let b = LineProtocol::parse(&settings(), &body, "", &policy().unwrap()).unwrap();
+        let b = LineProtocol::parse(&settings(), &body, &at(""), &policy().unwrap()).unwrap();
         assert_eq!(b.readings.len(), 2);
         assert_eq!(b.errors.len(), 2);
         assert_eq!(b.errors[0].position, 2);
@@ -273,7 +285,7 @@ mod tests {
         let b = LineProtocol::parse(
             &settings(),
             b"cpu x=1i 1700000000000",
-            "db=fixture&rp=autogen&consistency=any&precision=ms",
+            &at("db=fixture&rp=autogen&consistency=any&precision=ms"),
             &policy().unwrap(),
         )
         .unwrap();
@@ -281,7 +293,7 @@ mod tests {
         let b = LineProtocol::parse(
             &settings(),
             b"cpu x=1i 9223372036854775807",
-            "precision=s",
+            &at("precision=s"),
             &policy().unwrap(),
         )
         .unwrap();
@@ -291,7 +303,7 @@ mod tests {
             LineProtocol::parse(
                 &settings(),
                 b"cpu x=1i",
-                "precision=s&precision=ms",
+                &at("precision=s&precision=ms"),
                 &policy().unwrap()
             )
             .is_err()
@@ -302,7 +314,7 @@ mod tests {
         let b = LineProtocol::parse(
             &settings(),
             b"cpu x=1i,x=2i\ncpu x=3i",
-            "",
+            &at(""),
             &policy().unwrap(),
         )
         .unwrap();
@@ -311,7 +323,7 @@ mod tests {
         let mut p = policy().unwrap();
         p.sample_bytes = 600.try_into().unwrap();
         let body = format!("cpu x=\"{}\"\ncpu x=1i", "a".repeat(p.sample_bytes.get()));
-        let b = LineProtocol::parse(&settings(), body.as_bytes(), "", &p).unwrap();
+        let b = LineProtocol::parse(&settings(), body.as_bytes(), &at(""), &p).unwrap();
         assert_eq!(b.readings.len(), 1);
         assert_eq!(b.errors[0].cause, "sample_byte_budget");
     }

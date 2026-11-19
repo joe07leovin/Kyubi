@@ -1,0 +1,55 @@
+//! The gateway's installed packages: write drivers and command intake, each its
+//! own process on the `write-v1` / `intake-v1` pipes (frames in
+//! [`kyubi_core::adapter_write`]).
+//!
+//! [`host`] is the gateway side: [`host::PackageDriver`] is a [`WriteDriver`]
+//! that forwards one attempt to a package process, [`host::PackageIntake`]
+//! carries requests in and results out. [`package`] is the package side:
+//! [`package::serve_driver`] and [`package::serve_intake`] wrap a package's own
+//! driver or transport. Nothing here names a protocol.
+//!
+//! [`WriteDriver`]: kyubi_command::WriteDriver
+pub mod host;
+pub mod package;
+
+use kyubi_command::{NativeStatus, NotSentReason, WriteOutcome};
+use kyubi_core::adapter_write::{WireNotSent, WireOutcome};
+
+/// The port's outcome on the wire.
+pub fn to_wire(outcome: WriteOutcome) -> WireOutcome {
+    match outcome {
+        WriteOutcome::Accepted(status) => WireOutcome::Accepted(status.get()),
+        WriteOutcome::Rejected(status) => WireOutcome::Rejected(status.get()),
+        WriteOutcome::Uncertain => WireOutcome::Uncertain,
+        WriteOutcome::NotSent(reason) => WireOutcome::NotSent(match reason {
+            NotSentReason::NotConnected => WireNotSent::NotConnected,
+            NotSentReason::UnsupportedTarget => WireNotSent::UnsupportedTarget,
+            NotSentReason::InvalidValue => WireNotSent::InvalidValue,
+            NotSentReason::DeadlineExpired => WireNotSent::DeadlineExpired,
+        }),
+    }
+}
+
+/// The wire's outcome on the port.
+pub fn from_wire(outcome: WireOutcome) -> WriteOutcome {
+    match outcome {
+        WireOutcome::Accepted(status) => WriteOutcome::Accepted(NativeStatus::new(status)),
+        WireOutcome::Rejected(status) => WriteOutcome::Rejected(NativeStatus::new(status)),
+        WireOutcome::Uncertain => WriteOutcome::Uncertain,
+        WireOutcome::NotSent(reason) => WriteOutcome::NotSent(match reason {
+            WireNotSent::NotConnected => NotSentReason::NotConnected,
+            WireNotSent::UnsupportedTarget => NotSentReason::UnsupportedTarget,
+            WireNotSent::InvalidValue => NotSentReason::InvalidValue,
+            WireNotSent::DeadlineExpired => NotSentReason::DeadlineExpired,
+        }),
+    }
+}
+
+/// A single-line, control-free reason for logs and refusals (the frame bound
+/// already bounds its length).
+pub(crate) fn plain(reason: &str) -> String {
+    reason
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}

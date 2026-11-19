@@ -10,10 +10,11 @@ use kyubi_command::{
     CommandCoordinator, CommandState, LedgerLimits, NativeWrite, NotSentReason, Receipt,
     WriteDriver, WriteOutcome, WriteTimeout,
 };
-use kyubi_command_mqtt::{CommandMqtt, Delivery, ResultSender};
+use kyubi_core::adapter_write::{Delivery, IntakeOpen};
 use kyubi_core::command::{CommandContext, CommandId, CommandRequest, CommandReview};
 use kyubi_core::{ActorId, EdgeId, Hash32, LogId};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
+use kyubi_write_process::host::{IntakeEvent, PackageDriver, PackageIntake, ResultSender};
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
@@ -62,8 +63,7 @@ impl Shared {
         if !matches!(
             tokio::time::timeout(
                 Duration::from_millis(self.policy.result_timeout_ms.get()),
-                self.sender
-                    .send(&self.config.edge, actor, body.to_string().into_bytes())
+                self.sender.send(actor, body.to_string())
             )
             .await,
             Ok(Ok(()))
@@ -99,8 +99,15 @@ impl Shared {
         Ok(())
     }
 }
+/// What the intake task hands the gateway loop.
+enum Input {
+    Delivery(Delivery),
+    /// A message outside the transport's address contract.
+    Foreign,
+}
 pub(crate) async fn run(
     config: Config,
+    drivers: Vec<(String, PackageDriver)>,
     settings: kyubi_core::configuration::ConfigurationPolicy,
     credentials: &dyn kyubi_core::credentials::CredentialProvider,
 ) -> Result<()> {
@@ -135,16 +142,25 @@ pub(crate) async fn run(
     if observations.refresh(&config).is_err() {
         observations.latest.clear();
     }
-    let mut mqtt = CommandMqtt::local(
-        &config.broker_host,
-        config.broker_port,
-        &format!("{}-gateway", config.edge),
-        username.expose(),
-        password.expose(),
-        &config.edge,
+    let launch = config.launches()?.intake.clone();
+    let mut intake_settings = config.intake.settings.clone();
+    // The gateway's reconnect wait is the default the intake package may override.
+    intake_settings.entry("reconnect_ms").or_insert_with(|| {
+        toml::Value::Integer(i64::try_from(policy.reconnect_ms.get()).unwrap_or(i64::MAX))
+    });
+    let mut packaged = PackageIntake::open(
+        launch.spec,
+        launch.declaration,
+        IntakeOpen {
+            edge: config.edge.clone(),
+            client: format!("{}-gateway", config.edge),
+            username: username.expose().to_owned(),
+            password: password.expose().to_owned(),
+            settings: toml::to_string(&intake_settings)?,
+        },
+        policy.input_queue,
     )
-    .await?
-    .with_topics(config.topics.clone(), &config.edge)?;
+    .await?;
     let shared = Shared {
         uncertain_release_ms: settings.fault_controls.uncertain_release_ms,
         config: Arc::new(config),
@@ -152,29 +168,40 @@ pub(crate) async fn run(
         digest,
         coordinator: Arc::new(Mutex::new(coordinator)),
         observations: Arc::new(Mutex::new(observations)),
-        sender: mqtt.sender(),
+        sender: packaged.sender(),
     };
     let (stop_tx, stop) = watch::channel(false);
     let (input_tx, mut input_rx) = mpsc::channel(policy.input_queue.get());
     let mut transport_stop = stop.clone();
     let transport = tokio::spawn(async move {
         loop {
-            tokio::select! {
+            let input = tokio::select! {
                 _ = transport_stop.changed() => break,
-                event = mqtt.next() => match event {
-                    Ok(Some(delivery)) => { tokio::select! { result = input_tx.send(delivery) => if result.is_err() {break}, _ = transport_stop.changed() => break } },
-                    Ok(None) => {},
-                    Err(_) => { eprintln!("command broker unavailable"); tokio::select! { _ = tokio::time::sleep(Duration::from_millis(policy.reconnect_ms.get())) => {}, _ = transport_stop.changed() => break } }
+                event = packaged.next() => match event {
+                    Some(IntakeEvent::Delivery(delivery)) => Input::Delivery(delivery),
+                    Some(IntakeEvent::Foreign) => Input::Foreign,
+                    Some(IntakeEvent::Down) => { eprintln!("command transport unavailable"); continue },
+                    None => { eprintln!("command intake package stopped"); break },
                 }
-            }
+            };
+            tokio::select! { result = input_tx.send(input) => if result.is_err() {break}, _ = transport_stop.changed() => break }
         }
     });
     let mut workers = Vec::new();
     let mut queues = HashMap::new();
+    let mut drivers: HashMap<_, _> = drivers.into_iter().collect();
     for point in &shared.config.points {
+        let driver = drivers
+            .remove(&point.alias)
+            .ok_or_else(|| anyhow!("no driver for target {}", point.alias))?;
         let (tx, rx) = mpsc::channel(1);
         queues.insert(point.alias.clone(), tx);
-        workers.push(tokio::spawn(worker(shared.clone(), point.clone(), rx)));
+        workers.push(tokio::spawn(worker(
+            shared.clone(),
+            point.clone(),
+            driver,
+            rx,
+        )));
     }
     let observer = tokio::spawn(observe(shared.clone(), stop.clone()));
     println!(
@@ -186,8 +213,10 @@ pub(crate) async fn run(
     let result = loop {
         tokio::select! {
             signal = shutdown_signal() => { break signal.map_err(anyhow::Error::from); },
-            Some(delivery) = input_rx.recv() => {
-                if let Err(error) = intake(&shared, &queues, &mut rates, delivery).await { break Err(error); }
+            input = input_rx.recv() => match input {
+                Some(Input::Delivery(delivery)) => if let Err(error) = intake(&shared, &queues, &mut rates, delivery).await { break Err(error); },
+                Some(Input::Foreign) => break Err(anyhow!("command transport address contract failed")),
+                None => break Err(anyhow!("command intake stopped; audit reconciliation required")),
             },
             _ = health.tick() => {},
         }
@@ -217,11 +246,7 @@ async fn intake(
     rates: &mut HashMap<String, (Instant, u32)>,
     delivery: Delivery,
 ) -> Result<()> {
-    let (actor, action) = shared
-        .config
-        .topics
-        .request_parts(&delivery.topic, &shared.config.edge)
-        .ok_or_else(|| anyhow!("broker ACL/topic contract failed"))?;
+    let (actor, action) = (delivery.actor.as_str(), delivery.action.as_str());
     if !shared
         .config
         .requesters
@@ -293,7 +318,7 @@ async fn intake(
         };
         let request = CommandRequest::new(
             id.clone(),
-            point.target()?,
+            point.target(shared.config.adapter())?,
             input.value,
             CommandContext {
                 by: ActorId::new(actor)?,
@@ -362,12 +387,10 @@ async fn intake(
                 .refused(actor, &delivery, Some(id), "unknown request")
                 .await;
         };
-        let Some(point) = shared
-            .config
-            .points
-            .iter()
-            .find(|p| p.target().is_ok_and(|t| &t == request.target()))
-        else {
+        let Some(point) = shared.config.points.iter().find(|p| {
+            p.target(shared.config.adapter())
+                .is_ok_and(|t| &t == request.target())
+        }) else {
             return shared
                 .refused(actor, &delivery, Some(id), "target no longer allowlisted")
                 .await;
@@ -446,14 +469,12 @@ async fn intake(
     }
     Ok(())
 }
-async fn worker(shared: Shared, point: Point, mut input: mpsc::Receiver<Job>) -> Result<()> {
-    let mut driver = kyubi_opcua_write::OpcUaWriteDriver::demo_with_settings(
-        point.endpoint.clone(),
-        point.target()?,
-        shared.config.pki_dir.join(&point.alias),
-        true,
-        shared.config.operating_settings(),
-    )?;
+async fn worker(
+    shared: Shared,
+    point: Point,
+    mut driver: PackageDriver,
+    mut input: mpsc::Receiver<Job>,
+) -> Result<()> {
     let policy = point.policy(&shared.config, shared.digest)?;
     let actor = ActorId::new(&shared.config.gateway_user)?;
     while let Some(job) = input.recv().await {
@@ -546,12 +567,10 @@ async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> 
                 .request(&id)
                 .cloned()
                 .ok_or_else(|| anyhow!("lost active request"))?;
-            let Some(point) = shared
-                .config
-                .points
-                .iter()
-                .find(|p| p.target().is_ok_and(|t| &t == request.target()))
-            else {
+            let Some(point) = shared.config.points.iter().find(|p| {
+                p.target(shared.config.adapter())
+                    .is_ok_and(|t| &t == request.target())
+            }) else {
                 continue;
             };
             if let Some(observation) = latest.get(&request.target().id()) {

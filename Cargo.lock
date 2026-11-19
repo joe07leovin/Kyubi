@@ -2267,7 +2267,10 @@ dependencies = [
 name = "kyubi-command-mqtt"
 version = "0.1.0"
 dependencies = [
+ "kyubi-config",
  "kyubi-core",
+ "kyubi-process",
+ "kyubi-write-process",
  "proptest",
  "rumqttc",
  "serde",
@@ -2478,8 +2481,10 @@ dependencies = [
  "kyubi-fs",
  "kyubi-opcua-common",
  "kyubi-opcua-write",
+ "kyubi-process",
  "kyubi-security",
  "kyubi-wal",
+ "kyubi-write-process",
  "proptest",
  "serde",
  "serde_json",
@@ -2616,6 +2621,7 @@ name = "kyubi-mqtt"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bytes",
  "crc32c",
  "futures-core",
  "futures-util",
@@ -2625,9 +2631,12 @@ dependencies = [
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
  "kyubi-process",
+ "kyubi-protocol",
  "kyubi-security",
  "kyubi-sink-process",
+ "kyubi-sparkplug",
  "kyubi-wal",
+ "native-mqtt-in",
  "proptest",
  "prost",
  "prost-reflect",
@@ -2707,12 +2716,18 @@ dependencies = [
  "async-opcua",
  "futures-core",
  "kyubi-command",
+ "kyubi-config",
  "kyubi-core",
  "kyubi-opcua-common",
+ "kyubi-process",
+ "kyubi-write-process",
  "proptest",
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror",
  "tokio",
+ "toml",
 ]
 
 [[package]]
@@ -2767,12 +2782,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-protocol"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-security",
+ "rustls",
+]
+
+[[package]]
 name = "kyubi-push-source"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
  "flate2",
+ "form_urlencoded",
  "kyubi-config",
  "kyubi-core",
  "kyubi-process",
@@ -2875,6 +2900,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-sparkplug"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "prost",
+ "thiserror",
+]
+
+[[package]]
+name = "kyubi-sparkplug-write"
+version = "0.1.0"
+dependencies = [
+ "kyubi-command",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-process",
+ "kyubi-protocol",
+ "kyubi-sparkplug",
+ "kyubi-write-process",
+ "native-mqtt-in",
+ "rumqttc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-sql-sink"
 version = "0.1.0"
 dependencies = [
@@ -2926,6 +2981,19 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "kyubi-write-process"
+version = "0.1.0"
+dependencies = [
+ "kyubi-command",
+ "kyubi-core",
+ "kyubi-process",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
@@ -3331,6 +3399,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-mqtt-in"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "futures-util",
+ "influxdb-line-protocol",
+ "kyubi-clr",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-process",
+ "kyubi-protocol",
+ "kyubi-push-source",
+ "kyubi-security",
+ "kyubi-source-process",
+ "kyubi-sparkplug",
+ "prost",
+ "rumqttc",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "toml",
+ "tracing",
+]
+
+[[package]]
 name = "native-mtconnect"
 version = "0.1.0"
 dependencies = [
@@ -3434,7 +3533,6 @@ dependencies = [
  "tokio",
  "tokio-util",
  "toml",
- "url",
 ]
 
 [[package]]

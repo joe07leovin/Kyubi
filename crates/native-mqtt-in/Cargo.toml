@@ -1,0 +1,47 @@
+[package]
+name = "native-mqtt-in"
+description = "Read-only MQTT source package: Sparkplug B host and profile-file wire languages through the shared translation core (kyubi-clr), the shared sealed-through handoff (kyubi-push-source) the shared protocol layer (kyubi-protocol: TLS, logins, reconnect waits) and the Sparkplug B codec (kyubi-sparkplug); MQTT client rumqttc."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[package.metadata.kyubi]
+package = true
+family = "mqtt"
+
+[[bin]]
+name = "native-mqtt-in"
+path = "src/main.rs"
+
+[dependencies]
+kyubi-protocol.workspace = true
+kyubi-sparkplug.workspace = true
+kyubi-clr = { path = "../kyubi-clr" }
+kyubi-push-source = { path = "../kyubi-push-source" }
+kyubi-source-process.workspace = true
+kyubi-core.workspace = true
+kyubi-security.workspace = true
+kyubi-fs.workspace = true
+kyubi-process.workspace = true
+influxdb-line-protocol = "2.0.0"
+async-trait.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
+prost.workspace = true
+rumqttc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "io-std", "io-util", "net"] }
+tracing.workspace = true
+
+[dev-dependencies]
+kyubi-config = { workspace = true, features = ["test-support"] }
+kyubi-push-source = { path = "../kyubi-push-source", features = ["test-support"] }
+kyubi-core = { workspace = true, features = ["test-support"] }
+kyubi-source-process = { workspace = true, features = ["test-support"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+tempfile.workspace = true

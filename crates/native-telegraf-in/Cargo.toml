@@ -12,7 +12,6 @@ name = "native-telegraf-in"
 path = "src/main.rs"
 [dependencies]
 influxdb-line-protocol = "2.0.0"
-url = "2"
 kyubi-push-source = { path = "../kyubi-push-source" }
 kyubi-core.workspace = true
 kyubi-source-process.workspace = true

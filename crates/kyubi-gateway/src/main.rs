@@ -9,7 +9,8 @@ use kyubi_core::{Alarm, AlarmSink, TimestampMs};
 struct Args {
     #[arg(long)]
     config: std::path::PathBuf,
-    /// Print policy and targets without opening the write log or any device.
+    /// Print policy and targets without opening the write log, the intake or any device
+    /// (each driver package takes its settings, which opens no device session).
     #[arg(long)]
     describe: bool,
     /// Existing workspace settings.db, edited by Kyubi F1 or reviewed settings files.
@@ -51,12 +52,17 @@ async fn main() -> anyhow::Result<()> {
     use kyubi_core::credentials::CredentialProvider as _;
     credentials.validate(&config.username)?;
     credentials.validate(&config.password)?;
-    if let (Some(configuration), Some(store)) = (
+    let document = match (
         args.workspace_config.as_deref(),
         args.workspace_store.as_deref(),
     ) {
-        config.select_workspace(configuration, store, &policy)?;
-    }
+        (Some(configuration), Some(store)) => {
+            config.workspace_document(configuration, store, &policy)?
+        }
+        _ => config.driver_document(&policy)?,
+    };
+    // Each target's driver package takes its settings now; a refusal stops here.
+    let drivers = config.open_drivers(&document).await?;
     if args.describe {
         let mut description = serde_json::json!({"policyDigest": config.digest()?.to_string(),
             "targets": config.points.iter().map(|p| &p.alias).collect::<Vec<_>>()});
@@ -66,7 +72,7 @@ async fn main() -> anyhow::Result<()> {
         println!("{description}");
         return Ok(());
     }
-    runtime::run(config, policy, &credentials).await
+    runtime::run(config, drivers, policy, &credentials).await
 }
 
 #[cfg(test)]

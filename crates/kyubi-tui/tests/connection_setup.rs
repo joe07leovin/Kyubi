@@ -23,6 +23,7 @@ fn adapter() -> SetupAdapter {
             kind: Default::default(),
             default: None,
             max_bytes: std::num::NonZeroUsize::new(8).unwrap(),
+            apply: None,
         }],
         actions: Vec::new(),
     }
@@ -313,6 +314,7 @@ fn typed_defaults_choices_and_references_use_the_common_configure_form() {
         max_bytes: std::num::NonZeroUsize::new(128).unwrap(),
         kind,
         default: default.map(str::to_owned),
+        apply: None,
     };
     {
         let mut state = state.lock().unwrap();
@@ -449,6 +451,7 @@ fn long_declared_forms_keep_the_selected_setting_visible_at_both_terminal_sizes(
             max_bytes: std::num::NonZeroUsize::new(8).unwrap(),
             kind: Default::default(),
             default: Some("value".into()),
+            apply: None,
         })
         .collect();
     let state = Arc::new(Mutex::new(fake::State {

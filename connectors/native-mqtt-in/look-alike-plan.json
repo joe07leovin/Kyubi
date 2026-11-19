@@ -1,0 +1,33 @@
+{
+  "seed": 7,
+  "duration_ms": 20000,
+  "other_messages": 0,
+  "groups": [
+    {
+      "name": "g0-demo",
+      "nodes": [
+        {
+          "name": "n1-demo",
+          "births": 2,
+          "deaths": 1,
+          "seq_gaps": 1,
+          "data_messages": 0,
+          "metrics": [],
+          "devices": [
+            {
+              "name": "d2-demo",
+              "births": 2,
+              "deaths": 0,
+              "data_messages": 20,
+              "metrics": [
+                { "name": "m3-level", "datatype": 10, "template": null, "updates": 20 },
+                { "name": "m4-running", "datatype": 11, "template": null, "updates": 20 },
+                { "name": "m5-mode", "datatype": 12, "template": null, "updates": 20 }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

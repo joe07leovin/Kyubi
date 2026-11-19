@@ -76,6 +76,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
         )],
         resources: ResourceKind::Signals,
         sink: None,
+        command: None,
         capabilities: capabilities(),
         performance: Some(
             kyubi_source_process::data::toml(
