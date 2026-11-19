@@ -437,20 +437,28 @@ impl Names {
             names.channels.insert(other.id(), other.clone());
         }
         names.mapped.insert(
-            (channel.device.as_str().to_owned(), channel.address.as_str().to_owned()),
+            (
+                channel.device.as_str().to_owned(),
+                channel.address.as_str().to_owned(),
+            ),
             (meaning.to_owned(), unit.map(str::to_owned)),
         );
         names.channels.insert(channel.id(), channel.clone());
         names
     }
 
-    /// The source's own name for a channel id, the same text a reading shows as its PLC tag.
-    pub(crate) fn point_of(&self, envelope: &Envelope) -> Option<String> {
-        let channel = match envelope.record() {
+    /// Exact channel metadata already retained for a reading or gap.
+    pub(crate) fn channel_of<'a>(&'a self, envelope: &'a Envelope) -> Option<&'a SourceChannel> {
+        match envelope.record() {
             Record::RawPayload(reading) => Some(&reading.channel),
             Record::DataGap(gap) => self.channels.get(&gap.channel),
-            _ => return None,
-        };
+            _ => None,
+        }
+    }
+
+    /// The source's own name for a channel id, the same text a reading shows as its PLC tag.
+    pub(crate) fn point_of(&self, envelope: &Envelope) -> Option<String> {
+        let channel = self.channel_of(envelope);
         Some(match channel {
             Some(c) => format!("{} {}", c.device.as_str(), crate::adapter_names::name(c)),
             None => match envelope.record() {
@@ -461,7 +469,11 @@ impl Names {
     }
 
     /// The same reading or gap `read` would show, named with the current mapping.
-    pub(crate) fn latest_of(&self, envelope: &Envelope, policy: InspectionPolicy) -> Option<Latest> {
+    pub(crate) fn latest_of(
+        &self,
+        envelope: &Envelope,
+        policy: InspectionPolicy,
+    ) -> Option<Latest> {
         let point = self.point_of(envelope)?;
         let meaning = |channel: Option<&SourceChannel>| {
             channel.and_then(|c| {
@@ -487,7 +499,12 @@ impl Names {
                     gap: None,
                 })
             }
-            (What::Gap { cause, last_seen, .. }, Record::DataGap(gap)) => {
+            (
+                What::Gap {
+                    cause, last_seen, ..
+                },
+                Record::DataGap(gap),
+            ) => {
                 let mapped = meaning(self.channels.get(&gap.channel));
                 Some(Latest {
                     point,
@@ -511,7 +528,7 @@ pub(crate) fn mappings_at(
     channels: &Channels,
     configured: &[SourceChannel],
 ) -> anyhow::Result<Vec<kyubi_context::ChannelMapping>> {
-    let rows=confirmed_rows(file,channels)?;
+    let rows = confirmed_rows(file, channels)?;
     if rows.is_empty() {
         return Ok(Vec::new());
     }
@@ -535,8 +552,15 @@ pub(crate) fn mappings_at(
         .collect())
 }
 
-pub(crate) fn confirmed_rows(file:&Path,channels:&Channels)->anyhow::Result<Vec<RawMappingRow>> {
-    let bytes=match std::fs::read(file) {Ok(bytes)=>bytes,Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(Vec::new()),Err(e)=>return Err(e.into())};
+pub(crate) fn confirmed_rows(
+    file: &Path,
+    channels: &Channels,
+) -> anyhow::Result<Vec<RawMappingRow>> {
+    let bytes = match std::fs::read(file) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e.into()),
+    };
     let rows: Vec<RawMappingRow> =
         kyubi_mapping_csv::read_mapping_with(&channels.context.mapping_schema()?, &bytes)
             .with_context(|| format!("the stored mapping {} cannot be read", file.display()))?
@@ -590,7 +614,16 @@ impl Line {
     fn of(envelope: &Envelope, names: &Names, policy: InspectionPolicy) -> Self {
         let id = envelope.id();
         match envelope.record() {
-            Record::ContextSnapshot(s)=>Self {id,time:Some(kyubi_core::TimestampMs::new(s.valid_from)),what:What::Context(format!("Context {}: {} types, {} things",s.version,s.schema.len(),s.things.len()))},
+            Record::ContextSnapshot(s) => Self {
+                id,
+                time: Some(kyubi_core::TimestampMs::new(s.valid_from)),
+                what: What::Context(format!(
+                    "Context {}: {} types, {} things",
+                    s.version,
+                    s.schema.len(),
+                    s.things.len()
+                )),
+            },
             Record::RawPayload(reading) => {
                 let (name, mapped_unit) = names.name_of(&reading.channel);
                 Self {
@@ -673,7 +706,13 @@ impl Line {
                 )),
             },
             Record::SourcePosition(event) => Self {
-                id, time:Some(event.at), what:What::Other(format!("source {} sealed through at {}",event.device,event.at.get())),
+                id,
+                time: Some(event.at),
+                what: What::Other(format!(
+                    "source {} sealed through at {}",
+                    event.device,
+                    event.at.get()
+                )),
             },
             Record::SourceLifecycle(event) => Self {
                 id,
@@ -1386,9 +1425,10 @@ mod tests {
             .build()
             .unwrap();
         let log = LogId::raw(EdgeId::new("live-read").unwrap());
-        let config = WalConfig::builder(directory.path(), log, LogMode::Sealing, Arc::new(NoAlarms))
-            .build()
-            .unwrap();
+        let config =
+            WalConfig::builder(directory.path(), log, LogMode::Sealing, Arc::new(NoAlarms))
+                .build()
+                .unwrap();
         let mut writer = runtime
             .block_on(WalWriter::<Sealing>::open(config))
             .unwrap();

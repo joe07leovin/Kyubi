@@ -9,6 +9,9 @@ export interface TreeItem {
 
 export interface TreeNodeProps {
   readonly item: TreeItem;
+  readonly onSelect?: (id: string) => void;
+  readonly selected?: string | undefined;
+  readonly selectLabel?: (label: string) => string;
   /** Renders the children of an opened node; the same part is used again for each of them. */
   readonly open: (id: string) => ReactNode;
   readonly openLabel: (label: string) => string;
@@ -16,7 +19,7 @@ export interface TreeNodeProps {
 }
 
 /** One node of a tree: site, area, line, machine and signal all use this same part. */
-export function TreeNode({ item, open, openLabel, closeLabel }: TreeNodeProps) {
+export function TreeNode({ item, open, openLabel, closeLabel, onSelect, selected, selectLabel }: TreeNodeProps) {
   const [expanded, setExpanded] = useState(false);
   const label = (
     <span className="tree-label">
@@ -32,15 +35,17 @@ export function TreeNode({ item, open, openLabel, closeLabel }: TreeNodeProps) {
             type="button"
             className="tree-toggle"
             aria-expanded={expanded}
+            aria-current={selected === item.id ? true : undefined}
             aria-label={expanded ? closeLabel(item.label) : openLabel(item.label)}
             onClick={() => {
               setExpanded(!expanded);
+              onSelect?.(item.id);
             }}
           >
             {label}
           </button>
         ) : (
-          label
+          onSelect === undefined ? label : <button type="button" className="tree-toggle" aria-current={selected === item.id ? true : undefined} aria-label={selectLabel?.(item.label)} onClick={() => { onSelect(item.id); }}>{label}</button>
         )}
       </div>
       {expanded ? <ul>{open(item.id)}</ul> : null}

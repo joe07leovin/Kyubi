@@ -1,6 +1,9 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
 import type {
+  OutputView,
+  RuntimeView,
+  MachineView, MachinesView, SiteView, ConnectionView, DestinationView, SiteOverview, MeasureView, MeasuresView,
   CellView,
   ColumnView,
   ErrorCode,
@@ -127,7 +130,17 @@ export const screenSettings = object<ScreenSettings>({
 
 const sourceStates: readonly SourceState[] = ['up', 'stale', 'retrying', 'stopped', 'unknown'];
 
+const siteView = object<SiteView>({ id: text, label: text, purpose: text });
+const connectionView = object<ConnectionView>({ adapter: text, version: text, protocol: text, address: nullable(text), tags: count, enabled: flag });
+const destinationView = object<DestinationView>({ id: text, profile: connectionView, state: nullable(text), cause: nullable(text), at_ms: nullable(count), backlog: nullable(count) });
+const helpMap: Decoder<Readonly<Record<string, string>>> = (value, path) => {
+  if (!isRecord(value)) { throw new ShapeError(path); }
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, text(item, `${path}.${key}`)]));
+};
+const siteOverview = object<SiteOverview>({ command_help: helpMap, site: nullable(siteView), collector: text, runtimes: count, needs_naming: count, named: count, assets: count, missing: count, log_bytes: nullable(count), capacity_bytes: nullable(count), storage_at_ms: nullable(count), outputs: list(destinationView), outputs_not_shown: count });
+
 const sourceView = object<SourceView>({
+  profile: nullable(connectionView),
   source: text,
   state: oneOf(sourceStates),
   cause: nullable(text),
@@ -138,6 +151,7 @@ const sourceView = object<SourceView>({
 });
 
 export const sourcesView = object<SourcesView>({
+  overview: siteOverview,
   at_ms: count,
   sampled_ms: nullable(count),
   sources: list(sourceView),
@@ -147,6 +161,7 @@ export const sourcesView = object<SourcesView>({
 const gapView = object<GapView>({ cause: text, last_seen_ms: count });
 
 const readingView = object<ReadingView>({
+  source: nullable(text),
   point: text,
   meaning: nullable(text),
   value: nullable(text),
@@ -163,6 +178,7 @@ export const readingsView = object<ReadingsView>({
 });
 
 const plantNode = object<PlantNode>({
+  measures: count,
   id: text,
   level: nullable(text),
   label: text,
@@ -179,6 +195,7 @@ const cellView = object<CellView>({ column: text, value: text });
 const columnView = object<ColumnView>({ column: text, header: text });
 
 const unsureTag = object<UnsureTag>({
+  cohort: tagRef,
   tag: tagRef,
   name: text,
   guess: list(cellView),
@@ -233,3 +250,17 @@ export const progress: Decoder<Progress> = (value, path) => {
 export function decode<T>(decoder: Decoder<T>, value: unknown): T {
   return decoder(value, 'answer');
 }
+
+const outputView = object<OutputView>({
+  name: text, state: nullable(text), diagnostic: nullable(text),
+  backlog_records: nullable(count), puback_at_ms: nullable(count),
+});
+export const runtimeView = object<RuntimeView>({
+  at_ms: count, phase: oneOf(['running', 'stopped', 'failed']),
+  sealed_values: count, sealed_gaps: count, faces: list(outputView),
+});
+
+const measureView = object<MeasureView>({ tag: tagRef, measure: text, kind: nullable(text), unit: nullable(text), reading: nullable(readingView) });
+const machineView = object<MachineView>({ node: plantNode, place: text, schema: text, kind: nullable(text), requirements: list(text) });
+export const machinesView = object<MachinesView>({ view: text, total: count, places: count, page: page(machineView) });
+export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });

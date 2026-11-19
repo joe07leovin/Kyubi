@@ -1,12 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Client, type Fetch } from '../api/client';
-import { Banner } from '../components/Banner';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AskPanel } from '../components/AskPanel';
+import { TopBar } from '../components/TopBar';
+import { icons } from './icons';
+import { Faults } from './Faults';
+import { PreferencesContext, usePreferences } from '../components/Preferences';
+import { useViewerPreferences } from './preferences';
+import { useLocationHash } from './url';
 import { EmptyState } from '../components/EmptyState';
-import { Nav } from '../components/Nav';
+import { Nav, type NavItem } from '../components/Nav';
 import { Panel } from '../components/Panel';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { Login, type Session } from '../features/auth/Login';
 import { en } from '../strings/en';
 import { EngineContext, type Engine } from './engine';
+import { useSite } from './site';
 import { icon, screenFor, screens } from './registry';
 
 const TOKEN_KEY = 'kyubi.front-door';
@@ -31,25 +40,20 @@ function remember(token: string | null) {
   }
 }
 
-function useHash(): string {
-  const [hash, setHash] = useState(window.location.hash === '' ? '#/' : window.location.hash);
-  useEffect(() => {
-    const changed = () => {
-      setHash(window.location.hash === '' ? '#/' : window.location.hash);
-    };
-    window.addEventListener('hashchange', changed);
-    return () => {
-      window.removeEventListener('hashchange', changed);
-    };
-  }, []);
-  return hash;
+const systemClock = () => Date.now();
+
+
+export interface AppProps {
+  readonly fetcher?: Fetch | undefined;
+  /** The page's one clock; tests inject a fixed one. */
+  readonly now?: (() => number) | undefined;
 }
 
-export function App({ fetcher }: { readonly fetcher?: Fetch | undefined }) {
+export function App({ fetcher, now = systemClock }: AppProps) {
   const [session, setSession] = useState<Session | null>(null);
-  const [reachable, setReachable] = useState(true);
-  const [lastAnswer, setLastAnswer] = useState<number | null>(null);
-  const hash = useHash();
+  const [cache] = useState(() => new QueryClient());
+  const preferences = useViewerPreferences();
+
 
   useEffect(() => {
     const token = remembered();
@@ -67,16 +71,18 @@ export function App({ fetcher }: { readonly fetcher?: Fetch | undefined }) {
       });
   }, [fetcher]);
 
-  const answered = useCallback((at: number) => {
-    setReachable(true);
-    setLastAnswer(at);
-  }, []);
-  const lost = useCallback(() => {
-    setReachable(false);
-  }, []);
   const engine = useMemo<Engine | null>(
-    () => (session === null ? null : { client: session.client, settings: session.settings, answered, lost }),
-    [session, answered, lost],
+    () =>
+      session === null
+        ? null
+        : {
+            client: session.client,
+            settings: session.settings,
+            now,
+            answered: () => undefined,
+            lost: () => undefined,
+          },
+    [session, now],
   );
 
   if (engine === null) {
@@ -90,46 +96,49 @@ export function App({ fetcher }: { readonly fetcher?: Fetch | undefined }) {
       />
     );
   }
+  return <QueryClientProvider client={cache}><EngineContext.Provider value={engine}><PreferencesContext.Provider value={preferences}><Workspace onLogout={() => { remember(null); cache.clear(); setSession(null); }} /></PreferencesContext.Provider></EngineContext.Provider></QueryClientProvider>;
+}
+function Workspace({ onLogout }: { readonly onLogout: () => void }) {
+  const preferences = usePreferences();
+  const { theme, askOpen, setTheme, setAskOpen } = preferences;
+  const hash = useLocationHash();
+  const [site] = useSite();
   const entry = screenFor(hash);
-  const item = (s: (typeof screens)[number]) => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s) });
+  const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready', countDescription: s.id === 'approvals' && site.kind === 'ready' ? en.r3.namingReviews(site.data.overview.needs_naming) : undefined, count: s.id === 'approvals' && site.kind === 'ready' ? site.data.overview.needs_naming : undefined });
   const Screen = entry.Screen;
   return (
-    <EngineContext.Provider value={engine}>
-      <div className="shell">
+
+      <div className={`shell shell-ask-${askOpen ? 'open' : 'closed'}`}>
         <Nav
           label={en.nav.label}
           current={entry.id}
           items={screens.filter((s) => s.placement === 'top').map(item)}
           end={screens.filter((s) => s.placement === 'end').map(item)}
-        />
-        <main id="view">
-          {reachable ? null : (
-            <Banner tone="fault" title={en.unreachable.title}>
-              <p>{en.unreachable.body}</p>
-              {lastAnswer === null ? null : <p className="help">{en.unreachable.since(lastAnswer)}</p>}
-            </Banner>
-          )}
+        >
+          <button type="button" className="rail-action" aria-expanded={askOpen} onClick={() => { setAskOpen(!askOpen); }}>{icons.ask}{en.ask}</button>
+
+        </Nav>
+        <div className="workspace"><TopBar theme={theme} onTheme={() => { setTheme(theme === 'light' ? 'dark' : 'light'); }} >          <button
+            type="button"
+            className="linkish"
+            onClick={onLogout}
+          >
+            {en.login.logout}
+          </button></TopBar><main id="view">
+          <Faults />
           {Screen === null ? (
-            <Panel title={en.notInVersion.title}>
-              <EmptyState text={en.notInVersion.body} />
-            </Panel>
+            <>
+              <ScreenHeader key={entry.id} title={en.nav[entry.id]} />
+              <Panel title={en.notInVersion.title}>
+                <EmptyState text={en.notInVersion.body} />
+              </Panel>
+            </>
           ) : (
-            <Screen />
+            <Screen key={entry.id} />
           )}
-          <div className="acts">
-            <button
-              type="button"
-              className="btn-2"
-              onClick={() => {
-                remember(null);
-                setSession(null);
-              }}
-            >
-              {en.login.logout}
-            </button>
-          </div>
-        </main>
+        </main></div>
+        {!askOpen ? null : <AskPanel screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }} />}
       </div>
-    </EngineContext.Provider>
+
   );
 }

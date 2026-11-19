@@ -219,6 +219,9 @@ pub enum LookQuery {
     Sources {},
     /// Latest reading or declared gap per point.
     Readings {
+        /// Optional exact source identity, with source-scoped pagination.
+        #[serde(default)]
+        source: Option<String>,
         /// Opaque engine-owned continuation.
         after: Option<Name>,
         /// Maximum points.
@@ -231,6 +234,22 @@ pub enum LookQuery {
         /// Opaque engine-owned continuation.
         after: Option<Name>,
         /// Maximum nodes.
+        limit: NonZeroUsize,
+    },
+    /// Schema-declared owning machines, with no signal leaves.
+    Machines {
+        /// Engine-owned page continuation.
+        after: Option<Name>,
+        /// Maximum owners.
+        limit: NonZeroUsize,
+    },
+    /// Confirmed bindings and latest readings under one selected plant node.
+    Measures {
+        /// Selected node identity.
+        parent: Name,
+        /// Opaque page continuation.
+        after: Option<Name>,
+        /// Maximum bound measures.
         limit: NonZeroUsize,
     },
     /// Tags Kyubi is not sure of.
@@ -255,6 +274,8 @@ impl LookQuery {
             Self::Alarms { limit, .. }
             | Self::Readings { limit, .. }
             | Self::Plant { limit, .. }
+            | Self::Machines { limit, .. }
+            | Self::Measures { limit, .. }
             | Self::Unsure { limit, .. }
             | Self::UnknownWords { limit, .. } => Some(*limit),
             Self::ReadLog { query } => Some(query.limit),
@@ -340,6 +361,10 @@ pub enum LookReply {
     Readings(ReadingsView),
     /// Plant tree level.
     Plant(PlantView),
+    /// Declared machine inventory.
+    Machines(MachinesView),
+    /// Confirmed measures for a selected subtree.
+    Measures(MeasuresView),
     /// Unsure tags.
     Unsure(UnsureView),
     /// Unknown words.
@@ -359,6 +384,8 @@ impl LookReply {
                 | (LookQuery::Sources {}, Self::Sources(_))
                 | (LookQuery::Readings { .. }, Self::Readings(_))
                 | (LookQuery::Plant { .. }, Self::Plant(_))
+                | (LookQuery::Machines { .. }, Self::Machines(_))
+                | (LookQuery::Measures { .. }, Self::Measures(_))
                 | (LookQuery::Unsure { .. }, Self::Unsure(_))
                 | (LookQuery::UnknownWords { .. }, Self::UnknownWords(_))
         )
@@ -370,9 +397,11 @@ impl LookReply {
             Self::Alarms(p) => p.items.len(),
             Self::Lag(p) => p.len(),
             Self::Log(p) => p.items.len(),
-            Self::Sources(v) => v.sources.len(),
+            Self::Sources(v) => v.sources.len().max(v.overview.outputs.len()),
             Self::Readings(v) => v.page.items.len(),
             Self::Plant(v) => v.page.items.len(),
+            Self::Machines(v) => v.page.items.len(),
+            Self::Measures(v) => v.page.items.len(),
             Self::Unsure(v) => v.page.items.len().max(v.columns.len()),
             Self::UnknownWords(p) => p.items.len(),
             Self::Health(_) | Self::Screens(_) => 0,

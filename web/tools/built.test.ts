@@ -20,9 +20,16 @@ describe('the built app', () => {
   it('exists', () => {
     expect(built.some((f) => f.endsWith('index.html'))).toBe(true);
   });
+  it('ships the three local font families and their upstream licence notices', () => {
+    expect(built.filter((path) => path.endsWith('.ttf'))).toHaveLength(3);
+    for (const family of ['jost', 'atkinsonhyperlegiblenext', 'atkinsonhyperlegiblemono']) {
+      expect(readFileSync(join(import.meta.dirname, '..', 'src/fonts', family, 'OFL.txt'), 'utf8')).toContain('SIL OPEN FONT LICENSE');
+    }
+    expect(readFileSync(join(import.meta.dirname, '..', 'src/fonts/NOTICE.md'), 'utf8')).toContain('SHA-256');
+  });
   it('names no address outside Kyubi', () => {
     const outside: string[] = [];
-    for (const file of built) {
+    for (const file of built.filter((path) => /\.(js|css|html)$/.test(path))) {
       const text = readFileSync(file, 'utf8');
       for (const match of text.matchAll(/(?:https?:)?\/\/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[^\s"'`)<>,]*/g)) {
         if (!notRequests.some((allowed) => allowed.test(match[0]))) {

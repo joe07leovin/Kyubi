@@ -488,7 +488,7 @@ async fn dispatch(
             return Err(Error::Unavailable);
         }
         validate_reply(&reply, budget)?;
-        return Ok(Reply::Look(reply));
+        return Ok(Reply::Look(Box::new(reply)));
     }
     if phase == Phase::Read {
         return match group {

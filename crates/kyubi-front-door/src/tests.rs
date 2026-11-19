@@ -827,8 +827,10 @@ fn source_retry_cause_and_next_try_are_preserved_in_status_json() {
     let mut snapshot = evidence;
     snapshot.sources[0].diagnostic = Some("Malformed data; retry scheduled".into());
     snapshot.sources[0].next_try = Some(kyubi_core::TimestampMs::new(12345));
-    let value =
-        serde_json::to_value(crate::wire::Reply::Look(LookReply::Status(snapshot))).unwrap();
+    let value = serde_json::to_value(crate::wire::Reply::Look(Box::new(LookReply::Status(
+        snapshot,
+    ))))
+    .unwrap();
     assert_eq!(
         value["sources"][0]["diagnostic"],
         "Malformed data; retry scheduled"
@@ -910,6 +912,15 @@ async fn the_fake_plant_serves_every_slice_view_and_a_confirm_changes_them() {
             .unwrap()
             .is_empty()
     );
+    let items = unsure["page"]["items"].as_array().unwrap();
+    for tag in items {
+        let peers: Vec<_> = items
+            .iter()
+            .filter(|other| other["cohort"] == tag["cohort"])
+            .collect();
+        assert_eq!(peers.len() as u64, tag["look_alikes"].as_u64().unwrap() + 1);
+        assert_eq!(peers[0]["tag"], tag["cohort"]);
+    }
     let view = unsure["view"].clone();
     let lic = unsure["page"]["items"][0]["tag"].clone();
     let tt = unsure["page"]["items"][1]["tag"].clone();

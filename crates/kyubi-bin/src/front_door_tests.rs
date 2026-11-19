@@ -134,14 +134,22 @@ fn change(view: api::Digest, edit: api::MappingEdit) -> api::ContextChange {
     }
 }
 
-async fn review(ports: &Ports, who: &api::Caller, c: api::ContextChange) -> Result<api::Digest, api::Error> {
+async fn review(
+    ports: &Ports,
+    who: &api::Caller,
+    c: api::ContextChange,
+) -> Result<api::Digest, api::Error> {
     match api::Context::review(ports, who, c).await? {
         api::ReviewResult::Ready(r) => Ok(r.digest),
         api::ReviewResult::Job(_) => panic!("reviews are immediate"),
     }
 }
 
-async fn apply(ports: &Ports, who: &api::Caller, digest: api::Digest) -> Result<api::Progress, api::Error> {
+async fn apply(
+    ports: &Ports,
+    who: &api::Caller,
+    digest: api::Digest,
+) -> Result<api::Progress, api::Error> {
     let job = api::Context::apply(
         ports,
         who,
@@ -258,13 +266,13 @@ fn the_shared_contract_suite_runs_unchanged_against_the_real_engine() {
         },
     ];
     run(async {
-    api::conformance::look(ports.as_ref(), &person("alice"), budget(), &cases)
-        .await
-        .unwrap();
-    let never = api::Digest(kyubi_core::Hash32::from_bytes([7; 32]));
-    api::conformance::unknown_context_review(ports.as_ref(), &person("alice"), never)
-        .await
-        .unwrap();
+        api::conformance::look(ports.as_ref(), &person("alice"), budget(), &cases)
+            .await
+            .unwrap();
+        let never = api::Digest(kyubi_core::Hash32::from_bytes([7; 32]));
+        api::conformance::unknown_context_review(ports.as_ref(), &person("alice"), never)
+            .await
+            .unwrap();
     });
 }
 
@@ -278,13 +286,17 @@ fn a_confirm_from_the_page_seals_the_same_bytes_as_the_same_confirm_from_the_wor
     let tag = confirmable(&view)[0].clone();
     let tester = person("tester");
     run(async {
-    let digest = review(&ports, &tester, change(view.view, api::MappingEdit::Confirm { tag: tag.clone() }))
+        let digest = review(
+            &ports,
+            &tester,
+            change(view.view, api::MappingEdit::Confirm { tag: tag.clone() }),
+        )
         .await
         .unwrap();
-    assert_eq!(
-        apply(&ports, &tester, digest).await.unwrap(),
-        api::Progress::Complete { result: None }
-    );
+        assert_eq!(
+            apply(&ports, &tester, digest).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
     });
 
     // The same answer typed into the exported workbook and imported under the same name.
@@ -293,16 +305,21 @@ fn a_confirm_from_the_page_seals_the_same_bytes_as_the_same_confirm_from_the_wor
         .context
         .mapping_schema()
         .unwrap();
-    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&book_config)).unwrap();
+    let mut rows =
+        kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&book_config)).unwrap();
     for row in &mut rows {
         if row.device == tag.device && row.address == tag.address {
             row.status = "confirmed".into();
         }
     }
-    let file = book.path().join("drafts").join(&Screens::load(&book_config).unwrap().change_file);
+    let file = book
+        .path()
+        .join("drafts")
+        .join(&Screens::load(&book_config).unwrap().change_file);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     let metadata = kyubi_context::mapping_revision::ExportMetadata {
-        base_digest: crate::mapping_commit::head_digest(&crate::state::store(&book_config)).unwrap(),
+        base_digest: crate::mapping_commit::head_digest(&crate::state::store(&book_config))
+            .unwrap(),
         captured_at: "2025-11-17T00:00:00Z".into(),
     };
     std::fs::write(
@@ -317,9 +334,34 @@ fn a_confirm_from_the_page_seals_the_same_bytes_as_the_same_confirm_from_the_wor
     assert_eq!(sealed_page.len(), 2);
     assert_eq!(sealed_page, sealed_book, "sealed history records differ");
     // The change's own access record was sealed before it was stored.
-    assert!(closed_access(&page_config, ports).iter().any(|a| a.phase == "apply"
-        && a.outcome == "change_requested"
-        && a.person.as_deref() == Some("tester")));
+    assert!(
+        closed_access(&page_config, ports)
+            .iter()
+            .any(|a| a.phase == "apply"
+                && a.outcome == "change_requested"
+                && a.person.as_deref() == Some("tester"))
+    );
+}
+
+#[test]
+fn unsure_cohorts_name_exactly_the_existing_review_group() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let view = unsure(&ports);
+    assert!(!view.page.items.is_empty());
+    for tag in &view.page.items {
+        let same: Vec<_> = view
+            .page
+            .items
+            .iter()
+            .filter(|other| other.cohort == tag.cohort)
+            .collect();
+        assert_eq!(same.len() as u64, tag.look_alikes + 1);
+        assert_eq!(same[0].tag, tag.cohort);
+    }
+    // Read-only cohort inspection neither seals an import nor changes its revision.
+    assert_eq!(unsure(&ports).view, view.view);
 }
 
 #[test]
@@ -334,27 +376,43 @@ fn a_change_on_a_stale_view_is_refused_with_its_reason_and_nothing_changes() {
     // A view digest that is not the current one.
     let old = api::Digest(kyubi_core::Hash32::from_bytes([1; 32]));
     run(async {
-    assert_eq!(
-        review(&ports, &alice, change(old, api::MappingEdit::Confirm { tag: first.clone() })).await,
-        Err(api::Error::Conflict)
-    );
-    // Reviewed, then the mapping changes underneath before apply.
-    let pending = review(&ports, &alice, change(view.view, api::MappingEdit::Confirm { tag: first }))
+        assert_eq!(
+            review(
+                &ports,
+                &alice,
+                change(old, api::MappingEdit::Confirm { tag: first.clone() })
+            )
+            .await,
+            Err(api::Error::Conflict)
+        );
+        // Reviewed, then the mapping changes underneath before apply.
+        let pending = review(
+            &ports,
+            &alice,
+            change(view.view, api::MappingEdit::Confirm { tag: first }),
+        )
         .await
         .unwrap();
-    let other = review(&ports, &alice, change(view.view, api::MappingEdit::Confirm { tag: second }))
+        let other = review(
+            &ports,
+            &alice,
+            change(view.view, api::MappingEdit::Confirm { tag: second }),
+        )
         .await
         .unwrap();
-    apply(&ports, &alice, other).await.unwrap();
-    let before = (mapping_bytes(&config), history(&config));
-    assert_eq!(
-        apply(&ports, &alice, pending).await.unwrap(),
-        api::Progress::Failed {
-            error: api::Error::Conflict
-        }
-    );
-    assert_eq!((mapping_bytes(&config), history(&config)), before);
-    assert_eq!(api::Error::Conflict.to_string(), "The engine state changed; review again");
+        apply(&ports, &alice, other).await.unwrap();
+        let before = (mapping_bytes(&config), history(&config));
+        assert_eq!(
+            apply(&ports, &alice, pending).await.unwrap(),
+            api::Progress::Failed {
+                error: api::Error::Conflict
+            }
+        );
+        assert_eq!((mapping_bytes(&config), history(&config)), before);
+        assert_eq!(
+            api::Error::Conflict.to_string(),
+            "The engine state changed; review again"
+        );
     });
 }
 
@@ -372,47 +430,66 @@ fn hostile_changes_are_refused_and_audited_and_nothing_changes() {
         address: "'; DROP TABLE mapping; --".into(),
     };
     run(async {
-    assert_eq!(
-        review(&ports, &alice, change(view.view, api::MappingEdit::Confirm { tag: missing })).await,
-        Err(api::Error::NotFound)
-    );
-    for (column, value) in [
-        ("not-a-column".to_owned(), "x".to_owned()),
-        (view.columns[0].column.clone(), "line\nbreak".to_owned()),
-        (view.columns[0].column.clone(), "x".repeat(10_000)),
-    ] {
-        let edit = api::MappingEdit::Correct {
-            tag: tag.clone(),
-            cells: BTreeMap::from([(column, value)]),
-        };
         assert_eq!(
-            review(&ports, &alice, change(view.view, edit)).await,
-            Err(api::Error::InvalidRequest)
+            review(
+                &ports,
+                &alice,
+                change(view.view, api::MappingEdit::Confirm { tag: missing })
+            )
+            .await,
+            Err(api::Error::NotFound)
         );
-    }
-    // A review is bound to its person and used once.
-    let digest = review(&ports, &alice, change(view.view, api::MappingEdit::Confirm { tag }))
+        for (column, value) in [
+            ("not-a-column".to_owned(), "x".to_owned()),
+            (view.columns[0].column.clone(), "line\nbreak".to_owned()),
+            (view.columns[0].column.clone(), "x".repeat(10_000)),
+        ] {
+            let edit = api::MappingEdit::Correct {
+                tag: tag.clone(),
+                cells: BTreeMap::from([(column, value)]),
+            };
+            assert_eq!(
+                review(&ports, &alice, change(view.view, edit)).await,
+                Err(api::Error::InvalidRequest)
+            );
+        }
+        // A review is bound to its person and used once.
+        let digest = review(
+            &ports,
+            &alice,
+            change(view.view, api::MappingEdit::Confirm { tag }),
+        )
         .await
         .unwrap();
-    assert_eq!(apply(&ports, &mallory, digest).await, Err(api::Error::UnknownReview));
-    assert_eq!(apply(&ports, &alice, digest).await, Err(api::Error::UnknownReview));
-    assert_eq!((mapping_bytes(&config), history(&config)), before);
-    // Refusals reach the sealed access log through the audit port.
-    api::AuditSink::record(
-        ports.as_ref(),
-        api::Audit {
-            caller: api::Caller::anonymous(),
-            group: None,
-            phase: api::Phase::Transport,
-            decision: api::AuditDecision::Refused {
-                error: api::Error::Unauthorized,
+        assert_eq!(
+            apply(&ports, &mallory, digest).await,
+            Err(api::Error::UnknownReview)
+        );
+        assert_eq!(
+            apply(&ports, &alice, digest).await,
+            Err(api::Error::UnknownReview)
+        );
+        assert_eq!((mapping_bytes(&config), history(&config)), before);
+        // Refusals reach the sealed access log through the audit port.
+        api::AuditSink::record(
+            ports.as_ref(),
+            api::Audit {
+                caller: api::Caller::anonymous(),
+                group: None,
+                phase: api::Phase::Transport,
+                decision: api::AuditDecision::Refused {
+                    error: api::Error::Unauthorized,
+                },
             },
-        },
-    )
-    .unwrap();
+        )
+        .unwrap();
     });
     let sealed = closed_access(&config, ports);
-    assert!(sealed.iter().any(|a| a.outcome == "refused.unauthorized" && a.person.is_none()));
+    assert!(
+        sealed
+            .iter()
+            .any(|a| a.outcome == "refused.unauthorized" && a.person.is_none())
+    );
 }
 
 fn write_status(config: &Path, sources: serde_json::Value, at: i64) {
@@ -425,7 +502,13 @@ fn write_status(config: &Path, sources: serde_json::Value, at: i64) {
     std::fs::write(state.join(crate::operations::FILE), snapshot.to_string()).unwrap();
 }
 
-fn source(device: &str, link: &str, diagnostic: Option<&str>, next_try: Option<i64>, last: Option<i64>) -> serde_json::Value {
+fn source(
+    device: &str,
+    link: &str,
+    diagnostic: Option<&str>,
+    next_try: Option<i64>,
+    last: Option<i64>,
+) -> serde_json::Value {
     serde_json::json!({"diagnostic":diagnostic,"next_try_ms":next_try,"device":device,"peer_versions":[],
         "down_since_ms":diagnostic.map(|_| AT - 1000),"sealed_through_ms":null,"epoch":1,
         "link":{"state":link,"at_ms":AT},"received_values":3,"payload_bytes":6,"last_received_ms":last})
@@ -436,7 +519,10 @@ fn a_stopped_source_shows_with_its_cause_and_an_old_sample_is_never_shown_as_liv
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());
     let ports = ports(&config);
-    let sources = |ports: &Ports| match ports.look_now(api::LookQuery::Sources {}, budget()).unwrap() {
+    let sources = |ports: &Ports| match ports
+        .look_now(api::LookQuery::Sources {}, budget())
+        .unwrap()
+    {
         api::LookReply::Sources(v) => v,
         other => panic!("{other:?}"),
     };
@@ -445,26 +531,77 @@ fn a_stopped_source_shows_with_its_cause_and_an_old_sample_is_never_shown_as_liv
         &config,
         serde_json::json!([
             source("press-1", "up", None, None, Some(AT - 10)),
-            source("press-2", "down", Some("connection refused"), Some(AT + 5000), Some(AT - 2000)),
+            source(
+                "press-2",
+                "down",
+                Some("connection refused"),
+                Some(AT + 5000),
+                Some(AT - 2000)
+            ),
             source("press-3", "failed", Some("package exited"), None, None),
             source("press-4", "up", None, None, Some(AT - 3_600_000)),
         ]),
         AT,
     );
     let view = sources(&ports);
-    let states: Vec<_> = view.sources.iter().map(|s| (s.source.as_str(), s.state, s.cause.as_deref())).collect();
+    assert_eq!(view.overview.runtimes, 2);
+    let states: Vec<_> = view
+        .sources
+        .iter()
+        .map(|s| (s.source.as_str(), s.state, s.cause.as_deref()))
+        .collect();
     assert_eq!(
         states,
         [
             ("press-1", api::SourceState::Up, None),
-            ("press-2", api::SourceState::Retrying, Some("connection refused")),
+            (
+                "press-2",
+                api::SourceState::Retrying,
+                Some("connection refused")
+            ),
             ("press-3", api::SourceState::Stopped, Some("package exited")),
             ("press-4", api::SourceState::Stale, None),
         ]
     );
     // A status sample from an hour ago says nothing about now.
-    write_status(&config, serde_json::json!([source("press-1", "up", None, None, Some(AT))]), AT - 3_600_000);
+    write_status(
+        &config,
+        serde_json::json!([source("press-1", "up", None, None, Some(AT))]),
+        AT - 3_600_000,
+    );
     assert_eq!(sources(&ports).sources[0].state, api::SourceState::Unknown);
+}
+
+#[test]
+fn site_assignment_is_explicit_and_storage_keeps_its_own_capacity_and_observation_time() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let screens = format!(
+        "{}\n[site]\nid='assigned-site'\nlabel='Assigned site'\npurpose='Packaging'\n",
+        include_str!("../../../config/screens.toml")
+    );
+    std::fs::write(dir.path().join("screens.toml"), screens).unwrap();
+    write_status(&config, serde_json::json!([]), AT);
+    let path = crate::state::dir(&config).join(crate::operations::FILE);
+    let mut status: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    status["storage"] = serde_json::json!({"at_ms":AT-1000,"wal_segment_bytes":1200,"total_bytes":1073741824,"free_bytes":1000000,"available_bytes":900000,"unavailable":null});
+    std::fs::write(path, status.to_string()).unwrap();
+    let ports = ports(&config);
+    let api::LookReply::Sources(view) = ports
+        .look_now(api::LookQuery::Sources {}, budget())
+        .unwrap()
+    else {
+        panic!("source view expected")
+    };
+    assert_eq!(view.overview.site.unwrap().id, "assigned-site");
+    assert_eq!(view.overview.log_bytes, Some(1200));
+    assert_eq!(view.overview.capacity_bytes, Some(1073741824));
+    assert_eq!(view.overview.storage_at_ms, Some(AT - 1000));
+    assert_eq!(view.overview.needs_naming, unsure(&ports).total);
+    assert_eq!(view.overview.missing, unsure(&ports).total);
+    assert!(view.overview.command_help["install"].contains("--trust-code"));
+    assert!(view.overview.command_help["source"].contains("--adapter"));
 }
 
 fn channel(i: usize) -> SourceChannel {
@@ -485,7 +622,10 @@ fn reading(i: usize, value: u16, quality: Option<QualityClass>) -> Record {
         t_mono: MonoNs::new(1),
         t_origin: None,
         source_id: None,
-        source_quality: quality.map(|class| SourceQuality { class, native: None }),
+        source_quality: quality.map(|class| SourceQuality {
+            class,
+            native: None,
+        }),
         late: None,
     })
 }
@@ -512,6 +652,7 @@ fn readings(ports: &Ports, after: Option<api::Name>, limit: usize) -> api::Readi
     match ports
         .look_now(
             api::LookQuery::Readings {
+                source: None,
                 after,
                 limit: NonZeroUsize::new(limit).unwrap(),
             },
@@ -539,41 +680,363 @@ fn latest_readings_show_value_quality_gap_and_the_meaning_once_mapped() {
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());
     run(async {
-    let ports = ports(&config);
-    *ports.tracker.names.write().unwrap() = Arc::new(crate::log_view::Names::with_meaning(
-        &channel(1),
-        "press-1/oil/temperature",
-        Some("degC"),
-        &[channel(2)],
-    ));
-    seal(
-        &config,
-        vec![
-            reading(1, 10, Some(QualityClass::Good)),
-            reading(1, 11, Some(QualityClass::Uncertain)),
-            reading(2, 20, None),
-            Record::DataGap(kyubi_core::DataGap {
-                channel: channel(2).id(),
-                cause: kyubi_core::GapCause::Disconnected,
-                last_seen: TimestampMs::new(AT - 5),
-                detected_at: TimestampMs::new(AT),
-            }),
-        ],
-    )
-    .await;
-    caught_up(&ports, 2).await;
-    let view = readings(&ports, None, 10);
-    let first = &view.page.items[0];
-    assert_eq!(first.point, "press-1 D:1");
-    assert_eq!(first.meaning.as_deref(), Some("press-1/oil/temperature"));
-    assert_eq!(first.unit.as_deref(), Some("degC"));
-    assert_eq!(first.value.as_deref(), Some("11"));
-    assert!(first.quality.is_some());
-    let second = &view.page.items[1];
-    assert_eq!(second.meaning, None, "an unmapped point keeps its source name only");
-    assert_eq!(second.value, None);
-    assert_eq!(second.gap.as_ref().map(|g| g.last_seen_ms), Some(AT - 5));
+        let ports = ports(&config);
+        *ports.tracker.names.write().unwrap() = Arc::new(crate::log_view::Names::with_meaning(
+            &channel(1),
+            "press-1/oil/temperature",
+            Some("degC"),
+            &[channel(2)],
+        ));
+        seal(
+            &config,
+            vec![
+                reading(1, 10, Some(QualityClass::Good)),
+                reading(1, 11, Some(QualityClass::Uncertain)),
+                reading(2, 20, None),
+                Record::DataGap(kyubi_core::DataGap {
+                    channel: channel(2).id(),
+                    cause: kyubi_core::GapCause::Disconnected,
+                    last_seen: TimestampMs::new(AT - 5),
+                    detected_at: TimestampMs::new(AT),
+                }),
+            ],
+        )
+        .await;
+        caught_up(&ports, 2).await;
+        let view = readings(&ports, None, 10);
+        let first = &view.page.items[0];
+        assert_eq!(first.point, "press-1 D:1");
+        assert_eq!(first.meaning.as_deref(), Some("press-1/oil/temperature"));
+        assert_eq!(first.unit.as_deref(), Some("degC"));
+        assert_eq!(first.value.as_deref(), Some("11"));
+        assert!(first.quality.is_some());
+        let second = &view.page.items[1];
+        assert_eq!(
+            second.meaning, None,
+            "an unmapped point keeps its source name only"
+        );
+        assert_eq!(second.value, None);
+        assert_eq!(second.gap.as_ref().map(|g| g.last_seen_ms), Some(AT - 5));
     });
+}
+
+#[test]
+fn source_pages_filter_by_identity_before_applying_the_cursor() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    run(async {
+        let mut other = match reading(1, 33, None) {
+            Record::RawPayload(value) => value,
+            _ => unreachable!(),
+        };
+        other.channel.device = DeviceId::new("press-10").unwrap();
+        seal(
+            &config,
+            vec![
+                reading(1, 11, None),
+                reading(2, 22, None),
+                Record::RawPayload(other),
+            ],
+        )
+        .await;
+        let ports = ports(&config);
+        caught_up(&ports, 3).await;
+        let first = ports
+            .readings(Some("press-1"), None, NonZeroUsize::MIN)
+            .unwrap();
+        assert_eq!(first.total, 2);
+        assert_eq!(first.page.items[0].source.as_deref(), Some("press-1"));
+        let next = ports
+            .readings(Some("press-1"), first.page.next.as_ref(), NonZeroUsize::MIN)
+            .unwrap();
+        assert_eq!(next.page.items.len(), 1);
+        assert_eq!(next.page.items[0].value.as_deref(), Some("22"));
+        assert!(next.page.next.is_none());
+        assert_eq!(
+            ports
+                .readings(Some("'; DROP TABLE points; --"), None, NonZeroUsize::MIN)
+                .unwrap()
+                .total,
+            0
+        );
+    });
+}
+
+#[test]
+fn machines_follow_the_selected_owner_level_and_parent_without_measure_leaves() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let mut channels = crate::workspace::load(&config).unwrap();
+    channels.context.pack.owner_level = Some("company-owner".into());
+    let parent = api::PlantNode {
+        id: api::Name::new("place").unwrap(),
+        label: "Custom place".into(),
+        level: Some("company-place".into()),
+        class: None,
+        children: 1,
+        measures: 1,
+    };
+    let owner = api::PlantNode {
+        id: api::Name::new("owner").unwrap(),
+        label: "Press".into(),
+        level: Some("company-owner".into()),
+        class: Some("press".into()),
+        children: 1,
+        measures: 1,
+    };
+    let leaf = api::PlantNode {
+        id: api::Name::new("leaf").unwrap(),
+        label: "Temperature".into(),
+        level: None,
+        class: None,
+        children: 0,
+        measures: 1,
+    };
+    let nodes = HashMap::from([
+        (parent.id.clone(), (parent.clone(), None)),
+        (owner.id.clone(), (owner.clone(), Some(parent))),
+        (leaf.id.clone(), (leaf, Some(owner.clone()))),
+    ]);
+    let machines = views::machine_inventory(&nodes, &channels);
+    assert_eq!(machines.len(), 1);
+    assert_eq!(machines[0].node.id, owner.id);
+    assert_eq!(machines[0].place, "Custom place");
+    assert_eq!(machines[0].kind.as_deref(), Some("press"));
+    assert_eq!(machines[0].schema, channels.context.pack.id);
+    channels.context.pack.owner_level = None;
+    assert!(views::machine_inventory(&nodes, &channels).is_empty());
+}
+
+#[test]
+fn a_confirmed_measure_is_joined_by_tag_with_its_parent_unit_and_latest_value() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let view = unsure(&ports);
+    let stored = ports.prepared().unwrap();
+    let tag = view
+        .page
+        .items
+        .iter()
+        .find(|item| {
+            item.problems.is_empty()
+                && stored.rows.iter().any(|row| {
+                    row.device == item.tag.device
+                        && row.address == item.tag.address
+                        && row.uom == "degC"
+                })
+        })
+        .unwrap()
+        .tag
+        .clone();
+    run(async {
+        let digest = review(
+            &ports,
+            &person("operator"),
+            change(view.view, api::MappingEdit::Confirm { tag: tag.clone() }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &person("operator"), digest).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+        let mut value = match reading(1, 41, Some(QualityClass::Good)) {
+            Record::RawPayload(value) => value,
+            _ => unreachable!(),
+        };
+        value.channel.device = DeviceId::new(&tag.device).unwrap();
+        value.channel.address = ChannelAddress::new(&tag.address).unwrap();
+        seal(&config, vec![Record::RawPayload(value)]).await;
+        caught_up(&ports, 1).await;
+        let prepared = ports.prepared().unwrap();
+        assert_eq!(prepared.machines.len(), 1);
+        let owner = &prepared.machines[0];
+        let owner_view = ports
+            .measures(&owner.node.id, None, NonZeroUsize::MIN)
+            .unwrap();
+        assert_eq!(owner_view.machine.as_deref(), Some(owner));
+        let api::LookReply::Machines(inventory) = ports
+            .look_now(
+                api::LookQuery::Machines {
+                    after: None,
+                    limit: NonZeroUsize::MIN,
+                },
+                budget(),
+            )
+            .unwrap()
+        else {
+            panic!("machine inventory expected")
+        };
+        assert_eq!(inventory.total, 1);
+        assert_eq!(inventory.page.items[0].node.id, owner.node.id);
+        assert!(inventory.page.next.is_none());
+        let leaf = prepared
+            .nodes
+            .iter()
+            .find(|(_, (node, _))| node.children == 0)
+            .unwrap()
+            .0;
+        let measures = ports.measures(leaf, None, NonZeroUsize::MIN).unwrap();
+        assert!(measures.parent.is_some());
+        assert_eq!(measures.total, 1);
+        assert_eq!(measures.page.items[0].tag, tag);
+        assert_eq!(measures.page.items[0].unit.as_deref(), Some("°C"));
+        assert_eq!(
+            measures.page.items[0]
+                .reading
+                .as_ref()
+                .unwrap()
+                .value
+                .as_deref(),
+            Some("41")
+        );
+        assert_eq!(
+            measures.page.items[0]
+                .reading
+                .as_ref()
+                .unwrap()
+                .source
+                .as_deref(),
+            Some(tag.device.as_str())
+        );
+        assert!(matches!(
+            ports.measures(
+                &api::Name::new("not-a-node").unwrap(),
+                None,
+                NonZeroUsize::MIN
+            ),
+            Err(api::Error::NotFound)
+        ));
+    });
+}
+
+#[test]
+fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_credentials() {
+    use kyubi_core::{adapter::*, connection_setup::*, installed_sources::*};
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let mut channels = crate::workspace::load(&config).unwrap();
+    let artifact = dir.path().join("fixture.bin");
+    std::fs::write(&artifact, b"metadata fixture, never executed").unwrap();
+    let candidate = dir.path().join("candidate");
+    kyubi_config::packages::qualification::native_candidate(
+        &candidate,
+        &artifact,
+        |path, sha256, bytes| {
+            let setup = SetupAdapter {
+                id: "independent-fixture".into(),
+                label: "Independent transport".into(),
+                description: "Metadata only".into(),
+                device_identity: vec![kyubi_core::device_identity::Part {
+                    field: "endpoint".into(),
+                    kind: kyubi_core::device_identity::Kind::NetworkHost,
+                    first_before: None,
+                }],
+                actions: vec![],
+                fields: vec![
+                    SetupField {
+                        id: "endpoint".into(),
+                        label: "Endpoint".into(),
+                        help: "Address".into(),
+                        required: true,
+                        max_bytes: 256.try_into().unwrap(),
+                        kind: SetupValueKind::Endpoint,
+                        default: None,
+                    },
+                    SetupField {
+                        id: "credential".into(),
+                        label: "Credential".into(),
+                        help: "Reference only".into(),
+                        required: false,
+                        max_bytes: 256.try_into().unwrap(),
+                        kind: SetupValueKind::Reference,
+                        default: None,
+                    },
+                ],
+            };
+            let mut manifest = AdapterManifest::native(
+                setup,
+                PackageFile {
+                    path,
+                    sha256,
+                    bytes,
+                },
+                "1.2.3",
+                "source-v3",
+                ResourceKind::Signals,
+            )
+            .unwrap();
+            manifest.protocols = vec!["independent-transport".into()];
+            manifest.capabilities = vec![ReadCapability::Read];
+            manifest.performance = Some(
+                serde_json::from_str(include_str!("../../../testdata/source-rating.json")).unwrap(),
+            );
+            Ok(manifest)
+        },
+    )
+    .unwrap();
+    let installed = kyubi_config::packages::qualification::install_candidate(
+        &crate::state::dir(&config),
+        &candidate,
+    )
+    .unwrap();
+    let connection = InstalledConnection {
+        id: "source-a".into(),
+        resource: ResourceKind::Signals,
+        adapter: installed.package.manifest.id.clone(),
+        version: "1.2.3".into(),
+        digest: installed.package.digest,
+        runtime: None,
+        enabled: true,
+        channels: vec![],
+        settings: SetupDraft {
+            adapter: installed.package.manifest.id,
+            values: BTreeMap::from([
+                ("endpoint".into(), "custom://127.0.0.1:1234/source".into()),
+                ("credential".into(), "env:DO_NOT_EXPOSE".into()),
+            ]),
+        },
+        policy: toml::from_str(kyubi_config::installed_sources::DEFAULTS).unwrap(),
+    };
+    channels.installed.connections = vec![connection.clone()];
+    let profiles =
+        views::profiles(&config, &channels, crate::settings::bootstrap().packages).unwrap();
+    let metadata = &profiles["source-a"];
+    assert_eq!(metadata.adapter, "independent-fixture");
+    assert_eq!(metadata.version, "1.2.3");
+    assert_eq!(
+        metadata.address.as_deref(),
+        Some("custom://127.0.0.1:1234/source")
+    );
+    let text = serde_json::to_string(&metadata).unwrap();
+    assert!(!text.contains("DO_NOT_EXPOSE"));
+    assert!(!text.contains("credential"));
+    for (hostile, address) in [
+        ("https://person:password@example.test", None),
+        ("https://example.test?token=secret", Some("example.test")),
+        ("https://example.test#secret", Some("example.test")),
+    ] {
+        channels.installed.connections[0]
+            .settings
+            .values
+            .insert("endpoint".into(), hostile.into());
+        assert_eq!(views::profiles(&config, &channels, crate::settings::bootstrap().packages).unwrap()["source-a"].address.as_deref(), address);
+    }
+    channels.installed.connections = vec![connection];
+    channels.installed.connections[0].resource = ResourceKind::Sink;
+    channels.installed.connections[0].enabled = false;
+    let overview = ports(&config)
+        .overview(None, &channels, &profiles, budget())
+        .unwrap();
+    assert_eq!(overview.outputs[0].id, "source-a");
+    assert!(overview.outputs[0].state.is_none());
+    assert!(overview.capacity_bytes.is_none());
+    assert!(
+        !serde_json::to_string(&overview)
+            .unwrap()
+            .contains("DO_NOT_EXPOSE")
+    );
 }
 
 #[test]
@@ -581,7 +1044,11 @@ fn twenty_thousand_points_and_two_thousand_unsure_tags_stay_bounded_and_fast() {
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());
     // 2,000 unsure tags in the stored mapping.
-    let schema = crate::workspace::load(&config).unwrap().context.mapping_schema().unwrap();
+    let schema = crate::workspace::load(&config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
     let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
     let template = rows[0].clone();
     rows.clear();
@@ -596,44 +1063,65 @@ fn twenty_thousand_points_and_two_thousand_unsure_tags_stay_bounded_and_fast() {
         base_digest: crate::mapping_commit::head_digest(&crate::state::store(&config)).unwrap(),
         captured_at: "2025-11-17T00:00:00Z".into(),
     };
-    std::fs::write(&file, kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap()).unwrap();
+    std::fs::write(
+        &file,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
     import(&config, &file, "setup");
     run(async {
-    seal(&config, (0..20_000).map(|i| reading(i, 1, None)).collect()).await;
-    let ports = ports(&config);
-    caught_up(&ports, 20_000).await;
-    let limit = Screens::load(&config).unwrap().page_items.get();
-    let started = std::time::Instant::now();
-    let mut after = None;
-    let mut seen = 0;
-    loop {
-        let one = std::time::Instant::now();
-        let page = readings(&ports, after, limit);
-        assert!(one.elapsed() < Duration::from_secs(1));
-        assert!(page.page.items.len() <= limit);
-        seen += page.page.items.len();
-        after = page.page.next;
-        if after.is_none() {
-            break;
+        seal(&config, (0..20_000).map(|i| reading(i, 1, None)).collect()).await;
+        let ports = ports(&config);
+        caught_up(&ports, 20_000).await;
+        let overview_at = std::time::Instant::now();
+        let api::LookReply::Sources(overview) = ports
+            .look_now(api::LookQuery::Sources {}, budget())
+            .unwrap()
+        else {
+            panic!("source overview expected")
+        };
+        assert!(overview.overview.missing >= 20_000);
+        assert!(
+            overview_at.elapsed() < Duration::from_secs(1),
+            "overview took {:?}",
+            overview_at.elapsed()
+        );
+        eprintln!("20,000-point source overview: {:?}", overview_at.elapsed());
+        let limit = Screens::load(&config).unwrap().page_items.get();
+        let started = std::time::Instant::now();
+        let mut after = None;
+        let mut seen = 0;
+        loop {
+            let one = std::time::Instant::now();
+            let page = readings(&ports, after, limit);
+            assert!(one.elapsed() < Duration::from_secs(1));
+            assert!(page.page.items.len() <= limit);
+            seen += page.page.items.len();
+            after = page.page.next;
+            if after.is_none() {
+                break;
+            }
         }
-    }
-    assert_eq!(seen, 20_000);
-    eprintln!("20,000 readings in pages of {limit}: {:?}", started.elapsed());
-    let one = std::time::Instant::now();
-    let view = unsure(&ports);
-    assert!(one.elapsed() < Duration::from_secs(1));
-    assert_eq!(view.total, 2000);
-    assert_eq!(view.page.items.len(), 100);
-    // TT0_PV .. TT1999_PV share one shape: one click confirms them all.
-    assert_eq!(view.page.items[0].look_alikes, 1999);
-    let over = ports.look_now(
-        api::LookQuery::Unsure {
-            after: None,
-            limit: NonZeroUsize::new(257).unwrap(),
-        },
-        budget(),
-    );
-    assert_eq!(over, Err(api::Error::Budget));
+        assert_eq!(seen, 20_000);
+        eprintln!(
+            "20,000 readings in pages of {limit}: {:?}",
+            started.elapsed()
+        );
+        let one = std::time::Instant::now();
+        let view = unsure(&ports);
+        assert!(one.elapsed() < Duration::from_secs(1));
+        assert_eq!(view.total, 2000);
+        assert_eq!(view.page.items.len(), 100);
+        // TT0_PV .. TT1999_PV share one shape: one click confirms them all.
+        assert_eq!(view.page.items[0].look_alikes, 1999);
+        let over = ports.look_now(
+            api::LookQuery::Unsure {
+                after: None,
+                limit: NonZeroUsize::new(257).unwrap(),
+            },
+            budget(),
+        );
+        assert_eq!(over, Err(api::Error::Budget));
     });
 }
 
@@ -690,14 +1178,30 @@ fn hostile_calls_through_the_real_door_are_refused_audited_and_change_nothing() 
         .to_string();
         for (request, status) in [
             (post("/v1/look", None, look), "401"),
-            (post("/v1/look", Some("forged-token-0123456789"), look), "401"),
+            (
+                post("/v1/look", Some("forged-token-0123456789"), look),
+                "401",
+            ),
             (post("/v1/look", Some(token), "{not json"), "400"),
-            (post("/v1/context/review", Some(token), &"x".repeat(70_000)), "413"),
+            (
+                post("/v1/context/review", Some(token), &"x".repeat(70_000)),
+                "413",
+            ),
             (post("/v1/context/review", Some(token), &missing), "404"),
-            (post("/v1/context/apply", Some(token), r#"{"digest":"0000000000000000000000000000000000000000000000000000000000000000","approvals":[]}"#), "409"),
+            (
+                post(
+                    "/v1/context/apply",
+                    Some(token),
+                    r#"{"digest":"0000000000000000000000000000000000000000000000000000000000000000","approvals":[]}"#,
+                ),
+                "409",
+            ),
         ] {
             let reply = http(address, request).await;
-            assert!(reply.starts_with(&format!("HTTP/1.1 {status}")), "{status}: {reply}");
+            assert!(
+                reply.starts_with(&format!("HTTP/1.1 {status}")),
+                "{status}: {reply}"
+            );
             assert!(!reply.contains(token), "a reply never echoes a token");
         }
         let ok = http(address, post("/v1/look", Some(token), look)).await;
@@ -707,7 +1211,10 @@ fn hostile_calls_through_the_real_door_are_refused_audited_and_change_nothing() 
     });
     assert_eq!((mapping_bytes(&config), history(&config)), before);
     let sealed = closed_access(&config, ports);
-    let refused = sealed.iter().filter(|a| a.outcome.starts_with("refused.")).count();
+    let refused = sealed
+        .iter()
+        .filter(|a| a.outcome.starts_with("refused."))
+        .count();
     assert!(refused >= 6, "every refusal is sealed: {sealed:?}");
     assert!(sealed.iter().all(|a| !a.outcome.contains(token)));
 }
