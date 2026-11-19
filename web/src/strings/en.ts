@@ -12,7 +12,10 @@ const HOUR_S = 3600;
 const DAY_S = 86_400;
 
 const count = (n: number) => counted.format(n);
-const shortClock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+// Times people read in a sentence: 24-hour, no seconds (owner 2026-11-19). Evidence times
+// (readings, gaps) keep their seconds through `when`.
+const shortClock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const shortDay = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 // Binary byte magnitudes, the immutable representation of the storage measurements.
 const BYTE_STEP = 1024;
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
@@ -46,6 +49,8 @@ function when(at: number, now: number): string {
 
 export const en = {
   shortWhen: (at: number) => shortClock.format(at),
+  /** A time in a sentence: the clock alone today, with the day otherwise; 24-hour, no seconds. */
+  at24: (at: number, now: number) => (new Date(at).toDateString() === new Date(now).toDateString() ? shortClock : shortDay).format(at),
   r3: {
     namingReviews: (n: number) => `${plural(n, 'naming review', 'naming reviews')} awaiting attention; signatures are not available in this version.`,
     rightChevron: '\u203a', downChevron: '\u2304', fault: 'Fault.', colon: ': ', stoppedAt: (name: string) => `${name} stopped`, at: (time: string) => `at ${time}`,
@@ -122,9 +127,9 @@ export const en = {
     steps: 'Set-up steps',
     step: { name: 'Name', schema: 'Schema', sources: 'Sources', tags: 'Tag names', outputs: 'Outputs', sign: 'Check and sign' },
     missing: { name: 'type the site’s name', schema: 'pick a schema', sources: 'add a source and test it', tags: 'confirm the tag names', outputs: 'add an output', sign: 'check each line, then sign' },
-    guide: { name: 'What is this site called?', schema: 'Pick how values are named.', sources: 'Add each source and test it.', tags: 'Confirm the names Kyubi suggests.', outputs: 'Choose where readings are sent.', sign: 'Check what you chose, then sign.' },
+    guide: { name: 'What is this site called?', schema: 'Choose the schema where this site’s context is stored.', sources: 'Add each source and test it.', tags: 'Confirm the names Kyubi suggests.', outputs: 'Choose where readings are sent.', sign: 'Check what you chose, then sign.' },
     why: 'Why this step',
-    reason: { name: 'The name is how people and reports refer to this site. It is the only thing this step asks.', schema: 'The schema sets the levels, how each value is named, and which machine types and measures exist.', sources: 'Each source is read through an adapter. Kyubi runs on a computer on the plant network, next to the PLCs.', tags: 'A name links a raw tag to a machine and a measure. Tags with no name are still read and stored.', outputs: 'Each destination gets an adapter that sends. Sending keeps working if the link drops.', sign: 'Signing records you as the person who chose this setup. Nothing runs until you sign.' },
+    reason: { name: 'The name is how people and reports refer to this site. It is the only thing this step asks.', schema: 'The schema is where the site’s context is kept: its levels from enterprise down to machine, the machine types, and what each one measures. Sites on the same schema can be compared and asked the same questions.', sources: 'Each source is read through an adapter. Kyubi runs on a computer on the plant network, next to the PLCs.', tags: 'A name links a raw tag to a machine and a measure. Tags with no name are still read and stored.', outputs: 'Each destination gets an adapter that sends. Sending keeps working if the link drops.', sign: 'Signing records you as the person who chose this setup. Nothing runs until you sign.' },
     done: 'done', tick: '\u2713',
     open: (step: string, value: string) => `${step}: ${value}. Change`,
     next: (what: string) => `Next: ${what}`,

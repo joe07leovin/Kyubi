@@ -8,7 +8,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { Unavailable } from '../../components/Unavailable';
 import { ViewTabs } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
-import { Naming, Words } from './Naming';
+import { Naming, Words } from '../../app/Naming';
 import { Plant } from './Plant';
 
 const m = en.model;

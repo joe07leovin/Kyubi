@@ -179,6 +179,8 @@
   --layer-menu: 10;
   --flow-edge-width: 280px;
   --progress-width: 280px;
+  /* Short set-up steps: list and form as one block, centred in the content (owner 2026-11-19). */
+  --setup-block: 1100px;
   --step-num-width: 64px;
 
   /* ---------- Shape: three radii, flat with 1px borders, no shadows ---------- */

@@ -89,7 +89,7 @@ describe('SetupScreen', () => {
     render(node);
     expect(await screen.findByRole('heading', { level: 1, name: t.title('Cork packaging') })).toBeTruthy();
     expect(page().textContent).toBe(t.step.schema);
-    expect(screen.getByText(t.kept('engineer', en.when(AT, NOW)))).toBeTruthy();
+    expect(screen.getByText(t.kept('engineer', en.at24(AT, NOW)))).toBeTruthy();
     fireEvent.click(within(list()).getByRole('button', { name: t.open(t.step.name, 'Cork packaging') }));
     const field = await screen.findByLabelText(t.siteName);
     expect(field).toHaveProperty('value', 'Cork packaging');

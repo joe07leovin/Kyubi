@@ -649,6 +649,8 @@ caption { padding: var(--space-2) 0; }
 /* Set up a site (owner 2026-11-19, the NOMOS layout): a narrow step list at the left that is
    progress and summary in one, one thin rule, the current step alone at the right with Back /
    Continue at its bottom right. No cards: regions are space and one rule. */
+.setup-frame { display: flex; flex-direction: column; gap: var(--space-4); width: 100%; }
+.setup-frame[data-width='short'] { max-width: var(--setup-block); margin-inline: auto; }
 .setup { display: grid; grid-template-columns: var(--progress-width) minmax(0, 1fr); align-items: start; border-top: var(--border); }
 .step-list { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-4) var(--space-4) 0; border-right: var(--border); min-height: 100%; }
 .step-list ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

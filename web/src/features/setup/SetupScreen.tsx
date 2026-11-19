@@ -41,7 +41,7 @@ export function SetupScreen() {
     <>
       <ScreenHeader
         title={t.title(site)}
-        sub={draft === null ? undefined : changed === null ? t.notKept : t.kept(changed.by, en.when(changed.at_ms, now()))}
+        sub={draft === null ? undefined : changed === null ? t.notKept : t.kept(changed.by, en.at24(changed.at_ms, now()))}
         actions={<a className="btn-2" href="#/" aria-label={t.closeName}>{t.close}</a>}
       />
       <Show state={state}>

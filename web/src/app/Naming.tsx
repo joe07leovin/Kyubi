@@ -1,16 +1,16 @@
-import { useAttention } from '../../app/Faults';
+import { useAttention } from './Faults';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MappingEdit, UnsureTag, UnsureView } from '../../api/types';
-import { Show } from '../../app/Polled';
-import { useEngine, usePoll } from '../../app/engine';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { EmptyState } from '../../components/EmptyState';
-import { Pager } from '../../components/Pager';
-import { Panel } from '../../components/Panel';
-import type { Pages, Polled } from '../../app/engine';
-import { en } from '../../strings/en';
-import { change, type Outcome } from '../../app/change';
+import type { MappingEdit, UnsureTag, UnsureView } from '../api/types';
+import { Show } from './Polled';
+import { useEngine, usePoll } from './engine';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { EmptyState } from '../components/EmptyState';
+import { Pager } from '../components/Pager';
+import { Panel } from '../components/Panel';
+import type { Pages, Polled } from './engine';
+import { en } from '../strings/en';
+import { change, type Outcome } from './change';
 
 const m = en.model;
 
