@@ -29,14 +29,14 @@ time: no CDN, no outside font, no analytics. It works in a plant with no interne
   in-flight work and refresh/stale/garbage-collection times from the engine. A transport failure
   hides every previous response; recovery of another question cannot revive cached readings.
   Confirm and correct invalidate all engine views. `src/app/url.ts` owns page state in the URL
-  (site, tab, selection, Ask and opaque paging cursors); preferences use the shell context.
+  (site, tab, selection and opaque paging cursors). One preferences context remembers theme, Ask open/closed and the latest dismissed fault in this browser profile and front-door origin; no token is put in local storage. Ask starts closed.
 - `src/app/registry.tsx` screens and the navigation as data: id, route, engine views, screen.
   Adding a screen adds an entry and its parts.
 - `src/features/` one folder per screen: `home`, `sources`, `model`, and `auth` for the login. Model opens on the plant; its naming queue has its own tab.
   Naming cards use opaque cohorts supplied by the engine, never a browser pattern matcher.
   Sources keeps readings behind each source row and asks the engine for that source's page.
   The overview joins reviewed package metadata with observed status and storage. Model uses
-  structured mapping/tag bindings and latest sealed values; no source-name parsing in the UI.
+  the selected schema's owner level, containing node, dictionary requirements/unit symbols, structured mapping/tag bindings and latest sealed values; no source-name parsing in the UI.
   `[site]` in the workspace's complete `screens.toml` names this collector's explicit site;
   without it the screen says “Site not named”. It never guesses the site from a schema field.
 - Screen numbers (refresh, page size, stale time) come from the engine (`config/screens.toml`).
@@ -52,7 +52,7 @@ python3 tools/checks.py web
 
 Installs exactly the lockfile, then type check, lint, build, component tests (Vitest), the
 built-file check (no address outside Kyubi), licences (deny.toml's list plus `licences.toml`)
-and `npm audit`; an advisory or another licence needs a dated decision in
+and `npm audit`, then real-browser axe contrast in both themes, local font loading, preference persistence and one primary action per working screen. Stylelint enforces central colours/pixel values, transform/opacity motion and shared focus-visible outlines; ESLint refuses inline styles, em dashes and index keys. An advisory or another licence needs a dated decision in
 `.github/checks.toml`. End to end (Cypress) against a running Kyubi, see
 `docs/tutorials/first-slice.md`:
 
@@ -60,8 +60,17 @@ and `npm audit`; an advisory or another licence needs a dated decision in
 KYUBI_FRONT_DOOR_TOKEN=... KYUBI_STOP_COMMAND='pkill -f "[k]yubi --config"' npx cypress run
 ```
 
+Jost headings, Atkinson Hyperlegible Next body and Atkinson Hyperlegible Mono data are shipped locally. Variable faces cover the declared weights; OFL notices and pinned upstream hashes are in `src/fonts/NOTICE.md`, and the build embeds `font-licences.txt`. No runtime font service is used.
+
 The layout-evidence Cypress spec uses the existing Rust fake-engine example (not plant data).
-Set `KYUBI_WEB_URL` and `KYUBI_FRONT_DOOR_TOKEN` for that disposable server. Serve only
-`docs/designs` with a loopback static server and set `KYUBI_REFERENCE_URL` to its address.
-Run `npm run e2e -- --spec cypress/e2e/review-layout.cy.ts`. It checks the screen regions,
-walks the naming pages and captures the three screens beside their local v26 references.
+The shared runner starts it in a disposable folder and serves only the reference and local
+fonts (never the checkout). From the repository root, after building the page:
+
+```bash
+python3 tools/first-slice/check_web.py --spec cypress/e2e/review-layout.cy.ts
+```
+
+This captures whole windows at 1440 x 1000 in both themes beside v26, and measures the banners.
+The normal web gate runs `design-system.cy.ts` through the same runner. Cypress's pinned
+browser is installed by npm when absent; Linux also needs Cypress's normal desktop libraries
+and Xvfb. No Node or browser test dependency ships in the Kyubi executable.

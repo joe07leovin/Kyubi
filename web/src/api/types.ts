@@ -161,6 +161,7 @@ export type LookQuery =
   | { readonly operation: 'status' }
   | { readonly operation: 'screens' }
   | { readonly operation: 'sources' }
+  | ({ readonly operation: 'machines' } & PageRequest)
   | ({ readonly operation: 'measures'; readonly parent: string } & PageRequest)
   | ({ readonly operation: 'readings'; readonly source: string | null } & PageRequest)
   | ({ readonly operation: 'plant'; readonly parent: string | null } & PageRequest)
@@ -188,4 +189,7 @@ export interface ConnectionView { readonly adapter: string; readonly version: st
 export interface DestinationView { readonly id: string; readonly profile: ConnectionView; readonly state: string | null; readonly cause: string | null; readonly at_ms: number | null; readonly backlog: number | null }
 export interface SiteOverview { readonly command_help: Readonly<Record<string, string>>; readonly site: SiteView | null; readonly collector: string; readonly runtimes: number; readonly needs_naming: number; readonly named: number; readonly assets: number; readonly missing: number; readonly log_bytes: number | null; readonly capacity_bytes: number | null; readonly storage_at_ms: number | null; readonly outputs: readonly DestinationView[]; readonly outputs_not_shown: number }
 export interface MeasureView { readonly tag: TagRef; readonly measure: string; readonly kind: string | null; readonly unit: string | null; readonly reading: ReadingView | null }
-export interface MeasuresView { readonly view: string; readonly node: PlantNode; readonly parent: PlantNode | null; readonly total: number; readonly page: Page<MeasureView> }
+export interface MeasuresView { readonly machine: MachineView | null; readonly view: string; readonly node: PlantNode; readonly parent: PlantNode | null; readonly total: number; readonly page: Page<MeasureView> }
+
+export interface MachineView { readonly node: PlantNode; readonly place: string; readonly schema: string; readonly kind: string | null; readonly requirements: readonly string[] }
+export interface MachinesView { readonly view: string; readonly total: number; readonly places: number; readonly page: Page<MachineView> }

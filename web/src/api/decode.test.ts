@@ -17,6 +17,7 @@ describe('the engine contract', () => {
     expect(d.decode(d.sourcesView, contract.sources).overview.outputs[0]?.backlog).toBe(0);
     expect(d.decode(d.readingsView, contract.readings).page.items[1]?.gap?.cause).toBe('disconnected');
     expect(d.decode(d.plantView, contract.plant).unmapped.not_in_mapping).toBe(contract.plant.unmapped.not_in_mapping);
+    expect(d.decode(d.machinesView, contract.machines).page.items[0]?.place).toBe('Packaging');
     expect(d.decode(d.measuresView, contract.measures).page.items[0]?.reading?.value).toBe('41');
     expect(d.decode(d.unsureView, contract.unsure).page.items[0]?.problems).toEqual(contract.unsure.page.items[0]?.problems);
     expect(d.decode(d.unknownWords, contract.unknown_words).items[0]?.word).toBe('glorbinator');
@@ -29,7 +30,7 @@ describe('the engine contract', () => {
       'look:screens': ok(contract.screens),
       'look:sources': ok(contract.sources),
       'look:readings': ok(contract.readings),
-      'look:plant': ok(contract.plant),
+      'look:plant': ok(contract.plant), 'look:machines': ok(contract.machines),
       'look:unsure': ok(contract.unsure), 'look:measures': ok(contract.measures),
       'look:unknown_words': ok(contract.unknown_words),
       '/v1/context/review': ok(contract.review),
@@ -40,6 +41,7 @@ describe('the engine contract', () => {
     await client.sources();
     await client.readings({ after: '10', limit: 1 });
     await client.plant('n1', { after: null, limit: 1 });
+    await client.machines({ after: null, limit: 1 });
     await client.measures('n1', { after: null, limit: 1 });
     await client.unsure({ after: null, limit: 1 });
     await client.unknownWords({ after: null, limit: 1 });

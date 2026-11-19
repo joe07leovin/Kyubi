@@ -304,6 +304,7 @@ impl Ports {
                 })
             })
             .collect();
+        let ontology = crate::ontology::selected(channels.ontology.as_ref());
         let items = indices[start..end]
             .iter()
             .map(|index| {
@@ -351,12 +352,21 @@ impl Ports {
                         row.signal_property.clone()
                     },
                     kind: meaning.sort.value().cloned(),
-                    unit: (!row.uom.is_empty()).then(|| row.uom.clone()),
+                    unit: (!row.uom.is_empty()).then(|| {
+                        kyubi_context::mapping_ontology::unit_display(ontology.units(), &row.uom)
+                            .to_owned()
+                    }),
                     reading,
                 })
             })
             .collect::<Result<Vec<_>, api::Error>>()?;
         Ok(api::MeasuresView {
+            machine: p
+                .machines
+                .iter()
+                .find(|machine| machine.node.id == *parent)
+                .cloned()
+                .map(Box::new),
             view: p.view,
             node: node.clone(),
             parent: containing.clone(),
@@ -369,4 +379,48 @@ impl Ports {
             },
         })
     }
+}
+
+pub(super) fn machine_inventory(
+    nodes: &HashMap<api::Name, (api::PlantNode, Option<api::PlantNode>)>,
+    channels: &crate::channels::Channels,
+) -> Vec<api::MachineView> {
+    let Some(owner) = channels.context.pack.owner_level.as_deref() else {
+        return Vec::new();
+    };
+    let mut machines: Vec<_> = nodes
+        .values()
+        .filter(|(node, _)| node.level.as_deref() == Some(owner))
+        .map(|(node, parent)| {
+            let kind = node.class.clone();
+            let requirements = kind
+                .as_deref()
+                .map(|kind| {
+                    channels
+                        .context
+                        .expected(kind)
+                        .into_iter()
+                        .filter(|rule| {
+                            rule.effect == kyubi_core::context::ExpectationEffect::Required
+                        })
+                        .map(|rule| rule.sentence)
+                        .collect()
+                })
+                .unwrap_or_default();
+            api::MachineView {
+                node: node.clone(),
+                place: parent
+                    .as_ref()
+                    .map(|parent| parent.label.clone())
+                    .unwrap_or_default(),
+                schema: channels.context.pack.id.clone(),
+                kind,
+                requirements,
+            }
+        })
+        .collect();
+    machines.sort_by(|a, b| {
+        (&a.place, &a.node.label, &a.node.id).cmp(&(&b.place, &b.node.label, &b.node.id))
+    });
+    machines
 }

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { ReadingsView, UnsureTag } from '../api/types';
 import { en } from '../strings/en';
 import { fakeEngine, ok, settings } from '../test/fakeEngine';
-import { NOW, liveReading, plant, sources, tag, unsure } from '../test/samples';
+import { NOW, liveReading, plant, sources, tag, unsure, machines, machineMeasures } from '../test/samples';
 import { App } from './App';
 
 const MAX_TABS = 80;
@@ -44,10 +44,12 @@ describe('the six goal steps by keyboard alone', () => {
     const tree = { ...plant, page: { next: null, items: [{ measures: 1, id: 'n1', level: 'site', label: 'Plant', class: null, children: 1 }] } };
     const child = { ...plant, page: { next: null, items: [{ measures: 1, id: 'n2', level: 'machine', label: 'Press 1', class: null, children: 0 }] } };
     const fake = fakeEngine({
-      'look:screens': ok({ ...settings, refresh_ms: 20 }),
+      // The keyboard journey exercises mutation invalidation, not a polling stress loop.
+      'look:screens': ok({ ...settings, refresh_ms: 60_000 }),
       'look:sources': ok(sources),
       'look:readings': () => ({ status: 200, body: readingsNow() }),
       'look:unsure': () => ({ status: 200, body: unsure(open) }),
+      'look:machines': ok(machines), 'look:measures': ok(machineMeasures),
       'look:plant': (b) => ({ status: 200, body: b.parent === 'n1' ? child : tree }),
       'look:unknown_words': ok({ items: [], next: null }),
       '/v1/context/review': (b) => {
@@ -74,19 +76,19 @@ describe('the six goal steps by keyboard alone', () => {
     expect(await screen.findByText('press-1 M:7')).toBeTruthy();
     expect(screen.getByText('degC')).toBeTruthy();
 
-    // 3: the plant tree, opened level by level.
-    await tabTo(user, en.nav.model, true);
+    // 3: the machine inventory, grouped by its supplied place.
+    await tabTo(user, en.nav.model);
     await user.keyboard('{Enter}');
-    await tabTo(user, en.model.open('Plant'));
+    await tabTo(user, en.model.select('Press 1'));
     await user.keyboard('{Enter}');
-    expect(await screen.findByText('Press 1')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Press 1' })).toBeTruthy();
 
-    await tabTo(user, en.model.namingTab(2));
+    await tabTo(user, en.model.namingTab(2), true);
     await user.keyboard('{Enter}');
     await screen.findByText('TT101_PV');
 
     // 4 and 5: an unsure tag, confirmed after the question.
-    await tabTo(user, en.model.confirm, true);
+    await tabTo(user, en.model.confirm);
     await user.keyboard('{Enter}');
     const dialog = screen.getByRole('dialog', { name: en.model.sureTitle('TT101_PV') });
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: en.model.confirm }));
@@ -107,7 +109,7 @@ describe('the six goal steps by keyboard alone', () => {
     expect(await screen.findByText(en.model.unsureEmpty)).toBeTruthy();
 
     // 6: the reading now shows under its meaning.
-    await tabTo(user, en.nav.sources, true);
+    await tabTo(user, en.nav.sources);
     await user.keyboard('{Enter}');
     await tabTo(user, en.sources.expand('press-1'));
     await user.keyboard('{Enter}');

@@ -22,9 +22,9 @@ export function siteFlow(view: SourcesView, variant: 'sources' | 'sites'): { col
     const site = { id: `site:${o.site?.id ?? o.collector}`, name: siteName(view), subtitle: o.site?.purpose ?? en.r2.siteSetup, state: view.sources.some((source) => source.state !== 'up') || outputs.some((output) => output.state === 'stopped' || output.state === 'warning') ? 'warning' : 'ok' } satisfies import('../components/FlowMap').FlowNode;
     return { columns: [{ id: 'sites', title: en.r2.sites, nodes: [site] }, { id: 'shared', title: en.r2.shared, nodes: outputs }], links: outputs.map((output) => ({ id: output.id, from: site.id, to: output.id, state: output.state === 'stopped' ? 'broken' : output.state === 'testing' ? 'testing' : output.state === 'warning' ? 'late' : 'ok' })) };
   }
-  const inputs = view.sources.map((source) => ({ id: `source:${source.source}`, name: source.source, subtitle: source.profile === null ? en.r2.profileMissing : en.r2.sourceSubtitle(source.profile.tags, source.profile.protocol), state: sourceNodeState(source.state), warning: source.cause }));
+  const inputs = view.sources.map((source) => ({ id: `source:${source.source}`, name: source.source, subtitle: source.profile === null ? en.r2.profileMissing : en.r2.sourceSubtitle(source.profile.tags, source.profile.protocol), state: sourceNodeState(source.state), warning: source.cause, since: source.down_since_ms === null ? null : en.r3.nothingSince(en.shortWhen(source.down_since_ms)) }));
   const edge = { id: `edge:${o.collector}`, name: en.r2.edge, subtitle: o.collector, state: 'ok', stats: [
-    { label: en.r2.runtimes, value: en.count(o.runtimes) }, { label: en.r2.named, value: en.count(o.named) }, { label: en.r2.assets, value: en.count(o.assets) },
+    { label: en.r2.runtimes, value: en.r3.connected(o.runtimes) }, { label: en.r2.named, value: en.count(o.named) }, { label: en.r2.assets, value: en.count(o.assets) },
     { label: en.r2.locally, value: o.log_bytes === null || o.capacity_bytes === null ? en.r2.unmeasured : en.r2.storage(o.log_bytes, o.capacity_bytes) },
     { label: en.r2.uplink, value: en.unavailable },
   ] } satisfies import('../components/FlowMap').FlowNode;

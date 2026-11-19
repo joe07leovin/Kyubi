@@ -1,3 +1,4 @@
+import { useAttention } from '../../app/Faults';
 import { useState } from 'react';
 import { icons } from '../../app/icons';
 import type { ReadingView, SourceState } from '../../api/types';
@@ -34,7 +35,7 @@ function readingColumns(now: number, staleAfter: number): readonly Column<Readin
     { key: 'point', header: r.point, cell: (x) => <span className="mono">{x.point}</span> },
     { key: 'meaning', header: r.meaning, cell: (x) => x.meaning ?? <span className="help">{s.noMeaning}</span> },
     {
-      key: 'value',
+      key: 'value', align: 'end',
       header: r.value,
       cell: (x) => (x.gap === null ? <Quantity value={x.value} unit={x.unit} /> : <StatusBadge tone="fault" label={s.gap(x.gap.cause)} />),
     },
@@ -113,6 +114,7 @@ function Readings({ source }: { readonly source: string }) {
 const r = en.r2;
 export function SourcesScreen() {
   const { settings } = useEngine();
+  const attention = useAttention();
   const [tab, setTab] = useUrlState('tab', 'systems');
   const [expanded, setExpanded] = useUrlState('row');
   const [selected, setSelected] = useUrlState('selected');
@@ -125,9 +127,9 @@ export function SourcesScreen() {
   const stopped = view?.sources.filter((source) => source.state === 'stopped' || source.state === 'retrying').length ?? 0;
   const tabs = Object.entries(s.tabs).map(([id, label]) => ({ id, label: id === 'missing' && view !== null ? r.missing(view.overview.missing) : label }));
   return <>
-    <ScreenHeader title={r.sourcesTitle(name)} sub={view === null ? en.loading : `${r.summary(view.sources.length + view.not_shown, stopped)} ${r.writes}`} breadcrumb={<span>{r.breadcrumb(en.list([name, view?.overview.site?.purpose ?? '']))}</span>} actions={<div className="acts"><button type="button" className="btn-2" onClick={() => { setHelp('install'); }}>{r.install}</button><button type="button" className="btn-2" onClick={() => { setHelp('source'); }}>{r.addSource}</button></div>} />
+    <ScreenHeader title={r.sourcesTitle(name)} sub={view === null ? en.loading : `${r.summary(view.sources.length + view.not_shown, stopped)} ${r.writes}`} breadcrumb={<span>{r.breadcrumb(en.list([name, view?.overview.site?.purpose ?? '']))}</span>} actions={<div className="acts"><button type="button" className="btn-2" onClick={() => { setHelp('install'); }}>{r.install}</button><button type="button" className={attention.visible ? "btn-2" : "btn"} data-primary={attention.visible ? undefined : true} onClick={() => { setHelp('source'); }}>{r.addSource}</button></div>} />
     {view === null ? null : <ViewTabs label={r.siteScope} tabs={[{ id: view.overview.site?.id ?? view.overview.collector, label: name }]} selected={siteScope === '' ? view.overview.site?.id ?? view.overview.collector : siteScope} onSelect={setSiteScope} />}
-    {help === '' ? null : <Panel title={r.commandHelp} actions={<button type="button" className="linkish" onClick={() => { setHelp(''); }}>{r.close}</button>}><pre className="panel-body command-help">{view?.overview.command_help[help] ?? en.loading}</pre></Panel>}
+    {help === '' ? null : <Panel title={r.commandHelp} actions={<button type="button" className="linkish" onClick={() => { setHelp(''); }}>{r.close}</button>}><pre className="panel-body command-help">{help === 'replace' ? en.r3.replaceHelp : view?.overview.command_help[help] ?? en.loading}</pre></Panel>}
     <ViewTabs label={s.sections} tabs={tabs} selected={tab} onSelect={setTab} />
     {tab !== 'systems' ? <Panel title={tabs.find((item) => item.id === tab)?.label ?? s.title}><Unavailable /></Panel> : <>
       <Panel title={r.flow}><Show state={state}>{() => flow === null ? null : <FlowMap columns={flow.columns} links={flow.links} selected={selected} onSelect={setSelected} />}</Show></Panel>
@@ -137,9 +139,9 @@ export function SourcesScreen() {
           {view.sources.length === 0 ? <EmptyState text={s.empty} /> : <Table caption={s.connections} rows={view.sources} rowKey={(source) => source.source}
             rowTone={(source) => tones[source.state] === 'fault' ? 'fault' : 'none'}
             columns={[
-              { key: 'source', header: s.columns.source, cell: (source) => <SourceCell icon={icons.sources} name={<button type="button" className="linkish" aria-expanded={expanded === source.source} aria-label={s.expand(source.source)} onClick={() => { setExpanded(expanded === source.source ? '' : source.source); }}>{source.source}</button>} detail={source.profile === null ? r.profileMissing : en.list([source.profile.protocol, source.profile.address ?? r.addressMissing])} /> },
-              { key: 'profile', header: s.columns.profile, cell: (source) => <SourceCell name={source.profile === null ? r.profileMissing : en.list([source.profile.adapter, source.profile.version])} detail={r.reviewed}><details><summary>{r.replace}</summary><p className="help">{en.unavailable}</p></details></SourceCell> },
-              { key: 'last', header: s.columns.last, cell: (source) => source.last_received_ms === null ? s.never : <Freshness at={source.last_received_ms} now={at} staleAfter={settings.stale_after_ms} /> },
+              { key: 'source', header: s.columns.source, cell: (source) => <SourceCell icon={icons.sources} name={<button type="button" className="linkish" aria-expanded={expanded === source.source} aria-label={s.expand(source.source)} onClick={() => { setExpanded(expanded === source.source ? '' : source.source); }}><span className="chevron" aria-hidden="true">{expanded === source.source ? en.r3.downChevron : en.r3.rightChevron}</span>{source.source}</button>} detail={source.profile === null ? r.profileMissing : en.list([source.profile.protocol, source.profile.address ?? r.addressMissing])} /> },
+              { key: 'profile', header: s.columns.profile, cell: (source) => <SourceCell name={source.profile === null ? r.profileMissing : en.list([source.profile.adapter, source.profile.version])} detail={r.reviewed}><button type="button" className="linkish" onClick={() => { setHelp('replace'); }}>{r.replace}</button></SourceCell> },
+              { key: 'last', align: 'end', header: s.columns.last, cell: (source) => source.last_received_ms === null ? s.never : <Freshness at={source.last_received_ms} now={at} staleAfter={settings.stale_after_ms} /> },
               { key: 'state', header: s.columns.state, cell: (source) => <span className="stack"><StatusBadge tone={tones[source.state]} label={s.state[source.state]} />{source.cause}{source.down_since_ms === null ? null : <Age at={source.down_since_ms} now={at} />}{source.next_try_ms === null ? null : <span className="help">{s.nextTry(source.next_try_ms, at)}</span>}</span> },
             ]}
             details={(source) => expanded === source.source ? <Readings key={source.source} source={source.source} /> : null}

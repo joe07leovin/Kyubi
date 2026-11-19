@@ -9,7 +9,7 @@ import { SourcesScreen } from '../features/sources/SourcesScreen';
 import { en } from '../strings/en';
 import { expectAccessible } from '../test/a11y';
 import { engineFor, ok, refuse, type Handler } from '../test/fakeEngine';
-import { NOW, liveReading, plant, readings, sources, tag, unsure } from '../test/samples';
+import { NOW, liveReading, plant, readings, sources, tag, unsure, machines } from '../test/samples';
 
 interface Case {
   readonly panel: string;
@@ -32,7 +32,7 @@ const background: Record<string, Handler> = {
   'look:sources': ok(sources),
   'look:readings': ok(readings),
   'look:unsure': ok(unsure([tag('TT1')])),
-  'look:plant': ok(plant),
+  'look:plant': ok(plant), 'look:machines': ok(machines),
   'look:unknown_words': ok(words),
 };
 
@@ -62,11 +62,11 @@ const cases: readonly Case[] = [
   {
     panel: en.model.tree,
     Screen: ModelScreen,
-    view: 'look:plant',
-    empty: { ...plant, page: { items: [], next: null } },
+    view: 'look:machines',
+    empty: { ...machines, total: 0, places: 0, page: { items: [], next: null } },
     emptyText: en.model.treeEmpty,
-    full: plant,
-    fullText: en.model.unmapped(1, 2, 3),
+    full: machines,
+    fullText: 'Press 1',
     old: null,
   },
   { panel: en.model.words, Screen: ModelScreen, view: 'look:unknown_words', empty: { items: [], next: null }, emptyText: en.model.wordsEmpty, full: words, fullText: 'glorbinator', old: null },
@@ -83,7 +83,7 @@ async function show(c: Case, handler: Handler) {
   if (c.panel === en.sources.readings) {
     fireEvent.click(await screen.findByRole('button', { name: en.sources.expand('press-1') }));
   }
-  return { ...view, panel: () => c.Screen === HomeScreen ? view.container : screen.queryByRole('region', { name: c.panel }) ?? view.container };
+  return { ...view, panel: () => c.Screen === HomeScreen || c.panel === en.model.tree ? view.container : screen.queryAllByRole('region', { name: c.panel }).at(-1) ?? view.container };
 }
 
 describe.each(cases)('$panel', (c) => {
@@ -111,7 +111,7 @@ describe.each(cases)('$panel', (c) => {
   });
   it.runIf(c.old !== null)('old: shows the age and marks it old, never as live', async () => {
     const { panel } = await show(c, ok(c.old?.data));
-    expect(await within(panel()).findByText(c.old?.text ?? '')).toBeTruthy();
-    expect(within(panel()).getByText(en.age.ago(3 * 60_000))).toBeTruthy();
+    expect((await within(panel()).findAllByText(c.old?.text ?? '')).length).toBeGreaterThan(0);
+    expect(within(panel()).getAllByText(en.age.ago(3 * 60_000))).toBeTruthy();
   });
 });

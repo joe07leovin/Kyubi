@@ -5,4 +5,4 @@ afterEach(() => {
   cleanup();
 });
 
-beforeEach(() => { window.history.replaceState(null, '', '#/'); });
+beforeEach(() => { if (typeof window !== 'undefined') { window.history.replaceState(null, '', '#/'); window.localStorage.clear(); } });

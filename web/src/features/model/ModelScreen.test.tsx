@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
 import { engineFor, ok, settings, type Handler } from '../../test/fakeEngine';
-import { plant, tag, unsure, measures } from '../../test/samples';
+import { plant, tag, unsure, machineMeasures, machines, sources } from '../../test/samples';
 import { ModelScreen } from './ModelScreen';
 
 const m = en.model;
@@ -12,7 +12,7 @@ const reviewed = ok({ state: 'ready', value: { digest: 'd1', expires_at_ms: 1, a
 const applied = { '/v1/context/review': reviewed, '/v1/context/apply': ok({ id: 'change-1' }), '/v1/jobs/progress': ok({ state: 'complete', result: null }) };
 
 function withEngine(routes: Record<string, Handler>, children: ReactNode) {
-  return engineFor({ 'look:plant': ok(plant), 'look:measures': ok(measures), 'look:unknown_words': ok({ items: [], next: null }), ...routes }, children, {
+  return engineFor({ 'look:plant': ok(plant), 'look:machines': ok(machines), 'look:sources': ok(sources), 'look:measures': ok(machineMeasures), 'look:unknown_words': ok({ items: [], next: null }), ...routes }, children, {
     settings: { ...settings, refresh_ms: 60_000 },
   });
 }
@@ -31,7 +31,7 @@ describe('ModelScreen', () => {
     expect(screen.getByText('Medium')).toBeTruthy();
     expect(screen.getByText('name contains a known machine word')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: m.tabs.plant }));
-    expect(await screen.findByText(m.unmapped(1, 2, 3))).toBeTruthy();
+    expect(await screen.findByText(en.r3.machines(1, 1))).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
     expect(await screen.findByText(m.wordsEmpty)).toBeTruthy();
     expectAccessible(container);
@@ -40,8 +40,8 @@ describe('ModelScreen', () => {
   it('asks for the plant top level once, not once for the summary and again for the tree', async () => {
     const { node, fake } = withEngine({ 'look:unsure': ok(unsure([])) }, <ModelScreen />);
     render(node);
-    await screen.findByText(m.unmapped(1, 2, 3));
-    const tops = fake.calls.filter((c) => c.body.operation === 'plant' && c.body.parent === null);
+    await screen.findByText(en.r3.machines(1, 1));
+    const tops = fake.calls.filter((c) => c.body.operation === 'machines');
     expect(tops).toHaveLength(1);
   });
 
@@ -130,15 +130,15 @@ describe('ModelScreen', () => {
     expect(await screen.findByText(m.unsureEmpty)).toBeTruthy();
   });
 
-  it('opens the plant tree level by level with the same part', async () => {
-    const top = { ...plant, page: { next: null, items: [{ measures: 1, id: 'n1', level: 'site', label: 'Plant', class: null, children: 1 }] } };
-    const child = { ...plant, page: { next: 'more', items: [{ measures: 1, id: 'n2', level: 'machine', label: 'Press 1', class: 'press', children: 0 }] } };
-    const { node } = withEngine({ 'look:unsure': ok(unsure([])), 'look:plant': (b) => ({ status: 200, body: b.parent === 'n1' ? child : top }) }, <ModelScreen />);
+  it('shows schema-owned machines under place headings, never signal leaves', async () => {
+    const { node } = withEngine({ 'look:unsure': ok(unsure([])) }, <ModelScreen />);
     render(node);
-    fireEvent.click(await screen.findByRole('button', { name: m.open('Plant') }));
-    expect(await screen.findByText('Press 1')).toBeTruthy();
-    expect(screen.getByText(en.list(['machine', 'press', en.r2.measures(1)]))).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: en.pager.next })).toHaveLength(2);
+    expect(await screen.findByText('Packaging hall')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: m.select('Press 1') }));
+    expect(await screen.findByText('oil temperature')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: m.select('oil temperature') })).toBeNull();
+    expect(screen.getByText('press must have temperature')).toBeTruthy();
+    expect(screen.getByText(en.r3.typeFrom('press', 'Packaging hall', 'company-schema'))).toBeTruthy();
   });
   it('groups only by the engine cohort, including different guesses, and reviews one tag at a time', async () => {
     const cohort = { device: 'press-1', address: 'TT1' };
@@ -163,7 +163,7 @@ describe('ModelScreen', () => {
     const { node } = withEngine({ 'look:unsure': ok(unsure([])), 'look:plant': (body) => ({ status: 200, body: body.parent === null ? plant : child }) }, <ModelScreen />);
     render(node);
     expect(screen.getByRole('button', { name: m.tabs.plant }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(await screen.findByRole('button', { name: m.select('Plant') }));
+    fireEvent.click(await screen.findByRole('button', { name: m.select('Press 1') }));
     expect(await screen.findByText('oil temperature')).toBeTruthy();
     expect(screen.getByText('D:100')).toBeTruthy();
     expect(screen.getByText('41')).toBeTruthy();

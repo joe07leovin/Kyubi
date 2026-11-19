@@ -1,36 +1,35 @@
 /* Kyubi design tokens (owner 2026-11-18). Source: docs/designs/kyubi-design-system.md.
    Base values are v26's (docs/designs/kyubi-ui-v26.html), light and dark. Components use the
-   semantic role names below; the v26 base names and the older scale names stay as aliases so
-   existing components keep working while they move to the role names. No component holds a
+   semantic role names below. No component holds a
    raw colour, size, radius, duration or easing. Fonts are local files, never fetched. */
 
 /* ---------- Base palette: v26, light ---------- */
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  --ground: #f4f4f2;
-  --panel: #ffffff;
-  --field: #ffffff;
-  --line: rgba(0, 0, 0, 0.1);
-  --edge: #8a8a86;
-  --ink: #111111;
-  --ink-2: #52524f;
-  --ink-3: #6b6b67;
-  --action: #23439b;
-  --action-hover: #1a3478;
-  --on-action: #ffffff;
-  --selected: #edeff5;
-  --pending: var(--action);
-  --pending-wash: #edeff5;
-  --secondary: #2a6b5f;
-  --secondary-wash: #e3efea;
-  --tertiary: #8c5728;
-  --tertiary-wash: #f3ebe1;
-  --fault: #b8321c;
-  --fault-wash: #f9e7e2;
-  --warn: #75570c;
-  --warn-wash: #f4ecd8;
-  --lane: #f8f8f6;
+  --bg-canvas: #f4f4f2;
+  --bg-surface: #ffffff;
+  --bg-field: #ffffff;
+  --border-subtle: rgba(0, 0, 0, 0.1);
+  --border-strong: #8a8a86;
+  --text-primary: #111111;
+  --text-secondary: #52524f;
+  --text-muted: #6b6b67;
+  --accent-primary: #23439b;
+  --accent-primary-hover: #1a3478;
+  --on-accent: #ffffff;
+  --bg-selected: #edeff5;
+  --status-pending: var(--accent-primary);
+  --status-pending-bg: #edeff5;
+  --status-success: #2a6b5f;
+  --status-success-bg: #e3efea;
+  --note: #8c5728;
+  --note-bg: #f3ebe1;
+  --status-error: #b8321c;
+  --status-error-bg: #f9e7e2;
+  --status-warning: #75570c;
+  --status-warning-bg: #f4ecd8;
+  --bg-band: #f8f8f6;
   --scrim: rgba(17, 17, 17, 0.32);
   --cat-1: #005b9c;
   --cat-2: #017862;
@@ -44,29 +43,29 @@
 /* ---------- Base palette: v26, dark (navy) ---------- */
 [data-theme='dark'] {
   color-scheme: dark;
-  --ground: #0c1828;
-  --panel: #12233a;
-  --field: #182c47;
-  --line: rgba(255, 255, 255, 0.1);
-  --edge: #6e7f98;
-  --ink: #f3f1ea;
-  --ink-2: #c3c6cc;
-  --ink-3: #9aa3b0;
-  --action: #a6bdf2;
-  --action-hover: #c2d2f7;
-  --on-action: #0c1828;
-  --selected: #1f3556;
-  --pending: var(--action);
-  --pending-wash: #1b2f4c;
-  --secondary: #7fcab8;
-  --secondary-wash: #123029;
-  --tertiary: #e1b386;
-  --tertiary-wash: #33261a;
-  --fault: #ff8e76;
-  --fault-wash: #3a1e1e;
-  --warn: #e6c46c;
-  --warn-wash: #332b17;
-  --lane: #152940;
+  --bg-canvas: #0c1828;
+  --bg-surface: #12233a;
+  --bg-field: #182c47;
+  --border-subtle: rgba(255, 255, 255, 0.1);
+  --border-strong: #6e7f98;
+  --text-primary: #f3f1ea;
+  --text-secondary: #c3c6cc;
+  --text-muted: #9aa3b0;
+  --accent-primary: #a6bdf2;
+  --accent-primary-hover: #c2d2f7;
+  --on-accent: #0c1828;
+  --bg-selected: #1f3556;
+  --status-pending: var(--accent-primary);
+  --status-pending-bg: #1b2f4c;
+  --status-success: #7fcab8;
+  --status-success-bg: #123029;
+  --note: #e1b386;
+  --note-bg: #33261a;
+  --status-error: #ff8e76;
+  --status-error-bg: #3a1e1e;
+  --status-warning: #e6c46c;
+  --status-warning-bg: #332b17;
+  --bg-band: #152940;
   --scrim: rgba(0, 0, 0, 0.56);
   --cat-1: #5fa0d6;
   --cat-2: #3fb39b;
@@ -79,29 +78,29 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --ground: #0c1828;
-    --panel: #12233a;
-    --field: #182c47;
-    --line: rgba(255, 255, 255, 0.1);
-    --edge: #6e7f98;
-    --ink: #f3f1ea;
-    --ink-2: #c3c6cc;
-    --ink-3: #9aa3b0;
-    --action: #a6bdf2;
-    --action-hover: #c2d2f7;
-    --on-action: #0c1828;
-    --selected: #1f3556;
-    --pending: var(--action);
-    --pending-wash: #1b2f4c;
-    --secondary: #7fcab8;
-    --secondary-wash: #123029;
-    --tertiary: #e1b386;
-    --tertiary-wash: #33261a;
-    --fault: #ff8e76;
-    --fault-wash: #3a1e1e;
-    --warn: #e6c46c;
-    --warn-wash: #332b17;
-    --lane: #152940;
+    --bg-canvas: #0c1828;
+    --bg-surface: #12233a;
+    --bg-field: #182c47;
+    --border-subtle: rgba(255, 255, 255, 0.1);
+    --border-strong: #6e7f98;
+    --text-primary: #f3f1ea;
+    --text-secondary: #c3c6cc;
+    --text-muted: #9aa3b0;
+    --accent-primary: #a6bdf2;
+    --accent-primary-hover: #c2d2f7;
+    --on-accent: #0c1828;
+    --bg-selected: #1f3556;
+    --status-pending: var(--accent-primary);
+    --status-pending-bg: #1b2f4c;
+    --status-success: #7fcab8;
+    --status-success-bg: #123029;
+    --note: #e1b386;
+    --note-bg: #33261a;
+    --status-error: #ff8e76;
+    --status-error-bg: #3a1e1e;
+    --status-warning: #e6c46c;
+    --status-warning-bg: #332b17;
+    --bg-band: #152940;
     --scrim: rgba(0, 0, 0, 0.56);
     --cat-1: #5fa0d6;
     --cat-2: #3fb39b;
@@ -114,33 +113,6 @@
 }
 
 :root {
-  /* ---------- Semantic roles: what components use ---------- */
-  --bg-canvas: var(--ground);
-  --bg-surface: var(--panel);
-  --bg-field: var(--field);
-  --bg-selected: var(--selected);
-  --bg-band: var(--lane);
-  --text-primary: var(--ink);
-  --text-secondary: var(--ink-2);
-  --text-muted: var(--ink-3);
-  --border-subtle: var(--line);
-  --border-strong: var(--edge);
-  --accent-primary: var(--action);
-  --accent-primary-hover: var(--action-hover);
-  --on-accent: var(--on-action);
-  --status-error: var(--fault);
-  --status-error-bg: var(--fault-wash);
-  --status-warning: var(--warn);
-  --status-warning-bg: var(--warn-wash);
-  --status-success: var(--secondary);
-  --status-success-bg: var(--secondary-wash);
-  --status-pending: var(--pending);
-  --status-pending-bg: var(--pending-wash);
-  --note: var(--tertiary);
-  --note-bg: var(--tertiary-wash);
-  /* Older names, kept as aliases until every component uses the role names. */
-  --ok: var(--secondary);
-  --ok-wash: var(--secondary-wash);
 
   /* ---------- Typography: two families, plus the data face of the body family ---------- */
   --font-heading: 'Jost', 'Futura', 'Century Gothic', sans-serif;
@@ -168,13 +140,6 @@
   --label-tracking: 0.06em;
   --figures: tabular-nums;
   --measure: 70ch;
-  /* Older names, aliases of the scale above. */
-  --font-sans: var(--font-body);
-  --font-mono: var(--font-data);
-  --text-1: var(--type-body-sm);
-  --text-2: var(--type-body);
-  --text-3: var(--type-h4);
-  --text-4: var(--type-h2);
 
   /* ---------- Spacing: 8-point grid only ---------- */
   --space-1: 4px;
@@ -184,11 +149,7 @@
   --space-5: 32px;
   --space-6: 48px;
   --space-7: 64px;
-  /* Older names, aliases. */
-  --gap-1: var(--space-2);
-  --gap-2: var(--space-3);
-  --gap-3: var(--space-4);
-  --gap-4: var(--space-6);
+
   --app-gap: var(--space-4);
   --app-padding: var(--space-4);
 
@@ -213,18 +174,17 @@
   --dialog-width: 560px;
   --login-width: 416px;
   --ask-width: 320px;
-  --ask-auto-width: var(--ask-width);
-  --ask-auto-display: flex;
   --link-dash: 4 4;
   --flow-gap: var(--space-6);
   --sr-size: 1px;
+  --layer-menu: 10;
+  --flow-edge-width: 280px;
 
   /* ---------- Shape: three radii, flat with 1px borders, no shadows ---------- */
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-pill: 9999px;
-  --radius-1: var(--radius-sm);
-  --radius-2: var(--radius-md);
+
   --border: var(--rule) solid var(--border-subtle);
 
   /* ---------- Motion: transform and opacity only ---------- */
@@ -241,12 +201,5 @@
     --dur-base: 0ms;
     --dur-slow: 0ms;
     --press-scale: 1;
-  }
-}
-/* Responsive decisions belong to the theme, like the rest of its static values. */
-@media (max-width: 1000px) {
-  :root {
-    --ask-auto-width: 0px;
-    --ask-auto-display: none;
   }
 }

@@ -72,6 +72,10 @@ fn samples() -> serde_json::Value {
             after: None,
             limit: NonZeroUsize::MIN,
         },
+        LookQuery::Machines {
+            after: None,
+            limit: NonZeroUsize::MIN,
+        },
         LookQuery::Measures {
             parent: name("n1"),
             after: None,
@@ -127,7 +131,8 @@ fn samples() -> serde_json::Value {
             unmapped: Unmapped { declined: 1, not_sure: 2, not_in_mapping: 3 },
             page: Page { items: vec![PlantNode { measures: 1, id: name("n1"), level: Some("site".into()), label: "Plant".into(), class: None, children: 1 }], next: None },
         },
-        "measures": MeasuresView { view: digest(), node: PlantNode { id: name("n1"), label: "Press 1".into(), level: None, class: None, children: 0, measures: 1 }, parent: None, total: 1, page: Page { items: vec![MeasureView { tag: tag.clone(), measure: "oil temperature".into(), kind: Some("reading".into()), unit: Some("degC".into()), reading: Some(ReadingView { source: Some("press-1".into()), point: "press-1 D:100".into(), meaning: None, value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None }) }], next: None } },
+        "machines": MachinesView { view: digest(), total: 1, places: 1, page: Page { items: vec![MachineView { node: PlantNode { id: name("n1"), label: "Press 1".into(), level: Some("custom-owner".into()), class: Some("press".into()), children: 0, measures: 1 }, place: "Packaging".into(), schema: "company-schema".into(), kind: Some("press".into()), requirements: vec!["press must have temperature".into()] }], next: None } },
+        "measures": MeasuresView { machine: None, view: digest(), node: PlantNode { id: name("n1"), label: "Press 1".into(), level: None, class: None, children: 0, measures: 1 }, parent: None, total: 1, page: Page { items: vec![MeasureView { tag: tag.clone(), measure: "oil temperature".into(), kind: Some("reading".into()), unit: Some("degC".into()), reading: Some(ReadingView { source: Some("press-1".into()), point: "press-1 D:100".into(), meaning: None, value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None }) }], next: None } },
         "unsure": UnsureView {
             view: digest(),
             columns: vec![ColumnView { column: "equipment".into(), header: "Machine".into() }],

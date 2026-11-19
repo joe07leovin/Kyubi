@@ -3,7 +3,7 @@
 import type {
   OutputView,
   RuntimeView,
-  SiteView, ConnectionView, DestinationView, SiteOverview, MeasureView, MeasuresView,
+  MachineView, MachinesView, SiteView, ConnectionView, DestinationView, SiteOverview, MeasureView, MeasuresView,
   CellView,
   ColumnView,
   ErrorCode,
@@ -261,4 +261,6 @@ export const runtimeView = object<RuntimeView>({
 });
 
 const measureView = object<MeasureView>({ tag: tagRef, measure: text, kind: nullable(text), unit: nullable(text), reading: nullable(readingView) });
-export const measuresView = object<MeasuresView>({ view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
+const machineView = object<MachineView>({ node: plantNode, place: text, schema: text, kind: nullable(text), requirements: list(text) });
+export const machinesView = object<MachinesView>({ view: text, total: count, places: count, page: page(machineView) });
+export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });

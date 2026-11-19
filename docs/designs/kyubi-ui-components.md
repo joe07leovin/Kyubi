@@ -7,6 +7,8 @@ once. Taken from docs/designs/kyubi-ui-v26.html, all seven screens (#home #sourc
 error, stale, full; keyboard; screen reader), tokens only, strings from the strings file.
 
 ## Shell (on every screen)
+- **DismissButton**: one labelled close x, shared by AskPanel and FaultBanner; takes the
+  accessible action label and callback. Uses the common focus, press and disabled states.
 - **NavRail**: left menu; icon + label; a count badge (Approvals 14); Ask and Settings at the
   bottom; the current screen marked. Used: all.
 - **TopBar**: "Home" link, Viewing-as select (role), theme switch. Used: all.
@@ -71,6 +73,6 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   question, shared by every part that shows it, refresh and staleness from the engine's
   screen settings, mutations (confirm, correct, sign) update every view that shows the
   changed thing. Not answering clears values (old values are never shown as live).
-- Page state in the URL (site, tab, selected node or row, Ask open) so a view can be reloaded
-  and shared; one small context for what does not belong in the URL (theme, viewing-as).
+- Page state in the URL (site, tab, selected node or row, opaque paging cursors) so a view can be reloaded
+  and shared; one small context for what does not belong in the URL (theme, Ask open, current fault dismissal). Ask starts closed; those viewer preferences are remembered locally, isolated by browser profile and front-door origin.
   No other global store.

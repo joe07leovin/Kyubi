@@ -29,6 +29,10 @@ export default tseslint.config(
       ...jsxA11y.flatConfigs.strict.rules,
       'react/jsx-no-literals': ['error', { noStrings: true, ignoreProps: true, noAttributeStrings: false }],
       'react/jsx-key': 'error',
+      'no-restricted-syntax': ['error',
+        { selector: 'Literal[value=/\u2014/], TemplateElement[value.raw=/\u2014/]', message: 'Use commas, colons, parentheses or hyphens instead of em dashes.' },
+        { selector: 'JSXAttribute[name.name="style"]', message: 'Use shared CSS and central design tokens, never inline styles.' },
+      ],
       'react/no-array-index-key': 'error',
       // 0 and 1 are counting, -1 is "not found"; every other number is a setting or a token.
       'no-magic-numbers': ['error', { ignore: [-1, 0, 1], ignoreArrayIndexes: true, ignoreDefaultValues: true, enforceConst: true }],
@@ -62,7 +66,7 @@ export default tseslint.config(
     rules: { 'no-magic-numbers': 'off', 'react/jsx-no-literals': 'off' },
   },
   {
-    files: ['eslint.config.js'],
+    files: ['*.config.{js,mjs}'],
     ...tseslint.configs.disableTypeChecked,
   },
 );

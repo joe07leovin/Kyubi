@@ -364,6 +364,7 @@ impl Look for FakeEngine {
             | LookQuery::Sources {}
             | LookQuery::Readings { .. }
             | LookQuery::Measures { .. }
+            | LookQuery::Machines { .. }
             | LookQuery::Plant { .. }
             | LookQuery::Unsure { .. }
             | LookQuery::UnknownWords { .. } => self.plant.look(&query, budget),

@@ -88,7 +88,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Web screens (type check, lint, build, Vitest, licences, advisories)
+      - name: Web screens (types, design lint, build, Vitest, policy, browser contrast)
         run: python3 tools/checks.py web
 
       - name: Format

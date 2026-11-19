@@ -236,6 +236,13 @@ pub enum LookQuery {
         /// Maximum nodes.
         limit: NonZeroUsize,
     },
+    /// Schema-declared owning machines, with no signal leaves.
+    Machines {
+        /// Engine-owned page continuation.
+        after: Option<Name>,
+        /// Maximum owners.
+        limit: NonZeroUsize,
+    },
     /// Confirmed bindings and latest readings under one selected plant node.
     Measures {
         /// Selected node identity.
@@ -267,6 +274,7 @@ impl LookQuery {
             Self::Alarms { limit, .. }
             | Self::Readings { limit, .. }
             | Self::Plant { limit, .. }
+            | Self::Machines { limit, .. }
             | Self::Measures { limit, .. }
             | Self::Unsure { limit, .. }
             | Self::UnknownWords { limit, .. } => Some(*limit),
@@ -353,6 +361,8 @@ pub enum LookReply {
     Readings(ReadingsView),
     /// Plant tree level.
     Plant(PlantView),
+    /// Declared machine inventory.
+    Machines(MachinesView),
     /// Confirmed measures for a selected subtree.
     Measures(MeasuresView),
     /// Unsure tags.
@@ -374,6 +384,7 @@ impl LookReply {
                 | (LookQuery::Sources {}, Self::Sources(_))
                 | (LookQuery::Readings { .. }, Self::Readings(_))
                 | (LookQuery::Plant { .. }, Self::Plant(_))
+                | (LookQuery::Machines { .. }, Self::Machines(_))
                 | (LookQuery::Measures { .. }, Self::Measures(_))
                 | (LookQuery::Unsure { .. }, Self::Unsure(_))
                 | (LookQuery::UnknownWords { .. }, Self::UnknownWords(_))
@@ -389,6 +400,7 @@ impl LookReply {
             Self::Sources(v) => v.sources.len().max(v.overview.outputs.len()),
             Self::Readings(v) => v.page.items.len(),
             Self::Plant(v) => v.page.items.len(),
+            Self::Machines(v) => v.page.items.len(),
             Self::Measures(v) => v.page.items.len(),
             Self::Unsure(v) => v.page.items.len().max(v.columns.len()),
             Self::UnknownWords(p) => p.items.len(),

@@ -356,6 +356,9 @@ pub struct MeasureView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MeasuresView {
+    /// Owning machine metadata, absent for legacy non-owner tree selections.
+    #[serde(default)]
+    pub machine: Option<Box<MachineView>>,
     /// Same mapping revision as the plant tree.
     pub view: Digest,
     /// Selected node.
@@ -366,4 +369,33 @@ pub struct MeasuresView {
     pub total: u64,
     /// Bounded page.
     pub page: Page<MeasureView>,
+}
+
+/// A schema-declared owning machine, with dictionary evidence, never a guessed tree level.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachineView {
+    /// Stable model owner identity and measure count.
+    pub node: PlantNode,
+    /// Containing model node's label, empty when the owner has no parent.
+    pub place: String,
+    /// Selected schema identity.
+    pub schema: String,
+    /// Confirmed machine type when present.
+    pub kind: Option<String>,
+    /// Original required statements from the selected dictionary.
+    pub requirements: Vec<String>,
+}
+/// Bounded owner inventory, grouped by its supplied place labels in the UI.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachinesView {
+    /// Current mapping revision.
+    pub view: Digest,
+    /// Total mapped owners.
+    pub total: u64,
+    /// Distinct declared places.
+    pub places: u64,
+    /// Bounded inventory page.
+    pub page: Page<MachineView>,
 }

@@ -763,12 +763,72 @@ fn source_pages_filter_by_identity_before_applying_the_cursor() {
 }
 
 #[test]
+fn machines_follow_the_selected_owner_level_and_parent_without_measure_leaves() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let mut channels = crate::workspace::load(&config).unwrap();
+    channels.context.pack.owner_level = Some("company-owner".into());
+    let parent = api::PlantNode {
+        id: api::Name::new("place").unwrap(),
+        label: "Custom place".into(),
+        level: Some("company-place".into()),
+        class: None,
+        children: 1,
+        measures: 1,
+    };
+    let owner = api::PlantNode {
+        id: api::Name::new("owner").unwrap(),
+        label: "Press".into(),
+        level: Some("company-owner".into()),
+        class: Some("press".into()),
+        children: 1,
+        measures: 1,
+    };
+    let leaf = api::PlantNode {
+        id: api::Name::new("leaf").unwrap(),
+        label: "Temperature".into(),
+        level: None,
+        class: None,
+        children: 0,
+        measures: 1,
+    };
+    let nodes = HashMap::from([
+        (parent.id.clone(), (parent.clone(), None)),
+        (owner.id.clone(), (owner.clone(), Some(parent))),
+        (leaf.id.clone(), (leaf, Some(owner.clone()))),
+    ]);
+    let machines = views::machine_inventory(&nodes, &channels);
+    assert_eq!(machines.len(), 1);
+    assert_eq!(machines[0].node.id, owner.id);
+    assert_eq!(machines[0].place, "Custom place");
+    assert_eq!(machines[0].kind.as_deref(), Some("press"));
+    assert_eq!(machines[0].schema, channels.context.pack.id);
+    channels.context.pack.owner_level = None;
+    assert!(views::machine_inventory(&nodes, &channels).is_empty());
+}
+
+#[test]
 fn a_confirmed_measure_is_joined_by_tag_with_its_parent_unit_and_latest_value() {
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());
     let ports = ports(&config);
     let view = unsure(&ports);
-    let tag = confirmable(&view)[0].clone();
+    let stored = ports.prepared().unwrap();
+    let tag = view
+        .page
+        .items
+        .iter()
+        .find(|item| {
+            item.problems.is_empty()
+                && stored.rows.iter().any(|row| {
+                    row.device == item.tag.device
+                        && row.address == item.tag.address
+                        && row.uom == "degC"
+                })
+        })
+        .unwrap()
+        .tag
+        .clone();
     run(async {
         let digest = review(
             &ports,
@@ -790,11 +850,27 @@ fn a_confirmed_measure_is_joined_by_tag_with_its_parent_unit_and_latest_value() 
         seal(&config, vec![Record::RawPayload(value)]).await;
         caught_up(&ports, 1).await;
         let prepared = ports.prepared().unwrap();
-        let row = prepared
-            .rows
-            .iter()
-            .find(|row| row.device == tag.device && row.address == tag.address)
+        assert_eq!(prepared.machines.len(), 1);
+        let owner = &prepared.machines[0];
+        let owner_view = ports
+            .measures(&owner.node.id, None, NonZeroUsize::MIN)
             .unwrap();
+        assert_eq!(owner_view.machine.as_deref(), Some(owner));
+        let api::LookReply::Machines(inventory) = ports
+            .look_now(
+                api::LookQuery::Machines {
+                    after: None,
+                    limit: NonZeroUsize::MIN,
+                },
+                budget(),
+            )
+            .unwrap()
+        else {
+            panic!("machine inventory expected")
+        };
+        assert_eq!(inventory.total, 1);
+        assert_eq!(inventory.page.items[0].node.id, owner.node.id);
+        assert!(inventory.page.next.is_none());
         let leaf = prepared
             .nodes
             .iter()
@@ -805,10 +881,7 @@ fn a_confirmed_measure_is_joined_by_tag_with_its_parent_unit_and_latest_value() 
         assert!(measures.parent.is_some());
         assert_eq!(measures.total, 1);
         assert_eq!(measures.page.items[0].tag, tag);
-        assert_eq!(
-            measures.page.items[0].unit.as_deref(),
-            (!row.uom.is_empty()).then_some(row.uom.as_str())
-        );
+        assert_eq!(measures.page.items[0].unit.as_deref(), Some("°C"));
         assert_eq!(
             measures.page.items[0]
                 .reading
@@ -1008,7 +1081,11 @@ fn twenty_thousand_points_and_two_thousand_unsure_tags_stay_bounded_and_fast() {
             panic!("source overview expected")
         };
         assert!(overview.overview.missing >= 20_000);
-        assert!(overview_at.elapsed() < Duration::from_secs(1));
+        assert!(
+            overview_at.elapsed() < Duration::from_secs(1),
+            "overview took {:?}",
+            overview_at.elapsed()
+        );
         eprintln!("20,000-point source overview: {:?}", overview_at.elapsed());
         let limit = Screens::load(&config).unwrap().page_items.get();
         let started = std::time::Instant::now();

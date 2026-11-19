@@ -25,7 +25,7 @@ export function Table<T>({ caption, columns, rows, rowKey, rowTone, details, den
   return (
     <div className="table-wrap">
       <table className={`table-${density}`}>
-        <caption className="caption">{caption}</caption>
+        <caption className={typeof caption === 'string' ? 'sr-only' : 'caption'}>{caption}</caption>
         <thead>
           <tr>
             {columns.map((c) => (

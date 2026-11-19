@@ -3,7 +3,7 @@
 import * as d from './decode';
 import type {
   RuntimeView,
-  MeasuresView,
+  MeasuresView, MachinesView,
   ErrorCode,
   JobHandle,
   LookQuery,
@@ -97,6 +97,9 @@ export class Client {
     return this.look({ operation: 'plant', parent, ...page }, d.plantView, signal);
   }
 
+  machines(page: PageRequest, signal: AbortSignal | null = null): Promise<MachinesView> {
+    return this.look({ operation: 'machines', ...page }, d.machinesView, signal);
+  }
   measures(parent: string, page: PageRequest, signal: AbortSignal | null = null): Promise<MeasuresView> {
     return this.look({ operation: 'measures', parent, ...page }, d.measuresView, signal);
   }

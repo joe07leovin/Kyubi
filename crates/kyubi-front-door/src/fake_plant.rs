@@ -364,6 +364,33 @@ impl Plant {
                     page: page(&tags, after.as_ref(), *limit)?,
                 }))
             }
+            LookQuery::Machines { after, limit } => {
+                let confirmed = state.tags.iter().filter(|tag| tag.confirmed).count();
+                let machines = if confirmed == 0 {
+                    vec![]
+                } else {
+                    vec![MachineView {
+                        node: PlantNode {
+                            id: Name::new("machine")?,
+                            level: Some("machine".into()),
+                            label: "press-1".into(),
+                            class: Some("press".into()),
+                            children: confirmed as u64,
+                            measures: confirmed as u64,
+                        },
+                        place: "press-hall".into(),
+                        schema: "simulator-schema".into(),
+                        kind: Some("press".into()),
+                        requirements: vec!["press must have temperature".into()],
+                    }]
+                };
+                Ok(LookReply::Machines(MachinesView {
+                    view: Self::view(&state),
+                    total: machines.len() as u64,
+                    places: u64::from(!machines.is_empty()),
+                    page: page(&machines, after.as_ref(), *limit)?,
+                }))
+            }
             LookQuery::Measures {
                 parent,
                 after,
@@ -429,13 +456,13 @@ impl Plant {
                             .cloned()
                             .unwrap_or_else(|| tag.name.clone()),
                         kind: Some("reading".into()),
-                        unit: Some("degC".into()),
+                        unit: Some("°C".into()),
                         reading: Some(ReadingView {
                             source: Some(DEVICE.into()),
                             point: format!("{DEVICE} {}", tag.tag.address),
                             meaning: Some(tag.meaning()),
                             value: Some((20 + i).to_string()),
-                            unit: Some("degC".into()),
+                            unit: Some("°C".into()),
                             quality: Some("good".into()),
                             at_ms: Some(self.settings.at_ms),
                             gap: None,
@@ -464,6 +491,15 @@ impl Plant {
                     None
                 };
                 Ok(LookReply::Measures(MeasuresView {
+                    machine: (selected == "machine").then(|| {
+                        Box::new(MachineView {
+                            node: node.clone(),
+                            place: "press-hall".into(),
+                            schema: "simulator-schema".into(),
+                            kind: Some("press".into()),
+                            requirements: vec!["press must have temperature".into()],
+                        })
+                    }),
                     view: Self::view(&state),
                     node,
                     parent: containing,

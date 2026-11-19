@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 export interface PanelProps {
   readonly title: string;
-  readonly sub?: string;
+  readonly sub?: string | undefined;
   readonly actions?: ReactNode;
   readonly children: ReactNode;
 }

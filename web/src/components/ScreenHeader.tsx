@@ -13,9 +13,10 @@ export function ScreenHeader({ title, sub, actions, breadcrumb }: { readonly tit
     <header className="screen-head">
       <div className="screen-title"><h1 ref={heading} className="h1" tabIndex={-1}>
         {title}
-      </h1>{actions}</div>
+      </h1></div>
       {breadcrumb === undefined ? null : <div className="caption">{breadcrumb}</div>}
       {sub === undefined ? null : <p className="sub">{sub}</p>}
+      {actions === undefined ? null : <div className="acts">{actions}</div>}
     </header>
   );
 }

@@ -1,5 +1,5 @@
 # Slice 1, part B: the web app
-Status: REDO (Review 3, 2026-11-18)
+Status: BUILT (Review 3, 2026-11-18)
 
 Branch: main-work/first-slice-web, from origin/main-work/first-slice (merge it whenever it
 moves: Part A pushes the slice's contract and the fake engine first). Never push to main.
@@ -566,3 +566,186 @@ Screenshots uncropped at 1440 wide beside v26's, light and dark.
       both themes, one primary action per screen.
    Result: the Before / After / Why table of the design system doc filled with the real values
    and screenshots light and dark beside v26.
+
+## Result: Review 3
+
+Built on `main-work/first-slice-web`, ready for review. Merged `origin/main` first
+(`3cad17f`), then the reviewer’s branch update (`a85ad4e`). Verified private Kyubi origin;
+no other repository, installed executable, user state, WAL or credentials changed. The
+seven pre-existing untracked stress/demo files were preserved and excluded from this commit.
+
+Cause: components still used the older aliases and presentation, fonts were not shipped,
+Ask was URL state, and the Model API exposed a hierarchy rather than a machine inventory.
+The owner’s merged design-system tokens now drive the components directly. Existing cache,
+read budgets, model projection, dictionary and audited mapping review/apply paths are reused.
+
+### Element-by-element closure
+
+| Review item | Result / actual behavior | Evidence |
+| --- | --- | --- |
+| 1. Palette and navy dark | All 30 palette roles match v26 in both themes; aliases removed. Newer design-system scale/radii win over older prototype values. | Token comparison below; both-theme screenshots |
+| 2. Local fonts | Jost 300/400/500, Atkinson Next 400/500, Mono 300/400/500 shipped locally. 303,508 bytes of variable TTFs; OFL texts, hashes and pinned upstream source recorded and embedded; scoped Git attributes preserve upstream notice bytes. | `web/src/fonts/NOTICE.md`, `font-licences.txt`; browser loads every face with no outside request |
+| 3. Compact banner | Two text lines, right-side impact link/action/x. 82px high at 1440 in both themes; expanded causes stay inside the same band. | Banner crops and whole windows below |
+| 4. Ask preference | Closed initially. Rail opens, header x closes; remembered across reload outside the URL, with theme and one latest dismissed fault. No dock-width animation. | Browser and App persistence tests |
+| 5. Numbers/words | Human byte magnitudes, connected runtime count, Fault source state, singular site/fault/warning/source/tag/machine/place/measure. | Four explicit formatting regressions; simulator captures |
+| 6. Shell: Approvals count | Badge uses the actual naming-review count; accessible description explicitly distinguishes it from unavailable signatures. | Nav label/description and screenshot |
+| 6. Shell: Ask header | Ask, Beside you on <screen>, New and x. New is disabled until the service exists. | Ask captures |
+| 6. Shell: Ask body/input | Intro, screen-specific question buttons, bottom input and Send retained; unavailable service stated and controls disabled honestly. | Both-theme contrast with Ask open |
+| 6. Shell: Log out | Inside the Viewing as role menu, not directly in the top bar. Roles remain unavailable. | App/keyboard tests, TopBar |
+| 6. Banner: headline | Red mark and Fault., source stopped at short local time, full timestamp in the time title. Unknown since-time is not invented. | Whole windows |
+| 6. Banner: detail/more | Known reach on line two. Show N more counts extra faults and warnings; expansion lists their causes. | FaultBanner test and shared attention state |
+| 6. Banner: actions/dismissal | See the impact, one Open source/output action, x. Dismissal survives reload; changed fault resurfaces. Faults remain in map/details after hiding the band. | App and real-browser tests |
+| 6. Home: title/summary | All sites; one explicitly assigned local site, actual fault/warning counts, signatures explicitly unavailable. No invented cross-site totals. | Home captures |
+| 6. Home: helper/map | Helper at map header right, Broken/Late legend, What they share. Same renderer and identity-driven selection as Sources. | FlowMap tests/captures |
+| 6. Home: site header | Name, purpose, fault source/time and Affected/Late/Working state. | Selected site detail |
+| 6. Home: Affected now | Numbered sentences from observed source/output faults. | Existing source/output-impact regressions |
+| 6. Home: Needs | Source/shared-output dependencies with faults marked; no naming-count substitution. | Home detail |
+| 6. Home: Also reaches/Open | Actual configured outputs plus explicit unknown cross-site scope; Open <site> leads to its Sources. | Home detail |
+| 6. Home: Sites table | Name plus purpose, Sources “2, 1 stopped”, numeric Outputs, signature availability; no State column. | Browser asserts four columns |
+| 6. Home: waiting rows | Site chip, actual naming item/count, Stored naming proposals origin, Review to Model; Open approvals in header. No invented signature request. | Home capture |
+| 6. Sources: actions | Install an adapter/Add a source below summary on left, normal content widths. They retain existing CLI help, not an invented install capability. | Browser setup/help coverage and captures |
+| 6. Sources: tabs | Both site and view selectors use boxed segmented tabs; Missing, N. | Both themes |
+| 6. Sources: flow proportions | Sources left, bounded narrower/centred edge, outputs right. Labels outside SVG drawing viewport; measured wires still join actual node boxes. | Map tests, contrast and browser captures |
+| 6. Sources: statistics | Label/value pairs, runtime connected count, named tags/assets and human storage. Value column cannot collapse label width; unavailable uplink stays explicit. Storage denominator is observed volume capacity, not a WAL quota. | Browser contrast and visual review |
+| 6. Sources: stopped source | Stopped badge upper right, Nothing read since <time>, original cause retained. Table state says Fault. | Both-theme captures |
+| 6. Sources: table/expansion | Heading Sources; string captions remain screen-reader names, not a second visible heading. Chevron expands readings; Replace is a link-style action explaining availability. | Source/reading browser workflow |
+| 6. Sources: discovered devices/range | Region retained with unavailable state. This slice has no discovery results or configured listening-range evidence to render, so no invented device rows/range. | Sources capture; existing API/config inspection |
+| 6. Model: subtitle/action/tabs | Requested as-built subtitle, compact Add a drawing below it, boxed tabs; drawing action states availability. | Browser asserts compact action width |
+| 6. Model: machine inventory | New bounded read view uses selected pack owner_level. Only owners appear, grouped by their containing model node, with measure counts at right; no signal leaves. Empty owner selection yields no guessed machines. | Custom-owner/empty-owner native test, Model component/browser tests |
+| 6. Model: detail/type/schema | Type, containing place and schema identity from engine data, How it leaves Kyubi link, original required statements. | Real API join and simulator browser selection/reload |
+| 6. Model: units/counts | Reuses existing dictionary unit_display, raw fallback for unknown units; real front-door test proves degC to °C. Singular measure/place/machine counts. | Native confirmed-measure test and formatting tests |
+| 7a. Roles only | No old aliases or references; palette comparison is exact. | CSS lint and token audit |
+| 7b. Fonts/notices | Local fonts and OFL notices are included in built assets; no font service. | Built-file and browser font checks |
+| 7c. Type/figures | Heading/body/caption roles, uppercase tracked labels, inherited tabular figures, numeric columns aligned right; paragraphs at most 70ch. Computed h1 Jost 300/32px. | Browser computed style and captures |
+| 7d. Cards | Canvas headings/summaries/tables; compared detail panels and interactive map nodes keep borders. | Whole-window review |
+| 7e. Primary/states | One primary per working screen; global fault action takes precedence until dismissed. Shared hover/focus/active/disabled states, press feedback; modal retains focused confirmation. | Both-theme primary-count checks and keyboard/modal regression |
+| 7f. Enforced checks | Stylelint rejects raw colours/pixels outside theme, layout/all motion, missing shared focus coverage. ESLint rejects inline styles, em dashes and index keys. Actual axe contrast runs in the application window in both themes, with zero violations **and zero incomplete results**. | `tools/checks.py web`, negative style-rule tests, Cypress |
+
+### Token comparison
+
+Values compared directly against v26, with harmless hex-case/rgba decimal normalization.
+Each row shows v26’s old name and the role used by components. No palette deviation.
+
+| v26 token / role | v26 light / dark | Ours light / dark | Check |
+| --- | --- | --- | --- |
+| `ground` → `bg-canvas` | `#F4F4F2` / `#0C1828` | `#f4f4f2` / `#0c1828` | Same |
+| `panel` → `bg-surface` | `#FFFFFF` / `#12233A` | `#ffffff` / `#12233a` | Same |
+| `field` → `bg-field` | `#FFFFFF` / `#182C47` | `#ffffff` / `#182c47` | Same |
+| `line` → `border-subtle` | `rgba(0,0,0,0.10)` / `rgba(255,255,255,0.10)` | `rgba(0, 0, 0, 0.1)` / `rgba(255, 255, 255, 0.1)` | Same |
+| `edge` → `border-strong` | `#8A8A86` / `#6E7F98` | `#8a8a86` / `#6e7f98` | Same |
+| `ink` → `text-primary` | `#111111` / `#F3F1EA` | `#111111` / `#f3f1ea` | Same |
+| `ink-2` → `text-secondary` | `#52524F` / `#C3C6CC` | `#52524f` / `#c3c6cc` | Same |
+| `ink-3` → `text-muted` | `#6B6B67` / `#9AA3B0` | `#6b6b67` / `#9aa3b0` | Same |
+| `action` → `accent-primary` | `#23439B` / `#A6BDF2` | `#23439b` / `#a6bdf2` | Same |
+| `action-hover` → `accent-primary-hover` | `#1A3478` / `#C2D2F7` | `#1a3478` / `#c2d2f7` | Same |
+| `on-action` → `on-accent` | `#FFFFFF` / `#0C1828` | `#ffffff` / `#0c1828` | Same |
+| `selected` → `bg-selected` | `#EDEFF5` / `#1F3556` | `#edeff5` / `#1f3556` | Same |
+| `pending` → `status-pending` | `var(--action)` / `var(--action)` | `var(--accent-primary)` / `var(--accent-primary)` | Same |
+| `pending-wash` → `status-pending-bg` | `#EDEFF5` / `#1B2F4C` | `#edeff5` / `#1b2f4c` | Same |
+| `secondary` → `status-success` | `#2A6B5F` / `#7FCAB8` | `#2a6b5f` / `#7fcab8` | Same |
+| `secondary-wash` → `status-success-bg` | `#E3EFEA` / `#123029` | `#e3efea` / `#123029` | Same |
+| `tertiary` → `note` | `#8C5728` / `#E1B386` | `#8c5728` / `#e1b386` | Same |
+| `tertiary-wash` → `note-bg` | `#F3EBE1` / `#33261A` | `#f3ebe1` / `#33261a` | Same |
+| `fault` → `status-error` | `#B8321C` / `#FF8E76` | `#b8321c` / `#ff8e76` | Same |
+| `fault-wash` → `status-error-bg` | `#F9E7E2` / `#3A1E1E` | `#f9e7e2` / `#3a1e1e` | Same |
+| `warn` → `status-warning` | `#75570C` / `#E6C46C` | `#75570c` / `#e6c46c` | Same |
+| `warn-wash` → `status-warning-bg` | `#F4ECD8` / `#332B17` | `#f4ecd8` / `#332b17` | Same |
+| `lane` → `bg-band` | `#F8F8F6` / `#152940` | `#f8f8f6` / `#152940` | Same |
+| `cat-1` → `cat-1` | `#005B9C` / `#5FA0D6` | `#005b9c` / `#5fa0d6` | Same |
+| `cat-2` → `cat-2` | `#017862` / `#3FB39B` | `#017862` / `#3fb39b` | Same |
+| `cat-3` → `cat-3` | `#E26922` / `#F2884A` | `#e26922` / `#f2884a` | Same |
+| `cat-4` → `cat-4` | `#B19168` / `#CDB08A` | `#b19168` / `#cdb08a` | Same |
+| `cat-5` → `cat-5` | `#665D72` / `#A598B8` | `#665d72` / `#a598b8` | Same |
+| `cat-6` → `cat-6` | `#A9604F` / `#D08A78` | `#a9604f` / `#d08a78` | Same |
+| `cat-7` → `cat-7` | `#00344C` / `#6AA3BF` | `#00344c` / `#6aa3bf` | Same |
+| Typography | v26 Jost body 15/24; h1 37/48; earlier app 13/15/19/28 | Jost headings, Next body, Mono data; 12/14/16/20/24/32; body 1.5, headings 1.2 | Newer design-system item 7 wins |
+| Weights / figures | Jost/Mono 300/400/500; partial tabular use | heading 300/400/500; Next 400/500; Mono 300/400/500; --figures inherited everywhere | Local faces; prescribed hierarchy |
+| Spacing / density | v26 app gap/padding 24, row 48, control 40 | 4/8/16/24/32/48/64 scale, gap/padding 24, row 48, control 40 | Same base density; owner’s full grid |
+| Shape | v26 radius 4/8/12 | 4/8/pill; buttons 8 | Newer design-system wins over radius-3 12 |
+| Motion | v26 120/200/320ms and prototype easing | 120/180/250ms, owner easing, press 0.98; reduced motion 0ms/scale 1 | Newer design-system, no layout motion |
+| Header / rail / icon | v26 rail 72, icon 24 | rail 72, item 64, header 64, icon 24/stroke 1.5 | Owner’s merged role tokens; header below 80 |
+| Ask width | prototype dock; earlier app 300 | 320 | Owner’s merged token; initially closed, instant layout allocation |
+| Shared sizes retained | no matching base token | column min 440, plant basis 296, detail grow 2, map 256, flow min 224, dialog 560, login 416 | Existing shared layout bounds, not protocol limits |
+| Flow / menu extras | no matching base token | flow edge width 280; menu layer 10 | Narrow centred statistics and role menu above the page, never screen-owned literals |
+| Small structural extras | prototype rules/icons | rule 1, focus 2, mark 8, disabled opacity 0.5, SR-only 1, link dash 4 4 | Border/focus, states, accessible hidden names and broken/testing wire pattern |
+| Modal backdrop / existing glyph | v26 backdrop black 0.32; existing arrow → | --scrim light rgba(17,17,17,0.32), dark rgba(0,0,0,0.56); --flow-arrow → | Owner’s merged backdrop role; original glyph retained for theme compatibility (current FlowMap uses SVG) |
+
+Font-file weights, SVG paths/coordinate halves and binary byte/time conversion factors are
+immutable representation/geometry, not operator settings. Operational limits and timings
+still come from the existing engine configuration.
+
+### Verification, failures resolved and limits
+
+- Scoped web gate completed: exact lockfile install; type check; ESLint/Stylelint; production
+  build; **105 component/policy tests passed**; four new formatting regressions passed separately;
+  dependency licences/advisories; browser design gate. The four existing conditional stale
+  metadata/region cases remain inapplicable; App tests exercise whole-view/individual-value
+  staleness. No new skipped test or weakened threshold.
+- After the first lint/policy failures, reused the unchanged completed npm install and verified
+  build while resuming the remaining gate steps through the same checks.py functions. No
+  repeated four-minute install. Final built JS/CSS and captures correspond to the current code.
+- **18 Cypress tests passed** (4 design checks + 14 layout/journey/reference checks), and the
+  final capture-only run repeated the 14 layout cases after the normal gate’s screenshot
+  cleanup. All screenshots below are the final successful run’s unmodified PNGs.
+- Fonts: all declared weights load locally, computed h1 is Jost 300/32px; no outside request.
+  Ask/dismissal survive reload; changed fault resurfaces; dismissing does not erase fault rows.
+  One primary on Home/Sources/Model/Naming in both themes, including contrast with Ask open.
+- Real native front-door **13 passed**, including audited workbook-equivalent confirm,
+  stale/hostile refusal, source filtering, custom owner level/empty owner and dictionary °C.
+  API contract/conformance **3 + 1 passed**, HTTP/front-door **21 passed**, compile-fail doc
+  test **1 passed**. Pinned Rust 1.99.1 fmt and affected-three-crate/all-target Clippy -D warnings
+  pass. Production native build and `target/debug/kyubi.exe --help` pass.
+- Load: unchanged 20,000-point overview limit first failed during concurrent work, then passed
+  in isolation at **945.715ms**. All 200 reading pages stayed below one second, **13.353s** total.
+  That passed scale case was reused rather than run again with the final 13 native tests.
+  Browser walks all 20 pages of 2,000 naming suggestions with one bounded page in the DOM.
+  These are read-view results, not collector capacity or an unlimited-catalogue claim.
+- Actual fixes from checks: boxed the optional machine detail rather than suppress enum-size
+  Clippy; reused dictionary unit_display rather than duplicating its table. Diagram labels
+  moved outside the SVG viewport; broken-link mark is an SVG path, not a one-character text
+  node. Fixed squeezed statistics columns and stretched header action found in visual review.
+- Keyboard kept the ten-second journey bound. Removed the unrelated 20ms fixture polling
+  stress and used shorter valid Tab directions; mutation invalidation still refreshes every
+  view immediately. Full suite passes; timeout was not increased.
+- Dependency policy: Stylelint 17.16.0 (MIT, compatible with pinned Node) and axe-core 4.14.1
+  (existing owner MPL tool exception; now also the required contrast tool). Neither ships in
+  the app. svg-tags 1.0.0 declares MIT in its legacy licenses array and LICENSE; npm omitted
+  that metadata from the lock. Extended the existing scanner to read version/name-matched
+  installed legacy metadata with path confinement. Unknown/mismatched/GPL metadata still
+  fails. **Six scanner tests passed**. No new licence or advisory exception.
+- Known tool notices: existing Node 22.20 versus jsdom’s newer patch recommendation, and
+  ESLint 9 support notice. No shipped runtime advisory. No live-plant, mobile, Linux,
+  Raspberry Pi or power-loss qualification is claimed in this UI pass.
+
+Decisions questioned rather than copied: a local collector cannot claim central totals,
+remote reach or signatures; unavailable regions remain. Approvals badge is labelled naming
+reviews, not signatures. Grouping uses the schema-declared owner’s containing node, not a
+hardcoded ISA Area field, so another hierarchy works without engine edits. Stored-byte
+capacity remains the measured volume’s capacity, not a configured WAL quota. Unknown
+output fault onset is not substituted with its last acknowledgement time.
+
+### Whole-window evidence
+
+1440 x 1000 application viewports, rail and top bar included, Ask initially closed in both
+built and reference for the owner’s chosen default. Disposable engine only. Reference Jost
+and Mono are served from the same pinned local files; Google font requests are blocked.
+Reference Sources/Model hide their fault band (0px); its visible Home band is **131px light /
+130.35px dark**, beside the built global band’s **82px**. Differences in sample counts are
+fixture/design data, not fabricated engine facts.
+
+| Screen/theme | Built | v26 reference |
+| --- | --- | --- |
+| Home / light | ![Built home light](first-slice-web/review3/home-light.png) | ![v26 home light](first-slice-web/review3/v26-home-light.png) |
+| Sources / light | ![Built sources light](first-slice-web/review3/sources-light.png) | ![v26 sources light](first-slice-web/review3/v26-sources-light.png) |
+| Model / light | ![Built model light](first-slice-web/review3/model-light.png) | ![v26 model light](first-slice-web/review3/v26-model-light.png) |
+| Home / dark | ![Built home dark](first-slice-web/review3/home-dark.png) | ![v26 home dark](first-slice-web/review3/v26-home-dark.png) |
+| Sources / dark | ![Built sources dark](first-slice-web/review3/sources-dark.png) | ![v26 sources dark](first-slice-web/review3/v26-sources-dark.png) |
+| Model / dark | ![Built model dark](first-slice-web/review3/model-dark.png) | ![v26 model dark](first-slice-web/review3/v26-model-dark.png) |
+
+Ask open: [light](first-slice-web/review3/ask-light.png),
+[dark](first-slice-web/review3/ask-dark.png). Additional banner crops:
+[light](first-slice-web/review3/banner-light.png), [dark](first-slice-web/review3/banner-dark.png).
+
+[Tutorial](../../docs/tutorials/first-slice.md),
+[design-system Before/After/Why](../../docs/designs/kyubi-design-system.md#before--after--why-verified-2026-11-18).
+BUILT is ready for the owner/reviewer’s live review, not acceptance of future features.

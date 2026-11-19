@@ -62,7 +62,34 @@
   "job": {
     "id": "change-1"
   },
+  "machines": {
+    "page": {
+      "items": [
+        {
+          "kind": "press",
+          "node": {
+            "children": 0,
+            "class": "press",
+            "id": "n1",
+            "label": "Press 1",
+            "level": "custom-owner",
+            "measures": 1
+          },
+          "place": "Packaging",
+          "requirements": [
+            "press must have temperature"
+          ],
+          "schema": "company-schema"
+        }
+      ],
+      "next": null
+    },
+    "places": 1,
+    "total": 1,
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
   "measures": {
+    "machine": null,
     "node": {
       "children": 0,
       "class": null,
@@ -156,6 +183,11 @@
       "limit": 1,
       "operation": "plant",
       "parent": "n1"
+    },
+    {
+      "after": null,
+      "limit": 1,
+      "operation": "machines"
     },
     {
       "after": null,

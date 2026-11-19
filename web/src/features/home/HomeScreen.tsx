@@ -1,3 +1,6 @@
+import { useAttention } from '../../app/Faults';
+import { Chip } from '../../components/Chip';
+import { SourceCell } from '../../components/SourceCell';
 import { Show } from '../../app/Polled';
 import { siteFlow, siteName, outputNodeState, useSite } from '../../app/site';
 import { useUrlState } from '../../app/url';
@@ -9,12 +12,12 @@ import { NumberedList } from '../../components/NumberedList';
 import { DetailList } from '../../components/DetailList';
 import { Table } from '../../components/Table';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Unavailable } from '../../components/Unavailable';
 import { en } from '../../strings/en';
 
 const h = en.home, r = en.r2;
 export function HomeScreen() {
   const [state] = useSite();
+  const attention = useAttention();
   const [selected, setSelected] = useUrlState('selected');
   return <Show state={state}>{(view) => {
     const o = view.overview, name = siteName(view), flow = siteFlow(view, 'sites');
@@ -23,21 +26,26 @@ export function HomeScreen() {
     const faults = stopped.length + o.outputs.filter((output) => outputNodeState(output) === 'stopped').length;
     const warningCount = warnings.length + o.outputs.filter((output) => outputNodeState(output) === 'warning').length;
     const output = o.outputs.find((output) => `output:${output.id}` === selected);
-    const affected = output === undefined ? [...stopped.map((source) => en.list([source.source, source.cause ?? en.sources.state[source.state]])), ...o.outputs.filter((item) => outputNodeState(item) === 'stopped').map((item) => en.list([item.id, item.cause ?? r.stopped]))] : [en.list([output.id, output.cause ?? (outputNodeState(output) === 'testing' ? r.testing : output.state ?? r.notSetup)])];
+    const affected = output === undefined ? [...stopped.map((source) => en.r3.affected(source.source, source.cause ?? en.sources.state[source.state])), ...o.outputs.filter((item) => outputNodeState(item) === 'stopped').map((item) => en.r3.affected(item.id, item.cause ?? r.stopped))] : [en.list([output.id, output.cause ?? (outputNodeState(output) === 'testing' ? r.testing : output.state ?? r.notSetup)])];
     return <>
-      <ScreenHeader title={name} sub={r.siteSummary(view.sources.length + view.not_shown, faults, warningCount)} />
+      <ScreenHeader title={r.allSites} sub={r.siteSummary(view.sources.length + view.not_shown, faults, warningCount)} />
       <ListDetail variant="overview" list={<>
-        <Panel title={h.map}><FlowMap columns={flow.columns} links={flow.links} selected={selected || `site:${o.site?.id ?? o.collector}`} onSelect={setSelected}><p className="panel-foot help">{r.crossSite}</p></FlowMap></Panel>
+        <Panel title={h.map} actions={<p className="help">{en.r3.pickSite}</p>}><FlowMap columns={flow.columns} links={flow.links} selected={selected || `site:${o.site?.id ?? o.collector}`} onSelect={setSelected}><p className="panel-foot help">{r.crossSite}</p></FlowMap></Panel>
         <Panel title={r.sites}><Table caption={r.sites} rows={[view]} rowKey={() => o.site?.id ?? o.collector} columns={[
-          { key: 'site', header: r.siteColumns.site, cell: () => name }, { key: 'sources', header: r.siteColumns.sources, cell: () => en.count(view.sources.length + view.not_shown) }, { key: 'outputs', header: r.siteColumns.outputs, cell: () => en.count(o.outputs.length + o.outputs_not_shown) },
-          { key: 'signatures', header: r.siteColumns.signatures, cell: () => en.unavailable }, { key: 'state', header: r.siteColumns.state, cell: () => <StatusBadge tone={faults > 0 ? 'fault' : warningCount > 0 ? 'warn' : 'ok'} label={faults > 0 ? r.flowStates.warning : warningCount > 0 ? r.late : r.healthy} /> },
+          { key: 'site', header: r.siteColumns.site, cell: () => <SourceCell name={name} detail={o.site?.purpose ?? r.siteSetup} /> }, { key: 'sources', header: r.siteColumns.sources, align: 'end', cell: () => en.r3.sourcesStopped(view.sources.length + view.not_shown, stopped.length) }, { key: 'outputs', header: r.siteColumns.outputs, align: 'end', cell: () => en.count(o.outputs.length + o.outputs_not_shown) },
+          { key: 'signatures', header: r.siteColumns.signatures, cell: () => en.unavailable },
         ]} /></Panel>
-        <Panel title={h.signatures}><div className="panel-body"><StatusBadge tone={o.needs_naming === 0 ? 'ok' : 'warn'} label={h.unsure(o.needs_naming)} /><a href="#/model?tab=naming">{h.review}</a><Unavailable /></div></Panel>
-      </>} detail={<Panel title={output?.id ?? name}><div className="panel-body"><DetailList rows={[
+        <Panel title={h.signatures} actions={<a className="btn-2" href="#/approvals">{en.r3.approvals}</a>}><Table caption={h.signatures} rows={o.needs_naming === 0 ? [] : [o]} rowKey={() => o.collector} columns={[
+          { key: 'site', header: en.r3.site, cell: () => <Chip>{name}</Chip> },
+          { key: 'item', header: en.r3.item, cell: () => h.unsure(o.needs_naming) },
+          { key: 'origin', header: en.r3.origin, cell: () => en.r3.mappingOrigin },
+          { key: 'review', header: en.r3.review, cell: () => <a href="#/model?tab=naming">{en.r3.review}</a> },
+        ]} /><p className="panel-foot help">{en.unavailable}</p></Panel>
+      </>} detail={<Panel title={output?.id ?? name} sub={output === undefined ? en.r3.siteDetail(o.site?.purpose ?? '', stopped[0]?.source ?? null, stopped[0]?.down_since_ms ?? null) : output.profile.protocol} actions={<StatusBadge tone={faults > 0 ? 'fault' : warningCount > 0 ? 'warn' : 'ok'} label={faults > 0 ? en.r3.affectedState : warningCount > 0 ? r.late : r.healthy} />}><div className="panel-body"><DetailList rows={[
         { label: r.affected, value: affected.length === 0 ? r.noFault : <NumberedList items={affected} /> },
-        { label: r.needs, value: <a href="#/model?tab=naming">{h.unsure(o.needs_naming)}</a> },
+        { label: r.needs, value: <div className="site-need">{view.sources.map((source) => <StatusBadge key={source.source} tone={source.state === 'stopped' || source.state === 'retrying' ? 'fault' : source.state === 'up' ? 'none' : 'warn'} label={source.source} />)}{o.outputs.map((item) => <StatusBadge key={item.id} tone={outputNodeState(item) === 'stopped' ? 'fault' : 'none'} label={item.id} />)}</div> },
         { label: r.reaches, value: <><p>{en.list(o.outputs.map((item) => item.id)) || en.sources.noOutputs}</p><p className="help">{r.crossSite}</p></> },
-      ]} /></div></Panel>} />
+      ]} /><a className={attention.visible ? 'btn-2' : 'btn'} data-primary={attention.visible ? undefined : true} href="#/sources">{en.r3.openSite(name)}</a></div></Panel>} />
     </>;
   }}</Show>;
 }

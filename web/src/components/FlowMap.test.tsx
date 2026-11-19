@@ -23,7 +23,7 @@ describe('the shared flow map', () => {
     const links = inputs.map((input, index) => ({ id: input.id, from: input.id, to: node.id, state: index === 0 ? 'broken' : 'testing' } satisfies import('./FlowMap').FlowLink));
     const view = render(<FlowMap columns={[{ id: 'in', title: 'Sources', nodes: inputs }, { id: 'out', title: 'Edge', nodes: [node] }]} links={links} selected="" onSelect={() => undefined} />);
     expect(screen.getAllByRole('button')).toHaveLength(50);
-    expect(view.container.querySelectorAll('.wire-broken path')).toHaveLength(1);
+    expect(view.container.querySelectorAll('.wire-broken > path')).toHaveLength(1);
     expect(view.container.querySelectorAll('.wire-testing path')).toHaveLength(48);
     expect(view.container.querySelector('.node-stopped')?.textContent).toContain(en.r2.flowStates.stopped);
     expect(within(screen.getByRole('list', { name: en.r2.links })).getAllByRole('listitem')).toHaveLength(49);
@@ -37,10 +37,10 @@ describe('the one fault banner', () => {
     const fault = { id: 'a', name: 'Press', reason: 'Disconnected', since: 0, reaches: 'Local archive', action: { label: 'Open source', href: '#/sources' } };
     view.rerender(<FaultBanner state={{ kind: 'faults', faults: [fault, { ...fault, id: 'b', name: 'Meter' }] }} now={4000} />);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
-    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.getAllByRole('link')).toHaveLength(2);
     expect(screen.queryByText('Meter')).toBeNull();
     fireEvent.click(screen.getByRole('button'));
-    expect(screen.getByText('Meter')).toBeTruthy();
+    expect(screen.getByText('Meter: Disconnected')).toBeTruthy();
     expectAccessible(view.container);
   });
 });

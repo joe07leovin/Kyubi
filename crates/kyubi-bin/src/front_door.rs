@@ -203,6 +203,7 @@ struct Prepared {
     tree: HashMap<Option<api::Name>, Vec<api::PlantNode>>,
     unmapped: api::Unmapped,
     words: Vec<api::UnknownWord>,
+    machines: Vec<api::MachineView>,
     bindings: HashMap<api::Name, Vec<usize>>,
     nodes: HashMap<api::Name, (api::PlantNode, Option<api::PlantNode>)>,
 }
@@ -326,6 +327,7 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
             nodes.insert(node.id.clone(), (node.clone(), parent_node.clone()));
         }
     }
+    let machines = views::machine_inventory(&nodes, &channels);
     let ontology = crate::ontology::selected(channels.ontology.as_ref());
     let check = kyubi_context::mapping_ontology::check_ontology(&ontology, &rows);
     let words = check
@@ -351,6 +353,7 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
             not_in_mapping: model.not_in_mapping as u64,
         },
         words,
+        machines,
         bindings,
         nodes,
     })
@@ -903,6 +906,21 @@ impl Ports {
             } => self
                 .readings(source.as_deref(), after.as_ref(), limit)
                 .map(R::Readings),
+            Q::Machines { after, limit } => {
+                let p = self.prepared()?;
+                Ok(R::Machines(api::MachinesView {
+                    view: p.view,
+                    total: p.machines.len() as u64,
+                    places: p
+                        .machines
+                        .iter()
+                        .filter(|m| !m.place.is_empty())
+                        .map(|m| &m.place)
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .len() as u64,
+                    page: page(&p.machines, after.as_ref(), limit)?,
+                }))
+            }
             Q::Measures {
                 parent,
                 after,

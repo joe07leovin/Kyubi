@@ -12,6 +12,17 @@ const HOUR_S = 3600;
 const DAY_S = 86_400;
 
 const count = (n: number) => counted.format(n);
+const shortClock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+// Binary byte magnitudes, the immutable representation of the storage measurements.
+const BYTE_STEP = 1024;
+const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+const byteNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+function bytes(value: number): string {
+  let unit = 0, amount = value;
+  while (amount >= BYTE_STEP && unit + 1 < BYTE_UNITS.length) { amount /= BYTE_STEP; unit += 1; }
+  return `${byteNumber.format(amount)} ${BYTE_UNITS[unit] ?? 'B'}`;
+}
+const plural = (n: number, singular: string, many: string) => `${count(n)} ${n === 1 ? singular : many}`;
 
 /** How old something is, in the largest whole unit: "4 s", "3 min", "2 h", "5 d". */
 function age(ms: number): string {
@@ -34,25 +45,45 @@ function when(at: number, now: number): string {
 }
 
 export const en = {
+  shortWhen: (at: number) => shortClock.format(at),
+  r3: {
+    namingReviews: (n: number) => `${plural(n, 'naming review', 'naming reviews')} awaiting attention; signatures are not available in this version.`,
+    rightChevron: '\u203a', downChevron: '\u2304', fault: 'Fault.', colon: ': ', stoppedAt: (name: string) => `${name} stopped`, at: (time: string) => `at ${time}`,
+    connected: (n: number) => `${count(n)} connected`, retry: 'Try again', seeImpact: 'See the impact', hideFault: 'Hide this fault until it changes', closeAsk: 'Hide Ask', lastKnown: 'Values are last known, not live.',
+    more: (more: number, faults: number, warnings: number) => `Show ${count(more)} more: ${plural(faults, 'fault', 'faults')}, ${plural(warnings, 'warning', 'warnings')}`,
+    askIntro: 'You can ask about this page. Answers and proposals are not available in this version.',
+    questions: { Home: ['What depends on this site?', 'Which systems need attention?'], Sources: ['Why is this source stopped?', 'Which tags have no name yet?', 'Add a source'], Model: ['What does this machine measure?', 'Where do these readings go?', 'Add context from a drawing'] } satisfies Record<string, readonly string[]>,
+    generalQuestions: ['What can I do on this page?'],
+    affectedState: 'Affected', siteDetail: (purpose: string, fault: string | null, at: number | null) => `${purpose}${fault === null ? '' : `. ${fault} stopped${at === null ? '' : ` at ${shortClock.format(at)}`}`}`,
+    pickSite: 'Pick any site or shared system to see what depends on it.', whatShare: 'What they share', broken: 'Broken', late: 'Late',
+    openSite: (site: string) => `Open ${site}`, approvals: 'Open approvals', site: 'Site', item: 'Item', origin: 'Origin', review: 'Review', mappingOrigin: 'Stored naming proposals',
+    affected: (name: string, reason: string) => `${name} is affected: ${reason}.`, dependencies: 'Systems this site depends on',
+    sourcesStopped: (n: number, stopped: number) => `${count(n)}, ${count(stopped)} stopped`,
+    nothingSince: (time: string) => `Nothing read since ${time}`, replaceHelp: 'Replacing a reviewed connection is not available in this version.',
+    modelSub: (site: string) => `${site} as built: its machines, what they measure, how they connect, and what each type means. Change anything by asking; it waits in Approvals.`,
+    machines: (n: number, places: number) => `${plural(n, 'machine', 'machines')} in ${plural(places, 'place', 'places')}`,
+    noPlace: 'Place not declared', noType: 'Type not declared', noSchema: 'Schema not declared', typeFrom: (type: string, place: string, schema: string) => `A ${type}, ${place}. Type from ${schema}.`,
+    leaves: 'How it leaves Kyubi', requirementsMissing: 'No must-have statement is declared for this type.', drawingMissing: 'Adding a drawing is not available in this version.',
+  },
   product: 'Kyubi',
   r2: {
     unnamedSite: 'Site not named', siteSetup: 'Set the site identity and purpose in screens.toml.',
     sourcesTitle: (site: string) => `${site} sources`, allSites: 'All sites', breadcrumb: (place: string) => `All sites > ${place}`, siteScope: 'Site',
-    summary: (sources: number, stopped: number) => `${count(sources)} sources, ${count(stopped)} stopped.`,
+    summary: (sources: number, stopped: number) => `${plural(sources, 'source', 'sources')}, ${count(stopped)} stopped.`,
     writes: 'Writes never come from here: they go through the command gateway and need a second signer.',
     install: 'Install an adapter', addSource: 'Add a source', addDrawing: 'Add a drawing', replace: 'Replace', reviewed: 'Reviewed.',
     commandHelp: 'Command help', close: 'Close', installHelp: 'Install a reviewed adapter package', sourceHelp: 'Prepare a source connection',
-    missing: (n: number) => `Missing (${count(n)})`, profileMissing: 'No reviewed package is recorded.', addressMissing: 'No physical address declared.',
-    sourceSubtitle: (tags: number, adapter: string) => `${count(tags)} tags, read with ${adapter}`,
+    missing: (n: number) => `Missing, ${count(n)}`, profileMissing: 'No reviewed package is recorded.', addressMissing: 'No physical address declared.',
+    sourceSubtitle: (tags: number, adapter: string) => `${plural(tags, 'tag', 'tags')}, read with ${adapter}`,
     outputSubtitle: (format: string, where: string) => `Sends with ${format}, ${where}`,
-    runtimes: 'Source workers connected', named: 'Tags named', assets: 'Named assets', locally: 'Stored locally', uplink: 'Uplink',
-    unmeasured: 'Not measured yet', noQuota: 'Volume capacity, not a WAL quota', storage: (used: number, capacity: number) => `${count(used)} B of ${count(capacity)} B volume capacity`,
+    runtimes: 'Runtimes', named: 'Tags named', assets: 'Assets', locally: 'Stored locally', uplink: 'Uplink',
+    unmeasured: 'Not measured yet', noQuota: 'Volume capacity, not a WAL quota', storage: (used: number, capacity: number) => `${bytes(used)} of ${bytes(capacity)}`,
     discovery: 'New device found', discoveryMissing: 'Device discovery is not available in this version.', found: 'Found, not read', askSource: 'Add a source with Ask',
-    network: 'Listening range', noKind: 'Not classified', noUnit: 'No unit set', partOf: 'Part of', measures: (n: number) => `${count(n)} measures`,
-    siteSummary: (sources: number, faults: number, warnings: number) => `${count(sources)} sources, ${count(faults)} faults, ${count(warnings)} warnings. Signatures waiting: not available in this version.`,
+    network: 'Listening range', noKind: 'Not classified', noUnit: 'No unit set', partOf: 'Part of', measures: (n: number) => plural(n, 'measure', 'measures'),
+    siteSummary: (_sources: number, faults: number, warnings: number) => `${plural(1, 'site', 'sites')}. ${plural(faults, 'fault', 'faults')}, ${plural(warnings, 'warning', 'warnings')}. Signatures waiting: not available in this version.`,
     sites: 'Sites', siteColumns: { site: 'Site', sources: 'Sources', outputs: 'Outputs', signatures: 'Signatures', state: 'State' },
     affected: 'Affected now', needs: 'Needs', reaches: 'Also reaches', noFault: 'No fault reported.', crossSite: 'Other sites are not available in this version.',
-    shared: 'Shared systems', edge: 'Kyubi edge', sources: 'Sources', outputs: 'Outputs', flow: 'Data flow',
+    shared: 'What they share', edge: 'Kyubi edge', sources: 'Sources', outputs: 'Outputs', flow: 'Data flow',
     notSetup: 'Not set up', testing: 'In testing', stopped: 'Stopped', late: 'Late', healthy: 'Working', sending: 'Sending',
     faultTitle: 'A connection needs attention', more: (n: number) => `Show ${count(n)} more`, openSource: 'Open source', openOutputs: 'See outputs',
     routing: 'Known outputs of this collector; effects beyond it are not established.', oldView: 'This view is not live: its observations are old.',
@@ -62,7 +93,7 @@ export const en = {
     askMissing: 'Ask is not set up here', beside: (screen: string) => `Beside you on ${screen}`, askInput: 'Ask about this screen', send: 'Send', newAsk: 'New',
     rolesMissing: 'Roles are not set up here', dark: 'Dark', light: 'Light', lastKnown: 'Last observed', loadMore: 'More items are outside this page.',
   },
-  absent: '—',
+  absent: 'Not set',
   unavailable: 'Not available in this version.',
   viewingAs: 'Viewing as',
   ask: 'Ask',
@@ -143,10 +174,10 @@ export const en = {
     outputs: (n: number) => `${count(n)} outputs observed`,
     noOutputs: 'No output has reported status yet.',
     sources: 'Sources',
-    sourcesSummary: (reading: number, all: number) => `${count(reading)} of ${count(all)} sources reading`,
+    sourcesSummary: (reading: number, all: number) => `${count(reading)} of ${plural(all, 'source', 'sources')} reading`,
     notReading: 'Not reading',
     attention: 'Needs you',
-    unsure: (n: number) => `${count(n)} tags Kyubi is not sure of`,
+    unsure: (n: number) => `${plural(n, 'tag', 'tags')} Kyubi is not sure of`,
     review: 'Review them in Model',
     allSure: 'Every tag is mapped or answered.',
     noSources: 'No sources are reporting yet. Start Kyubi with a connection configured, then wait one refresh.',
@@ -155,7 +186,7 @@ export const en = {
   sources: {
     title: 'Sources',
     sub: 'Each connection, whether it is reading, and the latest reading of every point.',
-    connections: 'Connections',
+    connections: 'Sources',
     tabs: { systems: 'Systems', schema: 'Schema', documents: 'Documents', missing: 'Missing' },
     sections: 'Sources sections',
     flow: 'Data flow',
@@ -175,13 +206,13 @@ export const en = {
     sourcePageEmpty: 'No readings for this source on this page. Use Next page to continue.',
     empty: 'No source is reporting. Kyubi writes its status every few seconds while it runs; if this stays empty, check that a connection is configured and enabled.',
     sampled: 'Status from',
-    notShown: (n: number) => `${count(n)} more sources not shown.`,
+    notShown: (n: number) => `${plural(n, 'more source', 'more sources')} not shown.`,
     columns: { source: 'Source', profile: 'Profile', state: 'State', cause: 'Cause', since: 'Down since', last: 'Last reading', received: 'Readings' },
     state: {
       up: 'Reading',
       stale: 'No new readings',
-      retrying: 'Down, trying again',
-      stopped: 'Stopped',
+      retrying: 'Fault',
+      stopped: 'Fault',
       unknown: 'Unknown',
     } satisfies Record<SourceState, string>,
     nextTry: (at: number, now: number) => `Next try at ${when(at, now)}`,
@@ -237,7 +268,7 @@ export const en = {
     working: 'Recording the change…',
     done: 'Recorded in the mapping history.',
     sureTitle: (name: string) => `Confirm ${name}?`,
-    sureAlike: (name: string, n: number) => `Confirm ${name} and ${count(n)} tags like it?`,
+    sureAlike: (name: string, n: number) => `Confirm ${name} and ${plural(n, 'tag', 'tags')} like it?`,
     sureBody: 'This is recorded in the mapping history, exactly as an import of the workbook.',
     words: 'Words the dictionary does not know',
     wordsEmpty: 'Every word in the mapping is in the dictionary.',

@@ -67,4 +67,8 @@ export const scopedReadings = (body: Record<string, unknown>) => {
   const items = readings.page.items.filter((item) => body.source === null || item.source === body.source);
   return { status: 200, body: { ...readings, total: items.length, page: { items, next: null } } };
 };
-export const measures = { view: 'view-1', node: plant.page.items[0], parent: null, total: 1, page: { next: null, items: [{ tag: { device: 'press-1', address: 'D:100' }, measure: 'oil temperature', kind: 'reading', unit: 'degC', reading: liveReading }] } };
+export const measures = { machine: null, view: 'view-1', node: plant.page.items[0], parent: null, total: 1, page: { next: null, items: [{ tag: { device: 'press-1', address: 'D:100' }, measure: 'oil temperature', kind: 'reading', unit: 'degC', reading: liveReading }] } };
+
+export const machine = { node: { measures: 1, id: 'm1', level: 'owner', label: 'Press 1', class: 'press', children: 1 }, place: 'Packaging hall', schema: 'company-schema', kind: 'press', requirements: ['press must have temperature'] };
+export const machines = { view: 'view-1', total: 1, places: 1, page: { items: [machine], next: null } };
+export const machineMeasures = { ...measures, machine, node: machine.node, parent: plant.page.items[0] ?? null, page: { next: null, items: measures.page.items.map((item) => ({ ...item, unit: '°C' })) } };

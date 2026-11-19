@@ -1,9 +1,19 @@
 // Static files only: no CDN, no external font, no runtime request outside the same origin.
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const fontRoot = join(import.meta.dirname, 'src/fonts');
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), {
+    name: 'local-font-notices',
+    generateBundle() {
+      const notices = readdirSync(fontRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => readFileSync(join(fontRoot, entry.name, 'OFL.txt'), 'utf8'));
+      this.emitFile({ type: 'asset', fileName: 'font-licences.txt', source: [readFileSync(join(fontRoot, 'NOTICE.md'), 'utf8'), ...notices].join('\n\n') });
+    },
+  }],
   base: '/',
   build: {
     outDir: 'dist',

@@ -37,6 +37,7 @@ impl Serialize for Look<'_> {
             LookReply::Sources(value) => value.serialize(s),
             LookReply::Readings(value) => value.serialize(s),
             LookReply::Plant(value) => value.serialize(s),
+            LookReply::Machines(value) => value.serialize(s),
             LookReply::Measures(value) => value.serialize(s),
             LookReply::Unsure(value) => value.serialize(s),
             LookReply::UnknownWords(value) => value.serialize(s),

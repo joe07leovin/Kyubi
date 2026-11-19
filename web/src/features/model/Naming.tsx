@@ -1,3 +1,4 @@
+import { useAttention } from '../../app/Faults';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MappingEdit, UnsureTag, UnsureView } from '../../api/types';
@@ -18,7 +19,7 @@ interface Ask {
   readonly title: string;
 }
 
-function Correction({ tag, view, onAsk, onCancel }: { readonly tag: UnsureTag; readonly view: UnsureView; readonly onAsk: (cells: Record<string, string>) => void; readonly onCancel: () => void }) {
+function Correction({ tag, view, onAsk, onCancel, intent }: { readonly tag: UnsureTag; readonly view: UnsureView; readonly onAsk: (cells: Record<string, string>) => void; readonly onCancel: () => void; readonly intent: 'primary' | 'secondary' }) {
   const [cells, setCells] = useState<Record<string, string>>(() =>
     Object.fromEntries(view.columns.map((c) => [c.column, tag.guess.find((g) => g.column === c.header)?.value ?? ''])),
   );
@@ -54,7 +55,7 @@ function Correction({ tag, view, onAsk, onCancel }: { readonly tag: UnsureTag; r
         );
       })}
       <div className="acts">
-        <button type="submit" className="btn">
+        <button type="submit" className={intent === 'primary' ? 'btn' : 'btn-2'}>
           {m.saveCorrection}
         </button>
         <button type="button" className="btn-2" onClick={onCancel}>
@@ -66,12 +67,12 @@ function Correction({ tag, view, onAsk, onCancel }: { readonly tag: UnsureTag; r
 }
 
 /** A tag the check would accept: confirm it (with its look-alikes) or correct it. */
-function ConfirmActions({ tag, onAsk, onCorrect }: { readonly tag: UnsureTag; readonly onAsk: (a: Ask) => void; readonly onCorrect: () => void }) {
+function ConfirmActions({ tag, onAsk, onCorrect, intent }: { readonly tag: UnsureTag; readonly onAsk: (a: Ask) => void; readonly onCorrect: () => void; readonly intent: 'primary' | 'secondary' }) {
   return (
     <div className="acts">
       <button
         type="button"
-        className="btn"
+        className={intent === 'primary' ? 'btn' : 'btn-2'} data-primary={intent === 'primary' ? true : undefined}
         onClick={() => {
           onAsk({ edit: { edit: 'confirm', tag: tag.tag }, title: m.sureTitle(tag.name) });
         }}
@@ -97,17 +98,17 @@ function ConfirmActions({ tag, onAsk, onCorrect }: { readonly tag: UnsureTag; re
 }
 
 /** A tag the check would refuse as it stands: the only way on is to correct it. */
-function CorrectActions({ onCorrect }: { readonly onCorrect: () => void }) {
+function CorrectActions({ onCorrect, intent }: { readonly onCorrect: () => void; readonly intent: 'primary' | 'secondary' }) {
   return (
     <div className="acts">
-      <button type="button" className="btn" onClick={onCorrect}>
+      <button type="button" className={intent === 'primary' ? 'btn' : 'btn-2'} data-primary={intent === 'primary' ? true : undefined} onClick={onCorrect}>
         {m.correct}
       </button>
     </div>
   );
 }
 
-function Tag({ tag, view, onAsk }: { readonly tag: UnsureTag; readonly view: UnsureView; readonly onAsk: (a: Ask) => void }) {
+function Tag({ tag, view, onAsk, intent }: { readonly tag: UnsureTag; readonly view: UnsureView; readonly onAsk: (a: Ask) => void; readonly intent: 'primary' | 'secondary' }) {
   const [correcting, setCorrecting] = useState(false);
   const correct = useCallback(() => {
     setCorrecting(true);
@@ -132,7 +133,7 @@ function Tag({ tag, view, onAsk }: { readonly tag: UnsureTag; readonly view: Uns
           )}
         </dl>
         {correcting ? (
-          <Correction
+          <Correction intent={intent}
             tag={tag}
             view={view}
             onCancel={() => {
@@ -143,9 +144,9 @@ function Tag({ tag, view, onAsk }: { readonly tag: UnsureTag; readonly view: Uns
             }}
           />
         ) : sure ? (
-          <ConfirmActions tag={tag} onAsk={onAsk} onCorrect={correct} />
+          <ConfirmActions intent={intent} tag={tag} onAsk={onAsk} onCorrect={correct} />
         ) : (
-          <CorrectActions onCorrect={correct} />
+          <CorrectActions intent={intent} onCorrect={correct} />
         )}
       </article>
     </li>
@@ -163,28 +164,29 @@ function Groups({ tags, view, onAsk }: { readonly tags: readonly UnsureTag[]; re
     }
     return [...grouped.values()];
   }, [tags]);
-  return <>{groups.map((group) => {
+  const attention = useAttention();
+  return <>{groups.map((group, position) => {
     const first = group[0];
-    return first === undefined ? null : <Group key={`${first.tag.device}\u0000${first.tag.address}`} tags={group} view={view} onAsk={onAsk} />;
+    return first === undefined ? null : <Group key={`${first.tag.device}\u0000${first.tag.address}`} intent={position === 0 && !attention.visible ? 'primary' : 'secondary'} tags={group} view={view} onAsk={onAsk} />;
   })}</>;
 }
 
-function Group({ tags, view, onAsk }: { readonly tags: readonly UnsureTag[]; readonly view: UnsureView; readonly onAsk: (a: Ask) => void }) {
+function Group({ tags, view, onAsk, intent }: { readonly tags: readonly UnsureTag[]; readonly view: UnsureView; readonly onAsk: (a: Ask) => void; readonly intent: 'primary' | 'secondary' }) {
   const [reviewing, setReviewing] = useState(false);
   const [index, setIndex] = useState(0);
   const tag = tags[index] ?? tags[0];
   if (tag === undefined) { return null; }
-  if (tags.length === 1) { return <Tag tag={tag} view={view} onAsk={onAsk} />; }
+  if (tags.length === 1) { return <Tag intent={intent} tag={tag} view={view} onAsk={onAsk} />; }
   return <li className="tag"><article aria-label={m.group(tag.look_alikes + 1)}>
     <h3 className="h3">{m.group(tag.look_alikes + 1)}</h3><span className="tag-name mono">{tag.name}</span>
     <p>{en.list(tag.guess.map((cell) => en.cell(cell.column, cell.value)))}</p>
     <p className="help">{tag.reason}</p>
     <p className="help">{m.groupScope(tags.length)}</p>
     <div className="acts">
-      {tag.problems.length === 0 && tag.look_alikes > 0 ? <button type="button" className="btn" onClick={() => { onAsk({ edit: { edit: 'confirm_look_alikes', tag: tag.tag }, title: m.sureAlike(tag.name, tag.look_alikes) }); }}>{m.confirmAlike(tag.look_alikes)}</button> : null}
-      <button type="button" className="btn-2" aria-expanded={reviewing} onClick={() => { setReviewing(!reviewing); }}>{m.reviewEach}</button>
+      {tag.problems.length === 0 && tag.look_alikes > 0 ? <button type="button" className={intent === 'primary' && !reviewing ? 'btn' : 'btn-2'} data-primary={intent === 'primary' && !reviewing ? true : undefined} onClick={() => { onAsk({ edit: { edit: 'confirm_look_alikes', tag: tag.tag }, title: m.sureAlike(tag.name, tag.look_alikes) }); }}>{m.confirmAlike(tag.look_alikes)}</button> : null}
+      <button type="button" className={intent === 'primary' && !reviewing && !(tag.problems.length === 0 && tag.look_alikes > 0) ? 'btn' : 'btn-2'} aria-expanded={reviewing} onClick={() => { setReviewing(!reviewing); }}>{m.reviewEach}</button>
     </div>
-    {reviewing ? <><p>{en.pager.range(index + 1, index + 1, tags.length)}</p><ul className="plain"><Tag key={tag.tag.address} tag={tag} view={view} onAsk={onAsk} /></ul><button type="button" className="btn-2" disabled={index + 1 >= tags.length} onClick={() => { setIndex(index + 1); }}>{m.nextTag}</button></> : null}
+    {reviewing ? <><p>{en.pager.range(index + 1, index + 1, tags.length)}</p><ul className="plain"><Tag intent={intent} key={tag.tag.address} tag={tag} view={view} onAsk={onAsk} /></ul><button type="button" className="btn-2" disabled={index + 1 >= tags.length} onClick={() => { setIndex(index + 1); }}>{m.nextTag}</button></> : null}
   </article></li>;
 }
 

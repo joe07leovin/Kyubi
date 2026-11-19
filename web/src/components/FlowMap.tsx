@@ -7,7 +7,7 @@ import type { Fact } from './DetailList';
 
 export type NodeState = 'ok' | 'warning' | 'stopped' | 'not_set_up' | 'testing';
 export type LinkState = 'ok' | 'broken' | 'late' | 'testing';
-export interface FlowNode { readonly id: string; readonly name: string; readonly subtitle: string; readonly state: NodeState; readonly warning?: string | null; readonly stats?: readonly Fact[] }
+export interface FlowNode { readonly id: string; readonly name: string; readonly subtitle: string; readonly state: NodeState; readonly warning?: string | null; readonly stats?: readonly Fact[]; readonly since?: string | null }
 export interface FlowColumn { readonly id: string; readonly title: string; readonly nodes: readonly FlowNode[] }
 export interface FlowLink { readonly id: string; readonly from: string; readonly to: string; readonly state: LinkState }
 export interface FlowMapProps { readonly columns: readonly FlowColumn[]; readonly links: readonly FlowLink[]; readonly selected: string; readonly onSelect: (id: string) => void; readonly children?: ReactNode }
@@ -16,6 +16,7 @@ const tones = { ok: 'ok', warning: 'warn', stopped: 'fault', not_set_up: 'none',
 export function NodeBox({ node, selected, onSelect }: { readonly node: FlowNode; readonly selected: string; readonly onSelect: (id: string) => void }) {
   return <div className={`node-box node-${node.state}`} data-flow-node={node.id}>
     <button type="button" className="node-select" aria-pressed={selected === node.id} onClick={() => { onSelect(node.id); }}><strong>{node.name}</strong><span className="help">{node.subtitle}</span><StatusBadge tone={tones[node.state]} label={en.r2.flowStates[node.state]} /></button>
+    {node.since ? <p className="help node-message">{node.since}</p> : null}
     {node.warning ? <p className="help node-message">{node.warning}</p> : null}
     {node.stats === undefined ? null : <StatsCard rows={node.stats} />}
   </div>;
@@ -49,11 +50,12 @@ export function FlowMap({ columns, links, selected, onSelect, children }: FlowMa
   }, [columns, links]);
   const names = new Map(columns.flatMap((column) => column.nodes.map((node) => [node.id, node.name])));
   return <>
-    {names.size === 0 ? <EmptyState text={en.r2.flowEmpty} /> : <div className="flow-map-scroll"><div className="flow-map" ref={root}>
-      <svg className="flow-wires" aria-hidden="true">{wires.map((wire) => <g key={wire.id} className={`wire wire-${wire.state}`}><path d={wire.path} />{wire.state === 'broken' ? <text x={wire.x} y={wire.y}>{en.r2.brokenMark}</text> : null}</g>)}</svg>
-      {columns.map((column) => <section key={column.id} className="flow-column" aria-label={column.title}><h3 className="caption">{column.title}</h3>{column.nodes.map((node) => <NodeBox key={node.id} node={node} selected={selected} onSelect={onSelect} />)}</section>)}
+    {names.size === 0 ? <EmptyState text={en.r2.flowEmpty} /> : <div className="flow-map-scroll"><div className="flow-headings">{columns.map((column) => <h3 key={column.id} className={`caption flow-heading${column.nodes.some((node) => node.stats !== undefined) ? ' flow-heading-stats' : ''}`}>{column.title}</h3>)}</div><div className="flow-map" ref={root}>
+      <svg className="flow-wires" aria-hidden="true">{wires.map((wire) => <g key={wire.id} className={`wire wire-${wire.state}`}><path d={wire.path} />{wire.state === 'broken' ? <g className="wire-break" transform={`translate(${String(wire.x)} ${String(wire.y)})`}><path d="M -4 -4 L 4 4 M 4 -4 L -4 4" /></g> : null}</g>)}</svg>
+      {columns.map((column) => <section key={column.id} className="flow-column" aria-label={column.title}>{column.nodes.map((node) => <NodeBox key={node.id} node={node} selected={selected} onSelect={onSelect} />)}</section>)}
     </div></div>}
     <ul className="sr-only" aria-label={en.r2.links}>{links.map((link) => <li key={link.id}>{en.r2.link(names.get(link.from) ?? link.from, names.get(link.to) ?? link.to, en.r2.linkStates[link.state])}</li>)}</ul>
+    <div className="flow-legend"><span className="broken">{en.r3.broken}</span><span className="late">{en.r3.late}</span></div>
     {children}
   </>;
 }

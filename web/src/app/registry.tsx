@@ -7,7 +7,7 @@ import { SourcesScreen } from '../features/sources/SourcesScreen';
 import type { Strings } from '../strings/en';
 import { icons } from './icons';
 
-export type View = 'status' | 'sources' | 'readings' | 'plant' | 'unsure' | 'unknown_words';
+export type View = 'status' | 'sources' | 'readings' | 'machines' | 'measures' | 'unsure' | 'unknown_words';
 
 export interface ScreenEntry {
   readonly id: keyof Strings['nav'] & keyof typeof icons;
@@ -24,7 +24,7 @@ export const screens: readonly ScreenEntry[] = [
   { id: 'sources', route: '#/sources', views: ['status', 'sources', 'readings'], Screen: SourcesScreen, placement: 'top' },
   { id: 'approvals', route: '#/approvals', views: [], Screen: null, placement: 'top' },
   { id: 'rules', route: '#/rules', views: [], Screen: null, placement: 'top' },
-  { id: 'model', route: '#/model', views: ['plant', 'unsure', 'unknown_words'], Screen: ModelScreen, placement: 'top' },
+  { id: 'model', route: '#/model', views: ['machines', 'measures', 'unsure', 'unknown_words'], Screen: ModelScreen, placement: 'top' },
   { id: 'outputs', route: '#/outputs', views: [], Screen: null, placement: 'top' },
   { id: 'settings', route: '#/settings', views: [], Screen: null, placement: 'end' },
 ];

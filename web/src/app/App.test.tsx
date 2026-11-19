@@ -24,10 +24,41 @@ async function logIn(routes: Record<string, Handler>, screenSettings = settings)
 
 beforeEach(() => {
   window.sessionStorage.clear();
+  window.localStorage.clear();
   window.location.hash = '#/';
 });
 
 describe('App', () => {
+  it('starts with Ask closed and remembers opening, closing and theme without changing the URL', async () => {
+    const { fake, unmount } = await logIn({ 'look:sources': ok(sources) });
+    expect(screen.queryByRole('complementary', { name: en.ask })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: en.ask }));
+    expect(screen.getByRole('complementary', { name: en.ask })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: en.r2.dark }));
+    expect(window.location.hash).not.toContain('ask=');
+    unmount();
+    render(<App fetcher={fake.fetcher} now={() => NOW} />);
+    expect(await screen.findByRole('complementary', { name: en.ask })).toBeTruthy();
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    fireEvent.click(screen.getByRole('button', { name: en.r3.closeAsk }));
+    expect(screen.queryByRole('complementary', { name: en.ask })).toBeNull();
+    expect(window.localStorage.getItem('kyubi.viewer.preferences.v1')).not.toContain('good-token');
+  });
+
+  it('remembers dismissal of this fault through reload but resurfaces a changed fault', async () => {
+    let current = sources;
+    const { fake, unmount } = await logIn({ 'look:sources': () => ({ status: 200, body: current }) }, { ...settings, refresh_ms: 20 });
+    await screen.findByRole('alert', { name: en.r2.faultTitle });
+    fireEvent.click(screen.getByRole('button', { name: en.r3.hideFault }));
+    expect(screen.queryByRole('alert', { name: en.r2.faultTitle })).toBeNull();
+    unmount();
+    render(<App fetcher={fake.fetcher} now={() => NOW} />);
+    await screen.findByText(en.r2.siteSummary(2, 1, 0));
+    expect(screen.queryByRole('alert', { name: en.r2.faultTitle })).toBeNull();
+    current = { ...sources, sources: sources.sources.map((source) => ({ ...source, down_since_ms: NOW })) };
+    expect(await screen.findByRole('alert', { name: en.r2.faultTitle })).toBeTruthy();
+  });
+
   it('asks for the login first and refuses a wrong token', async () => {
     const fake = fakeEngine({ 'look:screens': refuse(401, 'unauthorized') });
     const { container } = render(<App fetcher={fake.fetcher} />);
@@ -43,8 +74,8 @@ describe('App', () => {
     expect(await screen.findByText(en.r2.siteSummary(2, 1, 0))).toBeTruthy();
     const down = screen.getByRole('alert', { name: en.r2.faultTitle });
     expect(down.textContent).toContain('press-2');
-    expect(down.textContent).toContain('connection refused');
-    expect(await screen.findAllByText(en.home.unsure(1))).toHaveLength(2);
+    expect(down.textContent).toContain('stopped');
+    expect(await screen.findAllByText(en.home.unsure(1))).toHaveLength(1);
     expectAccessible(container);
   });
 
