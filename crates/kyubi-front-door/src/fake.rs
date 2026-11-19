@@ -191,6 +191,8 @@ impl FakeEngine {
     /// Bind segregated ports. Mutation ports other than a denying runtime stub are absent.
     pub fn ports(self: &Arc<Self>) -> Engine {
         Engine {
+            link: None,
+            link_admin: None,
             look: self.clone(),
             audit: self.clone(),
             jobs: Some(self.clone()),
@@ -338,6 +340,10 @@ impl Look for FakeEngine {
             std::future::pending::<()>().await;
         }
         match query {
+            LookQuery::Sites { .. } => Ok(LookReply::Sites(Page {
+                items: vec![],
+                next: None,
+            })),
             LookQuery::Status {} => Ok(LookReply::Status(Box::new(self.snapshot.clone()))),
             LookQuery::Health {} => Ok(LookReply::Health(Health {
                 state: HealthState::Healthy,
@@ -363,6 +369,8 @@ impl Look for FakeEngine {
             LookQuery::Screens {}
             | LookQuery::Sources {}
             | LookQuery::Readings { .. }
+            | LookQuery::Measures { .. }
+            | LookQuery::Machines { .. }
             | LookQuery::Plant { .. }
             | LookQuery::Unsure { .. }
             | LookQuery::UnknownWords { .. } => self.plant.look(&query, budget),

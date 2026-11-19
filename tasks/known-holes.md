@@ -7,6 +7,12 @@ Nothing new is built until the top five are FIXED.
 ## Critical gaps (owner 2026-11-18: shown in every report, never hidden)
 
 Core product:
+- [ ] Passwords typed in the set-up form (owner 2026-11-19: "like MQTT Explorer does"). Today a
+  password field takes only a reference (env:NAME) and the only provider is the environment.
+  Needed: a secret store behind the existing credential port (OS protected storage on Windows,
+  keychain or encrypted file on Linux and Mac, vault or Kubernetes secret in the cloud), the
+  form field that writes it and keeps only the reference, change and remove as one action,
+  "changed" (never the value) in the sealed log. Set-up Form lane; blocks any customer onboarding.
 - [ ] Value-pattern evidence for naming (on/off, counter, percent, moves with another tag, address
       neighbours, device profiles); matters for plants whose tag names say nothing. Name patterns,
       source names, learning from corrections and per-machine-type statistics are BUILT: NOT STARTED

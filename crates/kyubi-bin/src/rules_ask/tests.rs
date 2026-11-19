@@ -560,3 +560,40 @@ fn projection_uses_the_packs_declared_relationships_and_readings() {
     assert_eq!(selected.readings.first().unwrap().measure, "temperature");
     assert_eq!(selected.readings.first().unwrap().unit, "Cel");
 }
+
+/// Peer review F04: the external Messages mode refuses plain HTTP and credentials in the
+/// address before any credential is resolved (a present key would otherwise be read).
+struct MustNotResolve;
+impl kyubi_core::credentials::CredentialProvider for MustNotResolve {
+    fn resolve(
+        &self,
+        _reference: &str,
+        _limit: std::num::NonZeroUsize,
+    ) -> Result<kyubi_core::credentials::SecretValue, kyubi_core::credentials::CredentialError> {
+        panic!("a credential was resolved for a refused provider address");
+    }
+}
+
+#[test]
+fn external_messages_mode_refuses_plain_http_before_reading_a_credential() {
+    for url in [
+        "http://127.0.0.1:9/v1/messages",
+        "https://user:pass@api.example.invalid/v1/messages",
+        "not a url",
+    ] {
+        let profile = Profile::Messages {
+            url: url.into(),
+            api_version: "test".into(),
+            beta: Vec::new(),
+            constrained: false,
+            model: "m".into(),
+            credential: "env:KYUBI_ASK_UNUSED".into(),
+            credential_bytes: std::num::NonZeroUsize::new(64).unwrap(),
+            max_tokens: 16,
+        };
+        assert!(
+            HttpDrafter::new(profile, &MustNotResolve, 1024, 1024).is_err(),
+            "{url}"
+        );
+    }
+}

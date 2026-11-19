@@ -1,82 +1,205 @@
-/* Design tokens from the owner's design (docs/designs/kyubi-ui-v26.html, which supersedes the
-   home-export values). Components use these variables only, never literal values. Fonts are
-   local names with system fallbacks: nothing is fetched from outside. */
+/* Kyubi design tokens (owner 2026-11-18). Source: docs/designs/kyubi-design-system.md.
+   Base values are v26's (docs/designs/kyubi-ui-v26.html), light and dark. Components use the
+   semantic role names below. No component holds a
+   raw colour, size, radius, duration or easing. Fonts are local files, never fetched. */
+
+/* ---------- Base palette: v26, light ---------- */
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  --ground: #f4f4f2;
-  --panel: #ffffff;
-  --field: #ffffff;
-  --line: rgba(0, 0, 0, 0.1);
-  --edge: #8a8a86;
-  --ink: #111111;
-  --ink-2: #52524f;
-  --ink-3: #6b6b67;
-  --action: #23439b;
-  --action-hover: #1a3478;
-  --on-action: #ffffff;
-  --selected: #edeff5;
-  --pending: var(--action);
-  --pending-wash: #edeff5;
-  --secondary: #2a6b5f;
-  --secondary-wash: #e3efea;
-  --fault: #b8321c;
-  --fault-wash: #f9e7e2;
-  --warn: #75570c;
-  --warn-wash: #f4ecd8;
-  --lane: #f8f8f6;
+  --bg-canvas: #f4f4f2;
+  --bg-surface: #ffffff;
+  --bg-field: #ffffff;
+  --border-subtle: rgba(0, 0, 0, 0.1);
+  --border-strong: #8a8a86;
+  --text-primary: #111111;
+  --text-secondary: #52524f;
+  --text-muted: #6b6b67;
+  --accent-primary: #23439b;
+  --accent-primary-hover: #1a3478;
+  --on-accent: #ffffff;
+  --bg-selected: #edeff5;
+  --status-pending: var(--accent-primary);
+  --status-pending-bg: #edeff5;
+  --status-success: #2a6b5f;
+  --status-success-bg: #e3efea;
+  --note: #8c5728;
+  --note-bg: #f3ebe1;
+  --status-error: #b8321c;
+  --status-error-bg: #f9e7e2;
+  --status-warning: #75570c;
+  --status-warning-bg: #f4ecd8;
+  --bg-band: #f8f8f6;
+  --scrim: rgba(17, 17, 17, 0.32);
+  --cat-1: #005b9c;
+  --cat-2: #017862;
+  --cat-3: #e26922;
+  --cat-4: #b19168;
+  --cat-5: #665d72;
+  --cat-6: #a9604f;
+  --cat-7: #00344c;
+}
+
+/* ---------- Base palette: v26, dark (navy) ---------- */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-canvas: #0c1828;
+  --bg-surface: #12233a;
+  --bg-field: #182c47;
+  --border-subtle: rgba(255, 255, 255, 0.1);
+  --border-strong: #6e7f98;
+  --text-primary: #f3f1ea;
+  --text-secondary: #c3c6cc;
+  --text-muted: #9aa3b0;
+  --accent-primary: #a6bdf2;
+  --accent-primary-hover: #c2d2f7;
+  --on-accent: #0c1828;
+  --bg-selected: #1f3556;
+  --status-pending: var(--accent-primary);
+  --status-pending-bg: #1b2f4c;
+  --status-success: #7fcab8;
+  --status-success-bg: #123029;
+  --note: #e1b386;
+  --note-bg: #33261a;
+  --status-error: #ff8e76;
+  --status-error-bg: #3a1e1e;
+  --status-warning: #e6c46c;
+  --status-warning-bg: #332b17;
+  --bg-band: #152940;
+  --scrim: rgba(0, 0, 0, 0.56);
+  --cat-1: #5fa0d6;
+  --cat-2: #3fb39b;
+  --cat-3: #f2884a;
+  --cat-4: #cdb08a;
+  --cat-5: #a598b8;
+  --cat-6: #d08a78;
+  --cat-7: #6aa3bf;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --ground: #0c1828;
-    --panel: #12233a;
-    --field: #182c47;
-    --line: rgba(255, 255, 255, 0.1);
-    --edge: #6e7f98;
-    --ink: #f3f1ea;
-    --ink-2: #c3c6cc;
-    --ink-3: #9aa3b0;
-    --action: #a6bdf2;
-    --action-hover: #c2d2f7;
-    --on-action: #0c1828;
-    --selected: #1f3556;
-    --pending: var(--action);
-    --pending-wash: #1b2f4c;
-    --secondary: #7fcab8;
-    --secondary-wash: #123029;
-    --fault: #ff8e76;
-    --fault-wash: #3a1e1e;
-    --warn: #e6c46c;
-    --warn-wash: #332b17;
-    --lane: #152940;
+    --bg-canvas: #0c1828;
+    --bg-surface: #12233a;
+    --bg-field: #182c47;
+    --border-subtle: rgba(255, 255, 255, 0.1);
+    --border-strong: #6e7f98;
+    --text-primary: #f3f1ea;
+    --text-secondary: #c3c6cc;
+    --text-muted: #9aa3b0;
+    --accent-primary: #a6bdf2;
+    --accent-primary-hover: #c2d2f7;
+    --on-accent: #0c1828;
+    --bg-selected: #1f3556;
+    --status-pending: var(--accent-primary);
+    --status-pending-bg: #1b2f4c;
+    --status-success: #7fcab8;
+    --status-success-bg: #123029;
+    --note: #e1b386;
+    --note-bg: #33261a;
+    --status-error: #ff8e76;
+    --status-error-bg: #3a1e1e;
+    --status-warning: #e6c46c;
+    --status-warning-bg: #332b17;
+    --bg-band: #152940;
+    --scrim: rgba(0, 0, 0, 0.56);
+    --cat-1: #5fa0d6;
+    --cat-2: #3fb39b;
+    --cat-3: #f2884a;
+    --cat-4: #cdb08a;
+    --cat-5: #a598b8;
+    --cat-6: #d08a78;
+    --cat-7: #6aa3bf;
   }
 }
+
 :root {
-  --font-sans: 'Jost', 'Futura', 'Century Gothic', sans-serif;
-  --font-mono: 'Atkinson Hyperlegible Mono', 'Cascadia Mono', ui-monospace, monospace;
-  --nav-rail: 72px;
-  --app-gap: 24px;
-  --app-padding: 24px;
+
+  /* ---------- Typography: two families, plus the data face of the body family ---------- */
+  --font-heading: 'Jost', 'Futura', 'Century Gothic', sans-serif;
+  --font-body: 'Atkinson Hyperlegible Next', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-data: 'Atkinson Hyperlegible Mono', 'Cascadia Mono', ui-monospace, monospace;
+  /* Strict modular scale. Body 1.5, headings 1.2. */
+  --size-caption: 12px;
+  --size-body-sm: 14px;
+  --size-body: 16px;
+  --size-h4: 20px;
+  --size-h3: 24px;
+  --size-h2: 32px;
+  --lh-body: 1.5;
+  --lh-heading: 1.2;
+  --weight-light: 300;
+  --weight-regular: 400;
+  --weight-strong: 500;
+  --type-caption: var(--weight-regular) var(--size-caption) / var(--lh-body) var(--font-body);
+  --type-label: var(--weight-strong) var(--size-caption) / var(--lh-body) var(--font-body);
+  --type-body-sm: var(--weight-regular) var(--size-body-sm) / var(--lh-body) var(--font-body);
+  --type-body: var(--weight-regular) var(--size-body) / var(--lh-body) var(--font-body);
+  --type-h4: var(--weight-strong) var(--size-h4) / var(--lh-heading) var(--font-heading);
+  --type-h3: var(--weight-regular) var(--size-h3) / var(--lh-heading) var(--font-heading);
+  --type-h2: var(--weight-light) var(--size-h2) / var(--lh-heading) var(--font-heading);
+  --label-tracking: 0.06em;
+  --figures: tabular-nums;
+  --measure: 70ch;
+
+  /* ---------- Spacing: 8-point grid only ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 32px;
+  --space-6: 48px;
+  --space-7: 64px;
+
+  --app-gap: var(--space-4);
+  --app-padding: var(--space-4);
+
+  /* ---------- Sizes ---------- */
   --row: 48px;
   --control: 40px;
-  --rail-item: 72px;
+  --nav-rail: 72px;
+  --rail-item: 64px;
+  --header-height: 64px;
   --icon: 24px;
-  --mark: 10px;
-  --gap-1: 8px;
-  --gap-2: 16px;
-  --gap-3: 24px;
-  --gap-4: 48px;
-  --radius-1: 4px;
-  --radius-2: 8px;
-  --radius-3: 12px;
-  --text-body: 400 15px/24px var(--font-sans);
-  --text-small: 13px;
-  --text-caption: 12px;
-  --text-h1: 37px;
-  --line-h1: 48px;
-  --text-h3: 23px;
-  --dur-1: 120ms;
+  --icon-stroke: 1.5;
+  --mark: 8px;
+  --rule: 1px;
+  --focus: 2px;
+  --disabled: 0.5;
+  --column-min: 440px;
+  --plant-width: 296px;
+  --detail-grow: 2;
+  --map-height: 256px;
+  --flow-min: 224px;
+  --flow-arrow: '\2192';
   --dialog-width: 560px;
-  --login-width: 420px;
+  --login-width: 416px;
+  --ask-width: 320px;
+  --link-dash: 4 4;
+  --flow-gap: var(--space-6);
+  --sr-size: 1px;
+  --layer-menu: 10;
+  --flow-edge-width: 280px;
+
+  /* ---------- Shape: three radii, flat with 1px borders, no shadows ---------- */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-pill: 9999px;
+
+  --border: var(--rule) solid var(--border-subtle);
+
+  /* ---------- Motion: transform and opacity only ---------- */
+  --ease-ui: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-layout: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 250ms;
+  --press-scale: 0.98;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+    --press-scale: 1;
+  }
 }

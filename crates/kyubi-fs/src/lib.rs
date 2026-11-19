@@ -180,6 +180,78 @@ pub fn create_dir_durable(dir: &Path) -> io::Result<()> {
 #[allow(unsafe_code)]
 mod windows;
 
+/// Evidence that a regular file still has the bytes it had when this was taken, made of
+/// something the file's writer cannot put back: on Unix the change time (set by the kernel on
+/// every write, rename or metadata change) with length, write time and identity; on Windows a
+/// handle that refuses writers while held, with the file id (a rename or delete is allowed, so
+/// held folders stay removable, and leaves no file with that id at the path). Creation
+/// and write times are not used: on Windows both, and the NTFS change time, can be set back
+/// by anyone allowed to write the file.
+#[derive(Debug)]
+pub struct Unchanged {
+    #[cfg(unix)]
+    stamp: (u64, Option<std::time::SystemTime>, (i64, i64), (u64, u64)),
+    #[cfg(windows)]
+    held: windows::Held,
+}
+impl Unchanged {
+    /// Take the evidence before reading the file. `None` where the platform offers none; the
+    /// caller then reads the file again each time.
+    pub fn take(path: &Path) -> io::Result<Option<Self>> {
+        #[cfg(unix)]
+        {
+            Ok(Some(Self {
+                stamp: unix_stamp(path)?,
+            }))
+        }
+        #[cfg(windows)]
+        {
+            Ok(Some(Self {
+                held: windows::Held::take(path)?,
+            }))
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            let _ = path;
+            Ok(None)
+        }
+    }
+    /// Whether `path` is still the same file with the bytes it had when this was taken. Any
+    /// doubt (an error, another file at the path) is `false`.
+    pub fn holds(&self, path: &Path) -> bool {
+        #[cfg(unix)]
+        {
+            unix_stamp(path).is_ok_and(|stamp| stamp == self.stamp)
+        }
+        #[cfg(windows)]
+        {
+            self.held.holds(path)
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            let _ = path;
+            false
+        }
+    }
+}
+#[cfg(unix)]
+#[allow(clippy::type_complexity)]
+fn unix_stamp(
+    path: &Path,
+) -> io::Result<(u64, Option<std::time::SystemTime>, (i64, i64), (u64, u64))> {
+    use std::os::unix::fs::MetadataExt as _;
+    let meta = std::fs::symlink_metadata(path)?;
+    if !meta.is_file() {
+        return Err(io::Error::other("not a regular file"));
+    }
+    Ok((
+        meta.len(),
+        meta.modified().ok(),
+        (meta.ctime(), meta.ctime_nsec()),
+        (meta.dev(), meta.ino()),
+    ))
+}
+
 /// Replaces a file without first deleting its destination.
 /// On Windows it first attempts a write-through move, then POSIX replacement
 /// for sharing/access conflicts; no remove-first publication is used.
@@ -270,6 +342,66 @@ pub fn read_bounded(path: &Path, limit: std::num::NonZeroUsize) -> std::io::Resu
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_file_rewritten_in_place_with_its_length_and_times_put_back_is_not_unchanged() {
+        use std::io::Write as _;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("package.bin");
+        std::fs::write(&path, b"verified bytes").unwrap();
+        let before = std::fs::metadata(&path).unwrap();
+        let unchanged = Unchanged::take(&path).unwrap().unwrap();
+        assert!(unchanged.holds(&path));
+        match std::fs::OpenOptions::new().write(true).open(&path) {
+            // Windows: the held file refuses writers; its bytes cannot change.
+            Err(_) => {
+                assert_eq!(std::fs::read(&path).unwrap(), b"verified bytes");
+                assert!(unchanged.holds(&path));
+            }
+            Ok(mut file) => {
+                file.write_all(b"forged!! bytes").unwrap();
+                let times = std::fs::FileTimes::new().set_modified(before.modified().unwrap());
+                #[cfg(windows)]
+                let times = {
+                    use std::os::windows::fs::FileTimesExt as _;
+                    times.set_created(before.created().unwrap())
+                };
+                file.set_times(times).unwrap();
+                drop(file);
+                let after = std::fs::metadata(&path).unwrap();
+                assert_eq!(after.len(), before.len());
+                assert_eq!(after.modified().unwrap(), before.modified().unwrap());
+                assert!(!unchanged.holds(&path));
+            }
+        }
+    }
+    #[test]
+    fn another_file_at_the_same_path_is_not_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("package.bin");
+        std::fs::write(&path, b"verified bytes").unwrap();
+        let unchanged = Unchanged::take(&path).unwrap().unwrap();
+        let replacement = dir.path().join("replacement.bin");
+        std::fs::write(&replacement, b"forged!! bytes").unwrap();
+        match rename(&replacement, &path) {
+            // Windows: the held file cannot be replaced.
+            Err(_) => assert!(unchanged.holds(&path)),
+            Ok(()) => assert!(!unchanged.holds(&path)),
+        }
+    }
+    /// Evidence never pins its folder: the owner can still remove an installed package, and
+    /// the removed file is no longer unchanged.
+    #[test]
+    fn a_held_file_and_its_folder_stay_removable() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("object");
+        std::fs::create_dir(&folder).unwrap();
+        let path = folder.join("package.bin");
+        std::fs::write(&path, b"verified bytes").unwrap();
+        let unchanged = Unchanged::take(&path).unwrap().unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(!folder.exists());
+        assert!(!unchanged.holds(&path));
+    }
     #[cfg(unix)]
     #[test]
     fn private_permissions_restrict_existing_material_without_changing_bytes() {

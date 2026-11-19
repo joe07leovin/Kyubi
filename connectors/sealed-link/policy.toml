@@ -1,0 +1,3 @@
+runtime_threads = 2
+material_bytes = 65536
+protocol = "sealed-link"

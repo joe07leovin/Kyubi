@@ -13,8 +13,12 @@ describe('the engine contract', () => {
   it('decodes every view the engine sends', () => {
     expect(d.decode(d.screenSettings, contract.screens).page_items).toBe(contract.screens.page_items);
     expect(d.decode(d.sourcesView, contract.sources).sources.map((s) => s.state)).toEqual(['up', 'stale', 'retrying', 'stopped', 'unknown']);
+    expect(d.decode(d.sourcesView, contract.sources).sources[0]?.profile?.adapter).toBe('independent-adapter');
+    expect(d.decode(d.sourcesView, contract.sources).overview.outputs[0]?.backlog).toBe(0);
     expect(d.decode(d.readingsView, contract.readings).page.items[1]?.gap?.cause).toBe('disconnected');
     expect(d.decode(d.plantView, contract.plant).unmapped.not_in_mapping).toBe(contract.plant.unmapped.not_in_mapping);
+    expect(d.decode(d.machinesView, contract.machines).page.items[0]?.place).toBe('Packaging');
+    expect(d.decode(d.measuresView, contract.measures).page.items[0]?.reading?.value).toBe('41');
     expect(d.decode(d.unsureView, contract.unsure).page.items[0]?.problems).toEqual(contract.unsure.page.items[0]?.problems);
     expect(d.decode(d.unknownWords, contract.unknown_words).items[0]?.word).toBe('glorbinator');
     expect(d.decode(d.reviewResult, contract.review).digest).toBe(contract.review.value.digest);
@@ -26,8 +30,8 @@ describe('the engine contract', () => {
       'look:screens': ok(contract.screens),
       'look:sources': ok(contract.sources),
       'look:readings': ok(contract.readings),
-      'look:plant': ok(contract.plant),
-      'look:unsure': ok(contract.unsure),
+      'look:plant': ok(contract.plant), 'look:machines': ok(contract.machines),
+      'look:unsure': ok(contract.unsure), 'look:measures': ok(contract.measures),
       'look:unknown_words': ok(contract.unknown_words),
       '/v1/context/review': ok(contract.review),
       '/v1/context/apply': ok(contract.job),
@@ -37,6 +41,8 @@ describe('the engine contract', () => {
     await client.sources();
     await client.readings({ after: '10', limit: 1 });
     await client.plant('n1', { after: null, limit: 1 });
+    await client.machines({ after: null, limit: 1 });
+    await client.measures('n1', { after: null, limit: 1 });
     await client.unsure({ after: null, limit: 1 });
     await client.unknownWords({ after: null, limit: 1 });
     const edit = contract.edits[0];
@@ -54,4 +60,12 @@ describe('the engine contract', () => {
     delete broken.not_shown;
     expect(() => d.decode(d.sourcesView, broken)).toThrow(d.ShapeError);
   });
+  it('checks the existing status wire fields consumed by flow and site counts', async () => {
+    const status = { at_ms: 1, phase: 'running', sealed_values: 12, sealed_gaps: 2, faces: [{ name: 'archive', state: 'delivering', diagnostic: null, backlog_records: 3, puback_at_ms: 1 }] };
+    const fake = fakeEngine({ 'look:status': ok(status) });
+    expect(await new Client('t', fake.fetcher).status()).toEqual(status);
+    expect(fake.calls[0]?.body).toEqual({ operation: 'status' });
+    expect(() => d.decode(d.runtimeView, { ...status, faces: [{ name: 1 }] })).toThrow(d.ShapeError);
+  });
+
 });

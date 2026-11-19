@@ -48,6 +48,9 @@ def main():
     cli("mapping", "import", prefill, "--yes", "--by", SETTINGS["by"])
     door = (ROOT / "config/front-door.toml").read_text(encoding="utf-8").replace("enabled = false", "enabled = true", 1)
     (folder / "front-door.toml").write_text(door, encoding="utf-8")
+    screens = (ROOT / "config/screens.toml").read_text(encoding="utf-8")
+    screens += "\n[site]\n" + "".join(f"{key} = {json.dumps(value)}\n" for key, value in SETTINGS["site"].items())
+    (folder / "screens.toml").write_text(screens, encoding="utf-8")
     print(f"Prepared {folder}")
     print(f"Start Kyubi: {binary} --config {config} run")
 

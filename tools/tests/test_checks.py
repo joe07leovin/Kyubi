@@ -6,6 +6,8 @@ import io
 import importlib.util
 from pathlib import Path
 import unittest
+import tempfile
+import json
 
 spec = importlib.util.spec_from_file_location('checks', Path(__file__).parents[1] / 'checks.py')
 checks = importlib.util.module_from_spec(spec)
@@ -13,6 +15,22 @@ spec.loader.exec_module(checks)
 
 
 class Accounting(unittest.TestCase):
+    def test_legacy_npm_licences_are_declared_version_matched_and_fail_closed(self):
+        lock = {'packages': {'node_modules/fixture': {'version': '1.0.0'}}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = root / 'node_modules/fixture/package.json'
+            package.parent.mkdir(parents=True)
+            metadata = dict(name='fixture', version='1.0.0', licenses=[{'type': 'MIT'}])
+            package.write_text(json.dumps(metadata), encoding='utf-8')
+            self.assertEqual(checks.web_licences(lock, {'MIT'}, {}, root), [])
+            for change in [dict(version='2.0.0'), dict(name='other'), dict(licenses=[]),
+                           dict(licenses=[{'type': 'MIT'}, {'type': 'GPL-3.0-only'}]),
+                           dict(licenses=[{'url': 'no licence type'}])]:
+                package.write_text(json.dumps(dict(metadata, **change)), encoding='utf-8')
+                self.assertTrue(checks.web_licences(lock, {'MIT'}, {}, root))
+        self.assertTrue(checks.web_licences(lock, {'MIT'}, {}))
+
     def test_records_executed_and_ignored_reasons(self):
         actual = checks.outcomes('test reading ... ok\ntest broker ... ignored, needs broker\n')
         checks.verify(['reading', 'broker'], actual, {'reading': 'ok', 'broker': 'ignored'})

@@ -3,9 +3,11 @@ use kyubi_core::adapter::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::BTreeMap,
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
 };
 
 const REGISTRY: &str = "installed.toml";
@@ -40,6 +42,21 @@ pub struct DirectoryPackages {
     root: PathBuf,
     limits: PackageLimits,
 }
+
+/// One installed package as this process verified it: the hash of its manifest bytes, for
+/// every file the verification read the evidence (taken before reading) that it is unchanged,
+/// and the result.
+struct Verified {
+    manifest: String,
+    files: Vec<(PathBuf, kyubi_fs::Unchanged)>,
+    package: InstalledAdapter,
+}
+/// Installed packages already verified by this process, by object folder. An installed
+/// package is immutable (its folder is named by its manifest digest), so a start verifies each
+/// one once and every later read in the same process (names, projections, source resolution,
+/// each package launch) reuses that, as long as every file of it is provably unchanged. Bounded by the
+/// registry's version budget: entries not in the registry just read are dropped.
+static VERIFIED: Mutex<BTreeMap<PathBuf, Verified>> = Mutex::new(BTreeMap::new());
 
 fn hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -196,7 +213,7 @@ impl DirectoryPackages {
             {
                 return Err("Invalid or repeated package registration".into());
             }
-            let actual = self.capture(&self.root.join(OBJECTS).join(&package.digest))?;
+            let actual = self.verified(&self.root.join(OBJECTS).join(&package.digest))?;
             if actual.digest != package.digest
                 || actual.bytes != package.bytes
                 || toml::to_string(&actual.manifest).ok() != toml::to_string(&package.manifest).ok()
@@ -204,7 +221,77 @@ impl DirectoryPackages {
                 return Err("Installed package integrity check failed".into());
             }
         }
+        let kept = registry
+            .packages
+            .iter()
+            .map(|package| self.root.join(OBJECTS).join(&package.digest))
+            .collect::<std::collections::BTreeSet<_>>();
+        VERIFIED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|folder, _| !folder.starts_with(&self.root) || kept.contains(folder));
         Ok((registry, hash(&raw)))
+    }
+
+    /// Verify one installed package folder, or reuse this process's earlier verification of
+    /// it when its manifest bytes are the same and all its files are provably unchanged.
+    fn verified(&self, source: &Path) -> Result<InstalledAdapter, String> {
+        let manifest_path = self.regular(source, MANIFEST_FILE)?;
+        let raw = io(crate::input::read_bounded(
+            &manifest_path,
+            self.limits.document_bytes,
+        ))?;
+        let text = std::str::from_utf8(&raw).map_err(|_| "Invalid manifest encoding")?;
+        let manifest: AdapterManifest =
+            crate::input::parse_toml(text).map_err(|e| e.to_string())?;
+        let mut paths = vec![manifest_path];
+        for path in manifest.data.values() {
+            paths.push(self.regular(source, path)?);
+        }
+        for file in &manifest.files {
+            paths.push(self.regular(source, &file.path)?);
+        }
+        let manifest = hash(&raw);
+        if let Some(earlier) = VERIFIED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(source)
+            && earlier.manifest == manifest
+            && earlier.files.len() == paths.len()
+            && earlier
+                .files
+                .iter()
+                .zip(&paths)
+                .all(|((held, unchanged), path)| held == path && unchanged.holds(path))
+        {
+            return Ok(earlier.package.clone());
+        }
+        // Evidence is taken before the files are read, so what is verified is what it covers.
+        // Where any file has none, nothing is kept and the next read verifies again.
+        let files = paths
+            .into_iter()
+            .map(|path| {
+                kyubi_fs::Unchanged::take(&path)
+                    .ok()
+                    .flatten()
+                    .map(|unchanged| (path, unchanged))
+            })
+            .collect::<Option<Vec<_>>>();
+        let package = self.capture(source)?;
+        if let Some(files) = files {
+            VERIFIED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(
+                    source.to_path_buf(),
+                    Verified {
+                        manifest,
+                        files,
+                        package: package.clone(),
+                    },
+                );
+        }
+        Ok(package)
     }
 
     fn regular(&self, root: &Path, relative: &str) -> Result<PathBuf, String> {
@@ -235,6 +322,8 @@ impl DirectoryPackages {
         expected: &PackageFile,
         mut output: Option<&mut File>,
     ) -> Result<(), String> {
+        #[cfg(test)]
+        tests::HASHED.with(|n| n.set(n.get() + 1));
         let mut input = io(File::open(path))?;
         let mut buffer = vec![0; self.limits.copy_chunk_bytes.get()];
         let mut digest = Sha256::new();
@@ -743,12 +832,91 @@ mod tests {
         );
         let reopened = DirectoryPackages::new(root.clone(), limits()).unwrap();
         assert_eq!(reopened.installed().unwrap().len(), 1);
-        fs::write(
-            root.join(OBJECTS).join(installed.digest).join("bridge.jar"),
+        assert_forgery_refused(
+            &root.join(OBJECTS).join(installed.digest).join("bridge.jar"),
             b"tampered",
-        )
-        .unwrap();
-        assert!(reopened.installed().is_err());
+            || reopened.installed().is_ok(),
+        );
+    }
+
+    thread_local! {
+        /// Artifact files hashed by this test's thread.
+        pub(super) static HASHED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    #[test]
+    fn an_unchanged_installed_package_is_hashed_once_per_process_not_per_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = candidate(dir.path(), "fixture-a");
+        let root = dir.path().join("managed");
+        let mut store = DirectoryPackages::new(root.clone(), limits()).unwrap();
+        let review = store.review(source.to_str().unwrap()).unwrap();
+        store
+            .install(source.to_str().unwrap(), &review.review)
+            .unwrap();
+        let reader = DirectoryPackages::new(root, limits()).unwrap();
+        reader.artifacts().unwrap();
+        let first = HASHED.with(std::cell::Cell::get);
+        // Names, projections, source resolution and each launch read the store again.
+        for _ in 0..5 {
+            assert_eq!(reader.artifacts().unwrap().len(), 1);
+            assert_eq!(reader.installed().unwrap().len(), 1);
+        }
+        assert_eq!(HASHED.with(std::cell::Cell::get), first);
+    }
+
+    /// Write `bytes` over `path` the way a forger would: in place, then put back the write time
+    /// (and on Windows the creation time). `false` when the platform refused the write.
+    fn forge_in_place(path: &Path, bytes: &[u8]) -> bool {
+        let before = fs::metadata(path).unwrap();
+        let Ok(mut file) = OpenOptions::new().write(true).open(path) else {
+            return false;
+        };
+        file.set_len(bytes.len() as u64).unwrap();
+        file.write_all(bytes).unwrap();
+        let times = fs::FileTimes::new().set_modified(before.modified().unwrap());
+        #[cfg(windows)]
+        let times = {
+            use std::os::windows::fs::FileTimesExt as _;
+            times.set_created(before.created().unwrap())
+        };
+        file.set_times(times).unwrap();
+        true
+    }
+
+    /// A verified file changed after verification is never trusted: either the platform
+    /// refuses the write (the file keeps its bytes) or the next read refuses the package.
+    fn assert_forgery_refused(path: &Path, bytes: &[u8], read: impl FnOnce() -> bool) {
+        let original = fs::read(path).unwrap();
+        if forge_in_place(path, bytes) {
+            assert!(!read(), "a changed package file was trusted");
+        } else {
+            assert_eq!(fs::read(path).unwrap(), original);
+            assert!(read());
+        }
+    }
+
+    #[test]
+    fn a_package_file_changed_in_place_after_verification_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = candidate(dir.path(), "fixture-a");
+        let root = dir.path().join("managed");
+        let mut store = DirectoryPackages::new(root.clone(), limits()).unwrap();
+        let review = store.review(source.to_str().unwrap()).unwrap();
+        let installed = store
+            .install(source.to_str().unwrap(), &review.review)
+            .unwrap();
+        let reader = DirectoryPackages::new(root.clone(), limits()).unwrap();
+        assert_eq!(reader.artifacts().unwrap().len(), 1);
+        let artifact = root.join(OBJECTS).join(installed.digest).join("bridge.jar");
+        let before = fs::metadata(&artifact).unwrap();
+        // Same length, written in place, times put back: only the content differs.
+        let mut bytes = fs::read(&artifact).unwrap();
+        bytes[0] ^= 1;
+        assert_forgery_refused(&artifact, &bytes, || reader.artifacts().is_ok());
+        let after = fs::metadata(&artifact).unwrap();
+        assert_eq!(after.len(), before.len());
+        assert_eq!(after.modified().unwrap(), before.modified().unwrap());
     }
 
     #[test]
@@ -841,9 +1009,22 @@ mod tests {
             pins["profile.toml"].read().unwrap(),
             std::str::from_utf8(text).unwrap()
         );
-        fs::write(&pins["profile.toml"].path, b"label = 'Changed'\n").unwrap();
-        assert!(pins["profile.toml"].read().is_err());
-        fs::write(&pins["profile.toml"].path, text).unwrap();
+        // A changed pinned file never reads; where the verified file is held against writers
+        // (Windows) the change itself is refused and the pinned bytes still read.
+        match fs::write(
+            &pins["profile.toml"].path,
+            b"label = 'Changed'
+",
+        ) {
+            Err(_) => assert_eq!(
+                pins["profile.toml"].read().unwrap(),
+                std::str::from_utf8(text).unwrap()
+            ),
+            Ok(()) => {
+                assert!(pins["profile.toml"].read().is_err());
+                fs::write(&pins["profile.toml"].path, text).unwrap();
+            }
+        }
         let broken = b"label = [";
         fs::write(source.join("profile.toml"), broken).unwrap();
         manifest.version = "2.0.0".into();
@@ -1013,12 +1194,11 @@ mod tests {
             installed.digest
         );
         assert_eq!(application.installed().unwrap().len(), 1);
-        fs::write(
-            root.join(OBJECTS).join(installed.digest).join("bridge.jar"),
+        assert_forgery_refused(
+            &root.join(OBJECTS).join(installed.digest).join("bridge.jar"),
             b"tampered",
-        )
-        .unwrap();
-        assert!(application.install(&review.review, true).is_err());
+            || application.install(&review.review, true).is_ok(),
+        );
     }
 }
 

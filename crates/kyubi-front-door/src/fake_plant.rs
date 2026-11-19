@@ -148,13 +148,37 @@ impl Plant {
         digest(&state.version.to_be_bytes())
     }
 
+    fn profile(enabled: bool, tags: usize) -> ConnectionView {
+        ConnectionView {
+            adapter: "simulated-adapter".into(),
+            version: "1.0.0".into(),
+            protocol: "Simulator".into(),
+            address: Some("127.0.0.1".into()),
+            tags: tags as u64,
+            enabled,
+        }
+    }
+    fn overview(&self, state: &State) -> SiteOverview {
+        SiteOverview { command_help: BTreeMap::from([("install".into(), "Usage: kyubi adapters install <DIRECTORY> --confirm <DIGEST> --trust-code".into()), ("source".into(), "Usage: kyubi connections template <FILE> --adapter <ADAPTER> --version <VERSION> --id <ID>".into())]), site: Some(SiteView { id: "simulated-site".into(), label: "Simulated site".into(), purpose: "Packaging".into() }), collector: "simulated-edge".into(), runtimes: 1,
+            needs_naming: state.tags.iter().filter(|tag| !tag.confirmed).count() as u64,
+            named: state.tags.iter().filter(|tag| tag.confirmed).count() as u64, assets: u64::from(state.tags.iter().any(|tag| tag.confirmed)), missing: state.tags.iter().filter(|tag| !tag.confirmed).count() as u64 + 1,
+            log_bytes: Some(1048576), capacity_bytes: Some(1073741824), storage_at_ms: Some(self.settings.at_ms),
+            outputs: vec![DestinationView { id: "simulated-output".into(), profile: Self::profile(false, 0), state: None, cause: None, at_ms: None, backlog: None }], outputs_not_shown: 0 }
+    }
+
     fn unsure_tag(state: &State, tag: &Tag) -> UnsureTag {
         let look_alikes = state
             .tags
             .iter()
             .filter(|t| !t.confirmed && t.shape() == tag.shape())
             .count();
+        let representative = state
+            .tags
+            .iter()
+            .find(|t| !t.confirmed && t.shape() == tag.shape())
+            .unwrap_or(tag);
         UnsureTag {
+            cohort: representative.tag.clone(),
             tag: tag.tag.clone(),
             name: tag.name.clone(),
             guess: COLUMNS
@@ -192,11 +216,13 @@ impl Plant {
                 stale_after_ms: self.settings.stale_after_ms,
             })),
             LookQuery::Sources {} => Ok(LookReply::Sources(SourcesView {
+                overview: self.overview(&state),
                 at_ms: at,
                 sampled_ms: Some(at),
                 not_shown: 0,
                 sources: vec![
                     SourceView {
+                        profile: Some(Self::profile(true, state.tags.len())),
                         source: DEVICE.into(),
                         state: SourceState::Up,
                         cause: None,
@@ -206,6 +232,7 @@ impl Plant {
                         received: state.tags.len() as u64,
                     },
                     SourceView {
+                        profile: Some(Self::profile(true, 1)),
                         source: "simulated-stopped".into(),
                         state: SourceState::Retrying,
                         cause: Some("simulated: connection refused".into()),
@@ -216,12 +243,17 @@ impl Plant {
                     },
                 ],
             })),
-            LookQuery::Readings { after, limit } => {
+            LookQuery::Readings {
+                source,
+                after,
+                limit,
+            } => {
                 let mut items: Vec<ReadingView> = state
                     .tags
                     .iter()
                     .enumerate()
                     .map(|(i, t)| ReadingView {
+                        source: Some(DEVICE.into()),
                         point: format!("{DEVICE} {}", t.tag.address),
                         meaning: t.confirmed.then(|| t.meaning()),
                         value: Some((20 + i).to_string()),
@@ -232,6 +264,7 @@ impl Plant {
                     })
                     .collect();
                 items.push(ReadingView {
+                    source: Some("simulated-stopped".into()),
                     point: "simulated-stopped D:1".into(),
                     meaning: None,
                     value: None,
@@ -242,6 +275,11 @@ impl Plant {
                         cause: "disconnected".into(),
                         last_seen_ms: at.saturating_sub(60_000),
                     }),
+                });
+                items.retain(|reading| {
+                    source
+                        .as_ref()
+                        .is_none_or(|source| reading.source.as_ref() == Some(source))
                 });
                 Ok(LookReply::Readings(ReadingsView {
                     total: items.len() as u64,
@@ -261,6 +299,11 @@ impl Plant {
                             children: usize|
                  -> Result<PlantNode, Error> {
                     Ok(PlantNode {
+                        measures: if level.is_none() {
+                            1
+                        } else {
+                            confirmed.len() as u64
+                        },
                         id: Name::new(id)?,
                         level: level.map(str::to_owned),
                         label,
@@ -319,6 +362,149 @@ impl Plant {
                         .collect(),
                     total: tags.len() as u64,
                     page: page(&tags, after.as_ref(), *limit)?,
+                }))
+            }
+            LookQuery::Machines { after, limit } => {
+                let confirmed = state.tags.iter().filter(|tag| tag.confirmed).count();
+                let machines = if confirmed == 0 {
+                    vec![]
+                } else {
+                    vec![MachineView {
+                        node: PlantNode {
+                            id: Name::new("machine")?,
+                            level: Some("machine".into()),
+                            label: "press-1".into(),
+                            class: Some("press".into()),
+                            children: confirmed as u64,
+                            measures: confirmed as u64,
+                        },
+                        place: "press-hall".into(),
+                        schema: "simulator-schema".into(),
+                        kind: Some("press".into()),
+                        requirements: vec!["press must have temperature".into()],
+                    }]
+                };
+                Ok(LookReply::Machines(MachinesView {
+                    view: Self::view(&state),
+                    total: machines.len() as u64,
+                    places: u64::from(!machines.is_empty()),
+                    page: page(&machines, after.as_ref(), *limit)?,
+                }))
+            }
+            LookQuery::Measures {
+                parent,
+                after,
+                limit,
+            } => {
+                let selected = parent.as_str();
+                let confirmed: Vec<_> = state
+                    .tags
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, tag)| tag.confirmed)
+                    .collect();
+                let leaf = confirmed
+                    .iter()
+                    .enumerate()
+                    .find(|(index, _)| selected == format!("signal-{index}"))
+                    .map(|(_, tag)| *tag);
+                if !matches!(selected, "site" | "machine") && leaf.is_none() {
+                    return Err(Error::NotFound);
+                }
+                let chosen: Vec<_> = leaf.map_or_else(|| confirmed.clone(), |tag| vec![tag]);
+                let node = PlantNode {
+                    id: parent.clone(),
+                    level: Some(
+                        if selected == "site" {
+                            "site"
+                        } else {
+                            "machine"
+                        }
+                        .into(),
+                    ),
+                    label: if selected == "site" {
+                        "simulated-site"
+                    } else {
+                        "press-1"
+                    }
+                    .into(),
+                    class: None,
+                    children: if leaf.is_some() {
+                        0
+                    } else {
+                        confirmed.len() as u64
+                    },
+                    measures: chosen.len() as u64,
+                };
+                let node = if let Some((_, tag)) = leaf {
+                    PlantNode {
+                        id: parent.clone(),
+                        label: tag.cells.get("signal").cloned().unwrap_or_default(),
+                        level: None,
+                        ..node
+                    }
+                } else {
+                    node
+                };
+                let items: Vec<_> = chosen
+                    .iter()
+                    .map(|(i, tag)| MeasureView {
+                        tag: tag.tag.clone(),
+                        measure: tag
+                            .cells
+                            .get("signal")
+                            .cloned()
+                            .unwrap_or_else(|| tag.name.clone()),
+                        kind: Some("reading".into()),
+                        unit: Some("°C".into()),
+                        reading: Some(ReadingView {
+                            source: Some(DEVICE.into()),
+                            point: format!("{DEVICE} {}", tag.tag.address),
+                            meaning: Some(tag.meaning()),
+                            value: Some((20 + i).to_string()),
+                            unit: Some("°C".into()),
+                            quality: Some("good".into()),
+                            at_ms: Some(self.settings.at_ms),
+                            gap: None,
+                        }),
+                    })
+                    .collect();
+                let containing = if leaf.is_some() {
+                    Some(PlantNode {
+                        id: Name::new("machine")?,
+                        level: Some("machine".into()),
+                        label: "press-1".into(),
+                        class: None,
+                        children: confirmed.len() as u64,
+                        measures: confirmed.len() as u64,
+                    })
+                } else if selected == "machine" {
+                    Some(PlantNode {
+                        id: Name::new("site")?,
+                        level: Some("site".into()),
+                        label: "simulated-site".into(),
+                        class: None,
+                        children: 1,
+                        measures: confirmed.len() as u64,
+                    })
+                } else {
+                    None
+                };
+                Ok(LookReply::Measures(MeasuresView {
+                    machine: (selected == "machine").then(|| {
+                        Box::new(MachineView {
+                            node: node.clone(),
+                            place: "press-hall".into(),
+                            schema: "simulator-schema".into(),
+                            kind: Some("press".into()),
+                            requirements: vec!["press must have temperature".into()],
+                        })
+                    }),
+                    view: Self::view(&state),
+                    node,
+                    parent: containing,
+                    total: items.len() as u64,
+                    page: page(&items, after.as_ref(), *limit)?,
                 }))
             }
             LookQuery::UnknownWords { after, limit } => {

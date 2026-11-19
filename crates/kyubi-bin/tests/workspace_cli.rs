@@ -126,6 +126,15 @@ fn ingress_component_file_uses_shared_review_reopen_and_stale_protection() {
         "8192 → 256 bytes",
     );
 }
+#[test]
+fn site_changes_through_review_and_apply_without_editing_the_applied_file() {
+    check_component_file(
+        "kyubi-site",
+        &[("site", "", "plant-one")],
+        ("site", "plant-one", "Plant One"),
+        "→ plant-one",
+    );
+}
 fn check_component_file(
     owner: &str,
     updates: &[(&str, &str, &str)],

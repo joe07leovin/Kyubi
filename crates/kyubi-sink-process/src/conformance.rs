@@ -1306,7 +1306,8 @@ pub async fn bookmarks<F: Fixture + 'static>(fixture: Arc<F>) {
         ("ahead of the log", Some(ahead.to_bytes().to_vec())),
         ("unreadable", None),
     ];
-    for (case, bytes) in cases {
+    let ordered = fixture.policy().ordered;
+    for (index, (case, bytes)) in cases.into_iter().enumerate() {
         let store = Arc::new(FilePositions::new(directory.path().join(case)));
         let path = store.bookmark_path("bookmarked", log.log());
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1355,6 +1356,31 @@ pub async fn bookmarks<F: Fixture + 'static>(fixture: Arc<F>) {
             .set("bookmarked", log.log(), Some(SeqId::new(4).unwrap()))
             .unwrap();
         store.resume("bookmarked", log.log()).unwrap();
+        let mut expected = vec![5, 6];
+        if ordered && index == 0 {
+            // An ordered far side holds nothing of this log yet: skipping 1 to 4 would leave
+            // a hole, so record 5 is refused, the destination stops with one more alarm and
+            // nothing is confirmed. The person then chooses the start of the log instead.
+            let mut sink = make();
+            assert!(matches!(
+                sink.turn(&mut log, &mut *session).await,
+                Err(Error::Stopped(_))
+            ));
+            assert_eq!(
+                fixture.confirmed().len(),
+                before,
+                "{case}: nothing after a hole"
+            );
+            let raised = alarms.alarms();
+            assert_eq!(raised.len(), 2, "{case}: one alarm for the refusal");
+            assert!(matches!(
+                &raised[1].location,
+                kyubi_core::AlarmSite::Record(at) if at.seq.get() == 5
+            ));
+            store.set("bookmarked", log.log(), None).unwrap();
+            store.resume("bookmarked", log.log()).unwrap();
+            expected = (1..=6).collect();
+        }
         let mut sink = make();
         while sink.turn(&mut log, &mut *session).await.unwrap() {}
         let _ = session.close().await;
@@ -1363,7 +1389,7 @@ pub async fn bookmarks<F: Fixture + 'static>(fixture: Arc<F>) {
             .iter()
             .map(|s| s.get())
             .collect();
-        assert_eq!(sent, [5, 6], "{case}: only what the person chose");
+        assert_eq!(sent, expected, "{case}: only what the person chose");
     }
 
     // A missing bookmark is a new destination; with `start = now` it begins after the head.
@@ -1675,10 +1701,123 @@ async fn drive(
     Ok(())
 }
 
+/// A package that declares itself ordered keeps an exact copy of the chain, so it can never
+/// skip a record: the first refusal stops it with one alarm naming the record and the cause,
+/// nothing after it is sent, and once it is accepted delivery continues exactly from it.
+async fn ordered_refusal<F: Fixture + 'static>(fixture: Arc<F>) {
+    use kyubi_core::adapter_sink::SetAsideStore;
+    const RECORDS: u64 = 1_000;
+    const REFUSED: u64 = 500;
+    let directory = tempfile::tempdir().unwrap();
+    let store = Arc::new(FilePositions::new(
+        directory.path().join("ordered-positions"),
+    ));
+    let before = fixture.confirmed().len();
+    let wal = sealed(
+        &directory.path().join("ordered"),
+        "refusal-ordered",
+        RECORDS,
+    )
+    .await;
+    let mut log = wal.reader();
+    let factory = RefusingFactory::new(fixture.clone(), |seq| seq == REFUSED);
+    let alarms = RecordingAlarms::default();
+    // The set-aside setting allows skipping; an ordered destination ignores it and stops.
+    let sink = |alarms: &RecordingAlarms| {
+        refusing_sink(
+            factory.clone(),
+            store.clone(),
+            store.clone(),
+            aside_policy(5, 64 << 20),
+            alarms,
+        )
+    };
+    let mut ordered = sink(&alarms);
+    let mut session = factory.open(log.log()).await.unwrap();
+    assert!(matches!(
+        drive(&mut ordered, &mut log, &mut *session).await,
+        Err(Error::Stopped(_))
+    ));
+    assert!(matches!(
+        ordered.turn(&mut log, &mut *session).await,
+        Err(Error::Stopped(_))
+    ));
+    let _ = session.close().await;
+    drop(session);
+    drop(ordered);
+    assert_eq!(
+        store.load("refusing", log.log()).unwrap().map(SeqId::get),
+        Some(REFUSED - 1)
+    );
+    let sent = |fixture: &F| -> Vec<u64> {
+        fixture.confirmed()[before..]
+            .iter()
+            .map(|s| s.get())
+            .collect()
+    };
+    assert_eq!(
+        sent(&fixture),
+        (1..REFUSED).collect::<Vec<_>>(),
+        "nothing after the refused record is sent"
+    );
+    let summary = store.summary("refusing", log.log()).unwrap();
+    assert_eq!(
+        summary.count, 0,
+        "an ordered destination sets nothing aside"
+    );
+    assert!(summary.stopped.is_some());
+    // After a restart it still waits for a person: no delivery, no second alarm.
+    let mut restarted = sink(&alarms);
+    let mut session = factory.open(log.log()).await.unwrap();
+    assert!(matches!(
+        restarted.turn(&mut log, &mut *session).await,
+        Err(Error::Stopped(_))
+    ));
+    let _ = session.close().await;
+    drop(session);
+    drop(restarted);
+    let raised = alarms.alarms();
+    assert_eq!(raised.len(), 1, "one alarm");
+    assert!(matches!(
+        &raised[0].location,
+        kyubi_core::AlarmSite::Record(at) if at.seq.get() == REFUSED
+    ));
+    assert!(matches!(
+        &raised[0].kind,
+        kyubi_core::AlarmKind::DeliveryStopped { destination, reason }
+            if destination == "refusing"
+                && reason.contains(&format!("record {REFUSED}"))
+                && reason.contains("far side never accepts this record")
+    ));
+    // A person fixed the cause and resumes: delivery continues exactly from the refused record.
+    factory.refuse(|_| false);
+    let report = crate::resend(&*factory, &*store, "refusing", log.log())
+        .await
+        .unwrap();
+    assert_eq!((report.delivered, report.resumed), (0, true));
+    let mut resumed = sink(&alarms);
+    let mut session = factory.open(log.log()).await.unwrap();
+    drive(&mut resumed, &mut log, &mut *session).await.unwrap();
+    session.close().await.unwrap();
+    drop(session);
+    assert_eq!(resumed.position().map(SeqId::get), Some(RECORDS));
+    assert_eq!(
+        sent(&fixture),
+        (1..=RECORDS).collect::<Vec<_>>(),
+        "nothing lost, doubled or reordered"
+    );
+    assert_eq!(alarms.alarms().len(), 1);
+    drop(log);
+    wal.close().await.unwrap();
+}
+
 /// Records the far side never accepts: set aside, counted, limited, resent. Every package
 /// runs this unchanged against its own real session; only the far side's answer is chosen.
 pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
     use kyubi_core::adapter_sink::SetAsideStore;
+    if fixture.policy().ordered {
+        return ordered_refusal(fixture).await;
+    }
     let directory = tempfile::tempdir().unwrap();
     let store_at = |name: &str| Arc::new(FilePositions::new(directory.path().join(name)));
     let skipped_before = fixture.confirmed().len();

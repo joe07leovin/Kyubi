@@ -4,6 +4,8 @@
 probe_clock = true
 probe_fault = "overflow"
 probe_receipt_audit = true
+# The integrity poll at open asks for events too, so its answer also waits for the seal.
+probe_open_receipt = true
 id = "native-dnp3"
 policy = { interval_ms = 100 }
 artifact = "{root}/target/debug/native-dnp3{suffix}"

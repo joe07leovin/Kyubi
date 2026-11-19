@@ -1,0 +1,118 @@
+"""Check only what a change can break (rules.md 16).
+
+Finds the crates a branch touches since its merge base with the base branch, adds every
+workspace crate that depends on one of them (normal, dev or build dependency, transitively),
+and runs on that set: cargo fmt --check, clippy -D warnings, the architecture tests, and the
+tests. A change to the workspace manifest or lock file affects every crate. A change under
+connectors/<name>/ affects the crates whose sources name that folder. A change under web/ runs
+the web checks. Nothing here names a crate: the map comes from `cargo metadata`.
+
+On the laptop: python tools/build_setup.py -- python tools/affected.py [--base origin/main]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def run(cmd: list[str], **kw) -> str:
+    return subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True, text=True, **kw).stdout
+
+
+def changed_files(base: str) -> list[str]:
+    merge_base = run(["git", "merge-base", base, "HEAD"]).strip()
+    committed = run(["git", "diff", "--name-only", merge_base, "HEAD"]).split()
+    working = run(["git", "diff", "--name-only", "HEAD"]).split()
+    untracked = run(["git", "ls-files", "--others", "--exclude-standard"]).split()
+    return sorted(set(committed + working + untracked))
+
+
+def workspace() -> tuple[dict[str, pathlib.Path], dict[str, set[str]]]:
+    meta = json.loads(run(["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"]))
+    dirs = {p["name"]: pathlib.Path(p["manifest_path"]).parent.resolve() for p in meta["packages"]}
+    dependents: dict[str, set[str]] = {name: set() for name in dirs}
+    for package in meta["packages"]:
+        for dep in package["dependencies"]:
+            if dep["name"] in dirs and dep.get("path"):
+                dependents[dep["name"]].add(package["name"])
+    return dirs, dependents
+
+
+def touched_crates(files: list[str], dirs: dict[str, pathlib.Path]) -> tuple[set[str], bool]:
+    crates: set[str] = set()
+    web = False
+    for name in files:
+        path = (ROOT / name).resolve()
+        parts = pathlib.Path(name).parts
+        if name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml") or parts[:1] == (".cargo",):
+            return set(dirs), web or False
+        if parts[:1] == ("web",):
+            web = True
+        owner = [c for c, d in dirs.items() if d in path.parents or d == path]
+        if owner:
+            crates.add(max(owner, key=lambda c: len(dirs[c].parts)))
+        elif parts[:1] == ("connectors",) and len(parts) > 1:
+            needle = f"connectors/{parts[1]}"
+            for crate, folder in dirs.items():
+                if any(needle in f.read_text(encoding="utf-8", errors="ignore")
+                       for f in folder.rglob("*.rs")):
+                    crates.add(crate)
+    return crates, web
+
+
+def with_dependents(crates: set[str], dependents: dict[str, set[str]]) -> set[str]:
+    out, todo = set(crates), list(crates)
+    while todo:
+        for user in dependents.get(todo.pop(), ()):
+            if user not in out:
+                out.add(user)
+                todo.append(user)
+    return out
+
+
+def step(title: str, cmd: list[str]) -> bool:
+    print(f"== {title}: {' '.join(cmd) if len(cmd) < 12 else ' '.join(cmd[:11]) + ' ...'}", flush=True)
+    ok = subprocess.run(cmd, cwd=ROOT).returncode == 0
+    print(f"== {title}: {'ok' if ok else 'FAILED'}", flush=True)
+    return ok
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--base", default="origin/main")
+    parser.add_argument("--list", action="store_true", help="print the affected crates and stop")
+    args = parser.parse_args()
+    files = changed_files(args.base)
+    dirs, dependents = workspace()
+    touched, web = touched_crates(files, dirs)
+    affected = sorted(with_dependents(touched, dependents))
+    print(f"changed files: {len(files)}; touched crates: {len(touched)}; affected: {len(affected)}")
+    print("affected: " + (", ".join(affected) or "none"))
+    if args.list:
+        return 0
+    packages = [arg for crate in affected for arg in ("-p", crate)]
+    results = []
+    results.append(step("fmt", ["cargo", "fmt", "--all", "--check"]))
+    if packages:
+        results.append(step("clippy", ["cargo", "clippy", "--locked", "--all-targets", *packages,
+                                       "--", "-D", "warnings"]))
+    results.append(step("architecture", ["cargo", "test", "--locked", "-p", "kyubi-connectors",
+                                         "--test", "architecture"]))
+    if packages:
+        results.append(step("tests", ["cargo", "test", "--locked", "--no-fail-fast", *packages]))
+    if web:
+        results.append(step("web", [sys.executable, "tools/checks.py", "web"]))
+    passed = all(results)
+    print(f"AFFECTED RUN {'PASSED' if passed else 'FAILED'}: base {args.base}, "
+          f"{len(affected)} crates, head {run(['git', 'rev-parse', '--short', 'HEAD']).strip()}")
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

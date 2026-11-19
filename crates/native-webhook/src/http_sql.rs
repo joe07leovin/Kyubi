@@ -58,22 +58,14 @@ impl HttpDatabase {
         } else {
             Vec::new()
         };
-        let mut response = request
-            .header(reqwest::header::CONTENT_LENGTH, body.len())
-            .body(body)
-            .send()
-            .await
-            .map_err(failure)?;
-        if !response.status().is_success() {
-            return Err(Error::Protocol);
-        }
-        let mut output = Vec::new();
-        while let Some(bytes) = response.chunk().await.map_err(failure)? {
-            if output.len().saturating_add(bytes.len()) > self.http.response_bytes.get() {
-                return Err(Error::Protocol);
-            }
-            output.extend_from_slice(&bytes);
-        }
+        let output = kyubi_http_sink::confirmed_body(
+            request
+                .header(reqwest::header::CONTENT_LENGTH, body.len())
+                .body(body),
+            self.http.response_bytes,
+        )
+        .await
+        .map_err(Error::cause)?;
         String::from_utf8(output).map_err(failure)
     }
     async fn send(&self, sql: &str, row: Option<&Row>) -> Result<(), Error> {

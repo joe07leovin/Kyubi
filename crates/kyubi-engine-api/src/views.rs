@@ -40,6 +40,8 @@ pub enum SourceState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceView {
+    /// Reviewed package and credential-free physical address, when configured.
+    pub profile: Option<ConnectionView>,
     /// Configured source identity.
     pub source: String,
     /// Engine-derived state.
@@ -60,6 +62,8 @@ pub struct SourceView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourcesView {
+    /// Site and configured delivery metadata, independent of observed health.
+    pub overview: SiteOverview,
     /// Engine clock when the view was made.
     pub at_ms: i64,
     /// When the status sample was taken; None when there is none.
@@ -84,6 +88,8 @@ pub struct GapView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReadingView {
+    /// Exact source identity; never recovered by splitting display text.
+    pub source: Option<String>,
     /// The source's own name for the point.
     pub point: String,
     /// Its meaning from the confirmed mapping; None when not mapped.
@@ -116,6 +122,8 @@ pub struct ReadingsView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlantNode {
+    /// Number of confirmed bound measures in this subtree.
+    pub measures: u64,
     /// Engine-owned node identity, used to open its children.
     pub id: Name,
     /// The level's id from the schema pack; None for a signal.
@@ -186,6 +194,9 @@ pub struct ColumnView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnsureTag {
+    /// Representative of the engine-owned look-alike group on this mapping view.
+    /// Opaque to clients; confirmation still uses review/apply, never this identity alone.
+    pub cohort: TagRef,
     /// Identity.
     pub tag: TagRef,
     /// The source's own name.
@@ -247,4 +258,144 @@ pub enum MappingEdit {
         /// The example tag.
         tag: TagRef,
     },
+}
+
+/// Operator-provided site identity; independent of any particular hierarchy vocabulary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SiteView {
+    /// Stable configured site ID.
+    pub id: String,
+    /// Operator-facing site name.
+    pub label: String,
+    /// Optional area or purpose description.
+    #[serde(default)]
+    pub purpose: String,
+}
+/// Reviewed package metadata. No settings map, credentials or secret references cross here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConnectionView {
+    /// Installed package ID.
+    pub adapter: String,
+    /// Exact installed version.
+    pub version: String,
+    /// Package-owned protocol or representation label.
+    pub protocol: String,
+    /// Canonical credential-free physical address, if declared.
+    pub address: Option<String>,
+    /// Configured selected channels.
+    pub tags: u64,
+    /// Reviewed collection intent, not observed health.
+    pub enabled: bool,
+}
+/// Configured output with independently observed delivery state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DestinationView {
+    /// Stable connection identity.
+    pub id: String,
+    /// Reviewed package metadata.
+    pub profile: ConnectionView,
+    /// Last observed state; absent until measured.
+    pub state: Option<String>,
+    /// Credential-redacted host diagnostic.
+    pub cause: Option<String>,
+    /// Last observed acknowledgement time.
+    pub at_ms: Option<i64>,
+    /// Pending records, if measured.
+    pub backlog: Option<u64>,
+}
+/// Bounded site overview, with unknown measurements preserved as unknown.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SiteOverview {
+    /// Existing command help; no execution capability.
+    pub command_help: BTreeMap<String, String>,
+    /// Explicit site metadata from screen settings; none means not configured.
+    pub site: Option<SiteView>,
+    /// Collector identity.
+    pub collector: String,
+    /// Observed source workers with an epoch and an up session link.
+    pub runtimes: u64,
+    /// Confirmed mapped tags.
+    pub named: u64,
+    /// Naming proposals requiring review (separate from missing readings).
+    pub needs_naming: u64,
+    /// Distinct source-qualified named assets.
+    pub assets: u64,
+    /// Points missing a value or a name, without double-counting their overlap.
+    pub missing: u64,
+    /// Measured WAL segment bytes.
+    pub log_bytes: Option<u64>,
+    /// Filesystem capacity at the WAL location, not a fabricated WAL quota.
+    pub capacity_bytes: Option<u64>,
+    /// Storage observation time, independent of the status sample.
+    pub storage_at_ms: Option<i64>,
+    /// Configured outputs (including disabled ones), bounded by the door page budget.
+    pub outputs: Vec<DestinationView>,
+    /// Configured outputs outside this bounded response.
+    pub outputs_not_shown: u64,
+}
+/// One confirmed mapping binding and its latest sealed reading, joined by identity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeasureView {
+    /// Exact bound source tag.
+    pub tag: TagRef,
+    /// Mapping-provided measure name (raw address if unnamed).
+    pub measure: String,
+    /// Dictionary-provided signal category; no built-in category vocabulary.
+    pub kind: Option<String>,
+    /// Confirmed mapping unit.
+    pub unit: Option<String>,
+    /// Latest sealed reading or declared gap, absent until observed.
+    pub reading: Option<ReadingView>,
+}
+/// Selected subtree's confirmed measures, with the ancestor relation supplied by the engine.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeasuresView {
+    /// Owning machine metadata, absent for legacy non-owner tree selections.
+    #[serde(default)]
+    pub machine: Option<Box<MachineView>>,
+    /// Same mapping revision as the plant tree.
+    pub view: Digest,
+    /// Selected node.
+    pub node: PlantNode,
+    /// Immediate containing node, when present.
+    pub parent: Option<PlantNode>,
+    /// Total bound measures in this subtree.
+    pub total: u64,
+    /// Bounded page.
+    pub page: Page<MeasureView>,
+}
+
+/// A schema-declared owning machine, with dictionary evidence, never a guessed tree level.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachineView {
+    /// Stable model owner identity and measure count.
+    pub node: PlantNode,
+    /// Containing model node's label, empty when the owner has no parent.
+    pub place: String,
+    /// Selected schema identity.
+    pub schema: String,
+    /// Confirmed machine type when present.
+    pub kind: Option<String>,
+    /// Original required statements from the selected dictionary.
+    pub requirements: Vec<String>,
+}
+/// Bounded owner inventory, grouped by its supplied place labels in the UI.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachinesView {
+    /// Current mapping revision.
+    pub view: Digest,
+    /// Total mapped owners.
+    pub total: u64,
+    /// Distinct declared places.
+    pub places: u64,
+    /// Bounded inventory page.
+    pub page: Page<MachineView>,
 }

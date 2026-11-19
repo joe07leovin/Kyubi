@@ -48,14 +48,24 @@ impl HttpDrafter {
     ) -> Result<Self, Failure> {
         let key = match &profile {
             Profile::Messages {
+                url,
                 credential,
                 credential_bytes,
                 ..
-            } => Some(
+            } => Some({
+                // The external mode is HTTPS only, with no credentials in the address; checked
+                // before any credential is resolved or any request is made (peer review F04).
+                let parsed = Url::parse(url).map_err(|_| Failure::Unavailable)?;
+                if parsed.scheme() != "https"
+                    || !parsed.username().is_empty()
+                    || parsed.password().is_some()
+                {
+                    return Err(Failure::Unavailable);
+                }
                 credentials
                     .resolve(credential, *credential_bytes)
-                    .map_err(|_| Failure::Unavailable)?,
-            ),
+                    .map_err(|_| Failure::Unavailable)?
+            }),
             Profile::Chat { url, .. } => {
                 let url = Url::parse(url).map_err(|_| Failure::Unavailable)?;
                 let loopback = match url.host() {

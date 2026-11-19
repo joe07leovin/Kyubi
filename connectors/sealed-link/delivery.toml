@@ -1,0 +1,12 @@
+# Captured queue, body, retry and idle-contact budgets; confirmations remain mandatory.
+batch_records = 256
+request_bytes = 8388608
+response_bytes = 16384
+in_flight = 64
+ack_timeout_ms = 30000
+retry_ms = 2000
+idle_ms = 5000
+json_depth = 32
+# Nexo keeps an exact copy of the seal chain and never accepts a hole: a refused record
+# stops the link (one alarm), nothing after it is sent, and it resumes from that record.
+ordered = true

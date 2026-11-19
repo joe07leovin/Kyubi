@@ -1,8 +1,5 @@
 //! Package-side bounded dispatch; only a destination backend can confirm delivery.
-use crate::{
-    Error,
-    framing::{PrivateInput, within_depth},
-};
+use crate::{Error, framing::PrivateInput};
 use async_trait::async_trait;
 use kyubi_core::{
     Envelope, LogId, SeqId,
@@ -10,6 +7,7 @@ use kyubi_core::{
     connection_setup::SetupDraft,
     credentials::{CredentialValues, SecretValue},
 };
+use kyubi_process::json::within_depth;
 use serde::Deserialize;
 use std::{collections::BTreeMap, num::NonZeroUsize};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};

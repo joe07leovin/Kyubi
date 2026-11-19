@@ -1,8 +1,11 @@
 {
-  "edition": "rules-units-1",
+  "edition": "rules-units-2",
   "units": {
     "1": {"dimension":"ratio","factor":1,"offset":0,"aliases":[],"display":"ratio"},
     "%": {"dimension":"ratio","factor":0.01,"offset":0,"aliases":[],"display":"percent"},
+    "s": {"dimension":"time","factor":1,"offset":0,"aliases":[],"display":"seconds"},
+    "ms": {"dimension":"time","factor":0.001,"offset":0,"aliases":[],"display":"milliseconds"},
+    "/s": {"dimension":"frequency","factor":1,"offset":0,"aliases":["(1)/(s)","1/s"],"display":"per second"},
     "/min": {"dimension":"frequency","factor":0.016666666666666666,"offset":0,"aliases":["rpm"],"display":"per minute"},
     "Cel": {"dimension":"temperature","factor":1,"offset":273.15,"aliases":[],"display":"degrees Celsius"},
     "K": {"dimension":"temperature","factor":1,"offset":0,"aliases":[],"display":"kelvin"},

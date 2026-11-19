@@ -54,6 +54,14 @@ pub enum Command {
     /// Draft and check a rule proposal.
     #[command(subcommand)]
     Rules(RulesCommand),
+    /// Run the central verified-copy role described by these settings (no sources).
+    Nexo {
+        /// Central-role settings file, including TLS, identities and budgets.
+        #[arg(long)]
+        settings: PathBuf,
+    },
+    /// Observe this plant using the same sites answer as the central front door.
+    Sites,
     /// Source-authored names from installed read-only document readers.
     #[command(subcommand)]
     Names(NamesCommand),
