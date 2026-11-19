@@ -2,6 +2,7 @@
 
 mod adapter_names;
 mod adapter_settings;
+mod site_settings;
 mod adapters;
 mod browse;
 mod business_preview;

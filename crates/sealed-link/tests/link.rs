@@ -83,9 +83,19 @@ struct Installed {
     server: tokio::task::JoinHandle<Result<(), kyubi_front_door::settings::StartError>>,
     admin: reqwest::Client,
     box_client: reqwest::Client,
+    draft: kyubi_core::connection_setup::SetupDraft,
+    key: String,
     endpoint: String,
     log: LogName,
     site: Name,
+}
+/// The box as enrolment left it: installed host, its own mTLS client, and the settings and
+/// key the host was opened with (so a test can reopen it with changed settings).
+struct Enrolled {
+    host: Host,
+    client: reqwest::Client,
+    draft: kyubi_core::connection_setup::SetupDraft,
+    key: String,
 }
 /// Invite, enrol, approve and certify one box log at Nexo; return its installed host and
 /// the box's own mTLS client.
@@ -96,7 +106,7 @@ async fn enrol(
     ca_bytes: &[u8],
     installation: Arc<conformance::InstalledFixture>,
     log: &LogName,
-) -> (Host, reqwest::Client) {
+) -> Enrolled {
     let site = Name::new(log.0.edge.as_str()).unwrap();
     let box_identity =
         tokio::task::spawn_blocking(|| identity("CN=Fixture box", false, false, None))
@@ -180,17 +190,30 @@ async fn enrol(
     ] {
         draft.values.insert(key.into(), value);
     }
-    let host = tokio::task::spawn_blocking(move || {
+    let key = client_key.to_string();
+    let host = installed_host(installation, draft.clone(), key.clone()).await;
+    Enrolled {
+        host,
+        client: box_client,
+        draft,
+        key,
+    }
+}
+async fn installed_host(
+    installation: Arc<conformance::InstalledFixture>,
+    draft: kyubi_core::connection_setup::SetupDraft,
+    key: String,
+) -> Host {
+    tokio::task::spawn_blocking(move || {
         conformance::installed_host(
             &installation,
             draft,
-            CredentialValues::from([("client_key".into(), secret(client_key.to_string()))]),
+            CredentialValues::from([("client_key".into(), secret(key))]),
         )
         .unwrap()
     })
     .await
-    .unwrap();
-    (host, box_client)
+    .unwrap()
 }
 async fn post<T: serde::Serialize, R: serde::de::DeserializeOwned>(
     client: &reqwest::Client,
@@ -304,7 +327,7 @@ impl Installed {
         let installation = Arc::new(installation);
         let log = LogName(kyubi_core::testing::sample_log());
         let site = Name::new(log.0.edge.as_str()).unwrap();
-        let (host, box_client) = enrol(
+        let enrolled = enrol(
             &admin,
             &endpoint,
             directory.path(),
@@ -315,7 +338,7 @@ impl Installed {
         .await;
         Arc::new(Self {
             installation,
-            host,
+            host: enrolled.host,
             hosts: tokio::sync::Mutex::default(),
             ca_bytes,
             directory,
@@ -324,7 +347,9 @@ impl Installed {
             service,
             server,
             admin,
-            box_client,
+            box_client: enrolled.client,
+            draft: enrolled.draft,
+            key: enrolled.key,
             endpoint,
             log,
             site,
@@ -345,7 +370,7 @@ impl DeliveryFactory for Installed {
         } else {
             let mut hosts = self.hosts.lock().await;
             if !hosts.contains_key(log) {
-                let (host, _) = enrol(
+                let enrolled = enrol(
                     &self.admin,
                     &self.endpoint,
                     self.directory.path(),
@@ -354,7 +379,7 @@ impl DeliveryFactory for Installed {
                     &LogName(log.clone()),
                 )
                 .await;
-                hosts.insert(log.clone(), host);
+                hosts.insert(log.clone(), enrolled.host);
             }
             hosts.get(log).unwrap().open(log).await?
         };
@@ -617,5 +642,62 @@ async fn successful_http_with_wrong_seal_never_confirms_delivery() {
     assert!(fixture.confirmed().is_empty());
     assert!(fixture.copies.logs.lock().await.is_empty());
     assert!(session.close().await.is_err());
+    fixture.service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_site_changed_away_from_the_certificate_is_refused_with_its_cause() {
+    let fixture = Installed::new().await;
+    let log = fixture.log.0.clone();
+    let mut chain = Chain::new(log.clone());
+    let approved = kyubi_core::EdgeId::new(fixture.site.as_str()).unwrap();
+    let before: Vec<_> = (1..3)
+        .map(|n| kyubi_core::testing::context::reading(1_794_000_000_000, n, true))
+        .map(|r| chain.append_at_site(r, Some(&approved)).unwrap())
+        .collect();
+    let mut session = fixture.open(&log).await.unwrap();
+    session
+        .deliver(before.iter().map(kyubi_core::Envelope::to_bytes).collect())
+        .await
+        .unwrap();
+    // A person changed the plant's site through review and apply; the next records are
+    // sealed for the new site. The link stops at the first of them and says why.
+    let moved = kyubi_core::EdgeId::new("plant-elsewhere").unwrap();
+    let after: Vec<_> = (3..5)
+        .map(|n| kyubi_core::testing::context::reading(1_794_000_000_000, n, true))
+        .map(|r| chain.append_at_site(r, Some(&moved)).unwrap())
+        .collect();
+    let refused = session
+        .deliver(after.iter().map(kyubi_core::Envelope::to_bytes).collect())
+        .await
+        .unwrap_err();
+    let cause = refused.to_string();
+    assert!(
+        matches!(refused, kyubi_sink_process::Error::Refused { at, .. } if at.get() == 3),
+        "{cause}"
+    );
+    assert!(
+        cause.contains("plant-elsewhere") && cause.contains(fixture.site.as_str()),
+        "{cause}"
+    );
+    assert!(cause.contains("certificate"), "{cause}");
+    let _ = session.close().await;
+    let logs = fixture.copies.logs.lock().await;
+    assert_eq!(
+        kyubi_core::testing::replay_all(&logs[&log], SeqId::FIRST)
+            .await
+            .len(),
+        2
+    );
+    drop(logs);
+    // The link's own site setting changed the same way: no session starts at all.
+    let mut draft = fixture.draft.clone();
+    draft.values.insert("site".into(), "plant-elsewhere".into());
+    let host = installed_host(fixture.installation.clone(), draft, fixture.key.clone()).await;
+    let cause = host.open(&log).await.err().unwrap().to_string();
+    assert!(
+        cause.contains("plant-elsewhere") && cause.contains(fixture.site.as_str()),
+        "{cause}"
+    );
     fixture.service.shutdown().await.unwrap();
 }

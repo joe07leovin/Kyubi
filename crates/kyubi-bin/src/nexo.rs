@@ -164,7 +164,8 @@ impl kyubi_engine_api::Look for PlantLook {
 /// Returns settings, storage safety, evidence verification or output errors.
 pub(crate) fn plant_sites(config: &Path) -> Result<(), Error> {
     use kyubi_core::LogReplay;
-    let channels = crate::channels::Channels::load(config)?;
+    // The applied site (base file plus reviewed settings), the one `run` seals with.
+    let channels = crate::workspace::load(config)?;
     let reader = crate::log_view::open(&channels.log_dir())?;
     let log = reader.log().clone();
     let head = reader.head();

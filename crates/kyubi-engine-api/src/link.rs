@@ -153,6 +153,22 @@ mod tests {
         assert!(!format!("{reply:?}").contains("private-invitation"));
         Ok(())
     }
+    #[test]
+    fn issued_subject_names_its_site_once() -> Result<(), crate::Error> {
+        let log = crate::LogName::try_from("box-one/raw".to_owned())?;
+        let site = crate::Name::new("plant-one")?;
+        let subject = super::certificate_subject(&log, &site);
+        assert_eq!(super::certificate_site(&subject), Some(site.clone()));
+        // Printed subjects list the last name first; order does not matter.
+        assert_eq!(
+            super::certificate_site("OU=plant-one,CN=box-one"),
+            Some(site)
+        );
+        assert_eq!(super::certificate_site("CN=box-one"), None);
+        assert_eq!(super::certificate_site("OU=a,OU=b,CN=box-one"), None);
+        assert_eq!(super::certificate_site("OU=../x,CN=box-one"), None);
+        Ok(())
+    }
 }
 
 /// Human-only enrolment administration; a box certificate grants none of these operations.
@@ -213,4 +229,24 @@ pub trait Administer: Send + Sync {
         caller: &crate::Caller,
         change: Administration,
     ) -> Result<AdminReply, Error>;
+}
+
+/// Subject of the certificate Nexo issues for an approved box: the box as its common name and
+/// the approved site as its organisational unit. Both are plain [`Name`]s, so nothing needs
+/// escaping.
+pub fn certificate_subject(log: &LogName, site: &Name) -> String {
+    format!("CN={},OU={}", log.0.edge, site.as_str())
+}
+
+/// The site named by an issued certificate's subject (as printed by the certificate
+/// inspection), or `None` when the certificate names none or names it more than once.
+pub fn certificate_site(subject: &str) -> Option<Name> {
+    let mut sites = subject
+        .split(',')
+        .filter_map(|part| part.trim().strip_prefix("OU="));
+    let site = sites.next()?;
+    if sites.next().is_some() {
+        return None;
+    }
+    Name::new(site).ok()
 }

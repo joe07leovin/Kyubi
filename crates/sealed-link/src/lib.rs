@@ -26,6 +26,16 @@ pub enum Error {
     /// Invalid settings or a mismatched confirmation.
     #[error("Link refused: {0}")]
     Refused(&'static str),
+    /// The plant names a different site than the one its certificate was approved for.
+    #[error(
+        "Link refused: this plant's site is {plant} but its approved certificate is for site {certificate}; restore the site or enrol the box again for the new site"
+    )]
+    Site {
+        /// Site in the plant's settings or sealed into its records.
+        plant: String,
+        /// Site the central approved and wrote into the certificate.
+        certificate: String,
+    },
     /// Public certificate admission failed.
     #[error("Certificate admission failed: {0}")]
     Certificate(#[from] kyubi_security::Error),
@@ -143,6 +153,23 @@ fn endpoint(settings: &SetupDraft) -> Result<reqwest::Url, Error> {
     }
     Ok(url)
 }
+/// The site the approved certificate names must be the site the settings name; never relabel.
+fn certified_site(certificate: &kyubi_security::Material, settings: &Name) -> Result<Name, Error> {
+    let certified = certificate
+        .inspect(kyubi_security::Encoding::Pem)?
+        .first()
+        .and_then(|info| kyubi_engine_api::link::certificate_site(&info.subject))
+        .ok_or(Error::Refused(
+            "the approved certificate names no site; enrol the box again",
+        ))?;
+    if &certified != settings {
+        return Err(Error::Site {
+            plant: settings.as_str().into(),
+            certificate: certified.as_str().into(),
+        });
+    }
+    Ok(certified)
+}
 fn validate(settings: &SetupDraft) -> Result<(), Error> {
     declaration()?.validate_draft_details(settings)?;
     compatibility()?.check_selection(settings)?;
@@ -160,6 +187,22 @@ struct Session {
     protocol: String,
 }
 impl Session {
+    /// First record sealed for another site than the certified one (records sealed before
+    /// enrolment carry the box itself and are left to the central's boundary check).
+    fn foreign_site(&self, envelopes: &[Envelope]) -> Option<(SeqId, Error)> {
+        envelopes.iter().find_map(|envelope| {
+            let sealed = envelope.assigned_site()?;
+            (sealed != &self.log.edge && sealed.as_str() != self.site.as_str()).then(|| {
+                (
+                    envelope.id(),
+                    Error::Site {
+                        plant: sealed.as_str().into(),
+                        certificate: self.site.as_str().into(),
+                    },
+                )
+            })
+        })
+    }
     async fn exchange(&self, request: Request) -> Result<Reply, Error> {
         let bytes = kyubi_process::encode_bounded(&request, self.policy.request_bytes.get())?;
         let body = kyubi_http_sink::confirmed_body(
@@ -205,6 +248,7 @@ impl Native {
                 setting(&captured, "certificate_sha256")?,
                 limits,
             )?;
+            let site = certified_site(&certificate, &Name::new(setting(&captured, "site")?)?)?;
             let key = credentials
                 .get("client_key")
                 .ok_or(Error::Refused("missing private-key credential"))?;
@@ -220,7 +264,7 @@ impl Native {
                 client,
                 endpoint: endpoint(&captured)?,
                 log,
-                site: Name::new(setting(&captured, "site")?)?,
+                site,
                 policy,
                 protocol,
             })
@@ -302,6 +346,16 @@ impl Backend for Native {
         envelopes: Vec<Envelope>,
     ) -> Result<SeqId, kyubi_sink_process::Error> {
         let first = envelopes.first().map(Envelope::id);
+        if let Some((at, cause)) = self
+            .session
+            .as_ref()
+            .and_then(|session| session.foreign_site(&envelopes))
+        {
+            return Err(kyubi_sink_process::Error::Refused {
+                at,
+                reason: cause.to_string(),
+            });
+        }
         match self.send(envelopes).await {
             // Nexo answers 400 only for a batch it will never accept as sent (it does not
             // continue the copy's seal chain, or claims another box or site). The link is an

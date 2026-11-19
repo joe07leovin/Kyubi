@@ -605,7 +605,9 @@ impl Owner {
                 let end = start
                     .checked_add(Duration::from_millis(self.settings.certificate_ms.get()))
                     .ok_or(Error::Refused("certificate expiry overflow"))?;
-                let subject = format!("CN={}", entry.log.0.edge);
+                // The approved site travels in the certificate so the box can compare it
+                // with its own settings before every link session.
+                let subject = kyubi_engine_api::link::certificate_subject(&entry.log, &entry.site);
                 let request_data = kyubi_security::issue::Request {
                     subject: &subject,
                     not_before: start,

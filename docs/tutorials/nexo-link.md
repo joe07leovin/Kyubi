@@ -52,7 +52,7 @@ private-key environment references and a human token reference. Serve HTTPS on 4
 a box is stopped, invite its site with a human-authenticated `POST /v1/link/admin`
 (`operation: invite`); submit its one-time code, original `box/raw` log, next sequence as
 `valid_from`, and PKCS#10 DER bytes to `POST /v1/link` (`operation: enrol`). Capture the
-returned site in `[edge] site` before restarting the box. Earlier records keep the box's
+returned site through `kyubi workspace settings` (owner `kyubi-site`) before restarting the box. Earlier records keep the box's
 own site and original bytes. A person approves the exact returned CSR digest through the
 admin route; `operation: certificate` returns only the approved public certificate.
 Configure the installed link with that certificate and fingerprint, trusted CA and fingerprint,

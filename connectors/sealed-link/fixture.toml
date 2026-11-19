@@ -6,3 +6,5 @@ request_seconds = 10
 certificate_bytes = 65536
 receipt_bytes = 536870912
 kill_cycles = 10
+# Configuration owner a person uses to set the plant's site (`kyubi workspace settings list`).
+site_owner = "kyubi-site"

@@ -100,8 +100,7 @@ class Central:
             invitation = self.call(dict(operation='invite', site=site), '/v1/link/admin', True)
             pending = self.call(dict(operation='enrol', code=invitation['code'], log=box + '/raw', valid_from=boundary, request=list((directory / 'box.csr').read_bytes())))
             assert pending['outcome'] == 'pending' and pending['site'] == site
-            plant['edge']['site'] = pending['site']
-            config.write_text(document(plant))
+            self.set_site(config, directory, pending['site'])
             print(f'Enrolled {box} as {site} from record {boundary}; pending human approval', flush=True)
             # This is an explicitly disposable simulator; the real API requires the human's token.
             self.call(dict(operation='approve', request=pending['request']), '/v1/link/admin', True)
@@ -109,6 +108,21 @@ class Central:
             (directory / 'box.pem').write_text(ssl.DER_cert_to_PEM_cert(bytes(approved['certificate'])))
             print(f'Approved {box}; decision records site-owner and time', flush=True)
         return box, site
+
+    def set_site(self, config, directory, site):
+        """Set the plant's site the way a person does: export, edit, review, then apply."""
+        candidate = directory / 'site.toml'
+        candidate.unlink(missing_ok=True)
+
+        def settings(*values):
+            return SMOKE['command']([str(self.binary), '--config', str(config), 'workspace', 'settings', *map(str, values)])
+        settings('export', '--owner', POLICY['site_owner'], '--out', candidate)
+        exported = tomllib.loads(candidate.read_text())
+        exported['draft']['values']['site'] = site
+        candidate.write_text(document(exported))
+        review = settings('apply', candidate)
+        digest = next(line.removeprefix('Settings review: ') for line in review.splitlines() if line.startswith('Settings review: '))
+        settings('apply', candidate, '--confirm', digest)
 
     def settings(self, directory, site):
         return dict(endpoint=f'https://127.0.0.1:{self.port}/v1/link', site=site, ca=str(self.directory / 'ca.pem'),
