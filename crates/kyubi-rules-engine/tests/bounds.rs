@@ -357,3 +357,75 @@ fn admission_refuses_state_over_budget() {
         Err(kyubi_rules_engine::plan::Error::State { .. })
     ));
 }
+/// The floor under the load case: building and sealing one second of its results
+/// (points x rules results of the real shape) with no evaluation at all. When this alone
+/// exceeds the lag target, no evaluator change can meet the target for that case.
+#[test]
+#[ignore = "explicit measurement of sealing one load-case second without evaluation"]
+fn seal_floor_for_one_second_of_the_load_case() {
+    let limits = bounds();
+    let case = &limits.load;
+    let mut small = fixture(
+        &Case {
+            points: 1,
+            rules: 1,
+            groups: 1,
+            ticks: 1,
+            reading_every: 1,
+            checkpoint_every: case.checkpoint_every,
+            change_percent: 100,
+        },
+        &limits,
+        false,
+    );
+    let mut raw = Chain::new(small.log.clone());
+    let mut rows = vec![raw.append(small.snapshot.clone()).expect("snapshot")];
+    rows.extend(
+        readings(&small, 1000, 7)
+            .into_iter()
+            .map(|r| raw.append(r).expect("reading")),
+    );
+    let seq = rows.last().expect("rows").id().get();
+    let out = small
+        .engine
+        .tick(
+            Tick {
+                event_time: 1000,
+                positions: vec![Position {
+                    log: small.log.clone(),
+                    seq,
+                }],
+            },
+            BTreeMap::from([(small.log.clone(), rows)]),
+            small.model.as_ref(),
+        )
+        .expect("tick");
+    let Some(Record::Rules(RulesRecord::RuleResult(result))) = out
+        .iter()
+        .map(Envelope::record)
+        .find(|r| matches!(r, Record::Rules(RulesRecord::RuleResult(_))))
+    else {
+        panic!("one result")
+    };
+    let count = case.points * case.rules;
+    let started = Instant::now();
+    let built = (0..count)
+        .map(|_| RulesRecord::RuleResult(result.clone()))
+        .collect::<Vec<_>>();
+    let build = started.elapsed().as_secs_f64();
+    let started = Instant::now();
+    let mut previous = small.log.genesis();
+    let mut seq = kyubi_core::SeqId::FIRST;
+    let mut sealed = Vec::with_capacity(count);
+    for record in built {
+        let envelope = Envelope::seal(seq, previous, record.into_record().expect("valid"));
+        previous = *envelope.hash();
+        seq = seq.next().expect("sequence");
+        sealed.push(envelope);
+    }
+    let seal = started.elapsed().as_secs_f64();
+    println!(
+        "{}",
+        serde_json::json!({"case":"seal_floor","results":count,"build_seconds":build,"seal_seconds":seal,"stored_bytes_per_result":sealed[0].stored_size()})
+    );
+}

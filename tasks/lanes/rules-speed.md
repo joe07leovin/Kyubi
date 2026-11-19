@@ -83,3 +83,17 @@ Tutorial: nothing to try; nothing outside this crate runs the engine yet.
 tools/affected.py: fmt ok, clippy ok, architecture ok, tests ok; "AFFECTED RUN PASSED: base
 origin/main, 1 crates". Problems: target not met (above); STATE_FORMAT 2 -> 3 (old checkpoints
 take the bounded rebuild path).
+
+Follow-up (owner: "integer slot ids and pre-encoded records, to reach 250 ms"), measured here:
+- Floor, no evaluation at all: `seal_floor_for_one_second_of_the_load_case` builds and seals
+  200,000 results of the load case's real shape: build 0.15 s, seal 0.20-0.22 s (419 stored
+  bytes each, one hash chain). The worst case (every point changes every second) cannot meet
+  250 ms while each result is its own envelope; no evaluator change gets under this floor.
+- Pre-encoding records on the workers (kyubi-core `seal_encoded`) was built and measured: 6
+  batches took 19.5 s against 12.7 s, because allocation and page faults (~100,000 a tick,
+  ~400 MB of fresh memory) scale ~2x on 4 workers with this allocator, not 4x. Reverted.
+- Removing the per-result copy and the per-seal record clone: 13.6 s against 13.0 s, noise.
+  Reverted; integer slot ids not started, as they only cut evaluation, which is not the floor.
+- What would change the floor is the owner's: what the worst case must seal per second
+  (rules x points x changes), a record or chain format change (frozen, 1A0), the allocator
+  of the binary, or the target hardware. The 5 % case is ~0.33 s now.
