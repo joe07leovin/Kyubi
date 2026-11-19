@@ -35,7 +35,7 @@ export function missing(step: StepId, draft: SetupDraft): string {
       return unchecked === undefined ? '' : t.missingCheck(unchecked.id);
     }
     case 'sign':
-      return t.missing.sign;
+      return draft.signed?.ok === true ? '' : t.missing.sign;
   }
 }
 
@@ -53,7 +53,7 @@ export function chosen(step: StepId, draft: SetupDraft): string {
     case 'outputs':
       return en.list(draft.outputs.map((s) => s.id));
     case 'sign':
-      return '';
+      return draft.signed?.ok === true ? t.signedBy(draft.signed.by) : '';
   }
 }
 

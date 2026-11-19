@@ -9,8 +9,8 @@ import { AT, NOW } from '../../test/samples';
 import { SetupScreen } from './SetupScreen';
 
 const t = en.setup;
-const empty: SetupDraftView = { view: 'draft-1', draft: { site_name: null, schema: null, sources: [], outputs: [], changed: null } };
-const named: SetupDraftView = { view: 'draft-2', draft: { site_name: 'Cork packaging', schema: null, sources: [], outputs: [], changed: { by: 'engineer', at_ms: AT } } };
+const empty: SetupDraftView = { view: 'draft-1', draft: { site_name: null, schema: null, sources: [], outputs: [], parts: {}, signed: null, changed: null } };
+const named: SetupDraftView = { view: 'draft-2', draft: { site_name: 'Cork packaging', schema: null, sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } } };
 const schemaChosen: SetupDraftView = { view: 'draft-3', draft: { ...named.draft, schema: 'isa95' } };
 const choices = { schemas: [
   { id: 'isa95', levels: ['Enterprise', 'Site', 'Area'], example: 'acme/cork/press-hall', in_use: false },

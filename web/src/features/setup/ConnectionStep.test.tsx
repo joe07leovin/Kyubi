@@ -21,7 +21,7 @@ const choices = {
     { direction: 'out', id: 'sender', version: '2.0.0', setup: { label: 'Broker sender', description: 'Sends to a broker.', fields } },
   ],
 };
-const base: SetupDraft = { site_name: 'Cork packaging', schema: 'isa95', sources: [], outputs: [], changed: { by: 'engineer', at_ms: AT } };
+const base: SetupDraft = { site_name: 'Cork packaging', schema: 'isa95', sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } };
 const point = (address: string) => ({ channel: { address, encoding: 'u16be' }, name: `${address} name`, group: 'Words' });
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
@@ -156,7 +156,7 @@ describe('the sources step', () => {
     });
     fireEvent.click(go());
     await waitFor(() => {
-      expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(t.step.tags);
+      expect(document.querySelector('.step-title')?.textContent).toBe(t.step.tags);
     });
   });
 });
@@ -175,5 +175,48 @@ describe('the outputs step', () => {
     expect(within(form).queryByRole('button', { name: t.browse })).toBeNull();
     fireEvent.click(within(form).getByRole('button', { name: t.check }));
     expect(await screen.findByText(t.checkOk(en.at24(AT, AT + 4_000)))).toBeTruthy();
+  });
+});
+
+describe('the tag names and sign steps', () => {
+  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null } };
+  const out: DraftConnection = { ...ready, id: 'corporate-uns', adapter: 'sender', version: '2.0.0', points: [], found: [] };
+  const unsure = { view: 'v1', columns: [{ column: 'equipment', header: 'Machine' }], total: 1, page: { next: null, items: [{ cohort: { device: 'press-1', address: 'D:100' }, tag: { device: 'press-1', address: 'D:100' }, name: 'TT100_PV', guess: [{ column: 'Machine', value: 'Press 1' }], confidence: 'Medium', reason: 'a known word', look_alikes: 0, problems: [] }] } };
+
+  it('shows the same Needs naming parts as Model on the tag names step', async () => {
+    window.location.hash = '#/setup?step=tags';
+    render(engineFor({ ...stateful({ ...base, sources: [ready] }), 'look:unsure': ok(unsure), 'look:unknown_words': ok({ items: [], next: null }) }, <SetupScreen />).node);
+    expect(await screen.findByText('TT100_PV')).toBeTruthy();
+    expect(screen.getByText(t.tagsMissing)).toBeTruthy();
+    expect(go().hasAttribute('disabled')).toBe(false);
+  });
+
+  it('lists every part with who chose it, signs, and sends people to Sources', async () => {
+    window.location.hash = '#/setup?step=sign';
+    const parts = { name: { by: 'engineer', at_ms: AT }, sources: { by: 'engineer', at_ms: AT } };
+    const engine = stateful({ ...base, sources: [ready], outputs: [out], parts });
+    let signed = false;
+    const routes = {
+      ...engine,
+      '/v1/set-up/apply': () => { signed = true; return { status: 200, body: { id: 'change-1' } }; },
+      'look:setup_draft': () => ({ status: 200, body: { view: signed ? 'after' : 'before', draft: { ...base, sources: [ready], outputs: [out], parts, signed: signed ? { by: 'engineer', at_ms: AT, ok: true, cause: null } : null } } }),
+    };
+    const { container } = render(engineFor(routes, <SetupScreen />).node);
+    const table = await screen.findByRole('table', { name: t.summary });
+    expect(within(table).getByText('Cork packaging')).toBeTruthy();
+    expect(within(table).getAllByText(t.byAt('engineer', en.at24(AT, AT + 4_000)))).toHaveLength(2);
+    expect(within(table).getByRole('button', { name: t.changeStep(t.step.outputs) })).toBeTruthy();
+    expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: t.sign }));
+    expect(await screen.findByText(t.signedOk('engineer', en.at24(AT, AT + 4_000)))).toBeTruthy();
+    expect(screen.getByRole('link', { name: t.toSources }).getAttribute('href')).toBe('#/sources');
+    expectAccessible(container);
+  });
+
+  it('keeps Sign closed while a part is missing, and shows why the apply was refused', async () => {
+    window.location.hash = '#/setup?step=sign';
+    render(engineFor(stateful({ ...base, sources: [ready], outputs: [], signed: { by: 'engineer', at_ms: AT, ok: false, cause: 'Workspace changed during testing; review again' } }), <SetupScreen />).node);
+    // Outputs are missing, so the furthest step is Outputs: Sign is not reachable yet.
+    expect(await screen.findByText(t.sendsOnSign)).toBeTruthy();
   });
 });

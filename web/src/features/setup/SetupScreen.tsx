@@ -15,7 +15,9 @@ import { en } from '../../strings/en';
 import { ConnectionStep } from './ConnectionStep';
 import { NameStep } from './NameStep';
 import { SchemaStep } from './SchemaStep';
-import { StepFoot, StepPage } from './StepPage';
+import { SignStep } from './SignStep';
+import { TagsStep } from './TagsStep';
+import { StepPage } from './StepPage';
 import { STEPS, chosen, currentStep, firstOpen as openOf, isWide, missing, type StepId } from './steps';
 
 const t = en.setup;
@@ -87,16 +89,13 @@ function Steps({ view, typed, onType, reload }: {
         return <NameStep view={view} typed={typed} onType={onType} reload={reload} onDone={onDone} label={label} />;
       case 'schema':
         return <SchemaStep view={view} reload={reload} back={back} onDone={onDone} label={label} />;
+      case 'tags':
+        return <TagsStep back={back} onDone={onDone} label={label} />;
+      case 'sign':
+        return <SignStep view={view} reload={reload} back={back} onChange={(s) => { goTo(s); }} />;
       case 'sources':
       case 'outputs':
         return <ConnectionStep direction={current === 'sources' ? 'in' : 'out'} view={view} reload={reload} back={back} onDone={onDone} label={label} ready={missing(current, draft) === ''} />;
-      default:
-        return (
-          <>
-            <EmptyState text={en.unavailable} />
-            <StepFoot back={back} label={label} disabled />
-          </>
-        );
     }
   })();
   return (

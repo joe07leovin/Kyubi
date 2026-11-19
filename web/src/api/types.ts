@@ -255,6 +255,8 @@ export interface SetupDraft {
   readonly schema: string | null;
   readonly sources: readonly DraftConnection[];
   readonly outputs: readonly DraftConnection[];
+  readonly parts: Readonly<Record<string, DraftChange>>;
+  readonly signed: { readonly by: string; readonly at_ms: number; readonly ok: boolean; readonly cause: string | null } | null;
   readonly changed: DraftChange | null;
 }
 
@@ -272,7 +274,8 @@ export type SetupEdit =
   | { readonly edit: 'secret'; readonly id: string; readonly field: string; readonly value: string | null }
   | { readonly edit: 'points'; readonly id: string; readonly points: readonly string[] }
   | { readonly edit: 'test'; readonly id: string }
-  | { readonly edit: 'browse'; readonly id: string };
+  | { readonly edit: 'browse'; readonly id: string }
+  | { readonly edit: 'sign' };
 
 /** The existing front-door status view, only the fields used by these screens. */
 export interface OutputView {
