@@ -17,5 +17,13 @@ Design principles that bind every screen (and say how to read the designs below)
 | kyubi-ui.html | The owner's first mockup | 2026-11-13 | Owner's; superseded by v26 |
 | home-export/ | The Home screen exported with exact colours, type and spacing | 2026-11-13 | Reference for building |
 
+Engine designs (technical, read with the lane brief named inside each):
+
+| File | What it is | Made | Status |
+|---|---|---|---|
+| lean-core.md | Lean core: a small base and optional roles, install profiles as data | 2026-11-19 | Owner asked; lane briefed |
+| clr-core.md | One model, many languages: profiles compiled into tables | 2026-11-18 | Merged |
+| rules-engine.md | The rules engine | 2026-11-17 | Being built in rounds |
+
 Records of how each was made: tasks/lanes/ui-mockup.md, tasks/lanes/ui-onboarding.md.
 The working web screen is built in phase 2, after the front door is connected to the engine.
