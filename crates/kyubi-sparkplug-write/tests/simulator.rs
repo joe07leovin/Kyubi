@@ -210,7 +210,15 @@ async fn a_far_side_that_is_down_is_not_connected_and_waits_before_retrying() {
     let first = driver
         .write(&command("c-1", "pump-1/speed_sp", ADAPTER, 1, 2_000))
         .await;
-    assert_eq!(first, WriteOutcome::NotSent(NotSentReason::NotConnected));
+    // Nothing listens: nothing is sent. Linux refuses at once (NotConnected); Windows retries the
+    // connection for about two seconds, so the command's own deadline can come first.
+    assert!(
+        matches!(
+            first,
+            WriteOutcome::NotSent(NotSentReason::NotConnected | NotSentReason::DeadlineExpired)
+        ),
+        "{first:?}"
+    );
     // Inside the reconnect wait no connection is even tried.
     let second = driver
         .write(&command("c-2", "pump-1/speed_sp", ADAPTER, 1, 2_000))
