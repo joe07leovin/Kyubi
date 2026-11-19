@@ -199,26 +199,14 @@ async fn foreign_targets_and_values_that_do_not_fit_are_not_sent() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_far_side_that_is_down_is_not_connected_and_waits_before_retrying() {
-    // A port nothing listens on.
-    let port = {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.local_addr().unwrap().port()
-    };
+    let port = down_far_side();
     let mut driver =
         SparkplugWriteDriver::new(ADAPTER, connection(port, "kyubi-write-3"), targets()).unwrap();
     let started = std::time::Instant::now();
     let first = driver
         .write(&command("c-1", "pump-1/speed_sp", ADAPTER, 1, 2_000))
         .await;
-    // Nothing listens: nothing is sent. Linux refuses at once (NotConnected); Windows retries the
-    // connection for about two seconds, so the command's own deadline can come first.
-    assert!(
-        matches!(
-            first,
-            WriteOutcome::NotSent(NotSentReason::NotConnected | NotSentReason::DeadlineExpired)
-        ),
-        "{first:?}"
-    );
+    assert_eq!(first, WriteOutcome::NotSent(NotSentReason::NotConnected));
     // Inside the reconnect wait no connection is even tried.
     let second = driver
         .write(&command("c-2", "pump-1/speed_sp", ADAPTER, 1, 2_000))
@@ -388,10 +376,7 @@ async fn the_installed_package_writes_through_the_gateway_pipe() {
         assert!(matches!(refused, OpenError::Refused(_)), "{refused:?}");
     }
     // A far side that is down: not sent, nothing retried inside the wait.
-    let closed = {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.local_addr().unwrap().port()
-    };
+    let closed = down_far_side();
     let (mut down, _) = PackageDriver::open(
         spec,
         declaration,
@@ -407,4 +392,18 @@ async fn the_installed_package_writes_through_the_gateway_pipe() {
         );
     }
     drop(broker);
+}
+
+/// A far side that is down the same way on every system: it accepts and hangs up at once. (A
+/// port nothing listens on is refused at once on Linux but only after about two seconds of
+/// connection retries on Windows, so a test built on it measures the platform, not the driver.)
+fn down_far_side() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            drop(stream);
+        }
+    });
+    port
 }
