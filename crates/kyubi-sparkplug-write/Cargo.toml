@@ -15,12 +15,19 @@ kyubi-core.workspace = true
 kyubi-command.workspace = true
 kyubi-protocol.workspace = true
 kyubi-sparkplug.workspace = true
+kyubi-write-process.workspace = true
 rumqttc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt", "time"] }
+toml.workspace = true
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time", "io-std"] }
 
 [dev-dependencies]
 kyubi-core = { workspace = true, features = ["test-support"] }
+kyubi-config = { workspace = true, features = ["test-support"] }
+kyubi-process.workspace = true
+tempfile.workspace = true
 # Test only: the loopback broker fixture.
 native-mqtt-in = { path = "../native-mqtt-in" }
 rumqttc.workspace = true

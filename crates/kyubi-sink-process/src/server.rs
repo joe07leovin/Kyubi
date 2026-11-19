@@ -1,5 +1,5 @@
 //! Package-side bounded dispatch; only a destination backend can confirm delivery.
-use crate::{Error, framing::PrivateInput};
+use crate::Error;
 use async_trait::async_trait;
 use kyubi_core::{
     Envelope, LogId, SeqId,
@@ -7,6 +7,7 @@ use kyubi_core::{
     connection_setup::SetupDraft,
     credentials::{CredentialValues, SecretValue},
 };
+use kyubi_process::framing::PrivateInput;
 use kyubi_process::json::within_depth;
 use serde::Deserialize;
 use std::{collections::BTreeMap, num::NonZeroUsize};

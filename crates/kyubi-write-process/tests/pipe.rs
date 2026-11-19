@@ -1,0 +1,382 @@
+//! The write-v1 and intake-v1 pipes end to end: this file is the host and,
+//! started again with `FAKE_PACKAGE` set, the package. Covers a good attempt,
+//! a refused open, a far side that hangs, answers rubbish or dies, hostile
+//! text, a full gateway queue (backpressure, nothing lost) and results out.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use kyubi_command::{
+    NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout,
+};
+use kyubi_core::BoxFuture;
+use kyubi_core::adapter_write::{Declaration, Delivery, DriverOpen, IntakeOpen, IntakeReply};
+use kyubi_core::command::{CommandId, CommandRequest};
+use kyubi_process::ProcessSpec;
+use kyubi_write_process::host::{IntakeEvent, OpenError, PackageDriver, PackageIntake};
+use kyubi_write_process::package::{IntakeTransport, ResultPublisher, serve_driver, serve_intake};
+use std::collections::BTreeMap;
+use std::num::{NonZeroU64, NonZeroUsize};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const ADAPTER: &str = "fake";
+const MODE: &str = "FAKE_PACKAGE";
+const FRAMES: usize = 16 * 1024;
+
+struct Fake(String);
+impl WriteDriver for Fake {
+    fn write<'a>(&'a mut self, command: &'a NativeWrite) -> BoxFuture<'a, WriteOutcome> {
+        Box::pin(async move {
+            match (self.0.as_str(), command.value()) {
+                (_, 7) => {
+                    tokio::time::sleep(Duration::from_secs(3600)).await;
+                    WriteOutcome::Uncertain
+                }
+                (_, 8) => {
+                    println!("not a frame");
+                    tokio::time::sleep(Duration::from_secs(3600)).await;
+                    WriteOutcome::Uncertain
+                }
+                (_, 9) => std::process::exit(3),
+                (_, 10) => WriteOutcome::Rejected(NativeStatus::new(0x8000_0000)),
+                _ => WriteOutcome::Accepted(NativeStatus::new(u32::from(
+                    command.value().unsigned_abs(),
+                ))),
+            }
+        })
+    }
+}
+
+struct Transport {
+    sent: u32,
+    count: u32,
+    results: Arc<std::sync::Mutex<Vec<String>>>,
+}
+struct Publisher(Arc<std::sync::Mutex<Vec<String>>>);
+impl ResultPublisher for Publisher {
+    fn publish(&self, actor: String, body: String) -> BoxFuture<'static, ()> {
+        self.0.lock().unwrap().push(format!("{actor}:{body}"));
+        Box::pin(async {})
+    }
+}
+impl IntakeTransport for Transport {
+    fn next(&mut self) -> BoxFuture<'_, IntakeReply> {
+        Box::pin(async move {
+            if self.sent == self.count {
+                // Report results seen so far as one delivery, then idle.
+                let seen = self.results.lock().unwrap().join("|");
+                if !seen.is_empty() {
+                    self.results.lock().unwrap().clear();
+                    return IntakeReply::Delivery(Delivery {
+                        actor: "echo".into(),
+                        action: "results".into(),
+                        retained: false,
+                        payload: seen.into_bytes(),
+                    });
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                return IntakeReply::Down;
+            }
+            self.sent += 1;
+            if self.sent == 2 {
+                return IntakeReply::Foreign;
+            }
+            IntakeReply::Delivery(Delivery {
+                actor: "consumer-a".into(),
+                action: "request".into(),
+                retained: false,
+                payload: format!("{{\"n\":{}}}'; DROP TABLE x;--", self.sent).into_bytes(),
+            })
+        })
+    }
+    fn publisher(&self) -> Arc<dyn ResultPublisher> {
+        Arc::new(Publisher(self.results.clone()))
+    }
+}
+
+fn package(mode: &str) {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let frames = NonZeroUsize::new(FRAMES).unwrap();
+    runtime
+        .block_on(async {
+            if mode == "intake" {
+                serve_intake(
+                    tokio::io::stdin(),
+                    tokio::io::stdout(),
+                    frames,
+                    |open: IntakeOpen| async move {
+                        if open.settings.contains("refuse") {
+                            return Err("bad\nsettings".to_owned());
+                        }
+                        let count = open.settings.trim().parse().unwrap_or(3);
+                        Ok(Transport {
+                            sent: 0,
+                            count,
+                            results: Arc::default(),
+                        })
+                    },
+                )
+                .await
+            } else {
+                serve_driver(
+                    tokio::io::stdin(),
+                    tokio::io::stdout(),
+                    ADAPTER,
+                    frames,
+                    |_, open: DriverOpen| async move {
+                        if open.endpoint == "refuse" {
+                            return Err("endpoint not allowed".to_owned());
+                        }
+                        Ok((
+                            Fake(open.endpoint.clone()),
+                            format!("{{\"endpoint\":{:?}}}", open.endpoint),
+                        ))
+                    },
+                )
+                .await
+            }
+        })
+        .unwrap();
+}
+
+fn spec(mode: &str) -> ProcessSpec {
+    ProcessSpec {
+        executable: std::env::current_exe().unwrap(),
+        arguments: Vec::new(),
+        environment: BTreeMap::from([(MODE.into(), mode.into())]),
+    }
+}
+
+fn declaration(adapter: Option<&str>) -> Declaration {
+    Declaration {
+        adapter: adapter.map(str::to_owned),
+        frame_bytes: NonZeroUsize::new(FRAMES).unwrap(),
+        open_ms: NonZeroU64::new(5_000).unwrap(),
+    }
+}
+
+fn open(endpoint: &str) -> DriverOpen {
+    let target = kyubi_core::testing::command::target();
+    DriverOpen {
+        device: target.device.to_string(),
+        address: target.address.to_string(),
+        endpoint: endpoint.into(),
+        state: "/nonexistent".into(),
+        acknowledge_insecure: true,
+        document: None,
+        saved: None,
+    }
+}
+
+fn command(id: &str, value: i16, adapter: &str) -> NativeWrite {
+    let fixture = kyubi_core::testing::command::request(id);
+    let mut target = fixture.target().clone();
+    target.adapter = adapter.into();
+    let request = CommandRequest::new(
+        CommandId::new(id).unwrap(),
+        target,
+        value,
+        fixture.context().clone(),
+    )
+    .unwrap();
+    NativeWrite::from_request(&request, WriteTimeout::from_millis(500).unwrap())
+}
+
+async fn driver_cases() {
+    // Settings come back for the digest; a good attempt is the package's answer.
+    let (mut driver, settings) =
+        PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), open("sim"))
+            .await
+            .unwrap();
+    assert_eq!(settings, r#"{"endpoint":"sim"}"#);
+    assert_eq!(
+        driver.write(&command("a", 5, ADAPTER)).await,
+        WriteOutcome::Accepted(NativeStatus::new(5))
+    );
+    assert_eq!(
+        driver.write(&command("r", 10, ADAPTER)).await,
+        WriteOutcome::Rejected(NativeStatus::new(0x8000_0000))
+    );
+    // A foreign target never reaches the package.
+    assert_eq!(
+        driver.write(&command("b", 5, "other")).await,
+        WriteOutcome::NotSent(NotSentReason::UnsupportedTarget)
+    );
+
+    // A hanging far side: the gateway's own deadline abandons the attempt; the
+    // next command gets a fresh process and the old one can never act.
+    let started = Instant::now();
+    assert!(
+        tokio::time::timeout(
+            Duration::from_millis(300),
+            driver.write(&command("h", 7, ADAPTER))
+        )
+        .await
+        .is_err()
+    );
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert_eq!(
+        driver.write(&command("c", 6, ADAPTER)).await,
+        WriteOutcome::Accepted(NativeStatus::new(6))
+    );
+
+    // Rubbish and a dying package after sending are uncertain, then recover.
+    assert_eq!(
+        driver.write(&command("g", 8, ADAPTER)).await,
+        WriteOutcome::Uncertain
+    );
+    assert_eq!(
+        driver.write(&command("d", 9, ADAPTER)).await,
+        WriteOutcome::Uncertain
+    );
+    assert_eq!(
+        driver.write(&command("e", 4, ADAPTER)).await,
+        WriteOutcome::Accepted(NativeStatus::new(4))
+    );
+
+    // Under load: many attempts in a row, each answered exactly once.
+    for n in 0..200_i16 {
+        assert_eq!(
+            driver
+                .write(&command(&format!("l{n}"), n % 7, ADAPTER))
+                .await,
+            WriteOutcome::Accepted(NativeStatus::new(u32::from((n % 7).unsigned_abs())))
+        );
+    }
+
+    // A refused open is shown, plain, and the driver does not start.
+    let refused = PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), open("refuse"))
+        .await
+        .unwrap_err();
+    assert_eq!(refused, OpenError::Refused("endpoint not allowed".into()));
+    // Hostile text in the address stays data inside its frame: the package
+    // opens it as one opaque address, nothing extra is written, and a command
+    // for any other address is refused before it reaches the package.
+    let mut hostile = open("sim");
+    hostile.address = "x\n{\"write\":{\"id\":\"z\",\"value\":1,\"timeout_ms\":1}}".into();
+    let (mut injected, _) =
+        PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), hostile)
+            .await
+            .unwrap();
+    assert_eq!(
+        injected.write(&command("i", 5, ADAPTER)).await,
+        WriteOutcome::NotSent(NotSentReason::UnsupportedTarget)
+    );
+    // An intake declaration is not a driver.
+    assert!(
+        PackageDriver::open(spec("driver"), declaration(None), open("sim"))
+            .await
+            .is_err()
+    );
+    // A package that is not there.
+    let mut missing = spec("driver");
+    missing.executable = "/nonexistent/package".into();
+    assert!(matches!(
+        PackageDriver::open(missing, declaration(Some(ADAPTER)), open("sim")).await,
+        Err(OpenError::Start(_))
+    ));
+}
+
+fn intake_open(settings: &str) -> IntakeOpen {
+    IntakeOpen {
+        edge: "edge".into(),
+        client: "edge-gateway".into(),
+        username: "gateway".into(),
+        password: "secret".into(),
+        settings: settings.into(),
+    }
+}
+
+async fn intake_cases() {
+    // A queue of one and a slow gateway: every delivery arrives, in order.
+    let mut intake = PackageIntake::open(
+        spec("intake"),
+        declaration(None),
+        intake_open("50"),
+        NonZeroUsize::MIN,
+    )
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let mut numbers = Vec::new();
+    let mut foreign = 0;
+    while numbers.len() < 49 {
+        match tokio::time::timeout(Duration::from_secs(5), intake.next())
+            .await
+            .unwrap()
+            .unwrap()
+        {
+            IntakeEvent::Delivery(delivery) => {
+                assert_eq!(delivery.actor, "consumer-a");
+                let text = String::from_utf8(delivery.payload).unwrap();
+                assert!(
+                    text.ends_with("'; DROP TABLE x;--"),
+                    "hostile text stays payload data"
+                );
+                numbers.push(text);
+            }
+            IntakeEvent::Foreign => foreign += 1,
+            IntakeEvent::Down => {}
+        }
+    }
+    assert_eq!(foreign, 1);
+    assert_eq!(numbers.first().unwrap(), "{\"n\":1}'; DROP TABLE x;--");
+    // Results go out through the package.
+    intake
+        .sender()
+        .send("consumer-a", "{\"id\":\"x\"}".into())
+        .await
+        .unwrap();
+    let echoed = loop {
+        match tokio::time::timeout(Duration::from_secs(5), intake.next())
+            .await
+            .unwrap()
+            .unwrap()
+        {
+            IntakeEvent::Delivery(delivery) if delivery.actor == "echo" => {
+                break String::from_utf8(delivery.payload).unwrap();
+            }
+            _ => {}
+        }
+    };
+    assert_eq!(echoed, "consumer-a:{\"id\":\"x\"}");
+    // A refusal is shown on one line.
+    let refused = PackageIntake::open(
+        spec("intake"),
+        declaration(None),
+        intake_open("refuse"),
+        NonZeroUsize::MIN,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(refused, OpenError::Refused("bad settings".into()));
+    // A driver is not an intake.
+    assert!(
+        PackageIntake::open(
+            spec("intake"),
+            declaration(Some(ADAPTER)),
+            intake_open("1"),
+            NonZeroUsize::MIN
+        )
+        .await
+        .is_err()
+    );
+}
+
+fn main() {
+    if let Ok(mode) = std::env::var(MODE) {
+        package(&mode);
+        return;
+    }
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        driver_cases().await;
+        intake_cases().await;
+    });
+    println!("write-v1 and intake-v1 pipes: all cases pass");
+}

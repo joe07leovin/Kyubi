@@ -15,6 +15,8 @@
 //! before sending. MQTT 3.1.1 carries no refusal on PUBACK, so `Rejected` is
 //! never returned over it.
 
+pub mod package;
+
 use kyubi_command::{NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome};
 use kyubi_core::BoxFuture;
 use kyubi_protocol::{Backoff, Credentials, Jitter, TlsOptions};

@@ -1,27 +1,27 @@
-use anyhow::{Result, ensure};
+use anyhow::{Result, anyhow, ensure};
+use kyubi_core::adapter::ResourceKind;
+use kyubi_core::adapter_write::Declaration;
 use kyubi_core::command::{CommandLimits, CommandPolicy};
+use kyubi_core::connection_setup::SetupDraft;
 use kyubi_core::{
     ActorId, ChannelAddress, DeviceId, EdgeId, Hash32, PayloadEncoding, SourceChannel,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 #[derive(Deserialize, Serialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Config {
-    #[serde(
-        default,
-        skip_serializing_if = "kyubi_command_mqtt::TopicLayout::is_default"
-    )]
-    pub topics: kyubi_command_mqtt::TopicLayout,
     pub edge: String,
     pub write_dir: PathBuf,
     pub raw_dir: PathBuf,
-    pub pki_dir: PathBuf,
+    /// State directory holding the installed packages (as `kyubi adapters install` put them).
+    pub packages: PathBuf,
+    /// Package-private state, one folder per target alias.
+    pub driver_dir: PathBuf,
     pub kill_switch: PathBuf,
     pub acknowledge_insecure_simulator: bool,
-    pub broker_host: String,
-    pub broker_port: u16,
     pub gateway_user: String,
     #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
     pub username: String,
@@ -29,16 +29,75 @@ pub(crate) struct Config {
     pub password: String,
     pub requesters: Vec<String>,
     pub approvers: Vec<String>,
+    /// The installed write-driver package every target is written through.
+    pub driver: DriverPin,
+    /// The installed command-intake package requests and results travel through.
+    pub intake: IntakePin,
     pub points: Vec<Point>,
     #[serde(skip)]
     pub resolved_operating: Option<ResolvedOperating>,
+    #[serde(skip)]
+    pub launches: Option<Launches>,
 }
-/// Internal result of verified workspace capture; raw command TOML cannot set it.
+/// An exact installed package: id, version and digest as review printed them.
+#[derive(Deserialize, Serialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DriverPin {
+    pub adapter: String,
+    pub version: String,
+    pub digest: String,
+    /// The driver's own settings document (TOML), when no workspace is selected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<PathBuf>,
+}
+#[derive(Deserialize, Serialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct IntakePin {
+    pub adapter: String,
+    pub version: String,
+    pub digest: String,
+    /// The intake package's own settings, opaque to the gateway.
+    #[serde(default)]
+    pub settings: toml::Table,
+}
+/// Verified launches of the two pinned packages; never configuration input.
+#[derive(Clone)]
+pub(crate) struct Launches {
+    pub driver: Launch,
+    pub intake: Launch,
+}
+#[derive(Clone)]
+pub(crate) struct Launch {
+    pub owner: String,
+    pub spec: kyubi_process::ProcessSpec,
+    pub declaration: Declaration,
+}
+impl Launches {
+    /// The adapter id of the channels the driver writes.
+    pub fn adapter(&self) -> &str {
+        self.driver
+            .declaration
+            .adapter
+            .as_deref()
+            .unwrap_or_default()
+    }
+}
+/// Internal result of verified settings capture; raw command TOML cannot set it.
 #[derive(Serialize, Clone)]
 pub(crate) struct ResolvedOperating {
-    pub settings: kyubi_opcua_common::write_settings::WriteSettings,
-    pub bundle: String,
-    pub revision: String,
+    /// Each target's canonical driver settings, as its package reported them.
+    pub settings: BTreeMap<String, serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bundle: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
+}
+/// The settings document a driver reads, and where it came from.
+pub(crate) struct DriverDocument {
+    pub text: Option<String>,
+    pub saved: Option<SetupDraft>,
+    pub bundle: Option<String>,
+    pub revision: Option<String>,
 }
 #[derive(Deserialize, Serialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -56,17 +115,17 @@ pub(crate) struct Point {
     pub confirmation_timeout_ms: u32,
 }
 impl Point {
-    pub fn target(&self) -> Result<SourceChannel> {
+    pub fn target(&self, adapter: &str) -> Result<SourceChannel> {
         Ok(SourceChannel {
             device: DeviceId::new(&self.device)?,
-            adapter: "opcua".into(),
+            adapter: adapter.into(),
             address: ChannelAddress::new(&self.address)?,
             encoding: PayloadEncoding::I16Be,
         })
     }
     pub fn policy(&self, config: &Config, digest: Hash32) -> Result<CommandPolicy> {
         Ok(CommandPolicy::new(
-            self.target()?,
+            self.target(config.adapter())?,
             CommandLimits {
                 minimum: self.minimum,
                 maximum: self.maximum,
@@ -87,13 +146,72 @@ impl Point {
                 .collect::<Result<Vec<_>, _>>()?,
         )?)
     }
+    /// The open frame for this target's driver process.
+    pub fn open(
+        &self,
+        config: &Config,
+        document: &DriverDocument,
+    ) -> kyubi_core::adapter_write::DriverOpen {
+        kyubi_core::adapter_write::DriverOpen {
+            device: self.device.clone(),
+            address: self.address.clone(),
+            endpoint: self.endpoint.clone(),
+            state: config.driver_dir.join(&self.alias).display().to_string(),
+            acknowledge_insecure: config.acknowledge_insecure_simulator,
+            document: document.text.clone(),
+            saved: document.saved.clone(),
+        }
+    }
 }
 pub(crate) fn topic_name(s: &str) -> bool {
     (1..=64).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
+fn launch(
+    config: &Config,
+    pin: (&str, &str, &str),
+    resource: ResourceKind,
+    policy: &kyubi_core::configuration::ConfigurationPolicy,
+) -> Result<Launch> {
+    let (adapter, version, digest) = pin;
+    let resolved = kyubi_config::installed_sources::resolve_native(
+        &config.packages,
+        adapter,
+        version,
+        digest,
+        policy.packages,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let manifest = &resolved.package.manifest;
+    ensure!(
+        manifest.resources == resource,
+        "pinned package {adapter} is not a gateway {resource:?} package"
+    );
+    let declaration = manifest
+        .command
+        .clone()
+        .ok_or_else(|| anyhow!("pinned package {adapter} declares no gateway contract"))?;
+    Ok(Launch {
+        owner: manifest.id.clone(),
+        spec: kyubi_process::ProcessSpec {
+            executable: resolved.executable,
+            arguments: resolved.arguments,
+            environment: resolved.data_environment,
+        },
+        declaration,
+    })
+}
 impl Config {
+    /// The adapter id of the channels the pinned driver writes.
+    pub fn adapter(&self) -> &str {
+        self.launches.as_ref().map_or("", Launches::adapter)
+    }
+    pub fn launches(&self) -> Result<&Launches> {
+        self.launches
+            .as_ref()
+            .ok_or_else(|| anyhow!("gateway packages not resolved"))
+    }
     pub fn credentials(
         &self,
         provider: &dyn kyubi_core::credentials::CredentialProvider,
@@ -118,20 +236,14 @@ impl Config {
         let text = std::str::from_utf8(&bytes)
             .map_err(|_| anyhow::anyhow!("Gateway configuration must be UTF-8"))?;
         let mut c: Self = kyubi_config::input::parse_toml(text)?;
-        c.topics.validate().map_err(anyhow::Error::msg)?;
         EdgeId::new(&c.edge)?;
         ensure!(
             topic_name(&c.edge) && topic_name(&c.gateway_user),
-            "invalid broker identity"
+            "invalid transport identity"
         );
         ensure!(
             c.acknowledge_insecure_simulator,
             "explicit simulator consent required"
-        );
-        ensure!(
-            matches!(c.broker_host.as_str(), "127.0.0.1" | "localhost" | "::1")
-                && c.broker_port != 0,
-            "local demo broker required"
         );
         ensure!((1..=64).contains(&c.points.len()), "expected 1..64 targets");
         ensure!(
@@ -157,15 +269,36 @@ impl Config {
             "separate requester and approver roles required"
         );
         ensure!(
-            [&c.write_dir, &c.raw_dir, &c.pki_dir, &c.kill_switch]
-                .iter()
-                .all(|p| p.is_absolute()),
+            [
+                &c.write_dir,
+                &c.raw_dir,
+                &c.packages,
+                &c.driver_dir,
+                &c.kill_switch
+            ]
+            .iter()
+            .all(|p| p.is_absolute())
+                && c.driver.settings.as_ref().is_none_or(|p| p.is_absolute()),
             "absolute state paths required"
         );
         ensure!(
             c.write_dir != c.raw_dir,
             "write audit must have its own directory"
         );
+        c.launches = Some(Launches {
+            driver: launch(
+                &c,
+                (&c.driver.adapter, &c.driver.version, &c.driver.digest),
+                ResourceKind::Write,
+                policy,
+            )?,
+            intake: launch(
+                &c,
+                (&c.intake.adapter, &c.intake.version, &c.intake.digest),
+                ResourceKind::Intake,
+                policy,
+            )?,
+        });
         let mut aliases = std::collections::HashSet::new();
         let mut targets = std::collections::HashSet::new();
         let mut origins = std::collections::HashMap::new();
@@ -179,7 +312,7 @@ impl Config {
             ensure!(
                 topic_name(&p.alias)
                     && aliases.insert(p.alias.clone())
-                    && targets.insert(p.target()?.id()),
+                    && targets.insert(p.target(c.adapter())?.id()),
                 "duplicate or invalid target"
             );
             ensure!(
@@ -190,29 +323,41 @@ impl Config {
                 "invalid deadline"
             );
             p.policy(&c, c.digest()?)?;
-            kyubi_opcua_write::OpcUaWriteDriver::demo(
-                p.endpoint.clone(),
-                p.target()?,
-                c.pki_dir.join(&p.alias),
-                true,
-            )?;
         }
         Ok(c)
     }
-    pub fn operating_settings(&self) -> kyubi_opcua_common::write_settings::WriteSettings {
-        self.resolved_operating.as_ref().map_or_else(
-            kyubi_opcua_common::write_settings::WriteSettings::legacy_019,
-            |resolved| resolved.settings,
-        )
+    /// The driver's own settings file, when one is named and no workspace is selected.
+    pub fn driver_document(
+        &self,
+        policy: &kyubi_core::configuration::ConfigurationPolicy,
+    ) -> Result<DriverDocument> {
+        let text = match &self.driver.settings {
+            Some(path) => {
+                let bytes = kyubi_config::input::read_bounded(
+                    path,
+                    policy.runtime.runtime_input_max_bytes,
+                )?;
+                Some(
+                    String::from_utf8(bytes)
+                        .map_err(|_| anyhow!("Driver settings must be UTF-8"))?,
+                )
+            }
+            None => None,
+        };
+        Ok(DriverDocument {
+            text,
+            saved: None,
+            bundle: None,
+            revision: None,
+        })
     }
-    pub fn select_workspace(
-        &mut self,
+    /// The verified workspace's configuration and the driver's retained draft.
+    pub fn workspace_document(
+        &self,
         configuration: &std::path::Path,
         store: &std::path::Path,
         policy: &kyubi_core::configuration::ConfigurationPolicy,
-    ) -> Result<()> {
-        use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
-        use kyubi_opcua_common::write_settings::{WriteSettings, WriteSettingsOwner};
+    ) -> Result<DriverDocument> {
         let bytes = kyubi_config::input::read_bounded(
             configuration,
             policy.runtime.runtime_input_max_bytes,
@@ -237,37 +382,50 @@ impl Config {
                 })
             },
         )?;
-        let text = std::str::from_utf8(&bytes)
+        let text = String::from_utf8(bytes)
             .map_err(|_| anyhow::anyhow!("Workspace configuration must be UTF-8"))?;
-        let owner = WriteSettingsOwner;
-        let identity = owner.declaration().map_err(anyhow::Error::msg)?.id;
-        let document = match snapshot
+        let owner = &self.launches()?.driver.owner;
+        let saved = snapshot
             .component_settings
             .iter()
-            .find(|draft| draft.adapter == identity)
-        {
-            Some(draft) => owner
-                .restore_saved(text, draft)
-                .map_err(anyhow::Error::msg)?,
-            None => text.to_owned(),
-        };
-        let requested = owner.read(&document).map_err(anyhow::Error::msg)?;
-        let settings = WriteSettings::from_draft(&requested).map_err(anyhow::Error::msg)?;
+            .find(|draft| &draft.adapter == owner)
+            .cloned();
+        Ok(DriverDocument {
+            text: Some(text),
+            saved,
+            bundle: Some(snapshot.bundle),
+            revision: Some(snapshot.revision),
+        })
+    }
+    /// Start one driver process per target with `document`; each refusal stops
+    /// here with its reason. The canonical settings are bound into the digest
+    /// whenever a document was given.
+    pub async fn open_drivers(
+        &mut self,
+        document: &DriverDocument,
+    ) -> Result<Vec<(String, kyubi_write_process::host::PackageDriver)>> {
+        let launch = self.launches()?.driver.clone();
+        let mut drivers = Vec::new();
+        let mut settings = BTreeMap::new();
         for point in &self.points {
-            kyubi_opcua_write::OpcUaWriteDriver::demo_with_settings(
-                point.endpoint.clone(),
-                point.target()?,
-                self.pki_dir.join(&point.alias),
-                true,
-                settings,
-            )?;
+            let (driver, canonical) = kyubi_write_process::host::PackageDriver::open(
+                launch.spec.clone(),
+                launch.declaration.clone(),
+                point.open(self, document),
+            )
+            .await
+            .map_err(|error| anyhow!("target {}: {error}", point.alias))?;
+            let value: serde_json::Value = serde_json::from_str(&canonical)
+                .map_err(|_| anyhow!("target {}: driver settings are not JSON", point.alias))?;
+            settings.insert(point.alias.clone(), value);
+            drivers.push((point.alias.clone(), driver));
         }
-        self.resolved_operating = Some(ResolvedOperating {
+        self.resolved_operating = document.text.is_some().then(|| ResolvedOperating {
             settings,
-            bundle: snapshot.bundle,
-            revision: snapshot.revision,
+            bundle: document.bundle.clone(),
+            revision: document.revision.clone(),
         });
-        Ok(())
+        Ok(drivers)
     }
     fn policy_bytes(&self) -> Result<Vec<u8>> {
         #[derive(Serialize)]
@@ -335,19 +493,30 @@ mod tests {
             edge: "archive-check".into(),
             write_dir: root.path().join("write"),
             raw_dir: root.path().join("raw"),
-            pki_dir: root.path().join("pki"),
+            packages: root.path().join("packages"),
+            driver_dir: root.path().join("drivers"),
             kill_switch: root.path().join("kill"),
             acknowledge_insecure_simulator: true,
-            broker_host: "127.0.0.1".into(),
-            broker_port: 1883,
             gateway_user: "gateway".into(),
             username: "env:TEST_USERNAME_REF".into(),
             password: "env:TEST_PASSWORD_REF".into(),
             requesters: vec!["requester".into()],
             approvers: vec!["approver".into()],
+            driver: DriverPin {
+                adapter: "driver".into(),
+                version: "1".into(),
+                digest: "d".into(),
+                settings: None,
+            },
+            intake: IntakePin {
+                adapter: "intake".into(),
+                version: "1".into(),
+                digest: "i".into(),
+                settings: toml::Table::new(),
+            },
             points: vec![],
             resolved_operating: None,
-            topics: Default::default(),
+            launches: None,
         };
         let mut fixture = config.clone();
         fixture.username = "test:username".into();
@@ -380,14 +549,13 @@ mod tests {
         let original = serde_json::to_vec(&config).unwrap();
         assert_eq!(config.policy_bytes().unwrap(), original);
         let old = config.digest().unwrap();
-        let settings = kyubi_opcua_common::write_settings::WriteSettings {
-            disconnect_timeout_ms: 19,
-            ..Default::default()
-        };
         config.resolved_operating = Some(ResolvedOperating {
-            settings,
-            bundle: "0001".into(),
-            revision: "reviewed-revision".into(),
+            settings: BTreeMap::from([(
+                "point".to_owned(),
+                serde_json::json!({"disconnect_timeout_ms": 19}),
+            )]),
+            bundle: Some("0001".into()),
+            revision: Some("reviewed-revision".into()),
         });
         let bound = config.digest().unwrap();
         assert_ne!(old, bound);
@@ -403,7 +571,7 @@ mod tests {
         assert_eq!(Hash32::from_bytes(Sha256::digest(&stored).into()), bound);
         let decoded: serde_json::Value = serde_json::from_slice(&stored).unwrap();
         assert_eq!(
-            decoded["operating_policy"]["settings"]["disconnect_timeout_ms"],
+            decoded["operating_policy"]["settings"]["point"]["disconnect_timeout_ms"],
             19
         );
         assert_eq!(decoded["operating_policy"]["revision"], "reviewed-revision");

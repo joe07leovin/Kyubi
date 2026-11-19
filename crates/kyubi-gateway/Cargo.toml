@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-gateway"
-description = "Opt-in simulator write gateway composition root."
+description = "Opt-in simulator write gateway: policy, approvals, audit and read-back; write drivers and command intake are installed packages behind the write-v1 / intake-v1 pipes. Names no protocol."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,9 +15,8 @@ kyubi-config.workspace = true
 kyubi-command.workspace = true
 kyubi-wal.workspace = true
 kyubi-fs.workspace = true
-kyubi-opcua-common = { workspace = true, features = ["native-sdk"] }
-kyubi-opcua-write.workspace = true
-kyubi-command-mqtt.workspace = true
+kyubi-process.workspace = true
+kyubi-write-process.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -26,6 +25,11 @@ tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "sign
 
 [dev-dependencies]
 kyubi-core = { workspace = true, features = ["test-support"] }
+kyubi-config = { workspace = true, features = ["test-support"] }
+# Test only: the fixture package target serves the real driver and intake code.
+kyubi-opcua-common = { workspace = true, features = ["native-sdk"] }
+kyubi-opcua-write.workspace = true
+kyubi-command-mqtt.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
 
@@ -34,3 +38,7 @@ workspace = true
 
 [package.metadata.kyubi]
 pending = "WANT #4"
+
+[[test]]
+name = "fixture_package"
+harness = false

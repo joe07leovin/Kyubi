@@ -50,7 +50,7 @@ fn shared_layers_have_no_adapter_knowledge() -> Result<(), Box<dyn std::error::E
         .exec()?;
     for package in metadata.workspace_packages() {
         let classification = &package.metadata["kyubi"];
-        // Packages and protocol codecs (a declared family) are where protocol words belong.
+        // Packages and protocol codecs (a declared family) are protocol code by definition.
         if classification["package"].as_bool() == Some(true) || classification["family"].is_string()
         {
             continue;
@@ -69,12 +69,6 @@ fn shared_layers_have_no_adapter_knowledge() -> Result<(), Box<dyn std::error::E
                     .map_err(io::Error::other)?
                     .to_string_lossy()
                     .replace('\\', "/");
-                // The task explicitly leaves the write gateway's device wiring to WANT #4.
-                if package.name.as_str() == "kyubi-gateway"
-                    && ["src/config.rs", "src/observation.rs"].contains(&relative.as_str())
-                {
-                    return Ok(());
-                }
                 if let Some(reason) = classification["deferred"][&relative].as_str() {
                     eprintln!(
                         "PENDING adapter boundary: {}/{} — {reason}",
@@ -173,18 +167,7 @@ impl<'ast> syn::visit::Visit<'ast> for Inventory<'_> {
     fn visit_path(&mut self, path: &'ast syn::Path) {
         for segment in &path.segments {
             let name = segment.ident.to_string();
-            // These are the explicitly deferred write-gateway transport/driver ports.
-            let gateway = self.file.to_string_lossy().contains("kyubi-gateway");
-            let deferred = gateway
-                && [
-                    "kyubi_command_mqtt",
-                    "CommandMqtt",
-                    "kyubi_opcua_write",
-                    "mqtt",
-                    "OpcUaWriteDriver",
-                ]
-                .contains(&name.as_str());
-            if !deferred && self.identifiers.is_match(&name) {
+            if self.identifiers.is_match(&name) {
                 self.literal(&name, segment.ident.span().start().line);
             }
         }

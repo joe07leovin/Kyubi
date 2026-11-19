@@ -38,6 +38,15 @@ impl NativeWrite {
             timeout,
         }
     }
+    /// Rebuilds the same data on the far side of a package pipe.
+    pub fn new(id: CommandId, target: SourceChannel, value: i16, timeout: WriteTimeout) -> Self {
+        Self {
+            id,
+            target,
+            value,
+            timeout,
+        }
+    }
     /// Correlation identity, useful for diagnostics but never a retry instruction.
     pub fn id(&self) -> &CommandId {
         &self.id

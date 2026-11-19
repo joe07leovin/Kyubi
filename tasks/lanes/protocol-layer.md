@@ -1,6 +1,7 @@
 # The shared protocol layer, and the Sparkplug split on it
-Status: BUILT, partly: steps 5, 7 and 8 not built, see Result (owner decided 2026-11-19: "one proto through which all traverse ... it can be
-implemented, no further debate")
+Status: BUILT, partly: 1-3 and 6-8 built; 4 mostly; 5 built through the package pipe and the
+collection worker, not yet reachable from the running collector (see Result) (owner decided
+2026-11-19: "one proto through which all traverse ... it can be implemented, no further debate")
 
 Branch: main-work/protocol-layer, from main. Never push to main.
 Prompt: `Read rules.md, docs/designs/clr-core.md and tasks/lanes/protocol-layer.md on branch main-work/protocol-layer, then build it.`
@@ -108,10 +109,32 @@ Merged wip/sparkplug-split first (clean merge; its CLR, handoff and native-mqtt-
   `close_ms`, keep-alive, inflight, `simulator_queue`), and its acknowledgement task is aborted
   on every exit. Not done: a full Rust-guidelines audit of the 4,000 merged lines; kyubi-mqtt's
   read-back test still uses native-mqtt-in as a dev-dependency (tests only).
-- 5 NOT built. It needs a new operation in the core source/sink wire contract, host validation
-  and the sealed "connection X on revision N" record in kyubi-bin, `apply` on every field of
-  every setup.toml, and one host conformance test across every package. This container had
-  about 4 GB of disk, so neither the workspace nor kyubi-bin could be built to prove it.
+- 5 Live settings, partly. BUILT: (a) every setup field may declare `apply = "live"` or
+  `apply = "reconnect"` (absent = only a new process takes it); `SetupAdapter::apply_change`
+  says what a change needs and names a field that cannot change while running. (b) "settings N"
+  on the existing source pipe: `SourceOperation::Settings { revision, settings }` answered
+  `SettingsApplied { revision, reconnected }` or `SettingsRefused { revision, reason }` (a
+  refusal never ends the session). (c) Host validation first (`Session::apply_settings`): a
+  value outside its declaration, a changed field without live apply, or a changed login
+  reference is refused with its reason, nothing is sent, the old revision stays. (d) The
+  collection worker takes revisions between reads (`ProcessSource::with_revisions`) and its
+  first record under one is a sealed `SourceTransition::Revised` ("connection X on revision N
+  at time", the revision in `selected`, not a new epoch; read-back epochs ignore it). (e) The
+  MQTT reader declares all 16 fields (3 live: language with a fresh reader, retained, empty
+  report; 13 reconnect) and applies them on the same process: live into the next decision;
+  reconnect = unsubscribe (what the broker already sent is still admitted), wait until every
+  admitted reading is sealed and acknowledged, then reconnect with the new revision (the
+  loopback broker now answers UNSUBSCRIBE). Undo is applying the previous revision.
+  Proof, the one shared check (`conformance::exercise_live_settings`, any installed source):
+  native-mqtt-in PASSES `live_settings_take_effect_on_the_running_package` (installed package,
+  two brokers, every declared field changed except TLS, which is named as not exercised:
+  value in effect, the same process id, 3 refusals keep the old revision, undo, 400 numbered
+  readings neither lost nor doubled; then on the collection worker: a refused revision records
+  nothing, an applied one records exactly one Revised before any reading under it, nothing
+  lost or doubled). NOT BUILT: the port that carries an approved revision from the collector's
+  reload into the running worker (reload still replaces the worker), destination pipes
+  ("settings N" for sinks; kyubi-mqtt FAILS), the gateway's packages. Every other package FAILS
+  the check: no field declares live or reconnect; each is named in tasks/known-holes.md.
 - 6 Push port: `PreparedCodec::parse(body, &Address)` / `Codec::parse(.., &Address, ..)`; Address
   = path + decoded name/value parameters; the HTTP listener builds it, line protocol and JSON
   sources read `address.parameters` (their tests pass unchanged). New package
@@ -122,8 +145,40 @@ Merged wip/sparkplug-split first (clean merge; its CLR, handoff and native-mqtt-
   sending. Rejected: never over MQTT 3.1.1 (PUBACK carries no refusal). Not wired into the
   gateway's composition yet (its driver choice is OPC UA only today); native-mqtt-in still owns
   its subscribe loop rather than sitting on a generic push host (there is none for brokers yet).
-- 7, 8 (added to the brief while this was built) NOT built: the gateway still builds the OPC UA
-  driver itself; no rule yet keeps generic crates off protocol crates or packages off each other.
+- 7 Gateway decoupled. Write drivers and command intake are installed packages (reviewed and
+  installed like adapters: `ResourceKind::Write` / `Intake`, contracts `write-v1` / `intake-v1`,
+  a manifest `command` declaration with the written channels' adapter id, frame bound and open
+  wait as data). New generic crate kyubi-write-process: host side `PackageDriver` (a
+  `WriteDriver` over the package process) and `PackageIntake`; package side `serve_driver` and
+  `serve_intake`. The gateway pins both packages (`[driver]`, `[intake]`: id, version, digest),
+  resolves them with the installed-package resolver (`resolve_native`, sharing its lookup with
+  `resolve_instance`) and names no protocol: the target adapter id and read-back origin come
+  from the driver's manifest; topics, broker and session bounds are the intake's own settings;
+  the workspace's driver policy is found by the driver's manifest id and interpreted by the
+  driver package, which returns canonical settings the policy digest binds. Packages: the OPC
+  UA driver (kyubi-opcua-write, its workspace-settings logic moved out of the gateway), the
+  Sparkplug driver (kyubi-sparkplug-write: settings document `[sparkplug_write]` validated by
+  its setup declaration, metric per address), the MQTT intake (kyubi-command-mqtt; its
+  hard-coded session values moved to its policy file). kyubi-gateway depends on kyubi-core,
+  -command, -config, -fs, -process, -security, -wal and kyubi-write-process only; the
+  adapter-agnostic guard's gateway exceptions are removed and it passes.
+  Failure cases (tests): far side hangs: the gateway's deadline ends the attempt, the process is
+  killed, Uncertain, the next command gets a fresh process (pipe test); rubbish or a crash after
+  sending: Uncertain, then recovers; a frame cut short: NotSent; a package that will not start,
+  refuses (reason shown on one line), or does not answer: the target does not open; 200 attempts
+  in a row each answered once; hostile text in an address or metric name stays data; a foreign
+  target is refused before the package; intake under a queue of one loses nothing and keeps
+  order (49 of 49), a foreign topic is reported, results go out; down broker: Down events, the
+  package reconnects itself (installed intake test); driver against a closed port: NotSent
+  (installed OPC UA and Sparkplug tests); settings outside the profile refused at open.
+- 8 Architecture rules added: `generic_crates_depend_on_no_protocol_codec_or_package` (core
+  basics, source and destination hosts, push and poll families, gateway, command, the pipe,
+  the base program: no kyubi-protocol, codec, family or package dependency) and
+  `no_adapter_or_package_depends_on_another_adapter_or_package` (no crate depends on an
+  executable adapter or package). The storage/UI/file-format crates in the old ADAPTERS list
+  (wal, tui, parquet, mapping) are not protocol adapters and stay as they were. 20/20 pass.
+- Shared code reused, not copied: the bounded frame reader now lives once in kyubi-process
+  (the destination host and the source package server both use it; the gateway pipe too).
 - 9 Own TLS/credential/reconnect copies still outside kyubi-protocol: kyubi-iec104 (tls.rs),
   kyubi-front-door (encryption.rs), kyubi-connectors OPC UA (session/transport reconnect),
   kyubi-kafka, kyubi-ingest-json (traversal retry), native-http-json and sealed-link (logins),
@@ -132,11 +187,25 @@ Load and security (tests): write driver: tests/simulator.rs in kyubi-sparkplug-w
 (far side down: NotSent + no retry inside the wait; silent far side: Uncertain, one connection
 only; hostile text in a metric name stays payload data; foreign or `#` addresses refused).
 Read path unchanged and proven by native-mqtt-in subscribe (21) and installed_source (1).
-Checks (this container, Linux, CARGO_PROFILE_DEV_DEBUG=0): fmt PASS; clippy -D warnings PASS on
-kyubi-protocol, kyubi-sparkplug, kyubi-sparkplug-write, kyubi-mqtt, native-mqtt-in,
-kyubi-push-source, native-http-in, native-telegraf-in; architecture 18/18 PASS; tests of those
-crates PASS (kyubi-mqtt 82+all integration files, native-mqtt-in 22, write driver 5, http-in
-13, telegraf-in 6). NOT run: `python tools/affected.py` and `cargo test --workspace` (the
-lock-file change makes every crate affected; no disk for it here). Rules.md 16 proof is owed.
-Tutorial: nothing to try yet: the reader and output behave as before, and Sparkplug writes are
-not reachable until the gateway can choose the driver.
+Checks (this container, Linux, CARGO_PROFILE_DEV_DEBUG=0, KYUBI_SKIP_DOCKER_TESTS=1):
+`python tools/affected.py` (base origin/main, 64 crates): fmt ok, clippy -D warnings ok,
+architecture ok (20/20), tests: every crate passes except 5 kyubi-bin tests, all environmental:
+```
+error: 3 targets failed:
+    `-p kyubi-bin --bin kyubi`
+    `-p kyubi-bin --test parquet_export`
+    `-p kyubi-bin --test workspace_cli`
+== tests: FAILED
+AFFECTED RUN FAILED: base origin/main, 64 crates, head d5d2946
+```
+- settings::tests::loading_refuses_a_readiness_deadline..., workspace_cli (2): "cannot tell who
+  is importing" (the container has no USER); with USER set all PASS.
+- run_kokonoe::tests::collector_delivery_follows_synced_appends...: its fault store reports
+  "ntfs", trusted only on Windows (kyubi-wal fs_kind); unchanged by this lane, Windows-only.
+- parquet_export: needs KYUBI_PARQUET_DUCKDB_PYTHON (duckdb); not installed here.
+The reviewer's laptop run (Windows) is the deciding one. New proofs: kyubi-write-process pipe
+(all cases), kyubi-gateway 5 + fixture install, kyubi-opcua-write, kyubi-sparkplug-write 6,
+kyubi-command-mqtt installed intake, native-mqtt-in 22 + 2 (incl. live settings), adapter-agnostic.
+Tutorial: docs/tutorials/031-write-driver-packages.md (install the Sparkplug driver and the
+intake, the gateway describes its policy, three refusals); every step run here with the stated
+output. Live settings have nothing to try yet: the collector does not send revisions.
