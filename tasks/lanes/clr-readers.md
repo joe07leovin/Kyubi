@@ -34,3 +34,56 @@ comparison. Whole workspace once at the end (name refused tests). Result: a tabl
 (golden equal, cost per message, rate, anything not moved and why).
 
 ## Result
+IN PROGRESS (2026-11-19): readers 1-4 moved, one commit each; 5-9 not started. Status stays
+BRIEF so the next session continues from FINS.
+
+Shared pieces (kyubi-clr, reused by every reader below; nothing per-vendor in them):
+- `sample`: one exact value shape for device samples (`{"encoding","value"}`, or `"hex"`
+  where JSON cannot hold it exactly). Floats parse with the standard correctly-rounded
+  parser; serde_json's default parser lost the last bit on some doubles (found by the OPC UA
+  property test, regression seed kept).
+- `layout`: fixed-width values as profile data (byte order, or an exact reversible pattern
+  table), lossless. `flags`: ordered device-flag-to-quality rules as profile data.
+- `proof::golden`: byte comparison with a recorded file; `KYUBI_GOLDEN_RECORD=1` only writes
+  a missing golden, never rewrites one.
+- `Model.status` (optional, omitted when empty, so existing payloads are unchanged).
+- kyubi-plant-source: `limits`, `layouts`, `flags` load package files under the package's
+  own policy; kyubi-source-process: `conformance::Simulator` starts a package's declared
+  simulator (extracted from the smoke qualification, which now uses it).
+- Architecture guard: adapters and the source families may depend on kyubi-clr.
+
+| Reader | Golden equal | Golden source | Cost per message (debug) | Rated rate | Moved to data | Not moved, why |
+|---|---|---|---|---|---|---|
+| OPC UA | yes, 36 cases | fixed DataValue set: every scalar type, NaN/-0/inf, null/empty, arrays, dates, mismatches, statuses, overflow bits, times | 32 µs (reader step 1.0 ms) | 5 values/s | nothing | Node addresses and namespaces are already site settings resolved by URI at connect; the built-in type table is OPC UA Part 6 and is the language itself. The opc-plc runs need Docker (skipped here). |
+| MELSEC MC | yes, 28 lines | simulator reply frames: words, bit nibbles, bad end code, wrong lengths; channel encodings | 29-39 µs | 1 value/s | `layouts.toml` (word byte order, bit nibble table); devices were already data | - |
+| DNP3 | yes, 142 lines | every reviewed object/variation with each flag class, non-finite floats, IIN overflow, the exact integrity and event request frames | 51 µs | 1 value/s | `classes.toml` (read requests), `flags.toml` (flag quality); objects were already data | - |
+| BACnet | yes | two real simulator runs (single and multiple read services), 4 polls each, browse | 77 µs | 1 value/s | `flags.toml` (Status_Flags quality); object types were already data | The simulator only serves flags 0; flag rules are proven by the language tests, not the golden. |
+| FINS, IEC 104, MTConnect, Telegraf in, plant/template sources | - | - | - | - | - | Not started in this session. |
+
+Per reader the proof kit runs round trip (byte-equal for MELSEC and DNP3; semantic for OPC UA
+and BACnet with the fidelity stated), translation cost beside the reader's own step, a table
+swap mid-stream (nothing lost, doubled or reordered) and hostile input. Cost includes reading
+the reviewed profile files on each call, as the device tables already did.
+
+Failure cases (rule 14), each refused with a typed error and never a crash: malformed,
+truncated, oversized or trailing wire bytes; an address that is not canonical or carries
+SQL/path text; a model that is not exactly a device value (forged payloads); hostile profile
+files (zero/oversized widths, irreversible tables, unknown encodings, unknown fields, write-
+looking requests). Tests: `opcua_golden.rs` (hostile_wire...), `kyubi-clr` sample/layout/flags
+tests, native-melsec-mc `layouts_are_data_and_hostile_layouts_are_refused`, native-dnp3
+`hostile_objects_and_tables_are_refused`, native-bacnet
+`flag_quality_is_data_and_hostile_values_are_refused`. Load: the swap proof per reader.
+
+External settings: none changed. New reviewed package files (layouts/classes/flags) have
+compiled defaults equal to the old code, so existing installs behave the same.
+Tutorial: none; a user can do nothing new (same readings, same settings).
+
+Checks run (Linux, debug info off to fit the session's disk): fmt; clippy -D warnings on
+kyubi-clr, kyubi-plant-source, kyubi-source-process, kyubi-connectors, native-melsec-mc,
+native-dnp3, native-bacnet; all tests of those crates (Docker/opc-plc tests ignored by
+KYUBI_SKIP_DOCKER_TESTS); MELSEC, DNP3, BACnet and HTTP-in conformance against their
+simulators; `cargo check --all-targets` of the other plant/push sources, FINS and IEC 104.
+Not run: the whole workspace (does not fit this session's disk allowance) - due at the end.
+Seen: `kyubi-clr --test contract shared_profile_proof_measures_real_file_delivery` failed once
+here on the untouched code too (fast fsync makes translation the slowest measured step); it
+passed on later runs.
