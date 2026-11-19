@@ -1009,9 +1009,22 @@ mod tests {
             pins["profile.toml"].read().unwrap(),
             std::str::from_utf8(text).unwrap()
         );
-        fs::write(&pins["profile.toml"].path, b"label = 'Changed'\n").unwrap();
-        assert!(pins["profile.toml"].read().is_err());
-        fs::write(&pins["profile.toml"].path, text).unwrap();
+        // A changed pinned file never reads; where the verified file is held against writers
+        // (Windows) the change itself is refused and the pinned bytes still read.
+        match fs::write(
+            &pins["profile.toml"].path,
+            b"label = 'Changed'
+",
+        ) {
+            Err(_) => assert_eq!(
+                pins["profile.toml"].read().unwrap(),
+                std::str::from_utf8(text).unwrap()
+            ),
+            Ok(()) => {
+                assert!(pins["profile.toml"].read().is_err());
+                fs::write(&pins["profile.toml"].path, text).unwrap();
+            }
+        }
         let broken = b"label = [";
         fs::write(source.join("profile.toml"), broken).unwrap();
         manifest.version = "2.0.0".into();
