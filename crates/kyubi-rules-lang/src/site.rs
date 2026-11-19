@@ -82,6 +82,8 @@ impl Site {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Proposal {
+    #[serde(default, rename = "ask")]
+    _ask: Option<serde::de::IgnoredAny>,
     site: String,
     rules_log_dir: PathBuf,
     definitions_log_dir: PathBuf,
