@@ -273,8 +273,14 @@ instance whose result stays incomplete longer than a setting, so missing data is
 A window has a span and an end (`trigger`, `tick`, a calendar boundary, a batch or event). It
 is closed when the latest sealed tick passes its end plus `late_up_to`. Before that its result
 is provisional; at close it is final. A provisional result is sealed only when its value,
-completeness or quality changes from the last sealed revision; the final result is always
-sealed. A flag that stays false therefore costs one final record per window, not one per reading.
+completeness or quality changes from the last sealed revision. Results are sealed by
+exception (owner, 2026-11-19): a final result equal in truth, value, completeness and quality
+to the instance's last sealed result, when that one was final and no other window of the
+instance is open, is not sealed again, and a provisional result of a window that closes in
+the same tick is not sealed before its final one. A result that opens, confirms or closes an
+incident, or that another rule reads, is always sealed. Every checkpoint carries each
+instance's last sealed result, so a reader rebuilds every rule's result at every second as
+"last value" from a checkpoint and the results after it.
 
 ### 4.6 Late data, provisional and final
 - A reading arriving before its window closes re-evaluates the window; the new provisional

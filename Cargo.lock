@@ -2257,6 +2257,7 @@ dependencies = [
  "async-trait",
  "csv",
  "futures-util",
+ "influxdb-line-protocol",
  "kyubi-context",
  "kyubi-core",
  "kyubi-fs",
@@ -2326,6 +2327,7 @@ dependencies = [
  "cargo_metadata",
  "futures-core",
  "futures-util",
+ "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
  "kyubi-fs",
@@ -2432,6 +2434,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
  "kyubi-fs",
@@ -2536,6 +2539,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
  "kyubi-fs",
@@ -2766,6 +2770,7 @@ name = "kyubi-plant-source"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-clr",
  "kyubi-core",
  "kyubi-process",
  "kyubi-source-process",
@@ -3417,6 +3422,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
  "kyubi-plant-source",
@@ -3436,6 +3442,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
  "kyubi-plant-source",
@@ -3516,6 +3523,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
  "kyubi-plant-source",
@@ -3536,7 +3544,6 @@ dependencies = [
  "async-trait",
  "bytes",
  "futures-util",
- "influxdb-line-protocol",
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
@@ -3567,6 +3574,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "futures-util",
+ "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
  "kyubi-ingest-json",
@@ -3652,7 +3660,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
- "influxdb-line-protocol",
+ "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
  "kyubi-process",
@@ -5565,6 +5573,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
  "kyubi-process",

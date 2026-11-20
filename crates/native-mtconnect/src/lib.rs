@@ -26,11 +26,13 @@ pub type Native = kyubi_plant_source::Native<Peer>;
 pub async fn run(args: &[String]) -> Result<(), String> {
     kyubi_plant_source::serve::<Peer>(args).await
 }
+/// Observations on the shared translation port.
+pub mod language;
 mod xml;
 use async_trait::async_trait;
 use kyubi_core::{
-    GapCause, QualityClass, adapter_source::*, adapter_versions::PeerVersion,
-    connection_setup::SetupDraft, credentials::CredentialValues,
+    GapCause, adapter_source::*, adapter_versions::PeerVersion, connection_setup::SetupDraft,
+    credentials::CredentialValues,
 };
 use kyubi_ingest_json::{
     http_read::{HttpReadConfig, HttpReadLimits, HttpReadTransport, TrustRoots},
@@ -78,8 +80,25 @@ impl Peer {
         rows: Vec<xml::Observation>,
         selected: &[WireChannel],
     ) -> Result<Vec<WireEvent>, SourceFailure> {
-        let limit = policy().map_err(config)?.frame_bytes.get();
-        rows.into_iter().filter_map(|row|selected.iter().find(|ch|ch.address==row.id).map(|ch|(row,ch))).map(|(row,ch)|{let time=chrono::DateTime::parse_from_rfc3339(&row.timestamp).map_err(config)?.timestamp_millis();let quality=match row.attributes.get("quality").map(String::as_str){Some("INVALID")=>QualityClass::Bad,Some("UNVERIFIABLE")=>QualityClass::Uncertain,_ if row.value=="UNAVAILABLE"||row.kind=="Unavailable"=>QualityClass::Bad,_=>QualityClass::Good};let value=serde_json::json!({"data_item_id":row.id,"sequence":row.sequence,"timestamp":row.timestamp,"kind":row.kind,"attributes":row.attributes,"value":row.value});Ok(reading(ch.clone(),kyubi_plant_source::json(&value,limit)?,Some(time),Some(quality.code()),None))}).collect()
+        let language = language::ObservationLanguage::load()?;
+        rows.into_iter()
+            .filter_map(|row| {
+                selected
+                    .iter()
+                    .find(|ch| ch.address == row.id)
+                    .map(|ch| (row, ch))
+            })
+            .map(|(row, ch)| {
+                let model = language.model(&row)?;
+                Ok(reading(
+                    ch.clone(),
+                    model.value.get().as_bytes().to_vec(),
+                    model.time_ms,
+                    model.quality,
+                    model.status,
+                ))
+            })
+            .collect()
     }
 }
 #[async_trait]

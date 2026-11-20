@@ -378,6 +378,8 @@ impl Host {
                 time_ms,
                 quality: self.quality(set),
                 unit: names.unit.clone(),
+                // The device status travels beside the model, as before.
+                status: None,
             },
             status,
             names: Some(names),

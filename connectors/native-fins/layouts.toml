@@ -1,0 +1,32 @@
+# Point types: raw memory bytes as read (big-endian words, one byte per bit), sealed without
+# numeric conversion or a guessed word order. `bytes` is the read extent: one byte per bit
+# unit, two per word unit.
+[layout.bit]
+bytes = 1
+order = "big"
+encoding = "bytes"
+
+[layout.word]
+bytes = 2
+order = "big"
+encoding = "bytes"
+
+[layout.signed]
+bytes = 2
+order = "big"
+encoding = "bytes"
+
+[layout.unsigned]
+bytes = 2
+order = "big"
+encoding = "bytes"
+
+[layout.dword]
+bytes = 4
+order = "big"
+encoding = "bytes"
+
+[layout.real]
+bytes = 4
+order = "big"
+encoding = "bytes"

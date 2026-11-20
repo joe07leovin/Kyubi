@@ -323,7 +323,8 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
     let ws = workspace_packages(&meta);
     for &adapter in ADAPTERS {
         let deps = normal_workspace_deps(ws[adapter], &ws);
-        let mut allowed = BTreeSet::from([CORE.to_string()]);
+        // Every reader speaks through the shared translation port (its own ports only).
+        let mut allowed = BTreeSet::from([CORE.to_string(), CLR.to_string()]);
         // The two named protocol tiers: the shared layer, and its own family's codecs.
         allowed.extend(protocol_tiers(ws[adapter], &ws));
         if matches!(adapter, "kyubi-wal" | "kyubi-mqtt") {
@@ -402,6 +403,7 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
     let family_ports = BTreeSet::from([
         CORE.to_owned(),
         PROCESS.to_owned(),
+        CLR.to_owned(),
         "kyubi-source-process".to_owned(),
     ]);
     for family in [PLANT_SOURCE, PUSH_SOURCE] {

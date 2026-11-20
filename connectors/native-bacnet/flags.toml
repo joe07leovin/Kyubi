@@ -1,0 +1,11 @@
+# Status_Flags (ASHRAE 135 property 111, the bit string's data octet) to quality; the first
+# matching rule decides. 1 good, 2 uncertain, 3 bad.
+otherwise = 1
+
+[[quality]] # FAULT or OUT_OF_SERVICE
+any = 0x50
+quality = 3
+
+[[quality]] # OVERRIDDEN
+any = 0x20
+quality = 2

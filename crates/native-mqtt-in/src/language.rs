@@ -153,7 +153,7 @@ pub enum Loaded {
     /// Sparkplug B decoder module.
     Sparkplug(Arc<super::sparkplug_in::SparkplugB>),
     /// Line-protocol decoder module.
-    Line(Arc<super::influx::LineProtocol>),
+    Line(Arc<kyubi_clr::influx_line::LineProtocol>),
 }
 
 #[derive(serde::Deserialize)]
@@ -178,9 +178,12 @@ impl Loaded {
             "sparkplug_b" => Ok(Self::Sparkplug(Arc::new(
                 super::sparkplug_in::SparkplugB::load(bytes, limits)?,
             ))),
-            "influx_line" => Ok(Self::Line(Arc::new(super::influx::LineProtocol::load(
-                bytes, limits,
-            )?))),
+            // The shared line-protocol module. `influx_line` is the spelling the shipped
+            // influx-line.json and reviewed files already use; their bytes are pinned into
+            // the translation-table digest, so they are not rewritten.
+            kyubi_clr::influx_line::NAME | "influx_line" => Ok(Self::Line(Arc::new(
+                kyubi_clr::influx_line::LineProtocol::load(bytes, limits)?,
+            ))),
             _ => Err(kyubi_clr::Error::Document("unknown decoder module")),
         }
     }

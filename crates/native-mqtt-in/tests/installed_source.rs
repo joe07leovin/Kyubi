@@ -162,6 +162,7 @@ async fn live_settings_take_effect_on_the_running_package() {
                             time_ms: None,
                             quality: None,
                             unit: None,
+                            status: None,
                         };
                         let wire = encoder.encode_all(&[model]).unwrap();
                         (wire.path, wire.bytes, 0)

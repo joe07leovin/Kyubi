@@ -1,0 +1,43 @@
+message "telegraf" bytes=126 "machine\\ room,site=west\\,wing,a=1 temp\\ field=12.5,ok=true,no=F,signed=-9i,unsigned=18446744073709551615u,text=\"a\\\"b\\\\c ü\" -1"
+  reading key=["machine room",{"a":"1","site":"west,wing"},"temp field"] value=12.5 time=Some(-1) quality=None unit=None status=None point_status=0 names=false
+  reading key=["machine room",{"a":"1","site":"west,wing"},"ok"] value=true time=Some(-1) quality=None unit=None status=None point_status=0 names=false
+  reading key=["machine room",{"a":"1","site":"west,wing"},"no"] value=false time=Some(-1) quality=None unit=None status=None point_status=0 names=false
+  reading key=["machine room",{"a":"1","site":"west,wing"},"signed"] value=-9 time=Some(-1) quality=None unit=None status=None point_status=0 names=false
+  reading key=["machine room",{"a":"1","site":"west,wing"},"unsigned"] value=18446744073709551615 time=Some(-1) quality=None unit=None status=None point_status=0 names=false
+  reading key=["machine room",{"a":"1","site":"west,wing"},"text"] value="a\"b\\c ü" time=Some(-1) quality=None unit=None status=None point_status=0 names=false
+message "telegraf" bytes=93 "cpu,host=a usage=0.1,idle=99i 1700000000123456789\r\ncpu usage=1e300 \n\n# comment\n   \ncpu x=-0.0"
+  Refused("not_in_language")
+message "telegraf" bytes=71 "weather,location=us\\ west temperature=82.5,count=7i 1465839830100400200"
+  reading key=["weather",{"location":"us west"},"temperature"] value=82.5 time=Some(1465839830100) quality=None unit=None status=None point_status=0 names=false
+  reading key=["weather",{"location":"us west"},"count"] value=7 time=Some(1465839830100) quality=None unit=None status=None point_status=0 names=false
+message "telegraf" bytes=47 "m x=\"'; DROP TABLE readings;--\",y=\"../../etc\" 0"
+  reading key=["m",{},"x"] value="'; DROP TABLE readings;--" time=Some(0) quality=None unit=None status=None point_status=0 names=false
+  reading key=["m",{},"y"] value="../../etc" time=Some(0) quality=None unit=None status=None point_status=0 names=false
+message "telegraf" bytes=14 "m,t=1,t=2 x=1i"
+  reading key=["m",{"t":"2"},"x"] value=1 time=None quality=None unit=None status=None point_status=0 names=false
+message "telegraf" bytes=13 "cpu x=1i,x=2i"
+  Refused("not_in_language")
+message "telegraf" bytes=12 "cpu\ncpu x=1i"
+  Refused("not_in_language")
+message "telegraf" bytes=22 "cpu x=1i trailing junk"
+  Refused("not_in_language")
+message "telegraf" bytes=27 "cpu x=99999999999999999999i"
+  Refused("not_in_language")
+message "telegraf" bytes=4 "end\\"
+  Refused("not_in_language")
+message "telegraf" bytes=6 "c� x=1"
+  Refused("not_in_language")
+message "telegraf" bytes=0 ""
+  Refused("not_in_language")
+message "telegraf" bytes=16 "# only a comment"
+  Refused("not_in_language")
+message "other/topic" bytes=8 "cpu x=1i"
+  Refused("not_in_language")
+message "" bytes=8 "cpu x=1i"
+  reading key=["cpu",{},"x"] value=1 time=None quality=None unit=None status=None point_status=0 names=false
+message "telegraf" bytes=1033 "m,t=kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+  Refused("over_budget")
+message "telegraf" bytes=268903 "cpu f0=1i\ncpu f1=1i\ncpu f2=1i\ncpu f3=1i\ncpu f4=1i\ncpu f5=1i\ncpu f6=1i\ncpu f7=1i\ncpu f8=1i\ncpu f9=1i\ncpu f10=1i\ncpu f11=1i\ncpu f12=1i\ncpu f13=1i\ncpu f14=1i\ncpu f15=1i\ncpu f16=1i\ncpu f17=1i\ncpu f18=1i\nc"
+  Refused("over_budget")
+message "telegraf" bytes=1048577 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  Refused("over_budget")

@@ -599,6 +599,7 @@ impl Language for Binary {
             time_ms: None,
             quality: None,
             unit: None,
+            status: None,
         })
     }
     fn encode(&self, value: &kyubi_clr::profile::Model) -> Result<Wire, Error> {

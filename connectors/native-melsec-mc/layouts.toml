@@ -1,0 +1,12 @@
+# Device read reply values after the end code (SLMP 3E binary, see devices.toml's public
+# reference): word units are little-endian 16-bit words; bit units are one nibble per point.
+# A device table row reads in bit units when its `bit` is true, otherwise in word units.
+[layout.word]
+bytes = 2
+order = "little"
+encoding = "u16be"
+
+[layout.bit]
+bytes = 1
+encoding = "bool"
+values = { "00" = "00", "10" = "01" }

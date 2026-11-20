@@ -41,6 +41,16 @@ output, signed, live) without a command line or a config file. Ask mode stays a 
 - Data key per line: [API] front door returns it now; [ADD] Kyubi has it, add it to the setup
   port with tests; [LATER] feature missing, region kept, "not available in this version".
 
+## Layout (owner 2026-11-19, after checkpoint 1)
+A full page (its own address; Close at top right returns home and keeps the draft), laid out
+like Visual Studio's setup dialogs and the NOMOS layout rules in the skill: one narrow step list
+on the left that is both progress and summary (done steps: tick and the chosen value in one
+line, clickable to edit; current step marked; later steps plain), the current step only on the
+right with Back / Continue at its bottom right. No separate "so far" panel, nothing shown twice,
+no cards; one thin rule between list and form. "Start from a template" and "Ask instead" at the
+foot of the step list. Check and sign shows the full summary on the right. Dialogs only for
+small one-shot changes later (add one output, change a password).
+
 ## Site templates (owner 2026-11-19: "keep a form as a saved template for rapid onboarding")
 - "Save as template" from a signed draft; "Start from template" for a new site. A template is the
   draft with per-site values left as blanks: the adapter's field declaration marks per-site
