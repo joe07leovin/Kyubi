@@ -831,3 +831,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .seg { align-self: start; }
 .shell, .shell-ask-closed, .shell-ask-open { align-items: stretch; }
 .cols3 .help + .caption { margin-top: var(--space-3); }
+/* The arrows sit under the boxes, so every box's text lies on its own ground. */
+.site-flow .flow-wires { z-index: 0; }
+.flow-side, .flow-hub { position: relative; z-index: 1; }
+.flow-side { background: var(--bg-canvas); }

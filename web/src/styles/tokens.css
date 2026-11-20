@@ -28,7 +28,7 @@
   /* Text in the quiet ink, gilt and red: the dial's values fall under WCAG AA as text on the
      sub-dial, so text takes the nearest darker tone; the dial values stay for rules and marks. */
   --fg-3-text: #62666b;
-  --gilt-text: #87590a;
+  --gilt-text: #7d5209;
   --signal-text: #b42a22;
   /* Roles the parts use, mapped onto the dial. */
   --bg-canvas: var(--bg-1);

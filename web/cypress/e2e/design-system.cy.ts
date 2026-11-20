@@ -22,7 +22,7 @@ function contrast() {
     const result = await win.axe.run(win.document, { runOnly: { type: 'rule', values: ['color-contrast'] } });
     const incomplete = result.incomplete.flatMap((item) => item.nodes.map((node) => ({ target: node.target, summary: node.failureSummary })));
     expect(JSON.stringify(incomplete), 'contrast must be measured, not skipped').to.equal('[]');
-    expect(result.violations.map((violation) => ({ id: violation.id, nodes: violation.nodes.map((node) => ({ target: node.target, summary: node.failureSummary })) }))).to.deep.equal([]);
+    expect(JSON.stringify(result.violations.map((violation) => ({ id: violation.id, nodes: violation.nodes.map((node) => ({ target: node.target, summary: node.failureSummary })) }))), 'contrast below WCAG AA').to.equal('[]');
   });
 }
 
