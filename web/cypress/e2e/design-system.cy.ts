@@ -104,11 +104,13 @@ describe('design-system gate', () => {
         response.body = longer;
       });
     });
+    login('/#/site');
     for (const viewport of [[1280, 720], [1366, 768]] as const) {
       cy.viewport(viewport[0], viewport[1]);
-      for (const route of ['/#/site', '/#/site?tab=in', '/#/site?tab=out']) {
-        login(route);
+      for (const route of ['#/site', '#/site?tab=in', '#/site?tab=out']) {
+        cy.window().then((win) => { win.location.hash = route; });
         cy.get('.flow-end').should('have.length.greaterThan', 0);
+        cy.contains('.flow-end', 'Northern-packaging-hall');
         cy.document().then((doc) => {
           expect(doc.documentElement.scrollWidth, 'the page scrolls sideways').to.be.at.most(doc.documentElement.clientWidth);
           for (const box of Array.from(doc.querySelectorAll<HTMLElement>('.flow-end, .flow-hub, .detail-head, .site-detail, .top-bar'))) {
