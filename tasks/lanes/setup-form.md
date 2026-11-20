@@ -596,3 +596,27 @@ files (4 skipped), built-file check, licences, advisories, Cypress design-system
 "CHECKED: web type check, lint, build, tests, licences, advisories and browser design checks".
 The lane now waits for the reviewer's laptop run (python tools/affected.py, Cypress there, and
 the Windows-only sealed-log test owed since round 1).
+
+### Windows fix: the secret check reads the sealed log through its reader, 2026-11-20
+On Windows `a_source_is_added_from_the_package_fields_and_its_secret_goes_only_to_the_store`
+failed at std::fs::read of the running engine's open log segment (os error 33, locked by the
+writer). The check is kept and is wider: every other file in the state folder is scanned as
+before (files_holding); each sealed log (a folder with a MANIFEST) is read through the log's own
+reader (kyubi_base::log_view) once the engine that writes it has closed, and every sealed record's
+bytes are searched for both secrets typed in the test ("Hunter2-secret", "Second-secret"), so it
+also covers the records of the later change and removal. It fails if the state folder holds no
+sealed log or no record is read from it. The wait for the closing engine's last records (up to
+10 s) is the existing pattern of closed_access; there is no skip and no retry of the test. A
+temporary probe (the operator's name, "alice", must be found in the records) passed and was
+removed: the search sees the records' real bytes.
+Proof: `python3 tools/affected.py` (base origin/main) on 5d2fe5b, last lines:
+```
+== fmt: ok
+== clippy: ok
+== architecture: ok
+== tests: ok      (75 passed, 0 failed; kyubi-bin, kyubi-role-screen)
+AFFECTED RUN PASSED: base origin/main, 2 crates, head 5d2fe5b
+```
+Run with rules.md 4's variables (KYUBI_TEST_PLUGIN_PYTHON) plus USER (this container has no
+login name) and KYUBI_PARQUET_DUCKDB_PYTHON (a Python with DuckDB). The reviewer reruns the test
+on Windows.
