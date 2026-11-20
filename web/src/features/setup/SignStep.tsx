@@ -62,7 +62,6 @@ export function SignStep({ view, reload, back, onChange }: {
         {group(t.group.outputs(draft.outputs.length), 'outputs', by('outputs'), [
           ...draft.outputs.map((c) => ({ label: c.id, value: state(c, 'out') })),
           { label: r.kept, value: r.keptValue },
-          { label: r.vault, value: <span className="help">{t.notInVersion}</span> },
         ])}
         {group(t.group.starts, null, null, [
           { label: r.reading, value: r.readingValue },

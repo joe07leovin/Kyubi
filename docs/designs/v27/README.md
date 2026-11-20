@@ -48,5 +48,6 @@ First run: first-login.html (sign in) and first-run.html (empty Kyubi: one start
 
 Built screens (web pass, 2026-11-20): beside each file, `<file>.built-<width>x<height>-<theme>.png`
 at 1280x720 and 1366x768, light and dark, taken against the fake engine (simulator data only):
-site, source, and setup-1 to setup-6 with setup-33 (a source's settings open in place). Site
-keeps the fake engine's stopped-source banner; the other shots hide it so the screen shows.
+site (Overview), site-in, site-out, site-kept, and setup-1 to setup-6 with setup-33 (a source's
+settings open in place) and setup-2-edit (a level renamed, a machine type added). Site keeps
+the fake engine's stopped-source banner; the other shots hide it so the screen shows.

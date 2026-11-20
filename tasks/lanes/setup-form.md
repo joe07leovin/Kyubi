@@ -487,3 +487,49 @@ waiting_for_acked feeds the log an "ntfs" store, which the log trusts only on Wi
 run owes that test. Environment: this session now runs on a personal "Kyubi" cloud environment
 (Cypress download hosts allowed; curl headers for librdkafka in its setup script, not yet proven
 on a fresh session).
+
+### Reviewer's v27 round 2 and Site as one screen with tabs, 2026-11-20 (web only)
+origin/main merged again (071a990; it brought the site-in/out/kept/writes designs; no crate or
+web change). Each review item, with its proof:
+1. Boxes grow, nothing is cut: every flow box, the Kyubi box, the picked-box head, the side
+   heads, set-up rows and package cards wrap their words (no ellipsis, no nowrap; mono text
+   breaks where it must). A design-system Cypress test feeds the fake engine's answers with long
+   site, box, adapter and signal names at 1280x720 and 1366x768 on Overview, In and Out and fails
+   if the page scrolls sideways, a box is wider than itself or a part leaves its box.
+2. Palette exactly as the design system: tokens.css defines the listed grounds, inks, edges,
+   selection and markers (light and midnight dark) and the chart-only --cat-*; every role the
+   parts use is a name for one of them. No tinted fills: the fault banner is a --signal border on
+   the page's ground, a row in alarm or stale is a 2px line at its left, problems under a field a
+   2px --signal line. tools/palette.test.ts fails when tokens.css holds a colour the design system
+   does not list (or misses one it lists) and when any source file outside tokens.css writes a
+   colour; stylelint still refuses raw colours in the other stylesheets. The extra AA text tones
+   of round 1 are gone: --fg-3 and gilt fall under WCAG AA as text, so words stay in the inks
+   (--fg-1/--fg-2) and state colour is on marks, lines and borders only (the design system's own
+   AA check). For the owner: --fg-3 as "units, raw tags, captions" text cannot pass AA on the
+   sub-dial (3.05:1, 2.79:1); it now draws wires, rules and idle marks.
+3. No scattered "not in this version": hidden (Part of, time zone, templates, upload a schema,
+   network suggestions, the package library, the Rules and Vault lines in the Kyubi box, Feeds,
+   the vault row in Check and sign, Settings' other sections). Shown once and marked "soon":
+   Writes as a Site tab; Rules and Decisions in the rail (greyed, open nothing).
+4. Schema step (setup.html?step=2): levels as chips, renamed in place (the old name beside it),
+   removed, "+ Add a level"; how a value is named follows them; machine types with their
+   measures as an editable table ("+ Add a machine type", Change, Remove); Reset. Next sends
+   them as one draft edit `schema_shape { levels, machine_types }`. The engine has no such edit
+   yet and refuses it; the step says "This Kyubi cannot keep changed levels or machine types yet.
+   Reset them to go on with the pack as it is." Missing in the engine API: SetupEdit
+   SchemaShape and its place in the draft, and each pack's machine types with their measures in
+   SchemaChoice (the table starts empty).
+5. Site: "Add a source" and "Add an output" are plain links under their boxes.
+
+Next pass, Site as one screen with tabs (site.html, site-in/out/kept/writes.html): Overview (the
+flow, machines, the picked box), In (the sources at the left; the picked one in full at the
+right: now, plant side, package, its latest readings), Out (the outputs; now, other side,
+package), Kept (the sealed log's size, the disk and when measured), Writes marked soon. The
+separate Source page is gone; the fault banner's Open source opens In with that source picked.
+Missing in the engine API for these tabs: rate per box, reconnects and gaps over 24 h, "what it
+sends", the log's record count, chain check and head, the vault, writable points and requests.
+
+Screenshots beside the v27 files: site, site-in, site-out, site-kept, setup-1 to setup-6,
+setup-33 and setup-2-edit, each at 1280x720 and 1366x768, light and dark (48 files).
+Tests: 136 vitest (new: palette 3, Site tabs 2, Schema editing 1); tutorials follow the tabs and
+the Schema step.

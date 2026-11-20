@@ -7,7 +7,6 @@ import { SetupScreen } from '../features/setup/SetupScreen';
 import { TagNames } from '../features/model/TagNames';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { SiteScreen } from '../features/site/SiteScreen';
-import { SourceScreen } from '../features/site/SourceScreen';
 import type { Strings } from '../strings/en';
 import { icons } from './icons';
 
@@ -28,8 +27,7 @@ export interface ScreenEntry {
 
 export const screens: readonly ScreenEntry[] = [
   { id: 'home', route: '#/', views: ['status', 'sources', 'unsure'], Screen: HomeScreen, placement: 'top' },
-  { id: 'site', route: '#/site', views: ['status', 'sources', 'machines'], Screen: SiteScreen, placement: 'top' },
-  { id: 'source', route: '#/site/source', views: ['sources', 'readings'], Screen: SourceScreen, placement: 'page', rail: 'site' },
+  { id: 'site', route: '#/site', views: ['status', 'sources', 'machines', 'readings'], Screen: SiteScreen, placement: 'top' },
   { id: 'model', route: '#/model', views: ['machines', 'measures', 'unsure', 'unknown_words'], Screen: ModelScreen, placement: 'top' },
   { id: 'model', route: '#/setup/tag-names', views: ['unsure'], Screen: TagNames, placement: 'page' },
   { id: 'rules', route: '#/rules', views: [], Screen: null, placement: 'top' },

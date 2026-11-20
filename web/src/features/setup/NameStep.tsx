@@ -8,7 +8,7 @@ import { useDraftEdit } from './useDraftEdit';
 
 const t = en.setup;
 
-/** Name (step 1): what the site is called, the box it runs on, and what it starts from. */
+/** Name (step 1): what the site is called and the box it runs on. */
 export function NameStep({ view, typed, onType, reload, onDone, label }: {
   readonly view: SetupDraftView;
   readonly typed: string | null;
@@ -39,16 +39,7 @@ export function NameStep({ view, typed, onType, reload, onDone, label }: {
     <form className="step-form" onSubmit={save} aria-label={t.step.name}>
       <div className="field-grid field-grid-2">
         <TextField id="site-name" label={t.siteName} placeholder={t.example} value={value} error={problem} onChange={(v) => { edit.clear(); onType(v); }} />
-        <FixedField label={t.partOf} muted>{t.notInVersion}</FixedField>
         <FixedField label={t.thisBox}>{box === null ? en.absent : <span className="mono">{box}</span>}</FixedField>
-        <FixedField label={t.timeZone} muted>{t.notInVersion}</FixedField>
-      </div>
-      <div className="step-block">
-        <h3 className="caption">{t.startFrom}</h3>
-        <div className="tiles">
-          <span className="tile" data-selected="true">{t.emptySite}</span>
-          <span className="tile tile-later">{t.templatesLater}</span>
-        </div>
       </div>
       <StepFoot back={null} label={edit.busy ? t.saving : label} disabled={name === '' || edit.busy} />
     </form>

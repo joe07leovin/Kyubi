@@ -41,7 +41,7 @@ describe('first slice on the Mitsubishi memory simulator', () => {
   });
 
   it('2. shows the latest readings, and the unmapped ones by their own name', () => {
-    logIn('/#/site/source?source=press-line&tab=signals');
+    logIn('/#/site?tab=in&selected=source%3Apress-line');
     cy.contains('tr', 'press-line D:100').within(() => {
       cy.contains('Not mapped yet');
       cy.contains('No quality from source');
@@ -86,7 +86,7 @@ describe('first slice on the Mitsubishi memory simulator', () => {
   });
 
   it('6. shows each reading under its meaning after confirming', () => {
-    logIn('/#/site/source?source=press-line&tab=signals');
+    logIn('/#/site?tab=in&selected=source%3Apress-line');
     cy.contains('tr', 'press-line D:100').contains('demo-company/demo-site/press-hall/line-1/press-1/d-100');
     cy.contains('tr', 'press-line M:7').contains('door-closed');
     cy.visit('/#/model');
@@ -96,7 +96,7 @@ describe('first slice on the Mitsubishi memory simulator', () => {
   it('says Kyubi is not answering when it is stopped, and shows no old value as live', () => {
     // Last: it stops Kyubi with the command in KYUBI_STOP_COMMAND.
     cy.task('canStopKyubi').should('equal', true);
-    logIn('/#/site/source?source=press-line&tab=signals');
+    logIn('/#/site?tab=in&selected=source%3Apress-line');
     cy.contains('press-line D:100');
     cy.task('stopKyubi');
     cy.contains('Kyubi is not answering');

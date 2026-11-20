@@ -1,9 +1,8 @@
 // Settings: who is viewing, the theme and Log out, moved here from the top bar (v27). The rest
-// of the settings are kept as one region that is not in this version.
+// of the settings arrive with their own screens.
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { DetailList } from '../../components/DetailList';
-import { EmptyState } from '../../components/EmptyState';
 import { Panel } from '../../components/Panel';
 import { usePreferences } from '../../components/Preferences';
 import { ScreenHeader } from '../../components/ScreenHeader';
@@ -45,7 +44,6 @@ export function SettingsScreen() {
           <div className="acts"><button type="button" className="btn-2" disabled={logout === undefined} onClick={logout}>{t.logout}</button></div>
         </div>
       </Panel>
-      <Panel title={t.rest}><EmptyState text={en.unavailable} /></Panel>
     </div>
   </>;
 }

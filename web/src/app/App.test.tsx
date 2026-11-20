@@ -83,12 +83,13 @@ describe('App', () => {
 
   it('declares every rail entry from the registry; screens not built say so', async () => {
     await logIn({ 'look:sources': ok(sources), 'look:unsure': ok(unsure([])) });
-    for (const word of [en.nav.home, en.nav.site, en.nav.model, en.nav.rules, en.nav.decisions, en.nav.settings]) {
+    for (const word of [en.nav.home, en.nav.site, en.nav.model, en.nav.settings]) {
       expect(within(screen.getByRole('navigation', { name: en.nav.label })).getByRole('link', { name: word })).toBeTruthy();
     }
-    go('#/rules');
-    expect(await screen.findByText(en.notInVersion.body)).toBeTruthy();
-    expect(screen.getByRole('link', { name: en.nav.rules }).className).toBe('rail-later');
+    // Not in this version: in the rail once, marked soon, nothing to open.
+    const rules = within(screen.getByRole('navigation', { name: en.nav.label })).getByText(en.nav.rules).closest('.rail-later');
+    expect(rules?.getAttribute('aria-disabled')).toBe('true');
+    expect(rules?.textContent).toContain(en.site.soon);
   });
 
   it('says Kyubi is not answering and stops showing values as live', async () => {
@@ -97,7 +98,7 @@ describe('App', () => {
       'look:sources': () => (answering ? { status: 200, body: sources } : 'unreachable'),
       'look:readings': () => (answering ? { status: 200, body: readings } : 'unreachable'),
     }, { ...settings, refresh_ms: 20 });
-    go('#/site/source?source=press-1&tab=signals');
+    go('#/site?tab=in&selected=source%3Apress-1');
     expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
     answering = false;
     expect(await screen.findByRole('alert', { name: en.unreachable.title })).toBeTruthy();
@@ -116,7 +117,7 @@ describe('App', () => {
       },
       { refresh_ms: 20, page_items: 50, stale_after_ms: 120 },
     );
-    go('#/site/source?source=press-1&tab=signals');
+    go('#/site?tab=in&selected=source%3Apress-1');
     expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
     hanging = true;
     expect(await screen.findByRole('alert', { name: en.unreachable.title })).toBeTruthy();
@@ -171,7 +172,7 @@ describe('App', () => {
     let values = { ...readings, page: { next: null, items: [old, { ...liveReading, point: 'another point' }] } };
     let site: typeof sources = healthy;
     await logIn({ 'look:sources': () => ({ status: 200, body: site }), 'look:readings': () => ({ status: 200, body: values }) }, { ...settings, refresh_ms: 20 });
-    go('#/site/source?source=press-1&tab=signals');
+    go('#/site?tab=in&selected=source%3Apress-1');
     await screen.findByText(en.age.stale);
     expect(document.querySelectorAll('.band')).toHaveLength(0);
     values = { ...readings, page: { next: null, items: [old] } };

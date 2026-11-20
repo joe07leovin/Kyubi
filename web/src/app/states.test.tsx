@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import { HomeScreen } from '../features/home/HomeScreen';
 import { ModelScreen } from '../features/model/ModelScreen';
 import { SiteScreen } from '../features/site/SiteScreen';
-import { SourceScreen } from '../features/site/SourceScreen';
 import { en } from '../strings/en';
 import { expectAccessible } from '../test/a11y';
 import { engineFor, ok, refuse, type Handler } from '../test/fakeEngine';
@@ -51,7 +50,7 @@ const cases: readonly Case[] = [
   },
   {
     panel: en.sources.readings,
-    Screen: SourceScreen,
+    Screen: SiteScreen,
     view: 'look:readings',
     empty: { total: 0, not_tracked: 0, page: { items: [], next: null } },
     emptyText: en.sources.readingsEmpty,
@@ -74,7 +73,7 @@ const cases: readonly Case[] = [
 ];
 
 async function show(c: Case, handler: Handler) {
-  window.location.hash = c.Screen === SourceScreen ? '#/site/source?source=press-1&tab=signals' : '#/';
+  window.location.hash = c.panel === en.sources.readings ? '#/site?tab=in&selected=source%3Apress-1' : '#/';
   const { node } = engineFor({ ...background, [c.view]: handler }, <c.Screen />);
   const view = render(node);
   // Flush the independent background views before checking the target panel.
@@ -82,7 +81,7 @@ async function show(c: Case, handler: Handler) {
   if (c.panel === en.model.unsure || c.panel === en.model.words) {
     fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
   }
-  return { ...view, panel: () => c.Screen === HomeScreen || c.Screen === SiteScreen || c.panel === en.model.tree ? view.container : screen.queryAllByRole('region', { name: c.panel }).at(-1) ?? view.container };
+  return { ...view, panel: () => c.Screen === HomeScreen || c.panel === en.nav.site || c.panel === en.model.tree ? view.container : screen.queryAllByRole('region', { name: c.panel }).at(-1) ?? view.container };
 }
 
 describe.each(cases)('$panel', (c) => {

@@ -11,7 +11,7 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   accessible action label and callback. Uses the common focus, press and disabled states.
 - **NavRail**: the still frame (v27): 64px, icon + short label (Home, Site, Model, Rules,
   Decisions; Settings at the bottom); a count beside Decisions; the current screen marked in the
-  selection tone. Used: all.
+  selection tone; a screen not in this version is greyed, marked "soon" and opens nothing. Used: all.
 - **TopBar**: one row across the page (v27): Kyubi (home) above the rail, the crumb (where you
   are), this box's name, Ask. "Viewing as", the theme and Log out live on Settings. Used: all.
 - **AskPanel**: right side panel; "Beside you on <screen>"; suggested questions for this
@@ -24,7 +24,9 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
 ## Page structure
 - **PageHeader**: title, one summary line, breadcrumb, actions on the right (Install an
   adapter, Add a source, New rule, Add a destination, New site, Signed rules). Used: all.
-- **SegmentedTabs**: tabs with optional counts; two kinds, scope (Site A 9 / Site B 1 /
+- **SegmentedTabs** (ViewTabs): tabs with optional counts (In 4); a part not in this version is
+  shown once as a tab marked "soon" that opens nothing (owner review 2026-11-20: no scattered "not
+  in this version" lines; hide the feature or show it once like this); two kinds, scope (Site A 9 / Site B 1 /
   Across sites 2) and view (Systems / Schema / Documents / Missing 6; Plant / Ontology / From
   drawings; Sentence / YAML in Git; Rules 9 / Names used 1 773; All 14 / Tag names 3 ...).
   Used: Sources, Approvals, Rules, Model, Outputs.
@@ -92,7 +94,12 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   stale, red dashed with a cross when down; never a shared bus. Each side has its title and a
   few words of state, an empty line and its Add. Picking a box selects it. Takes inbound and
   outbound sides (ends: id, name, kind, icon, state, note), the hub's content, selected. Used:
-  Site. (FlowMap stays for Home until Home's v27 pass.)
+  Site. (FlowMap stays for Home until Home's v27 pass.) Every box wraps its words and grows in
+  height; nothing is cut (a design-system Cypress check feeds long names at 1280x720 and 1366x768).
+- **EndList**: the same adapter boxes one under the other, without wires; the picked one marked.
+  Used: SiteFlow, Site In and Out tabs.
+- **LevelChips**: a schema's levels in order as chips: click to rename in place (the old name
+  beside it), × to remove, a dashed "+ Add a level" at the end. Used: Set up (Schema).
 - **FixedField**: a form line that cannot be typed into: label above, the value as it stands
   or "not in this version". Used: Set up (This box, Part of, Time zone).
 - **TextField**: one labelled text input, label above, the refusal reason under it

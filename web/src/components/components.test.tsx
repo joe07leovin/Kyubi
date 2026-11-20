@@ -250,14 +250,15 @@ describe('Nav', () => {
         items={[
           { id: 'a', label: 'Home', href: '#/', icon, state: 'ready' },
           { id: 'b', label: 'Sources', href: '#/sources', icon, state: 'ready' },
-          { id: 'c', label: 'Rules', href: '#/rules', icon, state: 'later' },
+          { id: 'c', label: 'Rules', href: '#/rules', icon, state: 'later', soon: 'soon' },
         ]}
         end={[]}
       />,
     );
     expect(screen.getByRole('link', { name: 'Sources' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Rules' }).className).toBe('rail-later');
+    expect(screen.queryByRole('link', { name: 'Rules' })).toBeNull();
+    expect(screen.getByText('Rules').closest('.rail-later')?.getAttribute('aria-disabled')).toBe('true');
     expectAccessible(container);
   });
 });

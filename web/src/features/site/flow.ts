@@ -30,3 +30,6 @@ export function sideSummary(ends: readonly FlowEnd[]): string {
   const stale = ends.filter((e) => e.state === 'stale').length;
   return down > 0 ? en.site.failing(down) : stale > 0 ? en.site.stale(stale) : ends.length === 0 ? '' : en.site.allWell;
 }
+
+/** The badge tone for a box's state. */
+export const tone = (state: EndState) => (state === 'flowing' ? 'ok' : state === 'stale' ? 'warn' : state === 'down' ? 'fault' : 'none');

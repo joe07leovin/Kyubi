@@ -74,8 +74,6 @@ describe('the six goal steps by keyboard alone', () => {
     await user.keyboard('{Enter}');
     await tabTo(user, en.site.open('press-1'));
     await user.keyboard('{Enter}');
-    await tabTo(user, en.source.tabs.signals);
-    await user.keyboard('{Enter}');
     expect(await screen.findByText('press-1 M:7')).toBeTruthy();
     expect(screen.getByText('degC')).toBeTruthy();
 
@@ -115,8 +113,6 @@ describe('the six goal steps by keyboard alone', () => {
     await tabTo(user, en.nav.site);
     await user.keyboard('{Enter}');
     await tabTo(user, en.site.open('press-1'));
-    await user.keyboard('{Enter}');
-    await tabTo(user, en.source.tabs.signals);
     await user.keyboard('{Enter}');
     expect(await screen.findByText(meaning)).toBeTruthy();
   }, JOURNEY_TIMEOUT_MS);

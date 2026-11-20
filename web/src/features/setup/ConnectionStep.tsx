@@ -84,7 +84,6 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                 <h3 id={`add-${direction}`} className="caption">{t.addSide(direction)}</h3>
                 <input className="input" type="search" aria-label={t.searchLabel(direction)} placeholder={t.search(packages.length)} value={search} onChange={(e) => { setSearch(e.target.value); }} />
               </div>
-              <p className="help">{t.suggestionsLater(direction)}</p>
               <h3 className="caption">{t.adapters(direction, packages.length)}</h3>
               {packages.length === 0 ? <EmptyState text={t.noPackages(direction)} /> : found.length === 0 ? <EmptyState text={t.noMatch} /> : (
                 <AdapterCards
@@ -94,7 +93,6 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                   cards={found.map((p) => ({ id: p.id, title: p.setup.label, version: t.pkgVersion(p.version), description: p.setup.description }))}
                 />
               )}
-              <p className="help">{t.library}</p>
             </section>
             <StepFoot back={back} label={label} disabled={!ready || edit.busy} problem={edit.problem} onGo={onDone} />
           </div>

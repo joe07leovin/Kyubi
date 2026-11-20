@@ -292,9 +292,17 @@ export interface SetupDraftView {
   readonly draft: SetupDraft;
 }
 
+/** A machine type and what it measures, as typed in the Schema step. */
+export interface MachineTypeDraft {
+  readonly name: string;
+  readonly measures: readonly string[];
+}
+
 export type SetupEdit =
   | { readonly edit: 'site_name'; readonly name: string }
   | { readonly edit: 'schema'; readonly pack: string }
+  /** The chosen pack's levels and machine types as edited here; the engine does not take it yet. */
+  | { readonly edit: 'schema_shape'; readonly levels: readonly string[]; readonly machine_types: readonly MachineTypeDraft[] }
   | { readonly edit: 'add'; readonly direction: Direction; readonly id: string; readonly adapter: string; readonly version: string }
   | { readonly edit: 'remove'; readonly id: string }
   | { readonly edit: 'settings'; readonly id: string; readonly values: Readonly<Record<string, string>> }

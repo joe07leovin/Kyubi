@@ -131,6 +131,7 @@ export const en = {
     theme: 'Theme', light: 'Light', dark: 'Dark', session: 'This browser', logout: 'Log out', rest: 'Everything else',
   },
   site: {
+    tabs: { overview: 'Overview', in: 'In', out: 'Out', kept: 'Kept', writes: 'Writes' }, sections: 'Parts of the site', soon: 'soon',
     in: 'In', out: 'Out', kyubi: 'Kyubi', kept: 'Kept', boxes: (side: string, n: number) => `${side} · ${count(n)}`,
     failing: (n: number) => `${count(n)} failing`, stale: (n: number) => `${count(n)} stale`, allWell: 'all working',
     addSource: 'Add a source', addOutput: 'Add an output',
@@ -150,9 +151,10 @@ export const en = {
   },
   source: {
     tabs: { health: 'Health', signals: 'Signals', settings: 'Settings', history: 'History' },
-    sections: 'About this source', now: 'Now', plant: 'Plant side', feeds: 'Feeds', pkg: 'Package',
+    sections: 'About this source', now: 'Now', plant: 'Plant side', feeds: 'Feeds', pkg: 'Package', otherSide: 'Other side', pick: (side: string) => `Pick one of the boxes ${side} to see it here.`,
     facts: { state: 'State', last: 'Last reading', received: 'Readings so far', downSince: 'Down since', nextTry: 'Next try', protocol: 'Speaks', address: 'Address', tags: 'Tags', access: 'Access', readOnly: 'read only', adapter: 'Adapter', version: 'Version', enabled: 'Started', yes: 'yes', no: 'no' },
     missing: 'Not found among this site’s sources.', back: 'Back to the site',
+    kept: { log: 'Sealed log', here: 'this box', onBox: 'On this box', size: 'Size', room: 'Disk', measured: 'Measured', unmeasured: 'Not measured yet', bytes: (n: number) => bytes(n) },
   },
   setup: {
     newSite: 'New site',
@@ -258,6 +260,9 @@ export const en = {
     partOf: 'Part of', thisBox: 'This box', timeZone: 'Time zone', notInVersion: 'not in this version',
     startFrom: 'Start from', emptySite: 'Empty site', templatesLater: 'Templates: not in this version',
     schemaTiles: 'Schemas', levelsInOrder: 'Levels, in order', valueNamed: 'A value is named',
+    reset: 'Reset', renameLevel: (level: string) => `Rename ${level}`, removeLevel: (level: string) => `Remove ${level}`, addLevel: '+ Add a level', newLevel: 'New level', was: (old: string) => `was ${old}`, levelName: 'Level name', removeMark: '\u00d7',
+    typeColumns: { type: 'Machine type', measures: 'Measures', change: 'Change' }, addType: '+ Add a machine type', typeName: 'Machine type', typeMeasures: 'Measures, comma between', typeDone: 'Done', editType: (name: string) => `Change ${name}`, removeType: (name: string) => `Remove ${name}`, noTypes: 'No machine types yet.',
+    shapeRefused: 'This Kyubi cannot keep changed levels or machine types yet. Reset them to go on with the pack as it is.',
     machineTypes: 'Machine types and their measures', uploadTile: 'Upload a schema',
     thisSite: (n: number) => `This site · ${count(n)}`,
     addSide: (direction: 'in' | 'out') => (direction === 'in' ? 'Add a source' : 'Add an output'),

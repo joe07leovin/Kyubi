@@ -58,20 +58,54 @@ afterEach(() => {
 });
 
 describe('SetupScreen, the schema step', () => {
+  it('renames, removes and adds levels, keeps machine types with their measures, and sends them as one change', async () => {
+    const { fake, node } = engineFor(draftEngine(schemaChosen, { '/v1/set-up/review': refuse(400, 'invalid_request') }), <SetupScreen />);
+    window.location.hash = '#/setup?step=schema';
+    const { container } = render(node);
+    const levels = await screen.findByRole('list', { name: t.levelsInOrder });
+    expect(levels.textContent).toContain('Enterprise');
+    // Rename in place: the old name stays beside the new one.
+    fireEvent.click(within(levels).getByRole('button', { name: t.renameLevel('Area') }));
+    fireEvent.change(within(levels).getByLabelText(t.levelName), { target: { value: 'Process cell' } });
+    fireEvent.keyDown(within(levels).getByLabelText(t.levelName), { key: 'Enter' });
+    expect(within(levels).getByText(t.was('Area'))).toBeTruthy();
+    fireEvent.click(within(levels).getByRole('button', { name: t.removeLevel('Enterprise') }));
+    fireEvent.click(within(levels).getByRole('button', { name: t.addLevel }));
+    fireEvent.change(within(levels).getByLabelText(t.levelName), { target: { value: 'Equipment' } });
+    fireEvent.blur(within(levels).getByLabelText(t.levelName));
+    // How a value is named follows the levels.
+    expect(screen.getByText(['Site', 'Process cell', 'Equipment'].join(t.levelJoin))).toBeTruthy();
+    // A machine type and what it measures.
+    fireEvent.click(screen.getByRole('button', { name: t.addType }));
+    fireEvent.change(screen.getByLabelText(t.typeName), { target: { value: 'Press' } });
+    fireEvent.change(screen.getByLabelText(t.typeMeasures), { target: { value: 'temperature, pressure' } });
+    fireEvent.click(screen.getByRole('button', { name: t.typeDone }));
+    expect(screen.getByText('temperature \u00b7 pressure')).toBeTruthy();
+    expectAccessible(container);
+    fireEvent.click(go());
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', t.shapeRefused);
+    expect(fake.calls.find((c) => c.path === '/v1/set-up/review')?.body.edit).toEqual({ edit: 'schema_shape', levels: ['Site', 'Process cell', 'Equipment'], machine_types: [{ name: 'Press', measures: ['temperature', 'pressure'] }] });
+    // Reset goes back to the pack as it is, and the step goes on.
+    fireEvent.click(screen.getByRole('button', { name: t.reset }));
+    expect(screen.getByRole('list', { name: t.levelsInOrder }).textContent).toContain('Enterprise');
+    expect(screen.getByText(t.noTypes)).toBeTruthy();
+  });
+
+
   it('offers the schemas Kyubi has with levels and how a value is named, and keeps the choice', async () => {
     const { fake, node, } = engineFor(draftEngine(named), <SetupScreen />);
     const { container } = render(node);
     const group = await screen.findByRole('group', { name: t.schemaTiles });
     expect(within(group).getAllByRole('radio')).toHaveLength(2);
     expect(within(group).getByText(t.inUse)).toBeTruthy();
-    // Uploading a schema keeps its tile, plainly not in this version, and cannot be chosen.
-    expect(within(group).getByText(t.uploadTile)).toBeTruthy();
+    expect(within(group).queryByText(t.uploadTile)).toBeNull();
     expect(screen.queryByText(t.levelsInOrder)).toBeNull();
     expect(go().hasAttribute('disabled')).toBe(true);
     expectAccessible(container);
     fireEvent.click(within(group).getByRole('radio', { name: /company/ }));
     // The chosen pack's levels in order and how a value is named.
-    expect(screen.getByRole('list', { name: t.levelsInOrder }).textContent).toBe('SiteLine');
+    expect(screen.getByRole('button', { name: t.renameLevel('Line') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t.removeLevel('Site') })).toBeTruthy();
     expect(screen.getByText('cork/line-1')).toBeTruthy();
     fireEvent.click(go());
     await waitFor(() => {
@@ -176,15 +210,13 @@ describe('SetupScreen', () => {
     expect(screen.queryByLabelText(t.siteName)).toBeNull();
   });
 
-  it('names the box it runs on, starts from an empty site, and says what is not in this version', async () => {
+  it('names the box it runs on and mentions nothing that is not in this version', async () => {
     const { node } = engineFor(draftEngine(empty), <SetupScreen />);
     render(node);
     await screen.findByLabelText(t.siteName);
     expect(await screen.findByText('edge-a')).toBeTruthy();
-    expect(screen.getByText(t.emptySite)).toBeTruthy();
-    expect(screen.getByText(t.templatesLater)).toBeTruthy();
-    // Part of and Time zone keep their place, plainly not in this version, with nothing to type.
-    expect(screen.getAllByText(t.notInVersion)).toHaveLength(2);
+    expect(screen.queryByText(t.notInVersion)).toBeNull();
+    expect(screen.queryByText(t.templatesLater)).toBeNull();
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
   });
 

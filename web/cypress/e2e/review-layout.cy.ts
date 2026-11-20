@@ -39,7 +39,6 @@ describe('Review 3', () => {
           cy.get('.end-wire').should('have.length', 3);
           cy.get('.end-wire-down').should('have.length', 1);
           cy.contains('a', en.site.open('simulated-source')).click();
-          cy.contains('button', en.source.tabs.signals).click();
           cy.contains('simulated-source D:10');
         } else {
           cy.contains('button', en.r2.addDrawing).then((button) => { expect(button[0].getBoundingClientRect().width).to.be.lessThan(280); });

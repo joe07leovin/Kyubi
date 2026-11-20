@@ -97,11 +97,12 @@ afterEach(() => {
 });
 
 describe('the sources step', () => {
-  it('keeps network suggestions in their place, lists the packages that read, and adds a source drawn from its package', async () => {
+  it('lists the packages that read, and adds a source drawn from its package', async () => {
     const { node } = engineFor(stateful(base), <SetupScreen />);
     const { container } = render(node);
-    expect(await screen.findByText(t.suggestionsLater('in'))).toBeTruthy();
-    expect(screen.getByText(t.thisSite(0))).toBeTruthy();
+    expect(await screen.findByText(t.thisSite(0))).toBeTruthy();
+    // Nothing that is not in this version is mentioned.
+    expect(screen.queryByText(t.suggestionsLater('in'))).toBeNull();
     // Only packages that read a source are offered here, each with its version and state.
     const cards = screen.getByRole('list', { name: t.adapters('in', 1) });
     expect(within(cards).getByText(t.pkgVersion('1.0.0'))).toBeTruthy();
@@ -175,7 +176,6 @@ describe('the outputs step', () => {
     const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null } };
     const { container, } = render(engineFor(stateful({ ...base, sources: [tested] }), <SetupScreen />).node);
     expect(await screen.findByText(t.nothingLeaves)).toBeTruthy();
-    expect(screen.getByText(t.suggestionsLater('out'))).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Press reader/ })).toBeNull();
     const form = await addConnection(/Broker sender/, 'out', 'corporate-uns');
     expectAccessible(container);

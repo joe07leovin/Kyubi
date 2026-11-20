@@ -4,11 +4,10 @@
    semantic role names below. No component holds a
    raw colour, size, radius, duration or easing. Fonts are local files, never fetched. */
 
-/* ---------- The NOMOS dial, light (owner 2026-11-20) ---------- */
+/* ---------- The NOMOS dial, light (docs/designs/kyubi-design-system.md, owner 2026-11-20) ---------- */
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  /* The dial (docs/designs/v27/tokens.html): grounds back to front, inks strong to quiet. */
   --bg-1: #f6f6f4;
   --bg-2: #ebeceb;
   --bg-3: #dfe1e2;
@@ -17,45 +16,12 @@
   --fg-3: #8a8e92;
   --edge-2: #d5d7d7;
   --edge-3: #c4c8cb;
-  --hair: rgba(17, 18, 19, 0.12);
+  --sel-bg: #d3d9df;
+  --sel-fg: #14243d;
   --blued: #1f3c88;
   --signal: #d0342c;
   --gilt: #a8700f;
   --sage: #2f6a55;
-  --sel-bg: #d3d9df;
-  --sel-fg: #14243d;
-  --sel-fg-2: #4a5a70;
-  /* Text in the quiet ink, gilt and red: the dial's values fall under WCAG AA as text on the
-     sub-dial, so text takes the nearest darker tone; the dial values stay for rules and marks. */
-  --fg-3-text: #62666b;
-  --gilt-text: #7d5209;
-  --signal-text: #b42a22;
-  /* Roles the parts use, mapped onto the dial. */
-  --bg-canvas: var(--bg-1);
-  --bg-surface: var(--bg-2);
-  --bg-field: var(--bg-1);
-  --bg-inset: var(--bg-3);
-  --border-subtle: var(--hair);
-  --border-strong: var(--edge-3);
-  --text-primary: var(--fg-1);
-  --text-secondary: var(--fg-2);
-  --text-muted: var(--fg-3-text);
-  --accent-primary: var(--blued);
-  --accent-primary-hover: #18306c;
-  --on-accent: #ffffff;
-  --bg-selected: var(--sel-bg);
-  --status-pending: var(--accent-primary);
-  --status-pending-bg: var(--bg-3);
-  --status-success: var(--sage);
-  --status-success-bg: #e1ebe6;
-  --note: var(--gilt-text);
-  --note-bg: #f1e6cc;
-  --status-error: var(--signal-text);
-  --status-error-bg: #f6e2df;
-  --status-warning: var(--gilt-text);
-  --status-warning-bg: #f1e6cc;
-  --bg-band: var(--bg-2);
-  --scrim: rgba(17, 18, 19, 0.32);
   --cat-1: #005b9c;
   --cat-2: #017862;
   --cat-3: #e26922;
@@ -68,7 +34,6 @@
 /* ---------- The midnight dial, dark ---------- */
 [data-theme='dark'] {
   color-scheme: dark;
-  /* The midnight dial. */
   --bg-1: #0e1a2b;
   --bg-2: #142338;
   --bg-3: #1c2f4a;
@@ -77,42 +42,12 @@
   --fg-3: #7d8796;
   --edge-2: #22344f;
   --edge-3: #2c4466;
-  --hair: rgba(238, 234, 224, 0.13);
+  --sel-bg: #24395a;
+  --sel-fg: #eef2f8;
   --blued: #a9bff0;
   --signal: #ff8a70;
   --gilt: #e2bf68;
   --sage: #86c7b0;
-  --sel-bg: #24395a;
-  --sel-fg: #eef2f8;
-  --sel-fg-2: #b4c2d6;
-  --fg-3-text: #97a0ad;
-  --gilt-text: var(--gilt);
-  --signal-text: var(--signal);
-  --bg-canvas: var(--bg-1);
-  --bg-surface: var(--bg-2);
-  --bg-field: var(--bg-1);
-  --bg-inset: var(--bg-3);
-  --border-subtle: var(--hair);
-  --border-strong: var(--edge-3);
-  --text-primary: var(--fg-1);
-  --text-secondary: var(--fg-2);
-  --text-muted: var(--fg-3-text);
-  --accent-primary: var(--blued);
-  --accent-primary-hover: #c4d3f5;
-  --on-accent: #0e1a2b;
-  --bg-selected: var(--sel-bg);
-  --status-pending: var(--accent-primary);
-  --status-pending-bg: var(--bg-3);
-  --status-success: var(--sage);
-  --status-success-bg: #13302a;
-  --note: var(--gilt-text);
-  --note-bg: #33291a;
-  --status-error: var(--signal-text);
-  --status-error-bg: #3a1e1e;
-  --status-warning: var(--gilt-text);
-  --status-warning-bg: #33291a;
-  --bg-band: var(--bg-2);
-  --scrim: rgba(0, 0, 0, 0.56);
   --cat-1: #5fa0d6;
   --cat-2: #3fb39b;
   --cat-3: #f2884a;
@@ -124,7 +59,6 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    /* The midnight dial. */
     --bg-1: #0e1a2b;
     --bg-2: #142338;
     --bg-3: #1c2f4a;
@@ -133,42 +67,12 @@
     --fg-3: #7d8796;
     --edge-2: #22344f;
     --edge-3: #2c4466;
-    --hair: rgba(238, 234, 224, 0.13);
+    --sel-bg: #24395a;
+    --sel-fg: #eef2f8;
     --blued: #a9bff0;
     --signal: #ff8a70;
     --gilt: #e2bf68;
     --sage: #86c7b0;
-    --sel-bg: #24395a;
-    --sel-fg: #eef2f8;
-    --sel-fg-2: #b4c2d6;
-    --fg-3-text: #97a0ad;
-    --gilt-text: var(--gilt);
-    --signal-text: var(--signal);
-    --bg-canvas: var(--bg-1);
-    --bg-surface: var(--bg-2);
-    --bg-field: var(--bg-1);
-    --bg-inset: var(--bg-3);
-    --border-subtle: var(--hair);
-    --border-strong: var(--edge-3);
-    --text-primary: var(--fg-1);
-    --text-secondary: var(--fg-2);
-    --text-muted: var(--fg-3-text);
-    --accent-primary: var(--blued);
-    --accent-primary-hover: #c4d3f5;
-    --on-accent: #0e1a2b;
-    --bg-selected: var(--sel-bg);
-    --status-pending: var(--accent-primary);
-    --status-pending-bg: var(--bg-3);
-    --status-success: var(--sage);
-    --status-success-bg: #13302a;
-    --note: var(--gilt-text);
-    --note-bg: #33291a;
-    --status-error: var(--signal-text);
-    --status-error-bg: #3a1e1e;
-    --status-warning: var(--gilt-text);
-    --status-warning-bg: #33291a;
-    --bg-band: var(--bg-2);
-    --scrim: rgba(0, 0, 0, 0.56);
     --cat-1: #5fa0d6;
     --cat-2: #3fb39b;
     --cat-3: #f2884a;
@@ -177,6 +81,31 @@
     --cat-6: #d08a78;
     --cat-7: #6aa3bf;
   }
+}
+
+/* ---------- Roles the parts use: names only, every one a dial value above ---------- */
+:root {
+  --bg-canvas: var(--bg-1);
+  --bg-surface: var(--bg-2);
+  --bg-field: var(--bg-1);
+  --bg-inset: var(--bg-3);
+  --bg-selected: var(--sel-bg);
+  --border-subtle: var(--edge-2);
+  --border-strong: var(--edge-3);
+  --text-primary: var(--fg-1);
+  /* Quiet text is the indexes ink: the minute track (--fg-3) is below WCAG AA as text on the
+     sub-dial, so it draws rules, wires and idle marks only. */
+  --text-secondary: var(--fg-2);
+  --text-muted: var(--fg-2);
+  --accent-primary: var(--blued);
+  --accent-primary-hover: var(--blued);
+  --on-accent: var(--bg-1);
+  /* State colour is for marks, lines and borders only; words stay in the inks. */
+  --status-success: var(--sage);
+  --status-error: var(--signal);
+  --status-warning: var(--gilt);
+  --status-pending: var(--blued);
+  --scrim-opacity: 0.4;
 }
 
 :root {

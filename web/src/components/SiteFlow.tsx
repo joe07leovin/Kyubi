@@ -25,8 +25,8 @@ export interface FlowSide {
   readonly ends: readonly FlowEnd[];
   /** Said when the side has no box yet. */
   readonly empty: string;
-  /** Adding one more; `primary` when it is the screen's one action (a fault's action outranks it). */
-  readonly add: { readonly label: string; readonly href: string; readonly kind: 'primary' | 'secondary' | 'link' };
+  /** Adding one more, a plain link under the boxes; `primary` marks the screen's one action. */
+  readonly add: { readonly label: string; readonly href: string; readonly primary?: boolean | undefined };
 }
 
 const marks = { flowing: 'ok', stale: 'warn', down: 'fault', off: 'none', unknown: 'none' } as const;
@@ -76,17 +76,8 @@ export function SiteFlow({ inbound, outbound, hub, selected, onSelect }: {
   const side = (part: FlowSide, where: 'in' | 'out') => (
     <section className={`flow-side flow-${where}`} aria-label={part.title}>
       <div className="flow-side-head"><span>{part.title}</span><span>{part.summary}</span></div>
-      {part.ends.length === 0 ? <p className="help">{part.empty}</p> : null}
-      {part.ends.map((end) => (
-        <button key={end.id} type="button" className="flow-end" data-flow-box={end.id} data-state={end.state} aria-pressed={selected === end.id} onClick={() => { onSelect(end.id); }}>
-          <AdapterIcon paths={end.icon} />
-          <span className="flow-end-name">{end.name}<small>{end.kind}</small></span>
-          <span className="flow-end-note">{end.note}</span>
-          <span className={`mark mark-${marks[end.state]}`} aria-hidden="true" />
-          <span className="sr-only">{en.site.states[end.state]}</span>
-        </button>
-      ))}
-      <a className={`flow-add${part.add.kind === 'link' ? '' : part.add.kind === 'primary' ? ' btn' : ' btn-2'}`} data-primary={part.add.kind === 'primary' ? true : undefined} href={part.add.href}>{part.add.label}</a>
+      <EndList ends={part.ends} empty={part.empty} selected={selected} onSelect={onSelect} />
+      <a className="flow-add" data-primary={part.add.primary === true ? true : undefined} href={part.add.href}>{part.add.label}</a>
     </section>
   );
   return (
@@ -111,4 +102,25 @@ export function SiteFlow({ inbound, outbound, hub, selected, onSelect }: {
       </ul>
     </div>
   );
+}
+
+/**
+ * Adapter boxes one under the other, each with its icon, name, what it speaks, a short note and
+ * its state mark; the same box in the flow and in the In and Out lists. Picking one selects it.
+ */
+export function EndList({ ends, empty, selected, onSelect }: { readonly ends: readonly FlowEnd[]; readonly empty: string; readonly selected: string; readonly onSelect: (id: string) => void }) {
+  if (ends.length === 0) {
+    return <p className="help">{empty}</p>;
+  }
+  return <>
+    {ends.map((end) => (
+      <button key={end.id} type="button" className="flow-end" data-flow-box={end.id} data-state={end.state} aria-pressed={selected === end.id} onClick={() => { onSelect(end.id); }}>
+        <AdapterIcon paths={end.icon} />
+        <span className="flow-end-name">{end.name}<small>{end.kind}</small></span>
+        <span className="flow-end-note">{end.note}</span>
+        <span className={`mark mark-${marks[end.state]}`} aria-hidden="true" />
+        <span className="sr-only">{en.site.states[end.state]}</span>
+      </button>
+    ))}
+  </>;
 }

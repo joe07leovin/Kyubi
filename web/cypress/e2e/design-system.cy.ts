@@ -89,4 +89,38 @@ describe('design-system gate', () => {
       contrast();
     });
   }
+
+  it('grows every box with long site, box, adapter and signal names; nothing is cut or overflows', () => {
+    const long = 'Northern-packaging-hall-line-12-filler-and-capper-main-controller';
+    cy.intercept('POST', '/v1/look', (request) => {
+      request.continue((response) => {
+        const longer: unknown = JSON.parse(JSON.stringify(response.body)
+          .replaceAll('simulated-source', `${long}-reader`)
+          .replaceAll('simulated-stopped', `${long}-backup`)
+          .replaceAll('simulated-output', `Group-cloud-data-lake-for-the-northern-region-${long}`)
+          .replaceAll('Simulated site', 'Cork packaging and filling plant, northern hall, building twelve')
+          .replaceAll('simulated-edge', 'edge-box-in-the-northern-packaging-hall-cabinet-12')
+          .replaceAll('"Simulator"', '"Sparkplug B over MQTT 5 with TLS and client certificates"'));
+        response.body = longer;
+      });
+    });
+    for (const viewport of [[1280, 720], [1366, 768]] as const) {
+      cy.viewport(viewport[0], viewport[1]);
+      for (const route of ['/#/site', '/#/site?tab=in', '/#/site?tab=out']) {
+        login(route);
+        cy.get('.flow-end').should('have.length.greaterThan', 0);
+        cy.document().then((doc) => {
+          expect(doc.documentElement.scrollWidth, 'the page scrolls sideways').to.be.at.most(doc.documentElement.clientWidth);
+          for (const box of Array.from(doc.querySelectorAll<HTMLElement>('.flow-end, .flow-hub, .detail-head, .site-detail, .top-bar'))) {
+            const outer = box.getBoundingClientRect();
+            expect(box.scrollWidth, `${box.className} is wider than itself`).to.be.at.most(box.clientWidth + 1);
+            for (const part of Array.from(box.querySelectorAll<HTMLElement>('*'))) {
+              const inner = part.getBoundingClientRect();
+              if (inner.width > 0) { expect(inner.right, `${part.className} leaves ${box.className}`).to.be.at.most(outer.right + 1); }
+            }
+          }
+        });
+      }
+    }
+  });
 });
