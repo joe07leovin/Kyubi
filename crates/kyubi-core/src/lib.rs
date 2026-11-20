@@ -56,8 +56,6 @@ mod alarm;
 mod backfill;
 mod chain;
 mod channel;
-pub mod command;
-pub mod command_execution;
 pub mod configuration;
 pub mod connection_setup;
 pub mod context;
@@ -99,7 +97,7 @@ pub use channel::{
 };
 pub use context_audit::{ApprovedBy, MappingChange, Provenance};
 pub use encoding::{Decoder, Encoder};
-pub use envelope::Envelope;
+pub use envelope::{Envelope, SiteUnknown};
 pub use error::{
     AdapterError, ChainError, ChainFault, DecodeError, EnvelopeError, ImportError, LogStoreError,
     MappingApplyError, ReadError, SinkError, SourceError, ValueError,
@@ -112,7 +110,7 @@ pub use gap_recovery::{
 };
 pub use id::{Hash32, Limit, SeqId};
 pub use import::{ImportPlan, ImportReceipt, plan_import};
-pub use kinds::{Kind, NamedKind, RecordKind};
+pub use kinds::{Kind, KindOwner, NamedKind, RecordKind};
 pub use kokonoe_position::{
     AckTracker, KokonoePosition, OutOfOrder, POSITION_LEN, POSITION_MAGIC, POSITION_VERSION,
     PositionError,

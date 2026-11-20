@@ -1,11 +1,11 @@
 //! Package side: wrap a package's own driver or transport on the pipe.
 use crate::{plain, to_wire};
 use kyubi_command::{NativeWrite, WriteDriver, WriteTimeout};
+use kyubi_command_contract::command::CommandId;
 use kyubi_core::adapter_write::{
     DriverOpen, DriverReply, DriverRequest, IntakeOpen, IntakeReply, IntakeRequest, WireNotSent,
     WireOutcome,
 };
-use kyubi_core::command::CommandId;
 use kyubi_core::{BoxFuture, ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
 use kyubi_process::framing::{FrameError, PrivateInput};
 use std::future::Future;

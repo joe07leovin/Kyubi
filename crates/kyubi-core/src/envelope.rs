@@ -25,6 +25,16 @@ pub struct Envelope {
     hash: Hash32,
     site: Option<crate::EdgeId>,
     site_after_body: bool,
+    site_unknown: bool,
+}
+
+/// The site of a record from an old frame cannot be told: its body may carry the site after it,
+/// and the reader was not given the kind's owner to find where the body ends.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("site of a {kind} record is unknown (old frame): its owner was not given to the reader")]
+pub struct SiteUnknown {
+    /// The record's kind.
+    pub kind: crate::Kind,
 }
 
 impl Envelope {
@@ -52,6 +62,7 @@ impl Envelope {
             hash: Hash32::from_bytes([0; 32]),
             site,
             site_after_body,
+            site_unknown: false,
         };
         let mut enc = Encoder::new(ENVELOPE_TAG);
         envelope.encode_body(&mut enc);
@@ -60,19 +71,28 @@ impl Envelope {
     }
 
     /// Site covered by this seal; pre-enrolment records belong to their original box.
-    pub fn site<'a>(&'a self, log: &'a crate::LogId) -> &'a crate::EdgeId {
-        self.site.as_ref().unwrap_or(&log.edge)
+    ///
+    /// # Errors
+    /// The site cannot be told without the kind's owner (see [`Envelope::decode_old`]).
+    pub fn site<'a>(&'a self, log: &'a crate::LogId) -> Result<&'a crate::EdgeId, SiteUnknown> {
+        if self.site_unknown {
+            return Err(SiteUnknown { kind: self.kind() });
+        }
+        Ok(self.site.as_ref().unwrap_or(&log.edge))
     }
 
     /// Complete record identity including its immutable site attribution.
-    pub fn identity(&self, log: &crate::LogId) -> crate::log::SiteRecordRef {
-        crate::log::SiteRecordRef {
-            site: self.site(log).clone(),
+    ///
+    /// # Errors
+    /// The site cannot be told without the kind's owner.
+    pub fn identity(&self, log: &crate::LogId) -> Result<crate::log::SiteRecordRef, SiteUnknown> {
+        Ok(crate::log::SiteRecordRef {
+            site: self.site(log)?.clone(),
             record: crate::RecordRef {
                 log: log.clone(),
                 seq: self.id,
             },
-        }
+        })
     }
 
     /// Explicit enrolled attribution, if this is a new-format envelope.
@@ -127,24 +147,7 @@ impl Envelope {
 
     /// Opens the record as `T`, decoded by `T` alone; `None` when the kind is not one of `T`'s.
     pub fn open<T: crate::RecordKind>(&self) -> Option<Result<T, DecodeError>> {
-        let kind = self.kind();
-        let name = kind.name()?;
-        let version = match &kind {
-            crate::Kind::Named(named) => named.version(),
-            crate::Kind::Code(_) => T::VERSION,
-        };
-        if !T::NAMES.contains(&name) {
-            return None;
-        }
-        let mut body = Encoder::default();
-        self.record.encode(&mut body);
-        let body = body.into_bytes();
-        let mut dec = Decoder::new(&body);
-        Some(
-            crate::Kind::decode(&mut dec)
-                .and_then(|_| T::decode_body(name, version, &mut dec))
-                .and_then(|value| dec.finish().map(|()| value)),
-        )
+        self.record.open()
     }
 
     /// SHA-256 over the canonical encoding of id, prev_hash and record.
@@ -195,6 +198,29 @@ impl Envelope {
     /// # Errors
     /// The bytes are malformed, contain an invalid record, or fail the envelope seal.
     pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
+        Self::decode_layout(bytes, None)
+    }
+
+    /// Reads an envelope from an old frame (sealed before open records), where a site may
+    /// follow the body. The owners of kinds the core does not open, passed by the composition
+    /// root, tell where such a body ends, so its site is read exactly. Without its owner the
+    /// record stays unopened, still verifies, and its site is unknown when its body could end
+    /// in one.
+    ///
+    /// # Errors
+    /// As [`Envelope::decode`], or an owner refuses the body.
+    pub fn decode_old(
+        bytes: &[u8],
+        owners: &[Box<dyn crate::KindOwner>],
+    ) -> Result<Self, DecodeError> {
+        Self::decode_layout(bytes, Some(owners))
+    }
+
+    /// `old` holds the owners when the frame is old and may carry a site after the body.
+    fn decode_layout(
+        bytes: &[u8],
+        old: Option<&[Box<dyn crate::KindOwner>]>,
+    ) -> Result<Self, DecodeError> {
         let mut dec = Decoder::new(bytes);
         let id = SeqId::new(dec.u64()?)?;
         let prev_hash = dec.hash()?;
@@ -203,11 +229,28 @@ impl Envelope {
             dec.u8()?;
             site = Some(crate::EdgeId::new(dec.text()?)?);
         }
-        let record = Record::decode(&mut dec, 32)?;
-        let site_after_body = site.is_none() && dec.remaining() > 32;
+        let mut record = Record::decode(&mut dec, 32)?;
+        let mut site_after_body = old.is_some() && site.is_none() && dec.remaining() > 32;
         if site_after_body {
             dec.code("envelope extension", |code| (code == 1).then_some(()))?;
             site = Some(crate::EdgeId::new(dec.text()?)?);
+        }
+        let mut site_unknown = false;
+        if let (Some(owners), None, Record::Unknown(unknown)) = (old, &site, &mut record) {
+            match owners.iter().find(|owner| owner.owns(unknown.kind())) {
+                Some(owner) => {
+                    let len = owner.body_len(unknown.kind(), unknown.body())?;
+                    if len < unknown.body().len() {
+                        let trailer = unknown.split_off(len);
+                        let mut t = Decoder::new(&trailer);
+                        t.code("envelope extension", |code| (code == 1).then_some(()))?;
+                        site = Some(crate::EdgeId::new(t.text()?)?);
+                        t.finish()?;
+                        site_after_body = true;
+                    }
+                }
+                None => site_unknown = may_end_in_a_site(unknown.body()),
+            }
         }
         let stored = dec.hash()?;
         dec.finish()?;
@@ -215,16 +258,21 @@ impl Envelope {
             Record::Unknown(unknown) => Some(unknown.kind().code()),
             _ => None,
         };
-        Self::sealed(id, prev_hash, record, site, site_after_body)
-            .verified(stored)
-            .map_err(|error| match code {
-                // An unopened kind whose seal fails is not evidence of anything.
-                Some(code) => DecodeError::UnknownCode {
-                    field: "record type",
-                    code,
-                },
-                None => error.into(),
-            })
+        let mut envelope = Self::sealed(id, prev_hash, record, site, site_after_body);
+        envelope.site_unknown = site_unknown;
+        envelope.verified(stored).map_err(|error| match code {
+            // An unopened kind whose seal fails is not evidence of anything.
+            Some(code) => DecodeError::UnknownCode {
+                field: "record type",
+                code,
+            },
+            None => error.into(),
+        })
+    }
+
+    /// Whether the site is unknown (see [`Envelope::site`]).
+    pub fn site_unknown(&self) -> bool {
+        self.site_unknown
     }
 
     fn encode_body(&self, enc: &mut Encoder) {
@@ -241,6 +289,18 @@ impl Envelope {
             None => self.record.encode(enc),
         }
     }
+}
+
+/// Whether `body` could end in an old-layout site: `1 ‖ u64 length ‖ a valid site name`.
+fn may_end_in_a_site(body: &[u8]) -> bool {
+    (1..=crate::EdgeId::MAX_LEN).any(|len| {
+        let Some(start) = body.len().checked_sub(len + 9) else {
+            return false;
+        };
+        body[start] == 1
+            && body[start + 1..start + 9] == (len as u64).to_be_bytes()
+            && std::str::from_utf8(&body[start + 9..]).is_ok_and(|t| crate::EdgeId::new(t).is_ok())
+    })
 }
 
 #[cfg(test)]
@@ -260,13 +320,13 @@ mod tests {
         let log = LogId::raw(EdgeId::new("box-one").unwrap());
         let record = Record::RawPayload(reading());
         let old = Envelope::seal(SeqId::FIRST, log.genesis(), record.clone());
-        assert_eq!(old.site(&log), &log.edge);
+        assert_eq!(old.site(&log), Ok(&log.edge));
         assert_eq!(old.to_bytes().len(), Envelope::stored_len(&record));
         assert_eq!(Envelope::decode(&old.to_bytes()).unwrap(), old);
         let site = EdgeId::new("plant-one").unwrap();
         let new =
             Envelope::seal_at_site(old.id().next().unwrap(), *old.hash(), record, site.clone());
-        assert_eq!(new.site(&log), &site);
+        assert_eq!(new.site(&log), Ok(&site));
         assert_eq!(Envelope::decode(&new.to_bytes()).unwrap(), new);
         crate::verify(&log, [&old, &new]).unwrap();
         let mut altered = new.to_bytes();

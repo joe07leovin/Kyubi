@@ -2,7 +2,7 @@
 use kyubi_business::business::BusinessObservation;
 use kyubi_business::business_action_audit::BusinessActionAudit;
 use kyubi_business::business_execution::BusinessExecutionRecord;
-use kyubi_core::command_execution::ExecutionEvent;
+use kyubi_command_contract::command_execution::ExecutionEvent;
 use kyubi_core::{inspect::*, *};
 use kyubi_wal::WalReader;
 use std::{
@@ -700,6 +700,53 @@ fn preview_with_policy(
                             .collect(),
                     ),
                 ]);
+            } else if let Some(Ok(r)) = row.open::<kyubi_command_contract::command::CommandAudit>()
+            {
+                e.at = Some(r.at());
+                e.command = Some(r.id().as_str().to_owned());
+                e.summary = r.to_string();
+                e.links.extend(r.request_ref().cloned());
+                if let Some(request) = r.request() {
+                    e.device = Some(request.target().device.to_string());
+                    e.channel = Some(request.target().id().to_string());
+                    fields.push(("Request", format!("{request:?}")));
+                }
+            } else if let Some(Ok(r)) =
+                row.open::<kyubi_command_contract::command_execution::CommandExecutionRecord>()
+            {
+                e.at = Some(r.at());
+                e.summary = r.to_string();
+                match r.event() {
+                    ExecutionEvent::ManualCheckRequired { id, previous } => {
+                        e.command = Some(id.as_str().into());
+                        e.links.push(previous.clone());
+                    }
+                    ExecutionEvent::Attempt {
+                        id,
+                        approval,
+                        baseline,
+                    } => {
+                        e.command = Some(id.as_str().to_owned());
+                        e.links.extend([approval.clone(), baseline.record.clone()]);
+                    }
+                    ExecutionEvent::Result { id, previous, .. } => {
+                        e.command = Some(id.as_str().to_owned());
+                        e.links.push(previous.clone());
+                    }
+                    ExecutionEvent::Confirmed {
+                        id,
+                        previous,
+                        observation,
+                    } => {
+                        e.command = Some(id.as_str().to_owned());
+                        e.links
+                            .extend([previous.clone(), observation.record.clone()]);
+                    }
+                    ExecutionEvent::IngressRefused { id, .. } => {
+                        e.command = id.as_ref().map(|id| id.as_str().to_owned())
+                    }
+                }
+                fields.push(("Execution", format!("{:?}", r.event())));
             } else {
                 e.summary = unknown.kind().describe();
             }
@@ -744,52 +791,6 @@ fn preview_with_policy(
                 ("Approvals", format!("{:?}", r.approved)),
                 ("Provenance", format!("{:?}", r.provenance)),
             ]);
-        }
-        Record::CommandAudit(r) => {
-            e.at = Some(r.at());
-            e.command = Some(r.id().as_str().to_owned());
-            e.summary = r.to_string();
-            e.links.extend(r.request_ref().cloned());
-            if let Some(request) = r.request() {
-                e.device = Some(request.target().device.to_string());
-                e.channel = Some(request.target().id().to_string());
-                fields.push(("Request", format!("{request:?}")));
-            }
-        }
-        Record::CommandExecution(r) => {
-            e.at = Some(r.at());
-            e.summary = r.to_string();
-            match r.event() {
-                ExecutionEvent::ManualCheckRequired { id, previous } => {
-                    e.command = Some(id.as_str().into());
-                    e.links.push(previous.clone());
-                }
-                ExecutionEvent::Attempt {
-                    id,
-                    approval,
-                    baseline,
-                } => {
-                    e.command = Some(id.as_str().to_owned());
-                    e.links.extend([approval.clone(), baseline.record.clone()]);
-                }
-                ExecutionEvent::Result { id, previous, .. } => {
-                    e.command = Some(id.as_str().to_owned());
-                    e.links.push(previous.clone());
-                }
-                ExecutionEvent::Confirmed {
-                    id,
-                    previous,
-                    observation,
-                } => {
-                    e.command = Some(id.as_str().to_owned());
-                    e.links
-                        .extend([previous.clone(), observation.record.clone()]);
-                }
-                ExecutionEvent::IngressRefused { id, .. } => {
-                    e.command = id.as_ref().map(|id| id.as_str().to_owned())
-                }
-            }
-            fields.push(("Execution", format!("{:?}", r.event())));
         }
         Record::CheckResult {
             subject,

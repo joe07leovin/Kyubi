@@ -42,7 +42,7 @@ pub use batcher::{BatchPolicy, Batcher, OversizedRecord, framed_len};
 pub use config::{Clock, ConfigError, WalConfig, WalConfigBuilder, system_clock};
 pub use error::{IoOp, SegmentError, WalError};
 pub use format::FormatError;
-pub use frame::{FrameRead, encode_frame, read_frame};
+pub use frame::{FrameRead, encode_frame, read_frame, read_frame_with};
 pub use header::SegmentHeader;
 pub use manifest::{LogMode, Manifest};
 pub use reader::WalReader;

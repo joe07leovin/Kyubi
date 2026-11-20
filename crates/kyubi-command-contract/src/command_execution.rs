@@ -1,10 +1,10 @@
 //! Durable execution intent, result, confirmation and rejected ingress (ADR 0012).
 use crate::command::{CommandId, CommandObservation};
-use crate::encoding::{Decoder, Encoder};
-use crate::{
+use kyubi_core::{
     ActorId, ChannelId, DecodeError, Hash32, LogKind, QualityClass, RecordRef, TimestampMs,
     ValueError,
 };
+use kyubi_core::{Decoder, Encoder};
 /// Native operation result. Acceptance is not confirmation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ExecutionResult {
@@ -282,4 +282,4 @@ impl std::fmt::Display for CommandExecutionRecord {
     }
 }
 
-crate::record_kind!(CommandExecutionRecord, "CommandExecution");
+kyubi_core::record_kind!(CommandExecutionRecord, "CommandExecution");

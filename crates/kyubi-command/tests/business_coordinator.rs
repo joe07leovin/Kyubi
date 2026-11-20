@@ -4,8 +4,9 @@ use kyubi_business::business::*;
 use kyubi_business::business_action::*;
 use kyubi_business::business_action_audit::BusinessActionAudit;
 use kyubi_command::{BusinessCoordinator, CommandState, CoordinatorError, LedgerLimits};
-use kyubi_core::command::CommandId;
-use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms, command as f};
+use kyubi_command_contract::command::CommandId;
+use kyubi_command_contract::testing as f;
+use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms};
 use kyubi_core::{
     ActorId, BoxStream, ChainHead, Envelope, Hash32, LogId, LogReplay, LogStore, LogStoreError,
     Record, SeqId, TimestampMs,
@@ -453,7 +454,7 @@ async fn one_attempt_retains_ownership_until_fresh_matching_independent_readback
     assert!(operation.is_none());
     assert_eq!(
         busy.state,
-        CommandState::Refused(kyubi_core::command::CommandRefusal::TargetBusy)
+        CommandState::Refused(kyubi_command_contract::command::CommandRefusal::TargetBusy)
     );
     for field in [
         "old-sequence",

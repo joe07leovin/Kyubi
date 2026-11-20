@@ -1,6 +1,12 @@
 //! Deterministic command fixtures shared by canonical and WAL tests.
+
+// Test-only module: fixtures panic by design.
+#![expect(
+    clippy::unwrap_used,
+    reason = "Test fixtures deliberately panic on invalid constants"
+)]
 use crate::command::*;
-use crate::{
+use kyubi_core::{
     ActorId, ChannelAddress, DeviceId, EdgeId, Hash32, LogId, PayloadEncoding, Record, RecordRef,
     SeqId, SourceChannel, TimestampMs,
 };
@@ -103,9 +109,9 @@ pub fn records() -> Vec<Record> {
     let mut blocked = state();
     blocked.kill_switch = Some(true);
     vec![
-        Record::CommandAudit(CommandAudit::requested(first.clone())),
-        Record::CommandAudit(
-            CommandAudit::reviewed(
+        Record::of(&CommandAudit::requested(first.clone())).unwrap(),
+        Record::of(
+            &CommandAudit::reviewed(
                 at(1),
                 &first,
                 Some(&policy()),
@@ -113,10 +119,11 @@ pub fn records() -> Vec<Record> {
                 ActorId::new("gateway").unwrap(),
             )
             .unwrap(),
-        ),
-        Record::CommandAudit(CommandAudit::requested(second.clone())),
-        Record::CommandAudit(
-            CommandAudit::reviewed(
+        )
+        .unwrap(),
+        Record::of(&CommandAudit::requested(second.clone())).unwrap(),
+        Record::of(
+            &CommandAudit::reviewed(
                 at(3),
                 &second,
                 Some(&policy()),
@@ -124,7 +131,8 @@ pub fn records() -> Vec<Record> {
                 ActorId::new("gateway").unwrap(),
             )
             .unwrap(),
-        ),
+        )
+        .unwrap(),
     ]
 }
 
@@ -135,7 +143,7 @@ pub fn records() -> Vec<Record> {
 pub fn observation() -> CommandObservation {
     CommandObservation {
         channel: target().id(),
-        quality: Some(crate::QualityClass::Good),
+        quality: Some(kyubi_core::QualityClass::Good),
         record: RecordRef {
             log: LogId::raw(log().edge),
             seq: SeqId::new(12).unwrap(),

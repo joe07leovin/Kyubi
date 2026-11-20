@@ -496,7 +496,7 @@ impl Owner {
                     } else {
                         site.as_str()
                     };
-                    if record.site(&log.0).as_str() != expected {
+                    if record.site(&log.0).map(|s| s.as_str()) != Ok(expected) {
                         return Err(Error::Refused(
                             "sealed site differs from the approved enrolment boundary",
                         ));

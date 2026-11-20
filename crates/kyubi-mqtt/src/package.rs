@@ -206,7 +206,14 @@ impl<T: KokonoeTransport> Package<T> {
         self.context_layout
             .as_ref()
             .ok_or(Error::Protocol)?
-            .render_at_site(log, envelope.id(), &selected, envelope.site(log))
+            .render_at_site(
+                log,
+                envelope.id(),
+                &selected,
+                envelope
+                    .site(log)
+                    .map_err(|e| Error::Detail(e.to_string()))?,
+            )
             .map(|messages| {
                 messages
                     .into_iter()

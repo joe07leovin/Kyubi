@@ -739,6 +739,23 @@ impl Line {
                             value.payload.len()
                         )),
                     }
+                } else if let Some(Ok(audit)) =
+                    envelope
+                        .open::<kyubi_command_contract::command_execution::CommandExecutionRecord>()
+                {
+                    Self {
+                        id,
+                        time: Some(audit.at()),
+                        what: What::Other(audit.to_string()),
+                    }
+                } else if let Some(Ok(audit)) =
+                    envelope.open::<kyubi_command_contract::command::CommandAudit>()
+                {
+                    Self {
+                        id,
+                        time: Some(audit.at()),
+                        what: What::Other(audit.to_string()),
+                    }
                 } else {
                     Self {
                         id,
@@ -775,16 +792,6 @@ impl Line {
                 id,
                 time: Some(event.at),
                 what: What::Other(event.to_string()),
-            },
-            Record::CommandExecution(audit) => Self {
-                id,
-                time: Some(audit.at()),
-                what: What::Other(audit.to_string()),
-            },
-            Record::CommandAudit(audit) => Self {
-                id,
-                time: Some(audit.at()),
-                what: What::Other(audit.to_string()),
             },
             Record::MappingChange(change) => Self {
                 id,

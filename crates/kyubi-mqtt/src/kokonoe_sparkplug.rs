@@ -651,7 +651,8 @@ impl SparkplugFace {
         };
         metric.properties.push(prop(
             self.layout.key("site"),
-            PropertyValue::String(Some(envelope.site(&self.log).to_string())),
+            // A record whose site is unknown is not published under a guessed site.
+            PropertyValue::String(Some(envelope.site(&self.log).ok()?.to_string())),
         ));
         self.identify(&mut metric, channel);
         let latest = Latest::of(envelope.record())?;

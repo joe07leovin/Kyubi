@@ -26,7 +26,7 @@ fn worker(id: &str, origin: u8, raw: mpsc::Sender<Record>, delay_close: bool) ->
         state,
         launch: Box::new(move |stop, epoch, _| {
             Box::pin(async move {
-                let mut channel = kyubi_core::testing::command::target();
+                let mut channel = kyubi_command_contract::testing::target();
                 channel.device = device;
                 let reading = |value: i16| {
                     Record::RawPayload(RawReading {
@@ -128,7 +128,7 @@ async fn replacing_one_worker_preserves_the_other_and_seals_its_entire_tail() {
         let tail=rows.iter().find(|r|matches!(r.record(),Record::RawPayload(v) if v.channel.device.as_str()=="a" && v.payload.as_bytes()==999_i16.to_be_bytes())).unwrap();
         assert!(tail.id()<a_closed,"accepted tail must precede the closed epoch marker");
         let b_open=rows.iter().filter(|r|matches!(r.record(),Record::SourceLifecycle(e) if e.device.as_str()=="b" && matches!(e.transition,SourceTransition::Opened))).count();assert_eq!(b_open,1);
-        assert!(!rows.iter().any(|r|matches!(r.record(),Record::DataGap(g) if g.channel=={let mut c=kyubi_core::testing::command::target();c.device=DeviceId::new("b").unwrap();c.id()})));
+        assert!(!rows.iter().any(|r|matches!(r.record(),Record::DataGap(g) if g.channel=={let mut c=kyubi_command_contract::testing::target();c.device=DeviceId::new("b").unwrap();c.id()})));
         let new_open=rows.iter().find(|r|matches!(r.record(),Record::SourceLifecycle(e) if e.device.as_str()=="a" && e.origin==Hash32::from_bytes([3;32]))).unwrap();
         assert!(matches!(new_open.record(),Record::SourceLifecycle(e) if e.history==SourceHistory::ThisEpoch));
         drop(raw);stop.cancel();assert!(run.await.unwrap().unwrap().is_empty());drop(audit);
@@ -138,8 +138,8 @@ async fn replacing_one_worker_preserves_the_other_and_seals_its_entire_tail() {
 }
 #[test]
 fn readiness_requires_each_selected_channel() {
-    let a = kyubi_core::testing::command::target().id();
-    let mut other = kyubi_core::testing::command::target();
+    let a = kyubi_command_contract::testing::target().id();
+    let mut other = kyubi_command_contract::testing::target();
     other.address = kyubi_core::ChannelAddress::new("s=other").unwrap();
     let b = other.id();
     let state = DeviceState::with_channels(DeviceId::new("a").unwrap(), [a, b]);
@@ -154,12 +154,12 @@ fn readiness_requires_each_selected_channel() {
 #[test]
 fn partial_readiness_is_explicit_and_still_requires_a_selected_channel() {
     use kyubi_core::installed_sources::SourceReadiness;
-    let a = kyubi_core::testing::command::target().id();
-    let mut other = kyubi_core::testing::command::target();
+    let a = kyubi_command_contract::testing::target().id();
+    let mut other = kyubi_command_contract::testing::target();
     other.address = kyubi_core::ChannelAddress::new("s=slow").unwrap();
     let state = DeviceState::with_channels(DeviceId::new("a").unwrap(), [a, other.id()])
         .with_readiness(SourceReadiness::Any);
-    let mut foreign = kyubi_core::testing::command::target();
+    let mut foreign = kyubi_command_contract::testing::target();
     foreign.address = kyubi_core::ChannelAddress::new("s=foreign").unwrap();
     state.note(1, Some(foreign.id()));
     assert!(state.needs_readiness());

@@ -3,11 +3,11 @@
     reason = "Fixture construction deliberately panics on invalid test data"
 )]
 //! Independent execution encoding vectors; old command and raw fixtures stay frozen.
-use kyubi_core::command::{CommandId, CommandObservation};
-use kyubi_core::command_execution::{
+use kyubi_command_contract::command::{CommandId, CommandObservation};
+use kyubi_command_contract::command_execution::{
     CommandExecutionRecord as Audit, ExecutionEvent as Event, ExecutionResult as Result,
 };
-use kyubi_core::testing::command as f;
+use kyubi_command_contract::testing as f;
 use kyubi_core::{ActorId, Chain, Envelope, Hash32, Record, SeqId, TimestampMs};
 fn obs(seq: u64, value: i16, at: i64) -> CommandObservation {
     CommandObservation {
@@ -74,14 +74,17 @@ fn execution_bytes_and_hashes_match_independent_python() {
     let fixtures = include_str!("fixtures/execution-v1.txt");
     for (index, (at, event)) in events.into_iter().enumerate() {
         let envelope = chain
-            .append(Record::CommandExecution(
-                Audit::new(
-                    ActorId::new("gateway").unwrap(),
-                    TimestampMs::new(f::ISSUED + at),
-                    event,
+            .append(
+                Record::of(
+                    &Audit::new(
+                        ActorId::new("gateway").unwrap(),
+                        TimestampMs::new(f::ISSUED + at),
+                        event,
+                    )
+                    .unwrap(),
                 )
                 .unwrap(),
-            ))
+            )
             .unwrap();
         let value = |name: String| {
             fixtures
@@ -126,6 +129,6 @@ fn manual_check_record_roundtrips_and_says_the_machine_needs_a_person() {
             .contains("a person must check the machine")
     );
     let mut chain = Chain::new(f::log());
-    let envelope = chain.append(Record::CommandExecution(audit)).unwrap();
+    let envelope = chain.append(Record::of(&audit).unwrap()).unwrap();
     assert_eq!(Envelope::decode(&envelope.to_bytes()).unwrap(), envelope);
 }

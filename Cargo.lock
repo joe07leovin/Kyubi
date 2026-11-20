@@ -2197,6 +2197,7 @@ dependencies = [
  "futures-core",
  "indicatif",
  "kyubi-business",
+ "kyubi-command-contract",
  "kyubi-config",
  "kyubi-context",
  "kyubi-core",
@@ -2233,6 +2234,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "kyubi-base",
+ "kyubi-command-contract",
  "kyubi-config",
  "kyubi-context",
  "kyubi-core",
@@ -2258,6 +2260,7 @@ name = "kyubi-business"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-command-contract",
  "kyubi-core",
  "serde",
  "sha2 0.11.0",
@@ -2290,12 +2293,22 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "kyubi-business",
+ "kyubi-command-contract",
  "kyubi-core",
  "kyubi-process",
  "kyubi-wal",
  "tempfile",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "kyubi-command-contract"
+version = "0.1.0"
+dependencies = [
+ "kyubi-command-contract",
+ "kyubi-core",
+ "thiserror",
 ]
 
 [[package]]
@@ -2436,6 +2449,7 @@ name = "kyubi-engine-api"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-command-contract",
  "kyubi-core",
  "serde",
  "serde_json",
@@ -2474,6 +2488,7 @@ dependencies = [
  "axum",
  "hyper",
  "hyper-util",
+ "kyubi-command-contract",
  "kyubi-core",
  "kyubi-engine-api",
  "kyubi-http-authorization",
@@ -2513,6 +2528,7 @@ dependencies = [
  "clap",
  "kyubi-business",
  "kyubi-command",
+ "kyubi-command-contract",
  "kyubi-command-mqtt",
  "kyubi-config",
  "kyubi-core",
@@ -2756,6 +2772,7 @@ dependencies = [
  "async-opcua",
  "futures-core",
  "kyubi-command",
+ "kyubi-command-contract",
  "kyubi-config",
  "kyubi-core",
  "kyubi-opcua-common",
@@ -3080,6 +3097,7 @@ name = "kyubi-sparkplug-write"
 version = "0.1.0"
 dependencies = [
  "kyubi-command",
+ "kyubi-command-contract",
  "kyubi-config",
  "kyubi-core",
  "kyubi-process",
@@ -3137,6 +3155,7 @@ dependencies = [
  "async-trait",
  "crc32c",
  "futures-core",
+ "kyubi-command-contract",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-wal",
@@ -3155,6 +3174,7 @@ name = "kyubi-write-process"
 version = "0.1.0"
 dependencies = [
  "kyubi-command",
+ "kyubi-command-contract",
  "kyubi-core",
  "kyubi-process",
  "serde",

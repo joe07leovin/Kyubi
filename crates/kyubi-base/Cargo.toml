@@ -11,6 +11,7 @@ publish.workspace = true
 test-support = []
 
 [dependencies]
+kyubi-command-contract.workspace = true
 kyubi-business.workspace = true
 thiserror.workspace = true
 kyubi-context.workspace = true
@@ -44,6 +45,7 @@ termtree.workspace = true
 indicatif.workspace = true
 
 [dev-dependencies]
+kyubi-command-contract = { workspace = true, features = ["test-support"] }
 kyubi-tui.workspace = true
 kyubi-mapping-xlsx.workspace = true
 kyubi-config = { workspace = true, features = ["test-support"] }

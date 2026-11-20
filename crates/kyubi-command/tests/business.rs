@@ -3,8 +3,8 @@
 use kyubi_business::business::{IdentityPart, MAX_PAYLOAD_BYTES, Revision};
 use kyubi_command::business::*;
 use kyubi_command::{NotSentReason, WriteTimeout};
+use kyubi_command_contract::command::CommandId;
 use kyubi_core::BoxFuture;
-use kyubi_core::command::CommandId;
 
 fn part(value: &str) -> IdentityPart {
     IdentityPart::new(value).unwrap()
@@ -79,7 +79,7 @@ fn mutation_parameters_share_the_existing_business_payload_bound() {
 
 #[test]
 fn driver_data_is_extracted_without_changing_the_reviewed_request() {
-    let context = kyubi_core::testing::command::request("context")
+    let context = kyubi_command_contract::testing::request("context")
         .context()
         .clone();
     let native = operation(b"exact parameters".to_vec()).unwrap();
@@ -102,7 +102,8 @@ fn driver_data_is_extracted_without_changing_the_reviewed_request() {
 async fn typed_business_audit_survives_real_wal_close_and_reopen() {
     use kyubi_business::business_action::{BusinessActionRequest, BusinessActionReview};
     use kyubi_business::business_action_audit::BusinessActionAudit;
-    use kyubi_core::testing::{RecordingAlarms, command as f};
+    use kyubi_command_contract::testing as f;
+    use kyubi_core::testing::RecordingAlarms;
     use kyubi_core::{ActorId, LogReplay, LogStore, Record, RecordRef, SeqId, TimestampMs};
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
     use std::sync::Arc;

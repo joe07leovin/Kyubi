@@ -36,9 +36,15 @@ pub struct Row {
 }
 impl Row {
     /// One lossless row construction shared by every destination.
-    pub fn from_envelope(log: &LogId, envelope: &Envelope) -> Self {
-        Self {
-            site: envelope.site(log).to_string(),
+    ///
+    /// # Errors
+    /// The record's site is unknown to this reader; the row is refused, never guessed.
+    pub fn from_envelope(
+        log: &LogId,
+        envelope: &Envelope,
+    ) -> Result<Self, kyubi_core::SiteUnknown> {
+        Ok(Self {
+            site: envelope.site(log)?.to_string(),
             log_name: log.to_string(),
             log: log.genesis().to_string(),
             position: envelope.id().get().to_string(),
@@ -48,7 +54,7 @@ impl Row {
                 kyubi_core::Record::ContextSnapshot(s) => Some(s.clone()),
                 _ => None,
             },
-        }
+        })
     }
 }
 /// Encode binary evidence without protocol-specific interpretation.
@@ -167,6 +173,11 @@ pub async fn deliver(
     }
 }
 /// One transaction; a failure names the row index (the batch length for commit).
+/// A row whose site is unknown is refused, named once with its kind.
+fn site_refused(error: kyubi_core::SiteUnknown) -> Error {
+    Error::Detail(error.to_string())
+}
+
 async fn transaction(
     database: &mut dyn Database,
     log: &LogId,
@@ -174,13 +185,13 @@ async fn transaction(
 ) -> Result<(), (usize, Error)> {
     for (index, envelope) in envelopes.iter().enumerate() {
         database
-            .preflight(&Row::from_envelope(log, envelope))
+            .preflight(&Row::from_envelope(log, envelope).map_err(|e| (index, site_refused(e)))?)
             .await
             .map_err(|e| (index, e))?;
     }
     database.begin().await.map_err(|e| (envelopes.len(), e))?;
     for (index, envelope) in envelopes.iter().enumerate() {
-        let row = Row::from_envelope(log, envelope);
+        let row = Row::from_envelope(log, envelope).map_err(|e| (index, site_refused(e)))?;
         if let Err(error) = database.put(&row).await {
             database.rollback().await;
             return Err((index, error));

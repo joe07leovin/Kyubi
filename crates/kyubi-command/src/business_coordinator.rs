@@ -7,8 +7,8 @@ use kyubi_business::business_action::{
 };
 use kyubi_business::business_action_audit::BusinessActionAudit;
 use kyubi_business::business_execution::{BusinessEvidence, BusinessExecutionRecord};
+use kyubi_command_contract::command::CommandId;
 use kyubi_core::TimestampMs;
-use kyubi_core::command::CommandId;
 use kyubi_core::{
     ActorId, ChainHead, Envelope, LogId, LogKind, LogStore, Record, RecordRef, SeqId,
 };

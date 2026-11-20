@@ -1,9 +1,9 @@
 //! Business action intent, independent of vendor APIs and execution adapters.
 use crate::business::{BusinessObservation, Operation};
 use crate::business::{IdentityPart, Revision, payload_digest};
+use kyubi_command_contract::command::{CommandContext, CommandId};
+use kyubi_command_contract::command::{CommandRefusal, review_approver, review_request_context};
 use kyubi_core::ValueError;
-use kyubi_core::command::{CommandContext, CommandId};
-use kyubi_core::command::{CommandRefusal, review_approver, review_request_context};
 use kyubi_core::{ActorId, Hash32, LogKind, RecordRef, TimestampMs};
 use std::num::NonZeroU32;
 

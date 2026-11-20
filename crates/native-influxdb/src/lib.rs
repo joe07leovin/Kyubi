@@ -84,7 +84,8 @@ impl Backend for Native {
         let through = envelopes.last().ok_or(Error::Protocol)?.id();
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
         for envelope in envelopes {
-            let row = kyubi_sql_sink::Row::from_envelope(log, &envelope);
+            let row = kyubi_sql_sink::Row::from_envelope(log, &envelope)
+                .map_err(|e| Error::Detail(e.to_string()))?;
             let body = self
                 .layout
                 .as_ref()

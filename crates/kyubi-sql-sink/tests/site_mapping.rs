@@ -149,7 +149,8 @@ fn fixture() -> (Planned<Driver>, Driver, SqlPlan, Layout) {
         }
     }
     for envelope in &evidence {
-        let row = kyubi_sql_sink::Row::from_envelope(&kyubi_core::testing::sample_log(), envelope);
+        let row = kyubi_sql_sink::Row::from_envelope(&kyubi_core::testing::sample_log(), envelope)
+            .unwrap();
         if let Some(point) = row.readable.point {
             signals.insert(point);
         }

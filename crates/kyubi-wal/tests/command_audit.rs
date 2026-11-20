@@ -1,7 +1,8 @@
 //! Real WAL persistence of typed command audit, including failed durable approval.
 #![allow(clippy::unwrap_used)]
-use kyubi_core::testing::{RecordingAlarms, command as f};
-use kyubi_core::{Limit, LogReplay, LogStore, Record, RowReader, verify};
+use kyubi_command_contract::testing as f;
+use kyubi_core::testing::RecordingAlarms;
+use kyubi_core::{Limit, LogReplay, LogStore, RowReader, verify};
 use kyubi_wal::testing::{Fault, FaultyStorage};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalReader, WalWriter};
 use std::sync::Arc;
@@ -67,7 +68,12 @@ async fn a_failed_approval_flush_never_publishes_approval_and_poison_stops_furth
         .await
         .unwrap();
     assert_eq!(visible.len(), 1);
-    assert!(matches!(visible[0].record(),Record::CommandAudit(a) if !a.is_approved()));
+    assert!(
+        visible[0]
+            .record()
+            .open::<kyubi_command_contract::command::CommandAudit>()
+            .is_some_and(|a| a.is_ok_and(|a| !a.is_approved()))
+    );
     assert!(writer.append(vec![records[2].clone()]).await.is_err());
     // Bytes of an unacknowledged approval may survive recovery; they are never
     // proof of device execution. The gateway must reconcile, not replay writes.

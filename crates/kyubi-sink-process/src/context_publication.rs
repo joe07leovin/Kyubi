@@ -121,7 +121,10 @@ impl Layout {
         let Record::ContextSnapshot(snapshot) = envelope.record() else {
             return Ok(vec![]);
         };
-        self.render_at_site(log, envelope.id(), snapshot, envelope.site(log))
+        let site = envelope
+            .site(log)
+            .map_err(|e| Error::Detail(e.to_string()))?;
+        self.render_at_site(log, envelope.id(), snapshot, site)
     }
     /// Render an admitted neutral projection while preserving the original sealed position.
     pub fn render(

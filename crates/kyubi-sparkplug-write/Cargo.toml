@@ -24,6 +24,7 @@ toml.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time", "io-std"] }
 
 [dev-dependencies]
+kyubi-command-contract = { workspace = true, features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-config = { workspace = true, features = ["test-support"] }
 kyubi-process.workspace = true

@@ -2,7 +2,7 @@
 use crate::business_action::{
     BusinessActionPolicy, BusinessActionRequest, BusinessActionReview, review,
 };
-use kyubi_core::command::{CommandRefusal, identity_valid as actor_valid};
+use kyubi_command_contract::command::{CommandRefusal, identity_valid as actor_valid};
 use kyubi_core::{ActorId, DecodeError, Hash32, LogKind, RecordRef, TimestampMs, ValueError};
 use kyubi_core::{Decoder, Encoder};
 

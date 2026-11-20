@@ -1,6 +1,6 @@
 use crate::config::Config;
 use anyhow::{Result, ensure};
-use kyubi_core::command::CommandObservation;
+use kyubi_command_contract::command::CommandObservation;
 use kyubi_core::{ChannelId, EdgeId, Limit, LogId, PayloadEncoding, Record, RecordRef, SeqId};
 use kyubi_wal::{Manifest, WalConfig, WalReader};
 use std::collections::HashMap;
@@ -170,7 +170,7 @@ mod tests {
     #[tokio::test]
     async fn readback_is_bound_to_the_configured_endpoint_and_open_epoch_across_restart() {
         let temp = tempfile::tempdir().unwrap();
-        let mut target = kyubi_core::testing::command::target();
+        let mut target = kyubi_command_contract::testing::target();
         target.adapter = "opcua".into();
         let declaration = kyubi_core::adapter_write::Declaration {
             adapter: Some("opcua".into()),

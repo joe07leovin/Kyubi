@@ -27,11 +27,15 @@ enum Tier {
 /// The core family: kyubi-core and the crates split out of it, each with its tier. Where a rule
 /// here admits kyubi-core, it admits these as well, but only the ones a crate really uses; no
 /// other crate is admitted that way. A crate is added here in the commit that moves it out.
-const CORE_FAMILY: &[(&str, Tier)] = &[(CORE, Tier::Contract), ("kyubi-business", Tier::Feature)];
+const CORE_FAMILY: &[(&str, Tier)] = &[
+    (CORE, Tier::Contract),
+    ("kyubi-business", Tier::Feature),
+    ("kyubi-command-contract", Tier::Feature),
+];
 
 /// Feature -> feature uses that are allowed, one way (design, Step 2: business -> commands).
 /// A pair joins this list in the commit that splits both crates out.
-const FEATURE_USES: &[(&str, &str)] = &[];
+const FEATURE_USES: &[(&str, &str)] = &[("kyubi-business", "kyubi-command-contract")];
 
 /// Core modules that are the contract and stay (design, Groups: "core (stays)").
 const CORE_CONTRACT_MODULES: [&str; 17] = [
@@ -56,7 +60,7 @@ const CORE_CONTRACT_MODULES: [&str; 17] = [
 
 /// Feature modules still inside kyubi-core. This list may only shrink: a module that moves out
 /// is removed in the same commit (a stale entry fails), and no module joins it.
-const STILL_IN_CORE: [&str; 33] = [
+const STILL_IN_CORE: [&str; 31] = [
     "access_audit",
     "adapter",
     "adapter_capabilities",
@@ -67,8 +71,6 @@ const STILL_IN_CORE: [&str; 33] = [
     "alarm",
     "appearance",
     "backfill",
-    "command",
-    "command_execution",
     "configuration",
     "connection_setup",
     "context",
@@ -122,7 +124,6 @@ const FEATURE_WORDS: [&str; 19] = [
 const STILL_NAMED: &[(&str, &str)] = &[
     ("record.rs", "access"),
     ("record.rs", "backfill"),
-    ("record.rs", "command"),
     ("record.rs", "context"),
     ("record.rs", "import"),
     ("record.rs", "lifecycle"),

@@ -256,7 +256,6 @@ pub fn record() -> impl Strategy<Value = Record> {
         }),
         mapping_change().prop_map(Record::MappingChange),
         gap_recovery().prop_map(Record::GapRecovery),
-        proptest::sample::select(crate::testing::command::records()),
     ]
 }
 

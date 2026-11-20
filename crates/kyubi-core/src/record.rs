@@ -1,6 +1,5 @@
 //! Log records: what an envelope carries.
 
-use crate::command::CommandAudit;
 use crate::context_audit::MappingChange;
 use crate::encoding::{Decoder, Encoder};
 use crate::error::DecodeError;
@@ -68,10 +67,6 @@ pub enum RecordType {
     MappingChangeProvenance = 7,
     /// The close of a gap after a backfill attempt, with what dedupe saw (ADR 0002 amendment 8; type 6 plus the summary).
     GapRecoveryDedupe = 8,
-    /// Command request or review outcome in the write log (ADR 0002 amendment 9).
-    CommandAudit = 9,
-    /// Durable command execution/ownership and refused ingress.
-    CommandExecution = 10,
     /// Runtime snapshot selection/rejection in the raw log.
     RuntimeConfig = 11,
     /// Source origin/epoch and drained worker lifecycle.
@@ -104,8 +99,6 @@ impl RecordType {
             6 => Some(Self::GapRecovery),
             7 => Some(Self::MappingChangeProvenance),
             8 => Some(Self::GapRecoveryDedupe),
-            9 => Some(Self::CommandAudit),
-            10 => Some(Self::CommandExecution),
             11 => Some(Self::RuntimeConfig),
             12 => Some(Self::SourceLifecycle),
             16 => Some(Self::SourcePosition),
@@ -251,10 +244,6 @@ pub enum Record {
     MappingChange(MappingChange),
     /// Closes an earlier `DataGap` after a backfill: what was recovered, and how it ended.
     GapRecovery(GapRecovery),
-    /// A command request or approval/refusal; never a sensor measurement.
-    CommandAudit(CommandAudit),
-    /// Execution intent, outcome, normal-source confirmation or refused input.
-    CommandExecution(crate::command_execution::CommandExecutionRecord),
     /// Audited runtime configuration transition.
     RuntimeConfig(crate::runtime_config::RuntimeConfigChange),
     /// Source worker lifecycle, sealed in the raw chain.
@@ -279,6 +268,11 @@ impl UnknownRecord {
     /// The body exactly as sealed.
     pub fn body(&self) -> &[u8] {
         &self.body
+    }
+
+    /// Splits off what follows the first `len` bytes of the body.
+    pub(crate) fn split_off(&mut self, len: usize) -> Vec<u8> {
+        self.body.split_off(len)
     }
 }
 
@@ -308,6 +302,28 @@ impl Record {
         let record = Record::decode(&mut dec, 0)?;
         dec.finish()?;
         Ok(record)
+    }
+
+    /// Opens the record as `T`, decoded by `T` alone; `None` when the kind is not one of `T`'s.
+    pub fn open<T: crate::RecordKind>(&self) -> Option<Result<T, DecodeError>> {
+        let kind = self.kind();
+        let name = kind.name()?;
+        if !T::NAMES.contains(&name) {
+            return None;
+        }
+        let version = match &kind {
+            crate::Kind::Named(named) => named.version(),
+            crate::Kind::Code(_) => T::VERSION,
+        };
+        let mut body = Encoder::default();
+        self.encode(&mut body);
+        let body = body.into_bytes();
+        let mut dec = Decoder::new(&body);
+        Some(
+            crate::Kind::decode(&mut dec)
+                .and_then(|_| T::decode_body(name, version, &mut dec))
+                .and_then(|value| dec.finish().map(|()| value)),
+        )
     }
 
     /// Returns the kind of this record, as its frame names it.
@@ -341,8 +357,6 @@ impl Record {
             Record::MappingChange(_) => RecordType::MappingChange,
             Record::GapRecovery(r) if r.dedupe.is_some() => RecordType::GapRecoveryDedupe,
             Record::GapRecovery(_) => RecordType::GapRecovery,
-            Record::CommandAudit(_) => RecordType::CommandAudit,
-            Record::CommandExecution(_) => RecordType::CommandExecution,
             Record::RuntimeConfig(_) => RecordType::RuntimeConfig,
             Record::SourceLifecycle(_) => RecordType::SourceLifecycle,
         })
@@ -381,8 +395,6 @@ impl Record {
             }
             Record::MappingChange(change) => change.encode_body(enc),
             Record::GapRecovery(recovery) => recovery.encode_body(enc),
-            Record::CommandAudit(audit) => audit.encode_body(enc),
-            Record::CommandExecution(audit) => audit.encode_body(enc),
             Record::RuntimeConfig(audit) => audit.encode_body(enc),
             Record::SourceLifecycle(audit) => audit.encode_body(enc),
         }
@@ -439,10 +451,8 @@ impl Record {
             RecordType::GapRecovery | RecordType::GapRecoveryDedupe => {
                 Record::GapRecovery(body(name, dec)?)
             }
-            RecordType::CommandAudit => Record::CommandAudit(body(name, dec)?),
             RecordType::SourceLifecycle => Record::SourceLifecycle(body(name, dec)?),
             RecordType::RuntimeConfig => Record::RuntimeConfig(body(name, dec)?),
-            RecordType::CommandExecution => Record::CommandExecution(body(name, dec)?),
         };
         Ok(record)
     }
@@ -470,8 +480,6 @@ mod tests {
                 RecordType::GapRecovery,
                 RecordType::MappingChangeProvenance,
                 RecordType::GapRecoveryDedupe,
-                RecordType::CommandAudit,
-                RecordType::CommandExecution,
                 RecordType::RuntimeConfig,
                 RecordType::SourceLifecycle,
                 RecordType::SourcePosition,
@@ -479,7 +487,7 @@ mod tests {
                 RecordType::AccessAudit,
             ]
             .map(RecordType::code),
-            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 17, 64]
+            [1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 16, 17, 64]
         );
         assert_eq!(
             [CheckOutcome::Pass, CheckOutcome::Flagged].map(CheckOutcome::code),
@@ -498,7 +506,7 @@ mod tests {
     }
 
     /// Every record kind. The match below does not compile until a new kind is listed here.
-    const EVERY_RECORD_TYPE: [RecordType; 29] = {
+    const EVERY_RECORD_TYPE: [RecordType; 27] = {
         use RecordType::*;
         [
             RawPayload,
@@ -509,8 +517,6 @@ mod tests {
             GapRecovery,
             MappingChangeProvenance,
             GapRecoveryDedupe,
-            CommandAudit,
-            CommandExecution,
             RuntimeConfig,
             SourceLifecycle,
             SourcePosition,
@@ -543,8 +549,6 @@ mod tests {
             | GapRecovery
             | MappingChangeProvenance
             | GapRecoveryDedupe
-            | CommandAudit
-            | CommandExecution
             | RuntimeConfig
             | SourceLifecycle
             | SourcePosition

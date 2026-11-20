@@ -2,14 +2,13 @@
 use kyubi_core::source_lifecycle::{
     SourceHistory, SourceLifecycle, SourceTransition, source_origin,
 };
-use kyubi_core::testing::command as f;
 use kyubi_core::{
     ActorId, Chain, DataGap, DeviceId, Envelope, GapCause, Hash32, LogId, Record, RecordRef, SeqId,
     TimestampMs,
 };
 #[test]
 fn origin_epoch_history_and_gap_encodings_match_independent_python() {
-    let log = LogId::raw(f::log().edge);
+    let log = LogId::raw(kyubi_core::EdgeId::new("pbg-salts-edge01").unwrap());
     let reference = |n| RecordRef {
         log: log.clone(),
         seq: SeqId::new(n).unwrap(),
@@ -98,7 +97,7 @@ fn origin_epoch_history_and_gap_encodings_match_independent_python() {
 
 #[test]
 fn a_retryable_failed_record_roundtrips_without_closing_its_source_epoch() {
-    let log = LogId::raw(f::log().edge);
+    let log = LogId::raw(kyubi_core::EdgeId::new("pbg-salts-edge01").unwrap());
     let mut chain = Chain::new(log);
     let record = Record::SourceLifecycle(SourceLifecycle {
         by: ActorId::new("host").unwrap(),
@@ -117,4 +116,26 @@ fn a_retryable_failed_record_roundtrips_without_closing_its_source_epoch() {
         panic!("wrong record")
     };
     assert!(event.to_string().contains("Failed"));
+}
+
+/// The command fixtures' time and channel, written out here: the core's tests do not depend on
+/// the crate that owns command records.
+#[expect(
+    clippy::unwrap_used,
+    reason = "Fixture constants are valid by construction"
+)]
+mod f {
+    use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
+    pub const ISSUED: i64 = 1_761_739_200_000;
+    pub fn target() -> SourceChannel {
+        SourceChannel {
+            device: DeviceId::new("opc-plc").unwrap(),
+            adapter: "fixture-a".into(),
+            address: ChannelAddress::new(
+                "nsu=http://microsoft.com/Opc/OpcPlc/ReferenceTest;s=Scalar_Static_Int16",
+            )
+            .unwrap(),
+            encoding: PayloadEncoding::I16Be,
+        }
+    }
 }

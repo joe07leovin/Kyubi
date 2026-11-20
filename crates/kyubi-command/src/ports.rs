@@ -1,5 +1,5 @@
 //! Gateway driver boundary: native writes only, without policy or WAL ownership.
-use kyubi_core::command::{CommandId, CommandRequest};
+use kyubi_command_contract::command::{CommandId, CommandRequest};
 use kyubi_core::{BoxFuture, SourceChannel};
 use std::time::Duration;
 

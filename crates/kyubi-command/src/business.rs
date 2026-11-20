@@ -4,8 +4,8 @@ use crate::{NotSentReason, WriteTimeout};
 use kyubi_business::business::{BusinessError, IdentityPart, Revision, payload_digest};
 use kyubi_business::business_action::BusinessActionRequest;
 pub use kyubi_business::business_action::BusinessTarget;
+use kyubi_command_contract::command::CommandId;
 use kyubi_core::BoxFuture;
-use kyubi_core::command::CommandId;
 
 /// Bounded data for one business mutation attempt, never an execution permit.
 ///

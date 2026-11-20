@@ -40,28 +40,35 @@ fn frame(id: u64, prev: &kyubi_core::Hash32, kind: &[u8], body: &[u8]) -> Vec<u8
 }
 
 #[test]
-fn a_log_sealed_before_open_records_reads_back_byte_for_byte() {
+fn a_log_sealed_before_open_records_verifies_without_opening_kinds_the_core_does_not_own() {
     let text = include_str!("fixtures/log-before-open-records.txt");
     let mut envelopes = Vec::new();
+    let mut unopened = 0;
     for line in text.lines() {
-        let (hex, debug) = line.split_once('\t').unwrap();
+        let (hex, _) = line.split_once('\t').unwrap();
         let bytes = unhex(hex);
-        let envelope = Envelope::decode(&bytes).unwrap();
+        let envelope = Envelope::decode_old(&bytes, &[]).unwrap();
         assert_eq!(
             envelope.to_bytes(),
             bytes,
             "re-encoding changed a stored frame"
         );
         assert_eq!(envelope.stored_size(), bytes.len());
-        assert_eq!(
-            format!("{:?}", envelope.record()),
-            debug,
-            "a record decoded differently"
-        );
         assert_eq!(Envelope::kind_of(&bytes).unwrap(), envelope.kind());
+        if envelope.kind().record_type().is_none() {
+            let Record::Unknown(kept) = envelope.record() else {
+                panic!("a kind the core does not own must stay unopened")
+            };
+            assert!(bytes.windows(kept.body().len()).any(|w| w == kept.body()));
+            unopened += 1;
+        }
         envelopes.push(envelope);
     }
     assert_eq!(envelopes.len(), 240);
+    assert!(
+        unopened > 0,
+        "the fixture holds kinds the core does not own"
+    );
     assert!(envelopes.iter().any(|e| e.assigned_site().is_some()));
     verify(&log(), &envelopes).unwrap();
 }

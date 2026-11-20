@@ -186,7 +186,10 @@ pub(crate) fn plant_sites(config: &Path) -> Result<(), Error> {
     let captured_site = channels.site;
     let mut site = log.edge.clone();
     reader.visit_since_blocking(since, |row| {
-        site = row.site(&log).clone();
+        // A row whose site is unknown says nothing about the site; the last known one stands.
+        if let Ok(known) = row.site(&log) {
+            site = known.clone();
+        }
         if let kyubi_core::Record::RawPayload(reading) = row.record() {
             last_time = Some(reading.t_wall.get());
         }

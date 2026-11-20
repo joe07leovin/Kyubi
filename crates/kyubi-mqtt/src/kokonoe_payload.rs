@@ -156,11 +156,13 @@ pub fn encode_with_layout(
         ),
         _ => return None,
     };
+    // A record whose site is unknown is not published under a guessed site.
+    let site = envelope.site(log).ok()?;
     json.pop();
     json.push_str(&format!(
         ",{}:{}}}",
         quote(layout.key("site")),
-        quote(envelope.site(log).as_str())
+        quote(site.as_str())
     ));
     Some(KokonoeMessage { kind, json })
 }

@@ -3,8 +3,8 @@
     reason = "Fixture construction deliberately panics on invalid test data"
 )]
 //! Command contract refusals and canonical corruption checks, without device I/O.
-use kyubi_core::command::*;
-use kyubi_core::testing::command as f;
+use kyubi_command_contract::command::*;
+use kyubi_command_contract::testing as f;
 use kyubi_core::{ActorId, Chain, Envelope, Hash32, LogId, Record, TimestampMs};
 
 #[test]
@@ -262,7 +262,11 @@ fn command_records_round_trip_and_reject_truncation_unknown_tags_and_tampering()
     assert_eq!(f::log().to_string().parse::<LogId>().unwrap(), f::log());
     let requested = CommandAudit::requested(f::request("id"));
     assert_eq!(requested.at(), TimestampMs::new(f::ISSUED + 10));
-    assert!(matches!(&f::records()[1],Record::CommandAudit(a) if a.is_approved()));
+    assert!(
+        f::records()[1]
+            .open::<kyubi_command_contract::command::CommandAudit>()
+            .is_some_and(|a| a.is_ok_and(|a| a.is_approved()))
+    );
 }
 
 #[test]
@@ -304,7 +308,7 @@ fn shared_review_is_independent_of_wire_protocol_and_address_syntax() {
         assert_eq!(review(&request, Some(&policy), &state), Ok(()));
         let mut chain = Chain::new(f::log());
         let sealed = chain
-            .append(Record::CommandAudit(CommandAudit::requested(request)))
+            .append(Record::of(&CommandAudit::requested(request)).unwrap())
             .unwrap();
         assert_eq!(Envelope::decode(&sealed.to_bytes()).unwrap(), sealed);
     }

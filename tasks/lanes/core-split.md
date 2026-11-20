@@ -131,11 +131,55 @@ Affected run (73 crates, 45 min): fmt ok, clippy ok, architecture ok (28), tests
 1 failed: the storage refusal above. `AFFECTED RUN FAILED: base origin/main, 73 crates, head 327e9fc`
 for that one only.
 
+
+### 3d.2 commands -> kyubi-command-contract
+Moved unchanged (imports only): command, command_execution, their test fixtures (core
+testing/command.rs, now this crate's `test-support`), the command and execution known-answer
+tests and files. kyubi-business uses it (declared in `FEATURE_USES`). Core: `Record` and
+`RecordType` lose codes 9 and 10 (kinds.toml owner updated); the core's `record()` strategy
+no longer makes command records. Made public for owners: `SourceChannel` encode/decode,
+`ChannelId::from_hash`, `Record::open::<T>()`.
+Old frames (owner decisions 2026-11-20): `KindOwner` port in the core; each owning crate
+exposes `owners()`. WAL frames are now version 2 (envelope bytes and hashes unchanged); only
+version 1 frames may hold a site after the body. `Envelope::decode` reads this build's layout
+and never needs owners; `Envelope::decode_old(bytes, owners)` and `read_frame_with(buf,
+owners)` read old frames: with the owner the site is exact; without, the record stays
+unopened, verifies, and `site()` / `identity()` return `SiteUnknown` ("unknown (old frame)")
+instead of the log's own box. Readers that get it: SQL/Influx/webhook rows and context
+publication refuse the row; Kokonoe payloads skip it; the central role keeps the last known
+site; nexo refuses the batch. Not yet done: production WAL readers do not pass owners yet
+(they pass none, so old site-bearing frames of moved kinds read as site unknown); passing
+them from the composition root is the next item.
+Old-log test: moved to kyubi-bin tests/open_records.rs; changes: fixture path, reads with
+`decode_old(&bytes, &owners)`, and the one value line goes through `shown()`, which opens a
+command record through its owner and prints it in the frozen form. Fixture unchanged. The core
+keeps a bytes/hash/chain check on the same fixture (`decode_old` without owners; unowned kinds
+unopened). New tests: kyubi-wal tests/frame_versions.rs (new frame whose body ends like a site
+opens without owners, site exact; old frame with a site after the body exact with owners,
+unknown without; old-then-new log verifies end to end; unknown version 3 refused "frame:
+unsupported version 3"); kyubi-command-contract tests/old_layout.rs.
+Format change: kyubi-wal frame_v1 known answer is now read-only (v1 is no longer written)
+and a new frame_v2 vector comes from tools/kat/kat.py (one line appended to kat-v1.txt,
+existing lines unchanged). For the reviewer, expected values that changed with the version:
+kyubi-wal frame.rs `layout` (written version 1 -> `FRAME_VERSION`), `unknown_version_is_rejected`
+(2 -> 3); core record.rs `codes_are_fixed` / `EVERY_RECORD_TYPE` drop 9 and 10.
+Other edited tests (how a record is built, matched or its site read; never what is asserted):
+kyubi-command-contract tests/command.rs, command_known_answer.rs, execution_known_answer.rs;
+kyubi-command tests/execution.rs, concurrency.rs, business.rs, business_coordinator.rs,
+coordinator.rs, drivers.rs; kyubi-gateway tests/configuration_input.rs, business_worker.rs;
+kyubi-wal tests/command_audit.rs, writer.rs (`site(..) == Ok(..)`); kyubi-core src/envelope.rs
+test (`Ok(..)`), tests/source_known_answer.rs (command time and channel written out locally);
+kyubi-sql-sink tests/context_tables.rs, site_mapping.rs (`from_envelope(..).unwrap()`);
+kyubi-bin tests/command_audit.rs; import paths only elsewhere.
+Reach after: kyubi-core 70 of 74, kyubi-command-contract 57 (kyubi-wal's tests use its
+fixtures, and dev-dependencies count), kyubi-business 18. Core lines 18,342.
+Affected run (74 crates, 43 min): fmt ok, clippy ok, architecture ok (28), tests 2,299 passed,
+1 failed: the storage refusal above. `AFFECTED RUN FAILED: base origin/main, 74 crates, head 4b0bf5a`
+for that one only.
+
 ### Next (not done yet)
-3d.2 commands, then rules, context, history, leaves, adapter contract; then 3e. Owner decision
-2026-11-20 for the commands move: the old-log test (kyubi-core tests/open_records.rs and
-tests/fixtures/log-before-open-records.txt) moves to kyubi-bin tests unchanged except import
-paths; kyubi-core keeps a test on the same fixture that checks bytes, hashes and the chain
-without decoding, and that kinds it does not own stay unopened and still verify. Neither edits
-the fixture. Also for commands: kyubi-core testing/command.rs (test-support) moves with them,
-and the core's `record()` strategy then no longer makes command records.
+1. Pass owners from the composition root to the WAL readers (WalConfig), so production reads
+   old site-bearing frames of moved kinds exactly.
+2. 3d rules, context, history, leaves, adapter contract (the old-log helper `shown()` grows by
+   one line per moved kind in the fixture: GapRecovery with history, MappingChange with
+   context); then 3e.

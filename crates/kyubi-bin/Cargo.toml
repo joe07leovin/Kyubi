@@ -36,6 +36,7 @@ serde.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+kyubi-command-contract = { workspace = true, features = ["test-support"] }
 anyhow.workspace = true
 kyubi-config = { workspace = true, features = ["test-support"] }
 kyubi-context.workspace = true

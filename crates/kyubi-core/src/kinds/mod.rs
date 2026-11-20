@@ -182,6 +182,42 @@ pub trait RecordKind: Sized {
     }
 }
 
+/// The crate that owns some kinds, passed to a reader by the composition root: it tells where a
+/// body of its kinds ends, so a log sealed with the site after the body reads back exactly.
+pub trait KindOwner: Send + Sync {
+    /// Whether this owner reads `kind`.
+    fn owns(&self, kind: &Kind) -> bool;
+
+    /// Bytes the body of `kind` at the start of `bytes` takes.
+    ///
+    /// # Errors
+    /// `bytes` does not start with a body of `kind`.
+    fn body_len(&self, kind: &Kind, bytes: &[u8]) -> Result<usize, DecodeError>;
+}
+
+/// The owner of `T`'s kinds, as a reader takes it.
+pub fn owner<T: RecordKind + 'static>() -> Box<dyn KindOwner> {
+    Box::new(Owner::<T>(std::marker::PhantomData))
+}
+
+struct Owner<T>(std::marker::PhantomData<fn() -> T>);
+
+impl<T: RecordKind> KindOwner for Owner<T> {
+    fn owns(&self, kind: &Kind) -> bool {
+        T::is(kind)
+    }
+
+    fn body_len(&self, kind: &Kind, bytes: &[u8]) -> Result<usize, DecodeError> {
+        let version = match kind {
+            Kind::Named(named) => named.version(),
+            Kind::Code(_) => T::VERSION,
+        };
+        let mut dec = Decoder::new(bytes);
+        T::decode_body(kind.name().unwrap_or_default(), version, &mut dec)?;
+        Ok(dec.position())
+    }
+}
+
 /// A record kind with one listed name, encoded and decoded by the type's own `encode` and
 /// `decode`; used by the crate that owns the kind.
 #[macro_export]

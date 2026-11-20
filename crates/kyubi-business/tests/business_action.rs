@@ -5,7 +5,7 @@
 //! Business intent identity and shared request-context validation.
 use kyubi_business::business::{IdentityPart, MAX_PAYLOAD_BYTES, Revision};
 use kyubi_business::business_action::{BusinessActionRequest, BusinessTarget};
-use kyubi_core::command::{CommandContext, CommandId};
+use kyubi_command_contract::command::{CommandContext, CommandId};
 use kyubi_core::{ActorId, Hash32, TimestampMs};
 
 fn part(value: &str) -> IdentityPart {
@@ -184,7 +184,7 @@ fn state() -> kyubi_business::business_action::BusinessActionReview {
         rate_limit_ok: true,
         ownership_ok: true,
         observation: Some(BusinessActionObservation {
-            record: kyubi_core::testing::command::state()
+            record: kyubi_command_contract::testing::state()
                 .observation
                 .unwrap()
                 .record,
@@ -211,7 +211,7 @@ fn state() -> kyubi_business::business_action::BusinessActionReview {
 #[test]
 fn business_review_requires_independent_approval_and_fresh_matching_wal_evidence() {
     use kyubi_business::business_action::review;
-    use kyubi_core::command::CommandRefusal as R;
+    use kyubi_command_contract::command::CommandRefusal as R;
     assert_eq!(review(&original(), Some(&policy()), &state()), Ok(()));
     assert_eq!(review(&original(), None, &state()), Err(R::NotAllowlisted));
     for (field, refusal) in [
@@ -370,7 +370,7 @@ fn audit_bytes_match_independent_vectors_and_reject_invalid_references() {
     .unwrap();
     assert_eq!(
         rejected.refusal(),
-        Some(kyubi_core::command::CommandRefusal::ApprovalRequired)
+        Some(kyubi_command_contract::command::CommandRefusal::ApprovalRequired)
     );
     let snapshot = request(
         target(),

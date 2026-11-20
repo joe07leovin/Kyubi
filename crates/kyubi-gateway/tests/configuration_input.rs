@@ -325,7 +325,7 @@ fn ordinary_gateway_toml_cannot_supply_internal_verified_operating_state() {
 #[ignore = "broker dispatch rehearsal; run python tools/checks.py tests rehearsals with fixture settings"]
 #[tokio::test]
 async fn configured_broker_dispatch_uses_reviewed_settings() {
-    use kyubi_core::command_execution::{ExecutionEvent, ExecutionResult};
+    use kyubi_command_contract::command_execution::{ExecutionEvent, ExecutionResult};
     use kyubi_core::source_lifecycle::{
         SourceHistory, SourceLifecycle, SourceTransition, source_origin,
     };
@@ -507,7 +507,7 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
         .unwrap()[0]
         .id();
     raw.append(vec![Record::RawPayload(RawReading {
-        channel: kyubi_core::testing::command::target(),
+        channel: kyubi_command_contract::testing::target(),
         payload: Payload::from(42_i16.to_be_bytes().to_vec()),
         run: RunId::new(opened.get()),
         t_wall: now(),
@@ -673,12 +673,42 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
     let rows = reader
         .rows_since_blocking(None, Limit::new(100).unwrap())
         .unwrap();
-    assert!(
-        rows.iter()
-            .any(|row| matches!(row.record(),Record::CommandAudit(audit) if audit.is_approved()))
-    );
-    assert!(rows.iter().any(|row|matches!(row.record(),Record::CommandExecution(record) if matches!(record.event(),ExecutionEvent::Result {outcome:ExecutionResult::NotSent|ExecutionResult::Uncertain,..}))));
-    assert!(!rows.iter().any(|row|matches!(row.record(),Record::CommandExecution(record) if matches!(record.event(),ExecutionEvent::Confirmed {..}|ExecutionEvent::Result {outcome:ExecutionResult::Accepted(_),..}))));
+    assert!(rows.iter().any(|row| {
+        row.record()
+            .open::<kyubi_command_contract::command::CommandAudit>()
+            .is_some_and(|audit| audit.is_ok_and(|audit| audit.is_approved()))
+    }));
+    assert!(rows.iter().any(|row| {
+        row.record()
+            .open::<kyubi_command_contract::command_execution::CommandExecutionRecord>()
+            .is_some_and(|record| {
+                record.is_ok_and(|record| {
+                    matches!(
+                        record.event(),
+                        ExecutionEvent::Result {
+                            outcome: ExecutionResult::NotSent | ExecutionResult::Uncertain,
+                            ..
+                        }
+                    )
+                })
+            })
+    }));
+    assert!(!rows.iter().any(|row| {
+        row.record()
+            .open::<kyubi_command_contract::command_execution::CommandExecutionRecord>()
+            .is_some_and(|record| {
+                record.is_ok_and(|record| {
+                    matches!(
+                        record.event(),
+                        ExecutionEvent::Confirmed { .. }
+                            | ExecutionEvent::Result {
+                                outcome: ExecutionResult::Accepted(_),
+                                ..
+                            }
+                    )
+                })
+            })
+    }));
     let head = reader.durable_head().unwrap().unwrap();
     std::fs::write(root.join("evidence.txt"),format!("Hello receive buffer: {receive}\nWrite audit records: {}\nAcknowledged head: {} {}\nIndependent approval and failure verified; no Write service was possible.\n",rows.len(),head.id().get(),head.hash())).unwrap();
     println!(

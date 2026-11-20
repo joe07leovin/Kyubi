@@ -1,7 +1,7 @@
 use anyhow::{Result, anyhow, ensure};
+use kyubi_command_contract::command::{CommandLimits, CommandPolicy};
 use kyubi_core::adapter::ResourceKind;
 use kyubi_core::adapter_write::Declaration;
-use kyubi_core::command::{CommandLimits, CommandPolicy};
 use kyubi_core::connection_setup::SetupDraft;
 use kyubi_core::{
     ActorId, ChannelAddress, DeviceId, EdgeId, Hash32, PayloadEncoding, SourceChannel,

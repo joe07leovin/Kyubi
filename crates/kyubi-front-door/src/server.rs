@@ -690,10 +690,13 @@ struct CommandWire {
     reason: String,
     policy: Digest,
 }
-fn command(caller: &Caller, bytes: &[u8]) -> Result<kyubi_core::command::CommandRequest, Error> {
+fn command(
+    caller: &Caller,
+    bytes: &[u8],
+) -> Result<kyubi_command_contract::command::CommandRequest, Error> {
+    use kyubi_command_contract::command::{CommandContext, CommandId, CommandRequest};
     use kyubi_core::{
         ActorId, ChannelAddress, DeviceId, PayloadEncoding, SourceChannel, TimestampMs,
-        command::{CommandContext, CommandId, CommandRequest},
     };
     let v: CommandWire = decode(bytes)?;
     let person = caller.person.as_ref().ok_or(Error::Unauthorized)?;

@@ -56,12 +56,12 @@ owner = "kyubi-core"
 [[kind]]
 code = 9
 name = "CommandAudit"
-owner = "kyubi-core"
+owner = "kyubi-command-contract"
 
 [[kind]]
 code = 10
 name = "CommandExecution"
-owner = "kyubi-core"
+owner = "kyubi-command-contract"
 
 [[kind]]
 code = 11

@@ -10,8 +10,8 @@ use kyubi_command::{
     CommandCoordinator, CommandState, LedgerLimits, NativeWrite, NotSentReason, Receipt,
     WriteDriver, WriteOutcome, WriteTimeout,
 };
+use kyubi_command_contract::command::{CommandContext, CommandId, CommandRequest, CommandReview};
 use kyubi_core::adapter_write::{Delivery, IntakeOpen};
-use kyubi_core::command::{CommandContext, CommandId, CommandRequest, CommandReview};
 use kyubi_core::{ActorId, EdgeId, Hash32, LogId};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use kyubi_write_process::host::{IntakeEvent, PackageDriver, PackageIntake, ResultSender};
@@ -491,7 +491,8 @@ async fn worker(
             .expires_at
             .get()
             .saturating_sub(state.now.get());
-        let outcome = if kyubi_core::command::review(&request, Some(&policy), &state).is_err()
+        let outcome = if kyubi_command_contract::command::review(&request, Some(&policy), &state)
+            .is_err()
             || remaining <= 0
         {
             WriteOutcome::NotSent(NotSentReason::DeadlineExpired)

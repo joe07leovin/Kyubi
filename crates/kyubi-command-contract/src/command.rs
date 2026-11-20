@@ -3,11 +3,11 @@
 //! This module performs no I/O and confers no execution capability. A gateway
 //! must authenticate identities, seal the request and review before writing,
 //! and re-check freshness, current value and rate limits at execution time.
-use crate::encoding::{Decoder, Encoder};
-use crate::{
+use kyubi_core::{
     ActorId, ChannelId, DecodeError, Hash32, LogKind, PayloadEncoding, QualityClass, RecordRef,
     SourceChannel, TimestampMs, ValueError,
 };
+use kyubi_core::{Decoder, Encoder};
 
 fn invalid(reason: &'static str) -> ValueError {
     ValueError::InvalidCommand { reason }
@@ -745,4 +745,4 @@ impl std::fmt::Display for CommandAudit {
     }
 }
 
-crate::record_kind!(CommandAudit, "CommandAudit");
+kyubi_core::record_kind!(CommandAudit, "CommandAudit");

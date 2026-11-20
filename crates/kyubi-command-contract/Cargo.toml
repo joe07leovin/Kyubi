@@ -1,0 +1,21 @@
+[package]
+name = "kyubi-command-contract"
+description = "Command requests, reviews and execution records: their identity, validation and record kinds. Built on kyubi-core only; owns its record kinds."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# Deterministic command fixtures for tests in this and other crates.
+test-support = []
+
+[dependencies]
+kyubi-core.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+kyubi-command-contract = { path = ".", features = ["test-support"] }
+
+[lints]
+workspace = true
