@@ -31,9 +31,12 @@ fn installed() -> BTreeSet<String> {
 }
 
 fn kyubi(args: &[&str], dir: &std::path::Path) -> Output {
+    // An empty user configuration folder, so a workspace the machine has selected is never read.
+    let config = tempfile::tempdir().unwrap();
     Command::new(env!("CARGO_BIN_EXE_kyubi"))
         .args(args)
         .current_dir(dir)
+        .env("XDG_CONFIG_HOME", config.path())
         .env("NO_COLOR", "1")
         .output()
         .unwrap()
