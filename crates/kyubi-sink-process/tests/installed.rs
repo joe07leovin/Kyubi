@@ -204,7 +204,7 @@ async fn legacy_package_skips_only_context_and_preserves_the_host_position() {
     let mut session = fixture.host.open(&log).await.unwrap();
     for chunk in evidence.chunks(fixture.policy.batch_records.get()) {
         let through = session
-            .deliver(chunk.iter().map(kyubi_core::Envelope::to_bytes).collect())
+            .deliver(chunk.iter().map(kyubi_core::Envelope::to_wire).collect())
             .await
             .unwrap();
         assert_eq!(through, chunk.last().unwrap().id());
@@ -244,7 +244,7 @@ async fn undeclared_package_never_opens_or_receives_rules_evidence()
         .open(&kyubi_core::testing::sample_log())
         .await?;
     assert!(
-        matches!(raw.deliver(vec![envelope.to_bytes()]).await, Err(Error::Detail(cause)) if cause.contains("rules capability"))
+        matches!(raw.deliver(vec![envelope.to_wire()]).await, Err(Error::Detail(cause)) if cause.contains("rules capability"))
     );
     raw.close().await?;
     Ok(())
@@ -263,7 +263,7 @@ async fn hostile_package_replies_and_error_output_stay_bounded() {
         .into_iter()
         .find(|envelope| !matches!(envelope.record(), kyubi_core::Record::ContextSnapshot(_)))
         .unwrap();
-    let batch = || vec![record.to_bytes()];
+    let batch = || vec![record.to_wire()];
     let deadline = std::time::Duration::from_millis(fixture.policy.ack_timeout_ms.get() * 3);
     for mode in ["huge", "malformed"] {
         let mut session = fixture.host.open(&log).await.unwrap();

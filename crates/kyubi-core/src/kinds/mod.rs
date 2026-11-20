@@ -195,6 +195,9 @@ pub trait KindOwner: Send + Sync {
     fn body_len(&self, kind: &Kind, bytes: &[u8]) -> Result<usize, DecodeError>;
 }
 
+/// The owners a composition root passes to its log readers, built once per process.
+pub type KindOwners = std::sync::Arc<Vec<Box<dyn KindOwner>>>;
+
 /// The owner of `T`'s kinds, as a reader takes it.
 pub fn owner<T: RecordKind + 'static>() -> Box<dyn KindOwner> {
     Box::new(Owner::<T>(std::marker::PhantomData))

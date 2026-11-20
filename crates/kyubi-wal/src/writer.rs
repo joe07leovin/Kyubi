@@ -298,6 +298,7 @@ impl Core {
                 id < hi
             },
             self.config.read_policy,
+            &self.config.owners,
         );
         match result {
             Ok(()) => Ok(out),
@@ -597,6 +598,7 @@ impl<M: Mode> LogReplay for WalWriter<M> {
                 alarms: self.config.alarms.clone(),
                 clock: self.config.clock.clone(),
                 policy: self.config.read_policy,
+                owners: self.config.owners.clone(),
             },
         ))
     }

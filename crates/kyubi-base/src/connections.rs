@@ -264,6 +264,7 @@ async fn probe(
     launches: Vec<kyubi_config::installed_sources::Launch>,
     trust: bool,
     credentials: &dyn kyubi_core::credentials::CredentialProvider,
+    owners: &kyubi_core::KindOwners,
     discovery: Option<(&str, Option<String>)>,
     build: impl FnOnce(
         &Path,
@@ -323,7 +324,7 @@ async fn probe(
                     let log=kyubi_core::LogId::raw(edge.clone());
                     let directory=crate::channels::Channels::load(config)?.log_dir();
                     let position=if directory.join(kyubi_wal::names::MANIFEST_FILE).try_exists()? {
-                        let reader=crate::log_view::open_with_policy(&directory,policy.storage)?;
+                        let reader=crate::log_view::open_with_policy(&directory,policy.storage,owners)?;
                         ensure!(kyubi_core::LogReplay::log(&reader)==&log,"Connection test found a foreign source log");
                         kyubi_core::source_position::last_sealed(&reader,&device,origin).await?
                     } else {None};
@@ -418,6 +419,7 @@ pub(crate) fn command(
     config: &Path,
     args: &crate::cli::ConnectionsCommand,
     credentials: &dyn kyubi_core::credentials::CredentialProvider,
+    owners: &kyubi_core::KindOwners,
     build: impl FnOnce(
         &Path,
         kyubi_core::EdgeId,
@@ -543,6 +545,7 @@ pub(crate) fn command(
                     launches,
                     *trust_runtime,
                     credentials,
+                    owners,
                     None,
                     build,
                 ))?;
@@ -562,6 +565,7 @@ pub(crate) fn command(
                     launches,
                     *trust_runtime,
                     credentials,
+                    owners,
                     Some((id, cursor.clone())),
                     build,
                 ))?;
@@ -668,6 +672,7 @@ pub(crate) fn command(
                     launches,
                     *trust_runtime,
                     credentials,
+                    owners,
                     None,
                     build,
                 ))?;

@@ -110,7 +110,7 @@ pub use gap_recovery::{
 };
 pub use id::{Hash32, Limit, SeqId};
 pub use import::{ImportPlan, ImportReceipt, plan_import};
-pub use kinds::{Kind, KindOwner, NamedKind, RecordKind};
+pub use kinds::{Kind, KindOwner, KindOwners, NamedKind, RecordKind};
 pub use kokonoe_position::{
     AckTracker, KokonoePosition, OutOfOrder, POSITION_LEN, POSITION_MAGIC, POSITION_VERSION,
     PositionError,

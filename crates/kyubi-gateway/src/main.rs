@@ -72,7 +72,14 @@ async fn main() -> anyhow::Result<()> {
         println!("{description}");
         return Ok(());
     }
-    runtime::run(config, drivers, policy, &credentials).await
+    // The owners of record kinds the core does not open, built once for every log reader.
+    let owners: kyubi_core::KindOwners = std::sync::Arc::new(
+        kyubi_business::owners()
+            .into_iter()
+            .chain(kyubi_command_contract::owners())
+            .collect(),
+    );
+    runtime::run(config, drivers, policy, &credentials, &owners).await
 }
 
 #[cfg(test)]

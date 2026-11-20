@@ -204,6 +204,7 @@ fn plain_error(error: &anyhow::Error) -> String {
 }
 
 fn run(program: role::Program) -> anyhow::Result<()> {
+    let owners = program.owners.clone();
     let registry = role::Registry::new(program)?;
     let matches = registry.command(Cli::command()).get_matches();
     let target = registry.target(&matches);
@@ -261,17 +262,18 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             config: cli.config.clone(),
             state: cli.state.clone(),
             credentials,
+            owners,
         };
         return commands.run(&context, matches);
     }
     match &cli.command {
-        Some(Command::Names(args)) => names::command(&cli.config, args, |edge, policy| {
+        Some(Command::Names(args)) => names::command(&cli.config, args, &owners, |edge, policy| {
             package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
                 factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>
             })
         }),
         Some(Command::Kokonoe(cli::KokonoeCommand::Bookmark { destination, from })) => {
-            run_kokonoe::bookmark_command(&cli.config, destination, from)
+            run_kokonoe::bookmark_command(&cli.config, destination, from, &owners)
         }
         Some(Command::Kokonoe(cli::KokonoeCommand::Resend { destination })) => {
             run_kokonoe::resend_command(&cli.config, destination, credentials.clone())
@@ -280,6 +282,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             &cli.config,
             args,
             credentials.as_ref(),
+            &owners,
             |config, edge, policy| {
                 let factory = package_factory(config, edge, policy, credentials.clone())?;
                 Ok(connections::ProbeServices {
@@ -297,6 +300,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             &cli.config,
             by.clone(),
             setup_draft.as_deref(),
+            &owners,
             |edge, policy| {
                 package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
                     workspace::ui::Services {
@@ -335,7 +339,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             workspace::ui::import_book(&cli.config, args)
         }
         Some(Command::Workspace(cli::WorkspaceCommand::Open { by })) => {
-            workspace::ui::open(&cli.config, by.clone(), |edge, policy| {
+            workspace::ui::open(&cli.config, by.clone(), &owners, |edge, policy| {
                 package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
                     workspace::ui::Services {
                         credentials: credentials.clone(),
@@ -363,6 +367,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             &cli.config,
             args,
             credentials.clone(),
+            &owners,
             &registry,
             |config, edge, policy| {
                 package_factory(config, edge, policy, credentials.clone()).map(|factory| {
@@ -374,8 +379,8 @@ fn run(program: role::Program) -> anyhow::Result<()> {
                 })
             },
         ),
-        Some(Command::Read(args)) => log_view::read(&cli.config, args),
-        Some(Command::Verify(args)) => log_view::verify(&cli.config, args),
+        Some(Command::Read(args)) => log_view::read(&cli.config, args, &owners),
+        Some(Command::Verify(args)) => log_view::verify(&cli.config, args, &owners),
         Some(Command::Cert(CertCommand::Create(args))) => {
             cert::create(&cli.config, args, |edge, policy| {
                 package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {

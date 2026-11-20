@@ -37,6 +37,7 @@ pub(crate) fn run(
     config: &Path,
     args: &RunArgs,
     credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    owners: &kyubi_core::KindOwners,
     registry: &crate::role::Registry,
     build_packages: impl FnOnce(
         &Path,
@@ -48,6 +49,7 @@ pub(crate) fn run(
         config: config.to_path_buf(),
         state: None,
         credentials: credentials.clone(),
+        owners: owners.clone(),
     };
     let mut services = Vec::new();
     for (_role, service) in registry.services() {
@@ -55,7 +57,7 @@ pub(crate) fn run(
             services.push((service.name().to_owned(), prepared));
         }
     }
-    let setup = prepare_setup(config, args, credentials)?;
+    let setup = prepare_setup(config, args, credentials, owners)?;
     let packages = build_packages(config, setup.edge.clone(), setup.settings)?;
     let status_every = Duration::from_millis(setup.settings.runtime.status_interval_ms.get());
     let state = crate::state::dir(config);
@@ -83,6 +85,7 @@ pub(crate) fn prepare_setup(
     config: &Path,
     args: &RunArgs,
     credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<Setup> {
     let store = crate::state::store(config);
     if let Some(parent) = store.parent() {
@@ -126,8 +129,13 @@ pub(crate) fn prepare_setup(
     let edge = channels.edge_id(args.edge.as_deref())?;
     let names = Names::from_channels(config, &channels);
     let configured = crate::workspace::sources(&channels);
-    let mut reload =
-        crate::run_reload::Watch::new(config, edge.clone(), configured, credentials.clone())?;
+    let mut reload = crate::run_reload::Watch::new(
+        config,
+        edge.clone(),
+        configured,
+        credentials.clone(),
+        owners.clone(),
+    )?;
     reload.readiness_timeout = Duration::from_millis(
         args.handover_timeout_ms
             .map(u64::from)
@@ -189,6 +197,7 @@ pub(crate) fn prepare_setup(
     )
     .map_err(anyhow::Error::msg)?;
     let setup = Setup {
+        owners: owners.clone(),
         settings,
         business,
         state_dir: crate::state::dir(config),
@@ -228,6 +237,8 @@ pub(crate) struct Setup {
     dedupe_skew: std::time::Duration,
     /// `[kokonoe]`'s faces, when Kokonoe is enabled (ADR 0018).
     kokonoe: Option<crate::run_kokonoe::Prepared>,
+    /// The owners of record kinds the core does not open, from the program.
+    owners: kyubi_core::KindOwners,
 }
 
 /// What a finished run counted.
@@ -337,6 +348,7 @@ async fn pipeline(
     )
     .site(setup.site.clone())
     .policy(setup.settings.storage)
+    .owners(setup.owners.clone())
     .max_batch_bytes(if setup.business.is_some() {
         runtime_policy.business_batch_bytes.get()
     } else {

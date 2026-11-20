@@ -299,7 +299,7 @@ impl Native {
             .exchange(Request::Import {
                 log: LogName(session.log.clone()),
                 site: session.site.clone(),
-                envelopes: envelopes.iter().map(Envelope::to_bytes).collect(),
+                envelopes: envelopes.iter().map(Envelope::to_wire).collect(),
             })
             .await?;
         match response {

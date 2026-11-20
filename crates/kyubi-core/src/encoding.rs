@@ -269,6 +269,14 @@ impl<'a> Decoder<'a> {
         self.text()
     }
 
+    /// Reads exactly `len` bytes.
+    ///
+    /// # Errors
+    /// Fewer than `len` bytes are left.
+    pub fn take_exact(&mut self, len: usize) -> Result<&'a [u8], DecodeError> {
+        self.take(len)
+    }
+
     /// Reads everything but the last `tail` bytes.
     ///
     /// # Errors

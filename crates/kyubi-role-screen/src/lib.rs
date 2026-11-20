@@ -38,6 +38,7 @@ impl Service for Door {
                 settings,
                 config: context.config.clone(),
                 credentials: context.credentials.clone(),
+                owners: context.owners.clone(),
             }) as Box<dyn Start>
         }))
     }
@@ -47,12 +48,14 @@ struct Prepared {
     settings: kyubi_front_door::settings::Settings,
     config: PathBuf,
     credentials: Arc<dyn CredentialProvider>,
+    owners: kyubi_core::KindOwners,
 }
 
 impl Start for Prepared {
     fn start(self: Box<Self>, stop: CancellationToken) -> BoxFuture<BoxFuture<()>> {
         Box::pin(async move {
-            let ports = front_door::Ports::start(&self.config, kyubi_base::log_view::now)?;
+            let ports =
+                front_door::Ports::start(&self.config, kyubi_base::log_view::now, &self.owners)?;
             let server =
                 kyubi_front_door::Server::bind(self.settings, ports.engine(), self.credentials)
                     .await

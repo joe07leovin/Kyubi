@@ -172,7 +172,7 @@ fn request(log: &LogName, site: &Name, rows: &[Envelope]) -> Request {
     Request::Import {
         log: log.clone(),
         site: site.clone(),
-        envelopes: rows.iter().map(Envelope::to_bytes).collect(),
+        envelopes: rows.iter().map(Envelope::to_wire).collect(),
     }
 }
 async fn sites(service: &Service) -> Vec<kyubi_engine_api::sites::Site> {
@@ -269,7 +269,7 @@ async fn hostile_batches_revocation_and_one_time_enrolment_are_refused_and_recor
             .await
             .is_err()
     );
-    let mut changed = second[1].to_bytes();
+    let mut changed = second[1].to_wire();
     *changed.last_mut().unwrap() ^= 1;
     assert!(
         service

@@ -1,7 +1,7 @@
 //! Bounded positional buffers shared by startup verification and ordinary reads.
 use crate::{
     format::FormatError,
-    frame::{FrameRead, read_frame},
+    frame::{FrameRead, read_frame_with},
     storage::{Storage, StorageFile},
 };
 use std::{io, path::Path};
@@ -58,6 +58,7 @@ pub(crate) struct FrameCursor {
     buf: Vec<u8>,
     buf_at: u64,
     cursor: usize,
+    owners: kyubi_core::KindOwners,
 }
 impl FrameCursor {
     pub(crate) fn new(
@@ -65,6 +66,7 @@ impl FrameCursor {
         offset: u64,
         end: u64,
         chunk_bytes: usize,
+        owners: kyubi_core::KindOwners,
     ) -> Self {
         Self {
             file,
@@ -73,6 +75,7 @@ impl FrameCursor {
             buf: Vec::new(),
             buf_at: offset,
             cursor: 0,
+            owners,
         }
     }
     pub(crate) fn read_range(&self, offset: u64, len: usize) -> io::Result<Vec<u8>> {
@@ -84,7 +87,7 @@ impl FrameCursor {
             if at >= self.end {
                 return Ok(None);
             }
-            match read_frame(&self.buf[self.cursor..]) {
+            match read_frame_with(&self.buf[self.cursor..], &self.owners) {
                 Ok(frame @ FrameRead::Complete { len, .. }) => {
                     self.cursor += len;
                     return Ok(Some((at, frame)));

@@ -138,6 +138,7 @@ pub(crate) struct Backend {
     diagnostics: tracing::Dispatch,
     readers: HashMap<LogKind, WalReader>,
     business_index: BusinessIndex,
+    owners: kyubi_core::KindOwners,
 }
 impl Backend {
     pub(crate) fn with_capacity(
@@ -158,6 +159,11 @@ impl Backend {
         self.policy = policy;
         self
     }
+    /// The owners of record kinds the core does not open, from the program.
+    pub(crate) fn with_owners(mut self, owners: kyubi_core::KindOwners) -> Self {
+        self.owners = owners;
+        self
+    }
     pub fn new(config: &Path) -> Self {
         Self {
             config: config.into(),
@@ -166,6 +172,7 @@ impl Backend {
             diagnostics: tracing::dispatcher::get_default(Clone::clone),
             readers: HashMap::new(),
             business_index: BusinessIndex::default(),
+            owners: kyubi_core::KindOwners::default(),
         }
     }
     fn business_log_dir(&self) -> Result<Option<PathBuf>, InspectError> {
@@ -225,7 +232,7 @@ impl Backend {
             let storage = crate::settings::effective(&self.config)
                 .map_err(|e| InspectError::ReadFailed(format!("{e:#}")))?
                 .storage;
-            let reader = crate::log_view::open_with_policy(&path, storage)
+            let reader = crate::log_view::open_with_policy(&path, storage, &self.owners)
                 .map_err(|e| InspectError::ReadFailed(format!("{e:#}")))?;
             if reader.log().kind != kind {
                 return Err(InspectError::ReadFailed("foreign log kind".into()));

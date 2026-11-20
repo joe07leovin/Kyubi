@@ -30,6 +30,8 @@ pub struct Context {
     pub state: Option<PathBuf>,
     /// The one credential provider of this process.
     pub credentials: Arc<dyn CredentialProvider>,
+    /// The owners of record kinds the core does not open, built once by the program.
+    pub owners: kyubi_core::KindOwners,
 }
 
 /// How the base prepares the process before a command runs.
@@ -225,6 +227,8 @@ pub struct Program {
     pub profiles: &'static str,
     /// The profile this build was made as (a key of the profiles file), or a made-up name.
     pub profile: &'static str,
+    /// The owners of record kinds the core does not open, for every log reader of the process.
+    pub owners: kyubi_core::KindOwners,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -719,6 +723,7 @@ order = ["top", "hello"]
 
     fn registry(roles: Vec<Box<dyn Role>>, profile: &'static str) -> Registry {
         Registry::new(Program {
+            owners: Default::default(),
             roles,
             profiles: PROFILES,
             profile,
@@ -792,6 +797,7 @@ order = ["top", "hello"]
     #[test]
     fn an_empty_profiles_file_works() {
         let registry = Registry::new(Program {
+            owners: Default::default(),
             roles: Vec::new(),
             profiles: "",
             profile: "custom",
@@ -810,6 +816,7 @@ order = ["top", "hello"]
         for text in ["[profiles.x]\ntitle = 1", "roles = \"; rm -rf /\"", "\u{0}"] {
             assert!(
                 Registry::new(Program {
+                    owners: Default::default(),
                     roles: Vec::new(),
                     profiles: text,
                     profile: "x",

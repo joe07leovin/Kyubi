@@ -46,7 +46,7 @@ pub struct Selection {
 }
 
 /// Runs `kyubi read` on the terminal.
-pub fn read(config: &Path, args: &ReadArgs) -> anyhow::Result<()> {
+pub fn read(config: &Path, args: &ReadArgs, owners: &kyubi_core::KindOwners) -> anyhow::Result<()> {
     let settings = crate::settings::effective(config)?;
     let policy = settings.presentation;
     let history = args.mapping_history;
@@ -61,7 +61,7 @@ pub fn read(config: &Path, args: &ReadArgs) -> anyhow::Result<()> {
             dir.display()
         ));
     }
-    let reader = open_with_policy(&dir, settings.storage)?;
+    let reader = open_with_policy(&dir, settings.storage, owners)?;
     let names = if history {
         Names::default()
     } else {
@@ -138,10 +138,15 @@ pub fn read(config: &Path, args: &ReadArgs) -> anyhow::Result<()> {
 }
 
 /// Runs `kyubi verify` on the terminal: fails (exit status 1) if the log is damaged.
-pub fn verify(config: &Path, args: &VerifyArgs) -> anyhow::Result<()> {
+pub fn verify(
+    config: &Path,
+    args: &VerifyArgs,
+    owners: &kyubi_core::KindOwners,
+) -> anyhow::Result<()> {
     verify_to(
         &log_dir(config, args.log.as_deref()),
         &mut std::io::stdout(),
+        owners,
     )
 }
 
@@ -158,9 +163,13 @@ pub fn log_dir(config: &Path, given: Option<&Path>) -> PathBuf {
 }
 
 /// `verify` with its output given.
-pub fn verify_to(dir: &Path, out: &mut dyn Write) -> anyhow::Result<()> {
+pub fn verify_to(
+    dir: &Path,
+    out: &mut dyn Write,
+    owners: &kyubi_core::KindOwners,
+) -> anyhow::Result<()> {
     let manifest = manifest_of(dir)?;
-    let config = config_for(dir, &manifest)?;
+    let config = config_for(dir, &manifest, owners)?;
     let opened = open_read_only(&config).map_err(|e| damaged(dir, &e))?;
     let found = opened.recovered;
     writeln!(
@@ -243,24 +252,31 @@ fn damaged(dir: &Path, error: &OpenError) -> anyhow::Error {
 }
 
 /// The reader's configuration: the log and mode the manifest names, nothing else of interest.
-fn config_for(dir: &Path, manifest: &Manifest) -> anyhow::Result<WalConfig> {
+fn config_for(
+    dir: &Path,
+    manifest: &Manifest,
+    owners: &kyubi_core::KindOwners,
+) -> anyhow::Result<WalConfig> {
     WalConfig::builder(dir, manifest.log.clone(), manifest.mode, Arc::new(NoAlarms))
+        .owners(owners.clone())
         .build()
         .map_err(|e| anyhow!("{e}"))
 }
 
-/// Opens the log in `dir` for reading.
-pub fn open(dir: &Path) -> anyhow::Result<WalReader> {
-    open_with_policy(dir, Default::default())
+/// Opens the log in `dir` for reading, with the owners the composition root passed.
+pub fn open(dir: &Path, owners: &kyubi_core::KindOwners) -> anyhow::Result<WalReader> {
+    open_with_policy(dir, Default::default(), owners)
 }
 /// Read budgets do not change frame validation or old-log recovery admission.
 pub fn open_with_policy(
     dir: &Path,
     policy: kyubi_core::configuration::StoragePolicy,
+    owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<WalReader> {
     let manifest = manifest_of(dir)?;
     let config = WalConfig::builder(dir, manifest.log, manifest.mode, Arc::new(NoAlarms))
         .policy(policy)
+        .owners(owners.clone())
         .build()?;
     WalReader::open_detached(config).map_err(|e| damaged(dir, &e))
 }
@@ -1449,7 +1465,7 @@ mod tests {
             wal.append(records).await.unwrap();
             wal.close().await.unwrap();
         });
-        open(dir).unwrap()
+        open(dir, &Default::default()).unwrap()
     }
 
     fn shown(reader: &WalReader, selection: &Selection, json: bool) -> String {
@@ -1488,7 +1504,7 @@ mod tests {
             ]))
             .unwrap();
         runtime.block_on(writer.record_acked_head()).unwrap();
-        let reader = open(directory.path()).unwrap();
+        let reader = open(directory.path(), &Default::default()).unwrap();
         let mut seen = Vec::new();
         scan(
             &reader,
@@ -1707,7 +1723,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let _ = log(dir.path());
         let mut out = Vec::new();
-        verify_to(dir.path(), &mut out).unwrap();
+        verify_to(dir.path(), &mut out, &Default::default()).unwrap();
         let text = String::from_utf8(out).unwrap();
         assert!(text.contains("Log: edge-test/raw"), "{text}");
         assert!(text.contains("Records: 10"), "{text}");
@@ -1716,7 +1732,7 @@ mod tests {
         assert!(text.contains("Hash chain: OK"), "{text}");
         // A folder with no log says so in plain words.
         let empty = tempfile::tempdir().unwrap();
-        let error = verify_to(empty.path(), &mut Vec::new())
+        let error = verify_to(empty.path(), &mut Vec::new(), &Default::default())
             .unwrap_err()
             .to_string();
         assert!(error.contains("no log found at"), "{error}");

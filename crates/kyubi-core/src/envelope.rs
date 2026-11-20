@@ -270,6 +270,68 @@ impl Envelope {
         })
     }
 
+    /// The form an envelope travels in between processes: its stored bytes after one layout
+    /// byte, so the receiver needs no kind owner. 2: this build's layout. 1: an old envelope
+    /// whose site follows the body; a `u32` record length comes before the stored bytes. 0: an
+    /// old envelope whose site is unknown. The seal covers the stored bytes alone, unchanged.
+    pub fn to_wire(&self) -> Vec<u8> {
+        let mut enc = Encoder::default();
+        if self.site_unknown {
+            enc.u8(0);
+        } else if self.site_after_body {
+            let len = u32::try_from(self.record.encoded_len()).unwrap_or(u32::MAX);
+            enc.u8(1).u32(len);
+        } else {
+            enc.u8(2);
+        }
+        let mut bytes = enc.into_bytes();
+        bytes.extend_from_slice(&self.to_bytes());
+        bytes
+    }
+
+    /// Reads [`Envelope::to_wire`], verifying the seal over the stored bytes.
+    ///
+    /// # Errors
+    /// The layout byte is unknown, the record length does not fit, or the stored bytes are
+    /// malformed or fail the seal.
+    pub fn from_wire(bytes: &[u8]) -> Result<Self, DecodeError> {
+        let mut dec = Decoder::new(bytes);
+        match dec.u8()? {
+            2 => Self::decode(dec.all_but(0)?),
+            0 => {
+                let mut envelope = Self::decode(dec.all_but(0)?)?;
+                envelope.site_unknown = matches!(envelope.record, Record::Unknown(_));
+                Ok(envelope)
+            }
+            1 => {
+                let len = usize::try_from(dec.u32()?).unwrap_or(usize::MAX);
+                let stored = dec.all_but(0)?;
+                let mut frame = Decoder::new(stored);
+                let id = SeqId::new(frame.u64()?)?;
+                let prev_hash = frame.hash()?;
+                let record_bytes = frame.take_exact(len)?;
+                let mut body = Decoder::new(record_bytes);
+                let record = Record::decode(&mut body, 0)?;
+                body.finish()?;
+                frame.code("envelope extension", |code| (code == 1).then_some(()))?;
+                let site = Some(crate::EdgeId::new(frame.text()?)?);
+                let stored_hash = frame.hash()?;
+                frame.finish()?;
+                Ok(Self::sealed(id, prev_hash, record, site, true).verified(stored_hash)?)
+            }
+            code => Err(DecodeError::UnknownCode {
+                field: "envelope layout",
+                code,
+            }),
+        }
+    }
+
+    /// Whether this envelope has the old layout, where a site may follow the body: it is
+    /// stored and sent as old (a version 1 WAL frame, wire layout 1 or 0).
+    pub fn old_layout(&self) -> bool {
+        self.site_after_body || self.site_unknown
+    }
+
     /// Whether the site is unknown (see [`Envelope::site`]).
     pub fn site_unknown(&self) -> bool {
         self.site_unknown

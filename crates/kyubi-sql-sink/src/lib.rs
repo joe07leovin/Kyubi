@@ -955,7 +955,7 @@ pub mod qualification {
         let log = kyubi_core::testing::sample_log();
         let bytes = kyubi_core::testing::sealed_chain(&log, 4)
             .iter()
-            .map(Envelope::to_bytes)
+            .map(Envelope::to_wire)
             .collect();
         fixture.control("blocked");
         let mut session = fixture.open(&log).await.unwrap();
@@ -971,7 +971,7 @@ pub mod qualification {
     pub async fn replay(fixture: Arc<Installed>) {
         let log = kyubi_core::testing::sample_log();
         let envelopes = kyubi_core::testing::sealed_chain(&log, 4);
-        let bytes: Vec<_> = envelopes.iter().map(Envelope::to_bytes).collect();
+        let bytes: Vec<_> = envelopes.iter().map(Envelope::to_wire).collect();
         fixture.control("drop-ack");
         let mut session = fixture.open(&log).await.unwrap();
         assert!(session.deliver(bytes.clone()).await.is_err());

@@ -22,5 +22,12 @@ fn main() -> std::process::ExitCode {
         roles,
         profiles: include_str!("../profiles.toml"),
         profile: env!("KYUBI_PROFILE"),
+        // The one place the owners of record kinds are named; every log reader gets these.
+        owners: std::sync::Arc::new(
+            kyubi_business::owners()
+                .into_iter()
+                .chain(kyubi_command_contract::owners())
+                .collect(),
+        ),
     })
 }

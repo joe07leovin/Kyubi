@@ -23,6 +23,8 @@ workbook = ["dep:kyubi-role-workbook"]
 terminal = ["dep:kyubi-role-terminal"]
 
 [dependencies]
+kyubi-business.workspace = true
+kyubi-command-contract.workspace = true
 kyubi-base = { path = "../kyubi-base" }
 kyubi-role-screen = { path = "../kyubi-role-screen", optional = true }
 kyubi-role-exports = { path = "../kyubi-role-exports", optional = true }
@@ -36,6 +38,7 @@ serde.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+kyubi-sql-sink = { path = "../kyubi-sql-sink" }
 kyubi-command-contract = { workspace = true, features = ["test-support"] }
 crc32c.workspace = true
 anyhow.workspace = true

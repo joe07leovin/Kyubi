@@ -102,7 +102,7 @@ impl Refusals {
         }
         let record = SetAsideRecord {
             seq: at,
-            envelope: envelope.to_bytes(),
+            envelope: envelope.to_wire(),
             cause: reason.into(),
         };
         let (name, id) = (destination.to_owned(), log.clone());

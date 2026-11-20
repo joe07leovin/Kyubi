@@ -488,7 +488,7 @@ impl Owner {
                 let entry = self.state.enrolments.get(&key).ok_or(Error::Closed)?;
                 let decoded = envelopes
                     .iter()
-                    .map(|bytes| Envelope::decode(bytes))
+                    .map(|bytes| Envelope::from_wire(bytes))
                     .collect::<Result<Vec<_>, _>>()?;
                 for record in &decoded {
                     let expected = if record.id().get() < entry.valid_from {

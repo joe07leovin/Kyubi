@@ -328,6 +328,7 @@ async fn collector_delivery_follows_synced_appends_without_reopening_or_waiting_
     let detached = crate::log_view::open_with_policy(
         wal.reader().directory(),
         crate::settings::bootstrap().storage,
+        &Default::default(),
     )
     .unwrap();
     let former = detached.reader();

@@ -410,7 +410,7 @@ async fn delivery_preserves_transport_cause_instead_of_hiding_it_until_timeout()
     installed.available(false);
     let records = kyubi_core::testing::sealed_chain(&log, 2)
         .into_iter()
-        .map(|envelope| envelope.to_bytes())
+        .map(|envelope| envelope.to_wire())
         .collect();
     let error = session.deliver(records).await.unwrap_err();
     assert!(error.to_string().contains("fixture broker connection lost"));
@@ -540,7 +540,7 @@ impl Host {
             let end = (self.confirmed + self.installed.batch).min(until);
             let batch = log[self.confirmed..end]
                 .iter()
-                .map(kyubi_core::Envelope::to_bytes)
+                .map(kyubi_core::Envelope::to_wire)
                 .collect();
             let outcome = match cut() {
                 Some(after) => tokio::time::timeout(after, session.deliver(batch))
@@ -595,7 +595,7 @@ async fn stop_with_backlog(host: &mut Host, log: &[kyubi_core::Envelope]) {
     let end = (host.confirmed + host.installed.batch).min(log.len());
     let batch = log[host.confirmed..end]
         .iter()
-        .map(kyubi_core::Envelope::to_bytes)
+        .map(kyubi_core::Envelope::to_wire)
         .collect();
     assert!(session.deliver(batch).await.is_err());
     drop(session);

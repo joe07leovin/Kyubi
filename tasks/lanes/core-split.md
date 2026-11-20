@@ -177,9 +177,38 @@ Affected run (74 crates, 43 min): fmt ok, clippy ok, architecture ok (28), tests
 1 failed: the storage refusal above. `AFFECTED RUN FAILED: base origin/main, 74 crates, head 4b0bf5a`
 for that one only.
 
+
+### Fixes before more moves (owner 2026-11-21)
+1. kyubi-wal no longer has any feature dev-dependency: its two tests that use the command
+   fixtures moved, unchanged except names and paths, to kyubi-bin tests/wal_command_audit.rs
+   and wal_frame_versions.rs. New architecture rule
+   `infrastructure_depends_on_no_feature_crate_even_in_tests` (fs, wal, process, config: no
+   normal, build or dev dependency on a feature crate).
+2. Owners are built once in each program's `main` (kyubi-bin; kyubi-gateway's own) and passed
+   through the existing context: `role::Program` -> `role::Context` (roles), and as a
+   parameter to base's own commands beside the credentials, into every production log reader
+   (`WalConfig::owners`, used by every frame read, replay and recovery): run (writer, reload
+   snapshots), read, verify, names behaviour report, connections probe, kokonoe bookmark,
+   inspect screens, central sites/replica/import/nexo copies, screen front door, parquet
+   export, gateway write log and observations. Still without owners: the mapping and access
+   logs (they hold only kinds the core opens today); they get owners in the context move.
+   Delivery to packages: the package protocol still carries each envelope's stored bytes;
+   an old envelope adds an optional `old_layouts` hint (index, record length or unknown), so
+   a package needs no owner and one that reads bytes itself is unaffected. In-process
+   transports (host session API, sealed link to nexo, Kokonoe cache, set-aside store) carry
+   `Envelope::to_wire` (one layout byte before the stored bytes). Kokonoe caches written
+   before this read as damaged and are rebuilt (dev phase). Old envelopes keep version 1 WAL
+   frames when copied. Test: kyubi-bin tests/old_site_delivery.rs (old site-bearing command
+   frames in a WAL, read with the program's owners, delivered to a sink row with site
+   "plant-one", never refused; the same frames without owners: site unknown, row refused,
+   chain verifies). Edited tests: callers of the changed functions pass `&Default::default()`
+   owners; tests that hand bytes to a host session use `to_wire` (sealed-link, sink-process
+   installed/conformance, mqtt, sql-sink, influx, webhook, nexo).
+Affected run (74 crates, 38 min, both commits): fmt ok, clippy ok, architecture ok (29), tests
+2,302 passed, 1 failed: the storage refusal above. `AFFECTED RUN FAILED: base origin/main, 74
+crates, head d8b768e` for that one only.
+
 ### Next (not done yet)
-1. Pass owners from the composition root to the WAL readers (WalConfig), so production reads
-   old site-bearing frames of moved kinds exactly.
-2. 3d rules, context, history, leaves, adapter contract (the old-log helper `shown()` grows by
+1. 3d rules, context, history, leaves, adapter contract (the old-log helper `shown()` grows by
    one line per moved kind in the fixture: GapRecovery with history, MappingChange with
    context); then 3e.

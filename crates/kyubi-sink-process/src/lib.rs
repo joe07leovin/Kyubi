@@ -1,5 +1,7 @@
 //! Installed delivery host. No protocol implementation or mutable log port exists here.
 mod adapt;
+/// The JSON the hint list adds to a deliver request when it is not empty.
+const OLD_LAYOUTS_FIELD: &str = ",\"old_layouts\":[]";
 pub use adapt::MemoryBudget;
 pub mod package;
 mod position;
@@ -529,19 +531,16 @@ impl Session {
             &self.secrets,
         )
     }
-    async fn deliver_run(&mut self, envelopes: Vec<Vec<u8>>) -> Result<(), Error> {
-        let expected = kyubi_core::adapter_sink::decode_chain(&envelopes)
-            .map_err(|_| Error::Protocol)?
-            .last()
-            .ok_or(Error::Protocol)?
-            .id()
-            .get();
-        let first = expected + 1 - envelopes.len() as u64;
+    async fn deliver_run(&mut self, run: Vec<kyubi_core::Envelope>) -> Result<(), Error> {
+        let expected = run.last().ok_or(Error::Protocol)?.id().get();
+        let first = expected + 1 - run.len() as u64;
+        let (envelopes, old_layouts) = kyubi_core::adapter_sink::to_delivery(&run);
         match self
             .exchange(
                 Operation::Deliver {
                     envelopes,
                     window: self.window,
+                    old_layouts,
                 },
                 None,
             )
@@ -657,7 +656,7 @@ impl Session {
         // Legacy binaries never see the new record code. Confirm every non-context run
         // before acknowledging the original contiguous host batch.
         let mut run = Vec::new();
-        for (bytes, envelope) in envelopes.into_iter().zip(decoded) {
+        for envelope in decoded {
             if !self.rules && matches!(envelope.record(), kyubi_core::Record::Rules(_)) {
                 return Err(Error::Detail(
                     "Package does not declare rules capability".into(),
@@ -669,7 +668,7 @@ impl Session {
                     self.deliver_run(std::mem::take(&mut run)).await?;
                 }
             } else {
-                run.push(bytes);
+                run.push(envelope);
             }
         }
         if !run.is_empty() {
@@ -963,6 +962,7 @@ impl ProcessSink {
         };
         let mut replay = log.replay(from);
         let mut batch = Vec::new();
+        let mut old_hints = 0;
         let mut through = None;
         // Reserve the exact empty frame and longest correlation spelling once.
         // Each encoded byte-array adds its own length and, after the first, one comma.
@@ -972,6 +972,7 @@ impl ProcessSink {
             operation: Operation::Deliver {
                 envelopes: vec![],
                 window: Some(std::num::NonZeroUsize::MAX),
+                old_layouts: vec![],
             },
         };
         let mut used = kyubi_process::encode_private(&empty, self.policy.request_bytes.get())
@@ -991,15 +992,33 @@ impl ProcessSink {
             if id != through.and_then(|id: SeqId| id.next().ok()).unwrap_or(from) {
                 return Err(Error::Protocol);
             }
-            let bytes = envelope.to_bytes();
+            // The package receives the stored bytes; an old envelope adds its layout hint, and
+            // the first one the hint list itself. Both are counted exactly.
+            let stored = envelope.to_bytes();
+            let hint = if envelope.old_layout() {
+                let (_, hints) =
+                    kyubi_core::adapter_sink::to_delivery(std::slice::from_ref(&envelope));
+                let entry = kyubi_process::encode_private(&hints[0], usize::MAX)
+                    .map_err(|_| Error::Protocol)?
+                    .len();
+                entry
+                    + if old_hints == 0 {
+                        OLD_LAYOUTS_FIELD.len()
+                    } else {
+                        1
+                    }
+            } else {
+                0
+            };
             let comma = usize::from(!batch.is_empty());
             let remaining = self
                 .policy
                 .request_bytes
                 .get()
                 .saturating_sub(used)
-                .saturating_sub(comma);
-            let encoded = match kyubi_process::encode_bounded(&bytes, remaining) {
+                .saturating_sub(comma)
+                .saturating_sub(hint);
+            let encoded = match kyubi_process::encode_bounded(&stored, remaining) {
                 Ok(encoded) => encoded,
                 // No package can ever take a record larger than its whole request budget.
                 Err(_) if batch.is_empty() => {
@@ -1018,13 +1037,14 @@ impl ProcessSink {
                     break;
                 }
             };
-            if !batch.is_empty() && used + comma + encoded.len() > memory {
+            if !batch.is_empty() && used + comma + encoded.len() + hint > memory {
                 filled = adapt::Filled::Bytes;
                 break;
             }
-            used += comma + encoded.len();
+            used += comma + encoded.len() + hint;
+            old_hints += usize::from(hint > 0);
             last = encoded.len() + 1;
-            batch.push(bytes);
+            batch.push(envelope.to_wire());
             through = Some(id);
         }
         // A full batch with no room for one more record like the last is at the byte

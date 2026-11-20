@@ -464,6 +464,7 @@ impl Tracker {
         behaviour: Arc<kyubi_base::behaviour::Behaviour>,
         demo: bool,
         stop: mpsc::Receiver<()>,
+        owners: kyubi_core::KindOwners,
     ) -> anyhow::Result<Arc<Self>> {
         // The built-in demo plant's tags count as configured here too, as they do for the
         // mapping the same door prepares; otherwise their confirmed names never reach a reading.
@@ -503,7 +504,9 @@ impl Tracker {
                 let mut digest = kyubi_base::mapping_commit::head_digest(&store).ok();
                 loop {
                     if reader.is_none() {
-                        reader = kyubi_base::log_view::open_with_policy(&dir, policy.storage).ok();
+                        reader =
+                            kyubi_base::log_view::open_with_policy(&dir, policy.storage, &owners)
+                                .ok();
                     }
                     let now_digest = kyubi_base::mapping_commit::head_digest(&store).ok();
                     if now_digest != digest {
@@ -601,15 +604,24 @@ impl Ports {
     ///
     /// # Errors
     /// The settings, the edge identity or the access log cannot be opened.
-    pub(crate) fn start(config: &Path, now: Clock) -> anyhow::Result<Arc<Self>> {
-        Self::start_with(config, now, false)
+    pub(crate) fn start(
+        config: &Path,
+        now: Clock,
+        owners: &kyubi_core::KindOwners,
+    ) -> anyhow::Result<Arc<Self>> {
+        Self::start_with(config, now, false, owners)
     }
 
     /// The same, optionally over the built-in demo plant's tags.
     ///
     /// # Errors
     /// As [`Self::start`].
-    pub(crate) fn start_with(config: &Path, now: Clock, demo: bool) -> anyhow::Result<Arc<Self>> {
+    pub(crate) fn start_with(
+        config: &Path,
+        now: Clock,
+        demo: bool,
+        owners: &kyubi_core::KindOwners,
+    ) -> anyhow::Result<Arc<Self>> {
         let screens = Screens::load(config)?;
         let channels = kyubi_base::workspace::load(config)?;
         let edge = channels.edge_id(None)?;
@@ -626,6 +638,7 @@ impl Ports {
             behaviour.clone(),
             demo,
             stopped,
+            owners.clone(),
         )?;
         let ports = Arc::new_cyclic(|me| Self {
             me: me.clone(),

@@ -510,7 +510,12 @@ mod tests;
 
 /// `kyubi kokonoe bookmark <destination> <beginning|now|SEQ>`: a person's choice after a
 /// bookmark could not be trusted. Writes the bookmark, then lets the destination continue.
-pub(crate) fn bookmark_command(config: &Path, destination: &str, from: &str) -> Result<()> {
+pub(crate) fn bookmark_command(
+    config: &Path,
+    destination: &str,
+    from: &str,
+    owners: &kyubi_core::KindOwners,
+) -> Result<()> {
     use kyubi_core::adapter_sink::SetAsideStore as _;
     let channels = crate::workspace::load(config)?;
     let destinations = channels
@@ -524,7 +529,7 @@ pub(crate) fn bookmark_command(config: &Path, destination: &str, from: &str) -> 
     let log = kyubi_core::LogId::raw(channels.edge_id(None)?);
     let head = || -> Result<Option<kyubi_core::SeqId>> {
         use kyubi_core::LogReplay as _;
-        let reader = crate::log_view::open(&channels.log_dir())?;
+        let reader = crate::log_view::open(&channels.log_dir(), owners)?;
         Ok(reader
             .checked_head()
             .map_err(|e| anyhow::anyhow!("the log head could not be read: {e}"))?

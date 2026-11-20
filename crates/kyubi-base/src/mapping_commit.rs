@@ -407,7 +407,7 @@ mod tests {
     /// Every record in the history, newest last.
     pub(super) fn history(store: &Path) -> Vec<MappingChange> {
         let dir = mapping_history::dir_beside(store);
-        let reader = crate::log_view::open(&dir).unwrap();
+        let reader = crate::log_view::open(&dir, &Default::default()).unwrap();
         reader
             .rows_since_blocking(None, kyubi_core::Limit::new(1000).unwrap())
             .unwrap()

@@ -69,19 +69,22 @@ enum Published {
 fn run(context: &Context, command: Command) -> anyhow::Result<()> {
     match command {
         Command::Nexo { settings } => {
-            nexo::run(&settings, context.credentials.clone()).map_err(Into::into)
+            nexo::run(&settings, context.credentials.clone(), &context.owners).map_err(Into::into)
         }
-        Command::Sites => nexo::plant_sites(&context.config).map_err(Into::into),
+        Command::Sites => nexo::plant_sites(&context.config, &context.owners).map_err(Into::into),
         Command::Replica(ReplicaCommand::Import { from, to }) => {
-            replica::import_command(&context.config, &from, &to)
+            replica::import_command(&context.config, &from, &to, &context.owners)
         }
     }
 }
 
 fn run_published(context: &Context, command: Published) -> anyhow::Result<()> {
     match command {
-        Published::Run { replica } => {
-            replica::run_command(&context.config, &replica, context.credentials.clone())
-        }
+        Published::Run { replica } => replica::run_command(
+            &context.config,
+            &replica,
+            context.credentials.clone(),
+            &context.owners,
+        ),
     }
 }

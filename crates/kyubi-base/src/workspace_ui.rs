@@ -100,18 +100,20 @@ struct Backend {
 pub(crate) fn open(
     config: &Path,
     by: Option<String>,
+    owners: &kyubi_core::KindOwners,
     build: impl FnOnce(
         kyubi_core::EdgeId,
         kyubi_core::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<Services>,
 ) -> anyhow::Result<()> {
-    open_with_setup(config, by, None, build)
+    open_with_setup(config, by, None, owners, build)
 }
 /// A candidate only preloads the common form; it does not connect or activate anything.
 pub(crate) fn open_with_setup(
     config: &Path,
     by: Option<String>,
     candidate: Option<&Path>,
+    owners: &kyubi_core::KindOwners,
     build: impl FnOnce(
         kyubi_core::EdgeId,
         kyubi_core::configuration::ConfigurationPolicy,
@@ -154,7 +156,8 @@ pub(crate) fn open_with_setup(
                     policy.runtime.inspect_index_capacity,
                     false,
                 )
-                .with_policy(policy.inspection),
+                .with_policy(policy.inspection)
+                .with_owners(owners.clone()),
             ),
             business_evidence: Box::new(
                 crate::inspect::Backend::with_capacity(
@@ -162,7 +165,8 @@ pub(crate) fn open_with_setup(
                     policy.runtime.inspect_index_capacity,
                     true,
                 )
-                .with_policy(policy.inspection),
+                .with_policy(policy.inspection)
+                .with_owners(owners.clone()),
             ),
             status: Box::new(crate::operations::Backend {
                 state: crate::state::dir(config),

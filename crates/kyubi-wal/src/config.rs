@@ -42,6 +42,8 @@ pub struct WalConfig {
     pub(crate) alarms: Arc<dyn AlarmSink>,
     pub(crate) clock: Clock,
     pub(crate) read_policy: kyubi_core::configuration::StoragePolicy,
+    /// Owners of kinds the core does not open, for frames sealed before open records.
+    pub(crate) owners: kyubi_core::KindOwners,
 }
 
 impl fmt::Debug for WalConfig {
@@ -91,6 +93,7 @@ impl WalConfig {
             alarms,
             clock: system_clock(),
             read_policy: policy,
+            owners: kyubi_core::KindOwners::default(),
         })
     }
 
@@ -124,6 +127,13 @@ pub struct WalConfigBuilder(WalConfig);
 pub struct ConfigError(&'static str);
 
 impl WalConfigBuilder {
+    /// The owners of kinds the core does not open, passed by the composition root: frames
+    /// sealed before open records then read with their exact site.
+    pub fn owners(mut self, owners: kyubi_core::KindOwners) -> Self {
+        self.0.owners = owners;
+        self
+    }
+
     /// Site identity captured from the approved enrolment; does not rewrite earlier records.
     pub fn site(mut self, site: Option<kyubi_core::EdgeId>) -> Self {
         self.0.site = site;

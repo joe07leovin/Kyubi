@@ -38,6 +38,7 @@ fn connection_test_partial_readiness_does_not_wait_for_a_silent_selected_point()
             file: candidate.clone(),
         },
         provider.as_ref(),
+        &Default::default(),
         build,
     )
     .unwrap();
@@ -49,6 +50,7 @@ fn connection_test_partial_readiness_does_not_wait_for_a_silent_selected_point()
             trust_runtime: true,
         },
         provider.as_ref(),
+        &Default::default(),
         build,
     )
     .unwrap();

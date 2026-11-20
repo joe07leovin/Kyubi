@@ -2110,7 +2110,7 @@ pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
             log.log(),
             &kyubi_core::adapter_sink::SetAsideRecord {
                 seq: envelope.id(),
-                envelope: envelope.to_bytes(),
+                envelope: envelope.to_wire(),
                 cause: "far side never accepts this record".into(),
             },
             u64::MAX.try_into().unwrap(),
@@ -2232,7 +2232,7 @@ pub async fn context_contract(
         for chunk in rows.chunks(policy.batch_records.get()) {
             assert_eq!(
                 session
-                    .deliver(chunk.iter().map(Envelope::to_bytes).collect())
+                    .deliver(chunk.iter().map(Envelope::to_wire).collect())
                     .await
                     .unwrap(),
                 chunk.last().unwrap().id()

@@ -41,10 +41,16 @@ pub fn encode_frame(envelope: &Envelope, out: &mut Vec<u8>) -> Result<usize, For
             max: MAX_FRAME_PAYLOAD,
         })?
         .to_be_bytes();
-    let crc = crc(&[&[FRAME_VERSION], &len, &payload]).to_be_bytes();
+    // An old envelope keeps its old frame version: only those may hold a site after the body.
+    let version = if envelope.old_layout() {
+        OLD_FRAME_VERSION
+    } else {
+        FRAME_VERSION
+    };
+    let crc = crc(&[&[version], &len, &payload]).to_be_bytes();
     let start = out.len();
     out.extend_from_slice(&FRAME_MAGIC);
-    out.push(FRAME_VERSION);
+    out.push(version);
     out.extend_from_slice(&len);
     out.extend_from_slice(&crc);
     out.extend_from_slice(&payload);
