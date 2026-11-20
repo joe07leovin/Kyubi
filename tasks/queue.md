@@ -26,6 +26,8 @@ main-work/first-slice-web until it merges).
   (F13 purpose inferred from field names), CLI formatting blind spot (F14): one lane.
 
 ## Decided, ready to build
+- Install: Kyubi as a service in every install form (owner 2026-11-20): tasks/lanes/install-service.md,
+  branch main-work/install-service. Encryption, self-update and deploy scripts are later lanes.
 - Shared protocol layer (owner 2026-11-19, no further debate): tasks/lanes/protocol-layer.md,
   branch main-work/protocol-layer. Unblocks the Sparkplug reader (wip/sparkplug-split).
 
