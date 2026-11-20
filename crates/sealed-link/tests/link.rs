@@ -81,6 +81,9 @@ struct Installed {
     confirmed: Arc<Mutex<Vec<SeqId>>>,
     service: Arc<kyubi_nexo::Service>,
     server: tokio::task::JoinHandle<Result<(), kyubi_front_door::settings::StartError>>,
+    /// Nexo and its front door run on their own runtime: the far side keeps real time while
+    /// the delivery contract advances the host's clock.
+    far: Option<tokio::runtime::Runtime>,
     admin: reqwest::Client,
     box_client: reqwest::Client,
     draft: kyubi_core::connection_setup::SetupDraft,
@@ -274,48 +277,61 @@ impl Installed {
             .unwrap()
             .as_millis() as i64;
         let clock = Arc::new(kyubi_nexo::testing::TestClock(AtomicI64::new(now)));
-        let copies = kyubi_nexo::testing::MemoryCopies::default();
-        let service = kyubi_nexo::Service::start(settings, clock, ca, Box::new(copies.clone()))
+        let far = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let certificates = directory.path().to_owned();
+        let (copies, service, server, endpoint) = far
+            .spawn(async move {
+                let copies = kyubi_nexo::testing::MemoryCopies::default();
+                let service =
+                    kyubi_nexo::Service::start(settings, clock, ca, Box::new(copies.clone()))
+                        .await
+                        .unwrap();
+                let mut door = kyubi_front_door::settings::Settings::bundled().unwrap();
+                door.bind = "127.0.0.1:0".parse().unwrap();
+                door.identities[0].reference = "fixture:admin".into();
+                door.tls = Some(kyubi_front_door::settings::Tls {
+                    certificate: certificates.join("server.pem"),
+                    private_key_reference: "fixture:server".into(),
+                    client_ca: Some(certificates.join("ca.pem")),
+                });
+                door.limits.body_bytes = NonZeroUsize::new(8_388_608).unwrap();
+                door.limits.reply_bytes = door.limits.body_bytes;
+                let credentials = Secrets(BTreeMap::from([
+                    ("fixture:admin".into(), secret("fixture-human-token")),
+                    (
+                        "fixture:server".into(),
+                        secret(server_identity.private_key_pem().unwrap().to_string()),
+                    ),
+                ]));
+                let engine = kyubi_front_door::Engine {
+                    link: Some(if bad {
+                        Arc::new(WrongConfirmation(service.clone()))
+                    } else {
+                        service.clone()
+                    }),
+                    link_admin: Some(service.clone()),
+                    look: service.clone(),
+                    audit: service.clone(),
+                    jobs: None,
+                    run: None,
+                    setup: None,
+                    context: None,
+                    act: None,
+                    move_data: None,
+                };
+                let server = kyubi_front_door::Server::bind(door, engine, Arc::new(credentials))
+                    .await
+                    .unwrap();
+                let endpoint = format!("https://{}/v1/link", server.local_addr().unwrap());
+                let server = tokio::spawn(server.serve(std::future::pending()));
+                (copies, service, server, endpoint)
+            })
             .await
             .unwrap();
-        let mut door = kyubi_front_door::settings::Settings::bundled().unwrap();
-        door.bind = "127.0.0.1:0".parse().unwrap();
-        door.identities[0].reference = "fixture:admin".into();
-        door.tls = Some(kyubi_front_door::settings::Tls {
-            certificate: directory.path().join("server.pem"),
-            private_key_reference: "fixture:server".into(),
-            client_ca: Some(directory.path().join("ca.pem")),
-        });
-        door.limits.body_bytes = NonZeroUsize::new(8_388_608).unwrap();
-        door.limits.reply_bytes = door.limits.body_bytes;
-        let credentials = Secrets(BTreeMap::from([
-            ("fixture:admin".into(), secret("fixture-human-token")),
-            (
-                "fixture:server".into(),
-                secret(server_identity.private_key_pem().unwrap().to_string()),
-            ),
-        ]));
-        let engine = kyubi_front_door::Engine {
-            link: Some(if bad {
-                Arc::new(WrongConfirmation(service.clone()))
-            } else {
-                service.clone()
-            }),
-            link_admin: Some(service.clone()),
-            look: service.clone(),
-            audit: service.clone(),
-            jobs: None,
-            run: None,
-            setup: None,
-            context: None,
-            act: None,
-            move_data: None,
-        };
-        let server = kyubi_front_door::Server::bind(door, engine, Arc::new(credentials))
-            .await
-            .unwrap();
-        let endpoint = format!("https://{}/v1/link", server.local_addr().unwrap());
-        let server = tokio::spawn(server.serve(std::future::pending()));
         let ca_bytes = tokio::fs::read(directory.path().join("ca.pem"))
             .await
             .unwrap();
@@ -346,6 +362,7 @@ impl Installed {
             confirmed: Arc::default(),
             service,
             server,
+            far: Some(far),
             admin,
             box_client: enrolled.client,
             draft: enrolled.draft,
@@ -360,6 +377,9 @@ impl Drop for Installed {
     fn drop(&mut self) {
         self.copies.available(true);
         self.server.abort();
+        if let Some(far) = self.far.take() {
+            far.shutdown_background();
+        }
     }
 }
 #[async_trait]

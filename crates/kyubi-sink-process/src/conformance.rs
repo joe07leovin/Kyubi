@@ -995,9 +995,13 @@ pub async fn load_case<F: Fixture + 'static>(fixture: Arc<F>, case: LoadCase) {
 
 /// The package's real session behind a far side that takes `per_record` for each record
 /// before it confirms the batch. A batch cut off by the deadline reached nobody.
+/// With `answers_within` set, a far side whose time fits inside it receives the batch at
+/// once and holds the confirmation until its time has passed, as a real far side works
+/// while the package finishes its own round trip; one that cannot fit never receives it.
 struct Slow {
     session: Box<dyn Delivery>,
     per_record: Duration,
+    answers_within: Option<Duration>,
 }
 #[async_trait]
 impl Delivery for Slow {
@@ -1009,7 +1013,17 @@ impl Delivery for Slow {
     }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
         let records = u32::try_from(envelopes.len()).unwrap();
-        timed(tokio::time::sleep(self.per_record * records)).await;
+        let far_side = self.per_record * records;
+        if self
+            .answers_within
+            .is_some_and(|deadline| far_side < deadline)
+        {
+            let sent = tokio::time::Instant::now();
+            let answer = self.session.deliver(envelopes).await;
+            timed(tokio::time::sleep_until(sent + far_side)).await;
+            return answer;
+        }
+        timed(tokio::time::sleep(far_side)).await;
         self.session.deliver(envelopes).await
     }
     async fn maintain(&mut self) -> Result<(), Error> {
@@ -1055,6 +1069,7 @@ pub async fn slow<F: Fixture + 'static>(fixture: Arc<F>) {
         let mut session = Slow {
             session: fixture.open(log.log()).await.unwrap(),
             per_record,
+            answers_within: Some(Duration::from_millis(deadline)),
         };
         loop {
             match sink.turn(&mut log, &mut session).await {
@@ -1106,6 +1121,7 @@ pub async fn slow<F: Fixture + 'static>(fixture: Arc<F>) {
         let mut session = Slow {
             session: fixture.open(stuck_log.log()).await.unwrap(),
             per_record: Duration::from_millis(deadline * 2),
+            answers_within: Some(Duration::from_millis(deadline)),
         };
         let result = sink.turn(&mut stuck_log, &mut session).await;
         let _ = session.close().await;
@@ -1186,6 +1202,7 @@ pub async fn adaptive<F: Fixture + 'static>(fixture: Arc<F>) {
         let mut session = Slow {
             session: fixture.open(log.log()).await.unwrap(),
             per_record: Duration::ZERO,
+            answers_within: None,
         };
         while sink.position().map_or(0, SeqId::get) < until {
             let at = sink.position().map_or(0, SeqId::get);
