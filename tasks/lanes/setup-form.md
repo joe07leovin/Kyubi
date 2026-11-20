@@ -1,5 +1,5 @@
 # Set up a site, the Form: add an adapter and a source end to end from the screen
-Status: BUILT (v27 screens pass, web only, 2026-11-20); before: BUILT, owner checkpoint 3 (steps 2-6 built after checkpoint 2 was approved; the gaps listed below are for the owner)
+Status: BUILT (v27 screens, review round 3 approved with two fixes, 2026-11-20); waits for the reviewer's laptop run
 Brief: (owner 2026-11-18: "we go first with the form"; shown to the owner before build;
 secrets typed in the Form, owner 2026-11-19: "like MQTT Explorer does")
 
@@ -583,3 +583,16 @@ rule-edit, rule-history, rule-promote, ask-rules, decisions added). Tutorial upd
 Proof: `python3 tools/checks.py web` on 8888a47 passed: typecheck, lint, build, 147 vitest in 21
 files (4 skipped), built-file check, licences, advisories, Cypress design-system 5 of 5:
 "CHECKED: web type check, lint, build, tests, licences, advisories and browser design checks".
+
+### Round 3 fixes, 2026-11-20 (approved with two fixes)
+1. Change tab: a removed line has a neutral dashed edge (--edge-3) and crossed-out text in
+   --fg-2; never --signal (red is alarm only).
+2. Decisions: one source for the count. app/decisions.ts counts the names Kyubi is not sure of
+   plus the rule versions waiting for approval; the rail and the screen's All both read it (test:
+   the rail's Decisions count equals All).
+Screenshots re-taken (72; the rail count shows on every screen).
+Proof: `python3 tools/checks.py web` on b63a1f3 passed: typecheck, lint, build, 147 vitest in 21
+files (4 skipped), built-file check, licences, advisories, Cypress design-system 5 of 5:
+"CHECKED: web type check, lint, build, tests, licences, advisories and browser design checks".
+The lane now waits for the reviewer's laptop run (python tools/affected.py, Cypress there, and
+the Windows-only sealed-log test owed since round 1).
