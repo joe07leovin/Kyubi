@@ -420,18 +420,14 @@ fn a_source_is_added_from_the_package_fields_and_its_secret_goes_only_to_the_sto
             .expose(),
         "Hunter2-secret"
     );
-    // ...and nowhere else in the state folder: not the draft, the review drafts or the logs.
-    let mut seen = Vec::new();
-    for entry in walkdir(&kyubi_base::state::dir(&config)) {
-        if std::fs::read(&entry)
-            .unwrap()
-            .windows(14)
-            .any(|w| w == b"Hunter2-secret")
-        {
-            seen.push(entry);
-        }
-    }
+    // ...and nowhere else in the state folder: not the draft or the review drafts (the sealed
+    // logs are read through their reader once the engine has closed them, below).
+    let (seen, logs) = files_holding(&kyubi_base::state::dir(&config), b"Hunter2-secret");
     assert!(seen.is_empty(), "{seen:?}");
+    assert!(
+        !logs.is_empty(),
+        "the state folder holds no sealed log to check"
+    );
     run(async {
         // Changed, then the source removed: its secret leaves the store with it.
         step(&ports, &alice, secret("password", Some("Second-secret")))
@@ -460,6 +456,26 @@ fn a_source_is_added_from_the_package_fields_and_its_secret_goes_only_to_the_sto
             .is_err()
     );
     assert!(draft(&ports).draft.sources.is_empty());
+    // Nor in any sealed log: every sealed record's bytes, read through the log's own reader once
+    // the engine that writes them has closed (its open segment is locked while it runs).
+    drop(ports);
+    for log in logs {
+        let records = sealed_records(&log);
+        assert!(
+            !records.is_empty(),
+            "no sealed record was read from {}",
+            log.display()
+        );
+        for secret in [b"Hunter2-secret".as_slice(), b"Second-secret".as_slice()] {
+            assert!(
+                !records
+                    .iter()
+                    .any(|r| r.windows(secret.len()).any(|w| w == secret)),
+                "a secret is in the sealed log {}",
+                log.display()
+            );
+        }
+    }
 }
 
 #[test]
@@ -519,6 +535,51 @@ fn a_test_or_browse_that_cannot_reach_the_device_says_why_and_changes_nothing_el
         assert!(!cause.is_empty() && !cause.contains('\n'), "{cause}");
     });
     assert_eq!(std::fs::read(&config).unwrap(), running);
+}
+
+/// The plain files under `state` that hold `needle`, read as bytes, and the sealed logs there
+/// (folders with a MANIFEST), which are left to their own reader: their writer holds the open
+/// segment while it runs, and Windows will not let another reader read past that lock.
+fn files_holding(state: &Path, needle: &[u8]) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let files = walkdir(state);
+    let logs: Vec<PathBuf> = files
+        .iter()
+        .filter(|f| {
+            f.file_name()
+                .is_some_and(|n| n == kyubi_wal::names::MANIFEST_FILE)
+        })
+        .filter_map(|f| f.parent().map(Path::to_path_buf))
+        .collect();
+    let seen = files
+        .into_iter()
+        .filter(|f| !logs.iter().any(|log| f.starts_with(log)))
+        .filter(|f| {
+            std::fs::read(f)
+                .unwrap()
+                .windows(needle.len())
+                .any(|w| w == needle)
+        })
+        .collect();
+    (seen, logs)
+}
+
+/// Every sealed record of a closed log, as its bytes, through the log's own reader. The writer
+/// seals its last records as it closes, so they are read once they appear.
+fn sealed_records(log: &Path) -> Vec<Vec<u8>> {
+    let started = std::time::Instant::now();
+    loop {
+        let records: Vec<Vec<u8>> = kyubi_base::log_view::open(log)
+            .unwrap()
+            .rows_since_blocking(None, kyubi_core::Limit::new(10_000).unwrap())
+            .unwrap()
+            .iter()
+            .map(|r| r.to_bytes())
+            .collect();
+        if !records.is_empty() || started.elapsed() > std::time::Duration::from_secs(10) {
+            return records;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
 }
 
 fn walkdir(dir: &Path) -> Vec<PathBuf> {
