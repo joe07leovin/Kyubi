@@ -47,11 +47,14 @@ def workspace() -> tuple[dict[str, pathlib.Path], dict[str, set[str]]]:
 def touched_crates(files: list[str], dirs: dict[str, pathlib.Path]) -> tuple[set[str], bool]:
     crates: set[str] = set()
     web = False
+    everything = False
     for name in files:
         path = (ROOT / name).resolve()
         parts = pathlib.Path(name).parts
         if name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml") or parts[:1] == (".cargo",):
-            return set(dirs), web or False
+            # Every crate is affected, but keep looking: a web change still needs the web checks.
+            everything = True
+            continue
         if parts[:1] == ("web",):
             web = True
         owner = [c for c, d in dirs.items() if d in path.parents or d == path]
@@ -63,7 +66,7 @@ def touched_crates(files: list[str], dirs: dict[str, pathlib.Path]) -> tuple[set
                 if any(needle in f.read_text(encoding="utf-8", errors="ignore")
                        for f in folder.rglob("*.rs")):
                     crates.add(crate)
-    return crates, web
+    return (set(dirs) if everything else crates), web
 
 
 def with_dependents(crates: set[str], dependents: dict[str, set[str]]) -> set[str]:

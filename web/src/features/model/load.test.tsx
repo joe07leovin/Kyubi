@@ -39,5 +39,6 @@ describe('2,000 unsure tags', () => {
     const mean = turns.reduce((a, b) => a + b, 0) / turns.length;
     console.info(`2,000 unsure tags: ${String(turns.length)} pages; first ${turns[0]?.toFixed(0) ?? ''} ms, mean ${mean.toFixed(0)} ms, slowest ${slowest.toFixed(0)} ms`);
     expect(slowest).toBeLessThan(BUDGET_MS);
-  });
+    // The test may take as long as its pages are allowed to: every turn within the budget.
+  }, (TAGS / PAGE + 1) * BUDGET_MS);
 });
