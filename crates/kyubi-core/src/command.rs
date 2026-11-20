@@ -735,3 +735,5 @@ impl std::fmt::Display for CommandAudit {
         }
     }
 }
+
+crate::kinds::record_kind!(CommandAudit, "CommandAudit");

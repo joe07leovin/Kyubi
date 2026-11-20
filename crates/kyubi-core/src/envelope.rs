@@ -11,6 +11,12 @@ use crate::record::Record;
 /// hash, so an `Envelope` value always carries a hash that matches its
 /// contents. Whether it links correctly to its predecessor is checked by the
 /// chain, not by the envelope alone.
+///
+/// Stored form: `id ‖ prev_hash ‖ [site header] ‖ kind ‖ body ‖ hash`, and the hash covers
+/// `ENVELOPE_TAG ‖` everything before it. A site is sealed in a header before the kind (frame
+/// code `SITE`), so the body ends where the hash starts and the core never opens it to find
+/// the end. Logs sealed earlier carry the site after the body; that layout is still read and
+/// re-encoded byte for byte.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Envelope {
     id: SeqId,
@@ -18,31 +24,39 @@ pub struct Envelope {
     record: Record,
     hash: Hash32,
     site: Option<crate::EdgeId>,
+    site_after_body: bool,
 }
 
 impl Envelope {
     /// Seals `record` at position `id`, linked to the envelope whose hash is `prev_hash`.
     pub fn seal(id: SeqId, prev_hash: Hash32, record: Record) -> Self {
-        let hash = compute_hash(id, &prev_hash, &record, None);
-        Self {
-            id,
-            prev_hash,
-            record,
-            hash,
-            site: None,
-        }
+        Self::sealed(id, prev_hash, record, None, false)
     }
 
     /// Seal with an enrolled site identity. Existing, unassigned envelopes remain byte-identical.
     pub fn seal_at_site(id: SeqId, prev_hash: Hash32, record: Record, site: crate::EdgeId) -> Self {
-        let hash = compute_hash(id, &prev_hash, &record, Some(&site));
-        Self {
+        Self::sealed(id, prev_hash, record, Some(site), false)
+    }
+
+    fn sealed(
+        id: SeqId,
+        prev_hash: Hash32,
+        record: Record,
+        site: Option<crate::EdgeId>,
+        site_after_body: bool,
+    ) -> Self {
+        let mut envelope = Self {
             id,
             prev_hash,
             record,
-            hash,
-            site: Some(site),
-        }
+            hash: Hash32::from_bytes([0; 32]),
+            site,
+            site_after_body,
+        };
+        let mut enc = Encoder::new(ENVELOPE_TAG);
+        envelope.encode_body(&mut enc);
+        envelope.hash = enc.finish();
+        envelope
     }
 
     /// Site covered by this seal; pre-enrolment records belong to their original box.
@@ -76,14 +90,17 @@ impl Envelope {
         record: Record,
         stored: Hash32,
     ) -> Result<Self, EnvelopeError> {
-        let envelope = Self::seal(id, prev_hash, record);
-        if envelope.hash == stored {
-            Ok(envelope)
+        Self::seal(id, prev_hash, record).verified(stored)
+    }
+
+    fn verified(self, stored: Hash32) -> Result<Self, EnvelopeError> {
+        if self.hash == stored {
+            Ok(self)
         } else {
             Err(EnvelopeError::HashMismatch {
-                id,
+                id: self.id,
                 stored,
-                computed: envelope.hash,
+                computed: self.hash,
             })
         }
     }
@@ -103,6 +120,33 @@ impl Envelope {
         &self.record
     }
 
+    /// The record's kind, read from the frame; a reader filters on it without opening bodies.
+    pub fn kind(&self) -> crate::Kind {
+        self.record.kind()
+    }
+
+    /// Opens the record as `T`, decoded by `T` alone; `None` when the kind is not one of `T`'s.
+    pub fn open<T: crate::RecordKind>(&self) -> Option<Result<T, DecodeError>> {
+        let kind = self.kind();
+        let name = kind.name()?;
+        let version = match &kind {
+            crate::Kind::Named(named) => named.version(),
+            crate::Kind::Code(_) => T::VERSION,
+        };
+        if !T::NAMES.contains(&name) {
+            return None;
+        }
+        let mut body = Encoder::default();
+        self.record.encode(&mut body);
+        let body = body.into_bytes();
+        let mut dec = Decoder::new(&body);
+        Some(
+            crate::Kind::decode(&mut dec)
+                .and_then(|_| T::decode_body(name, version, &mut dec))
+                .and_then(|value| dec.finish().map(|()| value)),
+        )
+    }
+
     /// SHA-256 over the canonical encoding of id, prev_hash and record.
     pub fn hash(&self) -> &Hash32 {
         &self.hash
@@ -113,13 +157,7 @@ impl Envelope {
     /// `ENVELOPE_TAG ‖ body` (see ADR 0003).
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut enc = Encoder::default();
-        encode_body(
-            &mut enc,
-            self.id,
-            &self.prev_hash,
-            &self.record,
-            self.site.as_ref(),
-        );
+        self.encode_body(&mut enc);
         enc.hash(&self.hash);
         enc.into_bytes()
     }
@@ -132,12 +170,27 @@ impl Envelope {
 
     /// Exact stored size, including an enrolled site if present.
     pub fn stored_size(&self) -> usize {
-        Self::stored_len(&self.record) + self.site.as_ref().map_or(0, |s| 1 + 4 + s.as_str().len())
+        Self::stored_len(&self.record) + self.site.as_ref().map_or(0, |s| 1 + 8 + s.as_str().len())
     }
 
-    /// Reads the storage form back, then verifies the stored hash through
-    /// [`Envelope::from_parts`]. Rejects truncated input, trailing bytes,
-    /// unknown codes and invalid values.
+    /// The kind of a stored envelope, read from its frame without opening the body or checking
+    /// the seal: for filtering before a full [`Envelope::decode`].
+    ///
+    /// # Errors
+    /// The frame is truncated or names an unusable kind.
+    pub fn kind_of(bytes: &[u8]) -> Result<crate::Kind, DecodeError> {
+        let mut dec = Decoder::new(bytes);
+        dec.u64()?;
+        dec.hash()?;
+        if bytes.get(dec.position()) == Some(&crate::kinds::SITE) {
+            dec.u8()?;
+            dec.text()?;
+        }
+        crate::Kind::decode(&mut dec)
+    }
+
+    /// Reads the storage form back, then verifies the stored hash. Rejects truncated input,
+    /// trailing bytes and invalid values; a kind this build does not read is kept unopened.
     ///
     /// # Errors
     /// The bytes are malformed, contain an invalid record, or fail the envelope seal.
@@ -145,54 +198,49 @@ impl Envelope {
         let mut dec = Decoder::new(bytes);
         let id = SeqId::new(dec.u64()?)?;
         let prev_hash = dec.hash()?;
-        let record = Record::decode(&mut dec)?;
-        let site = if dec.remaining() > 32 {
+        let mut site = None;
+        if bytes.get(dec.position()) == Some(&crate::kinds::SITE) {
+            dec.u8()?;
+            site = Some(crate::EdgeId::new(dec.text()?)?);
+        }
+        let record = Record::decode(&mut dec, 32)?;
+        let site_after_body = site.is_none() && dec.remaining() > 32;
+        if site_after_body {
             dec.code("envelope extension", |code| (code == 1).then_some(()))?;
-            Some(crate::EdgeId::new(dec.text()?)?)
-        } else {
-            None
-        };
+            site = Some(crate::EdgeId::new(dec.text()?)?);
+        }
         let stored = dec.hash()?;
         dec.finish()?;
-        let envelope = match site {
-            Some(site) => Self::seal_at_site(id, prev_hash, record, site),
-            None => Self::seal(id, prev_hash, record),
+        let code = match &record {
+            Record::Unknown(unknown) => Some(unknown.kind().code()),
+            _ => None,
         };
-        if envelope.hash != stored {
-            return Err(EnvelopeError::HashMismatch {
-                id,
-                stored,
-                computed: envelope.hash,
+        Self::sealed(id, prev_hash, record, site, site_after_body)
+            .verified(stored)
+            .map_err(|error| match code {
+                // An unopened kind whose seal fails is not evidence of anything.
+                Some(code) => DecodeError::UnknownCode {
+                    field: "record type",
+                    code,
+                },
+                None => error.into(),
+            })
+    }
+
+    fn encode_body(&self, enc: &mut Encoder) {
+        enc.u64(self.id.get()).hash(&self.prev_hash);
+        match &self.site {
+            Some(site) if !self.site_after_body => {
+                enc.u8(crate::kinds::SITE).text(site.as_str());
+                self.record.encode(enc);
             }
-            .into());
+            Some(site) => {
+                self.record.encode(enc);
+                enc.u8(1).text(site.as_str());
+            }
+            None => self.record.encode(enc),
         }
-        Ok(envelope)
     }
-}
-
-fn encode_body(
-    enc: &mut Encoder,
-    id: SeqId,
-    prev_hash: &Hash32,
-    record: &Record,
-    site: Option<&crate::EdgeId>,
-) {
-    enc.u64(id.get()).hash(prev_hash);
-    record.encode(enc);
-    if let Some(site) = site {
-        enc.u8(1).text(site.as_str());
-    }
-}
-
-fn compute_hash(
-    id: SeqId,
-    prev_hash: &Hash32,
-    record: &Record,
-    site: Option<&crate::EdgeId>,
-) -> Hash32 {
-    let mut enc = Encoder::new(ENVELOPE_TAG);
-    encode_body(&mut enc, id, prev_hash, record, site);
-    enc.finish()
 }
 
 #[cfg(test)]

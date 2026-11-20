@@ -74,3 +74,30 @@ Affected run (69 crates, 42 min): fmt ok, clippy ok, architecture ok, tests 2,27
 ("lock is held by another writer" on restart). It passed in the run before and in 3 reruns on
 its own: an intermittent fault in that test or its restart (not touched here), reported, not fixed.
 `AFFECTED RUN FAILED: base origin/main, 69 crates, head 3b218be` for those two only.
+
+### 3c open records (still one crate)
+Envelope: `id ‖ prev ‖ [site header] ‖ kind ‖ body ‖ hash`; the seal covers exactly those bytes,
+so verifying never opens a body. New site-bearing writes put the site in a header (frame code
+254) before the kind; logs with the site after the body are still read and re-encoded byte for
+byte (`site_after_body`). Kinds table is data (`config/kinds.toml`: `[frame]` site 254, named
+255, `named_max_bytes` 128, then code/name/owner rows), checked by one function
+(`kinds::table::check`) at build and in tests. `Kind` (listed code or named kind + version),
+`RecordKind` (owner-only codec: `NAMES`, `VERSION`, encode/decode body), registered for every
+listed kind; `Record::of(&T)` seals any kind, `envelope.open::<T>()` opens it,
+`Envelope::kind_of(bytes)` reads the kind without opening the body. A kind this build does not
+read is `Record::Unknown` (exact body kept, verified, exported unchanged, shown "unknown kind N
+(not installed)" in the log view; left out of inspect evidence, which names a built-in type).
+Fixed in passing: `stored_size` counted a site's length prefix as 4 bytes, it is 8.
+Proof tests (kyubi-core `tests/open_records.rs`): old log byte for byte (240 envelopes sealed by
+3b's code, 48 with the site after the body; covers raw, gap, check, tombstone, mapping, gap
+recovery, command audit; the other kinds stay frozen by the existing known-answer files);
+site header; unknown kind kept, verified and copied; named kind opened only by its owner;
+body that lies about its length refused, log verifies up to it; oversized kind name refused at
+the limit before it is read; code collision refused at load. Rule 6 test now checks every
+listed kind is registered once, by its owner.
+Kind filter vs full decode (core, release, this container): 480,000 frames, 1.9 ms vs 240 ms.
+Rules replay on the laptop case not run here (Windows laptop).
+Core lines: 20,963 (ceiling 21,000 until 3e).
+Affected run (69 crates, 43 min): fmt ok, clippy ok, architecture ok (28), tests 2,278 passed,
+1 failed: the storage refusal above. `AFFECTED RUN FAILED: base origin/main, 69 crates, head fc08c79`
+for that one only.

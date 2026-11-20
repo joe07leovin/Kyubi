@@ -287,3 +287,5 @@ impl std::fmt::Display for BusinessExecutionRecord {
         )
     }
 }
+
+crate::kinds::record_kind!(BusinessExecutionRecord, "BusinessExecution");

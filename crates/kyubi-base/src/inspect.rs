@@ -294,7 +294,8 @@ impl EvidenceRead for Backend {
                         additions.push(row.id());
                     }
                 }
-                if !indexed || business {
+                // Evidence names a kind this build reads; the log view shows the others as unknown.
+                if (!indexed || business) && row.record().record_type().is_some() {
                     let evidence = preview_declared(reader.log(), &row, policy, &resources);
                     if filter.matches(&evidence) {
                         records.push(evidence);
@@ -502,7 +503,11 @@ fn preview_with_policy(
         },
         hash: *row.hash(),
         previous: *row.prev_hash(),
-        kind: row.record().kind(),
+        // Callers pass only kinds this build reads (see the page scan); never reached otherwise.
+        kind: row
+            .record()
+            .record_type()
+            .unwrap_or(kyubi_core::RecordType::RawPayload),
         at: None,
         device: None,
         channel: None,
@@ -610,6 +615,9 @@ fn preview_with_policy(
         }
         Record::Rules(r) => {
             e.summary = format!("{:?}", r.kind());
+        }
+        Record::Unknown(r) => {
+            e.summary = r.kind().describe();
         }
         Record::BusinessExecution(r) => {
             e.at = Some(r.at());

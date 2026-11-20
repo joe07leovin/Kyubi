@@ -4,6 +4,15 @@
 # architecture test). A new kind from a feature or package uses the named kind (255): its
 # name and version travel in the record, so it needs no row here.
 
+# Frame codes: a byte where a kind code stands that is not a kind.
+[frame]
+# A site header: the sealing site's name follows, then the kind.
+site = 254
+# A named kind: its name and version follow, then the body.
+named = 255
+# Longest named-kind name; a longer one is refused before it is read.
+named_max_bytes = 128
+
 [[kind]]
 code = 1
 name = "RawPayload"

@@ -97,3 +97,16 @@ impl MappingChange {
         })
     }
 }
+
+impl crate::RecordKind for MappingChange {
+    const NAMES: &'static [&'static str] = &["MappingChange", "MappingChangeProvenance"];
+    fn name(&self) -> &'static str {
+        Self::NAMES[usize::from(self.provenance.is_some())]
+    }
+    fn encode_body(&self, enc: &mut Encoder) {
+        self.encode(enc);
+    }
+    fn decode_body(name: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        Self::decode(dec, name == Self::NAMES[1])
+    }
+}

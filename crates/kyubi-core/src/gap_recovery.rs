@@ -281,6 +281,19 @@ impl GapRecovery {
     }
 }
 
+impl crate::RecordKind for GapRecovery {
+    const NAMES: &'static [&'static str] = &["GapRecovery", "GapRecoveryDedupe"];
+    fn name(&self) -> &'static str {
+        Self::NAMES[usize::from(self.dedupe.is_some())]
+    }
+    fn encode_body(&self, enc: &mut Encoder) {
+        self.encode(enc);
+    }
+    fn decode_body(name: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        Self::decode(dec, name == Self::NAMES[1])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

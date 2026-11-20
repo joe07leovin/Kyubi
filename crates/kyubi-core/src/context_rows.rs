@@ -520,3 +520,5 @@ fn read_fields(d: &mut Decoder<'_>) -> Result<BTreeMap<String, Option<String>>, 
     }
     Ok(out)
 }
+
+crate::kinds::record_kind!(Snapshot, "ContextSnapshot");

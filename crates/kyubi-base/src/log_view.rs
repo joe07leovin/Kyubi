@@ -709,6 +709,11 @@ impl Line {
                 time: None,
                 what: What::Other(format!("{:?}", value.kind())),
             },
+            Record::Unknown(value) => Self {
+                id,
+                time: None,
+                what: What::Other(value.kind().describe()),
+            },
             Record::BusinessExecution(value) => Self {
                 id,
                 time: Some(value.at()),

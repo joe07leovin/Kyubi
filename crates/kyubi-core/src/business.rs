@@ -271,6 +271,8 @@ pub enum BusinessError {
     PayloadTooLarge,
 }
 
+crate::kinds::record_kind!(BusinessObservation, "BusinessObservation");
+
 #[cfg(test)]
 mod tests {
     use super::*;

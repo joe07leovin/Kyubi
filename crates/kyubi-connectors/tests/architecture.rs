@@ -34,7 +34,7 @@ const CORE_FAMILY: &[(&str, Tier)] = &[(CORE, Tier::Contract)];
 const FEATURE_USES: &[(&str, &str)] = &[];
 
 /// Core modules that are the contract and stay (design, Groups: "core (stays)").
-const CORE_CONTRACT_MODULES: [&str; 16] = [
+const CORE_CONTRACT_MODULES: [&str; 17] = [
     "chain",
     "channel",
     "encoding",
@@ -43,6 +43,7 @@ const CORE_CONTRACT_MODULES: [&str; 16] = [
     "event",
     "gap",
     "id",
+    "kinds",
     "log",
     "measurement",
     "ports",
@@ -1224,7 +1225,17 @@ fn workspace_has_no_dependency_cycle() {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct KindTable {
+    frame: Frame,
     kind: Vec<KindRow>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Frame {
+    site: u8,
+    named: u8,
+    #[serde(rename = "named_max_bytes")]
+    _named_max_bytes: usize,
 }
 
 #[derive(serde::Deserialize)]
@@ -1240,11 +1251,11 @@ fn kind_table(meta: &Metadata) -> KindTable {
     toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
-/// Where each record kind's decoder is registered: the `Name = code` rows of the core's
-/// closed `RecordType` list (until step 3c replaces it with registered kinds).
-fn registered_kinds(meta: &Metadata) -> Vec<(String, String, u8)> {
+/// Every `RecordKind` registration in the workspace: (crate, kind name). A registration is
+/// `record_kind!(Type, "Name")` or a `NAMES` list in an `impl RecordKind`.
+fn registered_kinds(meta: &Metadata) -> BTreeSet<(String, String)> {
     let ws = workspace_packages(meta);
-    let mut found = Vec::new();
+    let mut found = BTreeSet::new();
     for (crate_name, package) in &ws {
         let mut files = Vec::new();
         rust_files(
@@ -1258,23 +1269,34 @@ fn registered_kinds(meta: &Metadata) -> Vec<(String, String, u8)> {
         );
         for file in files {
             let text = std::fs::read_to_string(&file).unwrap();
-            let Some(start) = text.find("pub enum RecordType {") else {
-                continue;
-            };
-            let body = &text[start..start + text[start..].find("\n}").unwrap()];
-            for line in body.lines().skip(1) {
-                let line = line.trim().trim_end_matches(',');
-                if let Some((name, code)) = line.split_once(" = ") {
-                    found.push((crate_name.clone(), name.to_owned(), code.parse().unwrap()));
+            let mut lists = Vec::new();
+            for (at, _) in text.match_indices("record_kind!(") {
+                let call = &text[at..at + text[at..].find(')').unwrap()];
+                if let Some((_, name)) = call.split_once(", \"") {
+                    lists.push(name.trim_end_matches('"').to_owned());
                 }
             }
+            for (at, _) in text.match_indices("const NAMES: &'static [&'static str] = &[") {
+                let list = &text[at..at + text[at..].find("];").unwrap()];
+                let list = list.split_once("= &[").unwrap().1;
+                lists.extend(
+                    list.split(',')
+                        .map(|n| n.trim().trim_matches('"').to_owned()),
+                );
+            }
+            found.extend(
+                lists
+                    .into_iter()
+                    .filter(|n| !n.is_empty() && !n.starts_with('$'))
+                    .map(|n| (crate_name.clone(), n)),
+            );
         }
     }
     found
 }
 
-/// Rules 6: codes in kinds.toml are unique, 255 stays the named kind, and every owner is a
-/// workspace crate that registers exactly that kind under that code.
+/// Rules 6: codes in kinds.toml are unique, the frame codes are no kind, and every owner is a
+/// workspace crate that registers that kind, and is the only crate that does.
 #[test]
 fn kind_table_codes_are_unique_and_owned_by_the_registering_crate() {
     let meta = metadata();
@@ -1285,23 +1307,28 @@ fn kind_table_codes_are_unique_and_owned_by_the_registering_crate() {
     for row in &table.kind {
         assert!(codes.insert(row.code), "code {} is used twice", row.code);
         assert!(names.insert(&row.name), "kind {} is listed twice", row.name);
-        assert_ne!(row.code, 255, "255 is the named kind, never a listed code");
+        assert!(
+            ![table.frame.site, table.frame.named].contains(&row.code),
+            "code {} is a frame code, never a listed kind",
+            row.code
+        );
         assert!(
             ws.contains_key(&row.owner),
             "owner {} is no workspace crate",
             row.owner
         );
     }
-    let listed: BTreeSet<(String, String, u8)> = table
-        .kind
-        .iter()
-        .map(|r| (r.owner.clone(), r.name.clone(), r.code))
-        .collect();
-    let registered: BTreeSet<_> = registered_kinds(&meta).into_iter().collect();
-    assert_eq!(
-        listed, registered,
-        "kinds.toml and the registered kinds differ (owner, name, code)"
-    );
+    let registered = registered_kinds(&meta);
+    for row in &table.kind {
+        let by: Vec<_> = registered.iter().filter(|(_, n)| *n == row.name).collect();
+        assert_eq!(
+            by,
+            vec![&(row.owner.clone(), row.name.clone())],
+            "kind {} must be registered once, by its owner {}",
+            row.name,
+            row.owner
+        );
+    }
 }
 
 /// Rules 5: a record kind is decoded only by its owning crate: no crate but the owner turns a

@@ -77,6 +77,8 @@ mod gap;
 mod gap_recovery;
 mod id;
 mod import;
+/// Record kinds: the table, named kinds and the owner-only codec.
+pub mod kinds;
 mod kokonoe_position;
 mod log;
 mod measurement;
@@ -100,6 +102,7 @@ pub use channel::{
     ChannelAddress, ChannelId, DeviceId, PayloadEncoding, ScalarValue, SourceChannel,
 };
 pub use context_audit::{ApprovedBy, MappingChange, Provenance};
+pub use encoding::{Decoder, Encoder};
 pub use envelope::Envelope;
 pub use error::{
     AdapterError, ChainError, ChainFault, DecodeError, EnvelopeError, ImportError, LogStoreError,
@@ -113,6 +116,7 @@ pub use gap_recovery::{
 };
 pub use id::{Hash32, Limit, SeqId};
 pub use import::{ImportPlan, ImportReceipt, plan_import};
+pub use kinds::{Kind, NamedKind, RecordKind};
 pub use kokonoe_position::{
     AckTracker, KokonoePosition, OutOfOrder, POSITION_LEN, POSITION_MAGIC, POSITION_VERSION,
     PositionError,
@@ -128,7 +132,9 @@ pub use ports::{
 pub use reading::{
     LateDelivery, LateReason, Payload, QualityClass, RawReading, SourceMessageId, SourceQuality,
 };
-pub use record::{ActorId, CheckId, CheckOutcome, Record, RecordType, TombstoneReason};
+pub use record::{
+    ActorId, CheckId, CheckOutcome, Record, RecordType, TombstoneReason, UnknownRecord,
+};
 pub use time::{MonoNs, RunId, TimestampMs};
 
 pub mod runtime_config;

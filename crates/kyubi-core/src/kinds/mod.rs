@@ -1,0 +1,192 @@
+//! Record kinds: what a sealed frame says it holds, and who may open it.
+//!
+//! The core seals, chains and verifies a record's bytes without opening its body. A kind is a
+//! code listed in the kinds table (`config/kinds.toml`, data: code, name, owner) or a named kind
+//! (frame code `NAMED`, then its name and version), which needs no central number. Only the
+//! crate that owns a kind encodes and decodes its body, through [`RecordKind`].
+
+pub mod table;
+
+use crate::encoding::{Decoder, Encoder};
+use crate::error::DecodeError;
+
+include!(concat!(env!("OUT_DIR"), "/kinds_table.rs"));
+
+/// A record kind as its frame names it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// A code listed in the kinds table, or one this build does not list.
+    Code(u8),
+    /// A named kind: its name and version travel in the record.
+    Named(NamedKind),
+}
+
+/// Name and version of a named kind, bounded by the table's `named_max_bytes`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct NamedKind {
+    name: String,
+    version: u32,
+}
+
+impl NamedKind {
+    /// A named kind; the name is printable text of at most the table's limit.
+    ///
+    /// # Errors
+    /// The name is empty, holds control characters, or exceeds the limit.
+    pub fn new(name: impl Into<String>, version: u32) -> Result<Self, DecodeError> {
+        let name = name.into();
+        if name.len() > NAMED_MAX_BYTES {
+            return Err(DecodeError::Oversized {
+                field: "kind name",
+                limit: NAMED_MAX_BYTES,
+            });
+        }
+        if name.trim().is_empty() || name.chars().any(char::is_control) {
+            return Err(DecodeError::UnknownCode {
+                field: "kind name",
+                code: NAMED,
+            });
+        }
+        Ok(Self { name, version })
+    }
+
+    /// The kind's name.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The version its body was written in; its own decoder reads it or refuses it.
+    pub fn version(&self) -> u32 {
+        self.version
+    }
+}
+
+impl Kind {
+    /// The frame code: the listed code, or `NAMED` for a named kind.
+    pub fn code(&self) -> u8 {
+        match self {
+            Kind::Code(code) => *code,
+            Kind::Named(_) => NAMED,
+        }
+    }
+
+    /// The built-in record type, when this is a listed code this build reads.
+    pub fn record_type(&self) -> Option<crate::RecordType> {
+        match self {
+            Kind::Code(code) => crate::RecordType::from_code(*code),
+            Kind::Named(_) => None,
+        }
+    }
+
+    /// The kind's name from the table or the frame, or `None` for a code no table lists.
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Kind::Code(code) => TABLE.iter().find(|r| r.0 == *code).map(|r| r.1),
+            Kind::Named(named) => Some(named.name()),
+        }
+    }
+
+    /// How a reader shows the kind: its name, or "unknown kind N (not installed)".
+    pub fn describe(&self) -> String {
+        match (self, self.name()) {
+            (Kind::Named(named), _) => format!("{} v{}", named.name, named.version),
+            (_, Some(name)) => name.to_owned(),
+            (Kind::Code(code), None) => format!("unknown kind {code} (not installed)"),
+        }
+    }
+
+    /// The kind stored under `name`: its listed code, else a named kind at `version`.
+    ///
+    /// # Errors
+    /// `name` is not a usable named kind.
+    pub fn of(name: &str, version: u32) -> Result<Self, DecodeError> {
+        match TABLE.iter().find(|r| r.1 == name) {
+            Some(row) => Ok(Kind::Code(row.0)),
+            None => NamedKind::new(name, version).map(Kind::Named),
+        }
+    }
+
+    pub(crate) fn encode(&self, enc: &mut Encoder) {
+        enc.u8(self.code());
+        if let Kind::Named(named) = self {
+            enc.text(&named.name).u32(named.version);
+        }
+    }
+
+    pub(crate) fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        let code = dec.u8()?;
+        if code != NAMED {
+            return Ok(Kind::Code(code));
+        }
+        let name = dec.text_within(NAMED_MAX_BYTES, "kind name")?.to_owned();
+        let version = dec.u32()?;
+        NamedKind::new(name, version).map(Kind::Named)
+    }
+}
+
+/// The listed name of `code`, or "" when no table row has it.
+pub(crate) fn listed_name(code: u8) -> &'static str {
+    TABLE.iter().find(|r| r.0 == code).map_or("", |r| r.1)
+}
+
+/// The built-in record type listed under `name`.
+pub(crate) fn listed_type(name: &str) -> Option<crate::RecordType> {
+    let row = TABLE.iter().find(|r| r.1 == name)?;
+    crate::RecordType::from_code(row.0)
+}
+
+impl PartialEq<crate::RecordType> for Kind {
+    fn eq(&self, other: &crate::RecordType) -> bool {
+        self.code() == other.code() && matches!(self, Kind::Code(_))
+    }
+}
+
+/// A record kind, implemented only by the crate that owns it (the table's `owner`).
+pub trait RecordKind: Sized {
+    /// The kinds this type is stored as: names listed in the table, or one named kind.
+    const NAMES: &'static [&'static str];
+    /// Version written for a named kind.
+    const VERSION: u32 = 1;
+
+    /// Which of `NAMES` this value is stored as.
+    fn name(&self) -> &'static str {
+        Self::NAMES[0]
+    }
+
+    /// Writes the body.
+    fn encode_body(&self, enc: &mut Encoder);
+
+    /// Reads a body stored as `name` at `version`; an older version is read or refused here.
+    ///
+    /// # Errors
+    /// The body is malformed or its version is not readable.
+    fn decode_body(name: &str, version: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError>;
+
+    /// The kind this value is sealed as.
+    ///
+    /// # Errors
+    /// The name is neither listed nor a usable named kind.
+    fn kind(&self) -> Result<Kind, DecodeError> {
+        Kind::of(self.name(), Self::VERSION)
+    }
+}
+
+/// A record kind with one listed name, encoded and decoded by the type's own codec.
+macro_rules! record_kind {
+    ($ty:ty, $name:literal) => {
+        impl $crate::kinds::RecordKind for $ty {
+            const NAMES: &'static [&'static str] = &[$name];
+            fn encode_body(&self, enc: &mut $crate::encoding::Encoder) {
+                self.encode(enc);
+            }
+            fn decode_body(
+                _: &str,
+                _: u32,
+                dec: &mut $crate::encoding::Decoder<'_>,
+            ) -> Result<Self, $crate::error::DecodeError> {
+                Self::decode(dec)
+            }
+        }
+    };
+}
+pub(crate) use record_kind;

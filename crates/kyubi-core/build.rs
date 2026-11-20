@@ -21,7 +21,66 @@ struct Planner {
     #[serde(rename = "max_chunks")]
     _max_chunks: NonZeroUsize,
 }
+#[path = "src/kinds/table.rs"]
+mod table;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Kinds {
+    frame: Frame,
+    kind: Vec<KindRow>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Frame {
+    site: u8,
+    named: u8,
+    named_max_bytes: NonZeroUsize,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KindRow {
+    code: u8,
+    name: String,
+    owner: String,
+}
+
+/// The kinds table is data: refused at build when it collides, then compiled in as constants.
+fn kinds() -> Result<(), Box<dyn std::error::Error>> {
+    let path = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?).join("../../config/kinds.toml");
+    println!("cargo:rerun-if-changed={}", path.display());
+    let kinds: Kinds = toml::from_str(&fs::read_to_string(path)?)?;
+    let rows: Vec<_> = kinds
+        .kind
+        .iter()
+        .map(|k| table::Row {
+            code: k.code,
+            name: &k.name,
+            owner: &k.owner,
+        })
+        .collect();
+    table::check(&rows, [kinds.frame.site, kinds.frame.named])?;
+    let rows: String = rows
+        .iter()
+        .map(|r| format!("({}, {:?}, {:?}),", r.code, r.name, r.owner))
+        .collect();
+    let frame = kinds.frame;
+    fs::write(
+        PathBuf::from(env::var("OUT_DIR")?).join("kinds_table.rs"),
+        format!(
+            "/// Listed kinds from `config/kinds.toml`: code, name, owner.\n\
+             pub const TABLE: &[(u8, &str, &str)] = &[{rows}];\n\
+             /// Frame code of the site header.\npub const SITE: u8 = {};\n\
+             /// Frame code of a named kind.\npub const NAMED: u8 = {};\n\
+             /// Longest named-kind name, in bytes.\npub const NAMED_MAX_BYTES: usize = {};\n",
+            frame.site, frame.named, frame.named_max_bytes
+        ),
+    )?;
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    kinds()?;
     let words_path =
         PathBuf::from(env::var("CARGO_MANIFEST_DIR")?).join("../../config/quality-words.toml");
     println!("cargo:rerun-if-changed={}", words_path.display());

@@ -215,6 +215,14 @@ pub enum DecodeError {
     /// The envelope decoded but its stored hash does not match its contents.
     #[error("hash check failed")]
     Hash(#[from] EnvelopeError),
+    /// A field states a length over its limit; refused before it is read.
+    #[error("{field} longer than its limit of {limit} bytes")]
+    Oversized {
+        /// Which field.
+        field: &'static str,
+        /// The limit, from settings.
+        limit: usize,
+    },
 }
 
 /// Cause reported by an adapter, kept opaque so core stays free of adapter types.

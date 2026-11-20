@@ -91,6 +91,8 @@ impl DataGap {
     }
 }
 
+crate::kinds::record_kind!(DataGap, "DataGap");
+
 #[cfg(test)]
 mod tests {
     use super::*;

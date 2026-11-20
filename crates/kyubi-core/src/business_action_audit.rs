@@ -225,3 +225,5 @@ impl std::fmt::Display for BusinessActionAudit {
         }
     }
 }
+
+crate::kinds::record_kind!(BusinessActionAudit, "BusinessActionAudit");

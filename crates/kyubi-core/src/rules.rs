@@ -762,3 +762,31 @@ pub fn pack_digest(pack: &RulesPackRevision) -> Hash32 {
     pack.state_maps.put(&mut enc);
     enc.finish()
 }
+
+impl crate::RecordKind for RulesRecord {
+    const NAMES: &'static [&'static str] = &[
+        "Tick",
+        "RuleResult",
+        "RuleSkip",
+        "RuleHealth",
+        "IncidentEvent",
+        "ActionRequest",
+        "ActionRetraction",
+        "BudgetSummary",
+        "RuleCheckpoint",
+        "RuleDefinition",
+        "BindingDefinition",
+        "SettingsRevision",
+        "RulesPackRevision",
+    ];
+    fn name(&self) -> &'static str {
+        crate::kinds::listed_name(self.kind().code())
+    }
+    fn encode_body(&self, enc: &mut Encoder) {
+        self.encode(enc);
+    }
+    fn decode_body(name: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        let kind = crate::kinds::listed_type(name).ok_or_else(|| invalid(Refusal::RecordType))?;
+        Self::decode(kind, dec)
+    }
+}

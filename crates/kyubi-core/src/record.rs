@@ -274,9 +274,33 @@ pub enum Record {
     BusinessActionAudit(crate::business_action_audit::BusinessActionAudit),
     /// Business execution lifecycle in its separately owned write chain.
     BusinessExecution(crate::business_execution::BusinessExecutionRecord),
+    /// A kind this build does not read: verified, kept and copied unchanged, never dropped.
+    Unknown(UnknownRecord),
+}
+
+/// A record of a kind this build does not read, kept as its exact sealed bytes.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct UnknownRecord {
+    kind: crate::Kind,
+    body: Vec<u8>,
+}
+
+impl UnknownRecord {
+    /// The kind its frame names.
+    pub fn kind(&self) -> &crate::Kind {
+        &self.kind
+    }
+
+    /// The body exactly as sealed.
+    pub fn body(&self) -> &[u8] {
+        &self.body
+    }
 }
 
 impl Record {
+    /// The kinds the core opens itself, beside readings and gaps: a check and a tombstone.
+    pub const NAMES: &'static [&'static str] = &["CheckResult", "Tombstone"];
+
     /// Bytes this record takes in the canonical encoding (ADR 0002). An
     /// envelope's storage form adds 80 bytes: id, `prev_hash` and hash.
     pub fn encoded_len(&self) -> usize {
@@ -285,9 +309,38 @@ impl Record {
         enc.into_bytes().len()
     }
 
-    /// Returns the kind of this record.
-    pub fn kind(&self) -> RecordType {
-        match self {
+    /// The record for `value`, sealed as its own kind: a built-in kind becomes its variant, any
+    /// other kind is kept as its bytes for its owner to open.
+    ///
+    /// # Errors
+    /// `value`'s kind name is unusable, or its body does not read back.
+    pub fn of<T: crate::RecordKind>(value: &T) -> Result<Self, DecodeError> {
+        let mut enc = Encoder::default();
+        value.kind()?.encode(&mut enc);
+        value.encode_body(&mut enc);
+        let bytes = enc.into_bytes();
+        let mut dec = Decoder::new(&bytes);
+        let record = Record::decode(&mut dec, 0)?;
+        dec.finish()?;
+        Ok(record)
+    }
+
+    /// Returns the kind of this record, as its frame names it.
+    pub fn kind(&self) -> crate::Kind {
+        match self.built_in() {
+            Ok(kind) => crate::Kind::Code(kind.code()),
+            Err(unknown) => unknown.kind.clone(),
+        }
+    }
+
+    /// The built-in record type, or `None` for a kind this build does not read.
+    pub fn record_type(&self) -> Option<RecordType> {
+        self.built_in().ok()
+    }
+
+    fn built_in(&self) -> Result<RecordType, &UnknownRecord> {
+        Ok(match self {
+            Record::Unknown(unknown) => return Err(unknown),
             Record::TranslationTableRevision(_) => RecordType::TranslationTableRevision,
             Record::Rules(v) => v.kind(),
             Record::ContextSnapshot(_) => RecordType::ContextSnapshot,
@@ -310,19 +363,23 @@ impl Record {
             Record::BusinessObservation(_) => RecordType::BusinessObservation,
             Record::BusinessActionAudit(_) => RecordType::BusinessActionAudit,
             Record::BusinessExecution(_) => RecordType::BusinessExecution,
-        }
+        })
     }
 
     pub(crate) fn encode(&self, enc: &mut Encoder) {
-        enc.u8(self.kind().code());
+        use crate::RecordKind;
+        self.kind().encode(enc);
         match self {
-            Record::TranslationTableRevision(value) => value.encode(enc),
-            Record::Rules(value) => value.encode(enc),
-            Record::ContextSnapshot(value) => value.encode(enc),
-            Record::SourcePosition(value) => value.encode(enc),
-            Record::AccessAudit(value) => value.encode(enc),
-            Record::RawPayload(reading) => reading.encode(enc),
-            Record::DataGap(gap) => gap.encode(enc),
+            Record::Unknown(unknown) => {
+                enc.raw(&unknown.body);
+            }
+            Record::TranslationTableRevision(value) => value.encode_body(enc),
+            Record::Rules(value) => value.encode_body(enc),
+            Record::ContextSnapshot(value) => value.encode_body(enc),
+            Record::SourcePosition(value) => value.encode_body(enc),
+            Record::AccessAudit(value) => value.encode_body(enc),
+            Record::RawPayload(reading) => reading.encode_body(enc),
+            Record::DataGap(gap) => gap.encode_body(enc),
             Record::CheckResult {
                 subject,
                 check,
@@ -340,21 +397,32 @@ impl Record {
                 subject.encode(enc);
                 enc.u8(reason.code()).text(actor.as_str()).text(note);
             }
-            Record::MappingChange(change) => change.encode(enc),
-            Record::GapRecovery(recovery) => recovery.encode(enc),
-            Record::CommandAudit(audit) => audit.encode(enc),
-            Record::CommandExecution(audit) => audit.encode(enc),
-            Record::RuntimeConfig(audit) => audit.encode(enc),
-            Record::SourceLifecycle(audit) => audit.encode(enc),
-            Record::BusinessObservation(value) => value.encode(enc),
-            Record::BusinessActionAudit(value) => value.encode(enc),
-            Record::BusinessExecution(value) => value.encode(enc),
+            Record::MappingChange(change) => change.encode_body(enc),
+            Record::GapRecovery(recovery) => recovery.encode_body(enc),
+            Record::CommandAudit(audit) => audit.encode_body(enc),
+            Record::CommandExecution(audit) => audit.encode_body(enc),
+            Record::RuntimeConfig(audit) => audit.encode_body(enc),
+            Record::SourceLifecycle(audit) => audit.encode_body(enc),
+            Record::BusinessObservation(value) => value.encode_body(enc),
+            Record::BusinessActionAudit(value) => value.encode_body(enc),
+            Record::BusinessExecution(value) => value.encode_body(enc),
         }
     }
 
-    pub(crate) fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let record = match dec.code("record type", RecordType::from_code)? {
-            kind @ (RecordType::Tick
+    /// Reads a record whose frame ends `tail` bytes before the input does. A kind this build
+    /// does not read keeps everything up to there as its body.
+    pub(crate) fn decode(dec: &mut Decoder<'_>, tail: usize) -> Result<Self, DecodeError> {
+        let kind = crate::Kind::decode(dec)?;
+        let Some(built_in) = kind.record_type() else {
+            let body = dec.all_but(tail)?.to_vec();
+            return Ok(Record::Unknown(UnknownRecord { kind, body }));
+        };
+        let name = kind.name().unwrap_or_default();
+        fn body<T: crate::RecordKind>(name: &str, dec: &mut Decoder<'_>) -> Result<T, DecodeError> {
+            T::decode_body(name, T::VERSION, dec)
+        }
+        let record = match built_in {
+            RecordType::Tick
             | RecordType::RuleResult
             | RecordType::RuleSkip
             | RecordType::RuleHealth
@@ -366,32 +434,18 @@ impl Record {
             | RecordType::RuleDefinition
             | RecordType::BindingDefinition
             | RecordType::SettingsRevision
-            | RecordType::RulesPackRevision) => {
-                Record::Rules(crate::rules::RulesRecord::decode(kind, dec)?)
+            | RecordType::RulesPackRevision => Record::Rules(body(name, dec)?),
+            RecordType::BusinessExecution => Record::BusinessExecution(body(name, dec)?),
+            RecordType::BusinessActionAudit => Record::BusinessActionAudit(body(name, dec)?),
+            RecordType::BusinessObservation => Record::BusinessObservation(body(name, dec)?),
+            RecordType::ContextSnapshot => Record::ContextSnapshot(body(name, dec)?),
+            RecordType::SourcePosition => Record::SourcePosition(body(name, dec)?),
+            RecordType::AccessAudit => Record::AccessAudit(body(name, dec)?),
+            RecordType::TranslationTableRevision => {
+                Record::TranslationTableRevision(body(name, dec)?)
             }
-            RecordType::BusinessExecution => Record::BusinessExecution(
-                crate::business_execution::BusinessExecutionRecord::decode(dec)?,
-            ),
-            RecordType::BusinessActionAudit => Record::BusinessActionAudit(
-                crate::business_action_audit::BusinessActionAudit::decode(dec)?,
-            ),
-            RecordType::BusinessObservation => {
-                Record::BusinessObservation(crate::business::BusinessObservation::decode(dec)?)
-            }
-            RecordType::ContextSnapshot => {
-                Record::ContextSnapshot(crate::context_rows::Snapshot::decode(dec)?)
-            }
-            RecordType::SourcePosition => {
-                Record::SourcePosition(crate::source_position::SourcePosition::decode(dec)?)
-            }
-            RecordType::AccessAudit => {
-                Record::AccessAudit(crate::access_audit::AccessAudit::decode(dec)?)
-            }
-            RecordType::TranslationTableRevision => Record::TranslationTableRevision(
-                crate::translation::TranslationTableRevision::decode(dec)?,
-            ),
-            RecordType::RawPayload => Record::RawPayload(RawReading::decode(dec)?),
-            RecordType::DataGap => Record::DataGap(DataGap::decode(dec)?),
+            RecordType::RawPayload => Record::RawPayload(body(name, dec)?),
+            RecordType::DataGap => Record::DataGap(body(name, dec)?),
             RecordType::CheckResult => Record::CheckResult {
                 subject: RecordRef::decode(dec)?,
                 check: CheckId::new(dec.text()?)?,
@@ -403,22 +457,16 @@ impl Record {
                 actor: ActorId::new(dec.text()?)?,
                 note: dec.text()?.to_owned(),
             },
-            RecordType::MappingChange => Record::MappingChange(MappingChange::decode(dec, false)?),
-            RecordType::MappingChangeProvenance => {
-                Record::MappingChange(MappingChange::decode(dec, true)?)
+            RecordType::MappingChange | RecordType::MappingChangeProvenance => {
+                Record::MappingChange(body(name, dec)?)
             }
-            RecordType::GapRecovery => Record::GapRecovery(GapRecovery::decode(dec, false)?),
-            RecordType::GapRecoveryDedupe => Record::GapRecovery(GapRecovery::decode(dec, true)?),
-            RecordType::CommandAudit => Record::CommandAudit(CommandAudit::decode(dec)?),
-            RecordType::SourceLifecycle => {
-                Record::SourceLifecycle(crate::source_lifecycle::SourceLifecycle::decode(dec)?)
+            RecordType::GapRecovery | RecordType::GapRecoveryDedupe => {
+                Record::GapRecovery(body(name, dec)?)
             }
-            RecordType::RuntimeConfig => {
-                Record::RuntimeConfig(crate::runtime_config::RuntimeConfigChange::decode(dec)?)
-            }
-            RecordType::CommandExecution => Record::CommandExecution(
-                crate::command_execution::CommandExecutionRecord::decode(dec)?,
-            ),
+            RecordType::CommandAudit => Record::CommandAudit(body(name, dec)?),
+            RecordType::SourceLifecycle => Record::SourceLifecycle(body(name, dec)?),
+            RecordType::RuntimeConfig => Record::RuntimeConfig(body(name, dec)?),
+            RecordType::CommandExecution => Record::CommandExecution(body(name, dec)?),
         };
         Ok(record)
     }

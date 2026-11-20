@@ -281,3 +281,5 @@ impl std::fmt::Display for CommandExecutionRecord {
         write!(f, "command execution by {}: {:?}", self.by, self.event)
     }
 }
+
+crate::kinds::record_kind!(CommandExecutionRecord, "CommandExecution");
