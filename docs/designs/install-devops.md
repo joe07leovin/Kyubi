@@ -83,3 +83,14 @@ verifies without it, rotation, recovery key opens data on another machine, a los
 with no recovery key is refused with a plain message; old logs stay readable; generated bundles:
 compose up and healthy, Helm rendered and schema-checked, Ansible --check, Terraform validate,
 no secret value in any file.
+
+## 6. Standard site templates (owner 2026-11-20; site templates are in the Form brief since 2026-11-19)
+
+A template pre-fills the set-up Form and the export: schema levels, ontology pack, typical
+sources, outputs, starter rules (off until switched on), dashboards per machine kind for the
+starter stack, deploy target. Templates are packs (open list; a company adds "our standard
+plant"); everything stays editable. Each standard template is reviewed by a plant engineer
+before it ships. First set: water and wastewater (ISA-95 + process pack), packaging line
+(PackML), discrete machining (MTConnect), utilities and energy, buildings and HVAC (BACnet),
+empty. Order on a site: install one box, fill the Form (or start from a template), Settings >
+Deployment > Export; the export follows every later change of the model through Git sync.
