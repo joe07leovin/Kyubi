@@ -1,0 +1,11 @@
+# Observation quality (MTConnect Part 1 and Part 3: an observation's `quality` attribute, the
+# UNAVAILABLE value and the Unavailable condition state). A rule names `value`, `element`
+# (the observation's element name) or `@attribute`; the first matching rule decides.
+# 1 good, 2 uncertain, 3 bad.
+otherwise = 1
+quality = [
+  { field = "@quality", equals = "INVALID", quality = 3 },
+  { field = "@quality", equals = "UNVERIFIABLE", quality = 2 },
+  { field = "value", equals = "UNAVAILABLE", quality = 3 },
+  { field = "element", equals = "Unavailable", quality = 3 },
+]

@@ -79,6 +79,13 @@ pub struct SourcePolicy {
     pub recovery: RecoveryReadPolicy,
     /// Delay after a completed read, ms.
     pub interval_ms: NonZeroU64,
+    /// The device's own read cap: the smallest interval between read starts it
+    /// tolerates, ms. Absent: the host minimum read interval is the cap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_cap_interval_ms: Option<NonZeroU64>,
+    /// Faster reading for the first reads of a new connection. Absent: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub onboarding: Option<Onboarding>,
     /// Reconnect delay, ms.
     pub reconnect_ms: NonZeroU64,
     /// Source-wide still-down evidence interval, milliseconds.
@@ -103,6 +110,16 @@ pub struct SourcePolicy {
     pub cursor_bytes: NonZeroUsize,
     /// Parser nesting levels provided to the child runtime.
     pub json_depth: NonZeroUsize,
+}
+
+/// Onboarding read: a faster interval for a counted number of reads, then the normal rate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Onboarding {
+    /// Delay after a completed read while onboarding, ms.
+    pub interval_ms: NonZeroU64,
+    /// Completed reads after the connection starts that use it.
+    pub reads: NonZeroU64,
 }
 
 /// Protocol-neutral source readiness, independent of connection/session attestation.
@@ -149,6 +166,23 @@ mod readiness_tests {
     }
 }
 impl SourcePolicy {
+    /// The interval to wait after `completed_reads` reads of one connection. The cap
+    /// is the slower of the host `floor` and the device's `read_cap_interval_ms`.
+    /// While onboarding (fewer than `onboarding.reads` completed reads) this is the
+    /// onboarding interval, raised to the cap when it is faster than the cap; a too
+    /// fast onboarding interval is clamped here, not refused. Afterwards it is the
+    /// normal `interval_ms`, also never faster than the cap.
+    #[must_use]
+    pub fn read_interval(&self, floor: NonZeroU64, completed_reads: u64) -> NonZeroU64 {
+        let cap = self
+            .read_cap_interval_ms
+            .map_or(floor, |cap| cap.max(floor));
+        match self.onboarding {
+            Some(onboarding) if completed_reads < onboarding.reads.get() => onboarding.interval_ms,
+            _ => self.interval_ms,
+        }
+        .max(cap)
+    }
     /// Apply the existing operator-selected global admission ceiling to each field.
     ///
     /// # Errors
@@ -172,6 +206,7 @@ impl SourcePolicy {
                 self.outage_heartbeat_ms,
                 self.request_timeout_ms,
                 self.close_timeout_ms,
+                self.read_cap_interval_ms.unwrap_or(self.interval_ms),
             ]
             .iter()
             .any(|n| n.get() > admission.max_timer_ms.get())
@@ -183,6 +218,76 @@ impl SourcePolicy {
             return Err(SourceConfigError::Policy);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod read_interval_tests {
+    use super::*;
+
+    const STORED: &str = r#"{"device_address":null,"recovery":{"max_values_per_chunk":1000,"max_requests_per_s":2,"retry_after_ms":60000,"pause_poll_ms":250,"overall_timeout_ms":300000,"emitted_key_capacity":1000,"retry_limit":1},"interval_ms":1000,"reconnect_ms":1000,"outage_heartbeat_ms":60000,"request_timeout_ms":10000,"close_timeout_ms":5000,"request_bytes":4096,"response_bytes":4096,"io_buffer_bytes":64,"channels":8,"values":8,"payload_bytes":64,"cursor_bytes":128,"json_depth":16}"#;
+    fn ms(n: u64) -> NonZeroU64 {
+        NonZeroU64::new(n).unwrap()
+    }
+    /// Normal interval 1000 ms, with an optional device cap and onboarding (interval, reads).
+    pub(crate) fn policy(cap: Option<u64>, onboarding: Option<(u64, u64)>) -> SourcePolicy {
+        let mut policy: SourcePolicy = serde_json::from_str(STORED).unwrap();
+        policy.read_cap_interval_ms = cap.map(ms);
+        policy.onboarding = onboarding.map(|(interval, reads)| Onboarding {
+            interval_ms: ms(interval),
+            reads: ms(reads),
+        });
+        policy
+    }
+
+    #[test]
+    fn a_stored_policy_without_the_new_fields_parses_and_keeps_its_bytes() {
+        let stored: SourcePolicy = serde_json::from_str(STORED).unwrap();
+        assert_eq!(stored, policy(None, None));
+        assert_eq!(serde_json::to_string(&stored).unwrap(), STORED);
+        let with = serde_json::to_string(&policy(Some(200), Some((250, 3)))).unwrap();
+        assert_eq!(
+            serde_json::from_str::<SourcePolicy>(&with).unwrap(),
+            policy(Some(200), Some((250, 3)))
+        );
+        assert!(
+            serde_json::from_str::<SourcePolicy>(&with.replace("\"reads\"", "\"seconds\""))
+                .is_err()
+        );
+    }
+    #[test]
+    fn without_onboarding_the_normal_interval_is_used() {
+        for reads in [0, 1, u64::MAX] {
+            assert_eq!(policy(None, None).read_interval(ms(100), reads), ms(1000));
+        }
+    }
+    #[test]
+    fn onboarding_faster_than_the_cap_is_raised_to_the_cap() {
+        let p = policy(Some(400), Some((50, 3)));
+        assert_eq!(p.read_interval(ms(100), 0), ms(400));
+        assert_eq!(
+            policy(None, Some((50, 3))).read_interval(ms(100), 0),
+            ms(100)
+        );
+    }
+    #[test]
+    fn onboarding_within_the_cap_lasts_exactly_its_reads_then_the_normal_rate_returns() {
+        let p = policy(Some(200), Some((250, 3)));
+        let seen: Vec<_> = (0..5).map(|n| p.read_interval(ms(100), n).get()).collect();
+        assert_eq!(seen, [250, 250, 250, 1000, 1000]);
+        assert_eq!(p.read_interval(ms(100), u64::MAX), ms(1000));
+    }
+    #[test]
+    fn a_device_cap_slower_than_the_host_floor_is_honoured_even_at_the_normal_rate() {
+        let p = policy(Some(2000), Some((250, 3)));
+        assert_eq!(p.read_interval(ms(100), 0), ms(2000));
+        assert_eq!(p.read_interval(ms(100), 3), ms(2000));
+    }
+    #[test]
+    fn a_device_cap_faster_than_the_host_floor_does_not_lower_the_floor() {
+        let p = policy(Some(10), Some((20, 3)));
+        assert_eq!(p.read_interval(ms(100), 0), ms(100));
+        assert_eq!(p.read_interval(ms(100), 3), ms(1000));
     }
 }
 

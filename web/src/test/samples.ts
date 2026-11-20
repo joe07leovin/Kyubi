@@ -14,8 +14,8 @@ export const downSource: SourceView = { profile, source: 'press-2', state: 'retr
 
 export const sources: SourcesView = { overview, at_ms: AT, sampled_ms: AT, not_shown: 0, sources: [upSource, downSource] };
 
-export const liveReading: ReadingView = { source: 'press-1', point: 'press-1 D:100', meaning: 'Plant/Press 1/oil temperature', value: '41', unit: 'degC', quality: 'good', at_ms: AT, gap: null };
-export const gapReading: ReadingView = { source: 'press-2', point: 'press-2 D:7', meaning: null, value: null, unit: null, quality: null, at_ms: AT, gap: { cause: 'disconnected', last_seen_ms: AT } };
+export const liveReading: ReadingView = { source: 'press-1', point: 'press-1 D:100', meaning: 'Plant/Press 1/oil temperature', value: '41', unit: 'degC', quality: 'good', at_ms: AT, gap: null, unconfirmed: false };
+export const gapReading: ReadingView = { source: 'press-2', point: 'press-2 D:7', meaning: null, value: null, unit: null, quality: null, at_ms: AT, gap: { cause: 'disconnected', last_seen_ms: AT }, unconfirmed: true };
 
 export const readings: ReadingsView = {
   total: 2,
@@ -35,14 +35,23 @@ export const tag = (name: string, extra: Partial<UnsureTag> = {}): UnsureTag => 
   reason: 'name contains a known machine word',
   look_alikes: 0,
   problems: [],
+  state: 'proposed',
+  machine: '',
+  proposed: '',
+  unknown: '',
+  ask: '',
+  questions: [],
+  shifted_at_ms: null,
   ...extra,
 });
 
-export const unsure = (tags: UnsureTag[]): UnsureView => ({
+export const unsure = (tags: UnsureTag[], extra: Partial<UnsureView> = {}): UnsureView => ({
   view: 'view-1',
   columns: [{ column: 'equipment', header: 'Machine' }],
+  evidence: [],
   total: tags.length,
   page: { items: tags, next: null },
+  ...extra,
 });
 
 export const plant: PlantView = {

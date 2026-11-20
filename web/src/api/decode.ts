@@ -7,6 +7,7 @@ import type {
   CellView,
   ColumnView,
   ErrorCode,
+  EvidenceKind,
   GapView,
   JobHandle,
   Page,
@@ -178,6 +179,7 @@ const readingView = object<ReadingView>({
   quality: nullable(text),
   at_ms: nullable(count),
   gap: nullable(gapView),
+  unconfirmed: flag,
 });
 
 export const readingsView = object<ReadingsView>({
@@ -212,11 +214,21 @@ const unsureTag = object<UnsureTag>({
   reason: text,
   look_alikes: count,
   problems: list(text),
+  state: oneOf(['unknown', 'proposed', 'confirmed', 'to_reconfirm', 'rejected']),
+  machine: text,
+  proposed: text,
+  unknown: text,
+  ask: text,
+  questions: list(text),
+  shifted_at_ms: nullable(count),
 });
+
+const evidenceKind = object<EvidenceKind>({ id: text, label: text, needs_shift: flag });
 
 export const unsureView = object<UnsureView>({
   view: text,
   columns: list(columnView),
+  evidence: list(evidenceKind),
   total: count,
   page: page(unsureTag),
 });

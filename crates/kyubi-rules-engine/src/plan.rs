@@ -59,6 +59,13 @@ pub struct Policy {
     pub actions_per_interval: usize,
     /// Action budget interval in milliseconds.
     pub action_interval: i64,
+    /// Threads that evaluate independent rules of one tick together (1 = serial). Output
+    /// is merged in rule order, so it is byte-identical for any count.
+    #[serde(default = "one_worker")]
+    pub evaluation_workers: usize,
+}
+fn one_worker() -> usize {
+    1
 }
 impl Policy {
     /// Refuse nonpositive time/capacity settings and oversized checkpoint frames.
@@ -80,6 +87,7 @@ impl Policy {
             ("input_records_per_tick", self.input_records_per_tick),
             ("output_records_per_tick", self.output_records_per_tick),
             ("actions_per_interval", self.actions_per_interval),
+            ("evaluation_workers", self.evaluation_workers),
         ] {
             if value == 0 {
                 return Err(Error::Policy(name));

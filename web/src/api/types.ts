@@ -64,6 +64,8 @@ export interface ReadingView {
   readonly quality: string | null;
   readonly at_ms: number | null;
   readonly gap: GapView | null;
+  /** The tag's name is not confirmed now; its readings are kept all the same. */
+  readonly unconfirmed: boolean;
 }
 
 export interface ReadingsView {
@@ -117,11 +119,33 @@ export interface UnsureTag {
   readonly reason: string;
   readonly look_alikes: number;
   readonly problems: readonly string[];
+  readonly state: NameState;
+  /** The machine the tag belongs to (known or proposed); empty when neither. */
+  readonly machine: string;
+  readonly proposed: string;
+  /** Why there is no proposal, a stable code; empty when there is one. */
+  readonly unknown: string;
+  /** What a person could do so behaviour can answer; Kyubi never does it itself. */
+  readonly ask: string;
+  readonly questions: readonly string[];
+  readonly shifted_at_ms: number | null;
+}
+
+export type NameState = 'unknown' | 'proposed' | 'confirmed' | 'to_reconfirm' | 'rejected';
+
+/** One way a name can be confirmed. */
+export interface EvidenceKind {
+  readonly id: string;
+  readonly label: string;
+  /** Accepted only when the tag moved after the person was asked. */
+  readonly needs_shift: boolean;
 }
 
 export interface UnsureView {
   readonly view: string;
   readonly columns: readonly ColumnView[];
+  /** Strongest first; empty when a confirmation needs none. */
+  readonly evidence: readonly EvidenceKind[];
   readonly total: number;
   readonly page: Page<UnsureTag>;
 }
@@ -148,9 +172,12 @@ export type Progress =
   | { readonly state: 'failed'; readonly error: ErrorCode };
 
 export type MappingEdit =
-  | { readonly edit: 'confirm'; readonly tag: TagRef }
-  | { readonly edit: 'correct'; readonly tag: TagRef; readonly cells: Readonly<Record<string, string>> }
-  | { readonly edit: 'confirm_look_alikes'; readonly tag: TagRef };
+  | { readonly edit: 'confirm'; readonly tag: TagRef; readonly evidence?: string; readonly asked_at_ms?: number }
+  | { readonly edit: 'correct'; readonly tag: TagRef; readonly cells: Readonly<Record<string, string>>; readonly evidence?: string }
+  | { readonly edit: 'confirm_look_alikes'; readonly tag: TagRef; readonly evidence?: string }
+  | { readonly edit: 'confirm_sure'; readonly machine: string; readonly evidence?: string }
+  | { readonly edit: 'reject'; readonly tag: TagRef; readonly reason: string }
+  | { readonly edit: 'maintenance'; readonly machine: string };
 
 export interface PageRequest {
   readonly after: string | null;

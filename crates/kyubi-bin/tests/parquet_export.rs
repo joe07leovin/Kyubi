@@ -26,6 +26,17 @@ fn export(log: &Path, start: SeqId, destination: &Path) -> std::process::Output 
 
 #[tokio::test]
 async fn exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file() {
+    // The exports role's command; a profile without it answers as tests/profiles.rs checks.
+    let profiles: toml::Table = toml::from_str(include_str!("../profiles.toml")).unwrap();
+    let roles = &profiles["profiles"][env!("KYUBI_PROFILE")]["roles"];
+    if !roles
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r.as_str() == Some("exports"))
+    {
+        return;
+    }
     let temp = tempfile::tempdir().unwrap();
     let log = temp.path().join("raw");
     let channel = SourceChannel {

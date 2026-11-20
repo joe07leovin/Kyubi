@@ -5,7 +5,7 @@ use kyubi_context::{
     schema_pack::{Catalog, Engine, Selection},
 };
 use std::{path::Path, process::Command};
-#[path = "fixtures/demo_plant.rs"]
+#[path = "../../kyubi-base/tests/fixtures/demo_plant.rs"]
 mod demo;
 fn command(root: &Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_kyubi"))

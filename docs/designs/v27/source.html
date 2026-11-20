@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plant broker</title>
+<link rel="stylesheet" href="kyubi.css">
+<style>
+.cols3 { display:grid; grid-template-columns: 1fr 1fr 1fr; min-height:0; }
+.cols3 > div { padding: 0 20px; border-left: 1px solid var(--rule); min-width:0; }
+.cols3 > div:first-child { padding-left:0; border-left:0; }
+.cols3 > div:last-child { padding-right:0; }
+svg.rate { width:100%; height:48px; stroke: var(--text); stroke-width:1; fill:none; opacity:.7; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">K</div>
+  <div class="crumb">Group · <a href="site.html" style="color:inherit;text-decoration:none">Site A</a> · <b>Plant broker</b></div>
+  <div class="right"><span class="mono">edge-a</span><span>Ask</span></div>
+</header>
+<nav class="rail">
+  <a href="home.html"><span data-icon="site"></span>Home</a>
+  <a class="on" href="site.html"><span data-icon="log"></span>Site</a>
+  <a href="model.html"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="#"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><span class="badge num">9</span><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <span class="gap"></span>
+  <a href="#"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav>
+<main style="grid-template-rows:auto auto 1fr">
+  <div class="head" style="align-items:center">
+    <span data-icon="broker"></span>
+    <div><div class="kindtag">In · MQTT · Sparkplug B</div><h1>Plant broker</h1></div>
+    <span class="live" style="gap:16px"><span class="ok">● connected</span><button class="btn">Pause</button></span>
+  </div>
+  <nav class="tabs">
+    <a class="on" href="#">Health</a>
+    <a href="#">Signals<span class="c num">7</span></a>
+    <a href="#">Settings</a>
+    <a href="#">History</a>
+  </nav>
+
+  <section class="cols3">
+    <div>
+      <div class="lbl">Now</div>
+      <div class="row"><span>Readings</span><span class="num">13 /s</span></div>
+      <div class="row"><span>Last reading</span><span class="num">1 s ago</span></div>
+      <div class="row"><span>Connected since</span><span class="num">19 Nov 23:15</span></div>
+      <div class="row"><span>Reconnects · 24 h</span><span class="num">0</span></div>
+      <div class="row"><span>Gaps · 24 h</span><span class="num">0</span></div>
+      <div class="row"><span>Refused</span><span class="num">0</span></div>
+      <div class="lbl" style="margin-top:14px">Readings · 24 h</div>
+      <svg class="rate" viewBox="0 0 300 48" preserveAspectRatio="none"><polyline points="0,24 20,22 40,25 60,23 80,24 100,21 120,24 140,26 160,23 180,24 200,22 220,25 240,24 260,23 280,24 300,23"/></svg>
+    </div>
+    <div>
+      <div class="lbl">Plant side</div>
+      <div class="row"><span>Group</span><span class="mono">Group</span></div>
+      <div class="row"><span>Node</span><span class="mono">PLC-1</span></div>
+      <div class="row"><span>Devices</span><span class="num">1 · A1</span></div>
+      <div class="row"><span>Birth</span><span class="warn">not seen</span></div>
+      <div class="row"><span>Access</span><span>read only</span></div>
+      <p class="note warn">Types and units unconfirmed until a birth arrives.</p>
+    </div>
+    <div>
+      <div class="lbl">Feeds</div>
+      <div class="row"><span>Water main</span><span class="num">1</span></div>
+      <div class="row"><span>Drive VSD-1</span><span class="num">4</span></div>
+      <div class="row"><span>Drive VSD-2</span><span class="num">2</span></div>
+      <div class="lbl" style="margin-top:14px">Package</div>
+      <div class="row"><span>Adapter</span><span class="mono">native-mqtt-in</span></div>
+      <div class="row"><span>Version</span><span class="num">0.1.0</span></div>
+      <div class="row"><span>Language</span><span class="mono">sparkplug-b</span></div>
+    </div>
+  </section>
+</main>
+<script src="icons.js"></script>
+</body>
+</html>

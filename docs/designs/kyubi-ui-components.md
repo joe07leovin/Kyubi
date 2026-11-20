@@ -39,6 +39,10 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   grouped sections with a heading row and count, optional checkbox selection with a bulk
   action ("Sign selected", "0 selected"), mono cells. Used: Home (sites), Sources, Approvals,
   Outputs, Settings, Model (measures).
+- **NamingTable**: the DataTable for tags to name: one row per tag (tag, proposed name, why,
+  confidence, Confirm / Correct / Reject), machine heading rows with "Confirm all sure" and
+  "I am starting it now", one evidence select, details on demand. Takes the unsure view. Used:
+  Model (Needs naming), set-up Form (Tag names).
 - **SourceCell / ItemCell**: icon + name + mono subline (protocol and address; kind). Used:
   Sources, Outputs, Approvals.
 - **StatusText**: state word with its icon and meaning colour (Reading, Sending, Ready to

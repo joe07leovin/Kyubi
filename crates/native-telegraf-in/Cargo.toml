@@ -1,6 +1,7 @@
 # Copy this folder and its connectors folder; rename this package and binary.
 [package]
 name = "native-telegraf-in"
+description = "Read-only InfluxDB line-protocol HTTP source package (Telegraf outputs.influxdb and outputs.influxdb_v2): the shared push listener and sealed-through handoff (kyubi-push-source), and the shared translation core (kyubi-clr) with its line-protocol decoder module."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,7 +12,7 @@ package = true
 name = "native-telegraf-in"
 path = "src/main.rs"
 [dependencies]
-influxdb-line-protocol = "2.0.0"
+kyubi-clr = { path = "../kyubi-clr" }
 kyubi-push-source = { path = "../kyubi-push-source" }
 kyubi-core.workspace = true
 kyubi-source-process.workspace = true
@@ -24,6 +25,7 @@ tokio = { workspace = true, features = ["net", "io-std", "macros", "rt-multi-thr
 tokio-util = { workspace = true, features = ["codec"] }
 futures-util = { workspace = true, features = ["sink"] }
 [dev-dependencies]
+kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-push-source = { path = "../kyubi-push-source", features = ["test-support"] }
 kyubi-config.workspace = true
 kyubi-source-process = { workspace = true, features = ["test-support"] }

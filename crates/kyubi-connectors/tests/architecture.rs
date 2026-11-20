@@ -12,6 +12,8 @@ use cargo_metadata::{DependencyKind, Metadata, MetadataCommand, Package, Package
 
 const CORE: &str = "kyubi-core";
 const BIN: &str = "kyubi-bin";
+/// The base program every profile carries; optional roles join it through its role port.
+const BASE: &str = "kyubi-base";
 const FS: &str = "kyubi-fs";
 const SECURITY: &str = "kyubi-security";
 const CONFIG: &str = "kyubi-config";
@@ -34,7 +36,7 @@ const WRITE_PROCESS: &str = "kyubi-write-process";
 /// poll families, the gateway and its command layer, the base program. They
 /// depend on no protocol layer, codec or package; protocols reach them only as
 /// installed packages through their ports.
-const GENERIC: [&str; 18] = [
+const GENERIC: [&str; 19] = [
     CORE,
     FS,
     SECURITY,
@@ -53,10 +55,12 @@ const GENERIC: [&str; 18] = [
     WRITE_PROCESS,
     "kyubi-gateway",
     BIN,
+    BASE,
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 9] = [
+const NEW: [&str; 10] = [
+    "kyubi-profiler",
     "kyubi-opcua-common",
     "kyubi-opcua-write",
     "kyubi-command-mqtt",
@@ -116,6 +120,11 @@ fn workspace_packages(meta: &Metadata) -> HashMap<String, &Package> {
 
 fn installed_package(package: &Package) -> bool {
     package.metadata["kyubi"]["package"].as_bool() == Some(true)
+}
+
+/// An optional role of the program, marked in its own manifest; never listed here.
+fn role_package(package: &Package) -> bool {
+    package.metadata["kyubi"]["role"].as_bool() == Some(true)
 }
 
 /// The protocol family a crate declares as data (`[package.metadata.kyubi] family`).
@@ -222,7 +231,9 @@ fn workspace_has_the_expected_crates() {
     let workspace = workspace_packages(&meta);
     let names: BTreeSet<String> = workspace
         .iter()
-        .filter(|(_, package)| !installed_package(package) && !codec(package))
+        .filter(|(_, package)| {
+            !installed_package(package) && !role_package(package) && !codec(package)
+        })
         .map(|(name, _)| name.clone())
         .collect();
     let mut expected: BTreeSet<String> = ADAPTERS
@@ -230,6 +241,7 @@ fn workspace_has_the_expected_crates() {
         .chain([
             &CORE,
             &BIN,
+            &BASE,
             &FS,
             &COMMAND,
             &SECURITY,
@@ -312,7 +324,8 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
     let ws = workspace_packages(&meta);
     for &adapter in ADAPTERS {
         let deps = normal_workspace_deps(ws[adapter], &ws);
-        let mut allowed = BTreeSet::from([CORE.to_string()]);
+        // Every reader speaks through the shared translation port (its own ports only).
+        let mut allowed = BTreeSet::from([CORE.to_string(), CLR.to_string()]);
         // The two named protocol tiers: the shared layer, and its own family's codecs.
         allowed.extend(protocol_tiers(ws[adapter], &ws));
         if matches!(adapter, "kyubi-wal" | "kyubi-mqtt") {
@@ -391,6 +404,7 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
     let family_ports = BTreeSet::from([
         CORE.to_owned(),
         PROCESS.to_owned(),
+        CLR.to_owned(),
         "kyubi-source-process".to_owned(),
     ]);
     for family in [PLANT_SOURCE, PUSH_SOURCE] {
@@ -500,7 +514,12 @@ fn codecs_are_libraries_on_infrastructure_and_protocol_used_only_by_their_family
 fn generic_crates_depend_on_no_protocol_codec_or_package() {
     let metadata = metadata();
     let workspace = workspace_packages(&metadata);
-    for name in GENERIC {
+    // The program's roles hold code that was inside the generic program; they stay generic.
+    let roles = workspace
+        .iter()
+        .filter(|(_, package)| role_package(package))
+        .map(|(name, _)| name.as_str());
+    for name in GENERIC.into_iter().chain(roles) {
         let package = workspace[name];
         assert!(
             !installed_package(package) && family(package).is_none(),
@@ -572,7 +591,11 @@ fn core_pulls_in_no_runtime_io_or_protocol_crate() {
 fn only_bin_depends_on_anyhow() {
     let meta = metadata();
     for package in meta.workspace_packages() {
-        if matches!(package.name.as_str(), BIN | "kyubi-gateway" | BENCH) {
+        // The program is the base, its roles and the crate that registers them: the code the
+        // one composition crate held before the roles moved out of it.
+        if matches!(package.name.as_str(), BIN | BASE | "kyubi-gateway" | BENCH)
+            || role_package(package)
+        {
             continue;
         }
         let uses_anyhow = package
@@ -582,6 +605,46 @@ fn only_bin_depends_on_anyhow() {
         assert!(
             !uses_anyhow,
             "{} must use thiserror, not anyhow",
+            package.name
+        );
+    }
+}
+
+/// The base depends on no role, a role depends on no other role (only on the base's port and
+/// shared libraries), and only the program crate registers roles.
+#[test]
+fn the_base_names_no_role_and_roles_never_depend_on_each_other() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let roles: BTreeSet<String> = ws
+        .iter()
+        .filter(|(_, p)| role_package(p))
+        .map(|(name, _)| name.clone())
+        .collect();
+    assert!(!roles.is_empty(), "no package is marked as a role");
+    let base = normal_closure(&meta, &ws[BASE].id);
+    let leaked: Vec<_> = roles.iter().filter(|r| base.contains(*r)).collect();
+    assert!(leaked.is_empty(), "{BASE} depends on role {leaked:?}");
+    for role in &roles {
+        let closure = normal_closure(&meta, &ws[role.as_str()].id);
+        assert!(
+            closure.contains(BASE),
+            "{role} does not join through {BASE}"
+        );
+        let others: Vec<_> = roles.iter().filter(|r| closure.contains(*r)).collect();
+        assert!(others.is_empty(), "{role} depends on role {others:?}");
+    }
+    for package in ws.values() {
+        if package.name.as_str() == BIN {
+            continue;
+        }
+        let users: Vec<_> = normal_workspace_deps(package, &ws)
+            .into_iter()
+            .filter(|d| roles.contains(d))
+            .collect();
+        assert!(
+            users.is_empty(),
+            "{} depends on role {users:?}",
             package.name
         );
     }

@@ -1,0 +1,22 @@
+[package]
+name = "kyubi-profiler"
+description = "Constant-memory per-tag value profiles read from the sealed log, built on Kyubi core contracts and the context engine's pattern packs. No third-party signal library: the transforms are written here."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-core.workspace = true
+kyubi-context.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+kyubi-core = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+toml.workspace = true
+tempfile.workspace = true
+async-trait.workspace = true
+
+[lints]
+workspace = true

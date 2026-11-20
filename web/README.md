@@ -33,7 +33,8 @@ time: no CDN, no outside font, no analytics. It works in a plant with no interne
 - `src/app/registry.tsx` screens and the navigation as data: id, route, engine views, screen.
   Adding a screen adds an entry and its parts.
 - `src/features/` one folder per screen: `home`, `sources`, `model`, and `auth` for the login. Model opens on the plant; its naming queue has its own tab.
-  Naming cards use opaque cohorts supplied by the engine, never a browser pattern matcher.
+  The naming table (`components/NamingTable.tsx`) is one part, mounted by Model and by the Tag
+  names step (`#/setup/tag-names`); look-alike counts come from the engine, never a browser pattern matcher.
   Sources keeps readings behind each source row and asks the engine for that source's page.
   The overview joins reviewed package metadata with observed status and storage. Model uses
   the selected schema's owner level, containing node, dictionary requirements/unit symbols, structured mapping/tag bindings and latest sealed values; no source-name parsing in the UI.

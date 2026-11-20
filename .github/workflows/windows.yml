@@ -34,7 +34,7 @@ jobs:
         id: build
         run: cargo build --locked -p kyubi-bin -p kyubi-gateway
       - name: Clippy
-        run: cargo clippy --locked -p kyubi-gateway -p kyubi-opcua-write -p kyubi-opcua-common -p kyubi-command-mqtt -p kyubi-command -p kyubi-core -p kyubi-fs -p kyubi-wal -p kyubi-mqtt -p kyubi-connectors -p kyubi-bin --all-targets -- -D warnings
+        run: cargo clippy --locked -p kyubi-gateway -p kyubi-opcua-write -p kyubi-opcua-common -p kyubi-command-mqtt -p kyubi-command -p kyubi-core -p kyubi-fs -p kyubi-wal -p kyubi-mqtt -p kyubi-connectors -p kyubi-base -p kyubi-bin --all-targets -- -D warnings
       - name: Storage, recovery, process crash and publisher tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python tools/checks.py tests windows-storage

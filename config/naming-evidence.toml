@@ -1,0 +1,18 @@
+# Naming from behaviour: the profiler's budget and mechanism numbers, and the weakest evidence
+# a confirmation may carry. Shapes, thresholds and words are in the pattern pack, not here.
+[profiler]
+# All the memory the per-tag profiles may hold. A tag over it is counted and not profiled.
+memory_bytes = 67108864
+sweep_samples = 256
+sweep_every = 4096
+follow_samples = 512
+# A reading beyond this either way is refused as absurd and counted.
+absurd = 1e15
+step_share = 0.1
+reset_share = 0.5
+level_gain = 0.05
+
+# Weakest evidence kind accepted, from the pattern pack's list. Empty accepts any kind.
+[minimum_evidence]
+any = ""
+[minimum_evidence.by_type]

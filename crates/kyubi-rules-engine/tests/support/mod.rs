@@ -34,6 +34,7 @@ pub fn policy() -> Policy {
         rules: 100,
         actions_per_interval: 100,
         action_interval: 60000,
+        evaluation_workers: 1,
     }
 }
 pub fn pack() -> Pack {

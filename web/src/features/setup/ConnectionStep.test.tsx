@@ -4,7 +4,7 @@ import type { DraftConnection, SetupDraft, SetupDraftView } from '../../api/type
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
 import { engineFor, ok } from '../../test/fakeEngine';
-import { AT } from '../../test/samples';
+import { AT, tag, unsure as unsureView } from '../../test/samples';
 import { SetupScreen } from './SetupScreen';
 
 const t = en.setup;
@@ -181,7 +181,7 @@ describe('the outputs step', () => {
 describe('the tag names and sign steps', () => {
   const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null } };
   const out: DraftConnection = { ...ready, id: 'corporate-uns', adapter: 'sender', version: '2.0.0', points: [], found: [] };
-  const unsure = { view: 'v1', columns: [{ column: 'equipment', header: 'Machine' }], total: 1, page: { next: null, items: [{ cohort: { device: 'press-1', address: 'D:100' }, tag: { device: 'press-1', address: 'D:100' }, name: 'TT100_PV', guess: [{ column: 'Machine', value: 'Press 1' }], confidence: 'Medium', reason: 'a known word', look_alikes: 0, problems: [] }] } };
+  const unsure = unsureView([tag('TT100_PV')]);
 
   it('shows the same Needs naming parts as Model on the tag names step', async () => {
     window.location.hash = '#/setup?step=tags';

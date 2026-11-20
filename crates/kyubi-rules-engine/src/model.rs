@@ -7,7 +7,7 @@ use kyubi_rules_lang::pack::Pack;
 use std::collections::BTreeMap;
 
 /// A confirmed input's neutral channel and unit.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Point {
     /// Canonical channel hash text matching the raw log's SourceChannel identity.
     pub channel: String,

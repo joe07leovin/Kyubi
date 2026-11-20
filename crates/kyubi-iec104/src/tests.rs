@@ -426,3 +426,322 @@ async fn receive_window_acknowledgements_allow_more_than_one_window() {
     .await
     .unwrap();
 }
+/// What the reader seals for every monitoring type, status octet, time tag and ASDU shape,
+/// for the simulator's live and cause runs, and what it refuses, recorded before the reader
+/// moved onto the shared translation port.
+#[tokio::test]
+async fn simulator_runs_seal_what_the_golden_recorded() {
+    let mut out = String::new();
+    let ids: Vec<u8> = (0..=255).collect();
+    for id in ids {
+        let Some((width, timed, q)) = codec::layout(id) else {
+            out += &format!("type {id} unsupported\n");
+            continue;
+        };
+        out += &format!("type {id} width={width} timed={timed} status={q}\n");
+        for flags in [
+            0u8, 1, 2, 3, 0x0f, 0x10, 0x20, 0x40, 0x60, 0x70, 0x71, 0x80, 0xff,
+        ] {
+            for time in [
+                vec![0x10, 0x27, 3, 4, 5, 6, 26],
+                vec![0, 0, 0x80, 0, 1, 1, 0],
+                vec![0, 0, 0, 0, 30, 2, 24],
+            ] {
+                let mut raw: Vec<u8> = (0..width as u8).map(|b| 0xa0 + b).collect();
+                raw[q] = flags;
+                if timed {
+                    raw.extend(&time);
+                }
+                let bytes = simulator::value(id, 3, 0x00ab_cdef, &raw);
+                let result = match codec::asdu(&bytes, 60) {
+                    Ok(codec::Asdu::Values {
+                        cot,
+                        casdu,
+                        objects,
+                    }) => objects
+                        .iter()
+                        .map(|o| {
+                            format!(
+                                "cot={cot} {casdu} {}/{} t={} {} status={} {:?} {:?}",
+                                o.casdu,
+                                o.ioa,
+                                o.type_id,
+                                o.payload
+                                    .iter()
+                                    .map(|b| format!("{b:02x}"))
+                                    .collect::<String>(),
+                                o.status,
+                                o.quality,
+                                o.time
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join("; "),
+                    Ok(codec::Asdu::Interrogation { casdu, cot }) => format!("gi {casdu} {cot}"),
+                    Ok(codec::Asdu::Unknown) => "unknown".into(),
+                    Err(e) => format!("refused {e}"),
+                };
+                out += &format!("  {} -> {result}\n", kyubi_hex(&bytes));
+                if !timed {
+                    break;
+                }
+            }
+        }
+    }
+    for bytes in [
+        vec![
+            13, 0x82, 20, 0, 1, 0, 7, 0, 0, 1, 2, 3, 4, 0, 5, 6, 7, 8, 0x80,
+        ],
+        vec![1, 2, 3, 0, 1, 0, 1, 0, 0, 1, 2, 0, 0, 0],
+        vec![1, 0x82, 3, 0, 1, 0, 0xff, 0xff, 0xff, 1, 1],
+        vec![1, 0, 3, 0, 1, 0],
+        vec![1, 1, 3, 0, 1, 0, 1, 0, 0],
+        vec![1, 1, 3, 0, 1, 0, 1, 0, 0, 1, 9],
+        vec![100, 1, 7, 0, 1, 0, 0, 0, 0, 20],
+        vec![100, 1, 7, 0, 1, 0, 0, 0, 1, 20],
+        vec![1, 1, 3],
+    ] {
+        out += &format!(
+            "asdu {} -> {:?}\n",
+            kyubi_hex(&bytes),
+            match codec::asdu(&bytes, 0) {
+                Ok(codec::Asdu::Values { objects, .. }) => objects
+                    .iter()
+                    .map(|o| format!("{}/{} {:?}", o.casdu, o.ioa, o.payload))
+                    .collect::<Vec<_>>()
+                    .join("; "),
+                Ok(codec::Asdu::Interrogation { casdu, cot }) => format!("gi {casdu} {cot}"),
+                Ok(codec::Asdu::Unknown) => "unknown".into(),
+                Err(e) => format!("refused {e}"),
+            }
+        );
+    }
+    for (name, mode, want) in [
+        (
+            "causes",
+            simulator::Mode::Causes,
+            simulator::monitor_causes().len() + 1,
+        ),
+        ("live", simulator::Mode::Live, 3),
+        ("untimed", simulator::Mode::UntimedLive, 2),
+    ] {
+        let server = simulator::start(mode).await;
+        let (_dir, mut native) = open(draft(&server.address), SourcePurpose::Collect).await;
+        let mut events = Vec::new();
+        while events
+            .iter()
+            .filter(|e| matches!(e, WireEvent::Reading { .. }))
+            .count()
+            < want
+        {
+            events.extend(until(&mut native, |e| matches!(e, WireEvent::Reading { .. })).await);
+        }
+        out += &format!("run {name}\n");
+        for e in events {
+            if let WireEvent::Reading { selected, sample } = e {
+                assert_eq!(selected, sample.channel);
+                out += &format!("  {sample:?}\n");
+            } else {
+                out += &format!("  {e:?}\n");
+            }
+        }
+    }
+    for (casdu, ioa, tid) in [
+        ("1", "1", "1"),
+        ("1", "1", "2"),
+        ("1", "1", "38"),
+        ("1", "16777215", "37"),
+        ("1", "16777216", "1"),
+        ("0", "1", "1"),
+        ("65535", "1", "1"),
+        ("1", "1", "1; DROP TABLE x"),
+    ] {
+        let mut c = channel();
+        c.address = format!("{casdu}/{ioa}");
+        c.settings = [
+            ("casdu".into(), casdu.into()),
+            ("ioa".into(), ioa.into()),
+            ("type_id".into(), tid.into()),
+        ]
+        .into();
+        out += &format!("point {casdu} {ioa} {tid:?} {:?}\n", settings::point(&c));
+    }
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden.txt");
+    kyubi_clr::proof::golden(&path, &out).unwrap();
+}
+fn kyubi_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+#[tokio::test]
+async fn information_objects_call_the_shared_translation_contract() {
+    use kyubi_clr::{
+        profile::{Language, Wire},
+        proof::{Case, contract},
+    };
+    use std::{io::Write, sync::Arc};
+    let limits: kyubi_clr::Limits =
+        serde_json::from_str(include_str!("../../../config/translation/limits.json")).unwrap();
+    let rating: toml::Value = toml::from_str(include_str!(
+        "../../../connectors/native-iec104/rating.toml"
+    ))
+    .unwrap();
+    let language = Arc::new(profile::ElementLanguage::new(0).unwrap());
+    let mut file = tempfile::tempfile().unwrap();
+    for (address, objects) in [
+        (
+            "1/1",
+            vec![
+                vec![32, 1, 0, 0, 0, 0, 0, 1, 1, 26],
+                vec![32, 0x43, 0x80, 0, 0, 0x80, 0, 1, 1, 26],
+                vec![32, 2, 0x10, 0x10, 0x27, 3, 4, 5, 6, 26],
+            ],
+        ),
+        (
+            "65534/16777215",
+            vec![vec![13, 0, 0, 0xc0, 0x7f, 0x01], vec![15, 1, 2, 3, 4, 0x61]],
+        ),
+    ] {
+        let samples: Vec<Wire> = objects
+            .iter()
+            .map(|bytes| Wire {
+                path: address.into(),
+                bytes: bytes.clone(),
+            })
+            .collect();
+        let source = kyubi_core::SourceChannel {
+            device: kyubi_core::DeviceId::new("translation-reference").unwrap(),
+            adapter: "iec104".into(),
+            address: kyubi_core::ChannelAddress::new(address).unwrap(),
+            encoding: kyubi_core::PayloadEncoding::Bytes,
+        };
+        let case = Case::from_profile(language.clone(), samples, source, limits.clone()).unwrap();
+        let store = kyubi_core::testing::InMemoryLogStore::new(kyubi_core::LogId::raw(
+            kyubi_core::EdgeId::new("translation-reference").unwrap(),
+        ));
+        let (casdu, ioa) = address.split_once('/').unwrap();
+        let (casdu, ioa): (u16, u32) = (casdu.parse().unwrap(), ioa.parse().unwrap());
+        let measured = contract(store, case, |wire| {
+            // The reader's step: frame the object as an I-frame ASDU, parse it, store it durably.
+            let mut asdu = vec![wire.bytes[0], 1, 3, 0];
+            asdu.extend(casdu.to_le_bytes());
+            asdu.extend(&ioa.to_le_bytes()[..3]);
+            asdu.extend(&wire.bytes[1..]);
+            let frame = codec::Frame::I {
+                send: 0,
+                receive: 0,
+                asdu,
+            }
+            .encode()
+            .unwrap();
+            let codec::Frame::I { asdu, .. } = codec::Frame::decode(&frame[2..]).unwrap() else {
+                panic!()
+            };
+            let codec::Asdu::Values { objects, .. } = codec::asdu(&asdu, 0).unwrap() else {
+                panic!()
+            };
+            file.write_all(&objects[0].payload).unwrap();
+            file.sync_all().unwrap();
+            Ok(())
+        })
+        .await
+        .unwrap();
+        eprintln!(
+            "iec104 {address} translation per message {:?} beside its rated {} values/s",
+            measured.translation_per_message, rating["values_per_second"]
+        );
+    }
+    // Hostile objects and forged models are refused, never sealed.
+    for (path, bytes) in [
+        ("1/1", vec![]),
+        ("1/1", vec![200, 1]),
+        ("1/1", vec![1]),
+        ("1/1", vec![1, 0, 0]),
+        ("1/1", vec![30, 0, 0, 0, 0, 0, 30, 2, 24]),
+        ("01/1", vec![1, 0]),
+        ("1/16777216", vec![1, 0]),
+        ("1/1'; DROP TABLE x;--", vec![1, 0]),
+        ("../1", vec![1, 0]),
+    ] {
+        assert!(
+            language
+                .decode(&Wire {
+                    path: path.into(),
+                    bytes
+                })
+                .is_err(),
+            "{path}"
+        );
+    }
+    let mut model = language
+        .decode(&Wire {
+            path: "1/1".into(),
+            bytes: vec![1, 0],
+        })
+        .unwrap();
+    model.quality = Some(3);
+    assert!(language.encode(&model).is_err());
+}
+#[test]
+fn types_and_flags_are_data_and_hostile_tables_are_refused() {
+    let types = include_str!("../../../connectors/native-iec104/types.toml");
+    let flags = include_str!("../../../connectors/native-iec104/flags.toml");
+    // Another monitoring type, or another quality rule, is one data change, no code.
+    let more = types.replace(
+        "]\n",
+        "  { id = 21, width = 2, status = 0, flags = \"qds\" },\n]\n",
+    );
+    let p = profile::Profile::new(&more, flags).unwrap();
+    assert_eq!(p.get(21).unwrap().width, 2);
+    let strict = flags.replace("{ any = 0x70, quality = 2 }", "{ any = 0x71, quality = 2 }");
+    let p = profile::Profile::new(types, &strict).unwrap();
+    assert_eq!(p.get(1).unwrap().quality(1), QualityClass::Uncertain);
+    for (types, flags) in [
+        (types.replace("id = 3,", "id = 1,"), flags.to_owned()),
+        (types.replace("id = 3,", "id = 100,"), flags.to_owned()),
+        (types.replace("id = 3,", "id = 256,"), flags.to_owned()),
+        (
+            types.replace("width = 2, status = 1", "width = 2, status = 2"),
+            flags.to_owned(),
+        ),
+        (
+            types.replace("width = 2, status = 1", "width = 0, status = 0"),
+            flags.to_owned(),
+        ),
+        (
+            types.replace("width = 2, status = 1", "width = 999, status = 1"),
+            flags.to_owned(),
+        ),
+        (
+            types.replace("flags = \"counter\"", "flags = \"../counter\""),
+            flags.to_owned(),
+        ),
+        (
+            types.replace("flags = \"qds\" }", "flags = \"qds\", write = true }"),
+            flags.to_owned(),
+        ),
+        ("type = []\n".into(), flags.to_owned()),
+        ("not toml".into(), flags.to_owned()),
+        (
+            types.to_owned(),
+            flags.replace("quality = 3", "quality = 4"),
+        ),
+        (
+            types.to_owned(),
+            flags.replace("any = 0x80, quality = 3", "quality = 3"),
+        ),
+        (
+            types.to_owned(),
+            flags.replace("otherwise = 1", "otherwise = 0"),
+        ),
+        (types.to_owned(), flags.replace("[counter]", "[tally]")),
+        (
+            types.to_owned(),
+            flags.replace("otherwise = 1", "otherwise = 1\nshell = \"rm -rf /\""),
+        ),
+    ] {
+        assert!(
+            profile::Profile::new(&types, &flags).is_err(),
+            "{types}\n{flags}"
+        );
+    }
+}

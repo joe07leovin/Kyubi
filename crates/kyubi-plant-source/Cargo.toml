@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 [dependencies]
 kyubi-core.workspace = true
+kyubi-clr = { path = "../kyubi-clr" }
 kyubi-source-process.workspace = true
 kyubi-process.workspace = true
 async-trait.workspace = true

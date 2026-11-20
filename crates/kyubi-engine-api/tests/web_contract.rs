@@ -62,12 +62,36 @@ fn samples() -> serde_json::Value {
         ..Default::default()
     };
     let edits = [
-        MappingEdit::Confirm { tag: tag.clone() },
+        MappingEdit::Confirm {
+            tag: tag.clone(),
+            evidence: String::new(),
+            asked_at_ms: None,
+        },
         MappingEdit::Correct {
             tag: tag.clone(),
             cells: BTreeMap::from([("equipment".to_owned(), "Press 1".to_owned())]),
+            evidence: String::new(),
         },
-        MappingEdit::ConfirmLookAlikes { tag: tag.clone() },
+        MappingEdit::ConfirmLookAlikes {
+            tag: tag.clone(),
+            evidence: "drawing".into(),
+        },
+        MappingEdit::Confirm {
+            tag: tag.clone(),
+            evidence: "requested-start".into(),
+            asked_at_ms: Some(4),
+        },
+        MappingEdit::ConfirmSure {
+            machine: "Press 1".into(),
+            evidence: "drawing".into(),
+        },
+        MappingEdit::Reject {
+            tag: tag.clone(),
+            reason: "not on this machine".into(),
+        },
+        MappingEdit::Maintenance {
+            machine: "Press 1".into(),
+        },
     ];
     let queries = [
         LookQuery::Screens {},
@@ -133,8 +157,8 @@ fn samples() -> serde_json::Value {
             not_tracked: 0,
             page: Page {
                 items: vec![
-                    ReadingView { source: Some("press-1".into()), point: "press-1 D:100".into(), meaning: Some("site/press/oil".into()), value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None },
-                    ReadingView { source: Some("press-1".into()), point: "press-1 D:7".into(), meaning: None, value: None, unit: None, quality: None, at_ms: Some(1), gap: Some(GapView { cause: "disconnected".into(), last_seen_ms: 0 }) },
+                    ReadingView { source: Some("press-1".into()), point: "press-1 D:100".into(), meaning: Some("site/press/oil".into()), value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false },
+                    ReadingView { source: Some("press-1".into()), point: "press-1 D:7".into(), meaning: None, value: None, unit: None, quality: None, at_ms: Some(1), gap: Some(GapView { cause: "disconnected".into(), last_seen_ms: 0 }), unconfirmed: true },
                 ],
                 next: Some(name("2")),
             },
@@ -145,13 +169,14 @@ fn samples() -> serde_json::Value {
             page: Page { items: vec![PlantNode { measures: 1, id: name("n1"), level: Some("site".into()), label: "Plant".into(), class: None, children: 1 }], next: None },
         },
         "machines": MachinesView { view: digest(), total: 1, places: 1, page: Page { items: vec![MachineView { node: PlantNode { id: name("n1"), label: "Press 1".into(), level: Some("custom-owner".into()), class: Some("press".into()), children: 0, measures: 1 }, place: "Packaging".into(), schema: "company-schema".into(), kind: Some("press".into()), requirements: vec!["press must have temperature".into()] }], next: None } },
-        "measures": MeasuresView { machine: None, view: digest(), node: PlantNode { id: name("n1"), label: "Press 1".into(), level: None, class: None, children: 0, measures: 1 }, parent: None, total: 1, page: Page { items: vec![MeasureView { tag: tag.clone(), measure: "oil temperature".into(), kind: Some("reading".into()), unit: Some("degC".into()), reading: Some(ReadingView { source: Some("press-1".into()), point: "press-1 D:100".into(), meaning: None, value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None }) }], next: None } },
+        "measures": MeasuresView { machine: None, view: digest(), node: PlantNode { id: name("n1"), label: "Press 1".into(), level: None, class: None, children: 0, measures: 1 }, parent: None, total: 1, page: Page { items: vec![MeasureView { tag: tag.clone(), measure: "oil temperature".into(), kind: Some("reading".into()), unit: Some("degC".into()), reading: Some(ReadingView { source: Some("press-1".into()), point: "press-1 D:100".into(), meaning: None, value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false }) }], next: None } },
         "unsure": UnsureView {
             view: digest(),
             columns: vec![ColumnView { column: "equipment".into(), header: "Machine".into() }],
+            evidence: vec![EvidenceView { id: "requested-start".into(), label: "Started on request and seen".into(), needs_shift: true }],
             total: 1,
             page: Page {
-                items: vec![UnsureTag { cohort: tag.clone(), tag: tag.clone(), name: "TT101_PV".into(), guess: vec![CellView { column: "Machine".into(), value: "Press 1".into() }], confidence: "Medium".into(), reason: "a known word".into(), look_alikes: 4, problems: vec!["`area`: required value is empty".into()] }],
+                items: vec![UnsureTag { cohort: tag.clone(), tag: tag.clone(), name: "TT101_PV".into(), guess: vec![CellView { column: "Machine".into(), value: "Press 1".into() }], confidence: "Medium".into(), reason: "a known word".into(), look_alikes: 4, problems: vec!["`area`: required value is empty".into()], state: "proposed".into(), machine: "Press 1".into(), proposed: "Press 1 temperature".into(), unknown: String::new(), ask: "Start it and Kyubi will watch.".into(), questions: vec!["Is this one in degF?".into()], shifted_at_ms: Some(3) }],
                 next: None,
             },
         },

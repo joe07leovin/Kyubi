@@ -8,8 +8,9 @@ beforeEach(() => { cy.viewport(1440, 1000); reviewClock(); });
 describe('Review 3', () => {
   it('confirms a simulator group through the existing reviewed change path', () => {
     login('/#/model/naming');
-    cy.contains('button', en.model.reviewEach).should('be.visible');
-    cy.get('.tag-list > li').last().contains('button', /Confirm this and/).click();
+    cy.get("main select").filter(':visible').last().select('drawing');
+    cy.get('tbody tr').last().contains('button', en.model.correct).click();
+    cy.contains('button', /Confirm this and/).click();
     cy.get('[role="dialog"]').contains('button', en.model.confirm).click();
     cy.contains(en.model.done);
     cy.contains('button', en.model.tabs.plant).click();
@@ -77,19 +78,19 @@ describe('Review 3', () => {
       }
     });
     login('/#/model/naming');
-    cy.contains('.tag-name', 'TT0000');
+    cy.contains('td .mono', 'TT0000');
     const turns: number[] = [];
     for (let index = 1; index < total / page; index += 1) {
       let started = 0;
       cy.then(() => { started = performance.now(); });
       cy.contains('button', en.pager.next).click();
-      cy.contains('.tag-name', `TT${String(index * page).padStart(4, '0')}`);
+      cy.contains('td .mono', `TT${String(index * page).padStart(4, '0')}`);
       cy.then(() => {
         const elapsed = performance.now() - started;
         turns.push(elapsed);
         expect(elapsed).to.be.lessThan(budget);
       });
-      cy.get('.tag-list > li').should('have.length', 1);
+      cy.get('tbody tr:not(.group-row)').should('have.length', page);
     }
     cy.then(() => cy.task('log', `2,000 browser tags: ${String(turns.length)} turns, mean ${String(Math.round(turns.reduce((sum, value) => sum + value, 0) / turns.length))} ms, slowest ${String(Math.round(Math.max(...turns)))} ms`));
   });

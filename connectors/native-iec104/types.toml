@@ -1,0 +1,22 @@
+# Monitoring information types (IEC 60870-5-101 clause 7.3.1, carried by IEC 60870-5-104):
+# information element octets, whether a CP56Time2a time tag follows them, the position of
+# the status octet (SIQ, DIQ, QDS or the BCR sequence octet) and the flags table in
+# flags.toml that turns it into quality. Any other type id is not read.
+type = [
+  { id = 1, width = 1, status = 0, flags = "indication" },  # M_SP_NA_1
+  { id = 3, width = 1, status = 0, flags = "indication" },  # M_DP_NA_1
+  { id = 5, width = 2, status = 1, flags = "qds" },         # M_ST_NA_1
+  { id = 7, width = 5, status = 4, flags = "qds" },         # M_BO_NA_1
+  { id = 9, width = 3, status = 2, flags = "qds" },         # M_ME_NA_1
+  { id = 11, width = 3, status = 2, flags = "qds" },        # M_ME_NB_1
+  { id = 13, width = 5, status = 4, flags = "qds" },        # M_ME_NC_1
+  { id = 15, width = 5, status = 4, flags = "counter" },    # M_IT_NA_1
+  { id = 30, width = 1, status = 0, flags = "indication", timed = true },  # M_SP_TB_1
+  { id = 31, width = 1, status = 0, flags = "indication", timed = true },  # M_DP_TB_1
+  { id = 32, width = 2, status = 1, flags = "qds", timed = true },         # M_ST_TB_1
+  { id = 33, width = 5, status = 4, flags = "qds", timed = true },         # M_BO_TB_1
+  { id = 34, width = 3, status = 2, flags = "qds", timed = true },         # M_ME_TD_1
+  { id = 35, width = 3, status = 2, flags = "qds", timed = true },         # M_ME_TE_1
+  { id = 36, width = 5, status = 4, flags = "qds", timed = true },         # M_ME_TF_1
+  { id = 37, width = 5, status = 4, flags = "counter", timed = true },     # M_IT_TB_1
+]

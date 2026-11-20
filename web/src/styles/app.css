@@ -410,20 +410,6 @@ tr.row-warn td {
 }
 
 /* Unsure tags. */
-.tag {
-  border-top: var(--rule) solid var(--border-subtle);
-  padding: var(--space-3) var(--space-4);
-}
-.tag article {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.tag-name {
-  font: var(--type-body);
-  font-family: var(--font-data);
-  font-weight: var(--weight-strong);
-}
 .facts {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -638,7 +624,6 @@ th:first-child, td:first-child, .table-compact th:first-child, .table-compact td
 th:last-child, td:last-child, .table-compact th:last-child, .table-compact td:last-child { padding-right: 0; }
 caption { padding: var(--space-2) 0; }
 .pager { padding: var(--space-2) 0; }
-.tag { padding: var(--space-3) 0; }
 .machine-list .group-heading, .machine-select { padding-left: 0; padding-right: 0; }
 .discovery-strip { padding: var(--space-2) var(--space-3); }
 .stats-card .facts dd { white-space: nowrap; }
@@ -700,3 +685,15 @@ button.step-item:hover { background: var(--bg-selected); }
   .step-list { border-right: 0; border-bottom: var(--border); padding-right: 0; }
   .step-page { padding-left: 0; }
 }
+
+/* Naming table: machine heading rows, the row's answers, details on demand. */
+.group-row > th, .group-row > td { padding-top: var(--space-4); vertical-align: bottom; }
+.group-name { color: var(--text-primary); font: var(--type-body); font-family: var(--font-heading); font-weight: var(--weight-strong); }
+.group-row > th { text-transform: none; letter-spacing: normal; font: var(--type-body); }
+.group-row .help { font: var(--type-body-sm); }
+.group-acts { justify-content: flex-end; }
+.row-acts { flex-wrap: nowrap; }
+.why { max-width: var(--measure); overflow-wrap: anywhere; }
+.row-detail { display: flex; flex-direction: column; gap: var(--space-3); }
+.correction { max-width: var(--measure); }
+.naming-evidence { align-items: flex-start; gap: var(--space-1); padding: var(--space-2) 0; }

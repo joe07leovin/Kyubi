@@ -36,6 +36,7 @@ impl Engine {
         model: &dyn Model,
     ) -> Result<Vec<Envelope>, Error> {
         let mut next = self.clone();
+        next.forget();
         next.world = World::default();
         next.next_wake = None;
         next.slots.clear();
@@ -79,7 +80,9 @@ impl Engine {
             .collect();
         next.input_heads = input.input_heads;
         next.now = Some(input.tick.event_time);
-        next.head = input.sealed[..input.tail_start].last().cloned();
+        next.head = input.sealed[..input.tail_start]
+            .last()
+            .map(kyubi_core::ChainHead::of);
         let complete_history = input.sealed.first().is_some_and(|e| e.id().get() == 1)
             && input
                 .sealed
@@ -175,7 +178,7 @@ impl Engine {
                         "state rebuilt: cooldown unknown after an unreadable checkpoint format",
                     ));
                 }
-                next.slots.insert((plan.id.as_str().into(), instance), slot);
+                next.slots.insert(plan.id.as_str(), &instance, slot);
             }
         }
         // Frozen result/incident records are readable independently of the opaque state.
@@ -189,10 +192,8 @@ impl Engine {
                         InstanceKey::Thing(id) => id.clone(),
                         InstanceKey::Across => String::new(),
                     };
-                    if let Some(slot) = next
-                        .slots
-                        .get_mut(&(r.rule_id.as_str().into(), instance.clone()))
-                    {
+                    if let Some(slot) = next.slots.get_mut(r.rule_id.as_str(), &instance) {
+                        slot.last = Some(super::Last::of(r));
                         if r.final_result {
                             slot.windows.remove(&r.result_key);
                             slot.closed_until =
@@ -234,10 +235,7 @@ impl Engine {
                         InstanceKey::Thing(id) => id.clone(),
                         InstanceKey::Across => String::new(),
                     };
-                    if let Some(slot) = next
-                        .slots
-                        .get_mut(&(event.rule_id.as_str().into(), instance))
-                    {
+                    if let Some(slot) = next.slots.get_mut(event.rule_id.as_str(), &instance) {
                         match event.event {
                             IncidentKind::Enter | IncidentKind::Confirmed => {
                                 slot.incident = Some(event.clone());
@@ -263,30 +261,38 @@ impl Engine {
                     }
                 }
                 Record::Rules(RulesRecord::ActionRequest(action)) => {
-                    if let Some(slot) = next.slots.values_mut().find(|s| {
-                        s.incident
-                            .as_ref()
-                            .is_some_and(|i| i.incident_key == action.incident_key)
-                            && s.incident_provisional
-                    }) {
-                        slot.early_actions.push(action.action_id);
+                    let found = next
+                        .slots
+                        .iter()
+                        .find(|(_, _, s)| {
+                            s.incident
+                                .as_ref()
+                                .is_some_and(|i| i.incident_key == action.incident_key)
+                                && s.incident_provisional
+                        })
+                        .map(|(rule, instance, _)| (rule.to_owned(), instance.to_owned()));
+                    if let Some((rule, instance)) = found {
+                        next.slots
+                            .entry(&rule, &instance)
+                            .early_actions
+                            .push(action.action_id);
                     }
                 }
                 Record::Rules(RulesRecord::ActionRetraction(action)) => {
-                    for slot in next.slots.values_mut() {
+                    next.slots.for_each_mut(|slot| {
                         slot.early_actions.retain(|id| id != &action.action_id);
-                    }
+                    });
                 }
                 _ => {}
             }
         }
-        for ((rule, instance), slot) in &next.slots {
+        for (rule, instance, slot) in next.slots.iter() {
             if slot.incident_unknown
                 && let Some(plan) = next.plans.iter().find(|p| p.id.as_str() == rule)
             {
                 notices.push((
                     plan.clone(),
-                    instance.clone(),
+                    instance.to_owned(),
                     "state rebuilt: incident state unknown after an unreadable checkpoint format",
                 ));
             }

@@ -7,10 +7,22 @@ speed, clarity, density, predictable navigation and low cognitive load. Landing-
 CTA conversion, SEO, bento grids) apply only to a future marketing site, never to these screens.
 
 ## Tokens
-- Colour by role only: --bg-canvas, --bg-surface, --bg-field, --text-primary, --text-secondary,
-  --text-muted, --border-subtle, --border-strong, --accent-primary, --status-error,
-  --status-warning, --status-success, --status-pending, --note; categorical --cat-1..7 for the
-  flow map and charts. Base values are v26's, light and the navy dark. No raw colour in a component.
+- Colour by role only, from the NOMOS dial (owner 2026-11-20; supersedes v26's values; swatches
+  and screens in docs/designs/v27/tokens.html):
+  - Grounds, back to front: --bg-1 dial (page) #f6f6f4, --bg-2 sub-dial (boxes, rail) #ebeceb,
+    --bg-3 inset (selected, focus) #dfe1e2. Cool silver-white, never warm cream.
+  - Inks, strong to quiet: --fg-1 hands (titles, values) #111213, --fg-2 indexes (labels, body)
+    #46494c, --fg-3 minute track (units, raw tags, captions) #8a8e92.
+  - Box borders are a darker tone of the box's own ground (--edge-2 #d5d7d7 on bg-2, --edge-3
+    #c4c8cb on bg-3), never black or a solid colour. Selected items are one step darker than the box,
+    galvanised blue-grey --sel-bg #d3d9df with ink --sel-fg #14243d (dark: #24395a / #eef2f8); no
+    inner line. An alarm shows as a --signal border on that box only.
+  - Markers, meaning only: --blued #1f3c88 (links, selection, the one primary action), --signal
+    #d0342c (alarm, loss, down; never decoration), --gilt #a8700f (stale, uncertain), --sage
+    #2f6a55 (confirmed, verified).
+  - Dark is a midnight dial: bg #0e1a2b / #142338 / #1c2f4a, fg #eeeae0 / #b9bcc2 / #7d8796,
+    edges #22344f / #2c4466, markers #a9bff0 / #ff8a70 / #e2bf68 / #86c7b0.
+  Categorical --cat-1..7 stay for charts only. No raw colour in a component.
 - Type, two families: Jost for headings, Atkinson Hyperlegible Next for body and UI, with its mono
   sibling for tags, addresses, codes and figures. Shipped as local files (OFL), never fetched.
   Never Inter, Roboto, Arial, Open Sans or Montserrat.

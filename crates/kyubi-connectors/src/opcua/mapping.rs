@@ -46,9 +46,15 @@ pub enum MappingError {
     /// The value could not be re-encoded in OPC UA Binary.
     #[error("the value could not be re-encoded as OPC UA Binary")]
     Encode(#[source] opcua::types::Error),
+    /// The shared value model refused the sample.
+    #[error("the value could not be carried by the shared value model")]
+    Model(#[source] kyubi_clr::Error),
 }
 
 /// Maps `value`, received on `channel`, to a reading.
+///
+/// The value goes through the OPC UA language on the shared translation port
+/// ([`super::language`]): the reading is built from the value model it decodes to.
 ///
 /// - **Payload:** the value exactly as received, in the configured encoding
 ///   if its type fits it, otherwise as `Bytes` (ADR 0002, amendment 3).
@@ -67,30 +73,17 @@ pub fn map_data_value(
     received: Received,
     ctx: &Context<'_>,
 ) -> Result<Mapped, MappingError> {
+    let model = model(value, channel.address.as_str().to_owned(), ctx)?;
+    let (encoding, payload) =
+        kyubi_clr::sample::payload(&model.value).map_err(MappingError::Model)?;
     let variant = value.value.as_ref().unwrap_or(&Variant::Empty);
-    let (encoding, payload, type_mismatch) = match scalar(variant) {
-        Some((encoding, bytes)) => (
-            encoding,
-            bytes,
-            if encoding == channel.encoding || channel.encoding == PayloadEncoding::Bytes {
-                None
-            } else {
-                type_name(variant)
-            },
-        ),
-        _ => {
-            let mismatch = match channel.encoding {
-                PayloadEncoding::Bytes => None,
-                _ => type_name(variant),
-            };
-            (
-                PayloadEncoding::Bytes,
-                opc_ua_binary(variant, ctx)?,
-                mismatch,
-            )
-        }
-    };
-    let status = value.status.map_or(0, |s| s.bits());
+    let type_mismatch =
+        if encoding == channel.encoding || channel.encoding == PayloadEncoding::Bytes {
+            None
+        } else {
+            type_name(variant)
+        };
+    let status = model.status.unwrap_or(0);
     Ok(Mapped {
         reading: RawReading {
             channel: SourceChannel {
@@ -101,10 +94,7 @@ pub fn map_data_value(
             run: received.run,
             t_wall: received.t_wall,
             t_mono: received.t_mono,
-            t_origin: value
-                .source_timestamp
-                .filter(|t| !t.is_null())
-                .map(|t| unix_ms(t.ticks())),
+            t_origin: model.time_ms.map(TimestampMs::new),
             source_id: None,
             source_quality: Some(SourceQuality {
                 class: quality_from_status(status),
@@ -114,6 +104,82 @@ pub fn map_data_value(
         },
         type_mismatch,
         server_overflow: overflow_bit(status),
+    })
+}
+
+/// The value model of one `DataValue` read at `key`: the language's decode, shared by the
+/// live, history and translation-port paths.
+pub(super) fn model(
+    value: &DataValue,
+    key: String,
+    ctx: &Context<'_>,
+) -> Result<kyubi_clr::profile::Model, MappingError> {
+    let variant = value.value.as_ref().unwrap_or(&Variant::Empty);
+    let (encoding, payload) = match scalar(variant) {
+        Some(found) => found,
+        None => (PayloadEncoding::Bytes, opc_ua_binary(variant, ctx)?),
+    };
+    let status = value.status.map_or(0, |s| s.bits());
+    Ok(kyubi_clr::profile::Model {
+        key,
+        value: kyubi_clr::sample::value(encoding, &payload).map_err(MappingError::Model)?,
+        time_ms: value
+            .source_timestamp
+            .filter(|t| !t.is_null())
+            .map(|t| unix_ms(t.ticks()).get()),
+        quality: Some(quality_from_status(status).code()),
+        unit: None,
+        status: Some(status),
+    })
+}
+
+/// The `DataValue` a value model stands for; the language's encode.
+pub(super) fn data_value(model: &kyubi_clr::profile::Model) -> Result<DataValue, kyubi_clr::Error> {
+    use PayloadEncoding as E;
+    let (encoding, payload) = kyubi_clr::sample::payload(&model.value)?;
+    let width = |_| kyubi_clr::Error::Wire("payload width does not fit its encoding");
+    let variant = match encoding {
+        E::Bool => match payload.as_slice() {
+            [0] => Variant::Boolean(false),
+            [1] => Variant::Boolean(true),
+            _ => {
+                return Err(kyubi_clr::Error::Wire(
+                    "payload width does not fit its encoding",
+                ));
+            }
+        },
+        E::I8 => Variant::SByte(i8::from_be_bytes(payload.try_into().map_err(width)?)),
+        E::U8 => Variant::Byte(u8::from_be_bytes(payload.try_into().map_err(width)?)),
+        E::I16Be => Variant::Int16(i16::from_be_bytes(payload.try_into().map_err(width)?)),
+        E::U16Be => Variant::UInt16(u16::from_be_bytes(payload.try_into().map_err(width)?)),
+        E::I32Be => Variant::Int32(i32::from_be_bytes(payload.try_into().map_err(width)?)),
+        E::U32Be => Variant::UInt32(u32::from_be_bytes(payload.try_into().map_err(width)?)),
+        E::I64Be => Variant::Int64(i64::from_be_bytes(payload.try_into().map_err(width)?)),
+        E::U64Be => Variant::UInt64(u64::from_be_bytes(payload.try_into().map_err(width)?)),
+        E::F32Be => Variant::Float(f32::from_be_bytes(payload.try_into().map_err(width)?)),
+        E::F64Be => Variant::Double(f64::from_be_bytes(payload.try_into().map_err(width)?)),
+        E::Utf8 => Variant::String(
+            String::from_utf8(payload)
+                .map_err(|_| kyubi_clr::Error::Wire("OPC UA text is UTF-8"))?
+                .into(),
+        ),
+        E::Bytes => Variant::ByteString(payload.into()),
+        E::Json => return Err(kyubi_clr::Error::Wire("OPC UA has no JSON value")),
+    };
+    Ok(DataValue {
+        value: Some(variant),
+        status: model.status.map(opcua::types::StatusCode::from),
+        source_timestamp: model
+            .time_ms
+            .map(|ms| {
+                ms.checked_add(OPC_UA_EPOCH_TO_UNIX_MS)
+                    .and_then(|t| t.checked_mul(TICKS_PER_MS))
+                    .filter(|t| *t > 0)
+                    .map(opcua::types::DateTime::from)
+                    .ok_or(kyubi_clr::Error::Wire("time outside the OPC UA range"))
+            })
+            .transpose()?,
+        ..DataValue::null()
     })
 }
 

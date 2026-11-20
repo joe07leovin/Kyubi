@@ -138,6 +138,9 @@ pub struct Model {
     pub quality: Option<u8>,
     /// Optional source unit text or selector.
     pub unit: Option<String>,
+    /// The device's own full status word, where its language has one; quality is its class.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<u32>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 /// One path and its exact payload.
@@ -619,6 +622,7 @@ impl Profile {
             time_ms,
             quality,
             unit,
+            status: None,
         })
     }
     /// The payload slots of one record, keyed by selector.
@@ -800,6 +804,7 @@ impl Language for Profile {
                     time_ms: None,
                     quality: None,
                     unit: None,
+                    status: None,
                 }])
             }
             Format::Json => {

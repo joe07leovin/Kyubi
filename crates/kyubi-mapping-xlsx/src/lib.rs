@@ -40,7 +40,7 @@ use calamine::{Data, Range, Reader as _, Xlsx, open_workbook_from_rs};
 use kyubi_context::mapping_asset::normalise_part;
 use kyubi_context::mapping_equipment::disagreeing_columns;
 use kyubi_context::mapping_ontology::{Unit, unit_code, unit_display};
-use kyubi_context::mapping_prefill::{RuleMeans, RuleProposal, SiteRule};
+use kyubi_context::mapping_prefill::{RuleMeans, SiteRule};
 use kyubi_context::mapping_revision::{ExportMetadata, MetadataError};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context::mapping_schema::{
@@ -48,6 +48,9 @@ use kyubi_context::mapping_schema::{
     Sheet, col,
 };
 use kyubi_context::mapping_suggest::readable_name;
+pub use kyubi_context::mapping_workbook::{
+    AllowedTerm, AllowedValues, EquipmentAnswers, RuleLine, SheetInfo, WorkbookData,
+};
 use kyubi_context::schema_pack::Role;
 use rust_xlsxwriter::{
     Color, ConditionalFormatFormula, DataValidation, DataValidationErrorStyle, Format, Formula,
@@ -102,84 +105,6 @@ const TECHNICAL_REF: &str = "Technical";
 /// The header of the Technical column that holds the export's suggestions as the Tags sheet shows
 /// them, `name=value;name=value`. It only drives the guess style; the reader never uses it.
 const GUESSES_SHOWN: &str = "suggested as shown";
-
-/// One ontology term, for the Allowed-words sheet.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct AllowedTerm {
-    /// The value written in the cell.
-    pub name: String,
-    /// One line on what it means.
-    pub description: String,
-    /// A broader term of the same list; empty if none.
-    pub parent: String,
-}
-
-/// The lists behind the drop-downs.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct AllowedValues {
-    /// ONT-001 equipment classes.
-    pub equipment_classes: Vec<AllowedTerm>,
-    /// ONT-001 signal properties.
-    pub signal_properties: Vec<AllowedTerm>,
-    /// The units table: shown as people write a unit, stored as its code. It is written to the
-    /// Allowed-words sheet, and a workbook is read back with the table it carries.
-    pub units: Vec<Unit>,
-}
-
-/// One line of the Naming rules sheet: a rule and whether the engineer said to use it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RuleLine {
-    /// The rule.
-    pub rule: SiteRule,
-    /// `Confirmed` (Yes) rules are applied by the next export; `Suggested` (Not sure) ones, such as
-    /// a proposal, are kept but not applied; `Ignore` (No) ones are kept for the record.
-    pub status: MappingStatus,
-    /// Why the line is there, for people (a proposal says how many corrections follow it). Not read
-    /// back.
-    pub note: String,
-}
-
-impl RuleLine {
-    /// A proposal made from the engineers' corrections, waiting for a Yes.
-    pub fn proposed(proposal: &RuleProposal) -> Self {
-        Self {
-            rule: proposal.rule.clone(),
-            status: MappingStatus::Suggested,
-            note: format!(
-                "Proposed: {} corrected rows follow this pattern. Say Yes to use it.",
-                proposal.rows
-            ),
-        }
-    }
-}
-
-/// What a workbook holds: the tag rows and the naming rules.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct WorkbookData {
-    /// Versioned collection intent/context; absent in legacy files.
-    pub workspace: Option<workspace::WorkspaceBook>,
-    /// Export base and capture time; absent in older workbooks.
-    pub export: Option<ExportMetadata>,
-    /// One row per PLC tag.
-    pub rows: Vec<RawMappingRow>,
-    /// The Naming rules sheet.
-    pub rules: Vec<RuleLine>,
-    /// What the Tags sheet's top line says about where the workbook is from.
-    pub info: SheetInfo,
-    /// What the Equipment summary's answers did to the rows; filled in by reading only.
-    pub bulk: EquipmentAnswers,
-}
-
-/// Where a workbook is from, for the top line of the Tags sheet.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct SheetInfo {
-    /// Explicit values keyed by declared field name; absent values come from the rows.
-    pub cells: std::collections::BTreeMap<String, String>,
-    /// The device; empty takes it from the rows.
-    pub device: String,
-    /// When the workbook was exported, as the text to show; empty leaves it out.
-    pub exported_at: String,
-}
 
 /// A row of the Tags sheet whose PLC tag the export did not write.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1497,21 +1422,6 @@ fn write_equipment_summary(
     Ok(())
 }
 
-/// What the Equipment summary's answers did to the rows: for the import report.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct EquipmentAnswers {
-    /// Signals set to Yes by a Yes on their machine.
-    pub approved: usize,
-    /// Signals set to No by a No on their machine.
-    pub declined: usize,
-    /// Signals a Yes did not approve because the export suggested No for them.
-    pub held_back: usize,
-    /// Signals of an answered machine that already had their own answer, which stays.
-    pub answered: usize,
-    /// Machines answered Yes or No that have no signal on the Tags sheet.
-    pub unmatched: Vec<String>,
-}
-
 /// One machine's answer on the Equipment summary.
 struct MachineAnswer {
     device: Option<String>,
@@ -2219,6 +2129,34 @@ fn cell_text(cell: &Data) -> String {
 
 /// Optional workspace collection interchange.
 pub mod workspace;
+
+/// The Excel workbook as a mapping file format, for the base's format port.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ExcelWorkbook;
+
+impl kyubi_context::ports::WorkbookFormat for ExcelWorkbook {
+    fn extension(&self) -> &str {
+        "xlsx"
+    }
+
+    fn read(
+        &self,
+        schema: &MappingSchema,
+        bytes: &[u8],
+    ) -> Result<WorkbookData, kyubi_context::ports::WorkbookError> {
+        Ok(read_workbook(schema, bytes)?)
+    }
+
+    fn write(
+        &self,
+        schema: &MappingSchema,
+        data: &WorkbookData,
+        allowed: &AllowedValues,
+        policy: kyubi_core::configuration::PresentationPolicy,
+    ) -> Result<Vec<u8>, kyubi_context::ports::WorkbookError> {
+        Ok(write_workbook_with_policy(schema, data, allowed, policy)?)
+    }
+}
 
 #[cfg(test)]
 mod portability_tests {

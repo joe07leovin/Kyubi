@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up a site</title>
+<link rel="stylesheet" href="kyubi.css">
+<style>
+.formgrid { display:grid; grid-template-columns: 230px 1fr; min-height:0; }
+.body { padding-left: 24px; display:flex; flex-direction:column; min-height:0; }
+.foot { margin-top:auto; display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--rule); padding-top:12px; }
+.f2 { display:grid; grid-template-columns: repeat(2, minmax(0, 340px)); gap: 14px 24px; margin-top: 6px; }
+.fl label { display:block; font-size:12px; color:var(--fg-2); margin-bottom:4px; }
+.fl .input { display:block; }
+.fl .hint { display:block; margin-top:3px; }
+.pick { display:grid; grid-template-columns: repeat(4, 1fr); gap:10px; margin-top:6px; }
+.card { border:1px solid var(--edge-2); background: var(--bg-2); border-radius:3px; padding:10px 12px; }
+.card.on { background: var(--bg-3); border-color: var(--edge-3); box-shadow: inset 2px 0 0 var(--blued); }
+.card .nm { display:flex; gap:8px; align-items:center; font-weight:500; }
+.card .sub { font-size:12px; color: var(--fg-3); margin-top:2px; }
+.check td { height: 34px; }
+.sign { display:flex; gap:12px; align-items:center; }
+.step .v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">K</div>
+  <div class="crumb">Group · <b>Set up a site</b></div>
+  <div class="right"><span class="hint">draft kept</span><a class="more" style="margin:0;font-size:13px" href="#">Close</a></div>
+</header>
+<nav class="rail">
+  <a href="home.html"><span data-icon="site"></span>Home</a>
+  <a class="on" href="site.html"><span data-icon="log"></span>Site</a>
+  <a href="model.html"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="#"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <span class="gap"></span>
+  <a href="#"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav>
+<main style="grid-template-rows:auto 1fr">
+  <div class="head"><h1 id="title">Set up a site</h1></div>
+  <section class="formgrid">
+    <div class="steps" id="steps"></div>
+    <div class="body" id="body"></div>
+  </section>
+</main>
+<script>
+const STEPS = [
+  ['Name', 'Site A · edge-a'],
+  ['Schema', 'ISA-95 starter · 6 levels'],
+  ['Sources', '2 · broker, Tulip'],
+  ['Tag names', '6 named · 1 open'],
+  ['Outputs', 'none yet'],
+  ['Check and sign', ''],
+];
+const raw = Number(new URLSearchParams(location.search).get('step') || 1); const n = raw === 33 ? 3 : raw;
+const ICON = (k) => `<span data-icon="${k}"></span>`;
+const BODY = {
+1: `<div class="lbl">1 / 6 · Name</div>
+  <div class="f2">
+    <div class="fl"><label>Site name</label><span class="input focus">Site A</span></div>
+    <div class="fl"><label>Part of</label><span class="input">Group</span></div>
+    <div class="fl"><label>This box</label><span class="input mono">edge-a</span></div>
+    <div class="fl"><label>Time zone</label><span class="input">Europe/London</span></div>
+  </div>
+  <div class="lbl" style="margin-top:22px">Start from</div>
+  <div class="pick" style="grid-template-columns:repeat(3,1fr)">
+    <div class="card on"><div class="nm">Empty site</div></div>
+    <div class="card"><div class="nm">Water treatment</div><div class="sub">template</div></div>
+    <div class="card"><div class="nm">Copy of Riverside</div><div class="sub">template</div></div>
+  </div>`,
+2: `<div class="lbl">2 / 6 · Schema · how Kyubi exposes this site</div>
+  <div class="tiles" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+    <div class="tile">Company schema v5<small>3 sites</small></div>
+    <div class="tile on">ISA-95 starter<small>edited</small></div>
+    <div class="tile">PackML starter<small>standard</small></div>
+    <div class="tile">${ICON('upload')}Upload a schema</div>
+  </div>
+  <div class="lbl" style="margin-top:14px;display:flex;justify-content:space-between"><span>Levels, in order</span><a class="more" style="margin:0" href="#">Reset</a></div>
+  <div class="levels">
+    <span class="lvl">Enterprise <span class="x">×</span></span><span class="gt">›</span>
+    <span class="lvl">Site <span class="x">×</span></span><span class="gt">›</span>
+    <span class="lvl">Area <span class="x">×</span></span><span class="gt">›</span>
+    <span class="lvl edit">Process cell<span class="hint" style="margin-left:6px">was Unit</span></span><span class="gt">›</span>
+    <span class="lvl">Equipment <span class="x">×</span></span><span class="gt">›</span>
+    <span class="lvl">Signal <span class="x">×</span></span>
+    <span class="lvl add">+ Add a level</span>
+  </div>
+  <div class="lbl" style="margin-top:14px">A value is named</div>
+  <div class="path">Group › Site A › A1 › Pumping › VSD-1 › DC bus voltage</div>
+  <div class="lbl" style="margin-top:14px">Machine types and their measures</div>
+  <table class="tbl types"><tbody>
+    <tr><td style="width:200px">Variable-speed drive</td><td class="cls">output frequency · DC bus voltage · output voltage · motor current</td><td class="r"><a class="more" style="margin:0" href="#">Edit</a></td></tr>
+    <tr><td>Pipeline</td><td class="cls">pressure · flow</td><td class="r"><a class="more" style="margin:0" href="#">Edit</a></td></tr>
+    <tr class="add"><td colspan="3">+ Add a machine type</td></tr>
+  </tbody></table>`,
+3: `<div class="lbl">3 / 6 · Sources · in</div>
+  <div class="lbl" style="margin-top:4px">This site · 1</div>
+  <div class="added"><div class="ar">${ICON('broker')}<span><b>Plant broker</b><small>Sparkplug B</small></span><span class="ok" style="font-size:12px">● connected · 13/s · 7 tags</span><a class="more" style="margin:0" href="#">Edit</a></div></div>
+  <div class="sec-gap" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span class="lbl" style="margin:0">Add a source</span><span class="chips"><span class="input" style="color:var(--fg-3);width:200px;padding:2px 8px">Search 52</span><a class="chip on" href="#">All</a><a class="chip" href="#">Plant</a><a class="chip" href="#">Business</a><a class="chip" href="#">Building</a><a class="chip" href="#">Files</a></span></div>
+  <div class="found" style="margin-bottom:10px">
+    <div class="fr">${ICON('plc')}<span class="dev">S7-1500 PLC<small>10.30.1.11 · on your network</small></span><span class="sg">Suggested <b>Siemens S7</b> · same PLC as Site B line 2</span><button class="btn">Add</button></div>
+    <div class="fr">${ICON('modbus')}<span class="dev">Energy meter<small>10.30.2.40 : 502 · on your network</small></span><span class="sg">Suggested <b>Modbus TCP</b> · answers on port 502</span><button class="btn">Add</button></div>
+  </div>
+  <div class="lbl" style="margin-top:6px">Adapters · 52</div><div class="pkgs"><div class="pkg"><span class="ic">${ICON('broker')}</span><div class="t"><b>Sparkplug B</b><small>v0.4 · installed</small></div><div class="d">Reads a Sparkplug B host: births, data, rebirth.</div><div class="tags"><span>Plant</span><span>Push</span><span>MQTT</span></div></div><div class="pkg"><span class="ic">${ICON('broker')}</span><div class="t"><b>MQTT broker</b><small>v0.4 · installed</small></div><div class="d">Any topic tree: JSON, Influx line or your own language.</div><div class="tags"><span>Plant</span><span>Push</span></div></div><div class="pkg"><span class="ic">${ICON('opcua')}</span><div class="t"><b>OPC UA</b><small>v0.3 · installed</small></div><div class="d">Browses a server and subscribes to the nodes you pick.</div><div class="tags"><span>Plant</span><span>Push</span><span>Browse</span></div></div><div class="pkg"><span class="ic">${ICON('plc')}</span><div class="t"><b>Siemens S7</b><small>v0.3 · installed</small></div><div class="d">Reads data blocks from S7-300 / 1200 / 1500 PLCs.</div><div class="tags"><span>Plant</span><span>Poll</span></div></div><div class="pkg on"><span class="ic">${ICON('http')}</span><div class="t"><b>Tulip</b><small>v0.2</small></div><div class="d">Tables, stations and app completions from a Tulip instance.</div><div class="tags"><span>Business</span><span>Poll</span><span>MES</span></div></div><div class="pkg"><span class="ic">${ICON('http')}</span><div class="t"><b>SAP S/4HANA</b><small>v0.1</small></div><div class="d">Orders, materials and confirmations through OData.</div><div class="tags"><span>Business</span><span>Poll</span><span>ERP</span></div></div></div><a class="more" href="#">All 52 adapters →</a>`,
+33: `<div class="lbl">3 / 6 · Sources · in</div>
+  <div class="lbl" style="margin-top:4px">This site · 2</div>
+  <div class="added"><div class="ar">${ICON('broker')}<span><b>Plant broker</b><small>Sparkplug B</small></span><span class="ok" style="font-size:12px">● connected · 13/s · 7 tags</span><a class="more" style="margin:0" href="#">Edit</a></div>
+    <div class="ar cfg">${ICON('http')}<span><b>Tulip</b><small>MES · new</small></span><span class="hint">setting up</span><a class="more" style="margin:0" href="#">Remove</a></div>
+    <div class="cfgbox">
+      <div class="f2">
+        <div class="fl"><label>Instance address</label><span class="input mono focus">https://example.tulip.co</span></div>
+        <div class="fl"><label>API key</label><span class="input">••••••••</span><span class="hint">kept in the secret store</span></div>
+        <div class="fl"><label>API secret</label><span class="input">••••••••</span></div>
+        <div class="fl"><label>Read <span class="applies">· live</span></label><span class="seg"><span class="on">Tables</span><span class="on">Stations</span><span>Apps</span></span></div>
+        <div class="fl"><label>Every <span class="applies">· live</span></label><span class="input mono" style="width:100px">30 s</span></div>
+        <div class="fl"><label>Access</label><span>read only</span></div>
+      </div>
+      <div class="acts"><span style="display:flex;gap:12px;align-items:center"><button class="btn">Test</button><span class="ok" style="font-size:12px">● reached · 4 tables · 2 stations</span></span><button class="btn" style="border-color:var(--blued);color:var(--blued)">Add to site</button></div>
+    </div>
+  </div>
+  <a class="more" href="?step=3">+ Add another source</a>`,
+4: `<div class="lbl" style="display:flex;justify-content:space-between"><span>4 / 6 · Tag names</span><span>7 seen · 6 sure · 1 open</span></div>
+  <table class="tbl"><thead><tr class="cap"><th>Tag</th><th>Kyubi proposes</th><th>Sure</th><th class="r"></th></tr></thead><tbody>
+    <tr><td><span class="mono">A1/VSD-1/busVoltage</span></td><td>VSD-1 · DC bus voltage · V</td><td class="cls">high</td><td class="r"><button class="btn">Change</button></td></tr>
+    <tr><td><span class="mono">A1/VSD-1/outVoltage</span></td><td>VSD-1 · output voltage · V</td><td class="cls">high</td><td class="r"><button class="btn">Change</button></td></tr>
+    <tr><td><span class="mono">A1/VSD-1/frequency</span></td><td>VSD-1 · output frequency · Hz</td><td class="cls">high</td><td class="r"><button class="btn">Change</button></td></tr>
+    <tr><td><span class="mono">A1/VSD-1/PV</span></td><td>M-101 · pressure · bar</td><td class="cls">high</td><td class="r"><button class="btn">Change</button></td></tr>
+    <tr><td><span class="mono">A1/VSD-2/busVoltage</span></td><td>VSD-2 · DC bus voltage · V</td><td class="cls">high</td><td class="r"><button class="btn">Change</button></td></tr>
+    <tr><td><span class="mono">A1/VSD-2/PV</span></td><td class="warn">not sure</td><td class="cls">low</td><td class="r"><button class="btn">Answer</button></td></tr>
+    <tr><td><span class="mono">A1/M-101/pressurePV</span></td><td>M-101 · pressure · bar</td><td class="cls">medium</td><td class="r"><button class="btn">Change</button></td></tr>
+  </tbody></table>
+  <span class="hint" style="margin-top:6px">An open one can wait; it shows in Decisions.</span>`,
+5: `<div class="lbl">5 / 6 · Outputs · out</div>
+  <div class="lbl" style="margin-top:4px">This site · 0</div>
+  <p class="note" style="margin:0 0 4px">Nothing leaves this box yet · the sealed log keeps everything.</p>
+  <div class="sec-gap" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span class="lbl" style="margin:0">Add an output</span><span class="chips"><span class="input" style="color:var(--fg-3);width:200px;padding:2px 8px">Search 31</span><a class="chip on" href="#">All</a><a class="chip" href="#">Database</a><a class="chip" href="#">Stream</a><a class="chip" href="#">Historian</a><a class="chip" href="#">Vault</a><a class="chip" href="#">Web</a></span></div>
+  <div class="found" style="margin-bottom:10px">
+    <div class="fr">${ICON('database')}<span class="dev">Plant history<small>PostgreSQL · used by Site B, Site C</small></span><span class="sg">Same database, a schema of its own for this site</span><button class="btn">Add</button></div>
+    <div class="fr">${ICON('stream')}<span class="dev">Group data lake<small>Kafka · used by Site B</small></span><span class="sg">Topic <b>site-a</b> beside the others</span><button class="btn">Add</button></div>
+  </div>
+  <div class="lbl" style="margin-top:6px">Output adapters · 31</div>
+  <div class="pkgs"><div class="pkg on"><span class="ic">${ICON('database')}</span><div class="t"><b>PostgreSQL</b><small>v0.5 · installed</small></div><div class="d">Rows per reading or per change, with the model path as columns.</div><div class="tags"><span>Database</span><span>Push</span></div></div><div class="pkg"><span class="ic">${ICON('database')}</span><div class="t"><b>SQL Server</b><small>v0.4 · installed</small></div><div class="d">Same as PostgreSQL, for Microsoft SQL Server.</div><div class="tags"><span>Database</span><span>Push</span></div></div><div class="pkg"><span class="ic">${ICON('stream')}</span><div class="t"><b>Kafka</b><small>v0.4 · installed</small></div><div class="d">One topic per site or per machine; keys follow the schema.</div><div class="tags"><span>Stream</span><span>Push</span></div></div><div class="pkg"><span class="ic">${ICON('vault')}</span><div class="t"><b>Sealed vault · S3</b><small>v0.2</small></div><div class="d">Write-once copy of the sealed log, Object Lock retention.</div><div class="tags"><span>Vault</span><span>Write-once</span></div></div><div class="pkg"><span class="ic">${ICON('webhook')}</span><div class="t"><b>Webhook</b><small>v0.3 · installed</small></div><div class="d">Calls an HTTPS address on a rule or a change.</div><div class="tags"><span>Web</span><span>On event</span></div></div><div class="pkg"><span class="ic">${ICON('database')}</span><div class="t"><b>PI historian</b><small>v0.1</small></div><div class="d">Writes points to an AVEVA PI server through its Web API.</div><div class="tags"><span>Historian</span><span>Push</span></div></div></div>
+  <a class="more" href="#">All 31 output adapters →</a>`,
+6: `<div class="lbl">6 / 6 · Check and sign</div>
+  <div class="rv">
+    <div class="grp"><div class="gh"><b>Site</b><a class="more" style="margin:0" href="?step=1">Edit</a></div>
+      <div class="kv"><span>Name</span><span>Site A · part of Group</span><span>Box</span><span class="mono">edge-a</span><span>Time zone</span><span>Europe/London</span></div></div>
+    <div class="grp"><div class="gh"><b>Schema</b><a class="more" style="margin:0" href="?step=2">Edit</a></div>
+      <div class="kv"><span>Starter</span><span>ISA-95 · 6 levels</span><span>A value is</span><span class="mono">Group › Site A › A1 › … › bus voltage</span></div></div>
+    <div class="grp"><div class="gh"><b>Sources · 1</b><a class="more" style="margin:0" href="?step=3">Edit</a></div>
+      <div class="kv"><span style="display:flex;gap:6px;align-items:center">${ICON('broker')}Plant broker</span><span>TLS · read only · <span class="ok">13/s connected</span></span><span>Secrets</span><span>1 password · secret store · <span class="ok">in no file</span></span></div></div>
+    <div class="grp"><div class="gh"><b>Tag names · 7</b><a class="more" style="margin:0" href="?step=4">Edit</a></div>
+      <div class="kv"><span>Named</span><span>6</span><span>Open</span><span class="warn">1 · waits in Decisions</span></div></div>
+    <div class="grp"><div class="gh"><b>Outputs · 0</b><a class="more" style="margin:0" href="?step=5">Edit</a></div>
+      <div class="kv"><span>Kept</span><span>sealed log on edge-a</span><span>Vault</span><span class="warn">not set</span></div></div>
+    <div class="grp"><div class="gh"><b>Starts</b></div>
+      <div class="kv"><span>Reading</span><span>at once, read only</span><span>Signed by</span><span>J. Engineer · site admin</span></div></div>
+  </div>`,
+};
+const NEXT0 = ['', 'Next: Schema', 'Next: Sources', 'Next: Tag names', 'Next: Outputs', 'Next: Check and sign', 'Sign and start'];
+const NEXT = NEXT0;
+document.getElementById('steps').innerHTML = STEPS.map(([s, v], i) => {
+  const k = i + 1, cls = k < n ? 'done' : k === n ? 'on' : '';
+  return `<a class="step ${cls}" href="?step=${k}" style="text-decoration:none;color:inherit"><span class="no">${k < n ? '✓' : k}</span><div><div class="s">${s}</div>${k < n && v ? `<div class="v">${v}</div>` : ''}</div></a>`;
+}).join('');
+document.getElementById('body').innerHTML = BODY[raw] + `<div class="foot"><button class="btn" ${n === 1 ? 'style="visibility:hidden"' : ''}>← Back</button><button class="btn pri">${NEXT[n]} →</button></div>`;
+</script>
+<script src="icons.js"></script>
+</body>
+</html>

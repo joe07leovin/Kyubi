@@ -51,6 +51,8 @@ pub struct ProcessSource {
     channels: Vec<SourceChannel>,
     run: RunId,
     polling: Polling,
+    read_policy: Option<kyubi_core::installed_sources::SourcePolicy>,
+    reads: u64,
     session: Option<Session>,
     mono: Instant,
     started: TimestampMs,
@@ -159,6 +161,8 @@ impl ProcessSource {
             channels,
             run,
             polling,
+            read_policy: None,
+            reads: 0,
             session: None,
             mono: Instant::now(),
             started: wall()?,
@@ -241,6 +245,50 @@ impl ProcessSource {
         if let Some(observer) = &self.observer {
             observer.link(state);
         }
+    }
+
+    /// Pace reads by the captured policy: its onboarding interval for the first
+    /// reads of this connection, never faster than the read cap, then the normal rate.
+    ///
+    /// # Errors
+    /// The device read gate is unusable.
+    pub fn with_read_policy(
+        mut self,
+        policy: kyubi_core::installed_sources::SourcePolicy,
+    ) -> Result<Self, SourceError> {
+        self.read_policy = Some(policy);
+        self.polling.interval_ms = self.read_interval()?;
+        Ok(self)
+    }
+    /// The interval after the reads completed so far, also set on the shared device gate.
+    fn read_interval(&self) -> Result<NonZeroU64, SourceError> {
+        let Some(policy) = &self.read_policy else {
+            return Ok(self.polling.interval_ms);
+        };
+        let floor = self
+            .host
+            .controls
+            .map_or(NonZeroU64::MIN, |controls| controls.min_read_interval_ms);
+        let interval = policy.read_interval(floor, self.reads);
+        if let Some(gate) = &self.host.read_gate {
+            gate.set(interval).map_err(failure)?;
+        }
+        Ok(interval)
+    }
+    /// Count a completed read; the first read after onboarding logs the return to the normal rate.
+    fn completed_read(&mut self) -> Result<(), SourceError> {
+        self.reads = self.reads.saturating_add(1);
+        let interval = self.read_interval()?;
+        if interval != self.polling.interval_ms {
+            tracing::info!(
+                source = %self.device,
+                reads = self.reads,
+                interval_ms = interval.get(),
+                "onboarding read ended; normal read rate resumed"
+            );
+            self.polling.interval_ms = interval;
+        }
+        Ok(())
     }
 
     /// Bind source diagnostics to the host's log/device scope and existing sink.
@@ -902,6 +950,10 @@ impl Source for ProcessSource {
                     match read {
                         Err(error) => state.failed(failure(error)),
                         Ok(batch) => {
+                            if let Err(error) = state.source.completed_read() {
+                                state.failed(error);
+                                continue;
+                            }
                             state.next = if streaming && !batch.events.is_empty() {
                                 Instant::now()
                             } else {

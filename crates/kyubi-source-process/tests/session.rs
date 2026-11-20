@@ -184,6 +184,8 @@ fn capability_definition() -> kyubi_core::adapter_capabilities::SourceDefinition
                 device_address: Some("fixture://local".into()),
                 recovery: defaults.recovery,
                 interval_ms: ms(1),
+                read_cap_interval_ms: None,
+                onboarding: None,
                 reconnect_ms: ms(1),
                 outage_heartbeat_ms: ms(1),
                 request_timeout_ms: defaults.request_timeout_ms,
@@ -1885,5 +1887,66 @@ async fn host_controls_hundred_transient_failures_keep_one_outage_and_recover_al
     let _ = stop.send(());
     while let Some(e) = events.next().await {
         e.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_real_worker_reads_faster_while_onboarding_never_above_the_device_cap_then_at_the_normal_rate()
+ {
+    use futures_util::StreamExt;
+    use kyubi_core::{
+        SourceEvent, adapter_capabilities::SourceFactory, installed_sources::Onboarding,
+    };
+    let factory = controlled_factory("repeat", BTreeMap::new(), fast_controls());
+    let mut definition = capability_definition();
+    // Normal: a read every 600 ms. Onboarding asks for 20 ms for four reads; this device
+    // tolerates a read every 150 ms at most, so 150 ms is what it gets.
+    definition.connection.policy.interval_ms = control_ms(600);
+    definition.connection.policy.read_cap_interval_ms = Some(control_ms(150));
+    definition.connection.policy.onboarding = Some(Onboarding {
+        interval_ms: control_ms(20),
+        reads: control_ms(4),
+    });
+    let mut source = factory.source(&definition, source_context()).unwrap();
+    source.connect().await.unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let mut events = source.run(Box::pin(async move {
+        let _ = stopped.await;
+    }));
+    // The fixture answers every read with two readings; the first carries source time 123.
+    let mut reads = Vec::new();
+    while reads.len() < 7 {
+        let event = tokio::time::timeout(Duration::from_secs(20), events.next())
+            .await
+            .expect("the worker stopped reading")
+            .unwrap()
+            .unwrap();
+        if let SourceEvent::Reading(reading) = event
+            && reading.t_origin.map(kyubi_core::TimestampMs::get) == Some(123)
+        {
+            reads.push(std::time::Instant::now());
+        }
+    }
+    stop.send(()).unwrap();
+    while let Some(event) = events.next().await {
+        event.unwrap();
+    }
+    let gaps: Vec<u128> = reads
+        .windows(2)
+        .map(|pair| pair[1].duration_since(pair[0]).as_millis())
+        .collect();
+    // Scheduling noise of a real child process: 30 ms either way.
+    for (at, gap) in gaps.iter().enumerate() {
+        if at < 3 {
+            assert!(
+                (120..450).contains(gap),
+                "onboarding read {at}: {gap} ms, wanted the 150 ms cap; all gaps {gaps:?}"
+            );
+        } else {
+            assert!(
+                *gap >= 570,
+                "read {at} after onboarding: {gap} ms, wanted the normal 600 ms; all gaps {gaps:?}"
+            );
+        }
     }
 }

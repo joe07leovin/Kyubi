@@ -163,6 +163,7 @@ fn model(
         time_ms: time,
         quality,
         unit: unit.map(Into::into),
+        status: None,
     }
 }
 

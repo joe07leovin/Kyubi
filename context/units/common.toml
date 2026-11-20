@@ -1,0 +1,89 @@
+# Unit pack: units and their conversion to one base per measure (base = value * factor +
+# offset). Codes are the dictionary's. Factors are the SI definitions.
+id = "common"
+
+[[units]]
+code = "bar"
+measures = "pressure"
+factor = 1.0
+[[units]]
+code = "mbar"
+measures = "pressure"
+factor = 0.001
+[[units]]
+code = "kPa"
+measures = "pressure"
+factor = 0.01
+[[units]]
+code = "MPa"
+measures = "pressure"
+factor = 10.0
+[[units]]
+code = "Pa"
+measures = "pressure"
+factor = 0.00001
+[[units]]
+code = "psi"
+measures = "pressure"
+factor = 0.0689475729
+[[units]]
+code = "degC"
+measures = "temperature"
+factor = 1.0
+[[units]]
+code = "degF"
+measures = "temperature"
+factor = 0.5555555556
+offset = -17.7777777778
+[[units]]
+code = "m3/h"
+measures = "flow"
+factor = 1.0
+[[units]]
+code = "l/min"
+measures = "flow"
+factor = 0.06
+[[units]]
+code = "l/s"
+measures = "flow"
+factor = 3.6
+[[units]]
+code = "l/h"
+measures = "flow"
+factor = 0.001
+[[units]]
+code = "m3/s"
+measures = "flow"
+factor = 3600.0
+[[units]]
+code = "kW"
+measures = "power"
+factor = 1.0
+[[units]]
+code = "W"
+measures = "power"
+factor = 0.001
+[[units]]
+code = "MW"
+measures = "power"
+factor = 1000.0
+[[units]]
+code = "kWh"
+measures = "energy"
+factor = 1.0
+[[units]]
+code = "MWh"
+measures = "energy"
+factor = 1000.0
+[[units]]
+code = "kg"
+measures = "weight"
+factor = 1.0
+[[units]]
+code = "g"
+measures = "weight"
+factor = 0.001
+[[units]]
+code = "t"
+measures = "weight"
+factor = 1000.0
