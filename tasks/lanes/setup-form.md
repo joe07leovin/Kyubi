@@ -439,7 +439,7 @@ Missing from the engine API (regions kept, said plainly; the fake engine used fo
 Questioned and changed, for the owner (skill checklist 7):
 - Tokens: the dial's quiet ink, gilt and red fail WCAG AA as text on the sub-dial (3.05:1,
   3.55:1, 4.21:1). Text uses the nearest darker tones (--fg-3-text #62666b, --gilt-text
-  #87590a, --signal-text #b42a22, light only; dark passes as drawn); the dial values stay for
+  #7d5209, --signal-text #b42a22, light only; dark passes as drawn); the dial values stay for
   rules, wires and marks. Proposed as a token change.
 - Type: v27 sets everything in Jost at 13px; the design system's two families stay (Jost
   headings, Atkinson Hyperlegible body and mono figures) at the scale one step smaller.
@@ -460,4 +460,30 @@ the reloaded draft arrived), tsc, eslint, stylelint, build. Cypress specs follow
 Tutorials: setup-form.md and first-slice.md follow the new Site, Source, Settings and Form.
 Rule 14: no path for data or commands added or changed (web screens only).
 Proof (rule 16): `python3 tools/affected.py` (base origin/main; the lock file differs from main,
-so all 72 crates) is running; its last lines follow in the next commit.
+so all 72 crates), on head cd6f798, last lines:
+```
+== fmt: ok
+== clippy: ok
+== architecture: ok   (21 passed)
+== tests: FAILED      (2284 passed, 5 failed: listed below)
+== web: FAILED        (design-system.cy.ts, contrast in light and dark)
+AFFECTED RUN FAILED: base origin/main, 72 crates, head cd6f798
+```
+The web failure was this pass's own: the Site arrow layer lay over the boxes, so axe could not
+measure their text, and gilt text on the selection tone was 4.26:1. Fixed in 7b60579 (arrows
+under the boxes, flow sides on their own ground, --gilt-text #7d5209, 4.79:1 on the selection
+tone; the check now prints its findings in full). Since cd6f798 only web files changed, so the
+web step was run again on 7b60579: `python3 tools/checks.py web` passed (npm ci, typecheck,
+lint, build, 132 vitest, built-file check, licences, advisories, Cypress design-system 4 of 4):
+"CHECKED: web type check, lint, build, tests, licences, advisories and browser design checks".
+review-layout.cy.ts also passed, 14 of 14 (Site in both themes).
+The 5 Rust failures are this container, not this change: with USER set (the container has no
+login name; "cannot tell who is importing"), kyubi-base settings::tests::loading_refuses_a_
+readiness_deadline_below_a_connection_exchange and kyubi-bin workspace_cli (6 of 6) pass; with
+KYUBI_PARQUET_DUCKDB_PYTHON set to a Python with DuckDB, kyubi-bin parquet_export passes;
+kyubi-base run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_
+waiting_for_acked feeds the log an "ntfs" store, which the log trusts only on Windows
+(kyubi-wal fs_kind), so it passes only on the laptop, as recorded at checkpoint 3. The laptop
+run owes that test. Environment: this session now runs on a personal "Kyubi" cloud environment
+(Cypress download hosts allowed; curl headers for librdkafka in its setup script, not yet proven
+on a fresh session).
