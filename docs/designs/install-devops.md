@@ -1,0 +1,85 @@
+# Install, storage, encryption and DevOps scripts (design, owner 2026-11-20)
+
+Status: design for milestone M2 "Ready to install" (tasks/ROADMAP.md). Parked behind the core
+split (the log's format is involved) and the CLR fix. Scope frozen: this is the last addition.
+
+## 1. Installing Kyubi (like installing Visual Studio with only the workloads you need)
+
+One signed release per version (checksums, SBOM), the same program in every form:
+| Machine | Form | Runs as |
+|---|---|---|
+| Windows PC or server | installer (Kyubi-Setup.exe) | Windows service |
+| Linux, incl. Raspberry Pi | .deb / .rpm | systemd service |
+| Docker / Podman | container image (OCI) | container, Podman unit |
+| Kubernetes | Helm chart | deployment with a persistent volume, probes, warm standby |
+
+The installer asks one question, the role of the box (lean core install profiles: edge
+collector, edge + screen, central, everything); only those roles are installed. It puts the
+program in place, creates the data folder (separate from the program), registers the service,
+creates the master key and the recovery key, creates the first admin password, prints both on
+the set-up sheet, and opens sign in. First run: sign in, "Set up your first site", the Form.
+
+Updates: Kyubi fetches a signed version, stages it, switches; if the new version is not healthy
+it switches back by itself. Updates never touch the data folder. Uninstall removes the program
+and keeps the data folder unless the person chooses to delete it.
+
+## 2. Where things live
+
+| What | Windows | Linux | Container / K8s |
+|---|---|---|---|
+| Program | C:\Program Files\Kyubi | /usr/lib/kyubi | the image |
+| Data (sealed log, read sides, learned models, drafts) | C:\ProgramData\Kyubi\data | /var/lib/kyubi | persistent volume |
+| Settings | C:\ProgramData\Kyubi\config | /etc/kyubi | ConfigMap |
+| Secrets and keys | Windows protected storage (DPAPI), TPM where present | keyring or encrypted file, TPM where present | Kubernetes secret or vault (KMS) |
+| Kyubi's own logs | C:\ProgramData\Kyubi\logs | /var/log/kyubi | stdout |
+Today the data folder is data/ beside the working directory (`[edge] state_dir`); the installer
+fixes it to the above. Every path stays configurable.
+
+## 3. Encryption at rest (owner: "everything should be encrypted")
+
+```
+data on disk  -- encrypted with a data key (AES-256-GCM; ChaCha20-Poly1305 where the CPU
+                 has no AES instructions, e.g. Raspberry Pi)
+data key      -- wrapped by the master key; rotated on a schedule, old keys kept wrapped
+master key    -- never on disk in clear: OS protected storage / TPM / cloud KMS, through the
+                 credential port (the secret store being built in the Form lane)
+recovery key  -- printed once on the set-up sheet; install does not finish until it is
+                 confirmed stored; opens the data on a replacement machine
+```
+- Encrypted: the sealed log, read sides, learned models, settings, drafts, backups, vault
+  copies, exports. In transit: TLS everywhere (as today).
+- Encrypt, then seal: each record's body is encrypted, then the envelope is chained over the
+  ciphertext. Anyone (auditor, Nexo, the vault) verifies the chain without the key; reading needs
+  the key. Old plaintext logs stay readable (one reader of the old format) and can be re-written
+  encrypted as a sealed, verified copy.
+- Cost: AES-GCM on modern CPUs runs at gigabytes per second; ChaCha20 on a Pi is fast; well
+  under 1 % at plant rates. Measured on the laptop and a Pi before the brief.
+- The real risk is a lost key = lost data: the recovery key, key backup to the customer's
+  vault, and a "keys" page in Settings (where each key lives, last rotation, recovery tested).
+
+## 4. Kyubi writes the DevOps scripts (like Visual Studio's "Add Docker support")
+
+`deploy plan` (a deploy role, lean core) reads the site model, the install profile and any
+chosen starter packs, and renders templates (packs: data, no closed list) into a deploy bundle:
+compose.yaml or Helm values; an Ansible playbook or a Terraform module (Nexo, vault buckets);
+the firewall rule list (zones, ports); certificate requests. Secrets appear only as references.
+Same model, same files (diffable). The bundle goes out through Git sync (changes coming back go
+through Decisions) or as a download; the customer's DevOps applies it with their own tools.
+Kyubi does not run their infrastructure; one exception: "Run it here" for Docker Compose on a
+single box.
+
+## 5. Greenfield starter stack (like "New project: ASP.NET with SQL")
+
+Open-source packs: broker (Mosquitto or EMQX), historian (TimescaleDB or InfluxDB), dashboards
+(Grafana). Each pack: an image pinned by digest, config filled from the model (broker topics from
+the schema, users and access from the roles; historian tables per machine type, retention from
+the site; a dashboard per machine type), a health check, its licence recorded. Kyubi adds itself
+as their source and output. The customer owns running them.
+
+## Proof
+Installer on Windows and Linux in CI (install, service up, sign in, uninstall keeps data);
+update and roll back; encryption: a copied data folder reads nothing without the key, the chain
+verifies without it, rotation, recovery key opens data on another machine, a lost master key
+with no recovery key is refused with a plain message; old logs stay readable; generated bundles:
+compose up and healthy, Helm rendered and schema-checked, Ansible --check, Terraform validate,
+no secret value in any file.
