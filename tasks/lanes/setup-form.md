@@ -552,3 +552,34 @@ Proof (web only): `python3 tools/checks.py web` on de02c32 passed: typecheck, li
 vitest in 19 files (4 skipped), built-file check, licences, advisories, Cypress design-system
 5 of 5: "CHECKED: web type check, lint, build, tests, licences, advisories and browser design
 checks". Screenshots (52) beside the v27 files, now with decisions.built-*.
+
+### Review round 3, 2026-11-20 (web only, no crate changes)
+1. Decisions as decisions.html: filters All, Names, Rules with counts (Rules only when Kyubi
+   answers for rules), Ontology, Writes and Learning shown once, marked soon; names grouped by
+   machine with the reason once per group; one action per row (Change, or Answer where Kyubi has
+   no proposal) opening the correction in place; no picker on the page: "Confirm N" at the bottom
+   right asks once, in its question, how the names were checked (kinds that need a start on
+   request stay on Model, machine by machine), then confirms each proposed name; rule versions
+   waiting for approval listed with Open to the rule's Change tab.
+2. Rules as rules.html, rule-edit, rule-history, rule-promote and ask-rules: the list with state
+   and filters, the picked rule as asked, When / Only if / Do with how each stands now, the
+   on/off switch, Change by asking (opens Ask); tabs Change (running and proposed version side
+   by side, Discard, Send for approval), History (versions, Git sync, the rule as a file,
+   Restore), Sites (offer to the sites it fits); a draft by Ask with what it would have done.
+   Every change goes through a reviewed, sealed change like mapping and set-up edits. Rules is a
+   normal rail entry. The front door serves no rules yet (no crate change in this pass): the API
+   the screen asks for is in tasks/known-holes.md under "Engine API for the v27 screens"; on
+   this Kyubi the screen says "This is not available in this version." The Rust fake engine
+   cannot answer rules without a crate change, so the unit tests use the web test engine and the
+   Rules screenshots answer the two rules questions with sample rules at the browser
+   (everything else from the fake engine).
+3. A row with no value is hidden (DetailList drops it): no "Not measured yet", "Not set" or
+   "never read" rows on Site, Settings, Check and sign; This box only when known; the Kept tab
+   only when the log is measured; empty cells, not "Not set", in the points table.
+Not changed: the set-up Form's Tag names step still uses the naming table with its evidence
+picker (Model's next pass moves both to DecisionTable).
+Tests: 147 vitest (new: Decisions 5, Rules 6). Screenshots: 72 beside the v27 files (rules,
+rule-edit, rule-history, rule-promote, ask-rules, decisions added). Tutorial updated.
+Proof: `python3 tools/checks.py web` on 8888a47 passed: typecheck, lint, build, 147 vitest in 21
+files (4 skipped), built-file check, licences, advisories, Cypress design-system 5 of 5:
+"CHECKED: web type check, lint, build, tests, licences, advisories and browser design checks".
