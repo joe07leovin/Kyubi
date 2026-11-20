@@ -1,5 +1,5 @@
 # Set up a site, the Form: add an adapter and a source end to end from the screen
-Status: BRIEF (v27 screens pass, owner 2026-11-20); before: BUILT, owner checkpoint 3 (steps 2-6 built after checkpoint 2 was approved; the gaps listed below are for the owner)
+Status: BUILT (v27 screens pass, web only, 2026-11-20); before: BUILT, owner checkpoint 3 (steps 2-6 built after checkpoint 2 was approved; the gaps listed below are for the owner)
 Brief: (owner 2026-11-18: "we go first with the form"; shown to the owner before build;
 secrets typed in the Form, owner 2026-11-19: "like MQTT Explorer does")
 

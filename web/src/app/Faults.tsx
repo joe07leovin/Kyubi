@@ -11,19 +11,19 @@ export function useAttention() {
   const reach = useReachability();
   const { settings } = useEngine();
   const route = useLocationHash().split('?')[0];
-  const [row] = useUrlState('row');
+  const [shownSource] = useUrlState('source');
   const [node] = useUrlState('node');
   const [tab] = useUrlState('tab', 'plant');
   const readingPages = usePages('readings'), measurePages = usePages('measures');
-  const [readings] = useReadings(row, readingPages, route === '#/sources' && row !== '');
+  const [readings] = useReadings(shownSource, readingPages, route === '#/site/source' && tab === 'signals' && shownSource !== '');
   const [measures] = usePoll((client, signal) => client.measures(node, { after: measurePages.after, limit: settings.page_items }, signal), JSON.stringify(['measures', node, measurePages.after, settings.page_items]), route === '#/model' && tab === 'plant' && node !== '');
   let state: BannerState = { kind: 'clear' };
   const now = site.kind === 'ready' ? site.at : reach.lastAnswer ?? 0;
   if (site.kind === 'ready') {
     const view = site.data;
-    const faults: Fault[] = view.sources.filter((source) => source.state === 'stopped' || source.state === 'retrying').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state], since: source.down_since_ms, reaches: `${en.r2.routing} ${en.list(view.overview.outputs.map((output) => output.id))}`, action: { label: en.r2.openSource, href: `#/sources?row=${encodeURIComponent(source.source)}` } }));
+    const faults: Fault[] = view.sources.filter((source) => source.state === 'stopped' || source.state === 'retrying').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state], since: source.down_since_ms, reaches: `${en.r2.routing} ${en.list(view.overview.outputs.map((output) => output.id))}`, action: { label: en.r2.openSource, href: `#/site/source?source=${encodeURIComponent(source.source)}` } }));
     for (const output of view.overview.outputs) {
-      if (outputNodeState(output) === 'stopped') { faults.push({ id: `output:${output.id}`, name: output.id, reason: output.cause ?? en.r2.stopped, since: null, reaches: view.overview.collector, action: { label: en.r2.openOutputs, href: '#/outputs' } }); }
+      if (outputNodeState(output) === 'stopped') { faults.push({ id: `output:${output.id}`, name: output.id, reason: output.cause ?? en.r2.stopped, since: null, reaches: view.overview.collector, action: { label: en.r2.openOutputs, href: `#/site?selected=${encodeURIComponent(`output:${output.id}`)}` } }); }
     }
     if (faults.length > 0) {
       const warnings = [

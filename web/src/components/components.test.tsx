@@ -253,14 +253,11 @@ describe('Nav', () => {
           { id: 'c', label: 'Rules', href: '#/rules', icon, state: 'later' },
         ]}
         end={[]}
-      >
-        <button type="button">Log out</button>
-      </Nav>,
+      />,
     );
     expect(screen.getByRole('link', { name: 'Sources' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBeNull();
     expect(screen.getByRole('link', { name: 'Rules' }).className).toBe('rail-later');
-    expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy();
     expectAccessible(container);
   });
 });

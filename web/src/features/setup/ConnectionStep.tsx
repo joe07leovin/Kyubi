@@ -1,12 +1,15 @@
-// Sources (step 3) and Outputs (step 5): connections on installed packages, each drawn from its
-// package's declared fields. One component for both directions; only sources browse for points.
+// Sources (step 3) and Outputs (step 5), v27: this site's list, Add always there (network
+// suggestions, then the adapters as package cards), settings opening in place under their row,
+// each drawn from its package's declared fields. One component for both directions; only
+// sources browse for points.
 // Every change is one edit of the engine-held draft; a secret goes straight to the engine's
 // secret store and is never shown again.
 import { useState } from 'react';
 import type { AdapterChoice, Direction, DraftConnection, SetupDraftView, SetupField } from '../../api/types';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
-import { ChoiceCards } from '../../components/ChoiceCards';
+import { AdapterCards } from '../../components/AdapterCards';
+import { AdapterIcon } from '../../components/AdapterIcon';
 import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
@@ -31,39 +34,68 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
   const edit = useDraftEdit(view, reload);
   const connections = direction === 'in' ? view.draft.sources : view.draft.outputs;
   const [open, setOpen] = useState<string | null>(null);
-  const shown = connections.find((c) => c.id === open) ?? connections.at(-1) ?? null;
+  const [adding, setAdding] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
   return (
     <Show state={choices}>
       {(offer) => {
         const packages = offer.adapters.filter((a) => a.direction === direction);
+        const found = packages.filter((p) => `${p.setup.label} ${p.setup.description} ${p.id}`.toLowerCase().includes(search.trim().toLowerCase()));
+        const packOf = (c: DraftConnection) => packages.find((p) => p.id === c.adapter && p.version === c.version) ?? null;
+        const newPack = packages.find((p) => p.id === adding) ?? null;
         return (
           <div className="step-form">
-            {direction === 'in' ? (
-              <div className="setup-facts">
-                <h3 className="caption">{t.whereRuns}</h3>
-                <p>{offer.collector === null ? en.absent : t.thisComputer(offer.collector)}</p>
-                <p className="help">{t.otherComputer}</p>
-                <h3 className="caption">{t.discovery}</h3>
-                <p className="help">{t.discoveryMissing}</p>
+            <section className="added" aria-labelledby={`site-${direction}`}>
+              <h3 id={`site-${direction}`} className="caption">{t.thisSite(connections.length)}</h3>
+              {connections.length === 0 && newPack === null ? <p className="help">{direction === 'in' ? t.noneYet('in') : t.nothingLeaves}</p> : null}
+              <ul className="plain added-list">
+                {connections.map((c) => {
+                  const pack = packOf(c);
+                  const isOpen = open === c.id;
+                  return (
+                    <li key={c.id}>
+                      <div className="added-row" data-open={isOpen}>
+                        <AdapterIcon />
+                        <span className="added-name"><strong>{c.id}</strong><small>{pack?.setup.label ?? c.adapter}</small></span>
+                        <TestState connection={c} direction={direction} />
+                        {isOpen
+                          ? <button type="button" className="linkish" aria-label={t.remove(c.id)} onClick={() => { edit.submit({ edit: 'remove', id: c.id }, () => { setOpen(null); }); }}>{t.removeLabel}</button>
+                          : <button type="button" className="linkish" aria-label={t.editOf(c.id)} onClick={() => { setAdding(null); setOpen(c.id); }}>{t.edit}</button>}
+                      </div>
+                      {isOpen ? <Connection key={c.id} connection={c} direction={direction} pack={pack} edit={edit} /> : null}
+                    </li>
+                  );
+                })}
+                {newPack === null ? null : (
+                  <li>
+                    <div className="added-row" data-open="true">
+                      <AdapterIcon />
+                      <span className="added-name"><strong>{newPack.setup.label}</strong><small>{t.isNew}</small></span>
+                      <span className="help">{t.settingUp}</span>
+                      <button type="button" className="linkish" onClick={() => { setAdding(null); }}>{t.removeLabel}</button>
+                    </div>
+                    <NewConnection direction={direction} pack={newPack} edit={edit} onAdded={(id) => { setAdding(null); setOpen(id); }} />
+                  </li>
+                )}
+              </ul>
+            </section>
+            <section className="add-side" aria-labelledby={`add-${direction}`}>
+              <div className="add-head">
+                <h3 id={`add-${direction}`} className="caption">{t.addSide(direction)}</h3>
+                <input className="input" type="search" aria-label={t.searchLabel(direction)} placeholder={t.search(packages.length)} value={search} onChange={(e) => { setSearch(e.target.value); }} />
               </div>
-            ) : null}
-            <AddConnection direction={direction} packages={packages} edit={edit} onAdded={setOpen} />
-            <Table
-              caption={direction === 'in' ? t.sourcesTable : t.outputsTable}
-              rows={connections}
-              rowKey={(c) => c.id}
-              columns={[
-                { key: 'name', header: t.columns.name, cell: (c) => <button type="button" className="linkish" aria-pressed={shown?.id === c.id} onClick={() => { setOpen(c.id); }}>{c.id}</button> },
-                { key: 'package', header: direction === 'in' ? t.readWith : t.sendWith, cell: (c) => `${packages.find((p) => p.id === c.adapter)?.setup.label ?? c.adapter} ${c.version}` },
-                ...(direction === 'in' ? [{ key: 'points', header: t.columns.points, align: 'end' as const, cell: (c: DraftConnection) => en.count(c.points.length) }] : []),
-                { key: 'state', header: t.columns.state, cell: (c) => <TestState connection={c} direction={direction} /> },
-              ]}
-            />
-            {connections.length === 0 ? <EmptyState text={t.noneYet(direction)} /> : null}
-            {shown === null ? null : (
-              <Connection key={shown.id} connection={shown} direction={direction} pack={packages.find((p) => p.id === shown.adapter && p.version === shown.version) ?? null} edit={edit} />
-            )}
-            {direction === 'out' && connections.length === 0 ? <p className="help">{t.sendsOnSign}</p> : null}
+              <p className="help">{t.suggestionsLater(direction)}</p>
+              <h3 className="caption">{t.adapters(direction, packages.length)}</h3>
+              {packages.length === 0 ? <EmptyState text={t.noPackages(direction)} /> : found.length === 0 ? <EmptyState text={t.noMatch} /> : (
+                <AdapterCards
+                  label={t.adapters(direction, packages.length)}
+                  selected={adding}
+                  onPick={(id) => { edit.clear(); setOpen(null); setAdding(id); }}
+                  cards={found.map((p) => ({ id: p.id, title: p.setup.label, version: t.pkgVersion(p.version), description: p.setup.description }))}
+                />
+              )}
+              <p className="help">{t.library}</p>
+            </section>
             <StepFoot back={back} label={label} disabled={!ready || edit.busy} problem={edit.problem} onGo={onDone} />
           </div>
         );
@@ -80,43 +112,32 @@ function TestState({ connection, direction }: { readonly connection: DraftConnec
   return test.ok ? <StatusBadge tone="ok" label={direction === 'in' ? t.reading : t.checked} /> : <StatusBadge tone="fault" label={t.refusedTest} />;
 }
 
-function AddConnection({ direction, packages, edit, onAdded }: {
+/** A package picked from the cards, before it is part of the site: it needs a name first. */
+function NewConnection({ direction, pack, edit, onAdded }: {
   readonly direction: Direction;
-  readonly packages: readonly AdapterChoice[];
+  readonly pack: AdapterChoice;
   readonly edit: DraftEdit;
   readonly onAdded: (id: string) => void;
 }) {
   const [name, setName] = useState('');
-  const [picked, setPicked] = useState<string | null>(packages.length === 1 ? (packages[0]?.id ?? null) : null);
-  const pack = packages.find((p) => p.id === picked) ?? null;
   const id = name.trim();
   const add = () => {
-    if (pack === null || id === '') {
+    if (id === '') {
       return;
     }
     edit.submit({ edit: 'add', direction, id, adapter: pack.id, version: pack.version }, () => { setName(''); onAdded(id); });
   };
   return (
-    <section className="setup-add" aria-label={direction === 'in' ? t.newSource : t.newOutput}>
-      <h3 className="caption">{direction === 'in' ? t.newSource : t.newOutput}</h3>
-      {packages.length === 0 ? <EmptyState text={t.noPackages(direction)} /> : (
-        <>
-          <TextField id={`new-${direction}`} label={t.connectionName(direction)} placeholder={t.connectionExample(direction)} value={name} onChange={(v) => { edit.clear(); setName(v); }} />
-          <p className="help">{t.nameRule}</p>
-          <ChoiceCards
-            label={direction === 'in' ? t.readWith : t.sendWith}
-            name={`package-${direction}`}
-            selected={picked}
-            onSelect={setPicked}
-            choices={packages.map((p) => ({ id: p.id, title: p.setup.label, flag: t.installed, detail: <><span>{p.setup.description}</span><span className="help">{t.version(p.version)}</span></> }))}
-          />
-          <div className="acts">
-            <button type="button" className="btn-2" disabled={pack === null || id === '' || edit.busy} onClick={add}>{edit.running === 'add' ? t.adding : t.add}</button>
-          </div>
-        </>
-      )}
-      <p className="help">{t.library}</p>
-    </section>
+    <div className="cfgbox" aria-label={direction === 'in' ? t.newSource : t.newOutput} role="group">
+      <div className="field-grid">
+        <TextField id={`new-${direction}`} label={t.connectionName(direction)} placeholder={t.connectionExample(direction)} value={name} onChange={(v) => { edit.clear(); setName(v); }} />
+      </div>
+      <p className="help">{t.nameFirst}</p>
+      <div className="cfg-acts">
+        <span />
+        <button type="button" className="btn-2 btn-blued" disabled={id === '' || edit.busy} onClick={add}>{edit.running === 'add' ? t.adding : t.addToSite}</button>
+      </div>
+    </div>
   );
 }
 
@@ -146,14 +167,11 @@ function Connection({ connection, direction, pack, edit }: {
     }
   };
   return (
-    <section className="connection" aria-label={t.settingsOf(connection.id)}>
-      <div className="connection-head">
-        <h3 className="h3">{t.settingsOf(connection.id)}</h3>
-        <button type="button" className="linkish" onClick={() => { edit.submit({ edit: 'remove', id: connection.id }, () => undefined); }}>{t.remove(connection.id)}</button>
-      </div>
-      <p className="help">{pack === null ? t.noPackages(direction) : pack.setup.description}</p>
+    <section className="cfgbox" aria-label={t.settingsOf(connection.id)}>
+      {pack === null ? <p className="help">{t.noPackages(direction)}</p> : null}
       <div className="field-grid">
         {asked.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
+        {secret.map((f) => <Secret key={f.id} connection={connection} field={f} edit={edit} />)}
       </div>
       {more.length === 0 ? null : (
         <details className="more-settings">
@@ -163,17 +181,17 @@ function Connection({ connection, direction, pack, edit }: {
           </div>
         </details>
       )}
-      {secret.map((f) => <Secret key={f.id} connection={connection} field={f} edit={edit} />)}
-      <div className="acts">
-        <button type="button" className="btn-2" disabled={!dirty || edit.busy} onClick={save}>{t.save}</button>
-        <button type="button" className="btn-2" disabled={edit.busy} onClick={() => { run('test'); }}>{edit.running === 'test' ? (direction === 'in' ? t.testing : t.checking) : direction === 'in' ? t.test : t.check}</button>
-        <span className="help">{direction === 'in' ? t.testHelp : t.checkHelp}</span>
+      <div className="cfg-acts">
+        <span className="acts">
+          <button type="button" className="btn-2" disabled={edit.busy} onClick={() => { run('test'); }}>{edit.running === 'test' ? (direction === 'in' ? t.testing : t.checking) : direction === 'in' ? t.test : t.check}</button>
+          {test === null ? <span className="help">{direction === 'in' ? t.testHelp : t.checkHelp}</span> : (
+            <span className={test.ok ? 'state state-ok' : 'field-problem'} role="status">
+              {test.ok ? (direction === 'in' ? t.testOk(en.at24(test.at_ms, now())) : t.checkOk(en.at24(test.at_ms, now()))) : t.testFailed(en.at24(test.at_ms, now()), test.cause ?? '')}
+            </span>
+          )}
+        </span>
+        <button type="button" className="btn-2 btn-blued" disabled={!dirty || edit.busy} onClick={save}>{t.save}</button>
       </div>
-      {test === null ? null : (
-        <p className={test.ok ? 'help' : 'field-problem'} role="status">
-          {test.ok ? (direction === 'in' ? t.testOk(en.at24(test.at_ms, now())) : t.checkOk(en.at24(test.at_ms, now()))) : t.testFailed(en.at24(test.at_ms, now()), test.cause ?? '')}
-        </p>
-      )}
       {direction === 'in' ? <Points connection={connection} edit={edit} onBrowse={() => { run('browse'); }} /> : null}
     </section>
   );

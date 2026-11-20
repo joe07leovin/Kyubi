@@ -82,32 +82,40 @@ function stateful(start: SetupDraft) {
   };
 }
 
-const go = () => screen.getByRole('button', { name: t.go });
-const addSource = async (name: string) => {
-  fireEvent.change(await screen.findByLabelText(t.connectionName('in')), { target: { value: name } });
-  fireEvent.click(screen.getByRole('radio', { name: /Press reader/ }));
-  fireEvent.click(screen.getByRole('button', { name: t.add }));
+const go = () => screen.getByRole('button', { name: new RegExp(`^${t.nextTo('')}|^${t.sign}$`) });
+/** Pick a package card, name the new connection and add it; its settings open in place. */
+const addConnection = async (card: RegExp, direction: 'in' | 'out', name: string) => {
+  fireEvent.click(await screen.findByRole('button', { name: card }));
+  fireEvent.change(screen.getByLabelText(t.connectionName(direction)), { target: { value: name } });
+  fireEvent.click(screen.getByRole('button', { name: t.addToSite }));
   return screen.findByRole('region', { name: t.settingsOf(name) });
 };
+const addSource = (name: string) => addConnection(/Press reader/, 'in', name);
 
 afterEach(() => {
   window.location.hash = '';
 });
 
 describe('the sources step', () => {
-  it('says where Kyubi runs, keeps discovery in its place, and adds a source drawn from its package', async () => {
+  it('keeps network suggestions in their place, lists the packages that read, and adds a source drawn from its package', async () => {
     const { node } = engineFor(stateful(base), <SetupScreen />);
     const { container } = render(node);
-    expect(await screen.findByText(t.thisComputer('edge-1'))).toBeTruthy();
-    expect(screen.getByText(t.discoveryMissing)).toBeTruthy();
-    expect(container.querySelector('.setup-frame')?.getAttribute('data-width')).toBe('wide');
-    // Only packages that read a source are offered here.
-    expect(screen.queryByRole('radio', { name: /Broker sender/ })).toBeNull();
+    expect(await screen.findByText(t.suggestionsLater('in'))).toBeTruthy();
+    expect(screen.getByText(t.thisSite(0))).toBeTruthy();
+    // Only packages that read a source are offered here, each with its version and state.
+    const cards = screen.getByRole('list', { name: t.adapters('in', 1) });
+    expect(within(cards).getByText(t.pkgVersion('1.0.0'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Broker sender/ })).toBeNull();
+    // Search narrows the cards; nothing found says so.
+    fireEvent.change(screen.getByRole('searchbox', { name: t.searchLabel('in') }), { target: { value: 'kafka' } });
+    expect(screen.getByText(t.noMatch)).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: t.searchLabel('in') }), { target: { value: 'press' } });
     const form = await addSource('press-1');
+    expect(screen.getByText(t.thisSite(1))).toBeTruthy();
     expect(within(form).getByLabelText('Address')).toHaveProperty('value', '127.0.0.1');
     expect(within(form).getByText(t.unit('', 1, 65535))).toBeTruthy();
     expect(within(form).getByLabelText('Password').getAttribute('type')).toBe('password');
-    expect(within(screen.getByRole('table', { name: t.sourcesTable })).getByText(t.notTested)).toBeTruthy();
+    expect(screen.getByText(t.notTested)).toBeTruthy();
     expect(go().hasAttribute('disabled')).toBe(true);
     expectAccessible(container);
   });
@@ -156,7 +164,7 @@ describe('the sources step', () => {
     });
     fireEvent.click(go());
     await waitFor(() => {
-      expect(document.querySelector('.step-title')?.textContent).toBe(t.step.tags);
+      expect(document.querySelector('.step-title')?.textContent).toBe(t.position(4, 6, t.step.tags));
     });
   });
 });
@@ -166,12 +174,11 @@ describe('the outputs step', () => {
     window.location.hash = '#/setup?step=outputs';
     const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null } };
     const { container, } = render(engineFor(stateful({ ...base, sources: [tested] }), <SetupScreen />).node);
-    expect(await screen.findByText(t.sendsOnSign)).toBeTruthy();
-    expect(container.querySelector('.setup-frame')?.getAttribute('data-width')).toBe('short');
-    expect(screen.queryByRole('radio', { name: /Press reader/ })).toBeNull();
-    fireEvent.change(screen.getByLabelText(t.connectionName('out')), { target: { value: 'corporate-uns' } });
-    fireEvent.click(screen.getByRole('button', { name: t.add }));
-    const form = await screen.findByRole('region', { name: t.settingsOf('corporate-uns') });
+    expect(await screen.findByText(t.nothingLeaves)).toBeTruthy();
+    expect(screen.getByText(t.suggestionsLater('out'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Press reader/ })).toBeNull();
+    const form = await addConnection(/Broker sender/, 'out', 'corporate-uns');
+    expectAccessible(container);
     expect(within(form).queryByRole('button', { name: t.browse })).toBeNull();
     fireEvent.click(within(form).getByRole('button', { name: t.check }));
     expect(await screen.findByText(t.checkOk(en.at24(AT, AT + 4_000)))).toBeTruthy();
@@ -191,7 +198,7 @@ describe('the tag names and sign steps', () => {
     expect(go().hasAttribute('disabled')).toBe(false);
   });
 
-  it('lists every part with who chose it, signs, and sends people to Sources', async () => {
+  it('shows one group per step with who chose it and its Edit, signs, and sends people to the site', async () => {
     window.location.hash = '#/setup?step=sign';
     const parts = { name: { by: 'engineer', at_ms: AT }, sources: { by: 'engineer', at_ms: AT } };
     const engine = stateful({ ...base, sources: [ready], outputs: [out], parts });
@@ -202,14 +209,21 @@ describe('the tag names and sign steps', () => {
       'look:setup_draft': () => ({ status: 200, body: { view: signed ? 'after' : 'before', draft: { ...base, sources: [ready], outputs: [out], parts, signed: signed ? { by: 'engineer', at_ms: AT, ok: true, cause: null } : null } } }),
     };
     const { container } = render(engineFor(routes, <SetupScreen />).node);
-    const table = await screen.findByRole('table', { name: t.summary });
-    expect(within(table).getByText('Cork packaging')).toBeTruthy();
-    expect(within(table).getAllByText(t.byAt('engineer', en.at24(AT, AT + 4_000)))).toHaveLength(2);
-    expect(within(table).getByRole('button', { name: t.changeStep(t.step.outputs) })).toBeTruthy();
+    const site = await screen.findByRole('region', { name: t.group.site });
+    expect(within(site).getByText('Cork packaging')).toBeTruthy();
+    expect(await within(site).findByText('edge-1')).toBeTruthy();
+    expect(screen.getAllByText(t.byAt('engineer', en.at24(AT, AT + 4_000)))).toHaveLength(2);
+    const outputs = screen.getByRole('region', { name: t.group.outputs(1) });
+    expect(within(outputs).getByText('corporate-uns')).toBeTruthy();
+    expect(within(outputs).getByText(t.checked)).toBeTruthy();
+    fireEvent.click(within(outputs).getByRole('button', { name: t.changeStep(t.step.outputs) }));
+    expect(window.location.hash).toContain('step=outputs');
+    window.location.hash = '#/setup?step=sign';
+    await screen.findByRole('region', { name: t.group.site });
     expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: t.sign }));
     expect(await screen.findByText(t.signedOk('engineer', en.at24(AT, AT + 4_000)))).toBeTruthy();
-    expect(screen.getByRole('link', { name: t.toSources }).getAttribute('href')).toBe('#/sources');
+    expect(screen.getByRole('link', { name: t.toSite }).getAttribute('href')).toBe('#/site');
     expectAccessible(container);
   });
 
@@ -217,6 +231,6 @@ describe('the tag names and sign steps', () => {
     window.location.hash = '#/setup?step=sign';
     render(engineFor(stateful({ ...base, sources: [ready], outputs: [], signed: { by: 'engineer', at_ms: AT, ok: false, cause: 'Workspace changed during testing; review again' } }), <SetupScreen />).node);
     // Outputs are missing, so the furthest step is Outputs: Sign is not reachable yet.
-    expect(await screen.findByText(t.sendsOnSign)).toBeTruthy();
+    expect(await screen.findByText(t.nothingLeaves)).toBeTruthy();
   });
 });

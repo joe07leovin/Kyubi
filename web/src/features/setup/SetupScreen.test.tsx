@@ -15,7 +15,7 @@ const schemaChosen: SetupDraftView = { view: 'draft-3', draft: { ...named.draft,
 const choices = { schemas: [
   { id: 'isa95', levels: ['Enterprise', 'Site', 'Area'], example: 'acme/cork/press-hall', in_use: false },
   { id: 'company', levels: ['Site', 'Line'], example: 'cork/line-1', in_use: true },
-], adapters: [], collector: null };
+], adapters: [], collector: 'edge-a' };
 const reviewed = ok({ state: 'ready', value: { digest: 'cd'.repeat(32), expires_at_ms: AT, approval_required: false } });
 
 /** The engine's draft, which an applied edit really changes. */
@@ -47,7 +47,11 @@ const item = (name: string) => {
   return found;
 };
 const page = () => screen.getByRole('heading', { level: 2 });
-const go = () => screen.getByRole('button', { name: t.go });
+const NUMBERS = { name: 1, schema: 2, sources: 3 } as const;
+/** The step's place, as the page says it: "2 / 6 · Schema". */
+const at = (step: keyof typeof NUMBERS) => t.position(NUMBERS[step], STEP_COUNT, step === 'sources' ? en.list([t.step.sources, t.sides.in]) : t.step[step]);
+const STEP_COUNT = 6;
+const go = () => screen.getByRole('button', { name: new RegExp(`^${t.nextTo('')}`) });
 
 afterEach(() => {
   window.location.hash = '';
@@ -57,34 +61,24 @@ describe('SetupScreen, the schema step', () => {
   it('offers the schemas Kyubi has with levels and how a value is named, and keeps the choice', async () => {
     const { fake, node, } = engineFor(draftEngine(named), <SetupScreen />);
     const { container } = render(node);
-    const group = await screen.findByRole('group', { name: t.schemas });
+    const group = await screen.findByRole('group', { name: t.schemaTiles });
     expect(within(group).getAllByRole('radio')).toHaveLength(2);
-    expect(within(group).getByText('Enterprise \u203a Site \u203a Area')).toBeTruthy();
-    expect(within(group).getByText('acme/cork/press-hall')).toBeTruthy();
     expect(within(group).getByText(t.inUse)).toBeTruthy();
-    expect(screen.getByText(t.uploadMissing)).toBeTruthy();
+    // Uploading a schema keeps its tile, plainly not in this version, and cannot be chosen.
+    expect(within(group).getByText(t.uploadTile)).toBeTruthy();
+    expect(screen.queryByText(t.levelsInOrder)).toBeNull();
     expect(go().hasAttribute('disabled')).toBe(true);
     expectAccessible(container);
     fireEvent.click(within(group).getByRole('radio', { name: /company/ }));
+    // The chosen pack's levels in order and how a value is named.
+    expect(screen.getByRole('list', { name: t.levelsInOrder }).textContent).toBe('SiteLine');
+    expect(screen.getByText('cork/line-1')).toBeTruthy();
     fireEvent.click(go());
     await waitFor(() => {
-      expect(page().textContent).toBe(t.step.sources);
+      expect(page().textContent).toBe(at('sources'));
     });
     expect(fake.calls.find((c) => c.path === '/v1/set-up/review')?.body).toMatchObject({ resource: 'draft', edit: { edit: 'schema', pack: 'company' } });
     expect(within(list()).getByRole('button', { name: t.open(t.step.schema, 'company') })).toBeTruthy();
-  });
-
-  it('opens a wide step at full width and a short one as the centred block', async () => {
-    const { node } = engineFor(draftEngine(schemaChosen), <SetupScreen />);
-    const { container } = render(node);
-    await waitFor(() => {
-      expect(page().textContent).toBe(t.step.sources);
-    });
-    expect(container.querySelector('.setup-frame')?.getAttribute('data-width')).toBe('wide');
-    fireEvent.click(within(list()).getByRole('button', { name: t.open(t.step.schema, 'isa95') }));
-    await waitFor(() => {
-      expect(container.querySelector('.setup-frame')?.getAttribute('data-width')).toBe('short');
-    });
   });
 
   it('says plainly when this Kyubi has no schema folder', async () => {
@@ -99,16 +93,15 @@ describe('SetupScreen', () => {
     const { node } = engineFor(draftEngine(empty), <SetupScreen />);
     const { container } = render(node);
     const field = await screen.findByLabelText(t.siteName);
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(t.title(t.unnamed));
-    expect(page().textContent).toBe(t.step.name);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(t.heading);
+    expect(page().textContent).toBe(at('name'));
     expect(item(t.step.name).getAttribute('aria-current')).toBe('step');
-    // Each fact once: the missing hint is in the list only.
-    expect(screen.getAllByText(t.next(t.missing.name))).toHaveLength(1);
     expect(item(t.step.schema).textContent).toBe(`2${t.step.schema}`);
-    expect(screen.getByText(t.notKept)).toBeTruthy();
+    expect(screen.getByText(t.draftKept)).toBeTruthy();
+    expect(go().textContent).toBe(t.nextTo(t.step.schema));
     expect(go().hasAttribute('disabled')).toBe(true);
     expect(screen.queryByRole('button', { name: t.back })).toBeNull();
-    expect(screen.getByRole('link', { name: t.closeName }).getAttribute('href')).toBe('#/');
+    expect(screen.getByRole('link', { name: t.closeName }).getAttribute('href')).toBe('#/site');
     expect(field.getAttribute('placeholder')).toBe(t.example);
     expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
     expectAccessible(container);
@@ -118,16 +111,15 @@ describe('SetupScreen', () => {
     const { fake, node } = engineFor(draftEngine(empty), <SetupScreen />);
     render(node);
     fireEvent.change(await screen.findByLabelText(t.siteName), { target: { value: '  Cork packaging ' } });
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(t.title('Cork packaging'));
     fireEvent.click(go());
     await waitFor(() => {
-      expect(page().textContent).toBe(t.step.schema);
+      expect(page().textContent).toBe(at('schema'));
     });
     expect(fake.calls.find((c) => c.path === '/v1/set-up/review')?.body).toEqual({ resource: 'draft', candidate: { id: 'setup-draft', digest: 'draft-1' }, edit: { edit: 'site_name', name: 'Cork packaging' } });
     expect(fake.calls.find((c) => c.path === '/v1/set-up/apply')?.body).toEqual({ digest: 'cd'.repeat(32), approvals: [] });
     expect(within(list()).getByRole('button', { name: t.open(t.step.name, 'Cork packaging') })).toBeTruthy();
     expect(item(t.step.schema).getAttribute('aria-current')).toBe('step');
-    expect(await screen.findByRole('group', { name: t.schemas })).toBeTruthy();
+    expect(await screen.findByRole('group', { name: t.schemaTiles })).toBeTruthy();
     expect(go().hasAttribute('disabled')).toBe(true);
     expect(window.location.hash).toContain('step=schema');
     // Back returns to the name with it filled in.
@@ -138,16 +130,15 @@ describe('SetupScreen', () => {
   it('after a reload or a restart, opens where the kept draft left off; the list opens a done step', async () => {
     const { fake, node } = engineFor(draftEngine(named), <SetupScreen />);
     render(node);
-    expect(await screen.findByRole('heading', { level: 1, name: t.title('Cork packaging') })).toBeTruthy();
-    expect(page().textContent).toBe(t.step.schema);
-    expect(screen.getByText(t.kept('engineer', en.at24(AT, NOW)))).toBeTruthy();
+    expect(await screen.findByText(t.draftChanged('engineer', en.at24(AT, NOW)))).toBeTruthy();
+    expect(page().textContent).toBe(at('schema'));
     fireEvent.click(within(list()).getByRole('button', { name: t.open(t.step.name, 'Cork packaging') }));
     const field = await screen.findByLabelText(t.siteName);
     expect(field).toHaveProperty('value', 'Cork packaging');
     // The same name again changes nothing in the engine.
     fireEvent.submit(field);
     await waitFor(() => {
-      expect(page().textContent).toBe(t.step.schema);
+      expect(page().textContent).toBe(at('schema'));
     });
     expect(fake.calls.some((c) => c.path === '/v1/set-up/review')).toBe(false);
   });
@@ -159,7 +150,7 @@ describe('SetupScreen', () => {
     fireEvent.click(go());
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', t.conflict);
     expect(fake.calls.filter((c) => c.body.operation === 'setup_draft').length).toBeGreaterThan(1);
-    expect(page().textContent).toBe(t.step.name);
+    expect(page().textContent).toBe(at('name'));
   });
 
   it('shows the engine refusing a name under the field', async () => {
@@ -185,17 +176,16 @@ describe('SetupScreen', () => {
     expect(screen.queryByLabelText(t.siteName)).toBeNull();
   });
 
-  it('keeps Start from a template and Ask instead at the foot of the list, plainly not available', async () => {
+  it('names the box it runs on, starts from an empty site, and says what is not in this version', async () => {
     const { node } = engineFor(draftEngine(empty), <SetupScreen />);
     render(node);
     await screen.findByLabelText(t.siteName);
-    fireEvent.click(within(list()).getByRole('button', { name: t.ask }));
-    expect(page().textContent).toBe(t.ask);
-    expect(screen.getByText(t.askMissing)).toBeTruthy();
-    fireEvent.click(within(list()).getByRole('button', { name: t.template }));
-    expect(screen.getByText(t.templateMissing)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: t.toForm }));
-    expect(await screen.findByLabelText(t.siteName)).toBeTruthy();
+    expect(await screen.findByText('edge-a')).toBeTruthy();
+    expect(screen.getByText(t.emptySite)).toBeTruthy();
+    expect(screen.getByText(t.templatesLater)).toBeTruthy();
+    // Part of and Time zone keep their place, plainly not in this version, with nothing to type.
+    expect(screen.getAllByText(t.notInVersion)).toHaveLength(2);
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
   });
 
   it('can be done by keyboard alone: type, Enter, and the next step takes the focus', async () => {
@@ -211,6 +201,6 @@ describe('SetupScreen', () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(page());
     });
-    expect(page().textContent).toBe(t.step.schema);
+    expect(page().textContent).toBe(at('schema'));
   });
 });

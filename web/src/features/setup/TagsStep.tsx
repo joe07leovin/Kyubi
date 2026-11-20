@@ -10,7 +10,6 @@ export function TagsStep({ back, onDone, label }: { readonly back: () => void; r
   const naming = useUnsure();
   return (
     <div className="step-form">
-      <p className="help">{t.tagsScope}</p>
       <Naming {...naming} />
       <Words />
       <p className="help">{t.tagsMissing}</p>

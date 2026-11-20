@@ -50,6 +50,9 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
     };
     void all().then(async (outcome) => {
       await cache.invalidateQueries({ queryKey: ['engine', 'setup_draft'] });
+      // The cache tells the screens about the new draft on its next tick; moving on before it
+      // lands would open a step the old draft cannot reach yet, and the page would stay put.
+      await new Promise<void>((resolve) => { window.setTimeout(resolve); });
       setRunning(null);
       if (outcome.kind === 'done') {
         done();

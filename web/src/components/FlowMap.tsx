@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
+import { useBoxes } from './useBoxes';
 import { en } from '../strings/en';
 import { EmptyState } from './EmptyState';
 import { StatusBadge } from './StatusBadge';
@@ -27,30 +28,17 @@ const HALVES = 2;
 export function FlowMap({ columns, links, selected, onSelect, children }: FlowMapProps) {
   const root = useRef<HTMLDivElement>(null);
   const arrow = `arrow${useId().replace(/:/g, '')}`;
-  const [wires, setWires] = useState<readonly Wire[]>([]);
-  useLayoutEffect(() => {
-    const element = root.current;
-    if (element === null) { return; }
-    const measure = () => {
-      const origin = element.getBoundingClientRect();
-      const boxes = new Map([...element.querySelectorAll<HTMLElement>('[data-flow-node]')].map((node) => [node.dataset.flowNode, node.getBoundingClientRect()]));
-      setWires(links.flatMap((link) => {
-        const from = boxes.get(link.from), to = boxes.get(link.to);
-        if (from === undefined || to === undefined) { return []; }
-        const x1 = from.right - origin.left, y1 = from.top + from.height / HALVES - origin.top;
-        const x2 = to.left - origin.left, y2 = to.top + to.height / HALVES - origin.top;
-        // v26 connectors: straight out, along one shared vertical bus halfway between the
-        // columns, straight in with an arrowhead. Links between the same columns share the bus.
-        const bus = (x1 + x2) / HALVES;
-        return [{ id: link.id, state: link.state, path: `M ${String(x1)} ${String(y1)} H ${String(bus)} V ${String(y2)} H ${String(x2)}`, x: (x1 + bus) / HALVES, y: y1 }];
-      }));
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') { window.addEventListener('resize', measure); return () => { window.removeEventListener('resize', measure); }; }
-    const observer = new ResizeObserver(measure); observer.observe(element);
-    for (const node of element.querySelectorAll('[data-flow-node]')) { observer.observe(node); }
-    return () => { observer.disconnect(); };
-  }, [columns, links]);
+  const boxes = useBoxes(root, 'flow-node', [columns, links]);
+  const wires: readonly Wire[] = links.flatMap((link) => {
+    const from = boxes.get(link.from), to = boxes.get(link.to);
+    if (from === undefined || to === undefined) { return []; }
+    const x1 = from.right, y1 = (from.top + from.bottom) / HALVES;
+    const x2 = to.left, y2 = (to.top + to.bottom) / HALVES;
+    // v26 connectors: straight out, along one shared vertical bus halfway between the
+    // columns, straight in with an arrowhead. Links between the same columns share the bus.
+    const bus = (x1 + x2) / HALVES;
+    return [{ id: link.id, state: link.state, path: `M ${String(x1)} ${String(y1)} H ${String(bus)} V ${String(y2)} H ${String(x2)}`, x: (x1 + bus) / HALVES, y: y1 }];
+  });
   const names = new Map(columns.flatMap((column) => column.nodes.map((node) => [node.id, node.name])));
   return <>
     {names.size === 0 ? <EmptyState text={en.r2.flowEmpty} /> : <div className="flow-map-scroll"><div className="flow-headings">{columns.map((column) => <h3 key={column.id} className={`caption flow-heading${column.nodes.some((node) => node.stats !== undefined) ? ' flow-heading-stats' : ''}`}>{column.title}</h3>)}</div><div className="flow-map" ref={root}>

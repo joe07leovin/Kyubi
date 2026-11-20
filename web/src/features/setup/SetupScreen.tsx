@@ -1,14 +1,12 @@
-// Set up a site: a full page with its own address. The step list at the left is progress and
-// summary in one; the current step alone is at the right with Back / Continue at its bottom
-// right. Short steps sit with the list as one centred block; wide steps (tables) use the full
-// width. Every step edits one set-up draft that the engine holds; Close keeps it; nothing runs
-// until the reviewed draft is signed.
+// Set up a site: a full page with its own address (v27 setup.html). The step list at the left is
+// progress and summary in one; the current step alone is at the right with Back and the way on
+// at its foot. Every step edits one set-up draft that the engine holds; Close keeps it; nothing
+// runs until the reviewed draft is signed.
 import { useEffect, useState } from 'react';
 import type { SetupDraftView } from '../../api/types';
 import { usePoll, useEngine } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { useUrlState } from '../../app/url';
-import { EmptyState } from '../../components/EmptyState';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { StepList, type StepItem, type StepState } from '../../components/StepList';
 import { en } from '../../strings/en';
@@ -18,7 +16,7 @@ import { SchemaStep } from './SchemaStep';
 import { SignStep } from './SignStep';
 import { TagsStep } from './TagsStep';
 import { StepPage } from './StepPage';
-import { STEPS, chosen, currentStep, firstOpen as openOf, isWide, missing, type StepId } from './steps';
+import { STEPS, chosen, currentStep, firstOpen as openOf, missing, type StepId } from './steps';
 
 const t = en.setup;
 
@@ -26,22 +24,20 @@ export function SetupScreen() {
   const [state, reload] = usePoll((client, signal) => client.setupDraft(signal), 'setup_draft');
   const { now } = useEngine();
   const [typed, setTyped] = useState<string | null>(null);
-  const [asked] = useUrlState('step');
   const draft = state.kind === 'ready' ? state.data.draft : null;
-  const site = (typed ?? draft?.site_name ?? '').trim() || t.unnamed;
   const changed = draft?.changed ?? null;
-  return (
-    <div className="setup-frame" data-width={draft !== null && isWide(currentStep(asked, draft)) ? 'wide' : 'short'}>
-      <ScreenHeader
-        title={t.title(site)}
-        sub={draft === null ? undefined : changed === null ? t.notKept : t.kept(changed.by, en.at24(changed.at_ms, now()))}
-        actions={<a className="btn-2" href="#/" aria-label={t.closeName}>{t.close}</a>}
-      />
-      <Show state={state}>
-        {(view) => <Steps view={view} typed={typed} onType={setTyped} reload={reload} />}
-      </Show>
-    </div>
-  );
+  return <>
+    <ScreenHeader
+      title={t.heading}
+      actions={<>
+        {draft === null ? null : <span className="help">{changed === null ? t.draftKept : t.draftChanged(changed.by, en.at24(changed.at_ms, now()))}</span>}
+        <a className="btn-2" href="#/site" aria-label={t.closeName}>{t.close}</a>
+      </>}
+    />
+    <Show state={state}>
+      {(view) => <Steps view={view} typed={typed} onType={setTyped} reload={reload} />}
+    </Show>
+  </>;
 }
 
 function Steps({ view, typed, onType, reload }: {
@@ -51,13 +47,12 @@ function Steps({ view, typed, onType, reload }: {
   readonly reload: () => void;
 }) {
   const [asked, setStep] = useUrlState('step');
-  const [mode, setMode] = useUrlState('mode');
   const draft = view.draft;
   const firstOpen = openOf(draft);
   const at = (s: StepId) => STEPS.indexOf(s);
   const current = currentStep(asked, draft);
   // The open step is pinned in the address: finishing what a step needs never moves the page
-  // on by itself; only Continue does.
+  // on by itself; only the way on does.
   useEffect(() => {
     if (asked !== current) {
       setStep(current, true);
@@ -69,20 +64,20 @@ function Steps({ view, typed, onType, reload }: {
   const steps: StepItem[] = STEPS.map((s) => {
     const st = stateOf(s);
     const value = chosen(s, draft);
-    const need = missing(s, draft);
     return {
       id: s,
       title: t.step[s],
       state: st,
-      line: st === 'done' ? value : st === 'current' ? (need === '' ? t.ready : t.next(need)) : null,
-      open: st === 'done' ? { name: t.open(t.step[s], value), onOpen: () => { setMode(''); setStep(s); } } : undefined,
+      line: st === 'done' ? value : null,
+      open: st === 'done' ? { name: t.open(t.step[s], value), onOpen: () => { setStep(s); } } : undefined,
     };
   });
   const goTo = (s: StepId | null) => { setStep(s ?? ''); };
   const back = () => { goTo(previous); };
   const onDone = () => { goTo(next); };
-  const label = next === null ? t.sign : t.go;
-  const aside = mode === 'ask' || mode === 'template' ? mode : null;
+  const label = next === null ? t.sign : t.nextTo(t.step[next]);
+  const side = current === 'sources' ? t.sides.in : current === 'outputs' ? t.sides.out : null;
+  const position = t.position(at(current) + 1, STEPS.length, side === null ? t.step[current] : en.list([t.step[current], side]));
   const body = (() => {
     switch (current) {
       case 'name':
@@ -100,28 +95,10 @@ function Steps({ view, typed, onType, reload }: {
   })();
   return (
     <div className="setup">
-      <StepList
-        label={t.steps}
-        steps={steps}
-        doneWord={t.done}
-        tick={t.tick}
-        foot={<>
-          <button type="button" className="linkish" aria-pressed={mode === 'template'} onClick={() => { setMode('template'); }}>{t.template}</button>
-          <button type="button" className="linkish" aria-pressed={mode === 'ask'} onClick={() => { setMode('ask'); }}>{t.ask}</button>
-        </>}
-      />
-      {aside !== null ? (
-        <StepPage key={aside} title={aside === 'ask' ? t.ask : t.template}>
-          <EmptyState text={aside === 'ask' ? t.askMissing : t.templateMissing} />
-          <div className="step-foot">
-            <button type="button" className="btn" data-primary onClick={() => { setMode(''); }}>{t.toForm}</button>
-          </div>
-        </StepPage>
-      ) : (
-        <StepPage key={current} title={t.step[current]} guide={t.guide[current]} reason={t.reason[current]}>
-          {body}
-        </StepPage>
-      )}
+      <StepList label={t.steps} steps={steps} doneWord={t.done} tick={t.tick} />
+      <StepPage key={current} title={t.step[current]} position={position}>
+        {body}
+      </StepPage>
     </div>
   );
 }

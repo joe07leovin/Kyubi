@@ -1,15 +1,11 @@
-// The six set-up steps as data: their order, what each still needs, what a done step shows in
-// the list, and whether a step needs the content's full width for its tables.
+// The six set-up steps as data: their order, what each still needs and what a done step shows
+// in the list.
 import type { SetupDraft } from '../../api/types';
 import { en } from '../../strings/en';
 
 const t = en.setup;
 export const STEPS = ['name', 'schema', 'sources', 'tags', 'outputs', 'sign'] as const;
 export type StepId = (typeof STEPS)[number];
-
-/** Steps whose tables need the full content width; the rest are one centred block. */
-const WIDE: readonly StepId[] = ['sources', 'tags'];
-export const isWide = (step: StepId) => WIDE.includes(step);
 
 /** What a step still needs before the next one; empty when it is done. */
 export function missing(step: StepId, draft: SetupDraft): string {

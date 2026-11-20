@@ -13,13 +13,11 @@ token. Then open http://127.0.0.1:9470/ and log in.
 
 | Click | What you see |
 | --- | --- |
-| **New site** at the top right of **All sites** | **Set up a new site**, with **Close** where New site was. Under it: "Kyubi keeps each step when you continue, and Close keeps it; nothing runs until you sign." At the left, the steps 1 to 6 with **1 Name** marked and "Next: type the site’s name"; under them **Start from a template** and **Ask instead**. At the right, only **Name**: "What is this site called?", **Why this step**, the **Site name** field and a greyed-out **Continue** at the bottom right. |
-| Type `Cork packaging` in **Site name** | The title becomes **Set up Cork packaging** as you type. |
-| Press **Enter** (or **Continue**) | In the list, Name gets a tick with "Cork packaging" under it; **2 Schema** is marked with "Next: pick a schema". At the right, **Schema** says "Not available in this version.", with **Back** and a greyed-out **Continue**. |
-| **Close**, then **New site** again; or reload; or stop Kyubi (Ctrl+C), start it again and log in | The page opens on **Schema** with the name kept, and "Kept by Kyubi until signed; Close keeps it. Last changed by local-operator, <time>." |
+| **New site** at the top right of **All sites** | **Set up a site**, with "Draft kept" and **Close** at the right of the title. At the left, the steps 1 to 6 with **1 Name** marked. At the right, under "1 / 6 · Name": **Site name**, **Part of** and **Time zone** ("not in this version"), **This box** (`first-slice`), **Start from** with **Empty site** marked and "Templates: not in this version", and a greyed-out **Next: Schema** at the bottom right. |
+| Type `Cork packaging` in **Site name**, press **Enter** (or **Next: Schema**) | In the list, Name gets a tick with "Cork packaging" under it; **2 Schema** is marked. At the right, "2 / 6 · Schema", with **Back** at the bottom left and a greyed-out **Next: Sources** at the right. |
+| **Close**, then **New site** again; or reload; or stop Kyubi (Ctrl+C), start it again and log in | The page opens on **Schema** with the name kept, and "Draft kept, changed <time> by local-operator". |
 | **Back**, or the ticked **Name** in the list | The name is back in the field. |
-| **Ask instead** or **Start from a template** | At the right: "… is not available in this version." and **Back to the steps**. |
-| **Viewing as** at the top | `local-operator, operator`; `observer (needs its own login)` is listed but cannot be chosen: a role comes with its own login. |
+| **Settings** at the foot of the rail | **Viewing as**: Person `local-operator`, Role `operator`, Other roles `observer` ("Each role comes with its own login."); the theme; **Log out**. |
 
 ### The other five steps
 
@@ -41,15 +39,15 @@ only; connection activation and collection are separate." Then start Kyubi as ab
 
 | Click | What you see |
 | --- | --- |
-| **Schema** | The packs in the schema folder (isa51, isa88, isa95, isa95-isa88), each with its levels and how a value is named; "In use here" on the one this Kyubi uses. Pick **isa95**, **Continue**. |
-| **Sources** (full width) | "This computer: Kyubi on first-slice, online." Under **New source** type `press-2`, **Read with** shows the installed MELSEC-MC package; **Add**. Its settings come from the package: set **Endpoint** to `127.0.0.1:15021` and **Declared addresses** to `["D:100", "D:101", "D:102", "M:7"]`. **Choose points**: a table of 4 points; tick them, **Use the chosen points**. **Test**: "Read a sample at <time>." and **Read a sample** in the table. **Continue**. |
-| **Tag names** | The same naming list as in Model, with Kyubi's guesses. **Continue**. |
-| **Outputs** | Add `corporate-uns` with **MQTT JSON**; **Broker host** `127.0.0.1`, **Broker port** `18830`, **Client identity** `tutorial`; under **More settings** set **Use TLS** to No and **Publish unmapped signals** to Yes; **Save settings**, **Check settings**: "Settings valid at <time>; it sends once you sign." **Continue**. |
-| **Check and sign** | Every part with what you chose and who chose it, a **Change** per part. **Sign and start**: "Signed by local-operator at <time>; sources and outputs are applied." **See the sources reading**: press-2 is **Reading**. |
+| **Schema** | The packs in the schema folder (isa51, isa88, isa95, isa95-isa88) as tiles, "In use here" on the one this Kyubi uses, and a dashed **Upload a schema** "not in this version". Pick **isa95**: its levels in order and how a value is named appear under the tiles. **Next: Sources**. |
+| **Sources** | "This site · 0", **Add a source** with a search box, "Sources found on your network: not in this version.", then the adapters as package cards (name, version, "installed", what it does). Pick the MELSEC-MC card: a new row opens in **This site** with **Source name**; type `press-2`, **Add to site**. Its settings open in place under its row, drawn from the package: set **Endpoint** to `127.0.0.1:15021` and **Declared addresses** to `["D:100", "D:101", "D:102", "M:7"]`. **Choose points**: a table of 4 points; tick them, **Use the chosen points**. **Test**: "Read a sample at <time>." and **Read a sample** on the row. **Next: Tag names**. |
+| **Tag names** | The same naming list as in Model, with Kyubi's guesses. **Next: Outputs**. |
+| **Outputs** | "Nothing leaves this box yet; the sealed log keeps everything." Pick the **MQTT JSON** card, name it `corporate-uns`, **Add to site**; **Broker host** `127.0.0.1`, **Broker port** `18830`, **Client identity** `tutorial`; under **More settings** set **Use TLS** to No and **Publish unmapped signals** to Yes; **Save settings**, **Check settings**: "Settings valid at <time>; it sends once you sign." **Next: Check and sign**. |
+| **Check and sign** | One group per step (Site, Schema, Sources · 1, Tag names, Outputs · 1, Starts), each with who chose it and its **Edit**. **Sign and start**: "Signed by local-operator at <time>; sources and outputs are applied." **See the site**: press-2 has its own box and arrow into Kyubi, flowing. |
 
 A password field (a field the package declares as a reference, such as the broker's **Password
 reference**) takes the password once: **Store** sends it to Kyubi's secret store and the form
-afterwards says only "Stored in Kyubi's secret store, changed <time> by <who>". It is in
+afterwards says only "In the secret store, changed <time> by <who>". It is in
 `state/secrets/`, encrypted; it is not in the draft, a log or any page.
 
 The draft is held by Kyubi, not by the browser, in the state folder. It never changes the

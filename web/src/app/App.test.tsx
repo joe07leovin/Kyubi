@@ -34,7 +34,9 @@ describe('App', () => {
     expect(screen.queryByRole('complementary', { name: en.ask })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: en.ask }));
     expect(screen.getByRole('complementary', { name: en.ask })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: en.r2.dark }));
+    // The theme lives in Settings now; the top bar keeps only where you are, the box and Ask.
+    go('#/settings');
+    fireEvent.click(await screen.findByRole('button', { name: en.settings.dark }));
     expect(window.location.hash).not.toContain('ask=');
     unmount();
     render(<App fetcher={fake.fetcher} now={() => NOW} />);
@@ -81,7 +83,7 @@ describe('App', () => {
 
   it('declares every rail entry from the registry; screens not built say so', async () => {
     await logIn({ 'look:sources': ok(sources), 'look:unsure': ok(unsure([])) });
-    for (const word of [en.nav.home, en.nav.sources, en.nav.model, en.nav.rules]) {
+    for (const word of [en.nav.home, en.nav.site, en.nav.model, en.nav.rules, en.nav.decisions, en.nav.settings]) {
       expect(within(screen.getByRole('navigation', { name: en.nav.label })).getByRole('link', { name: word })).toBeTruthy();
     }
     go('#/rules');
@@ -95,8 +97,7 @@ describe('App', () => {
       'look:sources': () => (answering ? { status: 200, body: sources } : 'unreachable'),
       'look:readings': () => (answering ? { status: 200, body: readings } : 'unreachable'),
     }, { ...settings, refresh_ms: 20 });
-    go('#/sources');
-    fireEvent.click(await screen.findByRole('button', { name: en.sources.expand('press-1') }));
+    go('#/site/source?source=press-1&tab=signals');
     expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
     answering = false;
     expect(await screen.findByRole('alert', { name: en.unreachable.title })).toBeTruthy();
@@ -115,8 +116,7 @@ describe('App', () => {
       },
       { refresh_ms: 20, page_items: 50, stale_after_ms: 120 },
     );
-    go('#/sources');
-    fireEvent.click(await screen.findByRole('button', { name: en.sources.expand('press-1') }));
+    go('#/site/source?source=press-1&tab=signals');
     expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
     hanging = true;
     expect(await screen.findByRole('alert', { name: en.unreachable.title })).toBeTruthy();
@@ -159,9 +159,9 @@ describe('App', () => {
 
   it('moves the focus to the screen title when a screen is chosen', async () => {
     await logIn({ 'look:sources': ok(sources), 'look:readings': ok(readings), 'look:unsure': ok(unsure([])) });
-    go('#/sources');
+    go('#/site');
     await waitFor(() => {
-      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: en.r2.sourcesTitle('Plant') }));
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Plant' }));
     });
   });
 
@@ -171,7 +171,7 @@ describe('App', () => {
     let values = { ...readings, page: { next: null, items: [old, { ...liveReading, point: 'another point' }] } };
     let site: typeof sources = healthy;
     await logIn({ 'look:sources': () => ({ status: 200, body: site }), 'look:readings': () => ({ status: 200, body: values }) }, { ...settings, refresh_ms: 20 });
-    go('#/sources?row=press-1');
+    go('#/site/source?source=press-1&tab=signals');
     await screen.findByText(en.age.stale);
     expect(document.querySelectorAll('.band')).toHaveLength(0);
     values = { ...readings, page: { next: null, items: [old] } };

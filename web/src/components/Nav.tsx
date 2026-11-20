@@ -16,12 +16,10 @@ export interface NavProps {
   readonly items: readonly NavItem[];
   readonly current: string;
   readonly end: readonly NavItem[];
-  /** Controls at the foot of the rail, such as logging out. */
-  readonly children?: ReactNode;
 }
 
-/** The left rail: one link per declared screen, the current one marked. */
-export function Nav({ label, items, current, end, children }: NavProps) {
+/** The left rail, the still frame: one link per declared screen (icon, short label), the current one marked. */
+export function Nav({ label, items, current, end }: NavProps) {
   const link = (item: NavItem) => (
     <a key={item.id} href={item.href} className={`rail-${item.state}`} aria-label={item.label} aria-describedby={item.countDescription === undefined ? undefined : `count-${item.id}`} title={item.countDescription} aria-current={item.id === current ? 'page' : undefined}>
       {item.icon}
@@ -33,7 +31,6 @@ export function Nav({ label, items, current, end, children }: NavProps) {
     <nav className="rail" aria-label={label}>
       {items.map(link)}
       <span className="spacer" />
-      {children}
       {end.map(link)}
     </nav>
   );

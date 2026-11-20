@@ -9,14 +9,14 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
 ## Shell (on every screen)
 - **DismissButton**: one labelled close x, shared by AskPanel and FaultBanner; takes the
   accessible action label and callback. Uses the common focus, press and disabled states.
-- **NavRail**: left menu; icon + label; a count badge (Approvals 14); Ask and Settings at the
-  bottom; the current screen marked. Used: all.
-- **TopBar**: "Home" link, "Viewing as" with the role picker (the person and role the door
-  identified; other roles listed but not choosable, a role comes with its own login), theme
-  switch, Log out. Used: all.
+- **NavRail**: the still frame (v27): 64px, icon + short label (Home, Site, Model, Rules,
+  Decisions; Settings at the bottom); a count beside Decisions; the current screen marked in the
+  selection tone. Used: all.
+- **TopBar**: one row across the page (v27): Kyubi (home) above the rail, the crumb (where you
+  are), this box's name, Ask. "Viewing as", the theme and Log out live on Settings. Used: all.
 - **AskPanel**: right side panel; "Beside you on <screen>"; suggested questions for this
-  screen; input and Send; New; close. Closed by default (owner 2026-11-18); opens from the
-  Ask item in the NavRail; the choice is remembered per viewer. Used: all.
+  screen; input and Send; New; close. Closed by default (owner 2026-11-18); opens from Ask in
+  the TopBar; the choice is remembered per viewer. Used: all.
 - **FaultBanner**: the one banner (see the UI skill's banner rule), compact as v26: one
   headline line, one detail line, links and the one action on the same row, "Show N more"
   collapsed, a close x remembered per viewer until the fault changes. Used: Home, Sources (any screen).
@@ -72,15 +72,29 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
 - **DiscoveryStrip**: dashed strip with a found item and one action (New PLC found ...
   Connect). Used: Sources; later Model (suggested from P&ID).
 - **StepList**: the set-up steps as one narrow list at the left of a full page, progress and
-  summary in one (owner 2026-11-19): done steps show a tick, the title and the chosen value and
-  open to be changed; the current one is marked with what it still needs; later ones are plain;
-  actions that leave the steps ("Start from a template", "Ask instead") sit at its foot. The
-  current step alone fills the right, Back / Continue at its bottom right. Takes steps (id,
-  title, state, line, open) and the foot. Used: Set up.
+  summary in one (v27): a numbered dial mark per step, a tick (sage) and the chosen value once
+  done, the current one marked (blued); done steps open to be changed. The current step alone
+  fills the right under its place ("3 / 6 · Sources · in"), Back at the left of its foot and the
+  way on ("Next: Tag names") at the right. Takes steps (id, title, state, line, open). Used: Set up.
 - **ChoiceCards**: options compared side by side, one to pick: a native radio group drawn as
-  bordered cards (title, a short flag such as "In use here", detail lines). Arrow keys move
-  between them. Takes label, name, choices (id, title, detail, flag), selected. Used: Set up
-  (schemas; adapters for a source or an output).
+  tiles (title, a short flag such as "In use here", optional detail); a last dashed tile can name
+  an option not in this version. Arrow keys move between them. Takes label, name, choices (id,
+  title, detail, flag), selected, later. Used: Set up (schemas).
+- **AdapterCards**: adapters listed like packages in a package manager (v27): the package's own
+  icon, name, version and installed state on one line, what it does, its tags; all from the
+  package manifest; one marked at most. Takes label, cards (id, title, version, description,
+  icon, tags), selected. Used: Set up (Sources, Outputs).
+- **AdapterIcon**: one adapter's single-colour line icon, drawn from the path data its package
+  brings (never markup), or one neutral package outline when it brings none. Used: SiteFlow,
+  AdapterCards, Site and Source detail, Set up.
+- **SiteFlow**: one site (v27): each source its own box with its own arrow into the Kyubi box,
+  each output its own box and arrow out; an arrow is solid while flowing, gilt dashed when
+  stale, red dashed with a cross when down; never a shared bus. Each side has its title and a
+  few words of state, an empty line and its Add. Picking a box selects it. Takes inbound and
+  outbound sides (ends: id, name, kind, icon, state, note), the hub's content, selected. Used:
+  Site. (FlowMap stays for Home until Home's v27 pass.)
+- **FixedField**: a form line that cannot be typed into: label above, the value as it stands
+  or "not in this version". Used: Set up (This box, Part of, Time zone).
 - **TextField**: one labelled text input, label above, the refusal reason under it
   (`role="alert"`, `aria-invalid`). Takes id, label, value, type, placeholder, error. Used:
   Login (token), Set up (site name; later every adapter-declared field).

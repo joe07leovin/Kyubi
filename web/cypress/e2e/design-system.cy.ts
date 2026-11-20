@@ -34,15 +34,15 @@ describe('design-system gate', () => {
     cy.intercept({ url: /^https?:\/\// }, (request) => {
       if (new URL(request.url).hostname !== '127.0.0.1') { outside.push(request.url); request.destroy(); }
     });
-    login('/#/sources');
+    login('/#/site');
     cy.document().then(async (doc) => {
       for (const [family, weights] of [['Jost', [300, 400, 500]], ['Atkinson Hyperlegible Next', [400, 500]], ['Atkinson Hyperlegible Mono', [300, 400, 500]]] as const) {
         for (const weight of weights) { expect(await doc.fonts.load(`${String(weight)} 16px "${family}"`)).to.have.length.greaterThan(0); }
       }
       const style = doc.defaultView?.getComputedStyle(doc.querySelector('h1') ?? doc.body);
       expect(style?.fontFamily).to.contain('Jost');
-      expect(style?.fontWeight).to.equal('300');
-      expect(style?.fontSize).to.equal('32px');
+      expect(style?.fontWeight).to.equal('500');
+      expect(style?.fontSize).to.equal('20px');
       expect(outside).to.deep.equal([]);
     });
   });
@@ -50,7 +50,7 @@ describe('design-system gate', () => {
   it('remembers Ask locally and dismisses only the current fault', () => {
     login('/#/');
     cy.get('aside[aria-label="Ask"]').should('not.exist');
-    cy.contains('button.rail-action', en.ask).click();
+    cy.contains('.top-bar button', en.ask).click();
     cy.get('aside[aria-label="Ask"]').should('be.visible').within(() => {
       cy.contains('h2', en.ask);
       cy.contains('button', en.r2.newAsk).should('be.disabled');
@@ -74,8 +74,8 @@ describe('design-system gate', () => {
   for (const theme of ['light', 'dark']) {
     it(`checks real contrast, one primary action and layout in ${theme}`, () => {
       login('/#/');
-      if (theme === 'dark') { cy.contains('button', en.r2.dark).click(); }
-      for (const route of ['#/', '#/sources', '#/model', '#/model/naming']) {
+      if (theme === 'dark') { cy.get('nav a[href="#/settings"]').click(); cy.contains('button', en.settings.dark).click(); }
+      for (const route of ['#/', '#/site', '#/model', '#/model/naming']) {
         cy.get(`nav a[href="${route === '#/model/naming' ? '#/model' : route}"]`).click();
         if (route === '#/model/naming') { cy.contains('button', /Needs naming/).click(); }
         cy.get('h1').should('be.visible');
@@ -85,7 +85,7 @@ describe('design-system gate', () => {
           expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
         });
       }
-      cy.contains('button.rail-action', en.ask).click();
+      cy.contains('.top-bar button', en.ask).click();
       contrast();
     });
   }

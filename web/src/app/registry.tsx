@@ -5,11 +5,13 @@ import { HomeScreen } from '../features/home/HomeScreen';
 import { ModelScreen } from '../features/model/ModelScreen';
 import { SetupScreen } from '../features/setup/SetupScreen';
 import { TagNames } from '../features/model/TagNames';
-import { SourcesScreen } from '../features/sources/SourcesScreen';
+import { SettingsScreen } from '../features/settings/SettingsScreen';
+import { SiteScreen } from '../features/site/SiteScreen';
+import { SourceScreen } from '../features/site/SourceScreen';
 import type { Strings } from '../strings/en';
 import { icons } from './icons';
 
-export type View = 'status' | 'sources' | 'readings' | 'machines' | 'measures' | 'unsure' | 'unknown_words' | 'setup_draft';
+export type View = 'status' | 'sources' | 'readings' | 'machines' | 'measures' | 'unsure' | 'unknown_words' | 'setup_draft' | 'setup_choices';
 
 export interface ScreenEntry {
   readonly id: keyof Strings['nav'];
@@ -26,18 +28,19 @@ export interface ScreenEntry {
 
 export const screens: readonly ScreenEntry[] = [
   { id: 'home', route: '#/', views: ['status', 'sources', 'unsure'], Screen: HomeScreen, placement: 'top' },
-  { id: 'sources', route: '#/sources', views: ['status', 'sources', 'readings'], Screen: SourcesScreen, placement: 'top' },
-  { id: 'approvals', route: '#/approvals', views: [], Screen: null, placement: 'top' },
-  { id: 'rules', route: '#/rules', views: [], Screen: null, placement: 'top' },
+  { id: 'site', route: '#/site', views: ['status', 'sources', 'machines'], Screen: SiteScreen, placement: 'top' },
+  { id: 'source', route: '#/site/source', views: ['sources', 'readings'], Screen: SourceScreen, placement: 'page', rail: 'site' },
   { id: 'model', route: '#/model', views: ['machines', 'measures', 'unsure', 'unknown_words'], Screen: ModelScreen, placement: 'top' },
   { id: 'model', route: '#/setup/tag-names', views: ['unsure'], Screen: TagNames, placement: 'page' },
-  { id: 'outputs', route: '#/outputs', views: [], Screen: null, placement: 'top' },
-  { id: 'settings', route: '#/settings', views: [], Screen: null, placement: 'end' },
-  { id: 'setup', route: '#/setup', views: ['setup_draft', 'sources'], Screen: SetupScreen, placement: 'page', rail: 'home' },
+  { id: 'rules', route: '#/rules', views: [], Screen: null, placement: 'top' },
+  { id: 'decisions', route: '#/decisions', views: [], Screen: null, placement: 'top' },
+  { id: 'settings', route: '#/settings', views: [], Screen: SettingsScreen, placement: 'end' },
+  { id: 'setup', route: '#/setup', views: ['setup_draft', 'setup_choices', 'sources'], Screen: SetupScreen, placement: 'page', rail: 'site' },
 ];
 
 export function screenFor(hash: string): ScreenEntry {
-  const found = screens.find((s) => s.route === hash.split('?')[0] || (s.route !== '#/' && hash.startsWith(`${s.route}/`))) ?? screens.find((s) => s.route === '#/');
+  const path = hash.split('?')[0];
+  const found = screens.find((s) => s.route === path) ?? screens.find((s) => s.route !== '#/' && hash.startsWith(`${s.route}/`)) ?? screens.find((s) => s.route === '#/');
   if (found === undefined) {
     throw new Error('the registry has no home screen');
   }
