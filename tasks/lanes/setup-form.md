@@ -95,9 +95,13 @@ return yet, use the fake engine and list the missing field in Result.
    rules, sealed log, sealed vault), each output its own box and arrow out; each arrow carries its
    own state (flowing, stale, down) and rate. Machines below; selected box detail on the right.
 4. Source detail (source.html), opened from an In box.
-5. The Form (form.html): step list as progress and summary, one step in view, live / reconnects
-   marked per field, TLS with system certificates (file optional), Test connection, Next bottom
-   right, Close keeps the draft. Labels above inputs (design system).
+5. The Form (setup.html?step=1..6, and step=33 for an adapter being set up): the six steps as
+   drawn: Name; Schema (how Kyubi exposes the site: starter, editable levels, machine types);
+   Sources (this site's list, Add a source always there: network suggestions with one Add each,
+   NuGet-style adapter cards from package manifests; settings open in place, Test, Add to site);
+   Tag names; Outputs (same shape, 'used by your other sites'); Check and sign (one group per
+   step with Edit). Live / reconnects marked per field, TLS with system certificates (file
+   optional). Labels above inputs (design system).
 6. Adapter icons: each package ships one single-colour line icon as data; the web shows it and
    falls back to a neutral icon. None baked into web code.
 Home (Nexo), Model (Plant explorer tree, Ontology graph) and Decisions are the next pass; leave
