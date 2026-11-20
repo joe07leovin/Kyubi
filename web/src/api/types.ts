@@ -64,6 +64,8 @@ export interface ReadingView {
   readonly quality: string | null;
   readonly at_ms: number | null;
   readonly gap: GapView | null;
+  /** The tag's name is not confirmed now; its readings are kept all the same. */
+  readonly unconfirmed: boolean;
 }
 
 export interface ReadingsView {

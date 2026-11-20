@@ -285,6 +285,8 @@ pub struct Names {
     quality_error: Option<String>,
     /// `(device, address)` to the resolved context path and the unit, from the stored mapping.
     mapped: HashMap<(String, String), (String, Option<String>)>,
+    /// `(device, address)` of confirmed names that wait for a new look: mapped, and flagged.
+    doubted: std::collections::HashSet<(String, String)>,
     /// The configured channels by identity, so a gap can be named.
     channels: HashMap<ChannelId, SourceChannel>,
 }
@@ -320,6 +322,7 @@ impl Names {
             quality: None,
             quality_error: None,
             mapped: HashMap::new(),
+            doubted: Default::default(),
             channels: configured.iter().map(|c| (c.id(), c.clone())).collect(),
         };
         let quality = (|| -> anyhow::Result<kyubi_core::presentation::QualityWords> {
@@ -368,6 +371,15 @@ impl Names {
                 ),
                 (name, mapping.uom.as_ref().map(ToString::to_string)),
             );
+        }
+        // A name sent back for a new look stays mapped; its readings are flagged.
+        let schema = channels.context.mapping_schema()?;
+        if let Ok(bytes) = std::fs::read(&held.mapping) {
+            for row in kyubi_mapping_csv::read_mapping_with(&schema, &bytes)? {
+                if crate::behaviour::doubted(&row) {
+                    self.doubted.insert((row.device, row.address));
+                }
+            }
         }
         Ok(())
     }
@@ -421,6 +433,8 @@ pub(crate) struct Latest {
     pub quality: Option<String>,
     pub at_ms: Option<i64>,
     pub gap: Option<(String, i64)>,
+    /// The name is not confirmed now: not mapped, or mapped and waiting for a new look.
+    pub unconfirmed: bool,
 }
 
 impl Names {
@@ -482,6 +496,12 @@ impl Names {
                     .cloned()
             })
         };
+        let unconfirmed = |channel: Option<&SourceChannel>| {
+            channel.is_none_or(|c| {
+                let key = (c.device.as_str().to_owned(), c.address.as_str().to_owned());
+                !self.mapped.contains_key(&key) || self.doubted.contains(&key)
+            })
+        };
         let default_words = kyubi_core::presentation::QualityWords::default();
         let words = self.quality.as_ref().unwrap_or(&default_words);
         let line = Line::of(envelope, self, policy);
@@ -497,6 +517,7 @@ impl Names {
                     quality: quality.map(|(class, _)| words.word(class).to_owned()),
                     at_ms,
                     gap: None,
+                    unconfirmed: unconfirmed(Some(&reading.channel)),
                 })
             }
             (
@@ -514,6 +535,7 @@ impl Names {
                     quality: None,
                     at_ms,
                     gap: Some((cause_word(*cause).to_owned(), last_seen.get())),
+                    unconfirmed: unconfirmed(self.channels.get(&gap.channel)),
                 })
             }
             _ => None,

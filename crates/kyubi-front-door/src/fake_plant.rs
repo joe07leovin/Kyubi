@@ -317,6 +317,7 @@ impl Plant {
                         quality: Some("good".into()),
                         at_ms: Some(at),
                         gap: None,
+                        unconfirmed: !t.confirmed,
                     })
                     .collect();
                 items.push(ReadingView {
@@ -331,6 +332,7 @@ impl Plant {
                         cause: "disconnected".into(),
                         last_seen_ms: at.saturating_sub(60_000),
                     }),
+                    unconfirmed: true,
                 });
                 items.retain(|reading| {
                     source
@@ -530,6 +532,7 @@ impl Plant {
                             quality: Some("good".into()),
                             at_ms: Some(self.settings.at_ms),
                             gap: None,
+                            unconfirmed: false,
                         }),
                     })
                     .collect();

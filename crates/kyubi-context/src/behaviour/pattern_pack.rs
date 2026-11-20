@@ -140,6 +140,9 @@ pub struct Thresholds {
     pub shift_slack: f64,
     /// Shift detector limit, in standard deviations; zero detects nothing.
     pub shift_limit: f64,
+    /// A tag whose changes go one way at least this often is watched for shifts of its pace
+    /// (how fast it counts) instead of its level; zero watches every tag by its level.
+    pub one_way_share: f64,
     /// Two shifts this close, in milliseconds, count as moving together.
     pub together_ms: i64,
     /// Share of shifts that must coincide for "moves with".
@@ -347,7 +350,9 @@ impl Patterns {
             t.conflict_margin,
             t.out_of_range_no,
             t.drift,
+            t.one_way_share,
         ]) || t.propose_at > 1.0
+            || t.one_way_share > 1.0
             || t.high_at > 1.0
             || t.moves_with > 1.0
             || t.together_ms < 0

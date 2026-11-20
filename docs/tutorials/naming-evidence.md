@@ -63,7 +63,7 @@ Expect `Devices:  press-line (4 channels)` and `Running; stop with Ctrl+C or SIG
 Expect (the record count is your own):
 
 ```text
-2804 sealed records read; 4 mapped tags
+2604 sealed records read; 4 mapped tags
 press-line D:100 | unknown (stopped) |  | It behaves the same as D:101. Behaviour cannot tell them apart; a drawing or a person decides.
 press-line D:101 | unknown (stopped) |  | It behaves the same as D:100. Behaviour cannot tell them apart; a drawing or a person decides.
 press-line D:102 | unknown (stopped) |  | It behaves the same as D:100. Behaviour cannot tell them apart; a drawing or a person decides.
@@ -113,7 +113,7 @@ your token, then **Model**, **Needs naming (4)**:
 | **How these names are checked** | The ways a name can be confirmed, strongest first: "A test signal was injected and seen" down to "Two people attest". **Confirm** stays off until you choose one. |
 | The Why of M:7 | After about a minute it ends with your site pack's sentence and the name guess stays "Low". |
 | Choose "Started on request and seen" | "With this choice a name can be confirmed only after its tag moved while Kyubi was watching." and the button **I am starting press-1 now** appears. |
-| **I am starting press-1 now** | "Watching press-1 since HH:MM:SS. Kyubi only watches; it does not start anything." Within seconds the three D rows say "Moved at HH:MM:SS". M:7 says "No movement seen yet." and its **Confirm** stays off: it cannot be confirmed as started and seen. |
+| **I am starting press-1 now** | "Watching press-1 since HH:MM:SS. Kyubi only watches; it does not start anything." Within a minute the three D rows say "Moved at HH:MM:SS" (the simulator counts once per read, so a short pause in reading is a change of pace on all three at once). M:7 says "No movement seen yet." and its **Confirm** stays off: it cannot be confirmed as started and seen. |
 | **Stop watching** | The watching line goes away. Nothing was sent to the simulator at any point. |
 
 ## When it goes wrong

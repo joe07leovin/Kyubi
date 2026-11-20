@@ -1484,3 +1484,119 @@ fn with_no_pack_behaviour_says_nothing_and_everything_else_works_as_before() {
         assert!(out.contains("unknown (no_clue)"), "{out}");
     });
 }
+
+fn running_reading(ports: &Ports) -> Option<api::ReadingView> {
+    readings(ports, None, 100)
+        .page
+        .items
+        .into_iter()
+        .find(|r| r.point.contains("P-205.Running"))
+}
+
+async fn until(what: &str, mut holds: impl FnMut() -> bool) {
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while !holds() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("never happened: {what}"));
+}
+
+#[test]
+fn a_name_sent_back_for_a_new_look_keeps_sealing_its_readings_flagged_and_none_is_dropped() {
+    let dir = TempDir::new().unwrap();
+    let config = with_packs(dir.path());
+    run(async {
+        let batch = |from: i64| -> Vec<Record> {
+            (from..from + 100)
+                .map(|second| demo_reading(RUNNING, second, u16::from(second % 40 >= 20)))
+                .collect()
+        };
+        let at = |second: i64| AT - 500_000 + second * 1000;
+        let tester = person("tester");
+        let ports = ports(&config);
+
+        // Never confirmed: read, sealed, flagged, no meaning.
+        seal(&config, batch(0)).await;
+        until("the first readings are seen", || {
+            running_reading(&ports).is_some_and(|r| r.at_ms == Some(at(99)))
+        })
+        .await;
+        let reading = running_reading(&ports).unwrap();
+        assert!(reading.unconfirmed && reading.meaning.is_none(), "{reading:?}");
+
+        // Confirmed: the flag goes, the meaning comes.
+        let view = unsure(&ports);
+        let tag = named(&view, RUNNING).tag.clone();
+        let digest = review(
+            &ports,
+            &tester,
+            change(
+                view.view,
+                api::MappingEdit::Confirm {
+                    tag,
+                    evidence: "drawing".into(),
+                    asked_at_ms: None,
+                },
+            ),
+        )
+        .await
+        .unwrap();
+        apply(&ports, &tester, digest).await.unwrap();
+        seal(&config, batch(100)).await;
+        until("the confirmed name reaches the readings", || {
+            running_reading(&ports)
+                .is_some_and(|r| !r.unconfirmed && r.meaning.is_some() && r.at_ms == Some(at(199)))
+        })
+        .await;
+
+        // Work on the pump: back for a new look. Still mapped, still read and sealed, flagged.
+        let view = unsure(&ports);
+        let digest = review(
+            &ports,
+            &tester,
+            change(
+                view.view,
+                api::MappingEdit::Maintenance {
+                    machine: "P-205".into(),
+                },
+            ),
+        )
+        .await
+        .unwrap();
+        apply(&ports, &tester, digest).await.unwrap();
+        seal(&config, batch(200)).await;
+        until("the flag returns while readings keep coming", || {
+            running_reading(&ports)
+                .is_some_and(|r| r.unconfirmed && r.meaning.is_some() && r.at_ms == Some(at(299)))
+        })
+        .await;
+        let reading = running_reading(&ports).unwrap();
+        assert_eq!(reading.value.as_deref(), Some("0"), "the latest value, not a held one");
+        assert_eq!(named(&unsure(&ports), RUNNING).state, "to_reconfirm");
+
+        // Nothing dropped, doubled or reordered across the three states: the sealed log holds
+        // every reading once, in order, and still verifies.
+        let log = crate::log_view::log_dir(&config, None);
+        let sealed: Vec<i64> = crate::log_view::open(&log)
+            .unwrap()
+            .rows_since_blocking(None, kyubi_core::Limit::new(1000).unwrap())
+            .unwrap()
+            .iter()
+            .filter_map(|envelope| match envelope.record() {
+                Record::RawPayload(r) if r.channel.address.as_str().ends_with(RUNNING) => {
+                    Some(r.t_wall.get())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sealed, (0..300).map(at).collect::<Vec<_>>());
+        let mut verified = Vec::new();
+        crate::log_view::verify_to(&log, &mut verified).unwrap();
+        // And the value profiler read all of them too.
+        let mut out = Vec::new();
+        crate::behaviour::report(&config, None, &mut out).unwrap();
+        assert!(String::from_utf8(out).unwrap().contains("300 sealed records read"));
+    });
+}

@@ -332,6 +332,7 @@ impl Ports {
                         unit: l.unit,
                         quality: l.quality,
                         at_ms: l.at_ms,
+                    unconfirmed: l.unconfirmed,
                         gap: l.gap.map(|(cause, last_seen_ms)| api::GapView {
                             cause,
                             last_seen_ms,

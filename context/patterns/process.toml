@@ -15,6 +15,7 @@ unit_field = "signal_property"
 warmup_samples = 30
 shift_slack = 0.5
 shift_limit = 8.0
+one_way_share = 0.95
 together_ms = 5000
 moves_with = 0.6
 group_max = 64

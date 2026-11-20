@@ -656,3 +656,86 @@ fn rubbish_payloads_text_and_bad_quality_are_left_alone() {
         Some(0.0)
     );
 }
+
+fn shifts(profiler: &Profiler, address: &str, now: i64) -> Vec<i64> {
+    profiler
+        .observed("line-1", address, now)
+        .unwrap()
+        .onsets
+        .iter()
+        .map(|o| o.at_ms)
+        .collect()
+}
+
+#[test]
+fn steady_counters_never_shift_or_link_and_a_real_start_still_links() {
+    let (patterns, units) = shipped();
+    let mut profiler = Profiler::new(settings(), patterns.clone()).unwrap();
+    let mut noise = Noise(23);
+    let (mut parts, mut litres, mut strokes) = (0.0_f64, 0.0_f64, 0.0_f64);
+    // Twenty minutes: two counters that have nothing to do with each other count on, one in
+    // whole parts at an uneven pace and wrapping, one in fractions. A third counts only while
+    // its machine runs; the machine is started at 600 s and stopped at 900 s.
+    for second in 0..1200_i64 {
+        let at = second * 1000 + (40.0 * noise.next()) as i64;
+        if noise.next() > -0.3 {
+            parts += 1.0;
+        }
+        if parts >= 400.0 {
+            parts = 0.0;
+        }
+        litres += 0.37 + 0.02 * noise.next();
+        let running = (600..900).contains(&second);
+        if running {
+            strokes += 2.0;
+        }
+        profiler.observe("line-1", "P3.PARTS", at, parts);
+        profiler.observe("line-1", "P3.LITRES", at, litres);
+        profiler.observe("line-1", "P3.STROKES", at, strokes);
+        profiler.observe("line-1", "P3.RUN", at, f64::from(u8::from(running)));
+    }
+    let now = 1_200_000;
+    // Counting steadily is not a shift, however long it goes on, wraps included.
+    assert_eq!(shifts(&profiler, "P3.PARTS", now), Vec::<i64>::new());
+    assert_eq!(shifts(&profiler, "P3.LITRES", now), Vec::<i64>::new());
+    // Starting and stopping is: seen within seconds on the counter and on the run signal.
+    let (counter, run) = (
+        shifts(&profiler, "P3.STROKES", now),
+        shifts(&profiler, "P3.RUN", now),
+    );
+    assert_eq!((counter.len(), run.len()), (2, 2), "{counter:?} {run:?}");
+    for (c, r) in counter.iter().zip(&run) {
+        assert!((c - r).abs() <= 3000, "{counter:?} {run:?}");
+    }
+    assert!((counter[0] - 600_000).abs() <= 3000 && (counter[1] - 900_000).abs() <= 3000);
+
+    // All four share a device and a name stem, so they are compared. The run signal is
+    // confirmed on a machine: only the counter that started with it takes that machine.
+    let mut run_tag = tag("P3.RUN");
+    run_tag.known.insert("equipment".into(), "Press 3".into());
+    let tags = [
+        tag("P3.PARTS"),
+        tag("P3.LITRES"),
+        tag("P3.STROKES"),
+        run_tag,
+    ];
+    let answers = ask(&profiler, &patterns, &units, &tags, now);
+    for unrelated in &answers[..2] {
+        assert!(!unrelated.why.contains("moves together"), "{unrelated:?}");
+        assert_ne!(
+            unrelated.answer,
+            Answer::Unknown(Unknown::Stopped),
+            "{unrelated:?}"
+        );
+        if let Answer::Proposed { cells, .. } = &unrelated.answer {
+            assert!(!cells.contains_key("equipment"), "{unrelated:?}");
+        }
+    }
+    let (cells, _) = proposed(&answers[2]);
+    assert_eq!(cells["equipment"], "Press 3");
+    assert!(
+        answers[2].why.contains("moves together with P3.RUN"),
+        "{}",
+        answers[2].why
+    );
+}

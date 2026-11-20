@@ -170,6 +170,7 @@ const readingView = object<ReadingView>({
   quality: nullable(text),
   at_ms: nullable(count),
   gap: nullable(gapView),
+  unconfirmed: flag,
 });
 
 export const readingsView = object<ReadingsView>({

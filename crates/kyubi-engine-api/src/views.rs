@@ -104,6 +104,9 @@ pub struct ReadingView {
     pub at_ms: Option<i64>,
     /// Set when the latest record is a declared gap.
     pub gap: Option<GapView>,
+    /// The tag's name is not confirmed now: never confirmed, or confirmed and waiting for a
+    /// new look. Its readings are kept and sealed all the same.
+    pub unconfirmed: bool,
 }
 
 /// Latest readings page.

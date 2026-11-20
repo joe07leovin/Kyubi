@@ -461,12 +461,24 @@ impl Tracker {
         config: PathBuf,
         screens: &Screens,
         behaviour: Arc<crate::behaviour::Behaviour>,
+        demo: bool,
         stop: mpsc::Receiver<()>,
     ) -> anyhow::Result<Arc<Self>> {
+        // The built-in demo plant's tags count as configured here too, as they do for the
+        // mapping the same door prepares; otherwise their confirmed names never reach a reading.
+        let load_names = move |config: &Path| match crate::workspace::load(config) {
+            Ok(mut channels) if demo => {
+                if let Ok(catalog) = crate::mapping_import::configured_channels(&channels, true) {
+                    channels.mapping_catalog = Some(catalog);
+                }
+                crate::log_view::Names::from_channels(config, &channels)
+            }
+            _ => crate::log_view::Names::load(config),
+        };
         let tracker = Arc::new(Self {
             points: RwLock::new(BTreeMap::new()),
             not_tracked: AtomicU64::new(0),
-            names: RwLock::new(Arc::new(crate::log_view::Names::load(&config))),
+            names: RwLock::new(Arc::new(load_names(&config))),
         });
         let policy = crate::settings::effective(&config)?;
         let dir = crate::log_view::log_dir(&config, None);
@@ -493,7 +505,7 @@ impl Tracker {
                     let now_digest = crate::mapping_commit::head_digest(&store).ok();
                     if now_digest != digest {
                         digest = now_digest;
-                        let names = Arc::new(crate::log_view::Names::load(&config));
+                        let names = Arc::new(load_names(&config));
                         if let Ok(mut held) = worker.names.write() {
                             *held = names;
                         }
@@ -605,7 +617,7 @@ impl Ports {
         )?;
         let (stop, stopped) = mpsc::sync_channel(1);
         let behaviour = crate::behaviour::Behaviour::load(config)?;
-        let tracker = Tracker::start(config.to_owned(), &screens, behaviour.clone(), stopped)?;
+        let tracker = Tracker::start(config.to_owned(), &screens, behaviour.clone(), demo, stopped)?;
         let ports = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             config: config.to_owned(),
@@ -815,6 +827,7 @@ impl Ports {
                     unit: l.unit,
                     quality: l.quality,
                     at_ms: l.at_ms,
+                    unconfirmed: l.unconfirmed,
                     gap: l.gap.map(|(cause, last_seen_ms)| api::GapView {
                         cause,
                         last_seen_ms,

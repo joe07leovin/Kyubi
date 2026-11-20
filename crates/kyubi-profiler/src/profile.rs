@@ -10,6 +10,10 @@ const DISTINCT: usize = 8;
 const ONSETS: usize = 8;
 /// Frequencies followed per tag at most.
 const FOLLOWED: usize = 2;
+/// Changes before a tag is judged to move one way only.
+const ONE_WAY_CHANGES: u64 = 8;
+/// Readings from which the pace of a one-way tag is learnt, at first and after each shift.
+const PACE_LEARN: u32 = 8;
 /// Bytes a map entry costs beside its key and value; an estimate, on the high side.
 const ENTRY_BYTES: usize = 64;
 
@@ -106,6 +110,13 @@ struct Tag {
     whole: bool,
     level: f64,
     spread: f64,
+    /// A tag that moves one way only is watched by its pace, not its level.
+    by_pace: bool,
+    pace: f64,
+    pace_spread: f64,
+    pace_learnt: u32,
+    /// Direction of the level shift still under way: 1 up, -1 down, 0 none.
+    under_way: i8,
     up: f64,
     down: f64,
     onsets: [Onset0; ONSETS],
@@ -174,7 +185,7 @@ impl Profiler {
             tag.shifts = 0;
             tag.onset_at = 0;
             tag.onsets = [Onset0::default(); ONSETS];
-            (tag.up, tag.down) = (0.0, 0.0);
+            (tag.up, tag.down, tag.pace_learnt) = (0.0, 0.0, 0);
             if tag.follows.take().is_some() {
                 freed += size_of::<[Follow; FOLLOWED]>();
             }
@@ -248,7 +259,66 @@ impl Profiler {
                     tag.last_change_ms = at_ms;
                 }
             }
-            if thresholds.shift_limit > 0.0 && warm && at_ms >= tag.last_ms {
+            // A tag that only ever moves one way (it counts or totals) is always away from
+            // its running level, so its level says nothing: its shifts are changes of pace.
+            let one_way = thresholds.one_way_share > 0.0
+                && tag.changes >= ONE_WAY_CHANGES
+                && tag.rises.max(tag.falls) as f64 >= thresholds.one_way_share * tag.changes as f64;
+            if one_way != tag.by_pace {
+                tag.by_pace = one_way;
+                (tag.up, tag.down, tag.pace_learnt) = (0.0, 0.0, 0);
+            }
+            let elapsed = at_ms.saturating_sub(tag.last_ms);
+            let mut shifted = None;
+            if thresholds.shift_limit > 0.0 && warm && tag.by_pace {
+                let forward = if tag.rises >= tag.falls { 1.0 } else { -1.0 };
+                // A start-again against the direction (a counter wrapping) is not a pace.
+                let restart = span > 0.0 && -delta * forward >= self.settings.reset_share * span;
+                if elapsed > 0 && !restart {
+                    let pace = delta / elapsed as f64;
+                    if tag.pace_learnt < PACE_LEARN {
+                        tag.pace_learnt += 1;
+                        let n = f64::from(tag.pace_learnt);
+                        let off = pace - tag.pace;
+                        if tag.pace_learnt == 1 {
+                            (tag.pace, tag.pace_spread) = (pace, 0.0);
+                        } else {
+                            tag.pace += off / n;
+                            tag.pace_spread += (off * (pace - tag.pace) - tag.pace_spread) / n;
+                        }
+                    } else {
+                        let deviation = tag
+                            .pace_spread
+                            .max(0.0)
+                            .sqrt()
+                            .max(tag.pace.abs() * thresholds.tolerance)
+                            .max(f64::MIN_POSITIVE);
+                        let z = ((pace - tag.pace) / deviation).clamp(-1e6, 1e6);
+                        tag.up = (tag.up + z - thresholds.shift_slack).max(0.0);
+                        tag.down = (tag.down - z - thresholds.shift_slack).max(0.0);
+                        let rise = tag.up > thresholds.shift_limit;
+                        if rise || tag.down > thresholds.shift_limit {
+                            shifted = Some(rise);
+                            // Learn the new pace afresh before judging it.
+                            (tag.up, tag.down, tag.pace_learnt) = (0.0, 0.0, 0);
+                        } else {
+                            let gain = self.settings.level_gain;
+                            let off = pace - tag.pace;
+                            tag.pace += gain * off;
+                            tag.pace_spread += gain * (off * off - tag.pace_spread);
+                        }
+                    }
+                }
+            } else if thresholds.shift_limit > 0.0
+                && warm
+                && elapsed >= 0
+                && tag.under_way != 0
+                && delta * f64::from(tag.under_way) > 0.0
+            {
+                // Still going the way it shifted: the same shift, not a new one.
+                (tag.up, tag.down, tag.level) = (0.0, 0.0, value);
+            } else if thresholds.shift_limit > 0.0 && warm && elapsed >= 0 {
+                tag.under_way = 0;
                 // Two-sided cumulative sum against the running level, in standard deviations.
                 let deviation = tag.spread.sqrt().max(span * 1e-3).max(f64::MIN_POSITIVE);
                 let z = ((value - tag.level) / deviation).clamp(-1e6, 1e6);
@@ -256,17 +326,21 @@ impl Profiler {
                 tag.down = (tag.down - z - thresholds.shift_slack).max(0.0);
                 let rise = tag.up > thresholds.shift_limit;
                 if rise || tag.down > thresholds.shift_limit {
-                    tag.onsets[usize::from(tag.onset_at) % ONSETS] = Onset0 {
-                        at_ms,
-                        rise,
-                        set: true,
-                    };
-                    tag.onset_at = (tag.onset_at + 1) % ONSETS as u8;
-                    tag.shifts += 1;
+                    shifted = Some(rise);
+                    tag.under_way = if rise { 1 } else { -1 };
                     (tag.up, tag.down, tag.level) = (0.0, 0.0, value);
-                    if let Some(sweep) = &mut tag.sweep {
-                        sweep.shifted = true;
-                    }
+                }
+            }
+            if let Some(rise) = shifted {
+                tag.onsets[usize::from(tag.onset_at) % ONSETS] = Onset0 {
+                    at_ms,
+                    rise,
+                    set: true,
+                };
+                tag.onset_at = (tag.onset_at + 1) % ONSETS as u8;
+                tag.shifts += 1;
+                if let Some(sweep) = &mut tag.sweep {
+                    sweep.shifted = true;
                 }
             }
             let gain = self.settings.level_gain;

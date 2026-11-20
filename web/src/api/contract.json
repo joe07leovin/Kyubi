@@ -137,6 +137,7 @@
             "point": "press-1 D:100",
             "quality": "good",
             "source": "press-1",
+            "unconfirmed": false,
             "unit": "degC",
             "value": "41"
           },
@@ -244,6 +245,7 @@
           "point": "press-1 D:100",
           "quality": "good",
           "source": "press-1",
+          "unconfirmed": false,
           "unit": "degC",
           "value": "41"
         },
@@ -257,6 +259,7 @@
           "point": "press-1 D:7",
           "quality": null,
           "source": "press-1",
+          "unconfirmed": true,
           "unit": null,
           "value": null
         }
