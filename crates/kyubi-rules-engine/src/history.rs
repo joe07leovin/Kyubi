@@ -205,6 +205,31 @@ impl History {
             })
             .collect()
     }
+    /// The first time after `now` at which the held value can change without new evidence:
+    /// the deciding reading's expiry, a later-dated reading, or a gap edge.
+    pub fn next_change(&self, now: i64, hold: i64) -> i64 {
+        let deciding = self
+            .readings
+            .iter()
+            .filter(|r| r.at <= now)
+            .max_by_key(|r| (r.at, r.order));
+        let expiry =
+            deciding.and_then(|r| r.at.checked_add(hold.abs()).and_then(|v| v.checked_add(1)));
+        let later = self.readings.iter().map(|r| r.at).filter(|at| *at > now);
+        let gaps = self
+            .gaps
+            .iter()
+            .flat_map(|g| [Some(g.start.saturating_add(1)), g.end])
+            .flatten()
+            .filter(|at| *at > now);
+        expiry
+            .into_iter()
+            .chain(later)
+            .chain(gaps)
+            .filter(|at| *at > now)
+            .min()
+            .unwrap_or(i64::MAX)
+    }
     /// Boundaries where a sample, gap or expiry can change the held value.
     pub fn boundaries(&self, start: i64, end: i64, hold: i64) -> Vec<i64> {
         let mut times = Vec::new();
@@ -257,5 +282,55 @@ impl History {
         });
     }
 }
-/// Generic histories keyed by the caller's confirmed channel identity.
-pub type Histories = BTreeMap<String, History>;
+/// Channel histories by position: each confirmed channel identity gets a number once (the
+/// read tables refer to it); text is used only to find that number at the edges.
+#[derive(Debug, Clone, Default)]
+pub struct Histories {
+    ids: std::sync::Arc<BTreeMap<String, u32>>,
+    list: Vec<Option<History>>,
+}
+impl Histories {
+    /// The channel's number, giving it one when new.
+    pub fn intern(&mut self, channel: &str) -> u32 {
+        if let Some(id) = self.ids.get(channel) {
+            return *id;
+        }
+        let id = u32::try_from(self.list.len()).unwrap_or(u32::MAX);
+        std::sync::Arc::make_mut(&mut self.ids).insert(channel.to_owned(), id);
+        self.list.push(None);
+        id
+    }
+    /// The channel's number, if it has one.
+    pub fn id(&self, channel: &str) -> Option<u32> {
+        self.ids.get(channel).copied()
+    }
+    /// History of a channel by name.
+    pub fn get(&self, channel: &str) -> Option<&History> {
+        self.by_id(self.id(channel)?)
+    }
+    /// History of a channel by number.
+    pub fn by_id(&self, id: u32) -> Option<&History> {
+        self.list.get(id as usize)?.as_ref()
+    }
+    /// History of a channel for writing, empty when new.
+    pub fn entry(&mut self, channel: &str) -> &mut History {
+        let id = self.intern(channel) as usize;
+        self.list[id].get_or_insert_with(History::default)
+    }
+    /// Forget a channel's history (its number stays).
+    pub fn remove(&mut self, channel: &str) {
+        if let Some(id) = self.id(channel) {
+            self.list[id as usize] = None;
+        }
+    }
+    /// Every history, in channel name order.
+    pub fn values(&self) -> impl Iterator<Item = &History> {
+        self.ids
+            .values()
+            .filter_map(|id| self.list.get(*id as usize).and_then(Option::as_ref))
+    }
+    /// Every history for writing (order does not matter to callers).
+    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut History> {
+        self.list.iter_mut().flatten()
+    }
+}

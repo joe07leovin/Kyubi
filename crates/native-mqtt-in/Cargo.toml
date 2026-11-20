@@ -24,7 +24,6 @@ kyubi-core.workspace = true
 kyubi-security.workspace = true
 kyubi-fs.workspace = true
 kyubi-process.workspace = true
-influxdb-line-protocol = "2.0.0"
 async-trait.workspace = true
 bytes.workspace = true
 futures-util.workspace = true

@@ -1,0 +1,15 @@
+# Point flag octet (IEEE 1815) to quality; the first matching rule decides.
+# 1 good, 2 uncertain, 3 bad.
+otherwise = 1
+
+[[quality]] # ONLINE clear
+none = 0x01
+quality = 3
+
+[[quality]] # RESTART or COMM_LOST
+any = 0x06
+quality = 3
+
+[[quality]] # REMOTE_FORCED or LOCAL_FORCED
+any = 0x18
+quality = 2

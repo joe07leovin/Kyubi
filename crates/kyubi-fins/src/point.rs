@@ -1,4 +1,7 @@
-use crate::codec;
+use crate::{
+    codec,
+    profile::{AreaRow, TypeRow, profile},
+};
 use kyubi_core::{
     adapter_source::{WireChannel, WireProtocol},
     connection_setup::SetupDraft,
@@ -9,103 +12,102 @@ use std::{
     str::FromStr,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Area {
-    Cio,
-    Wr,
-    Hr,
-    Ar,
-    Dm,
-    Em(Option<u8>),
+/// One reviewed memory area (`memory.toml`), ordered as listed.
+#[derive(Clone, Copy)]
+pub(crate) struct Area {
+    index: usize,
+    row: &'static AreaRow,
+}
+impl PartialEq for Area {
+    fn eq(&self, other: &Self) -> bool {
+        self.index == other.index
+    }
+}
+impl Eq for Area {}
+impl PartialOrd for Area {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for Area {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.index.cmp(&other.index)
+    }
+}
+impl fmt::Debug for Area {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.row.name)
+    }
 }
 impl FromStr for Area {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {
-        Ok(match s {
-            "CIO" => Self::Cio,
-            "WR" => Self::Wr,
-            "HR" => Self::Hr,
-            "AR" => Self::Ar,
-            "DM" => Self::Dm,
-            "EM" => Self::Em(None),
-            _ => {
-                let b = s
-                    .strip_prefix("EM")
-                    .ok_or("Invalid memory area")?
-                    .parse::<u8>()
-                    .map_err(|_| "Invalid EM bank")?;
-                if b > 24 {
-                    return Err("Unsupported EM bank".into());
-                }
-                Self::Em(Some(b))
-            }
+        let p = profile()?;
+        let index = p.area(s)?;
+        Ok(Self {
+            index,
+            row: &p.areas[index],
         })
     }
 }
 impl fmt::Display for Area {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Cio => write!(f, "CIO"),
-            Self::Wr => write!(f, "WR"),
-            Self::Hr => write!(f, "HR"),
-            Self::Ar => write!(f, "AR"),
-            Self::Dm => write!(f, "DM"),
-            Self::Em(None) => write!(f, "EM"),
-            Self::Em(Some(b)) => write!(f, "EM{b}"),
-        }
+        f.write_str(&self.row.name)
     }
 }
 impl Area {
     pub fn code(self, bit: bool) -> u8 {
-        match (self, bit) {
-            (Self::Cio, false) => 0xb0,
-            (Self::Cio, true) => 0x30,
-            (Self::Wr, false) => 0xb1,
-            (Self::Wr, true) => 0x31,
-            (Self::Hr, false) => 0xb2,
-            (Self::Hr, true) => 0x32,
-            (Self::Ar, false) => 0xb3,
-            (Self::Ar, true) => 0x33,
-            (Self::Dm, false) => 0x82,
-            (Self::Dm, true) => 0x02,
-            (Self::Em(None), false) => 0x98,
-            (Self::Em(None), true) => 0x0a,
-            (Self::Em(Some(b)), false) if b < 16 => 0xa0 + b,
-            (Self::Em(Some(b)), true) if b < 16 => 0x20 + b,
-            (Self::Em(Some(b)), false) => 0x60 + b - 16,
-            (Self::Em(Some(b)), true) => 0xe0 + b - 16,
-        }
+        if bit { self.row.bit } else { self.row.word }
+    }
+    fn banked(self) -> bool {
+        self.row.family.is_some()
     }
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind {
-    Bit,
-    Word,
-    Dword,
-    Signed,
-    Unsigned,
-    Real,
+/// One reviewed point type (`layouts.toml`).
+#[derive(Clone, Copy)]
+pub(crate) struct Kind {
+    index: usize,
+    row: &'static TypeRow,
+}
+impl PartialEq for Kind {
+    fn eq(&self, other: &Self) -> bool {
+        self.index == other.index
+    }
+}
+impl Eq for Kind {}
+impl fmt::Debug for Kind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.row.name)
+    }
 }
 impl FromStr for Kind {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {
-        match s {
-            "bit" => Ok(Self::Bit),
-            "word" => Ok(Self::Word),
-            "dword" => Ok(Self::Dword),
-            "signed" => Ok(Self::Signed),
-            "unsigned" => Ok(Self::Unsigned),
-            "real" => Ok(Self::Real),
-            _ => Err("Invalid point type".into()),
-        }
+        Self::at(profile()?.kind(s)?)
     }
 }
 impl Kind {
+    fn at(index: usize) -> Result<Self, String> {
+        let row = profile()?.types.get(index).ok_or("Invalid point type")?;
+        Ok(Self { index, row })
+    }
+    /// The type of an address with a bit number.
+    pub fn bit() -> Result<Self, String> {
+        Self::at(profile()?.bit)
+    }
+    /// The type of a word address without a declared type.
+    pub fn word() -> Result<Self, String> {
+        Self::at(profile()?.word)
+    }
     pub fn units(self) -> u32 {
-        match self {
-            Self::Dword | Self::Real => 2,
-            _ => 1,
-        }
+        self.row.units
+    }
+    fn is_bit(self) -> bool {
+        self.row.bit
+    }
+    /// The shared layout this type's value is sealed through.
+    pub fn layout(self) -> &'static kyubi_clr::layout::FieldLanguage {
+        &self.row.layout
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,11 +123,7 @@ impl fmt::Display for Point {
             f,
             "{}{}{}",
             self.area,
-            if matches!(self.area, Area::Em(Some(_))) {
-                ":"
-            } else {
-                ""
-            },
+            if self.area.banked() { ":" } else { "" },
             self.word
         )?;
         if let Some(bit) = self.bit {
@@ -144,8 +142,8 @@ impl FromStr for Point {
         };
         let (area, word) = if let Some((a, w)) = address.split_once(':') {
             let a: Area = a.parse()?;
-            if !matches!(a, Area::Em(Some(_))) {
-                return Err("Only a banked EM address uses a colon".into());
+            if !a.banked() {
+                return Err(profile()?.colon());
             }
             (a, w)
         } else {
@@ -158,7 +156,11 @@ impl FromStr for Point {
             area,
             word: word.parse().map_err(|_| "Invalid word")?,
             bit,
-            kind: if bit.is_some() { Kind::Bit } else { Kind::Word },
+            kind: if bit.is_some() {
+                Kind::bit()?
+            } else {
+                Kind::word()?
+            },
         };
         p.validate()?;
         Ok(p)
@@ -166,7 +168,7 @@ impl FromStr for Point {
 }
 impl Point {
     pub fn validate(self) -> Result<(), String> {
-        if self.bit.is_some() != (self.kind == Kind::Bit)
+        if self.bit.is_some() != self.kind.is_bit()
             || self.bit.is_some_and(|b| b >= codec::BITS_PER_WORD as u8)
             || u32::from(self.word) + self.kind.units() > u32::from(u16::MAX) + 1
         {
@@ -203,7 +205,7 @@ impl Point {
             .map_err(|error| error.to_string())?;
         let p = Self::from_values(&channel.settings)?;
         if channel.protocol.namespace != "fins"
-            || channel.encoding != "bytes"
+            || channel.encoding != p.kind.layout().encoding().name()
             || channel.address != p.to_string()
         {
             return Err("Point identity does not match its settings".into());
@@ -211,20 +213,12 @@ impl Point {
         Ok(p)
     }
     pub fn channel(self) -> WireChannel {
-        let kind = match self.kind {
-            Kind::Bit => "bit",
-            Kind::Word => "word",
-            Kind::Dword => "dword",
-            Kind::Signed => "signed",
-            Kind::Unsigned => "unsigned",
-            Kind::Real => "real",
-        };
         WireChannel {
             protocol: WireProtocol {
                 namespace: "fins".into(),
             },
             address: self.to_string(),
-            encoding: "bytes".into(),
+            encoding: self.kind.layout().encoding().name().into(),
             settings: [
                 ("area".into(), self.area.to_string()),
                 ("address".into(), self.word.to_string()),
@@ -232,7 +226,7 @@ impl Point {
                     "bit".into(),
                     self.bit.map(|b| b.to_string()).unwrap_or_default(),
                 ),
-                ("type".into(), kind.into()),
+                ("type".into(), self.kind.row.name.clone()),
             ]
             .into(),
         }
@@ -270,7 +264,7 @@ impl Block {
         [self.area.code(self.bit), w[0], w[1], bit, n[0], n[1]]
     }
     pub fn bytes_per_unit(self) -> usize {
-        if self.bit { 1 } else { codec::WORD_BYTES }
+        crate::profile::unit_bytes(self.bit)
     }
 }
 pub(crate) struct Plan {
@@ -325,8 +319,8 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
     proptest! {#[test]fn address_roundtrip(word in any::<u16>(),bit in 0u8..16,bank in 0u8..=24){
-        for area in [Area::Cio,Area::Wr,Area::Hr,Area::Ar,Area::Dm,Area::Em(None),Area::Em(Some(bank))]{
-            for b in [None,Some(bit)]{let p=Point{area,word,bit:b,kind:if b.is_some(){Kind::Bit}else{Kind::Word}};prop_assert_eq!(p.to_string().parse::<Point>().unwrap(),p);}
+        for area in ["CIO","WR","HR","AR","DM","EM",&format!("EM{bank}")]{let area:Area=area.parse().unwrap();
+            for b in [None,Some(bit)]{let p=Point{area,word,bit:b,kind:if b.is_some(){Kind::bit().unwrap()}else{Kind::word().unwrap()}};prop_assert_eq!(p.to_string().parse::<Point>().unwrap(),p);}
         }
     }}
     #[test]
@@ -338,12 +332,12 @@ mod tests {
             "EM1:0".parse().unwrap(),
             "CIO0.05".parse().unwrap(),
         ];
-        ps[1].kind = Kind::Dword;
+        ps[1].kind = "dword".parse().unwrap();
         let p = plan(&ps, 4).unwrap();
         let dm = p
             .blocks
             .iter()
-            .filter(|b| b.area == Area::Dm)
+            .filter(|b| b.area == "DM".parse().unwrap())
             .collect::<Vec<_>>();
         assert_eq!(dm.len(), 2);
         assert_eq!((dm[0].start, dm[0].count), (0, 4));
@@ -353,8 +347,8 @@ mod tests {
         } else {
             b.count <= 4
         }));
-        assert!(p.needed.contains(&(Area::Dm, false, 4)));
-        assert_eq!(Area::Em(Some(16)).code(false), 0x60);
+        assert!(p.needed.contains(&("DM".parse().unwrap(), false, 4)));
+        assert_eq!("EM16".parse::<Area>().unwrap().code(false), 0x60);
     }
     #[test]
     fn malformed_addresses_and_type_extent_fail() {
@@ -362,7 +356,7 @@ mod tests {
             assert!(s.parse::<Point>().is_err(), "{s}");
         }
         let mut p = "DM65535".parse::<Point>().unwrap();
-        p.kind = Kind::Real;
+        p.kind = "real".parse().unwrap();
         assert!(p.validate().is_err());
     }
 }

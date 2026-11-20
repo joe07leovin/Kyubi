@@ -27,10 +27,12 @@ pub async fn run(args: &[String]) -> Result<(), String> {
     kyubi_plant_source::serve::<Peer>(args).await
 }
 mod codec;
+/// DNP3 objects on the shared translation port.
+pub mod language;
 use async_trait::async_trait;
 use kyubi_core::{
-    GapCause, QualityClass, adapter_source::*, adapter_versions::PeerVersion,
-    connection_setup::SetupDraft, credentials::CredentialValues,
+    GapCause, adapter_source::*, adapter_versions::PeerVersion, connection_setup::SetupDraft,
+    credentials::CredentialValues,
 };
 use kyubi_plant_source::{Driver, config, disconnected, reading};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -39,7 +41,7 @@ struct Link {
     link_source: u16,
     link_destination: u16,
 }
-#[derive(Clone, Copy, serde::Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, serde::Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Coding {
     FlagBool,
@@ -48,7 +50,7 @@ pub(crate) enum Coding {
     Float32,
     Float64,
 }
-#[derive(serde::Deserialize)]
+#[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Object {
     pub group: u8,
@@ -58,7 +60,7 @@ pub(crate) struct Object {
     pub coding: Coding,
     pub kind: String,
 }
-#[derive(serde::Deserialize)]
+#[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Objects {
     public_reference: String,
@@ -218,14 +220,7 @@ impl Peer {
             let seq = self.app;
             self.app = (self.app + 1) & 15;
             let mut request = vec![0xc0 | seq, 1];
-            // Events (class 1, 2, 3) always; the integrity poll adds class 0 after them in the
-            // same request. An outstation answers events before static values, so an event it
-            // still holds from before a disconnect (sent, never confirmed because Kyubi had not
-            // sealed it) reaches the log before the newer static value of the same point.
-            request.extend([60, 2, 6, 60, 3, 6, 60, 4, 6]);
-            if integrity {
-                request.extend([60, 1, 6]);
-            }
+            request.extend(language::classes()?.request(integrity));
             self.send(&request).await?;
             self.receive(seq).await
         })
@@ -239,6 +234,7 @@ impl Peer {
         selected: &[WireChannel],
     ) -> Result<Vec<WireEvent>, SourceFailure> {
         let mut events = vec![];
+        let language = language::ObjectLanguage::load()?;
         // IIN2.3: the outstation's event buffer overflowed, so it discarded values itself.
         if iin & 0x0800 != 0 {
             events.push(WireEvent::Loss {
@@ -249,23 +245,13 @@ impl Peer {
             let Some(ch) = selected.iter().find(|ch| ch.address == row.address) else {
                 continue;
             };
-            let quality = if row.flags & 1 == 0 || row.flags & 6 != 0 {
-                QualityClass::Bad
-            } else if row.flags & 0x18 != 0 {
-                QualityClass::Uncertain
-            } else {
-                QualityClass::Good
-            };
-            let payload = kyubi_plant_source::json(
-                &serde_json::json!({"address":row.address,"group":row.group,"variation":row.variation,"flags":row.flags,"value":row.value,"wire_hex":kyubi_plant_source::hex(&row.raw),"source_time_ms":row.time}),
-                policy().map_err(config)?.frame_bytes.get(),
-            )?;
+            let model = language.model(&row)?;
             events.push(reading(
                 ch.clone(),
-                payload,
-                row.time,
-                Some(quality.code()),
-                Some(u32::from(row.flags)),
+                model.value.get().as_bytes().to_vec(),
+                model.time_ms,
+                model.quality,
+                model.status,
             ));
         }
         Ok(events)
@@ -329,6 +315,253 @@ impl Driver for Peer {
             .iter()
             .map(|p| DOCUMENTS.channel(p, "json"))
             .collect()
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod golden_tests {
+    use super::*;
+
+    async fn peer() -> (Peer, tokio::net::TcpStream) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let client = tokio::net::TcpStream::connect(listener.local_addr().unwrap())
+            .await
+            .unwrap();
+        let (server, _) = listener.accept().await.unwrap();
+        (
+            Peer {
+                stream: client,
+                source: 1,
+                destination: 10,
+                tx: 0,
+                app: 0,
+                confirm: None,
+                initial: None,
+                catalog: vec![],
+            },
+            server,
+        )
+    }
+
+    /// Objects in every reviewed group and variation, with each flag class, as the
+    /// simulator and a field outstation send them.
+    pub(crate) fn corpus() -> Vec<u8> {
+        let mut b = vec![];
+        let mut obj = |g: u8, v: u8, index: u8, bytes: &[u8]| {
+            b.extend([g, v, 0x17, 1, index]);
+            b.extend(bytes);
+        };
+        let t = [1, 2, 3, 4, 5, 6];
+        for flags in [0x01u8, 0x81, 0x00, 0x02, 0x04, 0x08, 0x10, 0x18, 0x83] {
+            obj(1, 2, 0, &[flags]);
+            obj(2, 1, 1, &[flags]);
+            obj(2, 2, 2, &[[flags].as_slice(), &t].concat());
+            obj(30, 1, 3, &[flags, 0x78, 0x56, 0x34, 0x92]);
+        }
+        obj(20, 1, 4, &[1, 0xff, 0xff, 0xff, 0xff]);
+        obj(20, 2, 5, &[1, 0x34, 0x12]);
+        obj(22, 1, 6, &[1, 1, 0, 0, 0]);
+        obj(22, 2, 7, &[1, 2, 0]);
+        obj(22, 5, 8, &[[1, 9, 0, 0, 0].as_slice(), &t].concat());
+        obj(22, 6, 9, &[[1, 9, 0].as_slice(), &t].concat());
+        obj(30, 2, 10, &[1, 0xfe, 0xff]);
+        obj(32, 1, 11, &[1, 0xff, 0xff, 0xff, 0xff]);
+        obj(32, 2, 12, &[1, 0x00, 0x80]);
+        obj(32, 3, 13, &[[1, 7, 0, 0, 0].as_slice(), &t].concat());
+        obj(32, 4, 14, &[[1, 7, 0].as_slice(), &t].concat());
+        for f in [0.1f32, -0.0, f32::NAN, f32::INFINITY, f32::MAX] {
+            obj(32, 5, 15, &[[1].as_slice(), &f.to_le_bytes()].concat());
+            obj(32, 7, 16, &[[1].as_slice(), &f.to_le_bytes(), &t].concat());
+        }
+        for f in [
+            0.1f64,
+            1e300,
+            f64::NAN,
+            f64::NEG_INFINITY,
+            f64::from_bits(1),
+        ] {
+            obj(32, 6, 17, &[[1].as_slice(), &f.to_le_bytes()].concat());
+            obj(32, 8, 18, &[[1].as_slice(), &f.to_le_bytes(), &t].concat());
+        }
+        b.extend([30, 1, 0, 20, 21, 1, 1, 0, 0, 0, 0x81, 2, 0, 0, 0]);
+        b
+    }
+
+    #[tokio::test]
+    async fn readings_and_requests_seal_what_the_golden_recorded() {
+        use tokio::io::AsyncReadExt;
+        let (mut peer, mut server) = peer().await;
+        let values = codec::objects(&corpus(), 1000).unwrap();
+        let mut selected: Vec<WireChannel> = values
+            .iter()
+            .map(|v| DOCUMENTS.channel(&v.address, "json").unwrap())
+            .collect();
+        selected.dedup();
+        let mut out = String::new();
+        for iin in [0u16, 0x0800] {
+            for event in peer.events(iin, values.clone(), &selected).unwrap() {
+                match event {
+                    WireEvent::Reading { selected, sample } => {
+                        out += &format!(
+                            "reading {} {} {} time={:?} quality={:?} status={:?} {}\n",
+                            selected.address,
+                            sample.channel.address,
+                            sample.channel.encoding,
+                            sample.source_time_ms,
+                            sample.quality,
+                            sample.status,
+                            String::from_utf8(sample.payload).unwrap()
+                        );
+                    }
+                    other => out += &format!("{other:?}\n"),
+                }
+            }
+        }
+        for integrity in [true, false, false] {
+            let task = tokio::spawn(async move {
+                let mut request = vec![0; 64];
+                let n = server.read(&mut request).await.unwrap();
+                request.truncate(n);
+                (server, request)
+            });
+            assert!(peer.query(integrity).await.is_err());
+            let (back, request) = task.await.unwrap();
+            server = back;
+            out += &format!(
+                "request integrity={integrity} {}\n",
+                kyubi_plant_source::hex(&request)
+            );
+        }
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden.txt");
+        kyubi_clr::proof::golden(&path, &out).unwrap();
+    }
+
+    fn wires() -> Vec<kyubi_clr::profile::Wire> {
+        codec::objects(&corpus(), 1000)
+            .unwrap()
+            .into_iter()
+            .map(|row| kyubi_clr::profile::Wire {
+                path: row.address,
+                bytes: [vec![row.group, row.variation], row.raw].concat(),
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn objects_call_the_shared_translation_contract() {
+        use kyubi_clr::proof::{Case, contract};
+        use std::{io::Write, sync::Arc};
+        let limits: kyubi_clr::Limits =
+            serde_json::from_str(include_str!("../../../config/translation/limits.json")).unwrap();
+        let language = Arc::new(language::ObjectLanguage::load().unwrap());
+        let source = kyubi_core::SourceChannel {
+            device: kyubi_core::DeviceId::new("translation-reference").unwrap(),
+            adapter: policy().unwrap().namespace,
+            address: kyubi_core::ChannelAddress::new("analog:3").unwrap(),
+            encoding: kyubi_core::PayloadEncoding::Json,
+        };
+        let case = Case::from_profile(language, wires(), source, limits).unwrap();
+        let store = kyubi_core::testing::InMemoryLogStore::new(kyubi_core::LogId::raw(
+            kyubi_core::EdgeId::new("translation-reference").unwrap(),
+        ));
+        let mut file = tempfile::tempfile().unwrap();
+        let (peer, _server) = peer().await;
+        let measured = contract(store, case, |wire| {
+            // The reader's step: parse the object from a response, build its events and
+            // store them durably.
+            let mut response = vec![wire.bytes[0], wire.bytes[1], 0x17, 1];
+            response.push(wire.path.split_once(':').unwrap().1.parse().unwrap());
+            response.extend(&wire.bytes[2..]);
+            let rows = codec::objects(&response, 10).unwrap();
+            let selected = [DOCUMENTS.channel(&wire.path, "json").unwrap()];
+            for event in peer.events(0, rows, &selected).unwrap() {
+                file.write_all(format!("{event:?}").as_bytes()).unwrap();
+            }
+            file.sync_all().unwrap();
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let rating: toml::Value =
+            toml::from_str(include_str!("../../../connectors/native-dnp3/rating.toml")).unwrap();
+        eprintln!(
+            "dnp3 translation per message {:?} beside its rated {} values/s",
+            measured.translation_per_message, rating["values_per_second"]
+        );
+    }
+
+    #[test]
+    fn hostile_objects_and_tables_are_refused() {
+        use kyubi_clr::profile::{Language, Wire};
+        let language = language::ObjectLanguage::load().unwrap();
+        let good = wires().remove(3);
+        assert_eq!(
+            language.encode(&language.decode(&good).unwrap()).unwrap(),
+            good
+        );
+        for (path, bytes) in [
+            (good.path.clone(), vec![]),
+            (good.path.clone(), vec![99, 1, 1]),
+            (good.path.clone(), [good.bytes.clone(), vec![0]].concat()),
+            (
+                good.path.clone(),
+                good.bytes[..good.bytes.len() - 1].to_vec(),
+            ),
+            ("binary:3".to_owned(), good.bytes.clone()),
+            ("analog:03".to_owned(), good.bytes.clone()),
+            (
+                "analog:3'; DROP TABLE readings;--".to_owned(),
+                good.bytes.clone(),
+            ),
+            ("analog".to_owned(), good.bytes.clone()),
+            (good.path.clone(), vec![0; 70_000]),
+        ] {
+            assert!(
+                language
+                    .decode(&Wire {
+                        path: path.clone(),
+                        bytes
+                    })
+                    .is_err(),
+                "{path}"
+            );
+        }
+        let mut forged = language.decode(&good).unwrap();
+        forged.value = serde_json::value::RawValue::from_string(
+            forged.value.get().replace("\"flags\":", "\"flags\":2"),
+        )
+        .unwrap();
+        assert!(
+            language.encode(&forged).is_err(),
+            "a payload that is not the object's"
+        );
+        let p = policy().unwrap();
+        let flags = |t: &str| {
+            kyubi_clr::flags::FlagQuality::new(
+                toml::from_str(t).unwrap(),
+                &kyubi_plant_source::limits(&p),
+            )
+        };
+        let text = include_str!("../../../connectors/native-dnp3/flags.toml");
+        assert!(flags(text).is_ok());
+        assert!(flags(&text.replace("quality = 2", "quality = 9")).is_err());
+        assert!(flags(&text.replace("any = 0x18\n", "")).is_err());
+        let classes = |t: &str| toml::from_str::<language::Classes>(t);
+        let parsed = classes(include_str!("../../../connectors/native-dnp3/classes.toml")).unwrap();
+        assert_eq!(
+            parsed.request(true),
+            [60, 2, 6, 60, 3, 6, 60, 4, 6, 60, 1, 6]
+        );
+        for hostile in [
+            "integrity = [\"3c01\"]\nevents = [\"3c0206\"]",
+            "integrity = [\"3c0106\"]\nevents = []",
+            "integrity = [\"zz0106\"]\nevents = [\"3c0206\"]",
+            "integrity = [\"3c0100\"]\nevents = [\"3c0206\"]",
+        ] {
+            assert!(classes(hostile).unwrap().validate(&p).is_err(), "{hostile}");
+        }
     }
 }
 

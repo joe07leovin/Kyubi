@@ -1,0 +1,30 @@
+single [PeerVersion { label: "BACnet/IP framing", version: Some("Annex-J") }]
+0:1:85 0:1:85 json time=None quality=Some(1) status=Some(0) {"object":1,"property":85,"status_flags":0,"values":[{"application_tag":4,"value":1.5,"wire_hex":"3fc00000"}]}
+3:1:85 3:1:85 json time=None quality=Some(1) status=Some(0) {"object":12582913,"property":85,"status_flags":0,"values":[{"application_tag":9,"value":1,"wire_hex":"01"}]}
+0:1:111 0:1:111 json time=None quality=Some(1) status=Some(0) {"object":1,"property":111,"status_flags":0,"values":[{"application_tag":8,"value":{"raw_hex":"0400"},"wire_hex":"0400"}]}
+0:1:85 0:1:85 json time=None quality=Some(1) status=Some(0) {"object":1,"property":85,"status_flags":0,"values":[{"application_tag":4,"value":6.5,"wire_hex":"40d00000"}]}
+3:1:85 3:1:85 json time=None quality=Some(1) status=Some(0) {"object":12582913,"property":85,"status_flags":0,"values":[{"application_tag":9,"value":0,"wire_hex":"00"}]}
+0:1:111 0:1:111 json time=None quality=Some(1) status=Some(0) {"object":1,"property":111,"status_flags":0,"values":[{"application_tag":8,"value":{"raw_hex":"0400"},"wire_hex":"0400"}]}
+0:1:85 0:1:85 json time=None quality=Some(1) status=Some(0) {"object":1,"property":85,"status_flags":0,"values":[{"application_tag":4,"value":11.5,"wire_hex":"41380000"}]}
+3:1:85 3:1:85 json time=None quality=Some(1) status=Some(0) {"object":12582913,"property":85,"status_flags":0,"values":[{"application_tag":9,"value":1,"wire_hex":"01"}]}
+0:1:111 0:1:111 json time=None quality=Some(1) status=Some(0) {"object":1,"property":111,"status_flags":0,"values":[{"application_tag":8,"value":{"raw_hex":"0400"},"wire_hex":"0400"}]}
+0:1:85 0:1:85 json time=None quality=Some(1) status=Some(0) {"object":1,"property":85,"status_flags":0,"values":[{"application_tag":4,"value":16.5,"wire_hex":"41840000"}]}
+3:1:85 3:1:85 json time=None quality=Some(1) status=Some(0) {"object":12582913,"property":85,"status_flags":0,"values":[{"application_tag":9,"value":0,"wire_hex":"00"}]}
+0:1:111 0:1:111 json time=None quality=Some(1) status=Some(0) {"object":1,"property":111,"status_flags":0,"values":[{"application_tag":8,"value":{"raw_hex":"0400"},"wire_hex":"0400"}]}
+browse 0:1:85 json
+browse 3:1:85 json
+multiple [PeerVersion { label: "BACnet/IP framing", version: Some("Annex-J") }]
+0:1:85 0:1:85 json time=None quality=Some(1) status=Some(0) {"object":1,"property":85,"status_flags":0,"values":[{"application_tag":4,"value":1.5,"wire_hex":"3fc00000"}]}
+3:1:85 3:1:85 json time=None quality=Some(1) status=Some(0) {"object":12582913,"property":85,"status_flags":0,"values":[{"application_tag":9,"value":0,"wire_hex":"00"}]}
+0:1:111 0:1:111 json time=None quality=Some(1) status=Some(0) {"object":1,"property":111,"status_flags":0,"values":[{"application_tag":8,"value":{"raw_hex":"0400"},"wire_hex":"0400"}]}
+0:1:85 0:1:85 json time=None quality=Some(1) status=Some(0) {"object":1,"property":85,"status_flags":0,"values":[{"application_tag":4,"value":4.5,"wire_hex":"40900000"}]}
+3:1:85 3:1:85 json time=None quality=Some(1) status=Some(0) {"object":12582913,"property":85,"status_flags":0,"values":[{"application_tag":9,"value":1,"wire_hex":"01"}]}
+0:1:111 0:1:111 json time=None quality=Some(1) status=Some(0) {"object":1,"property":111,"status_flags":0,"values":[{"application_tag":8,"value":{"raw_hex":"0400"},"wire_hex":"0400"}]}
+0:1:85 0:1:85 json time=None quality=Some(1) status=Some(0) {"object":1,"property":85,"status_flags":0,"values":[{"application_tag":4,"value":7.5,"wire_hex":"40f00000"}]}
+3:1:85 3:1:85 json time=None quality=Some(1) status=Some(0) {"object":12582913,"property":85,"status_flags":0,"values":[{"application_tag":9,"value":0,"wire_hex":"00"}]}
+0:1:111 0:1:111 json time=None quality=Some(1) status=Some(0) {"object":1,"property":111,"status_flags":0,"values":[{"application_tag":8,"value":{"raw_hex":"0400"},"wire_hex":"0400"}]}
+0:1:85 0:1:85 json time=None quality=Some(1) status=Some(0) {"object":1,"property":85,"status_flags":0,"values":[{"application_tag":4,"value":10.5,"wire_hex":"41280000"}]}
+3:1:85 3:1:85 json time=None quality=Some(1) status=Some(0) {"object":12582913,"property":85,"status_flags":0,"values":[{"application_tag":9,"value":1,"wire_hex":"01"}]}
+0:1:111 0:1:111 json time=None quality=Some(1) status=Some(0) {"object":1,"property":111,"status_flags":0,"values":[{"application_tag":8,"value":{"raw_hex":"0400"},"wire_hex":"0400"}]}
+browse 0:1:85 json
+browse 3:1:85 json

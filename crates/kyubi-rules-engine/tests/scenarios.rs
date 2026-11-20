@@ -1354,6 +1354,9 @@ fn held_gap_backfill_quality_skew_and_staleness_match_sealed_expected_file() {
     let mut gap = None;
     let mut seq = 0;
     let mut observed = String::new();
+    // Results are sealed by exception: each second reads the last sealed result.
+    let mut last = String::new();
+    let mut gap_lineage = false;
     for now in [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 30000] {
         let mut rows = Vec::new();
         if now == 1000 {
@@ -1418,16 +1421,22 @@ fn held_gap_backfill_quality_skew_and_staleness_match_sealed_expected_file() {
                 && r.final_result
                 && r.event_time == now
             {
-                observed.push_str(&format!("{now} {:?} complete={}\n", r.truth, r.complete));
-                if now == 3000 {
+                last = format!("{:?} complete={}", r.truth, r.complete);
+                if now == 2000 {
                     assert!(r.inputs[0].count >= 2, "gap included in lineage");
+                    gap_lineage = true;
                 }
                 if r.truth == ResultTruth::Unknown {
                     assert!(!r.complete);
                 }
             }
         }
+        observed.push_str(&format!("{now} {last}\n"));
     }
+    assert!(
+        gap_lineage,
+        "the first result after the gap is sealed with it"
+    );
     assert_eq!(observed, include_str!("fixtures/held-gap.expected"));
 }
 

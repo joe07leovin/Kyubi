@@ -1,11 +1,21 @@
 //! Immutable translation tables over existing context and sealed-log ports.
 #![deny(missing_debug_implementations)]
+/// Device status flags to quality as profile data.
+pub mod flags;
+/// The line-protocol wire language, one decoder module.
+pub mod influx_line;
+/// Device status text to quality as profile data.
+pub mod labels;
+/// Fixed-layout binary values as profile data.
+pub mod layout;
 /// Language profiles and codec port.
 pub mod profile;
 /// Shared adapter conformance and performance proof.
 pub mod proof;
 /// Ordered sealed publication boundary.
 pub mod runtime;
+/// Exact device sample values shared by every binary language.
+pub mod sample;
 /// Compiled routing and company path packs.
 pub mod table;
 mod time;

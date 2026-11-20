@@ -27,9 +27,11 @@ pub async fn run(args: &[String]) -> Result<(), String> {
     kyubi_plant_source::serve::<Peer>(args).await
 }
 mod codec;
+/// BACnet property values on the shared translation port.
+pub mod language;
 use async_trait::async_trait;
 use kyubi_core::{
-    QualityClass, adapter_source::*, adapter_versions::PeerVersion, connection_setup::SetupDraft,
+    adapter_source::*, adapter_versions::PeerVersion, connection_setup::SetupDraft,
     credentials::CredentialValues,
 };
 use kyubi_plant_source::{Datagram, Driver, config, reading};
@@ -176,33 +178,18 @@ impl Driver for Peer {
     }
     async fn poll(&mut self, selected: &[WireChannel]) -> Result<Vec<WireEvent>, SourceFailure> {
         let mut out = vec![];
+        let language = language::PropertyLanguage::load()?;
         for ch in selected {
             let (obj, property) = codec::point(&ch.address)?;
             let (value, status) = self.read(obj, property).await?;
-            let flags = status.as_ref().and_then(|v| {
-                if v.len() == 1 && v[0].number == 8 && v[0].value.len() == 2 && v[0].value[0] == 4 {
-                    Some(v[0].value[1])
-                } else {
-                    None
-                }
-            });
-            if status.is_some() && flags.is_none() {
-                return Err(SourceFailure::Configuration);
-            }
-            let quality = flags.map(|b| {
-                if b & 0x50 != 0 {
-                    QualityClass::Bad
-                } else if b & 0x20 != 0 {
-                    QualityClass::Uncertain
-                } else {
-                    QualityClass::Good
-                }
-            });
-            let values = value
-                .iter()
-                .map(codec::data)
-                .collect::<Result<Vec<_>, _>>()?;
-            out.push(reading(ch.clone(),kyubi_plant_source::json(&serde_json::json!({"object":obj,"property":property,"values":values,"status_flags":flags}),policy().map_err(config)?.frame_bytes.get())?,None,quality.map(QualityClass::code),flags.map(u32::from)));
+            let model = language.model(obj, property, &value, status.as_deref())?;
+            out.push(reading(
+                ch.clone(),
+                model.value.get().as_bytes().to_vec(),
+                model.time_ms,
+                model.quality,
+                model.status,
+            ));
         }
         Ok(out)
     }

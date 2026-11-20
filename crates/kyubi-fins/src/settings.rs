@@ -118,7 +118,7 @@ impl Settings {
                     area: first.area,
                     word,
                     bit: None,
-                    kind: Kind::Word,
+                    kind: Kind::word()?,
                 });
             }
         }
@@ -182,7 +182,7 @@ mod tests {
         let s = Settings::parse(crate::package::ID, &d).unwrap();
         assert_eq!(s.endpoint.port(), codec::PORT);
         assert_eq!(s.ranges.len(), 5);
-        assert_eq!(s.ranges[2].area, crate::point::Area::Em(Some(1)));
+        assert_eq!(s.ranges[2].area, "EM1".parse().unwrap());
         d.values.insert("browse_words".into(), "4".into());
         assert!(Settings::parse(crate::package::ID, &d).is_err());
     }

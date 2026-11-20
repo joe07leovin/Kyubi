@@ -16,6 +16,7 @@ serde_json.workspace = true
 kyubi-security.workspace = true
 x509-cert.workspace = true
 kyubi-fs.workspace = true
+kyubi-clr = { path = "../kyubi-clr" }
 kyubi-opcua-common = { workspace = true, features = ["native-sdk"] }
 async-opcua = { workspace = true, features = ["client"] }
 async-trait.workspace = true

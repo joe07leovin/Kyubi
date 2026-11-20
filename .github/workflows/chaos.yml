@@ -33,7 +33,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Build
-        run: cargo test --locked -p kyubi-bin --no-run
+        run: cargo test --locked -p kyubi-base -p kyubi-bin --no-run
 
       - name: Package lifecycle and recovery regressions
         # The deleted in-process source path no longer has nightly chaos targets.

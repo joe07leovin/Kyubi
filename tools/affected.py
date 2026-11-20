@@ -88,6 +88,10 @@ def main() -> int:
     parser.add_argument("--base", default="origin/main")
     parser.add_argument("--list", action="store_true", help="print the affected crates and stop")
     args = parser.parse_args()
+    unmerged = run(["git", "diff", "--name-only", "--diff-filter=U"]).split()
+    if unmerged:
+        print("AFFECTED RUN REFUSED: unfinished merge in " + ", ".join(unmerged))
+        return 2
     files = changed_files(args.base)
     dirs, dependents = workspace()
     touched, web = touched_crates(files, dirs)

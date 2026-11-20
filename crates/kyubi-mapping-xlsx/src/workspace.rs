@@ -7,28 +7,7 @@ use std::collections::BTreeSet;
 use std::io::{Read, Seek};
 const COLLECTION: &str = "Collection";
 const CONTEXT: &str = "Workspace context";
-/// One independent collection decision, keyed by immutable source identity.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CollectionChoice {
-    /// Configured connection ID.
-    pub device: String,
-    /// Canonical source address.
-    pub address: String,
-    /// Collect this source; unrelated to mapping Yes/No.
-    pub enabled: bool,
-}
-/// Workspace context carried beside the existing mapping workbook.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorkspaceBook {
-    /// Opening collection/configuration digest.
-    pub collection_base: String,
-    /// Exact retained draft digest at export, preventing Excel/TUI lost updates.
-    pub draft_digest: String,
-    /// Opaque composition context, chunked across cells without truncation.
-    pub context: String,
-    /// Explicit visible choices; never inferred from mapping approval.
-    pub collection: Vec<CollectionChoice>,
-}
+pub use kyubi_context::mapping_workbook::{CollectionChoice, WorkspaceBook};
 fn error(s: impl Into<String>) -> MappingXlsxError {
     MappingXlsxError::Workspace(s.into())
 }

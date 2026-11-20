@@ -1,0 +1,6 @@
+# Replace with your protocol's value layouts: one per point address, its device bytes, byte
+# order (or an exact value table) and the encoding it is sealed in. No code change needed.
+[layout.counter]
+bytes = 8
+order = "big"
+encoding = "u64be"

@@ -233,3 +233,34 @@ pub trait WorkspaceIo: Send {
         draft: &crate::mapping_workspace::MappingWorkspace,
     ) -> Result<crate::mapping_workspace::WorkspaceLoad, String>;
 }
+
+/// Why a workbook file could not be read or written, in the format's own words.
+pub type WorkbookError = Box<dyn std::error::Error + Send + Sync>;
+
+/// A mapping file format beyond the CSV the base reads itself: the base asks for one by file
+/// extension, and an installed role supplies it. With none installed, the base says which role
+/// the file needs.
+pub trait WorkbookFormat: Send + Sync {
+    /// The file extension it reads and writes, without the dot (`xlsx`).
+    fn extension(&self) -> &str;
+    /// Read a workbook's rows, rules and workspace context.
+    ///
+    /// # Errors
+    /// The bytes are not such a workbook, or a cell breaks the schema.
+    fn read(
+        &self,
+        schema: &crate::mapping_schema::MappingSchema,
+        bytes: &[u8],
+    ) -> Result<crate::mapping_workbook::WorkbookData, WorkbookError>;
+    /// Write a workbook with the allowed words behind its drop-downs.
+    ///
+    /// # Errors
+    /// The data cannot be laid out within the presentation limits.
+    fn write(
+        &self,
+        schema: &crate::mapping_schema::MappingSchema,
+        data: &crate::mapping_workbook::WorkbookData,
+        allowed: &crate::mapping_workbook::AllowedValues,
+        policy: kyubi_core::configuration::PresentationPolicy,
+    ) -> Result<Vec<u8>, WorkbookError>;
+}

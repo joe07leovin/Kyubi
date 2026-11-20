@@ -166,14 +166,14 @@ pub fn rpm(invoke: u8, obj: u32, properties: &[u32]) -> Result<Vec<u8>, E> {
     apdu.push(0x1f);
     packet(&apdu, true)
 }
-fn expect(input: &mut &[u8], number: u8, boundary: u8) -> Result<Tag, E> {
+pub(crate) fn expect(input: &mut &[u8], number: u8, boundary: u8) -> Result<Tag, E> {
     let tag = take(input)?;
     if !tag.context || tag.number != number || tag.boundary != boundary {
         return Err(E::Configuration);
     }
     Ok(tag)
 }
-fn values(input: &mut &[u8], closing: u8) -> Result<Vec<Tag>, E> {
+pub(crate) fn values(input: &mut &[u8], closing: u8) -> Result<Vec<Tag>, E> {
     let mut values = vec![];
     loop {
         let tag = take(input)?;

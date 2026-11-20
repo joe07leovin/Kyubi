@@ -112,6 +112,15 @@ fn request_with(devices: &Devices, address: &str) -> Result<Vec<u8>, SourceFailu
     frame.extend(data);
     Ok(frame)
 }
+fn layout(bit: bool) -> Result<kyubi_clr::layout::FieldLanguage, SourceFailure> {
+    kyubi_plant_source::layouts(
+        include_str!("../../../connectors/native-melsec-mc/layouts.toml"),
+        &policy().map_err(config)?,
+    )?
+    .get(if bit { "bit" } else { "word" })
+    .cloned()
+    .ok_or(SourceFailure::Configuration)
+}
 fn decode(address: &str, header: &[u8], data: &[u8]) -> Result<Vec<u8>, SourceFailure> {
     if header.len() != 9
         || header[..7] != [0xd0, 0, 0, 0xff, 0xff, 3, 0]
@@ -122,19 +131,7 @@ fn decode(address: &str, header: &[u8], data: &[u8]) -> Result<Vec<u8>, SourceFa
         return Err(SourceFailure::Disconnected);
     }
     let (_, _, bit) = point(address)?;
-    if bit {
-        if data.len() != 3 || !matches!(data[2], 0 | 0x10) {
-            return Err(SourceFailure::Configuration);
-        }
-        Ok(vec![u8::from(data[2] == 0x10)])
-    } else {
-        if data.len() != 4 {
-            return Err(SourceFailure::Configuration);
-        }
-        Ok(u16::from_le_bytes([data[2], data[3]])
-            .to_be_bytes()
-            .to_vec())
-    }
+    layout(bit)?.payload(address, &data[2..]).map_err(config)
 }
 /// One SLMP 3E binary TCP session, restricted to device read command 0401.
 pub struct Peer {
@@ -180,7 +177,7 @@ impl Driver for Peer {
             .iter()
             .map(|a| {
                 let (_, _, bit) = point(a)?;
-                DOCUMENTS.channel(a, if bit { "bool" } else { "u16be" })
+                DOCUMENTS.channel(a, layout(bit)?.encoding().name())
             })
             .collect()
     }
@@ -223,6 +220,161 @@ impl Driver for Peer {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    /// What the simulator's replies seal (address, encoding, payload) or refuse, recorded
+    /// before the reader moved onto the shared translation port.
+    #[test]
+    fn simulator_replies_seal_what_the_golden_recorded() {
+        let ok = [0xd0, 0, 0, 0xff, 0xff, 3, 0];
+        let header = |n: u16| {
+            let mut h = ok.to_vec();
+            h.extend(n.to_le_bytes());
+            h
+        };
+        let mut cases: Vec<(&str, Vec<u8>, Vec<u8>)> = vec![];
+        for word in [0u16, 1, 0x1234, 0x7fff, 0x8000, 0xffff] {
+            let mut data = vec![0, 0];
+            data.extend(word.to_le_bytes());
+            cases.push(("D:0", header(4), data.clone()));
+            cases.push(("D:16777215", header(4), data));
+        }
+        for nibble in [0u8, 0x10, 0x01, 0x11, 0xff] {
+            cases.push(("M:7", header(3), vec![0, 0, nibble]));
+        }
+        cases.extend([
+            ("D:0", header(4), vec![0x51, 0xc0, 0, 0]),
+            ("D:0", header(3), vec![0, 0, 1]),
+            ("D:0", header(5), vec![0, 0, 1, 2, 3]),
+            ("M:0", header(4), vec![0, 0, 0x10, 0]),
+            ("M:0", header(2), vec![0, 0]),
+            (
+                "D:0",
+                vec![0xd0, 0, 1, 0xff, 0xff, 3, 0, 4, 0],
+                vec![0, 0, 1, 2],
+            ),
+            ("D:0", header(9), vec![0, 0, 1, 2]),
+        ]);
+        let mut out = String::new();
+        for (address, h, data) in cases {
+            let result = match decode(address, &h, &data) {
+                Ok(payload) => format!("ok {}", kyubi_plant_source::hex(&payload)),
+                Err(e) => format!("refused {e:?}"),
+            };
+            out += &format!("{address} {} -> {result}\n", kyubi_plant_source::hex(&data));
+        }
+        let draft = |points: &str| {
+            let mut s = DOCUMENTS.declaration().unwrap().initial_draft().unwrap();
+            s.values.insert("endpoint".into(), "127.0.0.1:5007".into());
+            s.values.insert("points".into(), points.into());
+            s
+        };
+        for ch in Peer::channels(&draft(r#"["D:0","M:0","D:100","M:16777215"]"#)).unwrap() {
+            out += &format!(
+                "channel {} {} {}\n",
+                ch.protocol.namespace, ch.address, ch.encoding
+            );
+        }
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden.txt");
+        kyubi_clr::proof::golden(&path, &out).unwrap();
+    }
+
+    #[tokio::test]
+    async fn word_and_bit_layouts_call_the_shared_translation_contract() {
+        use kyubi_clr::{
+            profile::Wire,
+            proof::{Case, contract},
+        };
+        use std::{io::Write, sync::Arc};
+        let limits: kyubi_clr::Limits =
+            serde_json::from_str(include_str!("../../../config/translation/limits.json")).unwrap();
+        let header = [0xd0, 0, 0, 0xff, 0xff, 3, 0, 4, 0];
+        let mut file = tempfile::tempfile().unwrap();
+        let rating: toml::Value = toml::from_str(include_str!(
+            "../../../connectors/native-melsec-mc/rating.toml"
+        ))
+        .unwrap();
+        for (bit, address, values) in [
+            (
+                false,
+                "D:0",
+                vec![vec![0x34, 0x12], vec![0xff, 0xff], vec![0, 0x80]],
+            ),
+            (true, "M:0", vec![vec![0x10], vec![0], vec![0x10]]),
+        ] {
+            let language = Arc::new(layout(bit).unwrap());
+            let samples: Vec<Wire> = values
+                .iter()
+                .map(|bytes| Wire {
+                    path: address.into(),
+                    bytes: bytes.clone(),
+                })
+                .collect();
+            let source = kyubi_core::SourceChannel {
+                device: kyubi_core::DeviceId::new("translation-reference").unwrap(),
+                adapter: policy().unwrap().namespace,
+                address: kyubi_core::ChannelAddress::new(address).unwrap(),
+                encoding: language.encoding(),
+            };
+            let case = Case::from_profile(language, samples, source, limits.clone()).unwrap();
+            let store = kyubi_core::testing::InMemoryLogStore::new(kyubi_core::LogId::raw(
+                kyubi_core::EdgeId::new("translation-reference").unwrap(),
+            ));
+            let measured = contract(store, case, |wire| {
+                // The reader's step: check the reply frame, decode its value, store it durably.
+                let mut header = header;
+                header[7] = u8::try_from(wire.bytes.len() + 2).unwrap();
+                let mut data = vec![0, 0];
+                data.extend(&wire.bytes);
+                file.write_all(&decode(address, &header, &data).unwrap())
+                    .unwrap();
+                file.sync_all().unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+            eprintln!(
+                "melsec {address} translation per message {:?} beside its rated {} values/s",
+                measured.translation_per_message, rating["values_per_second"]
+            );
+        }
+    }
+
+    #[test]
+    fn layouts_are_data_and_hostile_layouts_are_refused() {
+        let p = policy().unwrap();
+        let text = include_str!("../../../connectors/native-melsec-mc/layouts.toml");
+        let load = |t: &str| {
+            kyubi_clr::layout::Layouts::new(
+                toml::from_str(t).unwrap(),
+                &kyubi_clr::Limits {
+                    document_bytes: p.frame_bytes.get(),
+                    message_bytes: p.frame_bytes.get(),
+                    depth: 1,
+                    fields: p.channels.get(),
+                    channels: p.channels.get(),
+                    text_bytes: p.frame_bytes.get(),
+                },
+            )
+        };
+        // Another device word order is one data change, no code.
+        let big = load(&text.replace("order = \"little\"", "order = \"big\"")).unwrap();
+        assert_eq!(
+            big.get("word")
+                .unwrap()
+                .payload("D:0", &[0x12, 0x34])
+                .unwrap(),
+            [0x12, 0x34]
+        );
+        for hostile in [
+            text.replace("\"10\" = \"01\"", "\"10\" = \"00\""),
+            text.replace("bytes = 2", "bytes = 3"),
+            text.replace("u16be", "u16be; rm -rf /"),
+            text.replace("bytes = 2", &format!("bytes = {}", p.frame_bytes.get() + 1)),
+        ] {
+            assert!(load(&hostile).is_err(), "{hostile}");
+        }
+    }
+
     #[test]
     fn request_is_3e_batch_read_not_a_write() {
         let r = request("D:100").unwrap();

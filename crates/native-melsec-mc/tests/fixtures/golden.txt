@@ -1,0 +1,28 @@
+D:0 00000000 -> ok 0000
+D:16777215 00000000 -> ok 0000
+D:0 00000100 -> ok 0001
+D:16777215 00000100 -> ok 0001
+D:0 00003412 -> ok 1234
+D:16777215 00003412 -> ok 1234
+D:0 0000ff7f -> ok 7fff
+D:16777215 0000ff7f -> ok 7fff
+D:0 00000080 -> ok 8000
+D:16777215 00000080 -> ok 8000
+D:0 0000ffff -> ok ffff
+D:16777215 0000ffff -> ok ffff
+M:7 000000 -> ok 00
+M:7 000010 -> ok 01
+M:7 000001 -> refused Configuration
+M:7 000011 -> refused Configuration
+M:7 0000ff -> refused Configuration
+D:0 51c00000 -> refused Disconnected
+D:0 000001 -> refused Configuration
+D:0 0000010203 -> refused Configuration
+M:0 00001000 -> refused Configuration
+M:0 0000 -> refused Configuration
+D:0 00000102 -> refused Disconnected
+D:0 00000102 -> refused Disconnected
+channel melsec-mc D:0 u16be
+channel melsec-mc M:0 bool
+channel melsec-mc D:100 u16be
+channel melsec-mc M:16777215 bool

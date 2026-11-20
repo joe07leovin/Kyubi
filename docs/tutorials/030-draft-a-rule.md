@@ -10,7 +10,7 @@ From the repository root in PowerShell, replay three sentences against a fixture
 plant's confirmed temperature readings. This uses recorded answers and needs no model key.
 
 ```powershell
-cargo test --locked --bin kyubi demo_sentences -- --nocapture
+cargo test --locked -p kyubi-role-rules demo_sentences -- --nocapture
 ```
 
 The test shows the two successful summaries:

@@ -11,16 +11,16 @@ timeout_seconds = 600
 commands = [{ args = ["-p", "kyubi-connectors", "--test", "browse", "--test", "opc_plc", "--test", "read_only", "--test", "reconnect", "--test", "security", "--test", "subscribe", "--test", "history_probe"], ignored = true }]
 [suites.lifecycle]
 timeout_seconds = 600
-commands = [{ args = ["-p", "kyubi-source-process", "--lib", "--test", "session"] }, { args = ["-p", "kyubi-bin", "--bin", "kyubi"], filter = "run_recovery" }]
+commands = [{ args = ["-p", "kyubi-source-process", "--lib", "--test", "session"] }, { args = ["-p", "kyubi-base", "--lib"], filter = "run_recovery" }]
 [suites.windows-storage]
 timeout_seconds = 600
 commands = [{ args = ["-p", "kyubi-gateway", "-p", "kyubi-opcua-write", "-p", "kyubi-opcua-common", "-p", "kyubi-command-mqtt", "-p", "kyubi-command", "-p", "kyubi-core", "-p", "kyubi-fs", "-p", "kyubi-wal", "-p", "kyubi-mqtt"] }]
 [suites.windows-cli]
 timeout_seconds = 600
-commands = [{ args = ["-p", "kyubi-bin", "-p", "kyubi-connectors", "-p", "kyubi-tui", "--lib", "--bins"] }, { args = ["-p", "kyubi-bin", "--test", "workspace_cli", "--test", "command_audit"] }]
+commands = [{ args = ["-p", "kyubi-base", "-p", "kyubi-bin", "-p", "kyubi-connectors", "-p", "kyubi-tui", "--lib", "--bins"] }, { args = ["-p", "kyubi-bin", "--test", "workspace_cli", "--test", "command_audit"] }]
 [suites.rehearsals]
 timeout_seconds = 600
-commands = [{ args = ["-p", "kyubi-bin", "--bin", "kyubi"], ignored = true, filter = "configured_business_preview_reads_fixture_through_the_adapter_process" }, { args = ["-p", "kyubi-gateway", "--test", "configuration_input", "--test", "fixture_package"], ignored = true, filter = "configured_broker_dispatch_uses_reviewed_settings" }]
+commands = [{ args = ["-p", "kyubi-base", "--lib"], ignored = true, filter = "configured_business_preview_reads_fixture_through_the_adapter_process" }, { args = ["-p", "kyubi-gateway", "--test", "configuration_input", "--test", "fixture_package"], ignored = true, filter = "configured_broker_dispatch_uses_reviewed_settings" }]
 
 [[expected]]
 package = "kyubi-source-process"
@@ -1150,15 +1150,15 @@ status = "ok"
 suites = ["docker"]
 
 [[expected]]
-package = "kyubi-bin"
-target = "kyubi"
+package = "kyubi-base"
+target = "kyubi_base"
 name = "business_preview::tests::configured_business_preview_reads_fixture_through_the_adapter_process"
 status = "ignored"
 suites = ["ci", "windows-cli"]
 
 [[expected]]
-package = "kyubi-bin"
-target = "kyubi"
+package = "kyubi-base"
+target = "kyubi_base"
 name = "business_preview::tests::configured_business_preview_reads_fixture_through_the_adapter_process"
 status = "ok"
 suites = ["rehearsals"]

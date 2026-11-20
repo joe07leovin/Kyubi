@@ -23,6 +23,100 @@ fn expand(value: &str, vars: &BTreeMap<&str, String>) -> String {
         s.replace(&format!("{{{k}}}"), v)
     })
 }
+/// A package's declared loopback simulator, started from its smoke case and stopped on drop.
+pub struct Simulator {
+    _peer: Owned,
+    /// The endpoint the simulator announced.
+    pub endpoint: String,
+    /// The declared smoke case.
+    pub case: toml::Value,
+    vars: BTreeMap<&'static str, String>,
+    _work: tempfile::TempDir,
+}
+impl Simulator {
+    /// Start the simulator of `case_id` in `smoke`, as the smoke qualification does.
+    pub fn start(smoke: &Path, case_id: &str) -> Self {
+        // Keep ordinary paths: canonicalize() introduces Windows verbatim paths, where
+        // forward slashes in Python command arguments stop being valid separators.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        let work = tempfile::tempdir().unwrap();
+        let document: toml::Value =
+            toml::from_str(&std::fs::read_to_string(smoke).unwrap()).unwrap();
+        let case = document["case"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"].as_str() == Some(case_id))
+            .unwrap()
+            .clone();
+        let python =
+            std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").expect("explicit fixture interpreter");
+        let mut vars = BTreeMap::from([
+            ("root", root.display().to_string()),
+            ("work", work.path().display().to_string()),
+            ("python", python.to_string_lossy().into_owned()),
+            ("port", "0".into()),
+            (
+                "receipts",
+                work.path().join("receipts.jsonl").display().to_string(),
+            ),
+            ("suffix", if cfg!(windows) { ".exe" } else { "" }.into()),
+        ]);
+        let argv: Vec<_> = case["simulator_command"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| expand(v.as_str().unwrap(), &vars))
+            .collect();
+        let mut peer = Owned(
+            Command::new(&argv[0])
+                .args(&argv[1..])
+                .current_dir(root)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::inherit())
+                .spawn()
+                .expect("start declared simulator with ordinary paths"),
+        );
+        let mut line = String::new();
+        BufReader::new(peer.0.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let endpoint = line
+            .trim()
+            .strip_prefix("READY ")
+            .expect("declared simulator must announce READY")
+            .to_owned();
+        vars.insert("endpoint", endpoint.clone());
+        if let Some((_, port)) = endpoint.rsplit_once(':')
+            && port.parse::<u16>().is_ok()
+        {
+            vars.insert("port", port.into());
+        }
+        Self {
+            _peer: peer,
+            endpoint,
+            case,
+            vars,
+            _work: work,
+        }
+    }
+    fn expand(&self, value: &str) -> String {
+        expand(value, &self.vars)
+    }
+    /// The case's declared settings with the simulator's endpoint filled in.
+    pub fn settings(&self) -> BTreeMap<String, String> {
+        self.case["settings"]
+            .as_table()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.clone(), expand(v.as_str().unwrap(), &self.vars)))
+            .collect()
+    }
+}
 /// Own the declared loopback peer, install via the shared installer, and call
 /// `qualify_cases`. No alternate factory, WAL or conformance exercise lives here.
 pub async fn qualify_smoke(
@@ -31,70 +125,12 @@ pub async fn qualify_smoke(
     smoke: &Path,
     case_id: &str,
 ) {
-    // Keep ordinary paths: canonicalize() introduces Windows verbatim paths, where
-    // forward slashes in Python command arguments stop being valid separators.
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap();
+    let simulator = Simulator::start(smoke, case_id);
+    let case = &simulator.case;
     let work = tempfile::tempdir().unwrap();
-    let document: toml::Value = toml::from_str(&std::fs::read_to_string(smoke).unwrap()).unwrap();
-    let case = document["case"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["id"].as_str() == Some(case_id))
-        .unwrap();
-    let python =
-        std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").expect("explicit fixture interpreter");
-    let mut vars = BTreeMap::from([
-        ("root", root.display().to_string()),
-        ("work", work.path().display().to_string()),
-        ("python", python.to_string_lossy().into_owned()),
-        ("port", "0".into()),
-        (
-            "receipts",
-            work.path().join("receipts.jsonl").display().to_string(),
-        ),
-        ("suffix", if cfg!(windows) { ".exe" } else { "" }.into()),
-    ]);
-    let argv: Vec<_> = case["simulator_command"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| expand(v.as_str().unwrap(), &vars))
-        .collect();
-    let mut peer = Owned(
-        Command::new(&argv[0])
-            .args(&argv[1..])
-            .current_dir(root)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .expect("start declared simulator with ordinary paths"),
-    );
-    let mut line = String::new();
-    BufReader::new(peer.0.stdout.take().unwrap())
-        .read_line(&mut line)
-        .unwrap();
-    let endpoint = line
-        .trim()
-        .strip_prefix("READY ")
-        .expect("declared simulator must announce READY");
-    vars.insert("endpoint", endpoint.into());
-    if let Some((_, port)) = endpoint.rsplit_once(':')
-        && port.parse::<u16>().is_ok()
-    {
-        vars.insert("port", port.into());
-    }
     let installed = super::install_native(work.path(), binary, manifest).unwrap();
     let mut settings = installed.package.manifest.setup.initial_draft().unwrap();
-    for (key, value) in case["settings"].as_table().unwrap() {
-        settings
-            .values
-            .insert(key.clone(), expand(value.as_str().unwrap(), &vars));
-    }
+    settings.values.extend(simulator.settings());
     let mut credentials = BTreeMap::new();
     for field in &installed.package.manifest.credentials {
         if let Some(reference) = settings.values.get(&field.field).filter(|r| !r.is_empty()) {
@@ -158,7 +194,7 @@ pub async fn qualify_smoke(
                 .connection
                 .settings
                 .values
-                .insert(key.clone(), expand(value.as_str().unwrap(), &vars));
+                .insert(key.clone(), simulator.expand(value.as_str().unwrap()));
         }
         replay
     });
