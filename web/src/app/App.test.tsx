@@ -83,9 +83,13 @@ describe('App', () => {
 
   it('declares every rail entry from the registry; screens not built say so', async () => {
     await logIn({ 'look:sources': ok(sources), 'look:unsure': ok(unsure([])) });
-    for (const word of [en.nav.home, en.nav.site, en.nav.model, en.nav.settings]) {
+    for (const word of [en.nav.home, en.nav.site, en.nav.model, en.nav.decisions, en.nav.settings]) {
       expect(within(screen.getByRole('navigation', { name: en.nav.label })).getByRole('link', { name: word })).toBeTruthy();
     }
+    // Decisions holds the names Kyubi is not sure of: the naming list, with its count in the rail.
+    go('#/decisions');
+    expect(await screen.findByRole('heading', { level: 1, name: en.nav.decisions })).toBeTruthy();
+    expect(await screen.findByText(en.model.unsureEmpty)).toBeTruthy();
     // Not in this version: in the rail once, marked soon, nothing to open.
     const rules = within(screen.getByRole('navigation', { name: en.nav.label })).getByText(en.nav.rules).closest('.rail-later');
     expect(rules?.getAttribute('aria-disabled')).toBe('true');

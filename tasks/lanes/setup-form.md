@@ -539,3 +539,12 @@ vitest in 19 files (4 skipped, as before), built-file check, licences, advisorie
 design-system 5 of 5 (contrast light and dark, one primary action, layout, long names):
 "CHECKED: web type check, lint, build, tests, licences, advisories and browser design checks".
 The long-names test was seen to fail with the old one-line box names put back, then pass.
+
+Owner's answers, 2026-11-20: the page title stays the focal point (it is the largest text on each
+screen; no change); a done step's tick is in neutral ink, colour only on the current step (done);
+--fg-3 only for lines, text in --fg-1/--fg-2 (as built); the missing engine fields are listed in
+tasks/known-holes.md under "Engine API for the v27 screens". Decisions is un-greyed and opens the
+naming list (the names Kyubi is not sure of, the same table as Model), its count in the rail.
+Rules stays marked soon: no Rules screen exists in the web app on any branch, and the front door
+has no rules view (the rules engine answers on the command line), so there is nothing to open
+yet; the question is with the owner.

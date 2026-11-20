@@ -630,7 +630,7 @@ button.step-item:hover .t { color: var(--accent-primary); }
 .step-item .n { display: inline-flex; align-items: center; justify-content: center; width: var(--space-4); height: var(--space-4); border: var(--rule) solid var(--border-strong); border-radius: var(--radius-pill); font: var(--type-caption); font-family: var(--font-data); color: var(--text-muted); }
 .step-item .t { font: var(--type-body); }
 .step-item .s { grid-column: 2; font: var(--type-body-sm); color: var(--text-muted); overflow-wrap: anywhere; }
-.step-list li[data-state='done'] .n { border-color: var(--sage); color: var(--sage); }
+.step-list li[data-state='done'] .n { border-color: var(--border-strong); color: var(--text-secondary); }
 .step-list li[data-state='current'] .n { border-color: var(--blued); color: var(--blued); }
 .step-list li[data-state='current'] .t { font-weight: var(--weight-strong); }
 .step-page { display: flex; flex-direction: column; gap: var(--space-3); padding: 0 0 0 var(--space-4); min-width: 0; }
