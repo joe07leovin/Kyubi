@@ -913,7 +913,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .diff-line { padding: var(--space-2) var(--space-3); border: var(--rule) solid var(--edge-2); border-radius: var(--radius-sm); background: var(--bg-2); overflow-wrap: anywhere; }
 .diff-line[data-change='added'] { box-shadow: inset var(--focus) 0 0 var(--sage); }
 .diff-line[data-change='changed'] { box-shadow: inset var(--focus) 0 0 var(--gilt); }
-.diff-line[data-change='removed'] { box-shadow: inset var(--focus) 0 0 var(--signal); text-decoration: line-through; }
+.diff-line[data-change='removed'] { border-style: dashed; border-color: var(--edge-3); background: transparent; color: var(--text-secondary); text-decoration: line-through; }
 .diff-line small { display: block; font: var(--type-caption); color: var(--text-secondary); }
 .diff-line .was { margin-inline-end: var(--space-2); text-decoration: line-through; }
 .rule-history { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }

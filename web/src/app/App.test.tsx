@@ -90,6 +90,10 @@ describe('App', () => {
     expect(rail.querySelector('.rail-later')).toBeNull();
     go('#/decisions');
     expect(await screen.findByRole('heading', { level: 1, name: en.nav.decisions })).toBeTruthy();
+    // One source: the rail's count is the screen's All (no names here, one rule version waiting).
+    const all = await screen.findByRole('button', { name: `${en.decisions.all}1` });
+    expect(all).toBeTruthy();
+    await waitFor(() => { expect(within(rail).getByRole('link', { name: en.nav.decisions }).textContent).toContain('1'); });
     go('#/rules');
     expect(await screen.findByRole('heading', { level: 1, name: en.rules.title })).toBeTruthy();
     expect(await screen.findByRole('heading', { level: 2, name: 'Oil hot while the press is busy' })).toBeTruthy();

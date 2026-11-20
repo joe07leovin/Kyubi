@@ -8,6 +8,7 @@ import { useState } from 'react';
 import type { EvidenceKind, MappingEdit, UnsureTag, UnsureView } from '../../api/types';
 import { change, type Outcome } from '../../app/change';
 import { useAttention } from '../../app/Faults';
+import { useDecisionCount } from '../../app/decisions';
 import { useUnsure } from '../../app/Naming';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
@@ -39,8 +40,10 @@ export function DecisionsScreen() {
   const [pending, setPending] = useState<Pending | null>(null);
   const waitingRules = rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting) : [];
   const names = state.kind === 'ready' ? state.data.total : 0;
+  // The same number as the rail's: one source.
+  const all = useDecisionCount();
   const tabs: Tab<Filter>[] = [
-    { id: 'all', label: d.all, count: names + waitingRules.length },
+    { id: 'all', label: d.all, count: all },
     { id: 'names', label: d.kinds.names, count: names },
     ...(rules.kind === 'ready' ? [{ id: 'rules' as const, label: d.kinds.rules, count: waitingRules.length }] : []),
     { id: 'ontology', label: d.kinds.ontology, soon: en.site.soon },

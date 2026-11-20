@@ -15,6 +15,7 @@ import { Login, type Session } from '../features/auth/Login';
 import { en } from '../strings/en';
 import { EngineContext, type Engine } from './engine';
 import { siteName, useSite } from './site';
+import { useDecisionCount } from './decisions';
 import { icon, screenFor, screens } from './registry';
 
 const TOKEN_KEY = 'kyubi.front-door';
@@ -104,7 +105,7 @@ function Workspace() {
   const hash = useLocationHash();
   const [site] = useSite();
   const entry = screenFor(hash);
-  const waiting = site.kind === 'ready' ? site.data.overview.needs_naming : undefined;
+  const waiting = useDecisionCount();
   const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready', soon: en.site.soon, countDescription: s.id === 'decisions' && waiting !== undefined ? en.shell.decisions(waiting) : undefined, count: s.id === 'decisions' ? waiting : undefined });
   const Screen = entry.Screen;
   const siteLabel = site.kind === 'ready' ? siteName(site.data) : null;
