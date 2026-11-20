@@ -109,7 +109,9 @@ lanes running and are re-estimated when rules 1A1 is back (plus or minus 30 %).
 
 Ask with a small scoped model; screens drawn from the model and SCADA import files; DEXPI;
 standby hot and hot-hot; data-diode mode; Terraform and Ansible; Raspberry Pi; NATS; MCP
-access for AI clients; more adapters by demand.
+access for AI clients; more adapters by demand; greenfield starter stack (owner 2026-11-20: open-source
+broker, historian and dashboards deployed as containers next to Kyubi and wired from the site model;
+the customer owns running them).
 
 ## Not doing
 
