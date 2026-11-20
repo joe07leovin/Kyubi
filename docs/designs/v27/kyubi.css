@@ -338,3 +338,17 @@ body { color: var(--fg-1); }
 :root { --sel-bg: #d3d9df; --sel-fg: #14243d; --sel-fg-2: #4a5a70; }
 :root[data-theme="dark"] { --sel-bg: #24395a; --sel-fg: #eef2f8; --sel-fg-2: #b4c2d6; }
 .pkg.on .tags span { border-color: rgba(20,36,61,.25); }
+
+/* v16: more air on every screen */
+.tbl td { height: 34px; }
+.row { height: 32px; }
+.lbl { margin-bottom: 8px; }
+.pane { padding: 0 24px; }
+.fs .it { height: 30px; }
+/* settings sub-navigation */
+.sub2 { display:flex; flex-direction:column; gap:2px; border-right:1px solid var(--rule); padding-right: 16px; }
+.sub2 a { padding: 7px 10px; border-radius: 4px; color: var(--fg-2); text-decoration:none; font-size: 13px; display:flex; justify-content:space-between; }
+.sub2 a.on { background: var(--sel-bg); color: var(--sel-fg); }
+.sub2 a span { color: var(--fg-3); font-size: 12px; }
+.pill2 { font-size: 11px; padding: 1px 8px; border-radius: 10px; border:1px solid var(--edge-2); color: var(--fg-2); }
+.pill2.on { background: var(--sage); border-color: var(--sage); color: #fff; }

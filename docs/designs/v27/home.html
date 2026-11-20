@@ -18,12 +18,14 @@
   <div class="right"><span class="mono">nexo</span><span>Ask</span></div>
 </header>
 <nav class="rail">
-  <a class="on" href="#"><span data-icon="site"></span>Home</a>
+  <a href="home.html" class="on"><span data-icon="site"></span>Home</a>
   <a href="site.html"><span data-icon="log"></span>Site</a>
-  <a href="model.html"><span class="badge num">7</span><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
-  <a href="#"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="model.html"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="rules.html"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><span class="badge num">9</span><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <a href="learning.html"><svg class="i" viewBox="0 0 16 16"><circle cx="5" cy="5" r="1.6"/><circle cx="11" cy="5" r="1.6"/><circle cx="8" cy="11" r="1.6"/><path d="M6.3 5.8l1 3.6M9.7 5.8l-1 3.6M6.6 5h2.8"/></svg>Learning</a>
   <span class="gap"></span>
-  <a href="#"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+  <a href="settings.html"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
 </nav>
 <main>
   <div class="head">
@@ -31,12 +33,13 @@
     <span class="live"><span class="dot"></span>live</span>
   </div>
 
+  <div style="display:flex;gap:28px;align-items:baseline;border-bottom:1px solid var(--rule);padding-bottom:10px;margin-bottom:4px;font-size:13px"><span class="lbl" style="margin:0">This week <span class="ex">EXAMPLE</span></span><span><b class="num">4</b> alarms caught early</span><span><b class="num">3</b> tickets opened</span><span><b class="num">1</b> batch held before shipping</span><span>energy forecast within <b class="num">3 %</b></span><span style="margin-left:auto;color:var(--fg-2)">data in use: <b class="num">41 of 58</b> signals</span></div>
   <section class="bus">
     <div class="side in">
       <div class="lbl"><span>Sites · 3</span><span class="num">31 /s</span></div>
       <div class="end sel" data-state="ok"><span data-icon="site"></span><span class="t">Site A<small>edge-a</small></span><span class="r num">13/s</span><span class="ok">●</span></div>
-      <div class="end" data-state="ok"><span data-icon="site"></span><span class="t">Riverside<small>edge-2</small><span class="ex">EXAMPLE</span></span><span class="r num">18/s</span><span class="ok">●</span></div>
-      <div class="end down" data-state="down"><span data-icon="site"></span><span class="t">North yard<small>edge-3</small><span class="ex">EXAMPLE</span></span><span class="r">40 min</span><span class="bad">●</span></div>
+      <div class="end" data-state="ok"><span data-icon="site"></span><span class="t">Site B<small>edge-2</small><span class="ex">EXAMPLE</span></span><span class="r num">18/s</span><span class="ok">●</span></div>
+      <div class="end down" data-state="down"><span data-icon="site"></span><span class="t">Site C<small>edge-3</small><span class="ex">EXAMPLE</span></span><span class="r">40 min</span><span class="bad">●</span></div>
       <div class="end add"><span></span><span class="t">Add a site →</span><span></span><span></span></div>
     </div>
     <div class="wire" data-side="in"></div>
@@ -67,8 +70,8 @@
           <div class="kids">
             <a class="it" href="#"><span class="c">▸</span><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span class="n">Area A1</span><span class="m num">3</span></a>
           </div>
-          <a class="it" href="#"><span class="c">▸</span><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span class="n">Riverside</span><span class="m num">12</span></a>
-          <a class="it" href="#"><span class="c">▸</span><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span class="n">North yard</span><span class="m num">4</span></a>
+          <a class="it" href="#"><span class="c">▸</span><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span class="n">Site B</span><span class="m num">12</span></a>
+          <a class="it" href="#"><span class="c">▸</span><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span class="n">Site C</span><span class="m num">4</span></a>
         </div>
       </div>
     </div>

@@ -12,9 +12,7 @@ sample plant does not have.
 | model.html | Model, Plant tab | the real plant as an explorer tree (place folders, machines, signals); selected machine's measures (kind, from, trend, now, age); connects and definition |
 | types.html | Model, Ontology tab | the definitions as a graph (is a, has part, can act on); selected definition's must / can / must not have |
 | decisions.html | Decisions | one place for everything a person decides (names, rules, ontology, writes): grouped, one action per row, one confirm |
-| source.html | Source detail | one adapter: health now, plant side, what it feeds, package |
 | setup.html?step=1..6 | Set-up Form | set up a site in six steps: Name, Schema (how Kyubi exposes the site, editable levels and machine types), Sources (this site's list; add from network suggestions or NuGet-style adapter cards; settings open in place, step=33), Tag names, Outputs (same shape; used by your other sites), Check and sign (one group per step with Edit) |
-| questions.html | (superseded by decisions.html) | kept for the record |
 | tokens.html | Dial tokens | grounds, inks, edges, markers |
 
 Rules these screens carry (also in the UI skill and the design system):
@@ -27,6 +25,26 @@ Rules these screens carry (also in the UI skill and the design system):
 - Selection: one step darker than the box, NOMOS galvanised blue-grey (--sel-bg), ink in the blued-steel family; no inner line, no near-black.
 - Adapters list like NuGet packages: icon, name, version and installed state, one line, tags; all from the package manifest.
 - Forms follow the design system: labels above inputs (the mockup's side labels are a sketch).
+
+More screens (owner 2026-11-20, afternoon):
+| File | Screen | One job |
+|---|---|---|
+| rules.html | Rules | list + the selected rule: as asked (quote), then When / Only if / Do cards with live state; on/off switch; change by asking |
+| rule-edit.html | Rule · Change | ask a change; v3 and proposed v4 side by side (changed, added, removed); send for approval |
+| rule-history.html | Rule · History | versions with who asked and approved, Git commits, a Git change waiting in Decisions; the rule as a YAML file (generated, read only) |
+| rule-promote.html | Rule · Sites | offer a rule to other sites: fits (bound to their machines), missing, each site approves |
+| ontology.html | Model · Ontology | the whole ontology: plant, events (observation, anomaly, alarm, batch run), business (batch, ticket, work order, order) and how they connect |
+| types.html | Model · Ontology · equipment kinds | the equipment definitions graph |
+| drawings.html | Model · From drawings | a P&ID read and matched to the live plant; what it adds; confirm |
+| learning.html | Learning | learned models (anomaly, classification, forecast): learns from, checked against answers, versions waiting in Decisions |
+| teach.html | Teach something new | Ask, templates, learning packs, bring your own (ONNX, ML platform) |
+| settings.html, settings-git.html | Settings | people and roles, on duty, reach them by (notify adapters); Git sync both ways, changes from Git wait in Decisions |
+Rules carry no pipelines or node editors: the asked sentence plus When / Only if / Do cards. Notify (Teams, Slack, email, SMS) is an output adapter. "Used by" on every signal; Home shows the week's value and data in use.
+
+Site as one screen (owner 2026-11-20): site.html (Overview) · site-in.html · site-out.html · site-kept.html (sealed log, chain, vault) · site-writes.html (writable points, request waiting with checks, audit). Writes moved off the rail into Site. Ask: ask-setup.html (fills the Form, never takes secrets), ask-rules.html (pins down vague words, drafts cards, tests on 30 days).
+Charts: uPlot bundled (offline, ~45 KB, MIT; passes the npm licence check) for trends; own small SVG for sparklines; all from the trend read side (min/max/avg/count/gaps per bucket). Charts are customisable live (window, zoom, compare signals, bands, thresholds, event marks) and savable as views (data, shareable, pinnable), also by asking.
+
+First run: first-login.html (sign in) and first-run.html (empty Kyubi: one start, three steps, what is already on the network). Screens closed 2026-11-20; the other six Settings pages follow the Settings pattern without mocks.
 
 Built screens (web pass, 2026-11-20): beside each file, `<file>.built-<width>x<height>-<theme>.png`
 at 1280x720 and 1366x768, light and dark, taken against the fake engine (simulator data only):

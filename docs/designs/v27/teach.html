@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Learning</title><link rel="stylesheet" href="kyubi.css"><style>
+.ll .lr { display:grid; grid-template-columns: 1fr auto; gap:2px 10px; padding:10px 12px; border:1px solid var(--edge-2); background:var(--bg-2); border-radius:6px; margin-bottom:8px; }
+.ll .lr.on { background: var(--sel-bg); border-color: var(--sel-bg); color: var(--sel-fg); }
+.ll .lr b { font-weight:500; } .ll .lr .s { grid-column:1/3; font-size:12px; color: var(--fg-2); } .ll .lr.on .s { color: var(--sel-fg-2); }
+svg.lc { width:100%; height:120px; } .lc .ln { stroke: var(--fg-1); fill:none; stroke-width:1.2; } .lc .ln2 { stroke: var(--fg-3); fill:none; stroke-dasharray: 3 3; } .lc text { font: 10px Jost, sans-serif; fill: var(--fg-3); } .lc .ax { stroke: var(--rule); }
+
+
+.tw { max-width: 1080px; }
+.tw .sec-gap { margin-top: 22px; }
+.askline { display:flex; gap:10px; align-items:center; border:1px solid var(--edge-3); background: var(--bg-1); border-radius: 3px; padding: 8px 12px; font-size: 14px; }
+.prop { margin-top: 8px; display:grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.prop div { border:1px solid var(--edge-2); background: var(--bg-2); border-radius: 3px; padding: 8px 10px; font-size: 12px; }
+.prop b { display:block; font-size: 10px; letter-spacing:.08em; text-transform: uppercase; color: var(--fg-3); font-weight: 400; margin-bottom: 2px; }
+.pkgs.four { grid-template-columns: repeat(4, minmax(0,1fr)); }
+.pkgs.six { grid-template-columns: repeat(3, minmax(0,1fr)); }
+</style></head><body>
+<header class="top"><div class="brand">K</div><div class="crumb">Group · <b>Site A</b></div><div class="right"><span class="mono">edge-a</span><span>Ask</span></div></header>
+<nav class="rail">
+  <a href="home.html"><span data-icon="site"></span>Home</a>
+  <a href="site.html"><span data-icon="log"></span>Site</a>
+  <a href="model.html"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="rules.html"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><span class="badge num">9</span><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <a href="learning.html" class="on"><svg class="i" viewBox="0 0 16 16"><circle cx="5" cy="5" r="1.6"/><circle cx="11" cy="5" r="1.6"/><circle cx="8" cy="11" r="1.6"/><path d="M6.3 5.8l1 3.6M9.7 5.8l-1 3.6M6.6 5h2.8"/></svg>Learning</a>
+  <span class="gap"></span>
+  <a href="settings.html"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav><main style="grid-template-rows:auto 1fr">
+<div class="head"><div><div class="cap"><a class="more" style="margin:0" href="learning.html">Learning</a></div><h1>Teach something new</h1></div></div>
+<div class="tw" style="overflow:auto">
+  <div class="lbl">Ask · Kyubi proposes the setup</div>
+  <div class="askline"><span style="flex:1">"Warn me a day before a drive bearing fails, using our past work orders."</span><button class="btn">Ask</button></div>
+  <div class="prop"><div><b>Learns from</b>drive current, frequency · 90 days</div><div><b>Target</b>work orders · bearing</div><div><b>How</b>from answers · 11 so far</div><div><b>Runs</b>trains on Nexo · runs on edge</div></div>
+  <div class="lbl sec-gap">Templates · 6</div>
+  <div class="pkgs six"><div class="pkg"><span class="ic"><svg class="i" viewBox="0 0 16 16"><path d="M2 10h3l1.5-6 2 9 1.5-5H14"/></svg></span><div class="t"><b>Anomaly</b><small>template</small></div><div class="d">Learns what normal looks like; flags what isn't.</div><div class="tags"><span>No answers needed</span></div></div><div class="pkg"><span class="ic"><svg class="i" viewBox="0 0 16 16"><path d="M2 12l4-4 3 2 5-6"/><path d="M11 4h3v3"/></svg></span><div class="t"><b>Forecast</b><small>template</small></div><div class="d">A value ahead of time: energy, flow, OEE.</div><div class="tags"><span>Answers arrive by themselves</span></div></div><div class="pkg"><span class="ic"><svg class="i" viewBox="0 0 16 16"><path d="M3 11a5 5 0 0 1 10 0"/><path d="M8 11l3-3"/></svg></span><div class="t"><b>Soft sensor</b><small>template</small></div><div class="d">Estimates a value you don't measure.</div><div class="tags"><span>Needs a meter period</span></div></div><div class="pkg"><span class="ic"><svg class="i" viewBox="0 0 16 16"><path d="M8 2.5l6 11H2z"/><path d="M8 7v3M8 11.6v.4"/></svg></span><div class="t"><b>Failure ahead</b><small>template</small></div><div class="d">Warns days before a breakdown.</div><div class="tags"><span>Learns from work orders</span></div></div><div class="pkg"><span class="ic"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M5.5 8l1.8 1.8L10.8 6"/></svg></span><div class="t"><b>Batch quality</b><small>template</small></div><div class="d">In spec or not, while the batch runs.</div><div class="tags"><span>Learns from lab results</span></div></div><div class="pkg"><span class="ic"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M9.8 5.8c-.5-.6-1.1-.8-1.8-.8-1.1 0-1.8.6-1.8 1.4 0 1.9 3.6 1 3.6 2.9 0 .8-.8 1.5-1.9 1.5-.8 0-1.4-.3-1.9-.9M8 4v8"/></svg></span><div class="t"><b>Cost per unit</b><small>template</small></div><div class="d">Cost per batch or tonne, from readings and prices.</div><div class="tags"><span>Needs ERP prices</span></div></div></div>
+  <div class="lbl sec-gap">Learning packs · 4</div>
+  <div class="pkgs four"><div class="pkg"><span class="ic"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5"/><path d="M5.5 5.5l5 2.5-5 2.5z"/></svg></span><div class="t"><b>Pump health</b><small>v0.3 · installed</small></div><div class="d">Bearing wear and cavitation from current and vibration.</div><div class="tags"><span>Predictive</span><span>Pump</span></div></div><div class="pkg"><span class="ic"><svg class="i" viewBox="0 0 16 16"><path d="M9 2L4 9h4l-1 5 5-7H8z"/></svg></span><div class="t"><b>Energy cost</b><small>v0.2</small></div><div class="d">Cost per batch and per tonne, tariff and peak aware.</div><div class="tags"><span>Cost</span><span>Energy</span></div></div><div class="pkg"><span class="ic"><svg class="i" viewBox="0 0 16 16"><path d="M2 11h12M4 11V7h3v4M9 11V5h3v6"/></svg></span><div class="t"><b>OEE forecast</b><small>v0.1</small></div><div class="d">Next shift's OEE per line from the last 30 days.</div><div class="tags"><span>Forecast</span><span>Line</span></div></div><div class="pkg"><span class="ic"><svg class="i" viewBox="0 0 16 16"><rect x="3" y="4" width="10" height="9" rx="1"/><path d="M3 7h10M6 2.5v3M10 2.5v3"/></svg></span><div class="t"><b>Batch quality</b><small>v0.2</small></div><div class="d">Predicts in-spec while a batch runs.</div><div class="tags"><span>Quality</span><span>Batch</span></div></div></div>
+  <div class="lbl sec-gap">Bring your own</div>
+  <div class="pkgs four"><div class="pkg"><span class="ic"><svg class="i" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/></svg></span><div class="t"><b>Upload a model file</b><small>ONNX</small></div><div class="d">Your data team's model, run by Kyubi on the edge.</div><div class="tags"><span>Bring your own</span></div></div><div class="pkg"><span class="ic"><svg class="i" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="7" rx="1"/><path d="M6 13h4M8 10v3"/></svg></span><div class="t"><b>Your ML platform</b><small>adapter</small></div><div class="d">Databricks, Azure ML, SageMaker: Kyubi sends named data, takes the model back.</div><div class="tags"><span>Bring your own</span></div></div></div>
+</div>
+</main><script src="icons.js"></script></body></html>

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site A · Kept</title>
+<link rel="stylesheet" href="kyubi.css">
+<style>
+.split { display:grid; grid-template-columns: 300px 1fr; gap: 24px; min-height:0; }
+.split .side .end { margin-bottom: 8px; }
+.cols3 { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:0; min-height:0; }
+.cols3 > div { padding: 0 20px; border-left: 1px solid var(--rule); min-width:0; }
+.cols3 > div:first-child { padding-left: 0; border-left: 0; } .cols3 > div:last-child { padding-right: 0; }
+.banner { display:flex; gap:14px; align-items:center; border:1px solid var(--signal); border-radius: 6px; padding: 10px 14px; margin-bottom: 12px; }
+.banner b { font-weight: 500; }
+svg.rate { width:100%; height:48px; } .rate .ln { stroke: var(--fg-1); fill:none; stroke-width:1.1; } .rate .gap { fill: var(--signal); opacity:.12; } .rate .ax { stroke: var(--rule); } .rate text { font: 10px Jost, sans-serif; fill: var(--fg-3); }
+.dh { display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px; }
+.dh .t { display:flex; gap:10px; align-items:center; } .dh .t b { font-size: 16px; font-weight: 500; }
+.chain { display:flex; gap: 0; align-items:center; margin: 6px 0 4px; }
+.blk2 { border:1px solid var(--edge-2); background: var(--bg-2); border-radius: 3px; padding: 6px 10px; font-size: 11px; min-width: 120px; }
+.blk2 b { display:block; font-weight: 500; font-size: 12px; }
+.blk2 .h { font-family: KMono, ui-monospace, monospace; color: var(--fg-3); }
+.lnk { width: 26px; height: 1px; background: var(--edge-3); }
+.vlt { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }</style></head>
+<body>
+<header class="top">
+  <div class="brand">K</div>
+  <div class="crumb"><a href="home.html" style="color:inherit;text-decoration:none">Group</a> · <b>Site A</b></div>
+  <div class="right"><span class="mono">edge-a</span><span>Ask</span></div>
+</header>
+<nav class="rail">
+  <a href="home.html"><span data-icon="site"></span>Home</a>
+  <a href="site.html" class="on"><span data-icon="log"></span>Site</a>
+  <a href="model.html"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="rules.html"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><span class="badge num">9</span><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <a href="learning.html"><svg class="i" viewBox="0 0 16 16"><circle cx="5" cy="5" r="1.6"/><circle cx="11" cy="5" r="1.6"/><circle cx="8" cy="11" r="1.6"/><path d="M6.3 5.8l1 3.6M9.7 5.8l-1 3.6M6.6 5h2.8"/></svg>Learning</a>
+  <span class="gap"></span>
+  <a href="settings.html"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav>
+<main style="grid-template-rows:auto auto 1fr">
+  <div class="head"><h1>Site A</h1><span class="live"><span class="dot"></span>live</span></div>
+  <nav class="tabs"><a class="" href="site.html">Overview</a><a class="" href="site-in.html">In<span class="c num">4</span></a><a class="" href="site-out.html">Out<span class="c num">3</span></a><a class="on" href="site-kept.html">Kept</a><a class="" href="site-writes.html">Writes<span class="c num">1</span></a></nav>
+<div><div class="dh"><span class="t"><span data-icon="log"></span><b>Sealed log</b><span class="hint">this box</span></span><span style="display:flex;gap:10px;align-items:center"><span class="ok">● verified 10:52</span><button class="btn">Verify now</button><button class="btn">Export…</button></span></div><section class="cols3">
+  <div>
+    <div class="lbl">On this box</div>
+    <div class="row"><span>Records</span><span class="num">≈ 700,000</span></div>
+    <div class="row"><span>Since</span><span class="num">19 Nov 23:15</span></div>
+    <div class="row"><span>Size</span><span class="num">315 MB</span></div>
+    <div class="row"><span>Growing</span><span class="num">≈ 21 MB a day</span></div>
+    <div class="row"><span>Disk left</span><span class="num">27 GB · about 3 years</span></div>
+    <div class="row"><span>Kept for</span><span>everything · <a class="more" style="margin:0" href="#">Set a limit</a></span></div>
+    <div class="lbl" style="margin-top:16px">What is in it</div>
+    <div class="row"><span>Readings</span><span class="num">99.6 %</span></div>
+    <div class="row"><span>Gaps</span><span class="num">0</span></div>
+    <div class="row"><span>Name changes</span><span class="num">3</span></div>
+    <div class="row"><span>Rule results · decisions</span><span class="num">212 · 9</span></div>
+  </div>
+  <div>
+    <div class="lbl">Chain · each record sealed to the one before</div>
+    <div class="chain"><div class="blk2"><b>#700,118</b><span class="h">…9c2e</span></div><span class="lnk"></span><div class="blk2"><b>#700,119</b><span class="h">…a6a8</span></div><span class="lnk"></span><div class="blk2"><b>#700,120</b><span class="h">…3585</span></div></div>
+    <div class="row" style="margin-top:8px"><span>Last full check</span><span class="ok">10:52 · all 700,120 verified</span></div>
+    <div class="row"><span>Tampered or missing</span><span class="num">0</span></div>
+    <div class="row"><span>Head</span><span class="mono">3585…9f2155</span></div>
+    <p class="note">Any change to a past record breaks every seal after it; the check finds it at once.</p>
+  </div>
+  <div>
+    <div class="lbl">Sealed vault · off-site, write-once</div>
+    <div class="row"><span>State</span><span class="warn">not set up</span></div>
+    <p class="note" style="margin-top:6px">A vault keeps a second copy nobody can change or delete, not even an admin, for the time you set.</p>
+    <div class="vlt" style="margin-top:8px">
+      <div class="pkg"><span class="ic"><span data-icon="vault"></span></span><div class="t"><b>S3 Object Lock</b><small>AWS</small></div><div class="d">Write-once, retention by date.</div></div>
+      <div class="pkg"><span class="ic"><span data-icon="vault"></span></span><div class="t"><b>Immutable blob</b><small>Azure</small></div><div class="d">Time-based retention policy.</div></div>
+    </div>
+    <a class="more" href="#">Set up a vault →</a>
+  </div>
+</section></div>
+</main>
+<script src="icons.js"></script>
+</body>
+</html>

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rules</title>
+<link rel="stylesheet" href="kyubi.css">
+<style>
+.rl { display:grid; grid-template-columns: 420px 1fr; min-height:0; }
+.rl > div { min-width:0; }
+.list .rr { display:grid; grid-template-columns: 1fr auto; gap:2px 10px; padding:9px 12px; border:1px solid var(--edge-2); background:var(--bg-2); border-radius:3px; margin-bottom:8px; }
+.list .rr.on { background: var(--sel-bg); border-color: var(--sel-bg); color: var(--sel-fg); }
+.list .rr b { font-weight:500; }
+.list .rr .s { grid-column: 1 / 3; font-size:12px; color: var(--fg-2); }
+.list .rr.on .s { color: var(--sel-fg-2); }
+.list .rr .st { font-size:12px; text-align:right; }
+.det { padding-left: 24px; border-left:1px solid var(--rule); margin-left: 20px; }
+.sentence { font-size:14px; line-height:1.45; margin: 4px 0 8px; }
+.sentence .sig { border-bottom: 1px dotted var(--fg-3); }
+svg.chart { width:100%; height:120px; }
+svg.chart .ln { stroke: var(--fg-1); stroke-width:1.2; fill:none; }
+svg.chart .th { stroke: var(--signal); stroke-width:1; stroke-dasharray:4 3; }
+svg.chart .ax { stroke: var(--rule); }
+svg.chart text { font: 10px Jost, sans-serif; fill: var(--fg-3); }
+svg.chart .fire { fill: var(--signal); opacity:.12; }
+.two { display:grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+
+.sentence { font-size:15px; line-height:1.5; margin: 2px 0 10px; }
+.sentence .sig { border-bottom: 1px dotted var(--fg-3); }
+svg.rg { display:block; }
+.rg .n rect { fill: var(--bg-2); stroke: var(--edge-2); }
+.rg .n.true rect { fill: var(--bg-3); stroke: var(--edge-3); }
+.rg .n.fire rect { stroke: var(--signal); }
+.rg .n.op rect { fill: var(--bg-1); stroke: var(--edge-3); }
+.rg text { font: 12px Jost, sans-serif; fill: var(--fg-1); }
+.rg text.k { font-size: 9.5px; letter-spacing: .08em; fill: var(--fg-3); text-transform: uppercase; }
+.rg text.v { font-size: 11px; fill: var(--fg-2); }
+.rg text.t { font-size: 10.5px; }
+.rg text.yes { fill: var(--fg-1); font-weight:500; } .rg text.alarm { fill: var(--signal); } .rg text.no { fill: var(--fg-3); } .rg text.okk { fill: var(--sage); }
+.rg .e { fill:none; stroke: var(--fg-3); stroke-width: 1; }
+.rg .e.hot { stroke: var(--fg-1); stroke-width: 1.4; }
+.rg .e.off { stroke-dasharray: 3 3; }
+.rg .col { font-size: 10px; letter-spacing:.08em; fill: var(--fg-2); }
+
+.rl { grid-template-columns: 300px 1fr; }
+.det { margin-left: 16px; padding-left: 20px; }
+
+.clauses { margin-top: 4px; }
+.cl { display:grid; grid-template-columns: 54px 1fr 260px; gap: 12px; align-items:baseline; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+.cl .w { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-3); }
+.cl .c { font-size: 15px; }
+.cl .c .sig { border-bottom: 1px dotted var(--fg-3); }
+.cl .s { font-size: 12px; text-align: right; color: var(--fg-2); }
+.cl .s b { font-weight: 500; color: var(--fg-1); }
+.cl.no .c { color: var(--fg-3); }
+.cl .sub { grid-column: 2 / 4; display:flex; gap: 18px; font-size: 12px; color: var(--fg-2); margin-top: 2px; }
+.mk { display:inline-block; width: 16px; font-weight: 600; }
+.mk.y { color: var(--fg-1); } .mk.n { color: var(--fg-3); }
+.then .c { font-weight: 500; } .cl .s.bad { color: var(--signal); } .cl .s.ok { color: var(--sage); }
+
+.sent2 { font-size:15px; line-height:2; margin: 2px 0 6px; }
+.sent2 .sig { border-bottom: 1px dotted var(--fg-3); }
+.lv { display:inline-block; font-size:11px; line-height:1.5; padding:0 6px; margin:0 2px; border-radius:2px; background: var(--bg-3); color: var(--fg-1); vertical-align: 1px; }
+.lv.off { background: transparent; border:1px solid var(--edge-2); color: var(--fg-3); }
+.lv.al { background: transparent; border:1px solid var(--signal); color: var(--signal); }
+svg.lanes { display:block; width: 830px; height: 250px; }
+.lanes text { font: 11px Jost, sans-serif; fill: var(--fg-2); }
+.lanes text.t { font-size: 10px; fill: var(--fg-3); }
+.lanes .on { fill: var(--fg-1); }
+.lanes .on2 { fill: var(--fg-2); }
+.lanes .base { stroke: var(--rule); }
+.lanes .rule { fill: var(--blued); }
+.lanes .now { stroke: var(--fg-3); stroke-dasharray: 2 3; }
+.lanes .mk { stroke: var(--signal); }
+.lanes .mt { font-size: 10px; fill: var(--signal); }
+.lanes .mt2 { font-size: 10px; fill: var(--sage); }
+.lanes .br { stroke: var(--fg-3); fill: none; }
+
+.auto { max-width: 680px; } .det { overflow-y: auto; max-height: calc(100vh - 170px); padding-right: 8px; }
+.blk { margin-bottom: 4px; }
+.blk .bh { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-2); margin: 18px 0 8px; }
+.card2 { display:grid; grid-template-columns: 32px 1fr auto; gap: 14px; align-items:center; padding: 11px 16px; border:1px solid var(--edge-2); background: var(--bg-2); border-radius: 6px; margin-bottom: 10px; }
+.card2 .ic { width: 28px; height: 28px; border-radius: 50%; background: var(--bg-1); border:1px solid var(--edge-2); display:flex; align-items:center; justify-content:center; }
+.card2 .tx { font-size: 14px; }
+.card2 .tx small { display:block; font-size: 12px; color: var(--fg-2); margin-top: 1px; }
+.card2 .st { font-size: 12px; text-align: right; white-space: nowrap; }
+.card2.met .st { color: var(--fg-1); font-weight: 500; }
+.card2.wait { background: transparent; }
+.card2.wait .tx, .card2.wait .st { color: var(--fg-3); }
+.card2.alarm .st { color: var(--signal); }
+.card2.done .st { color: var(--sage); }
+.join { display:none; border-left: 1px solid var(--edge-3); }
+.onoff { display:inline-flex; align-items:center; gap:8px; font-size: 13px; }
+.sw { width: 30px; height: 16px; border-radius: 8px; background: var(--blued); position: relative; }
+.sw:after { content:""; position:absolute; right:2px; top:2px; width:12px; height:12px; border-radius:50%; background:#fff; }
+.asked { border-left: 2px solid var(--edge-3); padding: 4px 0 4px 14px; margin: 14px 0 4px; line-height:1.55; max-width: 620px; font-size: 14px; color: var(--fg-1); }
+.asked small { display:block; font-size: 11px; color: var(--fg-3); margin-top: 2px; }
+
+.tabs2 { display:flex; gap:22px; border-bottom:1px solid var(--rule); margin: 10px 0 12px; max-width: 900px; }
+.tabs2 a { padding: 0 0 7px; color: var(--fg-2); text-decoration:none; font-size: 13px; }
+.tabs2 a.on { color: var(--fg-1); box-shadow: inset 0 -2px 0 var(--fg-1); }
+.askbox { display:flex; gap:10px; align-items:center; border:1px solid var(--edge-3); background: var(--bg-1); border-radius:6px; padding: 10px 12px; max-width: 900px; }
+.askbox .q { flex:1; font-size: 14px; }
+.diff { display:grid; grid-template-columns: 1fr 1fr; gap: 18px; max-width: 900px; margin-top: 14px; }
+.diff .col h4 { font-size: 11px; letter-spacing:.08em; text-transform: uppercase; color: var(--fg-2); font-weight: 400; margin: 0 0 8px; }
+.dc { padding: 9px 12px; border:1px solid var(--edge-2); background: var(--bg-2); border-radius: 6px; margin-bottom: 8px; font-size: 13px; }
+.dc small { display:block; color: var(--fg-2); font-size: 11px; margin-top: 1px; }
+.dc.same { color: var(--fg-2); background: transparent; }
+.dc.add { border-color: var(--sage); }
+.dc.add:before { content: "+ added"; display:block; font-size: 10px; letter-spacing:.06em; color: var(--sage); text-transform: uppercase; }
+.dc.chg { border-color: var(--gilt); }
+.dc.chg:before { content: "changed"; display:block; font-size: 10px; letter-spacing:.06em; color: var(--gilt); text-transform: uppercase; }
+.dc.del { border-style: dashed; color: var(--fg-3); text-decoration: line-through; }
+.dc .was { color: var(--fg-3); text-decoration: line-through; margin-right: 6px; }
+.footbar { display:flex; justify-content:space-between; align-items:center; max-width: 900px; border-top:1px solid var(--rule); padding-top: 12px; margin-top: 6px; }
+.vers .vr { display:grid; grid-template-columns: 54px 1fr 170px 120px; gap: 12px; align-items:center; padding: 9px 0; border-bottom:1px solid var(--rule); font-size: 13px; }
+.vers .vr.on { background: var(--sel-bg); color: var(--sel-fg); padding-left: 8px; }
+.vers .vr small { color: var(--fg-3); font-size: 11px; display:block; }
+.hist { display:grid; grid-template-columns: 1fr 380px; gap: 22px; max-width: 1100px; }
+.yaml { border:1px solid var(--edge-2); background: var(--bg-2); border-radius: 6px; padding: 10px 12px; font-family: KMono, ui-monospace, monospace; font-size: 11.5px; line-height: 1.6; white-space: pre; color: var(--fg-1); overflow: hidden; }
+.yaml .k { color: var(--blued); } .yaml .c { color: var(--fg-3); }
+.git { display:flex; justify-content:space-between; align-items:center; font-size: 12px; color: var(--fg-2); margin-bottom: 8px; }
+.sites .sr { display:grid; grid-template-columns: 24px 180px 1fr 140px; gap: 12px; align-items:center; padding: 10px 12px; border:1px solid var(--edge-2); background: var(--bg-2); border-radius: 6px; margin-bottom: 8px; font-size: 13px; max-width: 900px; }
+.sites .sr.on { background: var(--sel-bg); color: var(--sel-fg); border-color: var(--sel-bg); }
+.sites .sr small { color: var(--fg-2); font-size: 11px; display:block; }
+.box { width: 14px; height: 14px; border:1px solid var(--edge-3); border-radius: 3px; display:inline-block; background: var(--bg-1); }
+.box.on { background: var(--blued); border-color: var(--blued); }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">K</div>
+  <div class="crumb">Group · <b>Site A</b></div>
+  <div class="right"><span class="mono">edge-a</span><span>Ask</span></div>
+</header>
+<nav class="rail">
+  <a href="home.html"><span data-icon="site"></span>Home</a>
+  <a href="site.html"><span data-icon="log"></span>Site</a>
+  <a href="model.html"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a class="on" href="#"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><span class="badge num">9</span><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <span class="gap"></span>
+  <a href="#"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav>
+<main style="grid-template-rows:auto auto 1fr">
+  <div class="head">
+    <h1>Rules</h1>
+    <span class="live" style="gap:16px"><span class="ex">EXAMPLE RULES</span><button class="btn pri">New rule by asking</button></span>
+  </div>
+  <div class="chips">
+    <a class="chip on" href="#">All 5</a><a class="chip" href="#">Firing 1</a><a class="chip" href="#">Running 3</a><a class="chip" href="#">Paused 1</a><a class="chip" href="#">Cross-site</a>
+  </div>
+  <section class="rl">
+    <div class="list">
+      <div class="rr on"><b>Main pressure, pumps hard</b><span class="st bad">firing · 6 min</span><span class="s">pressure low, a drive above 45 Hz, no work order</span></div>
+      <div class="rr"><b>Pressure low at the main</b><span class="st ok">running</span><span class="s">Water main pressure &lt; 3.5 bar for 2 min</span></div>
+      <div class="rr"><b>Drive bus voltage drift</b><span class="st ok">running</span><span class="s">Drive VSD-1 or VSD-2 bus voltage moves 5 % from its day average</span></div>
+      <div class="rr"><b>Drives out of step</b><span class="st ok">running</span><span class="s">Drive VSD-1 and VSD-2 frequency differ by more than 2 Hz</span></div>
+      <div class="rr"><b>Site B feed predicts Site A</b><span class="st" style="color:var(--fg-3)">paused</span><span class="s">Cross-site · Site B OEE drop → Site A ticket after a day</span></div>
+    </div>
+
+    <div class="det"><div class="mhead" style="margin-bottom:0">
+        <div><div class="cap">Rule · Site A · from Ask · v3 approved</div><div class="big" style="margin-top:2px">Main pressure, pumps hard</div></div>
+        <span style="display:flex;gap:12px;align-items:center"><span class="onoff"><span class="bad">firing · 6 min</span><span class="sw"></span></span><button class="btn">Change by asking</button></span>
+      </div><nav class="tabs2"><a class="" href="rules.html">Now</a><a class="on" href="rule-edit.html">Change</a><a class="" href="rule-history.html">History</a><a class="" href="rule-promote.html">Sites</a></nav><div class="askbox"><span class="q">"Only on weekdays, and also watch the second main. Ping the shift lead on Slack, not Teams."</span><button class="btn">Ask again</button></div>
+<div class="diff">
+  <div class="col"><h4>Now · v3</h4>
+    <div class="dc same">When water main pressure is below 3.5 bar for 2 min</div>
+    <div class="dc same">Only if either drive runs above 45 Hz</div>
+    <div class="dc same">Only if no work order is open for the main</div>
+    <div class="dc same">Raise an alarm · open a ticket</div>
+    <div class="dc del">After 10 min, notify the shift lead<small>Microsoft Teams</small></div>
+  </div>
+  <div class="col"><h4>Proposed · v4</h4>
+    <div class="dc chg">When <b>either main's</b> pressure is below 3.5 bar for 2 min<small>Water main · Second main</small></div>
+    <div class="dc same">Only if either drive runs above 45 Hz</div>
+    <div class="dc same">Only if no work order is open for the main</div>
+    <div class="dc add">Only on weekdays<small>Mon to Fri, site time</small></div>
+    <div class="dc same">Raise an alarm · open a ticket</div>
+    <div class="dc chg">After 10 min, notify the shift lead<small><span class="was">Microsoft Teams</span>Slack · #site-a-shift</small></div>
+  </div>
+</div>
+<div class="footbar"><span class="hint">v3 keeps running until v4 is approved.</span><span style="display:flex;gap:10px"><button class="btn">Discard</button><button class="btn pri">Send for approval</button></span></div></div>
+  </section>
+</main>
+<script src="icons.js"></script>
+</body>
+</html>

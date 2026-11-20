@@ -15,10 +15,12 @@
 <nav class="rail">
   <a href="home.html"><span data-icon="site"></span>Home</a>
   <a href="site.html"><span data-icon="log"></span>Site</a>
-  <a class="on" href="#"><span class="badge num">7</span><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
-  <a href="#"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="model.html" class="on"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="rules.html"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><span class="badge num">9</span><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <a href="learning.html"><svg class="i" viewBox="0 0 16 16"><circle cx="5" cy="5" r="1.6"/><circle cx="11" cy="5" r="1.6"/><circle cx="8" cy="11" r="1.6"/><path d="M6.3 5.8l1 3.6M9.7 5.8l-1 3.6M6.6 5h2.8"/></svg>Learning</a>
   <span class="gap"></span>
-  <a href="#"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+  <a href="settings.html"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
 </nav>
 <main style="grid-template-rows:auto auto 1fr">
   <div class="head">
@@ -27,9 +29,8 @@
   </div>
   <nav class="tabs">
     <a class="on" href="#">Plant</a>
-    <a href="questions.html">Questions<span class="c num">7</span></a>
-    <a href="types.html">Ontology</a>
-    <a href="#">From drawings</a>
+    <a href="ontology.html">Ontology</a>
+    <a href="drawings.html">From drawings</a>
   </nav>
 
   <section class="three">
@@ -65,12 +66,12 @@
         <span style="display:flex;gap:14px;align-items:baseline"><span class="pill">uncertain</span><a class="more" style="margin:0" href="#">How it leaves Kyubi →</a></span>
       </div>
       <table class="tbl">
-        <thead><tr class="cap"><th>Measures</th><th>Kind</th><th>From</th><th></th><th class="r">Now</th><th class="r">Age</th></tr></thead>
+        <thead><tr class="cap"><th>Measures</th><th>Kind</th><th>Used by</th><th></th><th class="r">Now</th><th class="r">Age</th></tr></thead>
         <tbody>
-          <tr><td>Bus voltage <span class="mono">busVoltage</span></td><td class="cls">reading</td><td class="cls">Plant broker</td><td><svg class="spark" viewBox="0 0 60 16"><polyline points="0,9 8,7 15,5 23,8 30,11 38,8 45,6 53,9 60,8"/></svg></td><td class="v num">566<small>V</small></td><td class="age num">1 s</td></tr>
-          <tr><td>Output voltage <span class="mono">outVoltage</span></td><td class="cls">reading</td><td class="cls">Plant broker</td><td><svg class="spark" viewBox="0 0 60 16"><polyline points="0,8 15,8 23,7 38,7 45,8 60,8"/></svg></td><td class="v num">256<small>V</small></td><td class="age num">14 s</td></tr>
-          <tr><td>Frequency <span class="mono">frequency</span></td><td class="cls">reading</td><td class="cls">Plant broker</td><td><svg class="spark" viewBox="0 0 60 16"><polyline points="0,9 15,9 23,8 38,8 45,7 60,7"/></svg></td><td class="v num">39.97<small>Hz</small></td><td class="age num">3 s</td></tr>
-          <tr><td>Process value <span class="mono">PV</span></td><td class="cls prop-q">?</td><td class="cls">Plant broker</td><td><svg class="spark" viewBox="0 0 60 16"><polyline points="0,8 8,7 15,9 23,8 30,6 38,8 45,9 53,8 60,7"/></svg></td><td class="v num">4.10</td><td class="age num">1 s</td></tr>
+          <tr><td>Bus voltage <span class="mono">busVoltage</span></td><td class="cls">reading</td><td class="cls">2 rules · 1 learned</td><td><svg class="spark" viewBox="0 0 60 16"><polyline points="0,9 8,7 15,5 23,8 30,11 38,8 45,6 53,9 60,8"/></svg></td><td class="v num">566<small>V</small></td><td class="age num">1 s</td></tr>
+          <tr><td>Output voltage <span class="mono">outVoltage</span></td><td class="cls">reading</td><td class="cls">1 learned</td><td><svg class="spark" viewBox="0 0 60 16"><polyline points="0,8 15,8 23,7 38,7 45,8 60,8"/></svg></td><td class="v num">256<small>V</small></td><td class="age num">14 s</td></tr>
+          <tr><td>Frequency <span class="mono">frequency</span></td><td class="cls">reading</td><td class="cls">1 rule · 1 learned</td><td><svg class="spark" viewBox="0 0 60 16"><polyline points="0,9 15,9 23,8 38,8 45,7 60,7"/></svg></td><td class="v num">39.97<small>Hz</small></td><td class="age num">3 s</td></tr>
+          <tr><td>Process value <span class="mono">PV</span></td><td class="cls prop-q">?</td><td class="cls"><span style="color:var(--fg-3)">not used yet · Ask?</span></td><td><svg class="spark" viewBox="0 0 60 16"><polyline points="0,8 8,7 15,9 23,8 30,6 38,8 45,9 53,8 60,7"/></svg></td><td class="v num">4.10</td><td class="age num">1 s</td></tr>
         </tbody>
       </table>
       <p class="note"><a class="more" style="margin:0" href="questions.html">1 question →</a></p>

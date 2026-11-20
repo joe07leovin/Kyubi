@@ -236,3 +236,5 @@ Five refactors that close most of them. Each needs a short plan shown to the own
 
 Came up clean: no dependency loops, no vendor or protocol names in the core crates, no crash
 on outside input, no fixed ports or waits outside tests.
+
+- Trend read side (owner 2026-11-20): every chart on the v27 screens needs it and none exists. A CQRS read side over the sealed log, per signal, 1 min / 1 h / 1 day buckets with min, max, average, count and gaps, updated from what changes only; engine API 'trend of <signal> for <window>' returns at most ~300 points. Web: uPlot bundled offline for trends, own SVG for sparklines; charts customisable live and savable as views (data). Next engine piece after the core split and the CLR fix.
