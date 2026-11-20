@@ -130,3 +130,12 @@ every role and the program depend on kyubi-base). Core lines 19,429.
 Affected run (73 crates, 45 min): fmt ok, clippy ok, architecture ok (28), tests 2,292 passed,
 1 failed: the storage refusal above. `AFFECTED RUN FAILED: base origin/main, 73 crates, head 327e9fc`
 for that one only.
+
+### Next (not done yet)
+3d.2 commands, then rules, context, history, leaves, adapter contract; then 3e. Owner decision
+2026-11-20 for the commands move: the old-log test (kyubi-core tests/open_records.rs and
+tests/fixtures/log-before-open-records.txt) moves to kyubi-bin tests unchanged except import
+paths; kyubi-core keeps a test on the same fixture that checks bytes, hashes and the chain
+without decoding, and that kinds it does not own stay unopened and still verify. Neither edits
+the fixture. Also for commands: kyubi-core testing/command.rs (test-support) moves with them,
+and the core's `record()` strategy then no longer makes command records.
