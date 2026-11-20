@@ -2,7 +2,8 @@
 Status: BUILT (owner 2026-11-20: "we are testing from yesterday night")
 Owner 2026-11-20: conformance-load.toml gets two profiles, "affected" (10,000 backlog) and
 "nightly" (the full 100,000); same cases and checks in both; the affected run uses "affected",
-the nightly full run uses "nightly".
+the nightly full run uses "nightly". Owner, later the same day: the affected profile also
+shrinks the refusal load (2,000) and the small-batch backlog (1,000); nightly keeps 10,000 and 4,000.
 
 Branch: main-work/delivery-clock, from main. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/delivery-clock.md on branch main-work/delivery-clock, then build it.`
@@ -57,66 +58,68 @@ pacing, retry waits and the supervisor; no kyubi-core change and no clock port i
   host's paused clock, so the far side's time jumped with the host's and the resend after the cut
   turn was refused ("does not continue the verified copy"). The far side now keeps real time.
 
-Third pass (owner decision above): conformance-load.toml holds two named profiles with the same
-two cases (shipped batch, small batch) and the same checks. `affected` seals 10,000 records behind
-the outage at the shipped batch; `nightly` seals 100,000. The small batch is 4,000 in both, and the
-time limits are the same. `KYUBI_CONTRACT_LOAD` names the profile; without it a run uses the
-file's `default` (`affected`), so the affected run needs no setting. An unknown name is refused
-with the known list, never replaced. The nightly workflow (chaos.yml) sets
-`KYUBI_CONTRACT_LOAD=nightly`; the laptop's nightly full run must set it too. Tests:
-`load_profile_tests::affected_and_nightly_differ_only_in_the_shipped_backlog`,
+Third pass (owner decisions above): conformance-load.toml holds two named profiles. Both run
+the same cases and the same checks; only the sizes differ.
+
+| Size | affected | nightly |
+| --- | ---: | ---: |
+| shipped-batch backlog behind the outage | 10,000 | 100,000 |
+| small-batch backlog | 1,000 | 4,000 |
+| refusal load (every 100th refused and set aside) | 2,000 | 10,000 |
+
+The time limits are the same in both profiles. `KYUBI_CONTRACT_LOAD` names the profile; without
+it a run uses the file's `default` (`affected`), so the affected run needs no setting. An unknown
+name is refused with the known list, never replaced, and so is a refusal load that is not a whole
+number of hundreds. The nightly workflow (chaos.yml) sets `KYUBI_CONTRACT_LOAD=nightly`; the
+laptop's nightly full run must set it too.
+Tests: `load_profile_tests::affected_and_nightly_differ_only_in_their_sizes`,
 `load_profile_tests::an_unknown_or_hostile_profile_name_is_refused` (empty, wrong case, path,
-command text, 64 KiB name).
+command text, 64 KiB name), `load_profile_tests::a_refusal_load_that_is_not_whole_hundreds_is_refused`.
 
 Check output (final code, this container):
-- Real-time run on the nightly profile, as the nightly workflow runs it: pass, 71.8 s.
+- Real-time run on the nightly profile, as the nightly workflow runs it: pass, 72.1 s.
 - 20 runs in a row of `unregistered_installed_package_delivery_contract` on the affected profile:
-  20/20 pass, 22.0 to 25.3 s. (Second pass, 100,000 backlog: 20/20 pass, 41.9 to 46.9 s.)
+  20/20 pass, 7.7 to 8.3 s. (Second pass, full sizes: 20/20 pass, 41.9 to 46.9 s.)
 - Kit unit tests (clock, load profiles) pass. Affected run: see "Affected proof" below.
 
 Per-copy times on the test clock, both profiles, one clean run each (real clock where measured
-in the second pass, at the full backlog):
+in the second pass, at full sizes):
 
 | Copy | affected | nightly | real clock |
 | --- | ---: | ---: | ---: |
-| kyubi-sink-process unregistered_installed_package_delivery_contract | 25.5 s | 34.9 s | 74.9 s |
-| template-sink copied_sink_passes_unchanged_delivery_suite | 35.8 s | 98.7 s | - |
-| kyubi-sql-sink site_keys_load_replay_and_trigger_refusal_use_shared_delivery (own 10,000-row load, not the profile) | 40.7 s | 40.8 s | - |
-| sealed-link installed_link_passes_the_shared_destination_contract | 41.6 s | 69.5 s | 108.3 s |
-| native-mysql installed_sink_shared_contract | 56.4 s | 183.4 s | - |
-| native-mysql data_profiles_contract | 64.2 s | 209.2 s | - |
-| native-postgres installed_sink_shared_contract | 76.0 s | 275.6 s | - |
-| native-postgres data_profiles_contract | 85.1 s | 303.9 s | - |
-| native-webhook installed_sink_shared_contract | 88.4 s | 270.3 s | - |
-| native-influxdb installed_sink_shared_contract | 94.7 s | 335.9 s | - |
-| native-sqlserver installed_sink_shared_contract | 95.1 s | 301.4 s | - |
-| kyubi-mqtt installed_json_delivery_contract | 97.5 s | 122.2 s | - |
-| kyubi-mqtt installed_sparkplug_delivery_contract | 97.7 s | 118.9 s | - |
-| kyubi-mqtt installed_sparkplug_contracts_pass_with_templates_on | 100.5 s | 124.0 s | - |
-| kyubi-kafka installed_kafka_delivery_contract | 106.1 s | 121.6 s | 157.1 s |
+| kyubi-sink-process unregistered_installed_package_delivery_contract | 7.9 s | 38.7 s | 74.9 s |
+| template-sink copied_sink_passes_unchanged_delivery_suite | 25.6 s | 104.1 s | - |
+| sealed-link installed_link_passes_the_shared_destination_contract | 40.0 s | 73.6 s | 108.3 s |
+| kyubi-sql-sink site_keys_load_replay_and_trigger_refusal_use_shared_delivery (own 10,000-row load, not the profile) | 41.0 s | 41.7 s | - |
+| native-mysql installed_sink_shared_contract | 44.6 s | 192.8 s | - |
+| kyubi-mqtt installed_sparkplug_delivery_contract | 45.4 s | 117.9 s | - |
+| kyubi-mqtt installed_json_delivery_contract | 46.2 s | 118.1 s | - |
+| native-mysql data_profiles_contract | 50.1 s | 196.2 s | - |
+| kyubi-mqtt installed_sparkplug_contracts_pass_with_templates_on | 54.0 s | 121.9 s | - |
+| kyubi-kafka installed_kafka_delivery_contract | 56.1 s | 121.7 s | 157.1 s |
+| native-postgres installed_sink_shared_contract | 59.8 s | 288.2 s | - |
+| native-webhook installed_sink_shared_contract | 60.9 s | 272.6 s | - |
+| native-sqlserver installed_sink_shared_contract | 61.9 s | 327.4 s | - |
+| native-postgres data_profiles_contract | 63.2 s | 332.7 s | - |
+| native-influxdb installed_sink_shared_contract | 68.6 s | 337.2 s | - |
 | native-webhook data_profiles_contract (no matching webhook profile) | 0.0 s | 0.0 s | - |
 
-Still over 60 s on the affected profile here: 10 copies (the SQL, InfluxDB and webhook packages,
-mqtt and kafka). Per-case timing from the second pass shows what is left. `refusals` sends 10,000
-records through the package (21 to 52 s; mqtt 46 s, kafka 52 s). The small-batch load sends 4,000
-at a batch of 2 (3 to 18 s). The shipped load now takes about a tenth of its earlier time. All of
-it is real delivery, one round trip per row to each package's Python simulator; the waits are
-gone (outage 0.2 s instead of 13.5 s on the real clock; slow 1.7 s instead of 15 to 19 s). The
-approval covered only the shipped backlog. Getting every copy under 60 s needs a smaller refusal
-load and small-batch backlog in the affected profile, or faster packages and simulators. That is
-the owner's call; this pass does not change them. The laptop's times may differ from this 4-core
-Linux container.
+On the affected profile, 11 copies are under 60 s here and 4 are 1 to 9 s over: webhook,
+sqlserver, postgres profiles, influxdb. What is left is real delivery through each package to its
+Python simulator, one round trip per row, plus fixture start-up. The waits are gone (outage 0.2 s
+instead of 13.5 s on the real clock; slow 1.7 s instead of 15 to 19 s). The laptop's times may
+differ from this 4-core Linux container; the reviewer's run decides.
 
 Tests over 10 s in the affected run: every copy in the table except the empty webhook profile run,
 for the reason above. In the same suites, the mqtt tests listed by the first pass (11-12 s each)
 are real broker sessions and replays, not waits.
 
-Load and security (rules 14): the cases, checks and every other size are unchanged (refusals
-10,000, outage 500 tries, a 50,000-wait month, small batch 4,000). The shipped-batch backlog is
-10,000 in the affected run and 100,000 nightly. Each case still asserts what the destination
-received (once, in order, nothing resent, set-aside counts, one alarm). The profile name is data
-from the environment: it only selects a profile in a fixed table, and anything else is refused.
-There is no new user path, so there is nothing to try (no tutorial).
+Load and security (rules 14): the cases and checks are unchanged. The sizes come from the profile
+(table above). Nightly runs the full sizes, and the outage of 500 tries and the 50,000-wait month
+are the same in both profiles. Each case still asserts what the destination received (once, in
+order, nothing resent, set-aside counts, one alarm). The profile name is data from the
+environment: it only selects a profile in a fixed table, and anything else is refused. There is no
+new user path, so there is nothing to try (no tutorial).
 
 Problems (tests that fail only because of this machine, not the change):
 - kyubi-base `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked`:
@@ -129,9 +132,9 @@ Problems (tests that fail only because of this machine, not the change):
 ### Affected proof
 
 `USER=builder`, `KYUBI_PARQUET_DUCKDB_PYTHON` set to a Python with duckdb, `KYUBI_SKIP_DOCKER_TESTS=1`,
-and no `KYUBI_CONTRACT_LOAD`, so the run used the affected profile. The run took 975 s (2,145 s
-in the second pass at the full backlog). It ran on the working tree (this pass's changes) before
-this commit, so the head shows the parent.
+and no `KYUBI_CONTRACT_LOAD`, so the run used the affected profile. The run took 729 s (975 s with
+only the shipped backlog cut; 2,145 s at full sizes). It ran on the working tree (this pass's
+changes) before this commit, so the head shows the parent.
 
 ```text
 changed files: 10; touched crates: 2; affected: 20
@@ -141,13 +144,12 @@ changed files: 10; touched crates: 2; affected: 20
 error: 1 target failed:
     `-p kyubi-base --lib`
 == tests: FAILED
-AFFECTED RUN FAILED: base origin/main, 20 crates, head 7abafe56
+AFFECTED RUN FAILED: base origin/main, 20 crates, head f07f9b67
 ```
 
 The one failure is the expected storage refusal:
 `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked`
 (`UnsafeStorage { filesystem: "ntfs" }`; the storage check is unchanged). Every other affected test
-passed, every contract copy included. Tests the harness flagged as running over 60 s, all contract
-copies from the table: installed_sink_shared_contract (5 packages), data_profiles_contract (mysql,
-postgres), installed_kafka_delivery_contract, installed_json_delivery_contract,
-installed_sparkplug_delivery_contract, installed_sparkplug_contracts_pass_with_templates_on.
+passed, every contract copy included. The harness flagged 5 tests as running over 60 s, all
+contract copies from the table: installed_sink_shared_contract (4 packages) and one
+data_profiles_contract.

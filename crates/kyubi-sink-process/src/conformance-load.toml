@@ -2,7 +2,7 @@
 # Each confirmed batch costs one bookmark save (written, flushed, renamed, folder flushed),
 # so the time a backlog takes depends on the batch size as much as on the package.
 #
-# Two profiles run the same cases and the same checks; only the backlog differs.
+# Two profiles run the same cases and the same checks; only the sizes differ.
 # KYUBI_CONTRACT_LOAD names the profile a run uses; without it a run uses `default`.
 # The affected run (rules.md 16) uses the default; the nightly full run sets
 # KYUBI_CONTRACT_LOAD=nightly. An unknown name is refused, never replaced.
@@ -17,8 +17,12 @@ seconds = 1200
 # At the small batch a test package runs its other scenarios with: a smaller backlog,
 # with its own limit.
 [profiles.affected.small_batch]
-records = 4000
+records = 1000
 seconds = 300
+
+# Records in the refusal load, every hundredth refused and set aside: whole hundreds.
+[profiles.affected.refusals]
+records = 2000
 
 [profiles.nightly.shipped_batch]
 records = 100000
@@ -27,3 +31,6 @@ seconds = 1200
 [profiles.nightly.small_batch]
 records = 4000
 seconds = 300
+
+[profiles.nightly.refusals]
+records = 10000

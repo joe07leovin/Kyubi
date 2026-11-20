@@ -921,7 +921,18 @@ pub struct LoadCases {
     pub shipped_batch: LoadCase,
     /// At the test package's own small batch.
     pub small_batch: LoadCase,
+    /// The refusal load: every hundredth record is refused and set aside.
+    pub refusals: RefusalLoad,
 }
+/// How many records the refusal load seals.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RefusalLoad {
+    /// Records sealed; a whole number of hundreds, since every hundredth is refused.
+    pub records: u64,
+}
+/// One record in this many is refused in the refusal load.
+const REFUSED_EVERY: u64 = 100;
 /// The named load profiles in `conformance-load.toml` and the one a run uses by default.
 #[derive(Clone, Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -936,10 +947,17 @@ impl LoadProfiles {
     /// The profile named `name`, else the default. An unknown name is refused.
     fn select(&self, name: Option<&str>) -> Result<LoadCases, String> {
         let name = name.unwrap_or(&self.default);
-        self.profiles.get(name).copied().ok_or_else(|| {
+        let cases = self.profiles.get(name).copied().ok_or_else(|| {
             let known: Vec<&str> = self.profiles.keys().map(String::as_str).collect();
             format!("unknown load profile {name:?}; known: {known:?}")
-        })
+        })?;
+        let refusals = cases.refusals.records;
+        if refusals == 0 || refusals % REFUSED_EVERY != 0 {
+            return Err(format!(
+                "load profile {name:?}: refusals.records must be a whole number of {REFUSED_EVERY}s"
+            ));
+        }
+        Ok(cases)
     }
 }
 impl LoadCases {
@@ -1931,10 +1949,12 @@ pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
     let store_at = |name: &str| Arc::new(FilePositions::new(directory.path().join(name)));
     let skipped_before = fixture.confirmed().len();
 
-    // Load: 10,000 records, every 100th refused; the rest arrive in order, counts match.
-    let wal = sealed(&directory.path().join("load"), "refusal-load", 10_000).await;
+    // Load: the profile's records, every 100th refused; the rest arrive in order, counts match.
+    let records = LoadCases::shipped().refusals.records;
+    let refused = records / REFUSED_EVERY;
+    let wal = sealed(&directory.path().join("load"), "refusal-load", records).await;
     let mut log = wal.reader();
-    let factory = RefusingFactory::new(fixture.clone(), |seq| seq % 100 == 0);
+    let factory = RefusingFactory::new(fixture.clone(), |seq| seq % REFUSED_EVERY == 0);
     let store = store_at("load-positions");
     let alarms = RecordingAlarms::default();
     let mut load = refusing_sink(
@@ -1948,23 +1968,25 @@ pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
     drive(&mut load, &mut log, &mut *session).await.unwrap();
     session.close().await.unwrap();
     drop(session);
-    assert_eq!(load.position().unwrap().get(), 10_000);
+    assert_eq!(load.position().unwrap().get(), records);
     let arrived: Vec<u64> = fixture.confirmed()[skipped_before..]
         .iter()
         .map(|s| s.get())
         .collect();
     assert_eq!(
         arrived,
-        (1..=10_000).filter(|n| n % 100 != 0).collect::<Vec<_>>(),
+        (1..=records)
+            .filter(|n| n % REFUSED_EVERY != 0)
+            .collect::<Vec<_>>(),
         "every accepted record arrives once, in order"
     );
     let aside = store.list("refusing", log.log()).unwrap();
     assert_eq!(
         aside.iter().map(|r| r.seq.get()).collect::<Vec<_>>(),
-        (1..=100).map(|n| n * 100).collect::<Vec<_>>()
+        (1..=refused).map(|n| n * REFUSED_EVERY).collect::<Vec<_>>()
     );
     let summary = store.summary("refusing", log.log()).unwrap();
-    assert_eq!(summary.count, 100);
+    assert_eq!(summary.count, refused);
     assert_eq!(
         summary.first_cause.as_deref(),
         Some("far side never accepts this record")
@@ -1977,7 +1999,7 @@ pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
         .unwrap();
     assert_eq!(
         (report.delivered, report.refused, report.resumed),
-        (100, 0, true)
+        (refused, 0, true)
     );
     assert_eq!(store.summary("refusing", log.log()).unwrap().count, 0);
     drop(log);
@@ -2390,7 +2412,7 @@ mod load_profile_tests {
     use super::*;
 
     #[test]
-    fn affected_and_nightly_differ_only_in_the_shipped_backlog() {
+    fn affected_and_nightly_differ_only_in_their_sizes() {
         let profiles = LoadProfiles::shipped();
         let affected = profiles.select(None).unwrap();
         let nightly = profiles.select(Some("nightly")).unwrap();
@@ -2401,8 +2423,11 @@ mod load_profile_tests {
             affected.shipped_batch.seconds,
             nightly.shipped_batch.seconds
         );
-        assert_eq!(affected.small_batch.records, nightly.small_batch.records);
+        assert_eq!(affected.small_batch.records, 1_000);
+        assert_eq!(nightly.small_batch.records, 4_000);
         assert_eq!(affected.small_batch.seconds, nightly.small_batch.seconds);
+        assert_eq!(affected.refusals.records, 2_000);
+        assert_eq!(nightly.refusals.records, 10_000);
     }
 
     #[test]
@@ -2417,6 +2442,17 @@ mod load_profile_tests {
         ] {
             let refused = profiles.select(Some(name)).unwrap_err();
             assert!(refused.contains("unknown load profile"), "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_refusal_load_that_is_not_whole_hundreds_is_refused() {
+        let mut profiles = LoadProfiles::shipped();
+        for records in [0, 150, 10_001] {
+            let mut cases = profiles.select(None).unwrap();
+            cases.refusals.records = records;
+            profiles.profiles.insert("odd".into(), cases);
+            assert!(profiles.select(Some("odd")).is_err(), "{records}");
         }
     }
 }
