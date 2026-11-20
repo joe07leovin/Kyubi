@@ -376,3 +376,88 @@ its temp storage; parquet export needs DuckDB for Python). The cloud builder nee
 headers (libcurl4-openssl-dev) for librdkafka. Web: 122 vitest, tsc, eslint, stylelint, build;
 Cypress not runnable here. The laptop run owes Cypress and those two tests.
 
+
+### Screens v27 pass, 2026-11-20 (web only)
+Merge first: origin/main (it holds docs/designs/v27) merged into this branch (982278c). Main's
+core split had moved kyubi-bin's code into kyubi-base and the screen role; the branch's set-up
+port and secret store were carried into that layout with no change in behaviour: the set-up
+port (front_door_setup and its 9 tests) now lives in kyubi-role-screen, the secret store's
+resolver (secrets.rs) in kyubi-base where the credential resolver is built, and the connection
+steps it shares with the command line (exported, review_candidate, add_connection,
+apply_candidate, probe, ProbeServices, adapter_settings::all_installed, context_choice,
+package_factory) are public in kyubi-base. Web: main's NamingTable and useUnsure kept in
+app/Naming.tsx; the Tag names page and the Form's Tag names share them. Nothing else in a crate
+changed in the v27 pass itself (commit 2a19dd0).
+
+Built, each beside its v27 file as `<file>.built-<w>x<h>-<theme>.png` (1280x720 and 1366x768,
+light and dark, fake engine; Site keeps the fake engine's stopped-source banner, the other
+shots hide it so the screen shows):
+1. Tokens: tokens.css is the NOMOS dial (grounds bg-1..3, inks fg-1..3, edges, blued, signal,
+   gilt, sage, the selection tone; light and midnight dark); the parts' roles map onto it, no
+   raw colour in a component. Compact density from tokens: the design scale one step smaller
+   (12 caption and small, 14 body, 16 section, 20 page title), 28px controls, 32px rows.
+2. Shell: 64px rail, icon and short label (Home, Site, Model, Rules, Decisions; Settings at the
+   foot), the current one in the selection tone; one top row (Kyubi above the rail, crumb, box
+   name, Ask). Viewing as, the theme and Log out moved to a Settings screen; the rest of Settings
+   "not available in this version".
+3. Site (site.html, `#/site`): SiteFlow, each source its own box and arrow into the Kyubi box
+   (Model with machines, named signals and uncertain count; Rules; Kept: sealed log size, sealed
+   vault), each output its own box and arrow out; solid flowing, gilt dashed stale, red dashed
+   with a cross down; each side's title, state in words, an empty line and its Add. Machines
+   below, the selected box at the right (state, speaks, address, tags, last reading, readings so
+   far, cause; Open <source>). A source whose last reading is older than the stale time is
+   drawn stale even when the engine says up.
+4. Source detail (source.html, `#/site/source?source=`): In and what it speaks, Back to the
+   site; tabs Health (Now, Plant side, Feeds, Package), Signals (the readings table that was on
+   Sources), Settings and History "not available in this version". The fault banner's Open
+   source lands here; the old Sources screen is gone.
+5. The Form (setup.html): full width for every step; the step list with dial marks (tick and
+   value when done); the right side under its place ("3 / 6 · Sources · in"); Back at the left
+   of the foot and "Next: <step>" at the right. Name: Site name, This box (from the engine),
+   Part of and Time zone, Start from (Empty site; templates). Schema: the packs as tiles, In use
+   here, a dashed Upload a schema, the chosen pack's levels in order and how a value is named,
+   machine types. Sources and Outputs: This site's list as one box per connection (state,
+   Edit); Add with search, network suggestions and the adapters as package cards (icon, name,
+   version and installed, what it does); picking a card opens a new row asking for its name,
+   then its settings open in place under the row (fields three across, labels above, secrets
+   inline, Test with its result, Save settings, Choose points). Tag names: the shared naming
+   table. Check and sign: one group per step with who chose it and its Edit (Site, Schema,
+   Sources, Tag names, Outputs, Starts), then Sign and start; after signing, See the site.
+6. Adapter icons: AdapterIcon draws the path data a package brings (plain paths, never markup)
+   and one neutral package outline otherwise. No adapter icon in web code.
+
+Missing from the engine API (regions kept, said plainly; the fake engine used for every shot):
+- Adapter icon (path data) in AdapterChoice and in a source's or output's ConnectionView, from
+  the package manifest (lane item UI fix 3 holds the manifest field and its safety check).
+- Package tags or category (Plant, Business, Poll, MQTT) for the cards and the filter chips.
+- Readings per second per source and per output: the arrows carry the last reading's age.
+- Live or reconnects per setup field, and TLS with system certificates (certificates not built).
+- Network suggestions; outputs used by other sites; site group (Part of) and time zone;
+  machine types and their measures for a schema; Comes from and Last reading per machine;
+  Feeds per source; a sealed log verified state; sealed vault.
+
+Questioned and changed, for the owner (skill checklist 7):
+- Tokens: the dial's quiet ink, gilt and red fail WCAG AA as text on the sub-dial (3.05:1,
+  3.55:1, 4.21:1). Text uses the nearest darker tones (--fg-3-text #62666b, --gilt-text
+  #87590a, --signal-text #b42a22, light only; dark passes as drawn); the dial values stay for
+  rules, wires and marks. Proposed as a token change.
+- Type: v27 sets everything in Jost at 13px; the design system's two families stay (Jost
+  headings, Atkinson Hyperlegible body and mono figures) at the scale one step smaller.
+- Site: no "live" dot in the title (the one banner already says when the view is not live);
+  Add a source is the screen's one primary action unless a fault banner shows.
+- Form: no guide sentence or "Why this step" (little text); "Start from a template" and "Ask
+  instead" left the step list (templates are step 1's Start from, Ask is in the top bar).
+  Adding asks for a name before the settings, because a connection is named in the log.
+- Tag names keeps the shared naming table rather than v27's four-column one; its compact form
+  belongs to the naming lane.
+- Decisions in the rail counts the tags to name (the only decisions Kyubi holds today); the
+  Decisions screen is the next pass. Home, Model and Decisions are unchanged as briefed; Home
+  still draws FlowMap (one shared bus) until its pass.
+
+Tests: web 132 vitest (Site 3, Source 2, Settings 1 new; set-up 17 and the every-state table
+rewritten for Site and Source Signals; a race fixed where the step pin could undo Next before
+the reloaded draft arrived), tsc, eslint, stylelint, build. Cypress specs follow the new routes.
+Tutorials: setup-form.md and first-slice.md follow the new Site, Source, Settings and Form.
+Rule 14: no path for data or commands added or changed (web screens only).
+Proof (rule 16): `python3 tools/affected.py` (base origin/main; the lock file differs from main,
+so all 72 crates) is running; its last lines follow in the next commit.
