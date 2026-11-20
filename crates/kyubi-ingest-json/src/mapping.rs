@@ -136,12 +136,12 @@ impl JsonMapping {
         let bytes = limits
             .document_bytes
             .get()
-            .min(kyubi_core::business::MAX_PAYLOAD_BYTES);
+            .min(kyubi_business::business::MAX_PAYLOAD_BYTES);
         if config.len() > bytes {
             return Err(MappingError::Budget);
         }
         let digest =
-            kyubi_core::business::payload_digest(config).map_err(|_| MappingError::Budget)?;
+            kyubi_business::business::payload_digest(config).map_err(|_| MappingError::Budget)?;
         let config: Config = serde_json::from_slice(config).map_err(|_| MappingError::Document)?;
         if config.version != 1 {
             return Err(MappingError::Version);

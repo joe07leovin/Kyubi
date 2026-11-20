@@ -3,8 +3,8 @@
     reason = "Fixture construction deliberately panics on invalid test data"
 )]
 //! Independent codec vectors and malformed references for business execution.
-use kyubi_core::business::{IdentityPart, Revision};
-use kyubi_core::business_execution::*;
+use kyubi_business::business::{IdentityPart, Revision};
+use kyubi_business::business_execution::*;
 use kyubi_core::{
     ActorId, Chain, EdgeId, Envelope, Hash32, LogId, LogKind, Record, RecordRef, SeqId, TimestampMs,
 };
@@ -77,7 +77,7 @@ fn all_execution_variants_match_independent_bytes_and_hashes() {
             event,
         )
         .unwrap();
-        let envelope = chain.append(Record::BusinessExecution(audit)).unwrap();
+        let envelope = chain.append(Record::of(&audit).unwrap()).unwrap();
         assert_eq!(
             envelope.hash().to_string(),
             get(format!("execution_env{}", index + 1))
@@ -144,6 +144,6 @@ fn manual_business_check_roundtrips_and_preserves_the_uncertainty_message() {
             .contains("a person must check the machine")
     );
     let mut chain = Chain::new(reference(LogKind::Write, 1).log);
-    let envelope = chain.append(Record::BusinessExecution(audit)).unwrap();
+    let envelope = chain.append(Record::of(&audit).unwrap()).unwrap();
     assert_eq!(Envelope::decode(&envelope.to_bytes()).unwrap(), envelope);
 }

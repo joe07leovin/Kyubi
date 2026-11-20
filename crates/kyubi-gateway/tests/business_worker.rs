@@ -1,10 +1,10 @@
 //! Business worker containment on native Tokio, without vendor mutations.
 #![allow(clippy::unwrap_used)]
+use kyubi_business::business::{IdentityPart, Revision};
 use kyubi_command::business::*;
 use kyubi_command::{NotSentReason, WriteTimeout};
 use kyubi_core::BoxFuture;
 use kyubi_core::TimestampMs;
-use kyubi_core::business::{IdentityPart, Revision};
 use kyubi_core::command::CommandId;
 use kyubi_gateway::business_worker::BusinessWorker;
 use std::sync::{
@@ -171,9 +171,9 @@ async fn scheduler_delay_cannot_start_a_vendor_call_after_its_deadline() {
 
 #[tokio::test]
 async fn supervised_timeout_is_sealed_and_retains_ownership_after_wal_reopen() {
+    use kyubi_business::business::*;
+    use kyubi_business::business_action::*;
     use kyubi_command::{BusinessCoordinator, CommandState, LedgerLimits};
-    use kyubi_core::business::*;
-    use kyubi_core::business_action::*;
     use kyubi_core::testing::{RecordingAlarms, command as f};
     use kyubi_core::{Hash32, LogReplay};
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};

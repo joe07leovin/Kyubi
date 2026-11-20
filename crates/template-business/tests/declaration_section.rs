@@ -4,10 +4,10 @@
 )]
 //! The business presentation travels as a section of the adapter declaration: stored by the
 //! contract as data, decoded and checked only by the business type that registers it.
+use kyubi_business::business_presentation::Declaration;
 use kyubi_core::{
     DeclarationSection,
     adapter::{AdapterManifest, ManifestError},
-    business_presentation::Declaration,
     configuration::PackagesPolicy,
 };
 
@@ -43,7 +43,7 @@ fn a_section_the_business_type_refuses_is_refused_when_read() {
     let mut broken = Declaration::default();
     broken.resources.insert(
         "equipment".into(),
-        kyubi_core::business_presentation::Resource {
+        kyubi_business::business_presentation::Resource {
             label: "Assets".into(),
             identifier: None,
             status: None,

@@ -358,7 +358,7 @@ async fn pipeline(
     let business_index = if setup.business.is_some() {
         crate::run_business::rebuild(&wal, business_capacity).await?
     } else {
-        kyubi_core::business::DurableIndex::new(0)
+        kyubi_business::business::DurableIndex::new(0)
     };
     let business_listener = match setup.business.take() {
         Some(profile) => Some(profile.bind_with_limits(setup.settings.ingress).await?),
@@ -827,7 +827,7 @@ struct SealInputs {
     from_backfill: mpsc::Receiver<BackfillOutput>,
     runtime_requests: mpsc::Receiver<crate::run_reload::AuditRequest>,
     business_requests: mpsc::Receiver<crate::run_business::Request>,
-    business_index: kyubi_core::business::DurableIndex,
+    business_index: kyubi_business::business::DurableIndex,
 }
 async fn seal(
     mut wal: WalWriter<Sealing>,
@@ -1423,7 +1423,7 @@ mod tests {
                 from_backfill: no_backfill,
                 runtime_requests: mpsc::channel(1).1,
                 business_requests: mpsc::channel(1).1,
-                business_index: kyubi_core::business::DurableIndex::new(100),
+                business_index: kyubi_business::business::DurableIndex::new(100),
             },
             Arc::new(Recent::default()),
             counters.clone(),

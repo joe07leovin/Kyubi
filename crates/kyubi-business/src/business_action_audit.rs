@@ -2,9 +2,9 @@
 use crate::business_action::{
     BusinessActionPolicy, BusinessActionRequest, BusinessActionReview, review,
 };
-use crate::command::{CommandRefusal, identity_valid as actor_valid};
-use crate::encoding::{Decoder, Encoder};
-use crate::{ActorId, DecodeError, Hash32, LogKind, RecordRef, TimestampMs, ValueError};
+use kyubi_core::command::{CommandRefusal, identity_valid as actor_valid};
+use kyubi_core::{ActorId, DecodeError, Hash32, LogKind, RecordRef, TimestampMs, ValueError};
+use kyubi_core::{Decoder, Encoder};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Body {
@@ -226,4 +226,4 @@ impl std::fmt::Display for BusinessActionAudit {
     }
 }
 
-crate::kinds::record_kind!(BusinessActionAudit, "BusinessActionAudit");
+kyubi_core::record_kind!(BusinessActionAudit, "BusinessActionAudit");

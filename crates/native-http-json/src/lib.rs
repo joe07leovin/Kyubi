@@ -8,11 +8,8 @@ pub mod canonical;
 pub mod host;
 pub mod simulator;
 
-use kyubi_core::{
-    adapter::*,
-    business::{self, IdentityPart, Revision},
-    connection_setup::SetupAdapter,
-};
+use kyubi_business::business::{self, IdentityPart, Revision};
+use kyubi_core::{adapter::*, connection_setup::SetupAdapter};
 use kyubi_ingest_json::{
     business_reader::Limits,
     plugin::read::{DecodedPage, PageBinding},
@@ -880,7 +877,7 @@ pub fn with_mapping(settings: &Value, mapping: &[u8]) -> Result<Value, String> {
     let fields = settings
         .as_object_mut()
         .ok_or("Settings are not an object")?;
-    let digest = kyubi_core::business::payload_digest(mapping).map_err(|e| e.to_string())?;
+    let digest = kyubi_business::business::payload_digest(mapping).map_err(|e| e.to_string())?;
     fields.insert("mapping_sha256".into(), json!(digest.to_string()));
     if let Some(select) = select {
         fields.insert("select_list".into(), json!(select_list(mapping, &select)?));
@@ -940,7 +937,8 @@ pub fn binding(settings: &Value) -> Result<PageBinding, String> {
         scope: part("scope")?,
         instance: part("instance")?,
         entity_kind: IdentityPart::new(kind).map_err(|e| e.to_string())?,
-        config_digest: kyubi_core::business::payload_digest(&digest).map_err(|e| e.to_string())?,
+        config_digest: kyubi_business::business::payload_digest(&digest)
+            .map_err(|e| e.to_string())?,
     })
 }
 

@@ -103,4 +103,4 @@ impl std::fmt::Display for AccessAudit {
     }
 }
 
-crate::kinds::record_kind!(AccessAudit, "AccessAudit");
+crate::record_kind!(AccessAudit, "AccessAudit");

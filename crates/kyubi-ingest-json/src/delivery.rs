@@ -7,7 +7,7 @@ use crate::{
     plugin::read::ReadPlan,
     receipt::AcceptedReceipt,
 };
-use kyubi_core::business::{DeliveryKey, IdentityPart};
+use kyubi_business::business::{DeliveryKey, IdentityPart};
 use std::{net::SocketAddr, num::NonZeroUsize};
 use tokio_util::sync::CancellationToken;
 

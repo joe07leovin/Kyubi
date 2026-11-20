@@ -1,11 +1,9 @@
 //! Business ingress composition: bounded requests go to the existing raw writer.
 use anyhow::{Result, anyhow, ensure};
-use kyubi_core::{
-    LogReplay, Record, SeqId,
-    business::{
-        BusinessIngest, BusinessObservation, DeliveryKey, DurableIndex, DurableReceipt, IngestError,
-    },
+use kyubi_business::business::{
+    BusinessIngest, BusinessObservation, DeliveryKey, DurableIndex, DurableReceipt, IngestError,
 };
+use kyubi_core::{LogReplay, Record, SeqId};
 use kyubi_wal::{Sealing, WalWriter};
 use std::{path::Path, sync::Arc};
 use tokio::sync::{mpsc, oneshot};
@@ -167,14 +165,7 @@ pub(crate) async fn seal(
         }
         Ok(None) => {}
     }
-    crate::run::append(
-        wal,
-        vec![Record::BusinessObservation(observation)],
-        recent,
-        counters,
-        stop,
-    )
-    .await?;
+    crate::run::append(wal, vec![Record::of(&observation)?], recent, counters, stop).await?;
     let head = wal
         .head()
         .ok_or_else(|| anyhow!("business append has no head"))?;
@@ -185,9 +176,10 @@ pub(crate) async fn seal(
             .ok_or_else(|| anyhow!("business append cannot be replayed"))??
     };
     index.remember(wal.log(), &envelope)?;
-    let Record::BusinessObservation(value) = envelope.record() else {
+    let Some(value) = envelope.open::<BusinessObservation>() else {
         return Err(anyhow!("business append returned wrong record"));
     };
+    let value = value?;
     let mut receipt = index
         .lookup(DeliveryKey {
             identity: value.identity.digest(),
@@ -445,7 +437,7 @@ mod tests {
         let (ack, receipt) = oneshot::channel();
         let mut conflict = observation();
         conflict.payload = b"{}".to_vec();
-        conflict.content_digest = kyubi_core::business::content_digest(
+        conflict.content_digest = kyubi_business::business::content_digest(
             conflict.operation,
             conflict.payload_kind,
             &conflict.payload,
@@ -467,7 +459,7 @@ mod tests {
         assert!(matches!(
             receipt.await.unwrap(),
             Err(IngestError::Admission(
-                kyubi_core::business::BusinessError::RevisionConflict
+                kyubi_business::business::BusinessError::RevisionConflict
             ))
         ));
         assert_eq!(wal.head().unwrap().id(), first.record.seq);
@@ -477,7 +469,7 @@ mod tests {
                 .await
                 .unwrap()
                 .unwrap();
-            assert_eq!(saved.record(), &Record::BusinessObservation(observation()));
+            assert_eq!(saved.record(), &Record::of(&observation()).unwrap());
         }
         wal.close().await.unwrap();
     }
@@ -604,7 +596,7 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].id(), first.record.seq);
         assert_eq!(*rows[0].hash(), first.hash);
-        let Record::BusinessObservation(saved) = rows[0].record() else {
+        let Some(Ok(saved)) = rows[0].open::<BusinessObservation>() else {
             panic!("expected sealed business evidence")
         };
         assert_eq!(saved.payload, observation().payload);
@@ -615,7 +607,7 @@ mod tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod configurable_deadline_tests {
-    use kyubi_core::business::{BusinessIngest, IngestError};
+    use kyubi_business::business::{BusinessIngest, IngestError};
     use kyubi_ingest_json::server::{Policy, bind, serve};
     use std::num::{NonZeroU64, NonZeroUsize};
     use std::{sync::Arc, time::Duration};
@@ -626,8 +618,8 @@ mod configurable_deadline_tests {
     impl BusinessIngest for NeverIngest {
         async fn ingest(
             &self,
-            _: kyubi_core::business::BusinessObservation,
-        ) -> Result<kyubi_core::business::DurableReceipt, IngestError> {
+            _: kyubi_business::business::BusinessObservation,
+        ) -> Result<kyubi_business::business::DurableReceipt, IngestError> {
             panic!("incomplete HTTP request must not be submitted")
         }
     }

@@ -244,7 +244,7 @@ impl RawReading {
     }
 }
 
-crate::kinds::record_kind!(RawReading, "RawPayload");
+crate::record_kind!(RawReading, "RawPayload");
 
 #[cfg(test)]
 mod tests {

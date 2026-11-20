@@ -2196,6 +2196,7 @@ dependencies = [
  "crossterm 0.28.1",
  "futures-core",
  "indicatif",
+ "kyubi-business",
  "kyubi-config",
  "kyubi-context",
  "kyubi-core",
@@ -2253,6 +2254,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-business"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "serde",
+ "sha2 0.11.0",
+ "thiserror",
+]
+
+[[package]]
 name = "kyubi-clr"
 version = "0.1.0"
 dependencies = [
@@ -2277,6 +2289,7 @@ name = "kyubi-command"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-business",
  "kyubi-core",
  "kyubi-process",
  "kyubi-wal",
@@ -2498,6 +2511,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "kyubi-business",
  "kyubi-command",
  "kyubi-command-mqtt",
  "kyubi-config",
@@ -2564,6 +2578,7 @@ dependencies = [
 name = "kyubi-ingest-json"
 version = "0.1.0"
 dependencies = [
+ "kyubi-business",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-process",
@@ -3496,6 +3511,7 @@ dependencies = [
 name = "native-http-json"
 version = "0.1.0"
 dependencies = [
+ "kyubi-business",
  "kyubi-config",
  "kyubi-core",
  "kyubi-fs",
@@ -3590,6 +3606,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "futures-util",
+ "kyubi-business",
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
@@ -5542,6 +5559,7 @@ dependencies = [
 name = "template-business"
 version = "0.1.0"
 dependencies = [
+ "kyubi-business",
  "kyubi-config",
  "kyubi-core",
  "kyubi-ingest-json",

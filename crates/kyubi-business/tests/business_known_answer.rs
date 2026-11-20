@@ -1,5 +1,6 @@
 //! Independent code 13 canonical vectors; all previous record encodings stay fixed.
-use kyubi_core::{Chain, EdgeId, Envelope, Hash32, LogId, Record, TimestampMs, business::*};
+use kyubi_business::business::*;
+use kyubi_core::{Chain, EdgeId, Envelope, Hash32, LogId, Record, TimestampMs};
 #[test]
 fn business_native_and_snapshot_vectors_are_frozen() {
     let fixtures = include_str!("fixtures/business-v1.txt");
@@ -50,7 +51,7 @@ fn business_native_and_snapshot_vectors_are_frozen() {
             payload,
         };
         value.validate().unwrap();
-        let envelope = chain.append(Record::BusinessObservation(value)).unwrap();
+        let envelope = chain.append(Record::of(&value).unwrap()).unwrap();
         assert_eq!(
             envelope.hash().to_string(),
             get(format!("business_env{}", index + 1))

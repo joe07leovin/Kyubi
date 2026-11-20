@@ -12,7 +12,8 @@ use crate::{
 fn invalid(reason: &'static str) -> ValueError {
     ValueError::InvalidCommand { reason }
 }
-pub(crate) fn identity_valid(actor: &ActorId) -> bool {
+/// An actor name a review accepts: 1 to 128 bytes, no control characters.
+pub fn identity_valid(actor: &ActorId) -> bool {
     !actor.as_str().trim().is_empty()
         && actor.as_str().len() <= 128
         && !actor.as_str().chars().any(char::is_control)
@@ -405,7 +406,11 @@ pub fn review(
     review_approver(&request.context, &policy.approvers, state.approver.as_ref())
 }
 
-pub(crate) fn review_request_context(
+/// Review a request's context against the policy: requester, policy, time and lifetime.
+///
+/// # Errors
+/// The refusal that applies first.
+pub fn review_request_context(
     context: &CommandContext,
     policy: Hash32,
     requesters: &[ActorId],
@@ -432,7 +437,11 @@ pub(crate) fn review_request_context(
     }
     Ok(())
 }
-pub(crate) fn review_approver(
+/// Review the approver: present, not the requester, valid and allowed.
+///
+/// # Errors
+/// The refusal that applies first.
+pub fn review_approver(
     context: &CommandContext,
     approvers: &[ActorId],
     authenticated: Option<&ActorId>,
@@ -736,4 +745,4 @@ impl std::fmt::Display for CommandAudit {
     }
 }
 
-crate::kinds::record_kind!(CommandAudit, "CommandAudit");
+crate::record_kind!(CommandAudit, "CommandAudit");

@@ -1,0 +1,20 @@
+[package]
+name = "kyubi-business"
+description = "Business records and actions: observations, action reviews, executions and their presentation section. Built on kyubi-core only; owns its record kinds."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-core.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+kyubi-core = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

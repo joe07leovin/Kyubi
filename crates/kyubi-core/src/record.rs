@@ -76,12 +76,6 @@ pub enum RecordType {
     RuntimeConfig = 11,
     /// Source origin/epoch and drained worker lifecycle.
     SourceLifecycle = 12,
-    /// Exact submitted business entity in the raw chain.
-    BusinessObservation = 13,
-    /// Business action request or review decision in the write chain.
-    BusinessActionAudit = 14,
-    /// Business resource claims, native outcomes and independent confirmation.
-    BusinessExecution = 15,
     /// Durable source replay boundary, sealed with its batch.
     SourcePosition = 16,
     /// Confirmed context snapshot in the sealed delivery chain.
@@ -114,9 +108,6 @@ impl RecordType {
             10 => Some(Self::CommandExecution),
             11 => Some(Self::RuntimeConfig),
             12 => Some(Self::SourceLifecycle),
-            13 => Some(Self::BusinessObservation),
-            14 => Some(Self::BusinessActionAudit),
-            15 => Some(Self::BusinessExecution),
             16 => Some(Self::SourcePosition),
             17 => Some(Self::ContextSnapshot),
             18 => Some(Self::Tick),
@@ -268,12 +259,6 @@ pub enum Record {
     RuntimeConfig(crate::runtime_config::RuntimeConfigChange),
     /// Source worker lifecycle, sealed in the raw chain.
     SourceLifecycle(crate::source_lifecycle::SourceLifecycle),
-    /// Business source entity, distinct from sensor readings.
-    BusinessObservation(crate::business::BusinessObservation),
-    /// Business action request or independently approved/refused decision.
-    BusinessActionAudit(crate::business_action_audit::BusinessActionAudit),
-    /// Business execution lifecycle in its separately owned write chain.
-    BusinessExecution(crate::business_execution::BusinessExecutionRecord),
     /// A kind this build does not read: verified, kept and copied unchanged, never dropped.
     Unknown(UnknownRecord),
 }
@@ -360,9 +345,6 @@ impl Record {
             Record::CommandExecution(_) => RecordType::CommandExecution,
             Record::RuntimeConfig(_) => RecordType::RuntimeConfig,
             Record::SourceLifecycle(_) => RecordType::SourceLifecycle,
-            Record::BusinessObservation(_) => RecordType::BusinessObservation,
-            Record::BusinessActionAudit(_) => RecordType::BusinessActionAudit,
-            Record::BusinessExecution(_) => RecordType::BusinessExecution,
         })
     }
 
@@ -403,9 +385,6 @@ impl Record {
             Record::CommandExecution(audit) => audit.encode_body(enc),
             Record::RuntimeConfig(audit) => audit.encode_body(enc),
             Record::SourceLifecycle(audit) => audit.encode_body(enc),
-            Record::BusinessObservation(value) => value.encode_body(enc),
-            Record::BusinessActionAudit(value) => value.encode_body(enc),
-            Record::BusinessExecution(value) => value.encode_body(enc),
         }
     }
 
@@ -435,9 +414,6 @@ impl Record {
             | RecordType::BindingDefinition
             | RecordType::SettingsRevision
             | RecordType::RulesPackRevision => Record::Rules(body(name, dec)?),
-            RecordType::BusinessExecution => Record::BusinessExecution(body(name, dec)?),
-            RecordType::BusinessActionAudit => Record::BusinessActionAudit(body(name, dec)?),
-            RecordType::BusinessObservation => Record::BusinessObservation(body(name, dec)?),
             RecordType::ContextSnapshot => Record::ContextSnapshot(body(name, dec)?),
             RecordType::SourcePosition => Record::SourcePosition(body(name, dec)?),
             RecordType::AccessAudit => Record::AccessAudit(body(name, dec)?),
@@ -498,17 +474,12 @@ mod tests {
                 RecordType::CommandExecution,
                 RecordType::RuntimeConfig,
                 RecordType::SourceLifecycle,
-                RecordType::BusinessObservation,
-                RecordType::BusinessActionAudit,
-                RecordType::BusinessExecution,
                 RecordType::SourcePosition,
                 RecordType::ContextSnapshot,
                 RecordType::AccessAudit,
             ]
             .map(RecordType::code),
-            [
-                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 64
-            ]
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 17, 64]
         );
         assert_eq!(
             [CheckOutcome::Pass, CheckOutcome::Flagged].map(CheckOutcome::code),
@@ -527,7 +498,7 @@ mod tests {
     }
 
     /// Every record kind. The match below does not compile until a new kind is listed here.
-    const EVERY_RECORD_TYPE: [RecordType; 32] = {
+    const EVERY_RECORD_TYPE: [RecordType; 29] = {
         use RecordType::*;
         [
             RawPayload,
@@ -542,9 +513,6 @@ mod tests {
             CommandExecution,
             RuntimeConfig,
             SourceLifecycle,
-            BusinessObservation,
-            BusinessActionAudit,
-            BusinessExecution,
             SourcePosition,
             ContextSnapshot,
             Tick,
@@ -579,9 +547,6 @@ mod tests {
             | CommandExecution
             | RuntimeConfig
             | SourceLifecycle
-            | BusinessObservation
-            | BusinessActionAudit
-            | BusinessExecution
             | SourcePosition
             | ContextSnapshot
             | Tick

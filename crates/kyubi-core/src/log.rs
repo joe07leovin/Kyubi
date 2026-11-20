@@ -165,11 +165,16 @@ impl LogId {
         enc.finish()
     }
 
-    pub(crate) fn encode(&self, enc: &mut Encoder) {
+    /// Writes the log's canonical encoding.
+    pub fn encode(&self, enc: &mut Encoder) {
         enc.text(self.edge.as_str()).u8(self.kind.code());
     }
 
-    pub(crate) fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+    /// Reads a log's canonical encoding.
+    ///
+    /// # Errors
+    /// The bytes are truncated or name an invalid edge or log kind.
+    pub fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
         Ok(Self {
             edge: EdgeId::new(dec.text()?)?,
             kind: dec.code("log kind", LogKind::from_code)?,
@@ -232,12 +237,17 @@ pub struct RecordRef {
 }
 
 impl RecordRef {
-    pub(crate) fn encode(&self, enc: &mut Encoder) {
+    /// Writes the reference's canonical encoding: its log, then its sequence.
+    pub fn encode(&self, enc: &mut Encoder) {
         self.log.encode(enc);
         enc.u64(self.seq.get());
     }
 
-    pub(crate) fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+    /// Reads a reference's canonical encoding.
+    ///
+    /// # Errors
+    /// The bytes are truncated or hold an invalid log or a zero sequence.
+    pub fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
         Ok(Self {
             log: LogId::decode(dec)?,
             seq: SeqId::new(dec.u64()?)?,

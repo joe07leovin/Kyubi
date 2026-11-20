@@ -101,3 +101,32 @@ Core lines: 20,963 (ceiling 21,000 until 3e).
 Affected run (69 crates, 43 min): fmt ok, clippy ok, architecture ok (28), tests 2,278 passed,
 1 failed: the storage refusal above. `AFFECTED RUN FAILED: base origin/main, 69 crates, head fc08c79`
 for that one only.
+
+### 3d.1 business -> kyubi-business
+Moved unchanged (imports only): business, business_action, business_action_audit,
+business_execution, business_presentation; their tests and the three business known-answer
+files (tools/kat/check.py follows them). Groups confirmed from uses: business uses only the core
+(commands are still in it). Core: the three `Record` variants and `RecordType` codes 13-15
+leave the closed list; `kinds.toml` names kyubi-business as their owner; the core keeps them
+as unopened bytes and readers open them with `open::<T>()` (kyubi-command coordinator,
+kyubi-gateway evidence, kyubi-base inspect, log view and business run). Made public for the
+owner: `record_kind!`, `RecordRef`/`LogId` encode and decode, three command review helpers.
+Inspect evidence now carries `Kind` (shown with the same names). New: `RecordKind::is(&kind)`
+(tell without opening), `BusinessError::Unreadable`. `CORE_FAMILY` gains kyubi-business
+(feature); `STILL_IN_CORE` 38 -> 33; `STILL_NAMED` loses (record.rs, business).
+Edited tests (owner rule 2026-11-20: how a record is built or matched, never what is
+asserted): kyubi-business tests/business_action.rs, business_execution.rs,
+business_known_answer.rs (moved; `Record::of`); kyubi-command tests/business.rs,
+business_coordinator.rs (`Record::of`); kyubi-gateway tests/business_evidence.rs (`Record::of`,
+`open`, fixture path); kyubi-base src/inspect.rs tests (`Record::of`, fixture paths),
+src/run_business.rs tests (`Record::of` builds one assert's expected record; `open`);
+kyubi-tui tests/inspect.rs, shell.rs (evidence kind built as `Kind`). Import paths only:
+template-business, kyubi-ingest-json, native-http-json, kyubi-base support, business_worker.
+For the reviewer: kyubi-core src/record.rs `codes_are_fixed` and `EVERY_RECORD_TYPE` drop codes
+13-15 from their expected lists (the closed list shrank). Those codes stay frozen by
+kinds.toml (rule 6 test) and the moved business known-answer files.
+Reach after: kyubi-core 69 of 73, kyubi-business 18 (design target ~7; kyubi-base uses it, and
+every role and the program depend on kyubi-base). Core lines 19,429.
+Affected run (73 crates, 45 min): fmt ok, clippy ok, architecture ok (28), tests 2,292 passed,
+1 failed: the storage refusal above. `AFFECTED RUN FAILED: base origin/main, 73 crates, head 327e9fc`
+for that one only.

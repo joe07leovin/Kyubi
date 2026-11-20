@@ -1,5 +1,5 @@
 //! Bounded, read-only evidence browsing. Storage decoding remains in the existing WAL adapter.
-use crate::{Hash32, LogId, LogKind, RecordRef, RecordType, SeqId, TimestampMs};
+use crate::{Hash32, Kind, LogId, LogKind, RecordRef, SeqId, TimestampMs};
 /// Compatibility default for summaries per page; explicit policy may choose another budget.
 pub const PAGE_LIMIT: usize = crate::configuration::DEFAULT_INSPECTION_PAGE_RECORDS;
 /// Compatibility default for records scanned; explicit policy may choose another budget.
@@ -42,7 +42,7 @@ pub struct Evidence {
     /// Previous envelope hash; not a full-chain verification claim.
     pub previous: Hash32,
     /// Original canonical record kind.
-    pub kind: RecordType,
+    pub kind: Kind,
     /// Local recorded time, where the record defines one.
     pub at: Option<TimestampMs>,
     /// Original device identity, not a current mapping overlay.
@@ -181,12 +181,12 @@ impl Filter {
                 .as_ref()
                 .is_some_and(|s| s.to_lowercase().contains(value)),
             "entity" => {
-                e.kind == RecordType::BusinessObservation
+                e.business.is_some()
                     && e.details
                         .iter()
                         .any(|(key, kind)| key == "Entity kind" && kind.eq_ignore_ascii_case(value))
             }
-            "kind" => format!("{:?}", e.kind).to_lowercase().contains(value),
+            "kind" => e.kind.describe().to_lowercase().contains(value),
             _ => format!(
                 "{} {:?} {:?} {:?} {:?}",
                 e.summary, e.device, e.channel, e.command, e.details

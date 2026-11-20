@@ -658,7 +658,7 @@ impl InspectApp {
                         if work_orders {
                             String::new()
                         } else {
-                            format!("{:<16?} ", row.kind)
+                            format!("{:<16} ", row.kind)
                         },
                         row.summary
                     )
@@ -717,7 +717,7 @@ impl InspectApp {
                 }
             } else {
                 text.push_str(&format!(
-                    "{}\nKind: {:?}\nLocal time ms: {:?}\nHash: {}\nPrevious: {}\n\n",
+                    "{}\nKind: {}\nLocal time ms: {:?}\nHash: {}\nPrevious: {}\n\n",
                     row.reference,
                     row.kind,
                     row.at.map(|t| t.get()),

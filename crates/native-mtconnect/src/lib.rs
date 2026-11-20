@@ -54,12 +54,12 @@ impl Peer {
         query: Vec<(&str, String)>,
     ) -> Result<xml::Document, SourceFailure> {
         let plan = ReadPlan::get(
-            vec![kyubi_core::business::IdentityPart::new(path).map_err(config)?],
+            vec![kyubi_business::business::IdentityPart::new(path).map_err(config)?],
             query
                 .into_iter()
                 .map(|(k, v)| {
                     Ok((
-                        kyubi_core::business::IdentityPart::new(k).map_err(config)?,
+                        kyubi_business::business::IdentityPart::new(k).map_err(config)?,
                         v,
                     ))
                 })

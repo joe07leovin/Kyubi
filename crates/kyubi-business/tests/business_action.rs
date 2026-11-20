@@ -3,8 +3,8 @@
     reason = "Fixture construction deliberately panics on invalid test data"
 )]
 //! Business intent identity and shared request-context validation.
-use kyubi_core::business::{IdentityPart, MAX_PAYLOAD_BYTES, Revision};
-use kyubi_core::business_action::{BusinessActionRequest, BusinessTarget};
+use kyubi_business::business::{IdentityPart, MAX_PAYLOAD_BYTES, Revision};
+use kyubi_business::business_action::{BusinessActionRequest, BusinessTarget};
 use kyubi_core::command::{CommandContext, CommandId};
 use kyubi_core::{ActorId, Hash32, TimestampMs};
 
@@ -158,9 +158,9 @@ fn invalid_context_and_unbounded_parameters_are_refused() {
     );
 }
 
-fn policy() -> kyubi_core::business_action::BusinessActionPolicy {
+fn policy() -> kyubi_business::business_action::BusinessActionPolicy {
     use std::num::NonZeroU32;
-    kyubi_core::business_action::BusinessActionPolicy {
+    kyubi_business::business_action::BusinessActionPolicy {
         target: target(),
         action: part("reschedule"),
         digest: context().policy,
@@ -171,9 +171,9 @@ fn policy() -> kyubi_core::business_action::BusinessActionPolicy {
         max_observation_age_ms: NonZeroU32::new(20).unwrap(),
     }
 }
-fn state() -> kyubi_core::business_action::BusinessActionReview {
-    use kyubi_core::business::*;
-    use kyubi_core::business_action::*;
+fn state() -> kyubi_business::business_action::BusinessActionReview {
+    use kyubi_business::business::*;
+    use kyubi_business::business_action::*;
     let payload = b"{}".to_vec();
     BusinessActionReview {
         now: TimestampMs::new(110),
@@ -210,7 +210,7 @@ fn state() -> kyubi_core::business_action::BusinessActionReview {
 }
 #[test]
 fn business_review_requires_independent_approval_and_fresh_matching_wal_evidence() {
-    use kyubi_core::business_action::review;
+    use kyubi_business::business_action::review;
     use kyubi_core::command::CommandRefusal as R;
     assert_eq!(review(&original(), Some(&policy()), &state()), Ok(()));
     assert_eq!(review(&original(), None, &state()), Err(R::NotAllowlisted));
@@ -283,7 +283,7 @@ fn business_review_requires_independent_approval_and_fresh_matching_wal_evidence
                 .push(0),
             "deleted" => {
                 state.observation.as_mut().unwrap().observation.operation =
-                    kyubi_core::business::Operation::Deleted
+                    kyubi_business::business::Operation::Deleted
             }
             "stale" => {
                 state.observation.as_mut().unwrap().observation.received_at = TimestampMs::new(89)
@@ -334,7 +334,7 @@ fn business_review_requires_independent_approval_and_fresh_matching_wal_evidence
 
 #[test]
 fn audit_bytes_match_independent_vectors_and_reject_invalid_references() {
-    use kyubi_core::business_action_audit::BusinessActionAudit as Audit;
+    use kyubi_business::business_action_audit::BusinessActionAudit as Audit;
     use kyubi_core::{Chain, EdgeId, Envelope, LogId, LogKind, Record, RecordRef, SeqId};
     let edge = EdgeId::new("action-test").unwrap();
     let log = LogId {
@@ -374,7 +374,7 @@ fn audit_bytes_match_independent_vectors_and_reject_invalid_references() {
     );
     let snapshot = request(
         target(),
-        Revision::Content(kyubi_core::business::payload_digest(b"{}").unwrap()),
+        Revision::Content(kyubi_business::business::payload_digest(b"{}").unwrap()),
         "reschedule",
         b"{}".to_vec(),
         context(),
@@ -401,7 +401,7 @@ fn audit_bytes_match_independent_vectors_and_reject_invalid_references() {
     .into_iter()
     .enumerate()
     {
-        let envelope = chain.append(Record::BusinessActionAudit(event)).unwrap();
+        let envelope = chain.append(Record::of(&event).unwrap()).unwrap();
         assert_eq!(
             envelope.hash().to_string(),
             get(format!("action_env{}", index + 1))

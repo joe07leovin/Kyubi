@@ -334,7 +334,7 @@ fn model_class_link_returns_to_the_selected_equipment_and_preserves_configure() 
 
 #[test]
 fn business_groups_connections_and_keeps_the_latest_revision_per_record() {
-    use kyubi_core::{EdgeId, Hash32, LogId, RecordRef, RecordType, SeqId, inspect::*};
+    use kyubi_core::{EdgeId, Hash32, Kind, LogId, RecordRef, SeqId, inspect::*};
     use kyubi_tui::inspect::{Job, Reply};
     let mut shell = Shell::new(
         Box::new(fake::Fake {
@@ -353,7 +353,7 @@ fn business_groups_connections_and_keeps_the_latest_revision_per_record() {
             },
             hash: Hash32::from_bytes([0; 32]),
             previous: Hash32::from_bytes([0; 32]),
-            kind: RecordType::BusinessObservation,
+            kind: Kind::of("BusinessObservation", 1).unwrap(),
             at: None,
             device: None,
             channel: None,

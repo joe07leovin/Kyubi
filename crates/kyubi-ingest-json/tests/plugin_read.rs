@@ -184,9 +184,9 @@ fn aggregate_payload_and_shared_page_conflict_rules_cannot_be_bypassed() {
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>()
         .into();
-    conflicting["content_digest"] = kyubi_core::business::content_digest(
-        kyubi_core::business::Operation::Upsert,
-        kyubi_core::business::PayloadKind::Json,
+    conflicting["content_digest"] = kyubi_business::business::content_digest(
+        kyubi_business::business::Operation::Upsert,
+        kyubi_business::business::PayloadKind::Json,
         payload,
     )
     .unwrap()

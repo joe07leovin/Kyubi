@@ -1,9 +1,9 @@
 //! Durable business execution evidence; vendor behavior stays in its adapter.
 use crate::business::{IdentityPart, Revision};
 use crate::business_action::BusinessActionObservation;
-use crate::command::identity_valid;
-use crate::encoding::{Decoder, Encoder};
-use crate::{ActorId, DecodeError, Hash32, LogKind, RecordRef, TimestampMs, ValueError};
+use kyubi_core::command::identity_valid;
+use kyubi_core::{ActorId, DecodeError, Hash32, LogKind, RecordRef, TimestampMs, ValueError};
+use kyubi_core::{Decoder, Encoder};
 
 /// Compact reference to verified normal-source evidence. The application must
 /// resolve the reference and match its exact resource before constructing it.
@@ -288,4 +288,4 @@ impl std::fmt::Display for BusinessExecutionRecord {
     }
 }
 
-crate::kinds::record_kind!(BusinessExecutionRecord, "BusinessExecution");
+kyubi_core::record_kind!(BusinessExecutionRecord, "BusinessExecution");

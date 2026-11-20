@@ -14,10 +14,10 @@ pub mod plugin;
 pub mod plugin_host;
 pub mod receipt;
 pub mod tls_profile;
-use kyubi_core::{
-    Hash32,
-    business::{self, IdentityPart, ObservationIdentity, Operation, PayloadKind, Revision},
+use kyubi_business::business::{
+    self, IdentityPart, ObservationIdentity, Operation, PayloadKind, Revision,
 };
+use kyubi_core::Hash32;
 use serde::{Deserialize, Serialize};
 
 /// Upper bound on an encoded submission (hex expands bytes twofold).

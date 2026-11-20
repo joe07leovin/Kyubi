@@ -135,6 +135,12 @@ pub(crate) fn listed_type(name: &str) -> Option<crate::RecordType> {
     crate::RecordType::from_code(row.0)
 }
 
+impl std::fmt::Display for Kind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.describe())
+    }
+}
+
 impl PartialEq<crate::RecordType> for Kind {
     fn eq(&self, other: &crate::RecordType) -> bool {
         self.code() == other.code() && matches!(self, Kind::Code(_))
@@ -147,6 +153,11 @@ pub trait RecordKind: Sized {
     const NAMES: &'static [&'static str];
     /// Version written for a named kind.
     const VERSION: u32 = 1;
+
+    /// Whether a record of `kind` is one of this type's, told without opening it.
+    fn is(kind: &Kind) -> bool {
+        kind.name().is_some_and(|name| Self::NAMES.contains(&name))
+    }
 
     /// Which of `NAMES` this value is stored as.
     fn name(&self) -> &'static str {
@@ -171,22 +182,23 @@ pub trait RecordKind: Sized {
     }
 }
 
-/// A record kind with one listed name, encoded and decoded by the type's own codec.
+/// A record kind with one listed name, encoded and decoded by the type's own `encode` and
+/// `decode`; used by the crate that owns the kind.
+#[macro_export]
 macro_rules! record_kind {
     ($ty:ty, $name:literal) => {
         impl $crate::kinds::RecordKind for $ty {
             const NAMES: &'static [&'static str] = &[$name];
-            fn encode_body(&self, enc: &mut $crate::encoding::Encoder) {
+            fn encode_body(&self, enc: &mut $crate::Encoder) {
                 self.encode(enc);
             }
             fn decode_body(
                 _: &str,
                 _: u32,
-                dec: &mut $crate::encoding::Decoder<'_>,
-            ) -> Result<Self, $crate::error::DecodeError> {
+                dec: &mut $crate::Decoder<'_>,
+            ) -> Result<Self, $crate::DecodeError> {
                 Self::decode(dec)
             }
         }
     };
 }
-pub(crate) use record_kind;

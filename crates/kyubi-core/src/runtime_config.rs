@@ -135,4 +135,4 @@ impl std::fmt::Display for RuntimeConfigChange {
     }
 }
 
-crate::kinds::record_kind!(RuntimeConfigChange, "RuntimeConfig");
+crate::record_kind!(RuntimeConfigChange, "RuntimeConfig");

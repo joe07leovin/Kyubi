@@ -709,33 +709,44 @@ impl Line {
                 time: None,
                 what: What::Other(format!("{:?}", value.kind())),
             },
-            Record::Unknown(value) => Self {
-                id,
-                time: None,
-                what: What::Other(value.kind().describe()),
-            },
-            Record::BusinessExecution(value) => Self {
-                id,
-                time: Some(value.at()),
-                what: What::Other(value.to_string()),
-            },
-            Record::BusinessActionAudit(value) => Self {
-                id,
-                time: Some(value.at()),
-                what: What::Other(value.to_string()),
-            },
-            Record::BusinessObservation(value) => Self {
-                id,
-                time: Some(value.received_at),
-                what: What::Other(format!(
-                    "business {}/{}/{} revision {:?} ({} bytes)",
-                    value.identity.scope.as_str(),
-                    value.identity.instance.as_str(),
-                    value.identity.external_id.as_str(),
-                    value.identity.revision,
-                    value.payload.len()
-                )),
-            },
+            Record::Unknown(unknown) => {
+                use kyubi_business::{
+                    business::BusinessObservation, business_action_audit::BusinessActionAudit,
+                    business_execution::BusinessExecutionRecord,
+                };
+                if let Some(Ok(value)) = envelope.open::<BusinessExecutionRecord>() {
+                    Self {
+                        id,
+                        time: Some(value.at()),
+                        what: What::Other(value.to_string()),
+                    }
+                } else if let Some(Ok(value)) = envelope.open::<BusinessActionAudit>() {
+                    Self {
+                        id,
+                        time: Some(value.at()),
+                        what: What::Other(value.to_string()),
+                    }
+                } else if let Some(Ok(value)) = envelope.open::<BusinessObservation>() {
+                    Self {
+                        id,
+                        time: Some(value.received_at),
+                        what: What::Other(format!(
+                            "business {}/{}/{} revision {:?} ({} bytes)",
+                            value.identity.scope.as_str(),
+                            value.identity.instance.as_str(),
+                            value.identity.external_id.as_str(),
+                            value.identity.revision,
+                            value.payload.len()
+                        )),
+                    }
+                } else {
+                    Self {
+                        id,
+                        time: None,
+                        what: What::Other(unknown.kind().describe()),
+                    }
+                }
+            }
             Record::SourcePosition(event) => Self {
                 id,
                 time: Some(event.at),

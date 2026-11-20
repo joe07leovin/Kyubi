@@ -1,6 +1,6 @@
 //! Durable delivery uses exact bytes, bounded receipts and explicit ambiguity.
 #![allow(clippy::unwrap_used)]
-use kyubi_core::business::DeliveryKey;
+use kyubi_business::business::DeliveryKey;
 use kyubi_ingest_json::{delivery::*, http_read::HttpReadLimits, outbox::*};
 use std::{
     net::SocketAddr,

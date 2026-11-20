@@ -1,10 +1,10 @@
 //! Business action intent, independent of vendor APIs and execution adapters.
-use crate::ValueError;
 use crate::business::{BusinessObservation, Operation};
 use crate::business::{IdentityPart, Revision, payload_digest};
-use crate::command::{CommandContext, CommandId};
-use crate::command::{CommandRefusal, review_approver, review_request_context};
-use crate::{ActorId, Hash32, LogKind, RecordRef, TimestampMs};
+use kyubi_core::ValueError;
+use kyubi_core::command::{CommandContext, CommandId};
+use kyubi_core::command::{CommandRefusal, review_approver, review_request_context};
+use kyubi_core::{ActorId, Hash32, LogKind, RecordRef, TimestampMs};
 use std::num::NonZeroU32;
 
 /// Exact resource ownership, independent of vendor URLs and location paths.
@@ -208,7 +208,7 @@ impl BusinessActionRequest {
             && self.parameters == other.parameters
             && self.context.same_intent(&other.context)
     }
-    pub(crate) fn encode(&self, enc: &mut crate::encoding::Encoder) {
+    pub(crate) fn encode(&self, enc: &mut kyubi_core::Encoder) {
         enc.text(self.id.as_str());
         for part in [
             &self.target.scope,
@@ -236,12 +236,12 @@ impl BusinessActionRequest {
             .hash(&self.context.policy);
     }
     pub(crate) fn decode(
-        dec: &mut crate::encoding::Decoder<'_>,
-    ) -> Result<Self, crate::DecodeError> {
+        dec: &mut kyubi_core::Decoder<'_>,
+    ) -> Result<Self, kyubi_core::DecodeError> {
         let id = CommandId::new(dec.text()?)?;
         let mut part = || {
             IdentityPart::new(dec.text()?)
-                .map_err(|_| crate::DecodeError::from(ValueError::InvalidBusiness))
+                .map_err(|_| kyubi_core::DecodeError::from(ValueError::InvalidBusiness))
         };
         let target = BusinessTarget {
             scope: part()?,

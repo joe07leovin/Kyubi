@@ -54,7 +54,7 @@ pub struct Declaration {
 }
 
 /// Business registers its presentation as the `business` section of an adapter declaration.
-impl crate::DeclarationSection for Declaration {
+impl kyubi_core::DeclarationSection for Declaration {
     const NAME: &'static str = "business";
 
     fn check(&self) -> Result<(), String> {

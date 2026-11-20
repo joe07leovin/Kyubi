@@ -2,7 +2,7 @@
 //!
 //! Submission hashes identify external revisions/content; canonical WAL
 //! envelopes additionally seal receipt and configuration attribution.
-use crate::id::Hash32;
+use kyubi_core::Hash32;
 use sha2::{Digest, Sha256};
 
 /// Maximum submitted entity size, in bytes.
@@ -245,6 +245,9 @@ impl PageGate {
 /// Contract validation failures.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum BusinessError {
+    /// A sealed business record whose body this build cannot read.
+    #[error("sealed business record cannot be read: {0}")]
+    Unreadable(kyubi_core::DecodeError),
     /// Submitted bytes or revision disagree with their digest.
     #[error("business content/revision digest mismatch")]
     ContentMismatch,
@@ -271,7 +274,7 @@ pub enum BusinessError {
     PayloadTooLarge,
 }
 
-crate::kinds::record_kind!(BusinessObservation, "BusinessObservation");
+kyubi_core::record_kind!(BusinessObservation, "BusinessObservation");
 
 #[cfg(test)]
 mod tests {
@@ -384,7 +387,7 @@ pub struct BusinessObservation {
     /// Advisory source update time.
     pub source_updated_at_ms: Option<i64>,
     /// Locally assigned receipt time, never accepted from a connector.
-    pub received_at: crate::TimestampMs,
+    pub received_at: kyubi_core::TimestampMs,
     /// Upsert or explicit source tombstone.
     pub operation: Operation,
     /// Declared submitted byte representation.
@@ -411,7 +414,7 @@ impl BusinessObservation {
         }
         Ok(())
     }
-    pub(crate) fn encode(&self, enc: &mut crate::encoding::Encoder) {
+    pub(crate) fn encode(&self, enc: &mut kyubi_core::Encoder) {
         for part in [
             &self.identity.scope,
             &self.identity.instance,
@@ -443,11 +446,11 @@ impl BusinessObservation {
             .hash(&self.content_digest);
     }
     pub(crate) fn decode(
-        dec: &mut crate::encoding::Decoder<'_>,
-    ) -> Result<Self, crate::DecodeError> {
-        let invalid = || crate::error::ValueError::InvalidBusiness;
+        dec: &mut kyubi_core::Decoder<'_>,
+    ) -> Result<Self, kyubi_core::DecodeError> {
+        let invalid = || kyubi_core::ValueError::InvalidBusiness;
         let mut part =
-            || IdentityPart::new(dec.text()?).map_err(|_| crate::DecodeError::from(invalid()));
+            || IdentityPart::new(dec.text()?).map_err(|_| kyubi_core::DecodeError::from(invalid()));
         let scope = part()?;
         let instance = part()?;
         let entity_kind = part()?;
@@ -459,7 +462,7 @@ impl BusinessObservation {
         };
         let config_digest = dec.hash()?;
         let source_updated_at_ms = dec.opt_i64()?;
-        let received_at = crate::TimestampMs::new(dec.i64()?);
+        let received_at = kyubi_core::TimestampMs::new(dec.i64()?);
         let operation = match dec.u8()? {
             0 => Operation::Upsert,
             1 => Operation::Deleted,
@@ -501,7 +504,7 @@ pub struct DurableReceipt {
     /// Matching identity/content for page completion.
     pub key: DeliveryKey,
     /// Original sealed location, even after redelivery.
-    pub record: crate::RecordRef,
+    pub record: kyubi_core::RecordRef,
     /// Original envelope hash.
     pub hash: Hash32,
     /// True when returning an already sealed revision.
@@ -548,10 +551,11 @@ impl DurableIndex {
     /// The observation is invalid, conflicts with a sealed identity, or would exceed index capacity.
     pub fn remember(
         &mut self,
-        log: &crate::LogId,
-        envelope: &crate::Envelope,
+        log: &kyubi_core::LogId,
+        envelope: &kyubi_core::Envelope,
     ) -> Result<(), BusinessError> {
-        if let crate::Record::BusinessObservation(value) = envelope.record() {
+        if let Some(value) = envelope.open::<BusinessObservation>() {
+            let value = value.map_err(BusinessError::Unreadable)?;
             value.validate()?;
             let key = DeliveryKey {
                 identity: value.identity.digest(),
@@ -562,7 +566,7 @@ impl DurableIndex {
                     key.identity,
                     DurableReceipt {
                         key,
-                        record: crate::RecordRef {
+                        record: kyubi_core::RecordRef {
                             log: log.clone(),
                             seq: envelope.id(),
                         },

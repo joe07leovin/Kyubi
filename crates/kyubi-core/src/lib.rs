@@ -54,10 +54,6 @@ pub mod adapter_source;
 pub mod adapter_write;
 mod alarm;
 mod backfill;
-pub mod business;
-pub mod business_action;
-pub mod business_action_audit;
-pub mod business_execution;
 mod chain;
 mod channel;
 pub mod command;
@@ -154,8 +150,6 @@ pub mod installed_sources;
 pub mod adapter_versions;
 
 pub mod presentation;
-
-pub mod business_presentation;
 
 /// Host pacing and failure controls, independent of installed protocols.
 pub mod fault_control;

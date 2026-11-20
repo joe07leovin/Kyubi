@@ -282,4 +282,4 @@ impl std::fmt::Display for CommandExecutionRecord {
     }
 }
 
-crate::kinds::record_kind!(CommandExecutionRecord, "CommandExecution");
+crate::record_kind!(CommandExecutionRecord, "CommandExecution");

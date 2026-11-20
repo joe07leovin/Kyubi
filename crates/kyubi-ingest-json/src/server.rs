@@ -1,6 +1,6 @@
 //! Restricted HTTP/1.1 ingress: one POST per connection, no transfer encoding,
 //! no browser/CORS API, no public bind and no independent WAL writer.
-use kyubi_core::business::{BusinessError, BusinessIngest, IngestError};
+use kyubi_business::business::{BusinessError, BusinessIngest, IngestError};
 use std::{
     net::SocketAddr,
     sync::Arc,

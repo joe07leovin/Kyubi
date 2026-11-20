@@ -76,17 +76,17 @@ owner = "kyubi-core"
 [[kind]]
 code = 13
 name = "BusinessObservation"
-owner = "kyubi-core"
+owner = "kyubi-business"
 
 [[kind]]
 code = 14
 name = "BusinessActionAudit"
-owner = "kyubi-core"
+owner = "kyubi-business"
 
 [[kind]]
 code = 15
 name = "BusinessExecution"
-owner = "kyubi-core"
+owner = "kyubi-business"
 
 [[kind]]
 code = 16

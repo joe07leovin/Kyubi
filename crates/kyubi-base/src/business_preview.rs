@@ -67,7 +67,7 @@ impl Summary {
         })
     }
     fn display(self) -> anyhow::Result<String> {
-        use kyubi_core::business::IdentityPart;
+        use kyubi_business::business::IdentityPart;
         let scope = IdentityPart::new(self.scope)?;
         let instance = IdentityPart::new(self.instance)?;
         let resource = IdentityPart::new(self.resource)?;
@@ -207,8 +207,8 @@ fn adapter_command(
                 .find(|p| p.digest == definition.connection.digest)?;
             let presentation = match package
                 .manifest
-                .section::<kyubi_core::business_presentation::Declaration>()
-            {
+                .section::<kyubi_business::business_presentation::Declaration>(
+            ) {
                 Ok(presentation) => presentation?,
                 Err(error) => return Some(Err(error)),
             };

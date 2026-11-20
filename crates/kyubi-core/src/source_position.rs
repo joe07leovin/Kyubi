@@ -104,7 +104,7 @@ pub fn last_sealed<'a>(
     })
 }
 
-crate::kinds::record_kind!(SourcePosition, "SourcePosition");
+crate::record_kind!(SourcePosition, "SourcePosition");
 
 #[cfg(test)]
 mod tests {

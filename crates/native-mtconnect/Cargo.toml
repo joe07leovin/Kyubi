@@ -11,6 +11,7 @@ package = true
 name = "native-mtconnect"
 path = "src/main.rs"
 [dependencies]
+kyubi-business.workspace = true
 kyubi-ingest-json.workspace = true
 quick-xml.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["std"] }

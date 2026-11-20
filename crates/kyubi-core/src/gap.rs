@@ -91,7 +91,7 @@ impl DataGap {
     }
 }
 
-crate::kinds::record_kind!(DataGap, "DataGap");
+crate::record_kind!(DataGap, "DataGap");
 
 #[cfg(test)]
 mod tests {

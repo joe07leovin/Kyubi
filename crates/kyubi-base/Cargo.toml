@@ -11,6 +11,7 @@ publish.workspace = true
 test-support = []
 
 [dependencies]
+kyubi-business.workspace = true
 thiserror.workspace = true
 kyubi-context.workspace = true
 kyubi-profiler.workspace = true

@@ -4,7 +4,7 @@ use crate::{
     json::UniqueValue,
     plugin::read::{DecodedPage, PageBinding, PageLimits},
 };
-use kyubi_core::business::{self, IdentityPart, Operation, PayloadKind};
+use kyubi_business::business::{self, IdentityPart, Operation, PayloadKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
 use std::{collections::BTreeMap, num::NonZeroU8};
