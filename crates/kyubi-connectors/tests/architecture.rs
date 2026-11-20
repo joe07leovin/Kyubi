@@ -1360,3 +1360,28 @@ fn record_kinds_are_decoded_only_by_their_owner() {
         }
     }
 }
+
+/// Infrastructure sits below the features: fs, wal, process and config depend on no feature
+/// crate in any way (normal, build or dev). A test that needs a feature lives in a crate above.
+#[test]
+fn infrastructure_depends_on_no_feature_crate_even_in_tests() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let features: BTreeSet<&str> = CORE_FAMILY
+        .iter()
+        .filter(|(_, tier)| *tier == Tier::Feature)
+        .map(|(name, _)| *name)
+        .collect();
+    for name in [FS, "kyubi-wal", PROCESS, CONFIG] {
+        let crossing: Vec<_> = ws[name]
+            .dependencies
+            .iter()
+            .filter(|d| features.contains(d.name.as_str()))
+            .map(|d| d.name.as_str())
+            .collect();
+        assert!(
+            crossing.is_empty(),
+            "{name} depends on feature crates {crossing:?}; move the test above both"
+        );
+    }
+}

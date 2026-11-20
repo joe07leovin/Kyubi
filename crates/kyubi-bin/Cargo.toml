@@ -37,6 +37,7 @@ toml.workspace = true
 
 [dev-dependencies]
 kyubi-command-contract = { workspace = true, features = ["test-support"] }
+crc32c.workspace = true
 anyhow.workspace = true
 kyubi-config = { workspace = true, features = ["test-support"] }
 kyubi-context.workspace = true

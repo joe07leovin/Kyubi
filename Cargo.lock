@@ -2233,6 +2233,7 @@ name = "kyubi-bin"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "crc32c",
  "kyubi-base",
  "kyubi-command-contract",
  "kyubi-config",
@@ -3155,7 +3156,6 @@ dependencies = [
  "async-trait",
  "crc32c",
  "futures-core",
- "kyubi-command-contract",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-wal",
