@@ -12,7 +12,6 @@ sample plant does not have.
 | model.html | Model, Plant tab | the real plant as an explorer tree (place folders, machines, signals); selected machine's measures (kind, from, trend, now, age); connects and definition |
 | types.html | Model, Ontology tab | the definitions as a graph (is a, has part, can act on); selected definition's must / can / must not have |
 | decisions.html | Decisions | one place for everything a person decides (names, rules, ontology, writes): grouped, one action per row, one confirm |
-| source.html | Source detail | one adapter: health now, plant side, what it feeds, package |
 | setup.html?step=1..6 | Set-up Form | set up a site in six steps: Name, Schema (how Kyubi exposes the site, editable levels and machine types), Sources (this site's list; add from network suggestions or NuGet-style adapter cards; settings open in place, step=33), Tag names, Outputs (same shape; used by your other sites), Check and sign (one group per step with Edit) |
 | tokens.html | Dial tokens | grounds, inks, edges, markers |
 
@@ -41,3 +40,6 @@ More screens (owner 2026-11-20, afternoon):
 | teach.html | Teach something new | Ask, templates, learning packs, bring your own (ONNX, ML platform) |
 | settings.html, settings-git.html | Settings | people and roles, on duty, reach them by (notify adapters); Git sync both ways, changes from Git wait in Decisions |
 Rules carry no pipelines or node editors: the asked sentence plus When / Only if / Do cards. Notify (Teams, Slack, email, SMS) is an output adapter. "Used by" on every signal; Home shows the week's value and data in use.
+
+Site as one screen (owner 2026-11-20): site.html (Overview) · site-in.html · site-out.html · site-kept.html (sealed log, chain, vault) · site-writes.html (writable points, request waiting with checks, audit). Writes moved off the rail into Site. Ask: ask-setup.html (fills the Form, never takes secrets), ask-rules.html (pins down vague words, drafts cards, tests on 30 days).
+Charts: uPlot bundled (offline, ~45 KB, MIT; passes the npm licence check) for trends; own small SVG for sparklines; all from the trend read side (min/max/avg/count/gaps per bucket). Charts are customisable live (window, zoom, compare signals, bands, thresholds, event marks) and savable as views (data, shareable, pinnable), also by asking.

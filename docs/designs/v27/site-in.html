@@ -3,20 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Plant broker</title>
+<title>Site A · In</title>
 <link rel="stylesheet" href="kyubi.css">
 <style>
-.cols3 { display:grid; grid-template-columns: 1fr 1fr 1fr; min-height:0; }
+.split { display:grid; grid-template-columns: 300px 1fr; gap: 24px; min-height:0; }
+.split .side .end { margin-bottom: 8px; } .split .side { align-self: start; }
+.cols3 { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:0; min-height:0; }
 .cols3 > div { padding: 0 20px; border-left: 1px solid var(--rule); min-width:0; }
-.cols3 > div:first-child { padding-left:0; border-left:0; }
-.cols3 > div:last-child { padding-right:0; }
-svg.rate { width:100%; height:48px; stroke: var(--text); stroke-width:1; fill:none; opacity:.7; }
-</style>
-</head>
+.cols3 > div:first-child { padding-left: 0; border-left: 0; } .cols3 > div:last-child { padding-right: 0; }
+.banner { display:flex; gap:14px; align-items:center; border:1px solid var(--signal); border-radius: 6px; padding: 10px 14px; margin-bottom: 12px; }
+.banner b { font-weight: 500; }
+svg.rate { width:100%; height:48px; } .rate .ln { stroke: var(--fg-1); fill:none; stroke-width:1.1; } .rate .gap { fill: var(--signal); opacity:.12; } .rate .ax { stroke: var(--rule); } .rate text { font: 10px Jost, sans-serif; fill: var(--fg-3); }
+.dh { display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px; }
+.dh .t { display:flex; gap:10px; align-items:center; } .dh .t b { font-size: 16px; font-weight: 500; }
+svg.rate { width:100%; height:48px; display:block; } svg.rate polyline { stroke: var(--fg-2); fill: none; stroke-width: 1; opacity: .8; }
+</style></head>
 <body>
 <header class="top">
   <div class="brand">K</div>
-  <div class="crumb">Group · <a href="site.html" style="color:inherit;text-decoration:none">Site A</a> · <b>Plant broker</b></div>
+  <div class="crumb"><a href="home.html" style="color:inherit;text-decoration:none">Group</a> · <b>Site A</b></div>
   <div class="right"><span class="mono">edge-a</span><span>Ask</span></div>
 </header>
 <nav class="rail">
@@ -30,19 +35,17 @@ svg.rate { width:100%; height:48px; stroke: var(--text); stroke-width:1; fill:no
   <a href="settings.html"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
 </nav>
 <main style="grid-template-rows:auto auto 1fr">
-  <div class="head" style="align-items:center">
-    <span data-icon="broker"></span>
-    <div><div class="kindtag">In · MQTT · Sparkplug B</div><h1>Plant broker</h1></div>
-    <span class="live" style="gap:16px"><span class="ok">● connected</span><button class="btn">Pause</button></span>
-  </div>
-  <nav class="tabs">
-    <a class="on" href="#">Health</a>
-    <a href="#">Signals<span class="c num">7</span></a>
-    <a href="#">Settings</a>
-    <a href="#">History</a>
-  </nav>
-
-  <section class="cols3">
+  <div class="head"><h1>Site A</h1><span class="live"><span class="dot"></span>live</span></div>
+  <nav class="tabs"><a class="" href="site.html">Overview</a><a class="on" href="site-in.html">In<span class="c num">4</span></a><a class="" href="site-out.html">Out<span class="c num">3</span></a><a class="" href="site-kept.html">Kept</a><a class="" href="site-writes.html">Writes<span class="c num">1</span></a></nav>
+<section class="split"><div class="side in">
+      
+      <div class="end sel" data-state="ok" data-rate="13/s"><span data-icon="broker"></span><span class="t">Plant broker<small>Sparkplug B</small></span><span class="r num">13/s</span><span class="ok">●</span></div>
+      <div class="end" data-state="ok" data-rate="12/s"><span data-icon="opcua"></span><span class="t">Line 2 controller<small>OPC UA</small><span class="ex">EXAMPLE</span></span><span class="r num">12/s</span><span class="ok">●</span></div>
+      <div class="end" data-state="ok" data-rate="6/s"><span data-icon="modbus"></span><span class="t">Energy meters<small>Modbus TCP</small><span class="ex">EXAMPLE</span></span><span class="r num">6/s</span><span class="ok">●</span></div>
+      <div class="end" data-state="stale" data-rate="2 h"><span data-icon="file"></span><span class="t">Lab results<small>CSV folder</small><span class="ex">EXAMPLE</span></span><span class="r">2 h ago</span><span class="warn">●</span></div>
+      <div class="end add"><span></span><span class="t">Add a source →</span><span></span><span></span></div>
+    </div>
+    <div><div class="dh"><span class="t"><span data-icon="broker"></span><b>Plant broker</b><span class="hint">MQTT · Sparkplug B</span></span><span style="display:flex;gap:10px;align-items:center"><span class="ok">● connected</span><button class="btn">Pause</button><button class="btn">Settings</button></span></div><section class="cols3">
     <div>
       <div class="lbl">Now</div>
       <div class="row"><span>Readings</span><span class="num">13 /s</span></div>
@@ -73,7 +76,7 @@ svg.rate { width:100%; height:48px; stroke: var(--text); stroke-width:1; fill:no
       <div class="row"><span>Version</span><span class="num">0.1.0</span></div>
       <div class="row"><span>Language</span><span class="mono">sparkplug-b</span></div>
     </div>
-  </section>
+  </section></div></section>
 </main>
 <script src="icons.js"></script>
 </body>
