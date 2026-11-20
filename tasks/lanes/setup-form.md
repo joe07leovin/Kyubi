@@ -548,3 +548,7 @@ naming list (the names Kyubi is not sure of, the same table as Model), its count
 Rules stays marked soon: no Rules screen exists in the web app on any branch, and the front door
 has no rules view (the rules engine answers on the command line), so there is nothing to open
 yet; the question is with the owner.
+Proof (web only): `python3 tools/checks.py web` on de02c32 passed: typecheck, lint, build, 136
+vitest in 19 files (4 skipped), built-file check, licences, advisories, Cypress design-system
+5 of 5: "CHECKED: web type check, lint, build, tests, licences, advisories and browser design
+checks". Screenshots (52) beside the v27 files, now with decisions.built-*.
