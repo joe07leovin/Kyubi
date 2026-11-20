@@ -98,6 +98,12 @@ Tokens: implement through the design tokens (CSS variables) in docs/designs/home
 v26 token fights these principles (a gradient, a saturated decorative colour), propose the
 changed token in the Result; do not hard-code a replacement.
 
+### One word per concept (owner 2026-11-20)
+The same word in the command line, docs and screens. Model = the plant as Kyubi knows it (real
+machines, signals, relations), built against the ontology. Ontology = the definitions (kinds,
+properties, relations: is a, has part, must have, can have, must not have). "Knowledge graph"
+is the docs term for both together, never a screen label. Never "Types" for the ontology.
+
 ## AI slop: never ship
 
 Any of these in a screen or design is a REDO:
