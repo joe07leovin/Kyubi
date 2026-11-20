@@ -1,0 +1,106 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { en } from '../../strings/en';
+import { expectAccessible } from '../../test/a11y';
+import { engineFor, ok, refuse } from '../../test/fakeEngine';
+import { AT, ruleList, tag, unsure } from '../../test/samples';
+import { DecisionsScreen } from './DecisionsScreen';
+
+const d = en.decisions;
+const evidence = [{ id: 'requested-start', label: 'Started on request', needs_shift: true }, { id: 'drawing', label: 'Checked against the drawing', needs_shift: false }, { id: 'two-people', label: 'Two people agree', needs_shift: false }];
+const view = unsure([
+  tag('TT101_PV', { machine: 'press-1', proposed: 'press-1 · temperature', reason: 'the name looks like a temperature', confidence: 'High' }),
+  tag('TT102_PV', { machine: 'press-1', proposed: 'press-1 · temperature', reason: 'the name looks like a temperature', confidence: 'Medium' }),
+  tag('LIC100', { machine: '', proposed: '', state: 'unknown', reason: 'it has not moved', confidence: 'Low' }),
+], { evidence });
+
+/** An engine that records every mapping edit and answers each one done. */
+function engine(extra = {}) {
+  return {
+    'look:unsure': ok(view),
+    'look:rules': ok(ruleList),
+    '/v1/context/review': ok({ state: 'ready', value: { digest: 'ab'.repeat(32), expires_at_ms: AT, approval_required: false } }),
+    '/v1/context/apply': ok({ id: 'change-1' }),
+    '/v1/jobs/progress': ok({ state: 'complete', result: null }),
+    ...extra,
+  };
+}
+
+afterEach(() => {
+  window.location.hash = '';
+});
+
+describe('Decisions', () => {
+  it('groups names by machine with the reason once, one action per row, and one Confirm at the foot', async () => {
+    const { node } = engineFor(engine(), <DecisionsScreen />);
+    const { container } = render(node);
+    const table = await screen.findByRole('table', { name: d.names });
+    const press = within(table).getByRole('columnheader', { name: /press-1/ });
+    expect(press.textContent).toContain('the name looks like a temperature');
+    expect(within(table).getAllByText('the name looks like a temperature')).toHaveLength(1);
+    expect(within(table).getByRole('columnheader', { name: new RegExp(d.noMachine) })).toBeTruthy();
+    expect(within(table).getByRole('button', { name: d.changeOf('TT101_PV') }).textContent).toBe(d.change);
+    expect(within(table).getByRole('button', { name: d.answerOf('LIC100') }).textContent).toBe(d.answer);
+    // No picker in the way of the list.
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.getByRole('button', { name: d.confirm(2) })).toBeTruthy();
+    expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
+    // Filters with counts; kinds Kyubi does not hold yet are shown once, marked soon.
+    const filters = screen.getByRole('group', { name: d.filters });
+    expect(within(filters).getByRole('button', { name: `${d.all}4` })).toBeTruthy();
+    expect(within(filters).getByRole('button', { name: `${d.kinds.names}3` })).toBeTruthy();
+    expect(within(filters).getByRole('button', { name: `${d.kinds.rules}1` })).toBeTruthy();
+    for (const kind of [d.kinds.ontology, d.kinds.writes, d.kinds.learning]) {
+      expect(within(filters).getByRole('button', { name: `${kind}${en.site.soon}` }).getAttribute('aria-disabled')).toBe('true');
+    }
+    expectAccessible(container);
+  });
+
+  it('asks once how the names were checked, then confirms every proposed name with it', async () => {
+    const { fake, node } = engineFor(engine(), <DecisionsScreen />);
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: d.confirm(2) }));
+    const dialog = screen.getByRole('dialog', { name: d.confirmTitle(2) });
+    // Only the kinds a person can say here: a start on request is asked machine by machine.
+    const select = within(dialog).getByLabelText(d.checked);
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Checked against the drawing', 'Two people agree']);
+    fireEvent.change(select, { target: { value: 'two-people' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: en.model.confirm }));
+    await waitFor(() => {
+      expect(fake.calls.filter((c) => c.path === '/v1/context/review')).toHaveLength(2);
+    });
+    expect(fake.calls.filter((c) => c.path === '/v1/context/review').map((c) => c.body.edit)).toEqual([
+      { edit: 'confirm', tag: { device: 'press-1', address: 'TT101_PV' }, evidence: 'two-people' },
+      { edit: 'confirm', tag: { device: 'press-1', address: 'TT102_PV' }, evidence: 'two-people' },
+    ]);
+    expect(await screen.findByText(en.model.done)).toBeTruthy();
+  });
+
+  it('answers a tag without a proposal in place, then asks before it is recorded', async () => {
+    const { fake, node } = engineFor(engine(), <DecisionsScreen />);
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: d.answerOf('LIC100') }));
+    fireEvent.change(screen.getByLabelText('Machine'), { target: { value: 'tank-1' } });
+    fireEvent.click(screen.getByRole('button', { name: en.model.saveCorrection }));
+    const dialog = screen.getByRole('dialog', { name: d.changeTitle('LIC100') });
+    fireEvent.click(within(dialog).getByRole('button', { name: en.model.confirm }));
+    await waitFor(() => {
+      expect(fake.calls.find((c) => c.path === '/v1/context/review')?.body.edit).toEqual({ edit: 'correct', tag: { device: 'press-1', address: 'LIC100' }, cells: { equipment: 'tank-1' }, evidence: 'drawing' });
+    });
+  });
+
+  it('lists rule changes waiting for approval, each opening its rule', async () => {
+    window.location.hash = '#/decisions?filter=rules';
+    render(engineFor(engine(), <DecisionsScreen />).node);
+    const open = await screen.findByRole('link', { name: d.openRule });
+    expect(open.getAttribute('href')).toBe('#/rules?rule=oil-hot-press-busy&tab=change');
+    expect(screen.queryByRole('table', { name: d.names })).toBeNull();
+  });
+
+  it('leaves the Rules filter out when this Kyubi does not answer for rules', async () => {
+    render(engineFor(engine({ 'look:rules': refuse(400, 'unsupported') }), <DecisionsScreen />).node);
+    await screen.findByRole('table', { name: d.names });
+    const filters = screen.getByRole('group', { name: d.filters });
+    expect(within(filters).queryByRole('button', { name: new RegExp(`^${d.kinds.rules}`) })).toBeNull();
+  });
+});

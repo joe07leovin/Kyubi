@@ -35,6 +35,13 @@ import type {
   Unmapped,
   UnsureTag,
   UnsureView,
+  RuleCard,
+  RuleDiffLine,
+  RuleSiteFit,
+  RuleSummary,
+  RuleVersion,
+  RuleView,
+  RulesView,
 } from './types';
 
 export class ShapeError extends Error {
@@ -341,3 +348,29 @@ const measureView = object<MeasureView>({ tag: tagRef, measure: text, kind: null
 const machineView = object<MachineView>({ node: plantNode, place: text, schema: text, kind: nullable(text), requirements: list(text) });
 export const machinesView = object<MachinesView>({ view: text, total: count, places: count, page: page(machineView) });
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
+
+// ---- Rules: the shapes the v27 Rules screen needs (not served by the front door yet).
+const ruleSummary = object<RuleSummary>({ id: text, name: text, state: oneOf(['firing', 'running', 'paused', 'draft'] as const), since_ms: nullable(count), summary: text, cross_site: flag, waiting: flag });
+export const rulesView = object<RulesView>({ view: text, items: list(ruleSummary) });
+const ruleCard = object<RuleCard>({ text, detail: nullable(text), now: nullable(text), state: oneOf(['met', 'not_met', 'done', 'waiting', 'alarm', 'idle'] as const) });
+const ruleVersion = object<RuleVersion>({ version: count, summary: text, asked_by: nullable(text), approved_by: nullable(text), commit: nullable(text), at_ms: count, running: flag, from_git: flag });
+const diffLine = object<RuleDiffLine>({ change: oneOf(['same', 'added', 'removed', 'changed'] as const), text, detail: nullable(text), was: nullable(text) });
+const siteFit = object<RuleSiteFit>({ site: text, box: text, this_site: flag, fits: flag, note: text, state: text });
+export const ruleView = object<RuleView>({
+  view: text,
+  rule: ruleSummary,
+  site: text,
+  origin: oneOf(['ask', 'git', 'file'] as const),
+  version: count,
+  approved_by: nullable(text),
+  asked: nullable(object({ sentence: text, by: text, at_ms: count })),
+  when: list(ruleCard),
+  only_if: list(ruleCard),
+  then: list(ruleCard),
+  would_have_fired: nullable(object({ days: count, at_ms: list(count) })),
+  proposed: nullable(object({ version: count, asked: text, before: list(diffLine), after: list(diffLine) })),
+  versions: list(ruleVersion),
+  git: nullable(object({ repo: text, branch: text, in_sync: flag, at_ms: count })),
+  file: nullable(object({ path: text, text })),
+  sites: list(siteFit),
+});

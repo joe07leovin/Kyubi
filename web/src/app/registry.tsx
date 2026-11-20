@@ -3,6 +3,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import { DecisionsScreen } from '../features/decisions/DecisionsScreen';
 import { HomeScreen } from '../features/home/HomeScreen';
+import { RulesScreen } from '../features/rules/RulesScreen';
 import { ModelScreen } from '../features/model/ModelScreen';
 import { SetupScreen } from '../features/setup/SetupScreen';
 import { TagNames } from '../features/model/TagNames';
@@ -11,7 +12,7 @@ import { SiteScreen } from '../features/site/SiteScreen';
 import type { Strings } from '../strings/en';
 import { icons } from './icons';
 
-export type View = 'status' | 'sources' | 'readings' | 'machines' | 'measures' | 'unsure' | 'unknown_words' | 'setup_draft' | 'setup_choices';
+export type View = 'status' | 'sources' | 'readings' | 'machines' | 'measures' | 'unsure' | 'unknown_words' | 'setup_draft' | 'setup_choices' | 'rules' | 'rule';
 
 export interface ScreenEntry {
   readonly id: keyof Strings['nav'];
@@ -31,8 +32,8 @@ export const screens: readonly ScreenEntry[] = [
   { id: 'site', route: '#/site', views: ['status', 'sources', 'machines', 'readings'], Screen: SiteScreen, placement: 'top' },
   { id: 'model', route: '#/model', views: ['machines', 'measures', 'unsure', 'unknown_words'], Screen: ModelScreen, placement: 'top' },
   { id: 'model', route: '#/setup/tag-names', views: ['unsure'], Screen: TagNames, placement: 'page' },
-  { id: 'rules', route: '#/rules', views: [], Screen: null, placement: 'top' },
-  { id: 'decisions', route: '#/decisions', views: ['unsure'], Screen: DecisionsScreen, placement: 'top' },
+  { id: 'rules', route: '#/rules', views: ['rules', 'rule'], Screen: RulesScreen, placement: 'top' },
+  { id: 'decisions', route: '#/decisions', views: ['unsure', 'rules'], Screen: DecisionsScreen, placement: 'top' },
   { id: 'settings', route: '#/settings', views: [], Screen: SettingsScreen, placement: 'end' },
   { id: 'setup', route: '#/setup', views: ['setup_draft', 'setup_choices', 'sources'], Screen: SetupScreen, placement: 'page', rail: 'site' },
 ];

@@ -256,5 +256,20 @@ engine's front door returns them (owner 2026-11-20: hidden, never a "not in this
 - Kept: the sealed log's record count, what it holds, the chain check and its head; the sealed
   vault and its providers.
 - Writes: writable points with their limits, requests waiting for approval, last writes.
-- Rules: the rules this site runs (the rules engine answers on the command line only; the front
-  door has no rules view, so the web has no Rules screen yet).
+- Rules (the rules engine answers on the command line only). The Rules screen asks the front door
+  for, in web/src/api/types.ts:
+  - Look `rules` -> RulesView { view, items: RuleSummary[] }; RuleSummary { id, name, state
+    (firing, running, paused, draft), since_ms, summary (one line as Kyubi reads it), cross_site,
+    waiting (a new version waits for approval) }.
+  - Look `rule { id }` -> RuleView { view, rule, site, origin (ask, git, file), version,
+    approved_by, asked { sentence, by, at_ms }, when / only_if / then: RuleCard { text, detail,
+    now, state (met, not_met, done, waiting, alarm, idle) }, would_have_fired { days, at_ms[] }
+    for a draft, proposed { version, asked, before[], after[]: RuleDiffLine { change (same,
+    added, removed, changed), text, detail, was } }, versions[]: { version, summary, asked_by,
+    approved_by, commit, at_ms, running, from_git }, git { repo, branch, in_sync, at_ms }, file
+    { path, text } (the YAML), sites[]: { site, box, this_site, fits, note, state } }.
+  - Change `/v1/rules/review` { resource: rule, candidate { id, digest: view }, change } and
+    `/v1/rules/apply` { digest, approvals }, through the same sealed review and job as mapping
+    and set-up changes; RuleChange: pause, resume, send { version }, discard { version }, restore
+    { version }, offer { sites[] }. Making or changing a rule by asking goes through Ask.
+- Decisions: Ontology, Writes and Learning items (only names and rule versions are held today).

@@ -196,7 +196,9 @@ export type LookQuery =
   | ({ readonly operation: 'unknown_words' } & PageRequest)
   | { readonly operation: 'setup_draft' }
   | { readonly operation: 'viewer' }
-  | { readonly operation: 'setup_choices' };
+  | { readonly operation: 'setup_choices' }
+  | { readonly operation: 'rules' }
+  | { readonly operation: 'rule'; readonly id: string };
 
 export interface SchemaChoice {
   readonly id: string;
@@ -337,3 +339,99 @@ export interface MeasuresView { readonly machine: MachineView | null; readonly v
 
 export interface MachineView { readonly node: PlantNode; readonly place: string; readonly schema: string; readonly kind: string | null; readonly requirements: readonly string[] }
 export interface MachinesView { readonly view: string; readonly total: number; readonly places: number; readonly page: Page<MachineView> }
+
+// ---- Rules (v27 rules.html). Not served by the front door yet: the shapes the screens need,
+// listed in tasks/known-holes.md under "Engine API for the v27 screens".
+
+/** firing: its When and Only if hold now; draft: written by Ask, not running, not approved. */
+export type RuleState = 'firing' | 'running' | 'paused' | 'draft';
+
+export interface RuleSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly state: RuleState;
+  /** Since when it is in this state; null when the engine does not know. */
+  readonly since_ms: number | null;
+  /** The rule in one line, as Kyubi reads it. */
+  readonly summary: string;
+  readonly cross_site: boolean;
+  /** A new version of it waits for approval in Decisions. */
+  readonly waiting: boolean;
+}
+
+export interface RulesView {
+  readonly view: string;
+  readonly items: readonly RuleSummary[];
+}
+
+/** How a When, Only if or Do card stands now. */
+export type CardState = 'met' | 'not_met' | 'done' | 'waiting' | 'alarm' | 'idle';
+
+export interface RuleCard {
+  readonly text: string;
+  /** Which machines and signals, or which output, it uses. */
+  readonly detail: string | null;
+  /** Its value or outcome now ("3.2 bar · 6 min", "#4182 · 10:50"). */
+  readonly now: string | null;
+  readonly state: CardState;
+}
+
+export interface RuleVersion {
+  readonly version: number;
+  readonly summary: string;
+  readonly asked_by: string | null;
+  readonly approved_by: string | null;
+  readonly commit: string | null;
+  readonly at_ms: number;
+  readonly running: boolean;
+  /** Made in Git, not by asking: it waits in Decisions. */
+  readonly from_git: boolean;
+}
+
+export interface RuleDiffLine {
+  readonly change: 'same' | 'added' | 'removed' | 'changed';
+  readonly text: string;
+  readonly detail: string | null;
+  /** For a changed line, what it said before. */
+  readonly was: string | null;
+}
+
+export interface RuleSiteFit {
+  readonly site: string;
+  readonly box: string;
+  readonly this_site: boolean;
+  readonly fits: boolean;
+  /** What it binds to there, or what is missing. */
+  readonly note: string;
+  /** Where it stands there: running, offered, can't run yet. */
+  readonly state: string;
+}
+
+export interface RuleView {
+  readonly view: string;
+  readonly rule: RuleSummary;
+  readonly site: string;
+  readonly origin: 'ask' | 'git' | 'file';
+  readonly version: number;
+  readonly approved_by: string | null;
+  readonly asked: { readonly sentence: string; readonly by: string; readonly at_ms: number } | null;
+  readonly when: readonly RuleCard[];
+  readonly only_if: readonly RuleCard[];
+  readonly then: readonly RuleCard[];
+  /** For a draft: what it would have done over the last days. */
+  readonly would_have_fired: { readonly days: number; readonly at_ms: readonly number[] } | null;
+  /** A change asked for and not yet approved: the running version beside the proposed one. */
+  readonly proposed: { readonly version: number; readonly asked: string; readonly before: readonly RuleDiffLine[]; readonly after: readonly RuleDiffLine[] } | null;
+  readonly versions: readonly RuleVersion[];
+  readonly git: { readonly repo: string; readonly branch: string; readonly in_sync: boolean; readonly at_ms: number } | null;
+  readonly file: { readonly path: string; readonly text: string } | null;
+  readonly sites: readonly RuleSiteFit[];
+}
+
+export type RuleChange =
+  | { readonly change: 'pause' }
+  | { readonly change: 'resume' }
+  | { readonly change: 'send'; readonly version: number }
+  | { readonly change: 'discard'; readonly version: number }
+  | { readonly change: 'restore'; readonly version: number }
+  | { readonly change: 'offer'; readonly sites: readonly string[] };

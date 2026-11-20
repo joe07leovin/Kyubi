@@ -7,7 +7,6 @@ import type { DestinationView, SourceView, SourcesView } from '../../api/types';
 import { AdapterIcon } from '../../components/AdapterIcon';
 import { Age } from '../../components/Age';
 import { DetailList } from '../../components/DetailList';
-import { EmptyState } from '../../components/EmptyState';
 import { EndList, type FlowEnd } from '../../components/SiteFlow';
 import { StatusBadge } from '../../components/StatusBadge';
 import { en } from '../../strings/en';
@@ -71,7 +70,7 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
       <section aria-labelledby="source-now">
         <h3 id="source-now" className="caption">{s.now}</h3>
         <DetailList rows={[
-          { label: f.last, value: source.last_received_ms === null ? t.never : <Age at={source.last_received_ms} now={at} /> },
+          { label: f.last, value: source.last_received_ms === null ? null : <Age at={source.last_received_ms} now={at} /> },
           { label: f.received, value: <span className="figure">{en.count(source.received)}</span> },
           ...(source.down_since_ms === null ? [] : [{ label: f.downSince, value: <Age at={source.down_since_ms} now={at} /> }]),
           ...(source.next_try_ms === null ? [] : [{ label: f.nextTry, value: <span className="figure">{en.when(source.next_try_ms, at)}</span> }]),
@@ -80,8 +79,8 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
       <section aria-labelledby="source-plant">
         <h3 id="source-plant" className="caption">{s.plant}</h3>
         <DetailList rows={[
-          { label: f.protocol, value: p?.protocol ?? en.r2.profileMissing },
-          { label: f.address, value: <span className="mono">{p?.address ?? en.r2.addressMissing}</span> },
+          { label: f.protocol, value: p?.protocol ?? null },
+          { label: f.address, value: p?.address == null ? null : <span className="mono">{p.address}</span> },
           { label: f.tags, value: <span className="figure">{en.count(p?.tags ?? 0)}</span> },
           { label: f.access, value: f.readOnly },
         ]} />
@@ -89,9 +88,9 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
       <section aria-labelledby="source-package">
         <h3 id="source-package" className="caption">{s.pkg}</h3>
         <DetailList rows={[
-          { label: f.adapter, value: <span className="mono">{p?.adapter ?? en.r2.profileMissing}</span> },
-          { label: f.version, value: <span className="figure">{p?.version ?? en.absent}</span> },
-          { label: f.enabled, value: p === null ? en.absent : p.enabled ? f.yes : f.no },
+          { label: f.adapter, value: p === null ? null : <span className="mono">{p.adapter}</span> },
+          { label: f.version, value: p === null ? null : <span className="figure">{p.version}</span> },
+          { label: f.enabled, value: p === null ? null : p.enabled ? f.yes : f.no },
         ]} />
       </section>
     </div>
@@ -121,15 +120,15 @@ function Output({ output, end, at }: { readonly output: DestinationView; readonl
       <section aria-labelledby="output-now">
         <h3 id="output-now" className="caption">{s.now}</h3>
         <DetailList rows={[
-          { label: t.facts.backlog, value: <span className="figure">{output.backlog === null ? en.r2.unmeasured : en.count(output.backlog)}</span> },
-          { label: t.facts.delivered, value: output.at_ms === null ? en.absent : <Age at={output.at_ms} now={at} /> },
+          { label: t.facts.backlog, value: output.backlog === null ? null : <span className="figure">{en.count(output.backlog)}</span> },
+          { label: t.facts.delivered, value: output.at_ms === null ? null : <Age at={output.at_ms} now={at} /> },
         ]} />
       </section>
       <section aria-labelledby="output-other">
         <h3 id="output-other" className="caption">{s.otherSide}</h3>
         <DetailList rows={[
           { label: f.protocol, value: p.protocol },
-          { label: f.address, value: <span className="mono">{p.address ?? en.r2.addressMissing}</span> },
+          { label: f.address, value: p.address === null ? null : <span className="mono">{p.address}</span> },
         ]} />
       </section>
       <section aria-labelledby="output-package">
@@ -151,7 +150,7 @@ export function Kept({ view, at }: { readonly view: SourcesView; readonly at: nu
     <div className="detail-head">
       <h2 className="detail-name">{k.log}<small>{k.here}</small></h2>
     </div>
-    {o.log_bytes === null ? <EmptyState text={k.unmeasured} /> : (
+    {o.log_bytes === null ? null : (
       <div className="cols3">
         <section aria-labelledby="kept-box">
           <h3 id="kept-box" className="caption">{k.onBox}</h3>

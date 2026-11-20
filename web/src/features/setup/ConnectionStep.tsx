@@ -271,8 +271,8 @@ function Points({ connection, edit, onBrowse }: { readonly connection: DraftConn
             columns={[
               { key: 'use', header: t.pointColumns.use, cell: (p) => <input type="checkbox" aria-label={t.choosePoint(p.channel.address)} checked={chosen.includes(p.channel.address)} onChange={() => { toggle(p.channel.address); }} /> },
               { key: 'address', header: t.pointColumns.address, cell: (p) => <span className="mono">{p.channel.address}</span> },
-              { key: 'name', header: t.pointColumns.name, cell: (p) => p.name ?? en.absent },
-              { key: 'group', header: t.pointColumns.group, cell: (p) => p.group ?? en.absent },
+              { key: 'name', header: t.pointColumns.name, cell: (p) => p.name ?? '' },
+              { key: 'group', header: t.pointColumns.group, cell: (p) => p.group ?? '' },
               { key: 'encoding', header: t.pointColumns.encoding, cell: (p) => <span className="mono">{p.channel.encoding}</span> },
             ]}
           />

@@ -22,6 +22,9 @@ import type {
   UnknownWord,
   Page,
   UnsureView,
+  RuleChange,
+  RulesView,
+  RuleView,
 } from './types';
 
 /** The engine did not answer at all: Kyubi is stopped or the network is down. */
@@ -126,6 +129,23 @@ export class Client {
 
   setupDraft(signal: AbortSignal | null = null): Promise<SetupDraftView> {
     return this.look({ operation: 'setup_draft' }, d.setupDraftView, signal);
+  }
+
+  rules(signal: AbortSignal | null = null): Promise<RulesView> {
+    return this.look({ operation: 'rules' }, d.rulesView, signal);
+  }
+
+  rule(id: string, signal: AbortSignal | null = null): Promise<RuleView> {
+    return this.look({ operation: 'rule', id }, d.ruleView, signal);
+  }
+
+  /** Review a change to one rule on the view it was made on; applied like every other change. */
+  reviewRule(view: string, id: string, change: RuleChange): Promise<Review> {
+    return this.call('/v1/rules/review', { resource: 'rule', candidate: { id, digest: view }, change }, (v) => d.decode(d.reviewResult, v));
+  }
+
+  applyRule(review: Review): Promise<JobHandle> {
+    return this.call('/v1/rules/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
   }
 
   /** Review an edit on the set-up draft it was made on; a stale draft is refused with `conflict`. */

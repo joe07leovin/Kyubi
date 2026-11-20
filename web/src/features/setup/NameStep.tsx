@@ -39,7 +39,7 @@ export function NameStep({ view, typed, onType, reload, onDone, label }: {
     <form className="step-form" onSubmit={save} aria-label={t.step.name}>
       <div className="field-grid field-grid-2">
         <TextField id="site-name" label={t.siteName} placeholder={t.example} value={value} error={problem} onChange={(v) => { edit.clear(); onType(v); }} />
-        <FixedField label={t.thisBox}>{box === null ? en.absent : <span className="mono">{box}</span>}</FixedField>
+        {box === null ? null : <FixedField label={t.thisBox}><span className="mono">{box}</span></FixedField>}
       </div>
       <StepFoot back={null} label={edit.busy ? t.saving : label} disabled={name === '' || edit.busy} />
     </form>

@@ -45,6 +45,13 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   confidence, Confirm / Correct / Reject), machine heading rows with "Confirm all sure" and
   "I am starting it now", one evidence select, details on demand. Takes the unsure view. Used:
   Model (Needs naming), set-up Form (Tag names).
+- **DecisionTable**: names to decide, as v27 decisions.html: grouped by machine with the reason
+  once per group, one row per tag (what, Kyubi proposes, sure), one action per row (Change, or
+  Answer with no proposal) opening the correction in place; confirming is one question for all
+  proposed rows, asked from the screen's foot with how they were checked. Used: Decisions.
+- **RuleCards**: a rule as Kyubi reads it: When / Only if / Do blocks of cards (text, what it
+  uses, how it stands now with its mark), the asked sentence above as a quote; a change shown as
+  two columns of lines (same, added, removed, changed with what it was). Used: Rules.
 - **SourceCell / ItemCell**: icon + name + mono subline (protocol and address; kind). Used:
   Sources, Outputs, Approvals.
 - **StatusText**: state word with its icon and meaning colour (Reading, Sending, Ready to

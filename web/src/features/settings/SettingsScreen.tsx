@@ -22,9 +22,9 @@ export function SettingsScreen() {
           {(v) => (
             <div className="panel-body">
               <DetailList rows={[
-                { label: t.person, value: v.person ?? en.viewer.unknown },
-                { label: t.role, value: v.role ?? en.viewer.unknown },
-                { label: t.otherRoles, value: v.roles.filter((r) => r !== v.role).join(', ') || en.absent },
+                { label: t.person, value: v.person },
+                { label: t.role, value: v.role },
+                { label: t.otherRoles, value: v.roles.filter((r) => r !== v.role).join(', ') },
               ]} />
               <p className="help">{t.otherRolesNote}</p>
             </div>

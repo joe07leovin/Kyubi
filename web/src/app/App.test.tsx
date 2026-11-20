@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { en } from '../strings/en';
 import { expectAccessible } from '../test/a11y';
 import { fakeEngine, ok, refuse, settings, type Handler } from '../test/fakeEngine';
-import { NOW, readings, sources, unsure, tag, liveReading } from '../test/samples';
+import { NOW, readings, ruleDetail, ruleList, sources, unsure, tag, liveReading } from '../test/samples';
 import { App } from './App';
 
 function go(hash: string) {
@@ -81,19 +81,18 @@ describe('App', () => {
     expectAccessible(container);
   });
 
-  it('declares every rail entry from the registry; screens not built say so', async () => {
-    await logIn({ 'look:sources': ok(sources), 'look:unsure': ok(unsure([])) });
-    for (const word of [en.nav.home, en.nav.site, en.nav.model, en.nav.decisions, en.nav.settings]) {
-      expect(within(screen.getByRole('navigation', { name: en.nav.label })).getByRole('link', { name: word })).toBeTruthy();
+  it('declares every rail entry from the registry, each one opening its screen', async () => {
+    await logIn({ 'look:sources': ok(sources), 'look:unsure': ok(unsure([])), 'look:rules': ok(ruleList), 'look:rule': ok(ruleDetail) });
+    const rail = screen.getByRole('navigation', { name: en.nav.label });
+    for (const word of [en.nav.home, en.nav.site, en.nav.model, en.nav.rules, en.nav.decisions, en.nav.settings]) {
+      expect(within(rail).getByRole('link', { name: word })).toBeTruthy();
     }
-    // Decisions holds the names Kyubi is not sure of: the naming list, with its count in the rail.
+    expect(rail.querySelector('.rail-later')).toBeNull();
     go('#/decisions');
     expect(await screen.findByRole('heading', { level: 1, name: en.nav.decisions })).toBeTruthy();
-    expect(await screen.findByText(en.model.unsureEmpty)).toBeTruthy();
-    // Not in this version: in the rail once, marked soon, nothing to open.
-    const rules = within(screen.getByRole('navigation', { name: en.nav.label })).getByText(en.nav.rules).closest('.rail-later');
-    expect(rules?.getAttribute('aria-disabled')).toBe('true');
-    expect(rules?.textContent).toContain(en.site.soon);
+    go('#/rules');
+    expect(await screen.findByRole('heading', { level: 1, name: en.rules.title })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Oil hot while the press is busy' })).toBeTruthy();
   });
 
   it('says Kyubi is not answering and stops showing values as live', async () => {

@@ -1,15 +1,165 @@
-// Decisions: one place for what a person decides (v27 decisions.html). Today Kyubi holds one
-// kind, the names it is not sure of, so the screen is that list: the same naming table Model
-// and the set-up Form show, on the same engine view.
-import { Naming, useUnsure } from '../../app/Naming';
+// Decisions: one place for everything a person decides (v27 decisions.html). Filters by kind
+// with counts; names grouped by machine with the reason once per group and one action per row;
+// rule changes waiting for approval; one "Confirm N" at the foot for every name Kyubi proposes.
+// How the names were checked is asked in that one question, never as a picker in the way.
+// Ontology, Writes and Learning hold no decisions in this version: shown once, marked soon.
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import type { EvidenceKind, MappingEdit, UnsureTag, UnsureView } from '../../api/types';
+import { change, type Outcome } from '../../app/change';
+import { useAttention } from '../../app/Faults';
+import { useUnsure } from '../../app/Naming';
+import { useEngine, usePoll } from '../../app/engine';
+import { Show } from '../../app/Polled';
+import { useUrlState } from '../../app/url';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { DecisionTable, confirmable } from '../../components/DecisionTable';
+import { EmptyState } from '../../components/EmptyState';
+import { Pager } from '../../components/Pager';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { ViewTabs, type Tab } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 
+const d = en.decisions;
+type Filter = 'all' | 'names' | 'rules' | 'ontology' | 'writes' | 'learning';
+
+interface Pending {
+  readonly title: string;
+  readonly view: string;
+  readonly edits: (evidence: string | null) => readonly MappingEdit[];
+}
+
 export function DecisionsScreen() {
-  const naming = useUnsure();
-  const { state } = naming;
+  const { state, reload, pages } = useUnsure();
+  const [rules] = usePoll((client, signal) => client.rules(signal), 'rules');
+  const [filter, setFilter] = useUrlState('filter', 'all');
+  const attention = useAttention();
+  const { settings } = useEngine();
+  const decide = useDecide(() => { pages.first(); reload(); });
+  const [pending, setPending] = useState<Pending | null>(null);
+  const waitingRules = rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting) : [];
+  const names = state.kind === 'ready' ? state.data.total : 0;
+  const tabs: Tab<Filter>[] = [
+    { id: 'all', label: d.all, count: names + waitingRules.length },
+    { id: 'names', label: d.kinds.names, count: names },
+    ...(rules.kind === 'ready' ? [{ id: 'rules' as const, label: d.kinds.rules, count: waitingRules.length }] : []),
+    { id: 'ontology', label: d.kinds.ontology, soon: en.site.soon },
+    { id: 'writes', label: d.kinds.writes, soon: en.site.soon },
+    { id: 'learning', label: d.kinds.learning, soon: en.site.soon },
+  ];
+  const shown: Filter = tabs.find((x) => x.id === filter && x.soon === undefined)?.id ?? 'all';
   return <>
-    <ScreenHeader title={en.nav.decisions} sub={state.kind === 'ready' ? en.shell.decisions(state.data.total) : undefined} />
-    <Naming {...naming} />
+    <ScreenHeader title={en.nav.decisions} />
+    <ViewTabs label={d.filters} tabs={tabs} selected={shown} onSelect={setFilter} />
+    {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? en.model.done : decide.said.kind === 'refused' ? en.refused[decide.said.code] : en.unreachable.title}</p>}
+    {pending === null || state.kind !== 'ready' ? null : (
+      <Question pending={pending} kinds={state.data.evidence} busy={decide.busy} onCancel={() => { setPending(null); }} onConfirm={(evidence) => { decide.run(pending.view, pending.edits(evidence), () => { setPending(null); }); }} />
+    )}
+    {shown === 'rules' ? null : (
+      <Show state={state}>
+        {(view) => {
+          const ready = view.page.items.filter(confirmable);
+          const next = view.page.next;
+          if (view.total === 0) {
+            return shown === 'names' || waitingRules.length === 0 ? <EmptyState text={d.empty} /> : null;
+          }
+          return <>
+            {view.total > view.page.items.length ? (
+              <Pager what={d.names} index={pages.index} pageItems={settings.page_items} shown={view.page.items.length} total={view.total} onPrevious={pages.index === 0 ? null : pages.previous} onNext={next === null ? null : () => { pages.next(next); }} />
+            ) : null}
+            <DecisionTable view={view} onCorrect={(tag, cells) => { setPending(correctIt(view, tag, cells)); }} />
+            {ready.length === 0 ? null : (
+              <div className="step-foot">
+                <span className="help">{d.waiting(view.total)}</span>
+                <button type="button" className={attention.visible ? 'btn-2' : 'btn'} data-primary={attention.visible ? undefined : true} disabled={decide.busy} onClick={() => { setPending(confirmAll(view, ready)); }}>{d.confirm(ready.length)}</button>
+              </div>
+            )}
+          </>;
+        }}
+      </Show>
+    )}
+    {shown === 'names' || waitingRules.length === 0 ? null : (
+      <table className="decisions">
+        <caption className="sr-only">{d.ruleKind}</caption>
+        <tbody>
+          <tr className="decision-group"><th colSpan={3} scope="colgroup"><span className="kind">{d.ruleKind}</span><strong>{d.rulesWaiting(waitingRules.length)}</strong></th></tr>
+          {waitingRules.map((rule) => (
+            <tr key={rule.id}>
+              <td>{rule.name}</td>
+              <td className="help">{rule.summary}</td>
+              <td className="end"><a className="btn-2" href={`#/rules?rule=${encodeURIComponent(rule.id)}&tab=change`}>{d.openRule}</a></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
   </>;
+}
+
+function confirmAll(view: UnsureView, ready: readonly UnsureTag[]): Pending {
+  return { title: d.confirmTitle(ready.length), view: view.view, edits: (evidence) => ready.map((tag) => ({ edit: 'confirm', tag: tag.tag, ...(evidence === null ? {} : { evidence }) })) };
+}
+
+function correctIt(view: UnsureView, tag: UnsureTag, cells: Record<string, string>): Pending {
+  return { title: d.changeTitle(tag.name), view: view.view, edits: (evidence) => [{ edit: 'correct', tag: tag.tag, cells, ...(evidence === null ? {} : { evidence }) }] };
+}
+
+/** The one question before the names are recorded, with how they were checked. */
+function Question({ pending, kinds, busy, onConfirm, onCancel }: {
+  readonly pending: Pending;
+  readonly kinds: readonly EvidenceKind[];
+  readonly busy: boolean;
+  readonly onConfirm: (evidence: string | null) => void;
+  readonly onCancel: () => void;
+}) {
+  // A kind that needs the tag seen moving after a request is asked machine by machine on Model.
+  const plain = kinds.filter((k) => !k.needs_shift);
+  const [chosen, setChosen] = useState(plain[0]?.id ?? '');
+  return (
+    <ConfirmDialog title={pending.title} body={d.confirmBody} confirmLabel={busy ? en.model.working : en.model.confirm} cancelLabel={en.model.cancel} busy={busy || (plain.length > 0 && chosen === '')} onCancel={onCancel} onConfirm={() => { onConfirm(plain.length === 0 ? null : chosen); }}>
+      {plain.length === 0 ? null : (
+        <div className="field">
+          <label htmlFor="decision-evidence">{d.checked}</label>
+          <select id="decision-evidence" className="select" value={chosen} onChange={(e) => { setChosen(e.target.value); }}>
+            {plain.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+          </select>
+        </div>
+      )}
+    </ConfirmDialog>
+  );
+}
+
+/** Several mapping edits in a row, each reviewed on the view the last one left. */
+function useDecide(after: () => void) {
+  const { client, settings } = useEngine();
+  const cache = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<Outcome | null>(null);
+  return {
+    busy,
+    said,
+    run: (view: string, edits: readonly MappingEdit[], done: () => void) => {
+      setBusy(true);
+      setSaid(null);
+      const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
+      const all = async (): Promise<Outcome> => {
+        let on = view;
+        let last: Outcome = { kind: 'done' };
+        for (const [at, edit] of edits.entries()) {
+          if (at > 0) { on = (await client.unsure({ after: null, limit: 1 })).view; }
+          const base = on;
+          last = await change(client, () => client.review(base, edit).then((review) => client.apply(review)), wait);
+          if (last.kind !== 'done') { break; }
+        }
+        return last;
+      };
+      void all().then(async (outcome) => {
+        await cache.invalidateQueries({ queryKey: ['engine'] });
+        setBusy(false);
+        setSaid(outcome);
+        done();
+        after();
+      });
+    },
+  };
 }

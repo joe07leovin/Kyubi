@@ -42,7 +42,8 @@ export function SiteScreen() {
         { id: 'overview', label: t.tabs.overview },
         { id: 'in', label: t.tabs.in, count: view === null ? undefined : view.sources.length + view.not_shown },
         { id: 'out', label: t.tabs.out, count: view === null ? undefined : view.overview.outputs.length + view.overview.outputs_not_shown },
-        { id: 'kept', label: t.tabs.kept },
+        // Kept shows the sealed log's size: without a measurement there is nothing to show.
+        ...(view !== null && view.overview.log_bytes === null ? [] : [{ id: 'kept' as const, label: t.tabs.kept }]),
         { id: 'writes', label: t.tabs.writes, soon: t.soon },
       ]}
     />
@@ -86,7 +87,7 @@ function Hub({ view }: { readonly view: SourcesView }) {
     </ul>
     <p className="hub-sec">{t.kept}</p>
     <ul className="plain hub-parts">
-      <li>{icons.site}<span>{t.log}<small>{t.logHere}</small></span><a className="figure" href="#/site?tab=kept">{o.log_bytes === null || o.capacity_bytes === null ? en.r2.unmeasured : en.r2.storage(o.log_bytes, o.capacity_bytes)}</a></li>
+      <li>{icons.site}<span>{t.log}<small>{t.logHere}</small></span>{o.log_bytes === null || o.capacity_bytes === null ? <span /> : <a className="figure" href="#/site?tab=kept">{en.r2.storage(o.log_bytes, o.capacity_bytes)}</a>}</li>
     </ul>
   </>;
 }
@@ -131,10 +132,10 @@ function Selected({ view, id, at }: { readonly view: SourcesView; readonly id: s
         <h2 className="detail-name"><AdapterIcon />{source.source}</h2>
         <DetailList rows={[
           { label: f.state, value: <StatusBadge tone={tone(end.state)} label={t.states[end.state]} /> },
-          { label: f.speaks, value: source.profile?.protocol ?? en.r2.profileMissing },
-          { label: f.address, value: <span className="mono">{source.profile?.address ?? en.r2.addressMissing}</span> },
+          { label: f.speaks, value: source.profile?.protocol ?? null },
+          { label: f.address, value: source.profile?.address == null ? null : <span className="mono">{source.profile.address}</span> },
           { label: f.tags, value: <span className="figure">{en.count(source.profile?.tags ?? 0)}</span> },
-          { label: f.last, value: source.last_received_ms === null ? t.never : <Age at={source.last_received_ms} now={at} /> },
+          { label: f.last, value: source.last_received_ms === null ? null : <Age at={source.last_received_ms} now={at} /> },
           { label: f.received, value: <span className="figure">{en.count(source.received)}</span> },
         ]} />
         {source.cause === null ? null : <p className="field-problem">{source.cause}</p>}
@@ -151,9 +152,9 @@ function Selected({ view, id, at }: { readonly view: SourcesView; readonly id: s
         <DetailList rows={[
           { label: f.state, value: <StatusBadge tone={tone(end.state)} label={t.states[end.state]} /> },
           { label: f.speaks, value: output.profile.protocol },
-          { label: f.address, value: <span className="mono">{output.profile.address ?? en.r2.addressMissing}</span> },
-          { label: f.backlog, value: <span className="figure">{output.backlog === null ? en.r2.unmeasured : en.count(output.backlog)}</span> },
-          { label: f.delivered, value: output.at_ms === null ? en.absent : <Age at={output.at_ms} now={at} /> },
+          { label: f.address, value: output.profile.address === null ? null : <span className="mono">{output.profile.address}</span> },
+          { label: f.backlog, value: output.backlog === null ? null : <span className="figure">{en.count(output.backlog)}</span> },
+          { label: f.delivered, value: output.at_ms === null ? null : <Age at={output.at_ms} now={at} /> },
         ]} />
         {output.cause === null ? null : <p className="field-problem">{output.cause}</p>}
         <a href={`#/site?tab=out&selected=${encodeURIComponent(id)}`}>{t.open(output.id)}</a>

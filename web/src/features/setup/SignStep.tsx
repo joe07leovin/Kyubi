@@ -46,11 +46,11 @@ export function SignStep({ view, reload, back, onChange }: {
       <div className="rv">
         {group(t.group.site, 'name', by('name'), [
           { label: r.name, value: draft.site_name ?? t.next(t.missing.name) },
-          { label: r.box, value: <span className="mono">{choices.kind === 'ready' ? choices.data.collector ?? en.absent : en.loading}</span> },
+          { label: r.box, value: choices.kind !== 'ready' || choices.data.collector === null ? null : <span className="mono">{choices.data.collector}</span> },
         ])}
         {group(t.group.schema, 'schema', by('schema'), [
           { label: r.starter, value: draft.schema ?? t.next(t.missing.schema) },
-          { label: r.valueIs, value: <span className="mono">{schema?.example ?? en.absent}</span> },
+          { label: r.valueIs, value: schema === null ? null : <span className="mono">{schema.example}</span> },
         ])}
         {group(t.group.sources(draft.sources.length), 'sources', by('sources'), [
           ...draft.sources.map((c) => ({ label: c.id, value: state(c, 'in') })),
@@ -65,7 +65,7 @@ export function SignStep({ view, reload, back, onChange }: {
         ])}
         {group(t.group.starts, null, null, [
           { label: r.reading, value: r.readingValue },
-          { label: r.signedBy, value: signed?.by ?? (viewer.kind === 'ready' ? viewer.data.person ?? en.viewer.unknown : en.loading) },
+          { label: r.signedBy, value: signed?.by ?? (viewer.kind === 'ready' ? viewer.data.person : null) },
         ])}
       </div>
       {signed === null ? null : (
