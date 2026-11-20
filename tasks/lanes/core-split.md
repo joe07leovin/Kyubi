@@ -56,3 +56,21 @@ Reach before (path deps of every kind, itself excluded): kyubi-core 68, kyubi-fs
 kyubi-process 53, kyubi-wal 52, kyubi-config 47 of 72.
 Affected run: fmt ok, clippy ok, architecture ok (28 passed), tests 781 passed, 1 failed (the
 storage refusal above). `AFFECTED RUN FAILED: base origin/main, 11 crates` for that one only.
+
+### 3b the three cycles
+Checked from real uses (`crate::` paths and root re-exports): adapter <-> operations is inside
+the adapter contract group, so no link crosses a group. configuration <-> backfill: backfill
+now owns its dedupe default (generated into its own planner defaults, read from the same host
+setting); configuration keeps `PlanningPolicy::backfill_config()`, one way (adapter contract ->
+history, now named in the design's declared list). adapter -> business: `AdapterManifest.business`
+became `sections` (an open table by name); `DeclarationSection` (core ports) is how a crate
+registers a section; business registers `business`. A broken business section is now refused
+when the business view reads it (`section::<T>()`), not at install; install still refuses a
+section that is not a named table. Tests: template-business `declaration_section` (TOML round
+trip, a refused section, a malformed one). Core lines: 20,443, under the 3b/3c ceiling (owner
+2026-11-20: 21,000 until 3e).
+Affected run (69 crates, 42 min): fmt ok, clippy ok, architecture ok, tests 2,270 passed,
+2 failed: the storage refusal above, and `kyubi-nexo tests::restart_mid_batch_and_month_of_contacts_keep_one_bounded_site_state`
+("lock is held by another writer" on restart). It passed in the run before and in 3 reruns on
+its own: an intermittent fault in that test or its restart (not touched here), reported, not fixed.
+`AFFECTED RUN FAILED: base origin/main, 69 crates, head 3b218be` for those two only.

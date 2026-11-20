@@ -26,6 +26,19 @@ use crate::log::LogId;
 use crate::record::{CheckId, Record};
 use crate::time::TimestampMs;
 
+/// A named section of a declaration that the shared contract stores but never reads. The crate
+/// that reads a section registers it by implementing this trait; the declaration carries it as
+/// data under `NAME`, and only this type decodes and checks it.
+pub trait DeclarationSection: serde::Serialize + serde::de::DeserializeOwned {
+    /// Key of the section in the declaration.
+    const NAME: &'static str;
+    /// Refuse an unusable section, with the reason.
+    ///
+    /// # Errors
+    /// The section cannot be used.
+    fn check(&self) -> Result<(), String>;
+}
+
 /// A boxed, sendable stream, as returned by the ports.
 pub type BoxStream<'a, T> = Pin<Box<dyn Stream<Item = T> + Send + 'a>>;
 

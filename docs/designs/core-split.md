@@ -114,7 +114,8 @@ hash = SHA-256( ENVELOPE_TAG ‖ id ‖ prev_hash ‖ kind ‖ body ‖ [site ex
 | adapter -> business_presentation | adapter declarations carry an optional business section and its error type | adapter declarations carry an open list of sections; business registers its section the same way kinds register; adapter does not name business |
 
 A crate above may use any number of feature crates. A feature may use another only one way and
-only when listed (today: business -> commands). Two features that need each other mean a
+only when listed (today: business -> commands; adapter contract -> history, the
+`BackfillConfig` its configuration holds, after the cycle fix above). Two features that need each other mean a
 shared idea belongs lower (core or a leaf) or the joining belongs higher (the role).
 
 ## Step 3: order (green at every step, one commit each)

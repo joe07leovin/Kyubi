@@ -425,7 +425,10 @@ fn resources(config: &Path) -> Result<Resources, InspectError> {
             {
                 continue;
             }
-            if let Some(presentation) = package.manifest.business {
+            if let Some(presentation) = package
+                .manifest
+                .section::<kyubi_core::business_presentation::Declaration>(
+            )? {
                 for (id, resource) in presentation.resources {
                     anyhow::ensure!(
                         resources.get(&id).is_none_or(|old| old == &resource),

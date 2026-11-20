@@ -56,7 +56,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
     }
     Ok(AdapterManifest {
         position_bytes: None,
-        business: None,
+        sections: Default::default(),
         data: Default::default(),
         implementation_version: None,
         compatibility: compatibility()?,

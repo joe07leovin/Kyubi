@@ -46,10 +46,13 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         ResourceKind::Business,
     )
     .map_err(|error| error.to_string())?;
-    manifest.business = Some(kyubi_process::data::toml(
+    let presentation: kyubi_core::business_presentation::Declaration = kyubi_process::data::toml(
         "presentation.toml",
         include_str!("../../../connectors/template-business/presentation.toml"),
-    )?);
+    )?;
+    manifest
+        .set_section(&presentation)
+        .map_err(|error| error.to_string())?;
     manifest.capabilities = vec![ReadCapability::BusinessPages];
     manifest.protocols = vec!["template-records".into()];
     Ok(manifest)

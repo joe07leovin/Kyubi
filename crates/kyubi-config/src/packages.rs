@@ -686,7 +686,7 @@ mod tests {
         fs::write(path.join("bridge.jar"), artifact).unwrap();
         let manifest = AdapterManifest {
             position_bytes: None,
-            business: None,
+            sections: Default::default(),
             data: Default::default(),
             implementation_version: None,
             compatibility: Default::default(),

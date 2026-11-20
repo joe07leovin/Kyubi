@@ -222,8 +222,7 @@ impl DedupeKey {
 }
 
 /// The dedupe skew when the configuration does not set `dedupe_skew_ms`.
-pub const DEFAULT_DEDUPE_SKEW: Duration =
-    Duration::from_millis(crate::configuration::DEFAULT_DEDUPE_MS);
+pub const DEFAULT_DEDUPE_SKEW: Duration = Duration::from_millis(defaults::DEFAULT_DEDUPE_MS);
 
 /// How a recovered value compares with the values already there for its
 /// channel, within the dedupe skew (ADR 0015, decision 3 and "Dedupe tolerance").

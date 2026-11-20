@@ -53,6 +53,15 @@ pub struct Declaration {
     pub local_arguments: Vec<String>,
 }
 
+/// Business registers its presentation as the `business` section of an adapter declaration.
+impl crate::DeclarationSection for Declaration {
+    const NAME: &'static str = "business";
+
+    fn check(&self) -> Result<(), String> {
+        self.validate().map_err(|e| e.to_string())
+    }
+}
+
 impl Declaration {
     /// Reject unusable labels, pointers and argument placeholders before installation.
     ///

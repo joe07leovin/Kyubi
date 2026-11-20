@@ -151,8 +151,10 @@ const STILL_NAMED: &[(&str, &str)] = &[
     ("envelope.rs", "recovery"),
 ];
 
-/// Lines of Rust in kyubi-core/src, sub-folders included. May only go down; step 3e sets it just above the contract.
-const CORE_LINES_CAP: usize = 20_358;
+/// Lines of Rust in kyubi-core/src, sub-folders included. Until 3e this is a ceiling: 3a's
+/// 20,358 plus an allowance for what 3b and 3c add before 3d moves anything out (owner
+/// 2026-11-20). It may only go down; 3e sets it just above the contract.
+const CORE_LINES_CAP: usize = 21_000;
 const BIN: &str = "kyubi-bin";
 /// The base program every profile carries; optional roles join it through its role port.
 const BASE: &str = "kyubi-base";

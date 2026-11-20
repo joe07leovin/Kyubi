@@ -23,9 +23,14 @@ pub enum ManifestError {
     /// The package version declarations are invalid.
     #[error("{0}")]
     Versions(#[from] crate::adapter_versions::VersionError),
-    /// The business presentation declaration is invalid.
-    #[error("{0}")]
-    Business(#[from] crate::business_presentation::BusinessPresentationError),
+    /// A declaration section is malformed, or refused by the crate that reads it.
+    #[error("Declaration section {name} is invalid: {reason}")]
+    Section {
+        /// Key of the section.
+        name: String,
+        /// Why it was refused.
+        reason: String,
+    },
     /// The channel draft is invalid.
     #[error("{0}")]
     Draft(#[from] crate::connection_setup::SetupError),
@@ -242,9 +247,9 @@ pub struct AdapterManifest {
     /// Maximum UTF-8 bytes in an opaque replay position, required with sealed-through.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position_bytes: Option<NonZeroUsize>,
-    /// Adapter-authored business presentation and optional reviewed CLI entry points.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub business: Option<crate::business_presentation::Declaration>,
+    /// Sections owned by the crates that read them, by name; stored as data, never read here.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sections: BTreeMap<String, serde_json::Value>,
     /// Optional immutable implementation version when a site republishes data only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub implementation_version: Option<String>,
@@ -380,7 +385,7 @@ impl AdapterManifest {
         }
         Ok(Self {
             position_bytes: None,
-            business: None,
+            sections: BTreeMap::new(),
             data: Default::default(),
             implementation_version: None,
             compatibility: Default::default(),
@@ -438,8 +443,14 @@ impl AdapterManifest {
     pub fn validate(&self, limits: PackageLimits) -> Result<(), ManifestError> {
         self.compatibility.validate()?;
         self.validate_position()?;
-        if let Some(business) = &self.business {
-            business.validate()?;
+        for (name, section) in &self.sections {
+            if name.trim().is_empty() || name.chars().any(char::is_control) || !section.is_object()
+            {
+                return Err(ManifestError::Section {
+                    name: name.clone(),
+                    reason: "a section has a plain name and is a table".into(),
+                });
+            }
         }
         if self
             .implementation_version
@@ -683,6 +694,58 @@ pub trait PackageRepository: Send {
         source: &str,
         review: &str,
     ) -> Result<InstalledAdapter, PackageRepositoryError>;
+}
+
+impl AdapterManifest {
+    /// The section registered by `S`, decoded and checked by `S` alone; `None` when absent.
+    ///
+    /// # Errors
+    /// The section does not decode as `S`, or `S` refuses it.
+    pub fn section<S: crate::DeclarationSection>(&self) -> Result<Option<S>, ManifestError> {
+        let refused = |reason: String| ManifestError::Section {
+            name: S::NAME.into(),
+            reason,
+        };
+        let Some(value) = self.sections.get(S::NAME) else {
+            return Ok(None);
+        };
+        let section = S::deserialize(value).map_err(|e| refused(e.to_string()))?;
+        section.check().map_err(refused)?;
+        Ok(Some(section))
+    }
+
+    /// Store `section` under its registered name after `S` checks it.
+    ///
+    /// # Errors
+    /// `S` refuses the section, or it does not encode as a table.
+    pub fn set_section<S: crate::DeclarationSection>(
+        &mut self,
+        section: &S,
+    ) -> Result<(), ManifestError> {
+        let refused = |reason: String| ManifestError::Section {
+            name: S::NAME.into(),
+            reason,
+        };
+        section.check().map_err(refused)?;
+        let mut value = serde_json::to_value(section).map_err(|e| refused(e.to_string()))?;
+        // TOML has no null: an absent optional value is stored absent.
+        fn drop_nulls(value: &mut serde_json::Value) {
+            match value {
+                serde_json::Value::Object(map) => {
+                    map.retain(|_, v| !v.is_null());
+                    map.values_mut().for_each(drop_nulls);
+                }
+                serde_json::Value::Array(items) => items.iter_mut().for_each(drop_nulls),
+                _ => {}
+            }
+        }
+        drop_nulls(&mut value);
+        if !value.is_object() {
+            return Err(refused("a section is a table".into()));
+        }
+        self.sections.insert(S::NAME.into(), value);
+        Ok(())
+    }
 }
 
 impl AdapterManifest {

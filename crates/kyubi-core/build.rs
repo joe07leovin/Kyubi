@@ -42,14 +42,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed={}", asset.display());
     let defaults: Defaults = toml::from_str(&fs::read_to_string(asset)?)?;
     let plan = defaults.planning;
-    let generated = format!(
+    let planner = format!(
         "pub(crate) const MAX_AGE_MS:u64={};\npub(crate) const SKEW_MARGIN_MS:u64={};\npub(crate) const CHUNK_SPAN_MS:u64={};\n",
         plan.max_age_ms, plan.skew_margin_ms, plan.chunk_span_ms
     );
-    fs::write(
-        PathBuf::from(env::var("OUT_DIR")?).join("planner_defaults.rs"),
-        generated,
-    )?;
     let host_asset =
         PathBuf::from(env::var("CARGO_MANIFEST_DIR")?).join("../../config/host-defaults.toml");
     println!("cargo:rerun-if-changed={}", host_asset.display());
@@ -72,8 +68,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|value| u32::try_from(value).ok())
         .and_then(NonZeroU32::new)
         .ok_or("invalid certificate lifetime default")?;
+    // The recovery planner owns its dedupe default; the host settings only carry the value.
+    fs::write(
+        PathBuf::from(env::var("OUT_DIR")?).join("planner_defaults.rs"),
+        format!("{planner}pub(crate) const DEFAULT_DEDUPE_MS:u64={dedupe};\n"),
+    )?;
     let mut generated = format!(
-        "pub(crate) const DEFAULT_DEDUPE_MS:u64={dedupe};\n/// Compatibility default generated from the shared security settings asset.\npub const DEFAULT_CERTIFICATE_VALIDITY_DAYS:u32={validity};\n"
+        "/// Compatibility default generated from the shared security settings asset.\npub const DEFAULT_CERTIFICATE_VALIDITY_DAYS:u32={validity};\n"
     );
     for field in ["page_records", "scan_records"] {
         let value = host["inspection"][field]

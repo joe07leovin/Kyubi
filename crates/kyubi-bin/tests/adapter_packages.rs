@@ -15,7 +15,7 @@ fn candidate(root: &Path, id: &str) -> std::path::PathBuf {
     fs::write(source.join("bridge.jar"), bytes).unwrap();
     let manifest = AdapterManifest {
         position_bytes: None,
-        business: None,
+        sections: Default::default(),
         data: Default::default(),
         implementation_version: None,
         compatibility: Default::default(),

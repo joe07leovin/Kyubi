@@ -120,9 +120,10 @@ pub use kokonoe_position::{
 pub use log::{EdgeId, LogId, LogKind, RecordRef};
 pub use measurement::{EngineeringRange, UnitOfMeasure, ucum_well_formed};
 pub use ports::{
-    AlarmSink, BoxFuture, BoxStream, Check, ConnectionPreviewDraft, ConnectionReview, LogImport,
-    LogReplay, LogReplaySource, LogStore, MappingApply, RowReader, Sink, Source,
-    WorkspaceReference, WorkspaceReferenceEntry, WorkspaceReferenceKind, WorkspaceStoragePaths,
+    AlarmSink, BoxFuture, BoxStream, Check, ConnectionPreviewDraft, ConnectionReview,
+    DeclarationSection, LogImport, LogReplay, LogReplaySource, LogStore, MappingApply, RowReader,
+    Sink, Source, WorkspaceReference, WorkspaceReferenceEntry, WorkspaceReferenceKind,
+    WorkspaceStoragePaths,
 };
 pub use reading::{
     LateDelivery, LateReason, Payload, QualityClass, RawReading, SourceMessageId, SourceQuality,
