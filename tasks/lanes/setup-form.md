@@ -1,5 +1,5 @@
 # Set up a site, the Form: add an adapter and a source end to end from the screen
-Status: BUILT, owner checkpoint 3 (steps 2-6 built after checkpoint 2 was approved; the gaps listed below are for the owner)
+Status: BRIEF (v27 screens pass, owner 2026-11-20); before: BUILT, owner checkpoint 3 (steps 2-6 built after checkpoint 2 was approved; the gaps listed below are for the owner)
 Brief: (owner 2026-11-18: "we go first with the form"; shown to the owner before build;
 secrets typed in the Form, owner 2026-11-19: "like MQTT Explorer does")
 
@@ -80,6 +80,30 @@ small one-shot changes later (add one output, change a password).
    look; both use the same name component.
 Then post the screenshots for the owner (1280x720 and 1440, live plant data where possible on the
 reviewer's laptop) and continue with step 2.
+
+## Screens v27 (owner 2026-11-20; supersedes "Layout" and "UI fixes" above where they differ)
+Agreed screen by screen: docs/designs/v27/ (README lists each screen and its one job) and the
+NOMOS dial tokens in docs/designs/kyubi-design-system.md. This pass is web only: no change to
+crates (the core split owns them today); where a screen needs data the engine API does not
+return yet, use the fake engine and list the missing field in Result.
+1. Tokens: replace web/src/styles/tokens.css values with the dial tokens (grounds, inks, edges,
+   markers; light and midnight dark). Tonal box borders; selection and alarm as a 2px inner left
+   line. No raw colour in a component.
+2. Shell: 64px rail with icon + short label (Home, Site, Model, Rules, Decisions, Settings at the
+   bottom); top bar one row (crumb, box name, Ask). "Viewing as" and Log out move to Settings.
+3. Site screen (site.html): each source its own box and its own arrow into the Kyubi box (model,
+   rules, sealed log, sealed vault), each output its own box and arrow out; each arrow carries its
+   own state (flowing, stale, down) and rate. Machines below; selected box detail on the right.
+4. Source detail (source.html), opened from an In box.
+5. The Form (form.html): step list as progress and summary, one step in view, live / reconnects
+   marked per field, TLS with system certificates (file optional), Test connection, Next bottom
+   right, Close keeps the draft. Labels above inputs (design system).
+6. Adapter icons: each package ships one single-colour line icon as data; the web shows it and
+   falls back to a neutral icon. None baked into web code.
+Home (Nexo), Model (Plant explorer tree, Ontology graph) and Decisions are the next pass; leave
+their current screens as they are.
+Proof: screenshots at 1280x720 and 1366x768, light and dark, of each screen above, beside the
+v27 file; affected run (web checks) passes.
 
 ## Site templates (owner 2026-11-19: "keep a form as a saved template for rapid onboarding")
 - "Save as template" from a signed draft; "Start from template" for a new site. A template is the
