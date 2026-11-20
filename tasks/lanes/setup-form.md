@@ -533,3 +533,9 @@ Screenshots beside the v27 files: site, site-in, site-out, site-kept, setup-1 to
 setup-33 and setup-2-edit, each at 1280x720 and 1366x768, light and dark (48 files).
 Tests: 136 vitest (new: palette 3, Site tabs 2, Schema editing 1); tutorials follow the tabs and
 the Schema step.
+Proof (web only; no crate changed since the round-1 affected run on cd6f798): `python3
+tools/checks.py web` on 74dda1e passed: npm ci, typecheck, lint (eslint, stylelint), build, 136
+vitest in 19 files (4 skipped, as before), built-file check, licences, advisories, Cypress
+design-system 5 of 5 (contrast light and dark, one primary action, layout, long names):
+"CHECKED: web type check, lint, build, tests, licences, advisories and browser design checks".
+The long-names test was seen to fail with the old one-line box names put back, then pass.
