@@ -14,8 +14,9 @@ CTA conversion, SEO, bento grids) apply only to a future marketing site, never t
   - Inks, strong to quiet: --fg-1 hands (titles, values) #111213, --fg-2 indexes (labels, body)
     #46494c, --fg-3 minute track (units, raw tags, captions) #8a8e92.
   - Box borders are a darker tone of the box's own ground (--edge-2 #d5d7d7 on bg-2, --edge-3
-    #c4c8cb on bg-3), never black or a solid colour. Selection and alarm show as a 2px inner line
-    on the left edge, not as a coloured border.
+    #c4c8cb on bg-3), never black or a solid colour. Selected items are one step darker than the box,
+    galvanised blue-grey --sel-bg #d3d9df with ink --sel-fg #14243d (dark: #24395a / #eef2f8); no
+    inner line. An alarm shows as a --signal border on that box only.
   - Markers, meaning only: --blued #1f3c88 (links, selection, the one primary action), --signal
     #d0342c (alarm, loss, down; never decoration), --gilt #a8700f (stale, uncertain), --sage
     #2f6a55 (confirmed, verified).

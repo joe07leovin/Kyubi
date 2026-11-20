@@ -13,7 +13,7 @@ sample plant does not have.
 | types.html | Model, Ontology tab | the definitions as a graph (is a, has part, can act on); selected definition's must / can / must not have |
 | decisions.html | Decisions | one place for everything a person decides (names, rules, ontology, writes): grouped, one action per row, one confirm |
 | source.html | Source detail | one adapter: health now, plant side, what it feeds, package |
-| form.html | Set-up Form | add a source: step list as progress and summary, one step in view, live / reconnects marked per field, Next bottom right, Close keeps the draft |
+| setup.html?step=1..6 | Set-up Form | set up a site in six steps: Name, Schema (how Kyubi exposes the site, editable levels and machine types), Sources (this site's list; add from network suggestions or NuGet-style adapter cards; settings open in place, step=33), Tag names, Outputs (same shape; used by your other sites), Check and sign (one group per step with Edit) |
 | questions.html | (superseded by decisions.html) | kept for the record |
 | tokens.html | Dial tokens | grounds, inks, edges, markers |
 
@@ -24,4 +24,6 @@ Rules these screens carry (also in the UI skill and the design system):
   stands in for that); none are baked into web code.
 - One word per concept: Model (the plant as known), Ontology (the definitions).
 - Little text: labels, values and one action; no subtitles, no explanatory sentences.
+- Selection: one step darker than the box, NOMOS galvanised blue-grey (--sel-bg), ink in the blued-steel family; no inner line, no near-black.
+- Adapters list like NuGet packages: icon, name, version and installed state, one line, tags; all from the package manifest.
 - Forms follow the design system: labels above inputs (the mockup's side labels are a sketch).

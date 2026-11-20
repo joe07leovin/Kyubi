@@ -10,6 +10,14 @@ const ICONS = {
   webhook: '<path d="M6 4a2.5 2.5 0 1 1 3 2.4L7 10"/><circle cx="5" cy="11.5" r="1.8"/><path d="M9.5 9.5h3.5"/><circle cx="12" cy="11.5" r="1.8"/>',
   stream: '<path d="M2 4h9M4 8h10M2 12h9"/>',
   vault: '<rect x="2.5" y="3" width="11" height="10" rx="1"/><circle cx="8" cy="8" r="2.2"/><path d="M8 5.8V4.6M10.2 8h1.2"/>',
+  plc: '<rect x="3" y="2.5" width="10" height="11" rx="1"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h2"/>',
+  enip: '<circle cx="4" cy="8" r="1.6"/><circle cx="12" cy="4" r="1.6"/><circle cx="12" cy="12" r="1.6"/><path d="M5.5 7.3l5-2.6M5.5 8.7l5 2.6"/>',
+  bacnet: '<path d="M2.5 7.5L8 3l5.5 4.5V13h-11z"/><path d="M6 13V9.5h4V13"/>',
+  dnp3: '<path d="M8 2v12M3 5h10M4 11h8"/>',
+  mtconnect: '<circle cx="8" cy="8" r="5.5"/><path d="M8 4.5V8l2.5 1.5"/>',
+  http: '<circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11"/>',
+  telegraf: '<path d="M2 12l4-4 3 3 5-6"/><path d="M11 5h3v3"/>',
+  upload: '<path d="M8 11V3M5 6l3-3 3 3"/><path d="M3 11v2h10v-2"/>',
   site: '<path d="M2 13V6l6-4 6 4v7"/><path d="M6 13V9h4v4"/>',
 };
 document.querySelectorAll('[data-icon]').forEach((el) => {
