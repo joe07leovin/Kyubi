@@ -70,11 +70,15 @@ single box.
 
 ## 5. Greenfield starter stack (like "New project: ASP.NET with SQL")
 
-Open-source packs: broker (Mosquitto or EMQX), historian (TimescaleDB or InfluxDB), dashboards
-(Grafana). Each pack: an image pinned by digest, config filled from the model (broker topics from
-the schema, users and access from the roles; historian tables per machine type, retention from
-the site; a dashboard per machine type), a health check, its licence recorded. Kyubi adds itself
-as their source and output. The customer owns running them.
+Kyubi needs no broker: its adapters read PLCs, SCADA and business systems directly, and devices
+that can only publish MQTT publish to Kyubi's own listening adapter. So the starter stack is only
+what other tools need (owner 2026-11-20): a historian (TimescaleDB or InfluxDB) for long-term
+history and reports, and dashboards (Grafana) for wall screens, each optional. Each pack: an image
+pinned by digest, config filled from the model (historian tables per machine kind, retention from
+the site; a dashboard per machine kind, users from the people list), a health check, its licence
+recorded. Kyubi adds the historian as its output. The customer owns running them; the historian is
+a copy, refillable from the sealed log. A plant that wants a shared message board between its own
+systems adds a broker like any other software, and Kyubi connects to it with an adapter.
 
 ## Proof
 Installer on Windows and Linux in CI (install, service up, sign in, uninstall keeps data);
