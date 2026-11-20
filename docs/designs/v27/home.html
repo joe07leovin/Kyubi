@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Group</title>
+<link rel="stylesheet" href="kyubi.css">
+<style>
+.lower2 { display:grid; grid-template-columns: 250px 1fr 280px; min-height:0; }
+.lower2 > * { min-width:0; }
+.cnt { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">K</div>
+  <div class="crumb"><b>Group</b></div>
+  <div class="right"><span class="mono">nexo</span><span>Ask</span></div>
+</header>
+<nav class="rail">
+  <a class="on" href="#"><span data-icon="site"></span>Home</a>
+  <a href="site.html"><span data-icon="log"></span>Site</a>
+  <a href="model.html"><span class="badge num">7</span><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="#"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <span class="gap"></span>
+  <a href="#"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav>
+<main>
+  <div class="head">
+    <h1>Group</h1>
+    <span class="live"><span class="dot"></span>live</span>
+  </div>
+
+  <section class="bus">
+    <div class="side in">
+      <div class="lbl"><span>Sites · 3</span><span class="num">31 /s</span></div>
+      <div class="end sel" data-state="ok"><span data-icon="site"></span><span class="t">Site A<small>edge-a</small></span><span class="r num">13/s</span><span class="ok">●</span></div>
+      <div class="end" data-state="ok"><span data-icon="site"></span><span class="t">Riverside<small>edge-2</small><span class="ex">EXAMPLE</span></span><span class="r num">18/s</span><span class="ok">●</span></div>
+      <div class="end down" data-state="down"><span data-icon="site"></span><span class="t">North yard<small>edge-3</small><span class="ex">EXAMPLE</span></span><span class="r">40 min</span><span class="bad">●</span></div>
+      <div class="end add"><span></span><span class="t">Add a site →</span><span></span><span></span></div>
+    </div>
+    <div class="wire" data-side="in"></div>
+    <div class="kyubi hub">
+      <div class="kh"><span class="nm">Nexo</span><span class="mono">Group · central</span></div>
+      <div class="part"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg><span class="t">Model<small>3 sites · 19 machines</small></span><span class="r warn">7 questions</span></div>
+      <div class="part"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg><span class="t">Cross-site rules<small>1 running</small><span class="ex">EXAMPLE</span></span><span class="r ok">ok</span></div>
+      <div class="sec">Kept</div>
+      <div class="part"><span data-icon="log"></span><span class="t">Replica<small>of every site log</small></span><span class="r"><span class="num">2.4 GB</span> · <span class="ok">verified</span></span></div>
+      <div class="part"><span data-icon="vault"></span><span class="t">Sealed vault<small>off-site, write-once</small></span><span class="r"><a class="more" style="margin:0" href="#">Set up →</a></span></div>
+    </div>
+    <div class="wire" data-side="out"></div>
+    <div class="side out">
+      <div class="lbl"><span>Out · 2</span><span></span></div>
+      <div class="end" data-state="ok"><span data-icon="stream"></span><span class="t">Group data lake<small>Kafka</small><span class="ex">EXAMPLE</span></span><span class="r num">31/s</span><span class="ok">●</span></div>
+      <div class="end" data-state="ok"><span data-icon="webhook"></span><span class="t">ERP orders<small>Webhook</small><span class="ex">EXAMPLE</span></span><span class="r">on change</span><span class="ok">●</span></div>
+      <div class="end add"><span></span><span class="t">Add an output →</span><span></span><span></span></div>
+    </div>
+  </section>
+
+  <section class="lower2">
+    <div class="pane">
+      <div class="lbl">Enterprise model</div>
+      <div class="fs">
+        <a class="it" href="#"><span class="c">▾</span><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span class="n">Group</span><span class="m num">19</span></a>
+        <div class="kids">
+          <a class="it on" href="#"><span class="c">▾</span><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span class="n">Site A</span><span class="m num">3</span></a>
+          <div class="kids">
+            <a class="it" href="#"><span class="c">▸</span><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span class="n">Area A1</span><span class="m num">3</span></a>
+          </div>
+          <a class="it" href="#"><span class="c">▸</span><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span class="n">Riverside</span><span class="m num">12</span></a>
+          <a class="it" href="#"><span class="c">▸</span><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span class="n">North yard</span><span class="m num">4</span></a>
+        </div>
+      </div>
+    </div>
+
+    <div class="pane">
+      <div class="mhead">
+        <div><div class="cap">Site · edge-a</div><div class="big">Site A</div></div>
+        <a class="more" style="margin:0" href="site.html">Open the site →</a>
+      </div>
+      <table class="tbl">
+        <thead><tr class="cap"><th>Area · machine</th><th>Definition</th><th class="r">Signals</th><th class="r">Last reading</th><th>State</th></tr></thead>
+        <tbody>
+          <tr><td>A1 · Water main</td><td class="cls">Pipeline</td><td class="r num">1</td><td class="r num">1 s ago</td><td class="warn">uncertain</td></tr>
+          <tr><td>A1 · Drive VSD-1</td><td class="cls">Variable-speed drive</td><td class="r num">4</td><td class="r num">1 s ago</td><td class="warn">uncertain</td></tr>
+          <tr><td>A1 · Drive VSD-2</td><td class="cls">Variable-speed drive</td><td class="r num">2</td><td class="r num">1 s ago</td><td class="warn">uncertain</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pane">
+      <div class="cap">Selected · site</div>
+      <div class="big" style="margin:2px 0 8px">Site A</div>
+      <div class="row"><span>Box</span><span class="mono">edge-a</span></div>
+      <div class="row"><span>Link to Nexo</span><span class="ok">sealed · live</span></div>
+      <div class="row"><span>Replica behind</span><span class="num">0 s</span></div>
+      <div class="row"><span>Sources</span><span class="num">1</span></div>
+      <div class="row"><span>Outputs</span><span class="num">0</span></div>
+      <div class="row"><span>Questions</span><span class="num warn">7</span></div>
+    </div>
+  </section>
+</main>
+<script src="icons.js"></script>
+</body>
+</html>
