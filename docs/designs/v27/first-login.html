@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kyubi</title>
+<link rel="stylesheet" href="kyubi.css">
+<style>
+.lower2 { display:grid; grid-template-columns: 250px 1fr 280px; min-height:0; }
+.lower2 > * { min-width:0; }
+.cnt { color: var(--muted); font-size: 12px; }
+
+.login { display:grid; place-items:center; height:100vh; background: var(--bg-1); }
+.lc { width: 340px; }
+.lc h1 { font-size: 22px; font-weight: 500; margin: 0 0 4px; }
+.lc .fl { margin-top: 14px; }
+.lc .fl label { display:block; font-size: 12px; color: var(--fg-2); margin-bottom: 4px; }
+.lc .input { display:block; }
+.start { max-width: 760px; }
+.start .big3 { font-size: 22px; font-weight: 500; margin: 6px 0 4px; }
+.steps3 { display:grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 18px 0; }
+.steps3 div { border:1px solid var(--edge-2); background: var(--bg-2); border-radius: 6px; padding: 12px 14px; font-size: 13px; }
+.steps3 b { display:block; font-weight: 500; margin-bottom: 2px; }
+.steps3 .n { font-size: 11px; color: var(--fg-3); }
+.empty { color: var(--fg-3); font-size: 13px; }
+</style>
+</head>
+<body style="display:block">
+<div class="login"><div class="lc">
+  <div class="cap">Kyubi · edge-a</div>
+  <h1>Sign in</h1>
+  <div class="fl"><label>Name</label><span class="input">admin</span></div>
+  <div class="fl"><label>Password</label><span class="input">••••••••••••</span></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px"><span class="hint">First time: the password is in the box's set-up sheet</span><button class="btn pri">Sign in</button></div>
+</div></div>
+<script src="icons.js"></script></body></html>
