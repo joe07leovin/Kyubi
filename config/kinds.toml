@@ -1,0 +1,165 @@
+# Record kind codes in the sealed log: code -> name and the crate that owns (encodes and
+# decodes) the kind. Codes are part of the hash encoding and are never reused or renumbered.
+# Codes are unique; every owner is a workspace crate that registers the kind (checked by the
+# architecture test). A new kind from a feature or package uses the named kind (255): its
+# name and version travel in the record, so it needs no row here.
+
+[[kind]]
+code = 1
+name = "RawPayload"
+owner = "kyubi-core"
+
+[[kind]]
+code = 2
+name = "DataGap"
+owner = "kyubi-core"
+
+[[kind]]
+code = 3
+name = "CheckResult"
+owner = "kyubi-core"
+
+[[kind]]
+code = 4
+name = "Tombstone"
+owner = "kyubi-core"
+
+[[kind]]
+code = 5
+name = "MappingChange"
+owner = "kyubi-core"
+
+[[kind]]
+code = 6
+name = "GapRecovery"
+owner = "kyubi-core"
+
+[[kind]]
+code = 7
+name = "MappingChangeProvenance"
+owner = "kyubi-core"
+
+[[kind]]
+code = 8
+name = "GapRecoveryDedupe"
+owner = "kyubi-core"
+
+[[kind]]
+code = 9
+name = "CommandAudit"
+owner = "kyubi-core"
+
+[[kind]]
+code = 10
+name = "CommandExecution"
+owner = "kyubi-core"
+
+[[kind]]
+code = 11
+name = "RuntimeConfig"
+owner = "kyubi-core"
+
+[[kind]]
+code = 12
+name = "SourceLifecycle"
+owner = "kyubi-core"
+
+[[kind]]
+code = 13
+name = "BusinessObservation"
+owner = "kyubi-core"
+
+[[kind]]
+code = 14
+name = "BusinessActionAudit"
+owner = "kyubi-core"
+
+[[kind]]
+code = 15
+name = "BusinessExecution"
+owner = "kyubi-core"
+
+[[kind]]
+code = 16
+name = "SourcePosition"
+owner = "kyubi-core"
+
+[[kind]]
+code = 17
+name = "ContextSnapshot"
+owner = "kyubi-core"
+
+[[kind]]
+code = 18
+name = "Tick"
+owner = "kyubi-core"
+
+[[kind]]
+code = 19
+name = "RuleResult"
+owner = "kyubi-core"
+
+[[kind]]
+code = 20
+name = "RuleSkip"
+owner = "kyubi-core"
+
+[[kind]]
+code = 21
+name = "RuleHealth"
+owner = "kyubi-core"
+
+[[kind]]
+code = 22
+name = "IncidentEvent"
+owner = "kyubi-core"
+
+[[kind]]
+code = 23
+name = "ActionRequest"
+owner = "kyubi-core"
+
+[[kind]]
+code = 24
+name = "ActionRetraction"
+owner = "kyubi-core"
+
+[[kind]]
+code = 25
+name = "BudgetSummary"
+owner = "kyubi-core"
+
+[[kind]]
+code = 26
+name = "RuleCheckpoint"
+owner = "kyubi-core"
+
+[[kind]]
+code = 27
+name = "RuleDefinition"
+owner = "kyubi-core"
+
+[[kind]]
+code = 28
+name = "BindingDefinition"
+owner = "kyubi-core"
+
+[[kind]]
+code = 29
+name = "SettingsRevision"
+owner = "kyubi-core"
+
+[[kind]]
+code = 30
+name = "RulesPackRevision"
+owner = "kyubi-core"
+
+[[kind]]
+code = 64
+name = "AccessAudit"
+owner = "kyubi-core"
+
+[[kind]]
+code = 65
+name = "TranslationTableRevision"
+owner = "kyubi-core"

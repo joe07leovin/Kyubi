@@ -11,6 +11,148 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use cargo_metadata::{DependencyKind, Metadata, MetadataCommand, Package, PackageId};
 
 const CORE: &str = "kyubi-core";
+
+/// Where a crate sits in the core family (docs/designs/core-split.md, Target).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tier {
+    /// The contract itself: depends on no workspace crate.
+    Contract,
+    /// A leaf split out of the core: depends on the core only.
+    #[expect(dead_code, reason = "named by the first leaf that moves out (step 3d)")]
+    Leaf,
+    /// A feature crate: the core, leaves, and only the declared feature uses.
+    Feature,
+}
+
+/// The core family: kyubi-core and the crates split out of it, each with its tier. Where a rule
+/// here admits kyubi-core, it admits these as well, but only the ones a crate really uses; no
+/// other crate is admitted that way. A crate is added here in the commit that moves it out.
+const CORE_FAMILY: &[(&str, Tier)] = &[(CORE, Tier::Contract)];
+
+/// Feature -> feature uses that are allowed, one way (design, Step 2: business -> commands).
+/// A pair joins this list in the commit that splits both crates out.
+const FEATURE_USES: &[(&str, &str)] = &[];
+
+/// Core modules that are the contract and stay (design, Groups: "core (stays)").
+const CORE_CONTRACT_MODULES: [&str; 16] = [
+    "chain",
+    "channel",
+    "encoding",
+    "envelope",
+    "error",
+    "event",
+    "gap",
+    "id",
+    "log",
+    "measurement",
+    "ports",
+    "reading",
+    "record",
+    "testing",
+    "time",
+    "translation",
+];
+
+/// Feature modules still inside kyubi-core. This list may only shrink: a module that moves out
+/// is removed in the same commit (a stale entry fails), and no module joins it.
+const STILL_IN_CORE: [&str; 38] = [
+    "access_audit",
+    "adapter",
+    "adapter_capabilities",
+    "adapter_sink",
+    "adapter_source",
+    "adapter_versions",
+    "adapter_write",
+    "alarm",
+    "appearance",
+    "backfill",
+    "business",
+    "business_action",
+    "business_action_audit",
+    "business_execution",
+    "business_presentation",
+    "command",
+    "command_execution",
+    "configuration",
+    "connection_setup",
+    "context",
+    "context_audit",
+    "context_rows",
+    "credentials",
+    "device_identity",
+    "discovery",
+    "fault_control",
+    "gap_recovery",
+    "import",
+    "inspect",
+    "installed_sources",
+    "kokonoe_position",
+    "operations",
+    "presentation",
+    "retry",
+    "rules",
+    "runtime_config",
+    "source_lifecycle",
+    "source_position",
+];
+
+/// Contract files that must name no feature (design, Rules 1).
+const CONTRACT_FILES: [&str; 3] = ["record.rs", "ports.rs", "envelope.rs"];
+
+/// Words that name a feature group; matched case-insensitively anywhere in a contract file.
+const FEATURE_WORDS: [&str; 19] = [
+    "access",
+    "adapter",
+    "alarm",
+    "appearance",
+    "backfill",
+    "business",
+    "command",
+    "context",
+    "credential",
+    "import",
+    "kokonoe",
+    "lifecycle",
+    "mapping",
+    "operation",
+    "presentation",
+    "recovery",
+    "retry",
+    "rule",
+    "runtime",
+];
+
+/// (file, word) pairs a contract file still names. May only shrink, like `STILL_IN_CORE`.
+const STILL_NAMED: &[(&str, &str)] = &[
+    ("record.rs", "access"),
+    ("record.rs", "backfill"),
+    ("record.rs", "business"),
+    ("record.rs", "command"),
+    ("record.rs", "context"),
+    ("record.rs", "import"),
+    ("record.rs", "lifecycle"),
+    ("record.rs", "mapping"),
+    ("record.rs", "recovery"),
+    ("record.rs", "rule"),
+    ("record.rs", "runtime"),
+    ("ports.rs", "access"),
+    ("ports.rs", "adapter"),
+    ("ports.rs", "alarm"),
+    ("ports.rs", "backfill"),
+    ("ports.rs", "context"),
+    ("ports.rs", "credential"),
+    ("ports.rs", "import"),
+    ("ports.rs", "kokonoe"),
+    ("ports.rs", "mapping"),
+    ("ports.rs", "rule"),
+    ("ports.rs", "runtime"),
+    ("envelope.rs", "adapter"),
+    ("envelope.rs", "backfill"),
+    ("envelope.rs", "recovery"),
+];
+
+/// Lines of Rust in kyubi-core/src, sub-folders included. May only go down; step 3e sets it just above the contract.
+const CORE_LINES_CAP: usize = 20_358;
 const BIN: &str = "kyubi-bin";
 /// The base program every profile carries; optional roles join it through its role port.
 const BASE: &str = "kyubi-base";
@@ -168,8 +310,35 @@ fn test_support_only(package: &Package, dependency: &cargo_metadata::Dependency)
         })
 }
 
-/// Names of workspace crates that `package` depends on as normal dependencies.
+/// Names of workspace crates that `package` depends on as normal dependencies, with every
+/// core-family crate it uses counted as kyubi-core: a rule that admits the core admits the
+/// crates split out of it, only those the crate uses, and nothing else.
 fn normal_workspace_deps(
+    package: &Package,
+    workspace: &HashMap<String, &Package>,
+) -> BTreeSet<String> {
+    fold_core_family(raw_workspace_deps(package, workspace))
+}
+
+fn in_core_family(name: &str) -> bool {
+    CORE_FAMILY.iter().any(|(member, _)| *member == name)
+}
+
+fn fold_core_family(names: BTreeSet<String>) -> BTreeSet<String> {
+    names
+        .into_iter()
+        .map(|name| {
+            if in_core_family(&name) {
+                CORE.to_owned()
+            } else {
+                name
+            }
+        })
+        .collect()
+}
+
+/// Names of workspace crates that `package` depends on as normal dependencies, as declared.
+fn raw_workspace_deps(
     package: &Package,
     workspace: &HashMap<String, &Package>,
 ) -> BTreeSet<String> {
@@ -260,6 +429,7 @@ fn workspace_has_the_expected_crates() {
             &WRITE_PROCESS,
         ])
         .chain(NEW.iter())
+        .chain(CORE_FAMILY.iter().map(|(member, _)| member))
         .map(|s| s.to_string())
         .collect();
     expected.retain(|name| !installed_package(workspace[name]));
@@ -273,7 +443,7 @@ fn workspace_has_the_expected_crates() {
 fn core_depends_on_no_workspace_crate() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
-    let deps = normal_workspace_deps(ws[CORE], &ws);
+    let deps = raw_workspace_deps(ws[CORE], &ws);
     assert!(deps.is_empty(), "{CORE} must not depend on {deps:?}");
 }
 
@@ -519,7 +689,8 @@ fn generic_crates_depend_on_no_protocol_codec_or_package() {
         .iter()
         .filter(|(_, package)| role_package(package))
         .map(|(name, _)| name.as_str());
-    for name in GENERIC.into_iter().chain(roles) {
+    let core_family = CORE_FAMILY.iter().map(|(member, _)| *member);
+    for name in GENERIC.into_iter().chain(core_family).chain(roles) {
         let package = workspace[name];
         assert!(
             !installed_package(package) && family(package).is_none(),
@@ -579,12 +750,14 @@ fn translation_core_depends_only_on_existing_ports_context_and_leaf_infrastructu
 fn core_pulls_in_no_runtime_io_or_protocol_crate() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
-    let closure = normal_closure(&meta, &ws[CORE].id);
-    let banned: Vec<&String> = closure.iter().filter(|n| is_banned(n)).collect();
-    assert!(
-        banned.is_empty(),
-        "{CORE} transitively depends on {banned:?}"
-    );
+    for (member, _) in CORE_FAMILY {
+        let closure = normal_closure(&meta, &ws[*member].id);
+        let banned: Vec<&String> = closure.iter().filter(|n| is_banned(n)).collect();
+        assert!(
+            banned.is_empty(),
+            "{member} transitively depends on {banned:?}"
+        );
+    }
 }
 
 #[test]
@@ -703,7 +876,13 @@ fn command_application_uses_only_core_and_has_no_runtime_or_protocol_dependency(
         .dependencies
         .iter()
         .filter(|d| d.kind == DependencyKind::Normal)
-        .map(|d| d.name.as_str())
+        .map(|d| {
+            if in_core_family(&d.name) {
+                CORE
+            } else {
+                d.name.as_str()
+            }
+        })
         .collect();
     assert_eq!(
         direct,
@@ -844,5 +1023,316 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
             !names.contains(forbidden),
             "address-only feature acquired {forbidden}"
         );
+    }
+}
+
+// ---- Core split (docs/designs/core-split.md, Rules) ----
+
+fn core_src(meta: &Metadata) -> std::path::PathBuf {
+    let ws = workspace_packages(meta);
+    ws[CORE]
+        .manifest_path
+        .parent()
+        .unwrap()
+        .join("src")
+        .into_std_path_buf()
+}
+
+fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            rust_files(&path, out);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+/// Top-level modules of kyubi-core: `src/<name>.rs` files and `src/<name>/` folders.
+fn core_modules(meta: &Metadata) -> BTreeSet<String> {
+    std::fs::read_dir(core_src(meta))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter_map(|path| {
+            let stem = path.file_stem()?.to_str()?.to_owned();
+            (path.is_dir() || path.extension().is_some_and(|e| e == "rs")).then_some(stem)
+        })
+        .filter(|stem| stem != "lib")
+        .collect()
+}
+
+/// Rules 1: kyubi-core holds the contract modules and, until they move, the listed feature
+/// modules; no new feature module joins it and the list may only shrink.
+#[test]
+fn core_holds_only_the_contract_and_the_shrinking_list() {
+    let meta = metadata();
+    let modules = core_modules(&meta);
+    let contract = BTreeSet::from(CORE_CONTRACT_MODULES.map(str::to_owned));
+    let still = BTreeSet::from(STILL_IN_CORE.map(str::to_owned));
+    assert!(
+        contract.is_disjoint(&still),
+        "a module is both contract and feature"
+    );
+    let unknown: Vec<_> = modules
+        .iter()
+        .filter(|m| !contract.contains(*m) && !still.contains(*m))
+        .collect();
+    assert!(
+        unknown.is_empty(),
+        "feature modules {unknown:?} joined {CORE}; a feature lives in its own crate"
+    );
+    let stale: Vec<_> = still.iter().filter(|m| !modules.contains(*m)).collect();
+    assert!(
+        stale.is_empty(),
+        "{stale:?} left {CORE}: remove them from STILL_IN_CORE in the same commit"
+    );
+}
+
+/// Rules 1: record.rs, ports.rs and envelope.rs name no feature, except the listed pairs that
+/// may only shrink.
+#[test]
+fn contract_files_name_no_feature_beyond_the_shrinking_list() {
+    let meta = metadata();
+    let src = core_src(&meta);
+    let mut named = BTreeSet::new();
+    for file in CONTRACT_FILES {
+        let text = std::fs::read_to_string(src.join(file))
+            .unwrap()
+            .to_lowercase();
+        for word in FEATURE_WORDS {
+            if text.contains(word) {
+                named.insert((file, word));
+            }
+        }
+    }
+    let still: BTreeSet<(&str, &str)> = STILL_NAMED.iter().copied().collect();
+    let new: Vec<_> = named.difference(&still).collect();
+    assert!(
+        new.is_empty(),
+        "contract files newly name features: {new:?}"
+    );
+    let stale: Vec<_> = still.difference(&named).collect();
+    assert!(
+        stale.is_empty(),
+        "{stale:?} no longer named: remove them from STILL_NAMED in the same commit"
+    );
+}
+
+/// Rules 2: the core stays under its size cap; over it needs a brief.
+#[test]
+fn core_stays_under_its_size_cap() {
+    let meta = metadata();
+    let mut files = Vec::new();
+    rust_files(&core_src(&meta), &mut files);
+    let lines: usize = files
+        .iter()
+        .map(|f| std::fs::read_to_string(f).unwrap().lines().count())
+        .sum();
+    assert!(
+        lines <= CORE_LINES_CAP,
+        "{CORE} has {lines} lines of Rust, over its cap of {CORE_LINES_CAP}"
+    );
+}
+
+/// Rules 3: the contract depends on nothing, a leaf on the core only, a feature on the core,
+/// leaves and only its declared feature uses.
+#[test]
+fn core_family_tiers_depend_only_downward() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let tier = |name: &str| {
+        CORE_FAMILY
+            .iter()
+            .find(|(m, _)| *m == name)
+            .map(|(_, t)| *t)
+    };
+    assert_eq!(
+        CORE_FAMILY
+            .iter()
+            .filter(|(_, t)| *t == Tier::Contract)
+            .map(|(m, _)| *m)
+            .collect::<Vec<_>>(),
+        vec![CORE],
+        "the contract is the core alone"
+    );
+    for (member, member_tier) in CORE_FAMILY {
+        for dep in raw_workspace_deps(ws[*member], &ws) {
+            let allowed = match (member_tier, tier(&dep)) {
+                (Tier::Contract, _) => false,
+                (_, Some(Tier::Contract)) => true,
+                (Tier::Feature, Some(Tier::Leaf)) => true,
+                (Tier::Feature, Some(Tier::Feature)) => {
+                    FEATURE_USES.contains(&(*member, dep.as_str()))
+                }
+                _ => false,
+            };
+            assert!(allowed, "{member} may not depend on {dep}");
+        }
+    }
+    for (user, used) in FEATURE_USES {
+        assert_eq!(tier(user), Some(Tier::Feature), "{user} is not a feature");
+        assert_eq!(tier(used), Some(Tier::Feature), "{used} is not a feature");
+    }
+}
+
+/// Rules 4: no cycle between workspace crates, counting every dependency kind.
+#[test]
+fn workspace_has_no_dependency_cycle() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let edges: HashMap<&str, BTreeSet<&str>> = ws
+        .iter()
+        .map(|(name, package)| {
+            let deps = package
+                .dependencies
+                .iter()
+                .filter(|d| ws.contains_key(&d.name) && d.name != *name)
+                .map(|d| d.name.as_str())
+                .collect();
+            (name.as_str(), deps)
+        })
+        .collect();
+    // Depth-first search; a crate met again while still on the path closes a cycle.
+    fn visit<'a>(
+        node: &'a str,
+        edges: &HashMap<&'a str, BTreeSet<&'a str>>,
+        path: &mut Vec<&'a str>,
+        done: &mut HashSet<&'a str>,
+    ) {
+        if done.contains(node) {
+            return;
+        }
+        if let Some(at) = path.iter().position(|n| *n == node) {
+            panic!("dependency cycle: {:?} -> {node}", &path[at..]);
+        }
+        path.push(node);
+        for next in &edges[node] {
+            visit(next, edges, path, done);
+        }
+        path.pop();
+        done.insert(node);
+    }
+    let mut done = HashSet::new();
+    for name in edges.keys() {
+        visit(name, &edges, &mut Vec::new(), &mut done);
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KindTable {
+    kind: Vec<KindRow>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KindRow {
+    code: u8,
+    name: String,
+    owner: String,
+}
+
+fn kind_table(meta: &Metadata) -> KindTable {
+    let path = meta.workspace_root.join("config/kinds.toml");
+    toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// Where each record kind's decoder is registered: the `Name = code` rows of the core's
+/// closed `RecordType` list (until step 3c replaces it with registered kinds).
+fn registered_kinds(meta: &Metadata) -> Vec<(String, String, u8)> {
+    let ws = workspace_packages(meta);
+    let mut found = Vec::new();
+    for (crate_name, package) in &ws {
+        let mut files = Vec::new();
+        rust_files(
+            package
+                .manifest_path
+                .parent()
+                .unwrap()
+                .join("src")
+                .as_std_path(),
+            &mut files,
+        );
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            let Some(start) = text.find("pub enum RecordType {") else {
+                continue;
+            };
+            let body = &text[start..start + text[start..].find("\n}").unwrap()];
+            for line in body.lines().skip(1) {
+                let line = line.trim().trim_end_matches(',');
+                if let Some((name, code)) = line.split_once(" = ") {
+                    found.push((crate_name.clone(), name.to_owned(), code.parse().unwrap()));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Rules 6: codes in kinds.toml are unique, 255 stays the named kind, and every owner is a
+/// workspace crate that registers exactly that kind under that code.
+#[test]
+fn kind_table_codes_are_unique_and_owned_by_the_registering_crate() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let table = kind_table(&meta);
+    let mut codes = HashSet::new();
+    let mut names = HashSet::new();
+    for row in &table.kind {
+        assert!(codes.insert(row.code), "code {} is used twice", row.code);
+        assert!(names.insert(&row.name), "kind {} is listed twice", row.name);
+        assert_ne!(row.code, 255, "255 is the named kind, never a listed code");
+        assert!(
+            ws.contains_key(&row.owner),
+            "owner {} is no workspace crate",
+            row.owner
+        );
+    }
+    let listed: BTreeSet<(String, String, u8)> = table
+        .kind
+        .iter()
+        .map(|r| (r.owner.clone(), r.name.clone(), r.code))
+        .collect();
+    let registered: BTreeSet<_> = registered_kinds(&meta).into_iter().collect();
+    assert_eq!(
+        listed, registered,
+        "kinds.toml and the registered kinds differ (owner, name, code)"
+    );
+}
+
+/// Rules 5: a record kind is decoded only by its owning crate: no crate but the owner turns a
+/// kind code into that kind.
+#[test]
+fn record_kinds_are_decoded_only_by_their_owner() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let owners: BTreeSet<String> = kind_table(&meta)
+        .kind
+        .into_iter()
+        .map(|r| r.owner)
+        .collect();
+    let decoder = format!("RecordType::{}", "from_code");
+    for (name, package) in &ws {
+        if owners.contains(name) {
+            continue;
+        }
+        let mut files = Vec::new();
+        let dir = package.manifest_path.parent().unwrap();
+        for sub in ["src", "tests", "benches", "examples"] {
+            let path = dir.join(sub);
+            if path.exists() {
+                rust_files(path.as_std_path(), &mut files);
+            }
+        }
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            assert!(
+                !text.contains(&decoder),
+                "{} decodes record kinds it does not own",
+                file.display()
+            );
+        }
     }
 }
