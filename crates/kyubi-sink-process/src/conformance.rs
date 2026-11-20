@@ -922,10 +922,35 @@ pub struct LoadCases {
     /// At the test package's own small batch.
     pub small_batch: LoadCase,
 }
-impl LoadCases {
-    /// The cases the shared contract runs.
-    pub fn shipped() -> Self {
+/// The named load profiles in `conformance-load.toml` and the one a run uses by default.
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LoadProfiles {
+    default: String,
+    profiles: std::collections::BTreeMap<String, LoadCases>,
+}
+impl LoadProfiles {
+    fn shipped() -> Self {
         toml::from_str(include_str!("conformance-load.toml")).expect("conformance-load.toml")
+    }
+    /// The profile named `name`, else the default. An unknown name is refused.
+    fn select(&self, name: Option<&str>) -> Result<LoadCases, String> {
+        let name = name.unwrap_or(&self.default);
+        self.profiles.get(name).copied().ok_or_else(|| {
+            let known: Vec<&str> = self.profiles.keys().map(String::as_str).collect();
+            format!("unknown load profile {name:?}; known: {known:?}")
+        })
+    }
+}
+impl LoadCases {
+    /// Names the load profile a run uses; without it, the file's default.
+    pub const PROFILE_VARIABLE: &str = "KYUBI_CONTRACT_LOAD";
+    /// The cases the shared contract runs, from the profile this run selects.
+    pub fn shipped() -> Self {
+        let name = std::env::var(Self::PROFILE_VARIABLE).ok();
+        LoadProfiles::shipped()
+            .select(name.as_deref())
+            .unwrap_or_else(|refused| panic!("{}: {refused}", Self::PROFILE_VARIABLE))
     }
 }
 
@@ -2357,6 +2382,42 @@ mod order_rule {
             forward_only(&seen, &[1, 2, 3]).unwrap_err(),
             "sequence 3 never arrived"
         );
+    }
+}
+
+#[cfg(test)]
+mod load_profile_tests {
+    use super::*;
+
+    #[test]
+    fn affected_and_nightly_differ_only_in_the_shipped_backlog() {
+        let profiles = LoadProfiles::shipped();
+        let affected = profiles.select(None).unwrap();
+        let nightly = profiles.select(Some("nightly")).unwrap();
+        assert_eq!(profiles.default, "affected");
+        assert_eq!(affected.shipped_batch.records, 10_000);
+        assert_eq!(nightly.shipped_batch.records, 100_000);
+        assert_eq!(
+            affected.shipped_batch.seconds,
+            nightly.shipped_batch.seconds
+        );
+        assert_eq!(affected.small_batch.records, nightly.small_batch.records);
+        assert_eq!(affected.small_batch.seconds, nightly.small_batch.seconds);
+    }
+
+    #[test]
+    fn an_unknown_or_hostile_profile_name_is_refused() {
+        let profiles = LoadProfiles::shipped();
+        for name in [
+            "",
+            "NIGHTLY",
+            "../nightly",
+            "nightly; rm -rf /",
+            "x".repeat(1 << 16).as_str(),
+        ] {
+            let refused = profiles.select(Some(name)).unwrap_err();
+            assert!(refused.contains("unknown load profile"), "{refused}");
+        }
     }
 }
 

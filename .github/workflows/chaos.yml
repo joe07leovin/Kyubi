@@ -15,6 +15,8 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   CARGO_BUILD_JOBS: "2"
+  # The nightly run uses the full load backlog of the shared delivery contract.
+  KYUBI_CONTRACT_LOAD: nightly
 
 jobs:
   chaos:

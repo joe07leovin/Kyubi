@@ -1,6 +1,8 @@
 # Delivery contract on a test clock
-Status: STUCK (owner 2026-11-20: "we are testing from yesterday night")
-Stuck on: "under 60 s per copy" (see Result, Owner decision). Everything else in Done when passes.
+Status: BUILT (owner 2026-11-20: "we are testing from yesterday night")
+Owner 2026-11-20: conformance-load.toml gets two profiles, "affected" (10,000 backlog) and
+"nightly" (the full 100,000); same cases and checks in both; the affected run uses "affected",
+the nightly full run uses "nightly".
 
 Branch: main-work/delivery-clock, from main. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/delivery-clock.md on branch main-work/delivery-clock, then build it.`
@@ -55,58 +57,66 @@ pacing, retry waits and the supervisor; no kyubi-core change and no clock port i
   host's paused clock, so the far side's time jumped with the host's and the resend after the cut
   turn was refused ("does not continue the verified copy"). The far side now keeps real time.
 
-Check output:
-- Real-time run (`real_time_delivery_contract --ignored`, nightly chaos workflow only): pass, 74.9 s.
-- 20 runs in a row of `unregistered_installed_package_delivery_contract`: 20/20 pass, 41.9 to 46.9 s.
-- The kit's clock unit tests pass (overlapping waits and cancellation; blocking bookmark save).
-- Affected run: see "Affected proof" below.
+Third pass (owner decision above): conformance-load.toml holds two named profiles with the same
+two cases (shipped batch, small batch) and the same checks. `affected` seals 10,000 records behind
+the outage at the shipped batch; `nightly` seals 100,000. The small batch is 4,000 in both, and the
+time limits are the same. `KYUBI_CONTRACT_LOAD` names the profile; without it a run uses the
+file's `default` (`affected`), so the affected run needs no setting. An unknown name is refused
+with the known list, never replaced. The nightly workflow (chaos.yml) sets
+`KYUBI_CONTRACT_LOAD=nightly`; the laptop's nightly full run must set it too. Tests:
+`load_profile_tests::affected_and_nightly_differ_only_in_the_shipped_backlog`,
+`load_profile_tests::an_unknown_or_hostile_profile_name_is_refused` (empty, wrong case, path,
+command text, 64 KiB name).
 
-Per-copy times on the test clock (clean run, final code), with the real-clock time where measured:
+Check output (final code, this container):
+- Real-time run on the nightly profile, as the nightly workflow runs it: pass, 71.8 s.
+- 20 runs in a row of `unregistered_installed_package_delivery_contract` on the affected profile:
+  20/20 pass, 22.0 to 25.3 s. (Second pass, 100,000 backlog: 20/20 pass, 41.9 to 46.9 s.)
+- Kit unit tests (clock, load profiles) pass. Affected run: see "Affected proof" below.
 
-| Copy | Test clock | Real clock | Where the time goes (test clock) |
-| --- | ---: | ---: | --- |
-| kyubi-sink-process unregistered_installed_package_delivery_contract | 35.9 s | 74.9 s | load 20 s, refusals 15 s |
-| kyubi-sql-sink site_keys_load_replay_and_trigger_refusal_use_shared_delivery | 39.9 s | - | 10,000 rows through the SQL fixture |
-| sealed-link installed_link_passes_the_shared_destination_contract | 72.7 s | 108.3 s | load 41 s |
-| template-sink copied_sink_passes_unchanged_delivery_suite | 101.8 s | - | load 77 s, refusals 9 s |
-| kyubi-mqtt installed_sparkplug_delivery_contract | 119.9 s | - | load 49 s, refusals 45 s |
-| kyubi-mqtt installed_json_delivery_contract | 122.0 s | - | load 53 s, refusals 46 s |
-| kyubi-mqtt installed_sparkplug_contracts_pass_with_templates_on | 122.8 s | - | same suite again with templates |
-| kyubi-kafka installed_kafka_delivery_contract | 124.9 s | 157.1 s | refusals 52 s, load 44 s |
-| native-mysql installed_sink_shared_contract | 210.5 s | - | load 159 s, refusals 21 s |
-| native-mysql data_profiles_contract | 245.3 s | - | load 209 s, refusals 25 s |
-| native-webhook installed_sink_shared_contract | 292.7 s | - | load 244 s, refusals 28 s |
-| native-postgres installed_sink_shared_contract | 318.9 s | - | load 276 s, refusals 30 s |
-| native-postgres data_profiles_contract | 331.4 s | - | as above, per data profile |
-| native-sqlserver installed_sink_shared_contract | 334.9 s | - | load and refusals, as postgres |
-| native-influxdb installed_sink_shared_contract | 376.4 s | - | load 299 s, refusals 34 s |
-| native-webhook data_profiles_contract | 0.0 s | - | no matching webhook profile |
+Per-copy times on the test clock, both profiles, one clean run each (real clock where measured
+in the second pass, at the full backlog):
 
-Waiting is now nearly gone. On the test clock outage takes 0.2 s (real 13.5 s), slow 1.7 s (15-19 s)
-and adaptive 1-10 s. What is left is real delivery at the kept sizes: `load` sends 100,000 records
-at the shipped batch plus 4,000 at the small batch, and `refusals` sends 10,000. Each record goes
-through the installed package to its simulator. Sampled stacks show the package waiting on one
-round trip per row to the Python simulator, with the debug-built package near 60% of a core and the
-simulator near 30%. Kafka's load takes 43 s on the test clock and 42 s on the real clock: it is
-throughput, not waiting.
+| Copy | affected | nightly | real clock |
+| --- | ---: | ---: | ---: |
+| kyubi-sink-process unregistered_installed_package_delivery_contract | 25.5 s | 34.9 s | 74.9 s |
+| template-sink copied_sink_passes_unchanged_delivery_suite | 35.8 s | 98.7 s | - |
+| kyubi-sql-sink site_keys_load_replay_and_trigger_refusal_use_shared_delivery (own 10,000-row load, not the profile) | 40.7 s | 40.8 s | - |
+| sealed-link installed_link_passes_the_shared_destination_contract | 41.6 s | 69.5 s | 108.3 s |
+| native-mysql installed_sink_shared_contract | 56.4 s | 183.4 s | - |
+| native-mysql data_profiles_contract | 64.2 s | 209.2 s | - |
+| native-postgres installed_sink_shared_contract | 76.0 s | 275.6 s | - |
+| native-postgres data_profiles_contract | 85.1 s | 303.9 s | - |
+| native-webhook installed_sink_shared_contract | 88.4 s | 270.3 s | - |
+| native-influxdb installed_sink_shared_contract | 94.7 s | 335.9 s | - |
+| native-sqlserver installed_sink_shared_contract | 95.1 s | 301.4 s | - |
+| kyubi-mqtt installed_json_delivery_contract | 97.5 s | 122.2 s | - |
+| kyubi-mqtt installed_sparkplug_delivery_contract | 97.7 s | 118.9 s | - |
+| kyubi-mqtt installed_sparkplug_contracts_pass_with_templates_on | 100.5 s | 124.0 s | - |
+| kyubi-kafka installed_kafka_delivery_contract | 106.1 s | 121.6 s | 157.1 s |
+| native-webhook data_profiles_contract (no matching webhook profile) | 0.0 s | 0.0 s | - |
 
-Owner decision: 13 of the 15 copies with a contract stay over 60 s. Only the kit's own copy and the
-SQL site-key copy are under it. This lane cannot fix that without breaking its own rules. The choices are:
-(a) a smaller load backlog for the affected run, with the full 100,000 nightly; this changes
-conformance-load.toml sizes, which the Brief forbids without you;
-(b) faster packages or simulators (batched statements, a release-built package for tests), outside
-this lane;
-(c) accept these times.
+Still over 60 s on the affected profile here: 10 copies (the SQL, InfluxDB and webhook packages,
+mqtt and kafka). Per-case timing from the second pass shows what is left. `refusals` sends 10,000
+records through the package (21 to 52 s; mqtt 46 s, kafka 52 s). The small-batch load sends 4,000
+at a batch of 2 (3 to 18 s). The shipped load now takes about a tenth of its earlier time. All of
+it is real delivery, one round trip per row to each package's Python simulator; the waits are
+gone (outage 0.2 s instead of 13.5 s on the real clock; slow 1.7 s instead of 15 to 19 s). The
+approval covered only the shipped backlog. Getting every copy under 60 s needs a smaller refusal
+load and small-batch backlog in the affected profile, or faster packages and simulators. That is
+the owner's call; this pass does not change them. The laptop's times may differ from this 4-core
+Linux container.
 
-Tests over 10 s: every copy above except the empty webhook profile run, all for the reason in its
-row. In the same suites, the mqtt tests listed by the first pass (11-12 s each) are real broker
-sessions and replays, not waits. The affected run below names every test that ran over 60 s.
+Tests over 10 s in the affected run: every copy in the table except the empty webhook profile run,
+for the reason above. In the same suites, the mqtt tests listed by the first pass (11-12 s each)
+are real broker sessions and replays, not waits.
 
-Load and security (rules 14): sizes are unchanged (load 100,000 + 4,000, refusals 10,000, outage 500
-tries, 50,000-wait month). Each case still asserts what the destination received (once, in order,
-nothing resent, set-aside counts, one alarm). Real far sides keep real I/O. The two clock-exposed
-faults above were fixture timing faults, not host faults. Both fixes keep every check. There is no
-new user path, so there is nothing to try (no tutorial).
+Load and security (rules 14): the cases, checks and every other size are unchanged (refusals
+10,000, outage 500 tries, a 50,000-wait month, small batch 4,000). The shipped-batch backlog is
+10,000 in the affected run and 100,000 nightly. Each case still asserts what the destination
+received (once, in order, nothing resent, set-aside counts, one alarm). The profile name is data
+from the environment: it only selects a profile in a fixed table, and anything else is refused.
+There is no new user path, so there is nothing to try (no tutorial).
 
 Problems (tests that fail only because of this machine, not the change):
 - kyubi-base `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked`:
@@ -118,27 +128,26 @@ Problems (tests that fail only because of this machine, not the change):
 
 ### Affected proof
 
-`USER=builder`, `KYUBI_PARQUET_DUCKDB_PYTHON` set to a Python with duckdb, `KYUBI_SKIP_DOCKER_TESTS=1`.
-The run took 2,145 s. It ran on the working tree (the changes below) before this commit, so the head
-shows the parent.
+`USER=builder`, `KYUBI_PARQUET_DUCKDB_PYTHON` set to a Python with duckdb, `KYUBI_SKIP_DOCKER_TESTS=1`,
+and no `KYUBI_CONTRACT_LOAD`, so the run used the affected profile. The run took 975 s (2,145 s
+in the second pass at the full backlog). It ran on the working tree (this pass's changes) before
+this commit, so the head shows the parent.
 
 ```text
-changed files: 9; touched crates: 2; affected: 20
+changed files: 10; touched crates: 2; affected: 20
 == fmt: ok
 == clippy: ok
 == architecture: ok
 error: 1 target failed:
     `-p kyubi-base --lib`
 == tests: FAILED
-AFFECTED RUN FAILED: base origin/main, 20 crates, head 5e2ba07
+AFFECTED RUN FAILED: base origin/main, 20 crates, head 7abafe56
 ```
 
 The one failure is the expected storage refusal:
 `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked`
-(`UnsafeStorage { filesystem: "ntfs" }`). Every other affected test passed, every contract copy
-included. Tests the harness flagged as running over 60 s, each a contract copy from the table:
-installed_kafka_delivery_contract, installed_json_delivery_contract,
-installed_sparkplug_delivery_contract, installed_sparkplug_contracts_pass_with_templates_on,
-installed_sink_shared_contract (influxdb, mysql, postgres, sqlserver, webhook),
-data_profiles_contract (mysql, postgres), installed_link_passes_the_shared_destination_contract,
-copied_sink_passes_unchanged_delivery_suite.
+(`UnsafeStorage { filesystem: "ntfs" }`; the storage check is unchanged). Every other affected test
+passed, every contract copy included. Tests the harness flagged as running over 60 s, all contract
+copies from the table: installed_sink_shared_contract (5 packages), data_profiles_contract (mysql,
+postgres), installed_kafka_delivery_contract, installed_json_delivery_contract,
+installed_sparkplug_delivery_contract, installed_sparkplug_contracts_pass_with_templates_on.
