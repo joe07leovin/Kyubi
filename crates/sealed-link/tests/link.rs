@@ -417,9 +417,7 @@ impl Fixture for Installed {
     /// different log under the same name; one Nexo rightly refuses that as a replay of a
     /// log it holds, so the shipped-size case gets its own Nexo.
     fn shipped(&self) -> Option<Arc<Self>> {
-        Some(tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(Self::new())
-        }))
+        Some(tokio::runtime::Handle::current().block_on(Self::new()))
     }
 }
 #[tokio::test(flavor = "multi_thread")]
@@ -600,7 +598,7 @@ async fn tls_forgery_cross_site_revocation_and_oversized_body_are_refused() {
     .await
     .unwrap();
 }
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn installed_link_passes_the_shared_destination_contract() {
     conformance::contract(
         Installed::new().await,

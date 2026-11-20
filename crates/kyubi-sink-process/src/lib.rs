@@ -1,5 +1,15 @@
 //! Installed delivery host. No protocol implementation or mutable log port exists here.
 mod adapt;
+#[cfg(feature = "test-support")]
+mod contract_clock;
+
+/// Use the runtime clock for pacing and retry delays.
+async fn wait(sleep: tokio::time::Sleep) {
+    #[cfg(feature = "test-support")]
+    let sleep = contract_clock::timed(sleep);
+    sleep.await;
+}
+
 pub use adapt::MemoryBudget;
 pub mod package;
 mod position;
@@ -899,7 +909,7 @@ impl ProcessSink {
     async fn pace(&mut self, records: usize) {
         let now = tokio::time::Instant::now();
         if self.paced_until > now {
-            tokio::time::sleep_until(self.paced_until).await;
+            wait(tokio::time::sleep_until(self.paced_until)).await;
         }
         let spacing =
             Duration::from_secs_f64(records as f64 / self.host.records_per_second.get() as f64);
@@ -1323,7 +1333,7 @@ impl Sink for ProcessSink {
                     Err(error) => {
                         self.failed(&error);
                         let wait = self.next_wait(&error);
-                        tokio::select! {_=&mut shutdown=>return Ok(()),_=tokio::time::sleep(wait)=>{}}
+                        tokio::select! {_=&mut shutdown=>return Ok(()),_=crate::wait(tokio::time::sleep(wait))=>{}}
                         continue;
                     }
                 }
@@ -1415,7 +1425,7 @@ impl Sink for ProcessSink {
             let wait = self.next_wait(&Error::Detail(
                 last.unwrap_or_else(|| "destination session ended".into()),
             ));
-            tokio::select! {_=&mut shutdown=>return Ok(()),_=tokio::time::sleep(wait)=>{}}
+            tokio::select! {_=&mut shutdown=>return Ok(()),_=crate::wait(tokio::time::sleep(wait))=>{}}
         }
     }
 }

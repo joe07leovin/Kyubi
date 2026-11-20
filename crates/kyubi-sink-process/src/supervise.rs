@@ -15,8 +15,10 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
+
+use tokio::time::Instant;
 
 const HOUR: Duration = Duration::from_secs(3600);
 
@@ -188,7 +190,7 @@ impl Supervisor {
             self.last_cause = Some(cause);
             tokio::select! {
                 () = shutdown() => return finished,
-                () = tokio::time::sleep(next_try) => {}
+                () = crate::wait(tokio::time::sleep(next_try)) => {}
             }
         }
     }
