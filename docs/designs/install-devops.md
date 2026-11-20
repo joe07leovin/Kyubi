@@ -77,8 +77,9 @@ history and reports, and dashboards (Grafana) for wall screens, each optional. E
 pinned by digest, config filled from the model (historian tables per machine kind, retention from
 the site; a dashboard per machine kind, users from the people list), a health check, its licence
 recorded. Kyubi adds the historian as its output. The customer owns running them; the historian is
-a copy, refillable from the sealed log. A plant that wants a shared message board between its own
-systems adds a broker like any other software, and Kyubi connects to it with an adapter.
+a copy, refillable from the sealed log. Kyubi is the site's namespace (one model, any number of schemas); other systems read from
+Kyubi in their own schema and protocol. A broker is only plumbing, if a consumer insists on an
+MQTT endpoint.
 
 ## Proof
 Installer on Windows and Linux in CI (install, service up, sign in, uninstall keeps data);

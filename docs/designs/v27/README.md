@@ -53,3 +53,5 @@ rule-promote, ask-rules (sample rules answered at the browser: the front door se
 yet), and setup-1 to setup-6 with setup-33 (a source's
 settings open in place) and setup-2-edit (a level renamed, a machine type added). Site keeps
 the fake engine's stopped-source banner; the other shots hide it so the screen shows.
+
+Model · Schemas (schemas.html, owner 2026-11-20): one model shown many ways. Each schema is data (levels bound to ontology types, naming rules, a filter, hand overrides); Kyubi computes each schema's names as a read side kept current from the log; each output and API face picks a schema and a protocol; names sent back are looked up to the one real signal. Kyubi is the site's namespace: one model, any number of schemas.
