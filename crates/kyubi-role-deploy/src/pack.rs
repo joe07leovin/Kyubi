@@ -54,7 +54,7 @@ pub struct Starter {
     pub licence: String,
     /// The port the service serves on.
     pub port: u16,
-    /// Whether people on the site reach that port on the box; otherwise only the stack does.
+    /// Whether people on the site reach that port; otherwise only this box does (127.0.0.1).
     #[serde(default)]
     pub publish: bool,
     /// The health check: a program and its arguments, run inside the service.
@@ -210,6 +210,8 @@ pub fn context(plan: &Plan, starters: &[Starter]) -> anyhow::Result<Value> {
             .map(|s| {
                 let mut v = serde_json::to_value(s)?;
                 v["pinned"] = Value::String(format!("{}@{}", s.image, s.digest));
+                // Not published: reached on this box only (by a Kyubi installed here).
+                v["local"] = Value::Bool(!s.publish);
                 let mut volumes = vec![format!("{}-data:{}", s.name, s.data)];
                 volumes.extend(
                     s.mounts

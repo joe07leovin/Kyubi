@@ -7,7 +7,7 @@ digest = "sha256:4e459e217f00cbb09920c34d245501e63427e6767a495de57ce76823ff280f1
 # The image's tag at that digest, for people: 2.17.2-pg16.
 licence = "TimescaleDB: Timescale License (TSL) and Apache-2.0 parts; PostgreSQL: PostgreSQL License"
 port = 5432
-# Reached by Kyubi and the dashboards inside the stack only; not published on the box.
+# Reached by the dashboards inside the stack and by Kyubi on this box (127.0.0.1) only.
 publish = false
 health = ["CMD", "pg_isready", "-h", "localhost", "-d", "kyubi"]
 data = "/var/lib/postgresql/data"
@@ -24,11 +24,12 @@ POSTGRES_PASSWORD_FILE = "/run/secrets/historian-password"
 [kyubi_output]
 adapter = "native-postgres"
 [kyubi_output.settings]
-host = "historian"
+# Kyubi installed on this box; from Kyubi's own container (`--profile kyubi`) it is "historian".
+host = "127.0.0.1"
 port = "5432"
 database = "kyubi"
 table = "kyubi_evidence"
-# Inside the stack's own network only; a site that publishes the historian turns TLS on.
+# On this box only; a site that publishes the historian turns TLS on.
 tls = "disabled"
 username = "secret://historian-user"
 password = "secret://historian-password"

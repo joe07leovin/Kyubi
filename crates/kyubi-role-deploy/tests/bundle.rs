@@ -92,9 +92,10 @@ fn starters_are_pinned_licensed_and_configured_from_the_plan() {
     assert!(compose.contains("timescale/timescaledb@sha256:"));
     assert!(compose.contains("grafana/grafana-oss@sha256:"));
     assert!(!compose.contains(":latest"));
-    // The historian is reached inside the stack only; the dashboards are published.
+    // The dashboards are published; the historian is reached from this box only.
     assert!(compose.contains("\"3000:3000\""));
-    assert!(!compose.contains("5432:5432"));
+    assert!(compose.contains("\"127.0.0.1:5432:5432\""));
+    assert!(!compose.contains("\"5432:5432\""));
     let sql = std::fs::read_to_string(out.join("starters/historian/init.sql")).unwrap();
     assert!(sql.contains("CREATE TABLE IF NOT EXISTS \"press\""));
     assert!(sql.contains("CREATE TABLE IF NOT EXISTS \"oven\""));
@@ -326,4 +327,15 @@ fn a_thousand_source_site_renders_in_time() {
         .sum();
     println!("1,000 sources, 50 kinds: {written} files, {bytes} bytes in {took:?}");
     assert!(took < std::time::Duration::from_secs(30), "{took:?}");
+}
+
+#[test]
+fn run_here_refuses_until_the_secret_files_are_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("b");
+    plan_bundle(&request(sample()), &out).unwrap();
+    let needed = std::fs::read_to_string(out.join("secrets/needed.txt")).unwrap();
+    assert!(needed.contains("historian-password") && needed.contains("dashboards-admin-password"));
+    let err = kyubi_role_deploy::run_here(&out).unwrap_err().to_string();
+    assert!(err.contains("historian-user"), "{err}");
 }

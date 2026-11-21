@@ -13,7 +13,7 @@ use std::path::PathBuf;
 
 use kyubi_base::role::{Behaviour, Commands, Context, Group, Role};
 
-pub use bundle::{Request, plan_bundle};
+pub use bundle::{Request, plan_bundle, run_here};
 pub use plan::{Endpoint, MachineKind, Plan};
 
 /// The deploy role.
@@ -64,6 +64,7 @@ enum DeployCommand {
     /// Start a bundle's Compose file on this box (docker compose, else podman compose). Only
     /// Compose on one box is run; every other file is for the site's own tools.
     Run {
+        /// The bundle folder `deploy plan` wrote.
         #[arg(long)]
         bundle: PathBuf,
     },
@@ -96,6 +97,6 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
             );
             Ok(())
         }
-        Command::Deploy(DeployCommand::Run { bundle }) => bundle::run_here(&bundle),
+        Command::Deploy(DeployCommand::Run { bundle }) => run_here(&bundle),
     }
 }

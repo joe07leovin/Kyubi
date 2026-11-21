@@ -12,6 +12,9 @@ use crate::plan::{Endpoint, Plan};
 
 /// The pack used when none is chosen.
 const STANDARD: &str = "kyubi-standard";
+/// The list of secret files the starters read, in the folder the site puts them in.
+const NEEDED: &str = "secrets/needed.txt";
+const NEEDED_HEADER: &str = "# Put one file per name below in this folder, holding that secret's value.\n# The values never come from Kyubi and are never part of the bundle.\n";
 
 /// What to render.
 #[derive(Debug, Clone)]
@@ -99,6 +102,17 @@ pub fn render(request: &Request) -> anyhow::Result<BTreeMap<PathBuf, String>> {
         format!("{}\n", serde_json::to_string_pretty(&plan)?),
     );
     files.insert(PathBuf::from("BUNDLE.md"), about(&pack, &starters));
+    // The secret files the starters read, by name: the site puts each beside this list.
+    let needed: std::collections::BTreeSet<&String> =
+        starters.iter().flat_map(|s| &s.secrets).collect();
+    if !needed.is_empty() {
+        let mut list = String::from(NEEDED_HEADER);
+        for name in needed {
+            list.push_str(name);
+            list.push('\n');
+        }
+        files.insert(PathBuf::from(NEEDED), list);
+    }
     for (path, text) in &files {
         if let Some(what) = pack::secret_shaped(text) {
             bail!(
@@ -208,6 +222,22 @@ pub fn run_here(bundle: &Path) -> anyhow::Result<()> {
         "{} has no compose/compose.yaml",
         bundle.display()
     );
+    // Every secret file the stack reads must be there first, or a service starts without it.
+    if let Ok(list) = std::fs::read_to_string(bundle.join(NEEDED)) {
+        let folder = bundle.join("secrets");
+        let missing: Vec<&str> = list
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .filter(|name| !folder.join(name).is_file())
+            .collect();
+        ensure!(
+            missing.is_empty(),
+            "put these secret files in {} first: {}",
+            folder.display(),
+            missing.join(", ")
+        );
+    }
     for tool in [["docker", "compose"], ["podman", "compose"]] {
         match std::process::Command::new(tool[0])
             .args([tool[1], "-f"])
