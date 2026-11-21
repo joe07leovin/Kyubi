@@ -1,7 +1,7 @@
 //! Driver contract substitution: faults and native state stay per instance.
 #![allow(clippy::unwrap_used)]
 use kyubi_command::*;
-use kyubi_core::testing::command as f;
+use kyubi_command_contract::testing as f;
 use kyubi_core::{BoxFuture, DeviceId};
 struct FakeDriver {
     device: DeviceId,
@@ -33,8 +33,8 @@ async fn interchangeable_drivers_have_independent_failures_and_receive_no_coordi
     let mut other_target = f::target();
     other_target.device = DeviceId::new("healthy-device").unwrap();
     other_target.adapter = "modbus".into();
-    let request = kyubi_core::command::CommandRequest::new(
-        kyubi_core::command::CommandId::new("other").unwrap(),
+    let request = kyubi_command_contract::command::CommandRequest::new(
+        kyubi_command_contract::command::CommandId::new("other").unwrap(),
         other_target.clone(),
         20_847,
         f::request("other").context().clone(),

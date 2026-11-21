@@ -10,11 +10,12 @@ use kyubi_clr::{
     runtime::{Runtime, Stamp},
     table::{Binding, Pack, Rule, Table},
 };
+use kyubi_context_contract::context::{
+    ContextError, ContextResolver, Knowledge, Path, PointMeaning, ResolvedContext,
+};
 use kyubi_core::{
     ActorId, ChannelAddress, DeviceId, EdgeId, LogId, LogReplay, MonoNs, PayloadEncoding, Record,
-    RunId, SeqId, SourceChannel, TimestampMs,
-    context::{ContextError, ContextResolver, Knowledge, Path, PointMeaning, ResolvedContext},
-    testing::InMemoryLogStore,
+    RunId, SeqId, SourceChannel, TimestampMs, testing::InMemoryLogStore,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},

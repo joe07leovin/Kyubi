@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 use fake::{FakeEngine, FakeSettings};
-use kyubi_core::credentials::{CredentialError, CredentialProvider, SecretValue};
+use kyubi_credentials::{CredentialError, CredentialProvider, SecretValue};
 use kyubi_engine_api::Name;
 use kyubi_security::{first_run::FirstRun, keys::StoreKeys};
 use std::{

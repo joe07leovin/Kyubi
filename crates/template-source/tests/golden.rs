@@ -1,7 +1,7 @@
 //! What the template seals from its simulator, compared with the golden recorded before its
 //! translation moved onto the shared core.
 #![allow(clippy::unwrap_used)]
-use kyubi_core::{adapter_source::*, connection_setup::SetupDraft};
+use kyubi_adapter_contract::{adapter_source::*, connection_setup::SetupDraft};
 use kyubi_source_process::server::{Backend, RequestContext};
 use tokio::net::TcpListener;
 
@@ -145,10 +145,12 @@ async fn hostile_values_points_and_layouts_are_refused() {
         let endpoint = listener.local_addr().unwrap().to_string();
         let hello = format!(
             "{}\n",
-            serde_json::to_string(&vec![kyubi_core::adapter_versions::PeerVersion {
-                label: "Loopback fixture".into(),
-                version: Some(template_source::policy().unwrap().fixture_version),
-            }])
+            serde_json::to_string(&vec![
+                kyubi_adapter_contract::adapter_versions::PeerVersion {
+                    label: "Loopback fixture".into(),
+                    version: Some(template_source::policy().unwrap().fixture_version),
+                }
+            ])
             .unwrap()
         );
         let server = tokio::spawn(async move {

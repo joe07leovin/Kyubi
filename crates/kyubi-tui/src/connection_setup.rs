@@ -1,8 +1,10 @@
 //! Shared adapter picker and settings controller. No protocol/vendor branches.
 use crate::{theme::Theme, workspace_render::panel};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use kyubi_adapter_contract::connection_setup::{
+    SetupAdapter, SetupDraft, SetupReport, SetupReview,
+};
 use kyubi_context::ports::WorkspaceIo;
-use kyubi_core::connection_setup::{SetupAdapter, SetupDraft, SetupReport, SetupReview};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -119,7 +121,7 @@ impl SetupScreen {
     }
     /// Reuse the form for an owner-bound source; identity is not editable input.
     pub fn for_source(
-        editor: kyubi_core::connection_setup::SettingsEditor,
+        editor: kyubi_adapter_contract::connection_setup::SettingsEditor,
     ) -> Result<Self, String> {
         let mut form = Self::for_edit(vec![editor.adapter], editor.draft, Vec::new())?;
         form.result = Some(Ok(editor.context.clone()));
@@ -841,10 +843,14 @@ impl SetupScreen {
                 let rows = visible.iter().map(|index| {
                     let field = &adapter.fields[*index];
                     let unit = match &field.kind {
-                        kyubi_core::connection_setup::SetupValueKind::Unsigned { unit, .. }
-                        | kyubi_core::connection_setup::SetupValueKind::Decimal { unit, .. }
-                            if !unit.is_empty() =>
-                        {
+                        kyubi_adapter_contract::connection_setup::SetupValueKind::Unsigned {
+                            unit,
+                            ..
+                        }
+                        | kyubi_adapter_contract::connection_setup::SetupValueKind::Decimal {
+                            unit,
+                            ..
+                        } if !unit.is_empty() => {
                             format!(" ({unit})")
                         }
                         _ => String::new(),

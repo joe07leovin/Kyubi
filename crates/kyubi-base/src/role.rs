@@ -15,7 +15,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use kyubi_context::ports::WorkbookFormat;
-use kyubi_core::credentials::CredentialProvider;
+use kyubi_credentials::CredentialProvider;
 use serde::Deserialize;
 use tokio_util::sync::CancellationToken;
 
@@ -30,6 +30,8 @@ pub struct Context {
     pub state: Option<PathBuf>,
     /// The one credential provider of this process.
     pub credentials: Arc<dyn CredentialProvider>,
+    /// The owners of record kinds the core does not open, built once by the program.
+    pub owners: kyubi_core::KindOwners,
 }
 
 /// How the base prepares the process before a command runs.
@@ -210,17 +212,17 @@ pub struct WorkspaceScreens {
     /// The workspace: connections, browse, setup, mapping and settings.
     pub io: Box<dyn kyubi_context::ports::WorkspaceIo>,
     /// The log's evidence.
-    pub evidence: Box<dyn kyubi_core::inspect::EvidenceRead>,
+    pub evidence: Box<dyn kyubi_adapter_contract::inspect::EvidenceRead>,
     /// The business log's evidence.
-    pub business_evidence: Box<dyn kyubi_core::inspect::EvidenceRead>,
+    pub business_evidence: Box<dyn kyubi_adapter_contract::inspect::EvidenceRead>,
     /// The status cache.
-    pub status: Box<dyn kyubi_core::operations::StatusRead>,
+    pub status: Box<dyn kyubi_adapter_contract::operations::StatusRead>,
     /// The appearance file (`tui.toml` beside the configuration), as text; empty when absent.
     pub appearance: String,
     /// Screen limits from the settings.
-    pub ui: kyubi_core::configuration::UiPolicy,
+    pub ui: kyubi_adapter_contract::configuration::UiPolicy,
     /// Inspection limits from the settings.
-    pub inspection: kyubi_core::configuration::InspectionPolicy,
+    pub inspection: kyubi_adapter_contract::configuration::InspectionPolicy,
     /// Draw without colour.
     pub plain: bool,
 }
@@ -238,7 +240,7 @@ pub struct MappingReview {
     /// Who reviews.
     pub by: Option<String>,
     /// Stores the reviewed draft.
-    pub applier: Box<dyn kyubi_core::MappingApply>,
+    pub applier: Box<dyn kyubi_context_contract::context_audit::MappingApply>,
     /// Saves the draft.
     pub saver: Box<dyn kyubi_context::ports::DraftSave>,
 }
@@ -274,6 +276,8 @@ pub struct Program {
     pub profiles: &'static str,
     /// The profile this build was made as (a key of the profiles file), or a made-up name.
     pub profile: &'static str,
+    /// The owners of record kinds the core does not open, for every log reader of the process.
+    pub owners: kyubi_core::KindOwners,
     /// The profile chosen when this box was installed (a key of the profiles file): only its
     /// roles register, so a box runs as its role even when the program carries more.
     pub installed: Option<String>,
@@ -808,6 +812,7 @@ order = ["top", "hello"]
 
     fn registry(roles: Vec<Box<dyn Role>>, profile: &'static str) -> Registry {
         Registry::new(Program {
+            owners: Default::default(),
             roles,
             profiles: PROFILES,
             profile,
@@ -824,6 +829,7 @@ order = ["top", "hello"]
             profiles: PROFILES,
             profile: "big",
             installed: Some("small".into()),
+            owners: Default::default(),
         })
         .unwrap_or_else(|e| panic!("{e}"));
         assert!(
@@ -835,6 +841,7 @@ order = ["top", "hello"]
             profiles: PROFILES,
             profile: "big",
             installed: Some("big".into()),
+            owners: Default::default(),
         })
         .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(
@@ -847,6 +854,7 @@ order = ["top", "hello"]
                 profiles: PROFILES,
                 profile: "big",
                 installed: Some(bad.into()),
+                owners: Default::default(),
             });
             assert!(
                 refused.is_err_and(|e| e.to_string().contains("not an install profile")),
@@ -921,6 +929,7 @@ order = ["top", "hello"]
     #[test]
     fn an_empty_profiles_file_works() {
         let registry = Registry::new(Program {
+            owners: Default::default(),
             roles: Vec::new(),
             profiles: "",
             profile: "custom",
@@ -940,6 +949,7 @@ order = ["top", "hello"]
         for text in ["[profiles.x]\ntitle = 1", "roles = \"; rm -rf /\"", "\u{0}"] {
             assert!(
                 Registry::new(Program {
+                    owners: Default::default(),
                     roles: Vec::new(),
                     profiles: text,
                     profile: "x",

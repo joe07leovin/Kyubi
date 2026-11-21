@@ -1,13 +1,13 @@
 //! Composition of independently installed delivery packages over the sealed read port.
 use crate::{channels::Channels, kokonoe_config::KokonoeConfig};
 use anyhow::{Context as _, Result, ensure};
-use kyubi_context::ChannelMapping;
-use kyubi_core::{
-    EdgeId, LogReplaySource, SourceChannel,
+use kyubi_adapter_contract::{
     adapter::ResourceKind,
     adapter_sink::{DeliveryPolicy, MappingRow, PositionStore},
-    credentials::CredentialProvider,
 };
+use kyubi_context::ChannelMapping;
+use kyubi_core::{EdgeId, LogReplaySource, SourceChannel};
+use kyubi_credentials::CredentialProvider;
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -27,9 +27,9 @@ type Start = Box<
 struct Destination {
     id: String,
     start: Start,
-    host: kyubi_core::adapter_sink::HostPolicy,
+    host: kyubi_adapter_contract::adapter_sink::HostPolicy,
     store: Arc<kyubi_sink_process::FilePositions>,
-    observer: Option<Arc<dyn kyubi_core::operations::PublishObserver>>,
+    observer: Option<Arc<dyn kyubi_adapter_contract::operations::PublishObserver>>,
     alarms: Option<Arc<dyn kyubi_core::AlarmSink>>,
 }
 /// Destinations ready to deliver, built from a pinned revision.
@@ -100,7 +100,8 @@ pub struct Pinned {
     positions: Option<PathBuf>,
     credentials: Option<Arc<dyn CredentialProvider>>,
     metrics: Option<Arc<crate::ops_metrics::Metrics>>,
-    policy: kyubi_core::configuration::PublishingPolicy,
+    policy: kyubi_adapter_contract::configuration::PublishingPolicy,
+    owners: kyubi_core::KindOwners,
 }
 impl Pinned {
     /// Pin the destinations, channels and mappings of a configuration.
@@ -110,6 +111,7 @@ impl Pinned {
         configured: &[SourceChannel],
         edge: &EdgeId,
         path: &Path,
+        owners: &kyubi_core::KindOwners,
     ) -> Result<Self> {
         let mappings = crate::mapping_bundle::current(&crate::state::store(path))
             .and_then(|b| crate::log_view::mappings_at(&b.mapping, channels, configured))?;
@@ -124,6 +126,7 @@ impl Pinned {
             credentials: None,
             metrics: None,
             policy: Default::default(),
+            owners: owners.clone(),
         })
     }
     /// Keep delivery positions in this folder.
@@ -137,7 +140,10 @@ impl Pinned {
         Ok(self)
     }
     /// Publish within these limits.
-    pub fn with_policy(mut self, policy: kyubi_core::configuration::PublishingPolicy) -> Self {
+    pub fn with_policy(
+        mut self,
+        policy: kyubi_adapter_contract::configuration::PublishingPolicy,
+    ) -> Self {
         self.policy = policy;
         self
     }
@@ -210,6 +216,7 @@ impl Pinned {
                 &root,
                 mappings.clone(),
                 admission.clone(),
+                &self.owners,
             )?;
             bound = bound.max(
                 Duration::from_millis(policy.ack_timeout_ms.get())
@@ -291,7 +298,7 @@ fn mapping_rows(
                     .unwrap_or_default()
                     .is_empty()
             {
-                use kyubi_core::context::ContextResolver;
+                use kyubi_context_contract::context::ContextResolver;
                 fields.insert(
                     "context".into(),
                     serde_json::to_string(&context.resolve(&fields, channel.address.as_str())?)?,
@@ -320,11 +327,12 @@ pub(crate) fn host(
     root: &Path,
     mappings: Vec<MappingRow>,
     admission: Arc<kyubi_process::Admission>,
+    owners: &kyubi_core::KindOwners,
 ) -> Result<(kyubi_sink_process::Host, DeliveryPolicy)> {
     let manifest = &launch.package.manifest;
     ensure!(
         manifest.resources == ResourceKind::Sink
-            && manifest.contract == kyubi_core::adapter_sink::CONTRACT,
+            && manifest.contract == kyubi_adapter_contract::adapter_sink::CONTRACT,
         "Pinned package does not implement delivery"
     );
     let delivery = manifest
@@ -339,7 +347,7 @@ pub(crate) fn host(
         .setup
         .validate_draft_details(&launch.connection.settings)
         .map_err(anyhow::Error::msg)?;
-    let mut credentials = kyubi_core::credentials::CredentialValues::new();
+    let mut credentials = kyubi_credentials::CredentialValues::new();
     for field in &manifest.credentials {
         if let Some(reference) = launch
             .connection
@@ -362,15 +370,15 @@ pub(crate) fn host(
             .map_err(std::io::Error::other)?;
     environment.extend(launch.data_environment);
     environment.insert(
-        kyubi_core::adapter_source::DATA_DIRECTORY_ENV.into(),
+        kyubi_adapter_contract::adapter_source::DATA_DIRECTORY_ENV.into(),
         directory.as_os_str().to_owned(),
     );
     environment.insert(
-        kyubi_core::adapter_sink::DESTINATION_ID_ENV.into(),
+        kyubi_adapter_contract::adapter_sink::DESTINATION_ID_ENV.into(),
         launch.connection.id.into(),
     );
     environment.insert(
-        kyubi_core::adapter_source::COLLECTOR_ID_ENV.into(),
+        kyubi_adapter_contract::adapter_source::COLLECTOR_ID_ENV.into(),
         edge.as_str().into(),
     );
     let host = kyubi_sink_process::Host::new(
@@ -388,6 +396,7 @@ pub(crate) fn host(
         },
         &ceiling,
         admission,
+        owners,
     )?;
     Ok((host, delivery))
 }
@@ -510,8 +519,13 @@ mod tests;
 
 /// `kyubi kokonoe bookmark <destination> <beginning|now|SEQ>`: a person's choice after a
 /// bookmark could not be trusted. Writes the bookmark, then lets the destination continue.
-pub(crate) fn bookmark_command(config: &Path, destination: &str, from: &str) -> Result<()> {
-    use kyubi_core::adapter_sink::SetAsideStore as _;
+pub(crate) fn bookmark_command(
+    config: &Path,
+    destination: &str,
+    from: &str,
+    owners: &kyubi_core::KindOwners,
+) -> Result<()> {
+    use kyubi_adapter_contract::adapter_sink::SetAsideStore as _;
     let channels = crate::workspace::load(config)?;
     let destinations = channels
         .kokonoe
@@ -524,7 +538,7 @@ pub(crate) fn bookmark_command(config: &Path, destination: &str, from: &str) -> 
     let log = kyubi_core::LogId::raw(channels.edge_id(None)?);
     let head = || -> Result<Option<kyubi_core::SeqId>> {
         use kyubi_core::LogReplay as _;
-        let reader = crate::log_view::open(&channels.log_dir())?;
+        let reader = crate::log_view::open(&channels.log_dir(), owners)?;
         Ok(reader
             .checked_head()
             .map_err(|e| anyhow::anyhow!("the log head could not be read: {e}"))?
@@ -564,6 +578,7 @@ pub(crate) fn resend_command(
     config: &Path,
     destination: &str,
     credentials: Arc<dyn CredentialProvider>,
+    owners: &kyubi_core::KindOwners,
 ) -> Result<()> {
     let channels = crate::workspace::load(config)?;
     let edge = channels.edge_id(None)?;
@@ -577,6 +592,7 @@ pub(crate) fn resend_command(
         &crate::workspace::sources(&channels),
         &edge,
         config,
+        owners,
     )?
     .with_credentials(credentials)?
     .build()?;
@@ -656,7 +672,7 @@ mod context_mapping_tests {
             kyubi_context::context_mapping::check(&context, std::slice::from_ref(&channel), &[row])
                 .unwrap();
         let rows = mapping_rows(std::slice::from_ref(&channel), &mapped, &context).unwrap();
-        let projection: kyubi_core::context::ResolvedContext =
+        let projection: kyubi_context_contract::context::ResolvedContext =
             serde_json::from_str(&rows[0].fields["context"]).unwrap();
         assert_eq!(
             projection.topic,
@@ -668,11 +684,11 @@ mod context_mapping_tests {
         );
         let rows =
             mapping_rows(std::slice::from_ref(&channel), &[], &Engine::empty(limit)).unwrap();
-        let projection: kyubi_core::context::ResolvedContext =
+        let projection: kyubi_context_contract::context::ResolvedContext =
             serde_json::from_str(&rows[0].fields["context"]).unwrap();
         assert_eq!(
             projection.path,
-            kyubi_core::context::Path::Raw(channel.address.to_string())
+            kyubi_context_contract::context::Path::Raw(channel.address.to_string())
         );
     }
 }

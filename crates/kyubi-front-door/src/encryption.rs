@@ -1,6 +1,6 @@
 //! Bounded public material uses shared certificate infrastructure; keys are references.
 use crate::settings::{Settings, StartError};
-use kyubi_core::credentials::CredentialProvider;
+use kyubi_credentials::CredentialProvider;
 use std::sync::Arc;
 use tokio_rustls::{TlsAcceptor, rustls};
 pub(crate) fn capture(

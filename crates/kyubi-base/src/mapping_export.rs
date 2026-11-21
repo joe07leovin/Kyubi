@@ -15,13 +15,13 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 use crate::schema_fixture;
 use anyhow::{Context as _, anyhow};
+use kyubi_adapter_contract::adapter_capabilities::BrowseFactory;
+use kyubi_adapter_contract::discovery::{BrowseSnapshot, BrowseVariable, EngineeringProperties};
 use kyubi_context::mapping_evidence::{RuleAnswer, check_equipment_rules};
 use kyubi_context::mapping_ontology::check_ontology;
 use kyubi_context::mapping_prefill::{Known, SiteRule, propose_rules};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context::mapping_schema::MappingSchema;
-use kyubi_core::adapter_capabilities::BrowseFactory;
-use kyubi_core::discovery::{BrowseSnapshot, BrowseVariable, EngineeringProperties};
 
 use kyubi_context::mapping_workbook::{EquipmentAnswers, RuleLine, SheetInfo, WorkbookData};
 #[cfg(test)]
@@ -37,7 +37,7 @@ pub fn run(
     args: &MappingExportArgs,
     build: impl FnOnce(
         kyubi_core::EdgeId,
-        kyubi_core::configuration::ConfigurationPolicy,
+        kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<std::sync::Arc<dyn BrowseFactory>>,
 ) -> anyhow::Result<()> {
     let channels = crate::workspace::load_for_edit(config)?;
@@ -273,15 +273,15 @@ pub fn run(
 /// Capture one bounded independent traversal, rejecting repeated identities or
 /// cursors, and always attempt to release the owned session before returning.
 pub(crate) struct DiscoverySnapshot {
-    pub raw_names: Vec<kyubi_core::adapter_capabilities::DiscoveredChannel>,
+    pub raw_names: Vec<kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel>,
     pub report: BrowseSnapshot,
     pub properties: HashMap<String, EngineeringProperties>,
-    pub channels: Vec<kyubi_core::adapter_source::WireChannel>,
+    pub channels: Vec<kyubi_adapter_contract::adapter_source::WireChannel>,
 }
 
 pub(crate) async fn discovery_snapshot(
     factory: &dyn BrowseFactory,
-    definition: &kyubi_core::adapter_capabilities::SourceDefinition,
+    definition: &kyubi_adapter_contract::adapter_capabilities::SourceDefinition,
     capacity: std::num::NonZeroUsize,
 ) -> anyhow::Result<DiscoverySnapshot> {
     let mut session = factory.browse(definition).await?;
@@ -598,8 +598,8 @@ pub(crate) fn workspace_rows(
 
 #[cfg(test)]
 mod tests {
+    use kyubi_adapter_contract::adapter_capabilities::BrowseIssue;
     use kyubi_context::mapping_ontology::Ontology;
-    use kyubi_core::adapter_capabilities::BrowseIssue;
     use kyubi_core::{EngineeringRange, PayloadEncoding, UnitOfMeasure};
     use kyubi_mapping_xlsx::{read_workbook, write_xlsx};
 
@@ -646,7 +646,7 @@ mod tests {
 
     #[test]
     fn discovered_names_enrich_raw_fallbacks_without_replacing_retained_meaning_or_labels() {
-        use kyubi_core::{
+        use kyubi_adapter_contract::{
             adapter_capabilities::{DiscoveredChannel, DiscoveryHints},
             adapter_source::{WireChannel, WireProtocol},
         };

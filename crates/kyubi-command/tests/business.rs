@@ -1,15 +1,18 @@
 //! Business adapters receive resource actions without scalar PLC identities.
 #![allow(clippy::unwrap_used)]
+use kyubi_adapter_contract::submission::{IdentityPart, MAX_PAYLOAD_BYTES, Revision};
+use kyubi_business::business_action::BusinessTarget;
 use kyubi_command::business::*;
 use kyubi_command::{NotSentReason, WriteTimeout};
+use kyubi_command_contract::command::CommandId;
 use kyubi_core::BoxFuture;
-use kyubi_core::business::{IdentityPart, MAX_PAYLOAD_BYTES, Revision};
-use kyubi_core::command::CommandId;
 
 fn part(value: &str) -> IdentityPart {
     IdentityPart::new(value).unwrap()
 }
-fn operation(parameters: Vec<u8>) -> Result<BusinessWrite, kyubi_core::business::BusinessError> {
+fn operation(
+    parameters: Vec<u8>,
+) -> Result<BusinessWrite, kyubi_business::business::BusinessError> {
     BusinessWrite::new(
         CommandId::new("reviewed-action").unwrap(),
         BusinessTarget {
@@ -77,11 +80,11 @@ fn mutation_parameters_share_the_existing_business_payload_bound() {
 
 #[test]
 fn driver_data_is_extracted_without_changing_the_reviewed_request() {
-    let context = kyubi_core::testing::command::request("context")
+    let context = kyubi_command_contract::testing::request("context")
         .context()
         .clone();
     let native = operation(b"exact parameters".to_vec()).unwrap();
-    let request = kyubi_core::business_action::BusinessActionRequest::new(
+    let request = kyubi_business::business_action::BusinessActionRequest::new(
         native.id().clone(),
         native.target().clone(),
         native.expected().clone(),
@@ -98,9 +101,10 @@ fn driver_data_is_extracted_without_changing_the_reviewed_request() {
 
 #[tokio::test]
 async fn typed_business_audit_survives_real_wal_close_and_reopen() {
-    use kyubi_core::business_action::{BusinessActionRequest, BusinessActionReview};
-    use kyubi_core::business_action_audit::BusinessActionAudit;
-    use kyubi_core::testing::{RecordingAlarms, command as f};
+    use kyubi_business::business_action::{BusinessActionRequest, BusinessActionReview};
+    use kyubi_business::business_action_audit::BusinessActionAudit;
+    use kyubi_command_contract::testing as f;
+    use kyubi_core::testing::RecordingAlarms;
     use kyubi_core::{ActorId, LogReplay, LogStore, Record, RecordRef, SeqId, TimestampMs};
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
     use std::sync::Arc;
@@ -130,9 +134,9 @@ async fn typed_business_audit_survives_real_wal_close_and_reopen() {
     .unwrap();
     let mut writer = WalWriter::<Sealing>::open(config()).await.unwrap();
     let requested = writer
-        .append(vec![Record::BusinessActionAudit(
-            BusinessActionAudit::requested(request.clone()),
-        )])
+        .append(vec![
+            Record::of(&BusinessActionAudit::requested(request.clone())).unwrap(),
+        ])
         .await
         .unwrap()
         .remove(0);
@@ -157,7 +161,7 @@ async fn typed_business_audit_survives_real_wal_close_and_reopen() {
     )
     .unwrap();
     let rejected = writer
-        .append(vec![Record::BusinessActionAudit(decision)])
+        .append(vec![Record::of(&decision).unwrap()])
         .await
         .unwrap()
         .remove(0);

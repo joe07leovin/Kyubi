@@ -213,6 +213,7 @@ impl WalReader {
             from,
             &mut visit,
             config.read_policy,
+            &config.owners,
         ) {
             Ok(()) => Ok(()),
             Err(failure) => {
@@ -374,6 +375,7 @@ impl LogReplay for WalReader {
                 alarms: config.alarms.clone(),
                 clock: config.clock.clone(),
                 policy: config.read_policy,
+                owners: config.owners.clone(),
             },
         ))
     }

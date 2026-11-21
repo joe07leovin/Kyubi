@@ -2,7 +2,7 @@
 use super::{Connect, Database, Documents, Error, Row, failure};
 use crate::values::{Binder, Param};
 use async_trait::async_trait;
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter::{AdapterManifest, EntryPoint, PackageFile},
     adapter_versions::Compatibility,
     connection_setup::{SetupAdapter, SetupDraft, SetupField},
@@ -705,7 +705,7 @@ impl Profile {
         use sha2::{Digest, Sha256};
         let mut m = self.documents().manifest(path, hash, bytes)?;
         if self.plan().context_prepare.is_some() {
-            kyubi_sink_process::package::enable_context(&mut m)?;
+            kyubi_sink_context::enable(&mut m)?;
         }
         m.version = self.definition.version.clone();
         m.data.insert("profile.toml".into(), "profile.toml".into());
@@ -804,10 +804,10 @@ fn command_with_context(
         if context
             && !m.sink.as_ref().is_some_and(|s| {
                 s.capabilities
-                    .contains(&kyubi_core::adapter_sink::Capability::Context)
+                    .contains(&kyubi_adapter_contract::adapter_sink::Capability::Context)
             })
         {
-            kyubi_sink_process::package::enable_context(&mut m)?;
+            kyubi_sink_context::enable(&mut m)?;
         }
         print!(
             "{}",
@@ -913,7 +913,7 @@ pub fn run_cli(
     // Constructing a backend does no I/O. Its declared port drives both the
     // CLI inventory and the served peer labels, including non-SQL sinks.
     let mut backend = make(docs, profile.as_ref().map(Profile::plan));
-    if command_with_context(profile.as_ref(), docs, args, backend.context_capable())? {
+    if command_with_context(profile.as_ref(), docs, args, !backend.speaks().is_empty())? {
         return Ok(());
     }
     let threads = usize::try_from(

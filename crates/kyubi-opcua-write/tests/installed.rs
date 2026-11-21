@@ -1,9 +1,9 @@
 //! The installed OPC UA driver package through the gateway's own path:
 //! reviewed install, the pinned resolver, the write-v1 pipe.
 #![allow(clippy::unwrap_used)]
+use kyubi_adapter_contract::adapter_write::DriverOpen;
 use kyubi_command::{NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout};
-use kyubi_core::adapter_write::DriverOpen;
-use kyubi_core::command::{CommandId, CommandRequest};
+use kyubi_command_contract::command::{CommandId, CommandRequest};
 use kyubi_write_process::host::{OpenError, PackageDriver};
 
 const ADDRESS: &str = "nsu=http://microsoft.com/Opc/OpcPlc/ReferenceTest;s=Scalar_Static_Int16";
@@ -37,7 +37,7 @@ async fn the_installed_driver_takes_reviewed_settings_and_refuses_what_its_profi
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         listener.local_addr().unwrap().port()
     };
-    let device = kyubi_core::testing::command::target().device.to_string();
+    let device = kyubi_command_contract::testing::target().device.to_string();
     let open = |endpoint: String, document: Option<&str>| DriverOpen {
         device: device.clone(),
         address: ADDRESS.into(),
@@ -67,7 +67,7 @@ async fn the_installed_driver_takes_reviewed_settings_and_refuses_what_its_profi
     .unwrap();
     assert!(reviewed.contains("disconnect_timeout_ms"));
     // The far side is down: nothing is sent.
-    let fixture = kyubi_core::testing::command::request("o-1");
+    let fixture = kyubi_command_contract::testing::request("o-1");
     let mut target = fixture.target().clone();
     target.adapter = adapter.clone();
     target.address = kyubi_core::ChannelAddress::new(ADDRESS).unwrap();

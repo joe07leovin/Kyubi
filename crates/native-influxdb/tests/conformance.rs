@@ -42,7 +42,7 @@ async fn http_failure_and_redirect_never_confirm() {
     let log = kyubi_core::testing::sample_log();
     let bytes = kyubi_core::testing::sealed_chain(&log, 1)
         .iter()
-        .map(kyubi_core::Envelope::to_bytes)
+        .map(kyubi_core::Envelope::to_wire)
         .collect::<Vec<_>>();
     for mode in ["reject", "redirect"] {
         f.control(mode);

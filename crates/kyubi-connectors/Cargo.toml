@@ -11,6 +11,10 @@ name = "package_driver_host"
 path = "../../connectors/java-plc4x/tests/host.rs"
 
 [dependencies]
+kyubi-credentials.workspace = true
+kyubi-adapter-contract.workspace = true
+kyubi-retry.workspace = true
+kyubi-history-contract.workspace = true
 kyubi-source-process.workspace = true
 serde_json.workspace = true
 kyubi-security.workspace = true

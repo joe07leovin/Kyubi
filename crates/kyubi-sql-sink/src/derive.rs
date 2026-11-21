@@ -5,7 +5,7 @@ use crate::{
     layout::Layout,
     profile::render,
 };
-use kyubi_core::context_rows::Definition;
+use kyubi_context_contract::context_rows::Definition;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 /// Physical spelling policy, with no list of context types or attributes.

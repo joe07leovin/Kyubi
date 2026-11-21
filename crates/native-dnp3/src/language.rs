@@ -2,12 +2,13 @@
 //! reviewed bytes) at its point address decodes into the value model the reading is sealed
 //! from. The object table, class reads and flag quality are reviewed data files.
 use crate::{Objects, codec, object_table, policy};
+use kyubi_adapter_contract::adapter_source::SourceFailure;
 use kyubi_clr::{
     Error,
     flags::FlagQuality,
     profile::{Capability, Language, Model, Wire},
 };
-use kyubi_core::{Hash32, adapter_source::SourceFailure};
+use kyubi_core::Hash32;
 use kyubi_plant_source::config;
 use serde_json::value::RawValue;
 

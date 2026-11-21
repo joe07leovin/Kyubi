@@ -22,59 +22,74 @@ pub(crate) const CHANNEL_TAG: &[u8] = b"\x73elvedge.channel.v1";
 /// Domain tag that starts every log genesis hash input.
 pub(crate) const GENESIS_TAG: &[u8] = b"\x73elvedge.genesis.v1";
 
-/// Accumulates canonical bytes for one hash.
-pub(crate) struct Encoder(Vec<u8>);
+/// Accumulates canonical bytes for one hash or one record body.
+#[derive(Debug)]
+pub struct Encoder(Vec<u8>);
 
 impl Encoder {
     /// Starts an encoding with its domain tag.
-    pub(crate) fn new(domain_tag: &[u8]) -> Self {
+    pub fn new(domain_tag: &[u8]) -> Self {
         let mut enc = Self(Vec::new());
         enc.bytes(domain_tag);
         enc
     }
 
-    pub(crate) fn u8(&mut self, value: u8) -> &mut Self {
+    /// Writes one byte.
+    pub fn u8(&mut self, value: u8) -> &mut Self {
         self.0.push(value);
         self
     }
 
-    pub(crate) fn u32(&mut self, value: u32) -> &mut Self {
+    /// Writes a big-endian `u32`.
+    pub fn u32(&mut self, value: u32) -> &mut Self {
         self.0.extend_from_slice(&value.to_be_bytes());
         self
     }
 
-    pub(crate) fn u64(&mut self, value: u64) -> &mut Self {
+    /// Writes a big-endian `u64`.
+    pub fn u64(&mut self, value: u64) -> &mut Self {
         self.0.extend_from_slice(&value.to_be_bytes());
         self
     }
 
     /// The tag of an `Option`: 0 for none, 1 for some (the value follows).
-    pub(crate) fn option_tag(&mut self, present: bool) -> &mut Self {
+    pub fn option_tag(&mut self, present: bool) -> &mut Self {
         self.u8(u8::from(present))
     }
 
-    pub(crate) fn i64(&mut self, value: i64) -> &mut Self {
+    /// Writes a big-endian `i64`.
+    pub fn i64(&mut self, value: i64) -> &mut Self {
         self.0.extend_from_slice(&value.to_be_bytes());
         self
     }
 
-    pub(crate) fn hash(&mut self, value: &Hash32) -> &mut Self {
+    /// Writes a 32-byte hash.
+    pub fn hash(&mut self, value: &Hash32) -> &mut Self {
         self.0.extend_from_slice(value.as_bytes());
         self
     }
 
-    pub(crate) fn bytes(&mut self, value: &[u8]) -> &mut Self {
+    /// Writes a `u64` length, then the bytes.
+    pub fn bytes(&mut self, value: &[u8]) -> &mut Self {
         // usize is at most 64 bits on every supported target, so this is lossless.
         self.u64(value.len() as u64);
         self.0.extend_from_slice(value);
         self
     }
 
-    pub(crate) fn text(&mut self, value: &str) -> &mut Self {
+    /// Writes bytes as they are, with no length: a body kept exactly as sealed.
+    pub fn raw(&mut self, value: &[u8]) -> &mut Self {
+        self.0.extend_from_slice(value);
+        self
+    }
+
+    /// Writes UTF-8 text as bytes.
+    pub fn text(&mut self, value: &str) -> &mut Self {
         self.bytes(value.as_bytes())
     }
 
-    pub(crate) fn opt_i64(&mut self, value: Option<i64>) -> &mut Self {
+    /// Writes an optional `i64`.
+    pub fn opt_i64(&mut self, value: Option<i64>) -> &mut Self {
         match value {
             None => self.option_tag(false),
             Some(v) => self.option_tag(true).i64(v),
@@ -82,12 +97,12 @@ impl Encoder {
     }
 
     /// Returns the SHA-256 of everything written.
-    pub(crate) fn finish(&self) -> Hash32 {
+    pub fn finish(&self) -> Hash32 {
         Hash32::from_bytes(Sha256::digest(&self.0).into())
     }
 
     /// Returns everything written.
-    pub(crate) fn into_bytes(self) -> Vec<u8> {
+    pub fn into_bytes(self) -> Vec<u8> {
         self.0
     }
 
@@ -105,17 +120,25 @@ impl Default for Encoder {
 }
 
 /// Reads canonical bytes written by [`Encoder`].
-pub(crate) struct Decoder<'a> {
+#[derive(Debug)]
+pub struct Decoder<'a> {
     input: &'a [u8],
     pos: usize,
 }
 
 impl<'a> Decoder<'a> {
-    pub(crate) fn new(input: &'a [u8]) -> Self {
+    /// Reads `input` from its start.
+    pub fn new(input: &'a [u8]) -> Self {
         Self { input, pos: 0 }
     }
 
-    pub(crate) fn remaining(&self) -> usize {
+    /// Where the next read starts.
+    pub fn position(&self) -> usize {
+        self.pos
+    }
+
+    /// Bytes not yet read.
+    pub fn remaining(&self) -> usize {
         self.input.len() - self.pos
     }
 
@@ -139,20 +162,35 @@ impl<'a> Decoder<'a> {
         Ok(out)
     }
 
-    pub(crate) fn u8(&mut self) -> Result<u8, DecodeError> {
+    /// Reads one byte.
+    ///
+    /// # Errors
+    /// The input ends.
+    pub fn u8(&mut self) -> Result<u8, DecodeError> {
         Ok(self.take(1)?[0])
     }
 
-    pub(crate) fn u32(&mut self) -> Result<u32, DecodeError> {
+    /// Reads a big-endian `u32`.
+    ///
+    /// # Errors
+    /// The input ends.
+    pub fn u32(&mut self) -> Result<u32, DecodeError> {
         self.array().map(u32::from_be_bytes)
     }
 
-    pub(crate) fn u64(&mut self) -> Result<u64, DecodeError> {
+    /// Reads a big-endian `u64`.
+    ///
+    /// # Errors
+    /// The input ends.
+    pub fn u64(&mut self) -> Result<u64, DecodeError> {
         self.array().map(u64::from_be_bytes)
     }
 
     /// Reads an `Option` tag: `true` if a value follows.
-    pub(crate) fn option_tag(&mut self) -> Result<bool, DecodeError> {
+    ///
+    /// # Errors
+    /// The input ends or the tag is not 0 or 1.
+    pub fn option_tag(&mut self) -> Result<bool, DecodeError> {
         let offset = self.pos;
         match self.u8()? {
             0 => Ok(false),
@@ -162,7 +200,10 @@ impl<'a> Decoder<'a> {
     }
 
     /// Reads an option tag that may also be 2 (a second kind of "some"; ADR 0002, amendment 6).
-    pub(crate) fn option_tag_or_two(&mut self) -> Result<u8, DecodeError> {
+    ///
+    /// # Errors
+    /// The input ends or the tag is not 0, 1 or 2.
+    pub fn option_tag_or_two(&mut self) -> Result<u8, DecodeError> {
         let offset = self.pos;
         match self.u8()? {
             tag @ 0..=2 => Ok(tag),
@@ -170,15 +211,27 @@ impl<'a> Decoder<'a> {
         }
     }
 
-    pub(crate) fn i64(&mut self) -> Result<i64, DecodeError> {
+    /// Reads a big-endian `i64`.
+    ///
+    /// # Errors
+    /// The input ends.
+    pub fn i64(&mut self) -> Result<i64, DecodeError> {
         self.array().map(i64::from_be_bytes)
     }
 
-    pub(crate) fn hash(&mut self) -> Result<Hash32, DecodeError> {
+    /// Reads a 32-byte hash.
+    ///
+    /// # Errors
+    /// The input ends.
+    pub fn hash(&mut self) -> Result<Hash32, DecodeError> {
         self.array().map(Hash32::from_bytes)
     }
 
-    pub(crate) fn bytes(&mut self) -> Result<&'a [u8], DecodeError> {
+    /// Reads length-prefixed bytes; never trusts the length.
+    ///
+    /// # Errors
+    /// The input ends before the stated length.
+    pub fn bytes(&mut self) -> Result<&'a [u8], DecodeError> {
         let offset = self.pos;
         let len = self.u64()?;
         let len = usize::try_from(len).map_err(|_| DecodeError::Truncated {
@@ -189,12 +242,59 @@ impl<'a> Decoder<'a> {
         self.take(len)
     }
 
-    pub(crate) fn text(&mut self) -> Result<&'a str, DecodeError> {
+    /// Reads length-prefixed UTF-8 text.
+    ///
+    /// # Errors
+    /// The input ends, or the text is not UTF-8.
+    pub fn text(&mut self) -> Result<&'a str, DecodeError> {
         let offset = self.pos;
         std::str::from_utf8(self.bytes()?).map_err(|_| DecodeError::InvalidUtf8 { offset })
     }
 
-    pub(crate) fn opt_i64(&mut self) -> Result<Option<i64>, DecodeError> {
+    /// Reads text whose stated length is at most `limit`, refused before reading it.
+    ///
+    /// # Errors
+    /// The stated length exceeds `limit`, the input ends, or the text is not UTF-8.
+    pub fn text_within(
+        &mut self,
+        limit: usize,
+        field: &'static str,
+    ) -> Result<&'a str, DecodeError> {
+        let offset = self.pos;
+        let len = self.u64()?;
+        if !usize::try_from(len).is_ok_and(|len| len <= limit) {
+            return Err(DecodeError::Oversized { field, limit });
+        }
+        self.pos = offset;
+        self.text()
+    }
+
+    /// Reads exactly `len` bytes.
+    ///
+    /// # Errors
+    /// Fewer than `len` bytes are left.
+    pub fn take_exact(&mut self, len: usize) -> Result<&'a [u8], DecodeError> {
+        self.take(len)
+    }
+
+    /// Reads everything but the last `tail` bytes.
+    ///
+    /// # Errors
+    /// Fewer than `tail` bytes are left.
+    pub fn all_but(&mut self, tail: usize) -> Result<&'a [u8], DecodeError> {
+        let len = self.remaining().checked_sub(tail);
+        self.take(len.ok_or(DecodeError::Truncated {
+            offset: self.pos,
+            needed: tail,
+            remaining: self.remaining(),
+        })?)
+    }
+
+    /// Reads an optional `i64`.
+    ///
+    /// # Errors
+    /// The input ends or the tag is invalid.
+    pub fn opt_i64(&mut self) -> Result<Option<i64>, DecodeError> {
         if self.option_tag()? {
             self.i64().map(Some)
         } else {
@@ -203,7 +303,10 @@ impl<'a> Decoder<'a> {
     }
 
     /// Reads an enum code and maps it with `from_code`.
-    pub(crate) fn code<T>(
+    ///
+    /// # Errors
+    /// The input ends or `from_code` knows no such code.
+    pub fn code<T>(
         &mut self,
         field: &'static str,
         from_code: impl FnOnce(u8) -> Option<T>,
@@ -213,7 +316,10 @@ impl<'a> Decoder<'a> {
     }
 
     /// Fails unless every byte has been read.
-    pub(crate) fn finish(self) -> Result<(), DecodeError> {
+    ///
+    /// # Errors
+    /// Bytes are left over.
+    pub fn finish(self) -> Result<(), DecodeError> {
         match self.input.len() - self.pos {
             0 => Ok(()),
             count => Err(DecodeError::TrailingBytes { count }),

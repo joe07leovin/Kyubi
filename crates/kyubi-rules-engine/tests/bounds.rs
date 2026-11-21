@@ -9,9 +9,9 @@ mod measured;
 mod support;
 use kyubi_core::{
     Chain, Envelope, Hash32, Limit, LogId, LogKind, LogStore, Record, RowReader, SourceChannel,
-    rules::{Position, RulesRecord, SiteId, Tick, Value},
     testing::InMemoryLogStore,
 };
+use kyubi_rules_contract::rules::{Position, RulesRecord, SiteId, Tick, Value};
 use kyubi_rules_engine::{host, plan::Plan, runtime::Engine};
 use std::{collections::BTreeMap, sync::Arc, time::Instant};
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -44,7 +44,7 @@ struct Bounds {
 }
 /// Monotonic elapsed time for phase timings.
 pub struct Elapsed(pub std::time::Instant);
-impl kyubi_core::retry::Clock for Elapsed {
+impl kyubi_retry::Clock for Elapsed {
     fn now(&self) -> std::time::Duration {
         self.0.elapsed()
     }
@@ -179,13 +179,15 @@ fn lag(case: &Case, limits: &Bounds, name: &str) {
         phases.push(f.engine.phases());
         let mut identities = std::collections::BTreeSet::new();
         for envelope in &out {
-            if let Record::Rules(RulesRecord::RuleResult(r)) = envelope.record() {
+            if let Some(RulesRecord::RuleResult(r)) =
+                envelope.record().open::<RulesRecord>().map(Result::unwrap)
+            {
                 assert!(
                     r.final_result,
                     "a closing window seals only its final result"
                 );
                 assert_eq!(r.value, Value::Integer(second, "1".into()));
-                let kyubi_core::rules::InstanceKey::Thing(instance) = &r.instance else {
+                let kyubi_rules_contract::rules::InstanceKey::Thing(instance) = &r.instance else {
                     panic!("point instance")
                 };
                 assert!(
@@ -193,7 +195,8 @@ fn lag(case: &Case, limits: &Bounds, name: &str) {
                     "only a changed point has a new result"
                 );
                 assert!(
-                    identities.insert((r.rule_id.as_str(), instance.as_str())),
+                    identities
+                        .insert((r.rule_id.as_str().to_owned(), instance.as_str().to_owned())),
                     "each rule/point occurs once"
                 );
             }
@@ -281,7 +284,9 @@ fn month_of_one_second_ticks_keeps_thousand_instances_bounded() {
             )
             .expect("bounded month tick");
         for e in out {
-            if let Record::Rules(RulesRecord::RuleCheckpoint(c)) = e.record() {
+            if let Some(RulesRecord::RuleCheckpoint(c)) =
+                e.record().open::<RulesRecord>().map(Result::unwrap)
+            {
                 peak = peak.max(c.state.0.len());
                 checkpoints += 1;
                 assert!(c.state.0.len() <= limits.checkpoint_bytes);
@@ -401,10 +406,10 @@ fn seal_floor_for_one_second_of_the_load_case() {
             small.model.as_ref(),
         )
         .expect("tick");
-    let Some(Record::Rules(RulesRecord::RuleResult(result))) = out
+    let Some(RulesRecord::RuleResult(result)) = out
         .iter()
-        .map(Envelope::record)
-        .find(|r| matches!(r, Record::Rules(RulesRecord::RuleResult(_))))
+        .filter_map(|e| e.record().open::<RulesRecord>().map(Result::unwrap))
+        .find(|r| matches!(r, RulesRecord::RuleResult(_)))
     else {
         panic!("one result")
     };

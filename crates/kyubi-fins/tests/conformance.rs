@@ -1,7 +1,7 @@
 //! This package supplies a fixture; the common qualification runner is included unchanged.
 #![allow(clippy::unwrap_used)]
 mod support;
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter_capabilities::SourceDefinition,
     adapter_source::{WireChannel, WireProtocol},
     installed_sources::{InstalledConnection, SourcePolicy},
@@ -52,7 +52,7 @@ async fn fins_package_passes_unchanged_shared_suite() {
         };
         let definition = SourceDefinition {
             connection: InstalledConnection {
-                resource: kyubi_core::adapter::ResourceKind::Signals,
+                resource: kyubi_adapter_contract::adapter::ResourceKind::Signals,
                 id: if tcp {
                     "reference-fins-tcp"
                 } else {

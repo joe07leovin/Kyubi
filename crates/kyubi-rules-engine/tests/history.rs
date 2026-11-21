@@ -4,8 +4,8 @@ use kyubi_core::{
     Chain, ChannelAddress, DataGap, DeviceId, EdgeId, GapCause, LateDelivery, LogId, LogKind,
     MonoNs, PayloadEncoding, QualityClass, RawReading, Record, RecordRef, RunId, SourceChannel,
     SourceQuality, TimestampMs,
-    rules::{Quality, TimeSource, Value},
 };
+use kyubi_rules_contract::rules::{Quality, TimeSource, Value};
 use kyubi_rules_engine::history::History;
 fn raw(origin: Option<i64>, wall: i64) -> Record {
     Record::RawPayload(RawReading {

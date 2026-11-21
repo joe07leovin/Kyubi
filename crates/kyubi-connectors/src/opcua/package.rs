@@ -8,14 +8,14 @@ use super::{
 };
 use crate::Clock as _;
 use async_trait::async_trait;
-use kyubi_core::adapter::{
+use kyubi_adapter_contract::adapter::{
     AdapterManifest, CREDENTIAL_PACKAGE_VERSION, EntryPoint, MANIFEST_FILE, PackageFile,
     ReadCapability, ResourceKind, package_path,
 };
-use kyubi_core::adapter_capabilities::{Browse as _, History as _, SetupContext};
-use kyubi_core::adapter_source::*;
-use kyubi_core::connection_setup::{SetupDraft, SetupReport};
-use kyubi_core::operations::LinkState;
+use kyubi_adapter_contract::adapter_capabilities::{Browse as _, History as _, SetupContext};
+use kyubi_adapter_contract::adapter_source::*;
+use kyubi_adapter_contract::connection_setup::{SetupDraft, SetupReport};
+use kyubi_adapter_contract::operations::LinkState;
 use kyubi_core::{DeviceId, EdgeId, Hash32, SourceError};
 use kyubi_security::{Action, ObservedMaterial, Preparation};
 use kyubi_source_process::server::{Backend, Limits, RequestContext};
@@ -23,7 +23,7 @@ use std::{collections::BTreeMap, io::Read, num::NonZeroUsize, path::PathBuf};
 
 /// Default implementation identity belongs to this package, never to the engine.
 /// Package-owned far-side version declarations.
-pub fn compatibility() -> Result<kyubi_core::adapter_versions::Compatibility, String> {
+pub fn compatibility() -> Result<kyubi_adapter_contract::adapter_versions::Compatibility, String> {
     kyubi_source_process::data::json(
         "versions.json",
         include_str!("../../../../connectors/native-opcua/versions.json"),
@@ -56,7 +56,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
     }
     Ok(AdapterManifest {
         position_bytes: None,
-        business: None,
+        sections: Default::default(),
         data: Default::default(),
         implementation_version: None,
         compatibility: compatibility()?,
@@ -124,7 +124,7 @@ struct Native {
     settings: Settings,
     response_bytes: NonZeroUsize,
     active: Option<Active>,
-    credentials: std::sync::Arc<kyubi_core::credentials::CredentialValues>,
+    credentials: std::sync::Arc<kyubi_credentials::CredentialValues>,
 }
 impl Native {
     fn load(response_bytes: NonZeroUsize) -> Result<Self, String> {
@@ -576,7 +576,7 @@ fn security_failure(error: kyubi_security::Error) -> SourceFailure {
 }
 #[async_trait]
 impl Backend for Native {
-    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+    fn peer_versions(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         compatibility().map(|v| v.unannounced()).unwrap_or_default()
     }
     fn wire_version(&self) -> u32 {
@@ -584,7 +584,7 @@ impl Backend for Native {
     }
     fn open_credentials(
         &mut self,
-        values: kyubi_core::credentials::CredentialValues,
+        values: kyubi_credentials::CredentialValues,
     ) -> Result<(), SourceFailure> {
         if self.active.is_some() {
             return Err(SourceFailure::Configuration);

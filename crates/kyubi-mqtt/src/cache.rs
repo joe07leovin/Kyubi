@@ -79,7 +79,7 @@ impl Cache {
         while let Some(row) = rows.next().map_err(|error| Error::io(&self.path, error))? {
             let key: Vec<u8> = row.get(0).map_err(|error| Error::io(&self.path, error))?;
             let bytes: Vec<u8> = row.get(1).map_err(|error| Error::io(&self.path, error))?;
-            let envelope = Envelope::decode(&bytes).map_err(|_| Error::Protocol)?;
+            let envelope = Envelope::from_wire(&bytes).map_err(|_| Error::Protocol)?;
             if key != envelope.id().get().to_be_bytes()
                 || entries.insert(envelope.id(), envelope).is_some()
             {
@@ -99,7 +99,7 @@ impl Cache {
                 let count = statement
                     .execute(params![
                         envelope.id().get().to_be_bytes().as_slice(),
-                        envelope.to_bytes()
+                        envelope.to_wire()
                     ])
                     .map_err(|error| Error::io(&self.path, error))?;
                 if count != 1 {

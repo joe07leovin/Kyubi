@@ -1,7 +1,8 @@
 //! Disposable settings revisions: no demo files, mappings or WALs are opened.
 #![allow(clippy::unwrap_used)]
+use kyubi_adapter_contract::configuration::*;
 use kyubi_config::*;
-use kyubi_core::{ActorId, TimestampMs, configuration::*};
+use kyubi_core::{ActorId, TimestampMs};
 use std::num::{NonZeroU64, NonZeroUsize};
 fn actor() -> ActorId {
     ActorId::new("configuration-test").unwrap()
@@ -147,11 +148,8 @@ fn recovery_admission_rejects_impossible_percentage_and_unbounded_capacity() {
 
 #[test]
 fn planner_defaults_have_one_asset_and_unsafe_chunk_counts_are_rejected() {
+    // That the planner defaults and these settings are one asset is checked in kyubi-history.
     let policy = bootstrap_policy().unwrap();
-    assert_eq!(
-        policy.planning.backfill_config(),
-        kyubi_core::BackfillConfig::default()
-    );
     assert!(with_numeric_value(policy, "planning.skew_margin_ms", 0).is_ok());
     assert!(with_numeric_value(policy, "planning.chunk_span_ms", 1).is_err());
     let mut safe = policy;

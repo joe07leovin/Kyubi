@@ -25,14 +25,14 @@ pub mod frame;
 pub mod fs_kind;
 pub mod header;
 pub mod manifest;
-/// Verified read-only mapping-history audit capture.
-pub mod mapping_audit;
 pub mod names;
 mod read;
 pub mod reader;
 pub mod recovery;
 pub mod segment;
 pub mod storage;
+/// Verified read-only capture of a log's last acknowledged record.
+pub mod tail;
 #[cfg(feature = "test-support")]
 pub mod testing;
 pub mod writer;
@@ -42,7 +42,7 @@ pub use batcher::{BatchPolicy, Batcher, OversizedRecord, framed_len};
 pub use config::{Clock, ConfigError, WalConfig, WalConfigBuilder, system_clock};
 pub use error::{IoOp, SegmentError, WalError};
 pub use format::FormatError;
-pub use frame::{FrameRead, encode_frame, read_frame};
+pub use frame::{FrameRead, encode_frame, read_frame, read_frame_with};
 pub use header::SegmentHeader;
 pub use manifest::{LogMode, Manifest};
 pub use reader::WalReader;

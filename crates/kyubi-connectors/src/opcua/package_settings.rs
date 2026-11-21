@@ -1,11 +1,11 @@
 //! Native package declarations and conversion; no host code interprets these keys.
 use super::{OpcUaDevice, Policy, SetupOptions, SourceReadSettings};
-use kyubi_core::{
-    DeviceId, EdgeId,
+use kyubi_adapter_contract::{
     adapter_source::WireChannel,
     configuration::SecurityPolicy,
     connection_setup::{SetupAdapter, SetupDeclaration, SetupDraft},
 };
+use kyubi_core::{DeviceId, EdgeId};
 use std::path::{Path, PathBuf};
 
 pub(super) fn declaration(id: &str) -> Result<SetupAdapter, String> {
@@ -29,8 +29,8 @@ pub(super) fn declaration(id: &str) -> Result<SetupAdapter, String> {
 }
 pub(super) fn credential_declarations(
     id: &str,
-) -> Result<Vec<kyubi_core::credentials::CredentialDeclaration>, String> {
-    use kyubi_core::credentials::{CredentialDeclaration, CredentialPurpose};
+) -> Result<Vec<kyubi_credentials::CredentialDeclaration>, String> {
+    use kyubi_credentials::{CredentialDeclaration, CredentialPurpose};
     let schema = declaration(id)?;
     [
         ("username", CredentialPurpose::Username),

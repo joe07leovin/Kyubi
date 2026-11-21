@@ -3,10 +3,8 @@ use crate::{
     Error, Limits, digest,
     profile::{Language, Model, Wire},
 };
-use kyubi_core::{
-    ChannelId, Hash32, SourceChannel,
-    context::{ContextResolver, PointMeaning},
-};
+use kyubi_context_contract::context::{ContextResolver, PointMeaning};
+use kyubi_core::{ChannelId, Hash32, SourceChannel};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -235,7 +233,7 @@ impl Table {
                     },
                 )
             } else {
-                Err(kyubi_core::context::ContextError {
+                Err(kyubi_context_contract::context::ContextError {
                     field: String::new(),
                     reason: "no company rule for confirmed kind and measure".into(),
                 })

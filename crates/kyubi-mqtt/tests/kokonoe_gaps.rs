@@ -10,10 +10,10 @@ use std::time::Duration;
 use async_trait::async_trait;
 use kyubi_core::testing::{InMemoryLogStore, sample_log};
 use kyubi_core::{
-    ChannelAddress, DataGap, DeviceId, GapCause, GapRecovery, LateDelivery, LogStore, MonoNs,
-    Payload, PayloadEncoding, RawReading, Record, RecordRef, RecoveryOutcome, RunId, SeqId,
-    SourceChannel, TimestampMs,
+    ChannelAddress, DataGap, DeviceId, GapCause, LateDelivery, LogStore, MonoNs, Payload,
+    PayloadEncoding, RawReading, Record, RecordRef, RunId, SeqId, SourceChannel, TimestampMs,
 };
+use kyubi_history_contract::{GapRecovery, RecoveryOutcome};
 use kyubi_mqtt::{
     KokonoeProjection, KokonoeTransport, KokonoeTransportError, MappingVersion, PointPath,
     PublishToken, TopicMap, TopicTree,
@@ -125,12 +125,13 @@ fn gap(ms: i64) -> Record {
 }
 
 fn recovery(gap: u64) -> Record {
-    Record::GapRecovery(GapRecovery {
+    Record::of(&GapRecovery {
         gap: at(gap),
         recovered: None,
         outcome: RecoveryOutcome::Full,
         dedupe: None,
     })
+    .unwrap()
 }
 
 fn projection() -> KokonoeProjection {
@@ -232,7 +233,7 @@ async fn a_restart_births_the_gap_not_an_older_backfill_and_routes_the_recovery(
     .unwrap();
     // A restart with 1..=3 confirmed rebuilds the retained view from them and
     // resolves the recovery from the original sealed gap.
-    file.save(&kyubi_core::KokonoePosition::new(
+    file.save(&kyubi_adapter_contract::KokonoePosition::new(
         &sample_log(),
         Some(SeqId::new(3).unwrap()),
     ))

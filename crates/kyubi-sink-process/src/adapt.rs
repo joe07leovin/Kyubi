@@ -1,7 +1,7 @@
 //! Self-adjusting batch size and in-flight window, like TCP congestion control: grow a step
 //! while confirmations stay steady (additive increase), cut sharply on a timeout, a refusal,
 //! an error or rising latency (multiplicative decrease). Every factor is a host setting.
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter_sink::{DeliveryPolicy, HostPolicy},
     operations::DeliverySizes,
 };
@@ -195,7 +195,7 @@ mod tests {
 
     fn sizes(start_batch: usize, start_window: usize) -> Sizes {
         let host = kyubi_config::installed_sinks::destination_host(None, "test").unwrap();
-        let ceiling: kyubi_core::adapter_sink::DeliveryPolicy =
+        let ceiling: kyubi_adapter_contract::adapter_sink::DeliveryPolicy =
             toml::from_str(include_str!("../../../config/sink-process-defaults.toml")).unwrap();
         let mut start = ceiling.clone();
         start.batch_records = start_batch.try_into().unwrap();
@@ -238,7 +238,7 @@ mod tests {
     }
     #[test]
     fn settings_that_cannot_work_are_refused_by_name() {
-        let ceiling: kyubi_core::adapter_sink::DeliveryPolicy =
+        let ceiling: kyubi_adapter_contract::adapter_sink::DeliveryPolicy =
             toml::from_str(include_str!("../../../config/sink-process-defaults.toml")).unwrap();
         let shipped = kyubi_config::installed_sinks::destination_host(None, "test").unwrap();
         assert!(shipped.validate(&ceiling).is_ok());

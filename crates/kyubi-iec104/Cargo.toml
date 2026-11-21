@@ -11,6 +11,7 @@ name = "kyubi-iec104-adapter"
 path = "src/main.rs"
 
 [dependencies]
+kyubi-adapter-contract.workspace = true
 kyubi-core.workspace = true
 kyubi-source-process.workspace = true
 kyubi-security.workspace = true

@@ -1,5 +1,6 @@
 //! SQLite adapter for immutable desired runtime policies. No vendor/UI logic.
-use kyubi_core::{ActorId, Hash32, TimestampMs, configuration::*};
+use kyubi_adapter_contract::configuration::*;
+use kyubi_core::{ActorId, Hash32, TimestampMs};
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use std::{path::Path, time::Duration};

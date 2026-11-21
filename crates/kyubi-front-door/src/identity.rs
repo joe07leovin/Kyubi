@@ -1,6 +1,6 @@
 //! Resolve references once; retain only fixed-size token hashes and configured identities.
 use crate::settings::{Settings, StartError};
-use kyubi_core::credentials::CredentialProvider;
+use kyubi_credentials::CredentialProvider;
 use kyubi_engine_api::{Caller, Error, Name};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;

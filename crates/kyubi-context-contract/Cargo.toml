@@ -1,0 +1,23 @@
+[package]
+name = "kyubi-context-contract"
+description = "Confirmed context: definitions, snapshots and their rows, mapping changes and their port, entrance access decisions, with their record kinds. Built on kyubi-core only; owns its record kinds."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# Shared context fixtures and strategies for tests in this and other crates.
+test-support = ["dep:proptest", "kyubi-core/test-support"]
+
+[dependencies]
+kyubi-core.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+proptest = { workspace = true, optional = true }
+
+[dev-dependencies]
+kyubi-context-contract = { path = ".", features = ["test-support"] }
+
+[lints]
+workspace = true

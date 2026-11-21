@@ -100,14 +100,7 @@ impl Chain {
         record: Record,
         site: Option<&crate::EdgeId>,
     ) -> Result<Envelope, ValueError> {
-        if let Record::Rules(value) = &record {
-            value.validate()?;
-            if self.log.kind != value.log_kind() {
-                return Err(ValueError::InvalidRules {
-                    reason: crate::rules::Refusal::LogKind,
-                });
-            }
-        }
+        crate::kinds::belongs(&record.kind(), self.log.kind)?;
         let (id, prev_hash) = match self.head {
             None => (SeqId::FIRST, self.log.genesis()),
             Some(head) => (head.id.next()?, head.hash),

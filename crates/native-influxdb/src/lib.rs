@@ -1,9 +1,8 @@
 //! InfluxDB v2 HTTP line protocol: one stable point per log/sequence, exact evidence.
 use async_trait::async_trait;
-use kyubi_core::{
-    Envelope, LogId, SeqId, adapter_sink::MappingRow, connection_setup::SetupDraft,
-    credentials::CredentialValues,
-};
+use kyubi_adapter_contract::{adapter_sink::MappingRow, connection_setup::SetupDraft};
+use kyubi_core::{Envelope, LogId, SeqId};
+use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::{Error, server::Backend};
 use kyubi_sql_sink::{credential, failure};
 /// Reviewed package documents.
@@ -20,9 +19,9 @@ pub fn manifest(
     path: String,
     hash: String,
     bytes: u64,
-) -> Result<kyubi_core::adapter::AdapterManifest, String> {
+) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     let mut manifest = DOCUMENTS.manifest(path, hash, bytes)?;
-    kyubi_sink_process::package::enable_context(&mut manifest)?;
+    kyubi_sink_context::enable(&mut manifest)?;
     Ok(manifest)
 }
 /// Owned HTTP write session. Fixed epoch requires an infinite-retention bucket.
@@ -38,10 +37,10 @@ pub struct Native {
 }
 #[async_trait]
 impl Backend for Native {
-    fn context_capable(&self) -> bool {
-        true
+    fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
+        kyubi_sink_context::speaks()
     }
-    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+    fn peer_versions(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         DOCUMENTS
             .compatibility()
             .map(|c| c.unannounced())
@@ -84,7 +83,8 @@ impl Backend for Native {
         let through = envelopes.last().ok_or(Error::Protocol)?.id();
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
         for envelope in envelopes {
-            let row = kyubi_sql_sink::Row::from_envelope(log, &envelope);
+            let row = kyubi_sql_sink::Row::from_envelope(log, &envelope)
+                .map_err(|e| Error::Detail(e.to_string()))?;
             let body = self
                 .layout
                 .as_ref()

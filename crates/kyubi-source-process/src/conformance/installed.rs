@@ -3,9 +3,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use crate::{Factory, Host, Limits, conformance};
 use futures_util::StreamExt;
+use kyubi_adapter_contract::{adapter_capabilities::SourceDefinition, adapter_source::*};
+use kyubi_core::TimeSpan;
 use kyubi_core::{
-    Alarm, AlarmSink, EdgeId, LogId, LogReplay, Record, RunId, SeqId, SourceError, TimeSpan,
-    TimestampMs, adapter_capabilities::SourceDefinition, adapter_source::*,
+    Alarm, AlarmSink, EdgeId, LogId, LogReplay, Record, RunId, SeqId, SourceError, TimestampMs,
 };
 use serde::Deserialize;
 use std::{
@@ -48,8 +49,8 @@ impl AlarmSink for Alarms {
 }
 #[derive(Debug)]
 struct Links;
-impl kyubi_core::operations::LinkObserver for Links {
-    fn link(&self, _: kyubi_core::operations::LinkState) {}
+impl kyubi_adapter_contract::operations::LinkObserver for Links {
+    fn link(&self, _: kyubi_adapter_contract::operations::LinkState) {}
 }
 
 /// Run the same capability/WAL/outage checks for caller-supplied fixture cases.
@@ -224,14 +225,14 @@ pub fn case_document() -> serde_json::Value {
 pub fn installed_factory(
     state: PathBuf,
     edge: EdgeId,
-    policy: kyubi_core::configuration::ConfigurationPolicy,
+    policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
 ) -> Factory {
     factory_with_credentials(state, edge, policy, BTreeMap::new())
 }
 pub(super) fn factory_with_credentials(
     state: PathBuf,
     edge: EdgeId,
-    policy: kyubi_core::configuration::ConfigurationPolicy,
+    policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     fixture_credentials: BTreeMap<String, String>,
 ) -> Factory {
     let admission =
@@ -244,7 +245,7 @@ pub(super) fn factory_with_credentials(
                 policy.packages,
                 policy.packages.executable_bytes,
             )?;
-            let mut credentials = kyubi_core::credentials::CredentialValues::new();
+            let mut credentials = kyubi_credentials::CredentialValues::new();
             for field in &launch.package.manifest.credentials {
                 if settings
                     .and_then(|s| s.values.get(&field.field))
@@ -255,11 +256,8 @@ pub(super) fn factory_with_credentials(
                         .ok_or("Fixture credentials must be explicit case data")?;
                     credentials.insert(
                         field.field.clone(),
-                        kyubi_core::credentials::SecretValue::new(
-                            value.clone(),
-                            field.value_max_bytes,
-                        )
-                        .map_err(|_| "Invalid fixture credential")?,
+                        kyubi_credentials::SecretValue::new(value.clone(), field.value_max_bytes)
+                            .map_err(|_| "Invalid fixture credential")?,
                     );
                 }
             }
@@ -316,11 +314,11 @@ pub(super) fn factory_with_credentials(
 
 /// Common host provenance for disposable source qualification.
 pub fn reference_context(
-    definition: &kyubi_core::adapter_capabilities::SourceDefinition,
+    definition: &kyubi_adapter_contract::adapter_capabilities::SourceDefinition,
     log: LogId,
-) -> kyubi_core::adapter_capabilities::SourceContext {
+) -> kyubi_adapter_contract::adapter_capabilities::SourceContext {
     let alarms = Arc::new(Alarms);
-    kyubi_core::adapter_capabilities::SourceContext {
+    kyubi_adapter_contract::adapter_capabilities::SourceContext {
         position: None,
         lifecycle: Some(kyubi_core::source_lifecycle::SourceLifecycle {
             by: kyubi_core::ActorId::new("qualification").unwrap(),

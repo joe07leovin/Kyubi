@@ -609,8 +609,8 @@ impl<'a> Prefill<'a> {
     pub fn fill_row(
         &self,
         row: &mut RawMappingRow,
-        variable: &kyubi_core::discovery::BrowseVariable,
-        properties: Option<&kyubi_core::discovery::EngineeringProperties>,
+        variable: &kyubi_adapter_contract::discovery::BrowseVariable,
+        properties: Option<&kyubi_adapter_contract::discovery::EngineeringProperties>,
     ) {
         self.schema.bind_row(row);
         let naming = self.schema.namer();

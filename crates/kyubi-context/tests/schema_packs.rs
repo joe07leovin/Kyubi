@@ -262,7 +262,7 @@ fn empty_selection_does_not_interpret_undeclared_legacy_columns() {
 
 #[test]
 fn overlapping_aliases_do_not_rewrite_other_levels_or_roles() {
-    use kyubi_core::context::ContextResolver;
+    use kyubi_context_contract::context::ContextResolver;
     let dir = tempfile::tempdir().unwrap();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     std::fs::copy(
@@ -309,7 +309,7 @@ fn empty_selection_never_guesses_even_when_names_and_rules_match() {
         ),
         TagGuess::default()
     );
-    let variable = kyubi_core::discovery::BrowseVariable {
+    let variable = kyubi_adapter_contract::discovery::BrowseVariable {
         names: None,
         node: "raw/+/# exact address".into(),
         name: "Pump.BatchId".into(),

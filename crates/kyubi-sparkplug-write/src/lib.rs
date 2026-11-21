@@ -19,7 +19,8 @@ pub mod package;
 
 use kyubi_command::{NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome};
 use kyubi_core::BoxFuture;
-use kyubi_protocol::{Backoff, Credentials, Jitter, TlsOptions};
+use kyubi_protocol::{Credentials, TlsOptions};
+use kyubi_retry::{Backoff, Jitter};
 use kyubi_sparkplug::{CommandTarget, MetricValue, proto};
 use rumqttc::{
     AsyncClient, Event, EventLoop, MqttOptions, Outgoing, Packet, QoS, TlsConfiguration, Transport,

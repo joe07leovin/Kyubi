@@ -3,13 +3,16 @@
 // Test-only file: fixtures are valid by construction.
 #![allow(clippy::unwrap_used)]
 
+use kyubi_context_contract::context::ContextResolver;
 use kyubi_core::EngineeringRange;
-use kyubi_core::context::ContextResolver;
 use proptest::prelude::*;
 
 fn resolve(
     text: &str,
-) -> Result<kyubi_core::context::ResolvedContext, kyubi_core::context::ContextError> {
+) -> Result<
+    kyubi_context_contract::context::ResolvedContext,
+    kyubi_context_contract::context::ContextError,
+> {
     let mut fields = std::collections::BTreeMap::new();
     for name in ["enterprise", "site", "area", "unit", "equipment"] {
         fields.insert(name.to_owned(), "value".to_owned());

@@ -550,9 +550,9 @@ async fn enrolled_site_survives_restart_without_rewriting_earlier_records() {
     assert_eq!(&replay[old.len()..], &new);
     assert!(
         old.iter()
-            .all(|r| r.site(&sample_log()) == &sample_log().edge)
+            .all(|r| r.site(&sample_log()) == Ok(&sample_log().edge))
     );
-    assert!(new.iter().all(|r| r.site(&sample_log()) == &site));
+    assert!(new.iter().all(|r| r.site(&sample_log()) == Ok(&site)));
     verify(&sample_log(), &replay).unwrap();
     writer.close().await.unwrap();
 }

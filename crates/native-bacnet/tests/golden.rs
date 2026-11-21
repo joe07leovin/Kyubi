@@ -1,7 +1,7 @@
 //! What the reader seals from its simulator, compared with the golden recorded before its
 //! translation moved onto the shared core.
 #![allow(clippy::unwrap_used)]
-use kyubi_core::adapter_source::WireEvent;
+use kyubi_adapter_contract::adapter_source::WireEvent;
 use kyubi_plant_source::Driver;
 
 #[tokio::test(flavor = "multi_thread")]

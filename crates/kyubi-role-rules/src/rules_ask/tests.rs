@@ -570,7 +570,7 @@ fn a_large_match_is_refused_instead_of_silently_truncated() {
 #[test]
 fn projection_uses_the_packs_declared_relationships_and_readings() {
     use kyubi_context::shape::ProjectionRule;
-    use kyubi_core::context_rows::{Definition, Snapshot, Thing as Row};
+    use kyubi_context_contract::context_rows::{Definition, Snapshot, Thing as Row};
     use std::collections::BTreeMap;
 
     #[derive(serde::Deserialize)]
@@ -623,13 +623,12 @@ fn projection_uses_the_packs_declared_relationships_and_readings() {
 /// Peer review F04: the external Messages mode refuses plain HTTP and credentials in the
 /// address before any credential is resolved (a present key would otherwise be read).
 struct MustNotResolve;
-impl kyubi_core::credentials::CredentialProvider for MustNotResolve {
+impl kyubi_credentials::CredentialProvider for MustNotResolve {
     fn resolve(
         &self,
         _reference: &str,
         _limit: std::num::NonZeroUsize,
-    ) -> Result<kyubi_core::credentials::SecretValue, kyubi_core::credentials::CredentialError>
-    {
+    ) -> Result<kyubi_credentials::SecretValue, kyubi_credentials::CredentialError> {
         panic!("a credential was resolved for a refused provider address");
     }
 }

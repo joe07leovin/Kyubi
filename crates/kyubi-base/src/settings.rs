@@ -1,6 +1,6 @@
 //! Composition for local desired policy revisions. No implicit DB-error fallback.
 use anyhow::Context as _;
-use kyubi_core::configuration::{
+use kyubi_adapter_contract::configuration::{
     ConfigurationPolicy, ConfigurationRepository, ConfigurationSnapshot,
 };
 use std::path::{Path, PathBuf};
@@ -205,12 +205,12 @@ fn replace(
 }
 pub(crate) fn view(
     snapshot: ConfigurationSnapshot,
-) -> anyhow::Result<kyubi_core::configuration::SettingsView> {
+) -> anyhow::Result<kyubi_adapter_contract::configuration::SettingsView> {
     let body = serde_json::to_value(snapshot.policy)?;
     let mut fields = Vec::new();
     for (group, members) in body.as_object().context("Invalid settings groups")? {
         for (name, value) in members.as_object().context("Invalid settings fields")? {
-            fields.push(kyubi_core::configuration::SettingField {
+            fields.push(kyubi_adapter_contract::configuration::SettingField {
                 name: format!("{group}.{name}"),
                 value: value.as_u64().context("Invalid numeric setting")?,
                 zero_allowed: kyubi_config::with_numeric_value(
@@ -222,7 +222,7 @@ pub(crate) fn view(
             });
         }
     }
-    Ok(kyubi_core::configuration::SettingsView {
+    Ok(kyubi_adapter_contract::configuration::SettingsView {
         revision: snapshot.revision,
         fields,
     })
@@ -255,7 +255,7 @@ mod tests;
 /// An existing invalid store always fails, never falls back.
 pub(crate) fn presentation(
     config: &Path,
-) -> anyhow::Result<kyubi_core::configuration::PresentationPolicy> {
+) -> anyhow::Result<kyubi_adapter_contract::configuration::PresentationPolicy> {
     Ok(existing(config)?.map_or_else(Default::default, |v| v.policy.presentation))
 }
 

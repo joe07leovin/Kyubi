@@ -4,12 +4,14 @@
 //! text, a full gateway queue (backpressure, nothing lost) and results out.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use kyubi_adapter_contract::adapter_write::{
+    Declaration, Delivery, DriverOpen, IntakeOpen, IntakeReply,
+};
 use kyubi_command::{
     NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout,
 };
+use kyubi_command_contract::command::{CommandId, CommandRequest};
 use kyubi_core::BoxFuture;
-use kyubi_core::adapter_write::{Declaration, Delivery, DriverOpen, IntakeOpen, IntakeReply};
-use kyubi_core::command::{CommandId, CommandRequest};
 use kyubi_process::ProcessSpec;
 use kyubi_write_process::host::{IntakeEvent, OpenError, PackageDriver, PackageIntake};
 use kyubi_write_process::package::{IntakeTransport, ResultPublisher, serve_driver, serve_intake};
@@ -158,7 +160,7 @@ fn declaration(adapter: Option<&str>) -> Declaration {
 }
 
 fn open(endpoint: &str) -> DriverOpen {
-    let target = kyubi_core::testing::command::target();
+    let target = kyubi_command_contract::testing::target();
     DriverOpen {
         device: target.device.to_string(),
         address: target.address.to_string(),
@@ -171,7 +173,7 @@ fn open(endpoint: &str) -> DriverOpen {
 }
 
 fn command(id: &str, value: i16, adapter: &str) -> NativeWrite {
-    let fixture = kyubi_core::testing::command::request(id);
+    let fixture = kyubi_command_contract::testing::request(id);
     let mut target = fixture.target().clone();
     target.adapter = adapter.into();
     let request = CommandRequest::new(

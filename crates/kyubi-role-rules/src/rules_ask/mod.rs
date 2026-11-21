@@ -8,7 +8,8 @@ mod tests;
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use kyubi_context::shape::{ProjectionRule, Scope};
-use kyubi_core::{context_rows::Snapshot, credentials::CredentialProvider};
+use kyubi_context_contract::context_rows::Snapshot;
+use kyubi_credentials::CredentialProvider;
 use kyubi_rules_lang::pack::Pack;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -515,7 +516,7 @@ fn project(snapshot: &Snapshot, rules: &BTreeMap<String, ProjectionRule>) -> Vec
 }
 
 fn projected<'a>(
-    row: &'a kyubi_core::context_rows::Thing,
+    row: &'a kyubi_context_contract::context_rows::Thing,
     rule: &ProjectionRule,
     source: &str,
 ) -> Option<&'a str> {

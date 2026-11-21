@@ -1,9 +1,9 @@
 use super::*;
 use crate::business::{BusinessReadbackVerifier, BusinessWrite, BusinessWriteOutcome};
 use crate::{NotSentReason, WriteTimeout};
-use kyubi_core::business::{IdentityPart, Operation};
-use kyubi_core::business_action::BusinessActionObservation;
-use kyubi_core::business_execution::{
+use kyubi_adapter_contract::submission::{IdentityPart, Operation};
+use kyubi_business::business_action::BusinessActionObservation;
+use kyubi_business::business_execution::{
     BusinessExecutionEvent as Event, BusinessExecutionRecord as Audit,
     BusinessExecutionResult as Outcome,
 };
@@ -176,7 +176,11 @@ impl<L: LogStore> BusinessCoordinator<L> {
             },
         )?;
         self.journal
-            .commit(Record::BusinessExecution(audit))
+            .commit(
+                Record::of(&audit).map_err(|_| {
+                    CoordinatorError::InvalidHistory("business record does not encode")
+                })?,
+            )
             .await?;
         Ok((self.receipt(id, false)?, Some(operation)))
     }
@@ -228,7 +232,11 @@ impl<L: LogStore> BusinessCoordinator<L> {
             },
         )?;
         self.journal
-            .commit(Record::BusinessExecution(audit))
+            .commit(
+                Record::of(&audit).map_err(|_| {
+                    CoordinatorError::InvalidHistory("business record does not encode")
+                })?,
+            )
             .await?;
         self.receipt(id, false)
     }
@@ -286,7 +294,11 @@ impl<L: LogStore> BusinessCoordinator<L> {
             },
         )?;
         self.journal
-            .commit(Record::BusinessExecution(audit))
+            .commit(
+                Record::of(&audit).map_err(|_| {
+                    CoordinatorError::InvalidHistory("business record does not encode")
+                })?,
+            )
             .await?;
         Ok(Some(self.receipt(id, false)?))
     }
@@ -312,12 +324,17 @@ impl<L: LogStore> BusinessCoordinator<L> {
         let mut receipts = Vec::new();
         for (id, root, previous) in due {
             self.journal
-                .commit(Record::BusinessExecution(Audit::new(
-                    root,
-                    by.clone(),
-                    now,
-                    Event::ManualCheckRequired { previous },
-                )?))
+                .commit(
+                    Record::of(&Audit::new(
+                        root,
+                        by.clone(),
+                        now,
+                        Event::ManualCheckRequired { previous },
+                    )?)
+                    .map_err(|_| {
+                        CoordinatorError::InvalidHistory("business record does not encode")
+                    })?,
+                )
                 .await?;
             receipts.push(self.receipt(&id, false)?);
         }

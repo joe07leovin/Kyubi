@@ -26,7 +26,9 @@ impl TrendSide {
         refresh: Duration,
         page: kyubi_core::Limit,
         stop: mpsc::Receiver<()>,
+        owners: &kyubi_core::KindOwners,
     ) -> anyhow::Result<Arc<Self>> {
+        let owners = owners.clone();
         let settings = Settings::for_config(config).map_err(anyhow::Error::msg)?;
         let side = Arc::new(Self {
             trends: RwLock::new(Trends::new(settings)),
@@ -45,7 +47,9 @@ impl TrendSide {
                 let mut follower = Follower::default();
                 loop {
                     if reader.is_none() {
-                        reader = kyubi_base::log_view::open_with_policy(&dir, policy.storage).ok();
+                        reader =
+                            kyubi_base::log_view::open_with_policy(&dir, policy.storage, &owners)
+                                .ok();
                     }
                     let Some(side) = worker.upgrade() else {
                         return;

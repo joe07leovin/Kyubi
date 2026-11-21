@@ -1,5 +1,5 @@
 //! Explicitly reviewed local packages. Installation never executes package code.
-use kyubi_core::adapter::*;
+use kyubi_adapter_contract::adapter::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -526,20 +526,21 @@ impl DirectoryPackages {
 impl PackageRepository for DirectoryPackages {
     fn installed(
         &self,
-    ) -> Result<Vec<InstalledAdapter>, kyubi_core::adapter::PackageRepositoryError> {
+    ) -> Result<Vec<InstalledAdapter>, kyubi_adapter_contract::adapter::PackageRepositoryError>
+    {
         self.registry().map(|r| r.0.packages).map_err(Into::into)
     }
     fn review(
         &self,
         source: &str,
-    ) -> Result<PackageReview, kyubi_core::adapter::PackageRepositoryError> {
+    ) -> Result<PackageReview, kyubi_adapter_contract::adapter::PackageRepositoryError> {
         self.proposed(source).map(|r| r.1).map_err(Into::into)
     }
     fn install(
         &mut self,
         source: &str,
         review: &str,
-    ) -> Result<InstalledAdapter, kyubi_core::adapter::PackageRepositoryError> {
+    ) -> Result<InstalledAdapter, kyubi_adapter_contract::adapter::PackageRepositoryError> {
         ensure_directory(&self.root)?;
         let registry_path = self.root.join(REGISTRY);
         let _lease = io(kyubi_fs::FileLease::acquire(&registry_path))?;
@@ -562,7 +563,7 @@ impl PackageRepository for DirectoryPackages {
         let destination = objects.join(&proposal.package.digest);
         // Existing orphan content is never overwritten. Exact verified objects may be reconciled.
         if !destination.try_exists().map_err(|source| {
-            kyubi_core::adapter::PackageRepositoryError::Failed {
+            kyubi_adapter_contract::adapter::PackageRepositoryError::Failed {
                 message: "Cannot inspect package destination".into(),
                 source: Box::new(source),
             }
@@ -637,7 +638,7 @@ impl PackageRepository for DirectoryPackages {
             return Err("Package registry changed during installation; review again".into());
         }
         let encoded = toml::to_string(&registry).map_err(|source| {
-            kyubi_core::adapter::PackageRepositoryError::Failed {
+            kyubi_adapter_contract::adapter::PackageRepositoryError::Failed {
                 message: "Cannot encode package registry".into(),
                 source: Box::new(source),
             }
@@ -663,7 +664,7 @@ impl PackageRepository for DirectoryPackages {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kyubi_core::connection_setup::SetupAdapter;
+    use kyubi_adapter_contract::connection_setup::SetupAdapter;
     use std::num::NonZeroUsize;
 
     fn limits() -> PackageLimits {
@@ -686,7 +687,7 @@ mod tests {
         fs::write(path.join("bridge.jar"), artifact).unwrap();
         let manifest = AdapterManifest {
             position_bytes: None,
-            business: None,
+            sections: Default::default(),
             data: Default::default(),
             implementation_version: None,
             compatibility: Default::default(),
@@ -712,13 +713,13 @@ mod tests {
                 id: id.into(),
                 label: "Fixture".into(),
                 description: "Not an executable adapter".into(),
-                fields: vec![kyubi_core::connection_setup::SetupField {
+                fields: vec![kyubi_adapter_contract::connection_setup::SetupField {
                     id: "endpoint".into(),
                     label: "Endpoint".into(),
                     help: "Fixture only".into(),
                     required: true,
                     max_bytes: NonZeroUsize::new(256).unwrap(),
-                    kind: kyubi_core::connection_setup::SetupValueKind::Text,
+                    kind: kyubi_adapter_contract::connection_setup::SetupValueKind::Text,
                     default: None,
                     apply: None,
                 }],

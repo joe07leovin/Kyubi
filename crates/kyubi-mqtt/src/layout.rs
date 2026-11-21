@@ -28,7 +28,7 @@ pub struct Layout {
     /// Topic names, not transport semantics.
     pub topics: Topics,
     /// Optional neutral context document spelling for installed publishers.
-    pub context: Option<kyubi_sink_process::context_publication::Layout>,
+    pub context: Option<kyubi_sink_context::publication::Layout>,
     /// Installed context capability adds a join identity; standalone legacy encoders keep their bytes.
     #[serde(skip)]
     pub context_identity: bool,
@@ -39,7 +39,7 @@ pub struct Layout {
     pub sparkplug: Option<crate::kokonoe_template::TemplateLayout>,
     /// Shared quality table; absent keeps the centrally owned shipped table.
     #[serde(skip)]
-    pub quality: kyubi_core::presentation::QualityWords,
+    pub quality: kyubi_presentation::QualityWords,
 }
 impl Default for Layout {
     fn default() -> Self {

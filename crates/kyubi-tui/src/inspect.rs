@@ -1,7 +1,8 @@
 //! Bounded evidence controller. It never decodes bytes or opens a storage adapter.
 use crate::theme::Theme;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
-use kyubi_core::{LogKind, RecordRef, SeqId, inspect::*};
+use kyubi_adapter_contract::inspect::*;
+use kyubi_core::{LogKind, RecordRef, SeqId};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -34,7 +35,7 @@ struct Bookmark {
 }
 /// Immutable timeline browser with bounded navigation and follow buffers.
 pub struct InspectApp {
-    policy: kyubi_core::configuration::InspectionPolicy,
+    policy: kyubi_adapter_contract::configuration::InspectionPolicy,
     business: bool,
     catalog: Option<crate::business_catalog::Catalog>,
     request: PageRequest,
@@ -58,7 +59,10 @@ pub struct InspectApp {
 }
 impl InspectApp {
     /// Capture the same validated limits as the evidence backend at terminal entry.
-    pub fn with_policy(mut self, policy: kyubi_core::configuration::InspectionPolicy) -> Self {
+    pub fn with_policy(
+        mut self,
+        policy: kyubi_adapter_contract::configuration::InspectionPolicy,
+    ) -> Self {
         self.policy = policy;
         self
     }
@@ -91,7 +95,7 @@ impl InspectApp {
             },
         };
         Self {
-            policy: kyubi_core::configuration::InspectionPolicy::default(),
+            policy: kyubi_adapter_contract::configuration::InspectionPolicy::default(),
             business,
             catalog: None,
             pending: Some(Job::Page(request.clone())),
@@ -658,7 +662,7 @@ impl InspectApp {
                         if work_orders {
                             String::new()
                         } else {
-                            format!("{:<16?} ", row.kind)
+                            format!("{:<16} ", row.kind)
                         },
                         row.summary
                     )
@@ -717,7 +721,7 @@ impl InspectApp {
                 }
             } else {
                 text.push_str(&format!(
-                    "{}\nKind: {:?}\nLocal time ms: {:?}\nHash: {}\nPrevious: {}\n\n",
+                    "{}\nKind: {}\nLocal time ms: {:?}\nHash: {}\nPrevious: {}\n\n",
                     row.reference,
                     row.kind,
                     row.at.map(|t| t.get()),

@@ -343,7 +343,7 @@ impl MappingSchema {
         columns: &[crate::schema_pack::Column],
         roles: &[crate::schema_pack::Role],
         active: Option<&std::collections::BTreeSet<String>>,
-    ) -> Result<Self, kyubi_core::context::ContextError> {
+    ) -> Result<Self, kyubi_context_contract::context::ContextError> {
         let mut compiled = Vec::new();
         for column in columns {
             let c = Column::try_from(column)?;
@@ -755,7 +755,7 @@ impl MappingStatus {
 }
 
 impl TryFrom<&crate::schema_pack::Column> for Column {
-    type Error = kyubi_core::context::ContextError;
+    type Error = kyubi_context_contract::context::ContextError;
     fn try_from(c: &crate::schema_pack::Column) -> Result<Self, Self::Error> {
         let bad = || Self::Error {
             field: c.name.clone(),

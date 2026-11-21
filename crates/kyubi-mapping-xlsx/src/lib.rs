@@ -270,7 +270,7 @@ fn plc_tags(rows: &[RawMappingRow]) -> Vec<String> {
 }
 
 struct Styles {
-    policy: kyubi_core::configuration::PresentationPolicy,
+    policy: kyubi_adapter_contract::configuration::PresentationPolicy,
     title: Format,
     wrap: Format,
     red_text: Format,
@@ -286,7 +286,7 @@ struct Styles {
 }
 
 impl Styles {
-    fn new(policy: kyubi_core::configuration::PresentationPolicy) -> Self {
+    fn new(policy: kyubi_adapter_contract::configuration::PresentationPolicy) -> Self {
         Self {
             policy,
             title: Format::new().set_bold().set_font_size(14),
@@ -471,7 +471,7 @@ pub fn write_workbook_with_policy(
     schema: &MappingSchema,
     data: &WorkbookData,
     allowed: &AllowedValues,
-    policy: kyubi_core::configuration::PresentationPolicy,
+    policy: kyubi_adapter_contract::configuration::PresentationPolicy,
 ) -> Result<Vec<u8>, MappingXlsxError> {
     write_workbook_with_properties(schema, data, allowed, policy, None)
 }
@@ -481,7 +481,7 @@ pub fn write_workbook_with_properties(
     schema: &MappingSchema,
     data: &WorkbookData,
     allowed: &AllowedValues,
-    policy: kyubi_core::configuration::PresentationPolicy,
+    policy: kyubi_adapter_contract::configuration::PresentationPolicy,
     properties: Option<&rust_xlsxwriter::DocProperties>,
 ) -> Result<Vec<u8>, MappingXlsxError> {
     let equipment = equipment_classes(&data.rows, schema);
@@ -2152,7 +2152,7 @@ impl kyubi_context::ports::WorkbookFormat for ExcelWorkbook {
         schema: &MappingSchema,
         data: &WorkbookData,
         allowed: &AllowedValues,
-        policy: kyubi_core::configuration::PresentationPolicy,
+        policy: kyubi_adapter_contract::configuration::PresentationPolicy,
     ) -> Result<Vec<u8>, kyubi_context::ports::WorkbookError> {
         Ok(write_workbook_with_policy(schema, data, allowed, policy)?)
     }

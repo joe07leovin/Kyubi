@@ -1,0 +1,74 @@
+//! Read-only lookup of a log's last acknowledged record, through the existing integrity reader,
+//! opened as the caller's kind. No configuration repository, source session, repair or writer is
+//! owned here, and no record kind is named.
+use crate::{Manifest, WalConfig, WalReader};
+use kyubi_adapter_contract::configuration::StoragePolicy;
+use kyubi_core::{Alarm, AlarmSink, KindOwners, Limit, LogId, LogKind, RecordKind, SeqId};
+use std::{io, num::NonZeroUsize, path::Path, sync::Arc};
+fn invalid(message: &'static str) -> io::Error {
+    io::Error::other(message)
+}
+struct NoAlarms;
+impl AlarmSink for NoAlarms {
+    fn raise(&self, _: Alarm) {}
+}
+/// The last acknowledged record of the `kind` log in `dir`, opened as `T`; `None` when the log
+/// is absent or empty.
+///
+/// # Errors
+/// The log is another kind, cannot be verified, changed while read, or its last record is not
+/// a `T`.
+pub fn last_record<T: RecordKind>(
+    dir: &Path,
+    kind: LogKind,
+    storage: StoragePolicy,
+    owners: &KindOwners,
+) -> io::Result<Option<(LogId, T)>> {
+    if !dir.try_exists()? {
+        return Ok(None);
+    }
+    let limit = NonZeroUsize::new(crate::manifest::MAX_MANIFEST_LEN)
+        .ok_or_else(|| invalid("Invalid manifest format bound"))?;
+    let bytes = kyubi_fs::read_bounded(&dir.join(crate::names::MANIFEST_FILE), limit)?;
+    let manifest = Manifest::decode(&bytes).map_err(|_| invalid("Log manifest is invalid"))?;
+    if manifest.log.kind != kind {
+        return Err(invalid("The log is not of the expected kind"));
+    }
+    let log = manifest.log.clone();
+    let config = WalConfig::builder(dir, manifest.log, manifest.mode, Arc::new(NoAlarms))
+        .policy(storage)
+        .owners(owners.clone())
+        .build()
+        .map_err(|_| invalid("Log reader policy is invalid"))?;
+    let reader = WalReader::open_detached(config)
+        .map_err(|_| invalid("Log integrity cannot be verified; restore or recover it"))?;
+    let Some(head) = reader
+        .durable_head()
+        .map_err(|_| invalid("Log acknowledged head cannot be read"))?
+    else {
+        return Ok(None);
+    };
+    let since = if head.id().get() > 1 {
+        Some(SeqId::new(head.id().get() - 1).map_err(|_| invalid("Invalid log sequence"))?)
+    } else {
+        None
+    };
+    let rows = reader
+        .rows_since_blocking(
+            since,
+            Limit::new(1).map_err(|_| invalid("Invalid audit-tail selection"))?,
+        )
+        .map_err(|_| invalid("Log acknowledged record cannot be verified"))?;
+    let row = rows
+        .last()
+        .ok_or_else(|| invalid("Log acknowledged record is missing"))?;
+    if row.id() != head.id() || row.hash() != head.hash() {
+        return Err(invalid(
+            "Log changed while capturing its audit; retry capture",
+        ));
+    }
+    match row.open::<T>() {
+        Some(Ok(value)) => Ok(Some((log, value))),
+        _ => Err(invalid("Log contains an unexpected record")),
+    }
+}

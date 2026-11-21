@@ -16,7 +16,8 @@ use opcua::crypto::{CertificateStore, X509, X509Data};
 use super::config::OpcUaDevice;
 
 /// Compatibility default from the shared asset. CLI/TUI use captured desired policy.
-pub const DEFAULT_VALIDITY_DAYS: u32 = kyubi_core::configuration::DEFAULT_CERTIFICATE_VALIDITY_DAYS;
+pub const DEFAULT_VALIDITY_DAYS: u32 =
+    kyubi_adapter_contract::configuration::DEFAULT_CERTIFICATE_VALIDITY_DAYS;
 
 /// A client certificate that expires within this is warned about at
 /// startup: 30 days.

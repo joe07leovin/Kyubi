@@ -1,7 +1,7 @@
 //! Bounded source-package endpoint. Native packages reuse the host's framing;
 //! implementations in other languages implement the same published messages.
 use async_trait::async_trait;
-use kyubi_core::adapter_source::{
+use kyubi_adapter_contract::adapter_source::{
     SOURCE_VERSION, SourceFailure, SourceOperation, SourceReply, SourceResult, WireEvent,
 };
 use std::num::NonZeroUsize;
@@ -103,7 +103,7 @@ impl EventsBudget {
                 context,
                 SourceResult::Events {
                     events: Vec::new(),
-                    link: kyubi_core::operations::LinkState::Connecting,
+                    link: kyubi_adapter_contract::operations::LinkState::Connecting,
                     finished: false,
                     issue,
                 },
@@ -120,7 +120,7 @@ impl EventsBudget {
 #[async_trait]
 pub trait Backend: Send {
     /// Far-side evidence from the current connection. Legacy packages have no labels.
-    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+    fn peer_versions(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         Vec::new()
     }
     /// Fixed wire contract of this installed backend; never negotiated down.
@@ -130,7 +130,7 @@ pub trait Backend: Send {
     /// Called only for credential-aware Open, after frame admission.
     fn open_credentials(
         &mut self,
-        values: kyubi_core::credentials::CredentialValues,
+        values: kyubi_credentials::CredentialValues,
     ) -> Result<(), SourceFailure> {
         if values.is_empty() {
             Ok(())
@@ -171,11 +171,11 @@ impl From<kyubi_process::framing::FrameError> for Error {
     }
 }
 
-struct Transient(kyubi_core::credentials::SecretValue);
+struct Transient(kyubi_credentials::SecretValue);
 impl<'de> serde::Deserialize<'de> for Transient {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let value = String::deserialize(d)?;
-        kyubi_core::credentials::SecretValue::new(value, std::num::NonZeroUsize::MAX)
+        kyubi_credentials::SecretValue::new(value, std::num::NonZeroUsize::MAX)
             .map(Self)
             .map_err(|_| serde::de::Error::custom("invalid private credential"))
     }
@@ -236,7 +236,8 @@ where
             } else if !described {
                 return Err(Error::Protocol);
             }
-            if version == kyubi_core::adapter_source::CREDENTIAL_SOURCE_VERSION && open {
+            if version == kyubi_adapter_contract::adapter_source::CREDENTIAL_SOURCE_VERSION && open
+            {
                 let values = private
                     .credentials
                     .ok_or(Error::Protocol)?
@@ -307,7 +308,7 @@ mod tests {
 
     #[test]
     fn paired_discovery_arrays_include_metadata_and_fit_the_exact_frame_ceiling() {
-        use kyubi_core::{
+        use kyubi_adapter_contract::{
             adapter_capabilities::DiscoveredChannel,
             adapter_source::{WireChannel, WireProtocol},
         };
@@ -370,7 +371,7 @@ mod tests {
                 SourceOperation::Describe {} => SourceResult::Described {
                     id: "fixture".into(),
                     version: "1".into(),
-                    capabilities: vec![kyubi_core::adapter::ReadCapability::Read],
+                    capabilities: vec![kyubi_adapter_contract::adapter::ReadCapability::Read],
                     protocols: Vec::new(),
                     credentials: Vec::new(),
                 },
@@ -456,16 +457,16 @@ mod private_open_tests {
     use super::*;
     use tokio::io::AsyncReadExt;
     struct Private {
-        values: kyubi_core::credentials::CredentialValues,
+        values: kyubi_credentials::CredentialValues,
     }
     #[async_trait]
     impl Backend for Private {
         fn wire_version(&self) -> u32 {
-            kyubi_core::adapter_source::CREDENTIAL_SOURCE_VERSION
+            kyubi_adapter_contract::adapter_source::CREDENTIAL_SOURCE_VERSION
         }
         fn open_credentials(
             &mut self,
-            values: kyubi_core::credentials::CredentialValues,
+            values: kyubi_credentials::CredentialValues,
         ) -> Result<(), SourceFailure> {
             self.values = values;
             Ok(())
@@ -480,7 +481,7 @@ mod private_open_tests {
                     credentials: vec![],
                 },
                 SourceOperation::Open { .. } => SourceResult::Opened {
-                    link: kyubi_core::operations::LinkState::Up,
+                    link: kyubi_adapter_contract::operations::LinkState::Up,
                 },
                 SourceOperation::Close {} => SourceResult::Closed {},
                 _ => SourceResult::Failed {

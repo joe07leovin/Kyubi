@@ -16,11 +16,14 @@ use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::sync::Arc;
 use std::time::Duration;
 
+use kyubi_core::TimeSpan;
 use kyubi_core::{
-    BackfillConfig, BackfillPlan, ChannelId, ConflictExample, DataGap, DedupeKey, DedupeMatch,
-    DedupeSummary, DedupeWindow, GapRecovery, HistorySupport, LateDelivery, NotRecoverableReason,
-    PartialReason, RawReading, RecordRef, RecoveredValues, RecoveryOutcome, RunId, SourceChannel,
-    TimeSpan, TimestampMs, link_outcome, plan_backfill, plan_backfill_bounded,
+    ChannelId, DataGap, LateDelivery, RawReading, RecordRef, RunId, SourceChannel, TimestampMs,
+};
+use kyubi_history_contract::{
+    BackfillConfig, BackfillPlan, ConflictExample, DedupeKey, DedupeMatch, DedupeSummary,
+    DedupeWindow, GapRecovery, HistorySupport, NotRecoverableReason, PartialReason,
+    RecoveredValues, RecoveryOutcome, link_outcome, plan_backfill, plan_backfill_bounded,
 };
 use opcua::sync::RwLock;
 use opcua::types::{ContextOwned, DataValue, NodeId};
@@ -141,8 +144,10 @@ pub struct BackfillSettings {
 
 impl Default for BackfillSettings {
     fn default() -> Self {
-        super::HistoryReadPolicy::default()
-            .settings(BackfillConfig::default(), kyubi_core::DEFAULT_DEDUPE_SKEW)
+        super::HistoryReadPolicy::default().settings(
+            BackfillConfig::default(),
+            kyubi_history_contract::DEFAULT_DEDUPE_SKEW,
+        )
     }
 }
 
@@ -1444,7 +1449,7 @@ mod tests {
         let out = rig.run(vec![job(kyubi_core::GapCause::Silence)]).await;
         assert_eq!(
             links(&out)[0].dedupe,
-            Some(kyubi_core::DedupeSummary::default())
+            Some(kyubi_history_contract::DedupeSummary::default())
         );
         let rig = Rig::new(HistorySupport::Unsupported, vec![]);
         let out = rig.run(vec![job(kyubi_core::GapCause::Silence)]).await;

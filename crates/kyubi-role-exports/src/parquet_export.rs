@@ -9,6 +9,7 @@ pub(crate) fn export(
     from: SeqId,
     batch_rows: NonZeroUsize,
     destination: &Path,
+    owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<()> {
     let mut layout = kyubi_parquet::Layout::default();
     if config.try_exists()? {
@@ -31,7 +32,7 @@ pub(crate) fn export(
         }
     }
     layout.validate().map_err(anyhow::Error::msg)?;
-    let reader = kyubi_base::log_view::open(log)?;
+    let reader = kyubi_base::log_view::open(log, owners)?;
     let Some(range) = reader
         .sealed_ranges()?
         .into_iter()

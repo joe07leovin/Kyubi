@@ -115,7 +115,7 @@ async fn frozen_fixtures_give_the_same_records_plan_and_cursor() {
     // The earlier profile digest is SHA-256 of the same canonical form.
     let profile = canonical::encode(serde_json::from_slice(PROFILE).unwrap()).unwrap();
     assert_eq!(
-        kyubi_core::business::payload_digest(profile.as_bytes())
+        kyubi_adapter_contract::submission::payload_digest(profile.as_bytes())
             .unwrap()
             .to_string(),
         expected["profile_digest"]
@@ -266,7 +266,7 @@ async fn live_python_connector_and_native_package_agree() {
     for (workflow, size, cursor, body) in cases {
         let (profile, settings) = profiles(workflow, size);
         let profile_bytes = serde_json::to_vec(&profile).unwrap();
-        let digest = kyubi_core::business::payload_digest(
+        let digest = kyubi_adapter_contract::submission::payload_digest(
             canonical::encode(serde_json::from_slice(&profile_bytes).unwrap())
                 .unwrap()
                 .as_bytes(),

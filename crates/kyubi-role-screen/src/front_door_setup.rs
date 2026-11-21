@@ -222,7 +222,7 @@ impl Ports {
     /// Installed packages that read a source or send to an output, with their declared fields.
     /// A delivery package declares its fields without the read-side setup capability.
     fn packages(&self) -> Result<Vec<api::AdapterChoice>, api::Error> {
-        use kyubi_core::adapter::ResourceKind as R;
+        use kyubi_adapter_contract::adapter::ResourceKind as R;
         let installed = kyubi_base::adapter_settings::all_installed(&self.config).map_err(|e| {
             tracing::warn!("the installed packages cannot be read: {e:#}");
             api::Error::Unavailable
@@ -255,7 +255,10 @@ impl Ports {
         &self,
         connections: &[&api::DraftConnection],
         browse: bool,
-    ) -> anyhow::Result<(kyubi_core::installed_sources::SourceCandidate, String)> {
+    ) -> anyhow::Result<(
+        kyubi_adapter_contract::installed_sources::SourceCandidate,
+        String,
+    )> {
         let mut candidate = kyubi_base::connections::exported(&self.config)?;
         for connection in connections {
             anyhow::ensure!(
@@ -284,7 +287,7 @@ impl Ports {
                 .collect();
             anyhow::ensure!(
                 browse
-                    || added.resource == kyubi_core::adapter::ResourceKind::Sink
+                    || added.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink
                     || !added.channels.is_empty(),
                 "Browse and choose the points to read first; a test reads the chosen points"
             );
@@ -294,11 +297,11 @@ impl Ports {
     }
 
     fn services(
-        credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider>,
+        credentials: std::sync::Arc<dyn kyubi_credentials::CredentialProvider>,
     ) -> impl FnOnce(
         &std::path::Path,
         kyubi_core::EdgeId,
-        kyubi_core::configuration::ConfigurationPolicy,
+        kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<kyubi_base::connections::ProbeServices> {
         move |config, edge, policy| {
             let factory = kyubi_base::package_factory(config, edge, policy, credentials)?;
@@ -326,6 +329,7 @@ impl Ports {
                 None,
                 false,
                 credentials.as_ref(),
+                &self.owners,
                 &mut |_| true,
                 Self::services(credentials.clone()),
                 Some(by),
@@ -361,16 +365,17 @@ impl Ports {
             )?;
             launches.retain(|l| l.connection.id == connection.id);
             let mut found = Vec::new();
-            let mut collect = |named: &kyubi_core::adapter_capabilities::DiscoveredChannel| {
-                if found.len() < limit {
-                    found.push(api::FoundPoint {
-                        channel: named.channel.clone(),
-                        name: Some(named.name.clone()).filter(|n| !n.is_empty()),
-                        group: Some(named.path.join(" / ")).filter(|g| !g.is_empty()),
-                    });
-                }
-                found.len() < limit
-            };
+            let mut collect =
+                |named: &kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel| {
+                    if found.len() < limit {
+                        found.push(api::FoundPoint {
+                            channel: named.channel.clone(),
+                            name: Some(named.name.clone()).filter(|n| !n.is_empty()),
+                            group: Some(named.path.join(" / ")).filter(|g| !g.is_empty()),
+                        });
+                    }
+                    found.len() < limit
+                };
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;
@@ -378,7 +383,10 @@ impl Ports {
                 &self.config,
                 launches,
                 false,
-                credentials.as_ref(),
+                kyubi_base::connections::ProbeContext {
+                    credentials: credentials.as_ref(),
+                    owners: &self.owners,
+                },
                 browse.then_some((connection.id.as_str(), None)),
                 &mut collect,
                 Self::services(credentials.clone()),

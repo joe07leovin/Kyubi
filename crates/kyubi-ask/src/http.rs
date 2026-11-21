@@ -11,7 +11,7 @@
 //! the first two ends in a cache breakpoint.
 
 use crate::{Drafted, Drafter, Failure, Partial, Request, Usage};
-use kyubi_core::credentials::{CredentialProvider, SecretValue};
+use kyubi_credentials::{CredentialProvider, SecretValue};
 use reqwest::{Client, Url};
 use serde::Deserialize;
 use serde_json::{Value, json};

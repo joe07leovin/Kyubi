@@ -715,6 +715,7 @@ pub fn report(
     config: &Path,
     key: Option<&Path>,
     out: &mut dyn std::io::Write,
+    owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<()> {
     let behaviour = Behaviour::load(config)?;
     let policy = crate::settings::effective(config)?;
@@ -724,8 +725,11 @@ pub fn report(
     let bytes = kyubi_fs::read_bounded(&held.mapping, policy.runtime.runtime_input_max_bytes)
         .context("cannot read the stored mapping")?;
     let rows = kyubi_mapping_csv::read_mapping_with(&schema, &bytes)?;
-    let reader =
-        crate::log_view::open_with_policy(&crate::log_view::log_dir(config, None), policy.storage)?;
+    let reader = crate::log_view::open_with_policy(
+        &crate::log_view::log_dir(config, None),
+        policy.storage,
+        owners,
+    )?;
     let page = kyubi_core::Limit::new(4096)?;
     let (mut after, mut latest, mut read) = (None, 0_i64, 0_u64);
     loop {

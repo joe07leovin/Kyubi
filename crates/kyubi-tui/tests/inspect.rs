@@ -1,7 +1,8 @@
 //! Inspect page, follow, links and immutable UI snapshots.
 #![allow(clippy::unwrap_used)]
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use kyubi_core::{inspect::*, *};
+use kyubi_adapter_contract::inspect::*;
+use kyubi_core::*;
 use kyubi_tui::{
     inspect::{InspectApp, Reply},
     render::plain_text,
@@ -25,7 +26,7 @@ fn page() -> Page {
                 },
                 hash: Hash32::from_bytes([n as u8; 32]),
                 previous: Hash32::from_bytes([0; 32]),
-                kind: RecordType::RawPayload,
+                kind: Kind::Code(RecordType::RawPayload.code()),
                 at: Some(TimestampMs::new(n as i64 * 1000)),
                 device: Some("plc-a".into()),
                 channel: Some("channel-a".into()),
@@ -138,7 +139,7 @@ fn business_scans_empty_windows_until_it_finds_records() {
     let mut found = empty;
     found.records = vec![page().records.remove(0)];
     found.records[0].reference.seq = SeqId::new(1100).unwrap();
-    found.records[0].kind = RecordType::BusinessObservation;
+    found.records[0].kind = Kind::of("BusinessObservation", 1).unwrap();
     found.records[0].summary = "Corrective work order".into();
     found.through = found.head;
     found.more = false;
@@ -175,7 +176,7 @@ fn links_keep_chain_identity_missing_data_is_not_corruption_and_stale_replies_ar
 
 #[test]
 fn inspection_snapshot_changes_page_guard_query_input_and_labels_together() {
-    let policy = kyubi_core::configuration::InspectionPolicy {
+    let policy = kyubi_adapter_contract::configuration::InspectionPolicy {
         page_records: std::num::NonZeroUsize::new(3).unwrap(),
         query_max_bytes: std::num::NonZeroUsize::new(2).unwrap(),
         payload_hex_preview_bytes: std::num::NonZeroUsize::new(7).unwrap(),

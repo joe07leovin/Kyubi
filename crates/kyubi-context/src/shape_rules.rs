@@ -1,5 +1,5 @@
 //! Schema consequences of dictionary relationships, with spellings supplied by packs.
-use kyubi_core::{
+use kyubi_context_contract::{
     context::{ContextResolver, RelationshipKind},
     context_rows::Definition,
 };
@@ -144,7 +144,7 @@ pub fn apply(
 mod tests {
     use super::*;
     use crate::mapping_ontology::Ontology;
-    use kyubi_core::context::{Cardinality, RelationshipRule};
+    use kyubi_context_contract::context::{Cardinality, RelationshipRule};
     #[test]
     fn inheritance_single_and_many_change_declared_shapes() {
         let mut dictionary = Ontology::new(

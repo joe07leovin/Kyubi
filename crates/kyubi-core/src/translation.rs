@@ -38,3 +38,5 @@ impl std::fmt::Display for TranslationTableRevision {
         )
     }
 }
+
+crate::record_kind!(TranslationTableRevision, "TranslationTableRevision");

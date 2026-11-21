@@ -1,5 +1,6 @@
 //! Copy with its connectors folder. Only this package knows source field names.
-use kyubi_core::{adapter::*, business::IdentityPart, connection_setup::SetupAdapter};
+use kyubi_adapter_contract::submission::IdentityPart;
+use kyubi_adapter_contract::{adapter::*, connection_setup::SetupAdapter};
 use kyubi_ingest_json::{
     business_reader::Limits,
     plugin::read::PageBinding,
@@ -46,10 +47,14 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         ResourceKind::Business,
     )
     .map_err(|error| error.to_string())?;
-    manifest.business = Some(kyubi_process::data::toml(
-        "presentation.toml",
-        include_str!("../../../connectors/template-business/presentation.toml"),
-    )?);
+    let presentation: kyubi_business::business_presentation::Declaration =
+        kyubi_process::data::toml(
+            "presentation.toml",
+            include_str!("../../../connectors/template-business/presentation.toml"),
+        )?;
+    manifest
+        .set_section(&presentation)
+        .map_err(|error| error.to_string())?;
     manifest.capabilities = vec![ReadCapability::BusinessPages];
     manifest.protocols = vec!["template-records".into()];
     Ok(manifest)
@@ -66,7 +71,8 @@ pub fn binding(settings: &Value) -> Result<PageBinding, String> {
         scope: part("scope")?,
         instance: part("instance")?,
         entity_kind: part("entity_kind")?,
-        config_digest: kyubi_core::business::payload_digest(&digest).map_err(|e| e.to_string())?,
+        config_digest: kyubi_adapter_contract::submission::payload_digest(&digest)
+            .map_err(|e| e.to_string())?,
     })
 }
 /// Package-specific plan/selector interpretation on the shared process protocol.

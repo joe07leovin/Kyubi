@@ -1,5 +1,5 @@
 //! Adapter-owned HTTP admission policy, captured once; no host storage or network I/O.
-use kyubi_core::connection_setup::{
+use kyubi_adapter_contract::connection_setup::{
     ConfigurationSettingsOwner, SetupAdapter, SetupDeclaration, SetupDraft,
 };
 use serde::{Deserialize, Serialize};
@@ -106,9 +106,9 @@ impl JsonIngressSettings {
             if count >= self.max_sources as usize {
                 return Err("business sources exceed configured admission");
             }
-            kyubi_core::business::IdentityPart::new(scope.to_owned())
+            kyubi_adapter_contract::submission::IdentityPart::new(scope.to_owned())
                 .map_err(|_| "invalid business source")?;
-            kyubi_core::business::IdentityPart::new(instance.to_owned())
+            kyubi_adapter_contract::submission::IdentityPart::new(instance.to_owned())
                 .map_err(|_| "invalid business source")?;
             count += 1;
         }
@@ -135,15 +135,17 @@ impl JsonIngressSettings {
 /// Existing ingress policy owner; this is not an adapter installation or listener start.
 pub struct JsonIngressSettingsOwner;
 impl ConfigurationSettingsOwner for JsonIngressSettingsOwner {
-    fn declaration(&self) -> Result<SetupAdapter, kyubi_core::connection_setup::SetupError> {
+    fn declaration(
+        &self,
+    ) -> Result<SetupAdapter, kyubi_adapter_contract::connection_setup::SetupError> {
         schema().cloned().map_err(Into::into)
     }
     fn read(
         &self,
         configuration: &str,
-    ) -> Result<SetupDraft, kyubi_core::connection_setup::SetupError> {
+    ) -> Result<SetupDraft, kyubi_adapter_contract::connection_setup::SetupError> {
         let document: toml::Value = toml::from_str(configuration).map_err(|source| {
-            kyubi_core::connection_setup::SetupError::Failed {
+            kyubi_adapter_contract::connection_setup::SetupError::Failed {
                 message: "Invalid captured configuration".into(),
                 source: Box::new(source),
             }
@@ -156,10 +158,10 @@ impl ConfigurationSettingsOwner for JsonIngressSettingsOwner {
         &self,
         configuration: &str,
         requested: &SetupDraft,
-    ) -> Result<String, kyubi_core::connection_setup::SetupError> {
+    ) -> Result<String, kyubi_adapter_contract::connection_setup::SetupError> {
         let settings = JsonIngressSettings::from_draft(requested)?;
         let mut document: toml::Value = toml::from_str(configuration).map_err(|source| {
-            kyubi_core::connection_setup::SetupError::Failed {
+            kyubi_adapter_contract::connection_setup::SetupError::Failed {
                 message: "Invalid captured configuration".into(),
                 source: Box::new(source),
             }
@@ -170,14 +172,14 @@ impl ConfigurationSettingsOwner for JsonIngressSettingsOwner {
             .insert(
                 "json_ingress".into(),
                 toml::Value::try_from(settings).map_err(|source| {
-                    kyubi_core::connection_setup::SetupError::Failed {
+                    kyubi_adapter_contract::connection_setup::SetupError::Failed {
                         message: "Invalid ingress limits".into(),
                         source: Box::new(source),
                     }
                 })?,
             );
         toml::to_string(&document).map_err(|source| {
-            kyubi_core::connection_setup::SetupError::Failed {
+            kyubi_adapter_contract::connection_setup::SetupError::Failed {
                 message: "Cannot overlay ingress limits".into(),
                 source: Box::new(source),
             }
@@ -229,7 +231,7 @@ mod tests {
         assert!(owner.read("[json_ingress]\nmax_sources=0\n").is_err());
         assert_eq!(
             owner.activation(),
-            kyubi_core::connection_setup::SettingsActivation::CollectorRestart
+            kyubi_adapter_contract::connection_setup::SettingsActivation::CollectorRestart
         );
     }
 }

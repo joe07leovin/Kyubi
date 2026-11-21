@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
-use kyubi_core::adapter_capabilities::SetupContext;
+use kyubi_adapter_contract::adapter_capabilities::SetupContext;
 use kyubi_security::issue::{Identity, KeyUsages, Request};
 use kyubi_security::{Encoding, Material};
 use std::{

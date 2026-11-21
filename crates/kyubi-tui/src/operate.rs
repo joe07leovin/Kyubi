@@ -1,10 +1,8 @@
 //! Read-only operations model and renderer; no native sessions or filesystem access.
 use crate::theme::Theme;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use kyubi_core::{
-    TimestampMs,
-    operations::{Freshness, LinkState, Phase, Snapshot, StatusError},
-};
+use kyubi_adapter_contract::operations::{Freshness, LinkState, Phase, Snapshot, StatusError};
+use kyubi_core::TimestampMs;
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -25,7 +23,7 @@ fn observed_rates(old: Option<&Snapshot>, new: &Snapshot) -> Rates {
 fn observed_rates_with_policy(
     old: Option<&Snapshot>,
     new: &Snapshot,
-    policy: kyubi_core::configuration::UiPolicy,
+    policy: kyubi_adapter_contract::configuration::UiPolicy,
 ) -> Rates {
     let ingress = new
         .values_rate
@@ -71,7 +69,7 @@ fn observed_rates_with_policy(
 
 /// Bounded presentation state; all counters and rates come from StatusRead.
 pub struct OperateApp {
-    policy: kyubi_core::configuration::UiPolicy,
+    policy: kyubi_adapter_contract::configuration::UiPolicy,
     colors: crate::theme::ActivityColors,
     snapshot: Option<Snapshot>,
     error: Option<String>,
@@ -85,7 +83,10 @@ pub struct OperateApp {
     pub theme: Theme,
 }
 impl OperateApp {
-    pub(crate) fn with_policy(mut self, policy: kyubi_core::configuration::UiPolicy) -> Self {
+    pub(crate) fn with_policy(
+        mut self,
+        policy: kyubi_adapter_contract::configuration::UiPolicy,
+    ) -> Self {
         self.policy = policy;
         self
     }
@@ -985,7 +986,7 @@ mod tests {
         assert_eq!(app.history.len(), 1);
         assert!(app.trend(s.at, 60, INGRESS).0.chars().all(|c| c == '·'));
         s.at = TimestampMs::new(1_004_000);
-        s.values_rate = Some(kyubi_core::operations::Rate {
+        s.values_rate = Some(kyubi_adapter_contract::operations::Rate {
             per_second: 0.0,
             window: Duration::from_secs(1),
         });

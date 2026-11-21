@@ -43,7 +43,7 @@
 //!   (`Disconnected` if the connection was down, `Downtime` otherwise), and
 //!   ends the stream.
 
-use kyubi_core::operations::{LinkObserver, LinkState};
+use kyubi_adapter_contract::operations::{LinkObserver, LinkState};
 use std::collections::HashMap;
 use std::future::poll_fn;
 use std::path::Path;
@@ -57,9 +57,10 @@ use async_trait::async_trait;
 use futures_core::Stream;
 use kyubi_core::{
     Alarm, AlarmKind, AlarmSink, AlarmSite, BoxFuture, BoxStream, ChannelAddress, ChannelId,
-    DataGap, DeviceId, EdgeId, GapCause, HistorySupport, LogId, RunId, Source, SourceChannel,
-    SourceError, SourceEvent, TimestampMs,
+    DataGap, DeviceId, EdgeId, GapCause, LogId, RunId, Source, SourceChannel, SourceError,
+    SourceEvent, TimestampMs,
 };
+use kyubi_history_contract::HistorySupport;
 use opcua::client::{SessionActivity, SessionConnectMode, SessionPollResult, SubscriptionActivity};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
@@ -73,7 +74,7 @@ use super::history_support::HistoryCapabilities;
 use super::session::{ReadOnlySession, SessionError, SessionEvents};
 use super::subscription::DeviceSubscription;
 use crate::clock::Clock;
-use kyubi_core::retry::Backoff;
+use kyubi_retry::Backoff;
 
 /// The OPC UA connector for one device.
 pub struct OpcUaSource {

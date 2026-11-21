@@ -55,6 +55,7 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
             kyubi_core::SeqId::new(from.get())?,
             batch_rows,
             &file,
+            &context.owners,
         ),
     }
 }

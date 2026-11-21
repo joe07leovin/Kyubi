@@ -2,12 +2,14 @@
 use crate::*;
 use async_trait::async_trait;
 use futures_util::stream;
-use kyubi_core::{
-    BoxStream, ChainHead, ChannelId, Envelope, LogId, LogReplay, LogStoreError, Record, SeqId,
+use kyubi_adapter_contract::{
     adapter_sink::{DeliveryPolicy, MappingRow},
     connection_setup::{SetupAdapter, SetupDraft},
-    credentials::CredentialValues,
 };
+use kyubi_core::{
+    BoxStream, ChainHead, ChannelId, Envelope, LogId, LogReplay, LogStoreError, Record, SeqId,
+};
+use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::{Error, server::Backend};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -27,7 +29,7 @@ pub enum Format {
 /// Package-owned far-side versions and served representations.
 pub fn compatibility(
     format: Format,
-) -> Result<kyubi_core::adapter_versions::Compatibility, String> {
+) -> Result<kyubi_adapter_contract::adapter_versions::Compatibility, String> {
     let key = match format {
         Format::Json => "versions.json",
         Format::Sparkplug => "sparkplug-versions.json",
@@ -75,10 +77,10 @@ pub fn manifest(
     artifact: String,
     hash: String,
     bytes: u64,
-) -> Result<kyubi_core::adapter::AdapterManifest, String> {
+) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     let mut manifest = kyubi_sink_process::package::manifest(
         kyubi_sink_process::package::NativeArtifact {
-            file: kyubi_core::adapter::PackageFile {
+            file: kyubi_adapter_contract::adapter::PackageFile {
                 path: artifact,
                 sha256: hash,
                 bytes,
@@ -99,7 +101,9 @@ pub fn manifest(
         },
         compatibility(format)?,
     )?;
-    if let kyubi_core::adapter::EntryPoint::Native { arguments, .. } = &mut manifest.entry {
+    if let kyubi_adapter_contract::adapter::EntryPoint::Native { arguments, .. } =
+        &mut manifest.entry
+    {
         arguments.extend([
             "--format".into(),
             match format {
@@ -109,7 +113,7 @@ pub fn manifest(
             .into(),
         ]);
     }
-    kyubi_sink_process::package::enable_context(&mut manifest)?;
+    kyubi_sink_context::enable(&mut manifest)?;
     kyubi_sink_process::package::enable_window(&mut manifest)?;
     Ok(manifest)
 }
@@ -146,7 +150,7 @@ pub struct Package<T: KokonoeTransport> {
     cache: Option<crate::cache::Cache>,
     cache_records: usize,
     cache_bytes: u64,
-    context_layout: Option<kyubi_sink_process::context_publication::Layout>,
+    context_layout: Option<kyubi_sink_context::publication::Layout>,
     context_channels: BTreeSet<String>,
     owned_topics: BTreeSet<String>,
     /// Publishes awaiting `PUBACK`: the package's number until the host sends its window.
@@ -198,15 +202,23 @@ impl<T: KokonoeTransport> Package<T> {
         if self.context_layout.is_none() {
             return Ok(vec![]);
         }
-        let Record::ContextSnapshot(snapshot) = envelope.record() else {
+        let Some(snapshot) = envelope.open::<kyubi_context_contract::context_rows::Snapshot>()
+        else {
             return Ok(vec![]);
         };
-        let selected =
-            kyubi_sink_process::context_publication::admitted(snapshot, &self.context_channels);
+        let snapshot = snapshot.map_err(|e| Error::Detail(e.to_string()))?;
+        let selected = kyubi_sink_context::publication::admitted(&snapshot, &self.context_channels);
         self.context_layout
             .as_ref()
             .ok_or(Error::Protocol)?
-            .render_at_site(log, envelope.id(), &selected, envelope.site(log))
+            .render_at_site(
+                log,
+                envelope.id(),
+                &selected,
+                envelope
+                    .site(log)
+                    .map_err(|e| Error::Detail(e.to_string()))?,
+            )
             .map(|messages| {
                 messages
                     .into_iter()
@@ -229,7 +241,7 @@ impl<T: KokonoeTransport> Package<T> {
         let mut context = None;
         for (seq, envelope) in &evidence.entries {
             let channel = match envelope.record() {
-                Record::ContextSnapshot(_) => {
+                Record::Unknown(_) if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(&envelope.kind()) => {
                     context = Some(*seq);
                     None
                 }
@@ -238,18 +250,18 @@ impl<T: KokonoeTransport> Package<T> {
                     gaps.insert(*seq);
                     Some(gap.channel)
                 }
-                Record::GapRecovery(recovery) => {
-                    if matches!(
+                _ => {
+                    if let Some(Ok(recovery)) = envelope.open::<kyubi_history_contract::GapRecovery>()
+                        && matches!(
                         recovery.outcome,
-                        kyubi_core::RecoveryOutcome::Full
-                            | kyubi_core::RecoveryOutcome::NotRecoverable(_)
+                        kyubi_history_contract::RecoveryOutcome::Full
+                            | kyubi_history_contract::RecoveryOutcome::NotRecoverable(_)
                     ) && *seq <= through
                     {
                         gaps.remove(&recovery.gap.seq);
                     }
                     None
                 }
-                _ => None,
             };
             // Only confirmed records can be announced at a restart (the view is
             // rebuilt up to the confirmed position), so the latest kept per
@@ -297,8 +309,10 @@ fn topic_maps(
         let field = |key: &str| fields.get(key).map(String::as_str).ok_or(Error::Protocol);
         let point = match fields.get("context") {
             Some(serialized) => PointPath::mapped(
-                serde_json::from_str::<kyubi_core::context::ResolvedContext>(serialized)
-                    .map_err(|_| Error::Protocol)?,
+                serde_json::from_str::<kyubi_context_contract::context::ResolvedContext>(
+                    serialized,
+                )
+                .map_err(|_| Error::Protocol)?,
             ),
             None => PointPath::unmapped(
                 &kyubi_core::DeviceId::new(field("device")?).map_err(|_| Error::Protocol)?,
@@ -346,10 +360,10 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         }
         std::num::NonZeroUsize::new(self.window).unwrap_or(std::num::NonZeroUsize::MIN)
     }
-    fn context_capable(&self) -> bool {
-        true
+    fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
+        kyubi_sink_context::speaks()
     }
-    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+    fn peer_versions(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         // A successful CONNACK confirms the requested MQTT level, not the broker's release.
         compatibility(self.format)
             .map(|metadata| {
@@ -435,10 +449,11 @@ impl<T: KokonoeTransport> Backend for Package<T> {
             .evidence
             .as_ref()
             .and_then(|e| {
-                e.entries
-                    .values()
-                    .rev()
-                    .find(|e| matches!(e.record(), Record::ContextSnapshot(_)))
+                e.entries.values().rev().find(|e| {
+                    <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                        &e.record().kind(),
+                    )
+                })
             })
             .map(|e| self.context_messages(&log, e))
             .transpose()?
@@ -524,19 +539,22 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                     );
                 }
                 // Layout time: the model already sealed is checked before connecting.
-                if let Some(Record::ContextSnapshot(snapshot)) = self
+                if let Some(snapshot) = self
                     .evidence
                     .as_ref()
                     .and_then(|e| {
-                        e.entries
-                            .values()
-                            .rev()
-                            .find(|e| matches!(e.record(), Record::ContextSnapshot(_)))
+                        e.entries.values().rev().find(|e| {
+                            <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                                &e.kind(),
+                            )
+                        })
                     })
-                    .map(Envelope::record)
+                    .and_then(|e| e.open::<kyubi_context_contract::context_rows::Snapshot>())
+                    .transpose()
+                    .map_err(|error| Error::Detail(error.to_string()))?
                 {
                     face = face
-                        .with_context(snapshot)
+                        .with_context(&snapshot)
                         .map_err(|error| Error::Detail(error.to_string()))?;
                 }
                 let mut publisher =
@@ -582,12 +600,18 @@ impl<T: KokonoeTransport> Backend for Package<T> {
             .into_iter()
             .flat_map(|e| e.entries.values())
             .chain(envelopes.iter())
-            .filter(|e| matches!(e.record(), Record::ContextSnapshot(_)))
+            .filter(|e| {
+                <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                    &e.record().kind(),
+                )
+            })
             .map(Envelope::id)
             .max();
         let mut topics_changed = false;
         for envelope in &envelopes {
-            if matches!(envelope.record(), Record::ContextSnapshot(_)) {
+            if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                &envelope.record().kind(),
+            ) {
                 let log = &self.evidence.as_ref().ok_or(Error::Protocol)?.log;
                 let messages = self.context_messages(log, envelope)?;
                 if Some(envelope.id()) == latest_context {
@@ -701,9 +725,9 @@ fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CredentialMetadata {
-    credentials: Vec<kyubi_core::credentials::CredentialDeclaration>,
+    credentials: Vec<kyubi_credentials::CredentialDeclaration>,
 }
-fn credentials() -> Result<Vec<kyubi_core::credentials::CredentialDeclaration>, String> {
+fn credentials() -> Result<Vec<kyubi_credentials::CredentialDeclaration>, String> {
     kyubi_sink_process::data::toml::<CredentialMetadata>(
         "credentials.toml",
         include_str!("../../../connectors/native-mqtt/credentials.toml"),
@@ -803,11 +827,13 @@ mod resolved_context_tests {
             address: kyubi_core::ChannelAddress::new("a").unwrap(),
             encoding: kyubi_core::PayloadEncoding::Bytes,
         };
-        let context = kyubi_core::context::ResolvedContext {
-            path: kyubi_core::context::Path::Levels(vec![kyubi_core::context::Level {
-                id: "company-level".into(),
-                segment: "value".into(),
-            }]),
+        let context = kyubi_context_contract::context::ResolvedContext {
+            path: kyubi_context_contract::context::Path::Levels(vec![
+                kyubi_context_contract::context::Level {
+                    id: "company-level".into(),
+                    segment: "value".into(),
+                },
+            ]),
             topic: "company/value/member".into(),
             owner: Some("company/value".into()),
             name: Some("member".into()),
@@ -823,12 +849,13 @@ mod resolved_context_tests {
                 ("context".into(), serde_json::to_string(&context).unwrap()),
             ]),
         };
-        let selection =
-            crate::selection::Selection::parse(&kyubi_core::connection_setup::SetupDraft {
+        let selection = crate::selection::Selection::parse(
+            &kyubi_adapter_contract::connection_setup::SetupDraft {
                 adapter: "fixture".into(),
                 values: Default::default(),
-            })
-            .unwrap();
+            },
+        )
+        .unwrap();
         let (topics, points) =
             topic_maps(&[row], &selection, true, crate::layout::Layout::default()).unwrap();
         assert_eq!(points.len(), 1);

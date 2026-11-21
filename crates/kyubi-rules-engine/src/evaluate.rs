@@ -1,6 +1,6 @@
 //! Pure bounded expressions. Temporal functions ask the same event-time view as literals.
 use crate::logic;
-use kyubi_core::rules::{Finite, Quality, Truth, Value};
+use kyubi_rules_contract::rules::{Finite, Quality, Truth, Value};
 use kyubi_rules_lang::{expression::Expression, pack::Pack};
 use std::collections::BTreeMap;
 

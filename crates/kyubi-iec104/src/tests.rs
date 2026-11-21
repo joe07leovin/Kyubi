@@ -1,9 +1,9 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
-use kyubi_core::{
-    GapCause, QualityClass, adapter_source::*, configuration::SecurityPolicy,
-    connection_setup::SetupDraft,
+use kyubi_adapter_contract::{
+    adapter_source::*, configuration::SecurityPolicy, connection_setup::SetupDraft,
 };
+use kyubi_core::{GapCause, QualityClass};
 use kyubi_source_process::server::{Backend, RequestContext};
 use std::{
     num::{NonZeroU32, NonZeroUsize},

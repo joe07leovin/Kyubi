@@ -1,5 +1,5 @@
 //! Kleene logic and completeness, independent of expression evaluation order.
-use kyubi_core::rules::Truth;
+use kyubi_rules_contract::rules::Truth;
 
 /// Logical negation preserves unknown.
 pub fn not(value: Truth) -> Truth {

@@ -357,7 +357,7 @@ fn install_reader(config: &Path, dir: &Path) {
 
 /// The same, carrying a card file (its picture and tags) when given.
 fn install_reader_with(config: &Path, dir: &Path, presentation: Option<&str>) {
-    use kyubi_core::{adapter::*, connection_setup::*};
+    use kyubi_adapter_contract::{adapter::*, connection_setup::*};
     let artifact = dir.join("reader.bin");
     std::fs::write(&artifact, b"metadata fixture, never executed").unwrap();
     let candidate = dir.join("reader-candidate");
@@ -383,9 +383,9 @@ fn install_reader_with(config: &Path, dir: &Path, presentation: Option<&str>) {
                 id: "fixture-reader".into(),
                 label: "Fixture reader".into(),
                 description: "Reads nothing; metadata only".into(),
-                device_identity: vec![kyubi_core::device_identity::Part {
+                device_identity: vec![kyubi_adapter_contract::device_identity::Part {
                     field: "host".into(),
-                    kind: kyubi_core::device_identity::Kind::NetworkHost,
+                    kind: kyubi_adapter_contract::device_identity::Kind::NetworkHost,
                     first_before: None,
                 }],
                 actions: vec![],
@@ -691,13 +691,14 @@ fn files_holding(state: &Path, needle: &[u8]) -> (Vec<PathBuf>, Vec<PathBuf>) {
 fn sealed_records(log: &Path) -> Vec<Vec<u8>> {
     let started = std::time::Instant::now();
     loop {
-        let records: Vec<Vec<u8>> = kyubi_base::log_view::open(log)
-            .unwrap()
-            .rows_since_blocking(None, kyubi_core::Limit::new(10_000).unwrap())
-            .unwrap()
-            .iter()
-            .map(|r| r.to_bytes())
-            .collect();
+        let records: Vec<Vec<u8>> =
+            kyubi_base::log_view::open(log, &kyubi_core::KindOwners::default())
+                .unwrap()
+                .rows_since_blocking(None, kyubi_core::Limit::new(10_000).unwrap())
+                .unwrap()
+                .iter()
+                .map(|r| r.to_bytes())
+                .collect();
         if !records.is_empty() || started.elapsed() > std::time::Duration::from_secs(10) {
             return records;
         }

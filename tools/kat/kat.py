@@ -141,9 +141,9 @@ for n, body in enumerate(bodies, 1):
 
 # WAL formats (ADR 0003). Frame of envelope 3; header of the first segment of
 # pbg-salts-edge01/raw; manifest of that log in sealing mode (1).
-def frame(payload):
-    covered = u8(1) + u32(len(payload)) + payload
-    return b"SWLF" + u8(1) + u32(len(payload)) + u32(crc32c(covered)) + payload
+def frame(payload, version=1):
+    covered = u8(version) + u32(len(payload)) + payload
+    return b"SWLF" + u8(version) + u32(len(payload)) + u32(crc32c(covered)) + payload
 
 def segment_header(fingerprint, first_id, prev):
     covered = u8(1) + fingerprint + u64(first_id) + prev
@@ -230,3 +230,7 @@ for number,body in enumerate(source_bodies,1):
     print(f"source_env{number}",digest.hex())
     print(f"source_stored{number}",stored(number,source_previous,body,digest).hex())
     source_previous=digest
+
+# Frame version 2 (open records): same envelope bytes; only version 1 frames may hold a site
+# after the body.
+print("frame3_v2", frame(stored_forms[2], 2).hex())

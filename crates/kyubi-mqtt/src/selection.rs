@@ -1,6 +1,6 @@
 use crate::PointPath;
-use kyubi_core::connection_setup::SetupDraft;
-use kyubi_core::context::ResolvedContext;
+use kyubi_adapter_contract::connection_setup::SetupDraft;
+use kyubi_context_contract::context::ResolvedContext;
 use kyubi_sink_process::Error;
 #[derive(Clone, Default)]
 pub(crate) struct Selection {

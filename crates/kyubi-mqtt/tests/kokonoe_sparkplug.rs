@@ -521,8 +521,11 @@ async fn sparkplug_rebuild_uses_the_captured_history_batch() {
     let file = PositionFile::new(dir.path().join("batch.pos"));
     let head = kyubi_core::LogReplay::head(&log.store).unwrap().id();
     // The rebuild reads what the destination confirmed, in batches.
-    file.save(&kyubi_core::KokonoePosition::new(&sample_log(), Some(head)))
-        .unwrap();
+    file.save(&kyubi_adapter_contract::KokonoePosition::new(
+        &sample_log(),
+        Some(head),
+    ))
+    .unwrap();
     let settings = kyubi_mqtt::MqttSettings {
         view_rebuild_records: 2,
         ..Default::default()
@@ -554,8 +557,8 @@ mod schema_fixture;
 
 mod templates {
     use super::*;
-    use kyubi_core::context::{Level, Path as Levels, ResolvedContext};
-    use kyubi_core::context_rows::{Snapshot, Thing};
+    use kyubi_context_contract::context::{Level, Path as Levels, ResolvedContext};
+    use kyubi_context_contract::context_rows::{Snapshot, Thing};
     use kyubi_mqtt::kokonoe_sparkplug::{MetricValue, PropertyValue};
     use kyubi_mqtt::kokonoe_template::{Shape, TemplateError, TemplateLayout};
     use kyubi_mqtt::layout::Layout;
@@ -634,6 +637,25 @@ mod templates {
     pub(super) fn snapshot(version: &str, points: &[Pt]) -> Snapshot {
         let b = layout().model;
         let mut snap = Snapshot::new(version.into(), 1000);
+        // The two types the things below use, declared as a sealed snapshot requires.
+        snap.schema.insert(
+            b.thing.clone(),
+            kyubi_context_contract::context_rows::Definition {
+                attributes: BTreeMap::from([(b.kind.clone(), "text".into())]),
+                ..Default::default()
+            },
+        );
+        snap.schema.insert(
+            b.member.clone(),
+            kyubi_context_contract::context_rows::Definition {
+                attributes: BTreeMap::from([
+                    (b.owner.clone(), "text".into()),
+                    (b.measure.clone(), "text".into()),
+                ]),
+                references: BTreeMap::from([(b.owner.clone(), b.thing.clone())]),
+                ..Default::default()
+            },
+        );
         let mut things = BTreeMap::new();
         for p in points {
             things.insert(
@@ -747,7 +769,7 @@ mod templates {
         let mut f = templated(&site, layout());
         let (tk1_level, tk1_temp) = (channel(&site[0]), channel(&site[1]));
         let (_store, envs) = sealed_log(vec![
-            Record::ContextSnapshot(snapshot("v1", &site)),
+            Record::of(&snapshot("v1", &site)).unwrap(),
             reading(
                 &tk1_level,
                 1_700_000_000_000,
@@ -925,7 +947,7 @@ mod templates {
         let flat = Layout::default().sparkplug.unwrap();
         assert_eq!(flat.shape, Shape::Flat, "flat is the shipped default");
         let mut records = records();
-        records.push(Record::ContextSnapshot(snapshot("v1", &small_site())));
+        records.push(Record::of(&snapshot("v1", &small_site())).unwrap());
         let (_store, envs) = sealed_log(records).await;
         let run = |mut f: SparkplugFace| {
             let mut out: Vec<Vec<u8>> = f
@@ -1182,7 +1204,7 @@ mod templates {
         });
         let first = snapshot("v1", &site);
         let (mut store, _) = sealed_log(vec![
-            Record::ContextSnapshot(first.clone()),
+            Record::of(&first.clone()).unwrap(),
             reading(
                 &channel(&site[0]),
                 1000,
@@ -1209,14 +1231,14 @@ mod templates {
         let third = snapshot("v3", &site);
         store
             .append(vec![
-                Record::ContextSnapshot(second),
+                Record::of(&second).unwrap(),
                 reading(
                     &channel(&site[5]),
                     2000,
                     3.0f64.to_be_bytes().to_vec(),
                     None,
                 ),
-                Record::ContextSnapshot(third),
+                Record::of(&third).unwrap(),
             ])
             .await
             .unwrap();
@@ -1273,7 +1295,7 @@ mod templates {
     async fn kill_broker_down_and_restart_lose_nothing_with_templates_on() {
         let site = small_site();
         let model = snapshot("v1", &site);
-        let mut records = vec![Record::ContextSnapshot(model.clone())];
+        let mut records = vec![Record::of(&model.clone()).unwrap()];
         records.extend((0..20).map(|i| {
             reading(
                 &channel(&site[i % 3]),
@@ -1418,7 +1440,7 @@ mod templates {
     async fn a_host_that_connects_after_the_births_asks_for_rebirth_and_receives_the_templates() {
         let site = small_site();
         let model = snapshot("v1", &site);
-        let (mut store, _) = sealed_log(vec![Record::ContextSnapshot(model.clone())]).await;
+        let (mut store, _) = sealed_log(vec![Record::of(&model.clone()).unwrap()]).await;
         let mut t = layout();
         t.rebirth_pace_ms = 100;
         let fake = Fake::default();
@@ -1485,7 +1507,7 @@ mod templates {
     async fn a_flood_of_rebirth_requests_gives_paced_rebirths_and_a_bounded_record() {
         let site = small_site();
         let model = snapshot("v1", &site);
-        let (mut store, _) = sealed_log(vec![Record::ContextSnapshot(model.clone())]).await;
+        let (mut store, _) = sealed_log(vec![Record::of(&model.clone()).unwrap()]).await;
         let mut t = layout();
         t.rebirth_pace_ms = 100;
         t.rebirth_requests_kept = 5;
@@ -1521,7 +1543,7 @@ mod templates {
     async fn other_commands_malformed_and_false_requests_are_refused_and_not_acted_on() {
         let site = small_site();
         let model = snapshot("v1", &site);
-        let (mut store, _) = sealed_log(vec![Record::ContextSnapshot(model.clone())]).await;
+        let (mut store, _) = sealed_log(vec![Record::of(&model.clone()).unwrap()]).await;
         let mut t = layout();
         t.rebirth_pace_ms = 10;
         let fake = Fake::default();
@@ -1665,7 +1687,7 @@ mod templates {
         let mut f = templated(&site, layout());
         let tk1_level = channel(&site[0]);
         let (_store, envs) = sealed_log(vec![
-            Record::ContextSnapshot(snapshot("v1", &site)),
+            Record::of(&snapshot("v1", &site)).unwrap(),
             reading(
                 &tk1_level,
                 1_700_000_000_000,

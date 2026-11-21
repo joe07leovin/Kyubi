@@ -51,7 +51,7 @@ fn kind_of(field: OntologyField) -> &'static str {
 pub fn from_warnings_with_limit(
     warnings: &[OntologyWarning],
     now: TimestampMs,
-    policy: kyubi_core::configuration::PresentationPolicy,
+    policy: kyubi_adapter_contract::configuration::PresentationPolicy,
 ) -> Vec<Proposal> {
     let mut found: Vec<Proposal> = Vec::new();
     for w in warnings {

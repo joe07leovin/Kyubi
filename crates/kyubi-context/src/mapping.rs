@@ -1,7 +1,7 @@
 //! Resolved channel context. Hierarchy and role semantics belong to injected packs.
 use crate::{ChannelAddress, DeviceId};
 
-pub use kyubi_core::{EngineeringRange, UnitOfMeasure};
+use kyubi_core::{EngineeringRange, UnitOfMeasure};
 
 /// What the plant calls one channel. Identified by its device and address, as in `channels.toml`.
 #[derive(Debug, Clone, PartialEq)]
@@ -11,7 +11,7 @@ pub struct ChannelMapping {
     /// The channel's address, as in `channels.toml`.
     pub address: ChannelAddress,
     /// Resolved context; absence retains the exact source address.
-    pub path: Option<kyubi_core::context::ResolvedContext>,
+    pub path: Option<kyubi_context_contract::context::ResolvedContext>,
     /// The original name before it was turned into segments, kept for display.
     pub display_name: Option<String>,
     /// The unit of measure, free text.

@@ -1,10 +1,8 @@
 //! Read-only model projection over the active context, with no built-in hierarchy.
 use crate::{cli::ModelShowArgs, mapping_view::Stored};
 use kyubi_context::{mapping_rules::RawMappingRow, schema_pack::Engine};
-use kyubi_core::{
-    SourceChannel, WorkspaceReference, WorkspaceReferenceEntry,
-    context::{ContextResolver, Level},
-};
+use kyubi_context_contract::context::{ContextResolver, Level};
+use kyubi_core::{SourceChannel, WorkspaceReference, WorkspaceReferenceEntry};
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, HashSet},
@@ -61,7 +59,7 @@ fn details(row: &RawMappingRow) -> String {
 fn resolved(
     engine: &Engine,
     row: &RawMappingRow,
-) -> anyhow::Result<kyubi_core::context::ResolvedContext> {
+) -> anyhow::Result<kyubi_context_contract::context::ResolvedContext> {
     let mut fields = engine.defaults().clone();
     for c in engine.columns() {
         let value = row.cell(&c.name);

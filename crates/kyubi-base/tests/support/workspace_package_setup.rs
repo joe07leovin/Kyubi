@@ -1,7 +1,7 @@
 //! Real process Setup sessions through normal workspace settings/action callbacks.
 #![allow(clippy::unwrap_used)]
 use super::*;
-use kyubi_core::connection_setup::{SetupDraft, SetupReport};
+use kyubi_adapter_contract::connection_setup::{SetupDraft, SetupReport};
 
 fn fixture() -> (tempfile::TempDir, PathBuf, Backend) {
     wired(super::package_tests::installed_fixture())
@@ -12,13 +12,13 @@ fn connection_test_partial_readiness_does_not_wait_for_a_silent_selected_point()
     let (temporary, config) = super::package_tests::installed_fixture_mode("capabilities-events");
     let mut document: toml::Value =
         toml::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
-    let mut sources: Vec<kyubi_core::installed_sources::InstalledConnection> =
+    let mut sources: Vec<kyubi_adapter_contract::installed_sources::InstalledConnection> =
         document["source"].clone().try_into().unwrap();
     for source in &mut sources {
         let mut silent = source.channels[0].clone();
         silent.address = "slow-or-silent-point".into();
         source.channels.push(silent);
-        source.policy.readiness = kyubi_core::installed_sources::SourceReadiness::Any;
+        source.policy.readiness = kyubi_adapter_contract::installed_sources::SourceReadiness::Any;
     }
     document["source"] = toml::Value::try_from(sources).unwrap();
     std::fs::write(&config, toml::to_string(&document).unwrap()).unwrap();
@@ -38,6 +38,7 @@ fn connection_test_partial_readiness_does_not_wait_for_a_silent_selected_point()
             file: candidate.clone(),
         },
         provider.as_ref(),
+        &Default::default(),
         build,
     )
     .unwrap();
@@ -49,6 +50,7 @@ fn connection_test_partial_readiness_does_not_wait_for_a_silent_selected_point()
             trust_runtime: true,
         },
         provider.as_ref(),
+        &Default::default(),
         build,
     )
     .unwrap();
@@ -175,7 +177,7 @@ fn package_settings_policy_guard_runs_inside_shared_lock_before_any_new_commit()
     let current = crate::settings::load(&config).unwrap();
     let store = crate::state::store(&config);
     let mapping = kyubi_mapping_csv::write_mapping(&schema_fixture::schema(), &[]).unwrap();
-    let change = kyubi_core::MappingChange {
+    let change = kyubi_context_contract::context_audit::MappingChange {
         by: kyubi_core::ActorId::new("fixture-reviewer").unwrap(),
         at: crate::log_view::now(),
         file: "fixture-policy-check".into(),
@@ -521,7 +523,7 @@ fn package_new_connection_preparation_uses_declared_action_and_binds_identity() 
 
 #[test]
 fn package_metadata_file_prefills_owned_fields_without_inventing_connection_identity() {
-    use kyubi_core::adapter::PackageRepository as _;
+    use kyubi_adapter_contract::adapter::PackageRepository as _;
     let (_temporary, config, mut backend) = fixture();
     let policy = backend.policy;
     let repository = kyubi_config::packages::DirectoryPackages::in_state(

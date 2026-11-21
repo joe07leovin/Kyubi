@@ -7,6 +7,9 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-credentials.workspace = true
+kyubi-adapter-contract.workspace = true
+kyubi-context-contract.workspace = true
 kyubi-base = { path = "../kyubi-base" }
 kyubi-front-door.workspace = true
 # The first run: its state, the one-time code and the key port.
@@ -34,6 +37,7 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync
 tokio-util.workspace = true
 
 [dev-dependencies]
+kyubi-command-contract.workspace = true
 kyubi-base = { path = "../kyubi-base", features = ["test-support"] }
 kyubi-security.workspace = true
 kyubi-config = { workspace = true, features = ["test-support"] }

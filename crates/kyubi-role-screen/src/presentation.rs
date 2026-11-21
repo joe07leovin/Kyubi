@@ -3,7 +3,7 @@
 //! installed with the package. Read through the same pinned read as every runtime document and
 //! checked here; anything unsafe or too large is dropped with a logged reason, never shown and
 //! never an error for the screen.
-use kyubi_core::adapter::InstalledAdapter;
+use kyubi_adapter_contract::adapter::InstalledAdapter;
 use kyubi_engine_api as api;
 use std::{
     collections::HashMap,
@@ -163,7 +163,7 @@ impl Cache {
 /// shows no pictures (logged); it never fails the screen.
 pub(crate) fn all(
     config: &Path,
-    packages: kyubi_core::adapter::PackageLimits,
+    packages: kyubi_adapter_contract::adapter::PackageLimits,
     cache: &Cache,
     limits: Limits,
 ) -> HashMap<String, api::Presentation> {

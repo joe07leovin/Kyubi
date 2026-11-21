@@ -1,5 +1,5 @@
 //! Composition of the central role; no source or command gateway is constructed here.
-use kyubi_core::credentials::CredentialProvider;
+use kyubi_credentials::CredentialProvider;
 use kyubi_engine_api::Look;
 use kyubi_nexo::settings::Clock;
 use serde::Deserialize;
@@ -18,7 +18,7 @@ enum Role {
 struct Authority {
     certificate: PathBuf,
     sha256: String,
-    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    #[serde(deserialize_with = "kyubi_credentials::deserialize_reference")]
     private_key_reference: String,
 }
 #[derive(Debug, Deserialize)]
@@ -47,7 +47,7 @@ pub(crate) enum Error {
     #[error("Central settings are invalid: {0}")]
     Settings(#[from] toml::de::Error),
     #[error("Central credential is unavailable: {0}")]
-    Credential(#[from] kyubi_core::credentials::CredentialError),
+    Credential(#[from] kyubi_credentials::CredentialError),
     #[error("Central certificate preparation failed: {0}")]
     Certificate(#[from] kyubi_security::Error),
     #[error("Central owner failed: {0}")]
@@ -69,7 +69,11 @@ impl Clock for SystemClock {
 ///
 /// # Errors
 /// Returns configuration, identity, storage-safety, listener or shutdown failures with their causes.
-pub(crate) fn run(path: &Path, credentials: Arc<dyn CredentialProvider>) -> Result<(), Error> {
+pub(crate) fn run(
+    path: &Path,
+    credentials: Arc<dyn CredentialProvider>,
+    owners: &kyubi_core::KindOwners,
+) -> Result<(), Error> {
     let bytes = kyubi_fs::read_bounded(
         path,
         kyubi_base::settings::bootstrap()
@@ -93,7 +97,8 @@ pub(crate) fn run(path: &Path, credentials: Arc<dyn CredentialProvider>) -> Resu
         settings.engine.clone(),
         clock.clone(),
         Arc::new(crate::replica::ImportAlarms),
-    );
+    )
+    .with_owners(owners.clone());
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(settings.runtime_threads.get())
         .enable_all()
@@ -165,11 +170,11 @@ impl kyubi_engine_api::Look for PlantLook {
 ///
 /// # Errors
 /// Returns settings, storage safety, evidence verification or output errors.
-pub(crate) fn plant_sites(config: &Path) -> Result<(), Error> {
+pub(crate) fn plant_sites(config: &Path, owners: &kyubi_core::KindOwners) -> Result<(), Error> {
     use kyubi_core::LogReplay;
     // The applied site (base file plus reviewed settings), the one `run` seals with.
     let channels = kyubi_base::workspace::load(config)?;
-    let reader = kyubi_base::log_view::open(&channels.log_dir())?;
+    let reader = kyubi_base::log_view::open(&channels.log_dir(), owners)?;
     let log = reader.log().clone();
     let head = reader.head();
     let clock = SystemClock;
@@ -187,7 +192,10 @@ pub(crate) fn plant_sites(config: &Path) -> Result<(), Error> {
     let captured_site = channels.site;
     let mut site = log.edge.clone();
     reader.visit_since_blocking(since, |row| {
-        site = row.site(&log).clone();
+        // A row whose site is unknown says nothing about the site; the last known one stands.
+        if let Ok(known) = row.site(&log) {
+            site = known.clone();
+        }
         if let kyubi_core::Record::RawPayload(reading) = row.record() {
             last_time = Some(reading.t_wall.get());
         }

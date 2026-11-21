@@ -1,9 +1,13 @@
 use crate::journal::Journal;
 use crate::ledger::{Entry, Ledger};
 use crate::{CommandState, LedgerLimits, NativeWrite, WriteOutcome, WriteTimeout};
-use kyubi_core::command::{CommandAudit, CommandId, CommandPolicy, CommandRequest, CommandReview};
-use kyubi_core::command::{CommandObservation, CommandRefusal};
-use kyubi_core::command_execution::{CommandExecutionRecord, ExecutionEvent, ExecutionResult};
+use kyubi_command_contract::command::{
+    CommandAudit, CommandId, CommandPolicy, CommandRequest, CommandReview,
+};
+use kyubi_command_contract::command::{CommandObservation, CommandRefusal};
+use kyubi_command_contract::command_execution::{
+    CommandExecutionRecord, ExecutionEvent, ExecutionResult,
+};
 use kyubi_core::{ActorId, LogStore, LogStoreError, Record, RecordRef, ValueError};
 use kyubi_core::{Hash32, TimestampMs};
 
@@ -86,8 +90,11 @@ impl<L: LogStore> CommandCoordinator<L> {
             return Ok(Receipt::of(entry, true));
         }
         let id = request.id().clone();
-        self.commit(Record::CommandAudit(CommandAudit::requested(request)))
-            .await?;
+        self.commit(
+            Record::of(&CommandAudit::requested(request))
+                .map_err(|_| CoordinatorError::InvalidHistory("command record does not encode"))?,
+        )
+        .await?;
         self.receipt(&id, false)
     }
     /// Reviews the original sealed request once, using shared core policy.
@@ -112,7 +119,11 @@ impl<L: LogStore> CommandCoordinator<L> {
         }
         let audit =
             CommandAudit::reviewed(entry.root.clone(), &entry.request, policy, state, gateway)?;
-        self.commit(Record::CommandAudit(audit)).await?;
+        self.commit(
+            Record::of(&audit)
+                .map_err(|_| CoordinatorError::InvalidHistory("command record does not encode"))?,
+        )
+        .await?;
         self.receipt(id, false)
     }
     /// Atomically review and claim the target. Only a fresh Pending request can
@@ -148,7 +159,12 @@ impl<L: LogStore> CommandCoordinator<L> {
                 state.now,
                 CommandRefusal::TargetBusy,
             )?;
-            self.commit(Record::CommandAudit(audit)).await?;
+            self.commit(
+                Record::of(&audit).map_err(|_| {
+                    CoordinatorError::InvalidHistory("command record does not encode")
+                })?,
+            )
+            .await?;
             return Ok((self.receipt(id, false)?, None));
         }
         let reviewed = self.review(id, policy, state, gateway.clone()).await?;
@@ -337,9 +353,10 @@ impl<L: LogStore> CommandCoordinator<L> {
         now: TimestampMs,
         event: ExecutionEvent,
     ) -> Result<(), CoordinatorError> {
-        self.commit(Record::CommandExecution(CommandExecutionRecord::new(
-            by, now, event,
-        )?))
+        self.commit(
+            Record::of(&CommandExecutionRecord::new(by, now, event)?)
+                .map_err(|_| CoordinatorError::InvalidHistory("command record does not encode"))?,
+        )
         .await
     }
     /// Current durable receipt; lookup never mutates the coordinator.

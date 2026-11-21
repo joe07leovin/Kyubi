@@ -21,7 +21,6 @@ use crate::kokonoe_payload::{
     Latest, MappingVersion, Origin, cause_name, is_valid_json, replaces_latest, worst,
 };
 use crate::kokonoe_topic::PointPath;
-use kyubi_context::mapping::UnitOfMeasure;
 use kyubi_context::mapping_suggest::suggest_segment;
 use kyubi_core::ChannelId;
 use kyubi_core::Envelope;
@@ -29,11 +28,12 @@ use kyubi_core::PayloadEncoding;
 use kyubi_core::Record;
 use kyubi_core::SeqId;
 use kyubi_core::TimestampMs;
+use kyubi_core::UnitOfMeasure;
 use kyubi_core::{LateDelivery, QualityClass, RawReading};
 use kyubi_core::{LogId, RecordRef};
 
 use crate::kokonoe_template::{Engineering, Instance, Model, TemplateError, TemplateLayout};
-use kyubi_core::context_rows::Snapshot;
+use kyubi_context_contract::context_rows::Snapshot;
 
 /// The wire model is the shared Sparkplug codec's; this face only maps the
 /// site's channels onto it.
@@ -623,8 +623,12 @@ impl SparkplugFace {
                     r.t_wall,
                 )
             }
-            Record::ContextSnapshot(snapshot) => {
-                self.context(snapshot);
+            Record::Unknown(_) if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(&envelope.kind()) => {
+                match envelope.open::<kyubi_context_contract::context_rows::Snapshot>() {
+                    Some(Ok(snapshot)) => self.context(&snapshot),
+                    // Kept as evidence; the announced templates stay as they are.
+                    _ => tracing::warn!(seq = seq.get(), "a sealed context snapshot does not open"),
+                }
                 return None;
             }
             Record::DataGap(g) => {
@@ -651,7 +655,8 @@ impl SparkplugFace {
         };
         metric.properties.push(prop(
             self.layout.key("site"),
-            PropertyValue::String(Some(envelope.site(&self.log).to_string())),
+            // A record whose site is unknown is not published under a guessed site.
+            PropertyValue::String(Some(envelope.site(&self.log).ok()?.to_string())),
         ));
         self.identify(&mut metric, channel);
         let latest = Latest::of(envelope.record())?;

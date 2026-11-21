@@ -32,23 +32,26 @@ pub struct Row {
     /// Queryable companion fields under the same evidence key.
     pub readable: Readable,
     /// Sealed context set, when this row changes confirmed meaning.
-    pub context: Option<kyubi_core::context_rows::Snapshot>,
+    pub context: Option<kyubi_context_contract::context_rows::Snapshot>,
 }
 impl Row {
     /// One lossless row construction shared by every destination.
-    pub fn from_envelope(log: &LogId, envelope: &Envelope) -> Self {
-        Self {
-            site: envelope.site(log).to_string(),
+    ///
+    /// # Errors
+    /// The record's site is unknown to this reader, or its context does not open; the row is
+    /// refused, never guessed.
+    pub fn from_envelope(log: &LogId, envelope: &Envelope) -> Result<Self, RowRefused> {
+        Ok(Self {
+            site: envelope.site(log)?.to_string(),
             log_name: log.to_string(),
             log: log.genesis().to_string(),
             position: envelope.id().get().to_string(),
             evidence: hex(&envelope.to_bytes()),
             readable: Readable::from_envelope(envelope),
-            context: match envelope.record() {
-                kyubi_core::Record::ContextSnapshot(s) => Some(s.clone()),
-                _ => None,
-            },
-        }
+            context: envelope
+                .open::<kyubi_context_contract::context_rows::Snapshot>()
+                .transpose()?,
+        })
     }
 }
 /// Encode binary evidence without protocol-specific interpretation.
@@ -167,6 +170,22 @@ pub async fn deliver(
     }
 }
 /// One transaction; a failure names the row index (the batch length for commit).
+/// Why a record cannot become a row: its site is unknown, or its context does not open.
+#[derive(Debug, thiserror::Error)]
+pub enum RowRefused {
+    /// The record's site is unknown to this reader.
+    #[error(transparent)]
+    Site(#[from] kyubi_core::SiteUnknown),
+    /// The record's context snapshot does not open.
+    #[error("context snapshot does not open: {0}")]
+    Context(#[from] kyubi_core::DecodeError),
+}
+
+/// A row that cannot be built is refused, named once with its reason.
+fn site_refused(error: RowRefused) -> Error {
+    Error::Detail(error.to_string())
+}
+
 async fn transaction(
     database: &mut dyn Database,
     log: &LogId,
@@ -174,13 +193,13 @@ async fn transaction(
 ) -> Result<(), (usize, Error)> {
     for (index, envelope) in envelopes.iter().enumerate() {
         database
-            .preflight(&Row::from_envelope(log, envelope))
+            .preflight(&Row::from_envelope(log, envelope).map_err(|e| (index, site_refused(e)))?)
             .await
             .map_err(|e| (index, e))?;
     }
     database.begin().await.map_err(|e| (envelopes.len(), e))?;
     for (index, envelope) in envelopes.iter().enumerate() {
-        let row = Row::from_envelope(log, envelope);
+        let row = Row::from_envelope(log, envelope).map_err(|e| (index, site_refused(e)))?;
         if let Err(error) = database.put(&row).await {
             database.rollback().await;
             return Err((index, error));
@@ -221,15 +240,19 @@ impl Documents<'_> {
     }
 
     /// Decode delivery limits from the reviewed package.
-    pub fn delivery(&self) -> Result<kyubi_core::adapter_sink::DeliveryPolicy, String> {
+    pub fn delivery(&self) -> Result<kyubi_adapter_contract::adapter_sink::DeliveryPolicy, String> {
         kyubi_sink_process::data::toml("delivery.toml", self.delivery).map_err(|e| e.to_string())
     }
     /// Decode supported peer evidence and representations.
-    pub fn compatibility(&self) -> Result<kyubi_core::adapter_versions::Compatibility, String> {
+    pub fn compatibility(
+        &self,
+    ) -> Result<kyubi_adapter_contract::adapter_versions::Compatibility, String> {
         kyubi_sink_process::data::toml("versions.toml", self.versions).map_err(|e| e.to_string())
     }
     /// Build the form using representation choices from compatibility data.
-    pub fn declaration(&self) -> Result<kyubi_core::connection_setup::SetupAdapter, String> {
+    pub fn declaration(
+        &self,
+    ) -> Result<kyubi_adapter_contract::connection_setup::SetupAdapter, String> {
         Ok(self.compatibility()?.setup(
             kyubi_sink_process::data::toml("setup.toml", self.setup).map_err(|e| e.to_string())?,
         ))
@@ -237,7 +260,7 @@ impl Documents<'_> {
     /// Refuse unknown fields and representations before any connection.
     pub fn validate(
         &self,
-        settings: &kyubi_core::connection_setup::SetupDraft,
+        settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
     ) -> Result<(), Error> {
         self.declaration()
             .map_err(Error::Detail)?
@@ -254,12 +277,9 @@ impl Documents<'_> {
         path: String,
         sha256: String,
         bytes: u64,
-    ) -> Result<kyubi_core::adapter::AdapterManifest, String> {
-        use kyubi_core::{
-            adapter::PackageFile,
-            connection_setup::SetupValueKind,
-            credentials::{CredentialDeclaration, CredentialPurpose},
-        };
+    ) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
+        use kyubi_adapter_contract::{adapter::PackageFile, connection_setup::SetupValueKind};
+        use kyubi_credentials::{CredentialDeclaration, CredentialPurpose};
         let declaration = self.declaration()?;
         let credentials = declaration
             .fields
@@ -296,7 +316,7 @@ impl Documents<'_> {
             .sql_plan()?
             .is_some_and(|p| p.context_prepare.is_some())
         {
-            kyubi_sink_process::package::enable_context(&mut manifest)?;
+            kyubi_sink_context::enable(&mut manifest)?;
         }
         Ok(manifest)
     }
@@ -307,7 +327,7 @@ pub fn failure<E>(_: E) -> Error {
 }
 /// Extract one explicitly resolved secret, never persist or log its value.
 pub fn credential<'a>(
-    values: &'a kyubi_core::credentials::CredentialValues,
+    values: &'a kyubi_credentials::CredentialValues,
     name: &str,
 ) -> Result<&'a str, Error> {
     values.get(name).map(|v| v.expose()).ok_or(Error::Protocol)
@@ -317,16 +337,16 @@ pub fn credential<'a>(
 pub trait Connect: Database + Sized + 'static {
     /// Establish the same transport with profile-owned session/version choices.
     async fn connect_profile(
-        _settings: &kyubi_core::connection_setup::SetupDraft,
-        _credentials: &kyubi_core::credentials::CredentialValues,
+        _settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
+        _credentials: &kyubi_credentials::CredentialValues,
         _plan: &profile::SqlPlan,
     ) -> Result<(Self, String), Error> {
         Err(Error::Protocol)
     }
     /// Establish authenticated session and return actual peer version evidence.
     async fn connect(
-        settings: &kyubi_core::connection_setup::SetupDraft,
-        credentials: &kyubi_core::credentials::CredentialValues,
+        settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
+        credentials: &kyubi_credentials::CredentialValues,
     ) -> Result<(Self, String), Error>;
 }
 /// Shared SQL sink session; no dialect, protocol or driver dispatch.
@@ -337,7 +357,7 @@ pub struct Sql<'a, D> {
     profile: Option<profile::SqlPlan>,
     _driver: std::marker::PhantomData<D>,
     log: Option<LogId>,
-    peers: Vec<kyubi_core::adapter_versions::PeerVersion>,
+    peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
 }
 impl<'a, D> Sql<'a, D> {
     /// Attach a reviewed data plan, without selecting a vendor in shared code.
@@ -359,8 +379,8 @@ impl<'a, D> Sql<'a, D> {
 }
 #[async_trait]
 impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
-    fn context_capable(&self) -> bool {
-        if let Some(plan) = &self.profile {
+    fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
+        let renders_context = if let Some(plan) = &self.profile {
             plan.context_prepare.is_some()
         } else {
             self.documents
@@ -368,14 +388,19 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
                 .ok()
                 .flatten()
                 .is_some_and(|p| p.context_prepare.is_some())
+        };
+        if renders_context {
+            kyubi_sink_context::speaks()
+        } else {
+            Vec::new()
         }
     }
-    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+    fn peer_versions(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         self.peers.clone()
     }
     async fn validate(
         &mut self,
-        settings: kyubi_core::connection_setup::SetupDraft,
+        settings: kyubi_adapter_contract::connection_setup::SetupDraft,
     ) -> Result<(), Error> {
         self.documents.validate(&settings)?;
         if let Some(plan) = &self.profile {
@@ -408,9 +433,9 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
     async fn open(
         &mut self,
         log: LogId,
-        settings: kyubi_core::connection_setup::SetupDraft,
-        _: Vec<kyubi_core::adapter_sink::MappingRow>,
-        credentials: kyubi_core::credentials::CredentialValues,
+        settings: kyubi_adapter_contract::connection_setup::SetupDraft,
+        _: Vec<kyubi_adapter_contract::adapter_sink::MappingRow>,
+        credentials: kyubi_credentials::CredentialValues,
     ) -> Result<(), Error> {
         self.validate(settings.clone())
             .await
@@ -439,10 +464,12 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         self.peers = compatibility
             .speaks
             .iter()
-            .map(|rule| kyubi_core::adapter_versions::PeerVersion {
-                label: rule.label.clone(),
-                version: Some(version.clone()),
-            })
+            .map(
+                |rule| kyubi_adapter_contract::adapter_versions::PeerVersion {
+                    label: rule.label.clone(),
+                    version: Some(version.clone()),
+                },
+            )
             .collect();
         compatibility
             .check_peer(&self.peers)
@@ -480,10 +507,8 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 pub mod qualification {
     use super::*;
-    use kyubi_core::{
-        adapter_sink::DeliveryPolicy,
-        credentials::{CredentialValues, SecretValue},
-    };
+    use kyubi_adapter_contract::adapter_sink::DeliveryPolicy;
+    use kyubi_credentials::{CredentialValues, SecretValue};
     use kyubi_sink_process::{
         Delivery, DeliveryFactory, Host,
         conformance::{self, Fixture, RecordedDelivery},
@@ -520,7 +545,8 @@ pub mod qualification {
                 String,
                 String,
                 u64,
-            ) -> Result<kyubi_core::adapter::AdapterManifest, String>,
+            )
+                -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String>,
             version: Option<&str>,
         ) -> Arc<Self> {
             Self::configured(
@@ -543,7 +569,8 @@ pub mod qualification {
                 String,
                 String,
                 u64,
-            ) -> Result<kyubi_core::adapter::AdapterManifest, String>,
+            )
+                -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String>,
         ) -> Arc<Self> {
             Self::configured(
                 binary,
@@ -595,7 +622,8 @@ pub mod qualification {
                 String,
                 String,
                 u64,
-            ) -> Result<kyubi_core::adapter::AdapterManifest, String>,
+            )
+                -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String>,
             options: FixtureOptions<'_>,
         ) -> Arc<Self> {
             let FixtureOptions {
@@ -827,7 +855,8 @@ pub mod qualification {
     /// the loopback simulator of each SQL profile, which records what arrived as statement
     /// text and what arrived as values.
     pub async fn hostile(fixture: Arc<Installed>) {
-        use kyubi_core::{LogStore, adapter_sink::SetAsideStore};
+        use kyubi_adapter_contract::adapter_sink::SetAsideStore;
+        use kyubi_core::LogStore;
         let directory = fixture.directory.path().to_owned();
         std::fs::write(directory.join("trace.on"), "").unwrap();
         let values = hostile_values();
@@ -869,7 +898,7 @@ pub mod qualification {
         .unwrap()
         .setting_aside(
             store.clone(),
-            kyubi_core::adapter_sink::SetAsidePolicy {
+            kyubi_adapter_contract::adapter_sink::SetAsidePolicy {
                 refusals_in_row: 100.try_into().unwrap(),
                 store_bytes: (64 << 20).try_into().unwrap(),
             },
@@ -944,7 +973,7 @@ pub mod qualification {
         let log = kyubi_core::testing::sample_log();
         let bytes = kyubi_core::testing::sealed_chain(&log, 4)
             .iter()
-            .map(Envelope::to_bytes)
+            .map(Envelope::to_wire)
             .collect();
         fixture.control("blocked");
         let mut session = fixture.open(&log).await.unwrap();
@@ -960,7 +989,7 @@ pub mod qualification {
     pub async fn replay(fixture: Arc<Installed>) {
         let log = kyubi_core::testing::sample_log();
         let envelopes = kyubi_core::testing::sealed_chain(&log, 4);
-        let bytes: Vec<_> = envelopes.iter().map(Envelope::to_bytes).collect();
+        let bytes: Vec<_> = envelopes.iter().map(Envelope::to_wire).collect();
         fixture.control("drop-ack");
         let mut session = fixture.open(&log).await.unwrap();
         assert!(session.deliver(bytes.clone()).await.is_err());

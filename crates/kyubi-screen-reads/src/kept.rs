@@ -76,11 +76,12 @@ impl Kept {
         let mut kinds: Vec<_> = (0..=u8::MAX)
             .filter_map(|code| {
                 let records = self.by_code[usize::from(code)];
-                let kind = kyubi_core::RecordType::from_code(code)?;
-                (records > 0).then(|| KindCount {
-                    kind: format!("{kind:?}"),
-                    records,
-                })
+                if records == 0 {
+                    return None;
+                }
+                // Named from the kinds table: the core's kinds and the owned ones alike.
+                let kind = kyubi_core::Kind::Code(code).name()?.to_owned();
+                Some(KindCount { kind, records })
             })
             .collect();
         kinds.sort_by(|a, b| b.records.cmp(&a.records).then_with(|| a.kind.cmp(&b.kind)));

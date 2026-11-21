@@ -178,7 +178,7 @@ pub fn plan_from_config(config: &Path) -> anyhow::Result<Plan> {
                 port,
                 secrets,
             };
-            if c.resource == kyubi_core::adapter::ResourceKind::Sink {
+            if c.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink {
                 outputs.push(e)
             } else {
                 sources.push(e)

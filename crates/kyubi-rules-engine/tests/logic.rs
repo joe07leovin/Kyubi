@@ -1,5 +1,5 @@
 //! Deterministic evaluator regression scenarios.
-use kyubi_core::rules::Truth;
+use kyubi_rules_contract::rules::Truth;
 use kyubi_rules_engine::logic;
 #[test]
 fn every_kleene_truth_table_and_threshold() {

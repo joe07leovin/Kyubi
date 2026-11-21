@@ -2,10 +2,11 @@
 //! Keep the standard server, manifest policy, destination confirmations and suite.
 use async_trait::async_trait;
 use futures_util::{SinkExt, StreamExt};
-use kyubi_core::{
-    Envelope, LogId, SeqId, adapter::*, adapter_sink::*, adapter_versions::*, connection_setup::*,
-    credentials::CredentialValues,
+use kyubi_adapter_contract::{
+    adapter::*, adapter_sink::*, adapter_versions::*, connection_setup::*,
 };
+use kyubi_core::{Envelope, LogId, SeqId};
+use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::{Error, server::Backend};
 use std::{
     io::Write,

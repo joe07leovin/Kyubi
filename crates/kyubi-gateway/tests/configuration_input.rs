@@ -1,6 +1,7 @@
 //! Normal read-only gateway entry point over disposable configuration and policy state.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-use kyubi_core::{ActorId, TimestampMs, configuration::*};
+use kyubi_adapter_contract::configuration::*;
+use kyubi_core::{ActorId, TimestampMs};
 use std::{
     num::NonZeroUsize,
     path::Path,
@@ -46,27 +47,29 @@ fn packages(root: &Path) -> (serde_json::Value, serde_json::Value) {
         return serde_json::from_slice(&bytes).unwrap();
     }
     let executable = fixture_executable();
-    let install = |name: &str,
-                   argument: &str,
-                   manifest: fn(
-        String,
-        String,
-        u64,
-    ) -> Result<kyubi_core::adapter::AdapterManifest, String>| {
-        let candidate = root.join(name);
-        native_candidate(&candidate, &executable, |path, sha, bytes| {
-            let mut manifest = manifest(path.clone(), sha, bytes)?;
-            manifest.entry = kyubi_core::adapter::EntryPoint::Native {
-                artifact: path,
-                arguments: vec![argument.into()],
-            };
-            Ok(manifest)
-        })
-        .unwrap();
-        let installed = install_candidate(&root.join("packages"), &candidate).unwrap();
-        serde_json::json!({"adapter": installed.package.manifest.id,
+    let install =
+        |name: &str,
+         argument: &str,
+         manifest: fn(
+            String,
+            String,
+            u64,
+        )
+            -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String>| {
+            let candidate = root.join(name);
+            native_candidate(&candidate, &executable, |path, sha, bytes| {
+                let mut manifest = manifest(path.clone(), sha, bytes)?;
+                manifest.entry = kyubi_adapter_contract::adapter::EntryPoint::Native {
+                    artifact: path,
+                    arguments: vec![argument.into()],
+                };
+                Ok(manifest)
+            })
+            .unwrap();
+            let installed = install_candidate(&root.join("packages"), &candidate).unwrap();
+            serde_json::json!({"adapter": installed.package.manifest.id,
             "version": installed.package.manifest.version, "digest": installed.package.digest})
-    };
+        };
     let driver = install(
         "driver-candidate",
         "--serve-driver",
@@ -205,9 +208,10 @@ fn describe_never_echoes_invalid_input_and_rejects_nonregular_missing_or_non_utf
 
 #[tokio::test]
 async fn describe_pins_a_verified_workspace_and_exposes_its_captured_driver_policy() {
+    use kyubi_adapter_contract::connection_setup::ConfigurationSettingsOwner as _;
     use kyubi_config::workspace_snapshot::{bundles_dir, digest, revision_digest};
-    use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
-    use kyubi_core::{ApprovedBy, EdgeId, LogId, LogStore as _, MappingChange, Provenance, Record};
+    use kyubi_context_contract::context_audit::{ApprovedBy, MappingChange, Provenance};
+    use kyubi_core::{EdgeId, LogId, LogStore as _, Record};
     use kyubi_opcua_common::write_settings::WriteSettingsOwner;
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
     use std::sync::Arc;
@@ -249,20 +253,23 @@ async fn describe_pins_a_verified_workspace_and_exposes_its_captured_driver_poli
     .unwrap();
     let mut writer = WalWriter::<Sealing>::open(config).await.unwrap();
     writer
-        .append(vec![Record::MappingChange(MappingChange {
-            by: ActorId::new("fixture-reviewer").unwrap(),
-            at: TimestampMs::new(1),
-            file: "fixture".into(),
-            added: 0,
-            changed: 0,
-            removed: 0,
-            approved: ApprovedBy::default(),
-            provenance: Some(Provenance {
-                transaction: "fixture".into(),
-                bundle: "0001".into(),
-                digest: revision.clone(),
-            }),
-        })])
+        .append(vec![
+            Record::of(&MappingChange {
+                by: ActorId::new("fixture-reviewer").unwrap(),
+                at: TimestampMs::new(1),
+                file: "fixture".into(),
+                added: 0,
+                changed: 0,
+                removed: 0,
+                approved: ApprovedBy::default(),
+                provenance: Some(Provenance {
+                    transaction: "fixture".into(),
+                    bundle: "0001".into(),
+                    digest: revision.clone(),
+                }),
+            })
+            .unwrap(),
+        ])
         .await
         .unwrap();
     writer.close().await.unwrap();
@@ -325,7 +332,7 @@ fn ordinary_gateway_toml_cannot_supply_internal_verified_operating_state() {
 #[ignore = "broker dispatch rehearsal; run python tools/checks.py tests rehearsals with fixture settings"]
 #[tokio::test]
 async fn configured_broker_dispatch_uses_reviewed_settings() {
-    use kyubi_core::command_execution::{ExecutionEvent, ExecutionResult};
+    use kyubi_command_contract::command_execution::{ExecutionEvent, ExecutionResult};
     use kyubi_core::source_lifecycle::{
         SourceHistory, SourceLifecycle, SourceTransition, source_origin,
     };
@@ -507,7 +514,7 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
         .unwrap()[0]
         .id();
     raw.append(vec![Record::RawPayload(RawReading {
-        channel: kyubi_core::testing::command::target(),
+        channel: kyubi_command_contract::testing::target(),
         payload: Payload::from(42_i16.to_be_bytes().to_vec()),
         run: RunId::new(opened.get()),
         t_wall: now(),
@@ -673,12 +680,42 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
     let rows = reader
         .rows_since_blocking(None, Limit::new(100).unwrap())
         .unwrap();
-    assert!(
-        rows.iter()
-            .any(|row| matches!(row.record(),Record::CommandAudit(audit) if audit.is_approved()))
-    );
-    assert!(rows.iter().any(|row|matches!(row.record(),Record::CommandExecution(record) if matches!(record.event(),ExecutionEvent::Result {outcome:ExecutionResult::NotSent|ExecutionResult::Uncertain,..}))));
-    assert!(!rows.iter().any(|row|matches!(row.record(),Record::CommandExecution(record) if matches!(record.event(),ExecutionEvent::Confirmed {..}|ExecutionEvent::Result {outcome:ExecutionResult::Accepted(_),..}))));
+    assert!(rows.iter().any(|row| {
+        row.record()
+            .open::<kyubi_command_contract::command::CommandAudit>()
+            .is_some_and(|audit| audit.is_ok_and(|audit| audit.is_approved()))
+    }));
+    assert!(rows.iter().any(|row| {
+        row.record()
+            .open::<kyubi_command_contract::command_execution::CommandExecutionRecord>()
+            .is_some_and(|record| {
+                record.is_ok_and(|record| {
+                    matches!(
+                        record.event(),
+                        ExecutionEvent::Result {
+                            outcome: ExecutionResult::NotSent | ExecutionResult::Uncertain,
+                            ..
+                        }
+                    )
+                })
+            })
+    }));
+    assert!(!rows.iter().any(|row| {
+        row.record()
+            .open::<kyubi_command_contract::command_execution::CommandExecutionRecord>()
+            .is_some_and(|record| {
+                record.is_ok_and(|record| {
+                    matches!(
+                        record.event(),
+                        ExecutionEvent::Confirmed { .. }
+                            | ExecutionEvent::Result {
+                                outcome: ExecutionResult::Accepted(_),
+                                ..
+                            }
+                    )
+                })
+            })
+    }));
     let head = reader.durable_head().unwrap().unwrap();
     std::fs::write(root.join("evidence.txt"),format!("Hello receive buffer: {receive}\nWrite audit records: {}\nAcknowledged head: {} {}\nIndependent approval and failure verified; no Write service was possible.\n",rows.len(),head.id().get(),head.hash())).unwrap();
     println!(

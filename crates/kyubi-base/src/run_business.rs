@@ -1,11 +1,10 @@
 //! Business ingress composition: bounded requests go to the existing raw writer.
 use anyhow::{Result, anyhow, ensure};
-use kyubi_core::{
-    LogReplay, Record, SeqId,
-    business::{
-        BusinessIngest, BusinessObservation, DeliveryKey, DurableIndex, DurableReceipt, IngestError,
-    },
+use kyubi_adapter_contract::submission::DeliveryKey;
+use kyubi_business::business::{
+    BusinessIngest, BusinessObservation, DurableIndex, DurableReceipt, IngestError,
 };
+use kyubi_core::{LogReplay, Record, SeqId};
 use kyubi_wal::{Sealing, WalWriter};
 use std::{path::Path, sync::Arc};
 use tokio::sync::{mpsc, oneshot};
@@ -15,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 #[serde(deny_unknown_fields)]
 struct ProfileFile {
     bind: std::net::SocketAddr,
-    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    #[serde(deserialize_with = "kyubi_credentials::deserialize_reference")]
     token: String,
     sources: Vec<Source>,
     capacity: usize,
@@ -29,14 +28,14 @@ struct Source {
 pub(crate) struct Profile {
     profile: ProfileFile,
     settings: kyubi_ingest_json::server_settings::JsonIngressSettings,
-    credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
 }
 impl Profile {
     pub fn read(
         path: &Path,
-        settings: &kyubi_core::configuration::ConfigurationPolicy,
+        settings: &kyubi_adapter_contract::configuration::ConfigurationPolicy,
         adapter_settings: kyubi_ingest_json::server_settings::JsonIngressSettings,
-        credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+        credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     ) -> Result<Self> {
         let bytes = crate::adapter_settings::read(path, settings.runtime.runtime_input_max_bytes)?;
         adapter_settings.validate().map_err(anyhow::Error::msg)?;
@@ -74,7 +73,7 @@ impl Profile {
     }
     pub async fn bind_with_limits(
         self,
-        limits: kyubi_core::configuration::IngressPolicy,
+        limits: kyubi_adapter_contract::configuration::IngressPolicy,
     ) -> Result<(tokio::net::TcpListener, kyubi_ingest_json::server::Policy)> {
         let limit = std::num::NonZeroUsize::new(kyubi_ingest_json::server::maximum_token_bytes())
             .ok_or_else(|| anyhow!("invalid ingress credential byte allowance"))?;
@@ -97,7 +96,7 @@ impl Profile {
 pub(crate) fn probe_settings(
     _config: &Path,
     _channels: &crate::channels::Channels,
-    _provider: &dyn kyubi_core::credentials::CredentialProvider,
+    _provider: &dyn kyubi_credentials::CredentialProvider,
 ) -> Result<String> {
     Ok("Declared ingress limits validated. No listener was opened, credential resolved or connection tested. Start the collector with an explicit local ingress profile after restart.".into())
 }
@@ -167,14 +166,7 @@ pub(crate) async fn seal(
         }
         Ok(None) => {}
     }
-    crate::run::append(
-        wal,
-        vec![Record::BusinessObservation(observation)],
-        recent,
-        counters,
-        stop,
-    )
-    .await?;
+    crate::run::append(wal, vec![Record::of(&observation)?], recent, counters, stop).await?;
     let head = wal
         .head()
         .ok_or_else(|| anyhow!("business append has no head"))?;
@@ -185,9 +177,10 @@ pub(crate) async fn seal(
             .ok_or_else(|| anyhow!("business append cannot be replayed"))??
     };
     index.remember(wal.log(), &envelope)?;
-    let Record::BusinessObservation(value) = envelope.record() else {
+    let Some(value) = envelope.open::<BusinessObservation>() else {
         return Err(anyhow!("business append returned wrong record"));
     };
+    let value = value?;
     let mut receipt = index
         .lookup(DeliveryKey {
             identity: value.identity.digest(),
@@ -445,7 +438,7 @@ mod tests {
         let (ack, receipt) = oneshot::channel();
         let mut conflict = observation();
         conflict.payload = b"{}".to_vec();
-        conflict.content_digest = kyubi_core::business::content_digest(
+        conflict.content_digest = kyubi_adapter_contract::submission::content_digest(
             conflict.operation,
             conflict.payload_kind,
             &conflict.payload,
@@ -467,7 +460,7 @@ mod tests {
         assert!(matches!(
             receipt.await.unwrap(),
             Err(IngestError::Admission(
-                kyubi_core::business::BusinessError::RevisionConflict
+                kyubi_business::business::BusinessError::RevisionConflict
             ))
         ));
         assert_eq!(wal.head().unwrap().id(), first.record.seq);
@@ -477,7 +470,7 @@ mod tests {
                 .await
                 .unwrap()
                 .unwrap();
-            assert_eq!(saved.record(), &Record::BusinessObservation(observation()));
+            assert_eq!(saved.record(), &Record::of(&observation()).unwrap());
         }
         wal.close().await.unwrap();
     }
@@ -604,7 +597,7 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].id(), first.record.seq);
         assert_eq!(*rows[0].hash(), first.hash);
-        let Record::BusinessObservation(saved) = rows[0].record() else {
+        let Some(Ok(saved)) = rows[0].open::<BusinessObservation>() else {
             panic!("expected sealed business evidence")
         };
         assert_eq!(saved.payload, observation().payload);
@@ -615,7 +608,7 @@ mod tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod configurable_deadline_tests {
-    use kyubi_core::business::{BusinessIngest, IngestError};
+    use kyubi_business::business::{BusinessIngest, IngestError};
     use kyubi_ingest_json::server::{Policy, bind, serve};
     use std::num::{NonZeroU64, NonZeroUsize};
     use std::{sync::Arc, time::Duration};
@@ -626,8 +619,8 @@ mod configurable_deadline_tests {
     impl BusinessIngest for NeverIngest {
         async fn ingest(
             &self,
-            _: kyubi_core::business::BusinessObservation,
-        ) -> Result<kyubi_core::business::DurableReceipt, IngestError> {
+            _: kyubi_business::business::BusinessObservation,
+        ) -> Result<kyubi_business::business::DurableReceipt, IngestError> {
             panic!("incomplete HTTP request must not be submitted")
         }
     }
@@ -640,7 +633,7 @@ mod configurable_deadline_tests {
             vec![("scope".into(), "instance".into())],
         )
         .unwrap()
-        .with_limits(kyubi_core::configuration::IngressPolicy {
+        .with_limits(kyubi_adapter_contract::configuration::IngressPolicy {
             request_timeout_ms: NonZeroU64::new(25).unwrap(),
             max_in_flight: NonZeroUsize::new(1).unwrap(),
         });

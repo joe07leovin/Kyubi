@@ -1,0 +1,188 @@
+# Record kind codes in the sealed log: code -> name and the crate that owns (encodes and
+# decodes) the kind. Codes are part of the hash encoding and are never reused or renumbered.
+# Codes are unique; every owner is a workspace crate that registers the kind (checked by the
+# architecture test). A new kind from a feature or package uses the named kind (255): its
+# name and version travel in the record, so it needs no row here. `logs` names the logs a kind
+# may be sealed in; a log some kind names takes only the kinds that name it.
+
+# Frame codes: a byte where a kind code stands that is not a kind.
+[frame]
+# A site header: the sealing site's name follows, then the kind.
+site = 254
+# A named kind: its name and version follow, then the body.
+named = 255
+# Longest named-kind name; a longer one is refused before it is read.
+named_max_bytes = 128
+
+[[kind]]
+code = 1
+name = "RawPayload"
+owner = "kyubi-core"
+
+[[kind]]
+code = 2
+name = "DataGap"
+owner = "kyubi-core"
+
+[[kind]]
+code = 3
+name = "CheckResult"
+owner = "kyubi-core"
+
+[[kind]]
+code = 4
+name = "Tombstone"
+owner = "kyubi-core"
+
+[[kind]]
+code = 5
+name = "MappingChange"
+owner = "kyubi-context-contract"
+
+[[kind]]
+code = 6
+name = "GapRecovery"
+owner = "kyubi-history-contract"
+
+[[kind]]
+code = 7
+name = "MappingChangeProvenance"
+owner = "kyubi-context-contract"
+
+[[kind]]
+code = 8
+name = "GapRecoveryDedupe"
+owner = "kyubi-history-contract"
+
+[[kind]]
+code = 9
+name = "CommandAudit"
+owner = "kyubi-command-contract"
+
+[[kind]]
+code = 10
+name = "CommandExecution"
+owner = "kyubi-command-contract"
+
+[[kind]]
+code = 11
+name = "RuntimeConfig"
+owner = "kyubi-adapter-contract"
+
+[[kind]]
+code = 12
+name = "SourceLifecycle"
+owner = "kyubi-core"
+
+[[kind]]
+code = 13
+name = "BusinessObservation"
+owner = "kyubi-business"
+
+[[kind]]
+code = 14
+name = "BusinessActionAudit"
+owner = "kyubi-business"
+
+[[kind]]
+code = 15
+name = "BusinessExecution"
+owner = "kyubi-business"
+
+[[kind]]
+code = 16
+name = "SourcePosition"
+owner = "kyubi-core"
+
+[[kind]]
+code = 17
+name = "ContextSnapshot"
+owner = "kyubi-context-contract"
+
+[[kind]]
+code = 18
+name = "Tick"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
+
+[[kind]]
+code = 19
+name = "RuleResult"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
+
+[[kind]]
+code = 20
+name = "RuleSkip"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
+
+[[kind]]
+code = 21
+name = "RuleHealth"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
+
+[[kind]]
+code = 22
+name = "IncidentEvent"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
+
+[[kind]]
+code = 23
+name = "ActionRequest"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
+
+[[kind]]
+code = 24
+name = "ActionRetraction"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
+
+[[kind]]
+code = 25
+name = "BudgetSummary"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
+
+[[kind]]
+code = 26
+name = "RuleCheckpoint"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
+
+[[kind]]
+code = 27
+name = "RuleDefinition"
+owner = "kyubi-rules-contract"
+logs = ["definitions"]
+
+[[kind]]
+code = 28
+name = "BindingDefinition"
+owner = "kyubi-rules-contract"
+logs = ["definitions"]
+
+[[kind]]
+code = 29
+name = "SettingsRevision"
+owner = "kyubi-rules-contract"
+logs = ["definitions"]
+
+[[kind]]
+code = 30
+name = "RulesPackRevision"
+owner = "kyubi-rules-contract"
+logs = ["definitions"]
+
+[[kind]]
+code = 64
+name = "AccessAudit"
+owner = "kyubi-context-contract"
+
+[[kind]]
+code = 65
+name = "TranslationTableRevision"
+owner = "kyubi-core"

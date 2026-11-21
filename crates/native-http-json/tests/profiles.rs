@@ -3,7 +3,7 @@
 //! login with a returned server, POST bodies, refusals and citations.
 mod common;
 use common::{Rig, read_json};
-use kyubi_core::business::Revision;
+use kyubi_adapter_contract::submission::Revision;
 use kyubi_ingest_json::traversal::TraversalError;
 use native_http_json::{Profile, RestSettings, host, simulator};
 use serde_json::{Value, json};
@@ -385,7 +385,7 @@ fn login_server_must_be_https_and_allowed() -> Result<(), String> {
 #[test]
 fn installed_manifest_is_one_business_package_for_every_profile() -> Result<(), String> {
     let manifest = native_http_json::manifest("a".into(), "00".repeat(32), 1)?;
-    if manifest.resources != kyubi_core::adapter::ResourceKind::Business
+    if manifest.resources != kyubi_adapter_contract::adapter::ResourceKind::Business
         || manifest.protocols != ["http-json-records"]
     {
         return Err("Manifest wrong".into());

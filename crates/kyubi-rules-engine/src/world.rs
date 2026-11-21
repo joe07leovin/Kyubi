@@ -5,10 +5,10 @@ use crate::{
     model::Model,
     plan::Plan,
 };
-use kyubi_core::{
-    Envelope, LogId, Record, RecordRef, ScalarValue,
-    context_rows::Snapshot,
-    rules::{AsOf, Finite, InputLineage, RulesRecord, TimeSource, Value, lineage_digest},
+use kyubi_context_contract::context_rows::Snapshot;
+use kyubi_core::{Envelope, LogId, Record, RecordRef, ScalarValue};
+use kyubi_rules_contract::rules::{
+    AsOf, Finite, InputLineage, RulesRecord, TimeSource, Value, lineage_digest,
 };
 use kyubi_rules_lang::pack::{Pack, Unit};
 use std::collections::{BTreeMap, BTreeSet};
@@ -179,89 +179,95 @@ impl World {
                 self.merged,
                 policy.samples_per_rule,
             )?,
-            Record::ContextSnapshot(s) => {
-                std::sync::Arc::make_mut(&mut self.snapshots).push(Dated {
-                    at: s.valid_from,
-                    reference,
-                    value: s.clone(),
-                })
+            Record::Unknown(_) if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(&envelope.kind()) => {
+                // The engine refuses a log whose records do not open where it reads it.
+                if let Some(Ok(s)) = envelope.open::<kyubi_context_contract::context_rows::Snapshot>() {
+                    std::sync::Arc::make_mut(&mut self.snapshots).push(Dated {
+                        at: s.valid_from,
+                        reference,
+                        value: s,
+                    })
+                }
             }
-            Record::Rules(RulesRecord::SettingsRevision(s)) => {
-                for entry in &s.entries {
-                    if self
-                        .settings
-                        .get(&entry.name)
-                        .is_some_and(|values| values.iter().any(|v| v.reference == reference))
-                    {
-                        continue;
+            Record::Unknown(_) => match crate::rules_of(envelope.record()) {
+                Some(RulesRecord::SettingsRevision(s)) => {
+                    for entry in &s.entries {
+                        if self
+                            .settings
+                            .get(&entry.name)
+                            .is_some_and(|values| values.iter().any(|v| v.reference == reference))
+                        {
+                            continue;
+                        }
+                        self.settings
+                            .entry(entry.name.clone())
+                            .or_default()
+                            .push(Dated {
+                                at: entry.effective_from.max(now),
+                                reference: reference.clone(),
+                                value: entry.value.clone(),
+                            });
                     }
-                    self.settings
-                        .entry(entry.name.clone())
-                        .or_default()
-                        .push(Dated {
-                            at: entry.effective_from.max(now),
-                            reference: reference.clone(),
-                            value: entry.value.clone(),
-                        });
                 }
-            }
-            Record::Rules(RulesRecord::RulesPackRevision(p)) => {
-                let mut pack = Pack {
-                    edition: p.edition.clone(),
-                    ..Pack::default()
-                };
-                for u in &p.units {
-                    pack.units.insert(
-                        u.code.clone(),
-                        Unit {
-                            dimension: u.dimension.clone(),
-                            factor: u.factor.get(),
-                            offset: u.offset.get(),
-                            aliases: u.aliases.clone(),
-                            display: None,
-                        },
-                    );
-                }
-                for u in &p.attribute_units {
-                    pack.attribute_units
-                        .entry(u.kind.clone())
-                        .or_default()
-                        .insert(u.attribute.clone(), u.unit.clone());
-                }
-                for s in &p.state_maps {
-                    pack.state_maps
-                        .entry(s.kind.clone())
-                        .or_default()
-                        .entry(s.measure.clone())
-                        .or_default()
-                        .insert(s.raw.clone(), s.state.clone());
-                }
-                for v in &p.kind_values {
-                    let value = match &v.value {
-                        Value::Integer(n, u) => serde_json::Value::String(format!("{n} {u}")),
-                        Value::Quantity(n, u) => {
-                            serde_json::Value::String(format!("{} {u}", n.get()))
-                        }
-                        Value::Bool(v) => serde_json::Value::Bool(*v),
-                        Value::Text(v) => serde_json::Value::String(v.clone()),
-                        _ => {
-                            return Err(crate::runtime::Error::Evidence(
-                                "invalid kind value".into(),
-                            ));
-                        }
+                Some(RulesRecord::RulesPackRevision(p)) => {
+                    let mut pack = Pack {
+                        edition: p.edition.clone(),
+                        ..Pack::default()
                     };
-                    pack.kind_values
-                        .entry(v.kind.clone())
-                        .or_default()
-                        .insert(v.attribute.clone(), value);
+                    for u in &p.units {
+                        pack.units.insert(
+                            u.code.clone(),
+                            Unit {
+                                dimension: u.dimension.clone(),
+                                factor: u.factor.get(),
+                                offset: u.offset.get(),
+                                aliases: u.aliases.clone(),
+                                display: None,
+                            },
+                        );
+                    }
+                    for u in &p.attribute_units {
+                        pack.attribute_units
+                            .entry(u.kind.clone())
+                            .or_default()
+                            .insert(u.attribute.clone(), u.unit.clone());
+                    }
+                    for s in &p.state_maps {
+                        pack.state_maps
+                            .entry(s.kind.clone())
+                            .or_default()
+                            .entry(s.measure.clone())
+                            .or_default()
+                            .insert(s.raw.clone(), s.state.clone());
+                    }
+                    for v in &p.kind_values {
+                        let value = match &v.value {
+                            Value::Integer(n, u) => serde_json::Value::String(format!("{n} {u}")),
+                            Value::Quantity(n, u) => {
+                                serde_json::Value::String(format!("{} {u}", n.get()))
+                            }
+                            Value::Bool(v) => serde_json::Value::Bool(*v),
+                            Value::Text(v) => serde_json::Value::String(v.clone()),
+                            _ => {
+                                return Err(crate::runtime::Error::Evidence(
+                                    "invalid kind value".into(),
+                                ));
+                            }
+                        };
+                        pack.kind_values
+                            .entry(v.kind.clone())
+                            .or_default()
+                            .insert(v.attribute.clone(), value);
+                    }
+                    pack.validate()?;
+                    std::sync::Arc::make_mut(&mut self.packs).push(Dated {
+                        at: now,
+                        reference,
+                        value: pack,
+                    });
                 }
-                pack.validate()?;
-                std::sync::Arc::make_mut(&mut self.packs).push(Dated {
-                    at: now,
-                    reference,
-                    value: pack,
-                });
-            }
+                _ => {}
+            },
             _ => {}
         }
         Ok(())
@@ -328,8 +334,8 @@ pub(crate) struct InstanceView<'a> {
     pub model: &'a dyn Model,
     pub instance: std::borrow::Cow<'a, str>,
     pub pack: &'a Pack,
-    pub chained: &'a BTreeMap<(String, String, String), kyubi_core::rules::RuleResult>,
-    pub window: Option<&'a kyubi_core::rules::WindowKey>,
+    pub chained: &'a BTreeMap<(String, String, String), kyubi_rules_contract::rules::RuleResult>,
+    pub window: Option<&'a kyubi_rules_contract::rules::WindowKey>,
     pub chained_refs: &'a BTreeMap<(kyubi_core::Hash32, u32), (RecordRef, kyubi_core::Hash32)>,
     /// This thing's row in the plan's read table, found once for the whole visit.
     pub row: Option<(&'a PlanTable, u32)>,
@@ -392,7 +398,7 @@ impl InstanceView<'_> {
         &self,
         input: &crate::plan::Input,
         at: i64,
-    ) -> Option<&kyubi_core::rules::RuleResult> {
+    ) -> Option<&kyubi_rules_contract::rules::RuleResult> {
         let rule = input.of["result"].as_str()?;
         let instance = self.chained_instance(input, at)?;
         self.chained
@@ -750,7 +756,7 @@ impl View for InstanceView<'_> {
             if let Some(selector) = &self.plan.selector {
                 let selector = expand(selector, &self.plan.lets, cost, self.plan.expression_depth)?;
                 if crate::evaluate::evaluate(&selector, &view, self.pack, at, cost)?.truth()
-                    != kyubi_core::rules::Truth::True
+                    != kyubi_rules_contract::rules::Truth::True
                 {
                     continue;
                 }
@@ -871,7 +877,8 @@ impl View for InstanceView<'_> {
                 .filter_map(|(_, r)| {
                     let (reference, _) = self.chained_refs.get(&(r.result_key, r.revision))?;
                     let value = if r.complete
-                        && (input.uncertain || r.quality != kyubi_core::rules::Quality::Uncertain)
+                        && (input.uncertain
+                            || r.quality != kyubi_rules_contract::rules::Quality::Uncertain)
                     {
                         r.value.clone()
                     } else {
@@ -960,7 +967,7 @@ impl View for InstanceView<'_> {
             value,
             self.window
                 .and_then(|w| match w {
-                    kyubi_core::rules::WindowKey::Span(_, end) => Some(*end),
+                    kyubi_rules_contract::rules::WindowKey::Span(_, end) => Some(*end),
                     _ => None,
                 })
                 .unwrap_or(0),
@@ -1066,7 +1073,7 @@ mod tests {
                 log: kyubi_core::testing::sample_log(),
                 seq: kyubi_core::SeqId::FIRST,
             },
-            value: kyubi_core::context_rows::Snapshot::new("captured".into(), 0),
+            value: kyubi_context_contract::context_rows::Snapshot::new("captured".into(), 0),
         });
         Arc::make_mut(&mut world.indexed)
             .insert(("captured".into(), kyubi_core::Hash32::from_bytes([1; 32])));

@@ -1,5 +1,5 @@
 //! Data-owned UCUM catalogue, attribute units, kind values and state maps.
-use kyubi_core::rules::{Finite, Value};
+use kyubi_rules_contract::rules::{Finite, Value};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -42,6 +42,9 @@ pub enum Error {
     /// Non-finite conversion or malformed core value.
     #[error(transparent)]
     Value(#[from] kyubi_core::ValueError),
+    /// A rules value its owner refuses.
+    #[error("{0}")]
+    Rules(#[from] kyubi_rules_contract::rules::RulesError),
     /// Retains the underlying document parser cause.
     #[error(transparent)]
     Json(#[from] serde_json::Error),
@@ -199,13 +202,13 @@ impl Pack {
     pub fn revision(
         &self,
         previous: Option<kyubi_core::Hash32>,
-    ) -> Result<kyubi_core::rules::RulesPackRevision, Error> {
+    ) -> Result<kyubi_rules_contract::rules::RulesPackRevision, Error> {
         self.validate()?;
         let mut units = Vec::new();
         for (code, u) in &self.units {
             let mut aliases = u.aliases.clone();
             aliases.sort();
-            units.push(kyubi_core::rules::Unit {
+            units.push(kyubi_rules_contract::rules::Unit {
                 code: code.clone(),
                 dimension: u.dimension.clone(),
                 factor: Finite::new(u.factor)?,
@@ -216,7 +219,7 @@ impl Pack {
         let mut attribute_units = Vec::new();
         for (kind, attrs) in &self.attribute_units {
             for (attribute, unit) in attrs {
-                attribute_units.push(kyubi_core::rules::AttributeUnit {
+                attribute_units.push(kyubi_rules_contract::rules::AttributeUnit {
                     kind: kind.clone(),
                     attribute: attribute.clone(),
                     unit: self.resolve(unit)?.0.into(),
@@ -226,7 +229,7 @@ impl Pack {
         let mut kind_values = Vec::new();
         for (kind, attrs) in &self.kind_values {
             for (attribute, value) in attrs {
-                kind_values.push(kyubi_core::rules::KindValue {
+                kind_values.push(kyubi_rules_contract::rules::KindValue {
                     kind: kind.clone(),
                     attribute: attribute.clone(),
                     value: self.literal(value)?,
@@ -237,7 +240,7 @@ impl Pack {
         for (kind, measures) in &self.state_maps {
             for (measure, values) in measures {
                 for (raw, state) in values {
-                    state_maps.push(kyubi_core::rules::StateMap {
+                    state_maps.push(kyubi_rules_contract::rules::StateMap {
                         kind: kind.clone(),
                         measure: measure.clone(),
                         raw: raw.clone(),
@@ -246,7 +249,7 @@ impl Pack {
                 }
             }
         }
-        let mut revision = kyubi_core::rules::RulesPackRevision {
+        let mut revision = kyubi_rules_contract::rules::RulesPackRevision {
             edition: self.edition.clone(),
             previous,
             units,
@@ -255,7 +258,7 @@ impl Pack {
             state_maps,
             digest: kyubi_core::Hash32::from_bytes([0; 32]),
         };
-        revision.digest = kyubi_core::rules::pack_digest(&revision);
+        revision.digest = kyubi_rules_contract::rules::pack_digest(&revision);
         Ok(revision)
     }
 }

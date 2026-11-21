@@ -1,15 +1,30 @@
 //! A package upgrade preserves the logical destination's confirmed prefix.
 #![allow(clippy::unwrap_used)]
 use super::*;
-use kyubi_core::{
-    LogStore as _, SeqId,
+use kyubi_adapter_contract::{
     adapter::{EntryPoint, PackageFile, PackageRepository as _},
     connection_setup::{SetupAdapter, SetupDraft, SetupField, SetupValueKind},
     installed_sources::{InstalledConnection, InstalledSources, RuntimeProfile, SourcePolicy},
+};
+use kyubi_core::{
+    LogStore as _, SeqId,
     testing::{RecordingAlarms, sample_log, sample_records},
 };
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest, Sha256};
+
+/// The owners the program passes, of the kinds this crate's tests can name.
+fn owners() -> kyubi_core::KindOwners {
+    Arc::new(
+        kyubi_business::owners()
+            .into_iter()
+            .chain(kyubi_command_contract::owners())
+            .chain(kyubi_context_contract::owners())
+            .chain(kyubi_history_contract::owners())
+            .chain(kyubi_adapter_contract::owners())
+            .collect(),
+    )
+}
 
 fn install(root: &Path, version: &str) -> InstalledConnection {
     let candidate = root.join(format!("candidate-{version}"));
@@ -18,12 +33,12 @@ fn install(root: &Path, version: &str) -> InstalledConnection {
         "        through=int.from_bytes",
         &format!(
             "        with open(os.path.join(os.environ[{:?}], 'delivered.txt'), 'a') as receipts:\n            receipts.write(''.join(str(int.from_bytes(bytes(e[:8]), 'big'))+'\\n' for e in op['envelopes']))\n        with open(os.path.join(os.environ[{0:?}], 'collector.txt'), 'w') as collector:\n            collector.write(os.environ[{1:?}])\n        through=int.from_bytes",
-            kyubi_core::adapter_source::DATA_DIRECTORY_ENV,
-            kyubi_core::adapter_source::COLLECTOR_ID_ENV,
+            kyubi_adapter_contract::adapter_source::DATA_DIRECTORY_ENV,
+            kyubi_adapter_contract::adapter_source::COLLECTOR_ID_ENV,
         ),
     ).replace(
         "elif name=='maintain': result={'result':'maintained'}",
-        &format!("elif name=='maintain':\n        waiting=os.path.join(os.environ[{:?}], 'maintaining')\n        open(waiting,'w').close()\n        while os.path.exists(waiting): time.sleep(0.001)\n        result={{'result':'maintained'}}", kyubi_core::adapter_source::DATA_DIRECTORY_ENV),
+        &format!("elif name=='maintain':\n        waiting=os.path.join(os.environ[{:?}], 'maintaining')\n        open(waiting,'w').close()\n        while os.path.exists(waiting): time.sleep(0.001)\n        result={{'result':'maintained'}}", kyubi_adapter_contract::adapter_source::DATA_DIRECTORY_ENV),
     );
     std::fs::write(candidate.join("fixture.py"), &script).unwrap();
     let mut delivery: DeliveryPolicy =
@@ -137,6 +152,7 @@ fn prepare(
         &[],
         &sample_log().edge,
         &path,
+        &owners(),
     )
     .unwrap()
     .with_positions(root.join("delivery"))
@@ -328,6 +344,7 @@ async fn collector_delivery_follows_synced_appends_without_reopening_or_waiting_
     let detached = crate::log_view::open_with_policy(
         wal.reader().directory(),
         crate::settings::bootstrap().storage,
+        &Default::default(),
     )
     .unwrap();
     let former = detached.reader();
@@ -423,7 +440,16 @@ fn delivery_start_up_refuses_a_stored_mapping_it_cannot_read() {
     )
     .unwrap();
     let channels = Channels::load(&path).unwrap();
-    let capture = || Pinned::capture(&vec![], &channels, &[], &sample_log().edge, &path);
+    let capture = || {
+        Pinned::capture(
+            &vec![],
+            &channels,
+            &[],
+            &sample_log().edge,
+            &path,
+            &owners(),
+        )
+    };
     // No stored mapping at all still starts, with none.
     assert!(capture().unwrap().mappings.is_empty());
     let store = crate::state::store(&path);

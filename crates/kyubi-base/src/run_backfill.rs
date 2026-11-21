@@ -17,10 +17,12 @@ use std::time::Duration;
 use crate::run_recovery::{
     BackfillJob, BackfillSettings, BackfillWorker, LiveLoad, StoredReadings,
 };
+use kyubi_core::TimeSpan;
 use kyubi_core::{
-    ChannelId, DataGap, DedupeKey, DeviceId, LogId, LogReplay as _, Record, RecordRef, RunId,
-    SeqId, TimeSpan, TimestampMs,
+    ChannelId, DataGap, DeviceId, LogId, LogReplay as _, Record, RecordRef, RunId, SeqId,
+    TimestampMs,
 };
+use kyubi_history_contract::DedupeKey;
 use kyubi_wal::WalReader;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -30,7 +32,7 @@ pub use crate::run_recovery::BackfillOutput;
 /// The keys of the readings the sealing stage sealed lately, per channel.
 #[derive(Debug)]
 pub struct Recent {
-    policy: kyubi_core::configuration::RecoveryPolicy,
+    policy: kyubi_adapter_contract::configuration::RecoveryPolicy,
     keys: Mutex<HashMap<ChannelId, VecDeque<(RunId, DedupeKey)>>>,
 }
 
@@ -41,7 +43,7 @@ impl Default for Recent {
 }
 impl Recent {
     /// Capture the host snapshot once; no settings access occurs per reading.
-    pub fn with_policy(policy: kyubi_core::configuration::RecoveryPolicy) -> Self {
+    pub fn with_policy(policy: kyubi_adapter_contract::configuration::RecoveryPolicy) -> Self {
         Self {
             policy,
             keys: Mutex::new(HashMap::new()),
@@ -218,7 +220,7 @@ impl LiveLoad for QueueLoad {
 /// The gaps in the raw log no `GapRecovery` closes yet, kept up to date by reading only what is
 /// new each time.
 struct Pending {
-    policy: kyubi_core::configuration::RecoveryPolicy,
+    policy: kyubi_adapter_contract::configuration::RecoveryPolicy,
     reader: WalReader,
     log: LogId,
     wanted: HashSet<ChannelId>,
@@ -290,8 +292,9 @@ impl Pending {
                         }
                     }
                 }
-                Record::GapRecovery(link) => {
-                    if let Some(gap) = self.open.remove(&link.gap)
+                _ => {
+                    if let Some(Ok(link)) = envelope.open::<kyubi_history_contract::GapRecovery>()
+                        && let Some(gap) = self.open.remove(&link.gap)
                         && let Some(references) = self.waiting.get_mut(&gap.channel)
                     {
                         references.retain(|at| at != &link.gap);
@@ -300,7 +303,6 @@ impl Pending {
                         }
                     }
                 }
-                _ => {}
             }
             if let Ok(after) = envelope.id().next() {
                 next = after;
@@ -315,8 +317,8 @@ pub struct DeviceBackfill {
     /// Earliest raw position in this endpoint origin scope; None preserves legacy history.
     pub since: Option<SeqId>,
     /// Independent history factory and the exact reviewed ownership scope.
-    pub history: Arc<dyn kyubi_core::adapter_capabilities::HistoryFactory>,
-    pub definition: kyubi_core::adapter_capabilities::SourceDefinition,
+    pub history: Arc<dyn kyubi_adapter_contract::adapter_capabilities::HistoryFactory>,
+    pub definition: kyubi_adapter_contract::adapter_capabilities::SourceDefinition,
     /// Live connection evidence only; never a shared adapter session.
     pub state: Arc<crate::run_sources::DeviceState>,
     /// The device, for the log lines.
@@ -350,7 +352,7 @@ struct RecoverySchedule {
     rescan: Duration,
 }
 impl RecoverySchedule {
-    fn new(policy: kyubi_core::configuration::RecoveryPolicy) -> Self {
+    fn new(policy: kyubi_adapter_contract::configuration::RecoveryPolicy) -> Self {
         let settle = Duration::from_millis(policy.settle_ms.get());
         Self {
             next: tokio::time::Instant::now() + settle,
@@ -373,7 +375,7 @@ impl RecoverySchedule {
 pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
     let policy = b.recent.policy;
     let mut published = b.state.subscribe_link();
-    while *published.borrow_and_update() != kyubi_core::operations::LinkState::Up {
+    while *published.borrow_and_update() != kyubi_adapter_contract::operations::LinkState::Up {
         tokio::select! {
             () = stop.cancelled() => return,
             changed = published.changed() => if changed.is_err() { return },
@@ -429,7 +431,7 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
     let mut schedule = RecoverySchedule::new(policy);
     'schedule: loop {
         // Only while connected: the open gap of a running outage is not asked for.
-        if *published.borrow() == kyubi_core::operations::LinkState::Up
+        if *published.borrow() == kyubi_adapter_contract::operations::LinkState::Up
             && tokio::time::Instant::now() >= schedule.next
         {
             pending.advance(crate::log_view::now()).await;
@@ -465,7 +467,7 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
                 }
                 schedule.reconnected();
             }
-            () = schedule.wait(), if *published.borrow() == kyubi_core::operations::LinkState::Up => {}
+            () = schedule.wait(), if *published.borrow() == kyubi_adapter_contract::operations::LinkState::Up => {}
         }
     }
     drop(jobs);
@@ -491,9 +493,10 @@ mod tests {
 
     use kyubi_core::testing::RecordingAlarms;
     use kyubi_core::{
-        ChannelAddress, DedupeMatch, DedupeWindow, EdgeId, LateDelivery, LogStore as _, MonoNs,
-        Payload, PayloadEncoding, RawReading, SourceChannel,
+        ChannelAddress, EdgeId, LateDelivery, LogStore as _, MonoNs, Payload, PayloadEncoding,
+        RawReading, SourceChannel,
     };
+    use kyubi_history_contract::{DedupeMatch, DedupeWindow};
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 
     use super::*;
@@ -858,7 +861,7 @@ mod tests {
             .await
             .unwrap();
         let mut pending = Pending {
-            policy: kyubi_core::configuration::RecoveryPolicy::default(),
+            policy: kyubi_adapter_contract::configuration::RecoveryPolicy::default(),
             reader: writer.reader(),
             log,
             wanted: HashSet::from([channel().id()]),

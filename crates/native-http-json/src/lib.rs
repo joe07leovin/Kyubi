@@ -8,11 +8,8 @@ pub mod canonical;
 pub mod host;
 pub mod simulator;
 
-use kyubi_core::{
-    adapter::*,
-    business::{self, IdentityPart, Revision},
-    connection_setup::SetupAdapter,
-};
+use kyubi_adapter_contract::submission::{IdentityPart, Revision};
+use kyubi_adapter_contract::{adapter::*, connection_setup::SetupAdapter};
 use kyubi_ingest_json::{
     business_reader::Limits,
     plugin::read::{DecodedPage, PageBinding},
@@ -89,7 +86,7 @@ impl Header {
             return Err("Header name is empty".into());
         }
         let reference = |r: &str| {
-            kyubi_core::credentials::reference_parts(r)
+            kyubi_credentials::reference_parts(r)
                 .map(|_| ())
                 .map_err(|_| format!("Header {} needs a provider:name reference", self.name))
         };
@@ -880,7 +877,8 @@ pub fn with_mapping(settings: &Value, mapping: &[u8]) -> Result<Value, String> {
     let fields = settings
         .as_object_mut()
         .ok_or("Settings are not an object")?;
-    let digest = kyubi_core::business::payload_digest(mapping).map_err(|e| e.to_string())?;
+    let digest =
+        kyubi_adapter_contract::submission::payload_digest(mapping).map_err(|e| e.to_string())?;
     fields.insert("mapping_sha256".into(), json!(digest.to_string()));
     if let Some(select) = select {
         fields.insert("select_list".into(), json!(select_list(mapping, &select)?));
@@ -940,7 +938,8 @@ pub fn binding(settings: &Value) -> Result<PageBinding, String> {
         scope: part("scope")?,
         instance: part("instance")?,
         entity_kind: IdentityPart::new(kind).map_err(|e| e.to_string())?,
-        config_digest: kyubi_core::business::payload_digest(&digest).map_err(|e| e.to_string())?,
+        config_digest: kyubi_adapter_contract::submission::payload_digest(&digest)
+            .map_err(|e| e.to_string())?,
     })
 }
 
@@ -1104,11 +1103,13 @@ pub fn decode(
             let bytes = canonical::encode(raw)
                 .map_err(|_| "Record cannot be re-encoded canonically")?
                 .into_bytes();
-            entry.identity.revision =
-                Revision::Content(business::payload_digest(&bytes).map_err(|e| e.to_string())?);
-            entry.content_digest = business::content_digest(
-                business::Operation::Upsert,
-                business::PayloadKind::Json,
+            entry.identity.revision = Revision::Content(
+                kyubi_adapter_contract::submission::payload_digest(&bytes)
+                    .map_err(|e| e.to_string())?,
+            );
+            entry.content_digest = kyubi_adapter_contract::submission::content_digest(
+                kyubi_adapter_contract::submission::Operation::Upsert,
+                kyubi_adapter_contract::submission::PayloadKind::Json,
                 &bytes,
             )
             .map_err(|e| e.to_string())?;

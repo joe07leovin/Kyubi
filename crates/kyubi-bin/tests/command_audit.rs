@@ -1,7 +1,8 @@
 //! Command records remain inspectable with existing read/verify CLI commands.
 #![allow(clippy::unwrap_used)]
+use kyubi_command_contract::testing as f;
 use kyubi_core::LogStore;
-use kyubi_core::testing::{RecordingAlarms, command as f};
+use kyubi_core::testing::RecordingAlarms;
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use std::process::Command;
 use std::sync::Arc;

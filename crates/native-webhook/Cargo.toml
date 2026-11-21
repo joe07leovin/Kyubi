@@ -11,9 +11,12 @@ package = true
 name = "native-webhook"
 path = "src/main.rs"
 [dependencies]
+kyubi-credentials.workspace = true
+kyubi-adapter-contract.workspace = true
 kyubi-http-sink = { path = "../kyubi-http-sink" }
 kyubi-sql-sink = { path = "../kyubi-sql-sink" }
 kyubi-core.workspace = true
+kyubi-sink-context.workspace = true
 kyubi-sink-process.workspace = true
 kyubi-process.workspace = true
 async-trait.workspace = true

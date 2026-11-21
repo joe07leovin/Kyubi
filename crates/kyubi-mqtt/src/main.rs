@@ -1,9 +1,8 @@
 //! Installed publisher executable. The collector never constructs a broker transport.
 use async_trait::async_trait;
-use kyubi_core::{
-    Envelope, LogId, SeqId, adapter_sink::MappingRow, connection_setup::SetupDraft,
-    credentials::CredentialValues,
-};
+use kyubi_adapter_contract::{adapter_sink::MappingRow, connection_setup::SetupDraft};
+use kyubi_core::{Envelope, LogId, SeqId};
+use kyubi_credentials::CredentialValues;
 use kyubi_mqtt::{
     BrokerAddr, Credentials, MqttKokonoeTransport, MqttKokonoeTransportBuilder, TlsOptions,
     package::{self, Format, Package},
@@ -17,8 +16,11 @@ struct Native {
 }
 #[async_trait]
 impl Backend for Native {
-    fn context_capable(&self) -> bool {
-        self.package.as_ref().is_some_and(Backend::context_capable)
+    fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
+        self.package
+            .as_ref()
+            .map(Backend::speaks)
+            .unwrap_or_default()
     }
     fn window(&mut self, in_flight: std::num::NonZeroUsize) -> std::num::NonZeroUsize {
         match self.package.as_mut() {
@@ -26,7 +28,7 @@ impl Backend for Native {
             None => in_flight,
         }
     }
-    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+    fn peer_versions(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         self.package
             .as_ref()
             .map(Backend::peer_versions)
@@ -183,7 +185,7 @@ fn run() -> Result<(), String> {
     if !args.is_empty() {
         return Err("Unexpected package arguments".into());
     }
-    let directory = std::env::var_os(kyubi_core::adapter_source::DATA_DIRECTORY_ENV)
+    let directory = std::env::var_os(kyubi_adapter_contract::adapter_source::DATA_DIRECTORY_ENV)
         .map(PathBuf::from)
         .ok_or("Package data directory missing")?;
     let mut native = Native {
@@ -264,14 +266,14 @@ mod context_capability_tests {
                 package: None,
                 directory: directory.path().into(),
             };
-            assert!(!native.context_capable());
+            assert!(native.speaks().is_empty());
             native.package = Some(Package::new(
                 format,
                 package::policy().unwrap(),
                 native.directory.clone(),
                 None,
             ));
-            assert!(native.context_capable());
+            assert!(!native.speaks().is_empty());
             let manifest =
                 package::manifest(format, "fixture.exe".into(), "0".repeat(64), 1).unwrap();
             assert!(
@@ -279,15 +281,10 @@ mod context_capability_tests {
                     .sink
                     .unwrap()
                     .capabilities
-                    .contains(&kyubi_core::adapter_sink::Capability::Context)
+                    .contains(&kyubi_adapter_contract::adapter_sink::Capability::Context)
             );
             let mut peers = native.peer_versions();
-            if native.context_capable() {
-                peers.push(kyubi_core::adapter_versions::PeerVersion {
-                    label: kyubi_core::context_rows::LABEL.into(),
-                    version: Some(kyubi_core::context_rows::VERSION.into()),
-                });
-            }
+            peers.extend(native.speaks());
             manifest.compatibility.check_peer(&peers).unwrap();
         }
     }

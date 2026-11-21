@@ -35,12 +35,12 @@ pub(crate) struct DeviceState {
     pub sealed_through: std::sync::atomic::AtomicI64,
     pub down_since: std::sync::atomic::AtomicI64,
     link: AtomicU8,
-    history_link: tokio::sync::watch::Sender<kyubi_core::operations::LinkState>,
+    history_link: tokio::sync::watch::Sender<kyubi_adapter_contract::operations::LinkState>,
     pub reconfiguring: AtomicBool,
     reading: AtomicBool,
     expected: std::collections::HashSet<kyubi_core::ChannelId>,
     seen: std::sync::Mutex<std::collections::HashSet<kyubi_core::ChannelId>>,
-    readiness: kyubi_core::installed_sources::SourceReadiness,
+    readiness: kyubi_adapter_contract::installed_sources::SourceReadiness,
 }
 impl DeviceState {
     pub fn new(id: DeviceId) -> Self {
@@ -56,7 +56,7 @@ impl DeviceState {
             down_since: std::sync::atomic::AtomicI64::new(i64::MIN),
             link: AtomicU8::new(0),
             history_link: tokio::sync::watch::channel(
-                kyubi_core::operations::LinkState::Connecting,
+                kyubi_adapter_contract::operations::LinkState::Connecting,
             )
             .0,
             reconfiguring: AtomicBool::new(false),
@@ -93,7 +93,7 @@ impl DeviceState {
     }
     pub fn with_readiness(
         mut self,
-        readiness: kyubi_core::installed_sources::SourceReadiness,
+        readiness: kyubi_adapter_contract::installed_sources::SourceReadiness,
     ) -> Self {
         self.readiness = readiness;
         self
@@ -118,12 +118,15 @@ impl DeviceState {
         }
     }
     pub fn fail(&self) {
-        kyubi_core::operations::LinkObserver::link(self, kyubi_core::operations::LinkState::Failed);
+        kyubi_adapter_contract::operations::LinkObserver::link(
+            self,
+            kyubi_adapter_contract::operations::LinkState::Failed,
+        );
         self.link.store(3, Ordering::Release);
     }
     pub fn subscribe_link(
         &self,
-    ) -> tokio::sync::watch::Receiver<kyubi_core::operations::LinkState> {
+    ) -> tokio::sync::watch::Receiver<kyubi_adapter_contract::operations::LinkState> {
         self.history_link.subscribe()
     }
     pub fn word(&self) -> &'static str {
@@ -227,7 +230,7 @@ impl Handle {
 }
 pub(crate) fn channel(
     stop: CancellationToken,
-    policy: kyubi_core::configuration::ConfigurationPolicy,
+    policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
 ) -> Result<(Handle, Supervisor)> {
     policy.validate()?;
     let (commands, receiver) = mpsc::channel(policy.supervision.control_queue.get());
@@ -250,7 +253,7 @@ pub(crate) fn channel(
     ))
 }
 pub(crate) struct Supervisor {
-    policy: kyubi_core::configuration::ConfigurationPolicy,
+    policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     receiver: mpsc::Receiver<Change>,
     states: States,
     stop: CancellationToken,
@@ -476,7 +479,7 @@ pub(crate) fn failure(joined: Result<FeedOutcome, tokio::task::JoinError>) -> Op
 async fn previous_source(
     reader: &(impl kyubi_core::LogReplay + Sync),
     device: &DeviceId,
-    policy: kyubi_core::configuration::CollectorPolicy,
+    policy: kyubi_adapter_contract::configuration::CollectorPolicy,
 ) -> Result<Option<(RecordRef, SourceLifecycle)>> {
     let Some(head) = reader.head() else {
         return Ok(None);
@@ -552,15 +555,15 @@ async fn previous_source(
     }
 }
 
-impl kyubi_core::operations::LinkObserver for DeviceState {
+impl kyubi_adapter_contract::operations::LinkObserver for DeviceState {
     fn retry(&self, cause: Option<&str>, next_try: Option<kyubi_core::TimestampMs>) {
         if let Ok(mut state) = self.retry.lock() {
             *state = (cause.map(str::to_owned), next_try);
         }
     }
 
-    fn versions(&self, versions: &[kyubi_core::adapter_versions::PeerVersion]) {
-        kyubi_core::operations::LinkObserver::versions(&self.metrics, versions);
+    fn versions(&self, versions: &[kyubi_adapter_contract::adapter_versions::PeerVersion]) {
+        kyubi_adapter_contract::operations::LinkObserver::versions(&self.metrics, versions);
     }
     fn outage_since(&self, since: Option<kyubi_core::TimestampMs>) {
         self.down_since.store(
@@ -568,8 +571,8 @@ impl kyubi_core::operations::LinkObserver for DeviceState {
             Ordering::Release,
         );
     }
-    fn link(&self, state: kyubi_core::operations::LinkState) {
-        kyubi_core::operations::LinkObserver::link(&self.metrics, state);
+    fn link(&self, state: kyubi_adapter_contract::operations::LinkState) {
+        kyubi_adapter_contract::operations::LinkObserver::link(&self.metrics, state);
         self.history_link.send_replace(state);
     }
 }

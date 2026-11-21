@@ -8,9 +8,16 @@ publish.workspace = true
 
 [features]
 default = []
-native-sdk = ["dep:async-opcua", "dep:kyubi-core", "dep:serde", "dep:toml"]
+native-sdk = [
+    "dep:async-opcua",
+    "dep:kyubi-core",
+    "dep:kyubi-adapter-contract",
+    "dep:serde",
+    "dep:toml",
+]
 
 [dependencies]
+kyubi-adapter-contract = { workspace = true, optional = true }
 async-opcua = { workspace = true, features = ["client"], optional = true }
 kyubi-core = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }

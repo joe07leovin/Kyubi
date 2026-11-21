@@ -909,6 +909,7 @@ fn scan(
             SEGMENT_HEADER_LEN as u64,
             size,
             config.read_policy.reader_chunk_bytes.get(),
+            config.owners.clone(),
         );
         let mut offset = SEGMENT_HEADER_LEN as u64;
         let mut last_id = None;

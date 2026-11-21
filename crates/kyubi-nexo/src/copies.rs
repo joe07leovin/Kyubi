@@ -36,6 +36,7 @@ pub struct WalCopies {
     clock: Arc<dyn Clock>,
     alarms: Arc<dyn AlarmSink>,
     writers: BTreeMap<LogId, WalWriter<Importing>>,
+    owners: kyubi_core::KindOwners,
 }
 impl std::fmt::Debug for WalCopies {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -52,7 +53,15 @@ impl WalCopies {
             clock,
             alarms,
             writers: BTreeMap::new(),
+            owners: kyubi_core::KindOwners::default(),
         }
+    }
+
+    /// The owners of record kinds the core does not open, from the composition root: copies
+    /// of envelopes sealed before open records keep their exact site.
+    pub fn with_owners(mut self, owners: kyubi_core::KindOwners) -> Self {
+        self.owners = owners;
+        self
     }
     async fn writer(&mut self, log: &LogId) -> Result<&mut WalWriter<Importing>, Error> {
         if !self.writers.contains_key(log) {
@@ -71,6 +80,7 @@ impl WalCopies {
                 self.alarms.clone(),
             )
             .policy(self.settings.storage)
+            .owners(self.owners.clone())
             .max_batch_bytes(self.settings.request_bytes.get())
             .max_batch_records(self.settings.batch_records.get())
             .clock(Arc::new(move || {

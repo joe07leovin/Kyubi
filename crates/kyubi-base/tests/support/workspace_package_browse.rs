@@ -1,7 +1,9 @@
 //! Exercise the real workspace entry port, including the entry-built process host.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
-use kyubi_core::adapter_capabilities::{Browse, BrowseFactory, BrowsePage, SourceDefinition};
+use kyubi_adapter_contract::adapter_capabilities::{
+    Browse, BrowseFactory, BrowsePage, SourceDefinition,
+};
 use std::sync::atomic::AtomicUsize;
 
 pub(super) const WAIT: Duration = Duration::from_secs(15); // Disposable fixture deadlines only.
@@ -29,7 +31,7 @@ pub(super) fn installed_fixture() -> (tempfile::TempDir, PathBuf) {
     installed_fixture_mode("capabilities-browse-issues")
 }
 pub(super) fn installed_fixture_mode(mode: &str) -> (tempfile::TempDir, PathBuf) {
-    use kyubi_core::adapter::PackageRepository as _;
+    use kyubi_adapter_contract::adapter::PackageRepository as _;
     use sha2::Digest as _;
     let (temporary, config, _) = super::super::catalog::fixture();
     let policy = crate::settings::effective(&config).unwrap();
@@ -49,7 +51,8 @@ pub(super) fn installed_fixture_mode(mode: &str) -> (tempfile::TempDir, PathBuf)
         "entry":{"kind":"runtime","runtime":"fixture-python","artifact":"source.py","arguments":[]},
         "files":[{"path":"source.py","sha256":kyubi_core::Hash32::from_bytes(sha2::Sha256::digest(artifact).into()).to_string(),"bytes":artifact.len()}]
     });
-    let manifest: kyubi_core::adapter::AdapterManifest = serde_json::from_value(manifest).unwrap();
+    let manifest: kyubi_adapter_contract::adapter::AdapterManifest =
+        serde_json::from_value(manifest).unwrap();
     std::fs::write(
         package.join("adapter.toml"),
         toml::to_string(&manifest).unwrap(),
@@ -68,7 +71,7 @@ pub(super) fn installed_fixture_mode(mode: &str) -> (tempfile::TempDir, PathBuf)
         std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
             .expect("set the disposable Python fixture interpreter"),
     );
-    let runtime = kyubi_core::installed_sources::RuntimeProfile {
+    let runtime = kyubi_adapter_contract::installed_sources::RuntimeProfile {
         id: "fixture-python".into(),
         executable: python.to_str().unwrap().into(),
         sha256: kyubi_config::installed_sources::fingerprint(
@@ -85,7 +88,7 @@ pub(super) fn installed_fixture_mode(mode: &str) -> (tempfile::TempDir, PathBuf)
     };
     let mut document: toml::Value =
         toml::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
-    let mut sources: Vec<kyubi_core::installed_sources::InstalledConnection> =
+    let mut sources: Vec<kyubi_adapter_contract::installed_sources::InstalledConnection> =
         document["source"].clone().try_into().unwrap();
     for source in &mut sources {
         source.adapter = installed.manifest.id.clone();
@@ -300,7 +303,7 @@ impl Browse for ControlledSession {
         let source = wire
             .source_channel(&DeviceId::new(&self.definition.connection.id).unwrap())
             .unwrap();
-        let named = kyubi_core::adapter_capabilities::DiscoveredChannel {
+        let named = kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel {
             channel: wire,
             name: "source-name".into(),
             display_name: "Readable source".into(),

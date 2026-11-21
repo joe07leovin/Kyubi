@@ -170,7 +170,8 @@ pub(crate) fn visit_with_policy(
     snapshot: &Published,
     from: SeqId,
     visit: &mut dyn FnMut(Envelope) -> bool,
-    policy: kyubi_core::configuration::StoragePolicy,
+    policy: kyubi_adapter_contract::configuration::StoragePolicy,
+    owners: &kyubi_core::KindOwners,
 ) -> Result<(), ReadFailure> {
     let Some(head) = snapshot.head else {
         return Ok(());
@@ -227,7 +228,13 @@ pub(crate) fn visit_with_policy(
             expected = Some(header.first_id);
         }
         let mut reader = SegmentReader {
-            cursor: FrameCursor::new(file, offset, info.len, policy.reader_chunk_bytes.get()),
+            cursor: FrameCursor::new(
+                file,
+                offset,
+                info.len,
+                policy.reader_chunk_bytes.get(),
+                owners.clone(),
+            ),
             path: info.path.clone(),
             segment: info.first_id,
         };
@@ -310,7 +317,8 @@ pub(crate) struct AlarmTarget {
     pub(crate) log: LogId,
     pub(crate) alarms: Arc<dyn AlarmSink>,
     pub(crate) clock: Clock,
-    pub(crate) policy: kyubi_core::configuration::StoragePolicy,
+    pub(crate) policy: kyubi_adapter_contract::configuration::StoragePolicy,
+    pub(crate) owners: kyubi_core::KindOwners,
 }
 
 /// Streams envelopes `from..=head` of a snapshot, read on the blocking pool
@@ -347,6 +355,7 @@ impl Stream for ReplayStream {
                     from,
                     &mut |envelope| tx.blocking_send(Ok(envelope)).is_ok(),
                     target.policy,
+                    &target.owners,
                 );
                 if let Err(failure) = result {
                     raise(&failure, &target.log, target.alarms.as_ref(), &target.clock);

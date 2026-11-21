@@ -1,11 +1,11 @@
 //! Installed, outbound-only sealed-log link. The host owns retries and its durable bookmark.
 use async_trait::async_trait;
-use kyubi_core::adapter::{AdapterManifest, PackageFile};
-use kyubi_core::adapter_sink::{DeliveryPolicy, MappingRow};
-use kyubi_core::adapter_versions::{Compatibility, PeerVersion};
-use kyubi_core::connection_setup::{SetupAdapter, SetupDraft};
-use kyubi_core::credentials::{CredentialDeclaration, CredentialValues};
+use kyubi_adapter_contract::adapter::{AdapterManifest, PackageFile};
+use kyubi_adapter_contract::adapter_sink::{DeliveryPolicy, MappingRow};
+use kyubi_adapter_contract::adapter_versions::{Compatibility, PeerVersion};
+use kyubi_adapter_contract::connection_setup::{SetupAdapter, SetupDraft};
 use kyubi_core::{Envelope, LogId, SeqId};
+use kyubi_credentials::{CredentialDeclaration, CredentialValues};
 use kyubi_engine_api::link::{Reply, Request};
 use kyubi_engine_api::{LogName, Name};
 use kyubi_sink_process::server::Backend;
@@ -19,10 +19,10 @@ pub enum Error {
     Document(String),
     /// The settings do not match the package's declared setup.
     #[error("Package setup: {0}")]
-    Setup(#[from] kyubi_core::connection_setup::SetupError),
+    Setup(#[from] kyubi_adapter_contract::connection_setup::SetupError),
     /// The selected peer versions are not compatible.
     #[error("Package versions: {0}")]
-    Version(#[from] kyubi_core::adapter_versions::VersionError),
+    Version(#[from] kyubi_adapter_contract::adapter_versions::VersionError),
     /// Invalid settings or a mismatched confirmation.
     #[error("Link refused: {0}")]
     Refused(&'static str),
@@ -129,7 +129,7 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         compatibility()?,
     )
     .map_err(Error::Document)?;
-    kyubi_sink_process::package::enable_context(&mut manifest).map_err(Error::Document)?;
+    kyubi_sink_context::enable(&mut manifest).map_err(Error::Document)?;
     Ok(manifest)
 }
 fn setting<'a>(settings: &'a SetupDraft, key: &str) -> Result<&'a str, Error> {
@@ -299,7 +299,7 @@ impl Native {
             .exchange(Request::Import {
                 log: LogName(session.log.clone()),
                 site: session.site.clone(),
-                envelopes: envelopes.iter().map(Envelope::to_bytes).collect(),
+                envelopes: envelopes.iter().map(Envelope::to_wire).collect(),
             })
             .await?;
         match response {
@@ -318,8 +318,8 @@ fn policy_material() -> Result<NonZeroUsize, Error> {
 }
 #[async_trait]
 impl Backend for Native {
-    fn context_capable(&self) -> bool {
-        true
+    fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
+        kyubi_sink_context::speaks()
     }
     fn peer_versions(&self) -> Vec<PeerVersion> {
         self.peers.clone()

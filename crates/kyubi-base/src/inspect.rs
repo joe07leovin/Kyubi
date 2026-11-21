@@ -1,6 +1,10 @@
 //! Browser adapter over the existing detached WAL reader. No repair, sealing or protocol sessions.
-use kyubi_core::command_execution::ExecutionEvent;
-use kyubi_core::{inspect::*, *};
+use kyubi_adapter_contract::inspect::*;
+use kyubi_business::business::BusinessObservation;
+use kyubi_business::business_action_audit::BusinessActionAudit;
+use kyubi_business::business_execution::BusinessExecutionRecord;
+use kyubi_command_contract::command_execution::ExecutionEvent;
+use kyubi_core::*;
 use kyubi_wal::WalReader;
 use std::{
     collections::HashMap,
@@ -88,7 +92,7 @@ impl BusinessIndex {
         after: Option<SeqId>,
         filter: &Filter,
         head: Option<SeqId>,
-        policy: kyubi_core::configuration::InspectionPolicy,
+        policy: kyubi_adapter_contract::configuration::InspectionPolicy,
         resources: &Resources,
     ) -> Result<Option<Page>, InspectError> {
         let Some(anchor) = self.through.filter(|anchor| after < Some(anchor.id())) else {
@@ -103,7 +107,7 @@ impl BusinessIndex {
             .enumerate()
         {
             let row = read_one(reader, id)?
-                .filter(|row| matches!(row.record(), Record::BusinessObservation(_)))
+                .filter(|row| BusinessObservation::is(&row.kind()))
                 .ok_or_else(|| {
                     InspectError::ReadFailed(format!("Indexed business record {id} is unavailable"))
                 })?;
@@ -131,10 +135,11 @@ impl BusinessIndex {
 pub(crate) struct Backend {
     config: PathBuf,
     business: bool,
-    policy: kyubi_core::configuration::InspectionPolicy,
+    policy: kyubi_adapter_contract::configuration::InspectionPolicy,
     diagnostics: tracing::Dispatch,
     readers: HashMap<LogKind, WalReader>,
     business_index: BusinessIndex,
+    owners: kyubi_core::KindOwners,
 }
 impl Backend {
     pub(crate) fn with_capacity(
@@ -150,19 +155,25 @@ impl Backend {
     }
     pub(crate) fn with_policy(
         mut self,
-        policy: kyubi_core::configuration::InspectionPolicy,
+        policy: kyubi_adapter_contract::configuration::InspectionPolicy,
     ) -> Self {
         self.policy = policy;
+        self
+    }
+    /// The owners of record kinds the core does not open, from the program.
+    pub(crate) fn with_owners(mut self, owners: kyubi_core::KindOwners) -> Self {
+        self.owners = owners;
         self
     }
     pub fn new(config: &Path) -> Self {
         Self {
             config: config.into(),
             business: false,
-            policy: kyubi_core::configuration::InspectionPolicy::default(),
+            policy: kyubi_adapter_contract::configuration::InspectionPolicy::default(),
             diagnostics: tracing::dispatcher::get_default(Clone::clone),
             readers: HashMap::new(),
             business_index: BusinessIndex::default(),
+            owners: kyubi_core::KindOwners::default(),
         }
     }
     fn business_log_dir(&self) -> Result<Option<PathBuf>, InspectError> {
@@ -222,7 +233,7 @@ impl Backend {
             let storage = crate::settings::effective(&self.config)
                 .map_err(|e| InspectError::ReadFailed(format!("{e:#}")))?
                 .storage;
-            let reader = crate::log_view::open_with_policy(&path, storage)
+            let reader = crate::log_view::open_with_policy(&path, storage, &self.owners)
                 .map_err(|e| InspectError::ReadFailed(format!("{e:#}")))?;
             if reader.log().kind != kind {
                 return Err(InspectError::ReadFailed("foreign log kind".into()));
@@ -287,7 +298,7 @@ impl EvidenceRead for Backend {
                 }
                 scanned += 1;
                 through = Some(row.id());
-                let business = matches!(row.record(), Record::BusinessObservation(_));
+                let business = BusinessObservation::is(&row.kind());
                 if extend {
                     checkpoint = Some(ChainHead::of(&row));
                     if business {
@@ -323,7 +334,7 @@ impl EvidenceRead for Backend {
 }
 fn clipped(
     value: impl std::fmt::Display,
-    policy: kyubi_core::configuration::InspectionPolicy,
+    policy: kyubi_adapter_contract::configuration::InspectionPolicy,
 ) -> String {
     {
         let mut out = String::new();
@@ -340,7 +351,7 @@ fn clipped(
 // Bounded structural presentation for any JSON business adapter; no vendor field assumptions.
 fn structured_fields(
     value: &serde_json::Value,
-    policy: kyubi_core::configuration::InspectionPolicy,
+    policy: kyubi_adapter_contract::configuration::InspectionPolicy,
     fields: &mut Vec<(String, String)>,
 ) {
     use std::collections::VecDeque;
@@ -401,10 +412,11 @@ fn preview(log: &LogId, row: &Envelope) -> Evidence {
     preview_with_policy(
         log,
         row,
-        kyubi_core::configuration::InspectionPolicy::default(),
+        kyubi_adapter_contract::configuration::InspectionPolicy::default(),
     )
 }
-type Resources = std::collections::BTreeMap<String, kyubi_core::business_presentation::Resource>;
+type Resources =
+    std::collections::BTreeMap<String, kyubi_business::business_presentation::Resource>;
 fn resources(config: &Path) -> Result<Resources, InspectError> {
     (|| -> anyhow::Result<Resources> {
         let channels = crate::workspace::load(config)?;
@@ -414,7 +426,7 @@ fn resources(config: &Path) -> Result<Resources, InspectError> {
             policy.packages,
         )
         .map_err(anyhow::Error::msg)?;
-        use kyubi_core::adapter::PackageRepository;
+        use kyubi_adapter_contract::adapter::PackageRepository;
         let mut resources = Resources::new();
         for package in packages.installed().map_err(anyhow::Error::msg)? {
             if !channels
@@ -425,7 +437,10 @@ fn resources(config: &Path) -> Result<Resources, InspectError> {
             {
                 continue;
             }
-            if let Some(presentation) = package.manifest.business {
+            if let Some(presentation) = package
+                .manifest
+                .section::<kyubi_business::business_presentation::Declaration>(
+            )? {
                 for (id, resource) in presentation.resources {
                     anyhow::ensure!(
                         resources.get(&id).is_none_or(|old| old == &resource),
@@ -442,16 +457,16 @@ fn resources(config: &Path) -> Result<Resources, InspectError> {
 fn preview_declared(
     log: &LogId,
     envelope: &Envelope,
-    policy: kyubi_core::configuration::InspectionPolicy,
+    policy: kyubi_adapter_contract::configuration::InspectionPolicy,
     resources: &Resources,
 ) -> Evidence {
     let mut evidence = preview_with_policy(log, envelope, policy);
-    if let Record::BusinessObservation(observation) = envelope.record()
+    if let Some(Ok(observation)) = envelope.open::<BusinessObservation>()
         && let Some(resource) = resources.get(observation.identity.entity_kind.as_str())
         && let Some(business) = &mut evidence.business
     {
         business.resource = resource.label.clone();
-        if observation.payload_kind == kyubi_core::business::PayloadKind::Json
+        if observation.payload_kind == kyubi_adapter_contract::submission::PayloadKind::Json
             && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&observation.payload)
         {
             let field = |pointer: &str| {
@@ -490,7 +505,7 @@ fn preview_declared(
 fn preview_with_policy(
     log: &LogId,
     row: &Envelope,
-    policy: kyubi_core::configuration::InspectionPolicy,
+    policy: kyubi_adapter_contract::configuration::InspectionPolicy,
 ) -> Evidence {
     let mut e = Evidence {
         reference: RecordRef {
@@ -499,7 +514,7 @@ fn preview_with_policy(
         },
         hash: *row.hash(),
         previous: *row.prev_hash(),
-        kind: row.record().kind(),
+        kind: row.kind(),
         at: None,
         device: None,
         channel: None,
@@ -516,16 +531,6 @@ fn preview_with_policy(
     let mut fields = Vec::new();
     let mut structured = Vec::new();
     match row.record() {
-        Record::ContextSnapshot(s) => {
-            e.at = Some(kyubi_core::TimestampMs::new(s.valid_from));
-            e.summary = format!(
-                "Context {} · {} types · {} things",
-                s.version,
-                s.schema.len(),
-                s.things.len()
-            );
-            fields.push(("Context version", s.version.clone()));
-        }
         Record::RawPayload(r) => {
             e.at = Some(r.t_wall);
             e.device = Some(r.channel.device.to_string());
@@ -581,10 +586,6 @@ fn preview_with_policy(
                 ("Detected ms", g.detected_at.get().to_string()),
             ]);
         }
-        Record::AccessAudit(a) => {
-            e.at = Some(a.at);
-            e.summary = a.to_string();
-        }
         Record::TranslationTableRevision(r) => {
             e.at = Some(r.at);
             e.summary = r.to_string();
@@ -594,106 +595,183 @@ fn preview_with_policy(
                 ("Changed", r.changed.clone()),
             ]);
         }
-        Record::RuntimeConfig(r) => {
-            e.at = Some(r.at);
-            e.summary = r.to_string();
-            fields.extend([
-                ("Actor", r.by.to_string()),
-                ("Candidate", r.to.to_string()),
-                ("Previous", format!("{:?}", r.from)),
-                ("Reason", r.reason.clone()),
-            ]);
-            e.links.extend(r.imported.clone());
-        }
-        Record::Rules(r) => {
-            e.summary = format!("{:?}", r.kind());
-        }
-        Record::BusinessExecution(r) => {
-            e.at = Some(r.at());
-            e.summary = r.to_string();
-            fields.push(("Actor", r.actor().to_string()));
-            e.links.push(r.request_ref().clone());
-            use kyubi_core::business_execution::BusinessExecutionEvent;
-            match r.event() {
-                BusinessExecutionEvent::Intent { approval, baseline } => {
-                    e.links.extend([approval.clone(), baseline.record.clone()]);
-                }
-                BusinessExecutionEvent::ManualCheckRequired { previous }
-                | BusinessExecutionEvent::Outcome { previous, .. } => {
-                    e.links.push(previous.clone())
-                }
-                BusinessExecutionEvent::Confirmed { previous, evidence } => {
-                    e.links.extend([previous.clone(), evidence.record.clone()]);
-                }
-            }
-        }
-        Record::BusinessActionAudit(r) => {
-            e.at = Some(r.at());
-            e.summary = r.to_string();
-            fields.push(("Actor", r.actor().to_string()));
-            e.links.extend(r.request_ref().cloned());
-            e.links.extend(r.observation_ref().cloned());
-            if let Some(request) = r.request() {
-                e.command = Some(request.id().as_str().to_owned());
-                fields.extend([
-                    ("Command", request.id().as_str().into()),
-                    ("Source", request.target().instance.as_str().into()),
-                    ("Resource", request.target().external_id.as_str().into()),
-                    ("Action", request.action().as_str().into()),
-                    ("Policy", request.context().policy.to_string()),
-                    ("Parameters bytes", request.parameters().len().to_string()),
-                ]);
-            }
-        }
-        Record::BusinessObservation(r) => {
-            e.at = Some(r.received_at);
-            let business = BusinessPreview {
-                group: BusinessGroup {
-                    scope: r.identity.scope.as_str().into(),
-                    instance: r.identity.instance.as_str().into(),
-                    entity: r.identity.entity_kind.as_str().into(),
-                },
-                external_id: r.identity.external_id.as_str().into(),
-                resource: r.identity.entity_kind.as_str().into(),
-                label: r.identity.external_id.as_str().into(),
-                status: None,
-                deleted: r.operation == kyubi_core::business::Operation::Deleted,
-            };
-            e.summary = format!(
-                "business {}/{} {}",
-                r.identity.scope.as_str(),
-                r.identity.instance.as_str(),
-                r.identity.external_id.as_str()
-            );
-            if r.payload_kind == kyubi_core::business::PayloadKind::Json
-                && let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&r.payload)
+        Record::Unknown(unknown) => {
+            if let Some(Ok(r)) =
+                row.open::<kyubi_adapter_contract::runtime_config::RuntimeConfigChange>()
             {
-                structured_fields(&payload, policy, &mut structured);
+                e.at = Some(r.at);
+                e.summary = r.to_string();
+                fields.extend([
+                    ("Actor", r.by.to_string()),
+                    ("Candidate", r.to.to_string()),
+                    ("Previous", format!("{:?}", r.from)),
+                    ("Reason", r.reason.clone()),
+                ]);
+                e.links.extend(r.imported.clone());
+            } else if let Some(Ok(r)) = row.open::<BusinessExecutionRecord>() {
+                e.at = Some(r.at());
+                e.summary = r.to_string();
+                fields.push(("Actor", r.actor().to_string()));
+                e.links.push(r.request_ref().clone());
+                use kyubi_business::business_execution::BusinessExecutionEvent;
+                match r.event() {
+                    BusinessExecutionEvent::Intent { approval, baseline } => {
+                        e.links.extend([approval.clone(), baseline.record.clone()]);
+                    }
+                    BusinessExecutionEvent::ManualCheckRequired { previous }
+                    | BusinessExecutionEvent::Outcome { previous, .. } => {
+                        e.links.push(previous.clone())
+                    }
+                    BusinessExecutionEvent::Confirmed { previous, evidence } => {
+                        e.links.extend([previous.clone(), evidence.record.clone()]);
+                    }
+                }
+            } else if let Some(Ok(r)) = row.open::<BusinessActionAudit>() {
+                e.at = Some(r.at());
+                e.summary = r.to_string();
+                fields.push(("Actor", r.actor().to_string()));
+                e.links.extend(r.request_ref().cloned());
+                e.links.extend(r.observation_ref().cloned());
+                if let Some(request) = r.request() {
+                    e.command = Some(request.id().as_str().to_owned());
+                    fields.extend([
+                        ("Command", request.id().as_str().into()),
+                        ("Source", request.target().instance.as_str().into()),
+                        ("Resource", request.target().external_id.as_str().into()),
+                        ("Action", request.action().as_str().into()),
+                        ("Policy", request.context().policy.to_string()),
+                        ("Parameters bytes", request.parameters().len().to_string()),
+                    ]);
+                }
+            } else if let Some(Ok(r)) = row.open::<BusinessObservation>() {
+                e.at = Some(r.received_at);
+                let business = BusinessPreview {
+                    group: BusinessGroup {
+                        scope: r.identity.scope.as_str().into(),
+                        instance: r.identity.instance.as_str().into(),
+                        entity: r.identity.entity_kind.as_str().into(),
+                    },
+                    external_id: r.identity.external_id.as_str().into(),
+                    resource: r.identity.entity_kind.as_str().into(),
+                    label: r.identity.external_id.as_str().into(),
+                    status: None,
+                    deleted: r.operation == kyubi_adapter_contract::submission::Operation::Deleted,
+                };
+                e.summary = format!(
+                    "business {}/{} {}",
+                    r.identity.scope.as_str(),
+                    r.identity.instance.as_str(),
+                    r.identity.external_id.as_str()
+                );
+                if r.payload_kind == kyubi_adapter_contract::submission::PayloadKind::Json
+                    && let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&r.payload)
+                {
+                    structured_fields(&payload, policy, &mut structured);
+                }
+                e.business = Some(business);
+                fields.extend([
+                    ("Scope", r.identity.scope.as_str().to_owned()),
+                    ("Instance", r.identity.instance.as_str().to_owned()),
+                    ("Entity kind", r.identity.entity_kind.as_str().to_owned()),
+                    ("External ID", r.identity.external_id.as_str().to_owned()),
+                    ("Source revision", format!("{:?}", r.identity.revision)),
+                    ("Operation", format!("{:?}", r.operation)),
+                    ("Config digest", r.config_digest.to_string()),
+                    ("Content digest", r.content_digest.to_string()),
+                    (
+                        "Source update time ms",
+                        format!("{:?}", r.source_updated_at_ms),
+                    ),
+                    ("Payload length", r.payload.len().to_string()),
+                    (
+                        payload_label.as_str(),
+                        r.payload
+                            .iter()
+                            .take(policy.payload_hex_preview_bytes.get())
+                            .map(|b| format!("{b:02x}"))
+                            .collect(),
+                    ),
+                ]);
+            } else if let Some(Ok(r)) = row.open::<kyubi_command_contract::command::CommandAudit>()
+            {
+                e.at = Some(r.at());
+                e.command = Some(r.id().as_str().to_owned());
+                e.summary = r.to_string();
+                e.links.extend(r.request_ref().cloned());
+                if let Some(request) = r.request() {
+                    e.device = Some(request.target().device.to_string());
+                    e.channel = Some(request.target().id().to_string());
+                    fields.push(("Request", format!("{request:?}")));
+                }
+            } else if let Some(Ok(r)) =
+                row.open::<kyubi_command_contract::command_execution::CommandExecutionRecord>()
+            {
+                e.at = Some(r.at());
+                e.summary = r.to_string();
+                match r.event() {
+                    ExecutionEvent::ManualCheckRequired { id, previous } => {
+                        e.command = Some(id.as_str().into());
+                        e.links.push(previous.clone());
+                    }
+                    ExecutionEvent::Attempt {
+                        id,
+                        approval,
+                        baseline,
+                    } => {
+                        e.command = Some(id.as_str().to_owned());
+                        e.links.extend([approval.clone(), baseline.record.clone()]);
+                    }
+                    ExecutionEvent::Result { id, previous, .. } => {
+                        e.command = Some(id.as_str().to_owned());
+                        e.links.push(previous.clone());
+                    }
+                    ExecutionEvent::Confirmed {
+                        id,
+                        previous,
+                        observation,
+                    } => {
+                        e.command = Some(id.as_str().to_owned());
+                        e.links
+                            .extend([previous.clone(), observation.record.clone()]);
+                    }
+                    ExecutionEvent::IngressRefused { id, .. } => {
+                        e.command = id.as_ref().map(|id| id.as_str().to_owned())
+                    }
+                }
+                fields.push(("Execution", format!("{:?}", r.event())));
+            } else if let Some(Ok(s)) = row.open::<kyubi_context_contract::context_rows::Snapshot>()
+            {
+                e.at = Some(kyubi_core::TimestampMs::new(s.valid_from));
+                e.summary = format!(
+                    "Context {} · {} types · {} things",
+                    s.version,
+                    s.schema.len(),
+                    s.things.len()
+                );
+                fields.push(("Context version", s.version.clone()));
+            } else if let Some(Ok(a)) =
+                row.open::<kyubi_context_contract::access_audit::AccessAudit>()
+            {
+                e.at = Some(a.at);
+                e.summary = a.to_string();
+            } else if let Some(Ok(r)) =
+                row.open::<kyubi_context_contract::context_audit::MappingChange>()
+            {
+                e.at = Some(r.at);
+                e.summary = crate::mapping_history::describe(&r);
+                fields.extend([
+                    ("Actor", r.by.to_string()),
+                    ("File", r.file.clone()),
+                    ("Approvals", format!("{:?}", r.approved)),
+                    ("Provenance", format!("{:?}", r.provenance)),
+                ]);
+            } else if let Some(Ok(r)) = row.open::<kyubi_history_contract::GapRecovery>() {
+                e.summary = format!("{:?}", r.outcome);
+                e.links.push(r.gap.clone());
+                fields.push(("Recovery", format!("{r:?}")));
+            } else {
+                e.summary = unknown.kind().describe();
             }
-            e.business = Some(business);
-            fields.extend([
-                ("Scope", r.identity.scope.as_str().to_owned()),
-                ("Instance", r.identity.instance.as_str().to_owned()),
-                ("Entity kind", r.identity.entity_kind.as_str().to_owned()),
-                ("External ID", r.identity.external_id.as_str().to_owned()),
-                ("Source revision", format!("{:?}", r.identity.revision)),
-                ("Operation", format!("{:?}", r.operation)),
-                ("Config digest", r.config_digest.to_string()),
-                ("Content digest", r.content_digest.to_string()),
-                (
-                    "Source update time ms",
-                    format!("{:?}", r.source_updated_at_ms),
-                ),
-                ("Payload length", r.payload.len().to_string()),
-                (
-                    payload_label.as_str(),
-                    r.payload
-                        .iter()
-                        .take(policy.payload_hex_preview_bytes.get())
-                        .map(|b| format!("{b:02x}"))
-                        .collect(),
-                ),
-            ]);
         }
         Record::SourcePosition(r) => {
             e.at = Some(r.at);
@@ -726,62 +804,6 @@ fn preview_with_policy(
                 _ => {}
             }
         }
-        Record::MappingChange(r) => {
-            e.at = Some(r.at);
-            e.summary = crate::mapping_history::describe(r);
-            fields.extend([
-                ("Actor", r.by.to_string()),
-                ("File", r.file.clone()),
-                ("Approvals", format!("{:?}", r.approved)),
-                ("Provenance", format!("{:?}", r.provenance)),
-            ]);
-        }
-        Record::CommandAudit(r) => {
-            e.at = Some(r.at());
-            e.command = Some(r.id().as_str().to_owned());
-            e.summary = r.to_string();
-            e.links.extend(r.request_ref().cloned());
-            if let Some(request) = r.request() {
-                e.device = Some(request.target().device.to_string());
-                e.channel = Some(request.target().id().to_string());
-                fields.push(("Request", format!("{request:?}")));
-            }
-        }
-        Record::CommandExecution(r) => {
-            e.at = Some(r.at());
-            e.summary = r.to_string();
-            match r.event() {
-                ExecutionEvent::ManualCheckRequired { id, previous } => {
-                    e.command = Some(id.as_str().into());
-                    e.links.push(previous.clone());
-                }
-                ExecutionEvent::Attempt {
-                    id,
-                    approval,
-                    baseline,
-                } => {
-                    e.command = Some(id.as_str().to_owned());
-                    e.links.extend([approval.clone(), baseline.record.clone()]);
-                }
-                ExecutionEvent::Result { id, previous, .. } => {
-                    e.command = Some(id.as_str().to_owned());
-                    e.links.push(previous.clone());
-                }
-                ExecutionEvent::Confirmed {
-                    id,
-                    previous,
-                    observation,
-                } => {
-                    e.command = Some(id.as_str().to_owned());
-                    e.links
-                        .extend([previous.clone(), observation.record.clone()]);
-                }
-                ExecutionEvent::IngressRefused { id, .. } => {
-                    e.command = id.as_ref().map(|id| id.as_str().to_owned())
-                }
-            }
-            fields.push(("Execution", format!("{:?}", r.event())));
-        }
         Record::CheckResult {
             subject,
             check,
@@ -799,11 +821,6 @@ fn preview_with_policy(
             e.summary = format!("{reason:?} / {actor}");
             fields.push(("Note", note.clone()));
             e.links.push(subject.clone());
-        }
-        Record::GapRecovery(r) => {
-            e.summary = format!("{:?}", r.outcome);
-            e.links.push(r.gap.clone());
-            fields.push(("Recovery", format!("{r:?}")));
         }
     }
     e.summary = clipped(e.summary, policy);
@@ -829,12 +846,12 @@ mod tests {
         let envelope = Envelope::seal(
             SeqId::FIRST,
             Hash32::from_bytes([0; 32]),
-            Record::BusinessObservation(observation),
+            Record::of(&observation).unwrap(),
         );
         let log = LogId::raw(EdgeId::new("fixture").unwrap());
         let resources = Resources::from([(
             "work_order".into(),
-            kyubi_core::business_presentation::Resource {
+            kyubi_business::business_presentation::Resource {
                 label: "Requests".into(),
                 order: Default::default(),
                 identifier: Some("/id".into()),
@@ -856,7 +873,7 @@ mod tests {
     }
     #[test]
     fn business_action_decision_shows_actor_and_request_and_read_evidence_links() {
-        let fixture = include_str!("../../kyubi-core/tests/fixtures/business-action-v1.txt");
+        let fixture = include_str!("../../kyubi-business/tests/fixtures/business-action-v1.txt");
         let hex = fixture
             .lines()
             .find_map(|line| line.strip_prefix("action_stored2 "))
@@ -878,7 +895,7 @@ mod tests {
     }
     #[test]
     fn business_execution_shows_uncertainty_and_independent_confirmation_links() {
-        let fixture = include_str!("../../kyubi-core/tests/fixtures/business-execution-v1.txt");
+        let fixture = include_str!("../../kyubi-business/tests/fixtures/business-execution-v1.txt");
         let log: LogId = "execution-test/write".parse().unwrap();
         for (key, summary, links) in [
             ("execution_stored6 ", "uncertain; reconcile before retry", 2),
@@ -1045,13 +1062,14 @@ mod tests {
                 .unwrap();
         }
         let business = || {
-            Record::BusinessObservation(
-                kyubi_ingest_json::decode(include_bytes!(
+            Record::of(
+                &kyubi_ingest_json::decode(include_bytes!(
                     "../../../fixtures/business/submission-v1.json"
                 ))
                 .unwrap()
                 .observation(TimestampMs::new(700)),
             )
+            .unwrap()
         };
         writer.append(vec![business()]).await.unwrap();
         writer.record_acked_head().await.unwrap();
@@ -1118,7 +1136,7 @@ mod tests {
             .await
             .unwrap();
         writer.record_acked_head().await.unwrap();
-        let policy = kyubi_core::configuration::InspectionPolicy {
+        let policy = kyubi_adapter_contract::configuration::InspectionPolicy {
             page_records: std::num::NonZeroUsize::new(2).unwrap(),
             scan_records: std::num::NonZeroUsize::new(3).unwrap(),
             payload_hex_preview_bytes: std::num::NonZeroUsize::new(3).unwrap(),
@@ -1169,7 +1187,7 @@ mod tests {
                 .unwrap()
                 .observation(TimestampMs::new(1000));
             writer
-                .append(vec![Record::BusinessObservation(observation)])
+                .append(vec![Record::of(&observation).unwrap()])
                 .await
                 .unwrap();
         }
@@ -1206,7 +1224,8 @@ mod tests {
         .build()
         .unwrap();
         let mut action_writer = WalWriter::<Sealing>::open(write_config).await.unwrap();
-        let action_fixture = include_str!("../../kyubi-core/tests/fixtures/business-action-v1.txt");
+        let action_fixture =
+            include_str!("../../kyubi-business/tests/fixtures/business-action-v1.txt");
         for key in ["action_stored1 ", "action_stored2 "] {
             let hex = action_fixture
                 .lines()
@@ -1267,13 +1286,14 @@ mod tests {
         backend.policy.page_records = std::num::NonZeroUsize::new(2).unwrap();
         backend.policy.scan_records = std::num::NonZeroUsize::new(3).unwrap();
         let business = || {
-            Record::BusinessObservation(
-                kyubi_ingest_json::decode(include_bytes!(
+            Record::of(
+                &kyubi_ingest_json::decode(include_bytes!(
                     "../../../fixtures/business/submission-v1.json"
                 ))
                 .unwrap()
                 .observation(TimestampMs::new(7)),
             )
+            .unwrap()
         };
         writer
             .append((0..7).map(|_| business()).collect())

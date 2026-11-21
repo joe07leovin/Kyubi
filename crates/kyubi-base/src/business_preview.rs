@@ -30,7 +30,7 @@ struct Settings {
 struct DeliverySettings {
     outbox: PathBuf,
     ingress: std::net::SocketAddr,
-    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    #[serde(deserialize_with = "kyubi_credentials::deserialize_reference")]
     ingress_token: String,
     timeout_ms: NonZeroU64,
 }
@@ -67,7 +67,7 @@ impl Summary {
         })
     }
     fn display(self) -> anyhow::Result<String> {
-        use kyubi_core::business::IdentityPart;
+        use kyubi_adapter_contract::submission::IdentityPart;
         let scope = IdentityPart::new(self.scope)?;
         let instance = IdentityPart::new(self.instance)?;
         let resource = IdentityPart::new(self.resource)?;
@@ -189,7 +189,7 @@ fn adapter_command(
 ) -> anyhow::Result<(tokio::process::Command, String)> {
     let channels = crate::workspace::load(config)?;
     let policy = crate::settings::effective(config)?;
-    use kyubi_core::adapter::PackageRepository;
+    use kyubi_adapter_contract::adapter::PackageRepository;
     let repository = kyubi_config::packages::DirectoryPackages::in_state(
         &crate::state::dir(config),
         policy.packages,
@@ -198,22 +198,31 @@ fn adapter_command(
     let packages = repository.installed().map_err(anyhow::Error::msg)?;
     let matches: Vec<_> = channels
         .installed
-        .definitions_for(kyubi_core::adapter::ResourceKind::Business, policy.security)
+        .definitions_for(
+            kyubi_adapter_contract::adapter::ResourceKind::Business,
+            policy.security,
+        )
         .map_err(anyhow::Error::msg)?
         .into_iter()
         .filter_map(|definition| {
             let package = packages
                 .iter()
                 .find(|p| p.digest == definition.connection.digest)?;
-            let presentation = package.manifest.business.as_ref()?;
+            let presentation = match package
+                .manifest
+                .section::<kyubi_business::business_presentation::Declaration>(
+            ) {
+                Ok(presentation) => presentation?,
+                Err(error) => return Some(Err(error)),
+            };
             (settings
                 .adapter
                 .as_ref()
                 .is_none_or(|id| id == &definition.connection.id)
                 && !presentation.preview_arguments.is_empty())
-            .then_some((definition, presentation))
+            .then_some(Ok((definition, presentation)))
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     anyhow::ensure!(
         matches.len() == 1,
         "Select one installed business connection declaring a preview entry point"

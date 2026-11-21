@@ -41,7 +41,9 @@ pub struct WalConfig {
     pub(crate) storage: Arc<dyn Storage>,
     pub(crate) alarms: Arc<dyn AlarmSink>,
     pub(crate) clock: Clock,
-    pub(crate) read_policy: kyubi_core::configuration::StoragePolicy,
+    pub(crate) read_policy: kyubi_adapter_contract::configuration::StoragePolicy,
+    /// Owners of kinds the core does not open, for frames sealed before open records.
+    pub(crate) owners: kyubi_core::KindOwners,
 }
 
 impl fmt::Debug for WalConfig {
@@ -71,7 +73,7 @@ impl WalConfig {
         mode: LogMode,
         alarms: Arc<dyn AlarmSink>,
     ) -> WalConfigBuilder {
-        let policy = kyubi_core::configuration::StoragePolicy::default();
+        let policy = kyubi_adapter_contract::configuration::StoragePolicy::default();
         WalConfigBuilder(WalConfig {
             dir: dir.into(),
             log,
@@ -79,7 +81,7 @@ impl WalConfig {
             mode,
             max_segment_bytes: policy.segment_bytes.get() as u64,
             max_batch_records: policy.batch_records.get(),
-            max_batch_bytes: kyubi_core::configuration::RuntimePolicy::default()
+            max_batch_bytes: kyubi_adapter_contract::configuration::RuntimePolicy::default()
                 .telemetry_batch_bytes
                 .get(),
             max_batch_wait: Duration::from_millis(policy.batch_wait_ms.get()),
@@ -91,6 +93,7 @@ impl WalConfig {
             alarms,
             clock: system_clock(),
             read_policy: policy,
+            owners: kyubi_core::KindOwners::default(),
         })
     }
 
@@ -124,6 +127,13 @@ pub struct WalConfigBuilder(WalConfig);
 pub struct ConfigError(&'static str);
 
 impl WalConfigBuilder {
+    /// The owners of kinds the core does not open, passed by the composition root: frames
+    /// sealed before open records then read with their exact site.
+    pub fn owners(mut self, owners: kyubi_core::KindOwners) -> Self {
+        self.0.owners = owners;
+        self
+    }
+
     /// Site identity captured from the approved enrolment; does not rewrite earlier records.
     pub fn site(mut self, site: Option<kyubi_core::EdgeId>) -> Self {
         self.0.site = site;
@@ -131,7 +141,7 @@ impl WalConfigBuilder {
     }
 
     /// Inject captured host budgets. Explicit builder calls made afterward take precedence.
-    pub fn policy(mut self, policy: kyubi_core::configuration::StoragePolicy) -> Self {
+    pub fn policy(mut self, policy: kyubi_adapter_contract::configuration::StoragePolicy) -> Self {
         self.0.max_segment_bytes = policy.segment_bytes.get() as u64;
         self.0.max_batch_records = policy.batch_records.get();
         self.0.max_batch_wait = Duration::from_millis(policy.batch_wait_ms.get());

@@ -1,5 +1,5 @@
 //! Package-owned extraction. Source bytes are never modified or executed.
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter::AdapterManifest, adapter_source::SourceFailure, connection_setup::SetupAdapter,
 };
 use kyubi_names::{Extracted, Limits};

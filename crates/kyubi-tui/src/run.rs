@@ -10,7 +10,8 @@ use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 use kyubi_context::mapping_review::ReviewSession;
-use kyubi_context::ports::{DraftSave, MappingApply};
+use kyubi_context::ports::DraftSave;
+use kyubi_context_contract::context_audit::MappingApply;
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
@@ -22,11 +23,13 @@ impl MappingApply for NoApply {
         &self,
         _draft: &[u8],
         _open_digest: &str,
-        _change: kyubi_core::MappingChange,
-    ) -> Result<usize, kyubi_core::MappingApplyError> {
-        Err(kyubi_core::MappingApplyError::Other(
-            "no mapping store configured (run `mapping review` from the CLI)".to_owned(),
-        ))
+        _change: kyubi_context_contract::context_audit::MappingChange,
+    ) -> Result<usize, kyubi_context_contract::context_audit::MappingApplyError> {
+        Err(
+            kyubi_context_contract::context_audit::MappingApplyError::Other(
+                "no mapping store configured (run `mapping review` from the CLI)".to_owned(),
+            ),
+        )
     }
 }
 
@@ -296,9 +299,9 @@ pub fn run_workspace(io: Box<dyn kyubi_context::ports::WorkspaceIo>) -> io::Resu
 /// Read-only operations event loop. A bounded background reader cannot block terminal input.
 pub fn run_application(
     io: Box<dyn kyubi_context::ports::WorkspaceIo>,
-    mut evidence: Box<dyn kyubi_core::inspect::EvidenceRead>,
-    mut business_evidence: Box<dyn kyubi_core::inspect::EvidenceRead>,
-    reader: Box<dyn kyubi_core::operations::StatusRead>,
+    mut evidence: Box<dyn kyubi_adapter_contract::inspect::EvidenceRead>,
+    mut business_evidence: Box<dyn kyubi_adapter_contract::inspect::EvidenceRead>,
+    reader: Box<dyn kyubi_adapter_contract::operations::StatusRead>,
     theme: crate::theme::Theme,
     settings: crate::theme::Settings,
 ) -> io::Result<()> {

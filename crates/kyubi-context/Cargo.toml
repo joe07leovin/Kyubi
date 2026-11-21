@@ -7,6 +7,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-adapter-contract.workspace = true
+kyubi-context-contract.workspace = true
 kyubi-core.workspace = true
 kyubi-fs.workspace = true
 sha2.workspace = true

@@ -1,10 +1,8 @@
 //! Async log integration over existing ports. Replay has no writer parameter.
 use crate::{model::Model, runtime::Engine};
-use kyubi_core::{
-    Envelope, Limit, LogId, LogStore, Record, RowReader, SeqId,
-    retry::Clock,
-    rules::{Position, RulesRecord, Tick},
-};
+use kyubi_core::{Envelope, Limit, LogId, LogStore, Record, RowReader, SeqId};
+use kyubi_retry::Clock;
+use kyubi_rules_contract::rules::{Position, RulesRecord, Tick};
 use std::{collections::BTreeMap, sync::Arc};
 
 /// Host failures preserve storage/evaluator causes.
@@ -93,6 +91,7 @@ async fn inputs(
                 return Err(Error::Missing(position.log.clone()));
             }
         }
+        unreadable_refused(&records)?;
         rows.insert(position.log.clone(), records);
     }
     Ok(rows)
@@ -255,20 +254,25 @@ pub async fn recover(
         let first = transaction.first().ok_or(Error::Fork(end))?.id().get();
         let group = transaction
             .iter()
-            .filter(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleCheckpoint(_))))
+            .filter(|e| {
+                matches!(
+                    crate::rules_of(e.record()),
+                    Some(RulesRecord::RuleCheckpoint(_))
+                )
+            })
             .cloned()
             .collect::<Vec<_>>();
         if !group.is_empty() {
             if group.iter().any(|e| {
-                matches!(e.record(), Record::Rules(RulesRecord::RuleCheckpoint(c))
+                matches!(crate::rules_of(e.record()), Some(RulesRecord::RuleCheckpoint(c))
                 if c.state_format != crate::runtime::checkpoint::STATE_FORMAT)
             }) {
                 // Only tick positions are needed before the unreadable transaction.
                 // Forgotten incident/latch/cooldown history stays explicitly unknown.
                 let now = transaction
                     .iter()
-                    .find_map(|e| match e.record() {
-                        Record::Rules(RulesRecord::Tick(t)) => Some(t.event_time),
+                    .find_map(|e| match crate::rules_of(e.record()) {
+                        Some(RulesRecord::Tick(t)) => Some(t.event_time),
                         _ => None,
                     })
                     .ok_or(Error::Fork(first))?;
@@ -286,9 +290,9 @@ pub async fn recover(
                         .saturating_sub(1);
                     if let Some(tick) = old
                         .into_iter()
-                        .find(|e| matches!(e.record(), Record::Rules(RulesRecord::Tick(_))))
+                        .find(|e| matches!(crate::rules_of(e.record()), Some(RulesRecord::Tick(_))))
                     {
-                        let reached = matches!(tick.record(), Record::Rules(RulesRecord::Tick(t)) if t.event_time < floor);
+                        let reached = matches!(crate::rules_of(tick.record()), Some(RulesRecord::Tick(t)) if t.event_time < floor);
                         ticks.push(tick);
                         if ticks.len() > engine.policy.output_records_per_tick {
                             return Err(recovery_budget());
@@ -328,7 +332,10 @@ pub async fn recover(
             }
             for envelope in rows {
                 if !transaction.is_empty()
-                    && matches!(envelope.record(), Record::Rules(RulesRecord::Tick(_)))
+                    && matches!(
+                        crate::rules_of(envelope.record()),
+                        Some(RulesRecord::Tick(_))
+                    )
                 {
                     break 'read;
                 }
@@ -381,7 +388,14 @@ async fn rules_page(
         }
         rows.push(row);
     }
+    unreadable_refused(&rows)?;
     Ok(rows)
+}
+/// A rules record that its owner cannot open stops the engine where the log is read.
+fn unreadable_refused(rows: &[Envelope]) -> Result<(), Error> {
+    crate::readable(rows).map_err(|error| {
+        Error::Engine(kyubi_rules_contract::rules::RulesError::Sealed(error).into())
+    })
 }
 async fn previous_transaction(
     store: &dyn LogStore,
@@ -398,7 +412,7 @@ async fn previous_transaction(
             return Err(Error::Fork(cursor));
         }
         for row in batch.into_iter().rev() {
-            let is_tick = matches!(row.record(), Record::Rules(RulesRecord::Tick(_)));
+            let is_tick = matches!(crate::rules_of(row.record()), Some(RulesRecord::Tick(_)));
             rows.push(row);
             check_recovery_buffer(&rows, engine)?;
             if is_tick {
@@ -426,8 +440,8 @@ async fn recover_slice(
     let mut end = existing.len();
     while end > 0 {
         if !matches!(
-            existing[end - 1].record(),
-            Record::Rules(RulesRecord::RuleCheckpoint(_))
+            crate::rules_of(existing[end - 1].record()),
+            Some(RulesRecord::RuleCheckpoint(_))
         ) {
             end -= 1;
             continue;
@@ -435,14 +449,14 @@ async fn recover_slice(
         let mut start = end - 1;
         while start > 0
             && matches!(
-                existing[start - 1].record(),
-                Record::Rules(RulesRecord::RuleCheckpoint(_))
+                crate::rules_of(existing[start - 1].record()),
+                Some(RulesRecord::RuleCheckpoint(_))
             )
         {
             start -= 1;
         }
-        if existing[start..end].iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleCheckpoint(c)) if c.state_format!=crate::runtime::checkpoint::STATE_FORMAT)) {
-            return recover_unreadable(engine,existing,existing[start..end].iter().rposition(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleCheckpoint(c)) if c.state_format!=crate::runtime::checkpoint::STATE_FORMAT)).map(|i|start+i).ok_or(Error::Fork(existing[start].id().get()))?,readers,writer,model,page).await;
+        if existing[start..end].iter().any(|e|matches!(crate::rules_of(e.record()), Some(RulesRecord::RuleCheckpoint(c)) if c.state_format!=crate::runtime::checkpoint::STATE_FORMAT)) {
+            return recover_unreadable(engine,existing,existing[start..end].iter().rposition(|e|matches!(crate::rules_of(e.record()), Some(RulesRecord::RuleCheckpoint(c)) if c.state_format!=crate::runtime::checkpoint::STATE_FORMAT)).map(|i|start+i).ok_or(Error::Fork(existing[start].id().get()))?,readers,writer,model,page).await;
         }
         let probe = engine.clone();
         let group = existing[start..end].to_vec();
@@ -477,10 +491,10 @@ async fn recover_slice(
         end = start;
     }
     while at < existing.len() {
-        let Record::Rules(RulesRecord::Tick(tick)) = existing[at].record() else {
+        let Some(RulesRecord::Tick(tick)) = crate::rules_of(existing[at].record()) else {
             return Err(Error::Fork(existing[at].id().get()));
         };
-        let rows = inputs(engine, tick, readers, page).await?;
+        let rows = inputs(engine, &tick, readers, page).await?;
         let (expected, undo) = evaluate(engine, tick.clone(), rows, model.clone()).await?;
         let mut missing = Vec::new();
         let mut fork = None;
@@ -546,7 +560,7 @@ async fn recover_unreadable(
     let ticks = existing
         .iter()
         .filter_map(|e| {
-            if let Record::Rules(RulesRecord::Tick(t)) = e.record() {
+            if let Some(RulesRecord::Tick(t)) = crate::rules_of(e.record()) {
                 Some(t)
             } else {
                 None
@@ -616,9 +630,9 @@ async fn recover_unreadable(
     for envelope in existing[..=index]
         .iter()
         .rev()
-        .take_while(|e| !matches!(e.record(), Record::Rules(RulesRecord::Tick(_))))
+        .take_while(|e| !matches!(crate::rules_of(e.record()), Some(RulesRecord::Tick(_))))
     {
-        if let Record::Rules(RulesRecord::RuleCheckpoint(checkpoint)) = envelope.record() {
+        if let Some(RulesRecord::RuleCheckpoint(checkpoint)) = crate::rules_of(envelope.record()) {
             for as_of in &checkpoint.as_of {
                 if evidence.contains_key(&(as_of.reference.log.clone(), as_of.reference.seq)) {
                     continue;
@@ -687,11 +701,11 @@ async fn recover_unreadable(
     }
     let mut tail_start = existing.len();
     while tail_start > index + 1
-        && match existing[tail_start - 1].record() {
-            Record::Rules(RulesRecord::RuleCheckpoint(c)) => {
+        && match crate::rules_of(existing[tail_start - 1].record()) {
+            Some(RulesRecord::RuleCheckpoint(c)) => {
                 c.state_format == crate::runtime::checkpoint::STATE_FORMAT
             }
-            Record::Rules(RulesRecord::RuleHealth(h)) => h.detail.starts_with("state rebuilt:"),
+            Some(RulesRecord::RuleHealth(h)) => h.detail.starts_with("state rebuilt:"),
             _ => false,
         }
     {

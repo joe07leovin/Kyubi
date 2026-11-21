@@ -10,5 +10,4 @@ mod tls;
 pub use credentials::Credentials;
 /// Reconnect waits are the core's one retry scheduler, re-exported so every
 /// protocol client takes TLS, logins and backoff from one import path.
-pub use kyubi_core::retry::{Backoff, Jitter};
 pub use tls::TlsOptions;

@@ -1,5 +1,5 @@
 //! Separate commissioning file; older collectors never read this contract.
-use kyubi_core::rules::SiteId;
+use kyubi_rules_contract::rules::SiteId;
 use serde::Deserialize;
 use std::path::{Component, Path, PathBuf};
 /// The site.toml proposal, read only by the later rules runtime.
@@ -23,6 +23,9 @@ pub enum Error {
     /// Invalid site id.
     #[error(transparent)]
     Id(#[from] kyubi_core::ValueError),
+    /// A rules value its owner refuses.
+    #[error("{0}")]
+    Rules(#[from] kyubi_rules_contract::rules::RulesError),
     /// Unsafe folder ownership.
     #[error("site.toml folder {0:?} must be a distinct normal path outside raw log_dir")]
     Folders(PathBuf),

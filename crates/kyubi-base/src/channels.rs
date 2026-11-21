@@ -5,14 +5,15 @@ use std::time::Duration;
 
 use anyhow::{Context as _, anyhow};
 use kyubi_context::schema_pack::{Catalog, Engine, Selection};
-use kyubi_core::{DEFAULT_DEDUPE_SKEW, EdgeId};
+use kyubi_core::EdgeId;
+use kyubi_history_contract::DEFAULT_DEDUPE_SKEW;
 use serde::Deserialize;
 
 /// The file, validated.
 #[derive(Debug, Clone)]
 pub struct Channels {
     /// Installed source configuration captured from the reviewed collection bundle.
-    pub installed: kyubi_core::installed_sources::InstalledSources,
+    pub installed: kyubi_adapter_contract::installed_sources::InstalledSources,
     /// Validated source channels selected by the current overlay.
     pub installed_channels: Vec<kyubi_core::SourceChannel>,
     /// Workspace catalog includes disabled mappings; None for legacy configuration.
@@ -58,9 +59,9 @@ struct ChannelsFile {
     #[serde(default)]
     dictionary: kyubi_context::dictionary_pack::Selection,
     #[serde(default)]
-    source: Vec<kyubi_core::installed_sources::InstalledConnection>,
+    source: Vec<kyubi_adapter_contract::installed_sources::InstalledConnection>,
     #[serde(default)]
-    runtime: Vec<kyubi_core::installed_sources::RuntimeProfile>,
+    runtime: Vec<kyubi_adapter_contract::installed_sources::RuntimeProfile>,
     #[serde(default)]
     json_ingress: Option<kyubi_ingest_json::server_settings::JsonIngressSettings>,
     #[serde(default)]
@@ -218,7 +219,7 @@ impl Channels {
             .edge
             .map(|edge| EdgeId::new(edge.id.as_str()).map_err(|e| anyhow!("[edge] id: {e}")))
             .transpose()?;
-        let installed = kyubi_core::installed_sources::InstalledSources {
+        let installed = kyubi_adapter_contract::installed_sources::InstalledSources {
             connections: file.source,
             runtimes: file.runtime,
             submitted: String::new(),
@@ -365,7 +366,7 @@ mod tests {
 
     #[test]
     fn context_defaults_do_not_select_a_schema() {
-        use kyubi_core::context::{ContextResolver, Path as ContextPath};
+        use kyubi_context_contract::context::{ContextResolver, Path as ContextPath};
         let mut channels =
             Channels::parse("[edge]\nid='e'\n[context.defaults]\ncustom_level='Anything'\n")
                 .unwrap();

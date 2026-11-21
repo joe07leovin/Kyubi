@@ -14,8 +14,12 @@ use crate::format::{FormatError, be_u32, check_magic, crc};
 
 /// Magic bytes that start every frame.
 pub const FRAME_MAGIC: [u8; 4] = *b"SWLF";
-/// The frame format version this build writes and reads.
-pub const FRAME_VERSION: u8 = 1;
+/// The frame format version this build writes: its envelope's site, if any, is in the header,
+/// so the body ends at the hash and no reader needs a kind's owner.
+pub const FRAME_VERSION: u8 = 2;
+/// The frame version written before open records: a site may follow the body. Still read;
+/// a kind the core does not open needs its owner to find its site.
+pub const OLD_FRAME_VERSION: u8 = 1;
 /// Bytes of framing before the payload.
 pub const FRAME_HEADER_LEN: usize = 13;
 /// Longest payload any valid frame has. Larger declared lengths are corrupt,
@@ -37,10 +41,16 @@ pub fn encode_frame(envelope: &Envelope, out: &mut Vec<u8>) -> Result<usize, For
             max: MAX_FRAME_PAYLOAD,
         })?
         .to_be_bytes();
-    let crc = crc(&[&[FRAME_VERSION], &len, &payload]).to_be_bytes();
+    // An old envelope keeps its old frame version: only those may hold a site after the body.
+    let version = if envelope.old_layout() {
+        OLD_FRAME_VERSION
+    } else {
+        FRAME_VERSION
+    };
+    let crc = crc(&[&[version], &len, &payload]).to_be_bytes();
     let start = out.len();
     out.extend_from_slice(&FRAME_MAGIC);
-    out.push(FRAME_VERSION);
+    out.push(version);
     out.extend_from_slice(&len);
     out.extend_from_slice(&crc);
     out.extend_from_slice(&payload);
@@ -78,6 +88,18 @@ pub enum FrameRead {
 /// an invalid payload is [`FormatError::Envelope`]: those bytes were written
 /// that way, not torn.
 pub fn read_frame(buf: &[u8]) -> Result<FrameRead, FormatError> {
+    read_frame_with(buf, &[])
+}
+
+/// [`read_frame`] with the owners of kinds the core does not open, passed by the composition
+/// root, for frames of the old version.
+///
+/// # Errors
+/// As [`read_frame`].
+pub fn read_frame_with(
+    buf: &[u8],
+    owners: &[Box<dyn kyubi_core::KindOwner>],
+) -> Result<FrameRead, FormatError> {
     check_magic("frame", &FRAME_MAGIC, buf)?;
     let incomplete = |needed: usize| {
         Ok(FrameRead::Incomplete {
@@ -89,7 +111,7 @@ pub fn read_frame(buf: &[u8]) -> Result<FrameRead, FormatError> {
         return incomplete(FRAME_HEADER_LEN);
     }
     let version = buf[4];
-    if version != FRAME_VERSION {
+    if version != FRAME_VERSION && version != OLD_FRAME_VERSION {
         return Err(FormatError::UnsupportedVersion {
             what: "frame",
             version,
@@ -120,7 +142,11 @@ pub fn read_frame(buf: &[u8]) -> Result<FrameRead, FormatError> {
         });
     }
     Ok(FrameRead::Complete {
-        envelope: Envelope::decode(payload)?,
+        envelope: if version == OLD_FRAME_VERSION {
+            Envelope::decode_old(payload, owners)?
+        } else {
+            Envelope::decode(payload)?
+        },
         len: total,
     })
 }
@@ -142,7 +168,7 @@ mod tests {
         let (envelope, bytes) = frame_of(1);
         let payload = envelope.to_bytes();
         assert_eq!(&bytes[..4], b"SWLF");
-        assert_eq!(bytes[4], 1);
+        assert_eq!(bytes[4], FRAME_VERSION);
         assert_eq!(be_u32(&bytes[5..9]) as usize, payload.len());
         assert_eq!(&bytes[13..], payload.as_slice());
         assert_eq!(bytes.len(), FRAME_HEADER_LEN + payload.len());
@@ -236,12 +262,12 @@ mod tests {
     #[test]
     fn unknown_version_is_rejected() {
         let (_, mut bytes) = frame_of(1);
-        bytes[4] = 2;
+        bytes[4] = 3;
         assert_eq!(
             read_frame(&bytes),
             Err(FormatError::UnsupportedVersion {
                 what: "frame",
-                version: 2
+                version: 3
             })
         );
     }

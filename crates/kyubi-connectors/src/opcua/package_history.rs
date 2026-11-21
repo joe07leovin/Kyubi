@@ -1,8 +1,11 @@
 //! Independent, read-only historical capability used by the native package.
 use async_trait::async_trait;
-use kyubi_core::adapter_capabilities::{History, HistoryEligibility, HistoryPage, HistoryQuery};
-use kyubi_core::adapter_source::{SourceResult, WireChannel, WireSample};
-use kyubi_core::{EdgeId, HistorySupport, MonoNs, RunId, SourceError, TimestampMs};
+use kyubi_adapter_contract::adapter_capabilities::{
+    History, HistoryEligibility, HistoryPage, HistoryQuery,
+};
+use kyubi_adapter_contract::adapter_source::{SourceResult, WireChannel, WireSample};
+use kyubi_core::{EdgeId, MonoNs, RunId, SourceError, TimestampMs};
+use kyubi_history_contract::HistorySupport;
 use kyubi_source_process::server::{ReplyBudget, RequestContext};
 use std::{collections::VecDeque, num::NonZeroUsize, time::Duration};
 use tokio_util::sync::CancellationToken;

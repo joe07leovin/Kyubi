@@ -17,12 +17,10 @@ use std::{
 
 use anyhow::{Context as _, anyhow};
 use async_trait::async_trait;
+use kyubi_adapter_contract::operations::{Freshness, LinkState, StatusRead as _};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
-use kyubi_core::{
-    Envelope, LogId, LogReplay as _, LogStore as _, Record, SeqId, TimestampMs,
-    access_audit::AccessAudit,
-    operations::{Freshness, LinkState, StatusRead as _},
-};
+use kyubi_context_contract::access_audit::AccessAudit;
+use kyubi_core::{Envelope, LogId, LogReplay as _, LogStore as _, Record, SeqId, TimestampMs};
 use kyubi_engine_api as api;
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};
@@ -461,7 +459,10 @@ impl AccessLog {
                     };
                     let _ = opened.send(Ok(()));
                     while let Ok((entry, done)) = entries.recv() {
-                        let sealed = wal.append(vec![Record::AccessAudit(entry)]).await.is_ok();
+                        let sealed = match Record::of(&entry) {
+                            Ok(record) => wal.append(vec![record]).await.is_ok(),
+                            Err(_) => false,
+                        };
                         if !sealed {
                             tracing::warn!("an access record could not be sealed");
                         }
@@ -513,6 +514,7 @@ impl Tracker {
         behaviour: Arc<kyubi_base::behaviour::Behaviour>,
         demo: bool,
         stop: mpsc::Receiver<()>,
+        owners: kyubi_core::KindOwners,
     ) -> anyhow::Result<Arc<Self>> {
         // The built-in demo plant's tags count as configured here too, as they do for the
         // mapping the same door prepares; otherwise their confirmed names never reach a reading.
@@ -552,7 +554,9 @@ impl Tracker {
                 let mut digest = kyubi_base::mapping_commit::head_digest(&store).ok();
                 loop {
                     if reader.is_none() {
-                        reader = kyubi_base::log_view::open_with_policy(&dir, policy.storage).ok();
+                        reader =
+                            kyubi_base::log_view::open_with_policy(&dir, policy.storage, &owners)
+                                .ok();
                     }
                     let now_digest = kyubi_base::mapping_commit::head_digest(&store).ok();
                     if now_digest != digest {
@@ -649,6 +653,8 @@ type Doubts = (api::Digest, u64, i64, Arc<Vec<usize>>);
 /// The real engine behind the door's Look, Context, Jobs and audit ports.
 pub(crate) struct Ports {
     me: std::sync::Weak<Ports>,
+    /// Record kind owners, built once at the composition root.
+    owners: kyubi_core::KindOwners,
     config: PathBuf,
     /// The built-in demo plant's tags count as configured, as `mapping import --demo-plant`.
     demo: bool,
@@ -682,15 +688,24 @@ impl Ports {
     ///
     /// # Errors
     /// The settings, the edge identity or the access log cannot be opened.
-    pub(crate) fn start(config: &Path, now: Clock) -> anyhow::Result<Arc<Self>> {
-        Self::start_with(config, now, false)
+    pub(crate) fn start(
+        config: &Path,
+        now: Clock,
+        owners: &kyubi_core::KindOwners,
+    ) -> anyhow::Result<Arc<Self>> {
+        Self::start_with(config, now, false, owners)
     }
 
     /// The same, optionally over the built-in demo plant's tags.
     ///
     /// # Errors
     /// As [`Self::start`].
-    pub(crate) fn start_with(config: &Path, now: Clock, demo: bool) -> anyhow::Result<Arc<Self>> {
+    pub(crate) fn start_with(
+        config: &Path,
+        now: Clock,
+        demo: bool,
+        owners: &kyubi_core::KindOwners,
+    ) -> anyhow::Result<Arc<Self>> {
         let screens = Screens::load(config)?;
         let channels = kyubi_base::workspace::load(config)?;
         let edge = channels.edge_id(None)?;
@@ -708,6 +723,7 @@ impl Ports {
             behaviour.clone(),
             demo,
             stopped,
+            owners.clone(),
         )?;
         let (trend_stop, trend_stopped) = mpsc::sync_channel(1);
         let trend = crate::front_door_trend::TrendSide::start(
@@ -717,6 +733,7 @@ impl Ports {
                 u32::try_from(screens.follow_records.get()).unwrap_or(u32::MAX),
             )?,
             trend_stopped,
+            owners,
         )?;
         let (reads_stop, reads_stopped) = mpsc::sync_channel(1);
         let reads = crate::front_door_reads::ScreenReads::start(
@@ -725,6 +742,7 @@ impl Ports {
             gateway_declared(config, &screens).map(|(_, declared)| declared.write_dir),
             &screens,
             reads_stopped,
+            owners,
         )?;
         let ports = Arc::new_cyclic(|me| Self {
             me: me.clone(),
@@ -744,6 +762,7 @@ impl Ports {
             prepared: Mutex::new(None),
             reviews: Mutex::new(BTreeMap::new()),
             jobs: Mutex::new(BTreeMap::new()),
+            owners: owners.clone(),
             next_job: AtomicU64::new(1),
             setup_draft: Mutex::new(()),
             presentations: crate::presentation::Cache::default(),
@@ -888,7 +907,7 @@ impl Ports {
     /// Every installed package's checked picture and tags, by digest.
     pub(crate) fn presentations(
         &self,
-        packages: kyubi_core::adapter::PackageLimits,
+        packages: kyubi_adapter_contract::adapter::PackageLimits,
     ) -> HashMap<String, api::Presentation> {
         let s = &self.screens;
         crate::presentation::all(
@@ -922,8 +941,8 @@ impl Ports {
         let packages =
             kyubi_base::adapter_settings::all_installed(&self.config).unwrap_or_default();
         let connections = &channels.installed.connections;
-        let is_output = |c: &&kyubi_core::installed_sources::InstalledConnection| {
-            c.resource == kyubi_core::adapter::ResourceKind::Sink
+        let is_output = |c: &&kyubi_adapter_contract::installed_sources::InstalledConnection| {
+            c.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink
         };
         let (sources, not_tracked) = self
             .reads
@@ -969,7 +988,7 @@ impl Ports {
                                 self.screens.send_fields.contains(&field.id)
                                     && !matches!(
                                         field.kind,
-                                        kyubi_core::connection_setup::SetupValueKind::Reference
+                                        kyubi_adapter_contract::connection_setup::SetupValueKind::Reference
                                     )
                             })
                             .filter_map(|field| {
@@ -1030,7 +1049,7 @@ impl Ports {
         let snapshot = snapshot.ok();
         let mut configured = BTreeMap::new();
         for connection in &channels.installed.connections {
-            if connection.resource != kyubi_core::adapter::ResourceKind::Sink {
+            if connection.resource != kyubi_adapter_contract::adapter::ResourceKind::Sink {
                 configured.insert(
                     connection.id.clone(),
                     api::SourceView {
@@ -1681,7 +1700,7 @@ impl Ports {
             let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(&draft));
             return Err(
                 if error
-                    .downcast_ref::<kyubi_core::MappingApplyError>()
+                    .downcast_ref::<kyubi_context_contract::context_audit::MappingApplyError>()
                     .is_some()
                 {
                     api::Error::Conflict
@@ -1819,7 +1838,7 @@ impl Ports {
             Ok(_) => Ok(()),
             Err(error)
                 if error
-                    .downcast_ref::<kyubi_core::MappingApplyError>()
+                    .downcast_ref::<kyubi_context_contract::context_audit::MappingApplyError>()
                     .is_some() =>
             {
                 Err(api::Error::Conflict)

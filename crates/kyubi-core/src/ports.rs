@@ -1,8 +1,8 @@
-//! The ports (ADR 0001, ADR 0004). Adapters in other crates implement them;
+//! The ports (ADR 0001, ADR 0004). Other crates implement them;
 //! the composition root wires them together.
 //!
 //! All ports are object-safe so the composition root can hold them as trait objects.
-//! None of them names a runtime: streams are `futures_core::Stream`, futures
+//! None of them names an async executor: streams are `futures_core::Stream`, futures
 //! are `std` futures, and async methods use `async_trait` so they stay usable
 //! as `dyn` traits.
 
@@ -14,17 +14,27 @@ use futures_core::Stream;
 
 use crate::alarm::Alarm;
 use crate::chain::ChainHead;
-use crate::context_audit::MappingChange;
 use crate::envelope::Envelope;
-use crate::error::{
-    ImportError, LogStoreError, MappingApplyError, ReadError, SinkError, SourceError,
-};
+use crate::error::{ImportError, LogStoreError, ReadError, SinkError, SourceError};
 use crate::event::SourceEvent;
 use crate::id::{Limit, SeqId};
 use crate::import::ImportReceipt;
 use crate::log::LogId;
 use crate::record::{CheckId, Record};
 use crate::time::TimestampMs;
+
+/// A named section of a declaration that the shared contract stores but never reads. The crate
+/// that reads a section registers it by implementing this trait; the declaration carries it as
+/// data under `NAME`, and only this type decodes and checks it.
+pub trait DeclarationSection: serde::Serialize + serde::de::DeserializeOwned {
+    /// Key of the section in the declaration.
+    const NAME: &'static str;
+    /// Refuse an unusable section, with the reason.
+    ///
+    /// # Errors
+    /// The section cannot be used.
+    fn check(&self) -> Result<(), String>;
+}
 
 /// A boxed, sendable stream, as returned by the ports.
 pub type BoxStream<'a, T> = Pin<Box<dyn Stream<Item = T> + Send + 'a>>;
@@ -46,7 +56,7 @@ pub trait Source: Send {
     /// Opens the session with the device or broker.
     ///
     /// # Errors
-    /// The adapter cannot establish the source session.
+    /// The source session cannot be established.
     async fn connect(&mut self) -> Result<(), SourceError>;
 
     /// Streams readings and gaps as they happen, after [`Source::connect`]
@@ -116,7 +126,7 @@ pub trait LogReplay: Send {
 }
 
 /// Supplies independent read handles to concurrent consumers of one log.
-/// Storage ownership and handle sharing remain in the storage adapter.
+/// Storage ownership and handle sharing remain in the storage implementation.
 pub trait LogReplaySource: Send + Sync {
     /// A reader with the same verified visibility as this source.
     fn reader(&self) -> Box<dyn LogReplay>;
@@ -221,7 +231,7 @@ pub trait RowReader: Send + Sync {
     async fn head(&self) -> Result<Option<ChainHead>, ReadError>;
 }
 
-/// Receives alarms raised by adapters.
+/// Receives alarms raised by the implementations of these ports.
 ///
 /// `raise` must never block and never fail: an implementation hands the alarm
 /// off through a bounded queue and counts what it has to drop. Collapsing of
@@ -232,7 +242,7 @@ pub trait AlarmSink: Send + Sync {
 }
 
 /// Data out: takes sealed records out of the log to another system
-/// (ADR 0011). Defined with the first Sink, Kokonoe (M6 step 4).
+/// (ADR 0011). Defined with the first Sink (M6 step 4).
 ///
 /// A Sink reads through [`LogReplay`] only and keeps its own position
 /// outside the log; it never writes the log, so a failing Sink cannot slow
@@ -252,25 +262,6 @@ pub trait Sink: Send {
         log: &mut dyn LogReplay,
         shutdown: BoxFuture<'static, ()>,
     ) -> Result<(), SinkError>;
-}
-
-/// Applies a reviewed draft to the stored mapping (ADR 0019). The TUI's only write path.
-///
-/// The implementation validates the draft and passes its expected base to the
-/// shared commit transaction, which locks, checks and stores it atomically.
-pub trait MappingApply: Send {
-    /// Apply the draft (CSV bytes) to the stored mapping. `open_digest` is the digest of the
-    /// exported mapping base (hex string, or `"none"` for no prior mapping).
-    /// `change` describes who, when, from which file, and how many rows changed.
-    ///
-    /// # Errors
-    /// The mapping cannot be validated or durably applied.
-    fn apply(
-        &self,
-        draft: &[u8],
-        open_digest: &str,
-        change: MappingChange,
-    ) -> Result<usize, MappingApplyError>;
 }
 
 /// Read-only reference available from Configure.
@@ -315,7 +306,7 @@ pub struct WorkspaceStoragePaths {
 }
 
 /// Inputs for a proposed connection. The trust directory is a reference to
-/// existing certificate material and does not carry credentials.
+/// existing certificate material and does not carry secrets.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct ConnectionPreviewDraft {
     /// Proposed connection identifier.
@@ -363,7 +354,6 @@ mod tests {
         assert_send::<dyn RowReader>();
         assert_sync::<dyn RowReader>();
         assert_send::<dyn Sink>();
-        assert_send::<dyn MappingApply>();
         assert_send::<BoxStream<'static, Envelope>>();
         assert_send::<BoxFuture<'static, ()>>();
     }

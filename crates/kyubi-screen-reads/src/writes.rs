@@ -2,10 +2,11 @@
 //! writes with how each ended. Read only: nothing here can request, approve or send a write.
 //! Each record touches one entry; waiting requests, remembered targets and last writes are
 //! capped (`WriteSettings`), the rest counted.
-use kyubi_core::{
-    Envelope, Record,
-    command_execution::{ExecutionEvent, ExecutionResult},
+use kyubi_command_contract::command::CommandAudit;
+use kyubi_command_contract::command_execution::{
+    CommandExecutionRecord, ExecutionEvent, ExecutionResult,
 };
+use kyubi_core::Envelope;
 use kyubi_profiler::read::Feed;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
@@ -134,8 +135,9 @@ impl Writes {
 
 impl Feed for Writes {
     fn feed(&mut self, envelope: &Envelope) {
-        match envelope.record() {
-            Record::CommandAudit(audit) => {
+        // Command records are opened by their owner, the command contract.
+        if let Some(Ok(audit)) = envelope.open::<CommandAudit>() {
+            {
                 let id = audit.id().as_str().to_owned();
                 if let Some(request) = audit.request() {
                     let target = (
@@ -176,7 +178,8 @@ impl Feed for Writes {
                     self.ended(&id, Outcome::Rejected, audit.at().get());
                 }
             }
-            Record::CommandExecution(execution) => {
+        } else if let Some(Ok(execution)) = envelope.open::<CommandExecutionRecord>() {
+            {
                 let at = execution.at().get();
                 match execution.event() {
                     ExecutionEvent::Result { id, outcome, .. } => {
@@ -197,7 +200,6 @@ impl Feed for Writes {
                     ExecutionEvent::Attempt { .. } | ExecutionEvent::IngressRefused { .. } => {}
                 }
             }
-            _ => {}
         }
     }
 }

@@ -10,6 +10,8 @@ publish.workspace = true
 test-support = []
 
 [dependencies]
+kyubi-adapter-contract.workspace = true
+kyubi-presentation.workspace = true
 kyubi-core.workspace = true
 kyubi-fs.workspace = true
 rusqlite.workspace = true

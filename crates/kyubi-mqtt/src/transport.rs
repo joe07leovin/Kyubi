@@ -1,6 +1,6 @@
 //! The `KokonoeTransport` implementation over `rumqttc` (ADR 0018).
 
-use kyubi_core::operations::{LinkState, PublishObserver};
+use kyubi_adapter_contract::operations::{LinkState, PublishObserver};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -590,8 +590,7 @@ fn spawn_driver(
         let mut failures = 0u32;
         // The shared reconnect waits; the declared policy is one constant wait.
         let delay = Duration::from_millis(settings.reconnect_delay_ms);
-        let mut backoff =
-            kyubi_protocol::Backoff::doubling(delay, delay, kyubi_protocol::Jitter::NONE);
+        let mut backoff = kyubi_retry::Backoff::doubling(delay, delay, kyubi_retry::Jitter::NONE);
         loop {
             // rumqttc clears pending retransmissions AND requests drained by clean()
             // when the broker has no session. Requests admitted while reconnecting
@@ -1288,7 +1287,7 @@ mod tests {
     }
     #[derive(Debug, Default)]
     struct Observed(std::sync::Mutex<(Vec<LinkState>, Vec<Duration>)>);
-    impl kyubi_core::operations::LinkObserver for Observed {
+    impl kyubi_adapter_contract::operations::LinkObserver for Observed {
         fn link(&self, state: LinkState) {
             self.0.lock().unwrap().0.push(state);
         }

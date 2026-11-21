@@ -7,6 +7,9 @@ publish.workspace = true
 [package.metadata.kyubi]
 package = true
 [dependencies]
+kyubi-credentials.workspace = true
+kyubi-adapter-contract.workspace = true
+kyubi-business.workspace = true
 kyubi-core.workspace = true
 kyubi-ingest-json.workspace = true
 kyubi-process.workspace = true

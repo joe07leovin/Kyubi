@@ -1,7 +1,7 @@
 //! Appearance file/form equivalence, stale baseline and legacy preservation.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+use kyubi_adapter_contract::connection_setup::ConfigurationSettingsOwner;
 use kyubi_config::appearance::{self, AppearanceOwner, FileEdit};
-use kyubi_core::connection_setup::ConfigurationSettingsOwner;
 
 fn owner() -> AppearanceOwner {
     AppearanceOwner {
@@ -15,8 +15,8 @@ fn owner() -> AppearanceOwner {
 #[test]
 fn appearance_declaration_and_export_fit_the_shared_whole_form_budget() {
     let owner = owner();
-    let model = kyubi_core::connection_setup::SetupDeclaration {
-        format_version: kyubi_core::connection_setup::DECLARATION_VERSION,
+    let model = kyubi_adapter_contract::connection_setup::SetupDeclaration {
+        format_version: kyubi_adapter_contract::connection_setup::DECLARATION_VERSION,
         adapter: owner.declaration().unwrap(),
     };
     let bytes = toml::to_string(&model).unwrap();

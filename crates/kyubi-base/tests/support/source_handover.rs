@@ -1,7 +1,7 @@
 //! Deterministic worker isolation and durable boundary tests, without a protocol server.
 use super::*;
 use crate::run_sources::{self, Worker};
-use kyubi_core::runtime_config::{ActivationOutcome, RuntimeConfigChange};
+use kyubi_adapter_contract::runtime_config::{ActivationOutcome, RuntimeConfigChange};
 use kyubi_core::source_lifecycle::{SourceHistory, SourceTransition};
 use kyubi_core::{ActorId, Hash32, Limit, MonoNs, Payload, RawReading, RecordRef};
 use tokio::sync::{Notify, oneshot};
@@ -26,7 +26,7 @@ fn worker(id: &str, origin: u8, raw: mpsc::Sender<Record>, delay_close: bool) ->
         state,
         launch: Box::new(move |stop, epoch, _| {
             Box::pin(async move {
-                let mut channel = kyubi_core::testing::command::target();
+                let mut channel = kyubi_command_contract::testing::target();
                 channel.device = device;
                 let reading = |value: i16| {
                     Record::RawPayload(RawReading {
@@ -85,7 +85,7 @@ async fn sample(control: &Control) {
 async fn barrier(audit: &mpsc::Sender<crate::run_reload::AuditRequest>) -> RecordRef {
     crate::run_reload::seal_record(
         audit,
-        Record::RuntimeConfig(RuntimeConfigChange {
+        Record::of(&RuntimeConfigChange {
             by: ActorId::new("test").unwrap(),
             at: crate::log_view::now(),
             from: None,
@@ -94,7 +94,8 @@ async fn barrier(audit: &mpsc::Sender<crate::run_reload::AuditRequest>) -> Recor
             imported: None,
             outcome: ActivationOutcome::Started,
             reason: "test boundary".into(),
-        }),
+        })
+        .unwrap(),
         None,
     )
     .await
@@ -107,7 +108,7 @@ async fn replacing_one_worker_preserves_the_other_and_seals_its_entire_tail() {
         let cfg=WalConfig::builder(directory.path(),log.clone(),LogMode::Sealing,Arc::new(crate::log_view::NoAlarms)).build().unwrap();
         let wal=WalWriter::<Sealing>::open(cfg.clone()).await.unwrap();let reader=wal.reader();let policy=BatchPolicy::from(&cfg);
         let stop=CancellationToken::new();let (raw,from_sources)=mpsc::channel(32);let (history,from_backfill)=mpsc::channel(8);let (audit,runtime_requests)=mpsc::channel(8);
-        let sealing=tokio::spawn(seal(wal,policy,SealInputs{from_sources,from_backfill,runtime_requests,business_requests:mpsc::channel(1).1,business_index:kyubi_core::business::DurableIndex::new(0)},Arc::new(Recent::default()),Arc::new(Counters::default()),stop.clone()));
+        let sealing=tokio::spawn(seal(wal,policy,SealInputs{from_sources,from_backfill,runtime_requests,business_requests:mpsc::channel(1).1,business_index:kyubi_business::business::DurableIndex::new(0)},Arc::new(Recent::default()),Arc::new(Counters::default()),stop.clone()));
         let (handle,supervisor)=run_sources::channel(stop.clone(),crate::settings::bootstrap()).unwrap();
         let (first,mut a)=worker("a",1,raw.clone(),true);let (second,b)=worker("b",2,raw.clone(),false);
         let run=tokio::spawn(supervisor.run(vec![first,second],audit.clone(),raw.clone(),history,reader.clone()));
@@ -128,7 +129,7 @@ async fn replacing_one_worker_preserves_the_other_and_seals_its_entire_tail() {
         let tail=rows.iter().find(|r|matches!(r.record(),Record::RawPayload(v) if v.channel.device.as_str()=="a" && v.payload.as_bytes()==999_i16.to_be_bytes())).unwrap();
         assert!(tail.id()<a_closed,"accepted tail must precede the closed epoch marker");
         let b_open=rows.iter().filter(|r|matches!(r.record(),Record::SourceLifecycle(e) if e.device.as_str()=="b" && matches!(e.transition,SourceTransition::Opened))).count();assert_eq!(b_open,1);
-        assert!(!rows.iter().any(|r|matches!(r.record(),Record::DataGap(g) if g.channel=={let mut c=kyubi_core::testing::command::target();c.device=DeviceId::new("b").unwrap();c.id()})));
+        assert!(!rows.iter().any(|r|matches!(r.record(),Record::DataGap(g) if g.channel=={let mut c=kyubi_command_contract::testing::target();c.device=DeviceId::new("b").unwrap();c.id()})));
         let new_open=rows.iter().find(|r|matches!(r.record(),Record::SourceLifecycle(e) if e.device.as_str()=="a" && e.origin==Hash32::from_bytes([3;32]))).unwrap();
         assert!(matches!(new_open.record(),Record::SourceLifecycle(e) if e.history==SourceHistory::ThisEpoch));
         drop(raw);stop.cancel();assert!(run.await.unwrap().unwrap().is_empty());drop(audit);
@@ -138,8 +139,8 @@ async fn replacing_one_worker_preserves_the_other_and_seals_its_entire_tail() {
 }
 #[test]
 fn readiness_requires_each_selected_channel() {
-    let a = kyubi_core::testing::command::target().id();
-    let mut other = kyubi_core::testing::command::target();
+    let a = kyubi_command_contract::testing::target().id();
+    let mut other = kyubi_command_contract::testing::target();
     other.address = kyubi_core::ChannelAddress::new("s=other").unwrap();
     let b = other.id();
     let state = DeviceState::with_channels(DeviceId::new("a").unwrap(), [a, b]);
@@ -153,13 +154,13 @@ fn readiness_requires_each_selected_channel() {
 
 #[test]
 fn partial_readiness_is_explicit_and_still_requires_a_selected_channel() {
-    use kyubi_core::installed_sources::SourceReadiness;
-    let a = kyubi_core::testing::command::target().id();
-    let mut other = kyubi_core::testing::command::target();
+    use kyubi_adapter_contract::installed_sources::SourceReadiness;
+    let a = kyubi_command_contract::testing::target().id();
+    let mut other = kyubi_command_contract::testing::target();
     other.address = kyubi_core::ChannelAddress::new("s=slow").unwrap();
     let state = DeviceState::with_channels(DeviceId::new("a").unwrap(), [a, other.id()])
         .with_readiness(SourceReadiness::Any);
-    let mut foreign = kyubi_core::testing::command::target();
+    let mut foreign = kyubi_command_contract::testing::target();
     foreign.address = kyubi_core::ChannelAddress::new("s=foreign").unwrap();
     state.note(1, Some(foreign.id()));
     assert!(state.needs_readiness());

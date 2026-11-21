@@ -1,6 +1,6 @@
 //! Restricted HTTP/1.1 ingress: one POST per connection, no transfer encoding,
 //! no browser/CORS API, no public bind and no independent WAL writer.
-use kyubi_core::business::{BusinessError, BusinessIngest, IngestError};
+use kyubi_business::business::{BusinessError, BusinessIngest, IngestError};
 use std::{
     net::SocketAddr,
     sync::Arc,
@@ -16,9 +16,9 @@ use tokio_util::sync::CancellationToken;
 
 /// Explicit per-service admission policy; credentials never appear in Debug.
 pub struct Policy {
-    token: kyubi_core::credentials::SecretValue,
+    token: kyubi_credentials::SecretValue,
     sources: Vec<(String, String)>,
-    limits: kyubi_core::configuration::IngressPolicy,
+    limits: kyubi_adapter_contract::configuration::IngressPolicy,
     settings: crate::server_settings::JsonIngressSettings,
 }
 impl Policy {
@@ -34,13 +34,13 @@ impl Policy {
     ) -> Result<Self, &'static str> {
         let limit = std::num::NonZeroUsize::new(maximum_token_bytes())
             .ok_or("invalid ingress token representation")?;
-        let token = kyubi_core::credentials::SecretValue::new(token, limit)
+        let token = kyubi_credentials::SecretValue::new(token, limit)
             .map_err(|_| "invalid business ingress policy")?;
         Self::new_with_credential(token, sources, settings)
     }
     /// Consume the shared resolver's transient value without a plaintext persistence copy.
     pub fn new_with_credential(
-        token: kyubi_core::credentials::SecretValue,
+        token: kyubi_credentials::SecretValue,
         sources: Vec<(String, String)>,
         settings: crate::server_settings::JsonIngressSettings,
     ) -> Result<Self, &'static str> {
@@ -60,7 +60,10 @@ impl Policy {
         })
     }
     /// Capture host concurrency and whole-request deadline; credentials remain private.
-    pub fn with_limits(mut self, limits: kyubi_core::configuration::IngressPolicy) -> Self {
+    pub fn with_limits(
+        mut self,
+        limits: kyubi_adapter_contract::configuration::IngressPolicy,
+    ) -> Self {
         self.limits = limits;
         self
     }

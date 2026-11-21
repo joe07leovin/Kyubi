@@ -144,7 +144,7 @@ pub fn table(header: &[&str]) -> Table {
 /// standard error is a terminal. Finish it with `finish_and_clear` before printing anything.
 pub fn spinner(
     message: impl Into<std::borrow::Cow<'static, str>>,
-    policy: kyubi_core::configuration::PresentationPolicy,
+    policy: kyubi_adapter_contract::configuration::PresentationPolicy,
 ) -> ProgressBar {
     let bar = ProgressBar::new_spinner();
     if let Ok(style) = ProgressStyle::with_template("{spinner} {msg}") {

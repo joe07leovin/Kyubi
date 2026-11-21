@@ -1,6 +1,6 @@
 //! CLI presentation/composition over shared source planning and existing workspace commits.
 use anyhow::{Context as _, Result, ensure};
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter::{EntryPoint, PackageRepository},
     installed_sources::{InstalledConnection, RuntimeProfile, SourceCandidate, SourcePolicy},
 };
@@ -53,7 +53,7 @@ fn read(config: &Path, file: &Path) -> Result<(SourceCandidate, String)> {
 fn review(
     config: &Path,
     file: &Path,
-    credentials: &dyn kyubi_core::credentials::CredentialProvider,
+    credentials: &dyn kyubi_credentials::CredentialProvider,
 ) -> Result<(
     kyubi_integration::sources::Review,
     Vec<kyubi_config::installed_sources::Launch>,
@@ -68,7 +68,7 @@ pub fn review_candidate(
     config: &Path,
     candidate: SourceCandidate,
     text: String,
-    credentials: &dyn kyubi_core::credentials::CredentialProvider,
+    credentials: &dyn kyubi_credentials::CredentialProvider,
 ) -> Result<(
     kyubi_integration::sources::Review,
     Vec<kyubi_config::installed_sources::Launch>,
@@ -133,7 +133,7 @@ fn show(
             for field in &launch.package.manifest.setup.fields {
                 if !matches!(
                     field.kind,
-                    kyubi_core::connection_setup::SetupValueKind::Reference
+                    kyubi_adapter_contract::connection_setup::SetupValueKind::Reference
                 ) {
                     println!(
                         "  {}: {}",
@@ -162,7 +162,7 @@ fn show(
                 );
             }
         }
-        if source.resource == kyubi_core::adapter::ResourceKind::Sink {
+        if source.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink {
             println!(
                 "Destination {}: {} / {} | requested: {} | package SHA-256: {}",
                 source.id, source.adapter, source.version, source.enabled, source.digest
@@ -236,11 +236,11 @@ fn show(
 /// supplies both from the same immutable factory with independent sessions.
 pub struct ProbeServices {
     /// Reads a sample.
-    pub source: Arc<dyn kyubi_core::adapter_capabilities::SourceFactory>,
+    pub source: Arc<dyn kyubi_adapter_contract::adapter_capabilities::SourceFactory>,
     /// Lists what the source offers.
-    pub browse: Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>,
+    pub browse: Arc<dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory>,
     /// Checks the package's declared settings.
-    pub setup: Arc<dyn kyubi_core::adapter_capabilities::SetupFactory>,
+    pub setup: Arc<dyn kyubi_adapter_contract::adapter_capabilities::SetupFactory>,
 }
 
 /// Add one inactive connection on an installed package to `candidate`, with the package's
@@ -308,7 +308,7 @@ pub fn add_connection(
         digest: package.digest,
         runtime,
         enabled: true,
-        settings: kyubi_core::connection_setup::SetupDraft {
+        settings: kyubi_adapter_contract::connection_setup::SetupDraft {
             adapter: adapter.clone(),
             values: package
                 .manifest
@@ -333,12 +333,16 @@ pub fn apply_candidate(
     text: String,
     confirm: Option<&String>,
     trust_runtime: bool,
-    credentials: &dyn kyubi_core::credentials::CredentialProvider,
-    on_found: &mut (dyn FnMut(&kyubi_core::adapter_capabilities::DiscoveredChannel) -> bool + Send),
+    credentials: &dyn kyubi_credentials::CredentialProvider,
+    owners: &kyubi_core::KindOwners,
+    on_found: &mut (
+             dyn FnMut(&kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel) -> bool
+                 + Send
+         ),
     build: impl FnOnce(
         &Path,
         kyubi_core::EdgeId,
-        kyubi_core::configuration::ConfigurationPolicy,
+        kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> Result<ProbeServices>,
     by: Option<&str>,
 ) -> Result<String> {
@@ -365,7 +369,10 @@ pub fn apply_candidate(
             config,
             launches,
             trust_runtime,
-            credentials,
+            ProbeContext {
+                credentials,
+                owners,
+            },
             None,
             on_found,
             build,
@@ -389,7 +396,9 @@ pub fn apply_candidate(
 }
 
 /// The command line's view of a found channel: one line each, never a stop.
-pub(crate) fn print_found(named: &kyubi_core::adapter_capabilities::DiscoveredChannel) -> bool {
+pub(crate) fn print_found(
+    named: &kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel,
+) -> bool {
     let name = if named.name.is_empty() {
         &named.channel.address
     } else {
@@ -405,10 +414,13 @@ pub(crate) fn print_found(named: &kyubi_core::adapter_capabilities::DiscoveredCh
 /// Page one independent capability session and always attempt its close.
 /// Both active-source browsing and candidate discovery use this same path.
 pub(crate) async fn discover(
-    factory: &dyn kyubi_core::adapter_capabilities::BrowseFactory,
-    definition: &kyubi_core::adapter_capabilities::SourceDefinition,
+    factory: &dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory,
+    definition: &kyubi_adapter_contract::adapter_capabilities::SourceDefinition,
     mut cursor: Option<String>,
-    found: &mut (dyn FnMut(&kyubi_core::adapter_capabilities::DiscoveredChannel) -> bool + Send),
+    found: &mut (
+             dyn FnMut(&kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel) -> bool
+                 + Send
+         ),
 ) -> Result<()> {
     let mut browse = factory.browse(definition).await?;
     let discovered = async {
@@ -439,25 +451,48 @@ pub(crate) async fn discover(
     Ok(())
 }
 
+/// What a probe is given from its process: the one credential provider and the record-kind
+/// owners the program built.
+#[derive(Clone, Copy)]
+pub struct ProbeContext<'a> {
+    /// The process's credential provider.
+    pub credentials: &'a dyn kyubi_credentials::CredentialProvider,
+    /// The owners of record kinds the core does not open.
+    pub owners: &'a kyubi_core::KindOwners,
+}
+
+impl std::fmt::Debug for ProbeContext<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProbeContext").finish_non_exhaustive()
+    }
+}
+
 /// Test a connection: read a sample, never write (`connections test`).
 pub async fn probe(
     config: &Path,
     launches: Vec<kyubi_config::installed_sources::Launch>,
     trust: bool,
-    credentials: &dyn kyubi_core::credentials::CredentialProvider,
+    context: ProbeContext<'_>,
     discovery: Option<(&str, Option<String>)>,
-    on_found: &mut (dyn FnMut(&kyubi_core::adapter_capabilities::DiscoveredChannel) -> bool + Send),
+    on_found: &mut (
+             dyn FnMut(&kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel) -> bool
+                 + Send
+         ),
     build: impl FnOnce(
         &Path,
         kyubi_core::EdgeId,
-        kyubi_core::configuration::ConfigurationPolicy,
+        kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> Result<ProbeServices>,
 ) -> Result<()> {
-    use kyubi_core::{
-        SourceEvent,
+    let ProbeContext {
+        credentials,
+        owners,
+    } = context;
+    use kyubi_adapter_contract::{
         adapter_capabilities::{SourceContext, SourceDefinition},
         operations::LinkState,
     };
+    use kyubi_core::SourceEvent;
     let policy = crate::settings::effective(config)?;
     let edge = crate::channels::Channels::load(config)?.edge_id(None)?;
     let services = build(config, edge.clone(), policy)?;
@@ -476,12 +511,12 @@ pub async fn probe(
     let result = async {
         let mut found = false;
         for launch in launches {
-            if launch.connection.resource == kyubi_core::adapter::ResourceKind::Sink {
+            if launch.connection.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink {
                 ensure!(discovery.is_none(), "Delivery packages expose settings validation, not source discovery");
                 if launch.connection.enabled {
                     let id=launch.connection.id.clone();
                     let root=std::path::absolute(crate::state::dir(config).join(crate::run_kokonoe::DIR))?;
-                    let (host,_)=crate::run_kokonoe::host(&edge,launch,credentials,&root,vec![],admission.clone())?;
+                    let (host,_)=crate::run_kokonoe::host(&edge,launch,credentials,&root,vec![],admission.clone(),owners)?;
                     host.validate().await?;
                     println!("Destination {id}: settings valid, not connected; no records delivered or progress changed.");
                 }
@@ -505,7 +540,7 @@ pub async fn probe(
                     let log=kyubi_core::LogId::raw(edge.clone());
                     let directory=crate::channels::Channels::load(config)?.log_dir();
                     let position=if directory.join(kyubi_wal::names::MANIFEST_FILE).try_exists()? {
-                        let reader=crate::log_view::open_with_policy(&directory,policy.storage)?;
+                        let reader=crate::log_view::open_with_policy(&directory,policy.storage,owners)?;
                         ensure!(kyubi_core::LogReplay::log(&reader)==&log,"Connection test found a foreign source log");
                         kyubi_core::source_position::last_sealed(&reader,&device,origin).await?
                     } else {None};
@@ -599,11 +634,12 @@ pub async fn probe(
 pub(crate) fn command(
     config: &Path,
     args: &crate::cli::ConnectionsCommand,
-    credentials: &dyn kyubi_core::credentials::CredentialProvider,
+    credentials: &dyn kyubi_credentials::CredentialProvider,
+    owners: &kyubi_core::KindOwners,
     build: impl FnOnce(
         &Path,
         kyubi_core::EdgeId,
-        kyubi_core::configuration::ConfigurationPolicy,
+        kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> Result<ProbeServices>,
 ) -> Result<()> {
     use crate::cli::ConnectionsCommand;
@@ -664,7 +700,10 @@ pub(crate) fn command(
                     config,
                     launches,
                     *trust_runtime,
-                    credentials,
+                    ProbeContext {
+                        credentials,
+                        owners,
+                    },
                     None,
                     &mut print_found,
                     build,
@@ -684,7 +723,10 @@ pub(crate) fn command(
                     config,
                     launches,
                     *trust_runtime,
-                    credentials,
+                    ProbeContext {
+                        credentials,
+                        owners,
+                    },
                     Some((id, cursor.clone())),
                     &mut print_found,
                     build,
@@ -708,12 +750,12 @@ pub(crate) fn command(
                 "Review the runtime executable/invocation, then use --trust-runtime for execution"
             );
             let policy = crate::settings::effective(config)?;
-            let definition = kyubi_core::adapter_capabilities::SourceDefinition {
+            let definition = kyubi_adapter_contract::adapter_capabilities::SourceDefinition {
                 connection: launch.connection,
                 runtime_profile: launch.runtime,
                 security: policy.security,
             };
-            let context = kyubi_core::adapter_capabilities::SetupContext {
+            let context = kyubi_adapter_contract::adapter_capabilities::SetupContext {
                 connection: id.clone(),
                 actor: crate::mapping_history::who(by.as_deref())?.to_string(),
                 configuration: crate::mapping_commit::digest_of(&serde_json::to_vec(&(
@@ -781,6 +823,7 @@ pub(crate) fn command(
                     Some(confirm),
                     *trust_runtime,
                     credentials,
+                    owners,
                     &mut print_found,
                     build,
                     by.as_deref()

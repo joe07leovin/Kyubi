@@ -1,6 +1,7 @@
 //! Strict durable acknowledgement boundary for retained business submissions.
 //! Valid shape is not proof of durability: callers must authenticate ingress.
-use kyubi_core::{LogId, LogKind, RecordRef, SeqId, business::DeliveryKey};
+use kyubi_adapter_contract::submission::DeliveryKey;
+use kyubi_core::{LogId, LogKind, RecordRef, SeqId};
 use serde::Deserialize;
 use std::num::NonZeroUsize;
 
