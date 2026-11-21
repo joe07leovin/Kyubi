@@ -179,3 +179,13 @@ names -> mapping_review::serialize). No test assertion changed; tests import the
 | Affected (base origin/main, 12 crates) | fmt, clippy, architecture (38) ok; 898 passed, 1 failed: the storage refusal |
 `AFFECTED RUN FAILED: base origin/main, 12 crates, head 04a6031a` for that one only.
 
+### Step 4c continued (0c1f2b79, 02692816)
+| Commit | Change |
+|---|---|
+| 0c1f2b79 | mapping_review's handler -> commands/mapping_review.rs (`BinMappingApply`, `BinDraftSave` fields pub(crate)) |
+| 02692816 | mapping_export's run, resolve_format, kept_file -> commands/mapping_export.rs (front door tests call `kyubi_base::commands::mapping_export::run`) |
+ENGINE_REACHES_COMMANDS: 1 left, mapping_export (`read_state_context` looks up the xlsx workbook
+format through `role::format`, the roles' global port registry). It comes through the ports in E1.
+| Affected (base origin/main, 12 crates) | fmt, clippy, architecture (38) ok; 898 passed, 1 failed: the storage refusal |
+`AFFECTED RUN FAILED: base origin/main, 12 crates, head 02692816` for that one only.
+
