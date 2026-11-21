@@ -26,13 +26,20 @@ fn shown(record: &Record) -> String {
     if let Some(value) = record.open::<CommandAudit>() {
         return format!("CommandAudit({:?})", value.unwrap());
     }
+    use kyubi_context_contract::context_audit::MappingChange;
+    if let Some(value) = record.open::<MappingChange>() {
+        return format!("MappingChange({:?})", value.unwrap());
+    }
     format!("{record:?}")
 }
 
 #[test]
 fn a_log_sealed_before_open_records_reads_back_byte_for_byte() {
     let text = include_str!("../../kyubi-core/tests/fixtures/log-before-open-records.txt");
-    let owners = kyubi_command_contract::owners();
+    let owners: Vec<_> = kyubi_command_contract::owners()
+        .into_iter()
+        .chain(kyubi_context_contract::owners())
+        .collect();
     let mut envelopes = Vec::new();
     for line in text.lines() {
         let (hex, debug) = line.split_once('\t').unwrap();

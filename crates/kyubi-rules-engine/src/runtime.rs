@@ -1228,7 +1228,9 @@ impl Engine {
             self.retain_evidence(log.clone(), envelope.clone(), tick.event_time);
             if matches!(
                 envelope.record(),
-                Record::RawPayload(_) | Record::DataGap(_) | Record::ContextSnapshot(_)
+                Record::RawPayload(_) | Record::DataGap(_)
+            ) || <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                &envelope.kind(),
             ) {
                 let event_time = if let Record::RawPayload(raw) = envelope.record() {
                     self.world
@@ -1772,7 +1774,7 @@ impl Engine {
         &mut self,
         index: usize,
         version: &str,
-        snapshot: &kyubi_core::context_rows::Snapshot,
+        snapshot: &kyubi_context_contract::context_rows::Snapshot,
         model: &dyn Model,
     ) -> Bind {
         self.derived_current();

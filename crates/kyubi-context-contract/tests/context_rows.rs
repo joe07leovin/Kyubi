@@ -1,15 +1,24 @@
 //! Effective context is deterministic and cannot overwrite past meaning.
-use kyubi_core::{Envelope, Record, testing::context::*};
+use kyubi_context_contract::testing::*;
+use kyubi_core::{Envelope, Record};
 #[test]
 fn remap_closes_only_changed_point_and_roundtrips_sealed_evidence() {
     let evidence = evidence();
     for envelope in &evidence {
         assert_eq!(Envelope::decode(&envelope.to_bytes()).unwrap(), *envelope);
     }
-    let Record::ContextSnapshot(first) = evidence[0].record() else {
+    let Some(first) = evidence[0]
+        .record()
+        .open::<kyubi_context_contract::context_rows::Snapshot>()
+        .map(Result::unwrap)
+    else {
         panic!()
     };
-    let Record::ContextSnapshot(second) = evidence[3].record() else {
+    let Some(second) = evidence[3]
+        .record()
+        .open::<kyubi_context_contract::context_rows::Snapshot>()
+        .map(Result::unwrap)
+    else {
         panic!()
     };
     assert_eq!(second.closed.len(), 1);
@@ -41,7 +50,7 @@ fn remap_closes_only_changed_point_and_roundtrips_sealed_evidence() {
         channel().id().to_string()
     );
     let mut replay = second.clone();
-    replay.transition(Some(second)).unwrap();
+    replay.transition(Some(&second)).unwrap();
     assert!(replay.closed.is_empty());
     assert_eq!(replay.rows(), second.rows());
 }
@@ -49,7 +58,7 @@ fn remap_closes_only_changed_point_and_roundtrips_sealed_evidence() {
 fn removal_closes_prior_members_and_cyclic_or_tampered_sets_fail() {
     let mut first = snapshot("a", 1000, "temperature");
     first.transition(None).unwrap();
-    let mut empty = kyubi_core::context_rows::Snapshot::new("b".into(), 2000);
+    let mut empty = kyubi_context_contract::context_rows::Snapshot::new("b".into(), 2000);
     empty.transition(Some(&first)).unwrap();
     assert_eq!(empty.closed.len(), first.rows().len());
     assert!(empty.rows().is_empty());
@@ -76,7 +85,7 @@ fn removal_closes_prior_members_and_cyclic_or_tampered_sets_fail() {
 
 #[test]
 fn another_declared_type_and_relationship_roundtrip_without_engine_vocabulary() {
-    use kyubi_core::context_rows::{Definition, Thing};
+    use kyubi_context_contract::context_rows::{Definition, Thing};
     use std::collections::BTreeMap;
     let mut data = snapshot("a", 1000, "temperature");
     let owner = data
@@ -133,7 +142,7 @@ fn another_declared_type_and_relationship_roundtrip_without_engine_vocabulary() 
     let sealed = Envelope::seal(
         kyubi_core::SeqId::FIRST,
         *evidence()[0].hash(),
-        Record::ContextSnapshot(data.clone()),
+        Record::of(&data.clone()).unwrap(),
     );
     assert_eq!(Envelope::decode(&sealed.to_bytes()).unwrap(), sealed);
     let mut invalid = data.clone();

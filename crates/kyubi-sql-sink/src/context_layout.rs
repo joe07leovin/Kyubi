@@ -5,7 +5,7 @@ use crate::{
     layout::Layout,
     profile::{SqlPlan, render},
 };
-use kyubi_core::context_rows::{Projection, Snapshot};
+use kyubi_context_contract::context_rows::{Projection, Snapshot};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};

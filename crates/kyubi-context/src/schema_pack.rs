@@ -1,5 +1,7 @@
 //! Explicit, bounded schema-pack discovery and resolution. No pack is selected implicitly.
-use kyubi_core::context::{ContextError, ContextResolver, Level, Path, ResolvedContext};
+use kyubi_context_contract::context::{
+    ContextError, ContextResolver, Level, Path, ResolvedContext,
+};
 use regex::Regex;
 use serde::Deserialize;
 use std::{
@@ -139,7 +141,7 @@ pub struct SchemaPack {
     pub relationships: Option<crate::shape_rules::Policy>,
     /// Declared thing and relation types.
     #[serde(default)]
-    pub shape: BTreeMap<String, kyubi_core::context_rows::Definition>,
+    pub shape: BTreeMap<String, kyubi_context_contract::context_rows::Definition>,
     /// Projection selections from confirmed mapping inputs.
     #[serde(default)]
     pub projection: BTreeMap<String, crate::shape::ProjectionRule>,
@@ -726,7 +728,7 @@ pub fn render_template(
     Ok(out)
 }
 impl ContextResolver for Engine {
-    fn shape(&self) -> BTreeMap<String, kyubi_core::context_rows::Definition> {
+    fn shape(&self) -> BTreeMap<String, kyubi_context_contract::context_rows::Definition> {
         if self.active.is_empty() {
             BTreeMap::new()
         } else {
@@ -734,11 +736,11 @@ impl ContextResolver for Engine {
         }
     }
 
-    fn relationships(&self, kind: &str) -> Vec<kyubi_core::context::RelationshipRule> {
+    fn relationships(&self, kind: &str) -> Vec<kyubi_context_contract::context::RelationshipRule> {
         self.dictionary.ontology.relationships(kind)
     }
 
-    fn expected(&self, kind: &str) -> Vec<kyubi_core::context::Expectation> {
+    fn expected(&self, kind: &str) -> Vec<kyubi_context_contract::context::Expectation> {
         self.dictionary.ontology.expected(kind)
     }
     fn parts(&self, kind: &str) -> Vec<String> {
@@ -748,7 +750,7 @@ impl ContextResolver for Engine {
         &self,
         fields: &BTreeMap<String, String>,
         confirmed: &BTreeSet<String>,
-    ) -> kyubi_core::context::PointMeaning {
+    ) -> kyubi_context_contract::context::PointMeaning {
         self.dictionary.ontology.point(fields, confirmed)
     }
 

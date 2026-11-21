@@ -177,9 +177,9 @@ impl DeliveryFactory for Installed {
             retained: self.retained.clone(),
         };
         let mut mappings = conformance::mappings();
-        let row = kyubi_core::testing::context::snapshot("fixture", 1000, "temperature");
-        let context = kyubi_core::context::ResolvedContext {
-            path: kyubi_core::context::Path::Raw("2/tank/temperature".into()),
+        let row = kyubi_context_contract::testing::snapshot("fixture", 1000, "temperature");
+        let context = kyubi_context_contract::context::ResolvedContext {
+            path: kyubi_context_contract::context::Path::Raw("2/tank/temperature".into()),
             topic: "2/tank/temperature".into(),
             owner: Some("2/tank".into()),
             name: Some("temperature".into()),
@@ -200,8 +200,8 @@ impl DeliveryFactory for Installed {
             ]),
         });
         mappings.extend((0..self.lines).map(|line| {
-            let context = kyubi_core::context::ResolvedContext {
-                path: kyubi_core::context::Path::Raw(format!("load/line-{line}")),
+            let context = kyubi_context_contract::context::ResolvedContext {
+                path: kyubi_context_contract::context::Path::Raw(format!("load/line-{line}")),
                 topic: format!("load/line-{line}"),
                 owner: Some("load".into()),
                 name: Some(format!("line-{line}")),
@@ -440,7 +440,7 @@ async fn both_faces_confirm_context_before_advancing_and_rebirth_never_regresses
                 }
             }
         }
-        let point = kyubi_core::testing::context::channel().id().to_string();
+        let point = kyubi_context_contract::testing::channel().id().to_string();
         let layout = kyubi_sink_process::context_publication::Layout::load("layout.toml").unwrap();
         let identity = &layout.keys["point_identity"];
         let joined=messages.iter().filter(|(topic,_,_)|!topic.starts_with(&layout.root)).any(|(_,body,_)|match format {

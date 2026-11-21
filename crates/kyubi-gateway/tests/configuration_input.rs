@@ -206,8 +206,9 @@ fn describe_never_echoes_invalid_input_and_rejects_nonregular_missing_or_non_utf
 #[tokio::test]
 async fn describe_pins_a_verified_workspace_and_exposes_its_captured_driver_policy() {
     use kyubi_config::workspace_snapshot::{bundles_dir, digest, revision_digest};
+    use kyubi_context_contract::context_audit::{ApprovedBy, MappingChange, Provenance};
     use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
-    use kyubi_core::{ApprovedBy, EdgeId, LogId, LogStore as _, MappingChange, Provenance, Record};
+    use kyubi_core::{EdgeId, LogId, LogStore as _, Record};
     use kyubi_opcua_common::write_settings::WriteSettingsOwner;
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
     use std::sync::Arc;
@@ -249,20 +250,23 @@ async fn describe_pins_a_verified_workspace_and_exposes_its_captured_driver_poli
     .unwrap();
     let mut writer = WalWriter::<Sealing>::open(config).await.unwrap();
     writer
-        .append(vec![Record::MappingChange(MappingChange {
-            by: ActorId::new("fixture-reviewer").unwrap(),
-            at: TimestampMs::new(1),
-            file: "fixture".into(),
-            added: 0,
-            changed: 0,
-            removed: 0,
-            approved: ApprovedBy::default(),
-            provenance: Some(Provenance {
-                transaction: "fixture".into(),
-                bundle: "0001".into(),
-                digest: revision.clone(),
-            }),
-        })])
+        .append(vec![
+            Record::of(&MappingChange {
+                by: ActorId::new("fixture-reviewer").unwrap(),
+                at: TimestampMs::new(1),
+                file: "fixture".into(),
+                added: 0,
+                changed: 0,
+                removed: 0,
+                approved: ApprovedBy::default(),
+                provenance: Some(Provenance {
+                    transaction: "fixture".into(),
+                    bundle: "0001".into(),
+                    digest: revision.clone(),
+                }),
+            })
+            .unwrap(),
+        ])
         .await
         .unwrap();
     writer.close().await.unwrap();

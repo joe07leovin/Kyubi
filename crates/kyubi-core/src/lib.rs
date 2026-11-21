@@ -45,8 +45,6 @@ macro_rules! text_id {
     };
 }
 
-/// Entrance decisions sealed in the access log.
-pub mod access_audit;
 pub mod adapter;
 pub mod adapter_capabilities;
 pub mod adapter_sink;
@@ -58,10 +56,6 @@ mod chain;
 mod channel;
 pub mod configuration;
 pub mod connection_setup;
-pub mod context;
-mod context_audit;
-/// Confirmed temporal context evidence and projections.
-pub mod context_rows;
 pub mod discovery;
 mod encoding;
 mod envelope;
@@ -95,12 +89,11 @@ pub use chain::{Chain, ChainHead, verify, verify_from};
 pub use channel::{
     ChannelAddress, ChannelId, DeviceId, PayloadEncoding, ScalarValue, SourceChannel,
 };
-pub use context_audit::{ApprovedBy, MappingChange, Provenance};
 pub use encoding::{Decoder, Encoder};
 pub use envelope::{Envelope, SiteUnknown};
 pub use error::{
     AdapterError, ChainError, ChainFault, DecodeError, EnvelopeError, ImportError, LogStoreError,
-    MappingApplyError, ReadError, SinkError, SourceError, ValueError,
+    ReadError, SinkError, SourceError, ValueError,
 };
 pub use event::SourceEvent;
 pub use gap::{DataGap, GapCause};
@@ -119,9 +112,8 @@ pub use log::{EdgeId, LogId, LogKind, RecordRef};
 pub use measurement::{EngineeringRange, UnitOfMeasure, ucum_well_formed};
 pub use ports::{
     AlarmSink, BoxFuture, BoxStream, Check, ConnectionPreviewDraft, ConnectionReview,
-    DeclarationSection, LogImport, LogReplay, LogReplaySource, LogStore, MappingApply, RowReader,
-    Sink, Source, WorkspaceReference, WorkspaceReferenceEntry, WorkspaceReferenceKind,
-    WorkspaceStoragePaths,
+    DeclarationSection, LogImport, LogReplay, LogReplaySource, LogStore, RowReader, Sink, Source,
+    WorkspaceReference, WorkspaceReferenceEntry, WorkspaceReferenceKind, WorkspaceStoragePaths,
 };
 pub use reading::{
     LateDelivery, LateReason, Payload, QualityClass, RawReading, SourceMessageId, SourceQuality,

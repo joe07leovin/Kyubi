@@ -212,7 +212,7 @@ async fn real_time_delivery_contract() {
 async fn legacy_package_skips_only_context_and_preserves_the_host_position() {
     let fixture = Installed::new();
     let log = kyubi_core::testing::sample_log();
-    let evidence = kyubi_core::testing::context::evidence();
+    let evidence = kyubi_context_contract::testing::evidence();
     let mut session = fixture.host.open(&log).await.unwrap();
     for chunk in evidence.chunks(fixture.policy.batch_records.get()) {
         let through = session
@@ -272,9 +272,13 @@ async fn hostile_package_replies_and_error_output_stay_bounded() {
     let hostile = fixture.directory.path().join("hostile");
     let log = kyubi_core::testing::sample_log();
     // One record the package itself receives (context records skip a legacy package).
-    let record = kyubi_core::testing::context::evidence()
+    let record = kyubi_context_contract::testing::evidence()
         .into_iter()
-        .find(|envelope| !matches!(envelope.record(), kyubi_core::Record::ContextSnapshot(_)))
+        .find(|envelope| {
+            !<kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                &envelope.record().kind(),
+            )
+        })
         .unwrap();
     let batch = || vec![record.to_wire()];
     let deadline = std::time::Duration::from_millis(fixture.policy.ack_timeout_ms.get() * 3);

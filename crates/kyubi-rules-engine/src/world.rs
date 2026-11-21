@@ -5,7 +5,8 @@ use crate::{
     model::Model,
     plan::Plan,
 };
-use kyubi_core::{Envelope, LogId, Record, RecordRef, ScalarValue, context_rows::Snapshot};
+use kyubi_context_contract::context_rows::Snapshot;
+use kyubi_core::{Envelope, LogId, Record, RecordRef, ScalarValue};
 use kyubi_rules_contract::rules::{
     AsOf, Finite, InputLineage, RulesRecord, TimeSource, Value, lineage_digest,
 };
@@ -178,12 +179,15 @@ impl World {
                 self.merged,
                 policy.samples_per_rule,
             )?,
-            Record::ContextSnapshot(s) => {
-                std::sync::Arc::make_mut(&mut self.snapshots).push(Dated {
-                    at: s.valid_from,
-                    reference,
-                    value: s.clone(),
-                })
+            Record::Unknown(_) if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(&envelope.kind()) => {
+                // The engine refuses a log whose records do not open where it reads it.
+                if let Some(Ok(s)) = envelope.open::<kyubi_context_contract::context_rows::Snapshot>() {
+                    std::sync::Arc::make_mut(&mut self.snapshots).push(Dated {
+                        at: s.valid_from,
+                        reference,
+                        value: s,
+                    })
+                }
             }
             Record::Unknown(_) => match crate::rules_of(envelope.record()) {
                 Some(RulesRecord::SettingsRevision(s)) => {
@@ -1069,7 +1073,7 @@ mod tests {
                 log: kyubi_core::testing::sample_log(),
                 seq: kyubi_core::SeqId::FIRST,
             },
-            value: kyubi_core::context_rows::Snapshot::new("captured".into(), 0),
+            value: kyubi_context_contract::context_rows::Snapshot::new("captured".into(), 0),
         });
         Arc::make_mut(&mut world.indexed)
             .insert(("captured".into(), kyubi_core::Hash32::from_bytes([1; 32])));

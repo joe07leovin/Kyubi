@@ -32,6 +32,7 @@ const CORE_FAMILY: &[(&str, Tier)] = &[
     ("kyubi-business", Tier::Feature),
     ("kyubi-command-contract", Tier::Feature),
     ("kyubi-rules-contract", Tier::Feature),
+    ("kyubi-context-contract", Tier::Feature),
 ];
 
 /// Feature -> feature uses that are allowed, one way (design, Step 2: business -> commands).
@@ -62,8 +63,7 @@ const CORE_CONTRACT_MODULES: [&str; 18] = [
 
 /// Feature modules still inside kyubi-core. This list may only shrink: a module that moves out
 /// is removed in the same commit (a stale entry fails), and no module joins it.
-const STILL_IN_CORE: [&str; 29] = [
-    "access_audit",
+const STILL_IN_CORE: [&str; 25] = [
     "adapter",
     "adapter_capabilities",
     "adapter_sink",
@@ -74,9 +74,6 @@ const STILL_IN_CORE: [&str; 29] = [
     "backfill",
     "configuration",
     "connection_setup",
-    "context",
-    "context_audit",
-    "context_rows",
     "credentials",
     "device_identity",
     "discovery",
@@ -125,7 +122,6 @@ const STILL_NAMED: &[(&str, &str)] = &[
     ("record.rs", "access"),
     ("record.rs", "backfill"),
     ("record.rs", "context"),
-    ("record.rs", "import"),
     ("record.rs", "lifecycle"),
     ("record.rs", "mapping"),
     ("record.rs", "recovery"),
@@ -135,7 +131,6 @@ const STILL_NAMED: &[(&str, &str)] = &[
     ("ports.rs", "adapter"),
     ("ports.rs", "alarm"),
     ("ports.rs", "backfill"),
-    ("ports.rs", "context"),
     ("ports.rs", "credential"),
     ("ports.rs", "import"),
     ("ports.rs", "kokonoe"),

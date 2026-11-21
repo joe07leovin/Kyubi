@@ -34,8 +34,8 @@ pub fn schema() -> MappingSchema {
         .with_defaults(&BTreeMap::from([("site".into(), "pbg".into())]))
         .with_naming(naming())
 }
-pub fn resolved(parts: [String; 6]) -> kyubi_context::context::ResolvedContext {
-    use kyubi_context::context::ContextResolver;
+pub fn resolved(parts: [String; 6]) -> kyubi_context_contract::context::ResolvedContext {
+    use kyubi_context_contract::context::ContextResolver;
     let fields = ["enterprise", "site", "area", "unit", "equipment", "signal"]
         .into_iter()
         .map(String::from)

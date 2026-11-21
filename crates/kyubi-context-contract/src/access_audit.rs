@@ -1,11 +1,7 @@
 //! A sealed record of one call at an entrance (the front door): who, which group, which step
 //! and what was decided. It holds fixed words only, never a token, a submitted document or a
 //! credential reference, so it can be kept and shown without redaction.
-use crate::{
-    encoding::{Decoder, Encoder},
-    error::{DecodeError, ValueError},
-    time::TimestampMs,
-};
+use kyubi_core::{DecodeError, Decoder, Encoder, TimestampMs, ValueError};
 
 /// Bytes of one word in an access record; words are short fixed identifiers.
 pub const WORD_BYTES: usize = 128;
@@ -103,4 +99,4 @@ impl std::fmt::Display for AccessAudit {
     }
 }
 
-crate::record_kind!(AccessAudit, "AccessAudit");
+kyubi_core::record_kind!(AccessAudit, "AccessAudit");

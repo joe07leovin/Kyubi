@@ -4,7 +4,7 @@ use kyubi_sink_process::context_publication::Layout;
 #[test]
 fn every_asset_has_one_stable_key_and_only_confirmed_rows() {
     let layout = Layout::load("layout.toml").unwrap();
-    let rows = kyubi_core::testing::context::evidence();
+    let rows = kyubi_context_contract::testing::evidence();
     let log = kyubi_core::testing::sample_log();
     let messages = layout.messages(&log, &rows[0]).unwrap();
     assert_eq!(messages.len(), 2);

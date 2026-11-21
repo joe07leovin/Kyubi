@@ -1,8 +1,7 @@
 //! Read-only capture of existing reviewed workspace bundles and sealed mapping evidence.
 //! No locator, repair, store, runtime activation or adapter implementation is owned here.
 use kyubi_core::{
-    EdgeId, Hash32, LogId, MappingChange, Provenance, configuration::ConfigurationPolicy,
-    connection_setup::SetupDraft,
+    EdgeId, Hash32, LogId, configuration::ConfigurationPolicy, connection_setup::SetupDraft,
 };
 use sha2::{Digest as _, Sha256};
 use std::{
@@ -50,7 +49,7 @@ pub fn verify_provenance(
     name: &str,
     mapping_digest: &str,
     revision: Option<&str>,
-    audit: Option<&Provenance>,
+    audit: Option<&SealedBundle>,
 ) -> io::Result<()> {
     match revision {
         Some(digest) if audit.is_some_and(|p| p.bundle == name && p.digest == digest) => Ok(()),
@@ -66,12 +65,27 @@ pub fn verify_provenance(
         None => Ok(()),
     }
 }
-/// Last sealed mapping change, with the log identity it was independently read from.
+/// The bundle a sealed mapping import names: its name and digest, as the caller read them from
+/// the record that sealed it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SealedBundle {
+    /// The bundle's name.
+    pub bundle: String,
+    /// The digest it was sealed with.
+    pub digest: String,
+}
+/// A bundle from its (name, digest), as a sealed import names it.
+impl From<(String, String)> for SealedBundle {
+    fn from((bundle, digest): (String, String)) -> Self {
+        Self { bundle, digest }
+    }
+}
+/// Last sealed mapping import, with the log identity it was independently read from.
 pub struct MappingAudit {
     /// Actual manifest/chain identity.
     pub log: LogId,
-    /// Last acknowledged mapping-history change.
-    pub change: MappingChange,
+    /// The bundle the last acknowledged import names, if it names one.
+    pub bundle: Option<SealedBundle>,
 }
 /// Existing bundle directory derived only from the explicitly selected store path.
 pub fn bundles_dir(store: &Path) -> PathBuf {
@@ -155,7 +169,7 @@ pub fn read_verified(
         &name,
         &digest(&mapping),
         Some(&revision),
-        audit.change.provenance.as_ref(),
+        audit.bundle.as_ref(),
     )?;
     let envelope: CollectionEnvelope = serde_json::from_slice(&collection)
         .map_err(|_| invalid("Reviewed collection envelope is invalid"))?;

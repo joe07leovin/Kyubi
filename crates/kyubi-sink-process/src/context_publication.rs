@@ -1,6 +1,6 @@
 //! One layout-owned keyed context document per asset, shared by broker packages.
 use crate::Error;
-use kyubi_core::{Envelope, LogId, Record};
+use kyubi_core::{Envelope, LogId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -118,9 +118,11 @@ impl Layout {
         log: &LogId,
         envelope: &Envelope,
     ) -> Result<Vec<(String, String, Vec<u8>)>, Error> {
-        let Record::ContextSnapshot(snapshot) = envelope.record() else {
+        let Some(snapshot) = envelope.open::<kyubi_context_contract::context_rows::Snapshot>()
+        else {
             return Ok(vec![]);
         };
+        let snapshot = &snapshot.map_err(|e| Error::Detail(e.to_string()))?;
         let site = envelope
             .site(log)
             .map_err(|e| Error::Detail(e.to_string()))?;
@@ -131,7 +133,7 @@ impl Layout {
         &self,
         log: &LogId,
         sequence: kyubi_core::SeqId,
-        snapshot: &kyubi_core::context_rows::Snapshot,
+        snapshot: &kyubi_context_contract::context_rows::Snapshot,
     ) -> Result<Vec<(String, String, Vec<u8>)>, Error> {
         self.render_at_site(log, sequence, snapshot, &log.edge)
     }
@@ -143,7 +145,7 @@ impl Layout {
         &self,
         log: &LogId,
         sequence: kyubi_core::SeqId,
-        snapshot: &kyubi_core::context_rows::Snapshot,
+        snapshot: &kyubi_context_contract::context_rows::Snapshot,
         site: &kyubi_core::EdgeId,
     ) -> Result<Vec<(String, String, Vec<u8>)>, Error> {
         snapshot
@@ -159,7 +161,8 @@ impl Layout {
             .collect();
         ids.into_iter()
             .map(|id| {
-                let belongs = |row: &kyubi_core::context_rows::Projection, group: &Group| {
+                let belongs = |row: &kyubi_context_contract::context_rows::Projection,
+                               group: &Group| {
                     row.entity == group.entity
                         && group.reference.as_ref().map_or(row.id == id, |field| {
                             row.fields.get(field).and_then(Option::as_deref) == Some(id)
@@ -212,9 +215,9 @@ impl Layout {
 /// Select admitted source identities and their declared upstream reference closure.
 /// Relations use their declared directed endpoints; unrelated source members stay excluded.
 pub fn admitted(
-    snapshot: &kyubi_core::context_rows::Snapshot,
+    snapshot: &kyubi_context_contract::context_rows::Snapshot,
     channels: &BTreeSet<String>,
-) -> kyubi_core::context_rows::Snapshot {
+) -> kyubi_context_contract::context_rows::Snapshot {
     let mut ids = channels.clone();
     let rows = snapshot.rows();
     loop {

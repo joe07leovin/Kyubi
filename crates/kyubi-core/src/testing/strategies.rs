@@ -254,7 +254,6 @@ pub fn record() -> impl Strategy<Value = Record> {
                 note,
             }
         }),
-        mapping_change().prop_map(Record::MappingChange),
         gap_recovery().prop_map(Record::GapRecovery),
     ]
 }
@@ -262,37 +261,4 @@ pub fn record() -> impl Strategy<Value = Record> {
 /// Between `min` and 23 records.
 pub fn records(min: usize) -> impl Strategy<Value = Vec<Record>> {
     proptest::collection::vec(record(), min..24)
-}
-
-/// Any mapping history entry.
-///
-/// # Panics
-/// The test fixture or generated value fails its domain invariants.
-pub fn mapping_change() -> impl Strategy<Value = crate::context_audit::MappingChange> {
-    use crate::context_audit::{ApprovedBy, MappingChange, Provenance};
-    (
-        text(),
-        timestamp(),
-        ".{0,24}",
-        proptest::array::uniform6(any::<u32>()),
-        proptest::option::of((text(), text(), text())),
-    )
-        .prop_map(|(by, at, file, n, provenance)| MappingChange {
-            by: ActorId::new(by).unwrap(),
-            at,
-            file,
-            added: n[0],
-            changed: n[1],
-            removed: n[2],
-            approved: ApprovedBy {
-                row: n[3],
-                equipment_summary: n[4],
-                site_rule: n[5],
-            },
-            provenance: provenance.map(|(transaction, bundle, digest)| Provenance {
-                transaction,
-                bundle,
-                digest,
-            }),
-        })
 }

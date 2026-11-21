@@ -86,7 +86,7 @@ pub enum Error {
     Pin(#[source] std::io::Error),
     #[error(transparent)]
     /// Existing schema resolver failure.
-    Context(#[from] kyubi_core::context::ContextError),
+    Context(#[from] kyubi_context_contract::context::ContextError),
     #[error(transparent)]
     /// JSON document or exact JSON value.
     Json(#[from] serde_json::Error),

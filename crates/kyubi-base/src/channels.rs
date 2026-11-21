@@ -365,7 +365,7 @@ mod tests {
 
     #[test]
     fn context_defaults_do_not_select_a_schema() {
-        use kyubi_core::context::{ContextResolver, Path as ContextPath};
+        use kyubi_context_contract::context::{ContextResolver, Path as ContextPath};
         let mut channels =
             Channels::parse("[edge]\nid='e'\n[context.defaults]\ncustom_level='Anything'\n")
                 .unwrap();

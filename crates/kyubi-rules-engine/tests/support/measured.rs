@@ -1,9 +1,7 @@
 //! One captured model shared by the measurement and equivalence cases: `points` things
 //! spread over `groups` kinds, each with one `quantity` reading point on its own channel.
-use kyubi_core::{
-    ChannelAddress, Record, SourceChannel,
-    context_rows::{Definition, Snapshot, Thing},
-};
+use kyubi_context_contract::context_rows::{Definition, Snapshot, Thing};
+use kyubi_core::{ChannelAddress, Record, SourceChannel};
 use kyubi_rules_contract::rules::Value;
 use kyubi_rules_engine::model::{Model, Point};
 use kyubi_rules_lang::pack::Pack;
@@ -110,7 +108,7 @@ pub fn captured_as(
     snapshot.transition(None).expect("captured context");
     Captured {
         model,
-        snapshot: Record::ContextSnapshot(snapshot),
+        snapshot: Record::of(&snapshot).expect("snapshot seals"),
         channels,
     }
 }

@@ -26,7 +26,7 @@ pub(crate) fn rules_of(
     record.open().and_then(Result::ok)
 }
 
-/// Refuses a log holding a rules record that does not open, naming the record.
+/// Refuses a log holding a rules or context record that does not open, naming the record.
 ///
 /// # Errors
 /// The first such record, with the owner's reason.
@@ -35,6 +35,10 @@ pub(crate) fn readable<'a>(
 ) -> Result<(), kyubi_core::DecodeError> {
     for envelope in envelopes {
         if let Some(Err(error)) = envelope.open::<kyubi_rules_contract::rules::RulesRecord>() {
+            return Err(error);
+        }
+        if let Some(Err(error)) = envelope.open::<kyubi_context_contract::context_rows::Snapshot>()
+        {
             return Err(error);
         }
     }

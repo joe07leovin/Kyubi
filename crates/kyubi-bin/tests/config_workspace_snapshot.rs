@@ -1,10 +1,8 @@
 //! Disposable version-one bundle/audit evidence; no production workspace is opened.
 #![allow(clippy::unwrap_used)]
 use kyubi_config::workspace_snapshot::*;
-use kyubi_core::{
-    ActorId, ApprovedBy, EdgeId, LogId, LogStore as _, MappingChange, Provenance, Record,
-    TimestampMs,
-};
+use kyubi_context_contract::context_audit::{ApprovedBy, MappingChange, Provenance};
+use kyubi_core::{ActorId, EdgeId, LogId, LogStore as _, Record, TimestampMs};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use std::{path::Path, sync::Arc};
 
@@ -37,11 +35,18 @@ fn read_verified(
     policy: &kyubi_core::configuration::ConfigurationPolicy,
 ) -> std::io::Result<VerifiedWorkspace> {
     kyubi_config::workspace_snapshot::read_verified(store, base, edge, policy, || {
-        kyubi_wal::mapping_audit::last_audit(
+        kyubi_wal::tail::last_record::<kyubi_context_contract::context_audit::MappingChange>(
             &store.with_file_name("mapping-history"),
+            kyubi_core::LogKind::Mapping,
             policy.storage,
+            &Default::default(),
         )
-        .map(|value| value.map(|(log, change)| MappingAudit { log, change }))
+        .map(|value| {
+            value.map(|(log, change)| MappingAudit {
+                log,
+                bundle: change.sealed_bundle().map(Into::into),
+            })
+        })
     })
 }
 struct NoAlarms;
@@ -69,20 +74,23 @@ async fn reviewed(root: &Path) -> (std::path::PathBuf, Vec<u8>, EdgeId) {
     .unwrap();
     let mut writer = WalWriter::<Sealing>::open(config).await.unwrap();
     writer
-        .append(vec![Record::MappingChange(MappingChange {
-            by: ActorId::new("fixture-reviewer").unwrap(),
-            at: TimestampMs::new(1),
-            file: "fixture".into(),
-            added: 0,
-            changed: 0,
-            removed: 0,
-            approved: ApprovedBy::default(),
-            provenance: Some(Provenance {
-                transaction: "fixture-transaction".into(),
-                bundle: "0001".into(),
-                digest: revision_digest(mapping, None, &collection),
-            }),
-        })])
+        .append(vec![
+            Record::of(&MappingChange {
+                by: ActorId::new("fixture-reviewer").unwrap(),
+                at: TimestampMs::new(1),
+                file: "fixture".into(),
+                added: 0,
+                changed: 0,
+                removed: 0,
+                approved: ApprovedBy::default(),
+                provenance: Some(Provenance {
+                    transaction: "fixture-transaction".into(),
+                    bundle: "0001".into(),
+                    digest: revision_digest(mapping, None, &collection),
+                }),
+            })
+            .unwrap(),
+        ])
         .await
         .unwrap();
     writer.close().await.unwrap();
@@ -131,8 +139,9 @@ fn legacy_mapping_only_and_workspace_hash_domains_keep_their_original_contract()
         bundle: "0001".into(),
         digest: digest(b"mapping"),
     };
-    assert!(verify_provenance("0001", &digest(b"mapping"), None, Some(&provenance)).is_ok());
-    assert!(verify_provenance("0001", &digest(b"changed"), None, Some(&provenance)).is_err());
+    let sealed = SealedBundle::from((provenance.bundle.clone(), provenance.digest.clone()));
+    assert!(verify_provenance("0001", &digest(b"mapping"), None, Some(&sealed)).is_ok());
+    assert!(verify_provenance("0001", &digest(b"changed"), None, Some(&sealed)).is_err());
     assert_ne!(
         revision_digest(b"ab", Some(b"c"), b"d"),
         revision_digest(b"a", Some(b"bc"), b"d")
@@ -172,12 +181,19 @@ async fn injected_audit_is_read_at_proof_boundary_and_pending_or_changed_capture
     assert_eq!(failed.err().unwrap().to_string(), "reader fixture failed");
     let result =
         kyubi_config::workspace_snapshot::read_verified(&store, &base, &edge, &policy, || {
-            let audit = kyubi_wal::mapping_audit::last_audit(
+            let audit = kyubi_wal::tail::last_record::<
+                kyubi_context_contract::context_audit::MappingChange,
+            >(
                 &store.with_file_name("mapping-history"),
+                kyubi_core::LogKind::Mapping,
                 policy.storage,
+                &Default::default(),
             )?;
             std::fs::write(&marker, b"concurrent import")?;
-            Ok(audit.map(|(log, change)| MappingAudit { log, change }))
+            Ok(audit.map(|(log, change)| MappingAudit {
+                log,
+                bundle: change.sealed_bundle().map(Into::into),
+            }))
         });
     assert!(
         result
@@ -200,16 +216,37 @@ async fn relocated_reader_rejects_damaged_history_without_mutating_bytes() {
     let mut damaged = std::fs::read(&segment).unwrap();
     *damaged.last_mut().unwrap() ^= 1;
     std::fs::write(&segment, &damaged).unwrap();
-    assert!(kyubi_wal::mapping_audit::last_audit(&history, Default::default()).is_err());
+    assert!(
+        kyubi_wal::tail::last_record::<kyubi_context_contract::context_audit::MappingChange>(
+            &history,
+            kyubi_core::LogKind::Mapping,
+            Default::default(),
+            &Default::default()
+        )
+        .is_err()
+    );
     assert_eq!(std::fs::read(&segment).unwrap(), damaged);
     let absent = root.path().join("absent");
     assert!(
-        kyubi_wal::mapping_audit::last_audit(&absent, Default::default())
-            .unwrap()
-            .is_none()
+        kyubi_wal::tail::last_record::<kyubi_context_contract::context_audit::MappingChange>(
+            &absent,
+            kyubi_core::LogKind::Mapping,
+            Default::default(),
+            &Default::default()
+        )
+        .unwrap()
+        .is_none()
     );
     let manifest = history.join("MANIFEST");
     std::fs::remove_file(&manifest).unwrap();
     std::fs::create_dir(&manifest).unwrap();
-    assert!(kyubi_wal::mapping_audit::last_audit(&history, Default::default()).is_err());
+    assert!(
+        kyubi_wal::tail::last_record::<kyubi_context_contract::context_audit::MappingChange>(
+            &history,
+            kyubi_core::LogKind::Mapping,
+            Default::default(),
+            &Default::default()
+        )
+        .is_err()
+    );
 }

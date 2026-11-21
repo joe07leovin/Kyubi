@@ -253,7 +253,37 @@ that callers build from the mapping change; (b) move both helpers up into kyubi-
 find them, adds no copy, and leaves the WAL and config naming no feature. Tests that built
 `Provenance` for config build `SealedBundle` with the same values and expectations.
 
+
+### 3d.4 context -> kyubi-context-contract (after merging check/core-split-with-main 0218b56)
+Moved: context, context_rows, context_audit, access_audit, the shared context fixtures
+(test-support) and the mapping-change strategy; the `MappingApply` port and its error move
+with the mapping change. No forwarding re-export: the core's root `MappingChange`,
+`ApprovedBy`, `Provenance` and kyubi-context's re-export module are gone; users import from
+the owner. Codes 5, 7, 17, 64 leave the closed list (owner kyubi-context-contract).
+Infrastructure (decision above): kyubi-wal `tail::last_record::<T>(dir, log kind, storage,
+owners)`; kyubi-config `SealedBundle` from `MappingChange::sealed_bundle()`; kyubi-config's
+snapshot test moved to kyubi-bin tests/config_workspace_snapshot.rs (builds a SealedBundle
+from the same provenance values). The snapshot's owner check now refuses a snapshot that would
+not read back, so one is never sealed. Readers that could meet one that does not open say so
+(Sparkplug warns and keeps its templates; the rules engine refuses the log where it reads it).
+For the reviewer: the Sparkplug template fixture (kyubi-mqtt tests/kokonoe_sparkplug.rs
+`snapshot()`) built a snapshot its own owner refuses ("Unknown context type point"); it passed
+only because the in-memory store never decoded it, and in a real log it would have made the
+log unreadable. The fixture now declares its two types in the schema; no assertion changed.
+Main's merge added a parameter to `connections::probe`; credentials and owners are grouped as
+`ProbeContext` (8 arguments otherwise). Core unit test `from_code_inverts_code` counts 5 codes
+in 1..=6 (code 5 left the core). Other edited tests change only how records are matched or
+built (letrw/of rewrites), listed by the diff: kyubi-context-contract tests/context_rows.rs,
+kyubi-sql-sink tests/site_mapping.rs, kyubi-role-screen front_door_tests.rs, kyubi-base
+mapping_import/mapping_commit/run_reload tests, kyubi-rules-engine tests, kyubi-mqtt tests,
+kyubi-gateway tests, kyubi-bin tests (old-log helper gains its MappingChange line; the
+delivery test passes the context owners too).
+Reach after: kyubi-core 72 of 76, kyubi-context-contract 48, kyubi-command-contract 23,
+kyubi-rules-contract 22, kyubi-business 18. Core lines 16,028.
+Affected run (76 crates, 22 min): fmt ok, clippy ok, architecture ok (29), tests 2,337 passed,
+1 failed: the storage refusal above. `AFFECTED RUN FAILED: base origin/main, 76 crates, head 993af2f`
+for that one only.
+
 ### Next (not done yet)
-1. 3d context, history, leaves, adapter contract (the old-log helper `shown()` grows by
-   one line per moved kind in the fixture: GapRecovery with history, MappingChange with
-   context); then 3e.
+1. 3d history, leaves, adapter contract (the old-log helper `shown()` gains GapRecovery with
+   history); then 3e.

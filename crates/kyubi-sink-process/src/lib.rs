@@ -201,8 +201,8 @@ fn context_support(manifest: &kyubi_core::adapter::AdapterManifest) -> Result<bo
     evidence_support(
         manifest,
         kyubi_core::adapter_sink::Capability::Context,
-        kyubi_core::context_rows::LABEL,
-        kyubi_core::context_rows::VERSION,
+        kyubi_context_contract::context_rows::LABEL,
+        kyubi_context_contract::context_rows::VERSION,
     )
 }
 fn rules_support(manifest: &kyubi_core::adapter::AdapterManifest) -> Result<bool, Error> {
@@ -676,7 +676,10 @@ impl Session {
                     "Package does not declare rules capability".into(),
                 ));
             }
-            if !self.context && matches!(envelope.record(), kyubi_core::Record::ContextSnapshot(_))
+            if !self.context
+                && <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                    &envelope.kind(),
+                )
             {
                 if !run.is_empty() {
                     self.deliver_run(std::mem::take(&mut run)).await?;

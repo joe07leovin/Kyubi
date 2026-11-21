@@ -275,8 +275,10 @@ impl Ports {
                 &self.config,
                 launches,
                 false,
-                credentials.as_ref(),
-                &self.owners,
+                kyubi_base::connections::ProbeContext {
+                    credentials: credentials.as_ref(),
+                    owners: &self.owners,
+                },
                 browse.then_some((connection.id.as_str(), None)),
                 &mut collect,
                 Self::services(credentials.clone()),

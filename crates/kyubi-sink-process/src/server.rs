@@ -109,8 +109,8 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                         let mut versions = backend.peer_versions();
                         if backend.context_capable() {
                             versions.push(kyubi_core::adapter_versions::PeerVersion {
-                                label: kyubi_core::context_rows::LABEL.into(),
-                                version: Some(kyubi_core::context_rows::VERSION.into()),
+                                label: kyubi_context_contract::context_rows::LABEL.into(),
+                                version: Some(kyubi_context_contract::context_rows::VERSION.into()),
                             });
                         }
                         versions

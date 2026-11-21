@@ -249,9 +249,11 @@ impl Backend for Producer {
     }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
         if !self.context_ready
-            && envelopes
-                .iter()
-                .any(|e| matches!(e.record(), Record::ContextSnapshot(_)))
+            && envelopes.iter().any(|e| {
+                <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                    &e.record().kind(),
+                )
+            })
         {
             // A topic the broker does not have never confirms: fail before sending any record.
             let stream = self
@@ -277,7 +279,9 @@ impl Backend for Producer {
         // the other messages already admitted into this bounded window.
         let mut records = Vec::new();
         for envelope in envelopes {
-            if matches!(envelope.record(), Record::ContextSnapshot(_)) {
+            if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                &envelope.record().kind(),
+            ) {
                 let layout = self.context_layout.as_ref().ok_or(Error::Protocol)?;
                 records.extend(
                     layout

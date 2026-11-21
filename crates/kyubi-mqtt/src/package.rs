@@ -198,11 +198,13 @@ impl<T: KokonoeTransport> Package<T> {
         if self.context_layout.is_none() {
             return Ok(vec![]);
         }
-        let Record::ContextSnapshot(snapshot) = envelope.record() else {
+        let Some(snapshot) = envelope.open::<kyubi_context_contract::context_rows::Snapshot>()
+        else {
             return Ok(vec![]);
         };
+        let snapshot = snapshot.map_err(|e| Error::Detail(e.to_string()))?;
         let selected =
-            kyubi_sink_process::context_publication::admitted(snapshot, &self.context_channels);
+            kyubi_sink_process::context_publication::admitted(&snapshot, &self.context_channels);
         self.context_layout
             .as_ref()
             .ok_or(Error::Protocol)?
@@ -236,7 +238,7 @@ impl<T: KokonoeTransport> Package<T> {
         let mut context = None;
         for (seq, envelope) in &evidence.entries {
             let channel = match envelope.record() {
-                Record::ContextSnapshot(_) => {
+                Record::Unknown(_) if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(&envelope.kind()) => {
                     context = Some(*seq);
                     None
                 }
@@ -304,8 +306,10 @@ fn topic_maps(
         let field = |key: &str| fields.get(key).map(String::as_str).ok_or(Error::Protocol);
         let point = match fields.get("context") {
             Some(serialized) => PointPath::mapped(
-                serde_json::from_str::<kyubi_core::context::ResolvedContext>(serialized)
-                    .map_err(|_| Error::Protocol)?,
+                serde_json::from_str::<kyubi_context_contract::context::ResolvedContext>(
+                    serialized,
+                )
+                .map_err(|_| Error::Protocol)?,
             ),
             None => PointPath::unmapped(
                 &kyubi_core::DeviceId::new(field("device")?).map_err(|_| Error::Protocol)?,
@@ -442,10 +446,11 @@ impl<T: KokonoeTransport> Backend for Package<T> {
             .evidence
             .as_ref()
             .and_then(|e| {
-                e.entries
-                    .values()
-                    .rev()
-                    .find(|e| matches!(e.record(), Record::ContextSnapshot(_)))
+                e.entries.values().rev().find(|e| {
+                    <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                        &e.record().kind(),
+                    )
+                })
             })
             .map(|e| self.context_messages(&log, e))
             .transpose()?
@@ -531,19 +536,22 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                     );
                 }
                 // Layout time: the model already sealed is checked before connecting.
-                if let Some(Record::ContextSnapshot(snapshot)) = self
+                if let Some(snapshot) = self
                     .evidence
                     .as_ref()
                     .and_then(|e| {
-                        e.entries
-                            .values()
-                            .rev()
-                            .find(|e| matches!(e.record(), Record::ContextSnapshot(_)))
+                        e.entries.values().rev().find(|e| {
+                            <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                                &e.kind(),
+                            )
+                        })
                     })
-                    .map(Envelope::record)
+                    .and_then(|e| e.open::<kyubi_context_contract::context_rows::Snapshot>())
+                    .transpose()
+                    .map_err(|error| Error::Detail(error.to_string()))?
                 {
                     face = face
-                        .with_context(snapshot)
+                        .with_context(&snapshot)
                         .map_err(|error| Error::Detail(error.to_string()))?;
                 }
                 let mut publisher =
@@ -589,12 +597,18 @@ impl<T: KokonoeTransport> Backend for Package<T> {
             .into_iter()
             .flat_map(|e| e.entries.values())
             .chain(envelopes.iter())
-            .filter(|e| matches!(e.record(), Record::ContextSnapshot(_)))
+            .filter(|e| {
+                <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                    &e.record().kind(),
+                )
+            })
             .map(Envelope::id)
             .max();
         let mut topics_changed = false;
         for envelope in &envelopes {
-            if matches!(envelope.record(), Record::ContextSnapshot(_)) {
+            if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                &envelope.record().kind(),
+            ) {
                 let log = &self.evidence.as_ref().ok_or(Error::Protocol)?.log;
                 let messages = self.context_messages(log, envelope)?;
                 if Some(envelope.id()) == latest_context {
@@ -810,11 +824,13 @@ mod resolved_context_tests {
             address: kyubi_core::ChannelAddress::new("a").unwrap(),
             encoding: kyubi_core::PayloadEncoding::Bytes,
         };
-        let context = kyubi_core::context::ResolvedContext {
-            path: kyubi_core::context::Path::Levels(vec![kyubi_core::context::Level {
-                id: "company-level".into(),
-                segment: "value".into(),
-            }]),
+        let context = kyubi_context_contract::context::ResolvedContext {
+            path: kyubi_context_contract::context::Path::Levels(vec![
+                kyubi_context_contract::context::Level {
+                    id: "company-level".into(),
+                    segment: "value".into(),
+                },
+            ]),
             topic: "company/value/member".into(),
             owner: Some("company/value".into()),
             name: Some("member".into()),

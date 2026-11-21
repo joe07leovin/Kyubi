@@ -257,13 +257,13 @@ pub fn channel() -> kyubi_core::SourceChannel {
 }
 /// Approved neutral context; the same identity is used for per-key ordering assertions.
 pub fn mappings() -> Vec<kyubi_core::adapter_sink::MappingRow> {
-    let context = kyubi_core::context::ResolvedContext {
-        path: kyubi_core::context::Path::Levels(vec![
-            kyubi_core::context::Level {
+    let context = kyubi_context_contract::context::ResolvedContext {
+        path: kyubi_context_contract::context::Path::Levels(vec![
+            kyubi_context_contract::context::Level {
                 id: "owner".into(),
                 segment: "company".into(),
             },
-            kyubi_core::context::Level {
+            kyubi_context_contract::context::Level {
                 id: "member".into(),
                 segment: "temperature".into(),
             },
@@ -2352,7 +2352,7 @@ pub async fn context_contract(
 ) -> Vec<Envelope> {
     let log = kyubi_core::LogId::raw(kyubi_core::EdgeId::new("context-contract").unwrap());
     let mut chain = kyubi_core::Chain::new(log.clone());
-    let rows: Vec<_> = kyubi_core::testing::context::evidence()
+    let rows: Vec<_> = kyubi_context_contract::testing::evidence()
         .into_iter()
         .map(|e| chain.append(e.record().clone()).unwrap())
         .collect();

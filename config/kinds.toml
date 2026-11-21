@@ -37,7 +37,7 @@ owner = "kyubi-core"
 [[kind]]
 code = 5
 name = "MappingChange"
-owner = "kyubi-core"
+owner = "kyubi-context-contract"
 
 [[kind]]
 code = 6
@@ -47,7 +47,7 @@ owner = "kyubi-core"
 [[kind]]
 code = 7
 name = "MappingChangeProvenance"
-owner = "kyubi-core"
+owner = "kyubi-context-contract"
 
 [[kind]]
 code = 8
@@ -97,7 +97,7 @@ owner = "kyubi-core"
 [[kind]]
 code = 17
 name = "ContextSnapshot"
-owner = "kyubi-core"
+owner = "kyubi-context-contract"
 
 [[kind]]
 code = 18
@@ -180,7 +180,7 @@ logs = ["definitions"]
 [[kind]]
 code = 64
 name = "AccessAudit"
-owner = "kyubi-core"
+owner = "kyubi-context-contract"
 
 [[kind]]
 code = 65

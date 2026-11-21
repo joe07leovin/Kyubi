@@ -33,7 +33,7 @@ use kyubi_core::{LateDelivery, QualityClass, RawReading};
 use kyubi_core::{LogId, RecordRef};
 
 use crate::kokonoe_template::{Engineering, Instance, Model, TemplateError, TemplateLayout};
-use kyubi_core::context_rows::Snapshot;
+use kyubi_context_contract::context_rows::Snapshot;
 
 /// The wire model is the shared Sparkplug codec's; this face only maps the
 /// site's channels onto it.
@@ -623,8 +623,12 @@ impl SparkplugFace {
                     r.t_wall,
                 )
             }
-            Record::ContextSnapshot(snapshot) => {
-                self.context(snapshot);
+            Record::Unknown(_) if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(&envelope.kind()) => {
+                match envelope.open::<kyubi_context_contract::context_rows::Snapshot>() {
+                    Some(Ok(snapshot)) => self.context(&snapshot),
+                    // Kept as evidence; the announced templates stay as they are.
+                    _ => tracing::warn!(seq = seq.get(), "a sealed context snapshot does not open"),
+                }
                 return None;
             }
             Record::DataGap(g) => {

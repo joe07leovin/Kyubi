@@ -262,7 +262,7 @@ fn empty_selection_does_not_interpret_undeclared_legacy_columns() {
 
 #[test]
 fn overlapping_aliases_do_not_rewrite_other_levels_or_roles() {
-    use kyubi_core::context::ContextResolver;
+    use kyubi_context_contract::context::ContextResolver;
     let dir = tempfile::tempdir().unwrap();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     std::fs::copy(

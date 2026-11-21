@@ -18,9 +18,9 @@ use std::{
 use anyhow::{Context as _, anyhow};
 use async_trait::async_trait;
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_context_contract::access_audit::AccessAudit;
 use kyubi_core::{
     Envelope, LogId, LogReplay as _, LogStore as _, Record, SeqId, TimestampMs,
-    access_audit::AccessAudit,
     operations::{Freshness, LinkState, StatusRead as _},
 };
 use kyubi_engine_api as api;
@@ -412,7 +412,10 @@ impl AccessLog {
                     };
                     let _ = opened.send(Ok(()));
                     while let Ok((entry, done)) = entries.recv() {
-                        let sealed = wal.append(vec![Record::AccessAudit(entry)]).await.is_ok();
+                        let sealed = match Record::of(&entry) {
+                            Ok(record) => wal.append(vec![record]).await.is_ok(),
+                            Err(_) => false,
+                        };
                         if !sealed {
                             tracing::warn!("an access record could not be sealed");
                         }
@@ -1360,7 +1363,7 @@ impl Ports {
             let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(&draft));
             return Err(
                 if error
-                    .downcast_ref::<kyubi_core::MappingApplyError>()
+                    .downcast_ref::<kyubi_context_contract::context_audit::MappingApplyError>()
                     .is_some()
                 {
                     api::Error::Conflict
@@ -1498,7 +1501,7 @@ impl Ports {
             Ok(_) => Ok(()),
             Err(error)
                 if error
-                    .downcast_ref::<kyubi_core::MappingApplyError>()
+                    .downcast_ref::<kyubi_context_contract::context_audit::MappingApplyError>()
                     .is_some() =>
             {
                 Err(api::Error::Conflict)

@@ -530,16 +530,6 @@ fn preview_with_policy(
     let mut fields = Vec::new();
     let mut structured = Vec::new();
     match row.record() {
-        Record::ContextSnapshot(s) => {
-            e.at = Some(kyubi_core::TimestampMs::new(s.valid_from));
-            e.summary = format!(
-                "Context {} · {} types · {} things",
-                s.version,
-                s.schema.len(),
-                s.things.len()
-            );
-            fields.push(("Context version", s.version.clone()));
-        }
         Record::RawPayload(r) => {
             e.at = Some(r.t_wall);
             e.device = Some(r.channel.device.to_string());
@@ -594,10 +584,6 @@ fn preview_with_policy(
                 ("Last seen ms", g.last_seen.get().to_string()),
                 ("Detected ms", g.detected_at.get().to_string()),
             ]);
-        }
-        Record::AccessAudit(a) => {
-            e.at = Some(a.at);
-            e.summary = a.to_string();
         }
         Record::TranslationTableRevision(r) => {
             e.at = Some(r.at);
@@ -751,6 +737,32 @@ fn preview_with_policy(
                     }
                 }
                 fields.push(("Execution", format!("{:?}", r.event())));
+            } else if let Some(Ok(s)) = row.open::<kyubi_context_contract::context_rows::Snapshot>()
+            {
+                e.at = Some(kyubi_core::TimestampMs::new(s.valid_from));
+                e.summary = format!(
+                    "Context {} · {} types · {} things",
+                    s.version,
+                    s.schema.len(),
+                    s.things.len()
+                );
+                fields.push(("Context version", s.version.clone()));
+            } else if let Some(Ok(a)) =
+                row.open::<kyubi_context_contract::access_audit::AccessAudit>()
+            {
+                e.at = Some(a.at);
+                e.summary = a.to_string();
+            } else if let Some(Ok(r)) =
+                row.open::<kyubi_context_contract::context_audit::MappingChange>()
+            {
+                e.at = Some(r.at);
+                e.summary = crate::mapping_history::describe(&r);
+                fields.extend([
+                    ("Actor", r.by.to_string()),
+                    ("File", r.file.clone()),
+                    ("Approvals", format!("{:?}", r.approved)),
+                    ("Provenance", format!("{:?}", r.provenance)),
+                ]);
             } else {
                 e.summary = unknown.kind().describe();
             }
@@ -785,16 +797,6 @@ fn preview_with_policy(
                 }
                 _ => {}
             }
-        }
-        Record::MappingChange(r) => {
-            e.at = Some(r.at);
-            e.summary = crate::mapping_history::describe(r);
-            fields.extend([
-                ("Actor", r.by.to_string()),
-                ("File", r.file.clone()),
-                ("Approvals", format!("{:?}", r.approved)),
-                ("Provenance", format!("{:?}", r.provenance)),
-            ]);
         }
         Record::CheckResult {
             subject,

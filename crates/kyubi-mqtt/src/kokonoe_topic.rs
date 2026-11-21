@@ -13,8 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use kyubi_context::mapping_suggest::suggest_segment;
+use kyubi_context_contract::context::ResolvedContext;
 use kyubi_core::EdgeId;
-use kyubi_core::context::ResolvedContext;
 use kyubi_core::{ChannelAddress, ChannelId, DeviceId};
 
 /// A rejected root, point or topic map.
@@ -140,20 +140,20 @@ impl PointPath {
 
     /// Whether the point comes from the mapping.
     pub fn is_mapped(&self) -> bool {
-        matches!(self, Self::Mapped(context) if matches!(context.path,kyubi_core::context::Path::Levels(_)))
+        matches!(self, Self::Mapped(context) if matches!(context.path,kyubi_context_contract::context::Path::Levels(_)))
     }
 
     /// The point's levels below the root, up to and including the signal.
     fn signal_levels(&self, names: &crate::layout::Topics) -> String {
         match self {
             Self::Mapped(path) => match &path.path {
-                kyubi_core::context::Path::Raw(address) => format!(
+                kyubi_context_contract::context::Path::Raw(address) => format!(
                     "{}/{}/{}",
                     names.raw,
                     path.owner.as_deref().map(escape).unwrap_or_default(),
                     escape(address)
                 ),
-                kyubi_core::context::Path::Levels(_) => path.topic.clone(),
+                kyubi_context_contract::context::Path::Levels(_) => path.topic.clone(),
             },
             Self::Unmapped { device, address } => format!("{}/{device}/{address}", names.unmapped),
         }

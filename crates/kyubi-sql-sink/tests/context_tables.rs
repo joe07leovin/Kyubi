@@ -41,8 +41,8 @@ fn context_remap_replay_and_point_time_join_are_layout_independent() {
     ] {
         let mut layout = Layout::parse(text).unwrap();
         let log = kyubi_core::testing::sample_log();
-        let mut evidence = kyubi_core::testing::context::evidence();
-        let mut late = kyubi_core::testing::context::reading(3500, 23, true);
+        let mut evidence = kyubi_context_contract::testing::evidence();
+        let mut late = kyubi_context_contract::testing::reading(3500, 23, true);
         if let kyubi_core::Record::RawPayload(r) = &mut late {
             r.t_origin = Some(kyubi_core::TimestampMs::new(1500));
         }
@@ -176,7 +176,7 @@ fn site_owned_history_modes_never_create_or_delete_tables() {
     let plan: SqlPlan =
         toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
     let log = kyubi_core::testing::sample_log();
-    let evidence = kyubi_core::testing::context::evidence();
+    let evidence = kyubi_context_contract::testing::evidence();
     for mode in [
         History::AppendOnly,
         History::CloseByUpdate,
@@ -257,7 +257,7 @@ fn wide_site_selection_requires_named_denormalization_and_uses_declared_referenc
         .denormalization = Some("site's existing wide report".into());
     context_layout::validate(&layout).unwrap();
     let log = kyubi_core::testing::sample_log();
-    let evidence = kyubi_core::testing::context::evidence();
+    let evidence = kyubi_context_contract::testing::evidence();
     let row = Row::from_envelope(&log, &evidence[0]).unwrap();
     let object = layout.object(&row, "", true).unwrap();
     assert_eq!(object["points"][0]["equipment_tag"], "tank");

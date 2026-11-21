@@ -13,8 +13,6 @@
 )]
 
 mod alarms;
-/// Shared context fixtures for every destination.
-pub mod context;
 mod import;
 pub mod sawtooth;
 pub mod strategies;

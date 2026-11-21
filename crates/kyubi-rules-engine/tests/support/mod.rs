@@ -1,7 +1,7 @@
+use kyubi_context_contract::context_rows::{Definition, Snapshot, Thing};
 use kyubi_core::{
     ChannelAddress, DeviceId, EdgeId, Hash32, LogId, LogKind, MonoNs, PayloadEncoding, RawReading,
     Record, RunId, SourceChannel, TimestampMs,
-    context_rows::{Definition, Snapshot, Thing},
 };
 use kyubi_rules_contract::rules::SiteId;
 use kyubi_rules_engine::{
@@ -122,7 +122,7 @@ pub fn snapshot() -> Record {
         .into(),
     });
     snapshot.transition(None).expect("valid snapshot");
-    Record::ContextSnapshot(snapshot)
+    Record::of(&snapshot).expect("snapshot seals")
 }
 pub fn rule() -> String {
     r#"schema: kyubi.rule/v1

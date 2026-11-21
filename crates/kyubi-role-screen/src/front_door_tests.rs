@@ -225,9 +225,10 @@ fn access(config: &Path) -> Vec<AccessAudit> {
         .rows_since_blocking(None, kyubi_core::Limit::new(10_000).unwrap())
         .unwrap()
         .into_iter()
-        .filter_map(|e| match e.record() {
-            Record::AccessAudit(a) => Some(a.clone()),
-            _ => None,
+        .filter_map(|e| {
+            e.record()
+                .open::<kyubi_context_contract::access_audit::AccessAudit>()
+                .map(Result::unwrap)
         })
         .collect()
 }

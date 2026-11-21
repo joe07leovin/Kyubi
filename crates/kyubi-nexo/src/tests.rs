@@ -161,7 +161,7 @@ fn batch(chain: &mut Chain, site: &Name, start: u64, len: u64) -> Vec<Envelope> 
         .map(|n| {
             chain
                 .append_at_site(
-                    kyubi_core::testing::context::reading(NOW, n as i64, true),
+                    kyubi_context_contract::testing::reading(NOW, n as i64, true),
                     Some(&EdgeId::new(site.as_str()).unwrap()),
                 )
                 .unwrap()
@@ -314,7 +314,7 @@ async fn hostile_batches_revocation_and_one_time_enrolment_are_refused_and_recor
     let foreign = Envelope::seal_at_site(
         second[1].id(),
         *second[1].prev_hash(),
-        kyubi_core::testing::context::reading(NOW, 999, true),
+        kyubi_context_contract::testing::reading(NOW, 999, true),
         EdgeId::new(site.as_str()).unwrap(),
     );
     assert!(
@@ -361,7 +361,7 @@ async fn restart_mid_batch_and_month_of_contacts_keep_one_bounded_site_state() {
     let old: Vec<_> = (0..2)
         .map(|n| {
             chain
-                .append(kyubi_core::testing::context::reading(NOW, n, true))
+                .append(kyubi_context_contract::testing::reading(NOW, n, true))
                 .unwrap()
         })
         .collect();

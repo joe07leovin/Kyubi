@@ -357,6 +357,7 @@ impl Config {
         configuration: &std::path::Path,
         store: &std::path::Path,
         policy: &kyubi_core::configuration::ConfigurationPolicy,
+        owners: &kyubi_core::KindOwners,
     ) -> Result<DriverDocument> {
         let bytes = kyubi_config::input::read_bounded(
             configuration,
@@ -368,17 +369,17 @@ impl Config {
             &EdgeId::new(&self.edge)?,
             policy,
             || {
-                kyubi_wal::mapping_audit::last_audit(
+                kyubi_wal::tail::last_record::<kyubi_context_contract::context_audit::MappingChange>(
                     &store.with_file_name("mapping-history"),
+                    kyubi_core::LogKind::Mapping,
                     policy.storage,
+                    owners,
                 )
                 .map(|value| {
-                    value.map(
-                        |(log, change)| kyubi_config::workspace_snapshot::MappingAudit {
-                            log,
-                            change,
-                        },
-                    )
+                    value.map(|(log, change)| kyubi_config::workspace_snapshot::MappingAudit {
+                        log,
+                        bundle: change.sealed_bundle().map(Into::into),
+                    })
                 })
             },
         )?;

@@ -6,7 +6,7 @@ use kyubi_context::{
     mapping_ontology::{Ontology, Term, Unit},
     mapping_rules::RawMappingRow,
 };
-use kyubi_core::context::{ContextResolver, ExpectationEffect, Knowledge};
+use kyubi_context_contract::context::{ContextResolver, ExpectationEffect, Knowledge};
 use std::{
     collections::{BTreeMap, BTreeSet},
     num::NonZeroUsize,
@@ -576,7 +576,7 @@ fn structural_rules_and_counts_are_available_through_the_resolver() {
     let port: &dyn ContextResolver = &d.ontology;
     let rules = port.relationships("tank");
     assert!(rules.iter().any(|rule| rule.target == "vessel"
-        && rule.relationship == kyubi_core::context::RelationshipKind::Inherits));
+        && rule.relationship == kyubi_context_contract::context::RelationshipKind::Inherits));
     let part = rules.iter().find(|rule| rule.target == "pump").unwrap();
     assert_eq!(part.cardinality.unwrap().max, Some(1));
     assert_eq!(part.sentence, "vessel has part one pump");

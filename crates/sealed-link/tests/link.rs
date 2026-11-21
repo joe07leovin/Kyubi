@@ -446,7 +446,7 @@ async fn installed_link_mtls_confirmation_outage_and_reconnect_keep_exact_eviden
     let log = fixture.log.0.clone();
     let mut chain = Chain::new(log.clone());
     let first: Vec<_> = (1..4)
-        .map(|n| kyubi_core::testing::context::reading(1_794_000_000_000, n, true))
+        .map(|n| kyubi_context_contract::testing::reading(1_794_000_000_000, n, true))
         .map(|r| chain.append(r).unwrap())
         .collect();
     let mut session = fixture.open(&log).await.unwrap();
@@ -456,7 +456,7 @@ async fn installed_link_mtls_confirmation_outage_and_reconnect_keep_exact_eviden
         .unwrap();
     fixture.available(false);
     let next: Vec<_> = (4..7)
-        .map(|n| kyubi_core::testing::context::reading(1_794_000_000_000, n, true))
+        .map(|n| kyubi_context_contract::testing::reading(1_794_000_000_000, n, true))
         .map(|r| chain.append(r).unwrap())
         .collect();
     assert!(
@@ -670,7 +670,7 @@ async fn a_site_changed_away_from_the_certificate_is_refused_with_its_cause() {
     let mut chain = Chain::new(log.clone());
     let approved = kyubi_core::EdgeId::new(fixture.site.as_str()).unwrap();
     let before: Vec<_> = (1..3)
-        .map(|n| kyubi_core::testing::context::reading(1_794_000_000_000, n, true))
+        .map(|n| kyubi_context_contract::testing::reading(1_794_000_000_000, n, true))
         .map(|r| chain.append_at_site(r, Some(&approved)).unwrap())
         .collect();
     let mut session = fixture.open(&log).await.unwrap();
@@ -682,7 +682,7 @@ async fn a_site_changed_away_from_the_certificate_is_refused_with_its_cause() {
     // sealed for the new site. The link stops at the first of them and says why.
     let moved = kyubi_core::EdgeId::new("plant-elsewhere").unwrap();
     let after: Vec<_> = (3..5)
-        .map(|n| kyubi_core::testing::context::reading(1_794_000_000_000, n, true))
+        .map(|n| kyubi_context_contract::testing::reading(1_794_000_000_000, n, true))
         .map(|r| chain.append_at_site(r, Some(&moved)).unwrap())
         .collect();
     let refused = session

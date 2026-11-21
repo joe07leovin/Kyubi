@@ -11,7 +11,7 @@ pub struct ChannelMapping {
     /// The channel's address, as in `channels.toml`.
     pub address: ChannelAddress,
     /// Resolved context; absence retains the exact source address.
-    pub path: Option<kyubi_core::context::ResolvedContext>,
+    pub path: Option<kyubi_context_contract::context::ResolvedContext>,
     /// The original name before it was turned into segments, kept for display.
     pub display_name: Option<String>,
     /// The unit of measure, free text.

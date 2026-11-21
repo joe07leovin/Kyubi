@@ -284,8 +284,8 @@ mod context_capability_tests {
             let mut peers = native.peer_versions();
             if native.context_capable() {
                 peers.push(kyubi_core::adapter_versions::PeerVersion {
-                    label: kyubi_core::context_rows::LABEL.into(),
-                    version: Some(kyubi_core::context_rows::VERSION.into()),
+                    label: kyubi_context_contract::context_rows::LABEL.into(),
+                    version: Some(kyubi_context_contract::context_rows::VERSION.into()),
                 });
             }
             manifest.compatibility.check_peer(&peers).unwrap();

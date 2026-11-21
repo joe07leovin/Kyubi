@@ -191,7 +191,7 @@ pub struct MappingReview {
     /// Who reviews.
     pub by: Option<String>,
     /// Stores the reviewed draft.
-    pub applier: Box<dyn kyubi_core::MappingApply>,
+    pub applier: Box<dyn kyubi_context_contract::context_audit::MappingApply>,
     /// Saves the draft.
     pub saver: Box<dyn kyubi_context::ports::DraftSave>,
 }

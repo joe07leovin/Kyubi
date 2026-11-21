@@ -6,10 +6,8 @@ use std::{collections::BTreeMap, time::Duration};
 
 #[tokio::test]
 async fn twenty_thousand_neutral_mappings_fit_the_real_open_frame() {
-    use kyubi_core::{
-        adapter_sink::{Operation, Request, VERSION},
-        context::{Path, ResolvedContext},
-    };
+    use kyubi_context_contract::context::{Path, ResolvedContext};
+    use kyubi_core::adapter_sink::{Operation, Request, VERSION};
     let cluster = MockCluster::new(1).unwrap();
     cluster.create_topic("evidence", 1, 1).unwrap();
     let declaration = declaration().unwrap();
@@ -218,7 +216,7 @@ async fn a_missing_context_topic_fails_the_batch_at_once_and_sends_nothing() {
     let mut policy = policy().unwrap();
     policy.ack_timeout_ms = 20_000.try_into().unwrap();
     let mut backend = Producer::new(policy);
-    let evidence = kyubi_core::testing::context::evidence();
+    let evidence = kyubi_context_contract::testing::evidence();
     backend
         .open(sample_log(), settings, vec![], CredentialValues::new())
         .await

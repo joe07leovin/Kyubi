@@ -86,11 +86,8 @@ pub enum ContextRowsError {
     },
 }
 
-use crate::{
-    DecodeError, ValueError,
-    context::ContextEditionId,
-    encoding::{Decoder, Encoder},
-};
+use crate::context::ContextEditionId;
+use kyubi_core::{DecodeError, Decoder, Encoder, ValueError};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 /// Immutable capability label.
@@ -521,4 +518,16 @@ fn read_fields(d: &mut Decoder<'_>) -> Result<BTreeMap<String, Option<String>>, 
     Ok(out)
 }
 
-crate::record_kind!(Snapshot, "ContextSnapshot");
+impl kyubi_core::RecordKind for Snapshot {
+    const NAMES: &'static [&'static str] = &["ContextSnapshot"];
+    fn encode_body(&self, enc: &mut Encoder) {
+        self.encode(enc);
+    }
+    fn decode_body(_: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        Self::decode(dec)
+    }
+    /// A snapshot that would not read back is never sealed.
+    fn check(&self) -> Result<(), String> {
+        self.validate().map_err(|e| e.to_string())
+    }
+}

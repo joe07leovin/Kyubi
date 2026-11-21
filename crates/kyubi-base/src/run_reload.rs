@@ -43,7 +43,16 @@ pub(crate) fn validate_record(event: &Record) -> Result<()> {
     match event {
         Record::RuntimeConfig(event) => event.validate()?,
         Record::SourceLifecycle(event) => event.validate()?,
-        Record::ContextSnapshot(event) => event.validate().map_err(anyhow::Error::msg)?,
+        Record::Unknown(_)
+            if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                &event.kind(),
+            ) =>
+        {
+            let snapshot = event
+                .open::<kyubi_context_contract::context_rows::Snapshot>()
+                .ok_or_else(|| anyhow!("invalid runtime control record"))??;
+            snapshot.validate().map_err(anyhow::Error::msg)?
+        }
         _ => return Err(anyhow!("invalid runtime control record")),
     };
     Ok(())
@@ -262,7 +271,9 @@ fn import_ref(
     };
     let rows = reader.rows_since_blocking(since, Limit::new(scan)?)?;
     for row in rows.into_iter().rev() {
-        if let Record::MappingChange(change) = row.record()
+        if let Some(change) = row
+            .open::<kyubi_context_contract::context_audit::MappingChange>()
+            .transpose()?
             && let Some(provenance) = &change.provenance
             && provenance.bundle == bundle
         {
@@ -306,7 +317,7 @@ pub(crate) fn readiness_cause(error: &anyhow::Error) -> &'static str {
     }
 }
 struct Candidate {
-    context: Option<kyubi_core::context_rows::Snapshot>,
+    context: Option<kyubi_context_contract::context_rows::Snapshot>,
     channels: crate::channels::Channels,
     definitions: Vec<kyubi_core::adapter_capabilities::SourceDefinition>,
     publication: Option<crate::run_kokonoe::Pinned>,
@@ -560,7 +571,7 @@ fn capture_context(
     watch: &Watch,
     snapshot: &Snapshot,
     channels: &crate::channels::Channels,
-) -> Result<Option<kyubi_core::context_rows::Snapshot>> {
+) -> Result<Option<kyubi_context_contract::context_rows::Snapshot>> {
     let Some(reference) = &snapshot.imported else {
         return Ok(None);
     };
@@ -587,7 +598,10 @@ fn capture_context(
         row.id() == reference.seq,
         "context approval was not retained"
     );
-    let Record::MappingChange(change) = row.record() else {
+    let Some(change) = row
+        .open::<kyubi_context_contract::context_audit::MappingChange>()
+        .transpose()?
+    else {
         return Err(anyhow!("context approval reference is not a mapping"));
     };
     let provenance = change
@@ -633,7 +647,7 @@ fn hinted_context(
     hint: &Path,
     raw: &WalReader,
     maximum: usize,
-) -> Result<Option<kyubi_core::context_rows::Snapshot>> {
+) -> Result<Option<kyubi_context_contract::context_rows::Snapshot>> {
     let Some(bytes) = read(hint, maximum)? else {
         return Ok(None);
     };
@@ -653,10 +667,8 @@ fn hinted_context(
     Ok(rows
         .first()
         .filter(|r| r.id().get() == seq)
-        .and_then(|r| match r.record() {
-            Record::ContextSnapshot(s) => Some(s.clone()),
-            _ => None,
-        }))
+        .and_then(|r| r.open::<kyubi_context_contract::context_rows::Snapshot>())
+        .transpose()?)
 }
 /// The context sealed last, which this start's context continues from. Looked up only when this
 /// start has a context: without one nothing is compared or sealed, and the search back through
@@ -667,8 +679,8 @@ fn hinted_context(
 async fn previous_context(
     watch: &Watch,
     raw: &WalReader,
-    active: Option<&kyubi_core::context_rows::Snapshot>,
-) -> Result<Option<kyubi_core::context_rows::Snapshot>> {
+    active: Option<&kyubi_context_contract::context_rows::Snapshot>,
+) -> Result<Option<kyubi_context_contract::context_rows::Snapshot>> {
     if active.is_none() {
         return Ok(None);
     }
@@ -701,10 +713,8 @@ async fn previous_context(
             .into_iter()
             .rev()
             .filter(|r| r.id().get() <= through)
-            .find_map(|r| match r.record() {
-                Record::ContextSnapshot(s) => Some(s.clone()),
-                _ => None,
-            })
+            .find_map(|r| r.open::<kyubi_context_contract::context_rows::Snapshot>())
+            .transpose()?
         {
             return Ok(Some(context));
         }
@@ -716,8 +726,8 @@ async fn previous_context(
     }
 }
 async fn seal_context(
-    context: &Option<kyubi_core::context_rows::Snapshot>,
-    previous: &Option<kyubi_core::context_rows::Snapshot>,
+    context: &Option<kyubi_context_contract::context_rows::Snapshot>,
+    previous: &Option<kyubi_context_contract::context_rows::Snapshot>,
     sender: &mpsc::Sender<AuditRequest>,
     stop: &CancellationToken,
     hint: &Path,
@@ -727,7 +737,7 @@ async fn seal_context(
             .as_ref()
             .is_none_or(|p| p.version != context.version)
     {
-        let at = seal_record(sender, Record::ContextSnapshot(context.clone()), Some(stop)).await?;
+        let at = seal_record(sender, Record::of(&context.clone())?, Some(stop)).await?;
         remember_context(hint, &at);
     }
     Ok(())
@@ -1261,7 +1271,7 @@ log_dir={:?}
         mapping(&watch, "level");
         let held = crate::mapping_bundle::current(&watch.store).unwrap();
         let bytes = std::fs::read(&held.mapping).unwrap();
-        let change = kyubi_core::MappingChange {
+        let change = kyubi_context_contract::context_audit::MappingChange {
             by: ActorId::new("engineer").unwrap(),
             at: crate::log_view::now(),
             file: "review.csv".into(),
@@ -1269,7 +1279,7 @@ log_dir={:?}
             changed: 0,
             removed: 0,
             approved: Default::default(),
-            provenance: Some(kyubi_core::Provenance {
+            provenance: Some(kyubi_context_contract::context_audit::Provenance {
                 transaction: "fixture".into(),
                 bundle: "0001".into(),
                 digest: crate::mapping_commit::digest_of(&bytes),
@@ -1313,7 +1323,7 @@ log_dir={:?}
         crate::mapping_history::append(
             &crate::mapping_history::dir_beside(&watch.store),
             &watch.edge,
-            kyubi_core::MappingChange {
+            kyubi_context_contract::context_audit::MappingChange {
                 by: ActorId::new("engineer").unwrap(),
                 at: crate::log_view::now(),
                 file: "workspace.csv".into(),
@@ -1321,7 +1331,7 @@ log_dir={:?}
                 changed: 0,
                 removed: 0,
                 approved: Default::default(),
-                provenance: Some(kyubi_core::Provenance {
+                provenance: Some(kyubi_context_contract::context_audit::Provenance {
                     transaction: "collection-fixture".into(),
                     bundle: name.clone(),
                     digest: crate::mapping_bundle::revision_digest(&watch.store, &name)
@@ -1464,7 +1474,7 @@ log_dir={:?}
         crate::mapping_history::append(
             &crate::mapping_history::dir_beside(&watch.store),
             &watch.edge,
-            kyubi_core::MappingChange {
+            kyubi_context_contract::context_audit::MappingChange {
                 by: ActorId::new("engineer").unwrap(),
                 at: kyubi_core::TimestampMs::new(1000),
                 file: "review.csv".into(),
@@ -1472,7 +1482,7 @@ log_dir={:?}
                 changed: 0,
                 removed: 0,
                 approved: Default::default(),
-                provenance: Some(kyubi_core::Provenance {
+                provenance: Some(kyubi_context_contract::context_audit::Provenance {
                     transaction: "context".into(),
                     bundle,
                     digest: digest.clone(),
@@ -1516,7 +1526,8 @@ log_dir={:?}
         let reader = writer.reader();
         let (tx, mut rx) = mpsc::channel::<AuditRequest>(1);
         let stop = CancellationToken::new();
-        let mut context = kyubi_core::testing::context::snapshot("approved", 1000, "temperature");
+        let mut context =
+            kyubi_context_contract::testing::snapshot("approved", 1000, "temperature");
         context.transition(None).unwrap();
         let wanted = context.clone();
         let sender = tx.clone();
@@ -1579,10 +1590,11 @@ log_dir={:?}
         .unwrap();
         let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
         let reader = writer.reader();
-        let mut context = kyubi_core::testing::context::snapshot("approved", 1000, "temperature");
+        let mut context =
+            kyubi_context_contract::testing::snapshot("approved", 1000, "temperature");
         context.transition(None).unwrap();
         let sealed = writer
-            .append(vec![Record::ContextSnapshot(context.clone())])
+            .append(vec![Record::of(&context.clone()).unwrap()])
             .await
             .unwrap();
         writer.close().await.unwrap();
@@ -1639,10 +1651,11 @@ log_dir={:?}
         .unwrap();
         let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
         let reader = writer.reader();
-        let mut readings = kyubi_core::testing::context::snapshot("approved", 1000, "temperature");
+        let mut readings =
+            kyubi_context_contract::testing::snapshot("approved", 1000, "temperature");
         readings.transition(None).unwrap();
         writer
-            .append(vec![Record::ContextSnapshot(readings.clone())])
+            .append(vec![Record::of(&readings.clone()).unwrap()])
             .await
             .unwrap();
         writer.close().await.unwrap();

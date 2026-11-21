@@ -366,8 +366,10 @@ pub fn apply_candidate(
             config,
             launches,
             trust_runtime,
-            credentials,
-            owners,
+            ProbeContext {
+                credentials,
+                owners,
+            },
             None,
             on_found,
             build,
@@ -441,13 +443,28 @@ pub(crate) async fn discover(
     Ok(())
 }
 
+/// What a probe is given from its process: the one credential provider and the record-kind
+/// owners the program built.
+#[derive(Clone, Copy)]
+pub struct ProbeContext<'a> {
+    /// The process's credential provider.
+    pub credentials: &'a dyn kyubi_core::credentials::CredentialProvider,
+    /// The owners of record kinds the core does not open.
+    pub owners: &'a kyubi_core::KindOwners,
+}
+
+impl std::fmt::Debug for ProbeContext<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProbeContext").finish_non_exhaustive()
+    }
+}
+
 /// Test a connection: read a sample, never write (`connections test`).
 pub async fn probe(
     config: &Path,
     launches: Vec<kyubi_config::installed_sources::Launch>,
     trust: bool,
-    credentials: &dyn kyubi_core::credentials::CredentialProvider,
-    owners: &kyubi_core::KindOwners,
+    context: ProbeContext<'_>,
     discovery: Option<(&str, Option<String>)>,
     on_found: &mut (dyn FnMut(&kyubi_core::adapter_capabilities::DiscoveredChannel) -> bool + Send),
     build: impl FnOnce(
@@ -456,6 +473,10 @@ pub async fn probe(
         kyubi_core::configuration::ConfigurationPolicy,
     ) -> Result<ProbeServices>,
 ) -> Result<()> {
+    let ProbeContext {
+        credentials,
+        owners,
+    } = context;
     use kyubi_core::{
         SourceEvent,
         adapter_capabilities::{SourceContext, SourceDefinition},
@@ -668,8 +689,10 @@ pub(crate) fn command(
                     config,
                     launches,
                     *trust_runtime,
-                    credentials,
-                    owners,
+                    ProbeContext {
+                        credentials,
+                        owners,
+                    },
                     None,
                     &mut print_found,
                     build,
@@ -689,8 +712,10 @@ pub(crate) fn command(
                     config,
                     launches,
                     *trust_runtime,
-                    credentials,
-                    owners,
+                    ProbeContext {
+                        credentials,
+                        owners,
+                    },
                     Some((id, cursor.clone())),
                     &mut print_found,
                     build,

@@ -32,17 +32,15 @@ pub struct Row {
     /// Queryable companion fields under the same evidence key.
     pub readable: Readable,
     /// Sealed context set, when this row changes confirmed meaning.
-    pub context: Option<kyubi_core::context_rows::Snapshot>,
+    pub context: Option<kyubi_context_contract::context_rows::Snapshot>,
 }
 impl Row {
     /// One lossless row construction shared by every destination.
     ///
     /// # Errors
-    /// The record's site is unknown to this reader; the row is refused, never guessed.
-    pub fn from_envelope(
-        log: &LogId,
-        envelope: &Envelope,
-    ) -> Result<Self, kyubi_core::SiteUnknown> {
+    /// The record's site is unknown to this reader, or its context does not open; the row is
+    /// refused, never guessed.
+    pub fn from_envelope(log: &LogId, envelope: &Envelope) -> Result<Self, RowRefused> {
         Ok(Self {
             site: envelope.site(log)?.to_string(),
             log_name: log.to_string(),
@@ -50,10 +48,9 @@ impl Row {
             position: envelope.id().get().to_string(),
             evidence: hex(&envelope.to_bytes()),
             readable: Readable::from_envelope(envelope),
-            context: match envelope.record() {
-                kyubi_core::Record::ContextSnapshot(s) => Some(s.clone()),
-                _ => None,
-            },
+            context: envelope
+                .open::<kyubi_context_contract::context_rows::Snapshot>()
+                .transpose()?,
         })
     }
 }
@@ -173,8 +170,19 @@ pub async fn deliver(
     }
 }
 /// One transaction; a failure names the row index (the batch length for commit).
-/// A row whose site is unknown is refused, named once with its kind.
-fn site_refused(error: kyubi_core::SiteUnknown) -> Error {
+/// Why a record cannot become a row: its site is unknown, or its context does not open.
+#[derive(Debug, thiserror::Error)]
+pub enum RowRefused {
+    /// The record's site is unknown to this reader.
+    #[error(transparent)]
+    Site(#[from] kyubi_core::SiteUnknown),
+    /// The record's context snapshot does not open.
+    #[error("context snapshot does not open: {0}")]
+    Context(#[from] kyubi_core::DecodeError),
+}
+
+/// A row that cannot be built is refused, named once with its reason.
+fn site_refused(error: RowRefused) -> Error {
     Error::Detail(error.to_string())
 }
 

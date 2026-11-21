@@ -2200,6 +2200,7 @@ dependencies = [
  "kyubi-command-contract",
  "kyubi-config",
  "kyubi-context",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-engine-api",
  "kyubi-fs",
@@ -2240,6 +2241,7 @@ dependencies = [
  "kyubi-command-contract",
  "kyubi-config",
  "kyubi-context",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
@@ -2283,6 +2285,7 @@ dependencies = [
  "futures-util",
  "influxdb-line-protocol",
  "kyubi-context",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-process",
@@ -2389,6 +2392,7 @@ dependencies = [
 name = "kyubi-context"
 version = "0.1.0"
 dependencies = [
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-fs",
  "proptest",
@@ -2416,6 +2420,17 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
+]
+
+[[package]]
+name = "kyubi-context-contract"
+version = "0.1.0"
+dependencies = [
+ "kyubi-context-contract",
+ "kyubi-core",
+ "proptest",
+ "serde",
+ "thiserror",
 ]
 
 [[package]]
@@ -2538,6 +2553,7 @@ dependencies = [
  "kyubi-command-contract",
  "kyubi-command-mqtt",
  "kyubi-config",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-opcua-common",
@@ -2633,6 +2649,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-sink-process",
  "rdkafka",
@@ -2659,6 +2676,7 @@ version = "0.1.0"
 dependencies = [
  "csv",
  "kyubi-context",
+ "kyubi-context-contract",
  "kyubi-core",
  "proptest",
  "thiserror",
@@ -2672,6 +2690,7 @@ dependencies = [
  "calamine",
  "kyubi-connectors",
  "kyubi-context",
+ "kyubi-context-contract",
  "kyubi-core",
  "rust_xlsxwriter",
  "thiserror",
@@ -2689,6 +2708,7 @@ dependencies = [
  "futures-core",
  "futures-util",
  "kyubi-context",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-mapping-csv",
@@ -2742,6 +2762,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "getrandom 0.4.3",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-engine-api",
  "kyubi-fs",
@@ -2940,6 +2961,7 @@ dependencies = [
  "clap",
  "kyubi-base",
  "kyubi-context",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-process",
@@ -2967,6 +2989,7 @@ dependencies = [
  "kyubi-base",
  "kyubi-config",
  "kyubi-context",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-engine-api",
  "kyubi-front-door",
@@ -3015,6 +3038,7 @@ name = "kyubi-rules-engine"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-rules-contract",
  "kyubi-rules-lang",
@@ -3066,6 +3090,7 @@ dependencies = [
  "async-trait",
  "futures-util",
  "kyubi-config",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-process",
@@ -3141,6 +3166,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "kyubi-config",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-sink-process",
@@ -3149,6 +3175,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.0",
  "tempfile",
+ "thiserror",
  "tokio",
  "toml",
 ]
@@ -3159,6 +3186,7 @@ version = "0.1.0"
 dependencies = [
  "crossterm 0.28.1",
  "kyubi-context",
+ "kyubi-context-contract",
  "kyubi-core",
  "ratatui",
  "serde",
@@ -5032,6 +5060,7 @@ name = "sealed-link"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-engine-api",
  "kyubi-front-door",

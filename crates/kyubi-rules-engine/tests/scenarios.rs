@@ -828,7 +828,8 @@ fn intent_expiry_uses_source_wall_mapping_and_incomplete_keeps_incident_open() {
 
 #[test]
 fn chained_windows_wait_for_final_and_across_names_unknown_members() {
-    use kyubi_core::{Hash32, context_rows::Thing};
+    use kyubi_context_contract::context_rows::Thing;
+    use kyubi_core::Hash32;
     use kyubi_rules_contract::rules::{HealthState, SiteId, Value};
     use kyubi_rules_engine::{
         plan::{Plan, order},
@@ -885,7 +886,10 @@ fn chained_windows_wait_for_final_and_across_names_unknown_members() {
         )
         .expect("topological engine");
         let mut snapshot = support::snapshot();
-        if let Record::ContextSnapshot(s) = &mut snapshot {
+        if let Some(mut s) = snapshot
+            .open::<kyubi_context_contract::context_rows::Snapshot>()
+            .map(Result::unwrap)
+        {
             s.things.push(Thing {
                 entity: "machine".into(),
                 id: "machine-b".into(),
@@ -894,6 +898,7 @@ fn chained_windows_wait_for_final_and_across_names_unknown_members() {
             s.current.clear();
             s.closed.clear();
             s.transition(None).expect("context");
+            snapshot = Record::of(&s).unwrap();
         }
         let mut raw = Chain::new(support::log(LogKind::Raw));
         let source = vec![
@@ -1143,7 +1148,10 @@ fn captured_context_and_pack_changes_keep_each_samples_meaning_and_evidence() {
             let mut revisions = Vec::new();
             if now <= 2000 {
                 if now == 1000 || !change_pack {
-                    let Record::ContextSnapshot(mut snapshot) = support::snapshot() else {
+                    let Some(mut snapshot) = support::snapshot()
+                        .open::<kyubi_context_contract::context_rows::Snapshot>()
+                        .map(Result::unwrap)
+                    else {
                         panic!("snapshot")
                     };
                     snapshot.version = format!("context-{now}");
@@ -1164,10 +1172,7 @@ fn captured_context_and_pack_changes_keep_each_samples_meaning_and_evidence() {
                         ),
                     );
                     snapshot.transition(None).expect("snapshot");
-                    rows.push(
-                        raw.append(Record::ContextSnapshot(snapshot))
-                            .expect("context"),
-                    );
+                    rows.push(raw.append(Record::of(&snapshot).unwrap()).expect("context"));
                 }
                 if change_pack {
                     pack.edition = format!("pack-{now}");

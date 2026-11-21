@@ -4,7 +4,8 @@ use crate::{
     ChannelMapping, EngineeringRange, MappingProblem, MappingProblemKind, RawMappingRow,
     UnitOfMeasure,
 };
-use kyubi_core::{SourceChannel, context::ContextResolver};
+use kyubi_context_contract::context::ContextResolver;
+use kyubi_core::SourceChannel;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Validate every requested row before admitting any mapping.
@@ -90,8 +91,10 @@ pub fn check(
         if let Some(context) = &context {
             // With no schema, the source device still qualifies a raw address's identity.
             let key = match &context.path {
-                kyubi_core::context::Path::Raw(address) => format!("{}:{address}", row.device),
-                kyubi_core::context::Path::Levels(_) => context.path.to_string(),
+                kyubi_context_contract::context::Path::Raw(address) => {
+                    format!("{}:{address}", row.device)
+                }
+                kyubi_context_contract::context::Path::Levels(_) => context.path.to_string(),
             };
             if let Some(first) = paths.insert(key, row.row) {
                 problem("path", format!("path already assigned on row {first}"));
@@ -225,8 +228,8 @@ pub fn snapshot(
     rows: &[RawMappingRow],
     version: String,
     valid_from: i64,
-) -> Result<kyubi_core::context_rows::Snapshot, String> {
-    use kyubi_core::context_rows::Snapshot;
+) -> Result<kyubi_context_contract::context_rows::Snapshot, String> {
+    use kyubi_context_contract::context_rows::Snapshot;
     let confirmed: Vec<_> = rows
         .iter()
         .filter(|r| {

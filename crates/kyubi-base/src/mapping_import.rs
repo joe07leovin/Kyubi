@@ -1122,9 +1122,15 @@ mod tests {
             .rows_since_blocking(None, kyubi_core::Limit::new(10).unwrap())
             .unwrap()
             .iter()
-            .map(|e| match e.record() {
-                kyubi_core::Record::MappingChange(c) => crate::mapping_history::describe(c),
-                other => panic!("{other:?}"),
+            .map(|e| {
+                match e
+                    .record()
+                    .open::<kyubi_context_contract::context_audit::MappingChange>()
+                    .map(Result::unwrap)
+                {
+                    Some(c) => crate::mapping_history::describe(&c),
+                    None => panic!("not a MappingChange"),
+                }
             })
             .collect();
         let expected = [

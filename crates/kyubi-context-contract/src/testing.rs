@@ -5,7 +5,7 @@
 )]
 use crate::context::{Knowledge, Level, Path, PointMeaning, ResolvedContext};
 use crate::context_rows::Snapshot;
-use crate::*;
+use kyubi_core::*;
 /// One source identity, also the join key in every context row.
 ///
 /// # Panics
@@ -171,19 +171,55 @@ pub fn reading(at: i64, value: i64, known: bool) -> Record {
 /// # Panics
 /// The test fixture or generated value fails its domain invariants.
 pub fn evidence() -> Vec<Envelope> {
-    let mut chain = Chain::new(super::sample_log());
+    let mut chain = Chain::new(kyubi_core::testing::sample_log());
     let mut first = snapshot("approved-a", 1000, "temperature");
     first.transition(None).unwrap();
     let mut second = snapshot("approved-b", 2000, "pressure");
     second.transition(Some(&first)).unwrap();
     vec![
-        Record::ContextSnapshot(first),
+        Record::of(&first).unwrap(),
         reading(1500, 21, true),
         reading(1600, 99, false),
-        Record::ContextSnapshot(second),
+        Record::of(&second).unwrap(),
         reading(2500, 22, true),
     ]
     .into_iter()
     .map(|r| chain.append(r).unwrap())
     .collect()
+}
+
+/// Any mapping history entry.
+///
+/// # Panics
+/// The test fixture or generated value fails its domain invariants.
+pub fn mapping_change()
+-> impl proptest::strategy::Strategy<Value = crate::context_audit::MappingChange> {
+    use crate::context_audit::{ApprovedBy, MappingChange, Provenance};
+    use kyubi_core::testing::strategies::{text, timestamp};
+    use proptest::prelude::*;
+    (
+        text(),
+        timestamp(),
+        ".{0,24}",
+        proptest::array::uniform6(any::<u32>()),
+        proptest::option::of((text(), text(), text())),
+    )
+        .prop_map(|(by, at, file, n, provenance)| MappingChange {
+            by: kyubi_core::ActorId::new(by).unwrap(),
+            at,
+            file,
+            added: n[0],
+            changed: n[1],
+            removed: n[2],
+            approved: ApprovedBy {
+                row: n[3],
+                equipment_summary: n[4],
+                site_rule: n[5],
+            },
+            provenance: provenance.map(|(transaction, bundle, digest)| Provenance {
+                transaction,
+                bundle,
+                digest,
+            }),
+        })
 }

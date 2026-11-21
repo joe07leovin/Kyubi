@@ -561,7 +561,7 @@ pub fn check_equipment_rules(
             .find(|n| !n.is_empty())
             .unwrap_or_default()
             .to_owned();
-        use kyubi_core::context::{ContextResolver, ExpectationEffect};
+        use kyubi_context_contract::context::{ContextResolver, ExpectationEffect};
         let rules = ontology.expected(&class);
         for rule in rules {
             if rule.condition.as_ref().is_some_and(|condition| {
@@ -572,29 +572,30 @@ pub fn check_equipment_rules(
             }) {
                 continue;
             }
-            let matches = |row: &RawMappingRow, target: &kyubi_core::context::ExpectedSignal| {
-                if measure_of(row) != target.measure {
-                    return false;
-                }
-                if let Some(wanted) = &target.sort {
-                    let field = &ontology.bindings.sort;
-                    let fields = std::collections::BTreeMap::from([(
-                        field.clone(),
-                        row.cell(field).to_owned(),
-                    )]);
-                    let confirmed = if MappingStatus::parse(&row.status)
-                        == Some(MappingStatus::Confirmed)
-                        && !row.is_guess(field)
-                    {
-                        std::collections::BTreeSet::from([field.clone()])
+            let matches =
+                |row: &RawMappingRow, target: &kyubi_context_contract::context::ExpectedSignal| {
+                    if measure_of(row) != target.measure {
+                        return false;
+                    }
+                    if let Some(wanted) = &target.sort {
+                        let field = &ontology.bindings.sort;
+                        let fields = std::collections::BTreeMap::from([(
+                            field.clone(),
+                            row.cell(field).to_owned(),
+                        )]);
+                        let confirmed = if MappingStatus::parse(&row.status)
+                            == Some(MappingStatus::Confirmed)
+                            && !row.is_guess(field)
+                        {
+                            std::collections::BTreeSet::from([field.clone()])
+                        } else {
+                            Default::default()
+                        };
+                        ontology.point(&fields, &confirmed).sort.value() == Some(wanted)
                     } else {
-                        Default::default()
-                    };
-                    ontology.point(&fields, &confirmed).sort.value() == Some(wanted)
-                } else {
-                    true
-                }
-            };
+                        true
+                    }
+                };
             let count = members
                 .iter()
                 .filter(|row| rule.alternatives.iter().any(|target| matches(row, target)))

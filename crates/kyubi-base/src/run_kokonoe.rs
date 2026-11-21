@@ -291,7 +291,7 @@ fn mapping_rows(
                     .unwrap_or_default()
                     .is_empty()
             {
-                use kyubi_core::context::ContextResolver;
+                use kyubi_context_contract::context::ContextResolver;
                 fields.insert(
                     "context".into(),
                     serde_json::to_string(&context.resolve(&fields, channel.address.as_str())?)?,
@@ -661,7 +661,7 @@ mod context_mapping_tests {
             kyubi_context::context_mapping::check(&context, std::slice::from_ref(&channel), &[row])
                 .unwrap();
         let rows = mapping_rows(std::slice::from_ref(&channel), &mapped, &context).unwrap();
-        let projection: kyubi_core::context::ResolvedContext =
+        let projection: kyubi_context_contract::context::ResolvedContext =
             serde_json::from_str(&rows[0].fields["context"]).unwrap();
         assert_eq!(
             projection.topic,
@@ -673,11 +673,11 @@ mod context_mapping_tests {
         );
         let rows =
             mapping_rows(std::slice::from_ref(&channel), &[], &Engine::empty(limit)).unwrap();
-        let projection: kyubi_core::context::ResolvedContext =
+        let projection: kyubi_context_contract::context::ResolvedContext =
             serde_json::from_str(&rows[0].fields["context"]).unwrap();
         assert_eq!(
             projection.path,
-            kyubi_core::context::Path::Raw(channel.address.to_string())
+            kyubi_context_contract::context::Path::Raw(channel.address.to_string())
         );
     }
 }

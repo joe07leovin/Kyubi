@@ -1,6 +1,5 @@
 //! Log records: what an envelope carries.
 
-use crate::context_audit::MappingChange;
 use crate::encoding::{Decoder, Encoder};
 use crate::error::DecodeError;
 use crate::gap::DataGap;
@@ -32,12 +31,8 @@ pub enum RecordType {
     CheckResult = 3,
     /// A logical invalidation of an earlier record.
     Tombstone = 4,
-    /// A stored mapping import (the mapping log).
-    MappingChange = 5,
     /// The close of a gap after a backfill attempt (ADR 0015; the raw log).
     GapRecovery = 6,
-    /// A stored mapping import that names the bundle it activated (the mapping log; type 5 plus provenance).
-    MappingChangeProvenance = 7,
     /// The close of a gap after a backfill attempt, with what dedupe saw (ADR 0002 amendment 8; type 6 plus the summary).
     GapRecoveryDedupe = 8,
     /// Runtime snapshot selection/rejection in the raw log.
@@ -46,11 +41,6 @@ pub enum RecordType {
     SourceLifecycle = 12,
     /// Durable source replay boundary, sealed with its batch.
     SourcePosition = 16,
-    /// Confirmed context snapshot in the sealed delivery chain.
-    ContextSnapshot = 17,
-    /// An entrance's decision on one call, in the access log. 18 to 63 belong to the rules
-    /// contract (31 to 63 reserved); the context lane continues at 65.
-    AccessAudit = 64,
     /// Immutable translation table selected for subsequent readings.
     TranslationTableRevision = 65,
 }
@@ -68,15 +58,11 @@ impl RecordType {
             2 => Some(Self::DataGap),
             3 => Some(Self::CheckResult),
             4 => Some(Self::Tombstone),
-            5 => Some(Self::MappingChange),
             6 => Some(Self::GapRecovery),
-            7 => Some(Self::MappingChangeProvenance),
             8 => Some(Self::GapRecoveryDedupe),
             11 => Some(Self::RuntimeConfig),
             12 => Some(Self::SourceLifecycle),
             16 => Some(Self::SourcePosition),
-            17 => Some(Self::ContextSnapshot),
-            64 => Some(Self::AccessAudit),
             65 => Some(Self::TranslationTableRevision),
 
             _ => None,
@@ -158,12 +144,8 @@ impl TombstoneReason {
 pub enum Record {
     /// Translation table boundary; subsequent readings use this digest.
     TranslationTableRevision(crate::translation::TranslationTableRevision),
-    /// Complete confirmed context with its mapping revision and effective time.
-    ContextSnapshot(crate::context_rows::Snapshot),
     /// Host-bound replay boundary.
     SourcePosition(crate::source_position::SourcePosition),
-    /// An entrance's decision on one call.
-    AccessAudit(crate::access_audit::AccessAudit),
     /// A reading exactly as received.
     RawPayload(RawReading),
     /// Possible loss between neighbouring sealed readings of a channel, by order.
@@ -198,8 +180,6 @@ pub enum Record {
         /// Free-text explanation for auditors.
         note: String,
     },
-    /// A mapping import that stored a new mapping: who, when, what changed (the mapping log).
-    MappingChange(MappingChange),
     /// Closes an earlier `DataGap` after a backfill: what was recovered, and how it ended.
     GapRecovery(GapRecovery),
     /// Audited runtime configuration transition.
@@ -307,17 +287,11 @@ impl Record {
         Ok(match self {
             Record::Unknown(unknown) => return Err(unknown),
             Record::TranslationTableRevision(_) => RecordType::TranslationTableRevision,
-            Record::ContextSnapshot(_) => RecordType::ContextSnapshot,
             Record::SourcePosition(_) => RecordType::SourcePosition,
-            Record::AccessAudit(_) => RecordType::AccessAudit,
             Record::RawPayload(_) => RecordType::RawPayload,
             Record::DataGap(_) => RecordType::DataGap,
             Record::CheckResult { .. } => RecordType::CheckResult,
             Record::Tombstone { .. } => RecordType::Tombstone,
-            Record::MappingChange(c) if c.provenance.is_some() => {
-                RecordType::MappingChangeProvenance
-            }
-            Record::MappingChange(_) => RecordType::MappingChange,
             Record::GapRecovery(r) if r.dedupe.is_some() => RecordType::GapRecoveryDedupe,
             Record::GapRecovery(_) => RecordType::GapRecovery,
             Record::RuntimeConfig(_) => RecordType::RuntimeConfig,
@@ -333,9 +307,7 @@ impl Record {
                 enc.raw(&unknown.body);
             }
             Record::TranslationTableRevision(value) => value.encode_body(enc),
-            Record::ContextSnapshot(value) => value.encode_body(enc),
             Record::SourcePosition(value) => value.encode_body(enc),
-            Record::AccessAudit(value) => value.encode_body(enc),
             Record::RawPayload(reading) => reading.encode_body(enc),
             Record::DataGap(gap) => gap.encode_body(enc),
             Record::CheckResult {
@@ -355,7 +327,6 @@ impl Record {
                 subject.encode(enc);
                 enc.u8(reason.code()).text(actor.as_str()).text(note);
             }
-            Record::MappingChange(change) => change.encode_body(enc),
             Record::GapRecovery(recovery) => recovery.encode_body(enc),
             Record::RuntimeConfig(audit) => audit.encode_body(enc),
             Record::SourceLifecycle(audit) => audit.encode_body(enc),
@@ -375,9 +346,7 @@ impl Record {
             T::decode_body(name, T::VERSION, dec)
         }
         let record = match built_in {
-            RecordType::ContextSnapshot => Record::ContextSnapshot(body(name, dec)?),
             RecordType::SourcePosition => Record::SourcePosition(body(name, dec)?),
-            RecordType::AccessAudit => Record::AccessAudit(body(name, dec)?),
             RecordType::TranslationTableRevision => {
                 Record::TranslationTableRevision(body(name, dec)?)
             }
@@ -394,9 +363,6 @@ impl Record {
                 actor: ActorId::new(dec.text()?)?,
                 note: dec.text()?.to_owned(),
             },
-            RecordType::MappingChange | RecordType::MappingChangeProvenance => {
-                Record::MappingChange(body(name, dec)?)
-            }
             RecordType::GapRecovery | RecordType::GapRecoveryDedupe => {
                 Record::GapRecovery(body(name, dec)?)
             }
@@ -425,18 +391,14 @@ mod tests {
                 RecordType::DataGap,
                 RecordType::CheckResult,
                 RecordType::Tombstone,
-                RecordType::MappingChange,
                 RecordType::GapRecovery,
-                RecordType::MappingChangeProvenance,
                 RecordType::GapRecoveryDedupe,
                 RecordType::RuntimeConfig,
                 RecordType::SourceLifecycle,
                 RecordType::SourcePosition,
-                RecordType::ContextSnapshot,
-                RecordType::AccessAudit,
             ]
             .map(RecordType::code),
-            [1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 16, 17, 64]
+            [1, 2, 3, 4, 6, 8, 11, 12, 16]
         );
         assert_eq!(
             [CheckOutcome::Pass, CheckOutcome::Flagged].map(CheckOutcome::code),
@@ -455,22 +417,18 @@ mod tests {
     }
 
     /// Every record kind. The match below does not compile until a new kind is listed here.
-    const EVERY_RECORD_TYPE: [RecordType; 14] = {
+    const EVERY_RECORD_TYPE: [RecordType; 10] = {
         use RecordType::*;
         [
             RawPayload,
             DataGap,
             CheckResult,
             Tombstone,
-            MappingChange,
             GapRecovery,
-            MappingChangeProvenance,
             GapRecoveryDedupe,
             RuntimeConfig,
             SourceLifecycle,
             SourcePosition,
-            ContextSnapshot,
-            AccessAudit,
             TranslationTableRevision,
         ]
     };
@@ -481,15 +439,11 @@ mod tests {
             | DataGap
             | CheckResult
             | Tombstone
-            | MappingChange
             | GapRecovery
-            | MappingChangeProvenance
             | GapRecoveryDedupe
             | RuntimeConfig
             | SourceLifecycle
             | SourcePosition
-            | ContextSnapshot
-            | AccessAudit
             | TranslationTableRevision => true,
         }
     }
@@ -514,8 +468,7 @@ mod tests {
             EVERY_RECORD_TYPE.len(),
             "from_code knows a code no kind owns"
         );
-        // The rules contract owns 18 to 63; the access record is 64.
-        assert_eq!(RecordType::AccessAudit.code(), 64);
+        // The rules contract owns 18 to 63; the access record (64) belongs to the context crate.
         for code in 31..=63 {
             assert_eq!(
                 RecordType::from_code(code),
@@ -586,7 +539,7 @@ mod tests {
                 assert_eq!(v.code(), code);
             }
         }
-        assert_eq!((1..=6).filter_map(RecordType::from_code).count(), 6);
+        assert_eq!((1..=6).filter_map(RecordType::from_code).count(), 5);
         assert_eq!((1..=2).filter_map(CheckOutcome::from_code).count(), 2);
         assert_eq!((1..=4).filter_map(TombstoneReason::from_code).count(), 4);
         assert_eq!(RecordType::from_code(0), None);

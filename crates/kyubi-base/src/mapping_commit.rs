@@ -15,7 +15,8 @@ use std::io::Write;
 use std::path::Path;
 
 use anyhow::{Context as _, anyhow};
-use kyubi_core::{ActorId, ApprovedBy, EdgeId, MappingChange, Provenance, TimestampMs};
+use kyubi_context_contract::context_audit::{ApprovedBy, MappingChange, Provenance};
+use kyubi_core::{ActorId, EdgeId, TimestampMs};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
@@ -167,12 +168,14 @@ pub(crate) fn check_base(
             .collect::<Vec<_>>()
             .join("\n")
     };
-    Err(kyubi_core::MappingApplyError::StaleBase {
-        stored: current,
-        expected: expected.to_owned(),
-        lost,
-    }
-    .into())
+    Err(
+        kyubi_context_contract::context_audit::MappingApplyError::StaleBase {
+            stored: current,
+            expected: expected.to_owned(),
+            lost,
+        }
+        .into(),
+    )
 }
 
 /// Stores `mapping` (and `rules`) as a new bundle and seals the audit as one recoverable unit.
@@ -370,7 +373,11 @@ pub(crate) fn verify_active(store: &Path) -> anyhow::Result<()> {
         &name,
         &mapping_digest,
         revision.as_deref(),
-        audit.as_ref().and_then(|change| change.provenance.as_ref()),
+        audit
+            .as_ref()
+            .and_then(|change| change.sealed_bundle())
+            .map(Into::into)
+            .as_ref(),
     )?;
     Ok(())
 }
@@ -380,7 +387,6 @@ use crate::schema_fixture;
 
 #[cfg(test)]
 mod tests {
-    use kyubi_core::Record;
 
     use super::*;
 
@@ -412,9 +418,15 @@ mod tests {
             .rows_since_blocking(None, kyubi_core::Limit::new(1000).unwrap())
             .unwrap()
             .iter()
-            .map(|e| match e.record() {
-                Record::MappingChange(c) => c.clone(),
-                other => panic!("{other:?}"),
+            .map(|e| {
+                match e
+                    .record()
+                    .open::<kyubi_context_contract::context_audit::MappingChange>()
+                    .map(Result::unwrap)
+                {
+                    Some(c) => c.clone(),
+                    None => panic!("not a MappingChange"),
+                }
             })
             .collect()
     }

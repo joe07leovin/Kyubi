@@ -2,10 +2,10 @@
 //! (ADR 0009, decision 4). Sealed in the edge's mapping log like any other record, so the history
 //! is append only and tamper evident.
 
-use crate::encoding::{Decoder, Encoder};
-use crate::error::DecodeError;
-use crate::record::ActorId;
-use crate::time::TimestampMs;
+use kyubi_core::ActorId;
+use kyubi_core::DecodeError;
+use kyubi_core::TimestampMs;
+use kyubi_core::{Decoder, Encoder};
 
 /// How the Yes rows this import added or changed were approved. Every row counts once, under the
 /// first of these that applies: equipment summary, pattern rule, own answer.
@@ -53,6 +53,13 @@ pub struct MappingChange {
 }
 
 impl MappingChange {
+    /// The (name, digest) of the bundle this import activated, if it names one.
+    pub fn sealed_bundle(&self) -> Option<(String, String)> {
+        self.provenance
+            .as_ref()
+            .map(|p| (p.bundle.clone(), p.digest.clone()))
+    }
+
     pub(crate) fn encode(&self, enc: &mut Encoder) {
         enc.text(self.by.as_str())
             .i64(self.at.get())
@@ -98,7 +105,7 @@ impl MappingChange {
     }
 }
 
-impl crate::RecordKind for MappingChange {
+impl kyubi_core::RecordKind for MappingChange {
     const NAMES: &'static [&'static str] = &["MappingChange", "MappingChangeProvenance"];
     fn name(&self) -> &'static str {
         Self::NAMES[usize::from(self.provenance.is_some())]
@@ -109,4 +116,46 @@ impl crate::RecordKind for MappingChange {
     fn decode_body(name: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
         Self::decode(dec, name == Self::NAMES[1])
     }
+}
+
+/// Applies a reviewed draft to the stored mapping (ADR 0019). The TUI's only write path.
+///
+/// The implementation validates the draft and passes its expected base to the
+/// shared commit transaction, which locks, checks and stores it atomically.
+pub trait MappingApply: Send {
+    /// Apply the draft (CSV bytes) to the stored mapping. `open_digest` is the digest of the
+    /// exported mapping base (hex string, or `"none"` for no prior mapping).
+    /// `change` describes who, when, from which file, and how many rows changed.
+    ///
+    /// # Errors
+    /// The mapping cannot be validated or durably applied.
+    fn apply(
+        &self,
+        draft: &[u8],
+        open_digest: &str,
+        change: MappingChange,
+    ) -> Result<usize, MappingApplyError>;
+}
+
+/// Error from [`MappingApply::apply`].
+#[derive(Debug, thiserror::Error)]
+pub enum MappingApplyError {
+    /// The stored mapping differs from the exported base; re-export and start again.
+    #[error(
+        "stale mapping base (stored digest: {stored}, expected: {expected}); re-export to a new file with `mapping export --out <file>` and review again. Tags that would be lost:\n{lost}"
+    )]
+    StaleBase {
+        /// The digest currently in the stored mapping.
+        stored: String,
+        /// The digest captured by the export (or an acknowledged legacy review).
+        expected: String,
+        /// Mapped tags absent from the proposed mapping, or an explicit empty list.
+        lost: String,
+    },
+    /// A mapping validation error.
+    #[error("{0}")]
+    Validation(String),
+    /// An I/O or other error.
+    #[error("{0}")]
+    Other(String),
 }

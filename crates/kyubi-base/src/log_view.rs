@@ -656,16 +656,6 @@ impl Line {
     fn of(envelope: &Envelope, names: &Names, policy: InspectionPolicy) -> Self {
         let id = envelope.id();
         match envelope.record() {
-            Record::ContextSnapshot(s) => Self {
-                id,
-                time: Some(kyubi_core::TimestampMs::new(s.valid_from)),
-                what: What::Context(format!(
-                    "Context {}: {} types, {} things",
-                    s.version,
-                    s.schema.len(),
-                    s.things.len()
-                )),
-            },
             Record::RawPayload(reading) => {
                 let (name, mapped_unit) = names.name_of(&reading.channel);
                 Self {
@@ -767,6 +757,35 @@ impl Line {
                         time: Some(audit.at()),
                         what: What::Other(audit.to_string()),
                     }
+                } else if let Some(Ok(s)) =
+                    envelope.open::<kyubi_context_contract::context_rows::Snapshot>()
+                {
+                    Self {
+                        id,
+                        time: Some(kyubi_core::TimestampMs::new(s.valid_from)),
+                        what: What::Context(format!(
+                            "Context {}: {} types, {} things",
+                            s.version,
+                            s.schema.len(),
+                            s.things.len()
+                        )),
+                    }
+                } else if let Some(Ok(event)) =
+                    envelope.open::<kyubi_context_contract::access_audit::AccessAudit>()
+                {
+                    Self {
+                        id,
+                        time: Some(event.at),
+                        what: What::Other(event.to_string()),
+                    }
+                } else if let Some(Ok(change)) =
+                    envelope.open::<kyubi_context_contract::context_audit::MappingChange>()
+                {
+                    Self {
+                        id,
+                        time: Some(change.at),
+                        what: What::Other(crate::mapping_history::describe(&change)),
+                    }
                 } else {
                     Self {
                         id,
@@ -798,16 +817,6 @@ impl Line {
                 id,
                 time: Some(event.at),
                 what: What::Other(event.to_string()),
-            },
-            Record::AccessAudit(event) => Self {
-                id,
-                time: Some(event.at),
-                what: What::Other(event.to_string()),
-            },
-            Record::MappingChange(change) => Self {
-                id,
-                time: Some(change.at),
-                what: What::Other(crate::mapping_history::describe(change)),
             },
             Record::GapRecovery(recovery) => Self {
                 id,
@@ -1573,9 +1582,13 @@ mod tests {
     /// reader of `read --json` must be able to tell it from lifecycle records.
     #[test]
     fn a_context_snapshot_has_its_own_json_kind_and_the_same_text() {
-        let envelopes = kyubi_core::testing::context::evidence();
+        let envelopes = kyubi_context_contract::testing::evidence();
         let context = &envelopes[0];
-        assert!(matches!(context.record(), Record::ContextSnapshot(_)));
+        assert!(
+            <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                &context.record().kind()
+            )
+        );
         let line = Line::of(
             context,
             &Names::default(),

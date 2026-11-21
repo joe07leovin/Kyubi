@@ -361,29 +361,6 @@ pub enum SinkError {
     Position(#[source] AdapterError),
 }
 
-/// Error from [`MappingApply::apply`](crate::MappingApply::apply).
-#[derive(Debug, thiserror::Error)]
-pub enum MappingApplyError {
-    /// The stored mapping differs from the exported base; re-export and start again.
-    #[error(
-        "stale mapping base (stored digest: {stored}, expected: {expected}); re-export to a new file with `mapping export --out <file>` and review again. Tags that would be lost:\n{lost}"
-    )]
-    StaleBase {
-        /// The digest currently in the stored mapping.
-        stored: String,
-        /// The digest captured by the export (or an acknowledged legacy review).
-        expected: String,
-        /// Mapped tags absent from the proposed mapping, or an explicit empty list.
-        lost: String,
-    },
-    /// A mapping validation error.
-    #[error("{0}")]
-    Validation(String),
-    /// An I/O or other error.
-    #[error("{0}")]
-    Other(String),
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

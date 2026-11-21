@@ -61,8 +61,8 @@ pub fn enable_context(manifest: &mut AdapterManifest) -> Result<(), String> {
         .compatibility
         .speaks
         .push(kyubi_core::adapter_versions::VersionRule {
-            label: kyubi_core::context_rows::LABEL.into(),
-            accepted: vec![kyubi_core::context_rows::VERSION.into()],
+            label: kyubi_context_contract::context_rows::LABEL.into(),
+            accepted: vec![kyubi_context_contract::context_rows::VERSION.into()],
             minimum: None,
             maximum: None,
         });
