@@ -4,6 +4,7 @@
 //! ontology words; the caller binds words to signals. Fed reading by reading through the shared
 //! follower (`kyubi_profiler::read::Feed`); each item holds a fixed amount of state; results are
 //! named record kinds owned here, sealed by whoever runs the engine (the engine bus).
+pub mod curve;
 pub mod pack;
 pub mod range;
 
