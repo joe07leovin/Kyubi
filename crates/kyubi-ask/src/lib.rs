@@ -154,6 +154,31 @@ pub enum AskError {
     NotChecked(String),
 }
 
+/// The most characters of a provider's own `cannot` reason shown to a person.
+const CANNOT_CHARS: usize = 240;
+
+/// A provider's plain refusal: an answer object whose `cannot` field is a string. Every caller's
+/// answer schema offers it (`{"cannot": "why"}`), and a checker takes it as a refusal with no
+/// retry and no next provider, whatever else the answer holds. The reason is the provider's
+/// text: printable characters only, one line, bounded.
+pub fn cannot(text: &str) -> Option<String> {
+    let answer: serde_json::Map<String, serde_json::Value> = serde_json::from_str(text).ok()?;
+    let reason = answer.get("cannot")?.as_str()?;
+    let reason: String = reason
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(CANNOT_CHARS)
+        .collect();
+    Some(if reason.is_empty() {
+        "no reason given".into()
+    } else {
+        reason
+    })
+}
+
 /// The answer to give the next try when a provider's answer was not one bounded JSON answer.
 const BOUNDED: &str = "Return one bounded JSON answer.";
 

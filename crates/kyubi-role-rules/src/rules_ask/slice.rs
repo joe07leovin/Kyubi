@@ -100,7 +100,17 @@ pub fn select(
     let query = words(sentence).collect::<Vec<_>>();
     let matches = |name: &str| {
         let name = words(name).collect::<Vec<_>>();
-        !name.is_empty() && query.windows(name.len()).any(|part| part == name)
+        // A plural in the sentence names the kind too ("pumps", "boxes").
+        let same = |said: &String, word: &String| {
+            said == word
+                || said
+                    .strip_suffix('s')
+                    .is_some_and(|stem| stem == word || stem.strip_suffix('e') == Some(word))
+        };
+        !name.is_empty()
+            && query
+                .windows(name.len())
+                .any(|part| part.iter().zip(&name).all(|(said, word)| same(said, word)))
     };
     let matched_kinds = aliases
         .iter()

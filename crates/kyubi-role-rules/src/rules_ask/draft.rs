@@ -16,6 +16,10 @@ pub const INSTRUCTIONS: &str = concat!(
     "bindings or site names. Use the frozen rule format. Use the input, let and window aliases ",
     "provided by the output schema when it supplies them. Return the rule, a short list of ",
     "assumptions and named test cases with reading samples and expected results. ",
+    "A rule only flags and notifies. If the sentence asks to change the plant (open, close, ",
+    "start, stop or set something), names a thing that is not in the site context, or is not ",
+    "a rule, return only {\"cannot\": \"<one short reason>\"} and never map it to a similar ",
+    "thing. ",
     "This is a shape example only. Replace its names, thresholds and durations with grounded values.\n",
     r#"{"rule":{"schema":"kyubi.rule/v1","id":"hot-pump","version":1,"about":"High temperature","owner":"role:operator","scope":{"for_each":{"kind":"pump"}},"inputs":{"input_1":{"of":"this","measure":"temperature","unit":"Cel","quality":"good","hold_up_to":"10s"}},"when":[{"on_change":["input_1"]}],"result":{"name":"high temperature","kind":"flag","condition":"input_1 > 80"},"tests":"rules/hot-pump.test.yaml"},"assumptions":["Hold the last good sample for ten seconds."],"tests":[{"name":"above threshold","inputs":{"input_1":[85]},"expected":true}]}"#,
 );
@@ -40,6 +44,18 @@ struct Case {
 pub struct Checked {
     pub rule: Document,
     pub assumptions: Vec<String>,
+}
+
+/// What the checker accepted: a checked rule, or the provider's plain refusal.
+enum Outcome {
+    Rule(Checked),
+    Cannot(String),
+}
+
+/// The refusal every answer may be instead of a rule.
+fn cannot_schema() -> Value {
+    json!({"type":"object","additionalProperties":false,"required":["cannot"],
+        "properties":{"cannot":{"type":"string"}}})
 }
 
 fn enums(values: impl IntoIterator<Item = Value>) -> Value {
@@ -145,6 +161,9 @@ pub async fn draft(
     examples: &[Value],
     partial: Partial<'_>,
 ) -> Result<Asked<Checked>> {
+    if let Some(why) = super::guard::refuse(sentence, &slice.names) {
+        bail!("Not drafted: {why}");
+    }
     if !slice
         .readings
         .iter()
@@ -154,6 +173,7 @@ pub async fn draft(
     }
     let schema = schema(slice, pack)?;
     let output = constrained_schema(&schema, slice);
+    let schema = json!({"anyOf": [schema, cannot_schema()]});
     let site = serde_json::to_value(slice)?;
     let request = Request {
         instructions: INSTRUCTIONS,
@@ -171,15 +191,26 @@ pub async fn draft(
         timeout_seconds: limits.timeout_seconds,
         retries: limits.retries,
     };
-    kyubi_ask::ask(
+    let asked = kyubi_ask::ask(
         providers,
         &request,
         &ask_limits,
-        |text| check(text, slice, limits, pack),
+        |text| match kyubi_ask::cannot(text) {
+            Some(reason) => Ok(Outcome::Cannot(reason)),
+            None => check(text, slice, limits, pack).map(Outcome::Rule),
+        },
         partial,
     )
     .await
-    .map_err(|error| anyhow!("{error}"))
+    .map_err(|error| anyhow!("{error}"))?;
+    match asked.value {
+        Outcome::Rule(value) => Ok(Asked {
+            value,
+            provider: asked.provider,
+            calls: asked.calls,
+        }),
+        Outcome::Cannot(reason) => bail!("Not drafted: {} says {reason}", asked.provider),
+    }
 }
 
 /// Strict-output providers need closed objects. Allocate bounded aliases before passing the
@@ -223,6 +254,8 @@ fn constrained_schema(schema: &Value, slice: &Slice) -> Value {
         &mut definitions,
     );
     tests["expected"] = sample;
+    // A refusal fits the forced shape too: an optional `cannot`, read before anything else.
+    schema["properties"]["cannot"] = json!({"type":"string"});
     schema["$defs"] = Value::Object(definitions);
     kyubi_ask::schema::for_constrained_decoding(&mut schema);
     schema

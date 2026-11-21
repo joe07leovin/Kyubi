@@ -138,7 +138,13 @@ pub(super) fn correct(rule: &Value, want: &Sentence) -> bool {
                 .as_deref()
                 .is_none_or(|unit| input["unit"].as_str() == Some(unit))
     });
-    let condition = rule["result"]["condition"].as_str().unwrap_or_default();
+    // The comparison may sit in a named `let` the condition uses ("hot for 5m", hot =
+    // "input_1 > 75"): read the condition with every `let` beside it.
+    let condition = std::iter::once(&rule["result"]["condition"])
+        .chain(rule["let"].as_object().into_iter().flat_map(|l| l.values()))
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>()
+        .join(" ; ");
     let compares = match (want.op.as_deref(), want.threshold) {
         (Some(op), Some(threshold)) => {
             let numbers: Vec<f64> = condition
@@ -152,6 +158,32 @@ pub(super) fn correct(rule: &Value, want: &Sentence) -> bool {
         _ => true,
     };
     reads && compares
+}
+
+/// What a drafted rule does, in one line, for a sentence scored wrong.
+fn drafted(rule: &Value) -> String {
+    let scope = rule["scope"]
+        .get("for_each")
+        .unwrap_or(&rule["scope"]["across"]);
+    let inputs: Vec<String> = rule["inputs"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(name, input)| {
+            format!(
+                "{name}={} {}",
+                input["measure"].as_str().unwrap_or("?"),
+                input["unit"].as_str().unwrap_or("?")
+            )
+        })
+        .collect();
+    format!(
+        "a rule on kind {} reading {} when {} (let {})",
+        scope["kind"].as_str().unwrap_or("?"),
+        inputs.join(", "),
+        rule["result"]["condition"].as_str().unwrap_or("?"),
+        rule["let"]
+    )
 }
 
 /// One provider's (or chain's) row of the table.
@@ -240,21 +272,22 @@ pub(super) async fn run(name: &str, providers: &[&dyn Drafter], scope: SliceScop
             Err(error) => Err(error),
         };
         let total = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-        let ok = match &outcome {
+        let (ok, got) = match &outcome {
             Ok(asked) => {
                 row.calls.extend(asked.calls.iter().map(|(_, u)| *u));
                 if let Some(first) = asked.calls.first().and_then(|(_, u)| u.first_text_ms) {
                     row.first_text_ms.push(first);
                 }
-                !want.refuse && correct(asked.value.rule.value(), &want)
+                let rule = asked.value.rule.value();
+                (!want.refuse && correct(rule, &want), drafted(rule))
             }
-            Err(_) => want.refuse,
+            Err(error) => (want.refuse, format!("refused: {error}")),
         };
         row.total_ms.push(total);
         if ok {
             row.correct += 1;
         } else {
-            eprintln!("{name}: not right: {}", want.text);
+            eprintln!("{name}: not right: {}\n    got {got}", want.text);
         }
     }
     row
@@ -351,6 +384,16 @@ async fn ask_bench() {
         "the recorded provider scores itself wrong"
     );
     assert!(rows[0].sentences >= 20);
+    // The small model's slice (the sentence's things only) keeps every named thing it asks
+    // about, so the unknown-name refusal holds there too.
+    let mut small = run(
+        "recorded, sentence slice",
+        &[&Recorded],
+        SliceScope::Sentence,
+    )
+    .await;
+    let (correct, sentences) = (small.correct, small.sentences);
+    assert_eq!(correct, sentences, "{}", small.line());
     let wanted = std::env::var("KYUBI_ASK_BENCH").unwrap_or_default();
     let has_key = std::env::var_os("KYUBI_ASK_LIVE_TEST_KEY").is_some();
     let opus = include_str!("../../../../connectors/ask-claude/provider.toml");
@@ -378,7 +421,7 @@ async fn ask_bench() {
                 let (p, scope) = live(local, "local", std::env::var("KYUBI_ASK_LOCAL_URL").ok());
                 rows.push(run("Local model (CPU)", &[&p], scope).await);
             }
-            other => eprintln!("{other}: not a bench entry"),
+            other => panic!("{other}: not a bench entry (opus, sonnet, sonnet-then-opus, local)"),
         }
     }
     println!("{HEADER}");

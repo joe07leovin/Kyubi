@@ -558,3 +558,25 @@ fn the_constrained_copy_drops_limits_but_keeps_the_shape() {
     assert_eq!(schema["anyOf"][0]["required"], json!(["a"]));
     assert_eq!(schema["anyOf"][0]["properties"]["a"]["type"], "string");
 }
+
+#[test]
+fn a_cannot_answer_is_a_bounded_one_line_refusal() {
+    assert_eq!(
+        crate::cannot(r#"{"cannot":"Rules\nonly   flag."}"#).as_deref(),
+        Some("Rules only flag.")
+    );
+    assert_eq!(
+        crate::cannot(r#"{"rule":{},"cannot":""}"#).as_deref(),
+        Some("no reason given")
+    );
+    let long = format!(r#"{{"cannot":"{}"}}"#, "x".repeat(5000));
+    assert_eq!(crate::cannot(&long).map(|r| r.len()), Some(240));
+    for not_a_refusal in [
+        r#"{"rule":{}}"#,
+        r#"{"cannot":7}"#,
+        "cannot",
+        r#"["cannot"]"#,
+    ] {
+        assert_eq!(crate::cannot(not_a_refusal), None, "{not_a_refusal}");
+    }
+}
