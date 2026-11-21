@@ -94,3 +94,10 @@ Touch kyubi-core or the contract crates. A second pack loader. Real plant names 
 | Vitest | 27 files, 179 passed / 4 skipped; lint, tsc clean |
 | Cypress gate | written for the laptop (binary not downloadable here) |
 | Affected run (head 79bbb167, 763 s) | 42 files, 7 touched, 41 affected; fmt, clippy, architecture ok; tests: only `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal); web: only the Cypress binary missing |
+
+| After the core split (main merged, head b60a9459, 589 s) | Result |
+|---|---|
+| merge | main's own fixes of the two adapter names taken; the fake engine's templates restored; deploy folder used from kyubi-base directly (no re-export) |
+| fmt, clippy, architecture | ok |
+| tests | only `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal) |
+| web | Vitest passes; Cypress binary not downloadable here |
