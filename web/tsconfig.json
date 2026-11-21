@@ -28,6 +28,7 @@
     ]
   },
   "include": [
+    "visualisers",
     "src",
     "vite.config.ts",
     "eslint.config.js",
