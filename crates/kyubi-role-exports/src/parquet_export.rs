@@ -3,6 +3,9 @@ use std::{num::NonZeroUsize, path::Path};
 use anyhow::{Context as _, bail};
 use kyubi_core::SeqId;
 
+/// The purpose label of an export at rest.
+pub(crate) const EXPORT: &str = "export";
+
 pub(crate) fn export(
     config: &Path,
     log: &Path,
@@ -52,13 +55,27 @@ pub(crate) fn export(
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
-        runtime.block_on(kyubi_parquet::write_range_with_layout(
-            &reader,
-            range,
-            batch_rows,
-            &mut output,
-            &layout,
-        ))?;
+        // An export at rest: encrypted in chunks as it is written when the site encrypts
+        // (`kyubi keys open-file` gives a person a readable copy); nothing plain touches disk.
+        if kyubi_base::at_rest::encrypts() {
+            let mut sealing = kyubi_base::at_rest::SealingWriter::new(EXPORT, &mut output)?;
+            runtime.block_on(kyubi_parquet::write_range_with_layout(
+                &reader,
+                range,
+                batch_rows,
+                &mut sealing,
+                &layout,
+            ))?;
+            sealing.finish()?;
+        } else {
+            runtime.block_on(kyubi_parquet::write_range_with_layout(
+                &reader,
+                range,
+                batch_rows,
+                &mut output,
+                &layout,
+            ))?;
+        }
         output.sync_all()?;
         drop(output);
         // A hard link publishes the complete file without replacing a destination

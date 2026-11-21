@@ -20,7 +20,7 @@ function said(error: unknown): string {
 }
 
 /** Where set-up goes after step 3: the set-up form, the form with Ask open, or nowhere yet. */
-export type Start = 'setup' | 'ask' | 'later';
+export type Start = 'template' | 'setup' | 'ask' | 'later';
 
 /** The reason a way on is closed, said beside it rather than only fading the button. */
 function Why({ id, missing }: { readonly id: string; readonly missing: readonly string[] }) {
@@ -208,12 +208,18 @@ function RecoveryStep({ signed, fetcher, onStored }: { readonly signed: Signed; 
 function SiteStep({ signed, fetcher, onChoose }: { readonly signed: Signed; readonly fetcher?: Fetch | undefined; readonly onChoose: (start: Start) => void }) {
   const [found, setFound] = useState<readonly DraftConnection[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<'setup' | 'ask'>('setup');
+  const [chosen, setChosen] = useState<'template' | 'setup' | 'ask'>('setup');
+  const [templates, setTemplates] = useState<readonly string[]>([]);
   useEffect(() => {
     let live = true;
-    new Client(signed.token, fetcher).setupDraft()
+    const client = new Client(signed.token, fetcher);
+    client.setupDraft()
       .then((view) => { if (live) { setFound(view.draft.sources.filter((c) => c.found.length > 0)); } })
       .catch((error: unknown) => { if (live) { setProblem(said(error)); } });
+    // The site templates this Kyubi offers (the set-up form's own list); none: the start is not shown.
+    client.setupChoices()
+      .then((offer) => { if (live) { setTemplates(offer.templates.map((x) => x.label)); } })
+      .catch(() => undefined);
     return () => { live = false; };
   }, [signed.token, fetcher]);
   const foundDetail = problem !== null
@@ -227,13 +233,12 @@ function SiteStep({ signed, fetcher, onChoose }: { readonly signed: Signed; read
         label={t.site.starts}
         name="first-site-start"
         selected={chosen}
-        onSelect={(id) => { setChosen(id === 'ask' ? 'ask' : 'setup'); }}
+        onSelect={(id) => { setChosen(id === 'ask' ? 'ask' : id === 'template' ? 'template' : 'setup'); }}
         choices={[
+          ...(templates.length === 0 ? [] : [{ id: 'template', title: t.site.template, detail: <span>{templates.join(' · ')}</span> }]),
           { id: 'setup', title: t.site.found, detail: foundDetail },
           { id: 'ask', title: t.site.ask, detail: <span>{t.site.askDetail}</span> },
         ]}
-        later={t.site.template}
-        laterNote={t.site.templateLater}
       />
       <div className="step-foot">
         <button type="button" className="btn-2" onClick={() => { onChoose('later'); }}>{t.site.later}</button>

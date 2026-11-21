@@ -1374,7 +1374,7 @@ fn kind_table_codes_are_unique_and_owned_by_the_registering_crate() {
         );
         for log in &row.logs {
             assert!(
-                kyubi_core::LogKind::from_name(log).is_some(),
+                log == kyubi_core::kinds::ANY || kyubi_core::LogKind::from_name(log).is_some(),
                 "kind {} names an unknown log {log}",
                 row.name
             );

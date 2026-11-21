@@ -22,6 +22,7 @@ export function SignStep({ view, reload, back, onChange }: {
   const { now } = useEngine();
   const [viewer] = usePoll((client, signal) => client.viewer(signal), 'viewer');
   const [choices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
+  const template = choices.kind === 'ready' ? (choices.data.templates.find((x) => x.id === view.draft.template) ?? null) : null;
   const edit = useDraftEdit(view, reload);
   const draft = view.draft;
   const open = STEPS.filter((s) => s !== 'sign' && missing(s, draft) !== '');
@@ -62,6 +63,10 @@ export function SignStep({ view, reload, back, onChange }: {
         {group(t.group.outputs(draft.outputs.length), 'outputs', by('outputs'), [
           ...draft.outputs.map((c) => ({ label: c.id, value: state(c, 'out') })),
           { label: r.kept, value: r.keptValue },
+        ])}
+        {template === null ? null : group(t.fromTemplate(template.label), null, null, [
+          ...view.draft.stack.map((starter) => ({ label: starter, value: t.starters[starter] ?? starter })),
+          ...template.rules.map((rule) => ({ label: rule.name, value: <span className="help">{t.ruleOff}</span> })),
         ])}
         {group(t.group.starts, null, null, [
           { label: r.reading, value: r.readingValue },

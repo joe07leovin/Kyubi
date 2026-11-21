@@ -280,6 +280,13 @@ pub enum LookQuery {
     Viewer {},
     /// What the set-up form can offer: schema packs (and later packages).
     SetupChoices {},
+    /// The site's rules, bounded by the page budget.
+    Rules {},
+    /// One rule as Kyubi reads it.
+    Rule {
+        /// The rule's identity.
+        id: Name,
+    },
     /// Downsampled history of named signals over a range, from the trend read side.
     Trend {
         /// The signals, by exact source identity and address.
@@ -298,6 +305,22 @@ pub enum LookQuery {
     Kept {},
     /// Writable points and their limits, requests waiting for approval, last writes.
     Writes {},
+    /// The site's schemas.
+    Schemas {},
+    /// One schema and a page of its names.
+    Schema {
+        /// The schema's id.
+        id: Name,
+        /// Last name returned; absent starts the page.
+        after: Option<String>,
+        /// Maximum names.
+        limit: NonZeroUsize,
+    },
+    /// One signal's name in every schema.
+    SignalNames {
+        /// The signal.
+        signal: crate::views::SignalRef,
+    },
 }
 impl LookQuery {
     /// The page size a query asks for, so a transport can refuse one above its budget.
@@ -310,7 +333,8 @@ impl LookQuery {
             | Self::Machines { limit, .. }
             | Self::Measures { limit, .. }
             | Self::Unsure { limit, .. }
-            | Self::UnknownWords { limit, .. } => Some(*limit),
+            | Self::UnknownWords { limit, .. }
+            | Self::Schema { limit, .. } => Some(*limit),
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
             Self::Trend { .. }
@@ -324,7 +348,11 @@ impl LookQuery {
             | Self::Sources {}
             | Self::SetupDraft {}
             | Self::Viewer {}
-            | Self::SetupChoices {} => None,
+            | Self::SetupChoices {}
+            | Self::Schemas {}
+            | Self::SignalNames { .. }
+            | Self::Rules {}
+            | Self::Rule { .. } => None,
         }
     }
 }
@@ -418,8 +446,18 @@ pub enum LookReply {
     Viewer(ViewerView),
     /// What the set-up form can offer.
     SetupChoices(SetupChoices),
+    /// The site's rules.
+    Rules(RulesView),
+    /// One rule.
+    Rule(Box<RuleView>),
     /// Downsampled history.
     Trend(crate::views::TrendView),
+    /// The site's schemas.
+    Schemas(crate::SchemasView),
+    /// A schema's names.
+    Schema(Box<crate::SchemaNamesView>),
+    /// A signal in every schema.
+    SignalNames(crate::SignalNamesView),
     /// Sources' and outputs' flow.
     Flows(crate::views::FlowsView),
     /// The sealed log's account.
@@ -449,8 +487,13 @@ impl LookReply {
                 | (LookQuery::SetupDraft {}, Self::SetupDraft(_))
                 | (LookQuery::Viewer {}, Self::Viewer(_))
                 | (LookQuery::SetupChoices {}, Self::SetupChoices(_))
+                | (LookQuery::Rules {}, Self::Rules(_))
+                | (LookQuery::Rule { .. }, Self::Rule(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
                 | (LookQuery::Flows {}, Self::Flows(_))
+                | (LookQuery::Schemas {}, Self::Schemas(_))
+                | (LookQuery::Schema { .. }, Self::Schema(_))
+                | (LookQuery::SignalNames { .. }, Self::SignalNames(_))
                 | (LookQuery::Kept {}, Self::Kept(_))
                 | (LookQuery::Writes {}, Self::Writes(_))
         )
@@ -472,8 +515,13 @@ impl LookReply {
             Self::UnknownWords(p) => p.items.len(),
             Self::Viewer(v) => v.roles.len(),
             Self::SetupChoices(v) => v.schemas.len(),
+            Self::Rules(v) => v.items.len(),
+            Self::Rule(v) => v.versions.len().max(v.sites.len()),
             Self::Trend(v) => v.series.len(),
             Self::Flows(v) => v.sources.len().max(v.outputs.len()),
+            Self::Schemas(v) => v.items.len(),
+            Self::Schema(v) => v.page.items.len(),
+            Self::SignalNames(v) => v.names.len(),
             Self::Kept(v) => v.kinds.len(),
             Self::Writes(v) => v.points.len().max(v.waiting.len()).max(v.last.len()),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,

@@ -144,6 +144,9 @@ pub struct Engine {
     slots: Slots,
     consumers: BTreeSet<String>,
     blocked: BTreeSet<String>,
+    /// Rules paused by a person (a `RuleRunState` in the definitions input): not evaluated
+    /// until resumed, like a blocked rule.
+    paused: BTreeSet<String>,
     refused_cycles: BTreeSet<String>,
     degraded: BTreeMap<String, String>,
     chained: BTreeMap<(String, String, String), RuleResult>,
@@ -488,6 +491,7 @@ impl Engine {
             policy,
             consumers: consumers(&plans),
             blocked: BTreeSet::new(),
+            paused: BTreeSet::new(),
             refused_cycles: BTreeSet::new(),
             degraded: BTreeMap::new(),
             plans,
@@ -758,6 +762,7 @@ impl Engine {
             slots: Slots::default(),
             consumers: self.consumers.clone(),
             blocked: self.blocked.clone(),
+            paused: BTreeSet::new(),
             refused_cycles: self.refused_cycles.clone(),
             degraded: BTreeMap::new(),
             chained: BTreeMap::new(),
@@ -1546,7 +1551,7 @@ impl Engine {
                 let plan = self.plans[index as usize].clone();
                 let group = &targets[start..end];
                 start = end;
-                if self.blocked.contains(plan.id.as_str()) {
+                if self.skipped(plan.id.as_str()) {
                     continue;
                 }
                 if group.len() > self.policy.instances_per_rule {
@@ -1590,7 +1595,7 @@ impl Engine {
         } else {
             for index in 0..self.plans.len() {
                 let plan = self.plans[index].clone();
-                if self.blocked.contains(plan.id.as_str()) {
+                if self.skipped(plan.id.as_str()) {
                     continue;
                 }
                 let bind = self.bind(index, &version, &snapshot.value, model);
@@ -1881,7 +1886,7 @@ impl Engine {
             return None;
         }
         let single = self.plans.iter().all(|plan| {
-            self.blocked.contains(plan.id.as_str())
+            self.skipped(plan.id.as_str())
                 || (plan.inputs.len() == 1
                     && !plan.across
                     && plan.selector.is_none()
@@ -1961,7 +1966,7 @@ impl Engine {
         let blocked = self
             .plans
             .iter()
-            .map(|p| self.blocked.contains(p.id.as_str()))
+            .map(|p| self.skipped(p.id.as_str()))
             .collect::<Vec<_>>();
         let sleep = self.plans.iter().map(|p| Sleep::of(p)).collect::<Vec<_>>();
         let mut lanes: Vec<Option<Lane<'_>>> = (0..self.plans.len()).map(|_| None).collect();
@@ -2086,6 +2091,10 @@ impl Engine {
                     .unwrap_or(i64::MAX),
             })
     }
+    /// A rule not evaluated now: blocked by its dependencies, or paused by a person.
+    fn skipped(&self, id: &str) -> bool {
+        self.blocked.contains(id) || self.paused.contains(id)
+    }
     fn definition(
         &mut self,
         record: &Record,
@@ -2094,6 +2103,14 @@ impl Engine {
         out: &mut Vec<Envelope>,
     ) -> Result<(), Error> {
         let opened = crate::rules_of(record);
+        if let Some(RulesRecord::RuleRunState(state)) = &opened {
+            if state.paused {
+                self.paused.insert(state.rule_id.as_str().to_owned());
+            } else {
+                self.paused.remove(state.rule_id.as_str());
+            }
+            return Ok(());
+        }
         let (id, rule, binding) = match &opened {
             Some(RulesRecord::RuleDefinition(r)) => {
                 (r.rule_id.as_str(), Some(r.canonical.0.as_slice()), None)
@@ -2142,6 +2159,9 @@ impl Engine {
                     .entry(format!("this.{name}"))
                     .or_insert_with(|| crate::evaluate::Type::Number(unit.clone()));
             }
+        }
+        for (name, kind) in plan::thing_names() {
+            names.entry(name).or_insert(kind);
         }
         let new = Plan::check(rule, binding, pack, &self.policy, names)?;
         if new.id.as_str() != id {

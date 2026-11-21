@@ -145,6 +145,9 @@ struct State {
     log: String,
     #[serde(default)]
     degraded: BTreeMap<String, String>,
+    /// Rules paused by a person; absent in checkpoints of earlier versions (none paused).
+    #[serde(default)]
+    paused: Vec<String>,
     now: Option<i64>,
     merged: u64,
     history_start: Option<i64>,
@@ -274,6 +277,7 @@ impl Engine {
                 site: self.site.as_str().into(),
                 log: self.log.to_string(),
                 degraded: self.degraded.clone(),
+                paused: self.paused.iter().cloned().collect(),
                 now: self.now,
                 merged: self.world.merged,
                 history_start: self.world.history_start,
@@ -474,6 +478,7 @@ impl Engine {
                 all.definitions.extend(state.definitions);
                 all.external_names.extend(state.external_names);
                 all.pending_definitions.extend(state.pending_definitions);
+                all.paused.extend(state.paused);
             } else {
                 combined = Some(state);
             }
@@ -505,6 +510,7 @@ impl Engine {
         let mut next = self.clone();
         next.forget();
         next.degraded = state.degraded.clone();
+        next.paused = state.paused.iter().cloned().collect();
         next.slots.clear();
         next.chained.clear();
         next.world = crate::world::World::default();

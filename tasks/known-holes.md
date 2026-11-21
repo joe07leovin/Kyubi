@@ -7,6 +7,13 @@ Nothing new is built until the top five are FIXED.
 ## Critical gaps (owner 2026-11-18: shown in every report, never hidden)
 
 Core product:
+- [ ] Ask the data in plain words (owner 2026-11-21): ad-hoc questions over the read sides (never
+  the sealed log directly). Ask turns the question into SQL over the read sides, shows the query,
+  runs it read-only with limits; the same SQL face on REST/GraphQL. No new query language.
+- [ ] Docs and diagram engine (owner 2026-11-21: "we have missed docs and diagram engine"): to be
+  defined with the owner. Reviewer's reading: the model drawn as diagrams (plant graph, flows,
+  P&ID-like views, the v27 "From drawings" tab incl. DEXPI import) and documents generated from the
+  model (site handbook, tag lists, data dictionary per schema), kept current from the log.
 - [ ] Rules runtime host (2026-11-21): rules are drafted (Ask), proposed, approved and sealed
   (rules API), but nothing runs approved rules against live readings yet, so firing, "now" and
   "would have fired" stay empty and the Rules screen says so. Needed: a host that loads the rule
