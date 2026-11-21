@@ -71,7 +71,7 @@ impl ConfigurationSettingsOwner for AppearanceOwner {
                 let kind = if id == "logo_min_width" {
                     SetupValueKind::Unsigned { min: 0, max: u16::MAX.into(), unit: "columns".into() }
                 } else { SetupValueKind::Text };
-                SetupField { label: id.replace("__", " / ").replace('_', " "),
+                SetupField { draft: None, label: id.replace("__", " / ").replace('_', " "),
                     help: if id == "logo" { "Single-line artwork; empty hides the logo.".into() }
                         else if id.starts_with("semantic__") { "RGB triplet [0..255, 0..255, 0..255] or default/red/green/yellow/cyan/magenta/blue/white/black/gray. Severity is distinct from domain hue.".into() }
                         else { "Appearance only; reopen the terminal after saving. Existing collector and data are unaffected.".into() },

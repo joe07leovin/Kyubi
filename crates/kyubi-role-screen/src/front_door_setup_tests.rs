@@ -370,6 +370,7 @@ fn install_reader_with(config: &Path, dir: &Path, presentation: Option<&str>) {
         &artifact,
         |path, sha256, bytes| {
             let field = |id: &str, kind: SetupValueKind, default: Option<&str>| SetupField {
+                draft: None,
                 id: id.into(),
                 label: id.into(),
                 help: String::new(),

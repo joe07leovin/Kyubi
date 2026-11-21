@@ -810,6 +810,7 @@ impl Ports {
             move_data: None,
             schemas: Some(self.clone()),
             ask_schemas: None,
+            ask_field: None,
             rules: Some(self.clone()),
             ask: None,
             link: None,

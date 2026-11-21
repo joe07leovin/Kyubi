@@ -20,7 +20,7 @@ impl Ports {
     }
 
     /// The stored draft and its digest; an untouched site has the empty draft.
-    pub(super) fn setup_draft(&self) -> Result<(api::Digest, api::SetupDraft), api::Error> {
+    pub(crate) fn setup_draft(&self) -> Result<(api::Digest, api::SetupDraft), api::Error> {
         // A draft at rest: encrypted when the site encrypts.
         let read = std::fs::read(self.setup_path())
             .and_then(|bytes| kyubi_base::at_rest::open_file(DRAFT_FILE, bytes));
@@ -227,6 +227,33 @@ impl Ports {
 
     /// Installed packages that read a source or send to an output, with their declared fields.
     /// A delivery package declares its fields without the read-side setup capability.
+    /// The declaration of one field of an installed package, by package id and version.
+    pub(crate) fn field_of(
+        &self,
+        adapter: &str,
+        version: &str,
+        field: &str,
+    ) -> Result<kyubi_adapter_contract::connection_setup::SetupField, api::Error> {
+        self.packages()?
+            .into_iter()
+            .find(|p| p.id == adapter && p.version == version)
+            .and_then(|p| p.setup.fields.into_iter().find(|f| f.id == field))
+            .ok_or(api::Error::NotFound)
+    }
+
+    /// Every field of an installed package, by package id and version.
+    pub(crate) fn fields_of(
+        &self,
+        adapter: &str,
+        version: &str,
+    ) -> Result<Vec<kyubi_adapter_contract::connection_setup::SetupField>, api::Error> {
+        self.packages()?
+            .into_iter()
+            .find(|p| p.id == adapter && p.version == version)
+            .map(|p| p.setup.fields)
+            .ok_or(api::Error::NotFound)
+    }
+
     fn packages(&self) -> Result<Vec<api::AdapterChoice>, api::Error> {
         use kyubi_adapter_contract::adapter::ResourceKind as R;
         let installed = kyubi_base::adapter_settings::all_installed(&self.config).map_err(|e| {

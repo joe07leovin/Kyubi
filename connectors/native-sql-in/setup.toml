@@ -111,6 +111,7 @@ label = "Own SELECT (Advanced)"
 help = "One read-only SELECT instead of ticking tables: its first column names the thing, a time column is the reading's time and change column, every other column is a value; checked before it is kept"
 required = false
 max_bytes = 8192
+draft = "One read-only SELECT over the tables and columns listed in the context, nothing else: no second statement, no INSERT, UPDATE, DELETE, DDL, SELECT INTO, locks or functions that sleep or read files. Its first column names the thing each row is about (a machine name, preferably joined from the table that names it); a time column, when there is one, is the reading's time; every other column is a value. Write it on one line."
 [fields.kind]
 type = "text"
 

@@ -14,6 +14,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
 import { TextField } from '../../components/TextField';
+import { AskLine, useTextDraft } from '../../components/AskLine';
 import { en } from '../../strings/en';
 import { StepFoot } from './StepPage';
 import { useDraftEdit, type DraftEdit } from './useDraftEdit';
@@ -171,14 +172,14 @@ function Connection({ connection, direction, pack, edit }: {
     <section className="cfgbox" aria-label={t.settingsOf(connection.id)}>
       {pack === null ? <p className="help">{t.noPackages(direction)}</p> : null}
       <div className="field-grid">
-        {asked.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
+        {asked.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
         {secret.map((f) => <Secret key={f.id} connection={connection} field={f} edit={edit} />)}
       </div>
       {more.length === 0 ? null : (
         <details className="more-settings">
           <summary>{t.moreSettings(more.length)}</summary>
           <div className="field-grid">
-            {more.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
+            {more.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
           </div>
         </details>
       )}
@@ -199,7 +200,7 @@ function Connection({ connection, direction, pack, edit }: {
 }
 
 /** One package-declared setting, drawn by its kind; nothing here knows a vendor or a field name. */
-function Field({ id, field, value, onChange }: { readonly id: string; readonly field: SetupField; readonly value: string; readonly onChange: (v: string) => void }) {
+function Field({ id, field, value, onChange, connection }: { readonly id: string; readonly field: SetupField; readonly value: string; readonly onChange: (v: string) => void; readonly connection?: string }) {
   const kind = field.kind;
   const help = kind.type === 'unsigned' || kind.type === 'decimal' ? [field.help, t.unit(kind.unit, kind.min, kind.max)].filter((s) => s !== '').join(' ') : field.help;
   if (kind.type === 'boolean' || kind.type === 'choice') {
@@ -219,8 +220,15 @@ function Field({ id, field, value, onChange }: { readonly id: string; readonly f
     <div className="field-with-help">
       <TextField id={id} label={field.label} value={value} onChange={onChange} required={field.required} />
       {help === '' ? null : <p className="help">{help}</p>}
+      {field.draft === null || connection === undefined ? null : <FieldAsk id={id} connection={connection} field={field} onDraft={onChange} />}
     </div>
   );
+}
+
+/** Ask for this field's value: the engine drafts it from what the source showed; it fills the field. */
+function FieldAsk({ id, connection, field, onDraft }: { readonly id: string; readonly connection: string; readonly field: SetupField; readonly onDraft: (v: string) => void }) {
+  const ask = useTextDraft({ start: (c, sentence) => c.askFieldStart(connection, field.id, sentence), draft: (c, job) => c.askFieldDraft(job) }, onDraft, { drafting: t.askFieldDrafting, drafted: t.askFieldDrafted });
+  return <AskLine id={`${id}-ask`} label={t.askField(field.label)} placeholder={t.askFieldHelp} button={t.askFieldButton} ask={ask} />;
 }
 
 /** A secret field: typed once, kept by the engine's store, shown only as "stored, changed when by whom". */

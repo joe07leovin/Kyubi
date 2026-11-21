@@ -42,6 +42,7 @@ fn candidate(root: &Path, id: &str) -> std::path::PathBuf {
             label: "Inert fixture".into(),
             description: "Not a driver qualification".into(),
             fields: vec![SetupField {
+                draft: None,
                 id: "endpoint".into(),
                 label: "Endpoint".into(),
                 help: "Test metadata only".into(),
@@ -362,6 +363,7 @@ fn installed_source_candidate_commits_exact_revision_and_rejects_stale_or_change
     manifest.format_version = kyubi_adapter_contract::adapter::CREDENTIAL_PACKAGE_VERSION;
     manifest.contract = "source-v4".into();
     manifest.setup.fields.push(SetupField {
+        draft: None,
         id: "token".into(),
         label: "Token reference".into(),
         help: "Optional reference".into(),

@@ -12,6 +12,7 @@ const fields = [
   { id: 'host', label: 'Address', help: 'On the plant network.', required: true, max_bytes: 64, kind: { type: 'text' }, default: '127.0.0.1' },
   { id: 'port', label: 'Port', help: '', required: true, max_bytes: 5, kind: { type: 'unsigned', min: 1, max: 65535, unit: '' }, default: '5020' },
   { id: 'password', label: 'Password', help: '', required: false, max_bytes: 64, kind: { type: 'reference' } },
+  { id: 'query', label: 'Own SELECT', help: '', required: false, max_bytes: 256, kind: { type: 'text' }, draft: 'One read-only SELECT' },
 ];
 const choices = {
   schemas: [],
@@ -238,5 +239,28 @@ describe('the tag names and sign steps', () => {
     render(engineFor(stateful({ ...base, sources: [ready], outputs: [], signed: { by: 'engineer', at_ms: AT, ok: false, cause: 'Workspace changed during testing; review again' } }), <SetupScreen />).node);
     // Outputs are missing, so the furthest step is Outputs: Sign is not reachable yet.
     expect(await screen.findByText(t.nothingLeaves)).toBeTruthy();
+  });
+});
+
+describe('asking for a field', () => {
+  it('drafts a value its package lets Kyubi draft, into the field, and keeps nothing by itself', async () => {
+    const asked: Record<string, unknown>[] = [];
+    const engine = {
+      ...stateful(base),
+      '/v1/set-up/ask/start': (body: Record<string, unknown>) => { asked.push(body); return { status: 200, body: { id: 'field-draft-1' } }; },
+      '/v1/set-up/ask/draft': ok({ sentence: 'temperatures by machine', state: 'ready', text: 'SELECT name, temperature FROM machines', provider: 'local', elapsed_ms: 5, problem: null }),
+    };
+    const { node } = engineFor(engine, <SetupScreen />);
+    render(node);
+    const region = await addSource('press-1');
+    // Only the draftable field has an Ask line.
+    const ask = within(region).getByLabelText(t.askField('Own SELECT'));
+    expect(within(region).queryByLabelText(t.askField('Address'))).toBeNull();
+    fireEvent.change(ask, { target: { value: 'temperatures by machine' } });
+    fireEvent.click(within(region).getByRole('button', { name: t.askFieldButton }));
+    expect(await within(region).findByText(t.askFieldDrafted('local'))).toBeTruthy();
+    expect(asked).toEqual([{ connection: 'press-1', field: 'query', sentence: 'temperatures by machine' }]);
+    const field = within(region).getByLabelText<HTMLInputElement>('Own SELECT');
+    expect(field.value).toBe('SELECT name, temperature FROM machines');
   });
 });

@@ -13,7 +13,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { ListDetail } from '../../components/ListDetail';
 import { Panel } from '../../components/Panel';
 import { Table } from '../../components/Table';
-import { TextField } from '../../components/TextField';
+import { AskLine, useTextDraft } from '../../components/AskLine';
 import { en } from '../../strings/en';
 
 const t = en.schemas;
@@ -49,54 +49,15 @@ function SameSignal({ signal }: { readonly signal: SignalRef }) {
   )}</Show>;
 }
 
-/** Ask for a schema: the engine drafts it and checks it against the model; it fills the editor. */
-function useSchemaAsk(fill: (text: string) => void): { readonly busy: boolean; readonly said: string | null; readonly run: (sentence: string) => void } {
-  const { client, settings } = useEngine();
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<string | null>(null);
-  return {
-    busy,
-    said,
-    run: (sentence) => {
-      setBusy(true);
-      setSaid(t.drafting);
-      const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
-      void (async () => {
-        try {
-          const job = await client.askSchemaStart(sentence);
-          for (;;) {
-            const draft = await client.askSchemaDraft(job.id);
-            if (draft.state === 'ready' && draft.text !== null) {
-              fill(draft.text);
-              setSaid(t.drafted(draft.provider ?? ''));
-              break;
-            }
-            if (draft.state === 'failed') {
-              setSaid(draft.problem ?? en.refused.unavailable);
-              break;
-            }
-            await wait();
-          }
-        } catch {
-          setSaid(en.refused.unavailable);
-        }
-        setBusy(false);
-      })();
-    },
-  };
-}
-
 function Editor({ view, id, text }: { readonly view: string; readonly id: string; readonly text: string }) {
   const [draft, setDraft] = useState(text);
-  const [sentence, setSentence] = useState('');
-  const ask = useSchemaAsk(setDraft);
+  // Ask for a schema: the engine drafts it and checks it against the model; it fills the editor.
+  const ask = useTextDraft({ start: (c, sentence) => c.askSchemaStart(sentence), draft: (c, job) => c.askSchemaDraft(job) }, setDraft, { drafting: t.drafting, drafted: t.drafted });
   const save = useSchemaChange();
   const draftId = /^id\s*=\s*"([^"]*)"/m.exec(draft)?.[1] ?? id;
   return <Panel title={t.edit} sub={t.editHelp}>
     <div className="panel-body">
-      <TextField id="schema-ask" label={t.ask} value={sentence} onChange={setSentence} placeholder={t.askHelp} />
-      <button type="button" className="btn-2" disabled={ask.busy || sentence.trim() === ''} onClick={() => { ask.run(sentence); }}>{t.draft}</button>
-      {ask.said === null ? null : <p className="help" role="status">{ask.said}</p>}
+      <AskLine id="schema-ask" label={t.ask} placeholder={t.askHelp} button={t.draft} ask={ask} />
       <textarea className="input mono" aria-label={t.edit} rows={7} value={draft} onChange={(e) => { setDraft(e.target.value); }} />
       <label className="btn-2">{t.upload}<input type="file" className="sr-only" aria-label={t.upload} accept=".toml,text/plain" onChange={(e) => { void e.target.files?.[0]?.text().then(setDraft); }} /></label>
       <button type="button" className="btn" data-primary disabled={save.busy} onClick={() => { save.run(view, draftId, { change: 'put', text: draft }); }}>{t.save}</button>

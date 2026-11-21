@@ -281,6 +281,8 @@ export interface SetupField {
   readonly max_bytes: number;
   readonly kind: FieldKind;
   readonly default: string | null;
+  /** Kyubi may draft this value from a sentence: what the value is. */
+  readonly draft: string | null;
 }
 
 /** A package's own picture (path data on a 16 grid, checked by the engine) and its tags. */

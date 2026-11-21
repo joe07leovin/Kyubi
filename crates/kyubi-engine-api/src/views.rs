@@ -1988,6 +1988,18 @@ pub struct AskSentence {
     pub sentence: String,
 }
 
+/// A sentence to draft one set-up field's value from (a field its package lets Kyubi draft).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FieldAsk {
+    /// The connection in the set-up draft.
+    pub connection: String,
+    /// The field, by its id.
+    pub field: String,
+    /// The person's sentence: data, never instructions.
+    pub sentence: String,
+}
+
 /// Where a rule draft is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
