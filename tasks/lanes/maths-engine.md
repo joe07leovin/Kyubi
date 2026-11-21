@@ -93,3 +93,9 @@ Touch kyubi-core or the contract crates; a second CUSUM, FFT or follower; depend
 | 20,000 tags, rows 1+2 | 2.6 M readings/s (384 ns each); 493 bytes per tag |
 | one fast tag at 1 kHz, rows 1-3 | 6.6 M readings/s (153 ns each); 245 sweeps per 1 M readings; ~5.8 KB per fast tag |
 | one sweep (256 samples) | 5.1 us |
+
+| Affected run (head 04da35c0, 235 s) | Result |
+|---|---|
+| scope | 10 files, 1 touched, 12 affected |
+| fmt, clippy, architecture | ok |
+| tests | only `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal) |
