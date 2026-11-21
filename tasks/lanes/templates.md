@@ -93,4 +93,4 @@ Touch kyubi-core or the contract crates. A second pack loader. Real plant names 
 | clippy -D warnings, fmt | clean |
 | Vitest | 27 files, 179 passed / 4 skipped; lint, tsc clean |
 | Cypress gate | written for the laptop (binary not downloadable here) |
-| Affected run | not repeated after step 4 (web/CSS only); steps 1-3 Rust checked as above |
+| Affected run (head 79bbb167, 763 s) | 42 files, 7 touched, 41 affected; fmt, clippy, architecture ok; tests: only `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal); web: only the Cypress binary missing |
