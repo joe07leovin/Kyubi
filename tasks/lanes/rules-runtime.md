@@ -1,5 +1,5 @@
 # Rules runtime host
-Status: BUILDING (known hole on main, "Rules runtime host", 2026-11-21; requested by the
+Status: BUILT, waiting for review (joins after core-split and rules-api) (known hole on main, "Rules runtime host", 2026-11-21; requested by the
 reviewer on the owner's behalf, 2026-11-21)
 
 Branch: main-work/rules-runtime, from main-work/rules-api (it needs the rule book). Never push
@@ -55,4 +55,55 @@ Does not cover:
 - The live rules log is never written by a draft replay.
 
 ## Result
-(builder fills in)
+Built on main-work/rules-runtime.
+
+- Site model (crates/kyubi-role-rules/src/runtime/model.rs): the engine's `Model` from the
+  pack's projection (thing name and kind fields, member points with measure, sort and unit,
+  relation paths as Ask writes them); tested on the shipped common pack's projection.
+- Plans and settings (runtime/plans.rs, rules-runtime.toml): a generated binding per rule to
+  this site; the engine's bounds as data, a site file beside the configuration overrides them.
+- Approval reaches the engine in-stream: sending or restoring a version also seals its
+  RuleDefinition (and the first time a BindingDefinition) in the definitions log, which the
+  engine reads as an input beside the raw log. Pause and resume are RuleRunState records the
+  engine now reads too (kyubi-rules-engine: a `paused` set, skipped like a blocked rule, kept
+  in the checkpoint with `serde(default)`; tests/pause.rs). A version that cannot run here is
+  not approved (review says InvalidRequest; the reason is logged).
+- Host (runtime/host.rs): a service of `run` on its own thread and runtime (the engine's log
+  writer is not shared between threads); ticks at `tick_interval`, positions up to each log's
+  head within the engine's input budget (a backlog is read in steps), seals into `rules/`
+  beside the state store, recovers a partial tail on start.
+- Live state (runtime/live.rs): firing, since, the When card's met / not met (met for m of n)
+  and Do done from the rules log's tail; an engine refusal shows on this site's fit as "can't
+  run yet" with its reason; a draft's would_have_fired from the engine's derived-time replay
+  over the most recent raw readings, never written live, remembered per draft and raw head.
+- Engine: `this.name`, `this.kind` and `this.id` are names every model answers (Ask's rules
+  scope named things with `this.name`; the engine refused them before).
+- Web: the "no result yet" line now says the runtime has not reported, not that Kyubi does not
+  run rules. Tutorial: docs/tutorials/034-rules-run.md.
+
+What breaks, each with its test:
+- a rule that does not check against this site: refused with its reason, the others run
+  (plans tests); refused at approval (book);
+- paused: not evaluated, resume: evaluated again, replay agrees (tests/pause.rs; host test);
+- restart: the rules log's tail is recovered, nothing sealed twice (host test);
+- the live rules log is never written by a draft replay (host test);
+- bad site settings: refused with the file and reason (settings test).
+
+Decisions taken without asking (the safer option each time):
+1. Approvals reach the engine as RuleDefinition/BindingDefinition records in the definitions
+   log, not by rebuilding the engine: the engine already reads definitions in-stream, so live
+   and replay agree. Pause needed the engine to read RuleRunState (a small, checkpointed set).
+2. The binding is generated: site = the edge id spelled as a rules site, one value
+   (`binding.site`); a site whose edge id cannot be spelled so does not start the runtime and
+   says why.
+3. Shipped bounds suit a plant: 100 instances per rule, 1 reading a second per input (the
+   engine refused 1000 at 10/s for its state budget); per-input rates are a settings key.
+4. Live state reads only the last 20 000 records of the rules log; a rule with no result
+   there shows nothing now. A draft is replayed over at most the last 100 000 raw records
+   within `replay_days`, so the days shown can be fewer than asked.
+5. "Since" is the time of the first result that said true (the tick after the reading), the
+   sealed fact, not the reading's time.
+6. The first tick reads the raw log from its start in bounded steps; a site with a long
+   history catches up at the engine's input budget per tick.
+7. Notifications are sealed (incidents, action requests) but not delivered; delivery is the
+   outputs' job and stays a known hole.
