@@ -1,5 +1,5 @@
 # Custom schemas
-Status: BRIEF (owner 2026-11-20 "this is a feature"; tasks/known-holes.md "Custom schemas";
+Status: BUILT, waiting for review (joins after core-split and rules-api) (owner 2026-11-20 "this is a feature"; tasks/known-holes.md "Custom schemas";
 screen docs/designs/v27/schemas.html; requested by the reviewer, 2026-11-21)
 
 Branch: main-work/custom-schemas, from origin/main. Never push to main.
@@ -47,4 +47,26 @@ back to its one signal. Renaming a machine once in the model renames it in every
 | 6 | main's kept read side counted kinds by decoding codes itself; it now uses each record's own kind name (core split rule 5). |
 
 ## Result
-(builder fills in)
+| Piece | Where | Commit |
+| --- | --- | --- |
+| Schema as data; names read side; reverse table | kyubi-context custom_schema.rs | c73d1624 |
+| Outputs pick a schema (`schemas.toml` [outputs]) | kyubi-base output_schemas.rs, run_kokonoe.rs | 758180db |
+| Engine API: Look schemas / schema / signal_names; Schemas port | kyubi-engine-api schemas.rs | 23a36627 |
+| Door routes, screen role Look + put/remove | front-door server.rs, role-screen front_door_schemas.rs | 72353322 |
+| REDO: `SchemaDefinition` (kind 35, definitions log), replayed read side | kyubi-context schema_record.rs, kyubi-base output_schemas.rs, definitions_log.rs | 22e3c81f |
+| Schemas tab (v27): list, names, a signal in every schema, edit, upload, remove | web features/model/Schemas.tsx | b4f19e06 |
+| Ask providers shared (kyubi-ask providers.rs) | kyubi-ask, rules_ask | 7216fc75 |
+| Draft a schema by asking (`/v1/schemas/ask/*`) | role-screen front_door_schema_ask.rs, web | e500d5a5 |
+| Tutorial | docs/tutorials/035-custom-schemas.md | |
+
+| What breaks | Test |
+| --- | --- |
+| Two signals, one name: refused, both named | custom_schema names_map_both_ways…; output_schemas clash; schema_ask check |
+| Missing field, unsafe value, oversized name, bad template | custom_schema bad_schemas…, a_signal_that_cannot_be_named… |
+| Unknown schema for an output: start stops | output_schemas an_unknown_schema… |
+| Stale view, in use, invalid text, other id | front_door_schemas_tests; output_schemas a_change_is_sealed… |
+| Damaged or foreign schema record | schema_record a_bad_version_is_refused… (check on seal and on read) |
+| Draft that is not a schema, or a refusal | front_door_schema_ask an_answer_is_a_checked_schema_text… |
+
+Still open: no inbound face addresses a write by name yet; the reverse table (`Names::signal`)
+is ready for it, and such a write still goes through write approval.
