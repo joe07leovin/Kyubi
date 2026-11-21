@@ -86,3 +86,13 @@ kyubi-fs, kyubi-wal, kyubi-process, kyubi-config.
 | expected | `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (storage) |
 | intermittent, not this change | kyubi-bin `update_cli::a_downgrade_is_judged_against_the_active_version_and_failed_versions_are_not_kept`: "Text file busy" (Linux exec race in main's test); 3 of 3 reruns pass |
 
+### Step 3c: the log's storage from outside (7e2461c5)
+| | |
+|---|---|
+| Port | `engine_ports::LogStorage` = the log's own `kyubi_wal::Storage` port (`disk()` = `OsStorage` in production), from `Program.storage`; `engine_ports::Ports { credentials, owners, clock, storage }` is what `run` takes |
+| Threaded | the sealing log (`.storage`, and `.clock(log_clock(..))`: the log's alarm and quarantine times use the engine clock), the reload watch and its readers (`log_view::open_on`) |
+| Rule | `the_engine_opens_its_logs_on_the_storage_it_is_given`: no `log_view::open`/`open_with_policy` in engine modules, every `WalConfig::builder` there names `.storage(` |
+| Known limit | `log_view::manifest_of` still reads the log's manifest with `std::fs` (the Storage port has no whole-file read); an in-memory storage needs a manifest on disk until that port grows one |
+| Affected (base origin/main, 12 crates) | fmt, clippy, architecture (36) ok; 894 passed, 1 failed: the storage refusal |
+`AFFECTED RUN FAILED: base origin/main, 12 crates, head 7e2461c5` for that one only.
+
