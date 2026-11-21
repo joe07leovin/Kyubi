@@ -156,6 +156,70 @@ pub trait Role: Send + Sync {
     fn terminal(&self) -> Option<Arc<dyn Terminal>> {
         None
     }
+    /// The site's rule book, if it brings one (the rules role).
+    fn rule_book(&self) -> Option<Arc<dyn RuleBook>> {
+        None
+    }
+}
+
+/// The site's rules for a screen: a read side of the sealed rule records, and the only way to
+/// add one. Every change is checked on the view it was made on and sealed as a record; nothing
+/// is written beside the log.
+pub trait RuleBook: Send + Sync {
+    /// The site's rules, at most `items` of them.
+    ///
+    /// # Errors
+    /// The log cannot be read (`Unavailable`).
+    fn rules(
+        &self,
+        config: &Path,
+        items: usize,
+    ) -> Result<kyubi_engine_api::RulesView, kyubi_engine_api::Error>;
+    /// One rule as Kyubi reads it.
+    ///
+    /// # Errors
+    /// An unknown rule (`NotFound`); the log cannot be read (`Unavailable`).
+    fn rule(
+        &self,
+        config: &Path,
+        id: &str,
+    ) -> Result<kyubi_engine_api::RuleView, kyubi_engine_api::Error>;
+    /// Check `change` by `person` on the view it was made on, writing nothing. True when it
+    /// needs another person's approval (the person sends a version they asked for).
+    ///
+    /// # Errors
+    /// A stale view (`Conflict`), an unknown rule or version (`NotFound`), a change that cannot
+    /// be made (`InvalidRequest`).
+    fn check(
+        &self,
+        config: &Path,
+        person: &str,
+        change: &kyubi_engine_api::RuleChangeRequest,
+    ) -> Result<bool, kyubi_engine_api::Error>;
+    /// Check `change` again and seal it, at `at_ms`.
+    ///
+    /// # Errors
+    /// As `check`, plus `ApprovalRequired` and a log that cannot be written (`Unavailable`).
+    fn record(
+        &self,
+        config: &Path,
+        person: &str,
+        change: &kyubi_engine_api::RuleChangeRequest,
+        at_ms: i64,
+    ) -> Result<(), kyubi_engine_api::Error>;
+    /// Keep a checked rule file asked for with `sentence` as a version waiting for approval.
+    /// Returns the rule's id and the new version.
+    ///
+    /// # Errors
+    /// The file is not a rule (`InvalidRequest`); the log cannot be written (`Unavailable`).
+    fn propose(
+        &self,
+        config: &Path,
+        person: &str,
+        sentence: &str,
+        file: &[u8],
+        at_ms: i64,
+    ) -> Result<(String, u32), kyubi_engine_api::Error>;
 }
 
 /// What the workspace screen shows; the base prepares it all, the terminal draws it.
@@ -315,6 +379,7 @@ impl Registry {
         };
         let mut formats = Vec::new();
         let mut terminal = None;
+        let mut rule_book = None;
         for role in program.roles {
             let name = role.name().to_owned();
             let parts = catch_unwind(AssertUnwindSafe(|| {
@@ -323,11 +388,13 @@ impl Registry {
                     role.services(),
                     role.formats(),
                     role.terminal(),
+                    role.rule_book(),
                 )
             }));
             match parts {
-                Ok((commands, services, role_formats, role_terminal)) => {
+                Ok((commands, services, role_formats, role_terminal, role_rule_book)) => {
                     terminal = terminal.or(role_terminal);
+                    rule_book = rule_book.or(role_rule_book);
                     registry.commands.extend(commands);
                     registry
                         .services
@@ -351,6 +418,7 @@ impl Registry {
         install(Ports {
             formats,
             terminal,
+            rule_book,
             hints,
         });
         Ok(registry)
@@ -545,6 +613,7 @@ fn panic_text(panic: &(dyn std::any::Any + Send)) -> String {
 struct Ports {
     formats: Vec<Arc<dyn WorkbookFormat>>,
     terminal: Option<Arc<dyn Terminal>>,
+    rule_book: Option<Arc<dyn RuleBook>>,
     /// What a missing provider answers, by what it would provide.
     hints: BTreeMap<String, String>,
 }
@@ -562,6 +631,7 @@ fn ports() -> Option<&'static Ports> {
     let _ = PORTS.get_or_init(|| Ports {
         formats: vec![Arc::new(kyubi_mapping_xlsx::ExcelWorkbook)],
         terminal: None,
+        rule_book: None,
         hints: BTreeMap::new(),
     });
     PORTS.get()
@@ -600,6 +670,16 @@ pub fn terminal() -> anyhow::Result<Arc<dyn Terminal>> {
     ports()
         .and_then(|p| p.terminal.clone())
         .ok_or_else(|| anyhow::anyhow!("the terminal screen needs {}", hint("terminal")))
+}
+
+/// The site's rule book, if a role brought it.
+///
+/// # Errors
+/// No installed role keeps rules; the message names the role and profiles that do.
+pub fn rule_book() -> anyhow::Result<Arc<dyn RuleBook>> {
+    ports()
+        .and_then(|p| p.rule_book.clone())
+        .ok_or_else(|| anyhow::anyhow!("the rule book needs {}", hint("rule-book")))
 }
 
 /// Where `run` records a role service that stopped, for `status` to show.

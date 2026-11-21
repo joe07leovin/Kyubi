@@ -1,0 +1,304 @@
+use super::*;
+use kyubi_base::role::RuleBook as _;
+
+const RULE: &str = "schema: kyubi.rule/v1\nid: hot-tank\nversion: 1\nabout: Hot tank\nowner: role:operator\nscope:\n  for_each:\n    kind: tank\n    where: this.name == \"TK-201\"\ninputs:\n  temp:\n    of: this\n    measure: temperature\n    unit: Cel\n    quality: good\n    hold_up_to: 10s\nwhen:\n- on_change:\n  - temp\nresult:\n  name: high temperature\n  kind: flag\n  condition: temp > 80\ntests: rules/hot-tank.test.yaml\n";
+
+/// A configuration of the test's own; never the repository's config/ or data/.
+fn config(dir: &Path) -> PathBuf {
+    let path = dir.join("channels.toml");
+    std::fs::write(
+        &path,
+        format!(
+            "[edge]\nid='edge-test'\nstate_dir={:?}\nlog_dir={:?}\n",
+            dir.join("state").display().to_string(),
+            dir.join("log").display().to_string()
+        ),
+    )
+    .unwrap();
+    path
+}
+
+fn change(view: &api::Digest, change: api::RuleChange) -> api::RuleChangeRequest {
+    api::RuleChangeRequest {
+        resource: api::RuleResource::Rule,
+        candidate: api::Artifact {
+            id: api::Name::new("hot-tank").unwrap(),
+            digest: *view,
+        },
+        change,
+    }
+}
+
+fn rule(config: &Path) -> api::RuleView {
+    Kept.rule(config, "hot-tank").unwrap()
+}
+
+#[test]
+fn an_asked_rule_waits_is_approved_by_another_person_then_paused_and_restored() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    assert!(Kept.rules(&config, 10).unwrap().items.is_empty());
+    let asked = "Flag tank TK-201 above 80 degrees Celsius";
+    assert_eq!(
+        Kept.propose(&config, "engineer", asked, RULE.as_bytes(), 5)
+            .unwrap(),
+        ("hot-tank".into(), 1)
+    );
+    let view = rule(&config);
+    assert_eq!(view.rule.state, api::RuleState::Draft);
+    assert_eq!(
+        view.asked.as_ref().map(|a| a.sentence.as_str()),
+        Some(asked)
+    );
+    assert_eq!(view.when[0].text, "temperature is above 80");
+    assert_eq!(view.when[0].now, None);
+    assert_eq!(view.only_if[0].text, "the equipment name equals \"TK-201\"");
+    assert_eq!(view.then[0].text, "raise a flag: high temperature");
+    assert!(view.would_have_fired.is_none() && view.git.is_none());
+
+    // The person who asked cannot approve it alone; nothing is written.
+    let send = change(&view.view, api::RuleChange::Send { version: 1 });
+    assert_eq!(Kept.check(&config, "engineer", &send), Ok(true));
+    assert_eq!(
+        Kept.record(&config, "engineer", &send, 6),
+        Err(api::Error::ApprovalRequired)
+    );
+    assert_eq!(rule(&config).view, view.view);
+
+    Kept.record(&config, "supervisor", &send, 7).unwrap();
+    let running = rule(&config);
+    assert_eq!(running.rule.state, api::RuleState::Running);
+    assert_eq!(running.approved_by.as_deref(), Some("supervisor"));
+    assert_eq!(running.rule.since_ms, Some(7));
+
+    // A change on the view before the approval is stale.
+    let stale = change(&view.view, api::RuleChange::Pause {});
+    assert_eq!(
+        Kept.record(&config, "supervisor", &stale, 8),
+        Err(api::Error::Conflict)
+    );
+
+    let higher = RULE.replace("temp > 80", "temp > 85");
+    assert_eq!(
+        Kept.propose(
+            &config,
+            "engineer",
+            "Flag tank TK-201 above 85",
+            higher.as_bytes(),
+            9
+        )
+        .unwrap()
+        .1,
+        2
+    );
+    let waiting = rule(&config);
+    assert!(waiting.rule.waiting);
+    let proposed = waiting.proposed.as_ref().unwrap();
+    assert_eq!(proposed.after[0].change, api::DiffChange::Changed);
+    assert_eq!(
+        proposed.after[0].was.as_deref(),
+        Some("temperature is above 80")
+    );
+    Kept.record(
+        &config,
+        "supervisor",
+        &change(&waiting.view, api::RuleChange::Send { version: 2 }),
+        10,
+    )
+    .unwrap();
+
+    let two = rule(&config);
+    Kept.record(
+        &config,
+        "supervisor",
+        &change(&two.view, api::RuleChange::Pause {}),
+        11,
+    )
+    .unwrap();
+    let paused = rule(&config);
+    assert_eq!(paused.rule.state, api::RuleState::Paused);
+    // Restoring the running version is refused; an older approved one is not.
+    assert_eq!(
+        Kept.check(
+            &config,
+            "supervisor",
+            &change(&paused.view, api::RuleChange::Restore { version: 2 })
+        ),
+        Err(api::Error::InvalidRequest)
+    );
+    Kept.record(
+        &config,
+        "supervisor",
+        &change(&paused.view, api::RuleChange::Restore { version: 1 }),
+        12,
+    )
+    .unwrap();
+    let restored = rule(&config);
+    assert_eq!(restored.version, 1);
+    assert_eq!(restored.rule.state, api::RuleState::Paused);
+    assert_eq!(
+        restored
+            .versions
+            .iter()
+            .map(|v| (v.version, v.running))
+            .collect::<Vec<_>>(),
+        [(2, false), (1, true)]
+    );
+    Kept.record(
+        &config,
+        "operator",
+        &change(&restored.view, api::RuleChange::Resume {}),
+        13,
+    )
+    .unwrap();
+    let resumed = rule(&config);
+    Kept.record(
+        &config,
+        "operator",
+        &change(
+            &resumed.view,
+            api::RuleChange::Offer {
+                sites: vec!["plant-b".into()],
+            },
+        ),
+        14,
+    )
+    .unwrap();
+    let offered = rule(&config);
+    assert_eq!(offered.sites[1].site, "plant-b");
+    assert_eq!(offered.sites[1].state, "offered");
+    assert_eq!(
+        Kept.rules(&config, 10).unwrap().items[0].state,
+        api::RuleState::Running
+    );
+}
+
+#[test]
+fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    Kept.propose(&config, "engineer", "Hot tank", RULE.as_bytes(), 1)
+        .unwrap();
+    let view = rule(&config);
+    let head = Book::read(&config).unwrap().view();
+    let send = change(&view.view, api::RuleChange::Send { version: 1 });
+    Kept.record(&config, "supervisor", &send, 2).unwrap();
+    let view = rule(&config);
+    let head_now = Book::read(&config).unwrap().view();
+    assert_ne!(head, head_now);
+    for (id, wanted) in [
+        ("other", api::Error::NotFound),
+        (&*"x".repeat(300), api::Error::InvalidRequest),
+    ] {
+        let mut bad = change(&view.view, api::RuleChange::Pause {});
+        bad.candidate.id = api::Name::new(id).unwrap();
+        assert_eq!(
+            Kept.record(&config, "supervisor", &bad, 3),
+            Err(wanted),
+            "{id}"
+        );
+    }
+    for refused in [
+        api::RuleChange::Send { version: 9 },
+        api::RuleChange::Discard { version: 9 },
+        api::RuleChange::Restore { version: 9 },
+    ] {
+        assert_eq!(
+            Kept.record(&config, "supervisor", &change(&view.view, refused), 3),
+            Err(api::Error::NotFound)
+        );
+    }
+    for sites in [
+        vec![],
+        vec!["".into()],
+        vec![" plant-b".into()],
+        vec!["a".into(), "a".into()],
+        vec!["x".repeat(4096)],
+    ] {
+        assert_eq!(
+            Kept.record(
+                &config,
+                "supervisor",
+                &change(
+                    &view.view,
+                    api::RuleChange::Offer {
+                        sites: sites.clone()
+                    }
+                ),
+                3
+            ),
+            Err(api::Error::InvalidRequest),
+            "{sites:?}"
+        );
+    }
+    // A version that is no longer waiting cannot be sent or discarded again.
+    for again in [
+        api::RuleChange::Send { version: 1 },
+        api::RuleChange::Discard { version: 1 },
+    ] {
+        assert_eq!(
+            Kept.record(&config, "operator", &change(&view.view, again), 3),
+            Err(api::Error::InvalidRequest)
+        );
+    }
+    assert_eq!(
+        Book::read(&config).unwrap().view(),
+        head_now,
+        "nothing was written"
+    );
+    // Not a rule, or a sentence over its limit: nothing kept.
+    assert_eq!(
+        Kept.propose(&config, "engineer", "x", b"id: ../../etc", 4),
+        Err(api::Error::InvalidRequest)
+    );
+    assert_eq!(
+        Kept.propose(
+            &config,
+            "engineer",
+            &"x".repeat(MAX_ASKED_BYTES + 1),
+            RULE.as_bytes(),
+            4
+        ),
+        Err(api::Error::InvalidRequest)
+    );
+    assert_eq!(Book::read(&config).unwrap().view(), head_now);
+}
+
+#[test]
+fn the_book_rebuilt_from_the_same_records_is_the_same_and_the_list_stays_bounded() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    for n in 0..30 {
+        let text = RULE.replace("hot-tank", &format!("hot-tank-{n:02}"));
+        Kept.propose(&config, "engineer", "Hot tank", text.as_bytes(), n)
+            .unwrap();
+    }
+    let first = Kept.rules(&config, 1000).unwrap();
+    assert_eq!(first, Kept.rules(&config, 1000).unwrap());
+    assert_eq!(first.items.len(), 30);
+    assert_eq!(Kept.rules(&config, 7).unwrap().items.len(), 7);
+}
+
+#[test]
+fn a_record_of_another_kind_never_enters_the_definitions_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    let (path, wal) = log(&config).unwrap();
+    std::fs::create_dir_all(&path).unwrap();
+    let foreign = kyubi_core::testing::sealed_chain(&kyubi_core::testing::sample_log(), 1)[0]
+        .record()
+        .clone();
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let mut writer = WalWriter::<Sealing>::open(wal).await.unwrap();
+            let refused = writer.append(vec![foreign]).await.unwrap_err();
+            assert!(
+                format!("{refused:?}").contains("KindNotInLog"),
+                "{refused:?}"
+            );
+            writer.close().await.unwrap();
+        });
+    assert!(Kept.rules(&config, 10).unwrap().items.is_empty());
+}
