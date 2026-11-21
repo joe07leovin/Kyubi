@@ -142,5 +142,11 @@ Decisions taken without asking (the safer option each time):
 7. Live state stays empty (firing, now, would_have_fired) and Git stays empty, as the brief
    says; the screen says so. The rules runtime host is a known hole (the reviewer records it).
 
-Still open: Ask's keep becomes `RuleBook::propose` once main-work/ask-service is merged (today
-it writes state/ask/proposed/ on that branch).
+Proof (rule 16): `python3 tools/affected.py --base origin/main-work/core-split` at d00c1a3, on
+the real disk, with USER, KYUBI_TEST_PLUGIN_PYTHON and KYUBI_PARQUET_DUCKDB_PYTHON set and
+debug info off: 79 crates; fmt, clippy, architecture and web ok; tests 378 `test result: ok`
+and the one known Windows-only failure in kyubi-base --lib
+(run_kokonoe::tests::collector_delivery_…acked fakes an NTFS log folder; it passes on Windows).
+
+Ask's keep (after merging main, 47a3e20): Send for approval calls `RuleBook::propose` with the
+sentence and who asked; nothing is written beside the log.

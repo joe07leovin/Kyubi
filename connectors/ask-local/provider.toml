@@ -1,5 +1,15 @@
+# A local chat server on this computer (llama.cpp's `llama-server`, or any server with an
+# OpenAI-style /v1/chat/completions). CPU only is the server's own setting: start it without
+# GPU layers, e.g. `llama-server -m <model.gguf> -ngl 0 --port 8080`. With `constrained`, the
+# rule schema goes in `response_format`, which the server turns into its grammar: the answer
+# can only take the schema's shape.
 protocol = "chat"
 url = "http://127.0.0.1:8080/v1/chat/completions"
 model = "local"
 constrained = true
-max_tokens = 16000
+max_tokens = 4000
+# Keep the shared prompt prefix (instructions, schema, site) between calls.
+cache_prompt = true
+stream = true
+# Only what the sentence needs: a small model reads less.
+slice = "sentence"

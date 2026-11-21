@@ -14,8 +14,8 @@ export const downSource: SourceView = { profile, source: 'press-2', state: 'retr
 
 export const sources: SourcesView = { overview, at_ms: AT, sampled_ms: AT, not_shown: 0, sources: [upSource, downSource] };
 
-export const liveReading: ReadingView = { source: 'press-1', point: 'press-1 D:100', meaning: 'Plant/Press 1/oil temperature', value: '41', unit: 'degC', quality: 'good', at_ms: AT, gap: null, unconfirmed: false };
-export const gapReading: ReadingView = { source: 'press-2', point: 'press-2 D:7', meaning: null, value: null, unit: null, quality: null, at_ms: AT, gap: { cause: 'disconnected', last_seen_ms: AT }, unconfirmed: true };
+export const liveReading: ReadingView = { source: 'press-1', address: 'D:100', point: 'press-1 D:100', meaning: 'Plant/Press 1/oil temperature', value: '41', unit: 'degC', quality: 'good', at_ms: AT, gap: null, unconfirmed: false };
+export const gapReading: ReadingView = { source: 'press-2', address: 'D:7', point: 'press-2 D:7', meaning: null, value: null, unit: null, quality: null, at_ms: AT, gap: { cause: 'disconnected', last_seen_ms: AT }, unconfirmed: true };
 
 export const readings: ReadingsView = {
   total: 2,

@@ -202,7 +202,13 @@ fn host(settings: &Settings, config: &Path, logs: &Path) -> anyhow::Result<()> {
         }
     };
     let_children_stop_on_ctrl_c();
-    let mut child = match Command::new(std::env::current_exe()?)
+    // The version to run: the active one, or the one before a version on trial that did not
+    // live to be proven healthy (crate::update); an alarm from that choice goes to the log once.
+    let (program, alarm) = crate::update::program_to_start(&crate::update::places()?)?;
+    if let Some(alarm) = alarm {
+        line(&format!("alarm: {alarm}"));
+    }
+    let mut child = match Command::new(&program)
         .arg("run")
         .arg("--config")
         .arg(config)

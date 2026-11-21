@@ -1,0 +1,98 @@
+// The first run of a box and password sign-in: the only calls made before a session exists.
+// Same origin; the browser keeps the session token only in this tab.
+import { Unreachable, type Fetch } from './client';
+
+/** Where the first run is: a step of the wizard, finished, or not offered on this box. */
+export type FirstRunState = 'admin' | 'recovery' | 'finished' | 'none';
+
+/** What the front door said no to, as its fixed word (wrong_code, locked, bad_name, …). */
+export class FirstRunRefused extends Error {
+  constructor(readonly word: string) {
+    super(word);
+    this.name = 'FirstRunRefused';
+  }
+}
+
+export interface Signed {
+  readonly token: string;
+  readonly name: string;
+}
+
+const OK = 200;
+const GONE = 410;
+
+const defaultFetch: Fetch = (input, init) => fetch(input, init);
+
+async function send(fetcher: Fetch, method: 'GET' | 'POST', path: string, body: unknown, token: string | null): Promise<{ readonly status: number; readonly value: unknown }> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token !== null) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  let response: Response;
+  try {
+    response = await fetcher(path, { method, headers, body: method === 'GET' ? null : JSON.stringify(body), credentials: 'omit', cache: 'no-store' });
+  } catch {
+    throw new Unreachable();
+  }
+  let value: unknown = null;
+  try {
+    value = await response.json();
+  } catch {
+    value = null;
+  }
+  return { status: response.status, value };
+}
+
+function field(value: unknown, key: string): string {
+  if (typeof value === 'object' && value !== null) {
+    const found: unknown = Reflect.get(value, key);
+    if (typeof found === 'string') {
+      return found;
+    }
+  }
+  throw new FirstRunRefused('unavailable');
+}
+
+async function ok(fetcher: Fetch, path: string, body: unknown, token: string | null): Promise<unknown> {
+  const answer = await send(fetcher, 'POST', path, body, token);
+  if (answer.status !== OK) {
+    let word = 'unavailable';
+    try {
+      word = field(answer.value, 'error');
+    } catch {
+      // A refusal without a word is told as "not available".
+    }
+    throw new FirstRunRefused(word);
+  }
+  return answer.value;
+}
+
+export async function firstRunState(fetcher: Fetch = defaultFetch): Promise<FirstRunState> {
+  const answer = await send(fetcher, 'GET', '/v1/first-run', null, null);
+  if (answer.status === GONE) {
+    return 'finished';
+  }
+  if (answer.status !== OK) {
+    return 'none';
+  }
+  const step = field(answer.value, 'step');
+  return step === 'recovery' ? 'recovery' : 'admin';
+}
+
+export async function createAdmin(code: string, name: string, password: string, fetcher: Fetch = defaultFetch): Promise<Signed> {
+  const value = await ok(fetcher, '/v1/first-run/admin', { code, name, password }, null);
+  return { token: field(value, 'token'), name: field(value, 'name') };
+}
+
+export async function recoveryKey(token: string, fetcher: Fetch = defaultFetch): Promise<string> {
+  return field(await ok(fetcher, '/v1/first-run/recovery', null, token), 'key');
+}
+
+export async function finishFirstRun(token: string, fetcher: Fetch = defaultFetch): Promise<void> {
+  await ok(fetcher, '/v1/first-run/finish', { stored: true }, token);
+}
+
+export async function signIn(name: string, password: string, fetcher: Fetch = defaultFetch): Promise<Signed> {
+  const value = await ok(fetcher, '/v1/login', { name, password }, null);
+  return { token: field(value, 'token'), name: field(value, 'name') };
+}

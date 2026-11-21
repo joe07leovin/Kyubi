@@ -1,0 +1,15 @@
+# The historian, read by the dashboards. The user and password are files the site provides.
+apiVersion: 1
+datasources:
+  - name: Historian
+    uid: kyubi-historian
+    type: grafana-postgresql-datasource
+    url: "historian:5432"
+    user: "$__file{/run/secrets/historian-user}"
+    isDefault: true
+    jsonData:
+      database: kyubi
+      sslmode: disable
+      timescaledb: true
+    secureJsonData:
+      password: "$__file{/run/secrets/historian-password}"

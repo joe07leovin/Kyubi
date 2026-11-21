@@ -12,7 +12,7 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
 - **NavRail**: the still frame (v27): 64px, icon + short label (Home, Site, Model, Rules,
   Decisions; Settings at the bottom); a count beside Decisions; the current screen marked in the
   selection tone; a screen not in this version is greyed, marked "soon" and opens nothing. Used: all.
-- **TopBar**: one row across the page (v27): Kyubi (home) above the rail, the crumb (where you
+- **TopBar**: one row across the page (v27): Kyubi's logo (home) above the rail, the crumb (where you
   are), this box's name, Ask. "Viewing as", the theme and Log out live on Settings. Used: all.
 - **AskPanel**: right side panel; "Beside you on <screen>"; suggested questions for this
   screen; input and Send; New; close. Closed by default (owner 2026-11-18); opens from Ask in
@@ -85,10 +85,13 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   done, the current one marked (blued); done steps open to be changed. The current step alone
   fills the right under its place ("3 / 6 · Sources · in"), Back at the left of its foot and the
   way on ("Next: Tag names") at the right. Takes steps (id, title, state, line, open). Used: Set up.
+- **Brand**: the owner's logo, the whole fox (docs/designs/logo), small, the light or dark file
+  following the theme, never recoloured; the stylesheet bundles the files, no copy of the
+  drawing. Optionally the name beside it. Used: TopBar (home link), first-run wizard (every step).
 - **ChoiceCards**: options compared side by side, one to pick: a native radio group drawn as
   tiles (title, a short flag such as "In use here", optional detail); a last dashed tile can name
   an option not in this version. Arrow keys move between them. Takes label, name, choices (id,
-  title, detail, flag), selected, later. Used: Set up (schemas).
+  title, detail, flag), selected, later. Used: Set up (schemas), first-run step 3 (where to start).
 - **AdapterCards**: adapters listed like packages in a package manager (v27): the package's own
   icon, name, version and installed state on one line, what it does, its tags; all from the
   package manifest; one marked at most. Takes label, cards (id, title, version, description,

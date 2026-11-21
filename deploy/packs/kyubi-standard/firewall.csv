@@ -1,0 +1,5 @@
+name,direction,host,port,protocol,why
+{{#each sources as s}}{{#if s.port}}kyubi-to-{{ id s.name }},out,{{ s.host }},{{ num s.port }},tcp,{{ s.adapter }}
+{{/if}}{{/each}}{{#each outputs as o}}{{#if o.port}}kyubi-to-{{ id o.name }},out,{{ o.host }},{{ num o.port }},tcp,{{ o.adapter }}
+{{/if}}{{/each}}{{#each starters as st}}{{#if st.publish}}people-to-{{ id st.name }},in,,{{ num st.port }},tcp,{{ st.title }}
+{{/if}}{{/each}}

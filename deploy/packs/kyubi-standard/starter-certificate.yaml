@@ -1,0 +1,7 @@
+# Certificate request for {{ st.title }} on {{ site }}. No key is in this bundle.
+subject:
+  commonName: "{{ id st.name }}.{{ id site_id }}"
+  organizationalUnit: {{ site }}
+subjectAltNames:
+  - "{{ id st.name }}"
+usage: [serverAuth]

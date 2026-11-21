@@ -1,0 +1,26 @@
+[package]
+name = "kyubi-ask"
+description = "Ask: a sentence in, a checked draft out, for every part of Kyubi that drafts from a sentence. Providers are data (provider files); the caller brings its schema and checker."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-core.workspace = true
+kyubi-process.workspace = true
+async-trait.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+tokio = { workspace = true, features = ["rt", "time", "io-util", "process"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "test-util"] }
+toml.workspace = true
+
+[lints]
+workspace = true

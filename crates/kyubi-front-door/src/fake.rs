@@ -205,6 +205,7 @@ impl FakeEngine {
             act: None,
             move_data: None,
             rules: None,
+            ask: None,
         }
     }
     /// Exact five read cases for the unchanged public contract suite.
@@ -379,7 +380,8 @@ impl Look for FakeEngine {
             | LookQuery::Unsure { .. }
             | LookQuery::UnknownWords { .. }
             | LookQuery::SetupDraft {}
-            | LookQuery::SetupChoices {} => self.plant.look(&query, budget),
+            | LookQuery::SetupChoices {}
+            | LookQuery::Trend { .. } => self.plant.look(&query, budget),
             // The door answers who is asking; an engine never does.
             // The fake plant keeps no rules: the Rules screen shows what it shows without them.
             LookQuery::Viewer {} | LookQuery::Rules {} | LookQuery::Rule { .. } => {

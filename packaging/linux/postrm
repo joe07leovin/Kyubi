@@ -3,6 +3,8 @@
 set -e
 case "$1" in
     remove|purge|0)
+        # The role goes with the program; the data stays.
+        rm -f {program}/install.toml
         if [ -d /run/systemd/system ]; then
             systemctl daemon-reload >/dev/null || true
         fi

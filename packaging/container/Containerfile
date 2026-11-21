@@ -24,6 +24,9 @@ USER {uid}:{uid}
 # Changes made with `podman exec` or `kubectl exec` are recorded as made by this account unless
 # the person names themselves with `--by`.
 ENV USER={user}
+# Self-update in a container only reports a new image; whatever runs the container pulls and
+# rolls it (Kubernetes and Helm roll themselves).
+ENV KYUBI_UPDATE_FORM=container
 WORKDIR {data}
 # The sealed log lives on a volume; a new image never touches it.
 VOLUME ["{data}"]

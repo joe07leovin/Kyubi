@@ -153,7 +153,7 @@ jobs:
         run: |
           $installer = Get-ChildItem dist -Filter "Kyubi-Setup-$env:PROFILE-*.exe" | Select-Object -First 1
           cargo build --locked -p native-http-in
-          python packaging/tests/windows_check.py --installer $installer.FullName
+          python packaging/tests/windows_check.py --installer $installer.FullName --role $env:PROFILE
           if ($LASTEXITCODE) { throw 'The Windows install check failed' }
       - uses: actions/upload-artifact@v4
         with:

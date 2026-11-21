@@ -27,6 +27,7 @@ describe('the engine contract', () => {
     expect(d.decode(d.unknownWords, contract.unknown_words).items[0]?.word).toBe('glorbinator');
     expect(d.decode(d.reviewResult, contract.review).digest).toBe(contract.review.value.digest);
     expect(d.decode(d.jobHandle, contract.job).id).toBe('change-1');
+    expect(contract.ask_drafts.map((draft) => d.decode(d.askDraftView, draft).state)).toEqual(['drafting', 'ready', 'failed']);
     expect(contract.setup_drafts.map((v) => d.decode(d.setupDraftView, v).draft.site_name)).toEqual([null, 'Cork packaging']);
     expect(d.decode(d.setupDraftView, contract.setup_drafts[1]).draft.changed?.by).toBe('engineer');
     expect(contract.progress.map((p) => d.decode(d.progress, p).state)).toEqual(['queued', 'running', 'complete', 'failed']);
@@ -108,6 +109,17 @@ describe('the engine contract', () => {
     for (const edit of edits) { await client.review('v', edit); }
     const sent = fake.calls.map((c) => c.body.edit);
     for (const sample of contract.edits) { expect(sent).toContainEqual(sample); }
+  });
+  it('decodes the trend view and sends the trend query exactly as the engine reads it', async () => {
+    const view = d.decode(d.trendView, contract.trend);
+    expect(view.series[0]?.signal).toEqual({ source: 'press-1', address: 'D:100' });
+    expect(view.series[0]?.buckets[0]).toEqual([1_800_000_000_000, -1.5, 41.25, 20.5, 40, 6]);
+    expect(d.decode(d.readingsView, contract.readings).page.items[0]?.address).toBe('D:100');
+    expect(() => d.decode(d.trendView, { series: [{ ...contract.trend.series[0], buckets: [[1, 2, 3]] }] })).toThrow(d.ShapeError);
+    const fake = fakeEngine({ 'look:trend': ok(contract.trend) });
+    const { signals, from_ms, to_ms, points } = contract.trend_query;
+    await new Client('t', fake.fetcher).trend({ signals, from_ms, to_ms, points });
+    expect(fake.calls[0]?.body).toEqual(contract.trend_query);
   });
   it('refuses a view that lost a field', () => {
     const broken: Record<string, unknown> = { ...contract.sources };

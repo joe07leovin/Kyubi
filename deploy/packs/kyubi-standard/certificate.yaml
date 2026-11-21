@@ -1,0 +1,8 @@
+# Certificate request for Kyubi on {{ site }}. The site's PKI (or `kyubi cert`) signs it; no key
+# is in this bundle.
+subject:
+  commonName: {{ edge }}
+  organizationalUnit: {{ site }}
+subjectAltNames:
+  - {{ edge }}
+usage: [serverAuth, clientAuth]

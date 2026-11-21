@@ -2,6 +2,12 @@
 ; Built by `tools/package_install.py windows`, which passes every name and folder below from
 ; packaging/places.toml and the release zip; nothing here names a folder of its own.
 ;
+; Pages: welcome, the box's role (the one question; the choices are the install profiles this
+; build carries, generated into ROLES), install, finish with "Open Kyubi" when the role serves the
+; browser set-up. Silent: Kyubi-Setup.exe /S /ROLE=<role>; an unknown role exits 3 before
+; anything is changed; with no /ROLE an upgrade keeps its role and a new install takes the
+; unattended one. The role is written to install.toml beside kyubi.exe.
+;
 ; Install: the program into PROGRAM, the data, settings and log folders apart from it, the first
 ; settings (only when none exist), the service registered (`kyubi service install`) to start
 ; with Windows, and the folders opened to the service's own account only. The service is
@@ -11,6 +17,9 @@
 Unicode true
 !include "LogicLib.nsh"
 !include "x64.nsh"
+!include "MUI2.nsh"
+!include "nsDialogs.nsh"
+!include "FileFunc.nsh"
 
 Name "Kyubi (${PROFILE_TITLE})"
 OutFile "${OUTFILE}"
@@ -25,12 +34,44 @@ VIAddVersionKey "FileDescription" "${SUMMARY}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Kyubi"
 
-Page instfiles
-UninstPage uninstConfirm
-UninstPage instfiles
-
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
 !define ACCOUNT "NT SERVICE\${NAME}"
+
+Var Role
+Var FirstRun
+!include "${ROLES}"
+
+!define MUI_WELCOMEPAGE_TITLE "Install Kyubi"
+!define MUI_WELCOMEPAGE_TEXT "Kyubi runs as a Windows service and starts with this PC.$\r$\n$\r$\nProgram goes to ${PROGRAM}.$\r$\nYour data goes to ${DATA} and is kept when Kyubi is removed."
+!insertmacro MUI_PAGE_WELCOME
+Page custom RolePage RolePageLeave
+!insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_TITLE "Kyubi is running"
+!define MUI_FINISHPAGE_TEXT "Open Kyubi to set your password, save your recovery key and set up your first site.$\r$\n$\r$\n${FIRST_RUN}"
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_TEXT "Open Kyubi"
+!define MUI_FINISHPAGE_RUN_FUNCTION OpenKyubi
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishShow
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+
+Function OpenKyubi
+  ExecShell "open" "${FIRST_RUN}"
+FunctionEnd
+
+; Only a role that serves the browser set-up offers to open it.
+Function FinishShow
+  StrCpy $0 $Role
+  Call RoleOpensBrowser
+  ${If} $1 != 1
+    ShowWindow $mui.FinishPage.Run ${SW_HIDE}
+    SendMessage $mui.FinishPage.Text ${WM_SETTEXT} 0 "STR:Kyubi is installed as $Role. Set it up with the kyubi command (see install.md beside kyubi.exe)."
+  ${ElseIf} $FirstRun != ""
+    SendMessage $mui.FinishPage.Text ${WM_SETTEXT} 0 "STR:Open Kyubi to set your password, save your recovery key and set up your first site.$\r$\n$\r$\n$FirstRun"
+  ${EndIf}
+FunctionEnd
 
 Function .onInit
   ${IfNot} ${RunningX64}
@@ -39,6 +80,28 @@ Function .onInit
   ${EndIf}
   SetRegView 64
   SetShellVarContext all
+  ; The role: /ROLE=<key>, else the role of an earlier install, else the default (the
+  ; unattended one when silent). An unknown /ROLE stops here, before anything is changed.
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/ROLE=" $Role
+  ${If} ${Errors}
+    ReadRegStr $Role HKLM "${UNINSTALL_KEY}" "KyubiRole"
+    ${If} $Role == ""
+      ${If} ${Silent}
+        StrCpy $Role "${ROLE_UNATTENDED}"
+      ${Else}
+        StrCpy $Role "${ROLE_DEFAULT}"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  StrCpy $0 $Role
+  Call KnownRole
+  ${If} $1 != 1
+    MessageBox MB_ICONSTOP "$Role is not a role of this installer." /SD IDOK
+    SetErrorLevel 3
+    Quit
+  ${EndIf}
 FunctionEnd
 
 Function un.onInit
@@ -55,6 +118,11 @@ Section "Kyubi"
   ${EndIf}
   File /r "${SOURCE}\*.*"
   File "/oname=$INSTDIR\kyubi.toml.template" "${TEMPLATE}"
+  ; The role this box runs as: only its roles register when kyubi starts.
+  FileOpen $9 "$INSTDIR\install.toml" w
+  FileWrite $9 "# The role this box was installed as; written by the installer.$\r$\n[install]$\r$\nprofile = $\"$Role$\"$\r$\n"
+  FileClose $9
+  DetailPrint "Role of this box: $Role"
 
   CreateDirectory "${DATA}"
   CreateDirectory "${SETTINGS}"
@@ -92,9 +160,29 @@ Section "Kyubi"
     Abort
   ${EndIf}
 
+  ; A role with screens finishes set-up in a browser: the front door and a one-time code, made
+  ; after the folders are closed (its files inherit that) and before the service starts (a fresh box serves only the front door until a source is set
+  ; up). An upgrade or a box already set up makes no new code.
+  StrCpy $FirstRun ""
+  StrCpy $0 $Role
+  Call RoleOpensBrowser
+  ${If} $1 == 1
+  ${AndIfNot} ${FileExists} "${DATA}\first-run.json"
+    nsExec::ExecToStack '"$INSTDIR\kyubi.exe" --config "${SETTINGS}\kyubi.toml" first-run start'
+    Pop $0
+    Pop $FirstRun
+    ${If} $0 != 0
+      DetailPrint "The browser set-up could not be prepared: $FirstRun"
+      StrCpy $FirstRun ""
+    ${Else}
+      DetailPrint "$FirstRun"
+    ${EndIf}
+  ${EndIf}
+
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "Kyubi (${PROFILE_TITLE})"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKLM "${UNINSTALL_KEY}" "KyubiRole" "$Role"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "Publisher" "Kyubi"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -103,7 +191,13 @@ Section "Kyubi"
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoRepair" 1
 
   DetailPrint "Kyubi installed. Settings: ${SETTINGS}\kyubi.toml, data: ${DATA}."
-  DetailPrint "Set up a source, then start the service: sc start ${NAME}"
+  ${If} $FirstRun != ""
+    ; Started now, for the browser set-up.
+    nsExec::ExecToLog 'sc start ${NAME}'
+    Pop $0
+  ${Else}
+    DetailPrint "Set up a source, then start the service: sc start ${NAME}"
+  ${EndIf}
 SectionEnd
 
 Section "Uninstall"

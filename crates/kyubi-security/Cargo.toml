@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-security"
-description = "Protocol-neutral certificate preparation and bounded credential resolution"
+description = "Protocol-neutral certificate preparation, bounded credential resolution and signed release checks (built on ring and sha2)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,6 +19,8 @@ zeroize.workspace = true
 getrandom = { version = "0.4", features = ["sys_rng"] }
 # Already in the build through rustls; ChaCha20-Poly1305 for the local secret store.
 ring = "0.17"
+# Constant-time comparison of the one-time code and the recovery check.
+subtle = "2"
 
 [dev-dependencies]
 tempfile.workspace = true

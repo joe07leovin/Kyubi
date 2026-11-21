@@ -1,11 +1,16 @@
 use super::slice::{Action, Limits, Slice};
 use anyhow::{Result, anyhow, bail};
+use kyubi_ask::{Asked, Drafter, Partial, Request};
 use kyubi_rules_lang::{
     document::{Document, Kind, Limits as DocumentLimits},
     expression::{Expression, parse},
     pack::Pack,
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use std::borrow::Cow;
+
+/// The most characters of a checker's reason passed on.
+const REASON_CHARS: usize = 300;
 use serde_json::{Value, json};
 
 pub const INSTRUCTIONS: &str = concat!(
@@ -15,35 +20,17 @@ pub const INSTRUCTIONS: &str = concat!(
     "bindings or site names. Use the frozen rule format. Use the input, let and window aliases ",
     "provided by the output schema when it supplies them. Return the rule, a short list of ",
     "assumptions and named test cases with reading samples and expected results. ",
+    "A condition that must last (\"for more than 5 minutes\") is held(<condition>, <duration>) ",
+    "in result.condition, for example held(input_1 > 75, 5m); durations are written 30s, 5m, 2h ",
+    "or 1d. Keep the unit the person said in the input's unit (\"350 kelvin\": unit K, ",
+    "condition input_1 > 350), never a converted number; Kyubi converts readings. ",
+    "A rule only flags and notifies. If the sentence asks to change the plant (open, close, ",
+    "start, stop or set something), names a thing that is not in the site context, or is not ",
+    "a rule, return only {\"cannot\": \"<one short reason>\"} and never map it to a similar ",
+    "thing. ",
     "This is a shape example only. Replace its names, thresholds and durations with grounded values.\n",
     r#"{"rule":{"schema":"kyubi.rule/v1","id":"hot-pump","version":1,"about":"High temperature","owner":"role:operator","scope":{"for_each":{"kind":"pump"}},"inputs":{"input_1":{"of":"this","measure":"temperature","unit":"Cel","quality":"good","hold_up_to":"10s"}},"when":[{"on_change":["input_1"]}],"result":{"name":"high temperature","kind":"flag","condition":"input_1 > 80"},"tests":"rules/hot-pump.test.yaml"},"assumptions":["Hold the last good sample for ten seconds."],"tests":[{"name":"above threshold","inputs":{"input_1":[85]},"expected":true}]}"#,
 );
-
-#[derive(Serialize)]
-pub struct Request<'a> {
-    pub instructions: &'static str,
-    pub schema: &'a Value,
-    pub context: &'a Slice,
-    pub sentence: &'a str,
-    pub correction: Option<&'static str>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Failure {
-    #[error("The drafting provider declined this request")]
-    Refused,
-    #[error("The drafting provider cut off its answer")]
-    CutOff,
-    #[error("The drafting provider is unavailable")]
-    Unavailable,
-    #[error("The drafting provider returned an invalid answer")]
-    Invalid,
-}
-
-#[async_trait::async_trait]
-pub trait Drafter {
-    async fn draft(&self, request: &Request<'_>) -> Result<String, Failure>;
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -67,6 +54,18 @@ pub struct Checked {
     pub assumptions: Vec<String>,
 }
 
+/// What the checker accepted: a checked rule, or the provider's plain refusal.
+enum Outcome {
+    Rule(Checked),
+    Cannot(String),
+}
+
+/// The refusal every answer may be instead of a rule.
+fn cannot_schema() -> Value {
+    json!({"type":"object","additionalProperties":false,"required":["cannot"],
+        "properties":{"cannot":{"type":"string"}}})
+}
+
 fn enums(values: impl IntoIterator<Item = Value>) -> Value {
     let list: Vec<_> = values.into_iter().collect();
     if list.is_empty() {
@@ -81,6 +80,26 @@ fn schema(slice: &Slice, pack: &Pack) -> Result<Value> {
     if let Some(object) = rule.as_object_mut() {
         object.remove("$schema");
         object.remove("$id");
+    }
+    // What this version of the rules language refuses is not offered: alarm and expectation
+    // results, and the fields only they use. A condition that must last is held(c, d).
+    let result = &mut rule["properties"]["result"]["properties"];
+    result["kind"] = json!({"enum": ["value", "flag", "event"]});
+    if let Some(fields) = result.as_object_mut() {
+        for field in ["alarm", "expect", "within", "hysteresis"] {
+            fields.remove(field);
+        }
+    }
+    if let Some(fields) = rule["properties"].as_object_mut() {
+        fields.remove("extends");
+    }
+    if let Some(rules) = rule["properties"]["result"]["allOf"].as_array_mut() {
+        rules.retain(|r| {
+            !matches!(
+                r["if"]["properties"]["kind"]["const"].as_str(),
+                Some("alarm" | "expectation")
+            )
+        });
     }
     for selector in ["for_each", "across"] {
         rule["properties"]["scope"]["properties"][selector]["properties"]["kind"] =
@@ -159,13 +178,20 @@ fn schema(slice: &Slice, pack: &Pack) -> Result<Value> {
     }))
 }
 
+/// Draft a checked rule for `sentence` from the providers in order (the first, then once on the
+/// next when the check still fails), with the site's approved `examples` most like it.
 pub async fn draft(
-    provider: &dyn Drafter,
+    providers: &[&dyn Drafter],
     slice: &Slice,
     sentence: &str,
     limits: &Limits,
     pack: &Pack,
-) -> Result<Checked> {
+    examples: &[Value],
+    partial: Partial<'_>,
+) -> Result<Asked<Checked>> {
+    if let Some(why) = super::guard::refuse(sentence, &slice.names) {
+        bail!("Not drafted: {why}");
+    }
     if !slice
         .readings
         .iter()
@@ -174,43 +200,152 @@ pub async fn draft(
         bail!("The matching equipment has no confirmed reading with a unit in the rules pack");
     }
     let schema = schema(slice, pack)?;
-    let mut request = Request {
+    let output = constrained_schema(&schema, slice);
+    let schema = json!({"anyOf": [schema, cannot_schema()]});
+    let site = serde_json::to_value(slice)?;
+    let request = Request {
         instructions: INSTRUCTIONS,
+        frozen_schema: Kind::Rule.schema(),
+        site: &site,
         schema: &schema,
-        context: slice,
+        output_schema: Some(&output),
         sentence,
+        examples,
         correction: None,
     };
-    for _ in 0..=limits.retries {
-        if kyubi_process::encode_bounded(&request, limits.request_bytes).is_err() {
-            bail!("Draft request exceeds its configured byte limit");
-        }
-        let answer = tokio::time::timeout(
-            std::time::Duration::from_secs(limits.timeout_seconds),
-            provider.draft(&request),
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
-        match answer {
-            Ok(text) if text.len() <= limits.response_bytes => {
-                match check(&text, slice, limits, pack) {
-                    Ok(checked) => return Ok(checked),
-                    Err(reason) => request.correction = Some(reason),
-                }
-            }
-            Ok(_) | Err(Failure::Invalid) => {
-                request.correction = Some("Return one bounded JSON answer.")
-            }
-            Err(reason) => return Err(reason.into()),
-        }
+    let ask_limits = kyubi_ask::Limits {
+        request_bytes: limits.request_bytes,
+        response_bytes: limits.response_bytes,
+        timeout_seconds: limits.timeout_seconds,
+        retries: limits.retries,
+    };
+    let asked = kyubi_ask::ask(
+        providers,
+        &request,
+        &ask_limits,
+        |text| match kyubi_ask::cannot(text) {
+            Some(reason) => Ok(Outcome::Cannot(reason)),
+            None => check(text, sentence, slice, limits, pack).map(Outcome::Rule),
+        },
+        partial,
+    )
+    .await
+    .map_err(|error| anyhow!("{error}"))?;
+    match asked.value {
+        Outcome::Rule(value) => Ok(Asked {
+            value,
+            provider: asked.provider,
+            calls: asked.calls,
+        }),
+        Outcome::Cannot(reason) => bail!("Not drafted: {} says {reason}", asked.provider),
     }
-    Err(anyhow!(
-        "Could not draft a checked rule. {}",
-        request.correction.unwrap_or_default()
-    ))
 }
 
-fn check(text: &str, slice: &Slice, limits: &Limits, pack: &Pack) -> Result<Checked, &'static str> {
+/// The one unit the sentence names by its pack name ("350 kelvin", "80 degrees Celsius",
+/// "6 bar"), if it names exactly one.
+fn said_unit<'a>(sentence: &str, pack: &'a Pack) -> Option<&'a str> {
+    let words: Vec<String> = sentence
+        .split(|c: char| !(c.is_alphanumeric() || c == '%' || c == '/'))
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let spaced = format!(" {} ", words.join(" "));
+    let names = |code: &'a str, unit: &'a kyubi_rules_lang::pack::Unit| {
+        unit.display
+            .iter()
+            .chain(&unit.aliases)
+            .map(|n| n.to_lowercase())
+            .chain((code.len() > 1).then(|| code.to_lowercase()))
+            .filter(|n| n.chars().any(char::is_alphabetic))
+            .collect::<Vec<_>>()
+    };
+    let named: std::collections::BTreeSet<&str> = pack
+        .units
+        .iter()
+        .filter(|(code, unit)| {
+            names(code, unit)
+                .iter()
+                .any(|n| spaced.contains(&format!(" {n} ")))
+        })
+        .map(|(code, _)| code.as_str())
+        .collect();
+    (named.len() == 1)
+        .then(|| named.into_iter().next())
+        .flatten()
+}
+
+/// Strict-output providers need closed objects. Allocate bounded aliases before passing the
+/// frozen fields to them; Kyubi still checks every answer against the original contract.
+fn constrained_schema(schema: &Value, slice: &Slice) -> Value {
+    let mut schema = schema.clone();
+    let slots = slice.readings.len();
+    let mut definitions = serde_json::Map::new();
+    let rule = &mut schema["properties"]["rule"]["properties"];
+    for (field, prefix) in [("inputs", "input"), ("let", "let"), ("windows", "window")] {
+        close_named_object(&mut rule[field], field, prefix, slots, &mut definitions);
+    }
+    if let Some(triggers) = rule["when"]["items"]["properties"].as_object_mut() {
+        for field in [
+            "at",
+            "deadband",
+            "hysteresis",
+            "on_fall",
+            "on_rise",
+            "sequence",
+        ] {
+            triggers.remove(field);
+        }
+    }
+    if let Some(actions) = rule["actions"]["items"]["properties"].as_object_mut() {
+        actions.remove("escalate");
+    }
+    if slice.actions.is_empty()
+        && let Some(fields) = rule.as_object_mut()
+    {
+        fields.remove("actions");
+    }
+    let sample = json!({"type":["number","string","boolean","null"]});
+    let tests = &mut schema["properties"]["tests"]["items"]["properties"];
+    tests["inputs"]["additionalProperties"] = json!({"type":"array","items":sample});
+    close_named_object(
+        &mut tests["inputs"],
+        "samples",
+        "input",
+        slots,
+        &mut definitions,
+    );
+    tests["expected"] = sample;
+    // A refusal fits the forced shape too: an optional `cannot`, read before anything else.
+    schema["properties"]["cannot"] = json!({"type":"string"});
+    schema["$defs"] = Value::Object(definitions);
+    kyubi_ask::schema::for_constrained_decoding(&mut schema);
+    schema
+}
+
+fn close_named_object(
+    schema: &mut Value,
+    definition: &str,
+    prefix: &str,
+    slots: usize,
+    definitions: &mut serde_json::Map<String, Value>,
+) {
+    definitions.insert(definition.into(), schema["additionalProperties"].take());
+    let entry = json!({"$ref":format!("#/$defs/{definition}")});
+    schema["properties"] = Value::Object(
+        (1..=slots)
+            .map(|index| (format!("{prefix}_{index}"), entry.clone()))
+            .collect(),
+    );
+    schema["additionalProperties"] = Value::Bool(false);
+}
+
+fn check(
+    text: &str,
+    sentence: &str,
+    slice: &Slice,
+    limits: &Limits,
+    pack: &Pack,
+) -> Result<Checked, Cow<'static, str>> {
     let answer: Answer<'_> = serde_json::from_str(text)
         .map_err(|_| "Return a JSON rule, assumptions and test cases.")?;
     let rule = Document::from_json(
@@ -222,7 +357,15 @@ fn check(text: &str, slice: &Slice, limits: &Limits, pack: &Pack) -> Result<Chec
         },
         pack,
     )
-    .map_err(|_| "The rule failed Kyubi's schema, syntax or unit check.")?;
+    // The exact reason, so the next try can fix it and a person sees it: Kyubi's own words
+    // about the answer's shape, bounded.
+    .map_err(|error| {
+        let reason: String = format!("The rule failed Kyubi's check: {error}")
+            .chars()
+            .take(REASON_CHARS)
+            .collect();
+        Cow::Owned(reason)
+    })?;
     let value = rule.value();
     let scope = value["scope"]
         .get("for_each")
@@ -231,7 +374,7 @@ fn check(text: &str, slice: &Slice, limits: &Limits, pack: &Pack) -> Result<Chec
         .as_str()
         .is_some_and(|kind| slice.kinds.contains(kind))
     {
-        return Err("Use a kind from the site context.");
+        return Err("Use a kind from the site context.".into());
     }
     let kind = scope["kind"].as_str().unwrap_or_default();
     let inputs = value["inputs"]
@@ -256,8 +399,25 @@ fn check(text: &str, slice: &Slice, limits: &Limits, pack: &Pack) -> Result<Chec
                         .is_some_and(|unit| pack.convert(0.0, &r.unit, unit).is_ok())
             })
         {
-            return Err("Use a reading and convertible unit from the selected kind and path.");
+            return Err(
+                "Use a reading and convertible unit from the selected kind and path.".into(),
+            );
         }
+    }
+    if let Some(said) = said_unit(sentence, pack)
+        && let Ok((_, said_unit)) = pack.resolve(said)
+        && !inputs.values().any(|input| input["unit"] == said)
+        && inputs.values().any(|input| {
+            input["unit"]
+                .as_str()
+                .and_then(|unit| pack.resolve(unit).ok())
+                .is_some_and(|(_, unit)| unit.dimension == said_unit.dimension)
+        })
+    {
+        return Err(format!(
+            "Keep the unit the person said: use unit {said} for that input and their number; Kyubi converts readings."
+        )
+        .into());
     }
     for trigger in value["when"].as_array().into_iter().flatten() {
         if trigger["on_change"]
@@ -266,7 +426,7 @@ fn check(text: &str, slice: &Slice, limits: &Limits, pack: &Pack) -> Result<Chec
             .flatten()
             .any(|input| !input.as_str().is_some_and(|name| inputs.contains_key(name)))
         {
-            return Err("Use declared input names in on_change.");
+            return Err("Use declared input names in on_change.".into());
         }
     }
     for action in value["actions"].as_array().into_iter().flatten() {
@@ -274,7 +434,7 @@ fn check(text: &str, slice: &Slice, limits: &Limits, pack: &Pack) -> Result<Chec
             .as_object()
             .and_then(|object| object.iter().next())
         else {
-            return Err("Use a configured action.");
+            return Err("Use a configured action.".into());
         };
         let target = args["target"]
             .as_str()
@@ -283,14 +443,14 @@ fn check(text: &str, slice: &Slice, limits: &Limits, pack: &Pack) -> Result<Chec
             operation: operation.clone(),
             target: target.into(),
         }) {
-            return Err("Use a configured action and target.");
+            return Err("Use a configured action and target.".into());
         }
         if args.as_object().is_none_or(|args| {
             args.iter().any(|(key, value)| {
                 !matches!(key.as_str(), "target" | "text" | "of_action") || !value.is_string()
             })
         }) {
-            return Err("Use only text and action references as action parameters.");
+            return Err("Use only text and action references as action parameters.".into());
         }
     }
     let expressions = [
@@ -325,7 +485,9 @@ fn check(text: &str, slice: &Slice, limits: &Limits, pack: &Pack) -> Result<Chec
                     .any(|(name, samples)| !inputs.contains_key(name) || samples.is_empty())
         })
     {
-        return Err("Supply named cases for declared inputs and use the rule's own test filename.");
+        return Err(
+            "Supply named cases for declared inputs and use the rule's own test filename.".into(),
+        );
     }
     if value["scope"]["for_each"]["kind"]
         .as_str()
@@ -337,7 +499,7 @@ fn check(text: &str, slice: &Slice, limits: &Limits, pack: &Pack) -> Result<Chec
             .iter()
             .any(|text| text.chars().any(char::is_control))
     {
-        return Err("Use plain text for assumptions.");
+        return Err("Use plain text for assumptions.".into());
     }
     Ok(Checked {
         rule,
