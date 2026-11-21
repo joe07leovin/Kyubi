@@ -573,3 +573,9 @@ passed, 1 failed (the storage refusal). `AFFECTED RUN FAILED: base origin/main, 
 
 ### Next (not done yet)
 1. Night-run time before and after (measuring).
+
+Reviewer, 2026-11-21: full Windows run on the merged head: fmt, clippy -D warnings (workspace),
+397 test groups ok; adapter_agnostic failed on the earlier head and passes on 81cdbedf; one
+role-screen test (hostile_calls_through_the_real_door) failed once while the disk was full
+(9 MB free) and passes 3 of 3 after space was freed. Coupling read at every push; the
+reviewer's must-fixes are done. Merged.
