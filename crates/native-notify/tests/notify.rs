@@ -2,11 +2,9 @@
 //! message per action across a redelivery, retractions, expiry, other records passed,
 //! settings refused before any connection, secrets never in what it says.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-use kyubi_core::{
-    Chain, EdgeId, Envelope, Hash32, LogId, LogKind,
-    connection_setup::SetupDraft,
-    credentials::{CredentialValues, SecretValue},
-};
+use kyubi_adapter_contract::connection_setup::SetupDraft;
+use kyubi_core::{Chain, EdgeId, Envelope, Hash32, LogId, LogKind};
+use kyubi_credentials::{CredentialValues, SecretValue};
 use kyubi_rules_contract::rules::{self as r, RulesRecord};
 use kyubi_sink_process::server::Backend as _;
 use native_notify::Native;

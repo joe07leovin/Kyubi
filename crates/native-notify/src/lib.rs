@@ -10,13 +10,13 @@ pub mod provider;
 pub mod smtp;
 
 use async_trait::async_trait;
-use kyubi_core::{
-    Envelope, LogId, SeqId,
+use kyubi_adapter_contract::{
     adapter_sink::{Capability, MappingRow},
     adapter_versions::{PeerVersion, VersionRule},
     connection_setup::SetupDraft,
-    credentials::CredentialValues,
 };
+use kyubi_core::{Envelope, LogId, SeqId};
+use kyubi_credentials::CredentialValues;
 use kyubi_rules_contract::rules::{ActionRequest, RulesRecord};
 use kyubi_sink_process::{Error, server::Backend};
 use std::collections::{HashSet, VecDeque};
@@ -67,7 +67,7 @@ pub fn manifest(
     path: String,
     hash: String,
     bytes: u64,
-) -> Result<kyubi_core::adapter::AdapterManifest, String> {
+) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     let mut manifest = DOCUMENTS.manifest(path, hash, bytes)?;
     manifest
         .sink
@@ -328,11 +328,11 @@ impl Backend for Native {
         self.targets = list(s.values.get("targets")).into_iter().collect();
         let folder = match &self.folder {
             Some(folder) => folder.clone(),
-            None => std::env::var_os(kyubi_core::adapter_source::DATA_DIRECTORY_ENV)
+            None => std::env::var_os(kyubi_adapter_contract::adapter_source::DATA_DIRECTORY_ENV)
                 .map(std::path::PathBuf::from)
                 .ok_or_else(|| detail("no data folder for the sent-ledger"))?,
         };
-        let destination = std::env::var(kyubi_core::adapter_sink::DESTINATION_ID_ENV)
+        let destination = std::env::var(kyubi_adapter_contract::adapter_sink::DESTINATION_ID_ENV)
             .unwrap_or_else(|_| "notify".into());
         let name: String = destination
             .chars()

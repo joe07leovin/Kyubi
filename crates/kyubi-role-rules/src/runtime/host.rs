@@ -49,7 +49,7 @@ struct Prepared {
     config: PathBuf,
     owners: kyubi_core::KindOwners,
     settings: Settings,
-    credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
 }
 
 impl Start for Prepared {
@@ -296,7 +296,7 @@ impl Running {
     /// log, retries, set-aside). None configured: nothing starts.
     pub(crate) fn deliver(
         &mut self,
-        credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+        credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     ) -> anyhow::Result<()> {
         let channels = kyubi_base::workspace::load(&self.config)?;
         let Some(kokonoe) = &channels.kokonoe else {

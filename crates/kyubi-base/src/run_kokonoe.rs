@@ -193,7 +193,7 @@ impl Pinned {
                 .filter(|launch| {
                     launch.package.manifest.sink.as_ref().is_some_and(|sink| {
                         sink.capabilities
-                            .contains(&kyubi_core::adapter_sink::Capability::Rules)
+                            .contains(&kyubi_adapter_contract::adapter_sink::Capability::Rules)
                     })
                 })
                 .collect()
