@@ -1703,3 +1703,115 @@ fn a_taken_port_stops_only_the_door_says_why_once_and_status_shows_it() {
     assert!(reason.starts_with("cannot start:"), "{reason}");
     assert_eq!(stopped.len(), 1);
 }
+
+fn trend(
+    ports: &Ports,
+    signals: Vec<api::SignalRef>,
+    from_ms: i64,
+    to_ms: i64,
+    points: usize,
+) -> Result<api::TrendView, api::Error> {
+    ports
+        .look_now(
+            api::LookQuery::Trend {
+                signals,
+                from_ms,
+                to_ms,
+                points: NonZeroUsize::new(points).unwrap(),
+            },
+            budget(),
+        )
+        .map(|reply| match reply {
+            api::LookReply::Trend(view) => view,
+            other => panic!("{other:?}"),
+        })
+}
+
+fn signal_ref(i: usize) -> api::SignalRef {
+    api::SignalRef {
+        source: "press-1".into(),
+        address: format!("D:{i}"),
+    }
+}
+
+#[test]
+fn trend_history_is_answered_from_the_sealed_log_and_hostile_queries_are_refused() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    run(async {
+        let ports = ports(&config);
+        // An hour of readings of D:1 once a minute, values 0..60; one bad reading not kept.
+        let mut records: Vec<Record> = (0..60_u16)
+            .map(|minute| {
+                let mut record = reading(1, minute, None);
+                if let Record::RawPayload(r) = &mut record {
+                    r.t_wall = TimestampMs::new(AT - 3_600_000 + i64::from(minute) * 60_000);
+                }
+                record
+            })
+            .collect();
+        records.push(reading(1, 999, Some(QualityClass::Bad)));
+        seal(&config, records).await;
+        tokio::time::timeout(Duration::from_secs(60), async {
+            while ports.trend.signals() < 1 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the trend read side did not follow the log");
+        // The reading view names the signal the trend asks for.
+        caught_up(&ports, 1).await;
+        let latest = readings(&ports, None, 10);
+        assert_eq!(latest.page.items[0].address.as_deref(), Some("D:1"));
+        let view = tokio::time::timeout(Duration::from_secs(60), async {
+            loop {
+                let view =
+                    trend(&ports, vec![signal_ref(1)], AT - 3_600_000, AT + 60_000, 60).unwrap();
+                if view.series[0].buckets.iter().map(|b| b.5).sum::<u32>() >= 60 {
+                    break view;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the hour was not followed");
+        let series = &view.series[0];
+        assert_eq!(series.signal, signal_ref(1));
+        assert_eq!(series.width_ms, 60_000);
+        assert_eq!(series.buckets.len(), 60);
+        let max = series.buckets.iter().map(|b| b.2).fold(f64::MIN, f64::max);
+        assert_eq!(max, 59.0, "the bad reading is not a trend value");
+        // Hostile or impossible queries: refused with the API's fixed words, nothing run.
+        let refused =
+            |signals, from, to, points| trend(&ports, signals, from, to, points).unwrap_err();
+        assert_eq!(refused(vec![], AT - 1, AT, 10), api::Error::InvalidRequest);
+        assert_eq!(
+            refused(vec![signal_ref(1)], AT, AT - 1, 10),
+            api::Error::InvalidRequest
+        );
+        assert_eq!(
+            refused(vec![signal_ref(1)], i64::MIN, i64::MAX, 10),
+            api::Error::Budget
+        );
+        assert_eq!(
+            refused(vec![signal_ref(1)], AT - 1, AT, 1_000_000),
+            api::Error::Budget
+        );
+        assert_eq!(
+            refused((0..100).map(signal_ref).collect(), AT - 1, AT, 10),
+            api::Error::Budget
+        );
+        assert_eq!(
+            refused(vec![signal_ref(77)], AT - 1, AT, 10),
+            api::Error::NotFound
+        );
+        let hostile = api::SignalRef {
+            source: "press-1\n'; DROP TABLE x; --".into(),
+            address: "../../etc".into(),
+        };
+        assert_eq!(
+            refused(vec![hostile], AT - 1, AT, 10),
+            api::Error::InvalidRequest
+        );
+    });
+}

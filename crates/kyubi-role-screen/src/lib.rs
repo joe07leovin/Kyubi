@@ -3,6 +3,7 @@
 //! door and engine API libraries, and the base's own views of the log, mapping and model.
 
 mod front_door;
+mod front_door_trend;
 
 use std::path::PathBuf;
 use std::sync::Arc;
