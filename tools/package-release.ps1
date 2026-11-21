@@ -26,6 +26,8 @@ try {
     Copy-Item -LiteralPath $binary -Destination $package.FullName
     Copy-Item -LiteralPath $packages -Destination (Join-Path $package.FullName 'adapters') -Recurse
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../docs/install.md') -Destination $package.FullName
+    # Deploy template packs and starters, read by `kyubi deploy plan` from deploy/ beside the program.
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../deploy') -Destination (Join-Path $package.FullName 'deploy') -Recurse
     if ($extension -eq 'zip') {
         Compress-Archive -Path (Join-Path $package.FullName '*') -DestinationPath $archive -Force
         Expand-Archive -LiteralPath $archive -DestinationPath $install.FullName

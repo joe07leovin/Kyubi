@@ -24,6 +24,8 @@ fn main() -> std::process::ExitCode {
         Box::new(kyubi_role_workbook::Workbook),
         #[cfg(feature = "rules")]
         Box::new(kyubi_role_rules::Rules),
+        #[cfg(feature = "deploy")]
+        Box::new(kyubi_role_deploy::Deploy),
     ];
     kyubi_base::main(kyubi_base::role::Program {
         roles,

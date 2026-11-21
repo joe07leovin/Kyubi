@@ -14,13 +14,14 @@ path = "src/main.rs"
 # One feature per optional role; a profile in profiles.toml is a set of them, and
 # tools/profile.py turns a profile into this list. The default is the "everything" profile.
 [features]
-default = ["screen", "central", "rules", "exports", "workbook", "terminal"]
+default = ["screen", "central", "rules", "exports", "workbook", "terminal", "deploy"]
 screen = ["dep:kyubi-role-screen"]
 central = ["dep:kyubi-role-central"]
 rules = ["dep:kyubi-role-rules"]
 exports = ["dep:kyubi-role-exports"]
 workbook = ["dep:kyubi-role-workbook"]
 terminal = ["dep:kyubi-role-terminal"]
+deploy = ["dep:kyubi-role-deploy"]
 
 [dependencies]
 anyhow.workspace = true
@@ -34,6 +35,7 @@ kyubi-role-rules = { path = "../kyubi-role-rules", optional = true }
 kyubi-role-central = { path = "../kyubi-role-central", optional = true }
 kyubi-role-workbook = { path = "../kyubi-role-workbook", optional = true }
 kyubi-role-terminal = { path = "../kyubi-role-terminal", optional = true }
+kyubi-role-deploy = { path = "../kyubi-role-deploy", optional = true }
 
 # The Windows service host (src/service/windows.rs): the service manager and the console call
 # that stops the run the way Ctrl+C does.

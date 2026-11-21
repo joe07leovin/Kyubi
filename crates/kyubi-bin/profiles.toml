@@ -20,7 +20,7 @@ roles = ["central", "screen", "exports"]
 
 [profiles.everything]
 title = "everything"
-roles = ["screen", "central", "rules", "exports", "workbook", "terminal"]
+roles = ["screen", "central", "rules", "exports", "workbook", "terminal", "deploy"]
 
 [roles.screen]
 commands = []
@@ -33,6 +33,9 @@ commands = ["rules"]
 
 [roles.exports]
 commands = ["export-parquet"]
+
+[roles.deploy]
+commands = ["deploy"]
 
 [roles.workbook]
 commands = []
@@ -47,6 +50,6 @@ order = [
     "rules", "nexo", "sites", "names", "replica", "kokonoe", "connections", "adapters",
     "settings", "adapter-settings", "status", "open", "export", "export-parquet", "import",
     "check", "workspace", "browse", "cert", "run", "read", "verify", "mapping", "ontology",
-    "state", "demo", "model",
+    "state", "demo", "model", "deploy",
     "kokonoe run", "kokonoe bookmark", "kokonoe resend",
 ]

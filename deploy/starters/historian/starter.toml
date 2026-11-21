@@ -1,0 +1,38 @@
+# Historian starter: TimescaleDB, a table per machine kind, history kept for the site's retention.
+# Kyubi adds it as its output. Image pinned by digest (read from Docker Hub, 2026-11-21).
+name = "historian"
+title = "Historian (TimescaleDB)"
+image = "timescale/timescaledb"
+digest = "sha256:4e459e217f00cbb09920c34d245501e63427e6767a495de57ce76823ff280f12"
+# The image's tag at that digest, for people: 2.17.2-pg16.
+licence = "TimescaleDB: Timescale License (TSL) and Apache-2.0 parts; PostgreSQL: PostgreSQL License"
+port = 5432
+# Reached by Kyubi and the dashboards inside the stack only; not published on the box.
+publish = false
+health = ["CMD", "pg_isready", "-h", "localhost", "-d", "kyubi"]
+data = "/var/lib/postgresql/data"
+secrets = ["historian-user", "historian-password"]
+
+[environment]
+POSTGRES_DB = "kyubi"
+POSTGRES_USER_FILE = "/run/secrets/historian-user"
+POSTGRES_PASSWORD_FILE = "/run/secrets/historian-password"
+
+[mounts]
+"init.sql" = "/docker-entrypoint-initdb.d/10-kyubi.sql"
+
+[kyubi_output]
+adapter = "native-postgres"
+[kyubi_output.settings]
+host = "historian"
+port = "5432"
+database = "kyubi"
+table = "kyubi_evidence"
+# Inside the stack's own network only; a site that publishes the historian turns TLS on.
+tls = "disabled"
+username = "secret://historian-user"
+password = "secret://historian-password"
+
+[[file]]
+template = "init.sql"
+out = "init.sql"
