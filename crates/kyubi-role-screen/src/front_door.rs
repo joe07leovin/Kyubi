@@ -68,6 +68,14 @@ pub(crate) struct Screens {
     pub send_fields: Vec<String>,
     /// The flows read side's bounds.
     pub flows: kyubi_screen_reads::FlowSettings,
+    /// Bytes read from one folder of site templates.
+    pub template_bytes: NonZeroUsize,
+    /// Site templates in one folder.
+    pub templates: NonZeroUsize,
+    /// Items in any one list of a template.
+    pub template_items: usize,
+    /// Characters of any one text of a template.
+    pub template_chars: usize,
     /// The write gateway's settings file, beside the configuration or absolute; empty: none.
     pub gateway: String,
     /// The writes read side's bounds.
@@ -104,7 +112,7 @@ fn gateway_declared(
     }
 }
 
-fn beside(config: &Path, name: &str) -> PathBuf {
+pub(crate) fn beside(config: &Path, name: &str) -> PathBuf {
     config
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -862,6 +870,18 @@ impl Ports {
                 })
                 .collect(),
             not_kept,
+        }
+    }
+
+    /// The limits a picture and tags keep (screens settings).
+    pub(crate) fn card_limits(&self) -> crate::presentation::Limits {
+        let s = &self.screens;
+        crate::presentation::Limits {
+            bytes: s.card_bytes,
+            paths: s.icon_paths,
+            path_bytes: s.icon_path_bytes,
+            tags: s.tags,
+            tag_chars: s.tag_chars,
         }
     }
 

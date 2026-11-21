@@ -53,6 +53,7 @@ impl Ports {
                 schemas: vec![],
                 adapters,
                 collector,
+                templates: vec![],
             });
         };
         let limit = kyubi_base::settings::bootstrap()
@@ -112,11 +113,110 @@ impl Ports {
                 example,
             });
         }
+        let mut templates = self.site_templates(
+            &directory,
+            catalog.selectable().into_iter().collect(),
+            limit,
+        );
+        templates.truncate(budget.items.get());
         Ok(api::SetupChoices {
             schemas,
             adapters,
             collector,
+            templates,
         })
+    }
+
+    /// Site templates from templates/ beside the schema folder and the site's own beside the
+    /// configuration, each checked against the packs and starters this Kyubi has; a template
+    /// that fails is left out and logged.
+    fn site_templates(
+        &self,
+        directory: &std::path::Path,
+        schemas: std::collections::BTreeSet<String>,
+        limit: std::num::NonZeroUsize,
+    ) -> Vec<api::TemplateChoice> {
+        use kyubi_context::site_template as t;
+        let ids = |folder: std::path::PathBuf, kind: &str| -> std::collections::BTreeSet<String> {
+            kyubi_context::pack_files::documents(&folder, limit, kind)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|(_, text)| {
+                    toml::from_str::<toml::Table>(&text)
+                        .ok()?
+                        .get("id")?
+                        .as_str()
+                        .map(str::to_owned)
+                })
+                .collect()
+        };
+        let starters = kyubi_base::deploy_folder::packs_folder(None)
+            .ok()
+            .and_then(|root| std::fs::read_dir(root.join("starters")).ok())
+            .map(|entries| {
+                entries
+                    .filter_map(|e| e.ok()?.file_name().into_string().ok())
+                    .collect()
+            })
+            .unwrap_or_default();
+        // The configured folder holds the schema packs; naming, dictionary and templates sit
+        // beside it, as in the shipped context/ folder.
+        let packs = directory.parent().unwrap_or(directory);
+        let known = t::Known {
+            schemas,
+            naming: ids(packs.join("naming"), "naming"),
+            ontologies: ids(packs.join("dictionary"), "dictionary"),
+            starters,
+        };
+        let s = &self.screens;
+        let limits = t::Limits {
+            folder_bytes: s.template_bytes,
+            templates: s.templates,
+            items: s.template_items,
+            text_chars: s.template_chars,
+        };
+        let own = super::beside(&self.config, "templates");
+        let (templates, left_out) = t::load(&[&packs.join("templates"), &own], &known, limits);
+        for (name, why) in left_out {
+            tracing::warn!("the site template {name} is not offered: {why}");
+        }
+        let card_limits = self.card_limits();
+        templates
+            .into_values()
+            .map(|template| api::TemplateChoice {
+                card: template.card.and_then(|card| {
+                    crate::presentation::checked(card.icon, card.tags, card_limits)
+                        .map_err(|why| {
+                            tracing::warn!(template = %template.id, "its card is not shown: {why}");
+                        })
+                        .ok()
+                }),
+                id: template.id,
+                label: template.label,
+                description: template.description,
+                schema: template.schema,
+                machine_kinds: template
+                    .machine_kinds
+                    .into_iter()
+                    .map(|k| api::TemplateKind {
+                        name: k.name,
+                        measures: k.measures,
+                    })
+                    .collect(),
+                sources: template.sources,
+                outputs: template.outputs,
+                rules: template
+                    .rules
+                    .into_iter()
+                    .map(|r| api::StarterRule {
+                        name: r.name,
+                        sentence: r.sentence,
+                    })
+                    .collect(),
+                stack: template.stack,
+                samples: template.samples,
+            })
+            .collect()
     }
 
     /// Installed packages that read a source or send to an output, with their declared fields.
@@ -304,6 +404,31 @@ impl Ports {
         let (view, draft) = self.setup_draft()?;
         if change.candidate.digest != view {
             return Err(api::Error::Conflict);
+        }
+        // A template must be one offered, with its own schema; a stack only its starters.
+        if matches!(
+            edit,
+            api::SetupEdit::Template { .. } | api::SetupEdit::Stack { .. }
+        ) {
+            let offered = self
+                .setup_choices(api::ReadBudget {
+                    items: std::num::NonZeroUsize::MAX,
+                    bytes: std::num::NonZeroUsize::MAX,
+                })?
+                .templates;
+            let fits = match &edit {
+                api::SetupEdit::Template { id, schema } => {
+                    offered.iter().any(|t| &t.id == id && &t.schema == schema)
+                }
+                api::SetupEdit::Stack { starters } => offered
+                    .iter()
+                    .find(|t| Some(&t.id) == draft.template.as_ref())
+                    .is_some_and(|t| starters.iter().all(|s| t.stack.contains(s))),
+                _ => true,
+            };
+            if !fits {
+                return Err(api::Error::NotFound);
+            }
         }
         if let api::SetupEdit::Schema { pack } = &edit
             && !self

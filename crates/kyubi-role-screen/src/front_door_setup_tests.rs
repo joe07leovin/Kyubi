@@ -235,6 +235,78 @@ fn choices(ports: &Ports) -> api::SetupChoices {
 }
 
 #[test]
+fn the_shipped_and_own_templates_are_offered_and_a_template_sets_the_schema_and_stack() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    // The site's own template, beside the configuration, and one that refers to a missing pack.
+    let own = config.parent().unwrap().join("templates");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("ours.toml"), "id = \"ours\"\nlabel = \"Our plant\"\ndescription = \"Ours\"\nschema = \"isa95\"\nstack = [\"historian\"]\n").unwrap();
+    std::fs::write(
+        own.join("broken.toml"),
+        "id = \"broken\"\nlabel = \"Broken\"\ndescription = \"x\"\nschema = \"no-such-pack\"\n",
+    )
+    .unwrap();
+    let ports = ports(&config);
+    let offered = choices(&ports).templates;
+    let ids: Vec<_> = offered.iter().map(|t| t.id.as_str()).collect();
+    for id in [
+        "water-wastewater",
+        "packaging-line",
+        "discrete-machining",
+        "utilities-energy",
+        "buildings-hvac",
+        "empty",
+        "ours",
+    ] {
+        assert!(ids.contains(&id), "{id} not offered: {ids:?}");
+    }
+    assert!(!ids.contains(&"broken"));
+    let water = offered.iter().find(|t| t.id == "water-wastewater").unwrap();
+    assert!(water.card.as_ref().is_some_and(|c| !c.icon.is_empty()));
+    let alice = person("alice");
+    run(async {
+        // A template with another schema than its own is refused; its own is taken.
+        let wrong = api::SetupEdit::Template {
+            id: "ours".into(),
+            schema: Some("isa51".into()),
+        };
+        assert_eq!(
+            step(&ports, &alice, wrong).await.unwrap_err(),
+            api::Error::NotFound
+        );
+        let take = api::SetupEdit::Template {
+            id: "ours".into(),
+            schema: Some("isa95".into()),
+        };
+        step(&ports, &alice, take).await.unwrap();
+        let held = draft(&ports).draft;
+        assert_eq!(
+            (held.template.as_deref(), held.schema.as_deref()),
+            (Some("ours"), Some("isa95"))
+        );
+        // Only the template's own starters.
+        let alien = api::SetupEdit::Stack {
+            starters: vec!["dashboards".into()],
+        };
+        assert_eq!(
+            step(&ports, &alice, alien).await.unwrap_err(),
+            api::Error::NotFound
+        );
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::Stack {
+                starters: vec!["historian".into()],
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(draft(&ports).draft.stack, vec!["historian".to_owned()]);
+    });
+}
+
+#[test]
 fn the_schema_step_offers_the_configured_packs_with_their_levels_and_keeps_the_choice() {
     let dir = TempDir::new().unwrap();
     let config = config_in(dir.path());

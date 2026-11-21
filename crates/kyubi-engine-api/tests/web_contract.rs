@@ -190,7 +190,7 @@ fn samples() -> serde_json::Value {
         "edits": edits,
         "setup_drafts": [
             SetupDraftView { view: digest(), draft: SetupDraft::default() },
-            SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), schema: Some("isa95".into()), sources: vec![connection.clone()], outputs: vec![DraftConnection { id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
+            SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), schema: Some("isa95".into()), template: Some("water-wastewater".into()), stack: vec!["historian".into()], sources: vec![connection.clone()], outputs: vec![DraftConnection { id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
         ],
         "setup_choices": SetupChoices { schemas: vec![SchemaChoice { id: "isa95".into(), levels: vec!["Enterprise".into(), "Site".into()], example: "demo-company/site".into(), in_use: true }], adapters: vec![AdapterChoice { direction: Direction::In, id: "reader".into(), version: "1.0.0".into(), setup: serde_json::from_value(serde_json::json!({
             "id": "reader", "label": "Reader", "description": "Reads a press", "actions": [],
@@ -203,8 +203,10 @@ fn samples() -> serde_json::Value {
                 {"id": "mode", "label": "Mode", "help": "", "required": false, "max_bytes": 8, "kind": {"type": "choice", "options": [{"value": "a", "label": "A"}]}},
                 {"id": "password", "label": "Password", "help": "", "required": false, "max_bytes": 64, "kind": {"type": "reference"}}
             ]
-        })).unwrap(), presentation: Some(Presentation { icon: vec!["M3 3.5h10v9H3z".into()], tags: vec!["Plant".into()] }) }], collector: Some("edge-1".into()) },
+        })).unwrap(), presentation: Some(Presentation { icon: vec!["M3 3.5h10v9H3z".into()], tags: vec!["Plant".into()] }) }], collector: Some("edge-1".into()), templates: vec![TemplateChoice { id: "water-wastewater".into(), label: "Water and wastewater".into(), description: "ISA-95 with the process pack".into(), card: Some(Presentation { icon: vec!["M3 3.5h10v9H3z".into()], tags: vec!["Process".into()] }), schema: Some("isa95".into()), machine_kinds: vec![TemplateKind { name: "pump".into(), measures: vec!["flow".into(), "pressure".into()] }], sources: vec!["native-mqtt-in".into()], outputs: vec!["native-postgres".into()], rules: vec![StarterRule { name: "Tank high level".into(), sentence: "Flag any tank whose level is above 90 percent for 5 minutes.".into() }], stack: vec!["historian".into()], samples: vec!["Water utility/Plant North/Pump P-101/flow".into()] }] },
         "setup_edits": [
+            SetupEdit::Template { id: "water-wastewater".into(), schema: Some("isa95".into()) },
+            SetupEdit::Stack { starters: vec!["historian".into()] },
             SetupEdit::SiteName { name: "Cork packaging".into() },
             SetupEdit::Schema { pack: "isa95".into() },
             SetupEdit::Add { direction: Direction::In, id: "press-1".into(), adapter: "reader".into(), version: "1.0.0".into() },

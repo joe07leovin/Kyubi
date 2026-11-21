@@ -196,7 +196,7 @@ impl Plant {
             tags: if reads {
                 vec!["Plant".into(), "Poll".into()]
             } else {
-                vec!["Business".into(), "MQTT".into()]
+                vec!["Business".into(), "Broker".into()]
             },
         }
     }
@@ -1026,7 +1026,84 @@ impl Plant {
             })
             .collect(),
             collector: Some("simulated-edge".into()),
+            templates: Self::templates(),
         }
+    }
+
+    /// The shipped site templates, read from context/templates as the engine reads them (the
+    /// fake reads the files directly; their checks are the engine's, tested there).
+    #[allow(clippy::expect_used, reason = "shipped data")]
+    fn templates() -> Vec<TemplateChoice> {
+        let folder =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/templates");
+        let mut files: Vec<_> = std::fs::read_dir(folder)
+            .map(|entries| entries.filter_map(|e| e.ok().map(|e| e.path())).collect())
+            .unwrap_or_default();
+        files.sort();
+        files
+            .iter()
+            .filter_map(|path| {
+                let value: toml::Table =
+                    toml::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+                let text = |key: &str| value.get(key).and_then(|v| v.as_str()).map(str::to_owned);
+                let list = |v: Option<&toml::Value>| -> Vec<String> {
+                    v.and_then(|v| v.as_array())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_str().map(str::to_owned))
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                };
+                let tables = |key: &str| {
+                    value
+                        .get(key)
+                        .and_then(|v| v.as_array())
+                        .cloned()
+                        .unwrap_or_default()
+                };
+                Some(TemplateChoice {
+                    id: text("id")?,
+                    label: text("label")?,
+                    description: text("description")?,
+                    card: value.get("card").map(|card| Presentation {
+                        icon: list(card.get("icon")),
+                        tags: list(card.get("tags")),
+                    }),
+                    schema: text("schema"),
+                    machine_kinds: tables("machine_kinds")
+                        .iter()
+                        .map(|k| TemplateKind {
+                            name: k
+                                .get("name")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default()
+                                .into(),
+                            measures: list(k.get("measures")),
+                        })
+                        .collect(),
+                    sources: list(value.get("sources")),
+                    outputs: list(value.get("outputs")),
+                    rules: tables("rules")
+                        .iter()
+                        .map(|r| StarterRule {
+                            name: r
+                                .get("name")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default()
+                                .into(),
+                            sentence: r
+                                .get("sentence")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default()
+                                .into(),
+                        })
+                        .collect(),
+                    stack: list(value.get("stack")),
+                    samples: list(value.get("samples")),
+                })
+            })
+            .collect()
     }
 
     /// Fixture setup fields: an address, a port and a password reference.

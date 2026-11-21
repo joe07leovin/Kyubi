@@ -548,6 +548,49 @@
           "Site"
         ]
       }
+    ],
+    "templates": [
+      {
+        "card": {
+          "icon": [
+            "M3 3.5h10v9H3z"
+          ],
+          "tags": [
+            "Process"
+          ]
+        },
+        "description": "ISA-95 with the process pack",
+        "id": "water-wastewater",
+        "label": "Water and wastewater",
+        "machine_kinds": [
+          {
+            "measures": [
+              "flow",
+              "pressure"
+            ],
+            "name": "pump"
+          }
+        ],
+        "outputs": [
+          "native-postgres"
+        ],
+        "rules": [
+          {
+            "name": "Tank high level",
+            "sentence": "Flag any tank whose level is above 90 percent for 5 minutes."
+          }
+        ],
+        "samples": [
+          "Water utility/Plant North/Pump P-101/flow"
+        ],
+        "schema": "isa95",
+        "sources": [
+          "native-mqtt-in"
+        ],
+        "stack": [
+          "historian"
+        ]
+      }
     ]
   },
   "setup_drafts": [
@@ -559,7 +602,9 @@
         "schema": null,
         "signed": null,
         "site_name": null,
-        "sources": []
+        "sources": [],
+        "stack": [],
+        "template": null
       },
       "view": "abababababababababababababababababababababababababababababababab"
     },
@@ -633,12 +678,27 @@
             },
             "version": "1.0.0"
           }
-        ]
+        ],
+        "stack": [
+          "historian"
+        ],
+        "template": "water-wastewater"
       },
       "view": "abababababababababababababababababababababababababababababababab"
     }
   ],
   "setup_edits": [
+    {
+      "edit": "template",
+      "id": "water-wastewater",
+      "schema": "isa95"
+    },
+    {
+      "edit": "stack",
+      "starters": [
+        "historian"
+      ]
+    },
     {
       "edit": "site_name",
       "name": "Cork packaging"

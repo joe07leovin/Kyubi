@@ -60,6 +60,16 @@ pub(crate) fn check(text: &str, limits: Limits) -> Result<api::Presentation, &'s
         return Err("larger than card_bytes");
     }
     let file: File = toml::from_str(text).map_err(|_| "not a card file")?;
+    checked(file.icon, file.tags, limits)
+}
+
+/// Check a picture and tags given as parts (a template's card); `Err` names why it is dropped.
+pub(crate) fn checked(
+    icon: Vec<String>,
+    tags: Vec<String>,
+    limits: Limits,
+) -> Result<api::Presentation, &'static str> {
+    let file = File { icon, tags };
     if file.icon.len() > limits.paths.get() {
         return Err("more icon paths than icon_paths");
     }
