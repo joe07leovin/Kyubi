@@ -55,6 +55,7 @@ fn main() -> std::process::ExitCode {
                 .collect(),
         ),
         installed,
+        clock: kyubi_base::engine_ports::system_clock(),
     })
 }
 

@@ -342,6 +342,8 @@ pub struct Program {
     pub profile: &'static str,
     /// The owners of record kinds the core does not open, for every log reader of the process.
     pub owners: kyubi_core::KindOwners,
+    /// The wall clock the engine stamps with (refactor R1: passed in, never read in place).
+    pub clock: crate::engine_ports::Clock,
     /// The profile chosen when this box was installed (a key of the profiles file): only its
     /// roles register, so a box runs as its role even when the program carries more.
     pub installed: Option<String>,
@@ -900,6 +902,7 @@ order = ["top", "hello"]
     fn registry(roles: Vec<Box<dyn Role>>, profile: &'static str) -> Registry {
         Registry::new(Program {
             owners: Default::default(),
+            clock: crate::engine_ports::system_clock(),
             roles,
             profiles: PROFILES,
             profile,
@@ -914,6 +917,7 @@ order = ["top", "hello"]
         let small = Registry::new(Program {
             roles: vec![Box::new(Extra)],
             profiles: PROFILES,
+            clock: crate::engine_ports::system_clock(),
             profile: "big",
             installed: Some("small".into()),
             owners: Default::default(),
@@ -926,6 +930,7 @@ order = ["top", "hello"]
         let big = Registry::new(Program {
             roles: vec![Box::new(Extra)],
             profiles: PROFILES,
+            clock: crate::engine_ports::system_clock(),
             profile: "big",
             installed: Some("big".into()),
             owners: Default::default(),
@@ -939,6 +944,7 @@ order = ["top", "hello"]
             let refused = Registry::new(Program {
                 roles: Vec::new(),
                 profiles: PROFILES,
+                clock: crate::engine_ports::system_clock(),
                 profile: "big",
                 installed: Some(bad.into()),
                 owners: Default::default(),
@@ -1017,6 +1023,7 @@ order = ["top", "hello"]
     fn an_empty_profiles_file_works() {
         let registry = Registry::new(Program {
             owners: Default::default(),
+            clock: crate::engine_ports::system_clock(),
             roles: Vec::new(),
             profiles: "",
             profile: "custom",
@@ -1037,6 +1044,7 @@ order = ["top", "hello"]
             assert!(
                 Registry::new(Program {
                     owners: Default::default(),
+                    clock: crate::engine_ports::system_clock(),
                     roles: Vec::new(),
                     profiles: text,
                     profile: "x",

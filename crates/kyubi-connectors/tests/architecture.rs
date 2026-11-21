@@ -6,7 +6,7 @@
 // Test-only file: a failing metadata call should fail the test loudly.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use cargo_metadata::{DependencyKind, Metadata, MetadataCommand, Package, PackageId};
 
@@ -1656,6 +1656,35 @@ const ENGINE_IN_COMMANDS: [&str; 12] = [
     "state",
 ];
 
+/// Clock reads in place in the engine modules (`log_view::now`, `SystemTime::now`), by module.
+/// The engine takes its wall clock from the program (`engine_ports::Clock`); this may only
+/// shrink and is empty when every engine path stamps with the injected clock.
+const ENGINE_CLOCK_READS: &[(&str, usize)] = &[
+    ("operations", 3),
+    ("ops_metrics", 3),
+    ("run_backfill", 1),
+    ("run_history", 1),
+    ("run_reload", 1),
+    ("run_sources", 2),
+];
+
+/// Text of a source file without its trailing `#[cfg(test)] mod`.
+fn without_test_module(text: &str) -> &str {
+    let mut from = 0;
+    while let Some(at) = text[from..].find("#[cfg(test)]") {
+        let start = from + at;
+        let mut rest = text[start + "#[cfg(test)]".len()..].trim_start();
+        while rest.starts_with("#[") {
+            rest = rest[rest.find(']').map_or(rest.len(), |i| i + 1)..].trim_start();
+        }
+        if rest.starts_with("mod ") {
+            return &text[..start];
+        }
+        from = start + 1;
+    }
+    text
+}
+
 /// Top-level modules of a crate: `src/<name>.rs` files and `src/<name>/` folders.
 fn crate_modules(package: &Package) -> BTreeSet<String> {
     let src = package.manifest_path.parent().unwrap().join("src");
@@ -1711,5 +1740,50 @@ fn the_program_and_the_commands_hold_no_engine_logic() {
     assert!(
         stale.is_empty(),
         "{stale:?} left {BASE}: remove them from ENGINE_IN_COMMANDS in the same commit"
+    );
+}
+
+/// The engine stamps with the clock the program passes in; reads in place only shrink.
+#[test]
+fn the_engine_takes_its_clock_from_outside() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let src = ws[BASE].manifest_path.parent().unwrap().join("src");
+    let mut found = BTreeMap::new();
+    for module in ENGINE_IN_COMMANDS {
+        let mut files = Vec::new();
+        let file = src.join(format!("{module}.rs"));
+        if file.exists() {
+            files.push(file.into_std_path_buf());
+        }
+        let folder = src.join(module);
+        if folder.exists() {
+            rust_files(folder.as_std_path(), &mut files);
+        }
+        let reads: usize = files
+            .iter()
+            .filter(|f| {
+                !f.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.contains("test"))
+            })
+            .map(|f| {
+                let text = std::fs::read_to_string(f).unwrap();
+                let code = without_test_module(&text);
+                code.matches("log_view::now").count() + code.matches("SystemTime::now").count()
+            })
+            .sum();
+        if reads > 0 {
+            found.insert(module.to_owned(), reads);
+        }
+    }
+    let listed: BTreeMap<String, usize> = ENGINE_CLOCK_READS
+        .iter()
+        .map(|(m, n)| ((*m).to_owned(), *n))
+        .collect();
+    assert_eq!(
+        found, listed,
+        "clock reads in place in the engine; a new one is refused, a smaller count is written \
+         into ENGINE_CLOCK_READS in the same commit"
     );
 }

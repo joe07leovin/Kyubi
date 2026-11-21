@@ -11,6 +11,8 @@ mod business_preview;
 mod cert;
 pub mod channels;
 pub mod deploy_folder;
+/// What the engine takes from outside (refactor R1).
+pub mod engine_ports;
 mod site_settings;
 // Clap turns doc comments into help text, so documenting every field would change the help.
 pub mod at_rest;
@@ -208,6 +210,7 @@ fn plain_error(error: &anyhow::Error) -> String {
 
 fn run(program: role::Program) -> anyhow::Result<()> {
     let owners = program.owners.clone();
+    let clock = program.clock.clone();
     let registry = role::Registry::new(program)?;
     let matches = registry.command(Cli::command()).get_matches();
     let target = registry.target(&matches);
@@ -382,6 +385,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             args,
             credentials.clone(),
             &owners,
+            &clock,
             &registry,
             |config, edge, policy| {
                 package_factory(config, edge, policy, credentials.clone()).map(|factory| {

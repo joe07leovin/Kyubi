@@ -504,7 +504,7 @@ pub async fn probe(
         "Review runtime executable/invocation, then explicitly use --trust-runtime for execution"
     );
     let (alarms, counts, finish, task) =
-        crate::run_alarms::start_with_policy(crate::log_view::now, policy.runtime);
+        crate::run_alarms::start_with_policy(crate::engine_ports::system_clock(), policy.runtime);
     let admission = Arc::new(kyubi_process::Admission::new(
         policy.runtime.max_source_workers,
     )?);

@@ -62,7 +62,7 @@ impl AlarmSink for HandOff {
 /// Starts the alarm adapter: the sink, its counters, and the task that prints. The task ends, after
 /// printing everything handed over and every pending summary, once `finish` is sent to.
 pub(crate) fn start_with_policy(
-    now: fn() -> TimestampMs,
+    clock: crate::engine_ports::Clock,
     policy: kyubi_adapter_contract::configuration::RuntimePolicy,
 ) -> (
     Arc<HandOff>,
@@ -75,7 +75,7 @@ pub(crate) fn start_with_policy(
     let task = tokio::spawn(drain(
         rx,
         Collapser::new(Duration::from_millis(policy.alarm_collapse_ms.get())),
-        now,
+        clock,
         print,
         finished,
         Duration::from_millis(policy.alarm_tick_ms.get()),
@@ -88,7 +88,7 @@ pub(crate) fn start_with_policy(
 async fn drain(
     mut rx: mpsc::Receiver<Alarm>,
     mut collapser: Collapser,
-    now: fn() -> TimestampMs,
+    clock: crate::engine_ports::Clock,
     mut emit: impl FnMut(&Delivery),
     mut finished: tokio::sync::oneshot::Receiver<()>,
     tick_every: Duration,
@@ -98,18 +98,21 @@ async fn drain(
     loop {
         tokio::select! {
             received = rx.recv() => match received {
-                Some(alarm) => collapser.offer(alarm, now()).iter().for_each(&mut emit),
+                Some(alarm) => collapser.offer(alarm, clock.now()).iter().for_each(&mut emit),
                 None => break,
             },
-            _ = tick.tick() => collapser.tick(now()).iter().for_each(&mut emit),
+            _ = tick.tick() => collapser.tick(clock.now()).iter().for_each(&mut emit),
             _ = &mut finished => break,
         }
     }
     while let Ok(alarm) = rx.try_recv() {
-        collapser.offer(alarm, now()).iter().for_each(&mut emit);
+        collapser
+            .offer(alarm, clock.now())
+            .iter()
+            .for_each(&mut emit);
     }
     let window = i64::try_from(collapse_window.as_millis()).unwrap_or(i64::MAX);
-    let after = TimestampMs::new(now().get().saturating_add(window));
+    let after = TimestampMs::new(clock.now().get().saturating_add(window));
     collapser.tick(after).iter().for_each(&mut emit);
 }
 
@@ -168,9 +171,14 @@ mod tests {
 
     #[tokio::test]
     async fn repeats_are_collapsed_and_flushed_at_the_end() {
-        fn clock() -> TimestampMs {
-            TimestampMs::new(1_000)
+        #[derive(Debug)]
+        struct Fixed;
+        impl crate::engine_ports::WallClock for Fixed {
+            fn now(&self) -> TimestampMs {
+                TimestampMs::new(1_000)
+            }
         }
+        let clock: crate::engine_ports::Clock = std::sync::Arc::new(Fixed);
         let (sink, rx, _counts) = HandOff::new(16);
         for n in 0..4 {
             sink.raise(alarm(n));

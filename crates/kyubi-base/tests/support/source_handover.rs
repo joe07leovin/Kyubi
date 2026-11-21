@@ -108,7 +108,7 @@ async fn replacing_one_worker_preserves_the_other_and_seals_its_entire_tail() {
         let cfg=WalConfig::builder(directory.path(),log.clone(),LogMode::Sealing,Arc::new(crate::log_view::NoAlarms)).build().unwrap();
         let wal=WalWriter::<Sealing>::open(cfg.clone()).await.unwrap();let reader=wal.reader();let policy=BatchPolicy::from(&cfg);
         let stop=CancellationToken::new();let (raw,from_sources)=mpsc::channel(32);let (history,from_backfill)=mpsc::channel(8);let (audit,runtime_requests)=mpsc::channel(8);
-        let sealing=tokio::spawn(seal(wal,policy,SealInputs{from_sources,from_backfill,runtime_requests,business_requests:mpsc::channel(1).1,business_index:kyubi_business::business::DurableIndex::new(0)},Arc::new(Recent::default()),Arc::new(Counters::default()),stop.clone()));
+        let sealing=tokio::spawn(seal(wal,policy,SealInputs{from_sources,from_backfill,runtime_requests,business_requests:mpsc::channel(1).1,business_index:kyubi_business::business::DurableIndex::new(0),clock:crate::engine_ports::system_clock()},Arc::new(Recent::default()),Arc::new(Counters::default()),stop.clone()));
         let (handle,supervisor)=run_sources::channel(stop.clone(),crate::settings::bootstrap()).unwrap();
         let (first,mut a)=worker("a",1,raw.clone(),true);let (second,b)=worker("b",2,raw.clone(),false);
         let run=tokio::spawn(supervisor.run(vec![first,second],audit.clone(),raw.clone(),history,reader.clone()));

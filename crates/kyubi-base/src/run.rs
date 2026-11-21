@@ -38,6 +38,7 @@ pub(crate) fn run(
     args: &RunArgs,
     credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     owners: &kyubi_core::KindOwners,
+    clock: &crate::engine_ports::Clock,
     registry: &crate::role::Registry,
     build_packages: impl FnOnce(
         &Path,
@@ -74,7 +75,7 @@ pub(crate) fn run(
         });
     };
     let mut waiting = Some(services);
-    let setup = match prepare_setup(config, args, credentials.clone(), owners) {
+    let setup = match prepare_setup(config, args, credentials.clone(), owners, clock) {
         Ok(setup) => setup,
         // Nothing to read yet, but a role serves (the web front door, for the first run and the
         // set-up form): serve it, and when the set-up gains a source go on into the full run in
@@ -94,7 +95,7 @@ pub(crate) fn run(
                 moved
             };
             match until_sources(&stop, every, changed, || {
-                prepare_setup(config, args, credentials.clone(), owners)
+                prepare_setup(config, args, credentials.clone(), owners, clock)
             }) {
                 Some(setup) => {
                     println!("A source is set up: starting collection.");
@@ -193,6 +194,7 @@ pub(crate) fn prepare_setup(
     args: &RunArgs,
     credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     owners: &kyubi_core::KindOwners,
+    clock: &crate::engine_ports::Clock,
 ) -> anyhow::Result<Setup> {
     let store = crate::state::store(config);
     if let Some(parent) = store.parent() {
@@ -303,6 +305,7 @@ pub(crate) fn prepare_setup(
     .map_err(anyhow::Error::msg)?;
     let setup = Setup {
         owners: owners.clone(),
+        clock: clock.clone(),
         settings,
         business,
         state_dir: crate::state::dir(config),
@@ -344,6 +347,8 @@ pub(crate) struct Setup {
     kokonoe: Option<crate::run_kokonoe::Prepared>,
     /// The owners of record kinds the core does not open, from the program.
     owners: kyubi_core::KindOwners,
+    /// The wall clock, from the program.
+    clock: crate::engine_ports::Clock,
 }
 
 /// What a finished run counted.
@@ -441,7 +446,7 @@ async fn pipeline(
 ) -> anyhow::Result<Totals> {
     let runtime_policy = setup.settings.runtime;
     let (alarm_sink, alarm_counts, finish_alarms, alarm_task) =
-        run_alarms::start_with_policy(crate::log_view::now, runtime_policy);
+        run_alarms::start_with_policy(setup.clock.clone(), runtime_policy);
     let sink: Arc<dyn AlarmSink> = alarm_sink;
 
     std::fs::create_dir_all(&setup.log_dir)
@@ -539,6 +544,7 @@ async fn pipeline(
             runtime_requests,
             business_requests,
             business_index,
+            clock: setup.clock.clone(),
         },
         recent.clone(),
         counters.clone(),
@@ -559,6 +565,7 @@ async fn pipeline(
         stats: stats.clone(),
         dedupe_skew: setup.dedupe_skew,
         planning: setup.settings.planning,
+        clock: setup.clock.clone(),
     };
     let (source_control, source_supervisor) =
         crate::run_sources::channel(stop.clone(), setup.settings)?;
@@ -601,6 +608,7 @@ async fn pipeline(
         states,
         stats.clone(),
         stop.clone(),
+        setup.clock.clone(),
     ));
 
     // Degraded policy (C02): a device that fails terminally stops, but the
@@ -688,6 +696,7 @@ pub(crate) struct SourceFactory {
     stats: Arc<RunStats>,
     dedupe_skew: Duration,
     planning: kyubi_adapter_contract::configuration::PlanningPolicy,
+    clock: crate::engine_ports::Clock,
 }
 impl SourceFactory {
     pub(crate) fn build_packages(
@@ -738,7 +747,7 @@ impl SourceFactory {
                     lifecycle:Some(kyubi_core::source_lifecycle::SourceLifecycle {
                         by, device:observed.id.clone(),origin,selected,
                         history:floor.map(|seq|kyubi_core::source_lifecycle::SourceHistory::Since(kyubi_core::RecordRef {log:LogId::raw(context.edge.clone()),seq})).unwrap_or(kyubi_core::source_lifecycle::SourceHistory::Legacy),
-                        at:crate::log_view::now(),transition:kyubi_core::source_lifecycle::SourceTransition::Opened,
+                        at:context.clock.now(),transition:kyubi_core::source_lifecycle::SourceTransition::Opened,
                     }),
                     run,last_seen:earlier.into_iter().collect(),observer:observed.clone(),
                     log:LogId::raw(context.edge.clone()),alarms:context.sink.clone(),
@@ -763,7 +772,7 @@ impl SourceFactory {
                     },plan_capacity:context.planning.max_chunks,retry_limit:policy.retry_limit,
                 },stop.clone()));
                 let Some(batches)=context.source_batches.upgrade() else{return FeedOutcome::Done;};
-                let outcome=feed(source,observed,live,batches,stop.clone(),LogId::raw(context.edge),context.sink).await;
+                let outcome=feed(source,observed,live,batches,stop.clone(),FeedTo{log:LogId::raw(context.edge),alarms:context.sink,clock:context.clock.clone()}).await;
                 stop.cancel();
                 let _=backfill.await;
                 outcome
@@ -773,15 +782,22 @@ impl SourceFactory {
     }
 }
 
+/// Where a feed seals and reports: its log, the alarm sink and the engine's clock.
+struct FeedTo {
+    log: LogId,
+    alarms: Arc<dyn AlarmSink>,
+    clock: crate::engine_ports::Clock,
+}
+
 async fn feed<S: Source + 'static>(
     mut source: S,
     state: Arc<DeviceState>,
     to_log: mpsc::Sender<Record>,
     batches: mpsc::Sender<crate::run_reload::AuditRequest>,
     stop: CancellationToken,
-    log: LogId,
-    alarms: Arc<dyn AlarmSink>,
+    to: FeedTo,
 ) -> FeedOutcome {
+    let FeedTo { log, alarms, clock } = to;
     let connected = tokio::select! {
         biased;
         () = stop.cancelled() => return FeedOutcome::Done,
@@ -844,7 +860,7 @@ async fn feed<S: Source + 'static>(
                         .sealed_through
                         .store(position.at.get(), Ordering::Release);
                     if let Err(error) = receipt.sealed(position) {
-                        return terminal(&state, &log, alarms.as_ref(), error);
+                        return terminal(&state, &log, alarms.as_ref(), error, clock.now());
                     }
                     continue;
                 }
@@ -860,6 +876,7 @@ async fn feed<S: Source + 'static>(
                             kyubi_core::SourceError::Configuration(
                                 format!("Source failure record was not sealed: {error}").into(),
                             ),
+                            clock.now(),
                         );
                     }
                     continue;
@@ -871,7 +888,7 @@ async fn feed<S: Source + 'static>(
                         .fetch_add(reading.payload.as_bytes().len() as u64, Ordering::Relaxed);
                     state
                         .last_received
-                        .store(crate::log_view::now().get(), Ordering::Release);
+                        .store(clock.now().get(), Ordering::Release);
                 }
                 if let SourceEvent::Gap(gap) = &mut event
                     && gap.cause == GapCause::Downtime
@@ -901,12 +918,14 @@ async fn feed<S: Source + 'static>(
                 }
                 state.note(hint, channel);
             }
-            Err(e) if e.is_terminal() => return terminal(&state, &log, alarms.as_ref(), e),
+            Err(e) if e.is_terminal() => {
+                return terminal(&state, &log, alarms.as_ref(), e, clock.now());
+            }
             Err(e) => tracing::error!(device = %state.id, "{:#}", anyhow::Error::new(e)),
         }
     }
     match initial_terminal {
-        Some(error) => terminal(&state, &log, alarms.as_ref(), error),
+        Some(error) => terminal(&state, &log, alarms.as_ref(), error, clock.now()),
         None => FeedOutcome::Done,
     }
 }
@@ -919,6 +938,7 @@ fn terminal(
     log: &LogId,
     alarms: &dyn AlarmSink,
     error: kyubi_core::SourceError,
+    now: TimestampMs,
 ) -> FeedOutcome {
     let message = format!("device {}: {:#}", state.id, anyhow::Error::new(error));
     state.fail();
@@ -930,7 +950,7 @@ fn terminal(
             log: log.clone(),
             device: state.id.clone(),
         },
-        raised_at: crate::log_view::now(),
+        raised_at: now,
     });
     tracing::error!("{message}");
     FeedOutcome::Terminal(message)
@@ -947,6 +967,7 @@ struct SealInputs {
     runtime_requests: mpsc::Receiver<crate::run_reload::AuditRequest>,
     business_requests: mpsc::Receiver<crate::run_business::Request>,
     business_index: kyubi_business::business::DurableIndex,
+    clock: crate::engine_ports::Clock,
 }
 async fn seal(
     mut wal: WalWriter<Sealing>,
@@ -962,6 +983,7 @@ async fn seal(
         mut runtime_requests,
         mut business_requests,
         mut business_index,
+        clock,
     } = inputs;
     let mut business_open = true;
     let mut runtime_open = true;
@@ -985,12 +1007,12 @@ async fn seal(
                     let live=from_sources.len();
                     for _ in 0..live {
                         let Ok(record)=from_sources.try_recv() else{break};
-                        if let Some(batch)=push_boundary(&mut batcher,record)? && let Err(e)=append(&mut wal,batch,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                        if let Some(batch)=push_boundary(&mut batcher,record,clock.now())? && let Err(e)=append(&mut wal,batch,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     }
                     let history=from_backfill.len();
                     for _ in 0..history {
                         let Ok(output)=from_backfill.try_recv() else{break};
-                        if let Some(batch)=push_boundary(&mut batcher,into_record(output)?)? && let Err(e)=append(&mut wal,batch,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                        if let Some(batch)=push_boundary(&mut batcher,into_record(output)?,clock.now())? && let Err(e)=append(&mut wal,batch,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     }
                     let pending=batcher.take();
                     if !pending.is_empty() && let Err(e)=append(&mut wal,pending,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
@@ -1005,7 +1027,7 @@ async fn seal(
             batch = batcher.next_batch(&mut from_sources) => match batch {
                 None => break,
                 Some(Ok(batch)) => batch,
-                Some(Err(too_big)) => match loss_gap(&too_big.record, crate::log_view::now()) {
+                Some(Err(too_big)) => match loss_gap(&too_big.record, clock.now()) {
                     // The record is too large to ever store, but it must not
                     // vanish: seal a loss gap keeping its channel and time, so
                     // the absence is explicit (store first, silence is
@@ -1083,11 +1105,15 @@ async fn seal(
     Ok(wal)
 }
 
-fn push_boundary(batcher: &mut Batcher, record: Record) -> anyhow::Result<Option<Vec<Record>>> {
+fn push_boundary(
+    batcher: &mut Batcher,
+    record: Record,
+    now: TimestampMs,
+) -> anyhow::Result<Option<Vec<Record>>> {
     match batcher.push(record, tokio::time::Instant::now()) {
         Ok(batch) => Ok(batch),
         Err(too_big) => {
-            let gap = loss_gap(&too_big.record, crate::log_view::now())
+            let gap = loss_gap(&too_big.record, now)
                 .ok_or_else(|| anyhow!("oversized metadata at runtime boundary"))?;
             tracing::error!("{too_big}; sealing an overflow gap at runtime boundary");
             Ok(batcher
@@ -1365,6 +1391,7 @@ async fn status_lines(
     devices: crate::run_sources::States,
     stats: Arc<RunStats>,
     stop: CancellationToken,
+    clock: crate::engine_ports::Clock,
 ) {
     let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
     loop {
@@ -1388,7 +1415,7 @@ async fn status_lines(
         println!(
             "{}",
             status_line(
-                crate::log_view::now(),
+                clock.now(),
                 &totals(&counters, &alarms),
                 alarms.dropped(),
                 &links
@@ -1552,6 +1579,7 @@ mod tests {
                 runtime_requests: mpsc::channel(1).1,
                 business_requests: mpsc::channel(1).1,
                 business_index: kyubi_business::business::DurableIndex::new(100),
+                clock: crate::engine_ports::system_clock(),
             },
             Arc::new(Recent::default()),
             counters.clone(),
@@ -1715,8 +1743,11 @@ mod tests {
             to_log,
             mpsc::channel(1).0,
             CancellationToken::new(),
-            raw_log(),
-            Arc::new(alarms.clone()),
+            FeedTo {
+                log: raw_log(),
+                alarms: Arc::new(alarms.clone()),
+                clock: crate::engine_ports::system_clock(),
+            },
         )
         .await;
         assert!(matches!(outcome, FeedOutcome::Terminal(_)));
@@ -1758,8 +1789,11 @@ mod tests {
             to_log,
             mpsc::channel(1).0,
             CancellationToken::new(),
-            raw_log(),
-            quiet(),
+            FeedTo {
+                log: raw_log(),
+                alarms: quiet(),
+                clock: crate::engine_ports::system_clock(),
+            },
         )
         .await;
         match outcome {
@@ -1784,8 +1818,11 @@ mod tests {
             to_log,
             mpsc::channel(1).0,
             CancellationToken::new(),
-            raw_log(),
-            quiet(),
+            FeedTo {
+                log: raw_log(),
+                alarms: quiet(),
+                clock: crate::engine_ports::system_clock(),
+            },
         )
         .await
         {
@@ -1815,8 +1852,11 @@ mod tests {
             to_log,
             mpsc::channel(1).0,
             stop.clone(),
-            raw_log(),
-            quiet(),
+            FeedTo {
+                log: raw_log(),
+                alarms: quiet(),
+                clock: crate::engine_ports::system_clock(),
+            },
         ));
         stop.cancel();
         assert!(matches!(handle.await.unwrap(), FeedOutcome::Done));
@@ -1868,8 +1908,11 @@ mod tests {
             to_log,
             mpsc::channel(1).0,
             CancellationToken::new(),
-            LogId::raw(EdgeId::new("fixture").unwrap()),
-            Arc::new(kyubi_core::testing::RecordingAlarms::default()),
+            FeedTo {
+                log: LogId::raw(EdgeId::new("fixture").unwrap()),
+                alarms: Arc::new(kyubi_core::testing::RecordingAlarms::default()),
+                clock: crate::engine_ports::system_clock(),
+            },
         )
         .await;
         assert!(matches!(outcome, FeedOutcome::Terminal(_)));
@@ -1908,8 +1951,11 @@ mod tests {
             mpsc::channel(1).0,
             audit,
             CancellationToken::new(),
-            raw_log(),
-            Arc::new(alarms.clone()),
+            FeedTo {
+                log: raw_log(),
+                alarms: Arc::new(alarms.clone()),
+                clock: crate::engine_ports::system_clock(),
+            },
         ));
         let request = requests.recv().await.unwrap();
         assert!(
