@@ -106,7 +106,10 @@ mod tests {
         assert!(!policy.contains("allow-same-origin"), "{policy}");
         // The screen itself may frame only this origin and is framed by nobody.
         let app = header(&serve("/"), header::CONTENT_SECURITY_POLICY).unwrap_or_default();
-        assert!(app.contains("frame-src 'self'") && app.contains("frame-ancestors 'none'"), "{app}");
+        assert!(
+            app.contains("frame-src 'self'") && app.contains("frame-ancestors 'none'"),
+            "{app}"
+        );
     }
 
     #[test]
