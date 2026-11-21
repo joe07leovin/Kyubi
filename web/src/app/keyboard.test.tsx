@@ -68,10 +68,11 @@ describe('the six goal steps by keyboard alone', () => {
     await user.keyboard('good-token{Enter}');
     await screen.findByRole('navigation', { name: en.nav.label });
 
-    // 1 and 2: sources and whether each reads; latest readings with meaning, unit and quality.
-    await tabTo(user, en.nav.sources, true);
+    // 1 and 2: sources and whether each reads (the Site), latest readings with meaning, unit and
+    // quality (the source's Signals).
+    await tabTo(user, en.nav.site, true);
     await user.keyboard('{Enter}');
-    await tabTo(user, en.sources.expand('press-1'));
+    await tabTo(user, en.site.open('press-1'));
     await user.keyboard('{Enter}');
     expect(await screen.findByText('press-1 M:7')).toBeTruthy();
     expect(screen.getByText('degC')).toBeTruthy();
@@ -109,9 +110,9 @@ describe('the six goal steps by keyboard alone', () => {
     expect(await screen.findByText(en.model.unsureEmpty)).toBeTruthy();
 
     // 6: the reading now shows under its meaning.
-    await tabTo(user, en.nav.sources);
+    await tabTo(user, en.nav.site);
     await user.keyboard('{Enter}');
-    await tabTo(user, en.sources.expand('press-1'));
+    await tabTo(user, en.site.open('press-1'));
     await user.keyboard('{Enter}');
     expect(await screen.findByText(meaning)).toBeTruthy();
   }, JOURNEY_TIMEOUT_MS);

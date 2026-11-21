@@ -20,6 +20,7 @@ pub(crate) struct PlantSettings {
     pub review_ms: NonZeroU64,
     pub unsure_tags: NonZeroUsize,
     pub jobs: NonZeroUsize,
+    pub cell_bytes: NonZeroUsize,
 }
 
 const DEVICE: &str = "simulated-source";
@@ -75,6 +76,8 @@ struct State {
     version: u64,
     tags: Vec<Tag>,
     reviews: BTreeMap<[u8; 32], (Caller, MappingEdit, u64, i64)>,
+    setup: SetupDraft,
+    setup_reviews: BTreeMap<[u8; 32], (Caller, SetupEdit, Digest)>,
     jobs: BTreeMap<Name, (Caller, Progress)>,
     next_job: u64,
 }
@@ -155,6 +158,8 @@ impl Plant {
                 version: 1,
                 tags,
                 reviews: BTreeMap::new(),
+                setup: SetupDraft::default(),
+                setup_reviews: BTreeMap::new(),
                 jobs: BTreeMap::new(),
                 next_job: 1,
             }),
@@ -581,6 +586,11 @@ impl Plant {
                 }];
                 page(&words, after.as_ref(), *limit).map(LookReply::UnknownWords)
             }
+            LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices())),
+            LookQuery::SetupDraft {} => Ok(LookReply::SetupDraft(SetupDraftView {
+                view: Self::setup_view(&state)?,
+                draft: state.setup.clone(),
+            })),
             _ => Err(Error::Unsupported),
         }
     }
@@ -764,6 +774,216 @@ impl Plant {
                 }
             }
             state.version += 1;
+            Progress::Complete { result: None }
+        };
+        let id = Name::new(format!("simulated-change-{}", state.next_job))?;
+        state.next_job += 1;
+        state.jobs.insert(id.clone(), (caller.clone(), progress));
+        Ok(JobHandle { id })
+    }
+
+    /// Fixture schema packs; fixture words only.
+    fn choices() -> SetupChoices {
+        SetupChoices {
+            schemas: vec![
+                SchemaChoice {
+                    id: "simulated-plant".into(),
+                    levels: vec![
+                        "Site".into(),
+                        "Area".into(),
+                        "Machine".into(),
+                        "Signal".into(),
+                    ],
+                    example: "simulated-site/press-hall/press-1/temperature".into(),
+                    in_use: true,
+                },
+                SchemaChoice {
+                    id: "simulated-flat".into(),
+                    levels: vec![],
+                    example: "D:100".into(),
+                    in_use: false,
+                },
+            ],
+            adapters: [
+                (
+                    Direction::In,
+                    "simulated-reader",
+                    "Simulated reader",
+                    "Reads the simulated press over its address and port.",
+                ),
+                (
+                    Direction::Out,
+                    "simulated-sender",
+                    "Simulated sender",
+                    "Sends sealed readings to the simulated broker.",
+                ),
+            ]
+            .into_iter()
+            .map(|(direction, id, label, description)| AdapterChoice {
+                direction,
+                id: id.into(),
+                version: "1.0.0".into(),
+                setup: Self::fixture_setup(id, label, description),
+            })
+            .collect(),
+            collector: Some("simulated-edge".into()),
+        }
+    }
+
+    /// Fixture setup fields: an address, a port and a password reference.
+    #[allow(clippy::expect_used, reason = "fixed fixture data")]
+    fn fixture_setup(
+        id: &str,
+        label: &str,
+        description: &str,
+    ) -> kyubi_core::connection_setup::SetupAdapter {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "label": label, "description": description, "actions": [],
+            "fields": [
+                {"id": "host", "label": "Address", "help": "The device's address on the plant network.", "required": true, "max_bytes": 64, "kind": {"type": "text"}, "default": "127.0.0.1"},
+                {"id": "port", "label": "Port", "help": "", "required": true, "max_bytes": 5, "kind": {"type": "unsigned", "min": 1, "max": 65535, "unit": ""}, "default": "5020"},
+                {"id": "password", "label": "Password", "help": "Kept in Kyubi's secret store; never shown again.", "required": false, "max_bytes": 128, "kind": {"type": "reference"}}
+            ]
+        }))
+        .expect("valid fixture setup")
+    }
+
+    /// Fixture browse: four points, as the simulated press declares them.
+    #[allow(clippy::expect_used, reason = "fixed fixture data")]
+    fn fixture_points() -> Vec<FoundPoint> {
+        ["D:100", "D:101", "D:102", "M:7"]
+            .into_iter()
+            .map(|address| FoundPoint {
+                channel: serde_json::from_value(serde_json::json!({"protocol": {"namespace": "simulated"}, "address": address, "encoding": "u16be"}))
+                    .expect("valid fixture channel"),
+                name: None,
+                group: Some(if address.starts_with('M') { "Bits" } else { "Words" }.into()),
+            })
+            .collect()
+    }
+
+    fn setup_view(state: &State) -> Result<Digest, Error> {
+        Ok(digest(
+            &serde_json::to_vec(&state.setup).map_err(|_| Error::Unavailable)?,
+        ))
+    }
+
+    /// The simulated set-up draft: the same edit rules as the engine, held in memory.
+    pub(crate) fn setup_review(
+        &self,
+        caller: &Caller,
+        change: &SetupChange,
+    ) -> Result<ReviewResult, Error> {
+        let person = caller.person.as_ref().ok_or(Error::Unauthorized)?;
+        let edit = change.edit.as_ref().ok_or(Error::Unsupported)?;
+        if change.resource != SetupResource::Draft || change.candidate.id.as_str() != "setup-draft"
+        {
+            return Err(Error::NotFound);
+        }
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        let view = Self::setup_view(&state)?;
+        if change.candidate.digest != view {
+            return Err(Error::Conflict);
+        }
+        if let SetupEdit::Schema { pack } = edit
+            && !Self::choices().schemas.iter().any(|s| &s.id == pack)
+        {
+            return Err(Error::NotFound);
+        }
+        state.setup.edited(
+            edit,
+            person,
+            self.settings.at_ms,
+            self.settings.cell_bytes,
+            &Self::choices().adapters,
+        )?;
+        if state.setup_reviews.len() >= self.settings.jobs.get() {
+            return Err(Error::TryLater);
+        }
+        let mut hasher = Sha256::new();
+        hasher.update(view.0.as_bytes());
+        hasher.update(serde_json::to_vec(&(caller, edit)).map_err(|_| Error::InvalidRequest)?);
+        hasher.update((state.setup_reviews.len() as u64).to_be_bytes());
+        let key: [u8; 32] = hasher.finalize().into();
+        state
+            .setup_reviews
+            .insert(key, (caller.clone(), edit.clone(), view));
+        Ok(ReviewResult::Ready(Review {
+            digest: Digest(kyubi_core::Hash32::from_bytes(key)),
+            expires_at_ms: self
+                .settings
+                .at_ms
+                .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
+            approval_required: false,
+        }))
+    }
+
+    pub(crate) fn setup_apply(
+        &self,
+        caller: &Caller,
+        reviewed: &Apply,
+    ) -> Result<JobHandle, Error> {
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        let key = *reviewed.digest.0.as_bytes();
+        match state.setup_reviews.get(&key) {
+            Some((owner, ..)) if owner == caller && reviewed.approvals.is_empty() => {}
+            _ => return Err(Error::UnknownReview),
+        }
+        if state.jobs.len() >= self.settings.jobs.get() {
+            return Err(Error::TryLater);
+        }
+        let (_, edit, view) = state
+            .setup_reviews
+            .remove(&key)
+            .ok_or(Error::UnknownReview)?;
+        let person = caller.person.as_ref().ok_or(Error::Unauthorized)?;
+        let progress = if view != Self::setup_view(&state)? {
+            Progress::Failed {
+                error: Error::Conflict,
+            }
+        } else {
+            state.setup = match &edit {
+                // A simulated device: it answers on 127.0.0.1 only.
+                SetupEdit::Browse { id } => state.setup.browsed(id, Self::fixture_points())?,
+                SetupEdit::Test { id } => {
+                    let host = state
+                        .setup
+                        .connection(id)
+                        .and_then(|c| c.values.get("host").cloned());
+                    let ok = host.as_deref() == Some("127.0.0.1");
+                    state.setup.tested(
+                        id,
+                        DraftTest {
+                            at_ms: self.settings.at_ms,
+                            ok,
+                            cause: (!ok).then(|| "connect failed: connection refused".into()),
+                            settings: Self::setup_view(&state)?,
+                        },
+                    )?
+                }
+                SetupEdit::Sign {} => {
+                    state.setup.edited(
+                        &edit,
+                        person,
+                        self.settings.at_ms,
+                        self.settings.cell_bytes,
+                        &Self::choices().adapters,
+                    )?;
+                    state.setup.signing(DraftSign {
+                        by: person.as_str().to_owned(),
+                        at_ms: self.settings.at_ms,
+                        ok: true,
+                        cause: None,
+                    })
+                }
+                _ => state.setup.edited(
+                    &edit,
+                    person,
+                    self.settings.at_ms,
+                    self.settings.cell_bytes,
+                    &Self::choices().adapters,
+                )?,
+            };
             Progress::Complete { result: None }
         };
         let id = Name::new(format!("simulated-change-{}", state.next_job))?;

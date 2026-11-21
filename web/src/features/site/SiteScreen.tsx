@@ -1,0 +1,165 @@
+// Site: one site as one screen with tabs (v27 site.html, site-in/out/kept/writes.html).
+// Overview: each source its own box and arrow into Kyubi, each output its own box and arrow out,
+// every arrow with its own state; the machines below; the selected box at the right. In and Out:
+// the boxes at the left, the picked one in full at the right. Kept: the sealed log on this box.
+// Writes is not in this version: one tab, marked soon.
+import { icons } from '../../app/icons';
+import { useEngine, usePoll } from '../../app/engine';
+import { Show } from '../../app/Polled';
+import { siteName, useSite } from '../../app/site';
+import { useUrlState } from '../../app/url';
+import type { SourcesView } from '../../api/types';
+import { AdapterIcon } from '../../components/AdapterIcon';
+import { Age } from '../../components/Age';
+import { DetailList } from '../../components/DetailList';
+import { EmptyState } from '../../components/EmptyState';
+import { ScreenHeader } from '../../components/ScreenHeader';
+import { SiteFlow } from '../../components/SiteFlow';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Table } from '../../components/Table';
+import { ViewTabs } from '../../components/ViewTabs';
+import { en } from '../../strings/en';
+import { outputEnd, sideSummary, sourceEnd, tone } from './flow';
+import { Kept, Outbound, Inbound } from './SiteParts';
+
+const t = en.site;
+type TabId = keyof typeof t.tabs;
+const isTab = (value: string): value is TabId => Object.keys(t.tabs).includes(value);
+
+export function SiteScreen() {
+  const [state] = useSite();
+  const [asked, setTab] = useUrlState('tab', 'overview');
+  const tab: TabId = isTab(asked) ? asked : 'overview';
+  const view = state.kind === 'ready' ? state.data : null;
+  const title = view === null ? en.nav.site : siteName(view);
+  return <>
+    <ScreenHeader title={title} />
+    <ViewTabs
+      label={t.sections}
+      selected={tab}
+      onSelect={setTab}
+      tabs={[
+        { id: 'overview', label: t.tabs.overview },
+        { id: 'in', label: t.tabs.in, count: view === null ? undefined : view.sources.length + view.not_shown },
+        { id: 'out', label: t.tabs.out, count: view === null ? undefined : view.overview.outputs.length + view.overview.outputs_not_shown },
+        // Kept shows the sealed log's size: without a measurement there is nothing to show.
+        ...(view !== null && view.overview.log_bytes === null ? [] : [{ id: 'kept' as const, label: t.tabs.kept }]),
+        { id: 'writes', label: t.tabs.writes, soon: t.soon },
+      ]}
+    />
+    <Show state={state}>
+      {(data, at) => tab === 'in' ? <Inbound view={data} at={at} />
+        : tab === 'out' ? <Outbound view={data} at={at} />
+        : tab === 'kept' ? <Kept view={data} at={at} />
+        : <Overview view={data} at={at} />}
+    </Show>
+  </>;
+}
+
+function Overview({ view, at }: { readonly view: SourcesView; readonly at: number }) {
+  const { settings } = useEngine();
+  const [selected, setSelected] = useUrlState('selected');
+  const ins = view.sources.map((s) => sourceEnd(s, at, settings.stale_after_ms));
+  const outs = view.overview.outputs.map((o) => outputEnd(o, at));
+  const chosen = selected !== '' ? selected : (ins[0]?.id ?? outs[0]?.id ?? '');
+  return <>
+    <SiteFlow
+      inbound={{ title: t.boxes(t.in, ins.length + view.not_shown), summary: sideSummary(ins), ends: ins, empty: t.noSources, add: { label: t.addSource, href: '#/setup?step=sources', primary: true } }}
+      outbound={{ title: t.boxes(t.out, outs.length + view.overview.outputs_not_shown), summary: sideSummary(outs), ends: outs, empty: t.noOutputs, add: { label: t.addOutput, href: '#/setup?step=outputs' } }}
+      hub={<Hub view={view} />}
+      selected={chosen}
+      onSelect={setSelected}
+    />
+    <div className="site-lower">
+      <Machines />
+      <Selected view={view} id={chosen} at={at} />
+    </div>
+  </>;
+}
+
+/** Kyubi itself: what it holds for this site, each part one line. */
+function Hub({ view }: { readonly view: SourcesView }) {
+  const o = view.overview;
+  return <>
+    <div className="hub-head"><strong>{t.kyubi}</strong><span className="mono">{en.list([o.collector, siteName(view)])}</span></div>
+    <ul className="plain hub-parts">
+      <li>{icons.model}<span>{t.model}<small>{t.modelLine(o.assets, o.named)}</small></span>{o.needs_naming > 0 ? <a href="#/model?tab=naming">{t.uncertain(o.needs_naming)}</a> : <span />}</li>
+    </ul>
+    <p className="hub-sec">{t.kept}</p>
+    <ul className="plain hub-parts">
+      <li>{icons.site}<span>{t.log}<small>{t.logHere}</small></span>{o.log_bytes === null || o.capacity_bytes === null ? <span /> : <a className="figure" href="#/site?tab=kept">{en.r2.storage(o.log_bytes, o.capacity_bytes)}</a>}</li>
+    </ul>
+  </>;
+}
+
+function Machines() {
+  const { settings } = useEngine();
+  const [state] = usePoll((client, signal) => client.machines({ after: null, limit: settings.page_items }, signal), 'machines:site');
+  return (
+    <section className="site-machines" aria-labelledby="site-machines">
+      <div className="region-head"><h2 id="site-machines" className="caption">{t.machines}</h2><a href="#/model">{t.openModel}</a></div>
+      <Show state={state}>
+        {(view) => view.page.items.length === 0 ? <EmptyState text={t.noMachines} /> : (
+          <Table
+            density="compact"
+            caption={t.machines}
+            rows={view.page.items}
+            rowKey={(m) => m.node.id}
+            columns={[
+              { key: 'machine', header: t.machineColumns.machine, cell: (m) => m.node.label },
+              { key: 'kind', header: t.machineColumns.kind, cell: (m) => <span className="help">{m.kind ?? en.r3.noType}</span> },
+              { key: 'place', header: t.machineColumns.place, cell: (m) => <span className="help">{m.place || en.r3.noPlace}</span> },
+              { key: 'signals', header: t.machineColumns.signals, align: 'end', cell: (m) => <span className="figure">{en.count(m.node.measures)}</span> },
+            ]}
+          />
+        )}
+      </Show>
+    </section>
+  );
+}
+
+/** The selected box, at the right: what it speaks, where, and how it is doing. */
+function Selected({ view, id, at }: { readonly view: SourcesView; readonly id: string; readonly at: number }) {
+  const { settings } = useEngine();
+  const source = view.sources.find((s) => `source:${s.source}` === id);
+  const output = view.overview.outputs.find((o) => `output:${o.id}` === id);
+  const f = t.facts;
+  if (source !== undefined) {
+    const end = sourceEnd(source, at, settings.stale_after_ms);
+    return (
+      <aside className="site-detail" aria-label={t.selected(t.in)}>
+        <p className="caption">{t.selected(t.in)}</p>
+        <h2 className="detail-name"><AdapterIcon />{source.source}</h2>
+        <DetailList rows={[
+          { label: f.state, value: <StatusBadge tone={tone(end.state)} label={t.states[end.state]} /> },
+          { label: f.speaks, value: source.profile?.protocol ?? null },
+          { label: f.address, value: source.profile?.address == null ? null : <span className="mono">{source.profile.address}</span> },
+          { label: f.tags, value: <span className="figure">{en.count(source.profile?.tags ?? 0)}</span> },
+          { label: f.last, value: source.last_received_ms === null ? null : <Age at={source.last_received_ms} now={at} /> },
+          { label: f.received, value: <span className="figure">{en.count(source.received)}</span> },
+        ]} />
+        {source.cause === null ? null : <p className="field-problem">{source.cause}</p>}
+        <a href={`#/site?tab=in&selected=${encodeURIComponent(id)}`}>{t.open(source.source)}</a>
+      </aside>
+    );
+  }
+  if (output !== undefined) {
+    const end = outputEnd(output, at);
+    return (
+      <aside className="site-detail" aria-label={t.selected(t.out)}>
+        <p className="caption">{t.selected(t.out)}</p>
+        <h2 className="detail-name"><AdapterIcon />{output.id}</h2>
+        <DetailList rows={[
+          { label: f.state, value: <StatusBadge tone={tone(end.state)} label={t.states[end.state]} /> },
+          { label: f.speaks, value: output.profile.protocol },
+          { label: f.address, value: output.profile.address === null ? null : <span className="mono">{output.profile.address}</span> },
+          { label: f.backlog, value: output.backlog === null ? null : <span className="figure">{en.count(output.backlog)}</span> },
+          { label: f.delivered, value: output.at_ms === null ? null : <Age at={output.at_ms} now={at} /> },
+        ]} />
+        {output.cause === null ? null : <p className="field-problem">{output.cause}</p>}
+        <a href={`#/site?tab=out&selected=${encodeURIComponent(id)}`}>{t.open(output.id)}</a>
+      </aside>
+    );
+  }
+  return <aside className="site-detail"><EmptyState text={t.pick} /></aside>;
+}

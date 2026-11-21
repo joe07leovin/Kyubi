@@ -16,6 +16,16 @@ fn digest() -> Digest {
 }
 
 fn samples() -> serde_json::Value {
+    let connection = DraftConnection {
+        id: "press-1".into(),
+        adapter: "reader".into(),
+        version: "1.0.0".into(),
+        values: BTreeMap::from([("host".to_owned(), "127.0.0.1".to_owned()), ("password".to_owned(), secret_reference("press-1", "password"))]),
+        secrets: BTreeMap::from([("password".to_owned(), DraftChange { by: "engineer".into(), at_ms: 2 })]),
+        points: vec!["D:100".into()],
+        found: vec![FoundPoint { channel: serde_json::from_value(serde_json::json!({"protocol": {"namespace": "fixture"}, "address": "D:100", "encoding": "u16be"})).unwrap(), name: Some("TT100".into()), group: Some("Words".into()) }],
+        test: Some(DraftTest { at_ms: 3, ok: false, cause: Some("connect failed".into()), settings: digest() }),
+    };
     let page = |items: serde_json::Value| serde_json::json!({ "items": items, "next": "10" });
     let tag = TagRef {
         device: "press-1".into(),
@@ -113,6 +123,9 @@ fn samples() -> serde_json::Value {
             after: None,
             limit: NonZeroUsize::MIN,
         },
+        LookQuery::SetupDraft {},
+        LookQuery::Viewer {},
+        LookQuery::SetupChoices {},
     ];
     serde_json::json!({
         "errors": Error::ALL,
@@ -171,6 +184,35 @@ fn samples() -> serde_json::Value {
         "queries": queries,
         "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()) },
         "edits": edits,
+        "setup_drafts": [
+            SetupDraftView { view: digest(), draft: SetupDraft::default() },
+            SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), schema: Some("isa95".into()), sources: vec![connection.clone()], outputs: vec![DraftConnection { id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
+        ],
+        "setup_choices": SetupChoices { schemas: vec![SchemaChoice { id: "isa95".into(), levels: vec!["Enterprise".into(), "Site".into()], example: "demo-company/site".into(), in_use: true }], adapters: vec![AdapterChoice { direction: Direction::In, id: "reader".into(), version: "1.0.0".into(), setup: serde_json::from_value(serde_json::json!({
+            "id": "reader", "label": "Reader", "description": "Reads a press", "actions": [],
+            "fields": [
+                {"id": "host", "label": "Address", "help": "IP", "required": true, "max_bytes": 64, "kind": {"type": "text"}, "default": "127.0.0.1"},
+                {"id": "url", "label": "Endpoint", "help": "", "required": false, "max_bytes": 64, "kind": {"type": "endpoint"}},
+                {"id": "port", "label": "Port", "help": "", "required": true, "max_bytes": 5, "kind": {"type": "unsigned", "min": 1, "max": 65535, "unit": "port"}},
+                {"id": "every", "label": "Every", "help": "", "required": false, "max_bytes": 8, "kind": {"type": "decimal", "min": 0.1, "max": 60.0, "unit": "s"}},
+                {"id": "tls", "label": "TLS", "help": "", "required": false, "max_bytes": 5, "kind": {"type": "boolean"}},
+                {"id": "mode", "label": "Mode", "help": "", "required": false, "max_bytes": 8, "kind": {"type": "choice", "options": [{"value": "a", "label": "A"}]}},
+                {"id": "password", "label": "Password", "help": "", "required": false, "max_bytes": 64, "kind": {"type": "reference"}}
+            ]
+        })).unwrap() }], collector: Some("edge-1".into()) },
+        "setup_edits": [
+            SetupEdit::SiteName { name: "Cork packaging".into() },
+            SetupEdit::Schema { pack: "isa95".into() },
+            SetupEdit::Add { direction: Direction::In, id: "press-1".into(), adapter: "reader".into(), version: "1.0.0".into() },
+            SetupEdit::Settings { id: "press-1".into(), values: BTreeMap::from([("port".to_owned(), "502".to_owned())]) },
+            SetupEdit::Points { id: "press-1".into(), points: vec!["D:100".into()] },
+            SetupEdit::Test { id: "press-1".into() },
+            SetupEdit::Browse { id: "press-1".into() },
+            SetupEdit::Remove { id: "press-1".into() },
+            SetupEdit::Sign {},
+        ],
+        "viewer": ViewerView { person: Some("engineer".into()), role: Some("operator".into()), roles: vec!["operator".into(), "viewer".into()] },
+        "setup_change": SetupChange { resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },
         "review": ReviewResult::Ready(Review { digest: digest(), expires_at_ms: 5, approval_required: false }),
         "apply": Apply { digest: digest(), approvals: vec![] },
         "job": JobHandle { id: name("change-1") },

@@ -14,6 +14,8 @@ export interface Engine {
   readonly now: () => number;
   readonly answered: (at: number) => void;
   readonly lost: () => void;
+  /** End this session: forget the token and every cached answer. */
+  readonly logout?: (() => void) | undefined;
 }
 
 export const EngineContext = createContext<Engine | null>(null);

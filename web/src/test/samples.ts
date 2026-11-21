@@ -81,3 +81,59 @@ export const measures = { machine: null, view: 'view-1', node: plant.page.items[
 export const machine = { node: { measures: 1, id: 'm1', level: 'owner', label: 'Press 1', class: 'press', children: 1 }, place: 'Packaging hall', schema: 'company-schema', kind: 'press', requirements: ['press must have temperature'] };
 export const machines = { view: 'view-1', total: 1, places: 1, page: { items: [machine], next: null } };
 export const machineMeasures = { ...measures, machine, node: machine.node, parent: plant.page.items[0] ?? null, page: { next: null, items: measures.page.items.map((item) => ({ ...item, unit: '°C' })) } };
+
+// ---- Rules: sample answers in the shape the Rules screen asks for (the front door does not
+// serve rules yet). Simulator names only.
+export const ruleList: import('../api/types').RulesView = {
+  view: 'rules-1',
+  items: [
+    { id: 'oil-hot-press-busy', name: 'Oil hot while the press is busy', state: 'firing', since_ms: AT - 360_000, summary: 'oil above 60 °C, press running, no work order', cross_site: false, waiting: true },
+    { id: 'oil-hot', name: 'Oil hot on press-1', state: 'running', since_ms: null, summary: 'press-1 oil temperature above 60 °C for 2 min', cross_site: false, waiting: false },
+    { id: 'line-b-predicts', name: 'Line B predicts line A', state: 'paused', since_ms: null, summary: 'Cross-site · line B stops, line A ticket after a day', cross_site: true, waiting: false },
+  ],
+};
+
+export const ruleDetail: import('../api/types').RuleView = {
+  view: 'rule-oil-3',
+  rule: ruleList.items[0] ?? ruleList.items[1] ?? { id: '', name: '', state: 'running', since_ms: null, summary: '', cross_site: false, waiting: false },
+  site: 'Plant',
+  origin: 'ask',
+  version: 3,
+  approved_by: 'engineer',
+  asked: { sentence: 'If the oil on press 1 stays over 60 degrees for two minutes while it is pressing and nobody has a work order on it, raise an alarm and open a ticket.', by: 'operator', at_ms: AT - 3 * 86_400_000 },
+  when: [{ text: 'press-1 oil temperature is above 60 °C for 2 min', detail: 'press-1 · oil temperature', now: '64 °C · 6 min', state: 'met' }],
+  only_if: [
+    { text: 'press-1 is running', detail: 'press-1 · running', now: 'running', state: 'met' },
+    { text: 'No work order is open for press-1', detail: 'Work orders', now: 'none open', state: 'met' },
+  ],
+  then: [
+    { text: 'Raise an alarm', detail: 'high', now: '17:00', state: 'alarm' },
+    { text: 'Open a ticket', detail: 'Maintenance tickets', now: '#4182 · 17:00', state: 'done' },
+    { text: 'After 10 min still on, notify the shift lead', detail: 'shift lead on duty', now: 'in 4 min', state: 'waiting' },
+  ],
+  would_have_fired: null,
+  proposed: {
+    version: 4,
+    asked: 'Only on weekdays, and also watch press-2.',
+    before: [
+      { change: 'same', text: 'When press-1 oil temperature is above 60 °C for 2 min', detail: null, was: null },
+      { change: 'same', text: 'Raise an alarm · open a ticket', detail: null, was: null },
+    ],
+    after: [
+      { change: 'changed', text: 'When press-1 or press-2 oil temperature is above 60 °C for 2 min', detail: 'press-1 · press-2', was: 'press-1' },
+      { change: 'added', text: 'Only on weekdays', detail: 'Mon to Fri, site time', was: null },
+      { change: 'same', text: 'Raise an alarm · open a ticket', detail: null, was: null },
+    ],
+  },
+  versions: [
+    { version: 3, summary: 'Notify the shift lead after 10 min', asked_by: 'operator', approved_by: 'engineer', commit: '4e1a9c2', at_ms: AT - 3 * 86_400_000, running: true, from_git: false },
+    { version: 2, summary: 'Added: no open work order', asked_by: 'operator', approved_by: 'engineer', commit: 'b77d013', at_ms: AT - 8 * 86_400_000, running: false, from_git: false },
+  ],
+  git: { repo: 'plant-rules', branch: 'main', in_sync: true, at_ms: AT - 60_000 },
+  file: { path: 'rules/oil-hot-press-busy.yaml', text: 'rule: oil-hot-press-busy\nversion: 3\nwhen:\n  signal: press-1/oil-temperature\n  above: { value: 60, unit: degC }\n  for: 2m\n' },
+  sites: [
+    { site: 'Plant', box: 'edge', this_site: true, fits: true, note: 'v3 running', state: 'running' },
+    { site: 'Second plant', box: 'edge-2', this_site: false, fits: true, note: 'fits · press-7, press-8', state: 'can be offered' },
+    { site: 'Third plant', box: 'edge-3', this_site: false, fits: false, note: 'missing · no oil temperature at this site', state: "can't run yet" },
+  ],
+};

@@ -81,6 +81,8 @@ Approvals with M1.
 
 ## Milestones
 
+Scope frozen 2026-11-20 (owner): nothing new enters M0 to M6; new ideas go to the parked list.
+
 Each milestone ends with a tutorial the owner follows on the laptop. Dates assume three
 lanes running and are re-estimated when rules 1A1 is back (plus or minus 30 %).
 
@@ -88,7 +90,7 @@ lanes running and are re-estimated when rules 1A1 is back (plus or minus 30 %).
 |---|---|---|---|
 | M0 | Clean base | Code-rules, rules 1A0, stress protocols, Nexo first piece merged; the 20,000-point run loses nothing silently (42); CPU budget at restart (39) | 2026-11-24 |
 | M1 | Rules core | Rules 1A1 and 1A2: five unlike rules on the simulator, results in a database, replay of last week; Sparkplug templates appear as UDTs in Ignition; SQL destinations batch (22) | 2026-12-08 |
-| M2 | Ready to install | Kyubi as a service on Windows and Linux; image, Podman unit, Helm chart; retention "keep N days or N GB", compressed (5, 40); login, roles, single sign-on, audit of changes; in-flight readings kept at a crash (41) | 2026-12-22 |
+| M2 | Ready to install | Kyubi as a service on Windows and Linux; image, Podman unit, Helm chart; Kyubi writes a site's install scripts from its model (Docker Compose, Helm values, Ansible, Terraform; owner 2026-11-20); greenfield starter stack: open-source historian and dashboards (no broker: Kyubi's adapters read directly) as containers next to Kyubi, wired from the site model, the customer owns running them; retention "keep N days or N GB", compressed (5, 40); login, roles, single sign-on, audit of changes; in-flight readings kept at a crash (41) | 2026-12-22 |
 | M3 | Closed loop | Rules 1B (alarms per ISA-18.2, shifts, batches); a real CMMS ticket from a rule, once; a safe setpoint with read-back; OPC UA server presenting the model; standby cold and warm | 2027-01-19 |
 | M4 | Many sites | Nexo second piece: site identity (25), verified copies of several sites, one cross-site rule (site A supplies B); Tulip as a pilot business source | 2027-02-02 |
 | M5 | Pilot-ready | Web screen for the core flows (home, sources, meaning and lineage, approvals, rules, alarms); furnace demo; security design applied (zones and DMZ layout, firewall rule list from config, certificates); signed release with SBOM; outside penetration test booked | 2027-02-16 |
@@ -108,18 +110,20 @@ lanes running and are re-estimated when rules 1A1 is back (plus or minus 30 %).
 ## After the pilot (parked, in this order unless the pilot says otherwise)
 
 Ask with a small scoped model; screens drawn from the model and SCADA import files; DEXPI;
-standby hot and hot-hot; data-diode mode; Terraform and Ansible; Raspberry Pi; NATS; MCP
+standby hot and hot-hot; data-diode mode; Raspberry Pi; NATS; MCP
 access for AI clients; more adapters by demand.
 
 ## Not doing
 
 A pipeline canvas; user scripts as the main way to build logic; our own firewall, bastion or
-data diode; training our own models; compliance certification before the pilot.
+data diode; training large or language models (small plant models on a CPU are in, see
+docs/designs/learning.md); compliance certification before the pilot.
 
 ## Speed rules
 
 - A frozen design before each build; the next design is written while the current piece builds.
-- Codex cloud takes pieces that need the log on a real disk; Claude cloud the rest.
+- Cloud builders cannot run the log's tests (their disks are refused on purpose); pieces that
+  touch the log are proven on the laptop.
 - The laptop only checks and never idles: stress cases first (red within 30 minutes), changed
   crates next, the whole workspace once before merge. The Mac mini checks too from 2026-11-27.
 - A fault found in a check goes back to its builder the same hour with the evidence.

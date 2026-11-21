@@ -3,7 +3,7 @@
 //! crate hands them in with [`main`]. The base names no role.
 
 mod adapter_names;
-mod adapter_settings;
+pub mod adapter_settings;
 mod adapters;
 pub mod behaviour;
 mod browse;
@@ -14,7 +14,7 @@ mod site_settings;
 // Clap turns doc comments into help text, so documenting every field would change the help.
 #[allow(missing_docs)]
 pub mod cli;
-mod connections;
+pub mod connections;
 #[path = "../tests/fixtures/demo_plant.rs"]
 mod demo_plant;
 mod demo_reset;
@@ -46,6 +46,7 @@ pub mod run_kokonoe;
 mod run_recovery;
 mod run_reload;
 mod run_sources;
+pub mod secrets;
 pub mod settings;
 pub mod state;
 mod style;
@@ -78,9 +79,10 @@ pub fn main(program: role::Program) -> ExitCode {
 /// The program's name, as people type it.
 const NAME: &str = "kyubi";
 
+/// The package host for this configuration and edge, as the only browse/probe factory.
 // Only composition constructs the concrete package host. Application workers
 // receive the segregated factory port and own their mutable source sessions.
-fn package_factory(
+pub fn package_factory(
     config: &std::path::Path,
     edge: kyubi_core::EdgeId,
     policy: kyubi_core::configuration::ConfigurationPolicy,
@@ -252,7 +254,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         state::refuse_old_layout(&cli.config)?;
     }
     let credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider> =
-        std::sync::Arc::new(kyubi_security::credentials::Resolver::environment());
+        secrets::resolver(&cli.config);
     if let Some(role::Target::Role {
         commands, matches, ..
     }) = &target

@@ -232,6 +232,15 @@
       "after": null,
       "limit": 1,
       "operation": "unknown_words"
+    },
+    {
+      "operation": "setup_draft"
+    },
+    {
+      "operation": "viewer"
+    },
+    {
+      "operation": "setup_choices"
     }
   ],
   "readings": {
@@ -281,6 +290,263 @@
     "refresh_ms": 2000,
     "stale_after_ms": 15000
   },
+  "setup_change": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "setup-draft"
+    },
+    "edit": {
+      "edit": "site_name",
+      "name": "Cork packaging"
+    },
+    "resource": "draft"
+  },
+  "setup_choices": {
+    "adapters": [
+      {
+        "direction": "in",
+        "id": "reader",
+        "setup": {
+          "actions": [],
+          "description": "Reads a press",
+          "fields": [
+            {
+              "default": "127.0.0.1",
+              "help": "IP",
+              "id": "host",
+              "kind": {
+                "type": "text"
+              },
+              "label": "Address",
+              "max_bytes": 64,
+              "required": true
+            },
+            {
+              "help": "",
+              "id": "url",
+              "kind": {
+                "type": "endpoint"
+              },
+              "label": "Endpoint",
+              "max_bytes": 64,
+              "required": false
+            },
+            {
+              "help": "",
+              "id": "port",
+              "kind": {
+                "max": 65535,
+                "min": 1,
+                "type": "unsigned",
+                "unit": "port"
+              },
+              "label": "Port",
+              "max_bytes": 5,
+              "required": true
+            },
+            {
+              "help": "",
+              "id": "every",
+              "kind": {
+                "max": 60.0,
+                "min": 0.1,
+                "type": "decimal",
+                "unit": "s"
+              },
+              "label": "Every",
+              "max_bytes": 8,
+              "required": false
+            },
+            {
+              "help": "",
+              "id": "tls",
+              "kind": {
+                "type": "boolean"
+              },
+              "label": "TLS",
+              "max_bytes": 5,
+              "required": false
+            },
+            {
+              "help": "",
+              "id": "mode",
+              "kind": {
+                "options": [
+                  {
+                    "label": "A",
+                    "value": "a"
+                  }
+                ],
+                "type": "choice"
+              },
+              "label": "Mode",
+              "max_bytes": 8,
+              "required": false
+            },
+            {
+              "help": "",
+              "id": "password",
+              "kind": {
+                "type": "reference"
+              },
+              "label": "Password",
+              "max_bytes": 64,
+              "required": false
+            }
+          ],
+          "id": "reader",
+          "label": "Reader"
+        },
+        "version": "1.0.0"
+      }
+    ],
+    "collector": "edge-1",
+    "schemas": [
+      {
+        "example": "demo-company/site",
+        "id": "isa95",
+        "in_use": true,
+        "levels": [
+          "Enterprise",
+          "Site"
+        ]
+      }
+    ]
+  },
+  "setup_drafts": [
+    {
+      "draft": {
+        "changed": null,
+        "outputs": [],
+        "parts": {},
+        "schema": null,
+        "signed": null,
+        "site_name": null,
+        "sources": []
+      },
+      "view": "abababababababababababababababababababababababababababababababab"
+    },
+    {
+      "draft": {
+        "changed": {
+          "at_ms": 1,
+          "by": "engineer"
+        },
+        "outputs": [
+          {
+            "adapter": "mqtt-json",
+            "found": [],
+            "id": "uns",
+            "points": [],
+            "secrets": {},
+            "test": null,
+            "values": {},
+            "version": "1.0.0"
+          }
+        ],
+        "parts": {
+          "name": {
+            "at_ms": 1,
+            "by": "engineer"
+          }
+        },
+        "schema": "isa95",
+        "signed": {
+          "at_ms": 4,
+          "by": "engineer",
+          "cause": "Workspace changed during testing; review again",
+          "ok": false
+        },
+        "site_name": "Cork packaging",
+        "sources": [
+          {
+            "adapter": "reader",
+            "found": [
+              {
+                "channel": {
+                  "address": "D:100",
+                  "encoding": "u16be",
+                  "protocol": {
+                    "namespace": "fixture"
+                  }
+                },
+                "group": "Words",
+                "name": "TT100"
+              }
+            ],
+            "id": "press-1",
+            "points": [
+              "D:100"
+            ],
+            "secrets": {
+              "password": {
+                "at_ms": 2,
+                "by": "engineer"
+              }
+            },
+            "test": {
+              "at_ms": 3,
+              "cause": "connect failed",
+              "ok": false,
+              "settings": "abababababababababababababababababababababababababababababababab"
+            },
+            "values": {
+              "host": "127.0.0.1",
+              "password": "kyubi:press_1__password"
+            },
+            "version": "1.0.0"
+          }
+        ]
+      },
+      "view": "abababababababababababababababababababababababababababababababab"
+    }
+  ],
+  "setup_edits": [
+    {
+      "edit": "site_name",
+      "name": "Cork packaging"
+    },
+    {
+      "edit": "schema",
+      "pack": "isa95"
+    },
+    {
+      "adapter": "reader",
+      "direction": "in",
+      "edit": "add",
+      "id": "press-1",
+      "version": "1.0.0"
+    },
+    {
+      "edit": "settings",
+      "id": "press-1",
+      "values": {
+        "port": "502"
+      }
+    },
+    {
+      "edit": "points",
+      "id": "press-1",
+      "points": [
+        "D:100"
+      ]
+    },
+    {
+      "edit": "test",
+      "id": "press-1"
+    },
+    {
+      "edit": "browse",
+      "id": "press-1"
+    },
+    {
+      "edit": "remove",
+      "id": "press-1"
+    },
+    {
+      "edit": "sign"
+    }
+  ],
   "sources": {
     "at_ms": 1,
     "not_shown": 0,
@@ -470,5 +736,13 @@
     },
     "total": 1,
     "view": "abababababababababababababababababababababababababababababababab"
+  },
+  "viewer": {
+    "person": "engineer",
+    "role": "operator",
+    "roles": [
+      "operator",
+      "viewer"
+    ]
   }
 }

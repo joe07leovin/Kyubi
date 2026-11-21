@@ -1,0 +1,39 @@
+import { AdapterIcon } from './AdapterIcon';
+
+export interface AdapterCard {
+  readonly id: string;
+  readonly title: string;
+  /** Version and installed state, one line. */
+  readonly version: string;
+  readonly description: string;
+  readonly icon?: readonly string[] | null | undefined;
+  /** Short words the package declares about itself (Plant, Poll, MQTT). */
+  readonly tags?: readonly string[] | undefined;
+}
+
+/**
+ * Adapters listed like packages in a package manager: the package's own icon, name, version and
+ * installed state on one line, what it does, its tags; all from the package manifest. Picking
+ * one marks it; there is one marked at most.
+ */
+export function AdapterCards({ label, cards, selected, onPick }: {
+  readonly label: string;
+  readonly cards: readonly AdapterCard[];
+  readonly selected: string | null;
+  readonly onPick: (id: string) => void;
+}) {
+  return (
+    <ul className="pkgs" aria-label={label}>
+      {cards.map((card) => (
+        <li key={card.id}>
+          <button type="button" className="pkg" aria-pressed={selected === card.id} onClick={() => { onPick(card.id); }}>
+            <span className="pkg-icon"><AdapterIcon paths={card.icon} /></span>
+            <span className="pkg-top"><span className="pkg-title">{card.title}</span><small>{card.version}</small></span>
+            <span className="pkg-text">{card.description}</span>
+            {card.tags === undefined || card.tags.length === 0 ? null : <span className="pkg-tags">{card.tags.map((tag) => <span key={tag}>{tag}</span>)}</span>}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}

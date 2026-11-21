@@ -236,3 +236,47 @@ Five refactors that close most of them. Each needs a short plan shown to the own
 
 Came up clean: no dependency loops, no vendor or protocol names in the core crates, no crash
 on outside input, no fixed ports or waits outside tests.
+
+- Trend read side (owner 2026-11-20): every chart on the v27 screens needs it and none exists. A CQRS read side over the sealed log, per signal, 1 min / 1 h / 1 day buckets with min, max, average, count and gaps, updated from what changes only; engine API 'trend of <signal> for <window>' returns at most ~300 points. Web: uPlot bundled offline for trends, own SVG for sparklines; charts customisable live and savable as views (data). Next engine piece after the core split and the CLR fix.
+
+## Engine API for the v27 screens
+The web screens built to docs/designs/v27 (lane setup-form) keep these out of sight until the
+engine's front door returns them (owner 2026-11-20: hidden, never a "not in this version" line):
+- Adapters: each package's single-colour line icon (path data from its manifest, size limit and
+  safety check) in the setup choices and in every source's and output's connection view; the
+  package's tags or category (Plant, Business, Poll, MQTT) for the cards and their filter.
+- Site arrows and boxes: readings per second per source and per output; reconnects and gaps over
+  24 h; connected since; what an output sends (topic or table, each message, from, when, order).
+- Set-up draft: the site's group (Part of) and time zone; live or reconnects per setup field; TLS
+  with system certificates (certificates not built); network suggestions; outputs used by other
+  sites; templates.
+- Schema: a draft edit for the chosen pack's levels and machine types (`schema_shape { levels,
+  machine_types }`, today refused), and each pack's machine types with their measures.
+- Machines: where each comes from and its last reading; Feeds per source.
+- Kept: the sealed log's record count, what it holds, the chain check and its head; the sealed
+  vault and its providers.
+- Writes: writable points with their limits, requests waiting for approval, last writes.
+- Rules (the rules engine answers on the command line only). The Rules screen asks the front door
+  for, in web/src/api/types.ts:
+  - Look `rules` -> RulesView { view, items: RuleSummary[] }; RuleSummary { id, name, state
+    (firing, running, paused, draft), since_ms, summary (one line as Kyubi reads it), cross_site,
+    waiting (a new version waits for approval) }.
+  - Look `rule { id }` -> RuleView { view, rule, site, origin (ask, git, file), version,
+    approved_by, asked { sentence, by, at_ms }, when / only_if / then: RuleCard { text, detail,
+    now, state (met, not_met, done, waiting, alarm, idle) }, would_have_fired { days, at_ms[] }
+    for a draft, proposed { version, asked, before[], after[]: RuleDiffLine { change (same,
+    added, removed, changed), text, detail, was } }, versions[]: { version, summary, asked_by,
+    approved_by, commit, at_ms, running, from_git }, git { repo, branch, in_sync, at_ms }, file
+    { path, text } (the YAML), sites[]: { site, box, this_site, fits, note, state } }.
+  - Change `/v1/rules/review` { resource: rule, candidate { id, digest: view }, change } and
+    `/v1/rules/apply` { digest, approvals }, through the same sealed review and job as mapping
+    and set-up changes; RuleChange: pause, resume, send { version }, discard { version }, restore
+    { version }, offer { sites[] }. Making or changing a rule by asking goes through Ask.
+- Decisions: Ontology, Writes and Learning items (only names and rule versions are held today).
+- Standard API faces (owner 2026-11-20: "these are standard"): a public, versioned REST face; GraphQL over the model graph (shape from the Schema step); gRPC with streaming of live readings and alarms. Each is a package on the engine API port, never a core change: queries read the read sides, commands become log appends and writes still wait for approval; same people, roles, tokens and access audit on every face. Plus gRPC in (push family, through the CLR) and gRPC out and GraphQL mutation out (sink family). Exist today: HTTP in, webhook and HTTP out, the front door's own HTTP API. Next to the engine API for the v27 screens.
+
+- Encryption at rest (owner 2026-11-20: "everything should be encrypted"): today only secrets are protected; the sealed log, read sides, settings and exports are plain files (the chain makes them tamper-evident, not private). Design: data keys wrapped by a master key in OS protected storage / TPM / KMS, recovery key on the set-up sheet, encrypt then seal so the chain verifies without the key. docs/designs/install-devops.md, M2, after the core split.
+
+- Custom schemas (owner 2026-11-20: "this is a feature"): today one schema, chosen at onboarding. Needed: any number of schemas per site (add, edit, upload, by asking); each schema's names computed from the model as a read side, kept current from the log (only what changes), each change sealed; every output and API face picks a schema and a protocol; names arriving in a schema resolve back to the one signal (reverse table), writes still through approval. Kyubi is the site's namespace: one model, many schemas. Before the OPC UA server (M3); with the engine API for the v27 screens. Screen: docs/designs/v27/schemas.html.
+
+- Log folder faults (found by the install lane 2026-11-21, fix after the core split): (1) when the log folder is missing, `kyubi run` quietly starts a brand-new log, which can hide lost data; it must refuse with the reason unless this is a first install (the Linux service already refuses). (2) when the log folder cannot take new files, Kyubi keeps running and repeats a warning about 5 times a second; it must stop once with the reason and raise the damage alarm.

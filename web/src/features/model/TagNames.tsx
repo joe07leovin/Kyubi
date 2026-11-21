@@ -1,6 +1,6 @@
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { en } from '../../strings/en';
-import { Naming, useUnsure } from './Naming';
+import { Naming, useUnsure } from '../../app/Naming';
 
 /** The set-up Form's Tag names step as a page of its own: the same table the Model screen
  * mounts. Close keeps the work: every answer is already recorded when it is confirmed. */

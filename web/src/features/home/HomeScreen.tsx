@@ -28,14 +28,14 @@ export function HomeScreen() {
     const output = o.outputs.find((output) => `output:${output.id}` === selected);
     const affected = output === undefined ? [...stopped.map((source) => en.r3.affected(source.source, source.cause ?? en.sources.state[source.state])), ...o.outputs.filter((item) => outputNodeState(item) === 'stopped').map((item) => en.r3.affected(item.id, item.cause ?? r.stopped))] : [en.list([output.id, output.cause ?? (outputNodeState(output) === 'testing' ? r.testing : output.state ?? r.notSetup)])];
     return <>
-      <ScreenHeader title={r.allSites} sub={r.siteSummary(view.sources.length + view.not_shown, faults, warningCount)} />
+      <ScreenHeader title={r.allSites} sub={r.siteSummary(view.sources.length + view.not_shown, faults, warningCount)} actions={<a className="btn-2" href="#/setup">{en.setup.newSite}</a>} />
       <ListDetail variant="overview" list={<>
         <Panel title={h.map} actions={<p className="help">{en.r3.pickSite}</p>}><FlowMap columns={flow.columns} links={flow.links} selected={selected || `site:${o.site?.id ?? o.collector}`} onSelect={setSelected}><p className="panel-foot help">{r.crossSite}</p></FlowMap></Panel>
         <Panel title={r.sites}><Table caption={r.sites} rows={[view]} rowKey={() => o.site?.id ?? o.collector} columns={[
           { key: 'site', header: r.siteColumns.site, cell: () => <SourceCell name={name} detail={o.site?.purpose ?? r.siteSetup} /> }, { key: 'sources', header: r.siteColumns.sources, align: 'end', cell: () => en.r3.sourcesStopped(view.sources.length + view.not_shown, stopped.length) }, { key: 'outputs', header: r.siteColumns.outputs, align: 'end', cell: () => en.count(o.outputs.length + o.outputs_not_shown) },
           { key: 'signatures', header: r.siteColumns.signatures, cell: () => en.unavailable },
         ]} /></Panel>
-        <Panel title={h.signatures} actions={<a className="btn-2" href="#/approvals">{en.r3.approvals}</a>}><Table caption={h.signatures} rows={o.needs_naming === 0 ? [] : [o]} rowKey={() => o.collector} columns={[
+        <Panel title={h.signatures} actions={<a className="btn-2" href="#/decisions">{en.r3.approvals}</a>}><Table caption={h.signatures} rows={o.needs_naming === 0 ? [] : [o]} rowKey={() => o.collector} columns={[
           { key: 'site', header: en.r3.site, cell: () => <Chip>{name}</Chip> },
           { key: 'item', header: en.r3.item, cell: () => h.unsure(o.needs_naming) },
           { key: 'origin', header: en.r3.origin, cell: () => en.r3.mappingOrigin },
@@ -45,7 +45,7 @@ export function HomeScreen() {
         { label: r.affected, value: affected.length === 0 ? r.noFault : <NumberedList items={affected} /> },
         { label: r.needs, value: <div className="site-need">{view.sources.map((source) => <StatusBadge key={source.source} tone={source.state === 'stopped' || source.state === 'retrying' ? 'fault' : source.state === 'up' ? 'none' : 'warn'} label={source.source} />)}{o.outputs.map((item) => <StatusBadge key={item.id} tone={outputNodeState(item) === 'stopped' ? 'fault' : 'none'} label={item.id} />)}</div> },
         { label: r.reaches, value: <><p>{en.list(o.outputs.map((item) => item.id)) || en.sources.noOutputs}</p><p className="help">{r.crossSite}</p></> },
-      ]} /><a className={attention.visible ? 'btn-2' : 'btn'} data-primary={attention.visible ? undefined : true} href="#/sources">{en.r3.openSite(name)}</a></div></Panel>} />
+      ]} /><a className={attention.visible ? 'btn-2' : 'btn'} data-primary={attention.visible ? undefined : true} href="#/site">{en.r3.openSite(name)}</a></div></Panel>} />
     </>;
   }}</Show>;
 }

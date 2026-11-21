@@ -273,6 +273,12 @@ pub enum LookQuery {
         /// Maximum words.
         limit: NonZeroUsize,
     },
+    /// The set-up draft of the site being set up.
+    SetupDraft {},
+    /// Who is asking, as the door identified them, and the roles it knows.
+    Viewer {},
+    /// What the set-up form can offer: schema packs (and later packages).
+    SetupChoices {},
 }
 impl LookQuery {
     /// The page size a query asks for, so a transport can refuse one above its budget.
@@ -291,7 +297,10 @@ impl LookQuery {
             | Self::Health {}
             | Self::Lag {}
             | Self::Screens {}
-            | Self::Sources {} => None,
+            | Self::Sources {}
+            | Self::SetupDraft {}
+            | Self::Viewer {}
+            | Self::SetupChoices {} => None,
         }
     }
 }
@@ -379,6 +388,12 @@ pub enum LookReply {
     Unsure(UnsureView),
     /// Unknown words.
     UnknownWords(Page<UnknownWord>),
+    /// The set-up draft.
+    SetupDraft(SetupDraftView),
+    /// Who is asking.
+    Viewer(ViewerView),
+    /// What the set-up form can offer.
+    SetupChoices(SetupChoices),
 }
 impl LookReply {
     /// Whether this reply answers `query`'s kind.
@@ -399,6 +414,9 @@ impl LookReply {
                 | (LookQuery::Measures { .. }, Self::Measures(_))
                 | (LookQuery::Unsure { .. }, Self::Unsure(_))
                 | (LookQuery::UnknownWords { .. }, Self::UnknownWords(_))
+                | (LookQuery::SetupDraft {}, Self::SetupDraft(_))
+                | (LookQuery::Viewer {}, Self::Viewer(_))
+                | (LookQuery::SetupChoices {}, Self::SetupChoices(_))
         )
     }
     /// Items in the reply's list or page.
@@ -416,7 +434,9 @@ impl LookReply {
             Self::Measures(v) => v.page.items.len(),
             Self::Unsure(v) => v.page.items.len().max(v.columns.len()),
             Self::UnknownWords(p) => p.items.len(),
-            Self::Health(_) | Self::Screens(_) => 0,
+            Self::Viewer(v) => v.roles.len(),
+            Self::SetupChoices(v) => v.schemas.len(),
+            Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }
     }
 }
@@ -499,6 +519,8 @@ pub enum SetupResource {
     Settings,
     /// Certificate preparation/trust.
     Certificates,
+    /// The set-up draft of the site being set up.
+    Draft,
 }
 /// Setup proposal; no direct connect/install/trust operation is exposed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -506,8 +528,11 @@ pub enum SetupResource {
 pub struct SetupChange {
     /// Resource category.
     pub resource: SetupResource,
-    /// Exact engine-owned candidate.
+    /// Exact engine-owned candidate: for an edit, the draft view it was made on.
     pub candidate: Artifact,
+    /// A person's edit on that draft; None for a prepared candidate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<crate::SetupEdit>,
 }
 /// Context resource categories, independent of vocabularies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

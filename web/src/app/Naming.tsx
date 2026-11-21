@@ -1,17 +1,17 @@
-import { useAttention } from '../../app/Faults';
+import { useAttention } from './Faults';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { UnsureView } from '../../api/types';
-import { Show } from '../../app/Polled';
-import { useEngine, usePages, usePoll } from '../../app/engine';
-import { useUrlState } from '../../app/url';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { EmptyState } from '../../components/EmptyState';
-import { NamingTable, type NamingAsk } from '../../components/NamingTable';
-import { Pager } from '../../components/Pager';
-import { Panel } from '../../components/Panel';
-import type { Pages, Polled } from '../../app/engine';
-import { en } from '../../strings/en';
+import type { UnsureView } from '../api/types';
+import { Show } from './Polled';
+import { useEngine, usePages, usePoll } from './engine';
+import { useUrlState } from './url';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { EmptyState } from '../components/EmptyState';
+import { NamingTable, type NamingAsk } from '../components/NamingTable';
+import { Pager } from '../components/Pager';
+import { Panel } from '../components/Panel';
+import type { Pages, Polled } from './engine';
+import { en } from '../strings/en';
 import { change, type Outcome } from './change';
 
 const m = en.model;
@@ -71,7 +71,8 @@ export function Naming({ state, reload, pages }: Unsure) {
       new Promise<void>((resolve) => {
         window.setTimeout(resolve, settings.refresh_ms);
       });
-    void change(client, pending.view, pending.ask.edit, wait).then(async (result) => {
+    const { view, ask } = pending;
+    void change(client, () => client.review(view, ask.edit).then((review) => client.apply(review)), wait).then(async (result) => {
       await cache.invalidateQueries({ queryKey: ['engine'] });
       setBusy(false);
       setPending(null);

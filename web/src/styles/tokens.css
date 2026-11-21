@@ -1,36 +1,27 @@
 /* Kyubi design tokens (owner 2026-11-18). Source: docs/designs/kyubi-design-system.md.
-   Base values are v26's (docs/designs/kyubi-ui-v26.html), light and dark. Components use the
+   Colours are the NOMOS dial of docs/designs/v27/tokens.html (owner 2026-11-20), light and
+   midnight dark. Components use the
    semantic role names below. No component holds a
    raw colour, size, radius, duration or easing. Fonts are local files, never fetched. */
 
-/* ---------- Base palette: v26, light ---------- */
+/* ---------- The NOMOS dial, light (docs/designs/kyubi-design-system.md, owner 2026-11-20) ---------- */
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  --bg-canvas: #f4f4f2;
-  --bg-surface: #ffffff;
-  --bg-field: #ffffff;
-  --border-subtle: rgba(0, 0, 0, 0.1);
-  --border-strong: #8a8a86;
-  --text-primary: #111111;
-  --text-secondary: #52524f;
-  --text-muted: #6b6b67;
-  --accent-primary: #23439b;
-  --accent-primary-hover: #1a3478;
-  --on-accent: #ffffff;
-  --bg-selected: #edeff5;
-  --status-pending: var(--accent-primary);
-  --status-pending-bg: #edeff5;
-  --status-success: #2a6b5f;
-  --status-success-bg: #e3efea;
-  --note: #8c5728;
-  --note-bg: #f3ebe1;
-  --status-error: #b8321c;
-  --status-error-bg: #f9e7e2;
-  --status-warning: #75570c;
-  --status-warning-bg: #f4ecd8;
-  --bg-band: #f8f8f6;
-  --scrim: rgba(17, 17, 17, 0.32);
+  --bg-1: #f6f6f4;
+  --bg-2: #ebeceb;
+  --bg-3: #dfe1e2;
+  --fg-1: #111213;
+  --fg-2: #46494c;
+  --fg-3: #8a8e92;
+  --edge-2: #d5d7d7;
+  --edge-3: #c4c8cb;
+  --sel-bg: #d3d9df;
+  --sel-fg: #14243d;
+  --blued: #1f3c88;
+  --signal: #d0342c;
+  --gilt: #a8700f;
+  --sage: #2f6a55;
   --cat-1: #005b9c;
   --cat-2: #017862;
   --cat-3: #e26922;
@@ -40,33 +31,23 @@
   --cat-7: #00344c;
 }
 
-/* ---------- Base palette: v26, dark (navy) ---------- */
+/* ---------- The midnight dial, dark ---------- */
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg-canvas: #0c1828;
-  --bg-surface: #12233a;
-  --bg-field: #182c47;
-  --border-subtle: rgba(255, 255, 255, 0.1);
-  --border-strong: #6e7f98;
-  --text-primary: #f3f1ea;
-  --text-secondary: #c3c6cc;
-  --text-muted: #9aa3b0;
-  --accent-primary: #a6bdf2;
-  --accent-primary-hover: #c2d2f7;
-  --on-accent: #0c1828;
-  --bg-selected: #1f3556;
-  --status-pending: var(--accent-primary);
-  --status-pending-bg: #1b2f4c;
-  --status-success: #7fcab8;
-  --status-success-bg: #123029;
-  --note: #e1b386;
-  --note-bg: #33261a;
-  --status-error: #ff8e76;
-  --status-error-bg: #3a1e1e;
-  --status-warning: #e6c46c;
-  --status-warning-bg: #332b17;
-  --bg-band: #152940;
-  --scrim: rgba(0, 0, 0, 0.56);
+  --bg-1: #0e1a2b;
+  --bg-2: #142338;
+  --bg-3: #1c2f4a;
+  --fg-1: #eeeae0;
+  --fg-2: #b9bcc2;
+  --fg-3: #7d8796;
+  --edge-2: #22344f;
+  --edge-3: #2c4466;
+  --sel-bg: #24395a;
+  --sel-fg: #eef2f8;
+  --blued: #a9bff0;
+  --signal: #ff8a70;
+  --gilt: #e2bf68;
+  --sage: #86c7b0;
   --cat-1: #5fa0d6;
   --cat-2: #3fb39b;
   --cat-3: #f2884a;
@@ -78,30 +59,20 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --bg-canvas: #0c1828;
-    --bg-surface: #12233a;
-    --bg-field: #182c47;
-    --border-subtle: rgba(255, 255, 255, 0.1);
-    --border-strong: #6e7f98;
-    --text-primary: #f3f1ea;
-    --text-secondary: #c3c6cc;
-    --text-muted: #9aa3b0;
-    --accent-primary: #a6bdf2;
-    --accent-primary-hover: #c2d2f7;
-    --on-accent: #0c1828;
-    --bg-selected: #1f3556;
-    --status-pending: var(--accent-primary);
-    --status-pending-bg: #1b2f4c;
-    --status-success: #7fcab8;
-    --status-success-bg: #123029;
-    --note: #e1b386;
-    --note-bg: #33261a;
-    --status-error: #ff8e76;
-    --status-error-bg: #3a1e1e;
-    --status-warning: #e6c46c;
-    --status-warning-bg: #332b17;
-    --bg-band: #152940;
-    --scrim: rgba(0, 0, 0, 0.56);
+    --bg-1: #0e1a2b;
+    --bg-2: #142338;
+    --bg-3: #1c2f4a;
+    --fg-1: #eeeae0;
+    --fg-2: #b9bcc2;
+    --fg-3: #7d8796;
+    --edge-2: #22344f;
+    --edge-3: #2c4466;
+    --sel-bg: #24395a;
+    --sel-fg: #eef2f8;
+    --blued: #a9bff0;
+    --signal: #ff8a70;
+    --gilt: #e2bf68;
+    --sage: #86c7b0;
     --cat-1: #5fa0d6;
     --cat-2: #3fb39b;
     --cat-3: #f2884a;
@@ -112,19 +83,45 @@
   }
 }
 
+/* ---------- Roles the parts use: names only, every one a dial value above ---------- */
+:root {
+  --bg-canvas: var(--bg-1);
+  --bg-surface: var(--bg-2);
+  --bg-field: var(--bg-1);
+  --bg-inset: var(--bg-3);
+  --bg-selected: var(--sel-bg);
+  --border-subtle: var(--edge-2);
+  --border-strong: var(--edge-3);
+  --text-primary: var(--fg-1);
+  /* Quiet text is the indexes ink: the minute track (--fg-3) is below WCAG AA as text on the
+     sub-dial, so it draws rules, wires and idle marks only. */
+  --text-secondary: var(--fg-2);
+  --text-muted: var(--fg-2);
+  --accent-primary: var(--blued);
+  --accent-primary-hover: var(--blued);
+  --on-accent: var(--bg-1);
+  /* State colour is for marks, lines and borders only; words stay in the inks. */
+  --status-success: var(--sage);
+  --status-error: var(--signal);
+  --status-warning: var(--gilt);
+  --status-pending: var(--blued);
+  --scrim-opacity: 0.4;
+}
+
 :root {
 
   /* ---------- Typography: two families, plus the data face of the body family ---------- */
   --font-heading: 'Jost', 'Futura', 'Century Gothic', sans-serif;
   --font-body: 'Atkinson Hyperlegible Next', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --font-data: 'Atkinson Hyperlegible Mono', 'Cascadia Mono', ui-monospace, monospace;
-  /* Strict modular scale. Body 1.5, headings 1.2. */
+  /* The design scale one step smaller (compact density, small screens first): 12 caption and
+     small body, 14 body, 16 section, 20 page title. Body 1.5, headings 1.2. */
   --size-caption: 12px;
-  --size-body-sm: 14px;
-  --size-body: 16px;
-  --size-h4: 20px;
-  --size-h3: 24px;
-  --size-h2: 32px;
+  --size-body-sm: 12px;
+  --size-body: 14px;
+  --size-h4: 14px;
+  --size-h3: 16px;
+  --size-h2: 20px;
   --lh-body: 1.5;
   --lh-heading: 1.2;
   --weight-light: 300;
@@ -137,7 +134,6 @@
   --type-h4: var(--weight-strong) var(--size-h4) / var(--lh-heading) var(--font-heading);
   --type-h3: var(--weight-regular) var(--size-h3) / var(--lh-heading) var(--font-heading);
   --type-h2: var(--weight-light) var(--size-h2) / var(--lh-heading) var(--font-heading);
-  --label-tracking: 0.06em;
   --figures: tabular-nums;
   --measure: 70ch;
 
@@ -150,18 +146,19 @@
   --space-6: 48px;
   --space-7: 64px;
 
-  --app-gap: var(--space-4);
+  --app-gap: var(--space-3);
   --app-padding: var(--space-4);
+  --app-padding-block: var(--space-3);
 
   /* ---------- Sizes ---------- */
-  --row: 48px;
-  --control: 40px;
-  --nav-rail: 72px;
-  --rail-item: 64px;
-  --header-height: 64px;
-  --icon: 24px;
-  --icon-stroke: 1.5;
-  --mark: 8px;
+  --row: 32px;
+  --control: 28px;
+  --nav-rail: 64px;
+  --rail-item: 52px;
+  --header-height: 44px;
+  --icon: 16px;
+  --icon-stroke: 1.25;
+  --mark: 6px;
   --rule: 1px;
   --focus: 2px;
   --disabled: 0.5;
@@ -179,10 +176,22 @@
   --sr-size: 1px;
   --layer-menu: 10;
   --flow-edge-width: 280px;
+  --progress-width: 232px;
+  /* Short set-up steps: list and form as one block, centred in the content (owner 2026-11-19). */
+  --setup-block: 1100px;
+  /* v27 Site: source and output boxes, the wire between them and Kyubi, the selected-box detail. */
+  --site-hub: 290px;
+  --site-wire: 76px;
+  --site-detail: 300px;
+  --site-box: 36px;
+  --adapter-icon: 22px;
+  --pkg-columns: 3;
+  --field-columns: 3;
+  --step-num-width: 64px;
 
   /* ---------- Shape: three radii, flat with 1px borders, no shadows ---------- */
-  --radius-sm: 4px;
-  --radius-md: 8px;
+  --radius-sm: 3px;
+  --radius-md: 3px;
   --radius-pill: 9999px;
 
   --border: var(--rule) solid var(--border-subtle);

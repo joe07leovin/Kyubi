@@ -568,8 +568,30 @@ impl Tracker {
 
 struct Pending {
     caller: api::Caller,
-    draft: PathBuf,
+    /// The group the review was made in; a digest is never applied through another one.
+    group: api::Group,
+    work: Work,
     expires: i64,
+}
+
+/// What a review applies.
+enum Work {
+    /// A mapping draft file, stored by `mapping import`.
+    Mapping(PathBuf),
+    /// A set-up draft edit, made on the draft with this digest.
+    Setup {
+        base: api::Digest,
+        edit: api::SetupEdit,
+    },
+}
+
+impl Work {
+    /// Remove what the review left on disk.
+    fn discard(&self) {
+        if let Self::Mapping(draft) = self {
+            let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(draft));
+        }
+    }
 }
 
 /// Live doubts as last found: mapping view, pack generation, when, rows.
@@ -594,6 +616,8 @@ pub(crate) struct Ports {
     reviews: Mutex<BTreeMap<[u8; 32], Pending>>,
     jobs: Mutex<BTreeMap<String, (api::Caller, api::Progress)>>,
     next_job: AtomicU64,
+    /// One writer of the set-up draft at a time: its digest check and store are one step.
+    setup_draft: Mutex<()>,
 }
 
 impl Ports {
@@ -642,6 +666,7 @@ impl Ports {
             reviews: Mutex::new(BTreeMap::new()),
             jobs: Mutex::new(BTreeMap::new()),
             next_job: AtomicU64::new(1),
+            setup_draft: Mutex::new(()),
         });
         // Prepare the stored mapping once off the request path, so the first screen to open
         // does not pay for reading and checking every row. A request that arrives earlier
@@ -665,7 +690,7 @@ impl Ports {
             audit: self.clone(),
             jobs: Some(self.clone()),
             run: None,
-            setup: None,
+            setup: Some(self.clone()),
             context: Some(self.clone()),
             act: None,
             move_data: None,
@@ -1081,8 +1106,13 @@ impl Ports {
                 let p = self.prepared()?;
                 page(&p.words, after.as_ref(), limit).map(R::UnknownWords)
             }
+            Q::SetupDraft {} => self
+                .setup_draft()
+                .map(|(view, draft)| R::SetupDraft(api::SetupDraftView { view, draft })),
+            Q::SetupChoices {} => self.setup_choices(budget).map(R::SetupChoices),
             // Sites are the central (Nexo) view; one plant's engine does not answer them.
-            Q::Lag {} | Q::Alarms { .. } | Q::ReadLog { .. } | Q::Sites { .. } => {
+            // Who is asking is answered by the door itself.
+            Q::Viewer {} | Q::Lag {} | Q::Alarms { .. } | Q::ReadLog { .. } | Q::Sites { .. } => {
                 Err(api::Error::Unsupported)
             }
         }
@@ -1323,6 +1353,17 @@ impl Ports {
                 },
             );
         }
+        self.pend(key, caller, api::Group::Context, Work::Mapping(draft))
+    }
+
+    /// Hold a review until it is applied or expires; expired ones are dropped first.
+    fn pend(
+        &self,
+        key: [u8; 32],
+        caller: &api::Caller,
+        group: api::Group,
+        work: Work,
+    ) -> Result<api::ReviewResult, api::Error> {
         let now = (self.now)().get();
         let expires =
             now.saturating_add(i64::try_from(self.screens.review_ms.get()).unwrap_or(i64::MAX));
@@ -1330,18 +1371,20 @@ impl Ports {
         reviews.retain(|_, r| {
             let keep = r.expires > now;
             if !keep {
-                let _ = std::fs::remove_dir_all(r.draft.parent().unwrap_or(&r.draft));
+                r.work.discard();
             }
             keep
         });
         if reviews.len() >= self.screens.reviews.get() {
+            work.discard();
             return Err(api::Error::TryLater);
         }
         reviews.insert(
             key,
             Pending {
                 caller: caller.clone(),
-                draft,
+                group,
+                work,
                 expires,
             },
         );
@@ -1352,26 +1395,77 @@ impl Ports {
         }))
     }
 
-    fn take(&self, caller: &api::Caller, reviewed: &api::Apply) -> Result<Pending, api::Error> {
+    fn take(
+        &self,
+        caller: &api::Caller,
+        reviewed: &api::Apply,
+        group: api::Group,
+    ) -> Result<Pending, api::Error> {
         if !reviewed.approvals.is_empty() {
             return Err(api::Error::InvalidRequest);
         }
         let mut reviews = self.reviews.lock().map_err(|_| api::Error::Unavailable)?;
         let key = *reviewed.digest.0.as_bytes();
+        // A review made in another group stays where it is, for its own group to apply.
+        if reviews.get(&key).is_some_and(|p| p.group != group) {
+            return Err(api::Error::UnknownReview);
+        }
         let pending = reviews.remove(&key).ok_or(api::Error::UnknownReview)?;
         if pending.caller != *caller || pending.expires <= (self.now)().get() {
-            let _ = std::fs::remove_dir_all(pending.draft.parent().unwrap_or(&pending.draft));
+            pending.work.discard();
             return Err(api::Error::UnknownReview);
         }
         Ok(pending)
     }
 
-    fn store(&self, caller: &api::Caller, pending: &Pending) -> Result<(), api::Error> {
+    /// Seal the change's own access record, then run `work` as an engine-owned job that
+    /// finishes even if the caller goes away.
+    async fn submit(
+        &self,
+        caller: &api::Caller,
+        group: api::Group,
+        work: impl FnOnce(&Ports) -> Result<(), api::Error> + Send + 'static,
+    ) -> Result<api::JobHandle, api::Error> {
+        let (done, sealed) = tokio::sync::oneshot::channel();
+        let entry = AccessLog::entry(
+            (self.now)(),
+            &api::Audit {
+                caller: caller.clone(),
+                group: Some(group),
+                phase: api::Phase::Apply,
+                decision: api::AuditDecision::ChangeRequested,
+            },
+        );
+        self.access
+            .queue
+            .try_send((entry, Some(done)))
+            .map_err(|_| api::Error::AuditUnavailable)?;
+        if !sealed.await.unwrap_or(false) {
+            return Err(api::Error::AuditUnavailable);
+        }
+        let id = format!("change-{}", self.next_job.fetch_add(1, Ordering::Relaxed));
+        let handle = api::JobHandle {
+            id: api::Name::new(id.clone())?,
+        };
+        self.finish(caller, &id, api::Progress::Queued);
+        let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
+        let owner = caller.clone();
+        tokio::task::spawn_blocking(move || {
+            let progress = match work(&me) {
+                Ok(()) => api::Progress::Complete { result: None },
+                Err(error) => api::Progress::Failed { error },
+            };
+            me.finish(&owner, &id, progress);
+        });
+        Ok(handle)
+    }
+
+    fn store(&self, caller: &api::Caller, draft: &Path) -> Result<(), api::Error> {
         let result = kyubi_base::mapping_import::run_with_clock(
             &self.config,
             &kyubi_base::cli::MappingImportArgs {
                 allow_unprotected: false,
-                file: pending.draft.clone(),
+                file: draft.to_owned(),
                 yes: true,
                 into: None,
                 demo_plant: self.demo,
@@ -1383,7 +1477,7 @@ impl Ports {
             &mut std::io::sink(),
             self.now,
         );
-        let _ = std::fs::remove_dir_all(pending.draft.parent().unwrap_or(&pending.draft));
+        let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(draft));
         match result {
             Ok(_) => Ok(()),
             Err(error)
@@ -1467,41 +1561,15 @@ impl api::Context for Ports {
         caller: &api::Caller,
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
-        let pending = self.take(caller, &reviewed)?;
-        // The change's own access record is sealed before anything is stored.
-        let (done, sealed) = tokio::sync::oneshot::channel();
-        let entry = AccessLog::entry(
-            (self.now)(),
-            &api::Audit {
-                caller: caller.clone(),
-                group: Some(api::Group::Context),
-                phase: api::Phase::Apply,
-                decision: api::AuditDecision::ChangeRequested,
-            },
-        );
-        self.access
-            .queue
-            .try_send((entry, Some(done)))
-            .map_err(|_| api::Error::AuditUnavailable)?;
-        if !sealed.await.unwrap_or(false) {
-            return Err(api::Error::AuditUnavailable);
-        }
-        let id = format!("change-{}", self.next_job.fetch_add(1, Ordering::Relaxed));
-        let handle = api::JobHandle {
-            id: api::Name::new(id.clone())?,
+        let pending = self.take(caller, &reviewed, api::Group::Context)?;
+        let Work::Mapping(draft) = pending.work else {
+            return Err(api::Error::UnknownReview);
         };
-        self.finish(caller, &id, api::Progress::Queued);
-        // Engine-owned work: it finishes even if the caller goes away.
-        let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
         let owner = caller.clone();
-        tokio::task::spawn_blocking(move || {
-            let progress = match me.store(&owner, &pending) {
-                Ok(()) => api::Progress::Complete { result: None },
-                Err(error) => api::Progress::Failed { error },
-            };
-            me.finish(&owner, &id, progress);
-        });
-        Ok(handle)
+        self.submit(caller, api::Group::Context, move |me| {
+            me.store(&owner, &draft)
+        })
+        .await
     }
 }
 
@@ -1526,3 +1594,6 @@ mod tests;
 
 #[path = "front_door_views.rs"]
 mod views;
+
+#[path = "front_door_setup.rs"]
+mod setup;

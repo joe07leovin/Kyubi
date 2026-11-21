@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kyubi</title>
+<link rel="stylesheet" href="kyubi.css">
+<style>
+.lower2 { display:grid; grid-template-columns: 250px 1fr 280px; min-height:0; }
+.lower2 > * { min-width:0; }
+.cnt { color: var(--muted); font-size: 12px; }
+
+.login { display:grid; place-items:center; height:100vh; background: var(--bg-1); }
+.lc { width: 340px; }
+.lc h1 { font-size: 22px; font-weight: 500; margin: 0 0 4px; }
+.lc .fl { margin-top: 14px; }
+.lc .fl label { display:block; font-size: 12px; color: var(--fg-2); margin-bottom: 4px; }
+.lc .input { display:block; }
+.start { max-width: 760px; }
+.start .big3 { font-size: 22px; font-weight: 500; margin: 6px 0 4px; }
+.steps3 { display:grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 18px 0; }
+.steps3 div { border:1px solid var(--edge-2); background: var(--bg-2); border-radius: 6px; padding: 12px 14px; font-size: 13px; }
+.steps3 b { display:block; font-weight: 500; margin-bottom: 2px; }
+.steps3 .n { font-size: 11px; color: var(--fg-3); }
+.empty { color: var(--fg-3); font-size: 13px; }
+</style>
+</head>
+<body>
+<header class="top"><div class="brand">K</div><div class="crumb"><b>Kyubi</b></div><div class="right"><span class="mono">edge-a</span><span>Ask</span></div></header>
+<nav class="rail">
+  <a href="home.html" class="on"><span data-icon="site"></span>Home</a>
+  <a href="site.html"><span data-icon="log"></span>Site</a>
+  <a href="model.html"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="rules.html"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <a href="learning.html"><svg class="i" viewBox="0 0 16 16"><circle cx="5" cy="5" r="1.6"/><circle cx="11" cy="5" r="1.6"/><circle cx="8" cy="11" r="1.6"/><path d="M6.3 5.8l1 3.6M9.7 5.8l-1 3.6M6.6 5h2.8"/></svg>Learning</a>
+  <span class="gap"></span>
+  <a href="settings.html"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav>
+<main style="grid-template-rows:auto 1fr">
+  <div></div>
+  <div class="start">
+    <div class="cap">Nothing set up yet</div>
+    <div class="big3">Set up your first site</div>
+    <div class="empty">About 15 minutes. Kyubi reads only; nothing is written to the plant.</div>
+    <div class="steps3">
+      <div><span class="n">1</span><b>Connect a source</b>a broker, PLC or system · Kyubi can find them on your network</div>
+      <div><span class="n">2</span><b>Name what it sees</b>Kyubi proposes names; you confirm</div>
+      <div><span class="n">3</span><b>Keep and share</b>the sealed log starts at once; outputs when you want them</div>
+    </div>
+    <div style="display:flex;gap:12px;align-items:center"><button class="btn pri">Set up a site →</button><button class="btn">Ask Kyubi to help</button><a class="more" style="margin:0" href="#">Start from a template</a></div>
+    <div class="lbl" style="margin-top:30px">Found on your network already</div>
+    <div class="found">
+      <div class="fr"><span data-icon="broker"></span><span class="dev">MQTT broker<small>10.0.0.9 : 8883</small></span><span class="sg">Speaks <b>Sparkplug B</b></span><button class="btn">Start with this</button></div>
+      <div class="fr"><span data-icon="plc"></span><span class="dev">S7-1500 PLC<small>10.0.1.11</small></span><span class="sg">Speaks <b>Siemens S7</b></span><button class="btn">Start with this</button></div>
+    </div>
+  </div>
+</main><script src="icons.js"></script></body></html>

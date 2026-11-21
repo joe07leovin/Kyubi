@@ -44,6 +44,8 @@ pub struct FakeSettings {
     pub review_ms: NonZeroU64,
     /// Simulated tags in the mapping, all unsure at start.
     pub unsure_tags: NonZeroUsize,
+    /// Longest value a person may type into one field.
+    pub cell_bytes: NonZeroUsize,
 }
 impl FakeSettings {
     /// Load the small bundled simulator, not production runtime state.
@@ -171,6 +173,7 @@ impl FakeEngine {
             review_ms: config.review_ms,
             unsure_tags: config.unsure_tags,
             jobs: config.jobs,
+            cell_bytes: config.cell_bytes,
         });
         Ok(Arc::new(Self {
             plant,
@@ -197,7 +200,7 @@ impl FakeEngine {
             audit: self.clone(),
             jobs: Some(self.clone()),
             run: Some(self.clone()),
-            setup: None,
+            setup: Some(self.clone()),
             context: Some(self.clone()),
             act: None,
             move_data: None,
@@ -373,7 +376,11 @@ impl Look for FakeEngine {
             | LookQuery::Machines { .. }
             | LookQuery::Plant { .. }
             | LookQuery::Unsure { .. }
-            | LookQuery::UnknownWords { .. } => self.plant.look(&query, budget),
+            | LookQuery::UnknownWords { .. }
+            | LookQuery::SetupDraft {}
+            | LookQuery::SetupChoices {} => self.plant.look(&query, budget),
+            // The door answers who is asking; an engine never does.
+            LookQuery::Viewer {} => Err(Error::Unsupported),
             LookQuery::ReadLog { query } => {
                 if query.log.0 != kyubi_core::testing::sample_log() {
                     return Err(Error::NotFound);
@@ -476,5 +483,24 @@ impl Context for FakeEngine {
     async fn apply(&self, caller: &Caller, reviewed: Apply) -> Result<JobHandle, Error> {
         increment(&self.review_calls);
         self.plant.apply(caller, &reviewed)
+    }
+}
+#[async_trait]
+impl SetUp for FakeEngine {
+    async fn inspect(
+        &self,
+        _: &Caller,
+        _: SetupResource,
+        _: ReadBudget,
+    ) -> Result<Page<Artifact>, Error> {
+        Err(Error::Unsupported)
+    }
+    async fn review(&self, caller: &Caller, change: SetupChange) -> Result<ReviewResult, Error> {
+        increment(&self.review_calls);
+        self.plant.setup_review(caller, &change)
+    }
+    async fn apply(&self, caller: &Caller, reviewed: Apply) -> Result<JobHandle, Error> {
+        increment(&self.review_calls);
+        self.plant.setup_apply(caller, &reviewed)
     }
 }

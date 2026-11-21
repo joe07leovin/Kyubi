@@ -2998,6 +2998,7 @@ dependencies = [
  "getrandom 0.4.3",
  "kyubi-core",
  "kyubi-fs",
+ "ring",
  "rsa 0.10.0",
  "serde",
  "serde_json",

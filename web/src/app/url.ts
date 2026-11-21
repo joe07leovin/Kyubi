@@ -6,17 +6,22 @@ const subscribe = (changed: () => void) => {
 };
 const snapshot = () => window.location.hash;
 export function useLocationHash() { return useSyncExternalStore(subscribe, snapshot); }
-export function useUrlState(name: string, fallback = ''): readonly [string, (value: string) => void] {
+export function useUrlState(name: string, fallback = ''): readonly [string, (value: string, replace?: boolean) => void] {
   const hash = useLocationHash();
   const query = hash.split('?')[1] ?? '';
   const params = new URLSearchParams(query);
   const value = params.get(name) ?? fallback;
-  const set = useCallback((next: string) => {
+  const set = useCallback((next: string, replace = false) => {
     const [path, query] = window.location.hash.split('?');
     const params = new URLSearchParams(query);
     if (next === '') { params.delete(name); } else { params.set(name, next); }
     const suffix = params.toString();
-    window.history.pushState(null, '', `${path ?? '#/'}${suffix === '' ? '' : `?${suffix}`}`);
+    const url = `${path ?? '#/'}${suffix === '' ? '' : `?${suffix}`}`;
+    if (replace) {
+      window.history.replaceState(null, '', url);
+    } else {
+      window.history.pushState(null, '', url);
+    }
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   }, [name]);
   return [value, set];
