@@ -448,13 +448,13 @@ pub fn program_to_start(places: &Places) -> anyhow::Result<(PathBuf, Option<Stri
     Ok((places.program_of(slot), alarm))
 }
 
-/// The program folder of the running program, for the service host.
-#[cfg_attr(not(windows), allow(dead_code))]
 /// The program folder of the running program (a staged version's folder is two below it).
 pub(crate) fn program_folder() -> anyhow::Result<std::path::PathBuf> {
     Ok(places::Places::of_running_program()?.root)
 }
 
+/// The program folder of the running program, for the service host.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn places() -> anyhow::Result<Places> {
     Places::of_running_program()
 }
