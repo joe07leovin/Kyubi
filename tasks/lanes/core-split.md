@@ -541,5 +541,27 @@ Affected run (83 crates, 1,263 s): fmt ok, clippy ok, architecture ok (31), Rust
 passed, 1 failed: the storage refusal. No web step (origin/main now carries the web changes).
 `AFFECTED RUN FAILED: base origin/main, 83 crates, head 9abeac9` for that one only.
 
+### Result: merge origin/main 26d90f1 (builder)
+| Conflict | Resolution |
+|---|---|
+| Cargo.lock | main's, regenerated |
+| kyubi-base role.rs, kyubi-bin main.rs | both: `installed` (main) and `owners` |
+| kyubi-base run.rs | main's flow; owners passed to `prepare_setup` and `Snapshot::capture` |
+| kyubi-bin Cargo.toml | both dependency sets |
+| architecture test | both test sets (main's host and Ask rules, the core-split rules) |
+| engine-api views.rs, role-screen front_door_setup_tests.rs, front_door_views.rs, lib.rs | main's; core paths rewritten to the adapter contract and credentials leaf; owners to `Ports::start` |
+| role-rules rules_ask/provider.rs | main's delete (the branch changed only its import) |
+Main's new code threaded: kyubi-screen-reads opens command records through the command contract
+and names kinds from the kinds table (was the core's closed list); role-screen's read and trend
+loops take the owners. Tests: main's new tests build command records with `Record::of` (mechanical).
+
+| Affected run (88 crates, 1,326 s) | |
+|---|---|
+| fmt, clippy, architecture (33) | ok |
+| Rust tests | 2,483 passed, 2 failed |
+| expected | `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (storage) |
+| already failing on main | kyubi-core `shared_layers_have_no_adapter_knowledge`: main's kyubi-front-door src/fake_plant.rs:199 "MQTT" and kyubi-screen-reads src/writes/tests.rs "kyubi-sparkplug-write" (same lines on origin/main; the test runs here because the core changed). Not fixed here: main's code. |
+`AFFECTED RUN FAILED: base origin/main, 88 crates, head 3d9f52d` for those two only.
+
 ### Next (not done yet)
 1. Night-run time before and after (measuring).
