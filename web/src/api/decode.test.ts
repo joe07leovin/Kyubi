@@ -41,6 +41,12 @@ describe('the engine contract', () => {
     expect(flows.outputs[0]?.sends.targets[0]?.value).toBe('plant/cork');
     expect(contract.kept.map((k) => d.decode(d.keptView, k).check.state)).toEqual(['holds', 'broken', 'empty']);
     expect(d.decode(d.keptView, contract.kept[0]).head?.id).toBe(3);
+    const learning = d.decode(d.learningView, contract.learning);
+    expect(learning.packs.map((p) => p.kind)).toEqual(['normal-range', 'relation-curve', 'linear']);
+    expect(learning.packs[1]?.curve?.bins[0]).toEqual([10, 22, 40]);
+    expect(learning.packs[2]?.versions[1]?.decision?.by).toBe('engineer');
+    expect(contract.learning_changes.map((c) => c.change.change)).toEqual(['train', 'approve', 'refuse']);
+    expect(contract.learning_query).toEqual({ operation: 'learning' });
     const writes = d.decode(d.writesView, contract.writes);
     expect(writes.waiting[0]?.value).toBe(-5);
     expect(writes.last[0]?.outcome).toBe('manual_check');

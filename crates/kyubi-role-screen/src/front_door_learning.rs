@@ -55,11 +55,11 @@ pub(crate) fn bindings(rows: &[RawMappingRow]) -> HashMap<(String, String), Stri
 
 fn kind(kind: Kind) -> &'static str {
     match kind {
-        Kind::NormalRange => "normal_range",
-        Kind::RelationCurve => "relation_curve",
+        Kind::NormalRange => "normal-range",
+        Kind::RelationCurve => "relation-curve",
         Kind::Linear => "linear",
         Kind::Logistic => "logistic",
-        Kind::TinyNet => "tiny_net",
+        Kind::TinyNet => "tiny-net",
     }
 }
 

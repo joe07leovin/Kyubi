@@ -27,6 +27,8 @@ import type {
   FlowsView,
   KeptView,
   WritesView,
+  LearningView,
+  LearningChange,
   SetupDraftView,
   SetupEdit,
   SourcesView,
@@ -212,6 +214,19 @@ export class Client {
 
   applySchema(review: Review): Promise<JobHandle> {
     return this.call('/v1/schemas/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  learning(signal: AbortSignal | null = null): Promise<LearningView> {
+    return this.look({ operation: 'learning' }, d.learningView, signal);
+  }
+
+  /** Review training a pack's next version, or approving or refusing a version, on the view it was made on. */
+  reviewLearning(view: string, resource: 'pack' | 'model', id: string, change: LearningChange): Promise<Review> {
+    return this.call('/v1/learning/review', { resource, candidate: { id, digest: view }, change }, (v) => d.decode(d.reviewResult, v));
+  }
+
+  applyLearning(review: Review): Promise<JobHandle> {
+    return this.call('/v1/learning/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
   }
 
   /** Review a change to one rule on the view it was made on; applied like every other change. */

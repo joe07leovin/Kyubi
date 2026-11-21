@@ -798,16 +798,18 @@ impl Plant {
                         range("current", 1, 12.4, 0.9),
                     ],
                     outside: 3,
+                    samples: 4_800,
                     ..pack(
                         "drive-behaviour",
                         "Drive behaviour",
                         "Normal or not, per operating state: frequency and current of each drive.",
-                        "normal_range",
+                        "normal-range",
                         &["frequency", "current"],
                     )
                 },
                 LearningPackView {
                     target: Some("flow".into()),
+                    samples: 4_320,
                     curve: Some(LearnedCurve {
                         a: 1.0,
                         b: 0.0,
@@ -825,7 +827,7 @@ impl Plant {
                         "pump-curve",
                         "Pump curve",
                         "Flow against speed for each pump; a reading off the curve is worth a look.",
-                        "relation_curve",
+                        "relation-curve",
                         &["speed"],
                     )
                 },

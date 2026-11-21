@@ -32,6 +32,7 @@ import type {
   ScreenSettings,
   AdapterChoice,
   TemplateChoice,
+  LearningView, LearningPackView, LearningKind, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
   FlowsView, WritesView, WritablePoint, WaitingWrite, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
@@ -367,6 +368,31 @@ export const writesView = object<WritesView>({
   waiting: list(object<WaitingWrite>({ id: text, source: text, address: text, value: count, by: text, at_ms: count, expires_ms: count, reason: text })),
   last: list(object<LastWrite>({ id: text, source: nullable(text), address: nullable(text), value: nullable(count), outcome: oneOf<WriteOutcome>(['rejected', 'sent', 'refused', 'not_sent', 'uncertain', 'confirmed', 'manual_check']), at_ms: count })),
   not_kept: count,
+});
+
+/** x, mean y, readings */
+const CURVE_BIN_FIELDS = 3;
+const curveBin: Decoder<CurveBin> = (value, path) => {
+  if (!Array.isArray(value) || value.length !== CURVE_BIN_FIELDS) {
+    throw new ShapeError(path);
+  }
+  const [x, y, n] = (value as unknown[]).map((item, index) => count(item, `${path}[${String(index)}]`));
+  return [x ?? 0, y ?? 0, n ?? 0];
+};
+
+const learningKinds: readonly LearningKind[] = ['normal-range', 'relation-curve', 'linear', 'logistic', 'tiny-net'];
+
+export const learningView = object<LearningView>({
+  view: text,
+  packs: list(object<LearningPackView>({
+    id: text, label: text, description: text, kind: oneOf(learningKinds), inputs: list(text), state: nullable(text), target: nullable(text),
+    ranges: list(object<LearnedRange>({ input: text, state: count, count, mean: count, spread: count, low: count, high: count })),
+    outside: count,
+    curve: nullable(object<LearnedCurve>({ a: count, b: count, c: count, r2: count, samples: count, bins: list(curveBin) })),
+    samples: count,
+    versions: list(object<ModelVersionView>({ id: text, version: count, parameters: count, held_out_fit: count, held_out_loss: count, held_out: count, from_ms: count, to_ms: count, decision: nullable(object<ModelDecisionView>({ approved: flag, by: text, at_ms: count })) })),
+    last_run: nullable(object<TrainingRunView>({ started_ms: count, finished_ms: count, samples: count, epochs: count, first_loss: count, last_loss: count })),
+  })),
 });
 
 export const keptView = object<KeptView>({

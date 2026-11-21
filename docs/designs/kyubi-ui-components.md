@@ -63,6 +63,9 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   Sources, Outputs, Settings.
 - **DetailList**: label / value rows (Relations, Context, rule Type / Signed by / Version /
   File). Used: Model, Rules, Home (site panel).
+- **RelationChart**: one learned relation, x against y: the mean of each band of x as a dot and
+  the fitted line through them, one thin rule as the axis, the extremes written under it as
+  numbers (no grid, no legend). Takes the bins, the fitted function and the words. Used: Learning.
 - **NumberedList**: numbered impact lines (Affected now 1-4). Used: Home.
 - **BigNumber**: one large count with its sentence and link (Not sent yet 302). Used: Outputs.
 - **VersionList**: versions with state (v5 in use, v6 waiting) and a note. Used: Outputs.
