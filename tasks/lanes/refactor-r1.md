@@ -135,3 +135,16 @@ terminal}`), names, ontology_proposals, settings, workspace. With them, the engi
 module's command handler moves to the command side; what is left is the library the engine and
 the commands share. Then 4d moves the engine and those libraries to kyubi-engine.
 
+### Step 4c so far: command handlers out of the shared modules (dcee150f..04a6031a)
+| Commit | Change |
+|---|---|
+| dcee150f | settings' handler -> commands/settings.rs; rule `what_the_engine_reaches_holds_no_command` (modules the engine reaches that still name cli/role, list may only shrink: 8) |
+| a056c681 | log_view's read and verify -> commands/log_view.rs; `Since` is the reader's type |
+| 9a5daf4c | adapter_settings, ontology_proposals, mapping_import handlers -> commands/ (front door now calls `kyubi_base::commands::mapping_import::{check_with, run_with_clock}`) |
+| 5f846a9b | workspace and names handlers -> commands/ |
+| 04a6031a | safe writes and the destination lock -> files.rs (the engine used only these from mapping_export) |
+Left in the list: mapping_export and mapping_review (reached through mapping_bundle -> mapping_commit and
+names -> mapping_review::serialize). No test assertion changed; tests import the moved handlers.
+| Affected (base origin/main, 12 crates) | fmt, clippy, architecture (38) ok; 898 passed, 1 failed: the storage refusal |
+`AFFECTED RUN FAILED: base origin/main, 12 crates, head 04a6031a` for that one only.
+
