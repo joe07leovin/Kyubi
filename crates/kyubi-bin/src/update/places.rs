@@ -151,7 +151,11 @@ impl Places {
         kyubi_fs::create_dir_durable(&staging)?;
         let copy = staging.join(&self.program);
         std::fs::copy(&checked.program, &copy).with_context(|| format!("cannot copy {version}"))?;
-        std::fs::File::open(&copy)?.sync_all()?;
+        // Opened for writing: Windows refuses to flush a read-only handle (Access is denied).
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&copy)?
+            .sync_all()?;
         verify(&copy)?;
         #[cfg(unix)]
         {

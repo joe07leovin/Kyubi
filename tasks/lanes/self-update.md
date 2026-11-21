@@ -145,3 +145,10 @@ Windows-only steps for the laptop:
 - Kill during the health check on Windows (Stop-Process), then start the service twice.
 
 Proof (rule 16): below.
+
+Reviewer's Windows run, 2026-11-21: 9 update tests failed with "Access is denied" (os error 5):
+stage() flushed the staged copy through a read-only handle, and Windows refuses FlushFileBuffers
+on one. Reviewer's fix: open it for writing before sync_all. After the fix: fmt, clippy -D warnings
+(kyubi-bin, kyubi-security), and all kyubi-bin and kyubi-security tests pass on Windows (23 update
+and service unit tests). Owed: the release key ceremony (owner) and the Windows service update
+walk-through as administrator.
