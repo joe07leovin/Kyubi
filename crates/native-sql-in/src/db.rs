@@ -41,6 +41,8 @@ pub enum Kind {
 /// Rows of one query, every cell as text.
 #[derive(Debug, Clone, Default)]
 pub struct Table {
+    /// Column names, in order (empty for SQL Server when there are no rows).
+    pub names: Vec<String>,
     /// Column kinds, in order (empty when there are no rows).
     pub kinds: Vec<Kind>,
     /// Rows; `None` is SQL NULL.
@@ -204,7 +206,13 @@ mod postgres {
             // Types from the server's own description; cells as the server writes them.
             let prepared = self.client.prepare(sql).await.map_err(said)?;
             let kinds: Vec<Kind> = prepared.columns().iter().map(|c| kind(c.type_())).collect();
+            let names = prepared
+                .columns()
+                .iter()
+                .map(|c| c.name().to_owned())
+                .collect();
             let mut table = Table {
+                names,
                 kinds,
                 rows: vec![],
             };
@@ -279,11 +287,17 @@ mod mysql {
         }
         async fn table(&mut self, sql: &str, rows: usize) -> Result<Table, DbError> {
             let mut result = self.conn.query_iter(sql).await.map_err(statement)?;
-            let kinds = result
-                .columns()
+            let columns = result.columns();
+            let kinds = columns
+                .as_ref()
                 .map(|c| c.iter().map(|c| kind(c.column_type())).collect())
                 .unwrap_or_default();
+            let names = columns
+                .as_ref()
+                .map(|c| c.iter().map(|c| c.name_str().into_owned()).collect())
+                .unwrap_or_default();
             let mut table = Table {
+                names,
                 kinds,
                 rows: vec![],
             };
@@ -419,6 +433,9 @@ mod tds {
             }
             let mut table = Table::default();
             for row in found {
+                if table.names.is_empty() {
+                    table.names = row.columns().iter().map(|c| c.name().to_owned()).collect();
+                }
                 let mut cells = vec![];
                 let mut kinds = vec![];
                 for data in row.into_iter() {

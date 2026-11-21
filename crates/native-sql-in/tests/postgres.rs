@@ -133,6 +133,8 @@ fn settings(text: &str) -> Settings {
         plans,
         profile,
         limits,
+        derive: None,
+        every: std::time::Duration::ZERO,
     }
 }
 
@@ -409,4 +411,104 @@ async fn load_one_hundred_thousand_rows() {
         "idle poll: {:.2} ms",
         idle.elapsed().as_secs_f64() * 1000.0 / 20.0
     );
+}
+
+fn built(pg: &Pg, extra: &[(&str, &str)], points: &[&str]) -> SetupDraft {
+    let mut draft = pg.draft(&points.iter().map(|p| (*p).to_owned()).collect::<Vec<_>>());
+    draft.values.insert("profile".into(), "reads".into());
+    for (k, v) in extra {
+        draft.values.insert((*k).into(), (*v).into());
+    }
+    draft
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL installed (initdb on PATH or in the usual folders)"]
+async fn with_nothing_written_kyubi_builds_the_reads_from_the_tables_and_shows_them() {
+    let mut pg = Pg::start();
+    let draft = built(&pg, &[], &[]);
+    let settings = Settings::of(&draft).unwrap();
+    let (mut peer, _) = Peer::connect(settings, &draft, &login("reader", "reader-pass"))
+        .await
+        .unwrap();
+    peer.browse(&draft).await.unwrap();
+    let names = peer.names();
+    let temp = names
+        .iter()
+        .find(|n| n.channel.address == "readings/1/temperature")
+        .unwrap();
+    assert_eq!(temp.properties["change column"], "id");
+    assert_eq!(temp.properties["relation"], "machine_id → machines.id");
+    assert!(
+        temp.properties.contains_key("latest"),
+        "{:?}",
+        temp.properties
+    );
+    assert_eq!(temp.path, ["Plant North", "Packing", "Line 1", "Filler"]);
+    let name = names
+        .iter()
+        .find(|n| n.channel.address == "machines/2/name")
+        .unwrap();
+    assert_eq!(
+        name.properties["change column"],
+        "none: current values, changes sent"
+    );
+    assert_eq!(name.properties["latest"], "Capper");
+    // A table of nothing but keys is not offered; the secrets table is (the login may read it).
+    assert!(
+        names
+            .iter()
+            .all(|n| !n.channel.address.starts_with("sites/1/id"))
+    );
+    // Ticked: only that signal is read, and only new rows after the first poll.
+    let draft = built(&pg, &[], &["readings/1/temperature"]);
+    let (mut peer, _) = Peer::connect(
+        Settings::of(&draft).unwrap(),
+        &draft,
+        &login("reader", "reader-pass"),
+    )
+    .await
+    .unwrap();
+    let selected = channels(&["readings/1/temperature".to_owned()]);
+    assert_eq!(peer.poll(&selected).await.unwrap().len(), 10);
+    pg.write("INSERT INTO readings (machine_id, taken_at, temperature, speed) VALUES (1, now(), 30, 1), (2, now(), 31, 1)");
+    assert_eq!(seen(&peer.poll(&selected).await.unwrap())[0].2, "30.00");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL installed (initdb on PATH or in the usual folders)"]
+async fn an_own_select_is_checked_then_read_and_every_limits_how_often() {
+    let pg = Pg::start();
+    let query = "SELECT m.name AS machine, r.taken_at, r.temperature FROM readings r JOIN machines m ON m.id = r.machine_id";
+    let draft = built(
+        &pg,
+        &[("query", query), ("every_s", "3600")],
+        &["query/Filler/temperature"],
+    );
+    let (mut peer, _) = Peer::connect(
+        Settings::of(&draft).unwrap(),
+        &draft,
+        &login("reader", "reader-pass"),
+    )
+    .await
+    .unwrap();
+    let selected = channels(&["query/Filler/temperature".to_owned()]);
+    let first = seen(&peer.poll(&selected).await.unwrap());
+    assert_eq!(first.len(), 10);
+    assert_eq!(
+        first[0].1, 1_795_255_203_000,
+        "taken_at is the reading's time"
+    );
+    // Asked again at once: the database is not read before an hour has passed.
+    assert!(peer.poll(&selected).await.unwrap().is_empty());
+    for hostile in [
+        "SELECT 1; DELETE FROM readings",
+        "UPDATE readings SET temperature = 0 RETURNING machine_id, temperature",
+        "SELECT pg_sleep(60), 1",
+    ] {
+        assert!(
+            Settings::of(&built(&pg, &[("query", hostile)], &[])).is_err(),
+            "{hostile}"
+        );
+    }
 }

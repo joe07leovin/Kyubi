@@ -19,8 +19,19 @@ JOIN pg_catalog.pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conke
 JOIN pg_catalog.pg_attribute af ON af.attrelid = c.confrelid AND af.attnum = c.confkey[1]
 WHERE c.contype = 'f' AND c.connamespace = current_schema()::regnamespace
 ORDER BY 1, 2"""
-columns = "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema() ORDER BY table_name, ordinal_position"
+columns = "SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() ORDER BY table_name, ordinal_position"
 # Functions a read never needs: sleeping, files, other servers, sessions, settings, locks.
+# The catalogue for the set-up screen: tables with their estimated rows, first primary-key
+# column, and column types (classified by the type lists below).
+tables = "SELECT c.relname, c.reltuples::bigint FROM pg_catalog.pg_class c WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm') ORDER BY 1"
+primary_keys = """
+SELECT c.conrelid::regclass::text, a.attname FROM pg_catalog.pg_constraint c
+JOIN pg_catalog.pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+WHERE c.contype = 'p' AND c.connamespace = current_schema()::regnamespace ORDER BY 1"""
+newest = "SELECT {columns} FROM {source} ORDER BY {order} DESC LIMIT {rows}"
+number_types = ["smallint", "integer", "bigint", "numeric", "real", "double precision", "decimal"]
+time_types = ["timestamp without time zone", "timestamp with time zone", "date"]
+bool_types = ["boolean"]
 denied_functions = ["pg_sleep", "pg_sleep_for", "pg_sleep_until", "pg_read_file", "pg_read_binary_file", "pg_ls_dir", "pg_stat_file", "lo_import", "lo_export", "lo_get", "dblink", "dblink_exec", "dblink_connect", "pg_terminate_backend", "pg_cancel_backend", "pg_reload_conf", "pg_rotate_logfile", "set_config", "pg_advisory_lock", "pg_advisory_xact_lock", "pg_try_advisory_lock", "txid_current", "nextval", "setval", "query_to_xml", "pg_notify"]
 [[versions]]
 label = "PostgreSQL server"

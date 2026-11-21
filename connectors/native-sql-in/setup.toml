@@ -82,10 +82,19 @@ label = "What to read"
 help = "A shipped system profile, or this site's own profile file (profile.toml)"
 required = true
 max_bytes = 64
-default = "site"
+default = "reads"
 [fields.kind]
 type = "choice"
-options = [{value="site",label="This site's profile (profile.toml)"},{value="kepware-datalogger-narrow",label="Kepware DataLogger, narrow table"}]
+options = [{value="reads",label="The tables or query chosen here"},{value="site",label="This site's profile (profile.toml)"},{value="kepware-datalogger-narrow",label="Kepware DataLogger, narrow table"}]
+
+[[fields]]
+id = "reads"
+label = "Reads"
+help = "What to read, as profile text (the set-up screen writes it when you tick tables or check a SELECT)"
+required = false
+max_bytes = 65536
+[fields.kind]
+type = "text"
 
 [[fields]]
 id = "table"
@@ -95,6 +104,28 @@ required = false
 max_bytes = 128
 [fields.kind]
 type = "text"
+
+[[fields]]
+id = "query"
+label = "Own SELECT (Advanced)"
+help = "One read-only SELECT instead of ticking tables: its first column names the thing, a time column is the reading's time and change column, every other column is a value; checked before it is kept"
+required = false
+max_bytes = 8192
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "every_s"
+label = "Read every"
+help = "The database is read at most this often"
+required = false
+max_bytes = 5
+default = "1"
+[fields.kind]
+type = "unsigned"
+min = 0
+max = 86400
+unit = "s"
 
 [[fields]]
 id = "points"

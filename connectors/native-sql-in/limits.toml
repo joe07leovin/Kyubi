@@ -13,3 +13,7 @@ relation_depth = 6
 foreign_keys = 4096
 # Columns that name a table's rows when the profile names none, tried in this order.
 label_columns = ["name", "label", "title", "description"]
+# Tables the set-up screen lists from the database's catalogue, at most.
+tables = 64
+# Time columns preferred as a table's change column, in this order (else the first time column).
+change_columns = ["updated_at", "modified_at", "changed_at", "taken_at", "recorded_at", "timestamp", "time", "created_at"]

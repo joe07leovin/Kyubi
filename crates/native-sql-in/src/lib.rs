@@ -2,6 +2,7 @@
 //! and SQL Server. The product is a dialect file; what to read is a profile. Every session is
 //! read only where the product allows, every read runs in a transaction that is rolled back,
 //! and every statement is parsed and checked before it runs.
+pub mod catalogue;
 pub mod db;
 pub mod position;
 pub mod profile;
@@ -82,6 +83,20 @@ pub struct Settings {
     pub profile: Profile,
     /// Limits.
     pub limits: Limits,
+    /// Nothing written yet: Kyubi builds the reads from the database's catalogue, or from the
+    /// own SELECT, when the source connects.
+    pub derive: Option<Derive>,
+    /// The least time between two reads of the database.
+    pub every: std::time::Duration,
+}
+
+/// Where built reads come from.
+#[derive(Debug, Clone)]
+pub enum Derive {
+    /// Every table the catalogue lists.
+    Tables,
+    /// One own SELECT (Advanced).
+    Query(String),
 }
 
 impl Settings {
@@ -94,8 +109,49 @@ impl Settings {
         let dialect = Dialect::named(setting(s, "dialect")?).map_err(refused)?;
         let limits = profile::limits().map_err(refused)?;
         let table = s.values.get("table").map(String::as_str);
-        let profile = Profile::named(setting(s, "profile")?, table).map_err(refused)?;
-        let plans = profile.plans(&dialect, &limits).map_err(refused)?;
+        let reads = s
+            .values
+            .get("reads")
+            .map(String::as_str)
+            .filter(|r| !r.trim().is_empty());
+        let query = s
+            .values
+            .get("query")
+            .map(String::as_str)
+            .filter(|q| !q.trim().is_empty());
+        let every = std::time::Duration::from_secs(
+            s.values
+                .get("every_s")
+                .filter(|v| !v.is_empty())
+                .map_or(Ok(0), |v| v.parse::<u64>())
+                .map_err(|_| refused(Refused("Every is not a whole number of seconds".into())))?,
+        );
+        let id = setting(s, "profile")?;
+        let derive = match (id, reads, query) {
+            ("reads", None, None) => Some(Derive::Tables),
+            ("reads", None, Some(q)) => {
+                if q.len() > limits.query_bytes {
+                    return Err(refused(Refused(format!(
+                        "The SELECT is over {} bytes",
+                        limits.query_bytes
+                    ))));
+                }
+                statement::check(q, &dialect)
+                    .map_err(|e| refused(Refused(format!("The SELECT: {e}"))))?;
+                Some(Derive::Query(q.to_owned()))
+            }
+            _ => None,
+        };
+        let profile = if derive.is_some() {
+            Profile::default()
+        } else {
+            Profile::named(id, table, reads).map_err(refused)?
+        };
+        let plans = if derive.is_some() {
+            vec![]
+        } else {
+            profile.plans(&dialect, &limits).map_err(refused)?
+        };
         let shared = kyubi_plant_source::limits(&policy().map_err(|e| refused(Refused(e)))?);
         for plan in &plans {
             if let Some(table) = &plan.read.quality {
@@ -112,6 +168,8 @@ impl Settings {
             plans,
             profile,
             limits,
+            derive,
+            every,
         })
     }
 }
@@ -185,6 +243,155 @@ pub fn millis(text: &str) -> Option<i64> {
         .map(|t| t.and_utc().timestamp_millis())
 }
 
+impl Peer {
+    /// The database's catalogue: tables, rows, columns and their types, keys and references.
+    async fn catalogue_tables(&mut self) -> Result<Vec<catalogue::Table>, SourceFailure> {
+        let limits = self.settings.limits.clone();
+        let dialect = self.settings.dialect.clone();
+        let tables = self
+            .read(&dialect.tables, limits.tables + 1)
+            .await
+            .map_err(|e| {
+                if e == SourceFailure::Budget {
+                    said(
+                        e,
+                        &format!(
+                            "the database holds more than {} tables; write a profile instead",
+                            limits.tables
+                        ),
+                    )
+                } else {
+                    e
+                }
+            })?;
+        let columns = self
+            .read(&dialect.columns, limits.foreign_keys.saturating_mul(16))
+            .await?;
+        let primary = self
+            .read(&dialect.primary_keys, limits.foreign_keys)
+            .await?;
+        let (references, _) = self.catalogue().await?;
+        catalogue::tables(
+            &dialect,
+            &tables,
+            &columns,
+            &primary,
+            &references,
+            limits.tables,
+        )
+        .map_err(|e| said(SourceFailure::Budget, &e))
+    }
+
+    /// Build the reads nobody wrote: from every table, or from the own SELECT.
+    async fn build(&mut self) -> Result<(), SourceFailure> {
+        let Some(derive) = self.settings.derive.clone() else {
+            return Ok(());
+        };
+        let limits = self.settings.limits.clone();
+        let dialect = self.settings.dialect.clone();
+        let mut skipped = vec![];
+        let reads = match derive {
+            Derive::Query(query) => {
+                // One row shows the SELECT's columns and what they hold.
+                let sql = Dialect::fill(
+                    &dialect.first,
+                    &[
+                        ("columns", "*"),
+                        ("source", &format!("({query}) AS kyubi_read")),
+                        ("order", "1"),
+                        ("rows", "1"),
+                    ],
+                );
+                let table = self.read(&sql, 1).await?;
+                if table.names.is_empty() {
+                    return Err(said(
+                        SourceFailure::Configuration,
+                        "The SELECT returned no row; Kyubi needs one to see its columns",
+                    ));
+                }
+                vec![
+                    catalogue::derive_query(&query, &table.names, &table.kinds, &limits)
+                        .map_err(|e| said(SourceFailure::Configuration, &e))?,
+                ]
+            }
+            Derive::Tables => {
+                self.tables = self.catalogue_tables().await?;
+                let mut reads = vec![];
+                for table in &self.tables {
+                    match catalogue::derive(table, &limits) {
+                        Ok(read) => reads.push(read),
+                        Err(why) => skipped.push(why),
+                    }
+                }
+                reads
+            }
+        };
+        if reads.is_empty() {
+            return Err(said(
+                SourceFailure::Configuration,
+                &format!("No table here can be read: {}", skipped.join("; ")),
+            ));
+        }
+        for why in &skipped {
+            eprintln!("native-sql-in: not read: {why}");
+        }
+        let profile = Profile {
+            id: "built".into(),
+            title: "Built from the database".into(),
+            reads,
+            labels: BTreeMap::new(),
+        };
+        self.settings.plans = profile
+            .plans(&dialect, &limits)
+            .map_err(|e| said(SourceFailure::Configuration, &e.0))?;
+        self.settings.profile = profile;
+        Ok(())
+    }
+
+    /// The newest value of each signal of a read, for the set-up screen's preview.
+    async fn latest(
+        &mut self,
+        plan: &Plan,
+        rows: usize,
+    ) -> Result<BTreeMap<String, String>, SourceFailure> {
+        let dialect = self.settings.dialect.clone();
+        let sql = match &plan.read.watermark {
+            Some(w) => Dialect::fill(
+                &dialect.newest,
+                &[
+                    ("columns", &plan.columns.join(", ")),
+                    ("source", &plan.source),
+                    (
+                        "order",
+                        &dialect
+                            .ident(w)
+                            .map_err(|e| said(SourceFailure::Configuration, &e.0))?,
+                    ),
+                    ("rows", &rows.to_string()),
+                ],
+            ),
+            None => plan
+                .first_sql(&dialect, rows)
+                .map_err(|e| said(SourceFailure::Configuration, &e.0))?,
+        };
+        let table = self.read(&sql, rows).await?;
+        let mut latest = BTreeMap::new();
+        for row in &table.rows {
+            let Some(key) = row.first().cloned().flatten() else {
+                continue;
+            };
+            for (offset, column) in plan.read.values.iter().enumerate() {
+                if let Some(value) = row.get(offset + 1).cloned().flatten() {
+                    latest
+                        .entry(address(&plan.read.id, &key, column))
+                        .or_insert(value);
+                }
+            }
+        }
+        Ok(latest)
+    }
+}
+
 /// Rows of one table by id: the row's label and, when it points up, (parent table, parent id).
 type Things = BTreeMap<String, (String, Option<(String, String)>)>;
 
@@ -201,6 +408,10 @@ pub struct Peer {
     /// Names for the last browse.
     named: Vec<DiscoveredChannel>,
     timeout: std::time::Duration,
+    /// The catalogue, when the reads were built from it.
+    tables: Vec<catalogue::Table>,
+    /// When the database was last read (the source reads it at most every `every`).
+    read_at: Option<std::time::Instant>,
 }
 
 fn index(plan: &Plan, column: &str) -> Option<usize> {
@@ -443,6 +654,14 @@ impl Peer {
                 .keys_sql(&self.settings.dialect, limit + 1)
                 .map_err(|e| said(SourceFailure::Configuration, &e.0))?;
             let keys = self.read(&sql, limit).await?;
+            let latest = self
+                .latest(plan, self.settings.limits.rows_per_poll)
+                .await?;
+            let rows = self
+                .tables
+                .iter()
+                .find(|t| Some(&t.name) == plan.table.as_ref())
+                .and_then(|t| t.rows);
             // The thing each key names: the table its foreign key points to, then upward.
             let mut levels: Vec<(String, Things)> = vec![];
             if let Some(table) = &plan.table {
@@ -486,6 +705,26 @@ impl Peer {
                 }
                 properties.insert("read".into(), plan.read.id.clone());
                 properties.insert(plan.read.key.clone(), key.clone());
+                // What the set-up screen shows beside each signal: how Kyubi reads its table.
+                properties.insert(
+                    "change column".into(),
+                    plan.read
+                        .watermark
+                        .clone()
+                        .unwrap_or_else(|| "none: current values, changes sent".into()),
+                );
+                if let Some(rows) = rows {
+                    properties.insert("table rows".into(), format!("about {rows}"));
+                }
+                if let Some(fk) = fks
+                    .iter()
+                    .find(|fk| Some(&fk[0]) == plan.table.as_ref() && fk[1] == plan.read.key)
+                {
+                    properties.insert(
+                        "relation".into(),
+                        format!("{} → {}.{}", fk[1], fk[2], fk[3]),
+                    );
+                }
                 let parent_type = levels.first().map(|(t, _)| t.clone());
                 for column in &plan.read.values {
                     let ch = channel(address(&plan.read.id, &key, column));
@@ -499,6 +738,9 @@ impl Peer {
                     }
                     let mut props = properties.clone();
                     props.insert("column".into(), column.clone());
+                    if let Some(value) = latest.get(&ch.address) {
+                        props.insert("latest".into(), value.clone());
+                    }
                     named.push(DiscoveredChannel {
                         channel: ch.clone(),
                         name: format!("{thing} {column}"),
@@ -542,9 +784,11 @@ impl Driver for Peer {
                 let mut parts = p.splitn(2, '/');
                 let read = parts.next().unwrap_or_default();
                 let column = p.rsplit('/').next().unwrap_or_default();
-                let known = settings.plans.iter().any(|plan| {
-                    plan.read.id == read && plan.read.values.iter().any(|v| v == column)
-                });
+                // Built reads are known once connected; until then any well-formed address.
+                let known = settings.derive.is_some()
+                    || settings.plans.iter().any(|plan| {
+                        plan.read.id == read && plan.read.values.iter().any(|v| v == column)
+                    });
                 if !known || p.matches('/').count() != 2 {
                     return Err(said(
                         SourceFailure::Configuration,
@@ -564,6 +808,14 @@ impl Driver for Peer {
     }
 
     async fn poll(&mut self, selected: &[WireChannel]) -> Result<Vec<WireEvent>, SourceFailure> {
+        // The database is read at most every `every` (a site setting), however fast the host asks.
+        if self
+            .read_at
+            .is_some_and(|at| at.elapsed() < self.settings.every)
+        {
+            return Ok(vec![]);
+        }
+        self.read_at = Some(std::time::Instant::now());
         // Everything the last poll gave was delivered before this one was asked for.
         self.committed = self.committed.after(&self.rows, usize::MAX);
         self.rows.clear();
@@ -652,6 +904,8 @@ impl Peer {
             last: BTreeMap::new(),
             named: vec![],
             timeout,
+            tables: vec![],
+            read_at: None,
         };
         // Every declared label is reported; one this product has no part in has no version.
         let mut versions = DOCUMENTS
@@ -686,6 +940,7 @@ impl Peer {
                 })?;
             seen.version = (!version.is_empty()).then(|| version.trim_end_matches('.').to_owned());
         }
+        peer.build().await?;
         Ok((peer, versions))
     }
 }

@@ -18,7 +18,20 @@ JOIN sys.columns cp ON fkc.parent_object_id = cp.object_id AND fkc.parent_column
 JOIN sys.tables tr ON fkc.referenced_object_id = tr.object_id
 JOIN sys.columns cr ON fkc.referenced_object_id = cr.object_id AND fkc.referenced_column_id = cr.column_id
 ORDER BY tp.name, fkc.constraint_column_id"""
-columns = "SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS ORDER BY TABLE_NAME, ORDINAL_POSITION"
+columns = "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS ORDER BY TABLE_NAME, ORDINAL_POSITION"
+# The catalogue for the set-up screen: tables with their rows, first primary-key column, and
+# column types (classified by the type lists below).
+tables = "SELECT t.name, SUM(p.rows) FROM sys.tables t JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0, 1) GROUP BY t.name ORDER BY 1"
+primary_keys = """
+SELECT t.name, c.name FROM sys.indexes i
+JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.key_ordinal = 1
+JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+JOIN sys.tables t ON t.object_id = i.object_id
+WHERE i.is_primary_key = 1 ORDER BY 1"""
+newest = "SELECT TOP ({rows}) {columns} FROM {source} ORDER BY {order} DESC"
+number_types = ["tinyint", "smallint", "int", "bigint", "decimal", "numeric", "real", "float", "money"]
+time_types = ["datetime", "datetime2", "smalldatetime", "datetimeoffset", "date"]
+bool_types = ["bit"]
 denied_functions = ["openrowset", "opendatasource", "openquery", "openxml", "xp_cmdshell", "xp_dirtree", "xp_fileexist", "sp_executesql", "sp_oacreate", "newsequentialid"]
 [[versions]]
 label = "SQL Server"

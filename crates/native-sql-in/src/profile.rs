@@ -31,6 +31,10 @@ pub struct Limits {
     pub foreign_keys: usize,
     /// Columns naming a table's rows when the profile names none.
     pub label_columns: Vec<String>,
+    /// Tables the set-up screen lists, at most.
+    pub tables: usize,
+    /// Time columns preferred as a table's change column, in this order.
+    pub change_columns: Vec<String>,
 }
 
 /// A version the database reports, and the query that asks for it.
@@ -94,8 +98,20 @@ pub struct Dialect {
     pub keys: String,
     /// Foreign keys: table, column, referenced table, referenced column.
     pub foreign_keys: String,
-    /// Columns: table, column.
+    /// Columns: table, column, type name.
     pub columns: String,
+    /// Tables: name, estimated rows.
+    pub tables: String,
+    /// First primary-key column: table, column.
+    pub primary_keys: String,
+    /// The newest rows first.
+    pub newest: String,
+    /// Type names read as numbers.
+    pub number_types: Vec<String>,
+    /// Type names read as times.
+    pub time_types: Vec<String>,
+    /// Type names read as true / false.
+    pub bool_types: Vec<String>,
     /// Functions a read never needs.
     pub denied_functions: Vec<String>,
     /// Version queries.
@@ -225,7 +241,7 @@ impl Dialect {
 }
 
 /// One table or query to read.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Read {
     /// First part of each signal's address.
@@ -262,7 +278,7 @@ pub struct Read {
 }
 
 /// What a site reads.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {
     /// Profile id.
@@ -292,13 +308,16 @@ pub struct Plan {
 }
 
 impl Profile {
-    /// The site's profile (`site`: its reviewed profile.toml) or a shipped one, with
-    /// `{table}` filled from the settings.
+    /// This source's own reads (`reads`: the profile text in its settings, built by the
+    /// set-up screen), the site's profile (`site`: its reviewed profile.toml) or a shipped
+    /// one, with `{table}` filled from the settings.
     ///
     /// # Errors
-    /// Unknown profile, a site without profile.toml, or a file that does not parse.
-    pub fn named(id: &str, table: Option<&str>) -> Result<Self, Refused> {
-        let text = if id == "site" {
+    /// Unknown profile, no reads yet, or a text that does not parse.
+    pub fn named(id: &str, table: Option<&str>, reads: Option<&str>) -> Result<Self, Refused> {
+        let text = if id == "reads" {
+            reads.unwrap_or_default().to_owned()
+        } else if id == "site" {
             kyubi_source_process::data::text("profile.toml", "").map_err(refused)?
         } else {
             PROFILES
@@ -308,10 +327,18 @@ impl Profile {
                 .1
                 .to_owned()
         };
+        if id == "reads" && !text.trim().is_empty() {
+            // A set-up value is one line: the same profile, as JSON.
+            let profile: Self =
+                serde_json::from_str(&text).map_err(|e| refused(format!("reads: {e}")))?;
+            return profile.with_table(table);
+        }
         if text.trim().is_empty() {
-            return Err(refused(
-                "This site has no profile.toml yet: write one (see the package README) and review it",
-            ));
+            return Err(refused(if id == "reads" {
+                "Nothing to read yet: tick tables or write a SELECT"
+            } else {
+                "This site has no profile.toml yet: write one (see the package README) and review it"
+            }));
         }
         Self::parse(&text, table)
     }
@@ -320,9 +347,12 @@ impl Profile {
     /// # Errors
     /// Bad TOML, or `{table}` used without a table in the settings.
     pub fn parse(text: &str, table: Option<&str>) -> Result<Self, Refused> {
-        let mut profile: Self =
+        let profile: Self =
             toml::from_str(text).map_err(|e| refused(format!("profile: {}", e.message())))?;
-        for read in &mut profile.reads {
+        profile.with_table(table)
+    }
+    fn with_table(mut self, table: Option<&str>) -> Result<Self, Refused> {
+        for read in &mut self.reads {
             if read.table.as_deref() == Some("{table}") {
                 read.table = Some(
                     table
@@ -334,7 +364,7 @@ impl Profile {
                 );
             }
         }
-        Ok(profile)
+        Ok(self)
     }
     /// Check every read and build its SQL pieces for `dialect`.
     ///
@@ -541,7 +571,7 @@ watermark = "id"
         for (id, _) in DIALECTS {
             let dialect = Dialect::named(id).unwrap();
             for (profile, _) in PROFILES {
-                Profile::named(profile, Some("datalog"))
+                Profile::named(profile, Some("datalog"), None)
                     .unwrap()
                     .plans(&dialect, &limits)
                     .unwrap();
@@ -646,7 +676,7 @@ watermark = "id"
             assert!(error.0.contains(reason), "{error} lacks {reason}");
         }
         assert!(
-            Profile::named("kepware-datalogger-narrow", None)
+            Profile::named("kepware-datalogger-narrow", None, None)
                 .unwrap_err()
                 .0
                 .contains("set Table")
