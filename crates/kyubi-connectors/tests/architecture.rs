@@ -1643,7 +1643,6 @@ fn adapters_and_infrastructure_depend_on_no_feature_crate() {
 /// (`kyubi_clr::seal`); this list may only shrink and is empty when the lane is done.
 const SEALS_ITSELF: &[(&str, usize)] = &[
     ("kyubi-push-source", 1),
-    ("template-source", 1),
 ];
 
 /// Production source text of a crate: `src/` without test modules, test files or fixtures.
