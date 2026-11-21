@@ -76,6 +76,8 @@ JOIN information_schema.constraint_column_usage ccu USING (constraint_name)
 WHERE tc.constraint_type = 'FOREIGN KEY' AND kcu.column_name <> 'log';
 ```
 
-A row naming an id no row ever had is refused by the database. Tables you own (`existing`) and
+A row naming an id no row ever had is refused by the database. On SQL Server the references
+are NVARCHAR text and the ids VARCHAR, which SQL Server does not link: there each table points
+at its own identity table, and the references stay plain columns. Tables you own (`existing`) and
 tables created before this version keep their shape; set `foreign_keys = false` in the layout
 for the earlier DDL.

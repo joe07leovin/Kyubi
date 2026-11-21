@@ -341,16 +341,20 @@ pub struct Links {
     /// Links left out, each with its reason.
     pub left_out: Vec<String>,
 }
+/// The base SQL type, without length or nullability: VARCHAR(256) and VARCHAR(128) NOT NULL
+/// may be linked (Postgres, MySQL); VARCHAR and NVARCHAR may not (SQL Server).
 fn plain_type(sql: &str) -> String {
     sql.trim()
-        .trim_end_matches("NOT NULL")
-        .trim()
         .to_ascii_uppercase()
+        .split(['(', ' '])
+        .next()
+        .unwrap_or_default()
+        .to_owned()
 }
 /// Work out the identity tables and FOREIGN KEY clauses. Off (empty) when the layout turns
 /// them off or the profile's `context_prepare` has no `{context_foreign_keys}` place. Only
-/// tables Kyubi creates get them; a reference whose column type differs from the target id's
-/// (some databases need identical types) is left out with its reason.
+/// tables Kyubi creates get them; a reference whose column's base type differs from the target
+/// id's (SQL Server: NVARCHAR text against a VARCHAR id) is left out with its reason.
 pub fn foreign_keys(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Links, Error> {
     let mut links = Links::default();
     let takes = plan

@@ -293,6 +293,17 @@ fn context_references_are_real_foreign_keys() {
             None => toml::from_str(profile).unwrap(),
         };
         let links = context_layout::foreign_keys(&layout, "fixture", &plan).unwrap();
+        // SQL Server references are NVARCHAR text, its ids VARCHAR: those links are left
+        // out with their reason; each table still points at its own identity table.
+        if plan.types["short_text"].starts_with("NVARCHAR") {
+            assert_eq!(links.left_out.len(), 3, "{:?}", links.left_out);
+            let ddl = context_layout::prepare(&layout, "fixture", &plan)
+                .unwrap()
+                .join("\n");
+            assert!(ddl.contains("FOREIGN KEY (log,id) REFERENCES fixture_parts_ids (log,id)"));
+            assert!(!ddl.contains("FOREIGN KEY (log,parent)"));
+            continue;
+        }
         assert_eq!(links.left_out, Vec::<String>::new());
         let ddl = context_layout::prepare(&layout, "fixture", &plan)
             .unwrap()

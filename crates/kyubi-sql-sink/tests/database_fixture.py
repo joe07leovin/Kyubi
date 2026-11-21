@@ -37,7 +37,7 @@ class Database:
         template=self.plan.get('context_prepare')
         if not template:return False
         pattern=re.escape(template)
-        for key,match in [('context_table','[A-Za-z_][A-Za-z_0-9]*'),('context_definitions','.+?'),('context_keys','.+?')]:
+        for key,match in [('context_table','[A-Za-z_][A-Za-z_0-9]*'),('context_definitions','.+?'),('context_keys','.+?'),('context_foreign_keys','.*?')]:
             token=re.escape('{'+key+'}')
             pattern=pattern.replace(token,'(?P<'+key+'>'+match+')',1).replace(token,'(?P='+key+')')
         found=re.fullmatch(pattern,sql)
@@ -47,7 +47,8 @@ class Database:
         fields=found['context_definitions']
         for kind in self.plan['types'].values():
             if '(MAX)' in kind.upper():fields=re.sub(r'(?<![A-Za-z_])'+re.escape(kind)+r'(?![A-Za-z_])',lambda _: '"'+kind+'"',fields)
-        self.connection.execute('CREATE TABLE IF NOT EXISTS '+found['context_table']+' ('+fields+',PRIMARY KEY('+found['context_keys']+'))')
+        foreign=found.groupdict().get('context_foreign_keys') or ''
+        self.connection.execute('CREATE TABLE IF NOT EXISTS '+found['context_table']+' ('+fields+',PRIMARY KEY('+found['context_keys']+')'+foreign+')')
         return True
 
     def execute(self, sql, params=()):

@@ -33,8 +33,6 @@ placeholder = "$"
 
 [types]
 identity_log = "VARCHAR(128) NOT NULL"
-# A reference to another context entity: the id type, nullable, so a FOREIGN KEY holds.
-identity_ref = "VARCHAR(128)"
 position = "VARCHAR(20) NOT NULL"
 record_kind = "INT NOT NULL"
 code = "INT"

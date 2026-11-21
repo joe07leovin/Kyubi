@@ -960,7 +960,6 @@ mode = "escaped"
 escape = "double-quote"
 [types]
 identity_log="TEXT"
-identity_ref="TEXT"
 position="TEXT"
 record_kind="INT"
 code="INT"

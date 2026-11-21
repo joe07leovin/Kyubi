@@ -159,7 +159,7 @@ existing = true
 entity = "part"
 lookups = {id={table="part_keys", key="site_key", natural="tag", source="child.label", approved_by="tutorial owner"}, parent={table="equipment_keys", key="site_key", natural="tag", source="parent.label", approved_by="tutorial owner"}, child={table="equipment_keys", key="site_key", natural="tag", source="child.label", approved_by="tutorial owner"}}
 keys = ["log", "id", "version"]
-types = {log="identity_log", id="identity_log", version="identity_log", edition="short_text", valid_from="clock", valid_to="clock", signature="short_text", parent="identity_ref", child="identity_ref"}
+types = {log="identity_log", id="identity_log", version="identity_log", edition="short_text", valid_from="clock", valid_to="clock", signature="short_text", parent="short_text", child="short_text"}
 references = {parent="asset", child="asset"}
 
 table = "{table}_custom_parts"
@@ -180,7 +180,7 @@ existing = true
 entity = "point"
 lookups = {id={table="signal_keys", key="site_key", natural="tag", source="label", approved_by="tutorial owner"}, asset={table="equipment_keys", key="site_key", natural="tag", source="asset.label", approved_by="tutorial owner"}}
 keys = ["log", "id", "version"]
-types = {log="identity_log", id="identity_log", version="identity_log", edition="short_text", valid_from="clock", valid_to="clock", signature="short_text", asset="identity_ref", label="text", measure="text", unit="text", sort="text"}
+types = {log="identity_log", id="identity_log", version="identity_log", edition="short_text", valid_from="clock", valid_to="clock", signature="short_text", asset="short_text", label="text", measure="text", unit="text", sort="text"}
 references = {asset="asset"}
 
 table = "{table}_custom_points"

@@ -89,7 +89,7 @@ class Store:
             return self.database.execute(text)
         if self.database and any(text.startswith(template.split('{table_name}')[0]) for key,template in self.database.plan.items() if key in ('catalog_tables','catalog_columns','catalog_keys','update_permission')):
             return self.database.execute(text)
-        if self.projection and upper.startswith(('INSERT','UPDATE')) and any(re.search(r'\b'+re.escape(name)+r'\b',upper) for name in self.context_tables):
+        if self.projection and upper.startswith(('INSERT','UPDATE')) and (any(re.search(r'\b'+re.escape(name)+r'\b',upper) for name in self.context_tables) or re.match(r'INSERT INTO \w+_IDS \(',upper)):
             self.projection.execute(re.sub(r"\bN'", "'",text));return None
 
         if upper.startswith(('BEGIN', 'START TRANSACTION', 'SET XACT_ABORT')):
