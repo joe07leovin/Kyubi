@@ -1,9 +1,9 @@
 //! Bounded evidence reconstruction when opaque checkpoint state cannot be decoded.
 use super::{Engine, Error, Pending, Slot};
 use crate::{model::Model, plan::Trigger, world::World};
-use kyubi_core::{
-    Envelope, Hash32, LogId, Record,
-    rules::{HealthState, IncidentKind, InstanceKey, Position, RulesRecord, Tick, Truth},
+use kyubi_core::{Envelope, Hash32, LogId};
+use kyubi_rules_contract::rules::{
+    HealthState, IncidentKind, InstanceKey, Position, RulesRecord, Tick, Truth,
 };
 use std::collections::BTreeMap;
 
@@ -58,9 +58,9 @@ impl Engine {
         for envelope in input.sealed[..input.tail_start]
             .iter()
             .rev()
-            .take_while(|e| !matches!(e.record(), Record::Rules(RulesRecord::Tick(_))))
+            .take_while(|e| !matches!(crate::rules_of(e.record()), Some(RulesRecord::Tick(_))))
         {
-            if let Record::Rules(RulesRecord::RuleCheckpoint(c)) = envelope.record()
+            if let Some(RulesRecord::RuleCheckpoint(c)) = crate::rules_of(envelope.record())
                 && !next.plans.iter().any(|p| {
                     p.id == c.rule_id && p.definition == c.rule_def && p.binding == c.binding_def
                 })
@@ -119,8 +119,10 @@ impl Engine {
                         }
                         Trigger::Change(names, _) => {
                             for name in names {
-                                slot.last_values
-                                    .insert(name.clone(), kyubi_core::rules::Value::Unknown);
+                                slot.last_values.insert(
+                                    name.clone(),
+                                    kyubi_rules_contract::rules::Value::Unknown,
+                                );
                             }
                         }
                     }
@@ -184,9 +186,14 @@ impl Engine {
         // Frozen result/incident records are readable independently of the opaque state.
         // Restore their last transitions; never interpret the unknown checkpoint bytes.
         let mut last_result = None;
-        for envelope in &input.sealed {
-            match envelope.record() {
-                Record::Rules(RulesRecord::RuleResult(r)) => {
+        let opened: Vec<_> = input
+            .sealed
+            .iter()
+            .map(|envelope| crate::rules_of(envelope.record()))
+            .collect();
+        for (envelope, opened) in input.sealed.iter().zip(&opened) {
+            match opened {
+                Some(RulesRecord::RuleResult(r)) => {
                     last_result = Some(r);
                     let instance = match &r.instance {
                         InstanceKey::Thing(id) => id.clone(),
@@ -230,7 +237,7 @@ impl Engine {
                         );
                     }
                 }
-                Record::Rules(RulesRecord::IncidentEvent(event)) => {
+                Some(RulesRecord::IncidentEvent(event)) => {
                     let instance = match &event.instance {
                         InstanceKey::Thing(id) => id.clone(),
                         InstanceKey::Across => String::new(),
@@ -260,7 +267,7 @@ impl Engine {
                         }
                     }
                 }
-                Record::Rules(RulesRecord::ActionRequest(action)) => {
+                Some(RulesRecord::ActionRequest(action)) => {
                     let found = next
                         .slots
                         .iter()
@@ -278,7 +285,7 @@ impl Engine {
                             .push(action.action_id);
                     }
                 }
-                Record::Rules(RulesRecord::ActionRetraction(action)) => {
+                Some(RulesRecord::ActionRetraction(action)) => {
                     next.slots.for_each_mut(|slot| {
                         slot.early_actions.retain(|id| id != &action.action_id);
                     });

@@ -3,10 +3,7 @@ use super::{
     BindingId, Episode, Finite, InstanceKey, Position, RuleId, RulesRecord, SiteId, Tick, Value,
     WindowKey, action_id, binding_hash, definition_hash, wire::Wire,
 };
-use crate::{
-    Chain, EdgeId, Hash32, LogId, LogKind, RecordRef, SeqId,
-    encoding::{Decoder, Encoder},
-};
+use kyubi_core::{Chain, Decoder, EdgeId, Encoder, Hash32, LogId, LogKind, RecordRef, SeqId};
 fn bytes<T: Wire>(value: &T) -> Vec<u8> {
     let mut e = Encoder::default();
     value.put(&mut e);

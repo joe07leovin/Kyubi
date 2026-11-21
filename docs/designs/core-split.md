@@ -47,11 +47,11 @@ Groups (module -> crate). Names of the new crates are the builder's, neutral, `k
 
 | Group | Modules |
 |---|---|
-| core (stays) | id, time, channel, reading, record (header only), envelope, log, event, gap, measurement, error, encoding, chain, ports, translation, testing |
+| core (stays) | id, time, channel, reading, record (header only), envelope, log, event, gap, measurement, error, encoding, chain, ports, translation, testing, kinds, alarm (the minimal damage report the core's own `AlarmSink` port carries; rule alarms with states, shifts and acknowledgement belong to the rules crate, never here) |
 | adapter contract | adapter, adapter_source, adapter_sink, adapter_write, adapter_capabilities, adapter_versions, connection_setup, configuration, installed_sources, source_lifecycle, source_position, device_identity, discovery, inspect, fault_control, operations |
 | business | business, business_action, business_action_audit, business_execution, business_presentation |
 | commands | command, command_execution |
-| rules | rules, alarm |
+| rules | rules |
 | context | context, context_rows, context_audit, access_audit |
 | history | backfill, gap_recovery, kokonoe_position, import |
 | leaves | retry, credentials, runtime_config, appearance, presentation |

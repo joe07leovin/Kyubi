@@ -2,7 +2,8 @@
 # decodes) the kind. Codes are part of the hash encoding and are never reused or renumbered.
 # Codes are unique; every owner is a workspace crate that registers the kind (checked by the
 # architecture test). A new kind from a feature or package uses the named kind (255): its
-# name and version travel in the record, so it needs no row here.
+# name and version travel in the record, so it needs no row here. `logs` names the logs a kind
+# may be sealed in; a log some kind names takes only the kinds that name it.
 
 # Frame codes: a byte where a kind code stands that is not a kind.
 [frame]
@@ -101,67 +102,80 @@ owner = "kyubi-core"
 [[kind]]
 code = 18
 name = "Tick"
-owner = "kyubi-core"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
 
 [[kind]]
 code = 19
 name = "RuleResult"
-owner = "kyubi-core"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
 
 [[kind]]
 code = 20
 name = "RuleSkip"
-owner = "kyubi-core"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
 
 [[kind]]
 code = 21
 name = "RuleHealth"
-owner = "kyubi-core"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
 
 [[kind]]
 code = 22
 name = "IncidentEvent"
-owner = "kyubi-core"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
 
 [[kind]]
 code = 23
 name = "ActionRequest"
-owner = "kyubi-core"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
 
 [[kind]]
 code = 24
 name = "ActionRetraction"
-owner = "kyubi-core"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
 
 [[kind]]
 code = 25
 name = "BudgetSummary"
-owner = "kyubi-core"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
 
 [[kind]]
 code = 26
 name = "RuleCheckpoint"
-owner = "kyubi-core"
+owner = "kyubi-rules-contract"
+logs = ["rules"]
 
 [[kind]]
 code = 27
 name = "RuleDefinition"
-owner = "kyubi-core"
+owner = "kyubi-rules-contract"
+logs = ["definitions"]
 
 [[kind]]
 code = 28
 name = "BindingDefinition"
-owner = "kyubi-core"
+owner = "kyubi-rules-contract"
+logs = ["definitions"]
 
 [[kind]]
 code = 29
 name = "SettingsRevision"
-owner = "kyubi-core"
+owner = "kyubi-rules-contract"
+logs = ["definitions"]
 
 [[kind]]
 code = 30
 name = "RulesPackRevision"
-owner = "kyubi-core"
+owner = "kyubi-rules-contract"
+logs = ["definitions"]
 
 [[kind]]
 code = 64

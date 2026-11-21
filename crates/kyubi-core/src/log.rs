@@ -91,7 +91,21 @@ impl LogKind {
         }
     }
 
-    /// The name used in `LogId`'s text form.
+    /// The log kind with this name, as in a log id (`edge/name`) and the kinds table.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "raw" => LogKind::Raw,
+            "derived" => LogKind::Derived,
+            "mapping" => LogKind::Mapping,
+            "write" => LogKind::Write,
+            "rules" => LogKind::Rules,
+            "definitions" => LogKind::Definitions,
+            "access" => LogKind::Access,
+            _ => return None,
+        })
+    }
+
+    /// The log kind's name, as in a log id (`edge/name`) and the kinds table.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Raw => "raw",
@@ -196,16 +210,7 @@ impl FromStr for LogId {
             value: s.to_owned(),
         };
         let (edge, kind) = s.split_once('/').ok_or_else(invalid)?;
-        let kind = match kind {
-            "raw" => LogKind::Raw,
-            "derived" => LogKind::Derived,
-            "mapping" => LogKind::Mapping,
-            "write" => LogKind::Write,
-            "rules" => LogKind::Rules,
-            "definitions" => LogKind::Definitions,
-            "access" => LogKind::Access,
-            _ => return Err(invalid()),
-        };
+        let kind = LogKind::from_name(kind).ok_or_else(invalid)?;
         Ok(Self {
             edge: EdgeId::new(edge)?,
             kind,

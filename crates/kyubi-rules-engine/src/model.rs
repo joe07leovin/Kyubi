@@ -1,8 +1,6 @@
 //! Event-time model projection. All row/column vocabulary is injected data.
-use kyubi_core::{
-    context_rows::{Snapshot, Thing},
-    rules::Value,
-};
+use kyubi_core::context_rows::{Snapshot, Thing};
+use kyubi_rules_contract::rules::Value;
 use kyubi_rules_lang::pack::Pack;
 use std::collections::BTreeMap;
 

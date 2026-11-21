@@ -10,6 +10,7 @@ publish.workspace = true
 test-support = ["kyubi-core/test-support", "dep:kyubi-wal", "dep:kyubi-config", "dep:toml"]
 
 [dependencies]
+kyubi-rules-contract.workspace = true
 kyubi-config = { workspace = true, optional = true, features = ["test-support"] }
 kyubi-core.workspace = true
 kyubi-wal = { workspace = true, optional = true }

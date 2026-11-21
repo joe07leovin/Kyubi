@@ -23,6 +23,7 @@ workbook = ["dep:kyubi-role-workbook"]
 terminal = ["dep:kyubi-role-terminal"]
 
 [dependencies]
+kyubi-rules-contract.workspace = true
 kyubi-business.workspace = true
 kyubi-command-contract.workspace = true
 kyubi-base = { path = "../kyubi-base" }

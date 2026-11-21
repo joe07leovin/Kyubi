@@ -10,10 +10,8 @@ mod measured;
     reason = "this case builds its own captured model and plans"
 )]
 mod support;
-use kyubi_core::{
-    Chain, DataGap, Envelope, GapCause, Hash32, LogKind, Record, TimestampMs,
-    rules::{InstanceKey, Position, RulesRecord, SiteId, Tick},
-};
+use kyubi_core::{Chain, DataGap, Envelope, GapCause, Hash32, LogKind, Record, TimestampMs};
+use kyubi_rules_contract::rules::{InstanceKey, Position, RulesRecord, SiteId, Tick};
 use kyubi_rules_engine::{plan::Plan, runtime::Engine};
 use std::collections::BTreeMap;
 
@@ -188,7 +186,7 @@ fn lines(ticks: &[Vec<Envelope>], from: usize, mut last: Last) -> Vec<String> {
         let before = last.clone();
         let mut events = Vec::new();
         for envelope in records {
-            let Record::Rules(record) = envelope.record() else {
+            let Some(record) = envelope.record().open::<RulesRecord>().map(Result::unwrap) else {
                 continue;
             };
             match record {
@@ -327,10 +325,12 @@ fn last_value_from_a_checkpoint_forward_matches_the_full_history() {
     for second in [30usize, 60, 90, 120] {
         let mut last = Last::new();
         for envelope in &ticks[second - 1] {
-            if let Record::Rules(RulesRecord::RuleCheckpoint(c)) = envelope.record() {
+            if let Some(RulesRecord::RuleCheckpoint(c)) =
+                envelope.record().open::<RulesRecord>().map(Result::unwrap)
+            {
                 births += 1;
                 for (key, l) in
-                    kyubi_rules_engine::runtime::checkpoint::last_results(c).expect("birth")
+                    kyubi_rules_engine::runtime::checkpoint::last_results(&c).expect("birth")
                 {
                     last.insert(
                         (c.rule_id.as_str().into(), instance(&key)),

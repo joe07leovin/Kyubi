@@ -619,9 +619,6 @@ fn preview_with_policy(
             ]);
             e.links.extend(r.imported.clone());
         }
-        Record::Rules(r) => {
-            e.summary = format!("{:?}", r.kind());
-        }
         Record::Unknown(unknown) => {
             if let Some(Ok(r)) = row.open::<BusinessExecutionRecord>() {
                 e.at = Some(r.at());

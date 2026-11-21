@@ -3,8 +3,8 @@
 use kyubi_core::{
     ChannelAddress, Record, SourceChannel,
     context_rows::{Definition, Snapshot, Thing},
-    rules::Value,
 };
+use kyubi_rules_contract::rules::Value;
 use kyubi_rules_engine::model::{Model, Point};
 use kyubi_rules_lang::pack::Pack;
 use std::collections::BTreeMap;

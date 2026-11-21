@@ -208,7 +208,42 @@ Affected run (74 crates, 38 min, both commits): fmt ok, clippy ok, architecture 
 2,302 passed, 1 failed: the storage refusal above. `AFFECTED RUN FAILED: base origin/main, 74
 crates, head d8b768e` for that one only.
 
+
+### 3d.3 rules -> kyubi-rules-contract (owner decisions 2026-11-21)
+Moved: the `rules` module (wire, unit tests, known-answer tests) under the same module path.
+`alarm` stays in the core as contract: the minimal damage report the core's own
+`AlarmSink` port carries; rule alarms belong to the rules crate (design table corrected).
+Core: `Record::Rules` and codes 18-30 leave the closed list; `ValueError::InvalidRules` and
+`RulesJson` are gone. New `ValueError::RefusedByOwner { kind, reason }` (the owner's reason in
+words) and `KindNotInLog { kind, log }`. Log membership is data: `logs = ["rules"]` /
+`["definitions"]` in kinds.toml; the chain checks it from the table without opening the body:
+a kind that names its logs goes only there, and a log some kind names takes only the kinds that
+name it, so an unlisted kind there is refused by its name. Validation moved to the owner:
+`RecordKind::check`, run by `Record::of`; rules' `check` is its `validate`. The rules crate has
+its own `RulesError` (Invalid { reason: Refusal }, Json, Value, Sealed); refusals keep their
+meaning. kyubi-wal's rules test moved to kyubi-bin tests/wal_rules_logs.rs (infrastructure
+rule). The rules engine opens records through the owner (`rules_of`) and refuses a log holding
+a rules record that does not open where it reads it (`readable`, in the rules page and input
+reads). kyubi-bin passes the rules owners with the others.
+New tests (kyubi-core tests/open_records.rs): log membership from the table without opening
+(wrong log refused, unlisted kind refused by name in a listed log, raw takes any kind); a value
+its owner refuses is never sealed and carries the owner's reason.
+Changed assertion shape (allowed): kyubi-rules-contract tests/rules_known_answers.rs
+`ValueError::InvalidRules { reason: DigestMismatch }` -> `RulesError::Invalid { reason:
+DigestMismatch }` (one assertion; the other two expected sites matched no assertion). Edited
+tests otherwise only change how a record is matched or built (`open::<RulesRecord>()`,
+`Record::of`): kyubi-rules-engine tests bounds.rs, crash.rs, exception.rs, read_tables.rs,
+recovery.rs (the tampered checkpoint is rebuilt with `Record::of`), scenarios.rs;
+kyubi-sink-process tests/installed.rs; kyubi-rules-lang tests/contracts.rs; import paths
+elsewhere. Core unit test lists drop codes 18-30. Note: the engine opens a rules record on
+each match (decode on demand); the rules-replay timing is for the laptop.
+Reach after: kyubi-core 71 of 75, kyubi-command-contract 23 (kyubi-wal no longer a user),
+kyubi-rules-contract 22, kyubi-business 18. Core lines 17,347.
+Affected run (75 crates, 42 min): fmt ok, clippy ok, architecture ok (29), tests 2,304 passed,
+1 failed: the storage refusal above. `AFFECTED RUN FAILED: base origin/main, 75 crates, head 43eb23e`
+for that one only.
+
 ### Next (not done yet)
-1. 3d rules, context, history, leaves, adapter contract (the old-log helper `shown()` grows by
+1. 3d context, history, leaves, adapter contract (the old-log helper `shown()` grows by
    one line per moved kind in the fixture: GapRecovery with history, MappingChange with
    context); then 3e.

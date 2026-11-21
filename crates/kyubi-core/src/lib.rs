@@ -157,6 +157,3 @@ pub mod retry;
 
 /// Package-declared physical device identity from captured settings.
 pub mod device_identity;
-
-/// Frozen rules evidence, values and identities.
-pub mod rules;

@@ -86,6 +86,14 @@ impl Kind {
         }
     }
 
+    /// The logs a record of this kind may be sealed in, from the kinds table; empty for any.
+    pub fn logs(&self) -> &'static [&'static str] {
+        match self {
+            Kind::Code(code) => TABLE.iter().find(|r| r.0 == *code).map_or(&[], |r| r.3),
+            Kind::Named(_) => &[],
+        }
+    }
+
     /// How a reader shows the kind: its name, or "unknown kind N (not installed)".
     pub fn describe(&self) -> String {
         match (self, self.name()) {
@@ -124,15 +132,19 @@ impl Kind {
     }
 }
 
-/// The listed name of `code`, or "" when no table row has it.
-pub(crate) fn listed_name(code: u8) -> &'static str {
-    TABLE.iter().find(|r| r.0 == code).map_or("", |r| r.1)
-}
-
-/// The built-in record type listed under `name`.
-pub(crate) fn listed_type(name: &str) -> Option<crate::RecordType> {
-    let row = TABLE.iter().find(|r| r.1 == name)?;
-    crate::RecordType::from_code(row.0)
+/// Whether a record of `kind` may be sealed in `log`, told from the table without opening it:
+/// a kind that names its logs goes only there, and a log some kind names takes only the kinds
+/// that name it.
+pub(crate) fn belongs(kind: &Kind, log: crate::LogKind) -> Result<(), crate::ValueError> {
+    let logs = kind.logs();
+    let restricted = TABLE.iter().any(|r| r.3.contains(&log.as_str()));
+    if logs.contains(&log.as_str()) || (logs.is_empty() && !restricted) {
+        return Ok(());
+    }
+    Err(crate::ValueError::KindNotInLog {
+        kind: kind.describe(),
+        log: log.as_str(),
+    })
 }
 
 impl std::fmt::Display for Kind {
@@ -162,6 +174,15 @@ pub trait RecordKind: Sized {
     /// Which of `NAMES` this value is stored as.
     fn name(&self) -> &'static str {
         Self::NAMES[0]
+    }
+
+    /// Refuses a value its owner does not seal, with the reason in words. Runs before any
+    /// value is sealed through [`crate::Record::of`].
+    ///
+    /// # Errors
+    /// The owner's reason.
+    fn check(&self) -> Result<(), String> {
+        Ok(())
     }
 
     /// Writes the body.

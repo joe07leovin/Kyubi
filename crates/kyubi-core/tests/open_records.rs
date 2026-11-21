@@ -210,3 +210,101 @@ impl RecordKind for Probe {
         dec.u64().map(Probe)
     }
 }
+
+/// A kind the core does not own, named as a listed rules kind: its body is never opened here.
+#[derive(Debug, PartialEq, Eq)]
+struct Listed(&'static str, u64);
+
+impl RecordKind for Listed {
+    const NAMES: &'static [&'static str] = &["Tick", "RuleDefinition", "vendor.note"];
+    fn name(&self) -> &'static str {
+        self.0
+    }
+    fn encode_body(&self, enc: &mut Encoder) {
+        enc.u64(self.1);
+    }
+    fn decode_body(
+        name: &str,
+        _: u32,
+        dec: &mut kyubi_core::Decoder<'_>,
+    ) -> Result<Self, DecodeError> {
+        let name = Self::NAMES
+            .iter()
+            .find(|n| **n == name)
+            .copied()
+            .unwrap_or("");
+        dec.u64().map(|v| Listed(name, v))
+    }
+}
+
+#[test]
+fn log_membership_comes_from_the_kinds_table_without_opening_the_body() {
+    use kyubi_core::{Chain, LogKind, ValueError};
+    let edge = EdgeId::new("pbg-salts-edge01").unwrap();
+    let log = |kind| LogId {
+        edge: edge.clone(),
+        kind,
+    };
+    let tick = Record::of(&Listed("Tick", 1)).unwrap();
+    let definition = Record::of(&Listed("RuleDefinition", 2)).unwrap();
+    let named = Record::of(&Listed("vendor.note", 3)).unwrap();
+    assert!(
+        matches!(tick, Record::Unknown(_)),
+        "the core does not open rules bodies"
+    );
+    // A kind that names its log goes there and nowhere else.
+    assert!(Chain::new(log(LogKind::Rules)).append(tick.clone()).is_ok());
+    assert!(
+        Chain::new(log(LogKind::Definitions))
+            .append(definition.clone())
+            .is_ok()
+    );
+    for (record, wrong) in [
+        (&tick, LogKind::Raw),
+        (&tick, LogKind::Definitions),
+        (&definition, LogKind::Rules),
+    ] {
+        let refused = Chain::new(log(wrong)).append(record.clone()).unwrap_err();
+        assert!(
+            matches!(refused, ValueError::KindNotInLog { .. }),
+            "{refused}"
+        );
+    }
+    // A log some kind names takes only listed kinds: an unlisted kind is refused by its name.
+    let refused = Chain::new(log(LogKind::Rules))
+        .append(named.clone())
+        .unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "vendor.note v1 records do not belong in the rules log"
+    );
+    // Logs no kind names take any kind, named ones included.
+    assert!(Chain::new(log(LogKind::Raw)).append(named).is_ok());
+}
+
+#[test]
+fn a_value_its_owner_refuses_is_never_sealed_and_the_reason_is_the_owners() {
+    struct Picky;
+    impl RecordKind for Picky {
+        const NAMES: &'static [&'static str] = &["vendor.picky"];
+        fn check(&self) -> Result<(), String> {
+            Err("stored digest differs from its bytes".into())
+        }
+        fn encode_body(&self, _: &mut Encoder) {}
+        fn decode_body(
+            _: &str,
+            _: u32,
+            _: &mut kyubi_core::Decoder<'_>,
+        ) -> Result<Self, DecodeError> {
+            Ok(Picky)
+        }
+    }
+    let refused = Record::of(&Picky).unwrap_err();
+    assert_eq!(
+        refused,
+        DecodeError::InvalidValue(kyubi_core::ValueError::RefusedByOwner {
+            kind: "vendor.picky".into(),
+            reason: "stored digest differs from its bytes".into(),
+        })
+    );
+}

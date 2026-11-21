@@ -3,7 +3,8 @@
     clippy::expect_used,
     reason = "known-answer fixtures fail with a named cause"
 )]
-use kyubi_core::{Chain, EdgeId, Envelope, Hash32, LogId, RecordRef, SeqId, rules as r};
+use kyubi_core::{Chain, EdgeId, Envelope, Hash32, LogId, RecordRef, SeqId};
+use kyubi_rules_contract::rules as r;
 fn h() -> Hash32 {
     Hash32::from_bytes([7; 32])
 }
@@ -81,7 +82,7 @@ fn verify(record: r::RulesRecord, hex: &str) {
         }
         assert!(matches!(
             bad.validate(),
-            Err(kyubi_core::ValueError::InvalidRules {
+            Err(r::RulesError::Invalid {
                 reason: r::Refusal::DigestMismatch
             })
         ));

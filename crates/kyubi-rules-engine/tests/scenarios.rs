@@ -1,10 +1,8 @@
 //! Deterministic evaluator regression scenarios.
 #![expect(clippy::expect_used, reason = "fixtures name their failures")]
 mod support;
-use kyubi_core::{
-    Chain, LogKind, Record,
-    rules::{Position, RulesRecord, Tick},
-};
+use kyubi_core::{Chain, LogKind, Record};
+use kyubi_rules_contract::rules::{Position, RulesRecord, Tick};
 use std::collections::BTreeMap;
 #[test]
 fn sealed_inputs_live_replay_and_checkpoint_have_identical_bytes() {
@@ -41,11 +39,12 @@ fn sealed_inputs_live_replay_and_checkpoint_have_identical_bytes() {
             .tick(tick, BTreeMap::from([(raw.log().clone(), input)]), &model)
             .expect("replay tick");
         assert_eq!(a, b);
-        if let Some(checkpoint) = a
-            .iter()
-            .rev()
-            .find(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleCheckpoint(_))))
-        {
+        if let Some(checkpoint) = a.iter().rev().find(|e| {
+            matches!(
+                e.record().open::<RulesRecord>().map(Result::unwrap),
+                Some(RulesRecord::RuleCheckpoint(_))
+            )
+        }) {
             let mut restored = support::engine();
             restored
                 .restore(
@@ -60,11 +59,14 @@ fn sealed_inputs_live_replay_and_checkpoint_have_identical_bytes() {
         }
         all.extend(a);
     }
-    let entered=all.iter().filter(|e|matches!(e.record(),Record::Rules(RulesRecord::IncidentEvent(v))if v.event==kyubi_core::rules::IncidentKind::Enter)).count();
+    let entered=all.iter().filter(|e|matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::IncidentEvent(v))if v.event==kyubi_rules_contract::rules::IncidentKind::Enter)).count();
     assert_eq!(entered, 1);
     assert_eq!(
         all.iter()
-            .filter(|e| matches!(e.record(), Record::Rules(RulesRecord::ActionRequest(_))))
+            .filter(|e| matches!(
+                e.record().open::<RulesRecord>().map(Result::unwrap),
+                Some(RulesRecord::ActionRequest(_))
+            ))
             .count(),
         1
     );
@@ -117,7 +119,9 @@ async fn one_hundred_partial_seals_recover_every_record_once() {
         let last_tick = prefix
             .iter()
             .filter_map(|e| {
-                if let Record::Rules(RulesRecord::Tick(t)) = e.record() {
+                if let Some(RulesRecord::Tick(t)) =
+                    e.record().open::<RulesRecord>().map(Result::unwrap)
+                {
                     Some(t.event_time)
                 } else {
                     None
@@ -147,7 +151,7 @@ async fn one_hundred_partial_seals_recover_every_record_once() {
 
 #[test]
 fn edit_keeps_open_incident_and_refuses_action_rename() {
-    use kyubi_core::rules::{Bytes, RuleDefinition, definition_hash, tests_digest};
+    use kyubi_rules_contract::rules::{Bytes, RuleDefinition, definition_hash, tests_digest};
     for carry in [false, true] {
         let policy = support::policy();
         let pack = support::pack();
@@ -165,7 +169,7 @@ fn edit_keeps_open_incident_and_refuses_action_rename() {
             })
             .collect();
         let mut engine = kyubi_rules_engine::runtime::Engine::new(
-            kyubi_core::rules::SiteId::new("site-a").expect("site"),
+            kyubi_rules_contract::rules::SiteId::new("site-a").expect("site"),
             support::log(LogKind::Rules),
             plans,
             pack,
@@ -220,7 +224,7 @@ fn edit_keeps_open_incident_and_refuses_action_rename() {
         .expect("edit");
         let canonical = document.canonical_yaml().expect("canonical");
         let record = RuleDefinition {
-            rule_id: kyubi_core::rules::RuleId::new("test-rule").expect("id"),
+            rule_id: kyubi_rules_contract::rules::RuleId::new("test-rule").expect("id"),
             version: 2,
             previous: None,
             def_hash: definition_hash(&canonical),
@@ -256,8 +260,8 @@ fn edit_keeps_open_incident_and_refuses_action_rename() {
                 &model,
             )
             .expect("apply edit");
-        assert!(output.iter().all(|e|!matches!(e.record(),Record::Rules(RulesRecord::IncidentEvent(v))if v.event==kyubi_core::rules::IncidentKind::Enter)));
-        assert!(output.iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleHealth(v))if v.detail.contains("closed by edit"))));
+        assert!(output.iter().all(|e|!matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::IncidentEvent(v))if v.event==kyubi_rules_contract::rules::IncidentKind::Enter)));
+        assert!(output.iter().any(|e|matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleHealth(v))if v.detail.contains("closed by edit"))));
         let renamed = text
             .replace("version: 2", "version: 3")
             .replace("name: note", "name: renamed");
@@ -273,7 +277,7 @@ fn edit_keeps_open_incident_and_refuses_action_rename() {
         .expect("renamed proposal");
         let canonical = document.canonical_yaml().expect("canonical");
         let record = RuleDefinition {
-            rule_id: kyubi_core::rules::RuleId::new("test-rule").expect("id"),
+            rule_id: kyubi_rules_contract::rules::RuleId::new("test-rule").expect("id"),
             version: 3,
             previous: None,
             def_hash: definition_hash(&canonical),
@@ -312,8 +316,8 @@ fn edit_keeps_open_incident_and_refuses_action_rename() {
                 &model,
             )
             .expect("refusal must not halt the site");
-        assert!(refusal.iter().any(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleHealth(h))
-            if h.state == kyubi_core::rules::HealthState::Refused && h.detail.contains("action renames"))));
+        assert!(refusal.iter().any(|e| matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleHealth(h))
+            if h.state == kyubi_rules_contract::rules::HealthState::Refused && h.detail.contains("action renames"))));
         let continued = engine
             .tick(
                 Tick {
@@ -334,7 +338,7 @@ fn edit_keeps_open_incident_and_refuses_action_rename() {
             )
             .expect("next tick passes rejected definition");
         assert!(continued.iter().any(
-            |e| matches!(e.record(), Record::Rules(RulesRecord::RuleResult(r))
+            |e| matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleResult(r))
             if r.rule_id.as_str() == "other-rule")
         ));
     }
@@ -342,7 +346,7 @@ fn edit_keeps_open_incident_and_refuses_action_rename() {
 
 #[test]
 fn sealed_window_scenario_matches_expected_file() {
-    use kyubi_core::rules::{IncidentKind, ResultTruth, Value};
+    use kyubi_rules_contract::rules::{IncidentKind, ResultTruth, Value};
     let mut chain = Chain::new(support::log(LogKind::Raw));
     let mut engine = support::engine();
     let model = support::layout();
@@ -375,10 +379,10 @@ fn sealed_window_scenario_matches_expected_file() {
             )
             .expect("tick");
         for e in out {
-            match e.record(){
-            Record::Rules(RulesRecord::RuleResult(r)) if r.final_result=>finals.push(serde_json::json!({"end":r.event_time,"truth":match r.truth{ResultTruth::True=>"true",ResultTruth::False=>"false",ResultTruth::Unknown=>"unknown",ResultTruth::NotFlag=>"value"},"value":match r.value{Value::Integer(n,_)=>Some(n),_=>None},"complete":r.complete})),
-            Record::Rules(RulesRecord::IncidentEvent(e))=>incidents.push(match e.event{IncidentKind::Enter=>"enter",IncidentKind::Exit=>"exit",IncidentKind::Confirmed=>"confirmed",IncidentKind::Retracted=>"retracted"}),
-            Record::Rules(RulesRecord::ActionRequest(a))=>actions.push(a.action.clone()),_=>{}
+            match e.record().open::<RulesRecord>().map(Result::unwrap) {
+            Some(RulesRecord::RuleResult(r)) if r.final_result=>finals.push(serde_json::json!({"end":r.event_time,"truth":match r.truth{ResultTruth::True=>"true",ResultTruth::False=>"false",ResultTruth::Unknown=>"unknown",ResultTruth::NotFlag=>"value"},"value":match r.value{Value::Integer(n,_)=>Some(n),_=>None},"complete":r.complete})),
+            Some(RulesRecord::IncidentEvent(e))=>incidents.push(match e.event{IncidentKind::Enter=>"enter",IncidentKind::Exit=>"exit",IncidentKind::Confirmed=>"confirmed",IncidentKind::Retracted=>"retracted"}),
+            Some(RulesRecord::ActionRequest(a))=>actions.push(a.action.clone()),_=>{}
         }
         }
     }
@@ -391,7 +395,8 @@ fn sealed_window_scenario_matches_expected_file() {
 
 #[test]
 fn checkpoint_group_is_partitioned_and_requires_every_rule() {
-    use kyubi_core::{Hash32, rules::SiteId};
+    use kyubi_core::Hash32;
+    use kyubi_rules_contract::rules::SiteId;
     use kyubi_rules_engine::{plan::Plan, runtime::Engine};
     let policy = support::policy();
     let pack = support::pack();
@@ -450,17 +455,21 @@ fn checkpoint_group_is_partitioned_and_requires_every_rule() {
                 &model,
             )
             .expect("tick");
-        group.extend(
-            out.into_iter()
-                .filter(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleCheckpoint(_)))),
-        );
+        group.extend(out.into_iter().filter(|e| {
+            matches!(
+                e.record().open::<RulesRecord>().map(Result::unwrap),
+                Some(RulesRecord::RuleCheckpoint(_))
+            )
+        }));
     }
     assert_eq!(group.len(), 2);
     let mut restored = initial;
     assert!(restored.restore(&group[..1], &evidence).is_err());
     restored.restore(&group, &evidence).expect("complete group");
     for envelope in &group {
-        let Record::Rules(RulesRecord::RuleCheckpoint(c)) = envelope.record() else {
+        let Some(RulesRecord::RuleCheckpoint(c)) =
+            envelope.record().open::<RulesRecord>().map(Result::unwrap)
+        else {
             panic!("checkpoint")
         };
         let state: serde_json::Value = serde_json::from_slice(&c.state.0).expect("state");
@@ -533,10 +542,10 @@ async fn draft_keys_are_scoped_and_unticked_time_triggers_are_refused() {
     assert_eq!(draft.evidence().records, live.records);
     let mut scoped = 0;
     for record in &live.records {
-        let key = match record.record() {
-            Record::Rules(RulesRecord::RuleResult(r)) => r.result_key,
-            Record::Rules(RulesRecord::IncidentEvent(r)) => r.incident_key,
-            Record::Rules(RulesRecord::ActionRequest(r)) => r.action_id,
+        let key = match record.record().open::<RulesRecord>().map(Result::unwrap) {
+            Some(RulesRecord::RuleResult(r)) => r.result_key,
+            Some(RulesRecord::IncidentEvent(r)) => r.incident_key,
+            Some(RulesRecord::ActionRequest(r)) => r.action_id,
             _ => continue,
         };
         assert_ne!(
@@ -572,7 +581,7 @@ async fn draft_keys_are_scoped_and_unticked_time_triggers_are_refused() {
     )
     .expect("event-only plan");
     let engine = Engine::new(
-        kyubi_core::rules::SiteId::new("site-a").expect("site"),
+        kyubi_rules_contract::rules::SiteId::new("site-a").expect("site"),
         support::log(LogKind::Rules),
         vec![plan],
         pack,
@@ -588,7 +597,7 @@ async fn draft_keys_are_scoped_and_unticked_time_triggers_are_refused() {
 
 #[test]
 fn late_inside_revises_and_after_close_is_named_in_expected_log() {
-    use kyubi_core::rules::{ResultTruth, WindowKey};
+    use kyubi_rules_contract::rules::{ResultTruth, WindowKey};
     let mut raw = Chain::new(support::log(LogKind::Raw));
     let mut engine = support::engine();
     let model = support::layout();
@@ -632,8 +641,8 @@ fn late_inside_revises_and_after_close_is_named_in_expected_log() {
             )
             .expect("tick");
         for e in out {
-            match e.record() {
-                Record::Rules(RulesRecord::RuleResult(r)) if r.final_result => {
+            match e.record().open::<RulesRecord>().map(Result::unwrap) {
+                Some(RulesRecord::RuleResult(r)) if r.final_result => {
                     finals.push(serde_json::json!([
                         r.event_time,
                         match r.truth {
@@ -643,13 +652,13 @@ fn late_inside_revises_and_after_close_is_named_in_expected_log() {
                         }
                     ]))
                 }
-                Record::Rules(RulesRecord::RuleSkip(s)) => {
+                Some(RulesRecord::RuleSkip(s)) => {
                     if let WindowKey::Span(_, end) = s.window {
                         skips.push(end);
                     }
                 }
-                Record::Rules(RulesRecord::IncidentEvent(_)) => incidents += 1,
-                Record::Rules(RulesRecord::ActionRequest(_)) => actions += 1,
+                Some(RulesRecord::IncidentEvent(_)) => incidents += 1,
+                Some(RulesRecord::ActionRequest(_)) => actions += 1,
                 _ => {}
             }
         }
@@ -663,10 +672,8 @@ fn late_inside_revises_and_after_close_is_named_in_expected_log() {
 
 #[test]
 fn settings_effective_yesterday_apply_at_merge_and_each_sample_time() {
-    use kyubi_core::{
-        Hash32,
-        rules::{Setting, SettingsRevision, SiteId, Value},
-    };
+    use kyubi_core::Hash32;
+    use kyubi_rules_contract::rules::{Setting, SettingsRevision, SiteId, Value};
     use kyubi_rules_engine::{evaluate::Type, plan::Plan, runtime::Engine};
     let text = support::rule().replace(
         "condition: 'x > 10', value: 'last(x)'",
@@ -707,7 +714,7 @@ fn settings_effective_yesterday_apply_at_merge_and_each_sample_time() {
                 value: Value::Integer(if now == 1000 { 2 } else { 3 }, String::new()),
                 effective_from: -86400000,
             }];
-            let digest = kyubi_core::rules::settings_digest(&entries).expect("digest");
+            let digest = kyubi_rules_contract::rules::settings_digest(&entries).expect("digest");
             settings.push(
                 defs.append(
                     RulesRecord::SettingsRevision(SettingsRevision {
@@ -744,7 +751,8 @@ fn settings_effective_yesterday_apply_at_merge_and_each_sample_time() {
             )
             .expect("tick");
         for e in output {
-            if let Record::Rules(RulesRecord::RuleResult(r)) = e.record()
+            if let Some(RulesRecord::RuleResult(r)) =
+                e.record().open::<RulesRecord>().map(Result::unwrap)
                 && r.final_result
             {
                 finals.insert(r.event_time, r.value.clone());
@@ -794,7 +802,9 @@ fn intent_expiry_uses_source_wall_mapping_and_incomplete_keeps_incident_open() {
     let actions = all
         .iter()
         .filter_map(|e| {
-            if let Record::Rules(RulesRecord::ActionRequest(a)) = e.record() {
+            if let Some(RulesRecord::ActionRequest(a)) =
+                e.record().open::<RulesRecord>().map(Result::unwrap)
+            {
                 Some(a)
             } else {
                 None
@@ -804,10 +814,13 @@ fn intent_expiry_uses_source_wall_mapping_and_incomplete_keeps_incident_open() {
     assert_eq!(actions.len(), 1);
     assert_eq!(actions[0].valid_until_event, 12000);
     assert_eq!(actions[0].valid_until_wall, 13000);
-    assert!(all.iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleHealth(h))if h.state==kyubi_core::rules::HealthState::InputsUnavailable)));
+    assert!(all.iter().any(|e|matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleHealth(h))if h.state==kyubi_rules_contract::rules::HealthState::InputsUnavailable)));
     assert_eq!(
         all.iter()
-            .filter(|e| matches!(e.record(), Record::Rules(RulesRecord::IncidentEvent(_))))
+            .filter(|e| matches!(
+                e.record().open::<RulesRecord>().map(Result::unwrap),
+                Some(RulesRecord::IncidentEvent(_))
+            ))
             .count(),
         1
     );
@@ -815,11 +828,8 @@ fn intent_expiry_uses_source_wall_mapping_and_incomplete_keeps_incident_open() {
 
 #[test]
 fn chained_windows_wait_for_final_and_across_names_unknown_members() {
-    use kyubi_core::{
-        Hash32,
-        context_rows::Thing,
-        rules::{HealthState, SiteId, Value},
-    };
+    use kyubi_core::{Hash32, context_rows::Thing};
+    use kyubi_rules_contract::rules::{HealthState, SiteId, Value};
     use kyubi_rules_engine::{
         plan::{Plan, order},
         runtime::Engine,
@@ -916,18 +926,19 @@ fn chained_windows_wait_for_final_and_across_names_unknown_members() {
             );
         }
         for (i, e) in all.iter().enumerate() {
-            if let Record::Rules(RulesRecord::RuleResult(r)) = e.record()
+            if let Some(RulesRecord::RuleResult(r)) =
+                e.record().open::<RulesRecord>().map(Result::unwrap)
                 && r.rule_id.as_str() == "downstream"
                 && r.final_result
             {
-                assert!(all[..i].iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleResult(u)) if u.rule_id.as_str()=="test-rule"&&u.instance==r.instance&&u.window==r.window&&u.final_result)));
+                assert!(all[..i].iter().any(|e|matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleResult(u)) if u.rule_id.as_str()=="test-rule"&&u.instance==r.instance&&u.window==r.window&&u.final_result)));
                 if r.value != Value::Unknown {
                     assert!(r.inputs.iter().any(|i| i.log.kind == LogKind::Rules));
                 }
             }
         }
-        assert!(all.iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleHealth(h)) if h.rule_id.as_str()=="aggregate"&&h.state==HealthState::InputsUnavailable&&h.detail.contains("machine-b"))));
-        assert!(!all.iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::IncidentEvent(i)) if i.rule_id.as_str()=="aggregate")));
+        assert!(all.iter().any(|e|matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleHealth(h)) if h.rule_id.as_str()=="aggregate"&&h.state==HealthState::InputsUnavailable&&h.detail.contains("machine-b"))));
+        assert!(!all.iter().any(|e|matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::IncidentEvent(i)) if i.rule_id.as_str()=="aggregate")));
     }
 }
 
@@ -996,10 +1007,8 @@ async fn failed_output_and_missing_source_keep_bookmarks_for_retry() {
 
 #[test]
 fn early_incidents_confirm_or_retract_and_sibling_actions_share_cooldown() {
-    use kyubi_core::{
-        Hash32,
-        rules::{IncidentKind, SiteId},
-    };
+    use kyubi_core::Hash32;
+    use kyubi_rules_contract::rules::{IncidentKind, SiteId};
     use kyubi_rules_engine::{plan::Plan, runtime::Engine};
     for reverse in [false, true] {
         let text=support::rule().replace("valid_for: 10s}","valid_for: 10s, act: early, cooldown: 30s}").replace("tests: fixture.test.yaml","  - {name: follow, on: enter, do: {notify: {target: console}}, valid_for: 10s, act: early, cooldown: 30s}\ntests: fixture.test.yaml");
@@ -1050,7 +1059,9 @@ fn early_incidents_confirm_or_retract_and_sibling_actions_share_cooldown() {
         let incidents = all
             .iter()
             .filter_map(|e| {
-                if let Record::Rules(RulesRecord::IncidentEvent(i)) = e.record() {
+                if let Some(RulesRecord::IncidentEvent(i)) =
+                    e.record().open::<RulesRecord>().map(Result::unwrap)
+                {
                     Some(i)
                 } else {
                     None
@@ -1070,13 +1081,19 @@ fn early_incidents_confirm_or_retract_and_sibling_actions_share_cooldown() {
         assert_eq!(incidents[0].incident_key, incidents[1].incident_key);
         assert_eq!(
             all.iter()
-                .filter(|e| matches!(e.record(), Record::Rules(RulesRecord::ActionRequest(_))))
+                .filter(|e| matches!(
+                    e.record().open::<RulesRecord>().map(Result::unwrap),
+                    Some(RulesRecord::ActionRequest(_))
+                ))
                 .count(),
             2
         );
         assert_eq!(
             all.iter()
-                .filter(|e| matches!(e.record(), Record::Rules(RulesRecord::ActionRetraction(_))))
+                .filter(|e| matches!(
+                    e.record().open::<RulesRecord>().map(Result::unwrap),
+                    Some(RulesRecord::ActionRetraction(_))
+                ))
                 .count(),
             if reverse { 2 } else { 0 }
         );
@@ -1085,10 +1102,8 @@ fn early_incidents_confirm_or_retract_and_sibling_actions_share_cooldown() {
 
 #[test]
 fn captured_context_and_pack_changes_keep_each_samples_meaning_and_evidence() {
-    use kyubi_core::{
-        Hash32,
-        rules::{SiteId, Value},
-    };
+    use kyubi_core::Hash32;
+    use kyubi_rules_contract::rules::{SiteId, Value};
     use kyubi_rules_engine::{plan::Plan, runtime::Engine};
     for change_pack in [false, true] {
         let mut pack = support::pack();
@@ -1203,7 +1218,8 @@ fn captured_context_and_pack_changes_keep_each_samples_meaning_and_evidence() {
                 )
                 .expect("tick");
             for row in output {
-                if let Record::Rules(RulesRecord::RuleResult(r)) = row.record()
+                if let Some(RulesRecord::RuleResult(r)) =
+                    row.record().open::<RulesRecord>().map(Result::unwrap)
                     && r.event_time == 2000
                     && r.final_result
                 {
@@ -1234,10 +1250,8 @@ fn captured_context_and_pack_changes_keep_each_samples_meaning_and_evidence() {
 
 #[test]
 fn trigger_table_and_event_episodes_have_exact_sealed_transitions() {
-    use kyubi_core::{
-        Hash32,
-        rules::{IncidentKind, SiteId},
-    };
+    use kyubi_core::Hash32;
+    use kyubi_rules_contract::rules::{IncidentKind, SiteId};
     use kyubi_rules_engine::{plan::Plan, runtime::Engine};
     for (trigger, expected) in [
         ("{on_change: [x]}", vec![1000, 2000, 3000, 4000]),
@@ -1302,11 +1316,11 @@ fn trigger_table_and_event_episodes_have_exact_sealed_transitions() {
                 )
                 .expect("tick")
             {
-                match row.record() {
-                    Record::Rules(RulesRecord::RuleResult(r)) if r.final_result => {
+                match row.record().open::<RulesRecord>().map(Result::unwrap) {
+                    Some(RulesRecord::RuleResult(r)) if r.final_result => {
                         observed.push(r.event_time)
                     }
-                    Record::Rules(RulesRecord::IncidentEvent(i)) => match i.event {
+                    Some(RulesRecord::IncidentEvent(i)) => match i.event {
                         IncidentKind::Enter => enters += 1,
                         IncidentKind::Exit => exits += 1,
                         _ => panic!("unexpected event"),
@@ -1326,8 +1340,8 @@ fn held_gap_backfill_quality_skew_and_staleness_match_sealed_expected_file() {
     use kyubi_core::{
         DataGap, GapCause, Hash32, LateDelivery, QualityClass, RecordRef, SourceQuality,
         TimestampMs,
-        rules::{ResultTruth, SiteId},
     };
+    use kyubi_rules_contract::rules::{ResultTruth, SiteId};
     use kyubi_rules_engine::{plan::Plan, runtime::Engine};
     let text = support::rule()
         .replace("windows:\n  sample: {span: 2s, ends_at: tick 2s}\n", "")
@@ -1417,7 +1431,8 @@ fn held_gap_backfill_quality_skew_and_staleness_match_sealed_expected_file() {
             )
             .expect("tick");
         for row in output {
-            if let Record::Rules(RulesRecord::RuleResult(r)) = row.record()
+            if let Some(RulesRecord::RuleResult(r)) =
+                row.record().open::<RulesRecord>().map(Result::unwrap)
                 && r.final_result
                 && r.event_time == now
             {
@@ -1442,10 +1457,8 @@ fn held_gap_backfill_quality_skew_and_staleness_match_sealed_expected_file() {
 
 #[test]
 fn unavailable_input_reports_health_even_when_no_trigger_fires() {
-    use kyubi_core::{
-        Hash32, QualityClass, SourceQuality,
-        rules::{HealthState, IncidentKind, SiteId},
-    };
+    use kyubi_core::{Hash32, QualityClass, SourceQuality};
+    use kyubi_rules_contract::rules::{HealthState, IncidentKind, SiteId};
     use kyubi_rules_engine::{plan::Plan, runtime::Engine};
     let text = support::rule()
         .replace("windows:\n  sample: {span: 2s, ends_at: tick 2s}\n", "")
@@ -1502,9 +1515,9 @@ fn unavailable_input_reports_health_even_when_no_trigger_fires() {
             )
             .expect("tick")
         {
-            match row.record() {
-                Record::Rules(RulesRecord::RuleHealth(h)) => health.push((now, h.state)),
-                Record::Rules(RulesRecord::IncidentEvent(i)) => assert!(
+            match row.record().open::<RulesRecord>().map(Result::unwrap) {
+                Some(RulesRecord::RuleHealth(h)) => health.push((now, h.state)),
+                Some(RulesRecord::IncidentEvent(i)) => assert!(
                     now == 1000 && i.event == IncidentKind::Enter,
                     "unknown cannot close or reopen"
                 ),
@@ -1545,12 +1558,10 @@ fn expanded_let_chain_cannot_bypass_the_expression_depth_limit() {
 
 #[test]
 fn sealed_dependency_graph_orders_downstream_first_and_isolates_cycles() {
-    use kyubi_core::{
-        Hash32,
-        rules::{
-            BindingDefinition, Bytes, HealthState, RuleDefinition, RuleId, SiteId, binding_hash,
-            definition_hash, tests_digest,
-        },
+    use kyubi_core::Hash32;
+    use kyubi_rules_contract::rules::{
+        BindingDefinition, Bytes, HealthState, RuleDefinition, RuleId, SiteId, binding_hash,
+        definition_hash, tests_digest,
     };
     use kyubi_rules_engine::runtime::Engine;
     use kyubi_rules_lang::document::{Document, Kind, Limits};
@@ -1671,11 +1682,11 @@ fn sealed_dependency_graph_orders_downstream_first_and_isolates_cycles() {
     }
     for id in ["upstream", "downstream"] {
         assert!(all.iter().any(
-            |e| matches!(e.record(), Record::Rules(RulesRecord::RuleResult(r))
+            |e| matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleResult(r))
             if r.rule_id.as_str() == id && r.final_result)
         ));
         assert!(!all.iter().any(
-            |e| matches!(e.record(), Record::Rules(RulesRecord::RuleHealth(h))
+            |e| matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleHealth(h))
             if h.rule_id.as_str() == id && h.state == HealthState::Refused)
         ));
     }
@@ -1683,14 +1694,14 @@ fn sealed_dependency_graph_orders_downstream_first_and_isolates_cycles() {
         assert_eq!(
             all.iter()
                 .filter(
-                    |e| matches!(e.record(), Record::Rules(RulesRecord::RuleHealth(h))
+                    |e| matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleHealth(h))
             if h.rule_id.as_str() == id && h.state == HealthState::Refused)
                 )
                 .count(),
             1
         );
         assert!(!all.iter().any(
-            |e| matches!(e.record(), Record::Rules(RulesRecord::RuleResult(r))
+            |e| matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleResult(r))
             if r.rule_id.as_str() == id)
         ));
     }
@@ -1698,7 +1709,8 @@ fn sealed_dependency_graph_orders_downstream_first_and_isolates_cycles() {
 
 #[test]
 fn edges_compare_with_last_known_value_across_unknown() {
-    use kyubi_core::{Hash32, QualityClass, SourceQuality, rules::SiteId};
+    use kyubi_core::{Hash32, QualityClass, SourceQuality};
+    use kyubi_rules_contract::rules::SiteId;
     use kyubi_rules_engine::{plan::Plan, runtime::Engine};
     for (trigger, values) in [("on_rise", [0, 0, 20]), ("on_fall", [20, 0, 0])] {
         let text = support::rule()
@@ -1753,9 +1765,11 @@ fn edges_compare_with_last_known_value_across_unknown() {
                     &support::layout(),
                 )
                 .expect("tick");
-            observed.extend(out.into_iter().filter_map(|e| match e.record() {
-                Record::Rules(RulesRecord::RuleResult(r)) if r.final_result => Some(r.event_time),
-                _ => None,
+            observed.extend(out.into_iter().filter_map(|e| {
+                match e.record().open::<RulesRecord>().map(Result::unwrap) {
+                    Some(RulesRecord::RuleResult(r)) if r.final_result => Some(r.event_time),
+                    _ => None,
+                }
             }));
         }
         assert_eq!(observed, vec![3000], "{trigger}");
@@ -1848,7 +1862,8 @@ async fn advance_retry_uses_the_durable_prefix_head() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn derived_replay_merges_source_heads_in_event_time_order() {
-    use kyubi_core::{EdgeId, Hash32, LogId, rules::SiteId};
+    use kyubi_core::{EdgeId, Hash32, LogId};
+    use kyubi_rules_contract::rules::SiteId;
     use kyubi_rules_engine::{host, plan::Plan, runtime::Engine};
     let pack = support::pack();
     let policy = support::policy();
@@ -1899,34 +1914,36 @@ async fn derived_replay_merges_source_heads_in_event_time_order() {
     let times = report
         .records
         .iter()
-        .filter_map(|e| match e.record() {
-            Record::Rules(RulesRecord::Tick(t)) => Some(t.event_time),
-            _ => None,
-        })
+        .filter_map(
+            |e| match e.record().open::<RulesRecord>().map(Result::unwrap) {
+                Some(RulesRecord::Tick(t)) => Some(t.event_time),
+                _ => None,
+            },
+        )
         .collect::<Vec<_>>();
     assert_eq!(times, [1000, 2000, 3000, 4000]);
     let values = report
         .records
         .iter()
-        .filter_map(|e| match e.record() {
-            Record::Rules(RulesRecord::RuleResult(r)) if r.final_result => Some(r.value.clone()),
-            _ => None,
-        })
+        .filter_map(
+            |e| match e.record().open::<RulesRecord>().map(Result::unwrap) {
+                Some(RulesRecord::RuleResult(r)) if r.final_result => Some(r.value.clone()),
+                _ => None,
+            },
+        )
         .collect::<Vec<_>>();
     assert_eq!(
         values,
         (11..=14)
-            .map(|n| kyubi_core::rules::Value::Integer(n, "1".into()))
+            .map(|n| kyubi_rules_contract::rules::Value::Integer(n, "1".into()))
             .collect::<Vec<_>>()
     );
 }
 
 #[test]
 fn mixed_actions_respect_individual_finality_in_both_orders() {
-    use kyubi_core::{
-        Hash32,
-        rules::{IncidentKind, SiteId},
-    };
+    use kyubi_core::Hash32;
+    use kyubi_rules_contract::rules::{IncidentKind, SiteId};
     use kyubi_rules_engine::{plan::Plan, runtime::Engine};
     for final_first in [false, true] {
         for reverse in [false, true] {
@@ -1985,14 +2002,15 @@ fn mixed_actions_respect_individual_finality_in_both_orders() {
                         .expect("tick"),
                 );
                 if now < 4000 {
-                    assert!(!all[before..].iter().any(|e| matches!(e.record(),
-                    Record::Rules(RulesRecord::ActionRequest(a)) if a.action == "ticket")));
+                    assert!(!all[before..].iter().any(|e| matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::ActionRequest(a)) if a.action == "ticket")));
                 }
             }
             let incidents = all
                 .iter()
                 .filter_map(|e| {
-                    if let Record::Rules(RulesRecord::IncidentEvent(i)) = e.record() {
+                    if let Some(RulesRecord::IncidentEvent(i)) =
+                        e.record().open::<RulesRecord>().map(Result::unwrap)
+                    {
                         Some(i)
                     } else {
                         None
@@ -2012,15 +2030,18 @@ fn mixed_actions_respect_individual_finality_in_both_orders() {
             assert_eq!(incidents[0].incident_key, incidents[1].incident_key);
             assert_eq!(
                 all.iter()
-                    .filter(|e| matches!(e.record(), Record::Rules(RulesRecord::ActionRequest(_))))
+                    .filter(|e| matches!(
+                        e.record().open::<RulesRecord>().map(Result::unwrap),
+                        Some(RulesRecord::ActionRequest(_))
+                    ))
                     .count(),
                 if reverse { 1 } else { 2 }
             );
             assert_eq!(
                 all.iter()
                     .filter(|e| matches!(
-                        e.record(),
-                        Record::Rules(RulesRecord::ActionRetraction(_))
+                        e.record().open::<RulesRecord>().map(Result::unwrap),
+                        Some(RulesRecord::ActionRetraction(_))
                     ))
                     .count(),
                 if reverse { 1 } else { 0 }
@@ -2031,10 +2052,8 @@ fn mixed_actions_respect_individual_finality_in_both_orders() {
 
 #[test]
 fn action_suppression_never_claims_healthy_recovery() {
-    use kyubi_core::{
-        Hash32,
-        rules::{HealthState, SiteId},
-    };
+    use kyubi_core::Hash32;
+    use kyubi_rules_contract::rules::{HealthState, SiteId};
     use kyubi_rules_engine::{plan::Plan, runtime::Engine};
     for state in [
         HealthState::ActionCooldown,
@@ -2090,8 +2109,8 @@ fn action_suppression_never_claims_healthy_recovery() {
                     .expect("tick"),
             );
         }
-        assert!(all.iter().any(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleHealth(h)) if h.state == state)), "{state:?}");
-        assert!(!all.iter().any(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleHealth(h)) if h.state == HealthState::Ok)));
+        assert!(all.iter().any(|e| matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleHealth(h)) if h.state == state)), "{state:?}");
+        assert!(!all.iter().any(|e| matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleHealth(h)) if h.state == HealthState::Ok)));
         for e in all {
             assert_eq!(
                 kyubi_core::Envelope::decode(&e.to_bytes()).expect("roundtrip"),
@@ -2103,10 +2122,8 @@ fn action_suppression_never_claims_healthy_recovery() {
 
 #[test]
 fn resource_overruns_degrade_rules_without_stopping_ticks() {
-    use kyubi_core::{
-        Hash32,
-        rules::{HealthState, ResultTruth, SiteId, Value},
-    };
+    use kyubi_core::Hash32;
+    use kyubi_rules_contract::rules::{HealthState, ResultTruth, SiteId, Value};
     use kyubi_rules_engine::{plan::Plan, runtime::Engine};
     for checkpoint in [false, true] {
         let pack = support::pack();
@@ -2180,12 +2197,12 @@ fn resource_overruns_degrade_rules_without_stopping_ticks() {
         } else {
             "capacity"
         };
-        assert_eq!(all.iter().filter(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleHealth(h))
+        assert_eq!(all.iter().filter(|e| matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleHealth(h))
             if h.rule_id.as_str() == "test-rule" && h.state == HealthState::InputsUnavailable && h.detail.contains(cause))).count(), 1);
-        assert!(all.iter().any(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleResult(r))
+        assert!(all.iter().any(|e| matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleResult(r))
             if r.rule_id.as_str() == "test-rule" && r.event_time >= 10000 && r.truth == ResultTruth::Unknown && r.value == Value::Unknown)));
         if !checkpoint {
-            assert!(all.iter().any(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleResult(r))
+            assert!(all.iter().any(|e| matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleResult(r))
                 if r.rule_id.as_str() == "independent" && r.event_time >= 10000 && r.truth == ResultTruth::True)));
         }
     }
@@ -2193,9 +2210,8 @@ fn resource_overruns_degrade_rules_without_stopping_ticks() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn recovery_streams_from_latest_checkpoint_with_a_small_transaction_budget() {
-    use kyubi_core::{
-        Hash32, Limit, LogStore, RowReader, rules::SiteId, testing::InMemoryLogStore,
-    };
+    use kyubi_core::{Hash32, Limit, LogStore, RowReader, testing::InMemoryLogStore};
+    use kyubi_rules_contract::rules::SiteId;
     use kyubi_rules_engine::{host, plan::Plan, runtime::Engine};
     use std::sync::Arc;
     let new_engine = || {
@@ -2292,7 +2308,7 @@ async fn recovery_streams_from_latest_checkpoint_with_a_small_transaction_budget
 
 #[test]
 fn sealed_runtime_settings_activate_at_their_effective_tick_and_survive_restore() {
-    use kyubi_core::rules::{Setting, SettingsRevision, SiteId, Value, settings_digest};
+    use kyubi_rules_contract::rules::{Setting, SettingsRevision, SiteId, Value, settings_digest};
     let mut engine = support::engine();
     let mut replay = support::engine();
     let mut raw = Chain::new(support::log(LogKind::Raw));
@@ -2378,7 +2394,12 @@ fn sealed_runtime_settings_activate_at_their_effective_tick_and_survive_restore(
         if time == 4000 {
             let checkpoints = output
                 .into_iter()
-                .filter(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleCheckpoint(_))))
+                .filter(|e| {
+                    matches!(
+                        e.record().open::<RulesRecord>().map(Result::unwrap),
+                        Some(RulesRecord::RuleCheckpoint(_))
+                    )
+                })
                 .collect::<Vec<_>>();
             assert_eq!(checkpoints.len(), 1);
             replay = support::engine();
@@ -2414,10 +2435,8 @@ fn sealed_runtime_settings_activate_at_their_effective_tick_and_survive_restore(
 
 #[test]
 fn initial_cycles_do_not_prevent_independent_rules_from_starting() {
-    use kyubi_core::{
-        Hash32,
-        rules::{HealthState, SiteId},
-    };
+    use kyubi_core::Hash32;
+    use kyubi_rules_contract::rules::{HealthState, SiteId};
     use kyubi_rules_engine::{plan::Plan, runtime::Engine};
     let policy = support::policy();
     let pack = support::pack();
@@ -2472,6 +2491,6 @@ fn initial_cycles_do_not_prevent_independent_rules_from_starting() {
             &support::layout(),
         )
         .expect("tick");
-    assert_eq!(out.iter().filter(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleHealth(h)) if h.state == HealthState::Refused)).count(), 2);
-    assert!(out.iter().any(|e| matches!(e.record(), Record::Rules(RulesRecord::RuleResult(r)) if r.rule_id.as_str() == "independent")));
+    assert_eq!(out.iter().filter(|e| matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleHealth(h)) if h.state == HealthState::Refused)).count(), 2);
+    assert!(out.iter().any(|e| matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleResult(r)) if r.rule_id.as_str() == "independent")));
 }

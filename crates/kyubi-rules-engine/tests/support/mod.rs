@@ -2,8 +2,8 @@ use kyubi_core::{
     ChannelAddress, DeviceId, EdgeId, Hash32, LogId, LogKind, MonoNs, PayloadEncoding, RawReading,
     Record, RunId, SourceChannel, TimestampMs,
     context_rows::{Definition, Snapshot, Thing},
-    rules::SiteId,
 };
+use kyubi_rules_contract::rules::SiteId;
 use kyubi_rules_engine::{
     model::Layout,
     plan::{Plan, Policy},

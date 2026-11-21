@@ -27,6 +27,7 @@ fn main() -> std::process::ExitCode {
             kyubi_business::owners()
                 .into_iter()
                 .chain(kyubi_command_contract::owners())
+                .chain(kyubi_rules_contract::owners())
                 .collect(),
         ),
     })

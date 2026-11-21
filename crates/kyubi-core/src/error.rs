@@ -6,14 +6,22 @@ use crate::log::LogId;
 /// A value rejected when constructing a domain newtype.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ValueError {
-    /// Retains the parser cause for rules action parameters.
-    #[error(transparent)]
-    RulesJson(#[from] crate::rules::JsonCause),
-    /// A frozen rules contract was violated.
-    #[error("invalid rules contract: {reason}")]
-    InvalidRules {
-        /// Precise field or representation failure.
-        reason: crate::rules::Refusal,
+    /// The crate that owns a kind refused a value of it; the reason is the owner's, in words.
+    #[error("{kind} refused by its owner: {reason}")]
+    RefusedByOwner {
+        /// The kind, by name.
+        kind: String,
+        /// The owner's reason.
+        reason: String,
+    },
+    /// A kind sealed in a log the kinds table does not name for it, or a log that takes only
+    /// listed kinds given one it does not list.
+    #[error("{kind} records do not belong in the {log} log")]
+    KindNotInLog {
+        /// The kind, by name or code.
+        kind: String,
+        /// The log kind.
+        log: &'static str,
     },
     /// Confirmed context has malformed references, intervals or representation.
     #[error("invalid confirmed context snapshot")]

@@ -31,6 +31,7 @@ const CORE_FAMILY: &[(&str, Tier)] = &[
     (CORE, Tier::Contract),
     ("kyubi-business", Tier::Feature),
     ("kyubi-command-contract", Tier::Feature),
+    ("kyubi-rules-contract", Tier::Feature),
 ];
 
 /// Feature -> feature uses that are allowed, one way (design, Step 2: business -> commands).
@@ -38,7 +39,8 @@ const CORE_FAMILY: &[(&str, Tier)] = &[
 const FEATURE_USES: &[(&str, &str)] = &[("kyubi-business", "kyubi-command-contract")];
 
 /// Core modules that are the contract and stay (design, Groups: "core (stays)").
-const CORE_CONTRACT_MODULES: [&str; 17] = [
+const CORE_CONTRACT_MODULES: [&str; 18] = [
+    "alarm",
     "chain",
     "channel",
     "encoding",
@@ -60,7 +62,7 @@ const CORE_CONTRACT_MODULES: [&str; 17] = [
 
 /// Feature modules still inside kyubi-core. This list may only shrink: a module that moves out
 /// is removed in the same commit (a stale entry fails), and no module joins it.
-const STILL_IN_CORE: [&str; 31] = [
+const STILL_IN_CORE: [&str; 29] = [
     "access_audit",
     "adapter",
     "adapter_capabilities",
@@ -68,7 +70,6 @@ const STILL_IN_CORE: [&str; 31] = [
     "adapter_source",
     "adapter_versions",
     "adapter_write",
-    "alarm",
     "appearance",
     "backfill",
     "configuration",
@@ -88,7 +89,6 @@ const STILL_IN_CORE: [&str; 31] = [
     "operations",
     "presentation",
     "retry",
-    "rules",
     "runtime_config",
     "source_lifecycle",
     "source_position",
@@ -1239,6 +1239,8 @@ struct KindRow {
     code: u8,
     name: String,
     owner: String,
+    #[serde(default)]
+    logs: Vec<String>,
 }
 
 fn kind_table(meta: &Metadata) -> KindTable {
@@ -1312,6 +1314,13 @@ fn kind_table_codes_are_unique_and_owned_by_the_registering_crate() {
             "owner {} is no workspace crate",
             row.owner
         );
+        for log in &row.logs {
+            assert!(
+                kyubi_core::LogKind::from_name(log).is_some(),
+                "kind {} names an unknown log {log}",
+                row.name
+            );
+        }
     }
     let registered = registered_kinds(&meta);
     for row in &table.kind {

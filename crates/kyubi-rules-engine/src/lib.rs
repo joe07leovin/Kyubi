@@ -16,3 +16,27 @@ mod world;
 pub mod runtime;
 
 pub mod host;
+
+/// The rules record a sealed record holds, opened by the crate that owns it; `None` for any
+/// other kind. A rules record that does not open is a format fault, and the engine refuses its
+/// log where it reads it ([`readable`]), so here it can only be `None` for another kind.
+pub(crate) fn rules_of(
+    record: &kyubi_core::Record,
+) -> Option<kyubi_rules_contract::rules::RulesRecord> {
+    record.open().and_then(Result::ok)
+}
+
+/// Refuses a log holding a rules record that does not open, naming the record.
+///
+/// # Errors
+/// The first such record, with the owner's reason.
+pub(crate) fn readable<'a>(
+    envelopes: impl IntoIterator<Item = &'a kyubi_core::Envelope>,
+) -> Result<(), kyubi_core::DecodeError> {
+    for envelope in envelopes {
+        if let Some(Err(error)) = envelope.open::<kyubi_rules_contract::rules::RulesRecord>() {
+            return Err(error);
+        }
+    }
+    Ok(())
+}

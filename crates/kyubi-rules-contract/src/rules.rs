@@ -1,12 +1,42 @@
 //! Frozen rules contracts (design v1.4, sections 4.8 and 8).
 //! No clock, evaluator, log writer or delivery is owned by these types.
 mod wire;
-use crate::{
-    DecodeError, Hash32, Record, ValueError,
-    encoding::{Decoder, Encoder},
-    log::{EdgeId, LogId, RecordRef},
-};
+use kyubi_core::{DecodeError, Decoder, EdgeId, Encoder, Hash32, LogId, Record, RecordRef};
 use wire::{Wire, invalid};
+
+/// A rules contract that is not met: the refusal, the action parameters' parser cause, or a
+/// value the core refuses.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RulesError {
+    /// A frozen rules contract was violated.
+    #[error("invalid rules contract: {reason}")]
+    Invalid {
+        /// Which contract.
+        reason: Refusal,
+    },
+    /// Retains the parser cause for rules action parameters.
+    #[error("{0}")]
+    Json(#[from] JsonCause),
+    /// A value the core refuses (an identifier, a reference).
+    #[error("{0}")]
+    Value(#[from] kyubi_core::ValueError),
+    /// The record could not be sealed as its kind.
+    #[error("{0}")]
+    Sealed(#[from] DecodeError),
+}
+
+/// A rules refusal inside a stored body: the core carries it as its owner's reason, in words.
+impl From<RulesError> for DecodeError {
+    fn from(error: RulesError) -> Self {
+        match error {
+            RulesError::Sealed(error) => error,
+            other => DecodeError::InvalidValue(kyubi_core::ValueError::RefusedByOwner {
+                kind: "rules".into(),
+                reason: other.to_string(),
+            }),
+        }
+    }
+}
 
 /// Matchable frozen-contract refusal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -76,7 +106,7 @@ impl Finite {
     /// Normalize negative zero and refuse non-finite numbers.
     /// # Errors
     /// Returns a contract error for NaN or either infinity.
-    pub fn new(value: f64) -> Result<Self, ValueError> {
+    pub fn new(value: f64) -> Result<Self, RulesError> {
         if !value.is_finite() {
             return Err(invalid(Refusal::NonFinite));
         }
@@ -102,7 +132,7 @@ macro_rules! identifier {
             /// Validate the EdgeId grammar with this identifier's narrower bound.
             /// # Errors
             /// Refuses empty, overlong or malformed identifiers.
-            pub fn new(value: impl Into<String>) -> Result<Self, ValueError> {
+            pub fn new(value: impl Into<String>) -> Result<Self, RulesError> {
                 let value = value.into();
                 if value.len() > Self::MAX_LEN {
                     return Err(invalid(Refusal::IdentifierLength));
@@ -469,31 +499,42 @@ pub enum RulesRecord {
     RulesPackRevision(RulesPackRevision),
 }
 impl RulesRecord {
-    /// Shared immutable record type.
-    pub fn kind(&self) -> crate::RecordType {
+    /// The kind this record is sealed as, by its name in the kinds table.
+    pub fn kind(&self) -> &'static str {
         match self {
-            Self::Tick(_) => crate::RecordType::Tick,
-            Self::RuleResult(_) => crate::RecordType::RuleResult,
-            Self::RuleSkip(_) => crate::RecordType::RuleSkip,
-            Self::RuleHealth(_) => crate::RecordType::RuleHealth,
-            Self::IncidentEvent(_) => crate::RecordType::IncidentEvent,
-            Self::ActionRequest(_) => crate::RecordType::ActionRequest,
-            Self::ActionRetraction(_) => crate::RecordType::ActionRetraction,
-            Self::BudgetSummary(_) => crate::RecordType::BudgetSummary,
-            Self::RuleCheckpoint(_) => crate::RecordType::RuleCheckpoint,
-            Self::RuleDefinition(_) => crate::RecordType::RuleDefinition,
-            Self::BindingDefinition(_) => crate::RecordType::BindingDefinition,
-            Self::SettingsRevision(_) => crate::RecordType::SettingsRevision,
-            Self::RulesPackRevision(_) => crate::RecordType::RulesPackRevision,
+            Self::Tick(_) => "Tick",
+            Self::RuleResult(_) => "RuleResult",
+            Self::RuleSkip(_) => "RuleSkip",
+            Self::RuleHealth(_) => "RuleHealth",
+            Self::IncidentEvent(_) => "IncidentEvent",
+            Self::ActionRequest(_) => "ActionRequest",
+            Self::ActionRetraction(_) => "ActionRetraction",
+            Self::BudgetSummary(_) => "BudgetSummary",
+            Self::RuleCheckpoint(_) => "RuleCheckpoint",
+            Self::RuleDefinition(_) => "RuleDefinition",
+            Self::BindingDefinition(_) => "BindingDefinition",
+            Self::SettingsRevision(_) => "SettingsRevision",
+            Self::RulesPackRevision(_) => "RulesPackRevision",
         }
     }
     /// The only log kind in which this record belongs.
-    pub fn log_kind(&self) -> crate::LogKind {
-        if self.kind().code() >= 27 {
-            crate::LogKind::Definitions
-        } else {
-            crate::LogKind::Rules
-        }
+    ///
+    /// # Panics
+    /// The kinds table names no log for a rules kind; a build with such a table is refused.
+    pub fn log_kind(&self) -> kyubi_core::LogKind {
+        // The table is data: rules kinds name exactly one log, checked by the architecture test.
+        #[expect(
+            clippy::expect_used,
+            reason = "the kinds table is checked at build and in tests"
+        )]
+        kyubi_core::Kind::of(self.kind(), 1)
+            .ok()
+            .and_then(|kind| {
+                kind.logs()
+                    .first()
+                    .and_then(|log| kyubi_core::LogKind::from_name(log))
+            })
+            .expect("every rules kind names its log in the kinds table")
     }
     pub(crate) fn encode(&self, enc: &mut Encoder) {
         match self {
@@ -512,27 +553,24 @@ impl RulesRecord {
             Self::RulesPackRevision(v) => v.put(enc),
         }
     }
-    pub(crate) fn decode(
-        kind: crate::RecordType,
-        dec: &mut Decoder<'_>,
-    ) -> Result<Self, DecodeError> {
+    pub(crate) fn decode(kind: &str, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
         if dec.remaining() > MAX_FRAME_BYTES - 41 {
             return Err(invalid(Refusal::FrameBudget).into());
         }
         let value = match kind {
-            crate::RecordType::Tick => Self::Tick(Wire::get(dec)?),
-            crate::RecordType::RuleResult => Self::RuleResult(Wire::get(dec)?),
-            crate::RecordType::RuleSkip => Self::RuleSkip(Wire::get(dec)?),
-            crate::RecordType::RuleHealth => Self::RuleHealth(Wire::get(dec)?),
-            crate::RecordType::IncidentEvent => Self::IncidentEvent(Wire::get(dec)?),
-            crate::RecordType::ActionRequest => Self::ActionRequest(Wire::get(dec)?),
-            crate::RecordType::ActionRetraction => Self::ActionRetraction(Wire::get(dec)?),
-            crate::RecordType::BudgetSummary => Self::BudgetSummary(Wire::get(dec)?),
-            crate::RecordType::RuleCheckpoint => Self::RuleCheckpoint(Wire::get(dec)?),
-            crate::RecordType::RuleDefinition => Self::RuleDefinition(Wire::get(dec)?),
-            crate::RecordType::BindingDefinition => Self::BindingDefinition(Wire::get(dec)?),
-            crate::RecordType::SettingsRevision => Self::SettingsRevision(Wire::get(dec)?),
-            crate::RecordType::RulesPackRevision => Self::RulesPackRevision(Wire::get(dec)?),
+            "Tick" => Self::Tick(Wire::get(dec)?),
+            "RuleResult" => Self::RuleResult(Wire::get(dec)?),
+            "RuleSkip" => Self::RuleSkip(Wire::get(dec)?),
+            "RuleHealth" => Self::RuleHealth(Wire::get(dec)?),
+            "IncidentEvent" => Self::IncidentEvent(Wire::get(dec)?),
+            "ActionRequest" => Self::ActionRequest(Wire::get(dec)?),
+            "ActionRetraction" => Self::ActionRetraction(Wire::get(dec)?),
+            "BudgetSummary" => Self::BudgetSummary(Wire::get(dec)?),
+            "RuleCheckpoint" => Self::RuleCheckpoint(Wire::get(dec)?),
+            "RuleDefinition" => Self::RuleDefinition(Wire::get(dec)?),
+            "BindingDefinition" => Self::BindingDefinition(Wire::get(dec)?),
+            "SettingsRevision" => Self::SettingsRevision(Wire::get(dec)?),
+            "RulesPackRevision" => Self::RulesPackRevision(Wire::get(dec)?),
             _ => return Err(invalid(Refusal::RecordType).into()),
         };
         value.validate()?;
@@ -541,7 +579,7 @@ impl RulesRecord {
     /// Validate canonical order, bounds and representation before sealing.
     /// # Errors
     /// Refuses duplicate/unsorted keys, invalid lineage, revisions or oversized frames.
-    pub fn validate(&self) -> Result<(), ValueError> {
+    pub fn validate(&self) -> Result<(), RulesError> {
         match self {
             Self::Tick(v) => positions(&v.positions)?,
             Self::RuleResult(v) => {
@@ -573,9 +611,9 @@ impl RulesRecord {
                 }
                 // Reuse the business JSON canonicalizer; never execute parameter contents.
                 let parsed: serde_json::Value = serde_json::from_slice(&v.parameters.0)
-                    .map_err(|e| ValueError::RulesJson(JsonCause(std::sync::Arc::new(e))))?;
+                    .map_err(|e| RulesError::Json(JsonCause(std::sync::Arc::new(e))))?;
                 let canonical = serde_json::to_vec(&parsed)
-                    .map_err(|e| ValueError::RulesJson(JsonCause(std::sync::Arc::new(e))))?;
+                    .map_err(|e| RulesError::Json(JsonCause(std::sync::Arc::new(e))))?;
                 if canonical != v.parameters.0 {
                     return Err(invalid(Refusal::CanonicalJson));
                 }
@@ -620,12 +658,12 @@ impl RulesRecord {
     /// Convert checked evidence to the shared sealed-record contract.
     /// # Errors
     /// Returns the exact contract failure from `validate`.
-    pub fn into_record(self) -> Result<Record, ValueError> {
+    pub fn into_record(self) -> Result<Record, RulesError> {
         self.validate()?;
-        Ok(Record::Rules(self))
+        Ok(Record::of(&self)?)
     }
 }
-fn ordered<T: Ord>(items: impl IntoIterator<Item = T>) -> Result<(), ValueError> {
+fn ordered<T: Ord>(items: impl IntoIterator<Item = T>) -> Result<(), RulesError> {
     let mut previous = None;
     for item in items {
         if previous.as_ref().is_some_and(|p| p >= &item) {
@@ -635,10 +673,10 @@ fn ordered<T: Ord>(items: impl IntoIterator<Item = T>) -> Result<(), ValueError>
     }
     Ok(())
 }
-fn positions(values: &[Position]) -> Result<(), ValueError> {
+fn positions(values: &[Position]) -> Result<(), RulesError> {
     ordered(values.iter().map(|v| &v.log))
 }
-fn positions_as_of(values: &[AsOf]) -> Result<(), ValueError> {
+fn positions_as_of(values: &[AsOf]) -> Result<(), RulesError> {
     ordered(values.iter().map(|v| &v.name))
 }
 
@@ -719,7 +757,7 @@ pub fn lineage_digest(hashes: &[Hash32]) -> Hash32 {
 /// Digest of sorted, effective-dated settings entries.
 /// # Errors
 /// Refuses duplicate or unsorted entry names.
-pub fn settings_digest(entries: &[Setting]) -> Result<Hash32, ValueError> {
+pub fn settings_digest(entries: &[Setting]) -> Result<Hash32, RulesError> {
     ordered(entries.iter().map(|v| &v.name))?;
     let mut enc = Encoder::new(b"kyubi.rules.settings/1");
     enc.u64(entries.len() as u64);
@@ -746,7 +784,7 @@ impl PartialEq for JsonCause {
 }
 impl Eq for JsonCause {}
 
-fn matching(stored: Hash32, computed: Hash32) -> Result<(), ValueError> {
+fn matching(stored: Hash32, computed: Hash32) -> Result<(), RulesError> {
     if stored != computed {
         return Err(invalid(Refusal::DigestMismatch));
     }
@@ -763,7 +801,7 @@ pub fn pack_digest(pack: &RulesPackRevision) -> Hash32 {
     enc.finish()
 }
 
-impl crate::RecordKind for RulesRecord {
+impl kyubi_core::RecordKind for RulesRecord {
     const NAMES: &'static [&'static str] = &[
         "Tick",
         "RuleResult",
@@ -780,13 +818,15 @@ impl crate::RecordKind for RulesRecord {
         "RulesPackRevision",
     ];
     fn name(&self) -> &'static str {
-        crate::kinds::listed_name(self.kind().code())
+        self.kind()
     }
     fn encode_body(&self, enc: &mut Encoder) {
         self.encode(enc);
     }
     fn decode_body(name: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let kind = crate::kinds::listed_type(name).ok_or_else(|| invalid(Refusal::RecordType))?;
-        Self::decode(kind, dec)
+        Self::decode(name, dec)
+    }
+    fn check(&self) -> Result<(), String> {
+        self.validate().map_err(|e| e.to_string())
     }
 }

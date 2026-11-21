@@ -24,33 +24,6 @@ text_id!(
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum RecordType {
-    /// Frozen rules Tick record.
-    Tick = 18,
-    /// Frozen rules RuleResult record.
-    RuleResult = 19,
-    /// Frozen rules RuleSkip record.
-    RuleSkip = 20,
-    /// Frozen rules RuleHealth record.
-    RuleHealth = 21,
-    /// Frozen rules IncidentEvent record.
-    IncidentEvent = 22,
-    /// Frozen rules ActionRequest record.
-    ActionRequest = 23,
-    /// Frozen rules ActionRetraction record.
-    ActionRetraction = 24,
-    /// Frozen rules BudgetSummary record.
-    BudgetSummary = 25,
-    /// Frozen rules RuleCheckpoint record.
-    RuleCheckpoint = 26,
-    /// Frozen rules RuleDefinition record.
-    RuleDefinition = 27,
-    /// Frozen rules BindingDefinition record.
-    BindingDefinition = 28,
-    /// Frozen rules SettingsRevision record.
-    SettingsRevision = 29,
-    /// Frozen rules RulesPackRevision record.
-    RulesPackRevision = 30,
-
     /// A reading as received.
     RawPayload = 1,
     /// A span with no valid data.
@@ -103,19 +76,6 @@ impl RecordType {
             12 => Some(Self::SourceLifecycle),
             16 => Some(Self::SourcePosition),
             17 => Some(Self::ContextSnapshot),
-            18 => Some(Self::Tick),
-            19 => Some(Self::RuleResult),
-            20 => Some(Self::RuleSkip),
-            21 => Some(Self::RuleHealth),
-            22 => Some(Self::IncidentEvent),
-            23 => Some(Self::ActionRequest),
-            24 => Some(Self::ActionRetraction),
-            25 => Some(Self::BudgetSummary),
-            26 => Some(Self::RuleCheckpoint),
-            27 => Some(Self::RuleDefinition),
-            28 => Some(Self::BindingDefinition),
-            29 => Some(Self::SettingsRevision),
-            30 => Some(Self::RulesPackRevision),
             64 => Some(Self::AccessAudit),
             65 => Some(Self::TranslationTableRevision),
 
@@ -198,8 +158,6 @@ impl TombstoneReason {
 pub enum Record {
     /// Translation table boundary; subsequent readings use this digest.
     TranslationTableRevision(crate::translation::TranslationTableRevision),
-    /// Frozen rules and definitions evidence; never belongs in the raw log.
-    Rules(crate::rules::RulesRecord),
     /// Complete confirmed context with its mapping revision and effective time.
     ContextSnapshot(crate::context_rows::Snapshot),
     /// Host-bound replay boundary.
@@ -292,8 +250,14 @@ impl Record {
     /// other kind is kept as its bytes for its owner to open.
     ///
     /// # Errors
-    /// `value`'s kind name is unusable, or its body does not read back.
+    /// Its owner refuses `value`, its kind name is unusable, or its body does not read back.
     pub fn of<T: crate::RecordKind>(value: &T) -> Result<Self, DecodeError> {
+        value
+            .check()
+            .map_err(|reason| crate::ValueError::RefusedByOwner {
+                kind: value.name().into(),
+                reason,
+            })?;
         let mut enc = Encoder::default();
         value.kind()?.encode(&mut enc);
         value.encode_body(&mut enc);
@@ -343,7 +307,6 @@ impl Record {
         Ok(match self {
             Record::Unknown(unknown) => return Err(unknown),
             Record::TranslationTableRevision(_) => RecordType::TranslationTableRevision,
-            Record::Rules(v) => v.kind(),
             Record::ContextSnapshot(_) => RecordType::ContextSnapshot,
             Record::SourcePosition(_) => RecordType::SourcePosition,
             Record::AccessAudit(_) => RecordType::AccessAudit,
@@ -370,7 +333,6 @@ impl Record {
                 enc.raw(&unknown.body);
             }
             Record::TranslationTableRevision(value) => value.encode_body(enc),
-            Record::Rules(value) => value.encode_body(enc),
             Record::ContextSnapshot(value) => value.encode_body(enc),
             Record::SourcePosition(value) => value.encode_body(enc),
             Record::AccessAudit(value) => value.encode_body(enc),
@@ -413,19 +375,6 @@ impl Record {
             T::decode_body(name, T::VERSION, dec)
         }
         let record = match built_in {
-            RecordType::Tick
-            | RecordType::RuleResult
-            | RecordType::RuleSkip
-            | RecordType::RuleHealth
-            | RecordType::IncidentEvent
-            | RecordType::ActionRequest
-            | RecordType::ActionRetraction
-            | RecordType::BudgetSummary
-            | RecordType::RuleCheckpoint
-            | RecordType::RuleDefinition
-            | RecordType::BindingDefinition
-            | RecordType::SettingsRevision
-            | RecordType::RulesPackRevision => Record::Rules(body(name, dec)?),
             RecordType::ContextSnapshot => Record::ContextSnapshot(body(name, dec)?),
             RecordType::SourcePosition => Record::SourcePosition(body(name, dec)?),
             RecordType::AccessAudit => Record::AccessAudit(body(name, dec)?),
@@ -506,7 +455,7 @@ mod tests {
     }
 
     /// Every record kind. The match below does not compile until a new kind is listed here.
-    const EVERY_RECORD_TYPE: [RecordType; 27] = {
+    const EVERY_RECORD_TYPE: [RecordType; 14] = {
         use RecordType::*;
         [
             RawPayload,
@@ -521,19 +470,6 @@ mod tests {
             SourceLifecycle,
             SourcePosition,
             ContextSnapshot,
-            Tick,
-            RuleResult,
-            RuleSkip,
-            RuleHealth,
-            IncidentEvent,
-            ActionRequest,
-            ActionRetraction,
-            BudgetSummary,
-            RuleCheckpoint,
-            RuleDefinition,
-            BindingDefinition,
-            SettingsRevision,
-            RulesPackRevision,
             AccessAudit,
             TranslationTableRevision,
         ]
@@ -553,19 +489,6 @@ mod tests {
             | SourceLifecycle
             | SourcePosition
             | ContextSnapshot
-            | Tick
-            | RuleResult
-            | RuleSkip
-            | RuleHealth
-            | IncidentEvent
-            | ActionRequest
-            | ActionRetraction
-            | BudgetSummary
-            | RuleCheckpoint
-            | RuleDefinition
-            | BindingDefinition
-            | SettingsRevision
-            | RulesPackRevision
             | AccessAudit
             | TranslationTableRevision => true,
         }

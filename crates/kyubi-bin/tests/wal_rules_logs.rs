@@ -1,10 +1,10 @@
 //! Real filesystem proof: these logs own independent manifests and raw is unchanged.
 //! On overlay storage this must fail UnsafeStorage, for the laptop reviewer to run.
-use kyubi_core::rules::{
-    Bytes, RuleDefinition, RuleId, RulesRecord, Tick, definition_hash, tests_digest,
-};
 use kyubi_core::testing::{RecordingAlarms, sample_log, sealed_chain};
 use kyubi_core::{Hash32, Limit, LogId, LogKind, LogStore, RowReader};
+use kyubi_rules_contract::rules::{
+    Bytes, RuleDefinition, RuleId, RulesRecord, Tick, definition_hash, tests_digest,
+};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalReader, WalWriter};
 use std::sync::Arc;
 

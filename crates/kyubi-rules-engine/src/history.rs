@@ -1,9 +1,7 @@
 //! Bounded sample-and-hold history and explicit gap/backfill event times.
 use crate::evaluate::{Evaluated, Sample};
-use kyubi_core::{
-    Envelope, LateDelivery, LogId, QualityClass, Record, RecordRef,
-    rules::{Quality, TimeSource, Value},
-};
+use kyubi_core::{Envelope, LateDelivery, LogId, QualityClass, Record, RecordRef};
+use kyubi_rules_contract::rules::{Quality, TimeSource, Value};
 use std::collections::BTreeMap;
 
 /// Captured semantic reading. Identity and time provenance stay attached to its value.

@@ -1,13 +1,9 @@
 //! Shared implementations of the existing canonical encoding for rules fields.
 use super::Finite;
-use crate::{
-    DecodeError, Hash32, ValueError,
-    encoding::{Decoder, Encoder},
-    log::{LogId, RecordRef},
-};
+use kyubi_core::{DecodeError, Decoder, Encoder, Hash32, LogId, RecordRef};
 
-pub(super) fn invalid(reason: super::Refusal) -> ValueError {
-    ValueError::InvalidRules { reason }
+pub(super) fn invalid(reason: super::Refusal) -> super::RulesError {
+    super::RulesError::Invalid { reason }
 }
 pub(super) trait Wire: Sized {
     fn put(&self, enc: &mut Encoder);

@@ -43,6 +43,9 @@ struct KindRow {
     code: u8,
     name: String,
     owner: String,
+    /// The logs a record of this kind may be sealed in; empty means any log.
+    #[serde(default)]
+    logs: Vec<String>,
 }
 
 /// The kinds table is data: refused at build when it collides, then compiled in as constants.
@@ -62,14 +65,15 @@ fn kinds() -> Result<(), Box<dyn std::error::Error>> {
     table::check(&rows, [kinds.frame.site, kinds.frame.named])?;
     let rows: String = rows
         .iter()
-        .map(|r| format!("({}, {:?}, {:?}),", r.code, r.name, r.owner))
+        .zip(&kinds.kind)
+        .map(|(r, k)| format!("({}, {:?}, {:?}, &{:?}),", r.code, r.name, r.owner, k.logs))
         .collect();
     let frame = kinds.frame;
     fs::write(
         PathBuf::from(env::var("OUT_DIR")?).join("kinds_table.rs"),
         format!(
-            "/// Listed kinds from `config/kinds.toml`: code, name, owner.\n\
-             pub const TABLE: &[(u8, &str, &str)] = &[{rows}];\n\
+            "/// Listed kinds from `config/kinds.toml`: code, name, owner, the logs it may be sealed in.\n\
+             pub const TABLE: &[(u8, &str, &str, &[&str])] = &[{rows}];\n\
              /// Frame code of the site header.\npub const SITE: u8 = {};\n\
              /// Frame code of a named kind.\npub const NAMED: u8 = {};\n\
              /// Longest named-kind name, in bytes.\npub const NAMED_MAX_BYTES: usize = {};\n",

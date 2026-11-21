@@ -1,9 +1,7 @@
 //! Checked executable plans; all resource bounds are supplied by the host's settings.
 use crate::evaluate::{self, Type};
-use kyubi_core::{
-    Hash32,
-    rules::{MAX_FRAME_BYTES, RuleId, Value, binding_hash, definition_hash},
-};
+use kyubi_core::Hash32;
+use kyubi_rules_contract::rules::{MAX_FRAME_BYTES, RuleId, Value, binding_hash, definition_hash};
 use kyubi_rules_lang::{
     document::{Document, Kind, Limits},
     expression::{self, Expression},
@@ -130,6 +128,9 @@ pub enum Error {
     /// Core identifier refusal.
     #[error(transparent)]
     Value(#[from] kyubi_core::ValueError),
+    /// A rules value or record its owner refuses.
+    #[error("{0}")]
+    Rules(#[from] kyubi_rules_contract::rules::RulesError),
     /// Misconfigured host bound.
     #[error("invalid rules setting {0}")]
     Policy(&'static str),
@@ -187,7 +188,7 @@ pub(crate) struct Action {
 pub struct Plan {
     pub(crate) expression_depth: usize,
     pub(crate) carry_over: bool,
-    pub(crate) site: kyubi_core::rules::SiteId,
+    pub(crate) site: kyubi_rules_contract::rules::SiteId,
     pub(crate) names: BTreeMap<String, Type>,
     pub(crate) id: RuleId,
     pub(crate) version: u32,
@@ -610,7 +611,7 @@ impl Plan {
         Ok(Self {
             expression_depth: policy.expression_depth,
             carry_over: r["carry_over"].as_bool().unwrap_or(false),
-            site: kyubi_core::rules::SiteId::new(text(b, "site")?)?,
+            site: kyubi_rules_contract::rules::SiteId::new(text(b, "site")?)?,
             names: external_names,
             id,
             version,

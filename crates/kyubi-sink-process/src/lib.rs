@@ -199,8 +199,8 @@ fn rules_support(manifest: &kyubi_core::adapter::AdapterManifest) -> Result<bool
     evidence_support(
         manifest,
         kyubi_core::adapter_sink::Capability::Rules,
-        kyubi_core::rules::LABEL,
-        kyubi_core::rules::VERSION,
+        kyubi_rules_contract::rules::LABEL,
+        kyubi_rules_contract::rules::VERSION,
     )
 }
 fn evidence_support(
@@ -657,7 +657,11 @@ impl Session {
         // before acknowledging the original contiguous host batch.
         let mut run = Vec::new();
         for envelope in decoded {
-            if !self.rules && matches!(envelope.record(), kyubi_core::Record::Rules(_)) {
+            if !self.rules
+                && <kyubi_rules_contract::rules::RulesRecord as kyubi_core::RecordKind>::is(
+                    &envelope.kind(),
+                )
+            {
                 return Err(Error::Detail(
                     "Package does not declare rules capability".into(),
                 ));
@@ -1499,8 +1503,8 @@ mod context_contract_tests {
             .compatibility
             .speaks
             .push(kyubi_core::adapter_versions::VersionRule {
-                label: kyubi_core::rules::LABEL.into(),
-                accepted: vec![kyubi_core::rules::VERSION.into()],
+                label: kyubi_rules_contract::rules::LABEL.into(),
+                accepted: vec![kyubi_rules_contract::rules::VERSION.into()],
                 minimum: None,
                 maximum: None,
             });

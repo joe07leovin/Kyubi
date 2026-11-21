@@ -1,6 +1,6 @@
 //! Contract tests are pure: no WAL, wall clock, evaluator or external service.
 #![expect(clippy::expect_used, reason = "test fixtures identify their failure")]
-use kyubi_core::rules::{Value, definition_hash};
+use kyubi_rules_contract::rules::{Value, definition_hash};
 use kyubi_rules_lang::{
     document::{Document, Kind, Limits},
     pack::Pack,
@@ -162,7 +162,7 @@ fn units_are_data_and_annotations_never_implicitly_convert() {
     ));
     Pack::default().validate().expect("empty pack works");
     let sealed = p.revision(None).expect("full replay payload");
-    kyubi_core::rules::RulesRecord::RulesPackRevision(sealed)
+    kyubi_rules_contract::rules::RulesRecord::RulesPackRevision(sealed)
         .validate()
         .expect("core contract");
 }

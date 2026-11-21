@@ -228,11 +228,12 @@ async fn undeclared_package_never_opens_or_receives_rules_evidence()
     assert!(
         matches!(fixture.host.open(&log).await, Err(Error::Detail(cause)) if cause.contains("rules capability"))
     );
-    let record = kyubi_core::rules::RulesRecord::Tick(kyubi_core::rules::Tick {
-        event_time: 0,
-        positions: vec![],
-    })
-    .into_record()?;
+    let record =
+        kyubi_rules_contract::rules::RulesRecord::Tick(kyubi_rules_contract::rules::Tick {
+            event_time: 0,
+            positions: vec![],
+        })
+        .into_record()?;
     log.kind = kyubi_core::LogKind::Definitions;
     assert!(
         matches!(fixture.host.open(&log).await, Err(Error::Detail(cause)) if cause.contains("rules capability"))

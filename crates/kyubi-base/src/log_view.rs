@@ -720,11 +720,6 @@ impl Line {
                     format!("{outcome:?}").to_lowercase()
                 )),
             },
-            Record::Rules(value) => Self {
-                id,
-                time: None,
-                what: What::Other(format!("{:?}", value.kind())),
-            },
             Record::Unknown(unknown) => {
                 use kyubi_business::{
                     business::BusinessObservation, business_action_audit::BusinessActionAudit,

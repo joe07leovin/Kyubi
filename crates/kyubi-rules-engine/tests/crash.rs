@@ -4,10 +4,10 @@
 mod cut;
 mod support;
 use kyubi_core::{
-    Chain, Envelope, Limit, LogKind, LogStore, Record, RowReader,
-    rules::{Position, RulesRecord, Tick},
+    Chain, Envelope, Limit, LogKind, LogStore, RowReader,
     testing::{InMemoryLogStore, RecordingAlarms},
 };
+use kyubi_rules_contract::rules::{Position, RulesRecord, Tick};
 use kyubi_rules_engine::host;
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter, testing::FaultyStorage};
 use std::{
@@ -119,25 +119,23 @@ fn rules_crash_child() -> Result<(), Failure> {
 #[test]
 fn hundred_process_kills_deduplicate_all_rules_records() -> Result<(), Failure> {
     let (expected, ticks, source) = fixture();
-    assert!(
-        expected
-            .iter()
-            .any(|e| matches!(e.record(), Record::Rules(RulesRecord::IncidentEvent(_))))
-    );
-    assert!(
-        expected
-            .iter()
-            .any(|e| matches!(e.record(), Record::Rules(RulesRecord::ActionRequest(_))))
-    );
+    assert!(expected.iter().any(|e| matches!(
+        e.record().open::<RulesRecord>().map(Result::unwrap),
+        Some(RulesRecord::IncidentEvent(_))
+    )));
+    assert!(expected.iter().any(|e| matches!(
+        e.record().open::<RulesRecord>().map(Result::unwrap),
+        Some(RulesRecord::ActionRequest(_))
+    )));
     let incident_action_cut = expected
         .windows(2)
         .position(|pair| {
             matches!(
-                pair[0].record(),
-                Record::Rules(RulesRecord::IncidentEvent(_))
+                pair[0].record().open::<RulesRecord>().map(Result::unwrap),
+                Some(RulesRecord::IncidentEvent(_))
             ) && matches!(
-                pair[1].record(),
-                Record::Rules(RulesRecord::ActionRequest(_))
+                pair[1].record().open::<RulesRecord>().map(Result::unwrap),
+                Some(RulesRecord::ActionRequest(_))
             )
         })
         .expect("fixture cuts between incident and action")
@@ -158,8 +156,8 @@ fn hundred_process_kills_deduplicate_all_rules_records() -> Result<(), Failure> 
         .enumerate()
         .filter(|(_, e)| {
             matches!(
-                e.record(),
-                Record::Rules(
+                e.record().open::<RulesRecord>().map(Result::unwrap),
+                Some(
                     RulesRecord::RuleResult(_)
                         | RulesRecord::IncidentEvent(_)
                         | RulesRecord::ActionRequest(_)
@@ -191,8 +189,11 @@ fn hundred_process_kills_deduplicate_all_rules_records() -> Result<(), Failure> 
             .env(
                 "KYUBI_RULES_CRASH_PARTIAL",
                 if matches!(
-                    expected[cut].record(),
-                    Record::Rules(RulesRecord::RuleCheckpoint(_))
+                    expected[cut]
+                        .record()
+                        .open::<RulesRecord>()
+                        .map(Result::unwrap),
+                    Some(RulesRecord::RuleCheckpoint(_))
                 ) {
                     "1"
                 } else {
@@ -234,7 +235,9 @@ fn hundred_process_kills_deduplicate_all_rules_records() -> Result<(), Failure> 
             let last = prefix
                 .iter()
                 .filter_map(|e| {
-                    if let Record::Rules(RulesRecord::Tick(t)) = e.record() {
+                    if let Some(RulesRecord::Tick(t)) =
+                        e.record().open::<RulesRecord>().map(Result::unwrap)
+                    {
                         Some(t.event_time)
                     } else {
                         None
