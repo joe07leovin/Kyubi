@@ -10,6 +10,8 @@ mod browse;
 mod business_preview;
 mod cert;
 pub mod channels;
+/// Command handlers apart from the engine library (refactor R1).
+mod commands;
 pub mod deploy_folder;
 /// What the engine takes from outside (refactor R1).
 pub mod engine_ports;
@@ -312,7 +314,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             },
         ),
         Some(Command::Adapters(args)) => adapters::command(&cli.config, args),
-        Some(Command::Settings(args)) => settings::command(&cli.config, args),
+        Some(Command::Settings(args)) => commands::settings::command(&cli.config, args),
         Some(Command::AdapterSettings(args)) => adapter_settings::command(&cli.config, args),
         Some(Command::Status { json }) => status::status(&cli.config, *json, &registry, &clock),
         Some(Command::Open { by, setup_draft }) => workspace::ui::open_with_setup(

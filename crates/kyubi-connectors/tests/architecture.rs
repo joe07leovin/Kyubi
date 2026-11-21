@@ -1865,3 +1865,93 @@ fn the_engine_names_no_command() {
     }
     assert!(faults.is_empty(), "the engine names commands: {faults:?}");
 }
+
+/// Modules the engine reaches (by `crate::` paths) that still hold a command handler (they name
+/// `cli` or `role`). May only shrink; each handler moves to the command side (`commands/`).
+const ENGINE_REACHES_COMMANDS: [&str; 8] = [
+    "adapter_settings",
+    "log_view",
+    "mapping_export",
+    "mapping_import",
+    "mapping_review",
+    "names",
+    "ontology_proposals",
+    "workspace",
+];
+
+/// Production text of one kyubi-base module (its file and folder, without test modules).
+fn module_code(src: &cargo_metadata::camino::Utf8Path, module: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    let file = src.join(format!("{module}.rs"));
+    if file.exists() {
+        files.push(file.into_std_path_buf());
+    }
+    let folder = src.join(module);
+    if folder.exists() {
+        rust_files(folder.as_std_path(), &mut files);
+    }
+    files
+        .into_iter()
+        .filter(|f| {
+            !f.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.contains("test"))
+        })
+        .map(|f| without_test_module(&std::fs::read_to_string(f).unwrap()).to_owned())
+        .collect()
+}
+
+/// The modules a module's code names as `crate::<module>`.
+fn crate_paths(code: &[String], modules: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for text in code {
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find("crate::") {
+            rest = &rest[at + "crate::".len()..];
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            if modules.contains(&name) {
+                found.insert(name);
+            }
+        }
+    }
+    found
+}
+
+/// What the engine reaches carries no command handler, beyond the shrinking list.
+#[test]
+fn what_the_engine_reaches_holds_no_command() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let src = ws[BASE].manifest_path.parent().unwrap().join("src");
+    let modules = crate_modules(ws[BASE]);
+    let commands = ["cli", "role"];
+    let mut reached: BTreeSet<String> = BTreeSet::new();
+    let mut todo: Vec<String> = ENGINE_IN_COMMANDS.iter().map(|m| (*m).to_owned()).collect();
+    while let Some(module) = todo.pop() {
+        if commands.contains(&module.as_str()) || !reached.insert(module.clone()) {
+            continue;
+        }
+        todo.extend(crate_paths(&module_code(&src, &module), &modules));
+    }
+    let holding: BTreeSet<String> = reached
+        .iter()
+        .filter(|m| !ENGINE_IN_COMMANDS.contains(&m.as_str()))
+        .filter(|m| {
+            module_code(&src, m).iter().any(|code| {
+                commands
+                    .iter()
+                    .any(|c| code.contains(&format!("crate::{c}")))
+            })
+        })
+        .cloned()
+        .collect();
+    let listed = BTreeSet::from(ENGINE_REACHES_COMMANDS.map(str::to_owned));
+    assert_eq!(
+        holding, listed,
+        "modules the engine reaches that hold command handlers; a new one is refused, one that \
+         no longer does leaves ENGINE_REACHES_COMMANDS in the same commit"
+    );
+}
