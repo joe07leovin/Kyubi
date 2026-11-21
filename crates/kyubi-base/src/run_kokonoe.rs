@@ -102,6 +102,8 @@ pub struct Pinned {
     metrics: Option<Arc<crate::ops_metrics::Metrics>>,
     policy: kyubi_core::configuration::PublishingPolicy,
     owners: kyubi_core::KindOwners,
+    /// Only the destinations whose package declares the rules capability (the rules log's).
+    rules_only: bool,
 }
 impl Pinned {
     /// Pin the destinations, channels and mappings of a configuration.
@@ -127,7 +129,14 @@ impl Pinned {
             metrics: None,
             policy: Default::default(),
             owners: owners.clone(),
+            rules_only: false,
         })
+    }
+    /// Keep only the destinations whose package declares the rules capability: the outputs
+    /// the rules role attaches to its rules log (rule actions, rule results).
+    pub fn rules_only(mut self) -> Self {
+        self.rules_only = true;
+        self
     }
     /// Keep delivery positions in this folder.
     pub fn with_positions(mut self, path: PathBuf) -> Self {
@@ -175,6 +184,19 @@ impl Pinned {
             settings.packages.executable_bytes,
         )
         .map_err(anyhow::Error::msg)?;
+        let launches: Vec<_> = if self.rules_only {
+            launches
+                .into_iter()
+                .filter(|launch| {
+                    launch.package.manifest.sink.as_ref().is_some_and(|sink| {
+                        sink.capabilities
+                            .contains(&kyubi_core::adapter_sink::Capability::Rules)
+                    })
+                })
+                .collect()
+        } else {
+            launches
+        };
 
         ensure!(
             self.destinations.len() <= settings.runtime.max_source_workers.get(),
