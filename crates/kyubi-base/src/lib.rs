@@ -285,14 +285,16 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         return commands.run(&context, matches);
     }
     match &cli.command {
-        Some(Command::Names(args)) => names::command(&cli.config, args, &owners, |edge, policy| {
-            package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
-                factory
-                    as std::sync::Arc<
-                        dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory,
-                    >
+        Some(Command::Names(args)) => {
+            commands::names::command(&cli.config, args, &owners, |edge, policy| {
+                package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
+                    factory
+                        as std::sync::Arc<
+                            dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory,
+                        >
+                })
             })
-        }),
+        }
         Some(Command::Kokonoe(cli::KokonoeCommand::Bookmark { destination, from })) => {
             run_kokonoe::bookmark_command(&cli.config, destination, from, &owners)
         }
@@ -376,10 +378,10 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             workspace::export(&cli.config, out)
         }
         Some(Command::Workspace(cli::WorkspaceCommand::Apply(args))) => {
-            workspace::apply(&cli.config, args)
+            commands::workspace::apply(&cli.config, args)
         }
         Some(Command::Workspace(cli::WorkspaceCommand::Settings(command))) => {
-            workspace::component_settings_command(&cli.config, command)
+            commands::workspace::component_settings_command(&cli.config, command)
         }
         Some(Command::Browse(args)) => browse::run(&cli.config, args, |edge, policy| {
             package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {

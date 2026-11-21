@@ -544,7 +544,7 @@ fn settings_candidate(
     prepare_settings_candidate(config, editing, draft, retained_connection_guard)
 }
 
-pub(super) fn retained_connection_guard(
+pub(crate) fn retained_connection_guard(
     config: &Path,
     store: &Path,
 ) -> anyhow::Result<Option<String>> {

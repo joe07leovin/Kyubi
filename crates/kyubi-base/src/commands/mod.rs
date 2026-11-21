@@ -2,5 +2,7 @@
 pub mod adapter_settings;
 pub mod log_view;
 pub mod mapping_import;
+pub(crate) mod names;
 pub mod ontology_proposals;
 pub mod settings;
+pub(crate) mod workspace;

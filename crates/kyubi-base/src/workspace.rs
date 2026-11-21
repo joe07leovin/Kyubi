@@ -20,17 +20,17 @@ mod catalog;
 
 // One captured edit context and planner for read-settings transactions. The
 // terminal adapter supplies its retained-draft guard and network probing only.
-struct EditingSettings {
-    file: Option<kyubi_config::appearance::FileEdit>,
+pub(crate) struct EditingSettings {
+    pub(crate) file: Option<kyubi_config::appearance::FileEdit>,
     owner: Option<String>,
     store: PathBuf,
-    opening: kyubi_adapter_contract::connection_setup::SetupDraft,
-    base: String,
+    pub(crate) opening: kyubi_adapter_contract::connection_setup::SetupDraft,
+    pub(crate) base: String,
     pending: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
     tested: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
 }
 
-fn prepare_settings_candidate(
+pub(crate) fn prepare_settings_candidate(
     config: &Path,
     editing: &EditingSettings,
     draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
@@ -234,7 +234,7 @@ pub(crate) struct Collection {
     pub component_settings: Vec<kyubi_adapter_contract::connection_setup::SetupDraft>,
 }
 
-fn config_text(config: &Path) -> anyhow::Result<String> {
+pub(crate) fn config_text(config: &Path) -> anyhow::Result<String> {
     std::fs::read_to_string(config).with_context(|| format!("cannot read {}", config.display()))
 }
 
@@ -259,7 +259,7 @@ pub(crate) fn collection_head(config: &Path, store: &Path) -> anyhow::Result<Str
     Ok(mapping_commit::digest_of(&bytes))
 }
 
-fn decode(bytes: &[u8]) -> anyhow::Result<Collection> {
+pub(crate) fn decode(bytes: &[u8]) -> anyhow::Result<Collection> {
     let collection: Collection =
         serde_json::from_slice(bytes).context("invalid collection JSON")?;
     if collection.version != 2 || collection.installed.is_none() {
@@ -438,7 +438,7 @@ fn source_configuration_changes(
     Ok(changes)
 }
 
-fn settings_change_details(
+pub(crate) fn settings_change_details(
     config: &Path,
     before: &Collection,
     after: &Collection,
@@ -497,7 +497,11 @@ fn settings_change_details(
     Ok(changes)
 }
 
-fn settings_review_digest(base: &str, collection: &[u8], mapping: &[u8]) -> anyhow::Result<String> {
+pub(crate) fn settings_review_digest(
+    base: &str,
+    collection: &[u8],
+    mapping: &[u8],
+) -> anyhow::Result<String> {
     Ok(mapping_commit::digest_of(&serde_json::to_vec(&(
         "kyubi-connection-settings-review-v1",
         base,
@@ -597,7 +601,11 @@ pub(crate) fn export(config: &Path, out: &Path) -> anyhow::Result<()> {
 }
 
 /// Shared admission for file and workspace package settings proposals; no execution.
-fn admit_packages(config: &Path, active: &Channels, collection: &Collection) -> anyhow::Result<()> {
+pub(crate) fn admit_packages(
+    config: &Path,
+    active: &Channels,
+    collection: &Collection,
+) -> anyhow::Result<()> {
     if !active.installed.connections.is_empty() || !active.installed.runtimes.is_empty() {
         use kyubi_adapter_contract::adapter::PackageRepository as _;
         let policy = crate::settings::effective(config)?;
@@ -641,165 +649,6 @@ fn admit_packages(config: &Path, active: &Channels, collection: &Collection) -> 
     }
     Ok(())
 }
-
-/// Build one canonical candidate, preview it, and optionally atomically apply.
-/// Reuses the shared revision transaction rather than another serializer.
-pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> anyhow::Result<()> {
-    Channels::load(config)?;
-    let store = crate::state::store(config);
-    if let Some(parent) = store.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let lock = crate::mapping_export::lock_destination(&store)?;
-    mapping_commit::reconcile(&store, &mut std::io::stdout())?;
-    mapping_commit::verify_active(&store)?;
-    let collection = std::fs::read(&args.collection)?;
-    let active = validate_collection(config, &collection)?;
-    admit_packages(config, &active, &decode(&collection)?)?;
-    let previous = load(config).or_else(|_| {
-        // A refreshed connection file can be applied, but catalog/configuration
-        // errors are still caught by candidate validation and the two-base CAS.
-        match mapping_bundle::read_collection(&store)? {
-            Some(bytes) => {
-                let mut doc = decode(&bytes)?;
-                doc.config_digest = mapping_commit::digest_of(config_text(config)?.as_bytes());
-                validate_collection(config, &serde_json::to_vec(&doc)?)
-            }
-            None => Channels::load(config),
-        }
-    })?;
-    let bytes = std::fs::read(&args.mapping)?;
-    let metadata = kyubi_mapping_csv::read_export_metadata(&bytes)?
-        .ok_or_else(|| anyhow!("workspace apply requires an exported mapping base; re-export"))?;
-    let schema = active.context.mapping_schema()?;
-    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &bytes)?;
-    let catalog = active.mapping_catalog.clone().unwrap_or_default();
-    // Collection without a mapping decision is explicit, not silently dropped.
-    for source in catalog.iter().chain(sources(&previous).iter()) {
-        if !rows
-            .iter()
-            .any(|r| r.device == source.device.as_str() && r.address == source.address.as_str())
-        {
-            rows.push(RawMappingRow {
-                row: rows.len() + 2,
-                device: source.device.to_string(),
-                address: source.address.to_string(),
-                status: MappingStatus::Suggested.as_str().into(),
-                ..Default::default()
-            });
-        }
-    }
-    let held = mapping_bundle::current(&store)?;
-    let stored = match std::fs::read(&held.mapping) {
-        Ok(b) => kyubi_mapping_csv::read_mapping_with(&schema, &b)?
-            .into_iter()
-            .filter(|r| MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed))
-            .collect(),
-        Err(e)
-            if e.kind() == std::io::ErrorKind::NotFound
-                && mapping_bundle::current_name(&store)?.is_none() =>
-        {
-            Vec::new()
-        }
-        Err(e) => return Err(e.into()),
-    };
-    let mut workspace = MappingWorkspace::new(
-        ReviewSession::new(rows, stored, schema.clone()),
-        catalog,
-        sources(&previous),
-        WorkspaceBase {
-            mapping: metadata,
-            collection_digest: args.collection_base.clone(),
-        },
-    )?;
-    workspace.select_filtered(&ReviewFilter::default());
-    workspace.collect_selected(false);
-    workspace.clear_selection();
-    for source in sources(&active) {
-        workspace.select(SignalKey::of(&source), true)?;
-    }
-    workspace.collect_selected(true);
-    let revision = workspace.prepare_context(&active.context)?;
-    let prepared =
-        crate::mapping_review::serialize(workspace.review(), None).map_err(anyhow::Error::msg)?;
-    mapping_commit::check_base(
-        &schema,
-        &store,
-        &revision.base.mapping.base_digest,
-        &prepared.mapping,
-    )?;
-    if collection_head(config, &store)? != args.collection_base {
-        return Err(anyhow!(
-            "collection configuration changed; refresh the workspace"
-        ));
-    }
-    println!(
-        "Collection: {} enabled, {} disabled; {} total. Mapping: {} approved. Publication: {} eligible.",
-        revision.collection_changes.enabled.len(),
-        revision.collection_changes.disabled.len(),
-        revision.collection.len(),
-        revision.mapping.mapped,
-        revision.publishable.len()
-    );
-    crate::mapping_import::write_changes(&mut std::io::stdout(), &store, &prepared.changes)?;
-    for channel in &revision.collection_changes.enabled {
-        println!("  Collect + {}:{}", channel.device, channel.address);
-    }
-    for channel in &revision.collection_changes.disabled {
-        println!("  Collect - {}:{}", channel.device, channel.address);
-    }
-    let settings_changes =
-        settings_change_details(config, &capture(config, &store)?, &decode(&collection)?)?;
-    for (connection, summary) in &settings_changes {
-        println!("Connection settings ~ {connection}\n{summary}");
-    }
-    let settings_digest = settings_review_digest(&args.collection_base, &collection, &bytes)?;
-    if !settings_changes.is_empty() {
-        println!("Settings review: {settings_digest}");
-    }
-    if !args.yes {
-        println!(
-            "Preview only. Pass --yes to store the revision; a running collector validates it before activation."
-        );
-        return Ok(());
-    }
-    anyhow::ensure!(
-        settings_changes.is_empty()
-            || args.settings_review.as_deref() == Some(settings_digest.as_str()),
-        "Settings changed; preview the exact files and pass --settings-review with its digest"
-    );
-    let actor = crate::mapping_history::who(args.by.as_deref())?;
-    let change = prepared.change(
-        actor,
-        crate::log_view::now(),
-        args.mapping
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned(),
-    );
-    let edge = active.edge_id(None)?;
-    drop(lock);
-    mapping_commit::commit_inner(
-        &schema,
-        &store,
-        &prepared.mapping,
-        None,
-        &edge,
-        change,
-        &revision.base.mapping.base_digest,
-        Some(mapping_commit::CollectionCommit {
-            config,
-            expected: &args.collection_base,
-            bytes: &collection,
-        }),
-    )?;
-    println!(
-        "Workspace revision stored. A running collector validates mapping, collection and connection changes live; inspect runtime-status.json for the activation decision. Fixed edge/storage settings require restart."
-    );
-    Ok(())
-}
-
 #[path = "workspace_ui.rs"]
 pub(crate) mod ui;
 
@@ -835,7 +684,7 @@ pub(crate) fn component_activation_notice(config: &Path, id: &str) -> anyhow::Re
         .activation()
         .notice())
 }
-fn component_edit(
+pub(crate) fn component_edit(
     config: &Path,
     id: &str,
 ) -> anyhow::Result<(
@@ -933,7 +782,7 @@ fn component_edit(
     ))
 }
 
-fn component_declaration(
+pub(crate) fn component_declaration(
     config: &Path,
     owner: &dyn kyubi_adapter_contract::connection_setup::ConfigurationSettingsOwner,
 ) -> anyhow::Result<kyubi_config::setup::Declaration> {
@@ -947,121 +796,4 @@ fn component_declaration(
             .runtime
             .runtime_input_max_bytes,
     )?)
-}
-/// File and terminal edits share capture, owner validation and the same revision transaction.
-pub(crate) fn component_settings_command(
-    config: &Path,
-    command: &crate::cli::ComponentSettingsCommand,
-) -> anyhow::Result<()> {
-    use crate::cli::ComponentSettingsCommand;
-    match command {
-        ComponentSettingsCommand::List => {
-            let mut table = crate::style::table(&["Implementation", "Configuration owner"]);
-            for (id, registration) in crate::adapter_settings::component_settings(config)? {
-                table.add_row([
-                    id,
-                    registration
-                        .owner
-                        .declaration()
-                        .map_err(anyhow::Error::msg)?
-                        .label,
-                ]);
-            }
-            println!(
-                "{table}\nConfiguration owners only. No package was installed and no connection was added."
-            );
-        }
-        ComponentSettingsCommand::Export { owner, out } => {
-            let (editing, editor) = component_edit(config, owner)?;
-            let registration = crate::adapter_settings::component_owner(config, owner)?;
-            let declaration = component_declaration(config, registration.owner.as_ref())?;
-            let mut file = kyubi_config::setup::DraftDocument::new(&declaration)?;
-            file.expected_revision = Some(editing.base);
-            file.draft = editor.draft;
-            let encoded = file.encode(
-                crate::settings::effective(config)?
-                    .runtime
-                    .runtime_input_max_bytes,
-            )?;
-            crate::adapter_settings::write_new(out, &encoded)?;
-            println!(
-                "Exported current component policy with schema and workspace revision bindings. Edit, then preview with workspace settings apply. Nothing was activated."
-            );
-        }
-        ComponentSettingsCommand::Apply { file, confirm, by } => {
-            Channels::load(config)?;
-            let budget = crate::settings::effective(config)?
-                .runtime
-                .runtime_input_max_bytes;
-            let bytes = crate::adapter_settings::read(file, budget)?;
-            let envelope: kyubi_config::setup::DraftDocument = toml::from_str(
-                std::str::from_utf8(&bytes)
-                    .map_err(|_| anyhow!("Component settings file must be UTF-8"))?,
-            )
-            .map_err(|_| anyhow!("Invalid component settings file schema"))?;
-            let registration =
-                crate::adapter_settings::component_owner(config, &envelope.draft.adapter)?;
-            let declaration = component_declaration(config, registration.owner.as_ref())?;
-            let file = kyubi_config::setup::DraftDocument::parse(&bytes, &declaration, budget)?;
-            let (editing, _) = component_edit(config, &file.draft.adapter)?;
-            anyhow::ensure!(
-                file.expected_revision.as_deref() == Some(editing.base.as_str()),
-                "Workspace configuration changed or revision binding is missing; export and review again"
-            );
-            if let Some(appearance) = &editing.file {
-                let (_, candidate_review) = appearance
-                    .review(registration.owner.as_ref(), &file.draft)
-                    .map_err(anyhow::Error::msg)?;
-                let details = registration
-                    .owner
-                    .changes(&editing.opening, &file.draft)
-                    .map_err(anyhow::Error::msg)?;
-                let review = mapping_commit::digest_of(&serde_json::to_vec(&(
-                    "kyubi-component-settings-file-v1",
-                    &bytes,
-                    &candidate_review,
-                ))?);
-                println!("{details}\nSettings review: {review}");
-                if let Some(expected) = confirm {
-                    anyhow::ensure!(expected == &review, "Settings file changed; preview again");
-                    appearance
-                        .confirm(registration.owner.as_ref(), &file.draft, &candidate_review)
-                        .map_err(anyhow::Error::msg)?;
-                    println!("{}", registration.owner.activation().notice());
-                } else {
-                    println!(
-                        "Preview only. Pass --confirm with the settings-review digest to save."
-                    );
-                }
-                return Ok(());
-            }
-            let (candidate, _, details) = prepare_settings_candidate(
-                config,
-                &editing,
-                &file.draft,
-                ui::retained_connection_guard,
-            )?;
-            let review = mapping_commit::digest_of(&serde_json::to_vec(&(
-                "kyubi-component-settings-file-v1",
-                &bytes,
-                &candidate.digest,
-            ))?);
-            println!("{details}\nSettings review: {review}");
-            if let Some(expected) = confirm {
-                anyhow::ensure!(
-                    expected == &review,
-                    "Settings file or workspace changed; preview these exact bytes again"
-                );
-                let digest = candidate.digest.clone();
-                let activation = component_activation_notice(config, &file.draft.adapter)?;
-                commit_connection_change(config, candidate, &digest, by.as_deref())?;
-                println!("Component policy stored. {activation}");
-            } else {
-                println!(
-                    "Preview only. Pass --confirm with the settings-review digest to store these exact requested bytes."
-                );
-            }
-        }
-    }
-    Ok(())
 }

@@ -1868,8 +1868,7 @@ fn the_engine_names_no_command() {
 
 /// Modules the engine reaches (by `crate::` paths) that still hold a command handler (they name
 /// `cli` or `role`). May only shrink; each handler moves to the command side (`commands/`).
-const ENGINE_REACHES_COMMANDS: [&str; 4] =
-    ["mapping_export", "mapping_review", "names", "workspace"];
+const ENGINE_REACHES_COMMANDS: [&str; 2] = ["mapping_export", "mapping_review"];
 
 /// Production text of one kyubi-base module (its file and folder, without test modules).
 fn module_code(src: &cargo_metadata::camino::Utf8Path, module: &str) -> Vec<String> {
