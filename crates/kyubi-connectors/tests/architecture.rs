@@ -402,6 +402,7 @@ fn workspace_has_the_expected_crates() {
             &SINK,
             &SINK_DATA,
             &SINK_CONTEXT,
+            &ENGINE_CORE,
             &PLANT_SOURCE,
             &PUSH_SOURCE,
             &PROTOCOL,
@@ -1945,4 +1946,49 @@ fn what_the_engine_reaches_holds_no_command() {
         "modules the engine reaches that hold command handlers; a new one is refused, one that \
          no longer does leaves ENGINE_REACHES_COMMANDS in the same commit"
     );
+}
+
+/// The engine core: the contract and the bus every engine plugs into.
+const ENGINE_CORE: &str = "kyubi-engine";
+
+/// An engine, marked in its own manifest (`[package.metadata.kyubi] engine = true`); no list.
+fn engine_package(package: &Package) -> bool {
+    package.metadata["kyubi"]["engine"].as_bool() == Some(true)
+}
+
+/// Engines talk only through the bus: an engine depends on the engine core and never on another
+/// engine (normal or test dependencies); the core knows no engine.
+#[test]
+fn engines_talk_only_through_the_bus() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let engines: BTreeSet<&str> = ws
+        .iter()
+        .filter(|(_, p)| engine_package(p))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    for name in &engines {
+        let package = ws[*name];
+        let deps: BTreeSet<&str> = package
+            .dependencies
+            .iter()
+            .filter(|d| ws.contains_key(&d.name) && d.name != **name)
+            .map(|d| d.name.as_str())
+            .collect();
+        assert!(
+            deps.contains(ENGINE_CORE),
+            "engine {name} does not plug into {ENGINE_CORE}"
+        );
+        let others: Vec<_> = deps.intersection(&engines).collect();
+        assert!(
+            others.is_empty(),
+            "engine {name} depends on engines {others:?}; engines meet only through the bus"
+        );
+    }
+    let core_deps = raw_workspace_deps(ws[ENGINE_CORE], &ws);
+    let known: Vec<_> = core_deps
+        .iter()
+        .filter(|d| engines.contains(d.as_str()))
+        .collect();
+    assert!(known.is_empty(), "{ENGINE_CORE} names engines {known:?}");
 }
