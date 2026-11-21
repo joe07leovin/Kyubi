@@ -67,6 +67,10 @@ Parked, owner 2026-11-19: `kyubi new source|destination|names|business|codec <na
 starter kit as project templates (like `dotnet new`): a working package with set-up, policy,
 wiring, the shared contract tests and a tutorial page, names filled in. With the package feed.
 
+Parked, owner 2026-11-21: Kyubi appliance: a minimal Linux image that boots straight into the Kyubi
+screen under a kiosk Wayland compositor (e.g. Cage), locked down, updated by Kyubi's signed
+self-update; for edge boxes and operator panels. After the pilot.
+
 Parked, owner 2026-11-19: Package feed and trust (the "NuGet" for Kyubi): a feed to browse
 and download packages with versions, publisher signing and per-site trust, version
 resolution before install, codec packages from third parties on the shared protocol layer,
