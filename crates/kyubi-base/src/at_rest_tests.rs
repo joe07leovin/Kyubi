@@ -293,3 +293,78 @@ async fn an_old_plaintext_log_is_copied_encrypted_sealed_and_verified() {
     .unwrap();
     assert!(again.unwrap_err().to_string().contains("not empty"));
 }
+
+/// The measured overhead of encryption at rest on this computer: the same records appended,
+/// then read back, with and without the cipher. Run in release:
+/// `cargo test --release -p kyubi-base at_rest_overhead -- --ignored --nocapture`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement, run on purpose in release"]
+async fn at_rest_overhead() {
+    let dir = tempfile::tempdir().unwrap();
+    let site_config = site(dir.path(), Some("encrypt = true\nrotate_days = 0\n"));
+    keys(&site_config).issue_recovery().unwrap();
+    let cipher = std::sync::Arc::new(AtRest(
+        KeyRing::open_or_create(
+            &ring_file(&site_config),
+            &keys(&site_config),
+            NonZeroUsize::new(1 << 20).unwrap(),
+            1,
+        )
+        .unwrap(),
+    ));
+    let records = kyubi_core::testing::sample_records(1..20_001);
+    let mut times = Vec::new();
+    for (name, with) in [
+        ("plain", None),
+        ("encrypted", Some(cipher.clone())),
+        ("plain", None),
+        ("encrypted", Some(cipher)),
+    ] {
+        let log_dir = dir.path().join(format!("{name}-{}", times.len()));
+        let started = std::time::Instant::now();
+        let mut writer = WalWriter::<Sealing>::open(config(&log_dir, with.clone()))
+            .await
+            .unwrap();
+        for batch in records.chunks(500) {
+            writer.append(batch.to_vec()).await.unwrap();
+        }
+        writer.close().await.unwrap();
+        let wrote = started.elapsed();
+        let started = std::time::Instant::now();
+        let reader = WalReader::open_detached(config(&log_dir, with)).unwrap();
+        let mut after = None;
+        let mut read = 0;
+        loop {
+            let rows = reader
+                .rows_since_blocking(after, Limit::new(4096).unwrap())
+                .unwrap();
+            let Some(last) = rows.last() else { break };
+            after = Some(last.id());
+            read += rows.len();
+        }
+        assert_eq!(read, records.len());
+        times.push((name, wrote, started.elapsed()));
+    }
+    for (name, wrote, read) in &times {
+        println!(
+            "{name}: 20000 records appended in {} ms, read back in {} ms",
+            wrote.as_millis(),
+            read.as_millis()
+        );
+    }
+    let total = |n: &str| {
+        times
+            .iter()
+            .filter(|t| t.0 == n)
+            .map(|t| (t.1 + t.2).as_secs_f64())
+            .sum::<f64>()
+    };
+    println!(
+        "encryption overhead: {:.1} %",
+        (total("encrypted") / total("plain") - 1.0) * 100.0
+    );
+    println!(
+        "algorithm: {:?}",
+        kyubi_security::keyring::Algorithm::preferred()
+    );
+}

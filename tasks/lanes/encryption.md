@@ -1,5 +1,5 @@
 # Encryption at rest
-Status: BRIEF (owner 2026-11-20 "everything should be encrypted"; docs/designs/install-devops.md
+Status: BUILT, waiting for review (on core-split; the reviewer measures a Pi) (owner 2026-11-20 "everything should be encrypted"; docs/designs/install-devops.md
 §3; tasks/known-holes.md; requested by the reviewer, 2026-11-21)
 
 Branch: main-work/encryption, from origin/main-work/core-split (the log format is involved; the
@@ -41,4 +41,39 @@ rebuilt from the logs or written by the same port); TPM and cloud KMS providers 
 key port later (the shipped provider is the OS secret store).
 
 ## Result
-(builder fills in)
+| Piece | Where | Commit |
+| --- | --- | --- |
+| Key ring: data keys wrapped by the master key; rotation; recovery copy | kyubi-security keyring.rs; key port wrap / unwrap / recovery_copy / restore | d8a73b0b |
+| `Encrypted` record (kind 36, every log via the table's `any`); encrypt, then seal | keyring.rs; core `Record::to_bytes` / `from_bytes` | 17005466 |
+| WAL: writer encrypts after the inner log rule; readers open after verifying; sealed() and Import keep ciphertext | kyubi-wal config / writer / reader / read | 73be9295 |
+| Wiring: `encryption.toml`, the ring beside the state store, installed at start; an opened envelope writes its sealed bytes | kyubi-base at_rest.rs, main; core `Envelope::opened` | 6fa63ab5 |
+| `kyubi keys` status / rotate / restore / encrypt-copy | at_rest.rs, cli.rs | c1c772c3 |
+| Overhead measured; tutorial 036 | at_rest_tests.rs | this commit |
+
+Measured (release, this cloud box, AES-256-GCM, 20 000 small records, two runs each):
+
+| Run | Append | Read back |
+| --- | ---: | ---: |
+| plain | 42 / 36 ms | 38 / 25 ms |
+| encrypted | 59 / 54 ms | 36 / 33 ms |
+
+That is about 1 µs extra per record: 28 % of the log's own top speed (500 000 records/s),
+about 1 % of one core at 10 000 readings/s. The Pi (ChaCha20) is the reviewer's to measure.
+
+| What breaks | Test |
+| --- | --- |
+| Wrong or missing key, another master key: refused, says what to do | keyring changed_bytes…; at_rest a_computer_without_the_key…, keys_rotate_and_restore… |
+| Changed ciphertext, nonce, algorithm, log (AAD) | keyring changed_bytes…, records_encrypt_then_seal… |
+| Lost master key without recovery: plain message, nothing read | at_rest a_site_encrypts… (no master), keys_rotate_and_restore… |
+| Nonce reuse | random 96-bit per record; rotation (`rotate_days`) bounds records per key |
+| Mixed plaintext and encrypted records in one log | at_rest a_log_is_encrypted_then_sealed… |
+| An opened record never written onward in clear | at_rest an_opened_envelope_writes_its_sealed_bytes… |
+
+| # | Decision |
+| --- | --- |
+| 1 | ring (already in the build) for AES-256-GCM and ChaCha20-Poly1305; no new crypto crate. |
+| 2 | The `Encrypted` kind is owned by kyubi-security; the core only gained generic hooks (to/from bytes, opened envelope, `belongs`, the table's `any`), under its size cap. |
+| 3 | One process-wide cipher, installed at start; configs built `sealed()` and Import logs (copies, replicas) keep ciphertext. |
+| 4 | Encryption is off without `encryption.toml` (existing sites unchanged); the first-run wizard turning it on for new installs is a follow-up. |
+| 5 | A log whose writer re-derives its sealed bytes (the rules runtime's deterministic tail check, on main-work/rules-runtime) must be built `sealed()` until the engine encrypts within its own chain. |
+| 6 | Read sides, settings, drafts and exports at rest are not in this lane (brief). |
