@@ -171,6 +171,7 @@ export const en = {
     cardStates: { met: 'met', not_met: 'not met', done: 'done', waiting: 'waiting', alarm: 'alarm', idle: 'idle' },
     pause: (name: string) => `Pause ${name}`, resume: (name: string) => `Start ${name}`, onOff: 'Running',
     wouldHave: (days: number, times: number, at: string) => `Last ${plural(days, 'day', 'days')}: would have fired ${plural(times, 'time', 'times')}${at === '' ? '' : ` · ${at}`}`,
+    notRunYet: 'Kyubi does not run rules in this version: how each card stands now appears once the rules runtime reports it.',
     wouldNever: (days: number) => `Last ${plural(days, 'day', 'days')}: would not have fired`,
     nowVersion: (v: number) => `Now · v${count(v)}`, proposedVersion: (v: number) => `Proposed · v${count(v)}`, was: (old: string) => `was ${old}`,
     keepsRunning: (now: number, next: number) => `v${count(now)} keeps running until v${count(next)} is approved.`,

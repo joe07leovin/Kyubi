@@ -340,8 +340,8 @@ export interface MeasuresView { readonly machine: MachineView | null; readonly v
 export interface MachineView { readonly node: PlantNode; readonly place: string; readonly schema: string; readonly kind: string | null; readonly requirements: readonly string[] }
 export interface MachinesView { readonly view: string; readonly total: number; readonly places: number; readonly page: Page<MachineView> }
 
-// ---- Rules (v27 rules.html). Not served by the front door yet: the shapes the screens need,
-// listed in tasks/known-holes.md under "Engine API for the v27 screens".
+// ---- Rules (v27 rules.html), served by the front door from the rules role's rule book. Until
+// the rules runtime runs rules, `firing`, a card's `now` and `would_have_fired` stay empty.
 
 /** firing: its When and Only if hold now; draft: written by Ask, not running, not approved. */
 export type RuleState = 'firing' | 'running' | 'paused' | 'draft';

@@ -182,6 +182,7 @@ function Now({ view }: { readonly view: RuleView; readonly decide: Decide }) {
       {view.only_if.length === 0 ? null : <Cards title={t.onlyIf} cards={view.only_if} />}
       <Cards title={t.then} cards={view.then} />
     </div>
+    {[...view.when, ...view.only_if, ...view.then].every((card) => card.now === null) && view.rule.state !== 'firing' ? <p className="help">{t.notRunYet}</p> : null}
     {back === null ? null : <p className="help">{back.at_ms.length === 0 ? t.wouldNever(back.days) : t.wouldHave(back.days, back.at_ms.length, en.list(back.at_ms.map((at) => en.at24(at, now()))))}</p>}
   </>;
 }
