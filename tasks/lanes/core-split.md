@@ -296,6 +296,42 @@ step (one large move, the order changed); (b) flip it: history owns the conversi
 adapter contract later, declared then). Chosen: (b), the smaller and safer change; the
 3b decision is revised here and in the design's Step 2 table.
 
+### Result 3d.5: history (builder)
+Moved to kyubi-history: backfill (planning, dedupe, `config_of`) and gap_recovery; kinds 6 and 8
+(`GapRecovery`, `GapRecoveryDedupe`) now owned by kyubi-history in config/kinds.toml. Readers
+open them through the owners registry (`envelope.open::<GapRecovery>()`): base inspect, log
+view, backfill tracker, run; MQTT publisher, payload, projection, package view. The seal path
+builds the link with `Record::of` (an error is returned, never unwrapped). kyubi-bin's
+composition root and its delivery and old-log tests add `kyubi_history::owners()`.
+Decision: `kokonoe_position` does NOT move with history. It is the delivery bookmark the sink
+host (kyubi-sink-process) and the MQTT output keep; moving it would make infrastructure depend
+on a feature crate. It stays in the core (STILL_IN_CORE keeps it) and goes with the adapter
+contract; the design's history row says so.
+Edited tests (mechanical: how a record is built or opened, `Record::of(&..).unwrap()` /
+`open::<GapRecovery>()`): kyubi-history tests/backfill_props.rs, bounded_planning.rs,
+known_answer.rs (moved from kyubi-core, imports only); kyubi-history tests/gap_recovery_codec.rs
+(the envelope gap-recovery round trip, moved from kyubi-core's envelope tests); kyubi-mqtt
+tests/kokonoe_gaps.rs, kokonoe_payload.rs and the projection unit tests; kyubi-base run.rs test;
+kyubi-connectors tests/history_probe.rs, setup_browse.rs and kyubi-source-process tests/session.rs
+(import paths); kyubi-bin tests/open_records.rs (the `shown()` helper gains its GapRecovery line;
+owners gain history) and old_site_delivery.rs (owners gain history). One assertion moved
+crates unchanged in meaning: kyubi-config tests/repository.rs
+`planner_defaults_have_one_asset_and_unsafe_chunk_counts_are_rejected` no longer checks that
+planner defaults equal the bootstrap planning settings (config cannot see the planner now); the
+same equality is kyubi-history tests/planner_defaults.rs (`config_of(&policy.planning) ==
+BackfillConfig::default()`). Core unit tests: codes list [1,2,3,4,11,12,16], every record type 8,
+`from_code` count 4 (codes 6 and 8 left).
+Architecture: CORE_FAMILY gains kyubi-history (feature); STILL_IN_CORE drops backfill and
+gap_recovery; STILL_NAMED drops envelope.rs/record.rs "recovery" and record.rs "backfill".
+Affected run (77 crates): fmt ok, clippy ok, architecture ok (29), Rust tests 2,338 passed,
+1 failed: the storage refusal (kyubi-base
+`run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked`).
+Web (runs because the main merge brought web/ changes): typecheck, lint, build and 147 vitest
+tests passed; the Cypress e2e step could not run here: its binary download
+(download.cypress.io) is refused by this container's network policy, so it is the reviewer's
+Windows run that proves it. `AFFECTED RUN FAILED: base origin/main, 77 crates, head ad479d1`
+for those two only.
+
 ### Next (not done yet)
 1. 3d history, leaves, adapter contract (the old-log helper `shown()` gains GapRecovery with
    history); then 3e.
