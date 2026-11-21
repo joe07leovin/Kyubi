@@ -289,18 +289,66 @@ pub fn create_temporary(path: &Path) -> io::Result<(std::path::PathBuf, std::fs:
     }
 }
 
-/// Write `bytes` to `path` through a temporary file of its own in the same folder, so a failure
-/// leaves the old file as it was.
+/// The one safe-save: write `bytes` to a temporary file of its own beside `path`, flush it,
+/// rename it over `path`, then flush the folder, so a failure or a crash leaves the old file or
+/// the new one, never a mix. Every file save in Kyubi goes through here (architecture test).
+pub fn save(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    publish(path, bytes, Publish::Durable)
+}
+
+/// [`save`] for a file only its owner may read: the temporary is owner-only before the bytes
+/// are written, so they are never readable by others, not even for a moment.
+pub fn save_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    publish(path, bytes, Publish::Private)
+}
+
+/// Replace `path` atomically without flushing: for a file rebuilt from the log or the run when
+/// lost (a status snapshot, a hint). A crash may leave the old file, never a mix.
+pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    publish(path, bytes, Publish::Replace)
+}
+
+/// Same as [`save`]; the name the earlier callers use.
 pub fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    save(path, bytes)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Publish {
+    Durable,
+    Private,
+    Replace,
+}
+
+fn publish(path: &Path, bytes: &[u8], how: Publish) -> io::Result<()> {
     use std::io::Write as _;
     let (temporary, mut file) = create_temporary(path)?;
-    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    let written = (if how == Publish::Private {
+        owner_only(&temporary)
+    } else {
+        Ok(())
+    })
+    .and_then(|()| file.write_all(bytes))
+    .and_then(|()| {
+        if how == Publish::Replace {
+            Ok(())
+        } else {
+            file.sync_all()
+        }
+    });
     drop(file);
     written
         .and_then(|()| rename(&temporary, path))
         .inspect_err(|_| {
             let _ = std::fs::remove_file(&temporary);
-        })
+        })?;
+    if how == Publish::Replace {
+        return Ok(());
+    }
+    match path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+        Some(dir) => sync_dir(dir),
+        None => sync_dir(Path::new(".")),
+    }
 }
 
 /// Completes directory publication after files have been flushed and renamed.

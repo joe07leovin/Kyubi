@@ -26,7 +26,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -99,17 +99,7 @@ impl BdSeqFile {
         bytes.push(bd.get());
         let crc = crc32c::crc32c(&bytes);
         bytes.extend_from_slice(&crc.to_le_bytes());
-        let tmp = self.path.with_extension("bdseq.tmp");
-        {
-            let mut file = File::create(&tmp)?;
-            file.write_all(&bytes)?;
-            file.sync_all()?;
-        }
-        kyubi_fs::rename(&tmp, &self.path)?;
-        if let Some(dir) = self.path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            kyubi_fs::sync_dir(dir)?;
-        }
-        Ok(())
+        kyubi_fs::save(&self.path, &bytes)
     }
 }
 
@@ -167,13 +157,7 @@ impl RebirthRequests {
         all.extend(new);
         let skip = all.len().saturating_sub(self.kept);
         let bytes = serde_json::to_vec(&all[skip..]).map_err(io::Error::other)?;
-        let tmp = self.path.with_extension("rebirths.tmp");
-        {
-            let mut file = File::create(&tmp)?;
-            file.write_all(&bytes)?;
-            file.sync_all()?;
-        }
-        kyubi_fs::rename(&tmp, &self.path)
+        kyubi_fs::save(&self.path, &bytes)
     }
 }
 

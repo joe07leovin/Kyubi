@@ -228,16 +228,7 @@ impl FirstRun {
         let dir = self.path.parent().ok_or(FirstRunError::Unavailable)?;
         std::fs::create_dir_all(dir).map_err(|_| FirstRunError::Unavailable)?;
         let bytes = serde_json::to_vec_pretty(state).map_err(|_| FirstRunError::Unavailable)?;
-        let (temporary, file) =
-            kyubi_fs::create_temporary(&self.path).map_err(|_| FirstRunError::Unavailable)?;
-        drop(file);
-        let written = kyubi_fs::owner_only(&temporary)
-            .and_then(|()| std::fs::write(&temporary, &bytes))
-            .and_then(|()| kyubi_fs::rename(&temporary, &self.path));
-        if written.is_err() {
-            let _ = std::fs::remove_file(&temporary);
-            return Err(FirstRunError::Unavailable);
-        }
+        kyubi_fs::save_private(&self.path, &bytes).map_err(|_| FirstRunError::Unavailable)?;
         Ok(())
     }
 

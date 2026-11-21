@@ -3435,6 +3435,7 @@ dependencies = [
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-fs",
  "kyubi-presentation",
  "ratatui",
  "serde",
