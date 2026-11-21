@@ -5,6 +5,7 @@
 //! the service host (src/service.rs), in every profile.
 
 mod service;
+mod update;
 
 fn main() -> std::process::ExitCode {
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();

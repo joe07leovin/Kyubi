@@ -26,6 +26,10 @@ terminal = ["dep:kyubi-role-terminal"]
 anyhow.workspace = true
 clap.workspace = true
 kyubi-base = { path = "../kyubi-base" }
+# Self-update (src/update): the signed release check, and owner-only folders and replacements.
+kyubi-security.workspace = true
+kyubi-fs.workspace = true
+serde_json.workspace = true
 serde.workspace = true
 toml.workspace = true
 kyubi-role-screen = { path = "../kyubi-role-screen", optional = true }
