@@ -552,21 +552,6 @@ fn bump(map: &mut BTreeMap<String, u64>, key: &str) {
     *map.entry(key.to_owned()).or_default() += 1;
 }
 
-#[derive(serde::Serialize)]
-struct Sample<'a> {
-    key: &'a str,
-    value: &'a serde_json::value::RawValue,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    time_ms: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    quality: Option<u8>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    unit: Option<&'a str>,
-    #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    status: Vec<&'static str>,
-    topic: &'a str,
-}
-
 impl Native {
     /// Current counters, for tests and the status line.
     pub fn status(&self) -> Status {
@@ -618,8 +603,8 @@ impl Native {
                     if point.status & STATUS_HISTORICAL != 0 {
                         flags.push("historical");
                     }
-                    let payload = kyubi_process::encode_bounded(
-                        &Sample {
+                    let payload = kyubi_clr::seal::sample_document(
+                        &kyubi_clr::seal::SampleDocument {
                             key: &point.model.key,
                             value: &point.model.value,
                             time_ms: point.model.time_ms,
@@ -654,13 +639,13 @@ impl Native {
                     status.readings += 1;
                     events.push(WireEvent::Reading {
                         selected: channel.clone(),
-                        sample: WireSample {
-                            channel: channel.clone(),
+                        sample: kyubi_clr::seal::wire_sample(
+                            channel.clone(),
                             payload,
-                            source_time_ms: point.model.time_ms,
+                            point.model.time_ms,
                             quality,
-                            status: (point.status != 0).then_some(point.status),
-                        },
+                            (point.status != 0).then_some(point.status),
+                        ),
                     });
                 }
                 Out::Gap {

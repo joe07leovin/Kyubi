@@ -4,6 +4,7 @@
 //! quality, unit, range and documentation, and how partly compliant nodes behave, is
 //! data in the language file, never code.
 use super::language::{Names, Out, Point, Reader, STATUS_HISTORICAL, STATUS_NO_BIRTH, Scope};
+use kyubi_clr::seal::Typed;
 use kyubi_clr::{
     Error, Limits,
     profile::{Capability, Language, Model, Wire},
@@ -165,27 +166,23 @@ impl std::fmt::Debug for Host {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// JSON text of a metric value; `None` for a value this host cannot represent.
-fn json(value: &V, datatype: u32) -> Option<String> {
+/// A metric value typed by its Sparkplug datatype; `None` for a value this host cannot
+/// represent (a template). The CLR spells and seals it.
+fn typed(value: &V, datatype: u32) -> Option<Typed> {
     Some(match value {
         V::IntValue(v) => match datatype {
-            1..=3 => i64::from(*v as i32).to_string(),
-            _ => v.to_string(),
+            1..=3 => Typed::I32(*v as i32),
+            _ => Typed::U32(*v),
         },
         V::LongValue(v) => match datatype {
-            1..=4 => (*v as i64).to_string(),
-            _ => v.to_string(),
+            1..=4 => Typed::I64(*v as i64),
+            _ => Typed::U64(*v),
         },
-        V::FloatValue(v) if v.is_finite() => serde_json::to_string(v).ok()?,
-        V::DoubleValue(v) if v.is_finite() => serde_json::to_string(v).ok()?,
-        V::FloatValue(_) | V::DoubleValue(_) => return None,
-        V::BooleanValue(v) => v.to_string(),
-        V::StringValue(v) => serde_json::to_string(v).ok()?,
-        V::BytesValue(v) => serde_json::to_string(&hex(v)).ok()?,
+        V::FloatValue(v) => Typed::F32(*v),
+        V::DoubleValue(v) => Typed::F64(*v),
+        V::BooleanValue(v) => Typed::Bool(*v),
+        V::StringValue(v) => Typed::Utf8(v.clone()),
+        V::BytesValue(v) => Typed::Bytes(v.clone()),
         V::TemplateValue(_) => return None,
     })
 }
@@ -355,7 +352,7 @@ impl Host {
             Some("null".to_owned())
         } else {
             match &metric.value {
-                Some(v) => json(v, datatype),
+                Some(v) => typed(v, datatype).and_then(|v| kyubi_clr::seal::json_value(&v)),
                 None => None,
             }
         };
@@ -852,5 +849,43 @@ impl Language for SparkplugB {
             return Err(Error::Budget("encoded bytes"));
         }
         Ok(Wire { path, bytes })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod typed_value_golden {
+    use super::*;
+
+    /// Each Sparkplug metric value spells exactly as it did before the CLR formed it
+    /// (golden values from the adapter's own former `json()`).
+    #[test]
+    fn metric_values_spell_as_before() {
+        let spelled =
+            |v: V, datatype: u32| typed(&v, datatype).and_then(|t| kyubi_clr::seal::json_value(&t));
+        assert_eq!(spelled(V::IntValue(u32::MAX), 1).as_deref(), Some("-1"));
+        assert_eq!(spelled(V::IntValue(u32::MAX), 3).as_deref(), Some("-1"));
+        assert_eq!(
+            spelled(V::IntValue(u32::MAX), 7).as_deref(),
+            Some("4294967295")
+        );
+        assert_eq!(spelled(V::LongValue(u64::MAX), 4).as_deref(), Some("-1"));
+        assert_eq!(
+            spelled(V::LongValue(u64::MAX), 8).as_deref(),
+            Some("18446744073709551615")
+        );
+        assert_eq!(spelled(V::FloatValue(1.5), 9).as_deref(), Some("1.5"));
+        assert_eq!(spelled(V::DoubleValue(-0.1), 10).as_deref(), Some("-0.1"));
+        assert_eq!(spelled(V::FloatValue(f32::NAN), 9), None);
+        assert_eq!(spelled(V::DoubleValue(f64::INFINITY), 10), None);
+        assert_eq!(spelled(V::BooleanValue(true), 11).as_deref(), Some("true"));
+        assert_eq!(
+            spelled(V::StringValue("a\"b".into()), 12).as_deref(),
+            Some("\"a\\\"b\"")
+        );
+        assert_eq!(
+            spelled(V::BytesValue(vec![0, 171]), 17).as_deref(),
+            Some("\"00ab\"")
+        );
     }
 }

@@ -11,7 +11,7 @@ const t = en.firstRun;
 const KEY = 'K7QF-2M9X-VR4D-8HTL-PW3C';
 const TOKEN = 'session-token';
 const point = (address: string) => ({ channel: { address, encoding: 'u16' }, name: null, group: null });
-const draft = (sources: SetupDraftView['draft']['sources']): SetupDraftView => ({ view: 'draft-1', draft: { site_name: null, schema: null, sources, outputs: [], parts: {}, signed: null, changed: null } });
+const draft = (sources: SetupDraftView['draft']['sources']): SetupDraftView => ({ view: 'draft-1', draft: { site_name: null, schema: null, template: null, stack: [], sources, outputs: [], parts: {}, signed: null, changed: null } });
 const nothing = draft([]);
 const press = draft([{ id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: [], found: [point('D:100'), point('D:101')], test: null }]);
 const ready = {
@@ -61,6 +61,7 @@ describe('First run', () => {
       '/v1/first-run/recovery': ok({ key: KEY }),
       '/v1/first-run/finish': ok({ step: 'done' }),
       'look:setup_draft': ok(nothing),
+      'look:setup_choices': ok({ schemas: [], adapters: [], collector: null, templates: [{ id: 'water-wastewater', label: 'Water and wastewater', description: 'ISA-95', card: null, schema: 'isa95', machine_kinds: [], sources: [], outputs: [], rules: [], stack: [], samples: [] }] }),
     });
     expect(await screen.findByRole('heading', { name: t.admin.title })).toBeTruthy();
     expect(screen.getByText(t.of(1))).toBeTruthy();
@@ -104,8 +105,9 @@ describe('First run', () => {
     expect(await screen.findByText(t.site.nothingFound)).toBeTruthy();
     expect(screen.getByRole('radio', { name: new RegExp(t.site.found) })).toHaveProperty('checked', true);
     expect(screen.getByRole('radio', { name: new RegExp(t.site.ask) })).toBeTruthy();
-    expect(screen.getByText(t.site.template)).toBeTruthy();
-    expect(screen.queryByRole('radio', { name: new RegExp(t.site.template) })).toBeNull();
+    // The site templates this Kyubi offers are a start of their own, named.
+    expect(await screen.findByRole('radio', { name: new RegExp(t.site.template) })).toBeTruthy();
+    expect(screen.getByText('Water and wastewater')).toBeTruthy();
     expect(screen.getByRole('button', { name: t.site.later })).toBeTruthy();
     expectAccessible(container);
     const finish = fake.calls.find((c) => c.path === '/v1/first-run/finish');

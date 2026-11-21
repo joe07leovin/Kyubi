@@ -1,0 +1,38 @@
+# The rules runtime host's settings (shipped defaults). A site overrides them with a
+# rules-runtime.toml beside its configuration, with the same keys.
+
+# Days of past readings a draft is replayed over for "would have fired".
+replay_days = 7
+
+# How much is read back at once and in all (records).
+[reads]
+# Records read from a log in one go.
+page_records = 4096
+# The rules log's most recent records read for the Rules screen's live state.
+live_tail_records = 20000
+# The raw log's most recent records a draft is replayed over, at most.
+replay_records = 100000
+
+# The rules engine's bounds (kyubi-rules-engine Policy).
+[policy]
+document_bytes = 65536
+expression_depth = 64
+expression_cost = 100000
+samples_per_rule = 1000000
+instances_per_rule = 100
+windows_per_instance = 32
+rule_state_budget = 64000000
+checkpoint_bytes = 8000000
+checkpoint_interval = 600000
+tick_interval = 1000
+max_source_skew = 60000
+unavailable_after = 60000
+input_rate = 1
+sample_bytes = 256
+report_records = 100000
+input_records_per_tick = 100000
+output_records_per_tick = 100000
+rules = 500
+actions_per_interval = 10
+action_interval = 60000
+evaluation_workers = 1

@@ -1,0 +1,108 @@
+//! The rules runtime host: approved, running rules run against the site's sealed readings.
+mod host;
+pub(crate) mod live;
+mod model;
+pub(crate) mod plans;
+
+pub(crate) use host::Host;
+
+use kyubi_rules_engine::plan::Policy;
+use serde::Deserialize;
+use std::path::Path;
+
+/// The host's settings: the shipped file, or the site's `rules-runtime.toml` beside its
+/// configuration.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Settings {
+    /// Days of past readings a draft is replayed over.
+    pub(crate) replay_days: u32,
+    /// How much is read back at once and in all.
+    pub(crate) reads: Reads,
+    /// The rules engine's bounds.
+    pub(crate) policy: Policy,
+    /// The file's text, which identifies these settings in what the engine seals.
+    #[serde(skip)]
+    pub(crate) text: String,
+}
+
+/// How much the runtime and the rule book read back, in records.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Reads {
+    /// Records read from a log in one go.
+    pub(crate) page_records: std::num::NonZeroU32,
+    /// The rules log's most recent records read for the screen's live state.
+    pub(crate) live_tail_records: u64,
+    /// The raw log's most recent records a draft is replayed over, at most.
+    pub(crate) replay_records: u64,
+}
+
+impl Reads {
+    /// One page, as the log readers take it.
+    pub(crate) fn page(self) -> kyubi_core::Limit {
+        #[expect(clippy::expect_used, reason = "a nonzero u32 is always a valid page")]
+        kyubi_core::Limit::new(self.page_records.get()).expect("a nonzero page")
+    }
+}
+
+/// The site's settings, else the shipped ones, for a reader that must not fail on them.
+pub(crate) fn reads(config: &Path) -> Reads {
+    Settings::load(config)
+        .unwrap_or_else(|_| Settings::shipped())
+        .reads
+}
+
+const SHIPPED: &str = include_str!("../../rules-runtime.toml");
+
+impl Settings {
+    /// The shipped settings.
+    pub(crate) fn shipped() -> Self {
+        #[expect(clippy::expect_used, reason = "the shipped file is checked by a test")]
+        let mut settings: Self =
+            toml::from_str(SHIPPED).expect("the shipped rules runtime settings");
+        settings.text = SHIPPED.into();
+        settings
+    }
+
+    /// The site's settings, else the shipped ones.
+    ///
+    /// # Errors
+    /// The site's file is present but not valid, or its bounds are refused by the engine.
+    pub(crate) fn load(config: &Path) -> anyhow::Result<Self> {
+        let path = config.with_file_name("rules-runtime.toml");
+        let settings: Self = match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                toml::from_str(&text).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::shipped(),
+            Err(e) => return Err(e.into()),
+        };
+        settings
+            .policy
+            .validate()
+            .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+        Ok(settings)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_shipped_settings_are_valid_and_a_bad_site_file_is_refused() {
+        Settings::shipped().policy.validate().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("channels.toml");
+        assert_eq!(Settings::load(&config).unwrap().replay_days, 7);
+        std::fs::write(
+            dir.path().join("rules-runtime.toml"),
+            SHIPPED.replace("tick_interval = 1000", "tick_interval = 0"),
+        )
+        .unwrap();
+        assert!(Settings::load(&config).is_err());
+        std::fs::write(dir.path().join("rules-runtime.toml"), "replay_days = 1\n").unwrap();
+        assert!(Settings::load(&config).is_err());
+    }
+}

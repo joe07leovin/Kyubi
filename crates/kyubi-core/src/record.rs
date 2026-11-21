@@ -212,6 +212,23 @@ impl Record {
         enc.into_bytes().len()
     }
 
+    /// The record's canonical encoding (kind and body, no envelope).
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut enc = Encoder::default();
+        self.encode(&mut enc);
+        enc.into_bytes()
+    }
+
+    /// A record from its canonical encoding (`to_bytes`).
+    /// # Errors
+    /// The bytes are not one whole record.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, DecodeError> {
+        let mut dec = Decoder::new(bytes);
+        let record = Record::decode(&mut dec, 0)?;
+        dec.finish()?;
+        Ok(record)
+    }
+
     /// The record for `value`, sealed as its own kind: a built-in kind becomes its variant, any
     /// other kind is kept as its bytes for its owner to open.
     ///

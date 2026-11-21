@@ -4,8 +4,8 @@
 //! passes them in, then acts on the two flags in [`Mapped`].
 
 use kyubi_core::{
-    MonoNs, Payload, PayloadEncoding, QualityClass, RawReading, RunId, SourceChannel,
-    SourceQuality, TimestampMs,
+    MonoNs, PayloadEncoding, QualityClass, RawReading, RunId, SourceChannel, SourceQuality,
+    TimestampMs,
 };
 use opcua::types::{BinaryEncodable, Context, DataValue, Variant};
 
@@ -75,7 +75,7 @@ pub fn map_data_value(
 ) -> Result<Mapped, MappingError> {
     let model = model(value, channel.address.as_str().to_owned(), ctx)?;
     let (encoding, payload) =
-        kyubi_clr::sample::payload(&model.value).map_err(MappingError::Model)?;
+        kyubi_clr::seal::model_payload(&model.value).map_err(MappingError::Model)?;
     let variant = value.value.as_ref().unwrap_or(&Variant::Empty);
     let type_mismatch =
         if encoding == channel.encoding || channel.encoding == PayloadEncoding::Bytes {
@@ -90,7 +90,7 @@ pub fn map_data_value(
                 encoding,
                 ..channel.clone()
             },
-            payload: Payload::from(payload),
+            payload,
             run: received.run,
             t_wall: received.t_wall,
             t_mono: received.t_mono,

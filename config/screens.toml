@@ -25,6 +25,14 @@ tag_chars = 24
 # What an output sends: its package fields that name where each message goes.
 send_fields = ["topic", "table", "bucket", "measurement", "stream", "index", "path"]
 
+# Site templates (packs): bytes read from one templates folder, templates in it, items in any one
+# list of a template, characters of any one text. The context folder's templates/ and a site's
+# own templates/ beside this configuration; a site's template with a shipped id replaces it.
+template_bytes = 262144
+templates = 200
+template_items = 32
+template_chars = 240
+
 # The write gateway's settings file on this box, beside this configuration or absolute; empty
 # when this box has no write gateway. Its points and its sealed write log are shown, read only.
 gateway = ""

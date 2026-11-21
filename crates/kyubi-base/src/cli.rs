@@ -145,6 +145,10 @@ pub enum Command {
     /// The state folder: move the files an earlier version kept beside channels.toml into it.
     #[command(subcommand, after_help = "Example:\n  kyubi state migrate")]
     State(StateCommand),
+    /// Encryption at rest: the site's data keys, rotation, and restoring them on another
+    /// computer with the recovery key.
+    #[command(subcommand, after_help = "Example:\n  kyubi keys status")]
+    Keys(KeysCommand),
     /// The demo: clear its own state folder to start again.
     #[command(
         subcommand,
@@ -240,6 +244,37 @@ pub enum StateCommand {
     /// channels.toml into the state folder. The only command that moves them; every other command
     /// reads them where they are. Takes the import lock.
     Migrate,
+}
+
+/// What to do with the site's keys.
+#[derive(Debug, Subcommand)]
+pub enum KeysCommand {
+    /// Whether new records are encrypted, the data keys and since when the current one is used.
+    Status,
+    /// Make a new data key for new records; older keys stay for older records.
+    Rotate,
+    /// On another computer: open the site's keys with the recovery key from the set-up sheet.
+    Restore {
+        /// The recovery key, as printed (groups of four).
+        recovery_key: String,
+    },
+    /// A readable copy of a file encrypted at rest (an export, a draft), for a person or a tool.
+    OpenFile {
+        /// The encrypted file.
+        from: std::path::PathBuf,
+        /// Where to write the readable copy (must not exist).
+        to: std::path::PathBuf,
+        /// What the file is: export, setup-draft or operations.json.
+        #[arg(long, default_value = "export")]
+        purpose: String,
+    },
+    /// Write a sealed, verified, encrypted copy of a log (an old plaintext one, say).
+    EncryptCopy {
+        /// The log's folder.
+        from: std::path::PathBuf,
+        /// A new, empty folder for the copy.
+        to: std::path::PathBuf,
+    },
 }
 
 /// What to do with the plant model.

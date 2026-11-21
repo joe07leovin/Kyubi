@@ -38,6 +38,13 @@ pub enum KeyError {
     /// Not shaped like a recovery key.
     #[error("not a recovery key")]
     Shape,
+    /// The key does not open it: a wrong recovery key, another site's master key, or bytes
+    /// that were changed.
+    #[error("this key does not open it")]
+    WrongKey,
+    /// A record names a data key this site's key ring does not hold.
+    #[error("data key {0} is not in this site's key ring")]
+    MissingKey(u32),
 }
 
 /// A recovery key, given to the person once: 20 characters in groups of four.
@@ -74,7 +81,32 @@ pub trait KeyProvider: Send + Sync {
     /// # Errors
     /// No master key, a key of the wrong shape, or the store is not available.
     fn check_recovery(&self, key: &str) -> Result<bool, KeyError>;
+    /// `data_key` sealed under the master key, to keep beside the data.
+    ///
+    /// # Errors
+    /// No master key, or the store is not available.
+    fn wrap(&self, data_key: &[u8]) -> Result<Vec<u8>, KeyError>;
+    /// A data key `wrap` sealed, opened with the master key.
+    ///
+    /// # Errors
+    /// No master key, another master key or changed bytes (`WrongKey`).
+    fn unwrap(&self, wrapped: &[u8]) -> Result<Zeroizing<Vec<u8>>, KeyError>;
+    /// The master key sealed under the current recovery key, to travel with the data.
+    ///
+    /// # Errors
+    /// No recovery key issued yet, or the store is not available.
+    fn recovery_copy(&self) -> Result<Vec<u8>, KeyError>;
+    /// On another machine: open `copy` (from `recovery_copy`) with the recovery key and keep
+    /// the master key here. Refused when this machine already holds another master key.
+    ///
+    /// # Errors
+    /// A key of the wrong shape, a recovery key that does not open it (`WrongKey`), or another
+    /// master key here.
+    fn restore(&self, key: &str, copy: &[u8]) -> Result<(), KeyError>;
 }
+
+/// Associated data of a data key sealed under the master key.
+const DATA_KEY: &str = "kyubi_data_key";
 
 /// The shipped provider: the local secret store.
 pub struct StoreKeys {
@@ -202,6 +234,71 @@ impl KeyProvider for StoreKeys {
             .put(WRAPPED, &hex(&wrapped))
             .map_err(|_| KeyError::Unavailable)?;
         Ok(RecoveryKey(key))
+    }
+
+    fn wrap(&self, data_key: &[u8]) -> Result<Vec<u8>, KeyError> {
+        let master = Self::read(&self.store()?, MASTER)?;
+        let key = LessSafeKey::new(
+            UnboundKey::new(&CHACHA20_POLY1305, &master).map_err(|_| KeyError::Unavailable)?,
+        );
+        let mut nonce = [0_u8; NONCE_LEN];
+        random(&mut nonce)?;
+        let mut sealed = data_key.to_vec();
+        key.seal_in_place_append_tag(
+            Nonce::assume_unique_for_key(nonce),
+            Aad::from(DATA_KEY.as_bytes()),
+            &mut sealed,
+        )
+        .map_err(|_| KeyError::Unavailable)?;
+        let mut out = nonce.to_vec();
+        out.extend_from_slice(&sealed);
+        Ok(out)
+    }
+
+    fn unwrap(&self, wrapped: &[u8]) -> Result<Zeroizing<Vec<u8>>, KeyError> {
+        let master = Self::read(&self.store()?, MASTER)?;
+        let key = LessSafeKey::new(
+            UnboundKey::new(&CHACHA20_POLY1305, &master).map_err(|_| KeyError::Unavailable)?,
+        );
+        if wrapped.len() < NONCE_LEN {
+            return Err(KeyError::WrongKey);
+        }
+        let (nonce, sealed) = wrapped.split_at(NONCE_LEN);
+        let nonce = Nonce::try_assume_unique_for_key(nonce).map_err(|_| KeyError::WrongKey)?;
+        let mut sealed = Zeroizing::new(sealed.to_vec());
+        let opened = key
+            .open_in_place(nonce, Aad::from(DATA_KEY.as_bytes()), &mut sealed)
+            .map_err(|_| KeyError::WrongKey)?;
+        Ok(Zeroizing::new(opened.to_vec()))
+    }
+
+    fn recovery_copy(&self) -> Result<Vec<u8>, KeyError> {
+        Ok(Self::read(&self.store()?, WRAPPED)?.to_vec())
+    }
+
+    fn restore(&self, key: &str, copy: &[u8]) -> Result<(), KeyError> {
+        let key = normal(key)?;
+        if copy.len() < SALT_BYTES + NONCE_LEN {
+            return Err(KeyError::WrongKey);
+        }
+        let (salt, rest) = copy.split_at(SALT_BYTES);
+        let (nonce, sealed) = rest.split_at(NONCE_LEN);
+        let nonce = Nonce::try_assume_unique_for_key(nonce).map_err(|_| KeyError::WrongKey)?;
+        let mut sealed = Zeroizing::new(sealed.to_vec());
+        let master = self
+            .wrapping_key(key.as_bytes(), salt)?
+            .open_in_place(nonce, Aad::from(WRAPPED.as_bytes()), &mut sealed)
+            .map_err(|_| KeyError::WrongKey)?;
+        let store = self.store()?;
+        match Self::read(&store, MASTER) {
+            Ok(held) if bool::from(held.ct_eq(master)) => Ok(()),
+            Ok(_) => Err(KeyError::WrongKey),
+            Err(KeyError::NoMaster) => store
+                .put(MASTER, &hex(master))
+                .and_then(|()| store.put(WRAPPED, &hex(copy)))
+                .map_err(|_| KeyError::Unavailable),
+            Err(e) => Err(e),
+        }
     }
 
     fn check_recovery(&self, key: &str) -> Result<bool, KeyError> {

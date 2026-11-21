@@ -64,6 +64,13 @@ fn verify(record: r::RulesRecord, hex: &str) {
                     v.def_hash = h();
                 }
             }
+            r::RulesRecord::RuleProposal(v) => {
+                if payload {
+                    v.canonical.0.push(b' ');
+                } else {
+                    v.def_hash = h();
+                }
+            }
             r::RulesRecord::SettingsRevision(v) => {
                 if payload {
                     v.entries[0].effective_from += 1;
@@ -447,6 +454,69 @@ fn rulespackrevision_known_answer() {
             ]),
         }),
         include_str!("../../../fixtures/rules/RulesPackRevision.hex"),
+    );
+}
+
+#[test]
+fn ruleproposal_known_answer() {
+    verify(
+        r::RulesRecord::RuleProposal(r::RuleProposal {
+            rule_id: r::RuleId::new("rule-id-173").expect("id"),
+            version: 174,
+            canonical: r::Bytes("{\"canonical\":175}".as_bytes().to_vec()),
+            def_hash: Hash32::from_bytes([
+                148, 215, 64, 61, 188, 21, 163, 245, 51, 53, 132, 238, 244, 226, 239, 201, 213, 32,
+                171, 124, 140, 232, 171, 113, 108, 234, 121, 196, 24, 76, 106, 26,
+            ]),
+            asked: "asked-177".into(),
+            asked_by: "asked_by-178".into(),
+            at_ms: -179,
+        }),
+        include_str!("../../../fixtures/rules/RuleProposal.hex"),
+    );
+}
+
+#[test]
+fn ruledecision_known_answer() {
+    verify(
+        r::RulesRecord::RuleDecision(r::RuleDecision {
+            rule_id: r::RuleId::new("rule-id-180").expect("id"),
+            version: 181,
+            approved: false,
+            by: "by-183".into(),
+            reason: "reason-184".into(),
+            at_ms: -185,
+        }),
+        include_str!("../../../fixtures/rules/RuleDecision.hex"),
+    );
+}
+
+#[test]
+fn rulerunstate_known_answer() {
+    verify(
+        r::RulesRecord::RuleRunState(r::RuleRunState {
+            rule_id: r::RuleId::new("rule-id-186").expect("id"),
+            running: 187,
+            paused: false,
+            by: "by-189".into(),
+            reason: "reason-190".into(),
+            at_ms: -191,
+        }),
+        include_str!("../../../fixtures/rules/RuleRunState.hex"),
+    );
+}
+
+#[test]
+fn ruleoffer_known_answer() {
+    verify(
+        r::RulesRecord::RuleOffer(r::RuleOffer {
+            rule_id: r::RuleId::new("rule-id-192").expect("id"),
+            version: 193,
+            sites: vec![r::SiteId::new("sites-195").expect("id")],
+            by: "by-196".into(),
+            at_ms: -197,
+        }),
+        include_str!("../../../fixtures/rules/RuleOffer.hex"),
     );
 }
 

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { fakeEngine, ok } from '../test/fakeEngine';
 import { Client } from './client';
-import type { MappingEdit } from './types';
+import type { MappingEdit, RuleChange, SchemaChange } from './types';
 import contract from './contract.json';
 import * as d from './decode';
 
@@ -31,6 +31,11 @@ describe('the engine contract', () => {
     expect(contract.setup_drafts.map((v) => d.decode(d.setupDraftView, v).draft.site_name)).toEqual([null, 'Cork packaging']);
     expect(d.decode(d.setupDraftView, contract.setup_drafts[1]).draft.changed?.by).toBe('engineer');
     expect(contract.progress.map((p) => d.decode(d.progress, p).state)).toEqual(['queued', 'running', 'complete', 'failed']);
+    expect(d.decode(d.rulesView, contract.rules).items.map((r) => r.state)).toEqual(['running', 'draft']);
+    const rule = d.decode(d.ruleView, contract.rule);
+    expect(rule.sites[0]?.box).toBe('edge-1');
+    expect(rule.proposed?.after[0]?.was).toBe('temperature is above 80 °C');
+    expect(rule.when[0]?.now).toBeNull();
     const flows = d.decode(d.flowsView, contract.flows);
     expect(flows.sources[0]?.reconnects_24h).toBe(2);
     expect(flows.outputs[0]?.sends.targets[0]?.value).toBe('plant/cork');
@@ -51,6 +56,10 @@ describe('the engine contract', () => {
       'look:setup_draft': ok(contract.setup_drafts[0]),
       'look:viewer': ok(contract.viewer),
       'look:setup_choices': ok(contract.setup_choices),
+      'look:rules': ok(contract.rules),
+      'look:rule': ok(contract.rule),
+      '/v1/rules/review': ok(contract.review),
+      '/v1/rules/apply': ok(contract.job),
       '/v1/context/review': ok(contract.review),
       '/v1/context/apply': ok(contract.job),
       '/v1/set-up/review': ok(contract.review),
@@ -68,6 +77,8 @@ describe('the engine contract', () => {
     await client.setupDraft();
     expect((await client.viewer()).roles).toEqual(['operator', 'viewer']);
     expect((await client.setupChoices()).schemas[0]?.levels).toEqual(['Enterprise', 'Site']);
+    expect((await client.rules()).items).toHaveLength(2);
+    expect((await client.rule('hot-tank')).versions[1]?.running).toBe(true);
     const edit = contract.edits[0];
     if (edit?.edit !== 'confirm' || edit.tag === undefined) {
       throw new Error('the first sample edit is a confirm');
@@ -82,6 +93,13 @@ describe('the engine contract', () => {
     await client.applySetup(reviewed);
     expect(fake.calls[contract.queries.length + 2]?.body).toEqual(setup);
     expect(fake.calls[contract.queries.length + 3]?.body).toEqual(contract.apply);
+    const change = contract.rule_change;
+    const ruled = await client.reviewRule(change.candidate.digest, change.candidate.id, { change: 'send', version: 2 });
+    await client.applyRule(ruled);
+    expect(fake.calls[contract.queries.length + 4]?.body).toEqual(change);
+    expect(fake.calls[contract.queries.length + 5]?.body).toEqual(contract.apply);
+    const changes: RuleChange[] = [{ change: 'pause' }, { change: 'resume' }, { change: 'send', version: 2 }, { change: 'discard', version: 2 }, { change: 'restore', version: 1 }, { change: 'offer', sites: ['Dublin bottling'] }];
+    expect(changes).toEqual(contract.rule_changes);
   });
   it('sends every mapping edit exactly as the engine reads it', async () => {
     const fake = fakeEngine({ '/v1/context/review': ok(contract.review) });
@@ -124,4 +142,31 @@ describe('the engine contract', () => {
     expect(() => d.decode(d.runtimeView, { ...status, faces: [{ name: 1 }] })).toThrow(d.ShapeError);
   });
 
+});
+
+describe('custom schemas in the engine contract', () => {
+  it('decodes every schema shape and sends the engine own requests', async () => {
+    expect(d.decode(d.schemasView, contract.schemas).items.map((s) => s.signals)).toEqual([41, null]);
+    expect(d.decode(d.schemaNamesView, contract.schema).page.items[0]?.signal.address).toBe('D:100');
+    expect(d.decode(d.signalNamesView, contract.signal_names).names[1]?.name).toBeNull();
+    const fake = fakeEngine({
+      'look:schemas': ok(contract.schemas),
+      'look:schema': ok(contract.schema),
+      'look:signal_names': ok(contract.signal_names),
+      '/v1/schemas/review': ok(contract.review),
+      '/v1/schemas/apply': ok(contract.job),
+    });
+    const client = new Client('t', fake.fetcher);
+    await client.schemas();
+    await client.schema('data-lake', { after: null, limit: 1 });
+    await client.signalNames({ source: 'plc-1', address: 'D:100' });
+    expect(fake.calls.map((c) => c.body)).toEqual(contract.schema_queries);
+    const changes: SchemaChange[] = [{ change: 'put', text: 'id = "data-lake"\n' }, { change: 'remove' }];
+    for (const [i, change] of changes.entries()) {
+      const request = contract.schema_changes[i];
+      const review = await client.reviewSchema(request?.candidate.digest ?? '', request?.candidate.id ?? '', change);
+      await client.applySchema(review);
+    }
+    expect(fake.calls.slice(3).filter((c) => c.path === '/v1/schemas/review').map((c) => c.body)).toEqual(contract.schema_changes);
+  });
 });

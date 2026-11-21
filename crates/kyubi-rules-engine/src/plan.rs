@@ -65,6 +65,14 @@ pub struct Policy {
 fn one_worker() -> usize {
     1
 }
+/// Attributes every site model answers for a thing (`this.name`, `this.kind`, `this.id`),
+/// typed for the checker. A pack's attribute units add more.
+pub fn thing_names() -> BTreeMap<String, crate::evaluate::Type> {
+    ["this.name", "this.kind", "this.id"]
+        .into_iter()
+        .map(|name| (name.to_owned(), crate::evaluate::Type::Text))
+        .collect()
+}
 impl Policy {
     /// Refuse nonpositive time/capacity settings and oversized checkpoint frames.
     /// # Errors
