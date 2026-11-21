@@ -189,3 +189,12 @@ format through `role::format`, the roles' global port registry). It comes throug
 | Affected (base origin/main, 12 crates) | fmt, clippy, architecture (38) ok; 898 passed, 1 failed: the storage refusal |
 `AFFECTED RUN FAILED: base origin/main, 12 crates, head 02692816` for that one only.
 
+### E1-E2: the engine core and the bus rule (3e4b1ba4)
+| | |
+|---|---|
+| kyubi-engine | `Engine` (name, subscribe by kinds or owners, results kinds, limits, start -> checkpoint, take, look, health, stop); `Bus` (register as data, `step` from each engine's position in a bounded page, refuses a foreign result kind, `look`, `health`, `limits`, `stop`) |
+| Tests | `an_engine_gets_only_what_it_subscribes_to_once_and_seals_its_own_kinds`, `an_engine_restarts_from_its_checkpoint`, `a_kind_the_engine_does_not_declare_is_refused_and_nothing_is_sealed`, `engines_are_data_named_once_and_asked_only_through_the_bus`, `a_page_bounds_what_one_step_reads` |
+| Rule | `engines_talk_only_through_the_bus`: an engine (marked `[package.metadata.kyubi] engine = true`) depends on kyubi-engine and on no other engine; the core names none |
+| Affected (base origin/main, 89 crates: the workspace manifest changed) | fmt, clippy, architecture (39) ok; 2,539 passed, 1 failed: the storage refusal |
+`AFFECTED RUN FAILED: base origin/main, 89 crates, head 3e4b1ba4` for that one only.
+
