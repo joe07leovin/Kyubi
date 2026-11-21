@@ -35,19 +35,18 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
   const [choices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
   const edit = useDraftEdit(view, reload);
   const connections = direction === 'in' ? view.draft.sources : view.draft.outputs;
-  const [open, setOpen] = useState<string | null>(null);
-  // Site › In sends a configured source here to change it: bring it into the draft once.
+  // Site › In sends a configured source here to change it: its settings open, and the engine
+  // brings it into the draft once (the address then forgets it).
   const [change, setChange] = useUrlState('change');
+  const [open, setOpen] = useState<string | null>(change === '' ? null : change);
   useEffect(() => {
     if (change === '' || edit.busy) {
       return;
     }
-    setChange('', true);
-    if (connections.some((c) => c.id === change)) {
-      setOpen(change);
-      return;
+    if (!connections.some((c) => c.id === change)) {
+      edit.submit({ edit: 'open', id: change }, () => undefined);
     }
-    edit.submit({ edit: 'open', id: change }, () => { setOpen(change); });
+    setChange('', true);
   }, [change, connections, edit, setChange]);
   const [adding, setAdding] = useState<string | null>(null);
   const [search, setSearch] = useState('');

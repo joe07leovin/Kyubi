@@ -1,6 +1,6 @@
 # SQL source (read from any database)
 Status: BUILT, waiting for review (owner, via the reviewer, 2026-11-21: "we can't leave it
-half-baked"; WANT.md 2a3a6a generic readers, In: SQL polling)
+half-baked"; the reviewer: Ask, Site › In editing and a preview first, then BUILT; WANT.md 2a3a6a generic readers, In: SQL polling)
 
 Branch: main-work/sql-source, from origin/main. Never push to main.
 
@@ -35,7 +35,10 @@ secret store, the set-up screen and Ask.
 | Plant-source: package-named positions, browse names, unsent batch dropped at stop for such packages | kyubi-plant-source | 4302826a |
 | Reads built from the catalogue; own SELECT; read every N s; preview values | native-sql-in catalogue.rs | 21f0afc9 |
 | Found points carry path and details; Choose points grouped by table with All / None, shared facts, newest value | engine-api FoundPoint, role-screen, web ConnectionStep | f3fc883e |
-| Tutorial 037, this file | docs/tutorials/037-sql-source.md | this commit |
+| Tutorial 037, this file | docs/tutorials/037-sql-source.md | bf32b101 |
+| Set-up Ask: a package marks a field draftable; Kyubi drafts it from what browse found, never a secret; the SQL source's own SELECT | adapter-contract SetupField.draft; engine-api AskField; role-screen ask_drafts (shared with the schema Ask), front_door_field_ask; door /v1/set-up/ask/*; web AskLine | de973bb1 |
+| Preview: a connection test keeps the newest readings it read (preview_readings = 5) | kyubi-base connections Preview; DraftTest.preview; web ConnectionStep | b8ccbc05 |
+| Change a configured source from Site › In (SetupEdit::Open; signing replaces it) | engine-api, role-screen front_door_setup, web SiteParts and ConnectionStep | 708383eb |
 
 | Test kind | Test |
 | --- | --- |
@@ -68,12 +71,17 @@ info off, USER and the Python fixtures set): fmt and clippy ok; 405 `test result
 The real-PostgreSQL tests are `#[ignore]` (they need PostgreSQL installed) and were run
 explicitly: `cargo test -p native-sql-in -- --include-ignored --test-threads 1`, 13 + 3 + 7 ok.
 
+| # | Decision (second part) |
+| --- | --- |
+| 9 | Ask is generic: any package can mark a field draftable; the drafted value is only shown and the package's own check at the test is the gate (no checker copied into the engine). |
+| 10 | The preview is the newest readings the test read (any source), not a separate query: one path, nothing collected. |
+| 11 | A signing that applied marks every draft connection as configured: a later signing replaces them. Before, a second signing refused them as already configured (also when adding a source later). |
+
 ## Not covered (open)
-- **Ask**, describe it and Kyubi drafts the query: not built. No set-up Ask exists yet for any
-  source; it follows the rules / schemas Ask pattern with the statement check as the checker.
-- **Editing under Site › In**: Site › In shows sources read-only for every package; editing a
-  live source is a generic lane of its own.
-- A **5-newest-rows preview** as rows: the screen shows each signal's newest value instead.
+- The preview shows the newest readings (values per signal), not whole rows.
+- The real-engine test of opening a configured source covers the refusal (not configured) only;
+  bringing one in is covered by the engine-api unit test and the web test, because a configured
+  source lives in the workspace's committed collection, not in a file a test can write.
 - MySQL, MariaDB and SQL Server were not run against real servers here; their dialects pass the
   unit checks only.
 - The screen was not checked at 1280x720 in the cloud (the fake engine would not start here:

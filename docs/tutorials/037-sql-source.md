@@ -38,8 +38,9 @@ Kyubi builds each table's read by these rules:
 - **The values** are every other column that is not a key, a reference or the change column.
 
 Choose **All** on a table's heading to read all of it, or tick single signals. Then choose
-**Use the chosen points** and **Test connection**. Set **Read every** (seconds) to how often
-the database may be read.
+**Use the chosen points** and **Test connection**. The test shows the newest readings it read
+(5, `preview_readings` in screens.toml); they are a preview and are not kept. Set **Read
+every** (seconds) to how often the database may be read.
 
 ## Your own SELECT (Advanced)
 
@@ -54,6 +55,17 @@ FROM readings r JOIN machines m ON m.id = r.machine_id
 
 It is checked before it is kept. A statement that is not one plain SELECT is refused with the
 reason, for example `only one statement is allowed; this text holds 2`.
+
+Or describe it: under the field, write what you want ("temperature of each machine, by machine
+name") and choose **Draft it**. Kyubi drafts the SELECT from the tables browse found (never a
+password) and fills the field. Nothing is kept until you test and sign; the test checks the
+drafted SELECT like a typed one. Ask needs `[ask]` in site.toml.
+
+## Change it later
+
+Open Site › In, select the source and choose **Change settings**. Set-up opens with the source
+as it runs: its settings, its chosen points. Change them, test, and sign. The source keeps
+running as it is until you sign; signing replaces it.
 
 ## A system's tables (profiles)
 
