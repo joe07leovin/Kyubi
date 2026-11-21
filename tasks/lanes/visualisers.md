@@ -29,7 +29,7 @@ system), the existing view settings (no second settings store), the NOMOS tokens
 (docs/designs/kyubi-design-system.md), v27 site screens (docs/designs/v27/site*.html).
 
 ## Build
-1. Mock: docs/designs/v27/trend.html, static, offline, NOMOS tokens, where the chart sits.
+1. Mock: in the Site › Kept tab (docs/designs/v27/site-kept.html), static, offline, NOMOS tokens.
 2. Trend read side, a new crate beside the existing read sides: per signal, buckets of
    min/max/avg/last/count at the resolutions in settings (defaults in shipped config). Each new
    record updates only its own buckets (per-record work does not grow with total state); the
@@ -77,7 +77,19 @@ settings store or log reader. A chart library or anything fetched from a network
 hostile-query, hostile-visualiser and rebuild tests; the tutorial followed.
 
 ## Decisions taken as the safer option (reviewer: "pick the safer option and note it")
-(builder adds one line per decision)
+- Owner 2026-11-21 (via reviewer): no Trends tab. Visualisers live in Site › Kept: Trend is the
+  main area, Latest beside it, range and signal controls on top, a one-line package note. The
+  sealed-log facts the Kept tab already had stay below them (regions are kept, never dropped).
+  trend.html was merged into site-kept.html and removed; no tab added to any nav.
+- Mock data is one labelled EXAMPLE series per signal (the v27 convention), never presented as
+  real. Signals with different units get their own axis (rpm left, m³/h right), never a hidden
+  scale factor on one axis.
+- The trend read side reuses the profiler's follower and number extraction (a `Feed` trait in
+  kyubi-profiler) instead of a second log reader (rules 11). It keeps its buckets in memory and
+  rebuilds from the log at start, like the latest-values tracker; a persisted snapshot is a
+  later step if the rebuild time (measured in Result) matters on a site.
+- A query uses only resolutions whose ring spans the whole range, so a range is never answered
+  half empty; among them the coarsest that still gives the points asked for.
 
 ## Result
 (builder fills in)
