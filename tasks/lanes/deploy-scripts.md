@@ -133,3 +133,9 @@ the per-machine-kind historian tables are created but filled by a later model/hi
 Git sync of the bundle follows the Git sync lane.
 
 Proof (rule 16): below.
+
+Reviewer's Windows run, 2026-11-21: merged with main; fmt, clippy -D warnings (kyubi-role-deploy,
+kyubi-bin) and all kyubi-role-deploy and kyubi-bin tests pass on Windows. Merged. Owed (laptop
+list above): `kyubi deploy run` with Docker up, and helm template, terraform validate and
+ansible --check. Helm, Terraform and Ansible are not installed on the laptop; to be run on the
+Mac mini or in CI.
