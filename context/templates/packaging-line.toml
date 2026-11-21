@@ -1,0 +1,40 @@
+# A standard site template (pack: data). Sample names are EXAMPLE only; everything stays
+# editable in the set-up form. Reviewed by a plant engineer before it ships.
+id = "packaging-line"
+label = "Packaging line"
+description = "PackML: fillers, cappers and labellers with states, counts and OEE."
+schema = "isa95-isa88"
+naming = "industrial"
+ontology = "ONT-001"
+sources = ["native-opcua", "native-mqtt-in", "native-melsec-mc"]
+outputs = ["native-postgres", "native-mqtt"]
+stack = ["historian", "dashboards"]
+samples = ["Packaging/Hall 2/Line 1/Filler F-1/count", "Packaging/Hall 2/Line 1/Capper C-1/state"]
+
+[card]
+icon = ["M2 11.5h12", "M4 11.5v-3h3v3", "M9 11.5v-5h3v5", "M2.5 13.5h11"]
+tags = ["Discrete", "PackML"]
+
+[[machine_kinds]]
+name = "filler"
+measures = ["state", "speed", "count", "weight"]
+
+[[machine_kinds]]
+name = "capper"
+measures = ["state", "speed", "count"]
+
+[[machine_kinds]]
+name = "labeller"
+measures = ["state", "count"]
+
+[[machine_kinds]]
+name = "conveyor"
+measures = ["speed", "state"]
+
+[[rules]]
+name = "Line stopped"
+sentence = "Flag any machine whose state is stopped for more than 3 minutes during a shift."
+
+[[rules]]
+name = "Rejects rising"
+sentence = "Flag a filler whose reject count rises by more than 50 in 10 minutes."

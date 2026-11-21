@@ -35,7 +35,7 @@ commands = ["nexo", "sites", "replica", "kokonoe run"]
 
 [roles.rules]
 commands = ["rules"]
-provides = ["rule-ask"]
+provides = ["rule-ask", "rule-book"]
 
 [roles.exports]
 commands = ["export-parquet"]

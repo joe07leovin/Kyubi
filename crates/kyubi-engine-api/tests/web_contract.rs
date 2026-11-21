@@ -130,7 +130,102 @@ fn samples() -> serde_json::Value {
         LookQuery::SetupDraft {},
         LookQuery::Viewer {},
         LookQuery::SetupChoices {},
+        LookQuery::Rules {},
+        LookQuery::Rule {
+            id: name("hot-tank"),
+        },
     ];
+    let summary = RuleSummary {
+        id: "hot-tank".into(),
+        name: "Hot tank".into(),
+        state: RuleState::Running,
+        since_ms: Some(10),
+        summary: "For each tank, flag when temperature is above 80 °C".into(),
+        cross_site: false,
+        waiting: true,
+    };
+    let card = |text: &str| RuleCard {
+        text: text.into(),
+        detail: Some("TK-201 temperature".into()),
+        now: None,
+        state: CardState::Idle,
+    };
+    let rule = RuleView {
+        view: digest(),
+        rule: summary.clone(),
+        site: "Cork packaging".into(),
+        origin: RuleOrigin::Ask,
+        version: 1,
+        approved_by: Some("supervisor".into()),
+        asked: Some(RuleAsked {
+            sentence: "Flag tank TK-201 above 80 degrees Celsius".into(),
+            by: "engineer".into(),
+            at_ms: 5,
+        }),
+        when: vec![card("temperature is above 80 °C")],
+        only_if: vec![],
+        then: vec![card("raise a flag: high temperature")],
+        would_have_fired: None,
+        proposed: Some(RuleProposed {
+            version: 2,
+            asked: "Flag tank TK-201 above 85 degrees Celsius".into(),
+            before: vec![RuleDiffLine {
+                change: DiffChange::Changed,
+                text: "temperature is above 80 °C".into(),
+                detail: None,
+                was: None,
+            }],
+            after: vec![
+                RuleDiffLine {
+                    change: DiffChange::Changed,
+                    text: "temperature is above 85 °C".into(),
+                    detail: Some("TK-201 temperature".into()),
+                    was: Some("temperature is above 80 °C".into()),
+                },
+                RuleDiffLine {
+                    change: DiffChange::Same,
+                    text: "raise a flag: high temperature".into(),
+                    detail: None,
+                    was: None,
+                },
+            ],
+        }),
+        versions: vec![
+            RuleVersion {
+                version: 2,
+                summary: "above 85 °C".into(),
+                asked_by: Some("engineer".into()),
+                approved_by: None,
+                commit: None,
+                at_ms: 7,
+                running: false,
+                from_git: false,
+            },
+            RuleVersion {
+                version: 1,
+                summary: "above 80 °C".into(),
+                asked_by: Some("engineer".into()),
+                approved_by: Some("supervisor".into()),
+                commit: None,
+                at_ms: 5,
+                running: true,
+                from_git: false,
+            },
+        ],
+        git: None,
+        file: Some(RuleFile {
+            path: "rules/hot-tank.yaml".into(),
+            text: "schema: kyubi.rule/v1\n".into(),
+        }),
+        sites: vec![RuleSiteFit {
+            site: "Cork packaging".into(),
+            box_name: "edge-1".into(),
+            this_site: true,
+            fits: true,
+            note: "TK-201 temperature".into(),
+            state: "running".into(),
+        }],
+    };
     serde_json::json!({
         "errors": Error::ALL,
         "screens": ScreenSettings {
@@ -190,7 +285,7 @@ fn samples() -> serde_json::Value {
         "edits": edits,
         "setup_drafts": [
             SetupDraftView { view: digest(), draft: SetupDraft::default() },
-            SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), schema: Some("isa95".into()), sources: vec![connection.clone()], outputs: vec![DraftConnection { id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
+            SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), schema: Some("isa95".into()), template: Some("water-wastewater".into()), stack: vec!["historian".into()], sources: vec![connection.clone()], outputs: vec![DraftConnection { id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
         ],
         "setup_choices": SetupChoices { schemas: vec![SchemaChoice { id: "isa95".into(), levels: vec!["Enterprise".into(), "Site".into()], example: "demo-company/site".into(), in_use: true }], adapters: vec![AdapterChoice { direction: Direction::In, id: "reader".into(), version: "1.0.0".into(), setup: serde_json::from_value(serde_json::json!({
             "id": "reader", "label": "Reader", "description": "Reads a press", "actions": [],
@@ -203,8 +298,10 @@ fn samples() -> serde_json::Value {
                 {"id": "mode", "label": "Mode", "help": "", "required": false, "max_bytes": 8, "kind": {"type": "choice", "options": [{"value": "a", "label": "A"}]}},
                 {"id": "password", "label": "Password", "help": "", "required": false, "max_bytes": 64, "kind": {"type": "reference"}}
             ]
-        })).unwrap(), presentation: Some(Presentation { icon: vec!["M3 3.5h10v9H3z".into()], tags: vec!["Plant".into()] }) }], collector: Some("edge-1".into()) },
+        })).unwrap(), presentation: Some(Presentation { icon: vec!["M3 3.5h10v9H3z".into()], tags: vec!["Plant".into()] }) }], collector: Some("edge-1".into()), templates: vec![TemplateChoice { id: "water-wastewater".into(), label: "Water and wastewater".into(), description: "ISA-95 with the process pack".into(), card: Some(Presentation { icon: vec!["M3 3.5h10v9H3z".into()], tags: vec!["Process".into()] }), schema: Some("isa95".into()), machine_kinds: vec![TemplateKind { name: "pump".into(), measures: vec!["flow".into(), "pressure".into()] }], sources: vec!["native-mqtt-in".into()], outputs: vec!["native-postgres".into()], rules: vec![StarterRule { name: "Tank high level".into(), sentence: "Flag any tank whose level is above 90 percent for 5 minutes.".into() }], stack: vec!["historian".into()], samples: vec!["Water utility/Plant North/Pump P-101/flow".into()] }] },
         "setup_edits": [
+            SetupEdit::Template { id: "water-wastewater".into(), schema: Some("isa95".into()) },
+            SetupEdit::Stack { starters: vec!["historian".into()] },
             SetupEdit::SiteName { name: "Cork packaging".into() },
             SetupEdit::Schema { pack: "isa95".into() },
             SetupEdit::Add { direction: Direction::In, id: "press-1".into(), adapter: "reader".into(), version: "1.0.0".into() },
@@ -215,6 +312,12 @@ fn samples() -> serde_json::Value {
             SetupEdit::Remove { id: "press-1".into() },
             SetupEdit::Sign {},
         ],
+        "rules": RulesView { view: digest(), items: vec![summary, RuleSummary { id: "low-level".into(), name: "Low level".into(), state: RuleState::Draft, since_ms: None, summary: "For each tank, flag when level is below 5 %".into(), cross_site: false, waiting: false }] },
+        "rule": rule,
+        "rule_changes": [
+            RuleChange::Pause {}, RuleChange::Resume {}, RuleChange::Send { version: 2 }, RuleChange::Discard { version: 2 }, RuleChange::Restore { version: 1 }, RuleChange::Offer { sites: vec!["Dublin bottling".into()] },
+        ],
+        "rule_change": RuleChangeRequest { resource: RuleResource::Rule, candidate: Artifact { id: name("hot-tank"), digest: digest() }, change: RuleChange::Send { version: 2 } },
         "trend": TrendView { series: vec![TrendSeries { signal: SignalRef { source: "press-1".into(), address: "D:100".into() }, width_ms: 60_000, buckets: vec![TrendBucket(1_800_000_000_000, -1.5, 41.25, 20.5, 40.0, 6), TrendBucket(1_800_000_120_000, 2.0, 3.0, 2.5, 3.0, 2)] }] },
         "flows": FlowsView { at_ms: 1_800_000_000_000, sources: vec![SourceFlowView { source: "press-1".into(), window_readings: 600, window_s: 60, reconnects_24h: 2, gaps_24h: 1, missing_ms_24h: 4_500, connected_since_ms: Some(1_799_999_000_000), last_reading_ms: Some(1_799_999_999_000) }], outputs: vec![OutputFlowView { output: "uns".into(), records_per_second: Some(120), acknowledged: Some(4_096), sends: OutputSends { shapes: vec!["kokonoe-json".into()], targets: vec![SendTarget { label: "Topic".into(), value: "plant/cork".into() }], batch_records: Some(500) } }], not_tracked: 0 },
         "kept": [
@@ -224,6 +327,30 @@ fn samples() -> serde_json::Value {
         ],
         "writes": WritesView { points: vec![WritablePoint { alias: "speed-sp".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), minimum: -100, maximum: 100, max_step: 10, ttl_ms: 30_000 }], approvers: 1, waiting: vec![WaitingWrite { id: "w-3".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), value: -5, by: "consumer-a".into(), at_ms: 1_800_000_000_000, expires_ms: 1_800_000_030_000, reason: "slow down".into() }], last: vec![LastWrite { id: "w-1".into(), source: None, address: None, value: None, outcome: WriteOutcome::ManualCheck, at_ms: 1_799_999_000_000 }], not_kept: 0 },
         "trend_query": LookQuery::Trend { signals: vec![SignalRef { source: "press-1".into(), address: "D:100".into() }], from_ms: 1_800_000_000_000, to_ms: 1_800_003_600_000, points: std::num::NonZeroUsize::new(60).unwrap() },
+        "schemas": SchemasView { view: digest(), items: vec![
+            SchemaSummary { id: "data-lake".into(), title: "Data lake".into(), template: "plants.{site}.{equipment}.{signal}".into(), signals: Some(41), outputs: vec!["uns".into()], problem: None },
+            SchemaSummary { id: "oee".into(), title: "OEE".into(), template: "{equipment}/{measure}".into(), signals: None, outputs: vec![], problem: Some("plc-1/D:7 cannot be named: the model has no measure for it".into()) },
+        ] },
+        "schema": SchemaNamesView {
+            schema: SchemaSummary { id: "data-lake".into(), title: "Data lake".into(), template: "plants.{site}.{equipment}.{signal}".into(), signals: Some(41), outputs: vec!["uns".into()], problem: None },
+            text: "id = \"data-lake\"\n".into(),
+            page: Page { items: vec![SchemaName { name: "plants.site_a.vsd_1.output_frequency".into(), signal: SignalRef { source: "plc-1".into(), address: "D:100".into() } }], next: Some(name("plants.site_a.vsd_1.output_frequency")) },
+        },
+        "signal_names": SignalNamesView { signal: SignalRef { source: "plc-1".into(), address: "D:100".into() }, names: vec![SignalName { schema: "data-lake".into(), name: Some("plants.site_a.vsd_1.output_frequency".into()) }, SignalName { schema: "oee".into(), name: None }] },
+        "schema_drafts": [
+            SchemaDraftView { sentence: "Name signals for the data lake, dots, snake case".into(), state: AskState::Drafting, text: None, provider: None, elapsed_ms: 400, problem: None },
+            SchemaDraftView { sentence: "Name signals for the data lake, dots, snake case".into(), state: AskState::Ready, text: Some("id = \"data-lake\"\n".into()), provider: Some("claude-sonnet".into()), elapsed_ms: 3100, problem: None },
+            SchemaDraftView { sentence: "Open valve V-9".into(), state: AskState::Failed, text: None, provider: None, elapsed_ms: 10, problem: Some("Not drafted".into()) },
+        ],
+        "schema_queries": [
+            LookQuery::Schemas {},
+            LookQuery::Schema { id: name("data-lake"), after: None, limit: NonZeroUsize::MIN },
+            LookQuery::SignalNames { signal: SignalRef { source: "plc-1".into(), address: "D:100".into() } },
+        ],
+        "schema_changes": [
+            SchemaChangeRequest { candidate: Artifact { id: name("data-lake"), digest: digest() }, change: SchemaChange::Put { text: "id = \"data-lake\"\n".into() } },
+            SchemaChangeRequest { candidate: Artifact { id: name("oee"), digest: digest() }, change: SchemaChange::Remove {} },
+        ],
         "viewer": ViewerView { person: Some("engineer".into()), role: Some("operator".into()), roles: vec!["operator".into(), "viewer".into()] },
         "setup_change": SetupChange { resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },
         "review": ReviewResult::Ready(Review { digest: digest(), expires_at_ms: 5, approval_required: false }),

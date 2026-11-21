@@ -1,6 +1,12 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
 import type {
+  SchemaDraftView,
+  SchemaName,
+  SchemaNamesView,
+  SchemaSummary,
+  SchemasView,
+  SignalNamesView,
   OutputView,
   RuntimeView,
   MachineView, MachinesView, SiteView, ConnectionView, DestinationView, SiteOverview, MeasureView, MeasuresView,
@@ -25,6 +31,7 @@ import type {
   Review,
   ScreenSettings,
   AdapterChoice,
+  TemplateChoice,
   FlowsView, WritesView, WritablePoint, WaitingWrite, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
@@ -373,6 +380,13 @@ export const setupChoices = object<SetupChoices>({
   schemas: list(object({ id: text, levels: list(text), example: text, in_use: flag })),
   adapters: list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }), presentation: nullable(presentation) })),
   collector: nullable(text),
+  templates: list(object<TemplateChoice>({
+    id: text, label: text, description: text, card: nullable(presentation), schema: nullable(text),
+    machine_kinds: list(object({ name: text, measures: list(text) })),
+    sources: list(text), outputs: list(text),
+    rules: list(object({ name: text, sentence: text })),
+    stack: list(text), samples: list(text),
+  })),
 });
 
 const draftChange = object({ by: text, at_ms: count });
@@ -385,7 +399,7 @@ const draftConnection = object<DraftConnection>({
 
 export const setupDraftView = object<SetupDraftView>({
   view: text,
-  draft: object({ site_name: nullable(text), schema: nullable(text), sources: list(draftConnection), outputs: list(draftConnection), parts: record(draftChange), signed: nullable(object({ by: text, at_ms: count, ok: flag, cause: nullable(text) })), changed: nullable(draftChange) }),
+  draft: object({ site_name: nullable(text), schema: nullable(text), template: nullable(text), stack: list(text), sources: list(draftConnection), outputs: list(draftConnection), parts: record(draftChange), signed: nullable(object({ by: text, at_ms: count, ok: flag, cause: nullable(text) })), changed: nullable(draftChange) }),
 });
 
 export const progress: Decoder<Progress> = (value, path) => {
@@ -453,3 +467,10 @@ export const ruleView = object<RuleView>({
   file: nullable(object({ path: text, text })),
   sites: list(siteFit),
 });
+
+// ---- Custom schemas.
+const schemaSummary = object<SchemaSummary>({ id: text, title: text, template: text, signals: nullable(count), outputs: list(text), problem: nullable(text) });
+export const schemasView = object<SchemasView>({ view: text, items: list(schemaSummary) });
+export const schemaNamesView = object<SchemaNamesView>({ schema: schemaSummary, text, page: page(object<SchemaName>({ name: text, signal: signalRef })) });
+export const signalNamesView = object<SignalNamesView>({ signal: signalRef, names: list(object({ schema: text, name: nullable(text) })) });
+export const schemaDraftView = object<SchemaDraftView>({ sentence: text, state: oneOf(askStates), text: nullable(text), provider: nullable(text), elapsed_ms: count, problem: nullable(text) });

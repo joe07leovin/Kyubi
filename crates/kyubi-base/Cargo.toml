@@ -52,6 +52,7 @@ termtree.workspace = true
 indicatif.workspace = true
 
 [dev-dependencies]
+kyubi-rules-contract.workspace = true
 kyubi-context-contract = { workspace = true, features = ["test-support"] }
 kyubi-command-contract = { workspace = true, features = ["test-support"] }
 kyubi-tui.workspace = true

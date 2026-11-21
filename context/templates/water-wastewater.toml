@@ -1,0 +1,44 @@
+# A standard site template (pack: data). Sample names are EXAMPLE only; everything stays
+# editable in the set-up form. Reviewed by a plant engineer before it ships.
+id = "water-wastewater"
+label = "Water and wastewater"
+description = "ISA-95 with the process pack: pumping stations, mains, tanks and drives."
+schema = "isa95"
+naming = "industrial"
+ontology = "ONT-001"
+sources = ["native-mqtt-in", "native-opcua", "native-dnp3"]
+outputs = ["native-postgres", "native-mqtt"]
+stack = ["historian", "dashboards"]
+samples = ["Water utility/Plant North/Pumping station 1/Pump P-101/flow", "Water utility/Plant North/Clear water tank T-2/level"]
+
+[card]
+icon = ["M8 2.5c2 3 4 5 4 7.5a4 4 0 0 1-8 0c0-2.5 2-4.5 4-7.5z", "M6.5 10.5a1.5 1.5 0 0 0 1.5 1.5"]
+tags = ["Process", "ISA-95"]
+
+[[machine_kinds]]
+name = "pump"
+measures = ["flow", "pressure", "speed", "state", "power"]
+
+[[machine_kinds]]
+name = "tank"
+measures = ["level", "temperature"]
+
+[[machine_kinds]]
+name = "valve"
+measures = ["position", "state"]
+
+[[machine_kinds]]
+name = "analysis"
+measures = ["ph", "conductivity"]
+
+[[rules]]
+name = "Pump running dry"
+sentence = "Flag any pump that is running while its flow is below 5 percent of its usual flow for 2 minutes."
+
+[[rules]]
+name = "Tank high level"
+sentence = "Flag any tank whose level is above 90 percent for 5 minutes."
+
+[[rules]]
+name = "pH out of range"
+sentence = "Flag any pH reading below 6.5 or above 9.5."

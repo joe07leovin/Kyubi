@@ -66,6 +66,20 @@ sealed in a new chain, which is then read back and checked:
 kyubi keys encrypt-copy data\raw data\raw-encrypted
 ```
 
+## Exports, drafts and caches
+
+When the site encrypts, these are encrypted with the same keys:
+- Parquet exports are encrypted in chunks as they are written.
+- The set-up draft and the status cache are encrypted whole.
+
+To give a person or a tool a readable copy:
+
+```powershell
+kyubi keys open-file exports\site-a.parquet C:\temp\site-a.parquet
+```
+
+A cut or changed file does not open.
+
 ## Open the data on another computer
 
 Copy the state folder (with `keyring.json`) and the logs to the new computer, then:

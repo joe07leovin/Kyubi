@@ -190,6 +190,8 @@ impl Pinned {
         let mut hosts = vec![];
         let mut bound = Duration::from_millis(self.policy.shutdown_slack_ms.get());
         let mappings = mapping_rows(&self.configured, &self.mappings, &self.channels.context)?;
+        // Each output names signals in its own schema, when the site gives it one.
+        let schemas = crate::output_schemas::OutputSchemas::prepare(&self.path, &self.mappings)?;
         let site = set_aside_settings(&root)?;
         let site_host = site_settings(&root, kyubi_config::installed_sinks::DESTINATION_HOST_FILE)?;
         // One memory budget for every destination of this host: the top-level setting.
@@ -214,7 +216,7 @@ impl Pinned {
                 launch,
                 provider,
                 &root,
-                mappings.clone(),
+                schemas.rows(&id, &mappings)?,
                 admission.clone(),
                 &self.owners,
             )?;

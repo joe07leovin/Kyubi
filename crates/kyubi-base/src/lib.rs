@@ -10,12 +10,14 @@ mod browse;
 mod business_preview;
 mod cert;
 pub mod channels;
+pub mod deploy_folder;
 mod site_settings;
 // Clap turns doc comments into help text, so documenting every field would change the help.
 pub mod at_rest;
 #[allow(missing_docs)]
 pub mod cli;
 pub mod connections;
+pub mod definitions_log;
 #[path = "../tests/fixtures/demo_plant.rs"]
 mod demo_plant;
 mod demo_reset;
@@ -37,6 +39,7 @@ mod ontology_proposals;
 mod ontology_show;
 pub mod operations;
 mod ops_metrics;
+pub mod output_schemas;
 pub mod role;
 pub mod run;
 mod run_alarms;

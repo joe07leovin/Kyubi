@@ -518,3 +518,128 @@ fn config_plain(dir: &std::path::Path) -> WalConfig {
     .build()
     .unwrap()
 }
+
+fn ring_cipher(dir: &std::path::Path) -> (std::path::PathBuf, std::sync::Arc<SiteCipher>) {
+    let config = site(dir, Some("encrypt = true\nrotate_days = 0\n"));
+    keys(&config).issue_recovery().unwrap();
+    let cipher = std::sync::Arc::new(site_cipher(&config, 1).unwrap().unwrap());
+    (config, cipher)
+}
+
+#[test]
+fn a_file_at_rest_opens_only_for_its_purpose_and_a_plain_one_reads_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_config, cipher) = ring_cipher(dir.path());
+    let sealed = seal_with(&cipher.ring, "setup-draft", b"{\"site\":\"Cork\"}").unwrap();
+    assert!(sealed.starts_with(FILE_MAGIC));
+    assert!(!sealed.windows(4).any(|w| w == b"Cork"));
+    assert_eq!(
+        open_with(&cipher.ring, "setup-draft", &sealed).unwrap(),
+        b"{\"site\":\"Cork\"}"
+    );
+    assert!(open_with(&cipher.ring, "operations.json", &sealed).is_err());
+    let mut changed = sealed.clone();
+    *changed.last_mut().unwrap() ^= 1;
+    assert!(open_with(&cipher.ring, "setup-draft", &changed).is_err());
+    assert_eq!(
+        open_file("setup-draft", b"plain".to_vec()).unwrap(),
+        b"plain"
+    );
+}
+
+#[test]
+fn an_export_is_encrypted_in_chunks_and_a_cut_reordered_or_extended_one_is_refused() {
+    use std::io::Write as _;
+    let dir = tempfile::tempdir().unwrap();
+    let (config, cipher) = ring_cipher(dir.path());
+    let plain: Vec<u8> = (0..(CHUNK * 5 / 2)).map(|i| (i % 251) as u8).collect();
+    let mut writer = SealingWriter::with(cipher.clone(), "export", Vec::new());
+    for part in plain.chunks(70_000) {
+        writer.write_all(part).unwrap();
+    }
+    let sealed = writer.finish().unwrap();
+    let mut opened = Vec::new();
+    open_stream(&cipher.ring, "export", &mut sealed.as_slice(), &mut opened).unwrap();
+    assert_eq!(opened, plain);
+    // Cut before the last chunk, a chunk swapped, bytes after the end: refused.
+    let first = STREAM_MAGIC.len()
+        + 4
+        + u32::from_be_bytes(
+            sealed[STREAM_MAGIC.len()..STREAM_MAGIC.len() + 4]
+                .try_into()
+                .unwrap(),
+        ) as usize;
+    let cut = &sealed[..first];
+    assert!(open_stream(&cipher.ring, "export", &mut &cut[..], &mut Vec::new()).is_err());
+    let mut extended = sealed.clone();
+    extended.push(0);
+    assert!(
+        open_stream(
+            &cipher.ring,
+            "export",
+            &mut extended.as_slice(),
+            &mut Vec::new()
+        )
+        .is_err()
+    );
+    let second_len = u32::from_be_bytes(sealed[first..first + 4].try_into().unwrap()) as usize;
+    let second = first + 4 + second_len;
+    let mut swapped = sealed[..STREAM_MAGIC.len()].to_vec();
+    swapped.extend_from_slice(&sealed[first..second]);
+    swapped.extend_from_slice(&sealed[STREAM_MAGIC.len()..first]);
+    swapped.extend_from_slice(&sealed[second..]);
+    assert!(
+        open_stream(
+            &cipher.ring,
+            "export",
+            &mut swapped.as_slice(),
+            &mut Vec::new()
+        )
+        .is_err()
+    );
+    // `kyubi keys open-file` gives a person the readable copy.
+    let file = dir.path().join("export.parquet");
+    std::fs::write(&file, &sealed).unwrap();
+    let readable = dir.path().join("readable.parquet");
+    let said = run(
+        &config,
+        crate::cli::KeysCommand::OpenFile {
+            from: file,
+            to: readable.clone(),
+            purpose: "export".into(),
+        },
+    )
+    .unwrap();
+    assert!(said.contains("readable copy"), "{said}");
+    assert_eq!(std::fs::read(readable).unwrap(), plain);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_rules_log_stays_sealed_whatever_the_cipher() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_config, cipher) = ring_cipher(dir.path());
+    let log = kyubi_core::LogId {
+        edge: kyubi_core::EdgeId::new("edge-a").unwrap(),
+        kind: kyubi_core::LogKind::Rules,
+    };
+    let wal = WalConfig::builder(
+        dir.path().join("rules"),
+        log,
+        LogMode::Sealing,
+        Arc::new(crate::log_view::NoAlarms),
+    )
+    .cipher(cipher)
+    .build()
+    .unwrap();
+    let mut writer = WalWriter::<Sealing>::open(wal).await.unwrap();
+    let record = kyubi_core::Record::of(&kyubi_rules_contract::rules::RulesRecord::Tick(
+        kyubi_rules_contract::rules::Tick {
+            event_time: 1,
+            positions: vec![],
+        },
+    ))
+    .unwrap();
+    let sealed = writer.append(vec![record.clone()]).await.unwrap();
+    writer.close().await.unwrap();
+    assert_eq!(sealed[0].record(), &record);
+}
