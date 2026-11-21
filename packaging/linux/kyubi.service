@@ -15,7 +15,8 @@ RequiresMountsFor={data}
 AssertPathIsDirectory={data}/raw
 
 [Service]
-Type=exec
+# Simple, not exec: systemd 239 (RHEL 8), the oldest we support, has no Type=exec.
+Type=simple
 User={user}
 Group={user}
 WorkingDirectory={data}

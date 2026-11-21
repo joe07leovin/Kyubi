@@ -306,3 +306,47 @@ fn stop_child(child: &mut Child, wait: Duration, line: &dyn Fn(&str)) -> anyhow:
     child.kill()?;
     Ok(child.wait()?.code().unwrap_or(1))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    /// The one unsafe block: a child on its own hidden console stops by Ctrl+C, well before
+    /// the deadline, without being ended hard, and this process (the host) keeps running.
+    #[test]
+    fn a_run_on_its_own_console_stops_by_ctrl_c_and_the_host_survives() {
+        // `ping` stops at Ctrl+C; left alone it would run for a minute.
+        let mut child = Command::new("ping")
+            .args(["-n", "60", "127.0.0.1"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .unwrap();
+        // Give the child time to set up its console and its Ctrl+C handling.
+        std::thread::sleep(Duration::from_secs(1));
+        let lines = RefCell::new(Vec::new());
+        let started = Instant::now();
+        stop_child(&mut child, Duration::from_secs(20), &|text| {
+            lines.borrow_mut().push(text.to_owned());
+        })
+        .unwrap();
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "stopped by Ctrl+C, not by the deadline: {:?}",
+            lines.borrow()
+        );
+        assert!(
+            lines
+                .borrow()
+                .iter()
+                .all(|line| !line.contains("ending it hard")),
+            "{:?}",
+            lines.borrow()
+        );
+        // Still here: the event stopped the child, never this process.
+        assert!(child.try_wait().unwrap().is_some());
+    }
+}

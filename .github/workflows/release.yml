@@ -48,18 +48,34 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.profile }}
+      - name: Linux C library baseline (packaging/places.toml)
+        if: runner.os == 'Linux'
+        # Linked against the oldest glibc we support, so one Linux build runs from RHEL 8 and
+        # Ubuntu 20.04 on; zig is the linker that targets it.
+        run: |
+          python3 -m pip install --user ziglang==0.13.0
+          cargo install --locked cargo-zigbuild --version 0.24.1
+          $target = python3 tools/package_install.py target --arch ${{ matrix.platform.arch }}
+          "CARGO_BUILD_COMMAND=zigbuild" >> $env:GITHUB_ENV
+          "BUILD_TARGET=$target" >> $env:GITHUB_ENV
+          "BUILT=target/$($target -replace '\.[0-9.]+$', '')/release" >> $env:GITHUB_ENV
       - name: Build release executable for the install profile
         run: |
-          python tools/profile.py build $env:PROFILE -- --release --bin kyubi
+          $build = if ($env:CARGO_BUILD_COMMAND) { $env:CARGO_BUILD_COMMAND } else { 'build' }
+          $target = if ($env:BUILD_TARGET) { @('--target', $env:BUILD_TARGET) } else { @() }
+          $features = python tools/profile.py features $env:PROFILE
+          $roles = if ($features) { @('--features', $features) } else { @() }
+          cargo $build --locked --release -p kyubi-bin --no-default-features @roles --bin kyubi @target
           if ($LASTEXITCODE) { throw 'Could not build the profile' }
-          cargo build --locked --release -p kyubi-connectors --bin kyubi-opcua-adapter
+          cargo $build --locked --release -p kyubi-connectors --bin kyubi-opcua-adapter @target
           if ($LASTEXITCODE) { throw 'Could not build the default adapter' }
+          if (-not $env:BUILT) { "BUILT=target/release" >> $env:GITHUB_ENV }
       - name: Prepare pinned default adapter repository
         run: |
           $suffix = [IO.Path]::GetExtension($env:EXECUTABLE)
-          ./connectors/native-opcua/package.ps1 -Executable "./target/release/kyubi-opcua-adapter$suffix" -Output ./target/release/packages/native-source -DistributionDefault
+          ./connectors/native-opcua/package.ps1 -Executable "./$env:BUILT/kyubi-opcua-adapter$suffix" -Output ./target/release/packages/native-source -DistributionDefault
       - name: Package and test the extracted executable
-        run: ./tools/package-release.ps1 -Executable "./target/release/$env:EXECUTABLE" -Packages ./target/release/packages -Platform $env:PLATFORM -Profile $env:PROFILE -Output ./dist
+        run: ./tools/package-release.ps1 -Executable "./$env:BUILT/$env:EXECUTABLE" -Packages ./target/release/packages -Platform $env:PLATFORM -Profile $env:PROFILE -Output ./dist
       - name: Software bill of materials
         run: |
           cargo install --locked cargo-cyclonedx --version 0.5.10
@@ -114,7 +130,8 @@ jobs:
         # As root: the checks hand their data folders to the installed service's account.
         run: |
           cargo build --locked -p native-http-in
-          sudo -E python3 packaging/tests/linux_check.py --archive "dist/kyubi-$env:PROFILE-$env:PLATFORM.tar.gz" --profile $env:PROFILE --disk "$env:RUNNER_TEMP"
+          cargo zigbuild --locked --release -p native-http-in --target $env:BUILD_TARGET
+          sudo -E python3 packaging/tests/linux_check.py --archive "dist/kyubi-$env:PROFILE-$env:PLATFORM.tar.gz" --adapter "$env:BUILT/native-http-in" --profile $env:PROFILE --disk "$env:RUNNER_TEMP"
           if ($LASTEXITCODE) { throw 'The Linux install check failed' }
           sudo -E python3 packaging/tests/container_check.py --archive "dist/kyubi-$env:PROFILE-$env:PLATFORM.tar.gz" --profile $env:PROFILE --disk "$env:RUNNER_TEMP"
           if ($LASTEXITCODE) { throw 'The container check failed' }

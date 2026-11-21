@@ -7,6 +7,7 @@ Kyubi lives. Nothing here names a folder, account or limit of its own.
     python3 tools/package_install.py linux   --archive kyubi-linux-x64.tar.gz --profile edge --version 0.1.0 --out dist
     python3 tools/package_install.py image   --archive kyubi-linux-x64.tar.gz --profile edge --context build/image
     python3 tools/package_install.py chart   --profile edge --version 0.1.0 --out dist
+    python3 tools/package_install.py target  --arch x64     # the Rust target for the glibc baseline
     python3 tools/package_install.py windows --folder extracted-zip --profile edge --version 0.1.0 --out dist
 
 `linux` makes a .deb and an .rpm (dpkg-deb, rpmbuild), `image` prepares the container build
@@ -87,6 +88,20 @@ def needed_glibc(program: Path) -> str | None:
     versions = {tuple(int(part) for part in found.split("."))
                 for found in re.findall(r"GLIBC_([0-9]+(?:\.[0-9]+)+)", symbols)}
     return ".".join(map(str, max(versions))) if versions else None
+
+
+def version_key(text: str) -> tuple:
+    return tuple(int(part) for part in text.split("."))
+
+
+def zig_target(arch: str) -> str:
+    """The Rust target that links against the baseline C library, for cargo-zigbuild."""
+    machine = {"x64": "x86_64", "arm64": "aarch64"}[arch]
+    return f"{machine}-unknown-linux-gnu.{places()['linux']['glibc']}"
+
+
+def target(args) -> None:
+    print(zig_target(args.arch))
 
 
 def digest(path: Path) -> None:
@@ -204,6 +219,12 @@ def linux(args) -> None:
     try:
         stage_linux(Path(args.archive).resolve(), stage, values)
         glibc = needed_glibc(stage / values["program"].lstrip("/") / "kyubi")
+        baseline = values["glibc"]
+        if glibc and version_key(glibc) > version_key(baseline):
+            raise SystemExit(
+                f"package_install: the program needs glibc {glibc}, newer than the baseline {baseline} "
+                f"in packaging/places.toml; build it with `cargo zigbuild --target "
+                f"{zig_target(args.arch)}` (see `package_install.py target`)")
         if glibc:
             values["deb_libc"] = f"libc6 (>= {glibc})"
             values["rpm_libc"] = f"glibc >= {glibc}"
@@ -285,6 +306,8 @@ def windows(args) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     forms = parser.add_subparsers(dest="form", required=True)
+    baseline = forms.add_parser("target", help="the Rust target for the Linux C library baseline")
+    baseline.add_argument("--arch", choices=sorted(ARCHITECTURES), default="x64")
     for name in ("linux", "image", "chart", "windows"):
         form = forms.add_parser(name)
         form.add_argument("--profile", required=True)
@@ -302,6 +325,9 @@ def main() -> int:
         if name == "linux":
             form.add_argument("--arch", choices=sorted(ARCHITECTURES), default="x64")
     args = parser.parse_args()
+    if args.form == "target":
+        target(args)
+        return 0
     checked(args.profile, "profile")
     if args.profile not in profiles():
         raise SystemExit(f"package_install: unknown profile {args.profile!r}; known: {sorted(profiles())}")

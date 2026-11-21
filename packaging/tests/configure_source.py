@@ -34,9 +34,17 @@ def main():
                         "folder; on Windows the folder's own permissions apply")
     parser.add_argument("--work", required=True)
     parser.add_argument("--state", required=True, help="the installed data folder")
+    parser.add_argument("--artifact", help="the package's program to install instead of the smoke "
+                        "case's own build (one built for the machine's C library)")
     args = parser.parse_args()
     cases = tomllib.loads((ROOT / "connectors" / args.case / "smoke.toml").read_text())["case"]
     case = next(item for item in cases if item["id"] == args.case)
+    if args.artifact:
+        built = case["artifact"]
+        case = {key: ([args.artifact if word == built else word for word in value]
+                      if key.endswith("_command") and isinstance(value, list) else value)
+                for key, value in case.items()}
+        case["artifact"] = args.artifact
     work = Path(args.work)
     # Emptied, not replaced: the folder may be mounted into a container at the same path.
     work.mkdir(parents=True, exist_ok=True)

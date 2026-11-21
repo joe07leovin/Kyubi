@@ -186,6 +186,8 @@ Next, in this order:
 | 41 | Readings already sent by a machine but not yet sealed are lost when Kyubi crashes (about 3 s behind at 2,000 points). Declared, not silent, but avoidable: after a restart, ask the OPC UA server to resend what its subscription still holds. | WAITING | own task |
 | 42 | With 20,000 points Kyubi becomes ready but cannot keep up with the load in the stress case. | WAITING | own task |
 | 43 | On Windows the stress tool can fail reading Kyubi's status file while Kyubi writes it (Permission denied). | WAITING | stress tool, small |
+| 44 | When the configured log folder is missing (a data disk that did not mount, a folder moved away), `kyubi run` starts a new, empty log there without asking, so readings go to a new chain beside the old one. The Linux service refuses to start in that case (its unit checks the folder); the container, Helm and Windows forms rely on the data volume being there. Found by the install lane, 2026-11-21. | WAITING | core split (log open), then the other install forms |
+| 45 | When the log folder exists but no longer takes new files (owner or permissions changed), Kyubi keeps running and logs "could not update ACKED; will retry" about 5 times a second instead of stopping once with the reason. Found by the install lane, 2026-11-21. | WAITING | core split (kyubi-wal) |
 | 16 | Rules, cloud copy and multi-site are not built yet; their bad-day behaviour is undefined. | WAITING | later, with those features |
 
 ## From the design review (2026-11-14, read of the code; the stress tool must confirm each)

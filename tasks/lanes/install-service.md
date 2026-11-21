@@ -75,6 +75,68 @@ unit starts under Podman. Result lists each form with its size and the test that
 
 ## Result
 
+### Review 1 rework (reviewer 2026-11-21)
+1. Older Linux: the Linux release is now linked against glibc 2.28, a baseline that is data
+   (packaging/places.toml `[linux] glibc`). release.yml builds Linux with cargo-zigbuild 0.24.1
+   and zig 0.13.0 (both MIT, build tools only) for `<arch>-unknown-linux-gnu.2.28`;
+   `tools/package_install.py target --arch` names the target. package_install.py refuses a
+   program that asks for a newer glibc than the baseline and names the fix. The packages
+   declare `libc6 (>= 2.28)` / `glibc >= 2.28`, read from the binary. The unit is
+   `Type=simple`, because systemd 239 (RHEL 8) has no `Type=exec`; postinst takes the edge id
+   from `uname -n` (minimal RHEL 8 has no `hostname`). Oldest distributions named and tested,
+   with the whole service flow: RHEL 8 (UBI 8 init: glibc 2.28, systemd 239, .rpm) and Ubuntu
+   20.04 (glibc 2.31, systemd 245, .deb). Newest, install and remove: RHEL 10 and Ubuntu 24.04.
+   Debian 10 has the same glibc 2.28 but could not be tested here: archive.debian.org is
+   blocked, so systemd cannot be added to its image. The check now drives each machine from
+   this host (the source is set up through `podman exec`, the producer runs here), so a test
+   machine needs nothing but systemd.
+2. The Windows Ctrl+C call stays in one `#[allow(unsafe_code)]` module with its SAFETY comment,
+   as kyubi-fs does. It now has a test,
+   `service::windows::tests::a_run_on_its_own_console_stops_by_ctrl_c_and_the_host_survives`:
+   a `ping -n 60` child on its own hidden console stops by Ctrl+C well inside the 20 s deadline,
+   is not ended hard, and the test process survives. Built and clippy-clean for
+   x86_64-pc-windows-msvc here; it runs on Windows only (laptop, release.yml Windows job).
+3. The two log-folder faults are known holes 44 and 45 (tasks/known-holes.md), not fixed here.
+   The Linux unit's refusal of a missing log folder stays and is tested on all four systems.
+
+Linux check, glibc-2.28 build (`linux_check.py --archive ... --adapter ...`): LINUX CHECK
+PASSED, 92 s in total.
+
+| Step | RHEL 8 (.rpm) | Ubuntu 20.04 (.deb) |
+| --- | ---: | ---: |
+| install | 2.0 | 2.4 |
+| source | 1.2 | 1.2 |
+| start: readings sealed | 4.8 | 4.9 |
+| stop while readings arrive: no gap, log verifies | 0.8 | 0.9 |
+| kill -9, systemd starts it again: no gap | 15.4 | 16.2 |
+| reboot: back by itself, no gap | 3.7 | 3.6 |
+| missing log folder: refused, no new log, folder named | 1.9 | 1.6 |
+| remove keeps the data | 1.1 | 1.3 |
+
+Newest systems: RHEL 10 install 3.0 s, remove 1.4 s; Ubuntu 24.04 install 2.3 s, remove 1.4 s.
+Building both packages took 15 s. Container check on the 2.28 archive: CONTAINER CHECK PASSED (image 101.2 MB;
+non-root, read-only root, stop 1.1 s and kill 6.6 s with no gap, Quadlet, Helm 3.1 s).
+Sizes, glibc-2.28 build, edge profile, x64: kyubi 20.4 MB, .deb 5.4 MB, .rpm 8.0 MB.
+
+Affected run after the rework (`python3 tools/affected.py`; all 72 crates because Cargo.lock
+differs from main; `USER` and a duckdb Python set; 2,981 s; on the working tree, so the head
+shown is the parent):
+```text
+changed files: 40; touched crates: 72; affected: 72
+== fmt: ok
+== clippy: ok
+== architecture: ok
+error: 1 target failed:
+    `-p kyubi-base --lib`
+== tests: FAILED
+AFFECTED RUN FAILED: base origin/main, 72 crates, head 2d478353
+```
+The one failure is the expected storage refusal,
+`run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked`
+(`UnsafeStorage { filesystem: "ntfs" }`); the storage check is unchanged.
+
+### First build (2026-11-20)
+
 Built in the cloud (Linux, ext4, 4 cores) on branch main-work/install-service. Nothing in
 kyubi-core, kyubi-base, kyubi-wal or any crate the core split moves.
 
@@ -204,14 +266,11 @@ Load and security (rules 14), per Brief line:
   runtime's limits.
 
 Problems (found, not fixed in this lane):
-1. The release program needs glibc 2.38 or newer (built on Ubuntu 24.04), so it does not run
-   on RHEL 9, Rocky 9 or Debian 12. The packages now refuse those systems with the reason. To
-   support them, the Linux release must be built against an older C library (an older build
-   host, a zig-pinned glibc, or musl). Owner's choice.
-2. kyubi-wal (core-split area): when the log folder exists but cannot take new files, Kyubi keeps
+1. FIXED in review 1: the Linux release needed glibc 2.38 or newer; it now builds against 2.28.
+2. Now known hole 45. kyubi-wal (core-split area): when the log folder exists but cannot take new files, Kyubi keeps
    running and logs "could not update ACKED; will retry" about 5 times a second, instead of
    stopping once with the reason.
-3. kyubi-base (core-split area): `kyubi run` starts a new log without asking when the
+3. Now known hole 44. kyubi-base (core-split area): `kyubi run` starts a new log without asking when the
    configured log folder is missing. The systemd unit now guards this. The container, Helm and
    Windows forms rely on the volume being there.
 4. `kubeconform` (Kubernetes manifest schema check) could not be fetched here (ghcr.io is

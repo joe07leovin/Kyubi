@@ -18,12 +18,22 @@ Places: program `/usr/lib/kyubi` (Windows `C:\Program Files\Kyubi`), data `/var/
 
 ## Try it on Linux (a disposable machine, with Podman)
 
+The Linux release is linked against an old C library (glibc 2.28), so one build runs on RHEL 8,
+Ubuntu 20.04 and everything newer. Zig does the linking. Install it once:
+
+```sh
+python3 -m pip install --user ziglang==0.13.0
+cargo install --locked cargo-zigbuild --version 0.24.1
+```
+
 Build the edge profile and the packages from it, from the repository root:
 
 ```sh
-python3 tools/profile.py build edge -- --release
+TARGET=$(python3 tools/package_install.py target --arch x64)     # x86_64-unknown-linux-gnu.2.28
+cargo zigbuild --locked --release -p kyubi-bin --no-default-features --bin kyubi --target $TARGET
+cargo zigbuild --locked --release -p native-http-in --target $TARGET
 cargo build --locked -p native-http-in
-mkdir -p build/rel/adapters && cp target/release/kyubi docs/install.md build/rel/
+mkdir -p build/rel/adapters && cp target/x86_64-unknown-linux-gnu/release/kyubi docs/install.md build/rel/
 tar -czf build/kyubi-edge-linux-x64.tar.gz -C build/rel .
 python3 tools/package_install.py linux --archive build/kyubi-edge-linux-x64.tar.gz --profile edge --version 0.1.0 --out build/dist
 ```
@@ -31,29 +41,34 @@ python3 tools/package_install.py linux --archive build/kyubi-edge-linux-x64.tar.
 The last command ends with:
 
 ```text
-kyubi-edge_0.1.0_amd64.deb  6140320 bytes
-kyubi-edge-0.1.0.x86_64.rpm  9012980 bytes
+needs glibc 2.28 or newer
+kyubi-edge_0.1.0_amd64.deb  5449732 bytes
+kyubi-edge-0.1.0.x86_64.rpm  7994661 bytes
 ```
 
-(sizes differ a little by build). Now install them on throw-away machines that boot systemd, feed
-the service readings from the HTTP simulator, stop it, kill it, reboot it and remove it:
+(sizes differ a little by build). Now install them on throw-away machines that boot systemd:
+RHEL 8 and Ubuntu 20.04, the oldest we support, get the whole service tested (readings from the
+HTTP simulator, stop, kill, reboot, a missing log folder, remove); RHEL 10 and Ubuntu 24.04 get
+install and remove:
 
 ```sh
-sudo python3 packaging/tests/linux_check.py --archive build/kyubi-edge-linux-x64.tar.gz --profile edge
+sudo python3 packaging/tests/linux_check.py --archive build/kyubi-edge-linux-x64.tar.gz \
+    --adapter target/x86_64-unknown-linux-gnu/release/native-http-in
 ```
 
 Each step prints `ok` and its time; the run ends with:
 
 ```text
-ok  stop while readings arrive  0.7 s
-    sealed 1..51, no gap, log verifies
-ok  kill hard, started again by systemd  16.0 s
-ok  reboot: the service comes back  4.9 s
+ok  kill hard, started again by systemd (Ubuntu 20.04, .deb)  16.2 s
+    sealed 1..64 across the reboot, no gap, log verifies
+ok  reboot: the service comes back (Ubuntu 20.04, .deb)  3.6 s
     refused: AssertPathIsDirectory=/var/lib/kyubi/raw was not met
-ok  remove and purge keep the data  1.4 s
-ok  install (.rpm, RHEL 10)  2.0 s
-    refused: glibc >= 2.39 is needed by kyubi-0.1.0-1.x86_64
-ok  too old a system (RHEL 9) is refused with its reason  0.3 s
+ok  missing log folder: no start, no new log, says why (Ubuntu 20.04, .deb)  1.6 s
+ok  remove keeps the data (Ubuntu 20.04, .deb)  1.3 s
+ok  install (RHEL 10, .rpm)  3.0 s
+ok  remove keeps the data (RHEL 10, .rpm)  1.4 s
+ok  install (Ubuntu 24.04, .deb)  2.3 s
+ok  remove keeps the data (Ubuntu 24.04, .deb)  1.4 s
 LINUX CHECK PASSED
 ```
 
@@ -94,9 +109,10 @@ By hand: run the installer, set up a source, then `sc start kyubi`; `kyubi servi
   stopped trying. Read `journalctl -u kyubi`, fix the cause, then `systemctl reset-failed kyubi`.
 - The log refuses its folder (`... is on overlay, which is not trusted with durability`): the data
   folder is on a container's own file system or in memory. Give it a real disk (a volume).
-- `glibc >= 2.39 is needed` (rpm) or `libc6 (>= 2.39)` (apt): the system's C library is older than
-  the program needs (RHEL 9, Debian 12). Use a newer system; the package refuses rather than
-  installing a service that cannot start.
+- `glibc >= 2.28 is needed` (rpm) or `libc6 (>= 2.28)` (apt): the system is older than RHEL 8 or
+  Debian 10. The package refuses rather than installing a service that cannot start.
+- `package_install: the program needs glibc 2.39, newer than the baseline 2.28`: the program was
+  built with plain `cargo build` on a new system. Build it with `cargo zigbuild` as above.
 - `kyubi service ...` on Linux answers that the service is the systemd unit: use `systemctl`.
 - Uninstalling keeps `/var/lib/kyubi`, `/etc/kyubi` and `/var/log/kyubi` (Windows: the three
   `C:\ProgramData\Kyubi` folders, unless you answer Yes when asked). Delete them by hand only when
