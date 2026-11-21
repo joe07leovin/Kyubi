@@ -228,7 +228,7 @@ mod tests {
         .unwrap();
         std::fs::create_dir_all(super::dir(&config)).unwrap();
         std::fs::write(
-            super::dir(&config).join("lake.toml"),
+            super::dir(&config).join("data-lake.toml"),
             "id = \"data-lake\"\ntitle = \"Data lake\"\ntemplate = \"plants.{site}.{equipment}.{signal}\"\ncase = \"snake\"\nmax_bytes = 64\n",
         )
         .unwrap();
@@ -284,4 +284,183 @@ mod tests {
         let none = OutputSchemas::prepare(&dir.path().join("channels.toml"), &clash).unwrap();
         assert!(none.names_for("uns").is_none());
     }
+}
+
+/// The site's schemas as the screens read them: each schema with its names (or why it cannot
+/// name every confirmed signal) and the outputs that send in it.
+#[derive(Debug, Default)]
+pub struct SiteSchemas {
+    /// A digest of the settings and every schema file: a change made on another is stale.
+    pub view: [u8; 32],
+    /// Each schema, with its names or its problem.
+    pub schemas: BTreeMap<String, (Schema, Result<Names, String>, String)>,
+    /// Output id = schema id.
+    pub outputs: BTreeMap<String, String>,
+}
+
+fn view_digest(config: &Path) -> Result<[u8; 32]> {
+    use sha2::{Digest as _, Sha256};
+    let mut digest = Sha256::new();
+    if let Ok(bytes) = std::fs::read(file(config)) {
+        digest.update(&bytes);
+    }
+    if let Ok(entries) = std::fs::read_dir(dir(config)) {
+        let mut paths: Vec<_> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
+        paths.sort();
+        for path in paths {
+            digest.update(
+                path.file_name()
+                    .map(|n| n.as_encoded_bytes())
+                    .unwrap_or_default(),
+            );
+            digest.update(std::fs::read(&path)?);
+        }
+    }
+    Ok(digest.finalize().into())
+}
+
+/// The confirmed mappings the site's outputs are named from.
+fn confirmed(config: &Path) -> Result<Vec<ChannelMapping>> {
+    let channels = crate::workspace::load(config)?;
+    let configured = crate::workspace::sources(&channels);
+    crate::mapping_bundle::current(&crate::state::store(config))
+        .and_then(|b| crate::log_view::mappings_at(&b.mapping, &channels, &configured))
+}
+
+/// Read the site's schemas and name the confirmed model in each.
+///
+/// # Errors
+/// The settings, a schema file or the stored mapping cannot be read.
+pub fn site(config: &Path) -> Result<SiteSchemas> {
+    let Some(settings) = settings(config)? else {
+        return Ok(SiteSchemas {
+            view: view_digest(config)?,
+            ..SiteSchemas::default()
+        });
+    };
+    let mappings: Vec<ChannelMapping> = confirmed(config)?
+        .into_iter()
+        .filter(|m| m.path.is_some())
+        .collect();
+    let mut schemas = BTreeMap::new();
+    for (id, schema) in custom_schema::read_dir(
+        &dir(config),
+        settings.limits.schemas,
+        settings.limits.file_bytes,
+    )? {
+        let names = Names::build(&schema, &mappings).map_err(|e| e.to_string());
+        let text =
+            std::fs::read_to_string(dir(config).join(format!("{id}.toml"))).unwrap_or_default();
+        schemas.insert(id, (schema, names, text));
+    }
+    Ok(SiteSchemas {
+        view: view_digest(config)?,
+        schemas,
+        outputs: settings.outputs,
+    })
+}
+
+/// Why a schema change is refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ChangeRefused {
+    /// The schemas changed since the view the change was made on.
+    #[error("the schemas changed since they were read")]
+    Stale,
+    /// No such schema.
+    #[error("no schema {0}")]
+    Unknown(String),
+    /// The text is not a schema, names another id, or cannot name every confirmed signal.
+    #[error("{0}")]
+    Invalid(String),
+    /// An output sends in it.
+    #[error("output {0} sends in it")]
+    InUse(String),
+    /// The site has no schemas settings, or a file cannot be written.
+    #[error("{0}")]
+    Unavailable(String),
+}
+
+/// What a change will do, checked on the view `view`; nothing is written.
+///
+/// # Errors
+/// As [`ChangeRefused`].
+pub fn check(
+    config: &Path,
+    view: &[u8; 32],
+    id: &str,
+    put: Option<&str>,
+) -> Result<(), ChangeRefused> {
+    let site = site(config).map_err(|e| ChangeRefused::Unavailable(format!("{e:#}")))?;
+    if &site.view != view {
+        return Err(ChangeRefused::Stale);
+    }
+    if settings(config).ok().flatten().is_none() {
+        return Err(ChangeRefused::Unavailable(format!(
+            "{} is missing",
+            file(config).display()
+        )));
+    }
+    match put {
+        Some(text) => {
+            let schema = Schema::parse(text).map_err(|e| ChangeRefused::Invalid(e.to_string()))?;
+            if schema.id != id {
+                return Err(ChangeRefused::Invalid(format!(
+                    "the text names the schema {}, not {id}",
+                    schema.id
+                )));
+            }
+            let limits = settings(config).ok().flatten().map(|s| s.limits);
+            if let Some(limits) = limits {
+                if text.len() > limits.file_bytes {
+                    return Err(ChangeRefused::Invalid(format!(
+                        "over {} bytes",
+                        limits.file_bytes
+                    )));
+                }
+                if !site.schemas.contains_key(id) && site.schemas.len() >= limits.schemas {
+                    return Err(ChangeRefused::Invalid(format!(
+                        "more than {} schemas",
+                        limits.schemas
+                    )));
+                }
+            }
+            let mappings: Vec<ChannelMapping> = confirmed(config)
+                .map_err(|e| ChangeRefused::Unavailable(format!("{e:#}")))?
+                .into_iter()
+                .filter(|m| m.path.is_some())
+                .collect();
+            Names::build(&schema, &mappings).map_err(|e| ChangeRefused::Invalid(e.to_string()))?;
+            Ok(())
+        }
+        None => {
+            if !site.schemas.contains_key(id) {
+                return Err(ChangeRefused::Unknown(id.into()));
+            }
+            match site.outputs.iter().find(|(_, s)| s.as_str() == id) {
+                Some((output, _)) => Err(ChangeRefused::InUse(output.clone())),
+                None => Ok(()),
+            }
+        }
+    }
+}
+
+/// Check the change again on `view`, then write it (`put` the text, or remove the schema).
+///
+/// # Errors
+/// As [`check`], or the file cannot be written.
+pub fn apply(
+    config: &Path,
+    view: &[u8; 32],
+    id: &str,
+    put: Option<&str>,
+) -> Result<(), ChangeRefused> {
+    check(config, view, id, put)?;
+    let path = dir(config).join(format!("{id}.toml"));
+    let written = match put {
+        Some(text) => std::fs::create_dir_all(dir(config))
+            .map_err(anyhow::Error::from)
+            .and_then(|()| crate::mapping_export::write_atomically(&path, text.as_bytes())),
+        None => std::fs::remove_file(&path).map_err(anyhow::Error::from),
+    };
+    written.map_err(|e| ChangeRefused::Unavailable(format!("{e:#}")))
 }

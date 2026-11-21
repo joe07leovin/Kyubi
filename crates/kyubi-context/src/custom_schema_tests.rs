@@ -213,7 +213,7 @@ fn a_folder_of_schemas_is_read_bounded_and_ids_are_unique() {
             .unwrap()
             .is_empty()
     );
-    std::fs::write(dir.path().join("a.toml"), LAKE).unwrap();
+    std::fs::write(dir.path().join("data-lake.toml"), LAKE).unwrap();
     assert_eq!(read_dir(dir.path(), 8, 4096).unwrap().len(), 1);
     assert!(
         read_dir(dir.path(), 8, 10)
@@ -226,7 +226,7 @@ fn a_folder_of_schemas_is_read_bounded_and_ids_are_unique() {
         read_dir(dir.path(), 8, 4096)
             .unwrap_err()
             .to_string()
-            .contains("second schema")
+            .contains("name it data-lake.toml")
     );
     assert!(
         read_dir(dir.path(), 1, 4096)

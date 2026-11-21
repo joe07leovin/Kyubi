@@ -318,6 +318,12 @@ pub fn read_dir(
     }
     for path in paths {
         let schema = Schema::read(&path, max_file_bytes)?;
+        if path.file_stem().and_then(|s| s.to_str()) != Some(schema.id.as_str()) {
+            return Err(SchemaError::File {
+                file: path.display().to_string(),
+                reason: format!("holds the schema {}; name it {}.toml", schema.id, schema.id),
+            });
+        }
         if schemas.contains_key(&schema.id) {
             return Err(SchemaError::File {
                 file: path.display().to_string(),

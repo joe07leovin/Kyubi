@@ -1991,3 +1991,6 @@ fn trend_history_is_answered_from_the_sealed_log_and_hostile_queries_are_refused
         );
     });
 }
+
+#[path = "front_door_schemas_tests.rs"]
+mod schemas;

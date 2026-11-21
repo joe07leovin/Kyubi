@@ -46,6 +46,8 @@ pub struct Engine {
     pub act: Option<Arc<dyn Act>>,
     /// Reviewed movement/verification.
     pub move_data: Option<Arc<dyn MoveData>>,
+    /// Reviewed schema changes (`/v1/schemas/*`), under the context group's rights.
+    pub schemas: Option<Arc<dyn kyubi_engine_api::Schemas>>,
     /// Drafting rules from a sentence (Ask); a draft never runs.
     pub ask: Option<Arc<dyn AskRules>>,
 }
@@ -392,7 +394,8 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     let group = match parts[2] {
         "run" => Group::Run,
         "set-up" => Group::SetUp,
-        "context" => Group::Context,
+        // Schemas name the site's model: the context group's rights, the schemas port.
+        "context" | "schemas" => Group::Context,
         "act" => Group::Act,
         "move-data" => Group::MoveData,
         _ => return Err(Error::NotFound),
@@ -400,7 +403,9 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     let phase = match parts[3] {
         "review" => Phase::Review,
         "apply" => Phase::Apply,
-        "inspect" if matches!(group, Group::SetUp | Group::Context) => Phase::Read,
+        "inspect" if matches!(group, Group::SetUp | Group::Context) && parts[2] != "schemas" => {
+            Phase::Read
+        }
         _ => return Err(Error::NotFound),
     };
     Ok((group, phase))
@@ -738,6 +743,12 @@ async fn dispatch(
             }
         }};
     }
+    if path.starts_with("/v1/schemas/") {
+        return change!(
+            shared.engine.schemas,
+            decode::<kyubi_engine_api::SchemaChangeRequest>(&bytes)?
+        );
+    }
     match group {
         Group::Run => change!(shared.engine.run, decode::<RunChange>(&bytes)?),
         Group::SetUp => change!(shared.engine.setup, decode::<SetupChange>(&bytes)?),
@@ -809,4 +820,27 @@ fn command(caller: &Caller, bytes: &[u8]) -> Result<kyubi_core::command::Command
         },
     )
     .map_err(|_| Error::InvalidRequest)
+}
+
+#[cfg(test)]
+mod schema_routes {
+    use super::*;
+
+    #[test]
+    fn schema_changes_take_the_context_groups_rights_and_have_no_inspect() {
+        for (path, phase) in [
+            ("/v1/schemas/review", Phase::Review),
+            ("/v1/schemas/apply", Phase::Apply),
+        ] {
+            assert_eq!(route(path, &Method::POST), Ok((Group::Context, phase)));
+            assert_eq!(route(path, &Method::GET), Err(Error::NotFound));
+        }
+        for refused in [
+            "/v1/schemas/inspect",
+            "/v1/schemas/../context/apply",
+            "/v1/schemas/review/x",
+        ] {
+            assert!(route(refused, &Method::POST).is_err(), "{refused}");
+        }
+    }
 }
