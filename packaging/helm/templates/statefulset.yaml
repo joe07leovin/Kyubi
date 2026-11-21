@@ -1,0 +1,106 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "kyubi.name" . }}
+  labels:
+    {{- include "kyubi.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  serviceName: {{ include "kyubi.name" . }}
+  # One writer per sealed log: a new pod starts only after the old one has stopped.
+  podManagementPolicy: OrderedReady
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Chart.Name }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        {{- include "kyubi.labels" . | nindent 8 }}
+      {{- if .Values.settings }}
+      annotations:
+        kyubi/settings-sha256: {{ .Values.settings | sha256sum }}
+      {{- end }}
+    spec:
+      terminationGracePeriodSeconds: {{ .Values.stopSeconds }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        {{- toYaml .Values.securityContext | nindent 8 }}
+      containers:
+        - name: kyubi
+          image: {{ include "kyubi.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["run"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          {{- if .Values.settings }}
+          env:
+            - name: KYUBI_CONFIG
+              value: {{ printf "%s/kyubi.toml" .Values.places.settings | quote }}
+          {{- else }}
+          env:
+            # Without a ConfigMap the first start writes its settings beside the data.
+            - name: KYUBI_CONFIG
+              value: {{ printf "%s/kyubi.toml" .Values.places.data | quote }}
+          {{- end }}
+          {{- with .Values.secretRefs }}
+          envFrom:
+            {{- range . }}
+            - secretRef:
+                name: {{ . }}
+            {{- end }}
+          {{- end }}
+          livenessProbe: &probe
+            exec:
+              command:
+                - {{ printf "%s/entrypoint.sh" .Values.places.program }}
+                - status
+            periodSeconds: {{ .Values.probes.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.failureThreshold }}
+          readinessProbe: *probe
+          volumeMounts:
+            - name: data
+              mountPath: {{ .Values.places.data }}
+            {{- if .Values.settings }}
+            - name: settings
+              mountPath: {{ .Values.places.settings }}
+              readOnly: true
+            {{- end }}
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.settings }}
+        - name: settings
+          configMap:
+            name: {{ include "kyubi.name" . }}-settings
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: {{ toYaml .Values.persistence.accessModes | nindent 10 }}
+        {{- if .Values.persistence.storageClassName }}
+        storageClassName: {{ .Values.persistence.storageClassName }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}

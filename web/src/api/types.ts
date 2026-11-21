@@ -193,7 +193,126 @@ export type LookQuery =
   | ({ readonly operation: 'readings'; readonly source: string | null } & PageRequest)
   | ({ readonly operation: 'plant'; readonly parent: string | null } & PageRequest)
   | ({ readonly operation: 'unsure' } & PageRequest)
-  | ({ readonly operation: 'unknown_words' } & PageRequest);
+  | ({ readonly operation: 'unknown_words' } & PageRequest)
+  | { readonly operation: 'setup_draft' }
+  | { readonly operation: 'viewer' }
+  | { readonly operation: 'setup_choices' }
+  | { readonly operation: 'rules' }
+  | { readonly operation: 'rule'; readonly id: string };
+
+export interface SchemaChoice {
+  readonly id: string;
+  readonly levels: readonly string[];
+  readonly example: string;
+  readonly in_use: boolean;
+}
+
+export type Direction = 'in' | 'out';
+
+/** A package-declared setting kind; `reference` is a secret kept in Kyubi's store. */
+export type FieldKind =
+  | { readonly type: 'text' }
+  | { readonly type: 'endpoint' }
+  | { readonly type: 'unsigned'; readonly min: number; readonly max: number; readonly unit: string }
+  | { readonly type: 'decimal'; readonly min: number; readonly max: number; readonly unit: string }
+  | { readonly type: 'boolean' }
+  | { readonly type: 'choice'; readonly options: readonly { readonly value: string; readonly label: string }[] }
+  | { readonly type: 'reference' };
+
+export interface SetupField {
+  readonly id: string;
+  readonly label: string;
+  readonly help: string;
+  readonly required: boolean;
+  readonly max_bytes: number;
+  readonly kind: FieldKind;
+  readonly default: string | null;
+}
+
+export interface AdapterChoice {
+  readonly direction: Direction;
+  readonly id: string;
+  readonly version: string;
+  readonly setup: { readonly label: string; readonly description: string; readonly fields: readonly SetupField[] };
+}
+
+export interface SetupChoices {
+  readonly schemas: readonly SchemaChoice[];
+  readonly adapters: readonly AdapterChoice[];
+  readonly collector: string | null;
+}
+
+export interface FoundPoint {
+  readonly channel: { readonly address: string; readonly encoding: string };
+  readonly name: string | null;
+  readonly group: string | null;
+}
+
+export interface DraftTest {
+  readonly at_ms: number;
+  readonly ok: boolean;
+  readonly cause: string | null;
+}
+
+export interface DraftConnection {
+  readonly id: string;
+  readonly adapter: string;
+  readonly version: string;
+  readonly values: Readonly<Record<string, string>>;
+  readonly secrets: Readonly<Record<string, DraftChange>>;
+  readonly points: readonly string[];
+  readonly found: readonly FoundPoint[];
+  readonly test: DraftTest | null;
+}
+
+/** Who is asking, as the door identified them, and every role it knows. */
+export interface ViewerView {
+  readonly person: string | null;
+  readonly role: string | null;
+  readonly roles: readonly string[];
+}
+
+/** Who changed a draft last, and when by the engine's clock. */
+export interface DraftChange {
+  readonly by: string;
+  readonly at_ms: number;
+}
+
+/** What a person has chosen so far for the site being set up, held by the engine. */
+export interface SetupDraft {
+  readonly site_name: string | null;
+  readonly schema: string | null;
+  readonly sources: readonly DraftConnection[];
+  readonly outputs: readonly DraftConnection[];
+  readonly parts: Readonly<Record<string, DraftChange>>;
+  readonly signed: { readonly by: string; readonly at_ms: number; readonly ok: boolean; readonly cause: string | null } | null;
+  readonly changed: DraftChange | null;
+}
+
+export interface SetupDraftView {
+  readonly view: string;
+  readonly draft: SetupDraft;
+}
+
+/** A machine type and what it measures, as typed in the Schema step. */
+export interface MachineTypeDraft {
+  readonly name: string;
+  readonly measures: readonly string[];
+}
+
+export type SetupEdit =
+  | { readonly edit: 'site_name'; readonly name: string }
+  | { readonly edit: 'schema'; readonly pack: string }
+  /** The chosen pack's levels and machine types as edited here; the engine does not take it yet. */
+  | { readonly edit: 'schema_shape'; readonly levels: readonly string[]; readonly machine_types: readonly MachineTypeDraft[] }
+  | { readonly edit: 'add'; readonly direction: Direction; readonly id: string; readonly adapter: string; readonly version: string }
+  | { readonly edit: 'remove'; readonly id: string }
+  | { readonly edit: 'settings'; readonly id: string; readonly values: Readonly<Record<string, string>> }
+  | { readonly edit: 'secret'; readonly id: string; readonly field: string; readonly value: string | null }
+  | { readonly edit: 'points'; readonly id: string; readonly points: readonly string[] }
+  | { readonly edit: 'test'; readonly id: string }
+  | { readonly edit: 'browse'; readonly id: string }
+  | { readonly edit: 'sign' };
 
 /** The existing front-door status view, only the fields used by these screens. */
 export interface OutputView {
@@ -220,3 +339,99 @@ export interface MeasuresView { readonly machine: MachineView | null; readonly v
 
 export interface MachineView { readonly node: PlantNode; readonly place: string; readonly schema: string; readonly kind: string | null; readonly requirements: readonly string[] }
 export interface MachinesView { readonly view: string; readonly total: number; readonly places: number; readonly page: Page<MachineView> }
+
+// ---- Rules (v27 rules.html). Not served by the front door yet: the shapes the screens need,
+// listed in tasks/known-holes.md under "Engine API for the v27 screens".
+
+/** firing: its When and Only if hold now; draft: written by Ask, not running, not approved. */
+export type RuleState = 'firing' | 'running' | 'paused' | 'draft';
+
+export interface RuleSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly state: RuleState;
+  /** Since when it is in this state; null when the engine does not know. */
+  readonly since_ms: number | null;
+  /** The rule in one line, as Kyubi reads it. */
+  readonly summary: string;
+  readonly cross_site: boolean;
+  /** A new version of it waits for approval in Decisions. */
+  readonly waiting: boolean;
+}
+
+export interface RulesView {
+  readonly view: string;
+  readonly items: readonly RuleSummary[];
+}
+
+/** How a When, Only if or Do card stands now. */
+export type CardState = 'met' | 'not_met' | 'done' | 'waiting' | 'alarm' | 'idle';
+
+export interface RuleCard {
+  readonly text: string;
+  /** Which machines and signals, or which output, it uses. */
+  readonly detail: string | null;
+  /** Its value or outcome now ("3.2 bar · 6 min", "#4182 · 10:50"). */
+  readonly now: string | null;
+  readonly state: CardState;
+}
+
+export interface RuleVersion {
+  readonly version: number;
+  readonly summary: string;
+  readonly asked_by: string | null;
+  readonly approved_by: string | null;
+  readonly commit: string | null;
+  readonly at_ms: number;
+  readonly running: boolean;
+  /** Made in Git, not by asking: it waits in Decisions. */
+  readonly from_git: boolean;
+}
+
+export interface RuleDiffLine {
+  readonly change: 'same' | 'added' | 'removed' | 'changed';
+  readonly text: string;
+  readonly detail: string | null;
+  /** For a changed line, what it said before. */
+  readonly was: string | null;
+}
+
+export interface RuleSiteFit {
+  readonly site: string;
+  readonly box: string;
+  readonly this_site: boolean;
+  readonly fits: boolean;
+  /** What it binds to there, or what is missing. */
+  readonly note: string;
+  /** Where it stands there: running, offered, can't run yet. */
+  readonly state: string;
+}
+
+export interface RuleView {
+  readonly view: string;
+  readonly rule: RuleSummary;
+  readonly site: string;
+  readonly origin: 'ask' | 'git' | 'file';
+  readonly version: number;
+  readonly approved_by: string | null;
+  readonly asked: { readonly sentence: string; readonly by: string; readonly at_ms: number } | null;
+  readonly when: readonly RuleCard[];
+  readonly only_if: readonly RuleCard[];
+  readonly then: readonly RuleCard[];
+  /** For a draft: what it would have done over the last days. */
+  readonly would_have_fired: { readonly days: number; readonly at_ms: readonly number[] } | null;
+  /** A change asked for and not yet approved: the running version beside the proposed one. */
+  readonly proposed: { readonly version: number; readonly asked: string; readonly before: readonly RuleDiffLine[]; readonly after: readonly RuleDiffLine[] } | null;
+  readonly versions: readonly RuleVersion[];
+  readonly git: { readonly repo: string; readonly branch: string; readonly in_sync: boolean; readonly at_ms: number } | null;
+  readonly file: { readonly path: string; readonly text: string } | null;
+  readonly sites: readonly RuleSiteFit[];
+}
+
+export type RuleChange =
+  | { readonly change: 'pause' }
+  | { readonly change: 'resume' }
+  | { readonly change: 'send'; readonly version: number }
+  | { readonly change: 'discard'; readonly version: number }
+  | { readonly change: 'restore'; readonly version: number }
+  | { readonly change: 'offer'; readonly sites: readonly string[] };

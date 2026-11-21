@@ -343,6 +343,29 @@ pub async fn contract<F: Fixture + 'static>(
     healthy: Arc<F>,
     replica_fixture: Arc<F>,
 ) {
+    contract_on(
+        ContractClock::for_this_platform(),
+        fixture,
+        healthy,
+        replica_fixture,
+    )
+    .await;
+}
+
+pub use crate::contract_clock::ContractClock;
+use crate::contract_clock::{advances, timed};
+
+/// Run the full installed delivery suite with the selected clock.
+pub async fn contract_on<F: Fixture + 'static>(
+    clock: ContractClock,
+    fixture: Arc<F>,
+    healthy: Arc<F>,
+    replica_fixture: Arc<F>,
+) {
+    clock.run(cases(fixture, healthy, replica_fixture)).await;
+}
+
+async fn cases<F: Fixture + 'static>(fixture: Arc<F>, healthy: Arc<F>, replica_fixture: Arc<F>) {
     if let Some(package) = fixture.installation() {
         kyubi_config::packages::qualification::rejects_dropped_shape(package).unwrap();
     }
@@ -358,10 +381,10 @@ pub async fn contract<F: Fixture + 'static>(
     let mut blocked = sink(fixture.clone(), "first", positions.clone());
     let mut session = fixture.open(log.log()).await.unwrap();
     fixture.available(false);
-    let pending = tokio::time::timeout(
+    let pending = timed(tokio::time::timeout(
         Duration::from_millis(40),
         blocked.turn(&mut log, &mut *session),
-    )
+    ))
     .await;
     assert!(
         !matches!(pending, Ok(Ok(_))),
@@ -599,7 +622,7 @@ pub async fn restarts<F: Fixture + 'static>(fixture: Arc<F>) {
     let mut broken_log = wal.reader();
     let mut healthy_log = wal.reader();
     let watch = async {
-        let started = std::time::Instant::now();
+        let started = tokio::time::Instant::now();
         while !(fixture.confirmed().len() >= before + records as usize
             && store.summary("broken", &log_id).unwrap().stopped.is_some())
         {
@@ -610,7 +633,7 @@ pub async fn restarts<F: Fixture + 'static>(fixture: Arc<F>) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         // Keep running a while: a stopped destination is not started again.
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        timed(tokio::time::sleep(Duration::from_millis(200))).await;
         stop.send(true).unwrap();
     };
     let (broken_end, healthy_end, ()) = tokio::join!(
@@ -766,7 +789,7 @@ async fn run_until(
         let _ = stopped.await;
     });
     let watch = async move {
-        let started = std::time::Instant::now();
+        let started = tokio::time::Instant::now();
         while !done() {
             assert!(started.elapsed() < limit, "not done within {limit:?}");
             tokio::time::sleep(Duration::from_millis(2)).await;
@@ -801,10 +824,13 @@ pub async fn outage<F: Fixture + 'static>(fixture: Arc<F>) {
     let shutdown: kyubi_core::BoxFuture<'static, ()> = Box::pin(async move {
         let _ = stopped.await;
     });
-    tokio::time::timeout(Duration::from_secs(120), sink.run(&mut log, shutdown))
-        .await
-        .expect("500 tries within 120 s")
-        .unwrap();
+    timed(tokio::time::timeout(
+        Duration::from_secs(120),
+        sink.run(&mut log, shutdown),
+    ))
+    .await
+    .expect("500 tries within 120 s")
+    .unwrap();
     assert_eq!(outage.opens(), tries, "one open per try, nothing else");
     let waits = watched.waits();
     assert_eq!(waits.len() as u64, tries, "one wait per try");
@@ -867,9 +893,12 @@ pub async fn together<F: Fixture + 'static>(fixture: Arc<F>) {
         .unwrap()
         .observed(watched.clone());
         let seen = watched.clone();
-        run_until(&mut sink, &mut log, Duration::from_secs(10), || {
-            !seen.waits().is_empty()
-        })
+        timed(run_until(
+            &mut sink,
+            &mut log,
+            Duration::from_secs(10),
+            || !seen.waits().is_empty(),
+        ))
         .await;
         first.push(watched.waits()[0]);
     }
@@ -898,11 +927,54 @@ pub struct LoadCases {
     pub shipped_batch: LoadCase,
     /// At the test package's own small batch.
     pub small_batch: LoadCase,
+    /// The refusal load: every hundredth record is refused and set aside.
+    pub refusals: RefusalLoad,
+}
+/// How many records the refusal load seals.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RefusalLoad {
+    /// Records sealed; a whole number of hundreds, since every hundredth is refused.
+    pub records: u64,
+}
+/// One record in this many is refused in the refusal load.
+const REFUSED_EVERY: u64 = 100;
+/// The named load profiles in `conformance-load.toml` and the one a run uses by default.
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LoadProfiles {
+    default: String,
+    profiles: std::collections::BTreeMap<String, LoadCases>,
+}
+impl LoadProfiles {
+    fn shipped() -> Self {
+        toml::from_str(include_str!("conformance-load.toml")).expect("conformance-load.toml")
+    }
+    /// The profile named `name`, else the default. An unknown name is refused.
+    fn select(&self, name: Option<&str>) -> Result<LoadCases, String> {
+        let name = name.unwrap_or(&self.default);
+        let cases = self.profiles.get(name).copied().ok_or_else(|| {
+            let known: Vec<&str> = self.profiles.keys().map(String::as_str).collect();
+            format!("unknown load profile {name:?}; known: {known:?}")
+        })?;
+        let refusals = cases.refusals.records;
+        if refusals == 0 || refusals % REFUSED_EVERY != 0 {
+            return Err(format!(
+                "load profile {name:?}: refusals.records must be a whole number of {REFUSED_EVERY}s"
+            ));
+        }
+        Ok(cases)
+    }
 }
 impl LoadCases {
-    /// The cases the shared contract runs.
+    /// Names the load profile a run uses; without it, the file's default.
+    pub const PROFILE_VARIABLE: &str = "KYUBI_CONTRACT_LOAD";
+    /// The cases the shared contract runs, from the profile this run selects.
     pub fn shipped() -> Self {
-        toml::from_str(include_str!("conformance-load.toml")).expect("conformance-load.toml")
+        let name = std::env::var(Self::PROFILE_VARIABLE).ok();
+        LoadProfiles::shipped()
+            .select(name.as_deref())
+            .unwrap_or_else(|refused| panic!("{}: {refused}", Self::PROFILE_VARIABLE))
     }
 }
 
@@ -911,7 +983,11 @@ impl LoadCases {
 /// shipped batch size, and again at the fixture's own batch with a smaller backlog.
 pub async fn load<F: Fixture + 'static>(fixture: Arc<F>) {
     let cases = LoadCases::shipped();
-    let shipped = fixture.shipped().unwrap_or_else(|| fixture.clone());
+    let factory = fixture.clone();
+    let shipped = tokio::task::spawn_blocking(move || factory.shipped())
+        .await
+        .unwrap()
+        .unwrap_or_else(|| fixture.clone());
     load_case(shipped, cases.shipped_batch).await;
     load_case(fixture, cases.small_batch).await;
 }
@@ -936,12 +1012,15 @@ pub async fn load_case<F: Fixture + 'static>(fixture: Arc<F>, case: LoadCase) {
     .observed(watched.clone());
     let before = fixture.confirmed().len();
     let probe = outage.clone();
-    run_until(&mut sink, &mut log, Duration::from_secs(30), || {
-        probe.opens() >= 10
-    })
+    timed(run_until(
+        &mut sink,
+        &mut log,
+        Duration::from_secs(30),
+        || probe.opens() >= 10,
+    ))
     .await;
     outage.set_down(false);
-    let started = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
     let seen = watched.clone();
     run_until(
         &mut sink,
@@ -965,9 +1044,13 @@ pub async fn load_case<F: Fixture + 'static>(fixture: Arc<F>, case: LoadCase) {
 
 /// The package's real session behind a far side that takes `per_record` for each record
 /// before it confirms the batch. A batch cut off by the deadline reached nobody.
+/// With `answers_within` set, a far side whose time fits inside it receives the batch at
+/// once and holds the confirmation until its time has passed, as a real far side works
+/// while the package finishes its own round trip; one that cannot fit never receives it.
 struct Slow {
     session: Box<dyn Delivery>,
     per_record: Duration,
+    answers_within: Option<Duration>,
 }
 #[async_trait]
 impl Delivery for Slow {
@@ -979,7 +1062,17 @@ impl Delivery for Slow {
     }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
         let records = u32::try_from(envelopes.len()).unwrap();
-        tokio::time::sleep(self.per_record * records).await;
+        let far_side = self.per_record * records;
+        if self
+            .answers_within
+            .is_some_and(|deadline| far_side < deadline)
+        {
+            let sent = tokio::time::Instant::now();
+            let answer = self.session.deliver(envelopes).await;
+            timed(tokio::time::sleep_until(sent + far_side)).await;
+            return answer;
+        }
+        timed(tokio::time::sleep(far_side)).await;
         self.session.deliver(envelopes).await
     }
     async fn maintain(&mut self) -> Result<(), Error> {
@@ -1025,6 +1118,7 @@ pub async fn slow<F: Fixture + 'static>(fixture: Arc<F>) {
         let mut session = Slow {
             session: fixture.open(log.log()).await.unwrap(),
             per_record,
+            answers_within: Some(Duration::from_millis(deadline)),
         };
         loop {
             match sink.turn(&mut log, &mut session).await {
@@ -1076,6 +1170,7 @@ pub async fn slow<F: Fixture + 'static>(fixture: Arc<F>) {
         let mut session = Slow {
             session: fixture.open(stuck_log.log()).await.unwrap(),
             per_record: Duration::from_millis(deadline * 2),
+            answers_within: Some(Duration::from_millis(deadline)),
         };
         let result = sink.turn(&mut stuck_log, &mut session).await;
         let _ = session.close().await;
@@ -1156,6 +1251,7 @@ pub async fn adaptive<F: Fixture + 'static>(fixture: Arc<F>) {
         let mut session = Slow {
             session: fixture.open(log.log()).await.unwrap(),
             per_record: Duration::ZERO,
+            answers_within: None,
         };
         while sink.position().map_or(0, SeqId::get) < until {
             let at = sink.position().map_or(0, SeqId::get);
@@ -1579,6 +1675,32 @@ struct SlowDisk {
     pause: Duration,
     saving: std::sync::atomic::AtomicBool,
 }
+impl SlowDisk {
+    // Tokio suspends automatic clock advancement while a blocking worker is running.
+    // Advance only during the injected disk delay, leaving the package's real I/O live.
+    async fn simulate_latency<T>(&self, operation: impl Future<Output = T>) -> T {
+        if !advances() {
+            return operation.await;
+        }
+        let driver = async {
+            loop {
+                if self.saving.load(std::sync::atomic::Ordering::SeqCst) {
+                    let step = Duration::from_millis(5);
+                    // Tokio rounds timer deadlines up to the next millisecond.
+                    let tick = tokio::time::sleep(step - Duration::from_millis(1));
+                    timed(async { tokio::time::advance(step).await }).await;
+                    tick.await;
+                } else {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
+            }
+        };
+        tokio::select! {
+            result = operation => result,
+            () = driver => unreachable!(),
+        }
+    }
+}
 impl PositionStore for SlowDisk {
     fn load(
         &self,
@@ -1595,7 +1717,7 @@ impl PositionStore for SlowDisk {
     ) -> Result<(), kyubi_core::AdapterError> {
         use std::sync::atomic::Ordering;
         self.saving.store(true, Ordering::SeqCst);
-        std::thread::sleep(self.pause);
+        tokio::runtime::Handle::current().block_on(async { tokio::time::sleep(self.pause).await });
         let saved = self.inner.save(destination, log, through);
         self.saving.store(false, Ordering::SeqCst);
         saved
@@ -1620,47 +1742,50 @@ pub async fn slow_disk<F: Fixture + 'static>(fixture: Arc<F>) {
     let mut session = fixture.open(log.log()).await.unwrap();
     let before = fixture.confirmed().len();
     let ticks = AtomicU32::new(0);
-    let ticker = async {
-        loop {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-            if disk.saving.load(Ordering::SeqCst) {
-                ticks.fetch_add(1, Ordering::SeqCst);
+    let exercise = async {
+        let ticker = async {
+            loop {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                if disk.saving.load(Ordering::SeqCst) {
+                    ticks.fetch_add(1, Ordering::SeqCst);
+                }
             }
-        }
+        };
+        // Cut the turn off while its save is still on the disk.
+        let cut = Duration::from_millis(1500);
+        let turned = tokio::select! {
+            turned = tokio::time::timeout(cut, sink.turn(&mut log, &mut *session)) => turned,
+            () = ticker => unreachable!(),
+        };
+        assert!(turned.is_err(), "the save outlasts the cut");
+        assert!(disk.saving.load(Ordering::SeqCst), "cut during the save");
+        let ticked = ticks.load(Ordering::SeqCst);
+        assert!(
+            ticked >= 20,
+            "other work ran during the save: {ticked} ticks"
+        );
+        assert_eq!(sink.position(), None, "the position waits for the save");
+        let confirmed = fixture.confirmed()[before..].to_vec();
+        assert!(
+            !confirmed.is_empty(),
+            "the batch was confirmed before the save"
+        );
+        // The next turn finishes that save first, then goes on from it.
+        drive(&mut sink, &mut log, &mut *session).await.unwrap();
+        assert_eq!(sink.position().map(SeqId::get), Some(records));
+        let sent = fixture.confirmed();
+        assert!(
+            sent[before..].iter().map(|s| s.get()).eq(1..=records),
+            "each record once, in order: {:?}",
+            &sent[before..]
+        );
+        assert_eq!(
+            disk.load("slow-disk", log.log()).unwrap().map(SeqId::get),
+            Some(records)
+        );
+        let _ = session.close().await;
     };
-    // Cut the turn off while its save is still on the disk.
-    let cut = Duration::from_millis(1500);
-    let turned = tokio::select! {
-        turned = tokio::time::timeout(cut, sink.turn(&mut log, &mut *session)) => turned,
-        () = ticker => unreachable!(),
-    };
-    assert!(turned.is_err(), "the save outlasts the cut");
-    assert!(disk.saving.load(Ordering::SeqCst), "cut during the save");
-    let ticked = ticks.load(Ordering::SeqCst);
-    assert!(
-        ticked >= 20,
-        "other work ran during the save: {ticked} ticks"
-    );
-    assert_eq!(sink.position(), None, "the position waits for the save");
-    let confirmed = fixture.confirmed()[before..].to_vec();
-    assert!(
-        !confirmed.is_empty(),
-        "the batch was confirmed before the save"
-    );
-    // The next turn finishes that save first, then goes on from it.
-    drive(&mut sink, &mut log, &mut *session).await.unwrap();
-    assert_eq!(sink.position().map(SeqId::get), Some(records));
-    let sent = fixture.confirmed();
-    assert!(
-        sent[before..].iter().map(|s| s.get()).eq(1..=records),
-        "each record once, in order: {:?}",
-        &sent[before..]
-    );
-    assert_eq!(
-        disk.load("slow-disk", log.log()).unwrap().map(SeqId::get),
-        Some(records)
-    );
-    let _ = session.close().await;
+    disk.simulate_latency(exercise).await;
     drop(log);
     wal.close().await.unwrap();
 }
@@ -1830,10 +1955,12 @@ pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
     let store_at = |name: &str| Arc::new(FilePositions::new(directory.path().join(name)));
     let skipped_before = fixture.confirmed().len();
 
-    // Load: 10,000 records, every 100th refused; the rest arrive in order, counts match.
-    let wal = sealed(&directory.path().join("load"), "refusal-load", 10_000).await;
+    // Load: the profile's records, every 100th refused; the rest arrive in order, counts match.
+    let records = LoadCases::shipped().refusals.records;
+    let refused = records / REFUSED_EVERY;
+    let wal = sealed(&directory.path().join("load"), "refusal-load", records).await;
     let mut log = wal.reader();
-    let factory = RefusingFactory::new(fixture.clone(), |seq| seq % 100 == 0);
+    let factory = RefusingFactory::new(fixture.clone(), |seq| seq % REFUSED_EVERY == 0);
     let store = store_at("load-positions");
     let alarms = RecordingAlarms::default();
     let mut load = refusing_sink(
@@ -1847,23 +1974,25 @@ pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
     drive(&mut load, &mut log, &mut *session).await.unwrap();
     session.close().await.unwrap();
     drop(session);
-    assert_eq!(load.position().unwrap().get(), 10_000);
+    assert_eq!(load.position().unwrap().get(), records);
     let arrived: Vec<u64> = fixture.confirmed()[skipped_before..]
         .iter()
         .map(|s| s.get())
         .collect();
     assert_eq!(
         arrived,
-        (1..=10_000).filter(|n| n % 100 != 0).collect::<Vec<_>>(),
+        (1..=records)
+            .filter(|n| n % REFUSED_EVERY != 0)
+            .collect::<Vec<_>>(),
         "every accepted record arrives once, in order"
     );
     let aside = store.list("refusing", log.log()).unwrap();
     assert_eq!(
         aside.iter().map(|r| r.seq.get()).collect::<Vec<_>>(),
-        (1..=100).map(|n| n * 100).collect::<Vec<_>>()
+        (1..=refused).map(|n| n * REFUSED_EVERY).collect::<Vec<_>>()
     );
     let summary = store.summary("refusing", log.log()).unwrap();
-    assert_eq!(summary.count, 100);
+    assert_eq!(summary.count, refused);
     assert_eq!(
         summary.first_cause.as_deref(),
         Some("far side never accepts this record")
@@ -1876,7 +2005,7 @@ pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
         .unwrap();
     assert_eq!(
         (report.delivered, report.refused, report.resumed),
-        (100, 0, true)
+        (refused, 0, true)
     );
     assert_eq!(store.summary("refusing", log.log()).unwrap().count, 0);
     drop(log);
@@ -2001,10 +2130,10 @@ pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
     let mut session = factory.open(log.log()).await.unwrap();
     fixture.available(false);
     for _ in 0..3 {
-        let attempt = tokio::time::timeout(
+        let attempt = timed(tokio::time::timeout(
             Duration::from_millis(40),
             down.turn(&mut log, &mut *session),
-        )
+        ))
         .await;
         assert!(!matches!(attempt, Ok(Ok(_))));
     }
@@ -2153,10 +2282,10 @@ async fn restart_with_backlog<F: Fixture + 'static>(
     let mut stopping = sink(fixture.clone(), "first", positions.clone());
     let mut session = fixture.open(log.log()).await.unwrap();
     fixture.available(false);
-    let _ = tokio::time::timeout(
+    let _ = timed(tokio::time::timeout(
         Duration::from_millis(200),
         stopping.turn(&mut log, &mut *session),
-    )
+    ))
     .await;
     // Stopped with readings still to send: no clean close, nothing more confirmed.
     drop(session);
@@ -2280,6 +2409,97 @@ mod order_rule {
         assert_eq!(
             forward_only(&seen, &[1, 2, 3]).unwrap_err(),
             "sequence 3 never arrived"
+        );
+    }
+}
+
+#[cfg(test)]
+mod load_profile_tests {
+    use super::*;
+
+    #[test]
+    fn affected_and_nightly_differ_only_in_their_sizes() {
+        let profiles = LoadProfiles::shipped();
+        let affected = profiles.select(None).unwrap();
+        let nightly = profiles.select(Some("nightly")).unwrap();
+        assert_eq!(profiles.default, "affected");
+        assert_eq!(affected.shipped_batch.records, 10_000);
+        assert_eq!(nightly.shipped_batch.records, 100_000);
+        assert_eq!(
+            affected.shipped_batch.seconds,
+            nightly.shipped_batch.seconds
+        );
+        assert_eq!(affected.small_batch.records, 1_000);
+        assert_eq!(nightly.small_batch.records, 4_000);
+        assert_eq!(affected.small_batch.seconds, nightly.small_batch.seconds);
+        assert_eq!(affected.refusals.records, 2_000);
+        assert_eq!(nightly.refusals.records, 10_000);
+    }
+
+    #[test]
+    fn an_unknown_or_hostile_profile_name_is_refused() {
+        let profiles = LoadProfiles::shipped();
+        for name in [
+            "",
+            "NIGHTLY",
+            "../nightly",
+            "nightly; rm -rf /",
+            "x".repeat(1 << 16).as_str(),
+        ] {
+            let refused = profiles.select(Some(name)).unwrap_err();
+            assert!(refused.contains("unknown load profile"), "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_refusal_load_that_is_not_whole_hundreds_is_refused() {
+        let mut profiles = LoadProfiles::shipped();
+        for records in [0, 150, 10_001] {
+            let mut cases = profiles.select(None).unwrap();
+            cases.refusals.records = records;
+            profiles.profiles.insert("odd".into(), cases);
+            assert!(profiles.select(Some("odd")).is_err(), "{records}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod clock_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_blocking_save_uses_the_same_clock_as_its_caller() {
+        let directory = tempfile::tempdir().unwrap();
+        let disk = Arc::new(SlowDisk {
+            inner: FilePositions::new(directory.path().join("positions")),
+            pause: Duration::from_secs(2),
+            saving: false.into(),
+        });
+        let worker = disk.clone();
+        let start = std::time::Instant::now();
+        ContractClock::Advanced
+            .run(disk.simulate_latency(async {
+                let mut save = tokio::task::spawn_blocking(move || {
+                    worker.save(
+                        "destination",
+                        &kyubi_core::testing::sample_log(),
+                        SeqId::FIRST,
+                    )
+                });
+                assert!(
+                    tokio::time::timeout(Duration::from_secs(1), &mut save)
+                        .await
+                        .is_err()
+                );
+                assert!(disk.saving.load(std::sync::atomic::Ordering::SeqCst));
+                save.await.unwrap().unwrap();
+            }))
+            .await;
+        assert!(start.elapsed() < disk.pause);
+        assert_eq!(
+            disk.load("destination", &kyubi_core::testing::sample_log())
+                .unwrap(),
+            Some(SeqId::FIRST)
         );
     }
 }

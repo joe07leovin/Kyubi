@@ -1,0 +1,156 @@
+"""Install Kyubi-Setup.exe on this Windows machine and prove the service (run as administrator).
+
+    python packaging/tests/windows_check.py --installer dist/Kyubi-Setup-edge-0.1.0.exe
+
+Meant for a disposable Windows machine (a CI runner or a test VM): it installs, starts and
+uninstalls a real service. Steps, each timed, as linux_check.py does for the .deb:
+
+  install      silent install: program, data, settings and log folders, the service registered
+               to start with Windows and not started; the folders closed to everyone but the
+               service's account, administrators and the system
+  source       one smoke source set up (configure_source.py), as an administrator would
+  start        `sc start`: readings are sealed; the host writes its own log file
+  stop         `sc stop` while readings arrive: the log verifies, nothing confirmed missing
+  kill         the run ended hard (taskkill /F): the service manager starts it again
+  uninstall    silent uninstall: service and program gone, data, settings and logs kept
+"""
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from common import PLACES, ROOT, nothing_missing, report, run, sealed_values, sealing, step, until  # noqa: E402
+
+PACKAGE = PLACES["package"]
+NAME = PACKAGE["name"]
+PROGRAM_DATA = Path(os.environ.get("ProgramData", r"C:\ProgramData"))
+PROGRAM_FILES = Path(os.environ.get("ProgramW6432", os.environ.get("ProgramFiles", r"C:\Program Files")))
+
+
+def place(key):
+    """A folder from places.toml, with the installer's names turned into this machine's."""
+    text = PLACES["windows"][key]
+    return Path(text.replace("$PROGRAMFILES64", str(PROGRAM_FILES)).replace("$APPDATA", str(PROGRAM_DATA)))
+
+
+PROGRAM, DATA, SETTINGS, LOGS = place("program"), place("data"), place("settings"), place("logs")
+CONFIG = SETTINGS / "kyubi.toml"
+KYUBI = PROGRAM / "kyubi.exe"
+# The service host's own log file, as service.toml names it.
+HOST_LOG = LOGS / tomllib.loads((ROOT / "crates/kyubi-bin/service.toml").read_text())["logs"]["file_name"]
+
+
+def host_log():
+    return HOST_LOG.read_text(encoding="utf-8", errors="replace") if HOST_LOG.exists() else ""
+
+
+class Machine:
+    def kyubi(self, *words, check=True):
+        return run([str(KYUBI), "--config", str(CONFIG), *words], check=check)
+
+    def state(self):
+        out = run(["sc", "query", NAME], check=False).stdout
+        for word in ("RUNNING", "STOPPED", "START_PENDING", "STOP_PENDING"):
+            if word in out:
+                return word
+        return "MISSING"
+
+
+@step("install (Kyubi-Setup.exe /S)")
+def install(machine, installer):
+    run([installer, "/S"], timeout=600)
+    until(lambda: KYUBI.is_file(), "the program", 60)
+    for folder in (DATA, SETTINGS, LOGS):
+        assert folder.is_dir(), folder
+        acl = run(["icacls", str(folder)]).stdout
+        assert f"NT SERVICE\\{NAME}" in acl, acl
+        assert "Users" not in acl and "Everyone" not in acl, acl
+    assert CONFIG.is_file()
+    assert machine.state() == "STOPPED", machine.state()
+    config = run(["sc", "qc", NAME]).stdout
+    assert "AUTO_START" in config and f"NT SERVICE\\{NAME}" in config, config
+
+
+@step("source")
+def source(machine, work):
+    producer = subprocess.Popen([sys.executable, str(ROOT / "connectors/native-http-in/simulate.py"), "0"],
+                                stdout=subprocess.PIPE, text=True)
+    endpoint = producer.stdout.readline().split()[1]
+    run([sys.executable, str(ROOT / "packaging/tests/configure_source.py"), "--case", "native-http-in",
+         "--endpoint", endpoint, "--kyubi", f'"{KYUBI}" --config "{CONFIG}"',
+         "--work", str(work), "--state", str(DATA)])
+    return producer
+
+
+@step("start")
+def start(machine):
+    run(["sc", "start", NAME])
+    until(lambda: machine.state() == "RUNNING", "the service to run", 60)
+    sealing(machine, 20)
+    assert "started `kyubi run" in host_log(), host_log()[-1000:]
+
+
+@step("stop while readings arrive")
+def stop(machine):
+    run(["sc", "stop", NAME])
+    until(lambda: machine.state() == "STOPPED", "the service to stop", PACKAGE["stop_seconds"] + 30)
+    log = host_log()
+    assert "asking the run to stop as Ctrl+C does" in log and "Stopped:" in log, log[-2000:]
+    assert "ending it hard" not in log, log[-2000:]
+    print(f"    sealed 1..{nothing_missing(machine)}, no gap, log verifies")
+
+
+@step("kill hard, started again by the service manager")
+def kill(machine):
+    run(["sc", "start", NAME])
+    until(lambda: machine.state() == "RUNNING", "the service to run", 60)
+    sealing(machine, len(sealed_values(machine)) + 10)
+    # The run, not the host (both are kyubi.exe): the host names the run's process in its log,
+    # reports the failure, and the service manager starts it again.
+    child = re.findall(r"as process (\d+)", host_log())[-1]
+    run(["taskkill", "/F", "/PID", child])
+    until(lambda: machine.state() == "RUNNING", "the service manager to start it again", 120)
+    sealing(machine, len(sealed_values(machine)) + 10)
+    run(["sc", "stop", NAME])
+    until(lambda: machine.state() == "STOPPED", "the service to stop", PACKAGE["stop_seconds"] + 30)
+    print(f"    sealed 1..{nothing_missing(machine)}, no gap, log verifies")
+
+
+@step("uninstall (/S) keeps the data")
+def uninstall(machine):
+    run([str(PROGRAM / "Uninstall.exe"), "/S"], timeout=600)
+    until(lambda: machine.state() == "MISSING" and not KYUBI.exists(), "the service and program to go", 120)
+    assert CONFIG.is_file() and any(DATA.iterdir()), "data or settings were removed"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--installer", required=True)
+    args = parser.parse_args()
+    if os.name != "nt":
+        raise SystemExit("windows_check.py installs a Windows service; run it on Windows")
+    machine = Machine()
+    work = Path(tempfile.mkdtemp(prefix="kyubi-windows-check-"))
+    producer = None
+    try:
+        install(machine, str(Path(args.installer).resolve()))
+        producer = source(machine, work)
+        start(machine)
+        stop(machine)
+        kill(machine)
+        uninstall(machine)
+    finally:
+        if producer:
+            producer.kill()
+    report()
+    print("WINDOWS CHECK PASSED")
+
+
+if __name__ == "__main__":
+    main()

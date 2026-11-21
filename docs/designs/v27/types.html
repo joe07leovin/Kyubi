@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Types</title>
+<link rel="stylesheet" href="kyubi.css">
+<style>
+.three { grid-template-columns: 1fr 280px; }
+.tree a .src { font-size: 10px; letter-spacing:.06em; color: var(--muted); }
+.rel td { height: 32px; }
+.rel .kind { color: var(--muted); width: 120px; }
+
+.view { display:flex; gap:2px; border:1px solid var(--rule); border-radius:3px; padding:2px; }
+.view a { padding:2px 10px; color:var(--muted); text-decoration:none; font-size:12px; border-radius:2px; }
+.view a.on { background:var(--sel); color:var(--text); }
+.g { width:100%; height:100%; }
+.g .n rect { fill: var(--ground); stroke: var(--rule); }
+.g .n.sel rect { stroke: var(--sel-bg); fill: var(--sel-bg); }
+.g .n.type rect { stroke-dasharray: 2 2; }
+.g .n text { font: 13px Jost, sans-serif; fill: var(--text); }
+.g .n text.k { font-size: 10px; letter-spacing: .08em; fill: var(--muted); text-transform: uppercase; }
+.g .e { stroke: var(--muted); stroke-width: 1; fill: none; }
+.g .e.prop { stroke: var(--warn); stroke-dasharray: 4 3; }
+.g .e.isa { stroke-dasharray: 1 3; }
+.g .el { font: 11px Jost, sans-serif; fill: var(--muted); }
+.g .el.prop { fill: var(--warn); }
+.g .bg { fill: var(--ground); }
+.legend { display:flex; gap:18px; font-size:12px; color:var(--muted); align-items:center; }
+.legend svg { width:28px; height:8px; vertical-align: middle; margin-right:4px; }
+
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">K</div>
+  <div class="crumb">Group · <b>Site A</b></div>
+  <div class="right"><span class="mono">edge-a</span><span>Ask</span></div>
+</header>
+<nav class="rail">
+  <a href="home.html"><span data-icon="site"></span>Home</a>
+  <a href="site.html"><span data-icon="log"></span>Site</a>
+  <a href="model.html" class="on"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="rules.html"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><span class="badge num">9</span><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <a href="learning.html"><svg class="i" viewBox="0 0 16 16"><circle cx="5" cy="5" r="1.6"/><circle cx="11" cy="5" r="1.6"/><circle cx="8" cy="11" r="1.6"/><path d="M6.3 5.8l1 3.6M9.7 5.8l-1 3.6M6.6 5h2.8"/></svg>Learning</a>
+  <span class="gap"></span>
+  <a href="settings.html"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav>
+<main style="grid-template-rows:auto auto 1fr">
+  <div class="head">
+    <h1>Model</h1>
+    <span class="live"><span class="dot"></span>live</span>
+  </div>
+  <nav class="tabs">
+    <a href="model.html">Plant</a>
+    <a class="on" href="#">Ontology</a>
+    <a href="schemas.html">Schemas</a><a href="drawings.html">From drawings</a>
+  </nav>
+
+  <section class="three">
+    <div class="pane" style="display:flex;flex-direction:column">
+      <div class="legend" style="margin-bottom:6px">
+        <span><svg viewBox="0 0 28 8"><path d="M0 4h28" stroke="currentColor" stroke-dasharray="1 3"/></svg>is a</span>
+        <span><svg viewBox="0 0 28 8"><path d="M0 4h28" stroke="currentColor"/></svg>has part</span>
+        <span><svg viewBox="0 0 28 8"><path d="M0 4h28" stroke="currentColor" stroke-dasharray="6 3"/></svg>can act on</span>
+      </div>
+      <svg class="g" viewBox="0 0 640 430" style="width:640px;height:430px">
+        <path class="e isa" d="M160 110V80H320V60"/>
+        <path class="e isa" d="M480 110V80H320"/>
+        <path class="e isa" d="M160 190V150"/>
+        <path class="e isa" d="M480 190V150"/>
+        <path class="e" d="M160 245V300"/>
+        <path class="e" d="M90 245V270H40V300"/>
+        <path class="e" style="stroke-dasharray:6 3" d="M240 218H400"/>
+        <rect class="bg" x="282" y="210" width="76" height="16"/>
+        <text class="el" x="320" y="222" text-anchor="middle">acts on</text>
+        <g class="n type"><rect x="250" y="20" width="140" height="40" rx="3"/><text class="k" x="262" y="35">Type</text><text x="262" y="52">Equipment</text></g>
+        <g class="n type"><rect x="80" y="110" width="160" height="40" rx="3"/><text class="k" x="92" y="125">Type</text><text x="92" y="142">Rotating equipment</text></g>
+        <g class="n type"><rect x="400" y="110" width="160" height="40" rx="3"/><text class="k" x="412" y="125">Type</text><text x="412" y="142">Piping</text></g>
+        <g class="n sel"><rect x="80" y="190" width="160" height="55" rx="3"/><text class="k" x="92" y="206">Type · 2 machines</text><text x="92" y="223">Variable-speed drive</text><text class="k" x="92" y="238">process pack</text></g>
+        <g class="n"><rect x="400" y="190" width="160" height="55" rx="3"/><text class="k" x="412" y="206">Type · 1 machine</text><text x="412" y="223">Pipeline</text><text class="k" x="412" y="238">process pack</text></g>
+        <g class="n type"><rect x="120" y="300" width="100" height="40" rx="3"/><text class="k" x="132" y="315">Part</text><text x="132" y="332">Motor</text></g>
+        <g class="n type"><rect x="0" y="300" width="100" height="40" rx="3"/><text class="k" x="12" y="315">Part</text><text x="12" y="332">Inverter</text></g>
+      </svg>
+    </div>
+
+    <div class="pane">
+      <div class="cap">Definition</div>
+      <div class="big" style="margin:2px 0 8px">Variable-speed drive</div>
+      <div class="lbl">Must have</div>
+      <div class="row"><span>output frequency</span><span>Hz · <span class="warn">VSD-2 missing</span></span></div>
+      <div class="lbl" style="margin-top:12px">Can have</div>
+      <div class="row"><span>DC bus voltage</span><span>V</span></div>
+      <div class="row"><span>output voltage</span><span>V</span></div>
+      <div class="row"><span>motor current</span><span>A</span></div>
+      <div class="lbl" style="margin-top:12px">Must not have</div>
+      <div class="row"><span>flow</span><span>m³/h</span></div>
+      <div class="lbl" style="margin-top:12px">Machines</div>
+      <div class="row"><span>Drive VSD-1</span><span>Drive VSD-2</span></div>
+      <div class="row"><span>Pack</span><span>process · <span class="warn">draft</span></span></div>
+    </div>
+  </section>
+</main>
+<script src="icons.js"></script>
+</body>
+</html>

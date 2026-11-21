@@ -1,6 +1,12 @@
 # Install Kyubi from a release package
 
-Download the archive for your operating system and its SHA-256 file. Compare
+To run Kyubi as a service that starts with the machine, use the installer for your system
+instead of the archive: `Kyubi-Setup-<profile>-<version>.exe` (Windows), the `.deb` or `.rpm`
+(Linux, systemd), the container image with its Podman Quadlet unit, or the Helm chart. Each
+keeps the program, the data and the settings in separate folders, so an upgrade or an
+uninstall never touches the sealed log. Step by step: docs/tutorials/032-install-as-a-service.md.
+
+To run it by hand from the archive instead, download the archive for your operating system and its SHA-256 file. Compare
 the archive hash with the first field in the checksum file before extracting.
 
 - Windows x64: use `Get-FileHash .\kyubi-windows-x64.zip -Algorithm SHA256`.

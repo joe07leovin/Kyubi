@@ -9,47 +9,155 @@ permissions:
   contents: read
 
 jobs:
+  # The install profiles come from crates/kyubi-bin/profiles.toml, never from a list here.
+  profiles:
+    runs-on: ubuntu-24.04
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: list
+        run: echo "list=$(python3 tools/profile.py list --json)" >> "$GITHUB_OUTPUT"
+
   package:
+    needs: profiles
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: windows-latest
-            platform: windows-x64
-            executable: kyubi.exe
-          - runner: ubuntu-24.04
-            platform: linux-x64
-            executable: kyubi
-          - runner: ubuntu-22.04-arm
-            platform: linux-arm64
-            executable: kyubi
-          - runner: macos-15
-            platform: macos-arm64
-            executable: kyubi
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+        profile: ${{ fromJSON(needs.profiles.outputs.list) }}
+        platform:
+          - { runner: windows-latest, name: windows-x64, executable: kyubi.exe, arch: x64 }
+          - { runner: ubuntu-24.04, name: linux-x64, executable: kyubi, arch: x64 }
+          - { runner: ubuntu-22.04-arm, name: linux-arm64, executable: kyubi, arch: arm64 }
+          - { runner: macos-15, name: macos-arm64, executable: kyubi, arch: arm64 }
+    runs-on: ${{ matrix.platform.runner }}
+    timeout-minutes: 60
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_BUILD_JOBS: '2'
-      PLATFORM: ${{ matrix.platform }}
-      EXECUTABLE: ${{ matrix.executable }}
+      PLATFORM: ${{ matrix.platform.name }}
+      EXECUTABLE: ${{ matrix.platform.executable }}
+      PROFILE: ${{ matrix.profile }}
+      # The package version: the tag without its "v"; a manual run is a development build.
+      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-dev' }}
     defaults:
       run:
         shell: pwsh
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
-      - name: Build release executable
-        run: cargo build --locked --release -p kyubi-bin --bin kyubi -p kyubi-connectors --bin kyubi-opcua-adapter
+        with:
+          key: ${{ matrix.profile }}
+      - name: Linux C library baseline (packaging/places.toml)
+        if: runner.os == 'Linux'
+        # Linked against the oldest glibc we support, so one Linux build runs from RHEL 8 and
+        # Ubuntu 20.04 on; zig is the linker that targets it.
+        run: |
+          python3 -m pip install --user ziglang==0.13.0
+          cargo install --locked cargo-zigbuild --version 0.24.1
+          $target = python3 tools/package_install.py target --arch ${{ matrix.platform.arch }}
+          "CARGO_BUILD_COMMAND=zigbuild" >> $env:GITHUB_ENV
+          "BUILD_TARGET=$target" >> $env:GITHUB_ENV
+          "BUILT=target/$($target -replace '\.[0-9.]+$', '')/release" >> $env:GITHUB_ENV
+      - name: Build release executable for the install profile
+        run: |
+          $build = if ($env:CARGO_BUILD_COMMAND) { $env:CARGO_BUILD_COMMAND } else { 'build' }
+          $target = if ($env:BUILD_TARGET) { @('--target', $env:BUILD_TARGET) } else { @() }
+          $features = python tools/profile.py features $env:PROFILE
+          $roles = if ($features) { @('--features', $features) } else { @() }
+          cargo $build --locked --release -p kyubi-bin --no-default-features @roles --bin kyubi @target
+          if ($LASTEXITCODE) { throw 'Could not build the profile' }
+          cargo $build --locked --release -p kyubi-connectors --bin kyubi-opcua-adapter @target
+          if ($LASTEXITCODE) { throw 'Could not build the default adapter' }
+          if (-not $env:BUILT) { "BUILT=target/release" >> $env:GITHUB_ENV }
       - name: Prepare pinned default adapter repository
         run: |
           $suffix = [IO.Path]::GetExtension($env:EXECUTABLE)
-          ./connectors/native-opcua/package.ps1 -Executable "./target/release/kyubi-opcua-adapter$suffix" -Output ./target/release/packages/native-source -DistributionDefault
+          ./connectors/native-opcua/package.ps1 -Executable "./$env:BUILT/kyubi-opcua-adapter$suffix" -Output ./target/release/packages/native-source -DistributionDefault
       - name: Package and test the extracted executable
-        run: ./tools/package-release.ps1 -Executable "./target/release/$env:EXECUTABLE" -Packages ./target/release/packages -Platform $env:PLATFORM -Output ./dist
+        run: ./tools/package-release.ps1 -Executable "./$env:BUILT/$env:EXECUTABLE" -Packages ./target/release/packages -Platform $env:PLATFORM -Profile $env:PROFILE -Output ./dist
+      - name: Software bill of materials
+        run: |
+          cargo install --locked cargo-cyclonedx --version 0.5.10
+          if ($LASTEXITCODE) { throw 'Could not install cargo-cyclonedx' }
+          $features = python tools/profile.py features $env:PROFILE
+          $arguments = @('cyclonedx', '--manifest-path', 'crates/kyubi-bin/Cargo.toml', '--no-default-features', '--format', 'json', '--override-filename', "kyubi-$env:PROFILE-$env:PLATFORM.cdx")
+          if ($features) { $arguments += @('--features', $features) }
+          cargo @arguments
+          if ($LASTEXITCODE) { throw 'Could not write the SBOM' }
+          $sbom = "dist/kyubi-$env:PROFILE-$env:PLATFORM.cdx.json"
+          Move-Item "crates/kyubi-bin/kyubi-$env:PROFILE-$env:PLATFORM.cdx.json" $sbom
+          $hash = (Get-FileHash -LiteralPath $sbom -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $(Split-Path $sbom -Leaf)" | Set-Content -LiteralPath "$sbom.sha256" -Encoding ascii
+      - name: Linux packages (.deb, .rpm)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -q rpm
+          $version = $env:VERSION.TrimStart('v')
+          python3 tools/package_install.py linux --archive "dist/kyubi-$env:PROFILE-$env:PLATFORM.tar.gz" --arch ${{ matrix.platform.arch }} --profile $env:PROFILE --version $version --out dist
+          if ($LASTEXITCODE) { throw 'Could not build the Linux packages' }
+      - name: Container image and Podman Quadlet unit
+        if: runner.os == 'Linux'
+        run: |
+          $version = $env:VERSION.TrimStart('v')
+          $image = "localhost/kyubi-$($env:PROFILE):$version"
+          python3 tools/package_install.py image --archive "dist/kyubi-$env:PROFILE-$env:PLATFORM.tar.gz" --profile $env:PROFILE --context build/image --image $image
+          if ($LASTEXITCODE) { throw 'Could not prepare the image' }
+          podman build -t $image build/image
+          if ($LASTEXITCODE) { throw 'Could not build the image' }
+          $archive = "dist/kyubi-$env:PROFILE-$env:PLATFORM.oci.tar"
+          podman save --format oci-archive -o $archive $image
+          if ($LASTEXITCODE) { throw 'Could not save the image' }
+          Copy-Item build/image/kyubi.container "dist/kyubi-$env:PROFILE-$env:PLATFORM.container"
+          foreach ($file in @($archive, "dist/kyubi-$env:PROFILE-$env:PLATFORM.container")) {
+            $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $(Split-Path $file -Leaf)" | Set-Content -LiteralPath "$file.sha256" -Encoding ascii
+          }
+      - name: Helm chart
+        if: matrix.platform.name == 'linux-x64'
+        run: |
+          $version = $env:VERSION.TrimStart('v')
+          python3 tools/package_install.py chart --profile $env:PROFILE --version $version --out build/chart
+          if ($LASTEXITCODE) { throw 'Could not render the chart' }
+          podman run --rm -v "${PWD}/build/chart:/charts" docker.io/alpine/helm@sha256:1e607ea8160ba964267d864592a742489105976044e3e49e9615e11f05d44ba2 package /charts/kyubi -d /charts
+          if ($LASTEXITCODE) { throw 'Could not package the chart' }
+          $chart = "dist/kyubi-chart-$env:PROFILE-$version.tgz"
+          Move-Item "build/chart/kyubi-$version.tgz" $chart
+          $hash = (Get-FileHash -LiteralPath $chart -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $(Split-Path $chart -Leaf)" | Set-Content -LiteralPath "$chart.sha256" -Encoding ascii
+      - name: Prove the Linux forms (systemd machines, container, Quadlet, Helm)
+        if: matrix.platform.name == 'linux-x64'
+        # As root: the checks hand their data folders to the installed service's account.
+        run: |
+          cargo build --locked -p native-http-in
+          cargo zigbuild --locked --release -p native-http-in --target $env:BUILD_TARGET
+          sudo -E python3 packaging/tests/linux_check.py --archive "dist/kyubi-$env:PROFILE-$env:PLATFORM.tar.gz" --adapter "$env:BUILT/native-http-in" --profile $env:PROFILE --disk "$env:RUNNER_TEMP"
+          if ($LASTEXITCODE) { throw 'The Linux install check failed' }
+          sudo -E python3 packaging/tests/container_check.py --archive "dist/kyubi-$env:PROFILE-$env:PLATFORM.tar.gz" --profile $env:PROFILE --disk "$env:RUNNER_TEMP"
+          if ($LASTEXITCODE) { throw 'The container check failed' }
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        run: |
+          $folder = "build/windows"
+          Expand-Archive -LiteralPath "dist/kyubi-$env:PROFILE-$env:PLATFORM.zip" -DestinationPath $folder -Force
+          $makensis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          if (-not (Test-Path $makensis)) {
+            choco install nsis -y --no-progress
+            $makensis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          }
+          $version = $env:VERSION.TrimStart('v')
+          python tools/package_install.py windows --folder $folder --profile $env:PROFILE --version $version --out dist --makensis $makensis
+          if ($LASTEXITCODE) { throw 'Could not build Kyubi-Setup' }
+      - name: Prove the Windows installer and service
+        if: runner.os == 'Windows'
+        run: |
+          $installer = Get-ChildItem dist -Filter "Kyubi-Setup-$env:PROFILE-*.exe" | Select-Object -First 1
+          cargo build --locked -p native-http-in
+          python packaging/tests/windows_check.py --installer $installer.FullName
+          if ($LASTEXITCODE) { throw 'The Windows install check failed' }
       - uses: actions/upload-artifact@v4
         with:
-          name: kyubi-${{ matrix.platform }}
+          name: kyubi-${{ matrix.profile }}-${{ matrix.platform.name }}
           path: dist/*
           if-no-files-found: error
 

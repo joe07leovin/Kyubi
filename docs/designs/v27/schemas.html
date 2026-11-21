@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Schemas</title><link rel="stylesheet" href="kyubi.css"><style>
+.sc { display:grid; grid-template-columns: 280px 1fr; gap: 24px; min-height:0; }
+.sch { padding: 10px 12px; border:1px solid var(--edge-2); background: var(--bg-2); border-radius: 6px; margin-bottom: 8px; }
+.sch.on { background: var(--sel-bg); border-color: var(--sel-bg); color: var(--sel-fg); }
+.sch b { font-weight: 500; } .sch .s { font-size: 12px; color: var(--fg-2); margin-top: 2px; } .sch.on .s { color: var(--sel-fg-2); }
+.same { border:1px solid var(--edge-2); border-radius: 6px; overflow:hidden; margin-top: 6px; }
+.same .r { display:grid; grid-template-columns: 170px 1fr 170px; gap: 12px; align-items:center; padding: 9px 12px; border-top:1px solid var(--edge-2); font-size: 13px; }
+.same .r:first-child { border-top:0; background: var(--bg-2); }
+.same .r.on { background: var(--sel-bg); color: var(--sel-fg); }
+.path2 { font-family: KMono, ui-monospace, monospace; font-size: 12px; }
+.lv2 { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.lv2 span.l { border:1px solid var(--edge-2); background: var(--bg-2); border-radius:3px; padding:2px 8px; font-size:12px; }
+.lv2 .gt { color: var(--fg-3); }
+</style></head><body>
+<header class="top"><div class="brand">K</div><div class="crumb">Group · <b>Site A</b></div><div class="right"><span class="mono">edge-a</span><span>Ask</span></div></header>
+<nav class="rail">
+  <a href="home.html"><span data-icon="site"></span>Home</a>
+  <a href="site.html"><span data-icon="log"></span>Site</a>
+  <a href="model.html" class="on"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="rules.html"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><span class="badge num">9</span><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <a href="learning.html"><svg class="i" viewBox="0 0 16 16"><circle cx="5" cy="5" r="1.6"/><circle cx="11" cy="5" r="1.6"/><circle cx="8" cy="11" r="1.6"/><path d="M6.3 5.8l1 3.6M9.7 5.8l-1 3.6M6.6 5h2.8"/></svg>Learning</a>
+  <span class="gap"></span>
+  <a href="settings.html"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav>
+<main style="grid-template-rows:auto auto 1fr">
+<div class="head"><h1>Model</h1><span class="live" style="gap:10px"><span class="ex">EXAMPLE SCHEMAS</span><button class="btn pri">New schema</button></span></div>
+<nav class="tabs"><a href="model.html">Plant</a><a href="ontology.html">Ontology</a><a class="on" href="#">Schemas<span class="c num">3</span></a><a href="drawings.html">From drawings</a></nav>
+<section class="sc">
+  <div>
+    <div class="lbl">One model · shown three ways</div>
+    <div class="sch on"><b>ISA-95</b><div class="s">for the ERP and MES · 6 levels · 41 signals</div></div>
+    <div class="sch"><b>Data lake</b><div class="s">the customer's own · 4 levels · 41 signals</div></div>
+    <div class="sch"><b>OEE</b><div class="s">PackML · drives only · 6 signals</div></div>
+    <a class="more" href="#">Upload a schema →</a>
+  </div>
+  <div>
+    <div class="mhead"><div><div class="cap">Schema · edit by asking or by hand</div><div class="big">ISA-95</div></div><a class="more" style="margin:0" href="#">Edit levels</a></div>
+    <div class="lv2"><span class="l">Enterprise</span><span class="gt">›</span><span class="l">Site</span><span class="gt">›</span><span class="l">Area</span><span class="gt">›</span><span class="l">Process cell</span><span class="gt">›</span><span class="l">Equipment</span><span class="gt">›</span><span class="l">Signal</span></div>
+
+    <div class="lbl" style="margin-top:18px">The same signal in every schema · Drive VSD-1 · output frequency</div>
+    <div class="same">
+      <div class="r"><span class="cap">Schema</span><span class="cap">Name it gets</span><span class="cap">Sent by</span></div>
+      <div class="r on"><span>ISA-95</span><span class="path2">Group/Site A/A1/Pumping/VSD-1/OutputFrequency</span><span>MQTT · OPC UA</span></div>
+      <div class="r"><span>Data lake</span><span class="path2">plants.sa.pumping.vsd_01.freq_hz</span><span>Kafka · SQL</span></div>
+      <div class="r"><span>OEE</span><span class="path2">Site A/Line1/Unit/Drive1/Speed</span><span>REST · GraphQL</span></div>
+    </div>
+
+    <div class="lbl" style="margin-top:18px">Who reads ISA-95</div>
+    <div class="row"><span>ERP orders</span><span>Webhook · on change</span></div>
+    <div class="row"><span>SCADA</span><span>OPC UA server · browse</span></div>
+    <div class="row"><span>Line HMI</span><span>MQTT · live</span></div>
+    <p class="note">Rename a machine once in the model: every schema and every reader follows.</p>
+  </div>
+</section>
+</main><script src="icons.js"></script></body></html>

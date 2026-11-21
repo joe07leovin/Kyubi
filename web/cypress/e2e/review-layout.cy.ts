@@ -22,23 +22,23 @@ describe('Review 3', () => {
     cy.contains('td', '°C');
   });
   for (const theme of ['light', 'dark']) {
-    for (const screen of ['home', 'sources', 'model']) {
+    for (const screen of ['home', 'site', 'model']) {
       it(`built ${screen}, ${theme}`, () => {
         login(screen === 'home' ? '/#/' : `/#/${screen}`);
-        if (theme === 'dark') { cy.contains('button', en.r2.dark).click(); }
+        if (theme === 'dark') { cy.get('nav a[href="#/settings"]').click(); cy.contains('button', en.settings.dark).click(); cy.go('back'); }
         cy.get('aside[aria-label="Ask"]').should('not.exist');
-        cy.get('nav .rail-action svg').should('have.css', 'fill', 'none');
+        cy.get('nav.rail a svg').first().should('have.css', 'fill', 'none');
         cy.get('main .btn').should('have.length', 1);
         if (screen === 'home') {
           cy.contains('h1', en.r2.allSites);
           cy.contains(en.r3.whatShare);
           cy.get('section[aria-label="Sites"] th').should('have.length', 4);
-        } else if (screen === 'sources') {
-          cy.get('.flow-column').should('have.length', 3);
-          cy.get('.wire-broken > path').should('have.length', 1);
-          cy.get('.wire-testing path').should('have.length', 1);
-          cy.contains('td', 'simulated-adapter');
-          cy.get(`button[aria-label="${en.sources.expand('simulated-source')}"]`).click();
+        } else if (screen === 'site') {
+          // One box and one arrow per adapter, each with its own state.
+          cy.get('.flow-end').should('have.length', 3);
+          cy.get('.end-wire').should('have.length', 3);
+          cy.get('.end-wire-down').should('have.length', 1);
+          cy.contains('a', en.site.open('simulated-source')).click();
           cy.contains('simulated-source D:10');
         } else {
           cy.contains('button', en.r2.addDrawing).then((button) => { expect(button[0].getBoundingClientRect().width).to.be.lessThan(280); });
@@ -57,7 +57,7 @@ describe('Review 3', () => {
         cy.screenshot(`review3-${screen}-${theme}`, { capture: 'viewport' });
         if (screen === 'home') {
           cy.get('.band').screenshot(`review3-banner-${theme}`);
-          cy.contains('button.rail-action', en.ask).click();
+          cy.contains('.top-bar button', en.ask).click();
           cy.get('aside[aria-label="Ask"]').should('be.visible');
           cy.scrollTo('top', { ensureScrollable: false });
           cy.screenshot(`review3-ask-${theme}`, { capture: 'viewport' });

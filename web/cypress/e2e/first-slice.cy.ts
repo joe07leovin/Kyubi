@@ -11,7 +11,6 @@ function logIn(path = '/') {
   });
   cy.contains('button', 'Log in').click();
   cy.get('nav[aria-label="Main"]').should('be.visible');
-  if (path.includes('/sources')) { cy.get('button[aria-label="Readings from press-line"]').click(); }
 }
 
 Cypress.Commands.add('findLabel', (text: string) => cy.contains('label', text).invoke('attr', 'for').then((id) => cy.get(`#${String(id)}`)));
@@ -37,14 +36,12 @@ describe('first slice on the Mitsubishi memory simulator', () => {
   });
 
   it('1. shows each source and that it is reading', () => {
-    logIn('/#/sources');
-    cy.contains('tr', 'press-line').within(() => {
-      cy.contains('Reading');
-    });
+    logIn('/#/site');
+    cy.get('ul[aria-label="Each arrow"]').contains('press-line to Kyubi: flowing');
   });
 
   it('2. shows the latest readings, and the unmapped ones by their own name', () => {
-    logIn('/#/sources');
+    logIn('/#/site?tab=in&selected=source%3Apress-line');
     cy.contains('tr', 'press-line D:100').within(() => {
       cy.contains('Not mapped yet');
       cy.contains('No quality from source');
@@ -89,7 +86,7 @@ describe('first slice on the Mitsubishi memory simulator', () => {
   });
 
   it('6. shows each reading under its meaning after confirming', () => {
-    logIn('/#/sources');
+    logIn('/#/site?tab=in&selected=source%3Apress-line');
     cy.contains('tr', 'press-line D:100').contains('demo-company/demo-site/press-hall/line-1/press-1/d-100');
     cy.contains('tr', 'press-line M:7').contains('door-closed');
     cy.visit('/#/model');
@@ -99,7 +96,7 @@ describe('first slice on the Mitsubishi memory simulator', () => {
   it('says Kyubi is not answering when it is stopped, and shows no old value as live', () => {
     // Last: it stops Kyubi with the command in KYUBI_STOP_COMMAND.
     cy.task('canStopKyubi').should('equal', true);
-    logIn('/#/sources');
+    logIn('/#/site?tab=in&selected=source%3Apress-line');
     cy.contains('press-line D:100');
     cy.task('stopKyubi');
     cy.contains('Kyubi is not answering');

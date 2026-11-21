@@ -1,0 +1,341 @@
+"""Build Kyubi's install forms from a release archive (docs/designs/install-devops.md, 1 and 2).
+
+Every form is made from the same archive tools/package-release.ps1 makes (the `kyubi` program
+and its `adapters/` beside it) and from packaging/places.toml, which says where an installed
+Kyubi lives. Nothing here names a folder, account or limit of its own.
+
+    python3 tools/package_install.py linux   --archive kyubi-linux-x64.tar.gz --profile edge --version 0.1.0 --out dist
+    python3 tools/package_install.py image   --archive kyubi-linux-x64.tar.gz --profile edge --context build/image
+    python3 tools/package_install.py chart   --profile edge --version 0.1.0 --out dist
+    python3 tools/package_install.py target  --arch x64     # the Rust target for the glibc baseline
+    python3 tools/package_install.py windows --folder extracted-zip --profile edge --version 0.1.0 --out dist
+
+`linux` makes a .deb and an .rpm (dpkg-deb, rpmbuild), `image` prepares the container build
+context and its Podman Quadlet unit (packaging/container), `chart` the Helm chart
+(packaging/helm), `windows` makes Kyubi-Setup.exe (makensis). Each output gets a
+SHA-256 file beside it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PACKAGING = ROOT / "packaging"
+# The names the release uses for an architecture, and what each package format calls it.
+ARCHITECTURES = {"x64": ("amd64", "x86_64"), "arm64": ("arm64", "aarch64")}
+# Text that may become part of a package name, version or file name.
+SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+~-]{0,63}$")
+
+
+def places() -> dict:
+    return tomllib.loads((PACKAGING / "places.toml").read_text(encoding="utf-8"))
+
+
+def profiles() -> dict:
+    return tomllib.loads((ROOT / "crates/kyubi-bin/profiles.toml").read_text(encoding="utf-8"))["profiles"]
+
+
+def checked(value: str, what: str) -> str:
+    """A version, profile or architecture: plain text only, never a path or a command."""
+    if not SAFE.match(value):
+        raise SystemExit(f"package_install: refused {what} {value!r}: letters, digits and . + ~ - only")
+    return value
+
+
+def render(text: str, values: dict) -> str:
+    """Fill `{name}` for the names given; every other brace stays as it is."""
+    for name, value in values.items():
+        text = text.replace("{" + name + "}", str(value))
+    return text
+
+
+def values_for(form: str, profile: str) -> dict:
+    data = places()
+    values = dict(data["package"])
+    values.update(data[form])
+    values["profile"] = profile
+    values["profile_title"] = profiles()[profile]["title"]
+    return values
+
+
+def extract(archive: Path, into: Path) -> None:
+    """Unpack the release archive; a member that would land outside `into` is refused."""
+    into.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive) as tar:
+        tar.extractall(into, filter="data")
+    if not (into / "kyubi").is_file():
+        raise SystemExit(f"package_install: {archive} has no `kyubi` program at its top")
+
+
+def needed_glibc(program: Path) -> str | None:
+    """The newest C library version the program asks for, read from its own symbols, so a
+    package refuses an older system instead of installing a service that cannot start."""
+    try:
+        symbols = subprocess.run(["objdump", "-T", str(program)], check=True,
+                                 capture_output=True, text=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    versions = {tuple(int(part) for part in found.split("."))
+                for found in re.findall(r"GLIBC_([0-9]+(?:\.[0-9]+)+)", symbols)}
+    return ".".join(map(str, max(versions))) if versions else None
+
+
+def version_key(text: str) -> tuple:
+    return tuple(int(part) for part in text.split("."))
+
+
+def zig_target(arch: str) -> str:
+    """The Rust target that links against the baseline C library, for cargo-zigbuild."""
+    machine = {"x64": "x86_64", "arm64": "aarch64"}[arch]
+    return f"{machine}-unknown-linux-gnu.{places()['linux']['glibc']}"
+
+
+def target(args) -> None:
+    print(zig_target(args.arch))
+
+
+def digest(path: Path) -> None:
+    sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    path.with_name(path.name + ".sha256").write_text(f"{sha}  {path.name}\n", encoding="ascii")
+
+
+def stage_linux(archive: Path, root: Path, values: dict) -> None:
+    """The installed file tree, as it will be on the machine."""
+    program = root / values["program"].lstrip("/")
+    extract(archive, program)
+    (program / "kyubi").chmod(0o755)
+    (program / "kyubi.toml.template").write_text(
+        render((PACKAGING / "linux/kyubi.toml").read_text(encoding="utf-8"), values), encoding="utf-8")
+    command = root / values["command"].lstrip("/")
+    command.parent.mkdir(parents=True, exist_ok=True)
+    command.symlink_to(Path(values["program"]) / "kyubi")
+    unit = root / values["unit"].lstrip("/") / f"{values['name']}.service"
+    unit.parent.mkdir(parents=True, exist_ok=True)
+    unit.write_text(render((PACKAGING / "linux/kyubi.service").read_text(encoding="utf-8"), values),
+                    encoding="utf-8")
+    docs = root / values["docs"].lstrip("/")
+    docs.mkdir(parents=True, exist_ok=True)
+    install = program / "install.md"
+    shutil.copy2(install if install.exists() else ROOT / "docs/install.md", docs / "install.md")
+
+
+def scripts(values: dict) -> dict:
+    return {name: render((PACKAGING / "linux" / name).read_text(encoding="utf-8"), values)
+            for name in ("postinst", "prerm", "postrm")}
+
+
+def build_deb(stage: Path, values: dict, version: str, arch: str, out: Path) -> Path:
+    tree = Path(tempfile.mkdtemp(prefix="kyubi-deb-"))
+    try:
+        shutil.copytree(stage, tree, symlinks=True, dirs_exist_ok=True)
+        # The package's top folder becomes `/` on the machine: never narrower than 0755.
+        tree.chmod(0o755)
+        control = tree / "DEBIAN"
+        control.mkdir()
+        size = sum(p.stat().st_size for p in tree.rglob("*") if p.is_file() and not p.is_symlink()) // 1024
+        (control / "control").write_text(
+            f"Package: {values['name']}\nVersion: {version}\nArchitecture: {arch}\n"
+            f"Maintainer: Kyubi <kyubi@localhost>\nInstalled-Size: {size}\n"
+            f"Depends: {', '.join(filter(None, ['adduser | passwd', 'systemd', values.get('deb_libc')]))}\n"
+            f"Section: misc\nPriority: optional\n"
+            f"Homepage: {values['homepage']}\n"
+            f"Description: {values['summary']}\n {values['profile_title']} install profile.\n",
+            encoding="utf-8")
+        for name, text in scripts(values).items():
+            (control / name).write_text(text, encoding="utf-8")
+            (control / name).chmod(0o755)
+        result = out / f"{values['name']}-{values['profile']}_{version}_{arch}.deb"
+        subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", str(tree), str(result)],
+                       check=True, stdout=subprocess.DEVNULL)
+        return result
+    finally:
+        shutil.rmtree(tree)
+
+
+def build_rpm(stage: Path, values: dict, version: str, arch: str, out: Path) -> Path:
+    top = Path(tempfile.mkdtemp(prefix="kyubi-rpm-"))
+    try:
+        # The package owns its own folders (the program's, the docs') and every file; shared
+        # system folders such as /usr/bin stay the system's.
+        owned = [values["program"], values["docs"]]
+        lines = []
+        for path in sorted(stage.rglob("*")):
+            relative = "/" + str(path.relative_to(stage))
+            if path.is_dir() and not path.is_symlink():
+                if any(relative == f or relative.startswith(f + "/") for f in owned):
+                    lines.append(f"%dir {relative}")
+            else:
+                lines.append(relative)
+        spec = top / "kyubi.spec"
+        body = scripts(values)
+        spec.write_text("\n".join([
+            f"Name: {values['name']}",
+            f"Version: {version.replace('-', '~')}",
+            "Release: 1",
+            f"Summary: {values['summary']}",
+            f"License: {values['licence']}",
+            f"URL: {values['homepage']}",
+            "Requires: " + ", ".join(filter(None, ["systemd", "shadow-utils", values.get("rpm_libc")])),
+            "AutoReqProv: no",
+            "%description",
+            f"{values['summary']}. {values['profile_title']} install profile.",
+            "%install",
+            f"cp -a {stage}/. %{{buildroot}}/",
+            "%files",
+            *lines,
+            "%post", body["postinst"],
+            "%preun", body["prerm"],
+            "%postun", body["postrm"],
+            "",
+        ]), encoding="utf-8")
+        subprocess.run(["rpmbuild", "-bb", "--quiet", "--target", arch,
+                        "--define", f"_topdir {top}", "--define", "__strip /bin/true",
+                        "--define", "_build_id_links none", "--define", "debug_package %{nil}",
+                        str(spec)], check=True)
+        built = next((top / "RPMS").rglob("*.rpm"))
+        result = out / f"{values['name']}-{values['profile']}-{version}.{arch}.rpm"
+        shutil.move(built, result)
+        return result
+    finally:
+        shutil.rmtree(top)
+
+
+def linux(args) -> None:
+    values = values_for("linux", args.profile)
+    deb_arch, rpm_arch = ARCHITECTURES[args.arch]
+    out = Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix="kyubi-stage-"))
+    try:
+        stage_linux(Path(args.archive).resolve(), stage, values)
+        glibc = needed_glibc(stage / values["program"].lstrip("/") / "kyubi")
+        baseline = values["glibc"]
+        if glibc and version_key(glibc) > version_key(baseline):
+            raise SystemExit(
+                f"package_install: the program needs glibc {glibc}, newer than the baseline {baseline} "
+                f"in packaging/places.toml; build it with `cargo zigbuild --target "
+                f"{zig_target(args.arch)}` (see `package_install.py target`)")
+        if glibc:
+            values["deb_libc"] = f"libc6 (>= {glibc})"
+            values["rpm_libc"] = f"glibc >= {glibc}"
+            print(f"needs glibc {glibc} or newer")
+        for built in (build_deb(stage, values, args.version, deb_arch, out),
+                      build_rpm(stage, values, args.version, rpm_arch, out)):
+            digest(built)
+            print(f"{built.name}  {built.stat().st_size} bytes")
+    finally:
+        shutil.rmtree(stage)
+
+
+def image(args) -> None:
+    """The container build context: the program, the settings, the Containerfile."""
+    values = values_for("container", args.profile)
+    context = Path(args.context).resolve()
+    if context.exists():
+        shutil.rmtree(context)
+    extract(Path(args.archive).resolve(), context / "program")
+    (context / "kyubi.toml").write_text(
+        render((PACKAGING / "linux/kyubi.toml").read_text(encoding="utf-8"),
+               dict(values, docs=values["program"], edge_id="{edge_id}")), encoding="utf-8")
+    values["image"] = args.image or f"localhost/{values['name']}-{args.profile}:latest"
+    # The service manager waits a little longer than the container's own stop timeout.
+    values["stop_timeout_seconds"] = int(values["stop_seconds"]) + 30
+    for name in ("Containerfile", "entrypoint.sh", "kyubi.container"):
+        (context / name).write_text(
+            render((PACKAGING / "container" / name).read_text(encoding="utf-8"), values),
+            encoding="utf-8")
+    (context / "entrypoint.sh").chmod(0o755)
+    print(context)
+
+
+def chart(args) -> None:
+    """The Helm chart with the places filled in, ready for `helm package`."""
+    values = values_for("container", args.profile)
+    values["version"] = args.version
+    out = Path(args.out).resolve() / values["name"]
+    if out.exists():
+        shutil.rmtree(out)
+    source = PACKAGING / "helm"
+    for path in sorted(source.rglob("*")):
+        target = out / path.relative_to(source)
+        if path.is_dir():
+            target.mkdir(parents=True, exist_ok=True)
+            continue
+        text = path.read_text(encoding="utf-8")
+        # Only the chart's data files carry places; templates are Helm's own and kept as they are.
+        if path.name in ("Chart.yaml", "values.yaml"):
+            text = render(text, values)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    print(out)
+
+
+def windows(args) -> None:
+    values = values_for("windows", args.profile)
+    folder = Path(args.folder).resolve()
+    if not (folder / "kyubi.exe").is_file():
+        raise SystemExit(f"package_install: {folder} has no kyubi.exe")
+    out = Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    result = out / f"Kyubi-Setup-{args.profile}-{args.version}.exe"
+    defines = {
+        "SOURCE": folder, "OUTFILE": result, "VERSION": args.version, "PROFILE": args.profile,
+        "PROFILE_TITLE": values["profile_title"], "NAME": values["name"],
+        "SUMMARY": values["summary"], "PROGRAM": values["program"], "DATA": values["data"],
+        "SETTINGS": values["settings"], "LOGS": values["logs"],
+        "TEMPLATE": PACKAGING / "windows/kyubi.toml",
+    }
+    command = [args.makensis, "-V2", "-INPUTCHARSET", "UTF8"]
+    command += [f"-D{name}={value}" for name, value in defines.items()]
+    command.append(str(PACKAGING / "windows/kyubi.nsi"))
+    subprocess.run(command, check=True)
+    digest(result)
+    print(f"{result.name}  {result.stat().st_size} bytes")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    forms = parser.add_subparsers(dest="form", required=True)
+    baseline = forms.add_parser("target", help="the Rust target for the Linux C library baseline")
+    baseline.add_argument("--arch", choices=sorted(ARCHITECTURES), default="x64")
+    for name in ("linux", "image", "chart", "windows"):
+        form = forms.add_parser(name)
+        form.add_argument("--profile", required=True)
+        if name == "windows":
+            form.add_argument("--folder", required=True, help="the extracted release zip")
+            form.add_argument("--makensis", default="makensis")
+        elif name != "chart":
+            form.add_argument("--archive", required=True)
+        if name == "image":
+            form.add_argument("--context", required=True)
+            form.add_argument("--image", help="the image reference the Quadlet unit runs")
+        else:
+            form.add_argument("--version", required=True)
+            form.add_argument("--out", required=True)
+        if name == "linux":
+            form.add_argument("--arch", choices=sorted(ARCHITECTURES), default="x64")
+    args = parser.parse_args()
+    if args.form == "target":
+        target(args)
+        return 0
+    checked(args.profile, "profile")
+    if args.profile not in profiles():
+        raise SystemExit(f"package_install: unknown profile {args.profile!r}; known: {sorted(profiles())}")
+    if hasattr(args, "version"):
+        checked(args.version, "version")
+    {"linux": linux, "image": image, "chart": chart, "windows": windows}[args.form](args)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

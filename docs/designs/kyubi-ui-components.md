@@ -9,12 +9,14 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
 ## Shell (on every screen)
 - **DismissButton**: one labelled close x, shared by AskPanel and FaultBanner; takes the
   accessible action label and callback. Uses the common focus, press and disabled states.
-- **NavRail**: left menu; icon + label; a count badge (Approvals 14); Ask and Settings at the
-  bottom; the current screen marked. Used: all.
-- **TopBar**: "Home" link, Viewing-as select (role), theme switch. Used: all.
+- **NavRail**: the still frame (v27): 64px, icon + short label (Home, Site, Model, Rules,
+  Decisions; Settings at the bottom); a count beside Decisions; the current screen marked in the
+  selection tone; a screen not in this version is greyed, marked "soon" and opens nothing. Used: all.
+- **TopBar**: one row across the page (v27): Kyubi (home) above the rail, the crumb (where you
+  are), this box's name, Ask. "Viewing as", the theme and Log out live on Settings. Used: all.
 - **AskPanel**: right side panel; "Beside you on <screen>"; suggested questions for this
-  screen; input and Send; New; close. Closed by default (owner 2026-11-18); opens from the
-  Ask item in the NavRail; the choice is remembered per viewer. Used: all.
+  screen; input and Send; New; close. Closed by default (owner 2026-11-18); opens from Ask in
+  the TopBar; the choice is remembered per viewer. Used: all.
 - **FaultBanner**: the one banner (see the UI skill's banner rule), compact as v26: one
   headline line, one detail line, links and the one action on the same row, "Show N more"
   collapsed, a close x remembered per viewer until the fault changes. Used: Home, Sources (any screen).
@@ -22,7 +24,9 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
 ## Page structure
 - **PageHeader**: title, one summary line, breadcrumb, actions on the right (Install an
   adapter, Add a source, New rule, Add a destination, New site, Signed rules). Used: all.
-- **SegmentedTabs**: tabs with optional counts; two kinds, scope (Site A 9 / Site B 1 /
+- **SegmentedTabs** (ViewTabs): tabs with optional counts (In 4); a part not in this version is
+  shown once as a tab marked "soon" that opens nothing (owner review 2026-11-20: no scattered "not
+  in this version" lines; hide the feature or show it once like this); two kinds, scope (Site A 9 / Site B 1 /
   Across sites 2) and view (Systems / Schema / Documents / Missing 6; Plant / Ontology / From
   drawings; Sentence / YAML in Git; Rules 9 / Names used 1 773; All 14 / Tag names 3 ...).
   Used: Sources, Approvals, Rules, Model, Outputs.
@@ -41,6 +45,13 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   confidence, Confirm / Correct / Reject), machine heading rows with "Confirm all sure" and
   "I am starting it now", one evidence select, details on demand. Takes the unsure view. Used:
   Model (Needs naming), set-up Form (Tag names).
+- **DecisionTable**: names to decide, as v27 decisions.html: grouped by machine with the reason
+  once per group, one row per tag (what, Kyubi proposes, sure), one action per row (Change, or
+  Answer with no proposal) opening the correction in place; confirming is one question for all
+  proposed rows, asked from the screen's foot with how they were checked. Used: Decisions.
+- **RuleCards**: a rule as Kyubi reads it: When / Only if / Do blocks of cards (text, what it
+  uses, how it stands now with its mark), the asked sentence above as a quote; a change shown as
+  two columns of lines (same, added, removed, changed with what it was). Used: Rules.
 - **SourceCell / ItemCell**: icon + name + mono subline (protocol and address; kind). Used:
   Sources, Outputs, Approvals.
 - **StatusText**: state word with its icon and meaning colour (Reading, Sending, Ready to
@@ -69,6 +80,38 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   Result). Used: Rules.
 - **DiscoveryStrip**: dashed strip with a found item and one action (New PLC found ...
   Connect). Used: Sources; later Model (suggested from P&ID).
+- **StepList**: the set-up steps as one narrow list at the left of a full page, progress and
+  summary in one (v27): a numbered dial mark per step, a tick (sage) and the chosen value once
+  done, the current one marked (blued); done steps open to be changed. The current step alone
+  fills the right under its place ("3 / 6 · Sources · in"), Back at the left of its foot and the
+  way on ("Next: Tag names") at the right. Takes steps (id, title, state, line, open). Used: Set up.
+- **ChoiceCards**: options compared side by side, one to pick: a native radio group drawn as
+  tiles (title, a short flag such as "In use here", optional detail); a last dashed tile can name
+  an option not in this version. Arrow keys move between them. Takes label, name, choices (id,
+  title, detail, flag), selected, later. Used: Set up (schemas).
+- **AdapterCards**: adapters listed like packages in a package manager (v27): the package's own
+  icon, name, version and installed state on one line, what it does, its tags; all from the
+  package manifest; one marked at most. Takes label, cards (id, title, version, description,
+  icon, tags), selected. Used: Set up (Sources, Outputs).
+- **AdapterIcon**: one adapter's single-colour line icon, drawn from the path data its package
+  brings (never markup), or one neutral package outline when it brings none. Used: SiteFlow,
+  AdapterCards, Site and Source detail, Set up.
+- **SiteFlow**: one site (v27): each source its own box with its own arrow into the Kyubi box,
+  each output its own box and arrow out; an arrow is solid while flowing, gilt dashed when
+  stale, red dashed with a cross when down; never a shared bus. Each side has its title and a
+  few words of state, an empty line and its Add. Picking a box selects it. Takes inbound and
+  outbound sides (ends: id, name, kind, icon, state, note), the hub's content, selected. Used:
+  Site. (FlowMap stays for Home until Home's v27 pass.) Every box wraps its words and grows in
+  height; nothing is cut (a design-system Cypress check feeds long names at 1280x720 and 1366x768).
+- **EndList**: the same adapter boxes one under the other, without wires; the picked one marked.
+  Used: SiteFlow, Site In and Out tabs.
+- **LevelChips**: a schema's levels in order as chips: click to rename in place (the old name
+  beside it), × to remove, a dashed "+ Add a level" at the end. Used: Set up (Schema).
+- **FixedField**: a form line that cannot be typed into: label above, the value as it stands
+  or "not in this version". Used: Set up (This box, Part of, Time zone).
+- **TextField**: one labelled text input, label above, the refusal reason under it
+  (`role="alert"`, `aria-invalid`). Takes id, label, value, type, placeholder, error. Used:
+  Login (token), Set up (site name; later every adapter-declared field).
 - **InlineAsk**: one-line input + Ask button scoped to the thing on screen ("Ask to change
   this rule"). Used: Rules; later Model.
 

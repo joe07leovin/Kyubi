@@ -1,0 +1,31 @@
+#!/bin/sh
+# After install or upgrade: the account, the folders and the first settings; never the data.
+set -e
+case "$1" in
+    configure|1|2) ;;
+    *) exit 0 ;;
+esac
+if ! getent passwd {user} >/dev/null; then
+    useradd --system --user-group --no-create-home --home-dir {data} \
+        --shell /usr/sbin/nologin --comment "Kyubi service" {user}
+fi
+for folder in {data} {data}/raw {settings} {logs}; do
+    install -d -m 0750 -o {user} -g {user} "$folder"
+done
+if [ ! -e {settings}/kyubi.toml ]; then
+    # The edge id: this machine's name, lowercase letters, digits and hyphens, at most 64.
+    id=$(uname -n 2>/dev/null | tr 'A-Z' 'a-z' | tr -c 'a-z0-9-' '-' | cut -c1-64 | sed 's/^-*//; s/-*$//')
+    [ -n "$id" ] || id=edge
+    sed "s/{edge_id}/$id/" {program}/kyubi.toml.template > {settings}/kyubi.toml
+    chown {user}:{user} {settings}/kyubi.toml
+    chmod 0640 {settings}/kyubi.toml
+fi
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload >/dev/null || true
+    # Enabled to start with the machine; started once a source is set up (install.md).
+    systemctl enable {name}.service >/dev/null || true
+    # An upgrade restarts a running service on the new program.
+    systemctl try-restart {name}.service >/dev/null || true
+fi
+echo "Kyubi installed. Settings: {settings}/kyubi.toml, data: {data}."
+echo "Set up a source, then: systemctl start {name}"

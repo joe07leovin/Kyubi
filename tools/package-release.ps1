@@ -2,7 +2,9 @@ param(
     [Parameter(Mandatory)][string]$Executable,
     [Parameter(Mandatory)][string]$Packages,
     [Parameter(Mandatory)][ValidateSet('windows-x64', 'linux-x64', 'linux-arm64', 'macos-arm64')][string]$Platform,
-    [Parameter(Mandatory)][string]$Output
+    [Parameter(Mandatory)][string]$Output,
+    # The install profile the executable was built with; named in the archive when given.
+    [ValidatePattern('^[a-z0-9-]*$')][string]$Profile = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,7 +14,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $packages 'catalog.toml') -PathType 
     throw 'A pinned default package repository is required; no adapter is compiled into the collector'
 }
 $extension = if ($Platform -eq 'windows-x64') { 'zip' } else { 'tar.gz' }
-$name = "kyubi-$Platform.$extension"
+$name = if ($Profile) { "kyubi-$Profile-$Platform.$extension" } else { "kyubi-$Platform.$extension" }
 $destination = (New-Item -ItemType Directory -Path $Output -Force).FullName
 $archive = Join-Path $destination $name
 $staging = (New-Item -ItemType Directory -Path ([IO.Path]::Combine([IO.Path]::GetTempPath(), "kyubi-package-$([guid]::NewGuid())"))).FullName

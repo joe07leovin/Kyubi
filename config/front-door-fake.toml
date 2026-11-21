@@ -12,3 +12,4 @@ page_items = 100
 stale_after_ms = 15000
 review_ms = 300000
 unsure_tags = 12
+cell_bytes = 256

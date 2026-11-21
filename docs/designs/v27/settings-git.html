@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Git sync</title><link rel="stylesheet" href="kyubi.css"><style></style></head><body>
+<header class="top"><div class="brand">K</div><div class="crumb">Group · <b>Settings</b></div><div class="right"><span class="mono">edge-a</span><span>Ask</span></div></header>
+<nav class="rail">
+  <a href="home.html"><span data-icon="site"></span>Home</a>
+  <a href="site.html"><span data-icon="log"></span>Site</a>
+  <a href="model.html"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="rules.html"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><span class="badge num">9</span><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <span class="gap"></span>
+  <a href="settings.html" class="on"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav>
+<main style="grid-template-rows:auto auto 1fr"><div class="head"><h1>Settings</h1></div><div></div>
+<section style="display:grid;grid-template-columns: 220px 1fr; gap: 24px; min-height:0">
+  <nav class="sub2"><a class="" href="settings.html">People and roles<span>6</span></a><a class="" href="settings.html">On duty<span></span></a><a class="" href="#">Sites and boxes<span>3</span></a><a class="" href="#">Secrets and certificates<span>4</span></a><a class="on" href="settings-git.html">Git sync<span></span></a><a class="" href="#">Packages<span>18</span></a><a class="" href="#">Install profile<span>edge</span></a><a class="" href="#">Updates<span></span></a><a class="" href="#">Appearance<span></span></a></nav>
+  <div style="max-width:760px">
+    <div class="lbl" style="display:flex;justify-content:space-between"><span>Git sync · rules and ontology as files</span><span class="ok">in sync · 10:52</span></div>
+    <div class="row"><span>Repository</span><span class="mono">git@github.com:example/plant-rules.git</span></div>
+    <div class="row"><span>Branch</span><span class="mono">main</span></div>
+    <div class="row"><span>Key</span><span>deploy key · secret store</span></div>
+    <div class="row"><span>Direction</span><span class="seg"><span>Out only</span><span class="on">Both ways</span></span></div>
+    <div class="row"><span>Changes from Git</span><span>wait in Decisions · never run unapproved</span></div>
+    <div class="row"><span>Files</span><span class="mono">rules/*.yaml · ontology/*.yaml · schema.yaml</span></div>
+    <div class="lbl" style="margin-top:22px">Last sync</div>
+    <table class="tbl"><tbody>
+      <tr><td class="mono">4e1a9c2</td><td>Main pressure, pumps hard · v3</td><td class="cls">out · 17 Nov</td></tr>
+      <tr><td class="mono">7f20aa8</td><td>threshold 3.5 → 3.3 · by m.lee</td><td class="warn">in · waits in Decisions</td></tr>
+      <tr><td class="mono">c31d0b5</td><td>Ontology · Variable-speed drive · motor current</td><td class="cls">out · 16 Nov</td></tr>
+    </tbody></table>
+    <div style="display:flex;gap:10px;margin-top:14px"><button class="btn">Sync now</button><button class="btn">Pause sync</button></div>
+  </div>
+</section></main><script src="icons.js"></script></body></html>

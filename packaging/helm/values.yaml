@@ -1,0 +1,50 @@
+# Kyubi on Kubernetes. Folders come from packaging/places.toml (rendered by
+# `tools/package_install.py chart`); everything else may be changed per site.
+
+image:
+  # The image `tools/package_install.py image` builds, one per install profile.
+  repository: kyubi-{profile}
+  tag: "{version}"
+  # When set, the image is pulled by digest and the tag is only a label.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# One Kyubi per site box: the sealed log has exactly one writer.
+replicas: 1
+
+places:
+  data: {data}
+  settings: {settings}
+  program: {program}
+
+# The settings file (kyubi.toml). Empty: the container writes one on its first start, with the
+# pod's name as the edge id, and keeps it on the data volume's neighbour.
+settings: ""
+
+persistence:
+  # The sealed log. Never on a memory or network file system the log refuses.
+  size: 20Gi
+  storageClassName: ""
+  accessModes: ["ReadWriteOnce"]
+
+# Secrets are references only: names of existing Kubernetes Secrets whose keys become
+# environment variables, read through `env:NAME` references in the settings.
+secretRefs: []
+
+# How long a stop may take before the pod is ended hard.
+stopSeconds: {stop_seconds}
+
+probes:
+  # `kyubi status` answers from the log and the settings; it fails when Kyubi cannot read them.
+  periodSeconds: 30
+  timeoutSeconds: 20
+  failureThreshold: 3
+
+securityContext:
+  runAsUser: {uid}
+  runAsGroup: {uid}
+  fsGroup: {uid}
+
+resources: {}
+nodeSelector: {}
+tolerations: []

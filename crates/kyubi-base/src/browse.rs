@@ -50,5 +50,6 @@ pub fn run(
         factory.as_ref(),
         definition,
         None,
+        &mut crate::connections::print_found,
     ))
 }

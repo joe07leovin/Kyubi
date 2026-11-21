@@ -1226,6 +1226,9 @@ fn hostile_calls_through_the_real_door_are_refused_audited_and_change_nothing() 
     assert!(sealed.iter().all(|a| !a.outcome.contains(token)));
 }
 
+#[path = "front_door_setup_tests.rs"]
+mod setup;
+
 /// The shipped packs copied beside the configuration and selected, so a test may change them.
 fn with_packs(dir: &Path) -> PathBuf {
     let config = stored_prefill(dir);

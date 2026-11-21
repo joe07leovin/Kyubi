@@ -1,0 +1,7 @@
+apiVersion: v2
+name: {name}
+description: "{summary}"
+type: application
+version: {version}
+appVersion: "{version}"
+home: {homepage}

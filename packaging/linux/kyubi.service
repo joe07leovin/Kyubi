@@ -1,0 +1,43 @@
+# Kyubi as a systemd service. Rendered from packaging/places.toml by tools/package_install.py.
+[Unit]
+Description={summary}
+Documentation=file://{docs}/install.md
+Wants=network-online.target
+After=network-online.target
+# A failed start is tried {restart_burst} times in {restart_interval_seconds} s, then left for a person.
+StartLimitIntervalSec={restart_interval_seconds}
+StartLimitBurst={restart_burst}
+# The data disk must be there, and so must the log folder the package made: when either is
+# missing (a disk that did not mount, a folder moved away) the service does not start, rather
+# than begin a new log somewhere else. A log moved by `log_dir` in kyubi.toml needs a drop-in
+# (`systemctl edit kyubi`) naming the new folder here.
+RequiresMountsFor={data}
+AssertPathIsDirectory={data}/raw
+
+[Service]
+# Simple, not exec: systemd 239 (RHEL 8), the oldest we support, has no Type=exec.
+Type=simple
+User={user}
+Group={user}
+WorkingDirectory={data}
+ExecStart={program}/kyubi run --config {settings}/kyubi.toml
+# Stop: SIGTERM to Kyubi only, which stops its sources and closes the log the way Ctrl+C does;
+# whatever is still running after {stop_seconds} s is ended hard.
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec={stop_seconds}
+Restart=on-failure
+RestartSec={restart_seconds}
+# Output goes to the journal, which keeps it within journald's own size limits.
+StandardOutput=journal
+StandardError=journal
+# Only the data, settings and log folders are writable; the rest of the system is read-only.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths={data} {settings} {logs}
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

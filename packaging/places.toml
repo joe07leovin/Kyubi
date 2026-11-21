@@ -1,0 +1,46 @@
+# Where an installed Kyubi lives (docs/designs/install-devops.md, section 2).
+# tools/package_install.py renders every install form from this file; no package, script or
+# chart names a folder of its own. The program, the data and the settings are always apart, so
+# an upgrade or an uninstall replaces the program and never touches the data.
+
+[package]
+name = "kyubi"
+summary = "Kyubi reads plant data and seals every reading in its local log"
+homepage = "https://github.com/joe07leovin/Kyubi"
+licence = "Proprietary"
+# The account the service runs as: no login, no home, owns only the data, settings and logs.
+user = "kyubi"
+# How long a stop may take before the run is ended hard, and the waits before a failed run is
+# started again (then the service manager stops trying until a person starts it).
+stop_seconds = 60
+restart_seconds = 10
+restart_burst = 5
+restart_interval_seconds = 600
+
+[linux]
+# The oldest C library (glibc) the Linux release runs on: the release is linked against it
+# (`cargo zigbuild --target <arch>-unknown-linux-gnu.<glibc>`), and a program that asks for a
+# newer one is refused by tools/package_install.py. 2.28: RHEL 8, Debian 10, Ubuntu 20.04 and
+# later (tested oldest: RHEL 8 and Ubuntu 20.04, packaging/tests/linux_check.py).
+glibc = "2.28"
+program = "/usr/lib/kyubi"
+command = "/usr/bin/kyubi"
+data = "/var/lib/kyubi"
+settings = "/etc/kyubi"
+logs = "/var/log/kyubi"
+unit = "/usr/lib/systemd/system"
+docs = "/usr/share/doc/kyubi"
+
+[windows]
+# NSIS names: with the installer's machine-wide context $APPDATA is C:\ProgramData.
+program = "$PROGRAMFILES64\\Kyubi"
+data = "$APPDATA\\Kyubi\\data"
+settings = "$APPDATA\\Kyubi\\config"
+logs = "$APPDATA\\Kyubi\\logs"
+
+[container]
+program = "/usr/lib/kyubi"
+data = "/var/lib/kyubi"
+settings = "/etc/kyubi"
+# Container logs go to standard output; the runtime keeps and limits them.
+uid = 10001

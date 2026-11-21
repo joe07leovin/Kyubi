@@ -235,6 +235,14 @@ impl Catalog {
         }
         Ok(Self { packs, limit })
     }
+    /// Identifiers of the packs a person can choose, in name order; abstract packs are left out.
+    pub fn selectable(&self) -> Vec<String> {
+        self.packs
+            .values()
+            .filter(|p| !p.abstract_pack)
+            .map(|p| p.id.clone())
+            .collect()
+    }
     /// Resolve explicit selections. No selection does not consult any shipped fallback.
     pub fn select(&self, selection: &Selection) -> Result<Engine, ContextError> {
         if selection.packs.is_empty() {

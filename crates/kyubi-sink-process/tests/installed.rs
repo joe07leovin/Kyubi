@@ -197,6 +197,18 @@ async fn unregistered_installed_package_delivery_contract() {
 }
 
 #[tokio::test]
+#[ignore = "nightly real-time delivery contract"]
+async fn real_time_delivery_contract() {
+    conformance::contract_on(
+        conformance::ContractClock::Real,
+        Installed::new(),
+        Installed::new(),
+        Installed::new(),
+    )
+    .await;
+}
+
+#[tokio::test]
 async fn legacy_package_skips_only_context_and_preserves_the_host_position() {
     let fixture = Installed::new();
     let log = kyubi_core::testing::sample_log();

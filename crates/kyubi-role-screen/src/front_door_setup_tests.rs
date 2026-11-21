@@ -1,0 +1,677 @@
+//! The set-up draft through the real engine: kept across a restart, a stale edit refused,
+//! hostile names refused with nothing stored, a review applied only through its own group,
+//! and every applied edit sealed in the access log before it is stored.
+use super::*;
+
+fn draft(ports: &Ports) -> api::SetupDraftView {
+    match ports
+        .look_now(api::LookQuery::SetupDraft {}, budget())
+        .unwrap()
+    {
+        api::LookReply::SetupDraft(view) => view,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn name_it(view: api::Digest, name: &str) -> api::SetupChange {
+    api::SetupChange {
+        resource: api::SetupResource::Draft,
+        candidate: api::Artifact {
+            id: api::Name::new("setup-draft").unwrap(),
+            digest: view,
+        },
+        edit: Some(api::SetupEdit::SiteName { name: name.into() }),
+    }
+}
+
+async fn review_setup(
+    ports: &Ports,
+    who: &api::Caller,
+    c: api::SetupChange,
+) -> Result<api::Digest, api::Error> {
+    match api::SetUp::review(ports, who, c).await? {
+        api::ReviewResult::Ready(r) => Ok(r.digest),
+        api::ReviewResult::Job(_) => panic!("reviews are immediate"),
+    }
+}
+
+async fn apply_setup(
+    ports: &Ports,
+    who: &api::Caller,
+    digest: api::Digest,
+) -> Result<api::Progress, api::Error> {
+    let job = api::SetUp::apply(
+        ports,
+        who,
+        api::Apply {
+            digest,
+            approvals: vec![],
+        },
+    )
+    .await?;
+    tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            match api::Jobs::progress(ports, who, &job).await {
+                Ok(api::Progress::Queued) => tokio::time::sleep(Duration::from_millis(10)).await,
+                other => return other,
+            }
+        }
+    })
+    .await
+    .expect("the change did not finish")
+}
+
+#[test]
+fn a_site_name_is_kept_by_the_engine_across_a_restart_and_the_running_setup_is_untouched() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let running = std::fs::read(&config).unwrap();
+    let ports = ports(&config);
+    let empty = draft(&ports);
+    assert_eq!(empty.draft, api::SetupDraft::default());
+    let alice = person("alice");
+    run(async {
+        let reviewed = review_setup(&ports, &alice, name_it(empty.view, " Cork packaging "))
+            .await
+            .unwrap();
+        // Reviewed is not stored.
+        assert_eq!(draft(&ports), empty);
+        assert_eq!(
+            apply_setup(&ports, &alice, reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    let named = draft(&ports);
+    assert_eq!(named.draft.site_name.as_deref(), Some("Cork packaging"));
+    assert_eq!(
+        named.draft.changed,
+        Some(api::DraftChange {
+            by: "alice".into(),
+            at_ms: AT
+        })
+    );
+    assert_ne!(named.view, empty.view);
+    let sealed = closed_access(&config, ports);
+    assert!(
+        sealed.iter().any(|a| a.person.as_deref() == Some("alice")
+            && a.group.as_deref() == Some("set_up")
+            && a.phase == "apply"),
+        "{sealed:?}"
+    );
+    // Kyubi restarts: the draft is the same, and nothing touched the running configuration.
+    let again = super::ports(&config);
+    assert_eq!(draft(&again), named);
+    assert_eq!(std::fs::read(&config).unwrap(), running);
+}
+
+#[test]
+fn two_people_on_one_draft_the_second_is_refused_as_stale_and_nothing_is_lost() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let (alice, bob) = (person("alice"), person("bob"));
+    let first = draft(&ports).view;
+    run(async {
+        let hers = review_setup(&ports, &alice, name_it(first, "Cork packaging"))
+            .await
+            .unwrap();
+        let his = review_setup(&ports, &bob, name_it(first, "Cork plant"))
+            .await
+            .unwrap();
+        apply_setup(&ports, &alice, hers).await.unwrap();
+        assert_eq!(
+            apply_setup(&ports, &bob, his).await.unwrap(),
+            api::Progress::Failed {
+                error: api::Error::Conflict
+            }
+        );
+        // His page still shows the old draft: a new edit on it is refused before review.
+        assert_eq!(
+            review_setup(&ports, &bob, name_it(first, "Cork plant")).await,
+            Err(api::Error::Conflict)
+        );
+        // Someone else's review is not his to apply.
+        let hers = review_setup(&ports, &alice, name_it(draft(&ports).view, "Cork 2"))
+            .await
+            .unwrap();
+        assert_eq!(
+            apply_setup(&ports, &bob, hers).await,
+            Err(api::Error::UnknownReview)
+        );
+    });
+    assert_eq!(
+        draft(&ports).draft.site_name.as_deref(),
+        Some("Cork packaging")
+    );
+}
+
+#[test]
+fn hostile_names_are_refused_and_nothing_is_stored() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let view = draft(&ports).view;
+    let alice = person("alice");
+    let long = "x".repeat(ports.screens.cell_bytes.get() + 1);
+    run(async {
+        for name in ["", "  ", "Cork\r\npackaging", "a\u{1b}[2J", long.as_str()] {
+            assert_eq!(
+                review_setup(&ports, &alice, name_it(view, name)).await,
+                Err(api::Error::InvalidRequest),
+                "{name:?}"
+            );
+        }
+        // Nobody: refused before anything is read.
+        assert_eq!(
+            review_setup(&ports, &api::Caller::anonymous(), name_it(view, "Cork")).await,
+            Err(api::Error::Unauthorized)
+        );
+        // Another resource or no edit at all.
+        let mut other = name_it(view, "Cork");
+        other.resource = api::SetupResource::Connections;
+        assert_eq!(
+            review_setup(&ports, &alice, other).await,
+            Err(api::Error::NotFound)
+        );
+        let mut nothing = name_it(view, "Cork");
+        nothing.edit = None;
+        assert_eq!(
+            review_setup(&ports, &alice, nothing).await,
+            Err(api::Error::Unsupported)
+        );
+    });
+    assert!(
+        !kyubi_base::state::dir(&config)
+            .join("setup-draft.json")
+            .exists()
+    );
+    assert_eq!(draft(&ports).view, view);
+}
+
+#[test]
+fn a_review_is_applied_only_through_the_group_it_was_made_in() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let alice = person("alice");
+    let view = draft(&ports).view;
+    run(async {
+        let reviewed = review_setup(&ports, &alice, name_it(view, "Cork packaging"))
+            .await
+            .unwrap();
+        assert_eq!(
+            apply(&ports, &alice, reviewed).await,
+            Err(api::Error::UnknownReview)
+        );
+        // Still there for its own group.
+        assert_eq!(
+            apply_setup(&ports, &alice, reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+}
+
+#[test]
+fn a_draft_file_that_is_not_a_draft_is_reported_unavailable_never_shown_as_empty() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let path = kyubi_base::state::dir(&config).join("setup-draft.json");
+    std::fs::write(&path, b"{\"site_name\": 7}").unwrap();
+    assert_eq!(
+        ports.look_now(api::LookQuery::SetupDraft {}, budget()),
+        Err(api::Error::Unavailable)
+    );
+}
+
+fn choices(ports: &Ports) -> api::SetupChoices {
+    match ports
+        .look_now(api::LookQuery::SetupChoices {}, budget())
+        .unwrap()
+    {
+        api::LookReply::SetupChoices(view) => view,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_schema_step_offers_the_configured_packs_with_their_levels_and_keeps_the_choice() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let offered = choices(&ports);
+    let ids: Vec<_> = offered.schemas.iter().map(|s| s.id.as_str()).collect();
+    // Every selectable pack of the folder; the abstract ones (common, mapping-format) never.
+    assert_eq!(ids, ["isa51", "isa88", "isa95", "isa95-isa88"]);
+    let isa95 = offered.schemas.iter().find(|s| s.id == "isa95").unwrap();
+    assert_eq!(isa95.levels.len(), 6);
+    assert_eq!(isa95.example.split('/').count(), 6);
+    assert!(isa95.example.starts_with("gis/pbg/"), "{}", isa95.example);
+    assert!(!isa95.in_use);
+    assert!(
+        offered
+            .schemas
+            .iter()
+            .find(|s| s.id == "isa95-isa88")
+            .unwrap()
+            .in_use
+    );
+    let alice = person("alice");
+    run(async {
+        let view = draft(&ports).view;
+        let mut unknown = name_it(view, "x");
+        unknown.edit = Some(api::SetupEdit::Schema {
+            pack: "made-up".into(),
+        });
+        assert_eq!(
+            review_setup(&ports, &alice, unknown).await,
+            Err(api::Error::NotFound)
+        );
+        let mut pick = name_it(view, "x");
+        pick.edit = Some(api::SetupEdit::Schema {
+            pack: "isa95".into(),
+        });
+        let reviewed = review_setup(&ports, &alice, pick).await.unwrap();
+        apply_setup(&ports, &alice, reviewed).await.unwrap();
+    });
+    assert_eq!(draft(&ports).draft.schema.as_deref(), Some("isa95"));
+}
+
+/// One installed source package that declares an address and a password reference. Its file is
+/// metadata only: a test or browse launches nothing that can answer.
+fn install_reader(config: &Path, dir: &Path) {
+    use kyubi_core::{adapter::*, connection_setup::*};
+    let artifact = dir.join("reader.bin");
+    std::fs::write(&artifact, b"metadata fixture, never executed").unwrap();
+    let candidate = dir.join("reader-candidate");
+    kyubi_config::packages::qualification::native_candidate(
+        &candidate,
+        &artifact,
+        |path, sha256, bytes| {
+            let field = |id: &str, kind: SetupValueKind, default: Option<&str>| SetupField {
+                id: id.into(),
+                label: id.into(),
+                help: String::new(),
+                required: id == "host",
+                max_bytes: 64.try_into().unwrap(),
+                kind,
+                default: default.map(Into::into),
+                apply: None,
+            };
+            let setup = SetupAdapter {
+                id: "fixture-reader".into(),
+                label: "Fixture reader".into(),
+                description: "Reads nothing; metadata only".into(),
+                device_identity: vec![kyubi_core::device_identity::Part {
+                    field: "host".into(),
+                    kind: kyubi_core::device_identity::Kind::NetworkHost,
+                    first_before: None,
+                }],
+                actions: vec![],
+                fields: vec![
+                    field("host", SetupValueKind::Text, Some("127.0.0.1")),
+                    field("password", SetupValueKind::Reference, None),
+                ],
+            };
+            let mut manifest = AdapterManifest::native(
+                setup,
+                PackageFile {
+                    path,
+                    sha256,
+                    bytes,
+                },
+                "1.0.0",
+                "source-v3",
+                ResourceKind::Signals,
+            )
+            .unwrap();
+            manifest.protocols = vec!["fixture".into()];
+            manifest.capabilities = vec![
+                ReadCapability::Read,
+                ReadCapability::Browse,
+                ReadCapability::Setup,
+            ];
+            manifest.performance = Some(
+                serde_json::from_str(include_str!("../../../testdata/source-rating.json")).unwrap(),
+            );
+            Ok(manifest)
+        },
+    )
+    .unwrap();
+    kyubi_config::packages::qualification::install_candidate(
+        &kyubi_base::state::dir(config),
+        &candidate,
+    )
+    .unwrap();
+}
+
+fn edit_it(view: api::Digest, edit: api::SetupEdit) -> api::SetupChange {
+    let mut change = name_it(view, "x");
+    change.edit = Some(edit);
+    change
+}
+
+async fn step(
+    ports: &Ports,
+    who: &api::Caller,
+    edit: api::SetupEdit,
+) -> Result<api::Progress, api::Error> {
+    let reviewed = review_setup(ports, who, edit_it(draft(ports).view, edit)).await?;
+    apply_setup(ports, who, reviewed).await
+}
+
+#[test]
+fn a_source_is_added_from_the_package_fields_and_its_secret_goes_only_to_the_store() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    install_reader(&config, dir.path());
+    let ports = ports(&config);
+    let offered = choices(&ports);
+    let reader = offered
+        .adapters
+        .iter()
+        .find(|a| a.id == "fixture-reader")
+        .unwrap();
+    assert_eq!(reader.direction, api::Direction::In);
+    assert_eq!(reader.setup.fields.len(), 2);
+    assert_eq!(offered.collector.as_deref(), Some("edge-test"));
+    let alice = person("alice");
+    let add = api::SetupEdit::Add {
+        direction: api::Direction::In,
+        id: "press-1".into(),
+        adapter: "fixture-reader".into(),
+        version: "1.0.0".into(),
+    };
+    let secret = |field: &str, value: Option<&str>| api::SetupEdit::Secret {
+        id: "press-1".into(),
+        field: field.into(),
+        value: value.map(|v| api::SecretText(v.into())),
+    };
+    run(async {
+        assert_eq!(
+            step(&ports, &alice, add).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+        // A secret typed into a field the package does not declare secret: refused, nothing kept.
+        assert_eq!(
+            step(&ports, &alice, secret("host", Some("Hunter2-secret"))).await,
+            Err(api::Error::InvalidRequest)
+        );
+        assert_eq!(
+            step(&ports, &alice, secret("password", Some("Hunter2-secret")))
+                .await
+                .unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    let kept = draft(&ports).draft;
+    assert_eq!(kept.sources[0].values["host"], "127.0.0.1");
+    assert_eq!(
+        kept.sources[0].values["password"],
+        "kyubi:press_1__password"
+    );
+    assert_eq!(kept.sources[0].secrets["password"].by, "alice");
+    // The value is in the store, readable only through the credential port...
+    let resolver = kyubi_base::secrets::resolver(&config);
+    assert_eq!(
+        resolver
+            .resolve("kyubi:press_1__password", 64.try_into().unwrap())
+            .unwrap()
+            .expose(),
+        "Hunter2-secret"
+    );
+    // ...and nowhere else in the state folder: not the draft or the review drafts (the sealed
+    // logs are read through their reader once the engine has closed them, below).
+    let (seen, logs) = files_holding(&kyubi_base::state::dir(&config), b"Hunter2-secret");
+    assert!(seen.is_empty(), "{seen:?}");
+    assert!(
+        !logs.is_empty(),
+        "the state folder holds no sealed log to check"
+    );
+    run(async {
+        // Changed, then the source removed: its secret leaves the store with it.
+        step(&ports, &alice, secret("password", Some("Second-secret")))
+            .await
+            .unwrap();
+        assert_eq!(
+            resolver
+                .resolve("kyubi:press_1__password", 64.try_into().unwrap())
+                .unwrap()
+                .expose(),
+            "Second-secret"
+        );
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::Remove {
+                id: "press-1".into(),
+            },
+        )
+        .await
+        .unwrap();
+    });
+    assert!(
+        resolver
+            .resolve("kyubi:press_1__password", 64.try_into().unwrap())
+            .is_err()
+    );
+    assert!(draft(&ports).draft.sources.is_empty());
+    // Nor in any sealed log: every sealed record's bytes, read through the log's own reader once
+    // the engine that writes them has closed (its open segment is locked while it runs).
+    drop(ports);
+    for log in logs {
+        let records = sealed_records(&log);
+        assert!(
+            !records.is_empty(),
+            "no sealed record was read from {}",
+            log.display()
+        );
+        for secret in [b"Hunter2-secret".as_slice(), b"Second-secret".as_slice()] {
+            assert!(
+                !records
+                    .iter()
+                    .any(|r| r.windows(secret.len()).any(|w| w == secret)),
+                "a secret is in the sealed log {}",
+                log.display()
+            );
+        }
+    }
+}
+
+#[test]
+fn a_test_or_browse_that_cannot_reach_the_device_says_why_and_changes_nothing_else() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    install_reader(&config, dir.path());
+    let ports = ports(&config);
+    let running = std::fs::read(&config).unwrap();
+    let alice = person("alice");
+    run(async {
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::Add {
+                direction: api::Direction::In,
+                id: "press-1".into(),
+                adapter: "fixture-reader".into(),
+                version: "1.0.0".into(),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            step(
+                &ports,
+                &alice,
+                api::SetupEdit::Test {
+                    id: "press-1".into()
+                }
+            )
+            .await
+            .unwrap(),
+            api::Progress::Complete { result: None }
+        );
+        let tested = draft(&ports).draft.sources[0].test.clone().unwrap();
+        assert!(!tested.ok);
+        assert!(
+            tested
+                .cause
+                .as_deref()
+                .is_some_and(|c| c.contains("Browse and choose the points")),
+            "{tested:?}"
+        );
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::Browse {
+                id: "press-1".into(),
+            },
+        )
+        .await
+        .unwrap();
+        let browsed = draft(&ports).draft.sources[0].clone();
+        assert!(browsed.found.is_empty());
+        let cause = browsed.test.and_then(|t| t.cause).unwrap_or_default();
+        assert!(!cause.is_empty() && !cause.contains('\n'), "{cause}");
+    });
+    assert_eq!(std::fs::read(&config).unwrap(), running);
+}
+
+/// The plain files under `state` that hold `needle`, read as bytes, and the sealed logs there
+/// (folders with a MANIFEST), which are left to their own reader: their writer holds the open
+/// segment while it runs, and Windows will not let another reader read past that lock.
+fn files_holding(state: &Path, needle: &[u8]) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let files = walkdir(state);
+    let logs: Vec<PathBuf> = files
+        .iter()
+        .filter(|f| {
+            f.file_name()
+                .is_some_and(|n| n == kyubi_wal::names::MANIFEST_FILE)
+        })
+        .filter_map(|f| f.parent().map(Path::to_path_buf))
+        .collect();
+    let seen = files
+        .into_iter()
+        .filter(|f| !logs.iter().any(|log| f.starts_with(log)))
+        .filter(|f| {
+            std::fs::read(f)
+                .unwrap()
+                .windows(needle.len())
+                .any(|w| w == needle)
+        })
+        .collect();
+    (seen, logs)
+}
+
+/// Every sealed record of a closed log, as its bytes, through the log's own reader. The writer
+/// seals its last records as it closes, so they are read once they appear.
+fn sealed_records(log: &Path) -> Vec<Vec<u8>> {
+    let started = std::time::Instant::now();
+    loop {
+        let records: Vec<Vec<u8>> =
+            kyubi_base::log_view::open(log, &kyubi_core::KindOwners::default())
+                .unwrap()
+                .rows_since_blocking(None, kyubi_core::Limit::new(10_000).unwrap())
+                .unwrap()
+                .iter()
+                .map(|r| r.to_bytes())
+                .collect();
+        if !records.is_empty() || started.elapsed() > std::time::Duration::from_secs(10) {
+            return records;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+fn walkdir(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.extend(walkdir(&path));
+        } else {
+            out.push(path);
+        }
+    }
+    out
+}
+
+#[test]
+fn signing_is_refused_until_every_part_is_there_and_a_failed_apply_is_kept_with_its_cause() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    install_reader(&config, dir.path());
+    let ports = ports(&config);
+    let running = std::fs::read(&config).unwrap();
+    let alice = person("alice");
+    run(async {
+        // Nothing named, no schema, no source: refused before any review.
+        assert_eq!(
+            step(&ports, &alice, api::SetupEdit::Sign {}).await,
+            Err(api::Error::InvalidRequest)
+        );
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::SiteName {
+                name: "Cork packaging".into(),
+            },
+        )
+        .await
+        .unwrap();
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::Schema {
+                pack: "isa95".into(),
+            },
+        )
+        .await
+        .unwrap();
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::Add {
+                direction: api::Direction::In,
+                id: "press-1".into(),
+                adapter: "fixture-reader".into(),
+                version: "1.0.0".into(),
+            },
+        )
+        .await
+        .unwrap();
+        // The source never answered its test: still refused.
+        assert_eq!(
+            step(&ports, &alice, api::SetupEdit::Sign {}).await,
+            Err(api::Error::InvalidRequest)
+        );
+    });
+    let kept = draft(&ports).draft;
+    assert!(kept.signed.is_none());
+    assert_eq!(kept.parts["name"].by, "alice");
+    assert_eq!(kept.parts["sources"].by, "alice");
+    // A forged passing test cannot be signed into the running setup: the apply tests again.
+    let mut forged = kept.clone();
+    forged.sources[0].test = Some(api::DraftTest {
+        at_ms: AT,
+        ok: true,
+        cause: None,
+        settings: api::Digest(kyubi_core::Hash32::from_bytes([0; 32])),
+    });
+    std::fs::write(
+        kyubi_base::state::dir(&config).join("setup-draft.json"),
+        serde_json::to_vec(&forged).unwrap(),
+    )
+    .unwrap();
+    run(async {
+        assert_eq!(
+            step(&ports, &alice, api::SetupEdit::Sign {}).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    let signed = draft(&ports).draft.signed.unwrap();
+    assert_eq!(signed.by, "alice");
+    assert!(!signed.ok);
+    assert!(signed.cause.is_some_and(|c| !c.is_empty()));
+    assert_eq!(std::fs::read(&config).unwrap(), running);
+}

@@ -37,7 +37,8 @@ const keyOf = (tag: UnsureTag) => `${tag.tag.device}\u0000${tag.tag.address}`;
 const confirmable = (tag: UnsureTag) => tag.problems.length === 0 && (tag.state === 'proposed' || tag.state === 'to_reconfirm');
 const sure = (tag: UnsureTag) => tag.state === 'proposed' && tag.problems.length === 0 && tag.confidence === SURE;
 
-function Correction({ tag, view, enabled, hint, onAsk, onCancel }: { readonly tag: UnsureTag; readonly view: UnsureView; readonly enabled: boolean; readonly hint: string; readonly onAsk: (cells: Record<string, string>) => void; readonly onCancel: () => void }) {
+/** Typing the right name for one tag, one field per mapping column; shared with DecisionTable. */
+export function Correction({ tag, view, enabled, hint, onAsk, onCancel }: { readonly tag: UnsureTag; readonly view: UnsureView; readonly enabled: boolean; readonly hint: string; readonly onAsk: (cells: Record<string, string>) => void; readonly onCancel: () => void }) {
   const [cells, setCells] = useState<Record<string, string>>(() =>
     Object.fromEntries(view.columns.map((c) => [c.column, tag.guess.find((g) => g.column === c.header)?.value ?? ''])),
   );

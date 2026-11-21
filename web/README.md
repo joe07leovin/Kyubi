@@ -32,10 +32,11 @@ time: no CDN, no outside font, no analytics. It works in a plant with no interne
   (site, tab, selection and opaque paging cursors). One preferences context remembers theme, Ask open/closed and the latest dismissed fault in this browser profile and front-door origin; no token is put in local storage. Ask starts closed.
 - `src/app/registry.tsx` screens and the navigation as data: id, route, engine views, screen.
   Adding a screen adds an entry and its parts.
-- `src/features/` one folder per screen: `home`, `sources`, `model`, and `auth` for the login. Model opens on the plant; its naming queue has its own tab.
+- `src/features/` one folder per screen: `home`, `site` (Site and Source detail), `model`, `setup` (the set-up Form), `settings`, and `auth` for the login. Model opens on the plant; its naming queue has its own tab.
   The naming table (`components/NamingTable.tsx`) is one part, mounted by Model and by the Tag
   names step (`#/setup/tag-names`); look-alike counts come from the engine, never a browser pattern matcher.
-  Sources keeps readings behind each source row and asks the engine for that source's page.
+  Site draws each source and output as its own box and arrow (`components/SiteFlow.tsx`); a
+  source's readings are on its Source detail (Signals) and ask the engine for that source's page.
   The overview joins reviewed package metadata with observed status and storage. Model uses
   the selected schema's owner level, containing node, dictionary requirements/unit symbols, structured mapping/tag bindings and latest sealed values; no source-name parsing in the UI.
   `[site]` in the workspace's complete `screens.toml` names this collector's explicit site;

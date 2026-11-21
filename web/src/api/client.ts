@@ -14,10 +14,17 @@ import type {
   ReadingsView,
   Review,
   ScreenSettings,
+  SetupChoices,
+  SetupDraftView,
+  SetupEdit,
   SourcesView,
+  ViewerView,
   UnknownWord,
   Page,
   UnsureView,
+  RuleChange,
+  RulesView,
+  RuleView,
 } from './types';
 
 /** The engine did not answer at all: Kyubi is stopped or the network is down. */
@@ -110,6 +117,50 @@ export class Client {
 
   unknownWords(page: PageRequest, signal: AbortSignal | null = null): Promise<Page<UnknownWord>> {
     return this.look({ operation: 'unknown_words', ...page }, d.unknownWords, signal);
+  }
+
+  viewer(signal: AbortSignal | null = null): Promise<ViewerView> {
+    return this.look({ operation: 'viewer' }, d.viewerView, signal);
+  }
+
+  setupChoices(signal: AbortSignal | null = null): Promise<SetupChoices> {
+    return this.look({ operation: 'setup_choices' }, d.setupChoices, signal);
+  }
+
+  setupDraft(signal: AbortSignal | null = null): Promise<SetupDraftView> {
+    return this.look({ operation: 'setup_draft' }, d.setupDraftView, signal);
+  }
+
+  rules(signal: AbortSignal | null = null): Promise<RulesView> {
+    return this.look({ operation: 'rules' }, d.rulesView, signal);
+  }
+
+  rule(id: string, signal: AbortSignal | null = null): Promise<RuleView> {
+    return this.look({ operation: 'rule', id }, d.ruleView, signal);
+  }
+
+  /** Review a change to one rule on the view it was made on; applied like every other change. */
+  reviewRule(view: string, id: string, change: RuleChange): Promise<Review> {
+    return this.call('/v1/rules/review', { resource: 'rule', candidate: { id, digest: view }, change }, (v) => d.decode(d.reviewResult, v));
+  }
+
+  applyRule(review: Review): Promise<JobHandle> {
+    return this.call('/v1/rules/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  /** Review an edit on the set-up draft it was made on; a stale draft is refused with `conflict`. */
+  reviewSetup(view: string, edit: SetupEdit): Promise<Review> {
+    return this.call(
+      '/v1/set-up/review',
+      { resource: 'draft', candidate: { id: 'setup-draft', digest: view }, edit },
+      (v) => d.decode(d.reviewResult, v),
+    );
+  }
+
+  applySetup(review: Review): Promise<JobHandle> {
+    return this.call('/v1/set-up/apply', { digest: review.digest, approvals: [] }, (v) =>
+      d.decode(d.jobHandle, v),
+    );
   }
 
   /** Review an edit on the view it was made on; a stale view is refused with `conflict`. */

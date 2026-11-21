@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["image", "replicas", "places", "persistence", "stopSeconds", "probes", "securityContext"],
+  "properties": {
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "tag"],
+      "properties": {
+        "repository": {"type": "string", "minLength": 1},
+        "tag": {"type": "string", "minLength": 1},
+        "digest": {"type": "string", "pattern": "^(sha256:[a-f0-9]{64})?$"},
+        "pullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]}
+      }
+    },
+    "replicas": {"type": "integer", "const": 1},
+    "places": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data", "settings", "program"],
+      "properties": {
+        "data": {"type": "string", "pattern": "^/"},
+        "settings": {"type": "string", "pattern": "^/"},
+        "program": {"type": "string", "pattern": "^/"}
+      }
+    },
+    "settings": {"type": "string"},
+    "persistence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["size", "accessModes"],
+      "properties": {
+        "size": {"type": "string", "pattern": "^[0-9]+(Mi|Gi|Ti)$"},
+        "storageClassName": {"type": "string"},
+        "accessModes": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+      }
+    },
+    "secretRefs": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"}},
+    "stopSeconds": {"type": "integer", "minimum": 1},
+    "probes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "periodSeconds": {"type": "integer", "minimum": 1},
+        "timeoutSeconds": {"type": "integer", "minimum": 1},
+        "failureThreshold": {"type": "integer", "minimum": 1}
+      }
+    },
+    "securityContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runAsUser": {"type": "integer", "minimum": 1},
+        "runAsGroup": {"type": "integer", "minimum": 1},
+        "fsGroup": {"type": "integer", "minimum": 1}
+      }
+    },
+    "resources": {"type": "object"},
+    "nodeSelector": {"type": "object"},
+    "tolerations": {"type": "array"}
+  }
+}

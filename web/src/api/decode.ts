@@ -18,7 +18,16 @@ import type {
   ReadingsView,
   Review,
   ScreenSettings,
+  AdapterChoice,
+  Direction,
+  DraftConnection,
+  FieldKind,
+  FoundPoint,
+  SetupChoices,
+  SetupDraftView,
+  SetupField,
   SourceState,
+  ViewerView,
   SourceView,
   SourcesView,
   TagRef,
@@ -26,6 +35,13 @@ import type {
   Unmapped,
   UnsureTag,
   UnsureView,
+  RuleCard,
+  RuleDiffLine,
+  RuleSiteFit,
+  RuleSummary,
+  RuleVersion,
+  RuleView,
+  RulesView,
 } from './types';
 
 export class ShapeError extends Error {
@@ -237,6 +253,62 @@ export const reviewResult: Decoder<Review> = (value, path) => {
 
 export const jobHandle = object<JobHandle>({ id: text });
 
+export const viewerView = object<ViewerView>({ person: nullable(text), role: nullable(text), roles: list(text) });
+
+function record<T>(inner: Decoder<T>): Decoder<Readonly<Record<string, T>>> {
+  return (value, path) => {
+    if (!isRecord(value)) {
+      throw new ShapeError(path);
+    }
+    const out: Record<string, T> = {};
+    for (const [key, item] of Object.entries(value)) {
+      out[key] = inner(item, `${path}.${key}`);
+    }
+    return out;
+  };
+}
+
+const fieldKind: Decoder<FieldKind> = (value, path) => {
+  if (!isRecord(value)) {
+    throw new ShapeError(path);
+  }
+  switch (value.type) {
+    case 'text':
+    case 'endpoint':
+    case 'boolean':
+    case 'reference':
+      return { type: value.type };
+    case 'unsigned':
+    case 'decimal':
+      return { type: value.type, min: count(value.min, `${path}.min`), max: count(value.max, `${path}.max`), unit: text(value.unit, `${path}.unit`) };
+    case 'choice':
+      return { type: 'choice', options: list(object({ value: text, label: text }))(value.options, `${path}.options`) };
+    default:
+      throw new ShapeError(`${path}.type`);
+  }
+};
+
+const setupField = object<SetupField>({ id: text, label: text, help: text, required: flag, max_bytes: count, kind: fieldKind, default: nullable(text) });
+
+export const setupChoices = object<SetupChoices>({
+  schemas: list(object({ id: text, levels: list(text), example: text, in_use: flag })),
+  adapters: list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }) })),
+  collector: nullable(text),
+});
+
+const draftChange = object({ by: text, at_ms: count });
+const draftConnection = object<DraftConnection>({
+  id: text, adapter: text, version: text,
+  values: record(text), secrets: record(draftChange), points: list(text),
+  found: list(object<FoundPoint>({ channel: object({ address: text, encoding: text }), name: nullable(text), group: nullable(text) })),
+  test: nullable(object({ at_ms: count, ok: flag, cause: nullable(text) })),
+});
+
+export const setupDraftView = object<SetupDraftView>({
+  view: text,
+  draft: object({ site_name: nullable(text), schema: nullable(text), sources: list(draftConnection), outputs: list(draftConnection), parts: record(draftChange), signed: nullable(object({ by: text, at_ms: count, ok: flag, cause: nullable(text) })), changed: nullable(draftChange) }),
+});
+
 export const progress: Decoder<Progress> = (value, path) => {
   if (!isRecord(value)) {
     throw new ShapeError(path);
@@ -276,3 +348,29 @@ const measureView = object<MeasureView>({ tag: tagRef, measure: text, kind: null
 const machineView = object<MachineView>({ node: plantNode, place: text, schema: text, kind: nullable(text), requirements: list(text) });
 export const machinesView = object<MachinesView>({ view: text, total: count, places: count, page: page(machineView) });
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
+
+// ---- Rules: the shapes the v27 Rules screen needs (not served by the front door yet).
+const ruleSummary = object<RuleSummary>({ id: text, name: text, state: oneOf(['firing', 'running', 'paused', 'draft'] as const), since_ms: nullable(count), summary: text, cross_site: flag, waiting: flag });
+export const rulesView = object<RulesView>({ view: text, items: list(ruleSummary) });
+const ruleCard = object<RuleCard>({ text, detail: nullable(text), now: nullable(text), state: oneOf(['met', 'not_met', 'done', 'waiting', 'alarm', 'idle'] as const) });
+const ruleVersion = object<RuleVersion>({ version: count, summary: text, asked_by: nullable(text), approved_by: nullable(text), commit: nullable(text), at_ms: count, running: flag, from_git: flag });
+const diffLine = object<RuleDiffLine>({ change: oneOf(['same', 'added', 'removed', 'changed'] as const), text, detail: nullable(text), was: nullable(text) });
+const siteFit = object<RuleSiteFit>({ site: text, box: text, this_site: flag, fits: flag, note: text, state: text });
+export const ruleView = object<RuleView>({
+  view: text,
+  rule: ruleSummary,
+  site: text,
+  origin: oneOf(['ask', 'git', 'file'] as const),
+  version: count,
+  approved_by: nullable(text),
+  asked: nullable(object({ sentence: text, by: text, at_ms: count })),
+  when: list(ruleCard),
+  only_if: list(ruleCard),
+  then: list(ruleCard),
+  would_have_fired: nullable(object({ days: count, at_ms: list(count) })),
+  proposed: nullable(object({ version: count, asked: text, before: list(diffLine), after: list(diffLine) })),
+  versions: list(ruleVersion),
+  git: nullable(object({ repo: text, branch: text, in_sync: flag, at_ms: count })),
+  file: nullable(object({ path: text, text })),
+  sites: list(siteFit),
+});

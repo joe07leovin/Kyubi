@@ -1,49 +1,12 @@
-// Rail icons from the owner's design (v26).
+// Rail icons, single-colour line drawings on a 16 grid (docs/designs/v27). Adapter icons are not
+// here: each package brings its own as data (components/AdapterIcon.tsx draws it).
 export const icons = {
-  ask: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z" /></svg>,
-  home: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M4 11 12 4l8 7v9H4z" />
-      <path d="M10 20v-5h4v5" />
-    </svg>
-  ),
-  sources: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M9 3v5M15 3v5" />
-      <path d="M6 8h12v3a6 6 0 0 1-12 0z" />
-      <path d="M12 17v4" />
-    </svg>
-  ),
-  approvals: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M15 4l5 5-10 10H5v-5z" />
-      <path d="M4 21h16" />
-    </svg>
-  ),
-  rules: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" />
-      <path d="M9 9h6M9 13h6" />
-    </svg>
-  ),
-  model: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="5" r="2" />
-      <circle cx="5" cy="18" r="2" />
-      <circle cx="19" cy="18" r="2" />
-      <path d="M11 7 6 16M13 7l5 9M7 18h10" />
-    </svg>
-  ),
-  outputs: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M4 12h12M12 7l5 5-5 5" />
-      <path d="M20 4v16" />
-    </svg>
-  ),
-  settings: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" />
-    </svg>
-  ),
+  ask: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v8h-7l-4 3z" /></svg>,
+  home: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13V6l6-4 6 4v7" /><path d="M6 13V9h4v4" /></svg>,
+  site: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v3H3zM3 6v7h10V6" /><path d="M6 9h4" /></svg>,
+  model: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8" /></svg>,
+  rules: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h3l2-4 2 8 2-4h3" /></svg>,
+  decisions: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" /></svg>,
+  vault: <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1" /><circle cx="8" cy="8" r="2.2" /><path d="M8 5.8V4.6M10.2 8h1.2" /></svg>,
+  settings: <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" /><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2" /></svg>,
 };

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site A · Writes</title>
+<link rel="stylesheet" href="kyubi.css">
+<style>
+.split { display:grid; grid-template-columns: 300px 1fr; gap: 24px; min-height:0; }
+.split .side .end { margin-bottom: 8px; }
+.cols3 { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:0; min-height:0; }
+.cols3 > div { padding: 0 20px; border-left: 1px solid var(--rule); min-width:0; }
+.cols3 > div:first-child { padding-left: 0; border-left: 0; } .cols3 > div:last-child { padding-right: 0; }
+.banner { display:flex; gap:14px; align-items:center; border:1px solid var(--signal); border-radius: 6px; padding: 10px 14px; margin-bottom: 12px; }
+.banner b { font-weight: 500; }
+svg.rate { width:100%; height:48px; } .rate .ln { stroke: var(--fg-1); fill:none; stroke-width:1.1; } .rate .gap { fill: var(--signal); opacity:.12; } .rate .ax { stroke: var(--rule); } .rate text { font: 10px Jost, sans-serif; fill: var(--fg-3); }
+.dh { display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px; }
+.dh .t { display:flex; gap:10px; align-items:center; } .dh .t b { font-size: 16px; font-weight: 500; }
+
+.wl { display:grid; grid-template-columns: 300px 1fr; gap: 24px; min-height:0; }
+.pt { padding: 10px 12px; border:1px solid var(--edge-2); background: var(--bg-2); border-radius: 6px; margin-bottom: 8px; }
+.pt.on { background: var(--sel-bg); border-color: var(--sel-bg); color: var(--sel-fg); }
+.pt b { font-weight: 500; } .pt .s { font-size: 12px; color: var(--fg-2); margin-top: 2px; } .pt.on .s { color: var(--sel-fg-2); }
+.pt .m { display:flex; justify-content:space-between; font-size: 12px; margin-top: 4px; }
+.req { border:1px solid var(--edge-3); background: var(--bg-1); border-radius: 6px; padding: 14px 16px; max-width: 760px; }
+.big2 { font-size: 22px; font-weight: 500; display:flex; gap: 14px; align-items: baseline; }
+.big2 .from { color: var(--fg-3); text-decoration: line-through; font-size: 18px; }
+.checks { display:grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+.checks div { border:1px solid var(--edge-2); background: var(--bg-2); border-radius: 4px; padding: 8px 10px; font-size: 12px; }
+.checks b { display:block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-3); font-weight: 400; margin-bottom: 2px; }
+.pol { display:flex; gap: 22px; font-size: 13px; color: var(--fg-2); border-bottom: 1px solid var(--rule); padding-bottom: 10px; margin-bottom: 6px; }
+.pol b { color: var(--fg-1); font-weight: 500; }
+</style></head>
+<body>
+<header class="top">
+  <div class="brand">K</div>
+  <div class="crumb"><a href="home.html" style="color:inherit;text-decoration:none">Group</a> · <b>Site A</b></div>
+  <div class="right"><span class="mono">edge-a</span><span>Ask</span></div>
+</header>
+<nav class="rail">
+  <a href="home.html"><span data-icon="site"></span>Home</a>
+  <a href="site.html" class="on"><span data-icon="log"></span>Site</a>
+  <a href="model.html"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="rules.html"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><span class="badge num">9</span><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <a href="learning.html"><svg class="i" viewBox="0 0 16 16"><circle cx="5" cy="5" r="1.6"/><circle cx="11" cy="5" r="1.6"/><circle cx="8" cy="11" r="1.6"/><path d="M6.3 5.8l1 3.6M9.7 5.8l-1 3.6M6.6 5h2.8"/></svg>Learning</a>
+  <span class="gap"></span>
+  <a href="settings.html"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav>
+<main style="grid-template-rows:auto auto 1fr">
+  <div class="head"><h1>Site A</h1><span class="live"><span class="dot"></span>live</span></div>
+  <nav class="tabs"><a class="" href="site.html">Overview</a><a class="" href="site-in.html">In<span class="c num">4</span></a><a class="" href="site-out.html">Out<span class="c num">3</span></a><a class="" href="site-kept.html">Kept</a><a class="on" href="site-writes.html">Writes<span class="c num">1</span></a></nav>
+<div><div class="pol"><span><b>3</b> points may be written</span><span>each write <b>needs approval</b></span><span>requests <b>expire after 10 min</b></span><span>every write <b>read back and sealed</b></span><span style="margin-left:auto">writes go out through <b>Sparkplug commands</b></span></div><section class="wl">
+  <div>
+    <div class="lbl">Writable points</div>
+    <div class="pt on"><b>Drive VSD-2 · speed setpoint</b><div class="s">30 to 50 Hz · steps of 0.5 · engineer or approved rule</div><div class="m"><span>now 40.0 Hz</span><span class="warn">1 waiting</span></div></div>
+    <div class="pt"><b>Pump P-101 · start / stop</b><div class="s">site admin only · never from a rule</div><div class="m"><span>running</span><span></span></div></div>
+    <div class="pt"><b>Valve V-12 · position</b><div class="s">0 to 100 % · steps of 5 · operator</div><div class="m"><span>65 %</span><span></span></div></div>
+    <a class="more" href="#">Make a point writable →</a>
+  </div>
+  <div>
+    <div class="lbl">Waiting for approval</div>
+    <div class="req">
+      <div class="cap">Asked by the rule "Main pressure, pumps hard" · 10:51 · expires 11:01</div>
+      <div style="margin:8px 0 2px;font-size:14px">Set <b>Drive VSD-2 · speed setpoint</b></div>
+      <div class="big2"><span class="from">40.0 Hz</span><span>→ 46.0 Hz</span></div>
+      <div class="checks">
+        <div><b>Limits</b><span class="ok">inside 30 to 50 ✓</span></div>
+        <div><b>Step</b><span class="ok">+6 Hz · max 10 ✓</span></div>
+        <div><b>Plant now</b>main 3.2 bar · VSD-1 47.9 Hz</div>
+        <div><b>After</b>read back within 5 s</div>
+      </div>
+      <div class="row"><span>Why</span><span>share the load with VSD-1 while the main is low</span></div>
+      <div class="row"><span>Goes out as</span><span class="mono">DCMD · Group/PLC-1/A1 · VSD-2/speedSP</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px"><span class="hint">J. Engineer may approve · on duty</span><span style="display:flex;gap:10px"><button class="btn">Refuse</button><button class="btn pri">Approve and write</button></span></div>
+    </div>
+    <div class="lbl" style="margin-top:20px">Last writes</div>
+    <table class="tbl"><tbody>
+      <tr><td class="num">09:12</td><td>Valve V-12 · position</td><td class="num">60 → 65 %</td><td class="cls">J. Operator · approved J. Engineer</td><td class="ok">read back ✓</td></tr>
+      <tr><td class="num">Yesterday 16:40</td><td>Drive VSD-2 · speed setpoint</td><td class="num">44 → 40 Hz</td><td class="cls">rule · approved J. Engineer</td><td class="ok">read back ✓</td></tr>
+      <tr><td class="num">Yesterday 11:05</td><td>Drive VSD-1 · speed setpoint</td><td class="num">45 → 52 Hz</td><td class="cls">J. Operator</td><td class="bad">refused · above limit</td></tr>
+      <tr><td class="num">18 Nov 22:30</td><td>Valve V-12 · position</td><td class="num">65 → 80 %</td><td class="cls">rule</td><td style="color:var(--fg-3)">expired · nobody approved</td></tr>
+    </tbody></table>
+  </div>
+</section></div>
+</main>
+<script src="icons.js"></script>
+</body>
+</html>

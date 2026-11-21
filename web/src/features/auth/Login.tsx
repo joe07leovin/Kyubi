@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Client, Refused, Unreachable, type Fetch } from '../../api/client';
 import type { ScreenSettings } from '../../api/types';
 import { Banner } from '../../components/Banner';
+import { TextField } from '../../components/TextField';
 import { en } from '../../strings/en';
 
 export interface Session {
@@ -41,20 +42,7 @@ export function Login({ onLogin, fetcher }: { readonly onLogin: (session: Sessio
         </div>
         <div className="panel-body">
           <p className="help">{en.login.explain}</p>
-          <div className="field">
-            <label htmlFor="token">{en.login.token}</label>
-            <input
-              id="token"
-              className="input"
-              type="password"
-              autoComplete="current-password"
-              value={token}
-              onChange={(e) => {
-                setToken(e.target.value);
-              }}
-              required
-            />
-          </div>
+          <TextField id="token" label={en.login.token} type="password" autoComplete="current-password" value={token} onChange={setToken} required />
           {state === 'refused' ? <p role="alert">{en.login.refused}</p> : null}
           <div className="acts">
             <button type="submit" className="btn" disabled={state === 'checking' || token.trim() === ''}>

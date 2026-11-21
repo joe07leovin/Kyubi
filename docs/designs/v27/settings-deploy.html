@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Settings</title><link rel="stylesheet" href="kyubi.css"><style></style></head><body>
+<header class="top"><div class="brand">K</div><div class="crumb">Group · <b>Settings</b></div><div class="right"><span class="mono">edge-a</span><span>Ask</span></div></header>
+<nav class="rail">
+  <a href="home.html"><span data-icon="site"></span>Home</a>
+  <a href="site.html"><span data-icon="log"></span>Site</a>
+  <a href="model.html"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="rules.html"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><span class="badge num">9</span><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <span class="gap"></span>
+  <a href="settings.html" class="on"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav>
+<main style="grid-template-rows:auto auto 1fr">
+<div class="head"><h1>Settings</h1><span class="live" style="gap:10px"><span class="ex">EXAMPLE</span><button class="btn">Run it here</button><button class="btn pri">Export</button></span></div><div></div>
+<section style="display:grid;grid-template-columns: 220px 1fr; gap: 24px; min-height:0">
+  <nav class="sub2"><a href="settings.html">People and roles<span>6</span></a><a class="" href="settings.html">On duty<span></span></a><a class="" href="#">Sites and boxes<span>3</span></a><a class="" href="#">Secrets and certificates<span>4</span></a><a class="" href="settings-git.html">Git sync<span></span></a><a class="" href="#">Packages<span>18</span></a><a class="on" href="#">Deployment<span></span></a><a class="" href="#">Install profile<span>edge</span></a><a class="" href="#">Updates<span></span></a><a class="" href="#">Appearance<span></span></a></nav>
+  <div style="display:grid;grid-template-columns: 1fr 1fr; gap: 24px; min-height:0">
+    <div>
+      <div class="lbl">Export for · from Site A's model</div>
+      <div class="pkgs" style="grid-template-columns:1fr 1fr">
+        <div class="pkg on"><span class="ic"><span data-icon="log"></span></span><div class="t"><b>One box</b><small>Docker Compose</small></div><div class="d">Kyubi and the historian on this machine.</div></div>
+        <div class="pkg"><span class="ic"><span data-icon="opcua"></span></span><div class="t"><b>Kubernetes</b><small>Helm values</small></div><div class="d">For IT-run clusters.</div></div>
+        <div class="pkg"><span class="ic"><span data-icon="file"></span></span><div class="t"><b>Servers</b><small>Ansible</small></div><div class="d">Windows or Linux servers.</div></div>
+        <div class="pkg"><span class="ic"><span data-icon="vault"></span></span><div class="t"><b>Cloud</b><small>Terraform</small></div><div class="d">Nexo, vault bucket, network.</div></div>
+      </div>
+      <div class="lbl sec-gap">Also in every export</div>
+      <div class="row"><span>Firewall rules</span><span>6 rules · from sources and outputs</span></div>
+      <div class="row"><span>Certificates</span><span>2 requests</span></div>
+      <div class="row"><span>Secrets</span><span>references only · never a value</span></div>
+      <div class="row"><span>Template</span><span>Kyubi standard · <a class="more" style="margin:0" href="#">use your own</a></span></div>
+      <div class="lbl sec-gap">Goes to</div>
+      <div class="row"><span>Git</span><span class="mono">plant-deploy · main · pull request</span></div>
+      <div class="row"><span>Last export</span><span>v12 · 10:52 · <span class="warn">1 change since: new S7 source</span></span></div>
+    </div>
+    <div>
+      <div class="lbl" style="display:flex;justify-content:space-between"><span>compose.yaml · preview</span><span class="more">Download all</span></div>
+      <div class="yaml" style="font-family:KMono,monospace;font-size:11px;line-height:1.6;white-space:pre;background:var(--bg-2);border:1px solid var(--edge-2);border-radius:6px;padding:10px 12px;color:var(--fg-1);overflow:hidden"><span style="color:var(--fg-3)"># written by Kyubi from Site A's model · do not edit by hand, change the model</span>
+services:
+  kyubi:
+    image: kyubi:0.9.0@sha256:4e1a…9c2e
+    volumes: [ kyubi-data:/var/lib/kyubi ]
+    ports: [ "443:8443" ]
+    environment:
+      KYUBI_PROFILE: edge-screen
+      KYUBI_MASTER_KEY: secret://site-a/master
+  historian:
+    image: timescale/timescaledb:2.17@sha256:9b77…d013
+    environment:
+      POSTGRES_PASSWORD: secret://site-a/historian
+volumes: { kyubi-data: {} }</div>
+      <div class="lbl sec-gap">Firewall rules · preview</div>
+      <div style="font-family:KMono,monospace;font-size:11px;line-height:1.7;color:var(--fg-1)">allow kyubi → 10.0.0.9 8883/tcp · plant broker<br>allow kyubi → 10.0.1.11 102/tcp · S7 PLC <span class="warn">new</span><br>allow kyubi → historian 5432/tcp · output<br>allow operators → kyubi 443/tcp · screens<br>deny everything else</div>
+    </div>
+  </div>
+</section>
+</main><script src="icons.js"></script></body></html>

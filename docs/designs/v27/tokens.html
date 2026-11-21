@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dial tokens</title><link rel="stylesheet" href="kyubi.css">
+<style>
+body{display:block;overflow:auto;padding:28px 32px}
+h2{font-size:13px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--fg-2);margin:22px 0 10px}
+.sw{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.s{border-radius:4px;overflow:hidden;border:1px solid var(--hair)}
+.s .c{height:64px}
+.s .t{padding:8px 10px;background:var(--bg-1);font-size:12px}
+.s .t b{display:block;font-weight:500;color:var(--fg-1)}
+.s .t span{color:var(--fg-3);font-family:KMono,monospace;font-size:11px}
+.ink{display:flex;gap:28px;align-items:baseline;margin-top:6px}
+.ink div{font-size:15px}
+.stack{display:flex;gap:0;margin-top:6px;border-radius:4px;overflow:hidden;width:640px}
+.stack div{flex:1;padding:14px;font-size:12px}
+</style></head><body>
+<div style="display:flex;justify-content:space-between;align-items:baseline"><h1>Dial tokens</h1><span class="hint">NOMOS: dial, sub-dial, inset · hands, indexes, minute track · blued steel · red seconds tip</span></div>
+<h2>Grounds · hierarchy</h2>
+<div class="stack"><div style="background:var(--bg-1)">bg-1 dial · the page</div><div style="background:var(--bg-2)">bg-2 sub-dial · boxes, rail</div><div style="background:var(--bg-3)">bg-3 inset · selected</div></div>
+<h2>Inks · hierarchy</h2>
+<div class="ink"><div style="color:var(--fg-1);font-size:20px;font-weight:500">566 V <span style="font-size:13px">fg-1 hands · titles, values</span></div><div style="color:var(--fg-2)">Bus voltage · fg-2 indexes · labels</div><div style="color:var(--fg-3)">A1/VSD-1 · fg-3 minute track · units, tags</div></div>
+<h2>Markers · meaning only</h2>
+<div class="sw">
+<div class="s"><div class="c" style="background:var(--blued)"></div><div class="t"><b>Blued steel</b>links, selection, the one primary action<br><span>--blued</span></div></div>
+<div class="s"><div class="c" style="background:var(--signal)"></div><div class="t"><b>Red seconds tip</b>alarm, loss, down · never decoration<br><span>--signal</span></div></div>
+<div class="s"><div class="c" style="background:var(--gilt)"></div><div class="t"><b>Gilt marker</b>stale, uncertain<br><span>--gilt</span></div></div>
+<div class="s"><div class="c" style="background:var(--sage)"></div><div class="t"><b>Sage</b>confirmed, verified · quiet<br><span>--sage</span></div></div>
+</div>
+</body></html>

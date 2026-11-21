@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
-test-support = ["kyubi-core/test-support", "dep:kyubi-wal", "dep:kyubi-config", "dep:toml"]
+test-support = ["tokio/test-util", "kyubi-core/test-support", "dep:kyubi-wal", "dep:kyubi-config", "dep:toml"]
 
 [dependencies]
 kyubi-rules-contract.workspace = true

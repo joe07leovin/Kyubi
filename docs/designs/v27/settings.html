@@ -1,0 +1,38 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Settings</title><link rel="stylesheet" href="kyubi.css"><style></style></head><body>
+<header class="top"><div class="brand">K</div><div class="crumb">Group · <b>Settings</b></div><div class="right"><span class="mono">edge-a</span><span>Ask</span></div></header>
+<nav class="rail">
+  <a href="home.html"><span data-icon="site"></span>Home</a>
+  <a href="site.html"><span data-icon="log"></span>Site</a>
+  <a href="model.html"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="rules.html"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><span class="badge num">9</span><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <span class="gap"></span>
+  <a href="settings.html" class="on"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav>
+<main style="grid-template-rows:auto auto 1fr"><div class="head"><h1>Settings</h1><span class="live" style="gap:10px"><button class="btn">Invite a person</button></span></div><div></div>
+<section style="display:grid;grid-template-columns: 220px 1fr 300px; gap: 24px; min-height:0">
+  <nav class="sub2"><a class="on" href="settings.html">People and roles<span>6</span></a><a class="" href="settings.html">On duty<span></span></a><a class="" href="#">Sites and boxes<span>3</span></a><a class="" href="#">Secrets and certificates<span>4</span></a><a class="" href="settings-git.html">Git sync<span></span></a><a class="" href="#">Packages<span>18</span></a><a class="" href="#">Install profile<span>edge</span></a><a class="" href="#">Updates<span></span></a><a class="" href="#">Appearance<span></span></a></nav>
+  <div>
+    <div class="lbl">People · 6</div>
+    <table class="tbl"><thead><tr class="cap"><th>Person</th><th>Role</th><th>Where</th><th>Note</th></tr></thead><tbody><tr><td><b style="font-weight:500">J. Engineer</b></td><td class="cls">Site admin · Engineer</td><td class="cls">Site A</td><td class="cls">approves rules, ontology</td></tr><tr><td><b style="font-weight:500">J. Operator</b></td><td class="cls">Operator</td><td class="cls">Site A</td><td class="cls">asks rules, answers names</td></tr><tr><td><b style="font-weight:500">A. Rao</b></td><td class="cls">Shift lead</td><td class="cls">Site A</td><td class="cls">on duty now · until 18:00</td></tr><tr><td><b style="font-weight:500">M. Lee</b></td><td class="cls">Engineer</td><td class="cls">all sites</td><td class="cls">Git: plant-rules</td></tr><tr><td><b style="font-weight:500">S. Khan</b></td><td class="cls">Shift lead</td><td class="cls">Site A</td><td class="cls">next · 18:00 to 02:00</td></tr><tr><td><b style="font-weight:500">Ops desk</b></td><td class="cls">Viewer</td><td class="cls">all sites</td><td class="cls">read only</td></tr></tbody></table>
+    <div class="lbl" style="margin-top:22px">Roles · what each may do</div>
+    <table class="tbl"><tbody>
+      <tr><td style="width:150px">Site admin</td><td class="cls">everything at the site · approves</td></tr>
+      <tr><td>Engineer</td><td class="cls">approves rules and ontology · Git</td></tr>
+      <tr><td>Operator</td><td class="cls">asks rules · answers names · sees all</td></tr>
+      <tr><td>Shift lead</td><td class="cls">gets rule notices · acknowledges alarms</td></tr>
+      <tr><td>Viewer</td><td class="cls">reads only</td></tr>
+    </tbody></table>
+  </div>
+  <div>
+    <div class="lbl">On duty now · Site A</div>
+    <div class="row"><span>Shift lead</span><span>A. Rao · until 18:00</span></div>
+    <div class="row"><span>Next</span><span>S. Khan · 18:00</span></div>
+    <div class="row"><span>Rota from</span><span>this list</span></div>
+    <a class="more" href="#">Take the rota from a shift system →</a>
+    <div class="lbl" style="margin-top:22px">Reach them by</div>
+    <div class="row"><span><span style="display:inline-flex;gap:6px;align-items:center"><svg class="i" viewBox="0 0 16 16"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>Microsoft Teams</span></span><span class="ok">connected</span></div>
+    <div class="row"><span>Email · SMTP</span><span class="ok">connected</span></div>
+    <div class="row"><span>Slack</span><a class="more" style="margin:0" href="#">Add →</a></div>
+  </div>
+</section></main><script src="icons.js"></script></body></html>

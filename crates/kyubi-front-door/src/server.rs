@@ -593,6 +593,21 @@ async fn dispatch(
         if query.limit().is_some_and(|limit| limit > budget.items) {
             return Err(Error::Budget);
         }
+        // Who is asking is the door's own knowledge, never an engine question.
+        if matches!(query, LookQuery::Viewer {}) {
+            let roles: Vec<String> = shared
+                .settings
+                .roles
+                .keys()
+                .take(budget.items.get())
+                .map(|r| r.as_str().to_owned())
+                .collect();
+            return Ok(Reply::Look(Box::new(LookReply::Viewer(ViewerView {
+                person: caller.person.as_ref().map(|p| p.as_str().to_owned()),
+                role: caller.role.as_ref().map(|r| r.as_str().to_owned()),
+                roles,
+            }))));
+        }
         let reply = if matches!(query, LookQuery::Health {}) {
             crate::health::read(shared.engine.look.as_ref(), caller, budget).await?
         } else {

@@ -22,7 +22,7 @@ function contrast() {
     const result = await win.axe.run(win.document, { runOnly: { type: 'rule', values: ['color-contrast'] } });
     const incomplete = result.incomplete.flatMap((item) => item.nodes.map((node) => ({ target: node.target, summary: node.failureSummary })));
     expect(JSON.stringify(incomplete), 'contrast must be measured, not skipped').to.equal('[]');
-    expect(result.violations.map((violation) => ({ id: violation.id, nodes: violation.nodes.map((node) => ({ target: node.target, summary: node.failureSummary })) }))).to.deep.equal([]);
+    expect(JSON.stringify(result.violations.map((violation) => ({ id: violation.id, nodes: violation.nodes.map((node) => ({ target: node.target, summary: node.failureSummary })) }))), 'contrast below WCAG AA').to.equal('[]');
   });
 }
 
@@ -34,15 +34,15 @@ describe('design-system gate', () => {
     cy.intercept({ url: /^https?:\/\// }, (request) => {
       if (new URL(request.url).hostname !== '127.0.0.1') { outside.push(request.url); request.destroy(); }
     });
-    login('/#/sources');
+    login('/#/site');
     cy.document().then(async (doc) => {
       for (const [family, weights] of [['Jost', [300, 400, 500]], ['Atkinson Hyperlegible Next', [400, 500]], ['Atkinson Hyperlegible Mono', [300, 400, 500]]] as const) {
         for (const weight of weights) { expect(await doc.fonts.load(`${String(weight)} 16px "${family}"`)).to.have.length.greaterThan(0); }
       }
       const style = doc.defaultView?.getComputedStyle(doc.querySelector('h1') ?? doc.body);
       expect(style?.fontFamily).to.contain('Jost');
-      expect(style?.fontWeight).to.equal('300');
-      expect(style?.fontSize).to.equal('32px');
+      expect(style?.fontWeight).to.equal('500');
+      expect(style?.fontSize).to.equal('20px');
       expect(outside).to.deep.equal([]);
     });
   });
@@ -50,7 +50,7 @@ describe('design-system gate', () => {
   it('remembers Ask locally and dismisses only the current fault', () => {
     login('/#/');
     cy.get('aside[aria-label="Ask"]').should('not.exist');
-    cy.contains('button.rail-action', en.ask).click();
+    cy.contains('.top-bar button', en.ask).click();
     cy.get('aside[aria-label="Ask"]').should('be.visible').within(() => {
       cy.contains('h2', en.ask);
       cy.contains('button', en.r2.newAsk).should('be.disabled');
@@ -74,8 +74,8 @@ describe('design-system gate', () => {
   for (const theme of ['light', 'dark']) {
     it(`checks real contrast, one primary action and layout in ${theme}`, () => {
       login('/#/');
-      if (theme === 'dark') { cy.contains('button', en.r2.dark).click(); }
-      for (const route of ['#/', '#/sources', '#/model', '#/model/naming']) {
+      if (theme === 'dark') { cy.get('nav a[href="#/settings"]').click(); cy.contains('button', en.settings.dark).click(); }
+      for (const route of ['#/', '#/site', '#/model', '#/model/naming']) {
         cy.get(`nav a[href="${route === '#/model/naming' ? '#/model' : route}"]`).click();
         if (route === '#/model/naming') { cy.contains('button', /Needs naming/).click(); }
         cy.get('h1').should('be.visible');
@@ -85,8 +85,44 @@ describe('design-system gate', () => {
           expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
         });
       }
-      cy.contains('button.rail-action', en.ask).click();
+      cy.contains('.top-bar button', en.ask).click();
       contrast();
     });
   }
+
+  it('grows every box with long site, box, adapter and signal names; nothing is cut or overflows', () => {
+    const long = 'Northern-packaging-hall-line-12-filler-and-capper-main-controller';
+    cy.intercept('POST', '/v1/look', (request) => {
+      request.continue((response) => {
+        const longer: unknown = JSON.parse(JSON.stringify(response.body)
+          .replaceAll('simulated-source', `${long}-reader`)
+          .replaceAll('simulated-stopped', `${long}-backup`)
+          .replaceAll('simulated-output', `Group-cloud-data-lake-for-the-northern-region-${long}`)
+          .replaceAll('Simulated site', 'Cork packaging and filling plant, northern hall, building twelve')
+          .replaceAll('simulated-edge', 'edge-box-in-the-northern-packaging-hall-cabinet-12')
+          .replaceAll('"Simulator"', '"Sparkplug B over MQTT 5 with TLS and client certificates"'));
+        response.body = longer;
+      });
+    });
+    login('/#/site');
+    for (const viewport of [[1280, 720], [1366, 768]] as const) {
+      cy.viewport(viewport[0], viewport[1]);
+      for (const route of ['#/site', '#/site?tab=in', '#/site?tab=out']) {
+        cy.window().then((win) => { win.location.hash = route; });
+        cy.get('.flow-end').should('have.length.greaterThan', 0);
+        cy.contains('.flow-end', 'Northern-packaging-hall');
+        cy.document().then((doc) => {
+          expect(doc.documentElement.scrollWidth, 'the page scrolls sideways').to.be.at.most(doc.documentElement.clientWidth);
+          for (const box of Array.from(doc.querySelectorAll<HTMLElement>('.flow-end, .flow-hub, .detail-head, .site-detail, .top-bar'))) {
+            const outer = box.getBoundingClientRect();
+            expect(box.scrollWidth, `${box.className} is wider than itself`).to.be.at.most(box.clientWidth + 1);
+            for (const part of Array.from(box.querySelectorAll<HTMLElement>('*'))) {
+              const inner = part.getBoundingClientRect();
+              if (inner.width > 0) { expect(inner.right, `${part.className} leaves ${box.className}`).to.be.at.most(outer.right + 1); }
+            }
+          }
+        });
+      }
+    }
+  });
 });

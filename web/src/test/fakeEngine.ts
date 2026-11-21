@@ -49,7 +49,7 @@ export const refuse = (status: number, error: string) => () => ({ status, body: 
 export function engineFor(
   routes: Record<string, Handler>,
   children: ReactNode,
-  overrides: Partial<Pick<Engine, 'settings' | 'lost' | 'now'>> = {},
+  overrides: Partial<Pick<Engine, 'settings' | 'lost' | 'now' | 'logout'>> = {},
 ): { fake: Fake; node: ReactNode } {
   const fake = fakeEngine(routes);
   const engine: Engine = {

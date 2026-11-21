@@ -1121,3 +1121,95 @@ async fn the_fake_plant_serves_every_slice_view_and_a_confirm_changes_them() {
             .any(|a| a.group == Some(Group::Context) && a.phase == Phase::Apply)
     );
 }
+
+#[tokio::test]
+async fn the_door_says_who_is_asking_and_the_set_up_draft_round_trips_over_the_listener() {
+    let engine = engine();
+    let live = Live::new(settings(), engine.clone(), &Secrets::new()).await;
+    let client = client();
+    let look = |token: &'static str, query: serde_json::Value| {
+        client
+            .post(live.url("/v1/look"))
+            .bearer_auth(token)
+            .json(&query)
+            .send()
+    };
+    let viewer: serde_json::Value = look(ALICE, serde_json::json!({"operation": "viewer"}))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(viewer["person"], "alice");
+    assert_eq!(viewer["role"], "operator");
+    let roles = viewer["roles"].as_array().unwrap();
+    assert!(roles.contains(&serde_json::json!("observer")));
+    // The engine never answers who is asking.
+    assert_eq!(engine.read_calls(), 0);
+    let bob: serde_json::Value = look(BOB, serde_json::json!({"operation": "viewer"}))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(bob["person"], "bob");
+    // No login: refused, nothing about anyone.
+    let none = client
+        .post(live.url("/v1/look"))
+        .json(&serde_json::json!({"operation": "viewer"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(none.status(), 401);
+
+    let draft: serde_json::Value = look(ALICE, serde_json::json!({"operation": "setup_draft"}))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(draft["draft"]["site_name"], serde_json::Value::Null);
+    let change = |digest: &serde_json::Value, name: &str| serde_json::json!({"resource": "draft", "candidate": {"id": "setup-draft", "digest": digest}, "edit": {"edit": "site_name", "name": name}});
+    let reviewed = client
+        .post(live.url("/v1/set-up/review"))
+        .bearer_auth(ALICE)
+        .json(&change(&draft["view"], "Cork packaging"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reviewed.status(), 200);
+    let reviewed: serde_json::Value = reviewed.json().await.unwrap();
+    let applied = client
+        .post(live.url("/v1/set-up/apply"))
+        .bearer_auth(ALICE)
+        .json(&serde_json::json!({"digest": reviewed["value"]["digest"], "approvals": []}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(applied.status(), 200);
+    let after: serde_json::Value = look(ALICE, serde_json::json!({"operation": "setup_draft"}))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(after["draft"]["site_name"], "Cork packaging");
+    assert_eq!(after["draft"]["changed"]["by"], "alice");
+    // An edit on the old draft is refused as stale; one with two lines as not valid.
+    let stale = client
+        .post(live.url("/v1/set-up/review"))
+        .bearer_auth(ALICE)
+        .json(&change(&draft["view"], "Cork plant"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(stale.status(), 409);
+    let hostile = client
+        .post(live.url("/v1/set-up/review"))
+        .bearer_auth(ALICE)
+        .json(&change(&after["view"], "Cork\npackaging"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(hostile.status(), 400);
+}

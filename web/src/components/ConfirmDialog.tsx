@@ -11,7 +11,7 @@ export interface ConfirmDialogProps {
   readonly children?: ReactNode;
 }
 
-const controls = 'button:not([disabled]), input:not([disabled]), a[href]';
+const controls = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href]';
 
 /**
  * Asks once before a change is made; the change happens only on the confirm button. While it

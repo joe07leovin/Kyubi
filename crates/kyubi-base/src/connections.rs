@@ -12,7 +12,8 @@ use std::{
     time::Duration,
 };
 
-fn exported(config: &Path) -> Result<SourceCandidate> {
+/// The current candidate as `connections export` writes it.
+pub fn exported(config: &Path) -> Result<SourceCandidate> {
     let channels = crate::workspace::load(config)?;
     Ok(SourceCandidate {
         version: 1,
@@ -59,6 +60,20 @@ fn review(
     String,
 )> {
     let (candidate, text) = read(config, file)?;
+    review_candidate(config, candidate, text, credentials)
+}
+
+/// Review a candidate already in hand: the same checks as `connections review`.
+pub fn review_candidate(
+    config: &Path,
+    candidate: SourceCandidate,
+    text: String,
+    credentials: &dyn kyubi_core::credentials::CredentialProvider,
+) -> Result<(
+    kyubi_integration::sources::Review,
+    Vec<kyubi_config::installed_sources::Launch>,
+    String,
+)> {
     let policy = crate::settings::effective(config)?;
     let repository = kyubi_config::packages::DirectoryPackages::in_state(
         &crate::state::dir(config),
@@ -219,10 +234,174 @@ fn show(
 
 /// The command asks only for live-read and discovery capabilities; composition
 /// supplies both from the same immutable factory with independent sessions.
-pub(crate) struct ProbeServices {
+pub struct ProbeServices {
+    /// Reads a sample.
     pub source: Arc<dyn kyubi_core::adapter_capabilities::SourceFactory>,
+    /// Lists what the source offers.
     pub browse: Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>,
+    /// Checks the package's declared settings.
     pub setup: Arc<dyn kyubi_core::adapter_capabilities::SetupFactory>,
+}
+
+/// Add one inactive connection on an installed package to `candidate`, with the package's
+/// declared defaults: the same step as `connections template`. Nothing is started.
+pub fn add_connection(
+    config: &Path,
+    candidate: &mut SourceCandidate,
+    adapter: &String,
+    version: &String,
+    id: &String,
+    program: Option<&std::path::PathBuf>,
+) -> Result<()> {
+    let policy = crate::settings::effective(config)?;
+    let repository = kyubi_config::packages::DirectoryPackages::in_state(
+        &crate::state::dir(config),
+        policy.packages,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let package = repository
+        .installed()
+        .map_err(anyhow::Error::msg)?
+        .into_iter()
+        .find(|p| &p.manifest.id == adapter && &p.manifest.version == version)
+        .context("Install the selected adapter/version first")?;
+    ensure!(
+        candidate.connections.iter().all(|c| &c.id != id),
+        "Connection already exists; export and edit its current candidate instead"
+    );
+    let runtime = if let EntryPoint::Runtime { runtime, .. } = &package.manifest.entry {
+        if !candidate.runtimes.iter().any(|p| &p.id == runtime) {
+            let program = program.as_ref().context(
+                "Provide --program with an absolute runtime executable for the new profile",
+            )?;
+            let executable = std::path::absolute(program)?;
+            let sha256 = kyubi_config::installed_sources::fingerprint(
+                &executable,
+                policy.packages.executable_bytes,
+            )
+            .map_err(anyhow::Error::msg)?;
+            candidate.runtimes.push(RuntimeProfile {
+                id: runtime.clone(),
+                executable: executable
+                    .to_str()
+                    .context("Runtime path must be UTF-8")?
+                    .into(),
+                sha256,
+                arguments: vec!["{artifact}".into()],
+            });
+        }
+        Some(runtime.clone())
+    } else {
+        None
+    };
+    let mut source_policy: SourcePolicy =
+        kyubi_config::input::parse_toml(kyubi_config::installed_sources::DEFAULTS)
+            .map_err(anyhow::Error::new)?;
+    if let Some(interval) = package.manifest.outage_heartbeat_ms {
+        source_policy.outage_heartbeat_ms = interval;
+    }
+    candidate.connections.push(InstalledConnection {
+        resource: package.manifest.resources,
+        id: id.clone(),
+        adapter: adapter.clone(),
+        version: version.clone(),
+        digest: package.digest,
+        runtime,
+        enabled: true,
+        settings: kyubi_core::connection_setup::SetupDraft {
+            adapter: adapter.clone(),
+            values: package
+                .manifest
+                .setup
+                .fields
+                .iter()
+                .map(|f| (f.id.clone(), f.default.clone().unwrap_or_default()))
+                .collect::<BTreeMap<_, _>>(),
+        },
+        channels: Vec::new(),
+        policy: source_policy,
+    });
+    Ok(())
+}
+
+/// Recheck exact bytes, runtime and packages, test readiness, review again and store the
+/// desired configuration: `connections apply`. With `confirm`, the first review must match it.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_candidate(
+    config: &Path,
+    candidate: SourceCandidate,
+    text: String,
+    confirm: Option<&String>,
+    trust_runtime: bool,
+    credentials: &dyn kyubi_core::credentials::CredentialProvider,
+    owners: &kyubi_core::KindOwners,
+    on_found: &mut (dyn FnMut(&kyubi_core::adapter_capabilities::DiscoveredChannel) -> bool + Send),
+    build: impl FnOnce(
+        &Path,
+        kyubi_core::EdgeId,
+        kyubi_core::configuration::ConfigurationPolicy,
+    ) -> Result<ProbeServices>,
+    by: Option<&str>,
+) -> Result<String> {
+    let store = crate::state::store(config);
+    if let Some(parent) = store.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    {
+        let _lock = crate::mapping_export::lock_destination(&store)?;
+        crate::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
+    }
+    let (approved, launches, text) =
+        review_candidate(config, candidate.clone(), text, credentials)?;
+    if let Some(confirm) = confirm {
+        ensure!(
+            &approved.digest == confirm,
+            "Candidate/configuration/runtime changed; review again"
+        );
+    }
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(probe(
+            config,
+            launches,
+            trust_runtime,
+            credentials,
+            owners,
+            None,
+            on_found,
+            build,
+        ))?;
+    let (final_review, _, final_text) =
+        review_candidate(config, candidate, text.clone(), credentials)?;
+    ensure!(
+        final_review.digest == approved.digest && final_text == text,
+        "Candidate, package or runtime changed during testing; review again"
+    );
+    let mut collection = crate::workspace::capture(config, &store)?;
+    collection.version = 2;
+    collection.replace_package_sources(final_review.desired);
+    let planned=crate::workspace::connection_change(config,&store,collection,Some(text),"Source desired revision stored. A running collector audits validation and affected-source handover; inspect activation and fresh readings separately. No device writes.".into())?;
+    ensure!(
+        planned.collection_base == approved.expected,
+        "Workspace changed during testing; review again"
+    );
+    let digest = planned.digest.clone();
+    crate::workspace::commit_connection_change(config, planned, &digest, by)
+}
+
+/// The command line's view of a found channel: one line each, never a stop.
+pub(crate) fn print_found(named: &kyubi_core::adapter_capabilities::DiscoveredChannel) -> bool {
+    let name = if named.name.is_empty() {
+        &named.channel.address
+    } else {
+        &named.name
+    };
+    println!(
+        "{} | {} | {} | {}",
+        named.channel.protocol.namespace, named.channel.address, named.channel.encoding, name
+    );
+    true
 }
 
 /// Page one independent capability session and always attempt its close.
@@ -231,19 +410,22 @@ pub(crate) async fn discover(
     factory: &dyn kyubi_core::adapter_capabilities::BrowseFactory,
     definition: &kyubi_core::adapter_capabilities::SourceDefinition,
     mut cursor: Option<String>,
+    found: &mut (dyn FnMut(&kyubi_core::adapter_capabilities::DiscoveredChannel) -> bool + Send),
 ) -> Result<()> {
     let mut browse = factory.browse(definition).await?;
     let discovered = async {
         loop {
             let page = browse.page(cursor).await?;
+            let mut more = true;
             for (_, named) in page.channels {
-                let name = if named.name.is_empty() { &named.channel.address } else { &named.name };
-                println!("{} | {} | {} | {}", named.channel.protocol.namespace, named.channel.address, named.channel.encoding, name);
+                more &= found(&named);
             }
             for issue in page.issues {
                 eprintln!("Discovery omitted {}: {}", issue.resource, issue.reason);
             }
             match page.next {
+                // The caller's bound reached: stop paging, an incomplete snapshot as declared.
+                Some(_) if !more => break,
                 Some(next) => cursor = Some(next),
                 None => {
                     if !page.complete { println!("Discovery stopped at declared source limits; this is an incomplete snapshot."); }
@@ -259,13 +441,15 @@ pub(crate) async fn discover(
     Ok(())
 }
 
-async fn probe(
+/// Test a connection: read a sample, never write (`connections test`).
+pub async fn probe(
     config: &Path,
     launches: Vec<kyubi_config::installed_sources::Launch>,
     trust: bool,
     credentials: &dyn kyubi_core::credentials::CredentialProvider,
     owners: &kyubi_core::KindOwners,
     discovery: Option<(&str, Option<String>)>,
+    on_found: &mut (dyn FnMut(&kyubi_core::adapter_capabilities::DiscoveredChannel) -> bool + Send),
     build: impl FnOnce(
         &Path,
         kyubi_core::EdgeId,
@@ -314,7 +498,7 @@ async fn probe(
             println!("Testing source {}: opening the adapter; device readiness is checked separatelyâ€¦", definition.connection.id);
             let operation = async {
                 if let Some((_, cursor)) = &discovery {
-                    discover(services.browse.as_ref(), &definition, cursor.clone()).await?;
+                    discover(services.browse.as_ref(), &definition, cursor.clone(), &mut *on_found).await?;
                 } else {
                     let device = kyubi_core::DeviceId::new(&definition.connection.id)?;
                     let mut unseen = definition.connection.channels.iter().map(|wire| wire.source_channel(&device).map(|channel| channel.id()))
@@ -454,75 +638,15 @@ pub(crate) fn command(
             id,
             program,
         } => {
-            let policy = crate::settings::effective(config)?;
-            let repository = kyubi_config::packages::DirectoryPackages::in_state(
-                &crate::state::dir(config),
-                policy.packages,
-            )
-            .map_err(anyhow::Error::msg)?;
-            let package = repository
-                .installed()
-                .map_err(anyhow::Error::msg)?
-                .into_iter()
-                .find(|p| &p.manifest.id == adapter && &p.manifest.version == version)
-                .context("Install the selected adapter/version first")?;
             let mut candidate = exported(config)?;
-            ensure!(
-                candidate.connections.iter().all(|c| &c.id != id),
-                "Connection already exists; export and edit its current candidate instead"
-            );
-            let runtime = if let EntryPoint::Runtime { runtime, .. } = &package.manifest.entry {
-                if !candidate.runtimes.iter().any(|p| &p.id == runtime) {
-                    let program = program.as_ref().context(
-                        "Provide --program with an absolute runtime executable for the new profile",
-                    )?;
-                    let executable = std::path::absolute(program)?;
-                    let sha256 = kyubi_config::installed_sources::fingerprint(
-                        &executable,
-                        policy.packages.executable_bytes,
-                    )
-                    .map_err(anyhow::Error::msg)?;
-                    candidate.runtimes.push(RuntimeProfile {
-                        id: runtime.clone(),
-                        executable: executable
-                            .to_str()
-                            .context("Runtime path must be UTF-8")?
-                            .into(),
-                        sha256,
-                        arguments: vec!["{artifact}".into()],
-                    });
-                }
-                Some(runtime.clone())
-            } else {
-                None
-            };
-            let mut source_policy: SourcePolicy =
-                kyubi_config::input::parse_toml(kyubi_config::installed_sources::DEFAULTS)
-                    .map_err(anyhow::Error::new)?;
-            if let Some(interval) = package.manifest.outage_heartbeat_ms {
-                source_policy.outage_heartbeat_ms = interval;
-            }
-            candidate.connections.push(InstalledConnection {
-                resource: package.manifest.resources,
-                id: id.clone(),
-                adapter: adapter.clone(),
-                version: version.clone(),
-                digest: package.digest,
-                runtime,
-                enabled: true,
-                settings: kyubi_core::connection_setup::SetupDraft {
-                    adapter: adapter.clone(),
-                    values: package
-                        .manifest
-                        .setup
-                        .fields
-                        .iter()
-                        .map(|f| (f.id.clone(), f.default.clone().unwrap_or_default()))
-                        .collect::<BTreeMap<_, _>>(),
-                },
-                channels: Vec::new(),
-                policy: source_policy,
-            });
+            add_connection(
+                config,
+                &mut candidate,
+                adapter,
+                version,
+                id,
+                program.as_ref(),
+            )?;
             write_new(file, &candidate)?;
             println!(
                 "Complete runtime argv and required fields; declare channels or use discover when advertised. {{artifact}} is a standalone runtime argument."
@@ -547,6 +671,7 @@ pub(crate) fn command(
                     credentials,
                     owners,
                     None,
+                    &mut print_found,
                     build,
                 ))?;
         }
@@ -567,6 +692,7 @@ pub(crate) fn command(
                     credentials,
                     owners,
                     Some((id, cursor.clone())),
+                    &mut print_found,
                     build,
                 ))?;
         }
@@ -651,51 +777,19 @@ pub(crate) fn command(
             trust_runtime,
             by,
         } => {
-            let store = crate::state::store(config);
-            if let Some(parent) = store.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            {
-                let _lock = crate::mapping_export::lock_destination(&store)?;
-                crate::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
-            }
-            let (approved, launches, text) = review(config, file, credentials)?;
-            ensure!(
-                &approved.digest == confirm,
-                "Candidate/configuration/runtime changed; review again"
-            );
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()?
-                .block_on(probe(
+            let (candidate, text) = read(config, file)?;
+            println!(
+                "{}",
+                apply_candidate(
                     config,
-                    launches,
+                    candidate,
+                    text,
+                    Some(confirm),
                     *trust_runtime,
                     credentials,
                     owners,
-                    None,
+                    &mut print_found,
                     build,
-                ))?;
-            let (final_review, _, final_text) = review(config, file, credentials)?;
-            ensure!(
-                final_review.digest == approved.digest && final_text == text,
-                "Candidate, package or runtime changed during testing; review again"
-            );
-            let mut collection = crate::workspace::capture(config, &store)?;
-            collection.version = 2;
-            collection.replace_package_sources(final_review.desired);
-            let planned=crate::workspace::connection_change(config,&store,collection,Some(text),"Source desired revision stored. A running collector audits validation and affected-source handover; inspect activation and fresh readings separately. No device writes.".into())?;
-            ensure!(
-                planned.collection_base == approved.expected,
-                "Workspace changed during testing; review again"
-            );
-            let digest = planned.digest.clone();
-            println!(
-                "{}",
-                crate::workspace::commit_connection_change(
-                    config,
-                    planned,
-                    &digest,
                     by.as_deref()
                 )?
             );

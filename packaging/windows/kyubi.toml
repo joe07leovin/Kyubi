@@ -1,0 +1,6 @@
+# Kyubi's settings on this machine, written once at install and never replaced by an upgrade.
+# Add a source with `kyubi connections template|review|apply` (see install.md beside kyubi.exe).
+[edge]
+id = "{edge_id}"
+state_dir = '{data}'
+log_dir = '{data}\raw'

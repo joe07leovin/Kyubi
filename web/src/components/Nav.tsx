@@ -7,8 +7,9 @@ export interface NavItem {
   readonly icon: ReactNode;
   readonly count?: number | undefined;
   readonly countDescription?: string | undefined;
-  /** `later`: shown so the place is known, but the screen is not in this version. */
+  /** `later`: shown so the place is known, marked with `soon`; the screen is not in this version. */
   readonly state: 'ready' | 'later';
+  readonly soon?: string | undefined;
 }
 
 export interface NavProps {
@@ -16,13 +17,18 @@ export interface NavProps {
   readonly items: readonly NavItem[];
   readonly current: string;
   readonly end: readonly NavItem[];
-  /** Controls at the foot of the rail, such as logging out. */
-  readonly children?: ReactNode;
 }
 
-/** The left rail: one link per declared screen, the current one marked. */
-export function Nav({ label, items, current, end, children }: NavProps) {
-  const link = (item: NavItem) => (
+/** The left rail, the still frame: one link per declared screen (icon, short label), the current one marked. */
+export function Nav({ label, items, current, end }: NavProps) {
+  const link = (item: NavItem) => item.state === 'later' ? (
+    // Not in this version: shown once, here, marked soon; nothing to open.
+    <span key={item.id} className="rail-later" aria-disabled="true">
+      {item.icon}
+      {item.label}<span className="rail-soon">{item.soon}</span>
+      {item.count === undefined ? null : <span className="nav-count" aria-hidden="true">{item.count}</span>}
+    </span>
+  ) : (
     <a key={item.id} href={item.href} className={`rail-${item.state}`} aria-label={item.label} aria-describedby={item.countDescription === undefined ? undefined : `count-${item.id}`} title={item.countDescription} aria-current={item.id === current ? 'page' : undefined}>
       {item.icon}
       {item.label}{item.count === undefined ? null : <span className="nav-count" aria-hidden="true">{item.count}</span>}
@@ -33,7 +39,6 @@ export function Nav({ label, items, current, end, children }: NavProps) {
     <nav className="rail" aria-label={label}>
       {items.map(link)}
       <span className="spacer" />
-      {children}
       {end.map(link)}
     </nav>
   );
