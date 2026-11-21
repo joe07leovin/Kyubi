@@ -86,7 +86,7 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
             { label: f.rate, value: <span className="figure" title={f.rateHelp(flow.window_s)}>{f.rateOver(flow.window_readings, flow.window_s)}</span> },
             ...(flow.connected_since_ms === null ? [] : [{ label: f.connectedSince, value: <Age at={flow.connected_since_ms} now={at} /> }]),
             { label: f.reconnects, value: <span className="figure">{en.count(flow.reconnects_24h)}</span> },
-            { label: f.gaps, value: <span className="figure">{flow.gaps_24h === 0 ? en.count(0) : f.gapsMissing(flow.gaps_24h, flow.missing_ms_24h)}</span> },
+            { label: f.gaps, value: <span className="line"><span className="figure">{en.count(flow.gaps_24h)}</span>{flow.missing_ms_24h === 0 ? null : <span className="help">{f.missingFor(flow.missing_ms_24h)}</span>}</span> },
           ]),
         ]} />
       </section>

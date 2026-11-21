@@ -845,6 +845,8 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 }
 .site-detail .facts, .cols3 .facts, .settings .facts { grid-template-columns: max-content minmax(0, 1fr); }
 .site-detail .facts dd .age, .cols3 .facts dd .age { justify-content: end; }
+/* A long date in a narrow column wraps inside its own cell instead of running into the next. */
+.site-detail .facts dd .age time, .cols3 .facts dd .age time { white-space: normal; }
 .site-detail .facts, .cols3 .facts, .settings .facts { column-gap: 0; }
 .site-detail .facts dd, .cols3 .facts dd, .settings .facts dd { padding-left: var(--space-3); }
 .seg { align-self: start; }

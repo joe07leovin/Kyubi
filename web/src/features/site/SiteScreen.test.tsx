@@ -99,7 +99,7 @@ describe('Site tabs', () => {
     const { node } = engineFor({ 'look:sources': ok(site), 'look:readings': ok(readings), 'look:flows': ok(flows) }, <SiteScreen />);
     const { container } = render(node);
     expect(await screen.findByText(f.rateOver(600, 60))).toBeTruthy();
-    expect(screen.getByText(f.gapsMissing(1, 42_000))).toBeTruthy();
+    expect(screen.getByText(f.missingFor(42_000))).toBeTruthy();
     expect(screen.getByText(f.reconnects)).toBeTruthy();
     expectAccessible(container);
     fireEvent.click(within(screen.getByRole('group', { name: t.sections })).getByRole('button', { name: /^Out/ }));
