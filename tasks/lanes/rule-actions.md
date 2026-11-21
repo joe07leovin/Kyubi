@@ -86,3 +86,8 @@ simulators; tutorial followed.
 | kyubi-role-rules | 37 passed |
 | Affected run (head 6399fc72, 1674 s) | 406 files, 84 crates; fmt, clippy, architecture ok; tests: only `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal); web: only the Cypress binary missing |
 | Not covered | crash between send and ledger write: at most one duplicate, dropped by the receiver key (Message-ID, idempotency key); no sealed "delivered" record (core) |
+
+| Affected run after merging main (head ec7fb1f1, after 1292 s) | Result |
+|---|---|
+| fmt, clippy, architecture | ok |
+| tests | only `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal) |
