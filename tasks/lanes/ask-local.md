@@ -98,3 +98,4 @@ Warm latency covers sentences 2–20, including failed drafts and retries. Sente
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | llama | 0 | 5/25 | 2.20 | 0.5 | 1.89 | 1560 | 0% |
 | qwen | 0 | 5/25 | 2.71 | 0.69 | 1.95 | 1860 | 0% |
+| smol | 0 | 5/25 | 3.20 | 0.3 | 1.69 | 2874 | 0% |
