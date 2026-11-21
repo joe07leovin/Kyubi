@@ -135,7 +135,9 @@ pub fn site_cipher(config: &std::path::Path, now_ms: i64) -> anyhow::Result<Opti
 /// As [`site_cipher`].
 pub fn install(config: &std::path::Path, now_ms: i64) -> anyhow::Result<()> {
     if let Some(cipher) = site_cipher(config, now_ms)? {
-        kyubi_wal::config::install_cipher(std::sync::Arc::new(cipher));
+        let cipher = std::sync::Arc::new(cipher);
+        let _ = FILES.set(cipher.clone());
+        kyubi_wal::config::install_cipher(cipher);
     }
     Ok(())
 }
@@ -196,6 +198,20 @@ pub fn command(
             })?;
             KeyRing::existing(&path, &keys, limit)?;
             writeln!(out, "The site's keys open on this computer.")?;
+        }
+        KeysCommand::OpenFile { from, to, purpose } => {
+            anyhow::ensure!(!to.exists(), "{} already exists", to.display());
+            let ring = KeyRing::existing(&path, &keys, limit).map_err(|e| {
+                anyhow::anyhow!(
+                    "{e}: restore the keys with `kyubi keys restore` and the recovery key"
+                )
+            })?;
+            let opened = open_any(&ring, purpose, from, to, limit);
+            if let Err(e) = opened {
+                let _ = std::fs::remove_file(to);
+                return Err(e.into());
+            }
+            writeln!(out, "A readable copy is in {}.", to.display())?;
         }
         KeysCommand::EncryptCopy { from, to } => {
             let copied = encrypt_copy(config, from, to, owners, now)?;
@@ -274,4 +290,263 @@ fn encrypt_copy(
         "the copy does not read back whole"
     );
     Ok(copied)
+}
+
+/// The process's cipher for files at rest (read sides, drafts, exports), the same key ring as the
+/// logs; set by [`install`].
+static FILES: std::sync::OnceLock<std::sync::Arc<SiteCipher>> = std::sync::OnceLock::new();
+
+/// What starts a file encrypted at rest; a file without it is read as it is.
+const FILE_MAGIC: &[u8] = b"KYUBI-AT-REST-1\n";
+
+/// `bytes` as a file at rest for `purpose` (a fixed label, the associated data): encrypted when
+/// the site encrypts, else as they are.
+///
+/// # Errors
+/// The cipher fails (not expected).
+pub fn seal_file(purpose: &str, bytes: &[u8]) -> std::io::Result<Vec<u8>> {
+    match FILES.get().filter(|c| c.encrypt) {
+        Some(cipher) => seal_with(&cipher.ring, purpose, bytes),
+        None => Ok(bytes.to_vec()),
+    }
+}
+
+/// The bytes of a file at rest for `purpose`: opened when it is encrypted, else as they are.
+///
+/// # Errors
+/// An encrypted file this computer has no key for, changed bytes, or another purpose's file.
+pub fn open_file(purpose: &str, bytes: Vec<u8>) -> std::io::Result<Vec<u8>> {
+    if !bytes.starts_with(FILE_MAGIC) {
+        return Ok(bytes);
+    }
+    let cipher = FILES.get().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "this file is encrypted and this computer cannot open the site's keys; restore them with `kyubi keys restore` and the recovery key",
+        )
+    })?;
+    open_with(&cipher.ring, purpose, &bytes)
+}
+
+fn invalid(e: impl std::fmt::Display) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string())
+}
+
+pub(crate) fn seal_with(ring: &KeyRing, purpose: &str, bytes: &[u8]) -> std::io::Result<Vec<u8>> {
+    let sealed = ring.encrypt(purpose.as_bytes(), bytes).map_err(invalid)?;
+    let mut out = FILE_MAGIC.to_vec();
+    out.extend_from_slice(&sealed.key.to_be_bytes());
+    out.push(sealed.algorithm.code());
+    out.extend_from_slice(&sealed.nonce);
+    out.extend_from_slice(&sealed.ciphertext);
+    Ok(out)
+}
+
+pub(crate) fn open_with(ring: &KeyRing, purpose: &str, bytes: &[u8]) -> std::io::Result<Vec<u8>> {
+    let rest = bytes
+        .strip_prefix(FILE_MAGIC)
+        .ok_or_else(|| invalid("not a file at rest"))?;
+    let nonce_at = 4 + 1;
+    let body_at = nonce_at + 12;
+    if rest.len() < body_at {
+        return Err(invalid("a file at rest cut short"));
+    }
+    let sealed = kyubi_security::keyring::Sealed {
+        key: u32::from_be_bytes(rest[..4].try_into().map_err(invalid)?),
+        algorithm: kyubi_security::keyring::Algorithm::of(rest[4])
+            .ok_or_else(|| invalid("unknown algorithm"))?,
+        nonce: rest[nonce_at..body_at].try_into().map_err(invalid)?,
+        ciphertext: rest[body_at..].to_vec(),
+    };
+    ring.decrypt(purpose.as_bytes(), &sealed)
+        .map(|plain| plain.to_vec())
+        .map_err(|e| {
+            invalid(format!(
+                "{e}: restore the site's keys with `kyubi keys restore` and the recovery key"
+            ))
+        })
+}
+
+/// What starts a large file encrypted at rest in chunks (an export).
+const STREAM_MAGIC: &[u8] = b"KYUBI-AT-REST-S1\n";
+/// Plaintext bytes per chunk.
+const CHUNK: usize = 1 << 20;
+
+/// Whether this process encrypts what it writes at rest.
+pub fn encrypts() -> bool {
+    FILES.get().is_some_and(|c| c.encrypt)
+}
+
+fn chunk_aad(purpose: &str, index: u64, last: bool) -> Vec<u8> {
+    format!("{purpose} {index} {}", u8::from(last)).into_bytes()
+}
+
+fn fill(input: &mut dyn std::io::Read, buffer: &mut [u8]) -> std::io::Result<usize> {
+    let mut read = 0;
+    while read < buffer.len() {
+        match input.read(&mut buffer[read..])? {
+            0 => break,
+            n => read += n,
+        }
+    }
+    Ok(read)
+}
+
+/// Copy a file a `SealingWriter` wrote back to plaintext.
+///
+/// # Errors
+/// Not such a file, no key, changed, reordered or missing chunks, or a cut-off file.
+pub fn open_stream(
+    ring: &KeyRing,
+    purpose: &str,
+    input: &mut dyn std::io::Read,
+    output: &mut dyn std::io::Write,
+) -> std::io::Result<()> {
+    let mut magic = vec![0_u8; STREAM_MAGIC.len()];
+    input.read_exact(&mut magic)?;
+    if magic != STREAM_MAGIC {
+        return Err(invalid("not a file encrypted at rest"));
+    }
+    let mut index = 0_u64;
+    loop {
+        let mut len = [0_u8; 4];
+        if fill(input, &mut len)? != 4 {
+            return Err(invalid("the file is cut off before its last chunk"));
+        }
+        let len = usize::try_from(u32::from_be_bytes(len)).map_err(invalid)?;
+        if len > CHUNK + 256 {
+            return Err(invalid("a chunk over its bound"));
+        }
+        let mut sealed = vec![0_u8; len];
+        input.read_exact(&mut sealed)?;
+        // The last chunk opens only with `last` set: try it as the last, then as a middle one.
+        for last in [true, false] {
+            if let Ok(plain) = open_with(
+                ring,
+                &String::from_utf8_lossy(&chunk_aad(purpose, index, last)),
+                &sealed,
+            ) {
+                output.write_all(&plain)?;
+                if last {
+                    let mut more = [0_u8; 1];
+                    if input.read(&mut more)? != 0 {
+                        return Err(invalid("bytes after the last chunk"));
+                    }
+                    return Ok(());
+                }
+                index += 1;
+                break;
+            }
+            if !last {
+                return Err(invalid(
+                    "a chunk that does not open: changed, reordered, or another key",
+                ));
+            }
+        }
+    }
+}
+
+/// A writer that encrypts what is written in chunks for `purpose` ; `finish` writes the last chunk. Dropped without `finish`, the file is cut off
+/// and will not open.
+pub struct SealingWriter<W: std::io::Write> {
+    cipher: std::sync::Arc<SiteCipher>,
+    purpose: String,
+    out: W,
+    buffer: Vec<u8>,
+    index: u64,
+    started: bool,
+}
+
+impl<W: std::io::Write> SealingWriter<W> {
+    /// Encrypt into `out`.
+    ///
+    /// # Errors
+    /// This site does not encrypt.
+    pub fn new(purpose: &str, out: W) -> std::io::Result<Self> {
+        let cipher = FILES
+            .get()
+            .filter(|c| c.encrypt)
+            .ok_or_else(|| invalid("this site does not encrypt"))?;
+        Ok(Self::with(cipher.clone(), purpose, out))
+    }
+
+    /// The same with a given cipher.
+    pub(crate) fn with(cipher: std::sync::Arc<SiteCipher>, purpose: &str, out: W) -> Self {
+        Self {
+            cipher,
+            purpose: purpose.to_owned(),
+            out,
+            buffer: Vec::with_capacity(CHUNK),
+            index: 0,
+            started: false,
+        }
+    }
+
+    fn emit(&mut self, plain: &[u8], last: bool) -> std::io::Result<()> {
+        if !self.started {
+            self.out.write_all(STREAM_MAGIC)?;
+            self.started = true;
+        }
+        let aad = chunk_aad(&self.purpose, self.index, last);
+        let sealed = seal_with(&self.cipher.ring, &String::from_utf8_lossy(&aad), plain)?;
+        self.out
+            .write_all(&u32::try_from(sealed.len()).map_err(invalid)?.to_be_bytes())?;
+        self.out.write_all(&sealed)?;
+        self.index += 1;
+        Ok(())
+    }
+
+    /// Write the last chunk and give back the inner writer.
+    ///
+    /// # Errors
+    /// Sealing or writing fails.
+    pub fn finish(mut self) -> std::io::Result<W> {
+        let rest = std::mem::take(&mut self.buffer);
+        self.emit(&rest, true)?;
+        self.out.flush()?;
+        Ok(self.out)
+    }
+}
+
+impl<W: std::io::Write> std::io::Write for SealingWriter<W> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.buffer.extend_from_slice(bytes);
+        // A full chunk with more after it is not the last one.
+        while self.buffer.len() > CHUNK {
+            let rest = self.buffer.split_off(CHUNK);
+            let full = std::mem::replace(&mut self.buffer, rest);
+            self.emit(&full, false)?;
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.out.flush()
+    }
+}
+
+/// Write a readable copy of the file at rest `from` (chunked or whole) to the new file `to`.
+fn open_any(
+    ring: &KeyRing,
+    purpose: &str,
+    from: &std::path::Path,
+    to: &std::path::Path,
+    limit: std::num::NonZeroUsize,
+) -> std::io::Result<()> {
+    use std::io::{Read as _, Write as _};
+    let mut input = std::io::BufReader::new(std::fs::File::open(from)?);
+    let mut head = vec![0_u8; STREAM_MAGIC.len()];
+    let got = fill(&mut input, &mut head)?;
+    head.truncate(got);
+    let mut out = std::io::BufWriter::new(std::fs::File::create_new(to)?);
+    if head == STREAM_MAGIC {
+        let mut whole = std::io::Cursor::new(head).chain(input);
+        open_stream(ring, purpose, &mut whole, &mut out)?;
+    } else {
+        let mut bytes = head;
+        input.take(limit.get() as u64).read_to_end(&mut bytes)?;
+        out.write_all(&open_with(ring, purpose, &bytes)?)?;
+    }
+    out.flush()?;
+    out.get_ref().sync_all()
 }

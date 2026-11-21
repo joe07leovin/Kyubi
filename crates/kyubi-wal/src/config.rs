@@ -272,8 +272,10 @@ impl WalConfigBuilder {
     /// Checks the values and returns the configuration.
     pub fn build(self) -> Result<WalConfig, ConfigError> {
         let mut c = self.0;
-        // A copy keeps the sealed bytes: an imported log is never opened or re-encrypted.
-        if c.mode == LogMode::Import {
+        // A copy keeps the sealed bytes: an imported log is never opened or re-encrypted. The
+        // rules log too: the rules engine re-derives each record's sealed bytes to find a
+        // partial tail after a crash, which a random nonce would break.
+        if c.mode == LogMode::Import || c.log.kind == kyubi_core::LogKind::Rules {
             c.cipher = None;
         }
         if c.max_batch_records == 0 {

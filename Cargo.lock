@@ -2254,6 +2254,7 @@ dependencies = [
  "kyubi-presentation",
  "kyubi-process",
  "kyubi-profiler",
+ "kyubi-rules-contract",
  "kyubi-security",
  "kyubi-sink-process",
  "kyubi-source-process",

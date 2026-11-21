@@ -258,6 +258,16 @@ pub enum KeysCommand {
         /// The recovery key, as printed (groups of four).
         recovery_key: String,
     },
+    /// A readable copy of a file encrypted at rest (an export, a draft), for a person or a tool.
+    OpenFile {
+        /// The encrypted file.
+        from: std::path::PathBuf,
+        /// Where to write the readable copy (must not exist).
+        to: std::path::PathBuf,
+        /// What the file is: export, setup-draft or operations.json.
+        #[arg(long, default_value = "export")]
+        purpose: String,
+    },
     /// Write a sealed, verified, encrypted copy of a log (an old plaintext one, say).
     EncryptCopy {
         /// The log's folder.
