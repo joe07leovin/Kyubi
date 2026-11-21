@@ -1647,7 +1647,6 @@ const SEALS_ITSELF: &[(&str, usize)] = &[
     ("kyubi-iec104", 1),
     ("kyubi-plant-source", 1),
     ("kyubi-push-source", 1),
-    ("native-mqtt-in", 1),
     ("template-source", 1),
 ];
 

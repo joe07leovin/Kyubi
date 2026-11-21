@@ -2334,6 +2334,7 @@ dependencies = [
  "csv",
  "futures-util",
  "influxdb-line-protocol",
+ "kyubi-adapter-contract",
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
