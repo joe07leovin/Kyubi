@@ -634,7 +634,7 @@ pub(crate) fn partial_cards(text: &str) -> kyubi_base::role::RuleCards {
     }
 }
 
-fn summary(rule: &serde_json::Value, pack: &Pack, depth: usize) -> String {
+pub(crate) fn summary(rule: &serde_json::Value, pack: &Pack, depth: usize) -> String {
     let scope = &rule["scope"];
     let (quantifier, selected) = if let Some(each) = scope.get("for_each") {
         ("For each", each)
@@ -694,7 +694,7 @@ fn summary(rule: &serde_json::Value, pack: &Pack, depth: usize) -> String {
     text
 }
 
-fn describe(source: &str, rule: &serde_json::Value, depth: usize) -> String {
+pub(crate) fn describe(source: &str, rule: &serde_json::Value, depth: usize) -> String {
     use kyubi_rules_lang::expression::{Expression, parse};
     fn render(expression: &Expression, rule: &serde_json::Value) -> String {
         match expression {

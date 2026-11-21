@@ -204,6 +204,7 @@ impl FakeEngine {
             context: Some(self.clone()),
             act: None,
             move_data: None,
+            rules: None,
             ask: None,
         }
     }
@@ -385,7 +386,10 @@ impl Look for FakeEngine {
             | LookQuery::Kept {}
             | LookQuery::Writes {} => self.plant.look(&query, budget),
             // The door answers who is asking; an engine never does.
-            LookQuery::Viewer {} => Err(Error::Unsupported),
+            // The fake plant keeps no rules: the Rules screen shows what it shows without them.
+            LookQuery::Viewer {} | LookQuery::Rules {} | LookQuery::Rule { .. } => {
+                Err(Error::Unsupported)
+            }
             LookQuery::ReadLog { query } => {
                 if query.log.0 != kyubi_core::testing::sample_log() {
                     return Err(Error::NotFound);

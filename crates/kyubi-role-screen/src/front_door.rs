@@ -628,6 +628,12 @@ enum Work {
         base: api::Digest,
         edit: api::SetupEdit,
     },
+    /// A rule change, checked on the view it names.
+    Rule {
+        change: api::RuleChangeRequest,
+        /// The person sends a version they asked for: another person must approve it.
+        approval_required: bool,
+    },
 }
 
 impl Work {
@@ -671,6 +677,8 @@ pub(crate) struct Ports {
     next_job: AtomicU64,
     /// One writer of the set-up draft at a time: its digest check and store are one step.
     setup_draft: Mutex<()>,
+    /// The site's rule book, when the rules role is installed.
+    rule_book: Mutex<Option<Arc<dyn kyubi_base::role::RuleBook>>>,
     /// Packages' checked pictures and tags, read once per package digest.
     presentations: crate::presentation::Cache,
 }
@@ -757,6 +765,7 @@ impl Ports {
             owners: owners.clone(),
             next_job: AtomicU64::new(1),
             setup_draft: Mutex::new(()),
+            rule_book: Mutex::new(kyubi_base::role::rule_book().ok()),
             presentations: crate::presentation::Cache::default(),
         });
         // Prepare the stored mapping once off the request path, so the first screen to open
@@ -785,6 +794,7 @@ impl Ports {
             context: Some(self.clone()),
             act: None,
             move_data: None,
+            rules: Some(self.clone()),
             ask: None,
             link: None,
             link_admin: None,
@@ -1446,6 +1456,14 @@ impl Ports {
                 .setup_draft()
                 .map(|(view, draft)| R::SetupDraft(api::SetupDraftView { view, draft })),
             Q::SetupChoices {} => self.setup_choices(budget).map(R::SetupChoices),
+            Q::Rules {} => self
+                .book()?
+                .rules(&self.config, budget.items.get())
+                .map(R::Rules),
+            Q::Rule { id } => self
+                .book()?
+                .rule(&self.config, id.as_str())
+                .map(|view| R::Rule(Box::new(view))),
             // Sites are the central (Nexo) view; one plant's engine does not answer them.
             // Who is asking is answered by the door itself.
             Q::Viewer {} | Q::Lag {} | Q::Alarms { .. } | Q::ReadLog { .. } | Q::Sites { .. } => {
@@ -1933,3 +1951,6 @@ mod views;
 
 #[path = "front_door_setup.rs"]
 mod setup;
+
+#[path = "front_door_rules.rs"]
+mod rules;

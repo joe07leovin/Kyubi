@@ -86,6 +86,9 @@ pub enum Refusal {
     /// Stored digest differs from its encoded payload.
     #[error("stored definition hash or digest does not match its bytes")]
     DigestMismatch,
+    /// An asked sentence or a reason is longer than allowed.
+    #[error("asked sentence or reason exceeds 4096 bytes")]
+    AskedBudget,
 }
 
 /// Capability label for rules evidence.
@@ -98,6 +101,8 @@ pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_PARAMETERS_BYTES: usize = 1024 * 1024;
 /// Frozen actor identifier length.
 pub const MAX_PRINCIPAL_BYTES: usize = 128;
+/// The longest asked sentence or decision reason kept with a rule version.
+pub const MAX_ASKED_BYTES: usize = 4096;
 
 /// Finite IEEE-754 value with a unique positive-zero representation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -466,6 +471,36 @@ fields!(BindingDefinition { site: SiteId, rule_id: RuleId, version: u32, previou
 
 fields!(SettingsRevision { site: SiteId, previous: Option<Hash32>, entries: Vec<Setting>, digest: Hash32, author: String, reason: String });
 
+fields!(RuleProposal {
+    rule_id: RuleId,
+    version: u32,
+    canonical: Bytes,
+    def_hash: Hash32,
+    asked: String,
+    asked_by: String,
+    at_ms: i64
+});
+
+fields!(RuleDecision {
+    rule_id: RuleId,
+    version: u32,
+    approved: bool,
+    by: String,
+    reason: String,
+    at_ms: i64
+});
+
+fields!(RuleRunState {
+    rule_id: RuleId,
+    running: u32,
+    paused: bool,
+    by: String,
+    reason: String,
+    at_ms: i64
+});
+
+fields!(RuleOffer { rule_id: RuleId, version: u32, sites: Vec<SiteId>, by: String, at_ms: i64 });
+
 fields!(RulesPackRevision { edition: String, previous: Option<Hash32>, units: Vec<Unit>, attribute_units: Vec<AttributeUnit>, kind_values: Vec<KindValue>, state_maps: Vec<StateMap>, digest: Hash32 });
 
 /// Rules-only record union. Its variants retain their shared RecordType codes.
@@ -497,6 +532,14 @@ pub enum RulesRecord {
     SettingsRevision(SettingsRevision),
     /// Section 8 RulesPackRevision.
     RulesPackRevision(RulesPackRevision),
+    /// A rule version proposed for approval (from Ask or an edit), with what was asked.
+    RuleProposal(RuleProposal),
+    /// A person's decision on a proposed version: approved, or discarded.
+    RuleDecision(RuleDecision),
+    /// Which approved version runs, and whether the rule is paused.
+    RuleRunState(RuleRunState),
+    /// An approved version offered to other sites.
+    RuleOffer(RuleOffer),
 }
 impl RulesRecord {
     /// The kind this record is sealed as, by its name in the kinds table.
@@ -515,6 +558,10 @@ impl RulesRecord {
             Self::BindingDefinition(_) => "BindingDefinition",
             Self::SettingsRevision(_) => "SettingsRevision",
             Self::RulesPackRevision(_) => "RulesPackRevision",
+            Self::RuleProposal(_) => "RuleProposal",
+            Self::RuleDecision(_) => "RuleDecision",
+            Self::RuleRunState(_) => "RuleRunState",
+            Self::RuleOffer(_) => "RuleOffer",
         }
     }
     /// The only log kind in which this record belongs.
@@ -551,6 +598,10 @@ impl RulesRecord {
             Self::BindingDefinition(v) => v.put(enc),
             Self::SettingsRevision(v) => v.put(enc),
             Self::RulesPackRevision(v) => v.put(enc),
+            Self::RuleProposal(v) => v.put(enc),
+            Self::RuleDecision(v) => v.put(enc),
+            Self::RuleRunState(v) => v.put(enc),
+            Self::RuleOffer(v) => v.put(enc),
         }
     }
     pub(crate) fn decode(kind: &str, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
@@ -571,6 +622,10 @@ impl RulesRecord {
             "BindingDefinition" => Self::BindingDefinition(Wire::get(dec)?),
             "SettingsRevision" => Self::SettingsRevision(Wire::get(dec)?),
             "RulesPackRevision" => Self::RulesPackRevision(Wire::get(dec)?),
+            "RuleProposal" => Self::RuleProposal(Wire::get(dec)?),
+            "RuleDecision" => Self::RuleDecision(Wire::get(dec)?),
+            "RuleRunState" => Self::RuleRunState(Wire::get(dec)?),
+            "RuleOffer" => Self::RuleOffer(Wire::get(dec)?),
             _ => return Err(invalid(Refusal::RecordType).into()),
         };
         value.validate()?;
@@ -645,6 +700,37 @@ impl RulesRecord {
                 ordered(v.state_maps.iter().map(|x| (&x.kind, &x.measure, &x.raw)))?;
                 matching(v.digest, pack_digest(v))?;
             }
+            Self::RuleProposal(v) => {
+                if v.version == 0 {
+                    return Err(invalid(Refusal::DefinitionVersion));
+                }
+                matching(v.def_hash, definition_hash(&v.canonical.0))?;
+                principal(&v.asked_by)?;
+                if v.asked.len() > MAX_ASKED_BYTES {
+                    return Err(invalid(Refusal::AskedBudget));
+                }
+            }
+            Self::RuleDecision(v) => {
+                if v.version == 0 {
+                    return Err(invalid(Refusal::DefinitionVersion));
+                }
+                principal(&v.by)?;
+                reason(&v.reason)?;
+            }
+            Self::RuleRunState(v) => {
+                if v.running == 0 {
+                    return Err(invalid(Refusal::DefinitionVersion));
+                }
+                principal(&v.by)?;
+                reason(&v.reason)?;
+            }
+            Self::RuleOffer(v) => {
+                if v.version == 0 {
+                    return Err(invalid(Refusal::DefinitionVersion));
+                }
+                principal(&v.by)?;
+                ordered(v.sites.iter().map(SiteId::as_str))?;
+            }
             _ => {}
         }
         let mut enc = Encoder::default();
@@ -670,6 +756,18 @@ fn ordered<T: Ord>(items: impl IntoIterator<Item = T>) -> Result<(), RulesError>
             return Err(invalid(Refusal::Ordering));
         }
         previous = Some(item);
+    }
+    Ok(())
+}
+fn principal(by: &str) -> Result<(), RulesError> {
+    if by.is_empty() || by.len() > MAX_PRINCIPAL_BYTES {
+        return Err(invalid(Refusal::PrincipalBudget));
+    }
+    Ok(())
+}
+fn reason(text: &str) -> Result<(), RulesError> {
+    if text.len() > MAX_ASKED_BYTES {
+        return Err(invalid(Refusal::AskedBudget));
     }
     Ok(())
 }
@@ -816,6 +914,10 @@ impl kyubi_core::RecordKind for RulesRecord {
         "BindingDefinition",
         "SettingsRevision",
         "RulesPackRevision",
+        "RuleProposal",
+        "RuleDecision",
+        "RuleRunState",
+        "RuleOffer",
     ];
     /// A sink takes rules records only when it declares the rules capability and speaks this
     /// version; otherwise the delivery is refused (and a rules log is not opened).

@@ -23,6 +23,11 @@ records={
 'BindingDefinition':'site:SiteId rule_id:RuleId version:u32 previous:Option<Hash32> canonical:Bytes def_hash:Hash32 author:String reason:String',
 'SettingsRevision':'site:SiteId previous:Option<Hash32> entries:Vec<Setting> digest:Hash32 author:String reason:String',
 'RulesPackRevision':'edition:String previous:Option<Hash32> units:Vec<Unit> attribute_units:Vec<AttributeUnit> kind_values:Vec<KindValue> state_maps:Vec<StateMap> digest:Hash32',
+# Rule versions, decisions, running state and offers (rules API lane, config/kinds.toml 31-34).
+'RuleProposal':'rule_id:RuleId version:u32 canonical:Bytes def_hash:Hash32 asked:String asked_by:String at_ms:i64',
+'RuleDecision':'rule_id:RuleId version:u32 approved:bool by:String reason:String at_ms:i64',
+'RuleRunState':'rule_id:RuleId running:u32 paused:bool by:String reason:String at_ms:i64',
+'RuleOffer':'rule_id:RuleId version:u32 sites:Vec<SiteId> by:String at_ms:i64',
 }
 
 out=Path('crates/kyubi-core/tests/rules_known_answers.rs')
@@ -98,8 +103,8 @@ def sample(ty, field):
 for i,(name,fields) in enumerate(records.items(),18):
  fields=[x.split(':') for x in fields.split()]; parts=[sample(ty,field) for field,ty in fields]
  values=dict(zip((k for k,_ in fields),parts))
- if name in ('RuleDefinition','BindingDefinition'):
-  domain='kyubi.rules.def/1' if name=='RuleDefinition' else 'kyubi.rules.binding/1'
+ if name in ('RuleDefinition','BindingDefinition','RuleProposal'):
+  domain='kyubi.rules.binding/1' if name=='BindingDefinition' else 'kyubi.rules.def/1'
   values['def_hash']=hash_pair(hashed(domain,values['canonical'][1]))
  if name=='SettingsRevision': values['digest']=hash_pair(hashed('kyubi.rules.settings/1',values['entries'][1]))
  if name=='RulesPackRevision': values['digest']=hash_pair(hashed('kyubi.rules.pack/1',b''.join(values[k][1] for k in ('units','attribute_units','kind_values','state_maps'))))
@@ -134,3 +139,11 @@ fn independently_derived_identity_vectors() {
 '''
 if "--rust" in __import__("sys").argv:
     out.write_text(text, newline='\n')
+
+# `--show Name ...`: print the Rust known-answer tests of those records only.
+_argv=__import__("sys").argv
+if "--show" in _argv:
+    import re
+    for wanted in _argv[_argv.index("--show")+1:]:
+        found=re.search(r"#\[test\]\nfn "+wanted.lower()+r"_known_answer\(\) \{.*?\n\}\n", text, re.S)
+        print(found.group(0) if found else "missing "+wanted)
