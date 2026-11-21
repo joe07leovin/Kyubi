@@ -1,6 +1,6 @@
 //! Custom schemas behind the front door: the site's schemas, a schema's names, a signal in
-//! every schema (all read from kyubi-base's output_schemas), and a schema change held from
-//! review to apply like set-up and mapping. A change is checked on the schemas view it was made
+//! every schema (all a read side of the definitions log, kyubi-base output_schemas), and a
+//! schema change held from review to apply like set-up and mapping, then sealed as a record. A change is checked on the schemas view it was made
 //! on when reviewed and again when its job writes it, after its access record is sealed.
 use super::{Ports, Work};
 use async_trait::async_trait;
@@ -150,13 +150,22 @@ impl Ports {
             api::SchemaChange::Put { text } => Some(text),
             api::SchemaChange::Remove {} => None,
         };
-        output_schemas::check(&self.config, &view, &id, put.as_deref()).map_err(refused)?;
+        let now = (self.now)().get();
+        output_schemas::check(
+            &self.config,
+            &view,
+            &id,
+            put.as_deref(),
+            person.as_str(),
+            now,
+        )
+        .map_err(refused)?;
         let mut hasher = Sha256::new();
         hasher.update(view);
         hasher.update(person.as_str().as_bytes());
         hasher.update(id.as_bytes());
         hasher.update(put.as_deref().unwrap_or_default().as_bytes());
-        hasher.update((self.now)().get().to_be_bytes());
+        hasher.update(now.to_be_bytes());
         self.pend(
             hasher.finalize().into(),
             caller,
@@ -189,8 +198,22 @@ impl api::Schemas for Ports {
         let Work::Schema { view, id, put } = pending.work else {
             return Err(api::Error::UnknownReview);
         };
+        let by = caller
+            .person
+            .as_ref()
+            .ok_or(api::Error::Unauthorized)?
+            .as_str()
+            .to_owned();
         self.submit(caller, api::Group::Context, move |me| {
-            output_schemas::apply(&me.config, &view, &id, put.as_deref()).map_err(refused)
+            output_schemas::apply(
+                &me.config,
+                &view,
+                &id,
+                put.as_deref(),
+                &by,
+                (me.now)().get(),
+            )
+            .map_err(refused)
         })
         .await
     }

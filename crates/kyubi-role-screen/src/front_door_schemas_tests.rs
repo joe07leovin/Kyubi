@@ -9,12 +9,19 @@ fn site(dir: &Path) -> PathBuf {
     let config = config_in(dir);
     std::fs::write(
         kyubi_base::output_schemas::file(&config),
-        "[limits]\nschemas = 4\nfile_bytes = 4096\n[outputs]\nuns = \"data-lake\"\n",
+        "[limits]\nschemas = 4\ntext_bytes = 4096\npage_records = 64\n[outputs]\nuns = \"data-lake\"\n",
     )
     .unwrap();
-    let schemas = kyubi_base::output_schemas::dir(&config);
-    std::fs::create_dir_all(&schemas).unwrap();
-    std::fs::write(schemas.join("data-lake.toml"), LAKE).unwrap();
+    // The schema is a sealed record in the definitions log, never a file.
+    let record = kyubi_core::Record::of(&kyubi_context::schema_record::SchemaDefinition {
+        id: "data-lake".into(),
+        version: 1,
+        text: Some(LAKE.into()),
+        by: "anna".into(),
+        at_ms: 1,
+    })
+    .unwrap();
+    kyubi_base::definitions_log::seal(&config, vec![record]).unwrap();
     config
 }
 

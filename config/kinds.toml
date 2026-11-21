@@ -214,3 +214,11 @@ owner = "kyubi-context-contract"
 code = 65
 name = "TranslationTableRevision"
 owner = "kyubi-core"
+
+# A version of a custom schema (its file's text), or its removal. The schema list and names are
+# a read side replayed from these records.
+[[kind]]
+code = 35
+name = "SchemaDefinition"
+owner = "kyubi-context"
+logs = ["definitions"]

@@ -204,34 +204,3 @@ fn names_map_both_ways_and_apply_only_what_changed() {
     names.apply(&lake, &[], &[Signal::of(&other)]).unwrap();
     assert_eq!(names.len(), 1);
 }
-
-#[test]
-fn a_folder_of_schemas_is_read_bounded_and_ids_are_unique() {
-    let dir = tempfile::tempdir().unwrap();
-    assert!(
-        read_dir(&dir.path().join("none"), 8, 4096)
-            .unwrap()
-            .is_empty()
-    );
-    std::fs::write(dir.path().join("data-lake.toml"), LAKE).unwrap();
-    assert_eq!(read_dir(dir.path(), 8, 4096).unwrap().len(), 1);
-    assert!(
-        read_dir(dir.path(), 8, 10)
-            .unwrap_err()
-            .to_string()
-            .contains("over 10 bytes")
-    );
-    std::fs::write(dir.path().join("b.toml"), LAKE).unwrap();
-    assert!(
-        read_dir(dir.path(), 8, 4096)
-            .unwrap_err()
-            .to_string()
-            .contains("name it data-lake.toml")
-    );
-    assert!(
-        read_dir(dir.path(), 1, 4096)
-            .unwrap_err()
-            .to_string()
-            .contains("more than 1")
-    );
-}

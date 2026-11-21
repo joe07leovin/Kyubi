@@ -1,5 +1,5 @@
-//! Custom schemas: one model, many ways to name it. A schema is data (`schemas/<id>.toml`
-//! beside the configuration): a template over what the model knows about a signal (its levels,
+//! Custom schemas: one model, many ways to name it. A schema is data (its text sealed as a
+//! `SchemaDefinition` record, schema_record.rs): a template over what the model knows about a signal (its levels,
 //! name, measure, role, owner, device, address, unit) and how each value is written. Every
 //! output and API face picks one schema; the names of a schema are a read side of the confirmed
 //! model, kept current by applying only the signals that changed, and a reverse table maps a
@@ -8,7 +8,6 @@
 use crate::mapping::ChannelMapping;
 use serde::Deserialize;
 use std::collections::BTreeMap;
-use std::path::Path;
 
 /// How each value is written into a name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -115,27 +114,6 @@ fn plain_id(id: &str) -> bool {
 const REFUSED: [char; 4] = ['#', '+', '{', '}'];
 
 impl Schema {
-    /// Read and check one schema file.
-    ///
-    /// # Errors
-    /// The file is over `max_file_bytes`, not valid, or its id, template or bound is refused.
-    pub fn read(path: &Path, max_file_bytes: usize) -> Result<Self, SchemaError> {
-        let file = path.display().to_string();
-        let refused = |reason: String| SchemaError::File {
-            file: file.clone(),
-            reason,
-        };
-        let bytes = std::fs::read(path).map_err(|e| refused(e.to_string()))?;
-        if bytes.len() > max_file_bytes {
-            return Err(refused(format!("over {max_file_bytes} bytes")));
-        }
-        let text = String::from_utf8(bytes).map_err(|_| refused("not UTF-8 text".into()))?;
-        Self::parse(&text).map_err(|e| match e {
-            SchemaError::File { reason, .. } => refused(reason),
-            other => other,
-        })
-    }
-
     /// Check a schema given as text (a file, an upload or a draft).
     ///
     /// # Errors
@@ -282,57 +260,6 @@ fn written(value: &str, case: Case) -> String {
         Case::Snake => joined('_'),
         Case::Kebab => joined('-'),
     }
-}
-
-/// Every `*.toml` schema in `dir`, by id; an absent folder holds none.
-///
-/// # Errors
-/// A file is refused, a folder holds more than `max_schemas`, or two files share an id.
-pub fn read_dir(
-    dir: &Path,
-    max_schemas: usize,
-    max_file_bytes: usize,
-) -> Result<BTreeMap<String, Schema>, SchemaError> {
-    let mut schemas = BTreeMap::new();
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(schemas),
-        Err(e) => {
-            return Err(SchemaError::File {
-                file: dir.display().to_string(),
-                reason: e.to_string(),
-            });
-        }
-    };
-    let mut paths: Vec<_> = entries
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "toml"))
-        .collect();
-    paths.sort();
-    if paths.len() > max_schemas {
-        return Err(SchemaError::File {
-            file: dir.display().to_string(),
-            reason: format!("more than {max_schemas} schemas"),
-        });
-    }
-    for path in paths {
-        let schema = Schema::read(&path, max_file_bytes)?;
-        if path.file_stem().and_then(|s| s.to_str()) != Some(schema.id.as_str()) {
-            return Err(SchemaError::File {
-                file: path.display().to_string(),
-                reason: format!("holds the schema {}; name it {}.toml", schema.id, schema.id),
-            });
-        }
-        if schemas.contains_key(&schema.id) {
-            return Err(SchemaError::File {
-                file: path.display().to_string(),
-                reason: format!("a second schema with the id {}", schema.id),
-            });
-        }
-        schemas.insert(schema.id.clone(), schema);
-    }
-    Ok(schemas)
 }
 
 /// The names of one schema: each signal's name, and each name's one signal.

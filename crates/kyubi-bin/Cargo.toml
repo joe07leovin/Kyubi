@@ -25,6 +25,7 @@ deploy = ["dep:kyubi-role-deploy"]
 
 [dependencies]
 kyubi-context-contract.workspace = true
+kyubi-context.workspace = true
 kyubi-rules-contract.workspace = true
 kyubi-business.workspace = true
 kyubi-command-contract.workspace = true

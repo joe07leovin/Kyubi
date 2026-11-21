@@ -37,11 +37,14 @@ back to its one signal. Renaming a machine once in the model renames it in every
 - A stale edit (the schema changed since it was read): refused.
 
 ## Decisions taken without asking
-1. kyubi-core and the contract crates stay untouched until the core split lands (reviewer). A
-   schema change is sealed through the access log's audit record as set-up changes are. A
-   SchemaChange record kind in kyubi-context-contract follows the core split, recorded as
-   still open.
-2. Names are a read side rebuilt from the sealed context snapshots, never stored as truth.
+| # | Decision |
+| --- | --- |
+| 1 | REDO (reviewer): a schema version is a sealed `SchemaDefinition` record (kind 35, definitions log), owned by kyubi-context where the feature lives; the schema list and names replay from the log; no schema file is a source. |
+| 2 | The branch takes the core split through rules-api (merged 7fa3b594): the open records design is only there. Chain: core-split → rules-api → custom-schemas. |
+| 3 | Which output sends in which schema, and the limits, are configuration (`schemas.toml`), not schema data. |
+| 4 | A removed schema's version count goes on, so a schema put again gets the next version. |
+| 5 | Rules and schemas share one definitions log and one in-process writer lock (kyubi-base definitions_log). |
+| 6 | main's kept read side counted kinds by decoding codes itself; it now uses each record's own kind name (core split rule 5). |
 
 ## Result
 (builder fills in)

@@ -15,6 +15,7 @@ mod site_settings;
 #[allow(missing_docs)]
 pub mod cli;
 pub mod connections;
+pub mod definitions_log;
 #[path = "../tests/fixtures/demo_plant.rs"]
 mod demo_plant;
 mod demo_reset;

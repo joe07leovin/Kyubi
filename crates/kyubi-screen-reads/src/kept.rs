@@ -53,6 +53,8 @@ pub struct Kept {
     log: LogId,
     records: u64,
     by_code: Vec<u64>,
+    /// Each code's kind name, as the records name it.
+    names: std::collections::BTreeMap<u8, String>,
     head: Option<ChainHead>,
     from: Option<u64>,
     broken: Option<(u64, String)>,
@@ -65,6 +67,7 @@ impl Kept {
             log,
             records: 0,
             by_code: vec![0; usize::from(u8::MAX) + 1],
+            names: std::collections::BTreeMap::new(),
             head: None,
             from: None,
             broken: None,
@@ -76,9 +79,10 @@ impl Kept {
         let mut kinds: Vec<_> = (0..=u8::MAX)
             .filter_map(|code| {
                 let records = self.by_code[usize::from(code)];
-                let kind = kyubi_core::RecordType::from_code(code)?;
+                // The record names its own kind; this read side never decodes kinds itself.
+                let kind = self.names.get(&code)?;
                 (records > 0).then(|| KindCount {
-                    kind: format!("{kind:?}"),
+                    kind: kind.clone(),
                     records,
                 })
             })
@@ -105,7 +109,12 @@ impl Kept {
 impl Feed for Kept {
     fn feed(&mut self, envelope: &Envelope) {
         self.records += 1;
-        self.by_code[usize::from(envelope.record().kind().code())] += 1;
+        let kind = envelope.record().kind();
+        self.by_code[usize::from(kind.code())] += 1;
+        self.names.entry(kind.code()).or_insert_with(|| {
+            kind.name()
+                .map_or_else(|| format!("code {}", kind.code()), str::to_owned)
+        });
         let id = envelope.id().get();
         if self.broken.is_none() {
             let checked = match self.head {
