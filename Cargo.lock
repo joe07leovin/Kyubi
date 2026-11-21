@@ -3124,6 +3124,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-trend"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-profiler",
+ "serde",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-tui"
 version = "0.1.0"
 dependencies = [
