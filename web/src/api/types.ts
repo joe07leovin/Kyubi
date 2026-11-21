@@ -294,10 +294,26 @@ export interface AdapterChoice {
   readonly presentation: Presentation | null;
 }
 
+/** A site template (pack): what it starts a site with. Sample names are examples only. */
+export interface TemplateChoice {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly card: Presentation | null;
+  readonly schema: string | null;
+  readonly machine_kinds: readonly { readonly name: string; readonly measures: readonly string[] }[];
+  readonly sources: readonly string[];
+  readonly outputs: readonly string[];
+  readonly rules: readonly { readonly name: string; readonly sentence: string }[];
+  readonly stack: readonly string[];
+  readonly samples: readonly string[];
+}
+
 export interface SetupChoices {
   readonly schemas: readonly SchemaChoice[];
   readonly adapters: readonly AdapterChoice[];
   readonly collector: string | null;
+  readonly templates: readonly TemplateChoice[];
 }
 
 export interface FoundPoint {
@@ -340,6 +356,8 @@ export interface DraftChange {
 export interface SetupDraft {
   readonly site_name: string | null;
   readonly schema: string | null;
+  readonly template: string | null;
+  readonly stack: readonly string[];
   readonly sources: readonly DraftConnection[];
   readonly outputs: readonly DraftConnection[];
   readonly parts: Readonly<Record<string, DraftChange>>;
@@ -361,6 +379,8 @@ export interface MachineTypeDraft {
 export type SetupEdit =
   | { readonly edit: 'site_name'; readonly name: string }
   | { readonly edit: 'schema'; readonly pack: string }
+  | { readonly edit: 'template'; readonly id: string; readonly schema: string | null }
+  | { readonly edit: 'stack'; readonly starters: readonly string[] }
   /** The chosen pack's levels and machine types as edited here; the engine does not take it yet. */
   | { readonly edit: 'schema_shape'; readonly levels: readonly string[]; readonly machine_types: readonly MachineTypeDraft[] }
   | { readonly edit: 'add'; readonly direction: Direction; readonly id: string; readonly adapter: string; readonly version: string }
@@ -418,8 +438,8 @@ export interface KeptView { readonly records: number; readonly kinds: readonly K
 export interface MachineView { readonly node: PlantNode; readonly place: string; readonly schema: string; readonly kind: string | null; readonly requirements: readonly string[]; readonly sources: readonly string[]; readonly last: ReadingView | null }
 export interface MachinesView { readonly view: string; readonly total: number; readonly places: number; readonly page: Page<MachineView> }
 
-// ---- Rules (v27 rules.html), served by the front door from the rules role's rule book. Until
-// the rules runtime runs rules, `firing`, a card's `now` and `would_have_fired` stay empty.
+// ---- Rules (v27 rules.html), served by the front door from the rules role's rule book;
+// `firing`, a card's `now` and `would_have_fired` come from what the rules runtime sealed.
 
 /** firing: its When and Only if hold now; draft: written by Ask, not running, not approved. */
 export type RuleState = 'firing' | 'running' | 'paused' | 'draft';

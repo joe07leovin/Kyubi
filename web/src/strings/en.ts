@@ -63,6 +63,8 @@ function when(at: number, now: number): string {
   return new Date(at).toDateString() === new Date(now).toDateString() ? clock.format(at) : day.format(at);
 }
 
+/** Deploy starters a template offers, in plant words. */
+const STARTERS: Readonly<Record<string, string>> = { historian: 'Historian · long-term history for reports, a table per machine kind; you run it', dashboards: 'Dashboards · one wall screen per machine kind; you run it' };
 /** Sealed record kinds in plant words; a kind not listed shows as the log names it. */
 const KEPT_KINDS: Readonly<Record<string, string>> = { RawPayload: 'Readings', DataGap: 'Gaps', GapRecovery: 'Gaps filled', GapRecoveryDedupe: 'Gaps filled', SourceLifecycle: 'Source starts and stops', SourcePosition: 'Source positions', RuntimeConfig: 'Settings changes', MappingChange: 'Naming changes', MappingChangeProvenance: 'Naming changes', CheckResult: 'Checks', Tombstone: 'Removals', CommandAudit: 'Write requests', CommandExecution: 'Writes', ContextSnapshot: 'Model snapshots', BusinessObservation: 'Business records', BusinessActionAudit: 'Business actions', BusinessExecution: 'Business actions' };
 const unknownWhy: Readonly<Record<string, string>> = { no_clue: 'Unknown: nothing to go on', stopped: 'Unknown: it has not moved', conflict: 'Unknown: the clues disagree', weak: 'Unknown: the clues are too weak', out_of_range: 'Unknown: outside every known range' };
@@ -236,7 +238,7 @@ export const en = {
     cardStates: { met: 'met', not_met: 'not met', done: 'done', waiting: 'waiting', alarm: 'alarm', idle: 'idle' },
     pause: (name: string) => `Pause ${name}`, resume: (name: string) => `Start ${name}`, onOff: 'Running',
     wouldHave: (days: number, times: number, at: string) => `Last ${plural(days, 'day', 'days')}: would have fired ${plural(times, 'time', 'times')}${at === '' ? '' : ` · ${at}`}`,
-    notRunYet: 'Kyubi does not run rules in this version: how each card stands now appears once the rules runtime reports it.',
+    notRunYet: 'No result from the rules runtime for this rule yet: how each card stands appears with its first result.',
     wouldNever: (days: number) => `Last ${plural(days, 'day', 'days')}: would not have fired`,
     nowVersion: (v: number) => `Now · v${count(v)}`, proposedVersion: (v: number) => `Proposed · v${count(v)}`, was: (old: string) => `was ${old}`,
     keepsRunning: (now: number, next: number) => `v${count(now)} keeps running until v${count(next)} is approved.`,
@@ -365,6 +367,12 @@ export const en = {
     draftChanged: (by: string, at: string) => `Draft kept, changed ${at} by ${by}`,
     partOf: 'Part of', thisBox: 'This box', timeZone: 'Time zone', notInVersion: 'not in this version',
     startFrom: 'Start from', emptySite: 'Empty site', templatesLater: 'Templates: not in this version',
+    templates: (n: number) => `Start from · templates · ${count(n)}`,
+    templateLine: (schema: string | null, kinds: number) => (schema === null ? 'nothing filled in' : `${schema} · ${plural(kinds, 'machine kind', 'machine kinds')}`),
+    stackTitle: 'Also set up for this new site · optional',
+    starters: STARTERS,
+    fromTemplate: (label: string) => `From the template ${label}`, typical: 'typical',
+    starterRules: 'Starter rules · off until switched on in Rules', ruleOff: 'off until switched on in Rules', samplesTitle: 'Names look like · EXAMPLE',
     schemaTiles: 'Schemas', levelsInOrder: 'Levels, in order', valueNamed: 'A value is named',
     reset: 'Reset', renameLevel: (level: string) => `Rename ${level}`, removeLevel: (level: string) => `Remove ${level}`, addLevel: '+ Add a level', newLevel: 'New level', was: (old: string) => `was ${old}`, levelName: 'Level name', removeMark: '\u00d7',
     typeColumns: { type: 'Machine type', measures: 'Measures', change: 'Change' }, addType: '+ Add a machine type', typeName: 'Machine type', typeMeasures: 'Measures, comma between', typeDone: 'Done', editType: (name: string) => `Change ${name}`, removeType: (name: string) => `Remove ${name}`, noTypes: 'No machine types yet.',
@@ -429,7 +437,6 @@ export const en = {
       later: 'Later',
       starts: 'Start from',
       template: 'Start from a template',
-      templateLater: 'not in this version',
       found: 'Found on your network',
       foundSource: (source: string, n: number) => `${source} · ${plural(n, 'point', 'points')}`,
       nothingFound: 'Nothing found yet',

@@ -1,0 +1,36 @@
+# A standard site template (pack: data). Sample names are EXAMPLE only; everything stays
+# editable in the set-up form. Reviewed by a plant engineer before it ships.
+id = "buildings-hvac"
+label = "Buildings and HVAC"
+description = "BACnet air handlers, chillers and zones: temperatures, set points and run states."
+schema = "isa95"
+naming = "industrial"
+ontology = "ONT-001"
+sources = ["native-bacnet", "native-mqtt-in"]
+outputs = ["native-postgres", "native-influxdb"]
+stack = ["historian", "dashboards"]
+samples = ["Campus/Building B/Floor 2/AHU-2/supply temperature", "Campus/Building B/Floor 2/Zone 2-14/temperature"]
+
+[card]
+icon = ["M3 13.5v-9l5-2.5 5 2.5v9z", "M6 13.5v-3h4v3", "M6 6.5h1M9 6.5h1M6 9h1M9 9h1"]
+tags = ["Buildings", "BACnet"]
+
+[[machine_kinds]]
+name = "air-handler"
+measures = ["temperature", "speed", "state"]
+
+[[machine_kinds]]
+name = "chiller"
+measures = ["temperature", "power", "state"]
+
+[[machine_kinds]]
+name = "zone"
+measures = ["temperature"]
+
+[[rules]]
+name = "Zone too warm"
+sentence = "Flag any zone whose temperature is above 26 degrees Celsius for 15 minutes."
+
+[[rules]]
+name = "Fan running out of hours"
+sentence = "Flag any air handler that runs outside opening hours."

@@ -4,6 +4,7 @@
 
 mod book;
 mod rules_ask;
+mod runtime;
 
 use kyubi_base::role::{Behaviour, Commands, Context, Group, Role};
 
@@ -23,6 +24,9 @@ impl Role for Rules {
             info_log: true,
             ..Behaviour::default()
         }))]
+    }
+    fn services(&self) -> Vec<std::sync::Arc<dyn kyubi_base::role::Service>> {
+        vec![std::sync::Arc::new(runtime::Host)]
     }
     fn rule_book(&self) -> Option<std::sync::Arc<dyn kyubi_base::role::RuleBook>> {
         Some(std::sync::Arc::new(book::Kept))

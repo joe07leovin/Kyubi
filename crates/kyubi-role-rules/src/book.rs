@@ -7,11 +7,11 @@
 //! cards' `now`, `firing` and `would_have_fired` stay empty until the rules runtime reports
 //! them, and Git stays empty until Git sync exists.
 
-use kyubi_core::{Hash32, Limit, LogId, LogKind, LogStore, Record};
+use kyubi_core::{Hash32, LogId, LogKind, LogStore, Record};
 use kyubi_engine_api as api;
 use kyubi_rules_contract::rules::{
-    Bytes, MAX_ASKED_BYTES, RuleDecision, RuleId, RuleOffer, RuleProposal, RuleRunState,
-    RulesRecord, SiteId, definition_hash,
+    BindingDefinition, Bytes, MAX_ASKED_BYTES, RuleDecision, RuleDefinition, RuleId, RuleOffer,
+    RuleProposal, RuleRunState, RulesRecord, SiteId, binding_hash, definition_hash, tests_digest,
 };
 use kyubi_rules_lang::{
     document::{Document, Kind, Limits},
@@ -28,10 +28,6 @@ use std::{
 
 /// The rules pack shipped with Kyubi: how a rule version is read back for a person.
 const PACK: &[u8] = include_bytes!("../../../rules-packs/default/pack.json");
-/// The deepest rule document read back.
-const DEPTH: usize = 64;
-/// Records read from the log at once.
-const PAGE: u32 = 1024;
 
 /// The site's definitions log folder: beside the state store, as the mapping history is.
 pub(crate) fn dir(config: &Path) -> PathBuf {
@@ -62,8 +58,23 @@ fn log(config: &Path) -> Result<(PathBuf, WalConfig), api::Error> {
     Ok((dir, wal))
 }
 
+/// The rules pack shipped with Kyubi, for the runtime host.
+///
+/// # Errors
+/// The shipped pack does not read (a build fault).
+pub(crate) fn shipped_pack() -> anyhow::Result<Pack> {
+    Ok(Pack::parse(PACK, PACK.len())?)
+}
+
 fn pack() -> Result<Pack, api::Error> {
     Pack::parse(PACK, PACK.len()).map_err(unavailable)
+}
+
+/// The deepest rule document read back: the engine's expression depth from the shipped
+/// rules runtime settings.
+fn depth() -> usize {
+    static DEPTH: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *DEPTH.get_or_init(|| crate::runtime::Settings::shipped().policy.expression_depth)
 }
 
 fn limits() -> Limits {
@@ -72,7 +83,7 @@ fn limits() -> Limits {
             .runtime
             .runtime_input_max_bytes
             .get(),
-        depth: DEPTH,
+        depth: depth(),
     }
 }
 
@@ -105,6 +116,8 @@ struct Entry {
     paused: bool,
     since_ms: Option<i64>,
     offered: BTreeSet<String>,
+    /// A binding to this site is sealed (the engine runs the rule here).
+    bound: bool,
     /// Over the hashes of this rule's records, in order.
     digest: Sha256,
 }
@@ -140,6 +153,8 @@ impl Entry {
 pub(crate) struct Book {
     /// The log's last record hash; zero for an empty log.
     head: [u8; 32],
+    /// This site in the engine's spelling; None when the edge id cannot be spelled so.
+    site: Option<SiteId>,
     rules: BTreeMap<String, Entry>,
 }
 
@@ -148,12 +163,18 @@ impl Book {
     /// a rules record, or a damaged one, is refused, never guessed.
     pub(crate) fn read(config: &Path) -> Result<Self, api::Error> {
         let (dir, wal) = log(config)?;
-        let mut book = Self::default();
+        let mut book = Self {
+            site: kyubi_base::channels::Channels::load(config)
+                .and_then(|c| c.edge_id(None))
+                .ok()
+                .and_then(|edge| crate::runtime::plans::site(edge.as_str())),
+            ..Self::default()
+        };
         if !dir.exists() {
             return Ok(book);
         }
         let reader = WalReader::open_detached(wal).map_err(unavailable)?;
-        let page = Limit::new(PAGE).map_err(unavailable)?;
+        let page = crate::runtime::reads(config).page();
         let mut after = None;
         loop {
             let rows = reader
@@ -183,25 +204,26 @@ impl Book {
             RulesRecord::RuleDecision(v) => v.rule_id.as_str(),
             RulesRecord::RuleRunState(v) => v.rule_id.as_str(),
             RulesRecord::RuleOffer(v) => v.rule_id.as_str(),
+            RulesRecord::BindingDefinition(v) => v.rule_id.as_str(),
             _ => return,
         };
         let entry = self.rules.entry(id.to_owned()).or_default();
         entry.digest.update(hash.as_bytes());
         match record {
             RulesRecord::RuleDefinition(v) => {
-                entry.versions.insert(
-                    v.version,
-                    Version {
-                        canonical: v.canonical.0,
-                        origin: Origin::File,
-                        asked: None,
-                        approved_by: Some(v.author),
-                        discarded: false,
-                        at_ms: 0,
-                    },
-                );
+                // An approved or restored version is defined for the engine; a version the
+                // book does not know came from a rule file.
+                entry.versions.entry(v.version).or_insert_with(|| Version {
+                    canonical: v.canonical.0,
+                    origin: Origin::File,
+                    asked: None,
+                    approved_by: Some(v.author),
+                    discarded: false,
+                    at_ms: 0,
+                });
                 entry.running = Some(v.version);
             }
+            RulesRecord::BindingDefinition(_) => entry.bound = true,
             RulesRecord::RuleProposal(v) => {
                 entry.versions.insert(
                     v.version,
@@ -246,8 +268,16 @@ impl Book {
         api::Digest(Hash32::from_bytes(self.head))
     }
 
-    fn summary(&self, id: &str, entry: &Entry, pack: &Pack) -> api::RuleSummary {
+    fn summary(
+        &self,
+        id: &str,
+        entry: &Entry,
+        pack: &Pack,
+        live: Option<&crate::runtime::live::Live>,
+    ) -> api::RuleSummary {
         let read = entry.shown().and_then(|(_, v)| read(&v.canonical, pack));
+        // Firing only while it runs here: the runtime's latest results for it say so.
+        let firing = entry.state() == api::RuleState::Running && live.is_some_and(|l| l.firing());
         api::RuleSummary {
             id: id.to_owned(),
             name: read
@@ -255,25 +285,34 @@ impl Book {
                 .and_then(|r| r["about"].as_str())
                 .unwrap_or(id)
                 .to_owned(),
-            state: entry.state(),
-            since_ms: entry.since_ms,
+            state: if firing {
+                api::RuleState::Firing
+            } else {
+                entry.state()
+            },
+            since_ms: if firing {
+                live.and_then(|l| l.since_ms)
+            } else {
+                entry.since_ms
+            },
             summary: read
                 .as_ref()
-                .map_or_else(unreadable, |r| crate::rules_ask::summary(r, pack, DEPTH)),
+                .map_or_else(unreadable, |r| crate::rules_ask::summary(r, pack, depth())),
             cross_site: false,
             waiting: entry.running.is_some() && entry.waiting().is_some(),
         }
     }
 
-    pub(crate) fn rules(&self, items: usize) -> Result<api::RulesView, api::Error> {
+    pub(crate) fn rules(&self, config: &Path, items: usize) -> Result<api::RulesView, api::Error> {
         let pack = pack()?;
+        let live = crate::runtime::live::read(config);
         Ok(api::RulesView {
             view: self.view(),
             items: self
                 .rules
                 .iter()
                 .take(items)
-                .map(|(id, entry)| self.summary(id, entry, &pack))
+                .map(|(id, entry)| self.summary(id, entry, &pack, live.get(id)))
                 .collect(),
         })
     }
@@ -283,10 +322,37 @@ impl Book {
         let pack = pack()?;
         let (number, shown) = entry.shown().ok_or(api::Error::NotFound)?;
         let document = read(&shown.canonical, &pack);
-        let shown_cards = document
+        let mut shown_cards = document
             .as_ref()
-            .map(|r| cards(r, DEPTH))
+            .map(|r| cards(r, depth()))
             .unwrap_or_default();
+        let lives = crate::runtime::live::read(config);
+        let live = lives
+            .get(id)
+            .filter(|_| entry.state() == api::RuleState::Running);
+        if let Some(live) = live.filter(|l| !l.truth.is_empty()) {
+            let (met, of) = (live.met(), live.truth.len());
+            let now = match (met, of) {
+                (0, 1) => "not met".to_owned(),
+                (_, 1) => "met".to_owned(),
+                _ => format!("met for {met} of {of}"),
+            };
+            for card in &mut shown_cards.when {
+                card.now = Some(now.clone());
+                card.state = if met > 0 {
+                    api::CardState::Met
+                } else {
+                    api::CardState::NotMet
+                };
+            }
+            if let Some(first) = shown_cards.then.first_mut() {
+                first.state = if met > 0 {
+                    api::CardState::Done
+                } else {
+                    api::CardState::Idle
+                };
+            }
+        }
         let site = kyubi_base::channels::Channels::load(config)
             .and_then(|c| c.edge_id(None))
             .map(|e| e.to_string())
@@ -296,7 +362,7 @@ impl Book {
             let new = entry.versions.get(&waiting)?;
             let before = shown_cards.clone();
             let after = read(&new.canonical, &pack)
-                .map(|r| cards(&r, DEPTH))
+                .map(|r| cards(&r, depth()))
                 .unwrap_or_default();
             let (before, after) = diff(&before, &after);
             Some(api::RuleProposed {
@@ -310,16 +376,20 @@ impl Book {
                 after,
             })
         });
+        let refused = lives.get(id).and_then(|l| l.refused.clone());
         let mut sites = vec![api::RuleSiteFit {
             site: site.clone(),
             box_name: site.clone(),
             this_site: true,
-            fits: true,
-            note: document
-                .as_ref()
-                .map(|r| readings(r).join(", "))
-                .unwrap_or_default(),
+            fits: refused.is_none(),
+            note: refused.clone().unwrap_or_else(|| {
+                document
+                    .as_ref()
+                    .map(|r| readings(r).join(", "))
+                    .unwrap_or_default()
+            }),
             state: match entry.state() {
+                _ if refused.is_some() => "can't run yet",
                 api::RuleState::Paused => "paused",
                 api::RuleState::Draft => "waiting for approval",
                 _ => "running",
@@ -336,7 +406,7 @@ impl Book {
         }));
         Ok(api::RuleView {
             view: entry.view(),
-            rule: self.summary(id, entry, &pack),
+            rule: self.summary(id, entry, &pack, live),
             site,
             origin: match shown.origin {
                 Origin::Ask => api::RuleOrigin::Ask,
@@ -348,7 +418,10 @@ impl Book {
             when: shown_cards.when,
             only_if: shown_cards.only_if,
             then: shown_cards.then,
-            would_have_fired: None,
+            would_have_fired: (entry.state() == api::RuleState::Draft)
+                .then(|| crate::runtime::live::would_have_fired(config, id, &shown.canonical))
+                .flatten()
+                .map(|(days, at_ms)| api::WouldHaveFired { days, at_ms }),
             proposed,
             versions: entry
                 .versions
@@ -356,8 +429,9 @@ impl Book {
                 .rev()
                 .map(|(n, v)| api::RuleVersion {
                     version: *n,
-                    summary: read(&v.canonical, &pack)
-                        .map_or_else(unreadable, |r| crate::rules_ask::summary(&r, &pack, DEPTH)),
+                    summary: read(&v.canonical, &pack).map_or_else(unreadable, |r| {
+                        crate::rules_ask::summary(&r, &pack, depth())
+                    }),
                     asked_by: v.asked.as_ref().map(|a| a.by.clone()),
                     approved_by: v.approved_by.clone(),
                     commit: None,
@@ -397,6 +471,18 @@ impl Book {
             api::RuleChange::Send { version: n } => {
                 let v = version(n)?;
                 if !v.waiting() {
+                    return Err(api::Error::InvalidRequest);
+                }
+                // A version that cannot run on this site is not approved.
+                let site = self.site.as_ref().ok_or(api::Error::InvalidRequest)?;
+                let checked = crate::runtime::plans::check(
+                    &[(id.to_owned(), v.canonical.clone())],
+                    site,
+                    &pack()?,
+                    &crate::runtime::Settings::shipped().policy,
+                );
+                if let Some(reason) = checked.refused.get(id) {
+                    tracing::info!("rule {id} version {n} cannot run here: {reason}");
                     return Err(api::Error::InvalidRequest);
                 }
                 Ok(v.asked.as_ref().is_some_and(|a| a.by == person))
@@ -466,16 +552,55 @@ impl Book {
                 }))
             };
         let running = entry.running.ok_or(api::Error::InvalidRequest);
+        // The engine's definitions of `version`: the rule, and the first time, its binding here.
+        let define = |version: u32, reason: &str| -> Result<Vec<RulesRecord>, api::Error> {
+            let v = entry.versions.get(&version).ok_or(api::Error::NotFound)?;
+            let mut out = vec![RulesRecord::RuleDefinition(RuleDefinition {
+                rule_id: rule_id()?,
+                version,
+                previous: entry
+                    .running
+                    .and_then(|r| entry.versions.get(&r))
+                    .map(|r| definition_hash(&r.canonical)),
+                canonical: Bytes(v.canonical.clone()),
+                def_hash: definition_hash(&v.canonical),
+                tests_digest: tests_digest(b""),
+                author: person.into(),
+                reason: reason.into(),
+            })];
+            if !entry.bound {
+                let site = self.site.clone().ok_or(api::Error::InvalidRequest)?;
+                let text = crate::runtime::plans::binding(id, 1, &site);
+                let canonical = Document::parse(Kind::Binding, &text, limits(), &pack()?)
+                    .and_then(|d| d.canonical_yaml())
+                    .map_err(|_| api::Error::InvalidRequest)?;
+                out.push(RulesRecord::BindingDefinition(BindingDefinition {
+                    site,
+                    rule_id: rule_id()?,
+                    version: 1,
+                    previous: None,
+                    def_hash: binding_hash(&canonical),
+                    canonical: Bytes(canonical),
+                    author: person.into(),
+                    reason: reason.into(),
+                }));
+            }
+            Ok(out)
+        };
         Ok(match &change.change {
             api::RuleChange::Pause {} => vec![run(running?, true, "pause")?],
             api::RuleChange::Resume {} => vec![run(running?, false, "resume")?],
-            api::RuleChange::Send { version } => vec![
-                decide(*version, true, "approved")?,
-                run(*version, false, "approved")?,
-            ],
+            api::RuleChange::Send { version } => {
+                let mut out = vec![decide(*version, true, "approved")?];
+                out.extend(define(*version, "approved")?);
+                out.push(run(*version, false, "approved")?);
+                out
+            }
             api::RuleChange::Discard { version } => vec![decide(*version, false, "discarded")?],
             api::RuleChange::Restore { version } => {
-                vec![run(*version, entry.paused, "restore")?]
+                let mut out = define(*version, "restore")?;
+                out.push(run(*version, entry.paused, "restore")?);
+                out
             }
             api::RuleChange::Offer { sites } => {
                 let mut sites = sites
@@ -657,7 +782,7 @@ pub(crate) struct Kept;
 
 impl kyubi_base::role::RuleBook for Kept {
     fn rules(&self, config: &Path, items: usize) -> Result<api::RulesView, api::Error> {
-        Book::read(config)?.rules(items)
+        Book::read(config)?.rules(config, items)
     }
 
     fn rule(&self, config: &Path, id: &str) -> Result<api::RuleView, api::Error> {
@@ -704,9 +829,6 @@ impl kyubi_base::role::RuleBook for Kept {
         let text = std::str::from_utf8(file).map_err(|_| api::Error::InvalidRequest)?;
         let document = Document::parse(Kind::Rule, text, limits(), &pack()?)
             .map_err(|_| api::Error::InvalidRequest)?;
-        let canonical = document
-            .canonical_yaml()
-            .map_err(|_| api::Error::InvalidRequest)?;
         let id = document.value()["id"]
             .as_str()
             .ok_or(api::Error::InvalidRequest)?
@@ -723,6 +845,15 @@ impl kyubi_base::role::RuleBook for Kept {
             .unwrap_or(0)
             .checked_add(1)
             .ok_or(api::Error::InvalidRequest)?;
+        // The document carries the book's version, so the engine's definition and the book
+        // agree on it.
+        let mut value = document.value().clone();
+        value["version"] = serde_json::json!(version);
+        let canonical = serde_json::to_string(&value)
+            .ok()
+            .and_then(|json| Document::from_json(Kind::Rule, &json, limits(), &pack().ok()?).ok())
+            .and_then(|d| d.canonical_yaml().ok())
+            .ok_or(api::Error::InvalidRequest)?;
         seal(
             config,
             vec![RulesRecord::RuleProposal(RuleProposal {
@@ -737,6 +868,12 @@ impl kyubi_base::role::RuleBook for Kept {
         )?;
         Ok((id, version))
     }
+}
+
+/// The shipped pack, for tests elsewhere in the role.
+#[cfg(test)]
+pub(crate) fn tests_pack() -> Pack {
+    Pack::parse(PACK, PACK.len()).unwrap()
 }
 
 #[cfg(test)]

@@ -36,6 +36,7 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
   const edit = useDraftEdit(view, reload);
   const selected = picked ?? view.draft.schema;
   const offer = choices.kind === 'ready' ? choices.data : null;
+  const template = offer?.templates.find((x) => x.id === view.draft.template) ?? null;
   const pack = offer?.schemas.find((s) => s.id === selected) ?? null;
   const shown = levels ?? levelsOf(pack);
   const shaped = !same(shown.map((l) => l.name), pack?.levels ?? []) || types.length > 0;
@@ -85,6 +86,13 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
               <h3 className="caption">{t.valueNamed}</h3>
               <p className="mono path">{same(shown.map((l) => l.name), pack.levels) ? pack.example : shown.map((l) => l.name).join(t.levelJoin)}</p>
             </div>
+            {template === null || template.machine_kinds.length === 0 ? null : (
+              <div className="step-block">
+                <h3 className="caption">{t.fromTemplate(template.label)}</h3>
+                <ul className="plain template-kinds">{template.machine_kinds.map((k) => <li key={k.name}><strong>{k.name}</strong> <span className="help">{k.measures.join(', ')}</span></li>)}</ul>
+                {template.samples.length === 0 ? null : <><h3 className="caption">{t.samplesTitle}</h3>{template.samples.map((sample) => <p key={sample} className="mono path">{sample}</p>)}</>}
+              </div>
+            )}
             <div className="step-block">
               <h3 id="schema-types" className="caption">{t.machineTypes}</h3>
               <Types types={types} onChange={(next) => { edit.clear(); setTypes(next); }} />

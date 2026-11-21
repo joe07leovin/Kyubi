@@ -222,3 +222,12 @@ code = 35
 name = "SchemaDefinition"
 owner = "kyubi-context"
 logs = ["definitions"]
+# A record encrypted at rest: its data key, algorithm, nonce and the ciphertext of the inner
+# record's canonical encoding. The envelope chains over the ciphertext, so the log verifies
+# without the key. It goes in every log; the inner record's own log rule is checked before it
+# is encrypted.
+[[kind]]
+code = 36
+name = "Encrypted"
+owner = "kyubi-security"
+logs = ["any"]
