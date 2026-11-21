@@ -7,6 +7,13 @@ Nothing new is built until the top five are FIXED.
 ## Critical gaps (owner 2026-11-18: shown in every report, never hidden)
 
 Core product:
+- [ ] Ask as one shared service (owner 2026-11-21: "yes that makes sense"). Today Ask lives inside
+  the rules role (kyubi-role-rules/src/rules_ask): only rules can use it. Needed: an Ask port
+  (provider profiles as data, the Drafter contract, slice of the model, limits, assumptions)
+  that rules, set-up (v27 ask-setup), model and naming plug into, built before the set-up Ask.
+  Plus the rule review screen from the live draft: For each / When / Only if / Do cards with the
+  asked sentence and the assumptions to confirm (docs/designs/v27/ask-rules-live.html, the real
+  Claude answer of 2026-11-21, 12.5 s); today's "plain words" view only rewords the YAML.
 - [ ] macOS is a real target in every lane (owner 2026-11-21: "everything is agnostic"). Missing:
   a .pkg (and .dmg) installer, a launchd service (the service host already covers the Windows
   service and systemd), Keychain as the secret and master-key store, macOS paths

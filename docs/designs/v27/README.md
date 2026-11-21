@@ -44,6 +44,7 @@ Rules carry no pipelines or node editors: the asked sentence plus When / Only if
 Site as one screen (owner 2026-11-20): site.html (Overview) · site-in.html · site-out.html · site-kept.html (sealed log, chain, vault) · site-writes.html (writable points, request waiting with checks, audit). Writes moved off the rail into Site. Ask: ask-setup.html (fills the Form, never takes secrets), ask-rules.html (pins down vague words, drafts cards, tests on 30 days).
 Charts: uPlot bundled (offline, ~45 KB, MIT; passes the npm licence check) for trends; own small SVG for sparklines; all from the trend read side (min/max/avg/count/gaps per bucket). Charts are customisable live (window, zoom, compare signals, bands, thresholds, event marks) and savable as views (data, shareable, pinnable), also by asking.
 
+Ask rules, live: ask-rules-live.html (2026-11-21; the real Claude draft for the seal-temperature sentence in the Rules screen: For each / When / Do cards, the assumptions to confirm in the Ask panel).
 Install: install-wizard.html (2026-11-21; Windows, macOS and Linux installers ask only the box's role, then one browser wizard on every system: admin, recovery key, first site; ?v=win|mac|lin|web).
 First run: first-login.html (sign in) and first-run.html (empty Kyubi: one start, three steps, what is already on the network). Screens closed 2026-11-20; the other six Settings pages follow the Settings pattern without mocks.
 
