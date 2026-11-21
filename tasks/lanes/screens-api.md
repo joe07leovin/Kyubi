@@ -1,5 +1,5 @@
 # Screens API: the v27 screens' missing values, from read sides on the log
-Status: BRIEF (reviewer 2026-11-21: "the rest of the 'Engine API for the v27 screens' hole,
+Status: DONE (merged 2026-11-21); was BRIEF (reviewer 2026-11-21: "the rest of the 'Engine API for the v27 screens' hole,
 every item except Rules")
 
 Branch: main-work/screens-api, from main. Never push to main.
@@ -218,3 +218,7 @@ Step 5, Writes (built):
   ended; no button approves or sends. A box without a gateway says so in one line.
 - Tests: kyubi-config, kyubi-gateway, kyubi-screen-reads (12), role-screen (35), engine-api,
   front-door pass; Vitest 26 files, 175 passed | 4 skipped; lint and tsc clean.
+
+Reviewer, 2026-11-21: read at push (kyubi-screen-reads is a read side used by the screen role).
+Windows, merged with main (module lists kept both): fmt, clippy -D warnings and all tests of
+screen-reads, engine-api, front-door, gateway, role-screen, config; Vitest 179 and tsc pass. Merged.
