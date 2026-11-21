@@ -281,6 +281,53 @@
     "total": 1,
     "view": "abababababababababababababababababababababababababababababababab"
   },
+  "name_groups": {
+    "likely": [
+      {
+        "by": "pattern",
+        "count": 3,
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "key": "p:VSD*_SPEED→drive speed",
+        "label": "VSD*_SPEED",
+        "preview": [],
+        "proposed": "drive speed"
+      }
+    ],
+    "likely_not_shown": 0,
+    "sure": {
+      "by": "sure",
+      "count": 2,
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "key": "sure",
+      "label": "",
+      "preview": [
+        {
+          "name": "TT101_PV",
+          "proposed": "Press 1 / temperature",
+          "tag": {
+            "address": "D:100",
+            "device": "press-1"
+          }
+        }
+      ],
+      "proposed": ""
+    },
+    "sure_at_percent": 80,
+    "unknown": [
+      {
+        "machine": "P-205",
+        "machine_tags": 4,
+        "name": "Z9",
+        "reason": "No known pattern matched.",
+        "tag": {
+          "address": "D:100",
+          "device": "press-1"
+        }
+      }
+    ],
+    "unknown_total": 1,
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
   "plant": {
     "page": {
       "items": [

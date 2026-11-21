@@ -6,6 +6,20 @@ import { login, reviewClock } from '../support/disposable';
 beforeEach(() => { cy.viewport(1440, 1000); reviewClock(); });
 
 describe('Review 3', () => {
+  // First: the simulator's Sure names are still there (later tests confirm them).
+  it('accepts the Sure names in one step, previewed, with the past fixed from a chosen time', () => {
+    const g = en.model.groups;
+    login('/#/setup/tag-names');
+    cy.get('main select').filter(':visible').last().select('drawing');
+    cy.contains('h3', /^Sure · /);
+    cy.get('section[aria-labelledby="names-sure"] li').should('have.length.at.least', 1);
+    cy.contains('label', g.fixPast).find('input').check();
+    cy.get(`input[aria-label="${g.fixPastFrom}"]`).type('2020-03-04T05:06');
+    cy.contains('button', /^Accept all /).click();
+    cy.get('[role="dialog"]').should('contain.text', 'correction from').contains('button', en.model.confirm).click();
+    cy.contains(en.model.done);
+    cy.contains('h3', /^Sure · /).should('not.exist');
+  });
   it('confirms a simulator group through the existing reviewed change path', () => {
     login('/#/model/naming');
     cy.get("main select").filter(':visible').last().select('drawing');

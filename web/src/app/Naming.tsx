@@ -1,18 +1,16 @@
 import { useAttention } from './Faults';
-import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
+import { useMappingChange } from './mappingChange';
 import type { UnsureView } from '../api/types';
 import { Show } from './Polled';
 import { useEngine, usePages, usePoll } from './engine';
 import { useUrlState } from './url';
-import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
-import { NamingTable, type NamingAsk } from '../components/NamingTable';
+import { NamingTable } from '../components/NamingTable';
 import { Pager } from '../components/Pager';
 import { Panel } from '../components/Panel';
 import type { Pages, Polled } from './engine';
 import { en } from '../strings/en';
-import { change, type Outcome } from './change';
 
 const m = en.model;
 const SPLIT = '~';
@@ -48,63 +46,16 @@ function useWatching(): readonly [Readonly<Record<string, number>>, (machine: st
 }
 
 export function Naming({ state, reload, pages }: Unsure) {
-  const { client, settings, now } = useEngine();
+  const { settings, now } = useEngine();
   const attention = useAttention();
   const [evidence, setEvidence] = useUrlState('evidence');
   const [watching, watch] = useWatching();
-  const cache = useQueryClient();
-  const [pending, setPending] = useState<{ readonly ask: NamingAsk; readonly view: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const said = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (outcome !== null) {
-      said.current?.focus();
-    }
-  }, [outcome]);
-  const confirm = () => {
-    if (pending === null) {
-      return;
-    }
-    setBusy(true);
-    const wait = () =>
-      new Promise<void>((resolve) => {
-        window.setTimeout(resolve, settings.refresh_ms);
-      });
-    const { view, ask } = pending;
-    void change(client, () => client.review(view, ask.edit).then((review) => client.apply(review)), wait).then(async (result) => {
-      await cache.invalidateQueries({ queryKey: ['engine'] });
-      setBusy(false);
-      setPending(null);
-      setOutcome(result);
-      // Done or refused, the list is looked at again from its first page: a stale view is
-      // replaced by the current one before the next confirm.
-      pages.first();
-      reload();
-    });
-  };
+  // Done or refused, the list is looked at again from its first page: a stale view is replaced
+  // by the current one before the next confirm.
+  const mapping = useMappingChange(() => { pages.first(); reload(); });
   return (
     <Panel title={m.unsure}>
-      <div ref={said} tabIndex={-1} className="said">
-        {outcome === null ? null : outcome.kind === 'done' ? (
-          <p role="status" aria-label={m.done}>{m.done}</p>
-        ) : (
-          <p role="alert" aria-label={outcome.kind === 'refused' ? en.refused[outcome.code] : en.unreachable.title}>{outcome.kind === 'refused' ? en.refused[outcome.code] : en.unreachable.title}</p>
-        )}
-      </div>
-      {pending === null ? null : (
-        <ConfirmDialog
-          title={pending.ask.title}
-          body={pending.ask.body}
-          confirmLabel={busy ? m.working : m.confirm}
-          cancelLabel={m.cancel}
-          busy={busy}
-          onCancel={() => {
-            setPending(null);
-          }}
-          onConfirm={confirm}
-        />
-      )}
+      {mapping.parts}
       <Show state={state}>
         {(view) => {
           if (view.total === 0) {
@@ -136,10 +87,7 @@ export function Naming({ state, reload, pages }: Unsure) {
                 watching={watching}
                 onWatch={(machine, on) => { watch(machine, on ? now() : null); }}
                 primary={!attention.visible}
-                onAsk={(ask) => {
-                  setOutcome(null);
-                  setPending({ ask, view: view.view });
-                }}
+                onAsk={(ask) => { mapping.ask(ask, view.view); }}
               />
             </>
           );
