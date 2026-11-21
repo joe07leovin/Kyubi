@@ -322,6 +322,8 @@ impl Installed {
                     context: None,
                     act: None,
                     move_data: None,
+                    schemas: None,
+                    ask_schemas: None,
                     rules: None,
                     ask: None,
                 };

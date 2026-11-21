@@ -28,6 +28,15 @@ pub mod schema_pack;
 
 pub mod context_mapping;
 
+pub mod custom_schema;
+/// Custom schema versions as sealed records.
+pub mod schema_record;
+
+/// The owners of this crate's record kinds, for a reader built by the composition root.
+pub fn owners() -> Vec<Box<dyn kyubi_core::KindOwner>> {
+    vec![kyubi_core::kinds::owner::<schema_record::SchemaDefinition>()]
+}
+
 pub mod mapping_export;
 
 #[cfg(test)]

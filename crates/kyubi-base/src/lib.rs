@@ -17,6 +17,7 @@ pub mod at_rest;
 #[allow(missing_docs)]
 pub mod cli;
 pub mod connections;
+pub mod definitions_log;
 #[path = "../tests/fixtures/demo_plant.rs"]
 mod demo_plant;
 mod demo_reset;
@@ -38,6 +39,7 @@ mod ontology_proposals;
 mod ontology_show;
 pub mod operations;
 mod ops_metrics;
+pub mod output_schemas;
 pub mod role;
 pub mod run;
 mod run_alarms;

@@ -4,6 +4,8 @@ mod types;
 pub use types::*;
 mod views;
 pub use views::*;
+mod schemas;
+pub use schemas::*;
 mod ports;
 pub use ports::*;
 /// Reusable, transport-independent contract checks for controlled engine fixtures.

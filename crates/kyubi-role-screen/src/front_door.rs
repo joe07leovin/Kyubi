@@ -636,6 +636,12 @@ enum Work {
         base: api::Digest,
         edit: api::SetupEdit,
     },
+    /// A schema change, checked on the schemas view with this digest.
+    Schema {
+        view: [u8; 32],
+        id: String,
+        put: Option<String>,
+    },
     /// A rule change, checked on the view it names.
     Rule {
         change: api::RuleChangeRequest,
@@ -802,6 +808,8 @@ impl Ports {
             context: Some(self.clone()),
             act: None,
             move_data: None,
+            schemas: Some(self.clone()),
+            ask_schemas: None,
             rules: Some(self.clone()),
             ask: None,
             link: None,
@@ -1476,6 +1484,11 @@ impl Ports {
                 .setup_draft()
                 .map(|(view, draft)| R::SetupDraft(api::SetupDraftView { view, draft })),
             Q::SetupChoices {} => self.setup_choices(budget).map(R::SetupChoices),
+            Q::Schemas {} => self.schemas_view().map(R::Schemas),
+            Q::Schema { id, after, limit } => self
+                .schema_names(id.as_str(), after.as_deref(), limit)
+                .map(|v| R::Schema(Box::new(v))),
+            Q::SignalNames { signal } => self.signal_names(&signal).map(R::SignalNames),
             Q::Rules {} => self
                 .book()?
                 .rules(&self.config, budget.items.get())
@@ -1974,3 +1987,5 @@ mod setup;
 
 #[path = "front_door_rules.rs"]
 mod rules;
+#[path = "front_door_schemas.rs"]
+mod schemas;

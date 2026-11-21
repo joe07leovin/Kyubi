@@ -16,6 +16,7 @@
 pub mod examples;
 pub mod http;
 pub mod package;
+pub mod providers;
 pub mod schema;
 
 use serde::Serialize;
