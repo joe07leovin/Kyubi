@@ -475,5 +475,71 @@ failed: the storage refusal. Web: typecheck, lint, build and 147 vitest tests pa
 e2e not run here (download refused by the network policy).
 `AFFECTED RUN FAILED: base origin/main, 83 crates, head 8eb5319` for those two only.
 
+### Result 3e: lock (builder)
+Locked in the architecture test:
+- The core holds only its contract modules: `core_holds_only_the_contract` (STILL_IN_CORE is gone;
+  any other module in kyubi-core fails). Contract modules: alarm, chain, channel, encoding,
+  envelope, error, event, gap, id, import, kinds, log, measurement, ports, reading, record,
+  source_lifecycle, source_position, testing, time, translation.
+- Core size cap 8,000 lines (7,958 now, 27 files; it was a 21,000 ceiling, 17,700 lines in 56
+  files on main). It may only go down.
+- STILL_NAMED (feature words in record.rs, ports.rs, envelope.rs) shrinks by three: comments
+  in ports.rs and record.rs no longer say credential, Kokonoe or context. What stays names core
+  items, not features: the log kinds Access, Mapping and Rules (record.rs tests), the core record
+  `SourceLifecycle`, the core's `Alarm` port and `import`, `LateDelivery::Backfill`, the
+  `adapter` field of a source channel, and doc words (adapter, runtime, mapping, rule) in
+  ports.rs. Renaming those would change the wire names or the contract, not move a feature, so
+  the list is not empty; it may only shrink.
+
+Reach (reverse dependency closure, `cargo metadata`, every dependency kind, as affected.py counts):
+
+| Crate | Before (main 912fbe2, 76 crates) | After (83 crates) |
+|---|---|---|
+| kyubi-core | 72 (17,700 lines: every feature inside) | 77 (7,958 lines: the contract only) |
+| a business change | 72 (in the core) | 18 (kyubi-business) |
+| a commands change | 72 | 23 (kyubi-command-contract) |
+| a rules change | 72 | 23 (kyubi-rules-contract) |
+| a context change | 72 | 49 (kyubi-context-contract) |
+| a history change | 72 | 12 (kyubi-history-contract), 8 (kyubi-history) |
+| retry | 72 | 44 (kyubi-retry) |
+| presentation | 72 | 52 (kyubi-presentation) |
+| credentials | 72 | 69 (kyubi-credentials) |
+| adapter contract | 72 | 68 (kyubi-adapter-contract) |
+| kyubi-fs | 67 | 65 |
+| kyubi-wal | 53 | 54 |
+| kyubi-process | 55 | 54 |
+| kyubi-config | 48 | 49 |
+
+Against the design's targets (business ~7, rules ~4, retry ~5, adapter contract ~34): the
+direct users are few (business 6, rules 5 counting the sink host's test-support kit, retry 7,
+presentation 5), but kyubi-base, kyubi-config, kyubi-wal and the sink and source hosts
+depend on them, and most crates depend on those. Lowering this is the next lanes' work
+(kyubi-fs, kyubi-wal, kyubi-process, kyubi-config, "Later, same method"), not a move left
+undone here. The core itself is still reached by nearly every crate, as a contract should be;
+what changed is that a feature change no longer edits it.
+
+Night run (Linux container, 4 cores, overlay disk; whole workspace tests, the same commands
+the laptop runs; the laptop numbers are the reviewer's):
+Being measured (`cargo test --locked --workspace --no-fail-fast` from a clean target, main
+then branch); the numbers follow in the next commit.
+
+Rules replay on the laptop case: not measurable here (the laptop's release build and its case);
+the reviewer's laptop run is the proof for it.
+
+Proof lines and their tests:
+- Old log byte for byte: kyubi-core tests/open_records.rs
+  `a_log_sealed_before_open_records_verifies_without_opening_kinds_the_core_does_not_own`
+  (bytes, hashes, chain, unowned kinds stay unopened) and kyubi-bin tests/open_records.rs
+  `a_log_sealed_before_open_records_reads_back_byte_for_byte` (every record opens through its
+  owner to the value it had).
+- Kind not installed: `a_kind_not_installed_is_verified_kept_and_exported_unchanged`.
+- Body that lies about its length: `a_body_that_lies_about_its_length_is_refused_and_the_log_verifies_up_to_it`.
+- Oversized named kind: `an_oversized_kind_name_is_refused_at_the_limit_before_it_is_read`.
+- Code collision in kinds.toml: `a_code_collision_in_the_kinds_table_is_refused_at_load`
+  (and the build refuses a colliding table: kyubi-core build.rs `table::check`).
+Affected run (83 crates, 1,263 s): fmt ok, clippy ok, architecture ok (31), Rust tests 2,343
+passed, 1 failed: the storage refusal. No web step (origin/main now carries the web changes).
+`AFFECTED RUN FAILED: base origin/main, 83 crates, head 9abeac9` for that one only.
+
 ### Next (not done yet)
-1. 3e: lock.
+1. Night-run time before and after (measuring).

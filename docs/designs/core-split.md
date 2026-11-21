@@ -14,6 +14,10 @@ A change to a crate reaches this many other crates (reverse dependency closure):
 | kyubi-process | 53 | later lane |
 | kyubi-config | 47 | later lane |
 
+After the split (branch main-work/core-split, 83 crates; Result 3e has the full table): a change to
+kyubi-core (7,958 lines, the contract only) reaches 77; a change to a feature reaches only that
+feature's users: business 18, commands 23, rules 23, context 49, history 8-12.
+
 Every night run tested 64-72 crates, because every lane touched kyubi-core and almost every
 crate depends on it.
 
