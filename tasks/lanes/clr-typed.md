@@ -54,3 +54,10 @@ Write paths (adapter_write), outputs (sinks render from the sealed form, unchang
 kyubi-wal, kyubi-process, kyubi-config.
 
 ## Result
+### Step 2: seal port and rule (410bc41)
+| | |
+|---|---|
+| kyubi_clr::seal | `Typed` (one variant per payload encoding) and `seal()`, the one place a sealed payload is formed; tests `every_scalar_seals_and_reads_back_exactly`, `non_finite_floats_text_json_and_bytes_are_kept_exactly` |
+| Rule | `only_the_clr_forms_the_sealed_reading`: `WireSample {` anywhere, `Payload::from(` on the source side, outside kyubi-clr, core, adapter contract. SEALS_ITSELF (may only shrink): connectors 3, fins 1, iec104 1, plant-source 1, push-source 1, native-mqtt-in 1, template-source 1 |
+| Affected (base origin/main-work/core-split, 25 crates) | fmt, clippy, architecture ok; 1,037 passed, 1 failed: the storage refusal (run_kokonoe collector test) |
+
