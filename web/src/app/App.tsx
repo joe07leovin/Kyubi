@@ -12,6 +12,8 @@ import { Nav, type NavItem } from '../components/Nav';
 import { Panel } from '../components/Panel';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { Login, type Session } from '../features/auth/Login';
+import { FirstRun } from '../features/auth/FirstRun';
+import { firstRunState, type FirstRunState } from '../api/firstRun';
 import { en } from '../strings/en';
 import { EngineContext, type Engine } from './engine';
 import { siteName, useSite } from './site';
@@ -53,6 +55,16 @@ export function App({ fetcher, now = systemClock }: AppProps) {
   const [session, setSession] = useState<Session | null>(null);
   const [cache] = useState(() => new QueryClient());
   const preferences = useViewerPreferences();
+  // A new box shows the first-run wizard; a box set up by it signs in with name and password.
+  const [firstRun, setFirstRun] = useState<FirstRunState | 'checking'>('checking');
+
+  useEffect(() => {
+    let live = true;
+    firstRunState(fetcher)
+      .then((state) => { if (live) { setFirstRun(state); } })
+      .catch(() => { if (live) { setFirstRun('none'); } });
+    return () => { live = false; };
+  }, [fetcher]);
 
 
   useEffect(() => {
@@ -86,9 +98,32 @@ export function App({ fetcher, now = systemClock }: AppProps) {
     [session, now, cache],
   );
 
+  if (engine === null && firstRun === 'checking') {
+    return null;
+  }
+  if (engine === null && (firstRun === 'admin' || firstRun === 'recovery')) {
+    return (
+      <FirstRun
+        start={firstRun}
+        fetcher={fetcher}
+        onDone={(signed, setUpSite) => {
+          const client = new Client(signed.token, fetcher);
+          void client.screens().then((settings) => {
+            remember(signed.token);
+            setFirstRun('finished');
+            if (setUpSite) {
+              window.location.hash = '#/setup';
+            }
+            setSession({ client, settings });
+          });
+        }}
+      />
+    );
+  }
   if (engine === null) {
     return (
       <Login
+        passwords={firstRun === 'finished'}
         fetcher={fetcher}
         onLogin={(next, token) => {
           remember(token);

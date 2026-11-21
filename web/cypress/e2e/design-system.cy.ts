@@ -90,6 +90,48 @@ describe('design-system gate', () => {
     });
   }
 
+  // The first-run wizard of a new box: its calls are answered here (the fake engine's box is set
+  // up already), every step checked for contrast, one primary action and no sideways scroll.
+  for (const theme of ['light', 'dark']) {
+    it(`walks the first-run wizard at small screens in ${theme}`, () => {
+      cy.intercept('GET', '/v1/first-run', { statusCode: 200, body: { step: 'admin', code_required: true } });
+      cy.intercept('POST', '/v1/first-run/admin', { statusCode: 200, body: { token: 'disposable-session', name: 'Anna' } });
+      cy.intercept('POST', '/v1/first-run/recovery', { statusCode: 200, body: { key: 'K7QF-2M9X-VR4D-8HTL-PW3C' } });
+      cy.intercept('POST', '/v1/first-run/finish', { statusCode: 200, body: { step: 'done' } });
+      const step = () => {
+        cy.get('h1').should('be.visible');
+        cy.get('main .btn').filter(':visible').should('have.length', 1);
+        contrast();
+        for (const viewport of [[1280, 720], [1366, 768]] as const) {
+          cy.viewport(viewport[0], viewport[1]);
+          cy.document().then((doc) => {
+            expect(doc.documentElement.scrollWidth, 'the page scrolls sideways').to.be.at.most(doc.documentElement.clientWidth);
+          });
+        }
+      };
+      cy.visit('/#/', {
+        onBeforeLoad(win) {
+          win.sessionStorage.clear();
+          win.localStorage.clear();
+          win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null }));
+        },
+      });
+      cy.contains('h1', en.firstRun.admin.title);
+      step();
+      cy.get('#first-run-code').type('4821-7736');
+      cy.get('#first-run-name').type('Anna');
+      cy.get('#first-run-password').type('correct horse battery', { log: false });
+      cy.contains('button', en.firstRun.next).click();
+      cy.contains('h1', en.firstRun.recovery.title);
+      cy.contains('.recovery-key', 'K7QF-2M9X-VR4D-8HTL-PW3C');
+      step();
+      cy.contains('label', en.firstRun.recovery.stored).click();
+      cy.contains('button', en.firstRun.next).click();
+      cy.contains('h1', en.firstRun.site.title);
+      step();
+    });
+  }
+
   it('grows every box with long site, box, adapter and signal names; nothing is cut or overflows', () => {
     const long = 'Northern-packaging-hall-line-12-filler-and-capper-main-controller';
     cy.intercept('POST', '/v1/look', (request) => {
