@@ -665,8 +665,9 @@ struct Pending {
 
 /// What a review applies.
 enum Work {
-    /// A mapping draft file, stored by `mapping import`.
-    Mapping(PathBuf),
+    /// A mapping draft file, stored by `mapping import`; for a group confirmation, what to seal
+    /// before it.
+    Mapping(PathBuf, Option<Confirmed>),
     /// A set-up draft edit, made on the draft with this digest.
     Setup {
         base: api::Digest,
@@ -689,10 +690,17 @@ enum Work {
 impl Work {
     /// Remove what the review left on disk.
     fn discard(&self) {
-        if let Self::Mapping(draft) = self {
+        if let Self::Mapping(draft, _) = self {
             let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(draft));
         }
     }
+}
+
+/// A group confirmation, sealed (`NamesConfirmed`) in the mapping log just before its change.
+struct Confirmed {
+    group: String,
+    tags: Vec<(String, String)>,
+    fix_past_from: Option<i64>,
 }
 
 /// Live doubts as last found: mapping view, pack generation, when, rows.
@@ -1923,6 +1931,13 @@ impl Ports {
                         .map(|l| l.4.as_slice())
                         .ok_or(api::Error::Conflict)?
                 };
+                // One confirmation seals at most this many tags (its parts are bounded).
+                if members.len()
+                    > kyubi_context::names_confirmed::MAX_PARTS
+                        * kyubi_context::names_confirmed::TAGS_PER_PART
+                {
+                    return Err(api::Error::InvalidRequest);
+                }
                 // Exactly the tags shown, or nothing: a group that changed since is refused.
                 if members.is_empty()
                     || members.len() as u64 != *count
@@ -2058,7 +2073,50 @@ impl Ports {
                 },
             );
         }
-        self.pend(key, caller, api::Group::Context, Work::Mapping(draft))
+        let confirmed = match edit {
+            api::MappingEdit::ConfirmGroup {
+                key: group,
+                fix_past_from,
+                ..
+            } => {
+                let g = self.grouped(&p);
+                let (label, members) = if group == "sure" {
+                    ("Sure".to_owned(), g.sure.clone())
+                } else {
+                    g.likely
+                        .iter()
+                        .find(|l| &l.0 == group)
+                        .map(|l| {
+                            let label = if l.3.is_empty() {
+                                l.2.clone()
+                            } else {
+                                format!("{} \u{2192} {}", l.2, l.3)
+                            };
+                            (label, l.4.clone())
+                        })
+                        .ok_or(api::Error::Conflict)?
+                };
+                Some(Confirmed {
+                    group: if label.is_empty() {
+                        group.clone()
+                    } else {
+                        label
+                    },
+                    tags: members
+                        .iter()
+                        .map(|&i| (p.rows[i].device.clone(), p.rows[i].address.clone()))
+                        .collect(),
+                    fix_past_from: *fix_past_from,
+                })
+            }
+            _ => None,
+        };
+        self.pend(
+            key,
+            caller,
+            api::Group::Context,
+            Work::Mapping(draft, confirmed),
+        )
     }
 
     /// Hold a review until it is applied or expires; expired ones are dropped first.
@@ -2165,6 +2223,42 @@ impl Ports {
         Ok(handle)
     }
 
+    /// Seal which tags a group confirmation covers, before the mapping change that stores it:
+    /// both name the reviewed mapping (its digest here; the change, its bundle).
+    fn seal_confirmed(
+        &self,
+        caller: &api::Caller,
+        draft: &Path,
+        confirmed: &Confirmed,
+    ) -> Result<(), api::Error> {
+        let fail = |e: anyhow::Error| {
+            tracing::warn!("a group confirmation was not sealed: {e:#}");
+            api::Error::Unavailable
+        };
+        let by = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        let bytes = std::fs::read(draft).map_err(|e| fail(e.into()))?;
+        let mapping: String = Sha256::digest(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let records = kyubi_context::names_confirmed::NamesConfirmed::parts(
+            by.as_str(),
+            (self.now)().get(),
+            &confirmed.group,
+            &mapping,
+            &confirmed.tags,
+            confirmed.fix_past_from,
+        )
+        .iter()
+        .map(kyubi_core::Record::of)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| fail(anyhow!("{e}")))?;
+        let channels = kyubi_base::workspace::load(&self.config).map_err(fail)?;
+        let edge = channels.edge_id(None).map_err(fail)?;
+        let dir = kyubi_base::mapping_history::dir_beside(&kyubi_base::state::store(&self.config));
+        kyubi_base::mapping_history::append_records(&dir, &edge, records).map_err(fail)
+    }
+
     fn store(&self, caller: &api::Caller, draft: &Path) -> Result<(), api::Error> {
         let result = kyubi_base::mapping_import::run_with_clock(
             &self.config,
@@ -2267,11 +2361,14 @@ impl api::Context for Ports {
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
         let pending = self.take(caller, &reviewed, api::Group::Context)?;
-        let Work::Mapping(draft) = pending.work else {
+        let Work::Mapping(draft, confirmed) = pending.work else {
             return Err(api::Error::UnknownReview);
         };
         let owner = caller.clone();
         self.submit(caller, api::Group::Context, move |me| {
+            if let Some(confirmed) = &confirmed {
+                me.seal_confirmed(&owner, &draft, confirmed)?;
+            }
             me.store(&owner, &draft)
         })
         .await

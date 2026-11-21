@@ -2111,10 +2111,36 @@ fn sure_names_are_accepted_together_exactly_as_shown_and_unknown_ones_wait_bigge
             apply(&ports, &tester, digest).await.unwrap(),
             api::Progress::Complete { result: None }
         );
+        // Which tags it covered, sealed first; then the one mapping change that stores them.
+        assert_eq!(history(&config).len(), before.len() + 2);
+        let dir = kyubi_base::mapping_history::dir_beside(&kyubi_base::state::store(&config));
+        let owners: kyubi_core::KindOwners = std::sync::Arc::new(kyubi_context::owners());
+        let reader = kyubi_base::log_view::open(&dir, &owners).unwrap();
+        let sealed = reader
+            .rows_since_blocking(None, kyubi_core::Limit::new(1000).unwrap())
+            .unwrap();
+        let confirmed = sealed[before.len()]
+            .record()
+            .open::<kyubi_context::names_confirmed::NamesConfirmed>()
+            .unwrap()
+            .unwrap();
         assert_eq!(
-            history(&config).len(),
-            before.len() + 1,
-            "one sealed change"
+            (confirmed.by.as_str(), confirmed.group.as_str()),
+            ("tester", "Sure")
+        );
+        assert_eq!(confirmed.tags.len() as u64, sure.count);
+        assert!(sure.preview.iter().all(|t| {
+            confirmed
+                .tags
+                .contains(&(t.tag.device.clone(), t.tag.address.clone()))
+        }));
+        assert_eq!(confirmed.fix_past_from, None);
+        assert!(
+            sealed[before.len() + 1]
+                .record()
+                .open::<kyubi_context::names_confirmed::NamesConfirmed>()
+                .is_none(),
+            "the mapping change follows"
         );
         let stored = ports.prepared().unwrap();
         for shown in &sure.preview {
