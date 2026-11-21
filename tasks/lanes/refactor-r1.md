@@ -109,12 +109,22 @@ unchanged); then the collector run loop (steps 4-5 above) plugs in the same way.
 Architecture test: an engine crate depends on the engine core and contracts, never on another
 engine crate; engines exchange nothing except through the bus (records and Look).
 
+Owner adds (2026-11-21, many I/O paths): the bus is designed against races, leaks and pool
+exhaustion. Each engine declares its connection pools and budgets (`Limits`: memory, CPU,
+named pools with a maximum) and reports the bytes it holds; the bus marks an engine Degraded
+when it holds more than its budget. The bus owns shutdown: engines stop in reverse
+registration order, each finishes (its last results sealed) before its log closes; steps run
+one at a time per bus, so no step is cut in half (nothing lost or doubled: a result is one
+append, and positions come back from the log); the bus spawns no task, so none can dangle. A
+soak test steps engines for many ticks and fails when an engine's held bytes keep growing.
+
 Steps added (after 4c, before the moves; one commit each):
 - E1 the contract in kyubi-engine: `Engine` trait (subscribe, state/checkpoint, results kinds,
   answers, limits, start/stop/health), the bus (subscription delivery from the log, sealing
   port, Look routing), registration as data; tests with a fake engine.
 - E2 the rule: engines only through the bus (no engine crate on another; each declares limits).
 - E3 the rules runtime as the first engine (no behaviour change: its tests unchanged).
+- E3b pools, held bytes, shutdown order and the soak test (owner's addition).
 - E4 the collector run loop as an engine (with 4d: its modules move to the library).
 
 ## Result
