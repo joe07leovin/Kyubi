@@ -1312,6 +1312,26 @@ python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.tes
 python_modules = ["tools.tests.test_checks", "tools.tests.test_line_endings"]
 
 [[expected_python]]
+name = "tools.tests.test_install_roles.Mac.test_one_ticked_role_is_the_role"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Mac.test_several_ticked_roles_become_the_first_that_carries_them_all"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Mac.test_none_ticked_takes_the_unattended_role"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Mac.test_the_staged_pkg_has_one_choice_per_role_and_valid_scripts"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
 name = "tools.tests.test_install_roles.Windows.test_the_role_page_lists_exactly_the_build_s_roles"
 status = "ok"
 suites = ["tools", "tools-local"]

@@ -389,12 +389,111 @@ def windows(args) -> None:
     print(f"{result.name}  {result.stat().st_size} bytes")
 
 
+def macos_distribution(values: dict, version: str) -> str:
+    """The pkg's distribution: one choice per role (the default ticked), then Kyubi itself."""
+    choices = role_choices(values["profile"])
+    ident = values["identifier"]
+    lines = [
+        '<?xml version="1.0" encoding="utf-8"?>',
+        '<installer-gui-script minSpecVersion="2">',
+        f'    <title>Kyubi ({values["profile_title"]})</title>',
+        '    <options customize="always" require-scripts="true" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>',
+        '    <domains enable_localSystem="true"/>',
+        '    <choices-outline>',
+    ]
+    lines += [f'        <line choice="role-{c["key"]}"/>' for c in choices]
+    lines += ['        <line choice="kyubi"/>', '    </choices-outline>']
+    for c in choices:
+        ticked = "true" if c["key"] == values["role_default"] else "false"
+        title = c["title"][:1].upper() + c["title"][1:]
+        lines += [
+            f'    <choice id="role-{c["key"]}" title="{title}" description="{c["about"]}" start_selected="{ticked}">',
+            f'        <pkg-ref id="{ident}.role.{c["key"]}"/>',
+            '    </choice>',
+        ]
+    lines += [
+        '    <choice id="kyubi" title="Kyubi" visible="false" enabled="false" start_selected="true">',
+        f'        <pkg-ref id="{ident}"/>',
+        '    </choice>',
+        f'    <pkg-ref id="{ident}" version="{version}">kyubi.pkg</pkg-ref>',
+    ]
+    lines += [f'    <pkg-ref id="{ident}.role.{c["key"]}" version="{version}">role-{c["key"]}.pkg</pkg-ref>'
+              for c in choices]
+    lines.append('</installer-gui-script>')
+    return "\n".join(lines) + "\n"
+
+
+def macos(args) -> None:
+    """Kyubi.pkg inside Kyubi.dmg: the program, the role choices and the install scripts. With
+    --stage-only (any system) the folder pkgbuild and productbuild read is written and kept."""
+    values = values_for("macos", args.profile)
+    # install.md comes in the release archive, beside the program.
+    values["docs"] = values["program"]
+    checked(args.version, "version")
+    choices = role_choices(args.profile)
+    values["role_roles"] = "\n".join(f'        {c["key"]}) echo "{" ".join(c["roles"])}" ;;' for c in choices)
+    values["choose_role"] = render((PACKAGING / "common/choose-role.sh").read_text(encoding="utf-8"), values)
+    out = Path(args.out).resolve()
+    stage = out / "stage"
+    if stage.exists():
+        shutil.rmtree(stage)
+    root = stage / "root"
+    program = root / values["program"].lstrip("/")
+    extract(Path(args.archive).resolve(), program)
+    (program / "kyubi").chmod(0o755)
+    (program / "kyubi.toml.template").write_text(
+        render((PACKAGING / "linux/kyubi.toml").read_text(encoding="utf-8"), values), encoding="utf-8")
+    uninstall = program / "uninstall.sh"
+    uninstall.write_text(render((PACKAGING / "macos/uninstall.sh").read_text(encoding="utf-8"), values),
+                         encoding="utf-8")
+    uninstall.chmod(0o755)
+    scripts_folder = stage / "scripts"
+    scripts_folder.mkdir(parents=True)
+    for name in ("preinstall", "postinstall"):
+        script = scripts_folder / name
+        script.write_text(render((PACKAGING / "macos" / name).read_text(encoding="utf-8"), values),
+                          encoding="utf-8")
+        script.chmod(0o755)
+    for c in choices:
+        marker = stage / f"role-{c['key']}" / values["program"].lstrip("/") / "role-choice" / c["key"]
+        marker.parent.mkdir(parents=True)
+        marker.write_text("", encoding="utf-8")
+    (stage / "distribution.xml").write_text(macos_distribution(values, args.version), encoding="utf-8")
+    if args.stage_only:
+        print(stage)
+        return
+    pkgs = stage / "pkgs"
+    pkgs.mkdir()
+    ident = values["identifier"]
+    subprocess.run(["pkgbuild", "--root", str(root), "--scripts", str(scripts_folder), "--identifier", ident,
+                    "--version", args.version, "--install-location", "/", str(pkgs / "kyubi.pkg")], check=True)
+    for c in choices:
+        subprocess.run(["pkgbuild", "--root", str(stage / f"role-{c['key']}"), "--identifier",
+                        f"{ident}.role.{c['key']}", "--version", args.version, "--install-location", "/",
+                        str(pkgs / f"role-{c['key']}.pkg")], check=True)
+    product = out / f"Kyubi-{args.profile}-{args.version}.pkg"
+    command = ["productbuild", "--distribution", str(stage / "distribution.xml"), "--package-path", str(pkgs)]
+    if args.sign:
+        command += ["--sign", args.sign]
+    subprocess.run(command + [str(product)], check=True)
+    dmg_folder = stage / "dmg"
+    dmg_folder.mkdir()
+    shutil.copy2(product, dmg_folder / "Kyubi.pkg")
+    dmg = out / f"Kyubi-{args.profile}-{args.version}.dmg"
+    subprocess.run(["hdiutil", "create", "-volname", "Kyubi", "-srcfolder", str(dmg_folder), "-ov",
+                    "-format", "UDZO", str(dmg)], check=True)
+    for built in (product, dmg):
+        digest(built)
+        print(f"{built.name}  {built.stat().st_size} bytes{'' if args.sign else ' (unsigned)'}")
+    shutil.rmtree(stage)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     forms = parser.add_subparsers(dest="form", required=True)
     baseline = forms.add_parser("target", help="the Rust target for the Linux C library baseline")
     baseline.add_argument("--arch", choices=sorted(ARCHITECTURES), default="x64")
-    for name in ("linux", "image", "chart", "windows"):
+    for name in ("linux", "image", "chart", "windows", "macos"):
         form = forms.add_parser(name)
         form.add_argument("--profile", required=True)
         if name == "windows":
@@ -410,6 +509,10 @@ def main() -> int:
             form.add_argument("--out", required=True)
         if name == "linux":
             form.add_argument("--arch", choices=sorted(ARCHITECTURES), default="x64")
+        if name == "macos":
+            form.add_argument("--stage-only", action="store_true",
+                              help="write the folder pkgbuild reads and stop (any system)")
+            form.add_argument("--sign", help="a Developer ID Installer identity; unsigned when not given")
     args = parser.parse_args()
     if args.form == "target":
         target(args)
@@ -419,7 +522,7 @@ def main() -> int:
         raise SystemExit(f"package_install: unknown profile {args.profile!r}; known: {sorted(profiles())}")
     if hasattr(args, "version"):
         checked(args.version, "version")
-    {"linux": linux, "image": image, "chart": chart, "windows": windows}[args.form](args)
+    {"linux": linux, "image": image, "chart": chart, "windows": windows, "macos": macos}[args.form](args)
     return 0
 
 

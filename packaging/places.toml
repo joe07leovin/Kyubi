@@ -46,6 +46,19 @@ data = "$APPDATA\\Kyubi\\data"
 settings = "$APPDATA\\Kyubi\\config"
 logs = "$APPDATA\\Kyubi\\logs"
 
+[macos]
+# Kyubi.pkg inside Kyubi.dmg; the service is a launchd daemon (`kyubi service install`, with the
+# label, account and folders in crates/kyubi-host/service.toml [launchd]).
+program = "/Library/Kyubi"
+command = "/usr/local/bin/kyubi"
+data = "/Library/Application Support/Kyubi/data"
+settings = "/Library/Application Support/Kyubi/config"
+logs = "/Library/Logs/Kyubi"
+# The service account: hidden, no login, owns only the data, settings and logs.
+user = "_kyubi"
+# The pkg's identifiers.
+identifier = "io.kyubi.pkg"
+
 [container]
 program = "/usr/lib/kyubi"
 data = "/var/lib/kyubi"

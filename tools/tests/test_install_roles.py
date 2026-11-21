@@ -178,5 +178,58 @@ class Windows(unittest.TestCase):
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
 
+
+class Mac(unittest.TestCase):
+    def postinstall_choice(self, ticked: list[str]) -> str:
+        """The rendered postinstall's role choice, run against markers in a test folder."""
+        program = Path(tempfile.mkdtemp())
+        values = package_install.values_for("macos", "everything")
+        values["program"] = str(program)
+        values["role_roles"] = "\n".join(f'        {c["key"]}) echo "{" ".join(c["roles"])}" ;;'
+                                          for c in package_install.role_choices("everything"))
+        values["choose_role"] = package_install.render(
+            (ROOT / "packaging/common/choose-role.sh").read_text(), values)
+        text = package_install.render((ROOT / "packaging/macos/postinstall").read_text(), values)
+        head = text.split("\nif ! dscl")[0]
+        for key in ticked:
+            (program / "role-choice").mkdir(exist_ok=True)
+            (program / "role-choice" / key).write_text("")
+        done = subprocess.run(["sh", "-c", head + '\necho "chosen=$KYUBI_CHOSEN"'],
+                              env={"PATH": os.environ["PATH"]}, capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, start_new_session=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertFalse((program / "role-choice").exists(), "the markers are left behind")
+        return done.stdout.strip().splitlines()[-1]
+
+    def test_one_ticked_role_is_the_role(self):
+        self.assertEqual(self.postinstall_choice(["central"]), "chosen=central")
+
+    def test_several_ticked_roles_become_the_first_that_carries_them_all(self):
+        self.assertEqual(self.postinstall_choice(["edge", "edge-screen"]), "chosen=edge-screen")
+        self.assertEqual(self.postinstall_choice(["edge-screen", "central"]), "chosen=central")
+
+    def test_none_ticked_takes_the_unattended_role(self):
+        self.assertEqual(self.postinstall_choice([]), "chosen=edge")
+
+    def test_the_staged_pkg_has_one_choice_per_role_and_valid_scripts(self):
+        work = Path(tempfile.mkdtemp())
+        archive = work / "k.tar.gz"
+        (work / "kyubi").write_text("#!/bin/sh\n")
+        subprocess.run(["tar", "-czf", str(archive), "-C", str(work), "kyubi"], check=True)
+        done = subprocess.run([sys.executable, str(ROOT / "tools/package_install.py"), "macos",
+                               "--archive", str(archive), "--profile", "everything", "--version",
+                               "0.9.0", "--out", str(work / "out"), "--stage-only"],
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        stage = work / "out/stage"
+        import xml.dom.minidom
+        document = xml.dom.minidom.parse(str(stage / "distribution.xml"))
+        ids = [c.getAttribute("id") for c in document.getElementsByTagName("choice")]
+        self.assertEqual(ids, ["role-edge", "role-edge-screen", "role-central", "role-everything", "kyubi"])
+        for script in [*(stage / "scripts").iterdir(), stage / "root/Library/Kyubi/uninstall.sh"]:
+            self.assertEqual(subprocess.run(["sh", "-n", str(script)]).returncode, 0, script)
+            self.assertNotIn("{program}", script.read_text())
+
+
 if __name__ == "__main__":
     unittest.main()
