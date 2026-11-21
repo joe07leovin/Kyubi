@@ -1,0 +1,36 @@
+{
+  "schema": "kyubi.rule/v1",
+  "id": "tank-temperature",
+  "version": 1,
+  "about": "Flag each tank when its temperature is below 17 Cel",
+  "owner": "role:operator",
+  "scope": {
+    "for_each": {
+      "kind": "tank"
+    }
+  },
+  "inputs": {
+    "input_1": {
+      "of": "this",
+      "path": [],
+      "measure": "temperature",
+      "unit": "Cel",
+      "sort": "reading",
+      "quality": "good",
+      "hold_up_to": "10s"
+    }
+  },
+  "when": [
+    {
+      "on_change": [
+        "input_1"
+      ]
+    }
+  ],
+  "result": {
+    "name": "tank-temperature",
+    "kind": "flag",
+    "condition": "input_1 < 17"
+  },
+  "tests": "rules/tank-temperature.test.yaml"
+}
