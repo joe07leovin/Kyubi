@@ -28,13 +28,23 @@ Covers:
 Does not cover:
 - running rules (the rules runtime host is a later piece of docs/designs/rules-engine.md): a
   rule's state is what was approved (running or paused), never a live result. "firing", the
-  cards' `now` and `would_have_fired` stay empty until the runtime reports them;
+  cards' `now` and `would_have_fired` stay empty until the runtime reports them, and the
+  screen says so (the reviewer records the runtime host as a known hole);
 - Git sync (its own lane: `git` stays empty, `from_git` false);
 - delivery of an offer to another site (the central role's; an offer is recorded and shown as
   offered).
 
-Not touched (the core split is moving them): kyubi-core and the contract crates. The work
-stays in the rules role, the engine API, the front door, the screen role and web.
+Not touched: kyubi-core. The new record kinds are added to kyubi-rules-contract (the open
+records design: a kind per owner, listed in config/kinds.toml), which the reviewer allowed now
+that the rules move in the core split is done. The rest stays in the rules role, the engine API,
+the front door, the screen role and web.
+
+Base (reviewer, 2026-11-21, and a decision): the sealed log is the only write side. Files in the
+state folder would bypass the chain, the audit and the cloud replica, so rule versions,
+proposals, approvals and pause/resume are records, and the rule book is a read side built from
+them. kyubi-rules-contract exists only on main-work/core-split, which is not merged into main
+yet, so this branch starts from main-work/core-split; it joins main once the core split does.
+The Ask lane's keep (main-work/ask-service) joins here once both are merged.
 
 ## Build on
 - kyubi-rules-lang: documents, canonical YAML, text view, checker;
@@ -48,12 +58,14 @@ stays in the rules role, the engine API, the front door, the screen role and web
 1. Engine API: the views of web/src/api/types.ts as Rust types; LookQuery `rules`, `rule { id }`;
    the rules change (resource rule, candidate { id, digest: view }, change); a `Rules` port;
    contract samples so the web decoders read the Rust shapes.
-2. The rule book (rules role, a base port like rule drafting):
-   - kept in the state folder as files, one folder per rule;
-   - every approved version as its canonical YAML, never rewritten;
-   - a state file (running version, paused, versions with who asked and who approved, proposals,
-     offers), written in one step.
-   - Proposals come from Ask's keep, with the asked sentence and who asked.
+2. Records and the rule book:
+   - new kinds in kyubi-rules-contract, sealed in the definitions log beside RuleDefinition: a
+     proposal (a rule version with its canonical YAML, the asked sentence, who asked), a
+     decision on it (approved by, or discarded), a running-state change (pause, resume,
+     restore of a version) and an offer (sites); known-answer bytes for each;
+   - the rule book: a read side replayed from those records (rules role, a base port like rule
+     drafting), never written directly;
+   - proposals come from Ask's keep, with the asked sentence and who asked.
    - pause/resume, send (approve a proposal: it becomes the running version), discard (drop a
      proposal), restore (an older version becomes a new running version), offer (recorded).
    - Every change is checked against the view it was made on.
@@ -72,8 +84,9 @@ stays in the rules role, the engine API, the front door, the screen role and web
 - A proposal approved by the person who asked for it, alone: refused.
 - A hostile id (path, quotes, too long), an unknown version, a restore of the running version,
   an offer to a site name that is not a name: refused before anything is written.
-- A crash between writing a version and the state file: the state is the old one or the new
-  one, never half; an approved version file is never rewritten.
+- Records: each new kind round-trips and matches its known-answer bytes; a record from a
+  newer version or a damaged one is refused, never guessed; the read side rebuilt from the
+  same records is the same book.
 - Many rules: the list stays bounded (page budget) and fast.
 
 ## Result
