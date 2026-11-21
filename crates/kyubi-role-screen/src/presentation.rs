@@ -75,7 +75,12 @@ pub(crate) fn checked(
     tags: Vec<String>,
     limits: Limits,
 ) -> Result<api::Presentation, &'static str> {
-    let file = File { icon, tags };
+    let file = File {
+        icon,
+        tags,
+        _packages: None,
+        _profile: None,
+    };
     if file.icon.len() > limits.paths.get() {
         return Err("more icon paths than icon_paths");
     }
