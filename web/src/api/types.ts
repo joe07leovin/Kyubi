@@ -249,7 +249,10 @@ export type LookQuery =
   | { readonly operation: 'writes' }
   | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
-  | { readonly operation: 'rule'; readonly id: string };
+  | { readonly operation: 'rule'; readonly id: string }
+  | { readonly operation: 'schemas' }
+  | ({ readonly operation: 'schema'; readonly id: string } & PageRequest)
+  | { readonly operation: 'signal_names'; readonly signal: SignalRef };
 
 export interface SchemaChoice {
   readonly id: string;
@@ -291,10 +294,26 @@ export interface AdapterChoice {
   readonly presentation: Presentation | null;
 }
 
+/** A site template (pack): what it starts a site with. Sample names are examples only. */
+export interface TemplateChoice {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly card: Presentation | null;
+  readonly schema: string | null;
+  readonly machine_kinds: readonly { readonly name: string; readonly measures: readonly string[] }[];
+  readonly sources: readonly string[];
+  readonly outputs: readonly string[];
+  readonly rules: readonly { readonly name: string; readonly sentence: string }[];
+  readonly stack: readonly string[];
+  readonly samples: readonly string[];
+}
+
 export interface SetupChoices {
   readonly schemas: readonly SchemaChoice[];
   readonly adapters: readonly AdapterChoice[];
   readonly collector: string | null;
+  readonly templates: readonly TemplateChoice[];
 }
 
 export interface FoundPoint {
@@ -341,6 +360,8 @@ export interface DraftChange {
 export interface SetupDraft {
   readonly site_name: string | null;
   readonly schema: string | null;
+  readonly template: string | null;
+  readonly stack: readonly string[];
   readonly sources: readonly DraftConnection[];
   readonly outputs: readonly DraftConnection[];
   readonly parts: Readonly<Record<string, DraftChange>>;
@@ -362,6 +383,8 @@ export interface MachineTypeDraft {
 export type SetupEdit =
   | { readonly edit: 'site_name'; readonly name: string }
   | { readonly edit: 'schema'; readonly pack: string }
+  | { readonly edit: 'template'; readonly id: string; readonly schema: string | null }
+  | { readonly edit: 'stack'; readonly starters: readonly string[] }
   /** The chosen pack's levels and machine types as edited here; the engine does not take it yet. */
   | { readonly edit: 'schema_shape'; readonly levels: readonly string[]; readonly machine_types: readonly MachineTypeDraft[] }
   | { readonly edit: 'add'; readonly direction: Direction; readonly id: string; readonly adapter: string; readonly version: string }
@@ -514,3 +537,23 @@ export type RuleChange =
   | { readonly change: 'discard'; readonly version: number }
   | { readonly change: 'restore'; readonly version: number }
   | { readonly change: 'offer'; readonly sites: readonly string[] };
+
+// ---- Custom schemas (v27 schemas.html): one model, many ways to name it.
+export interface SchemaSummary {
+  readonly id: string;
+  readonly title: string;
+  /** The name template, `{field}` slots over the model. */
+  readonly template: string;
+  /** Confirmed signals it names; null when it cannot name them all. */
+  readonly signals: number | null;
+  /** The outputs that send in it. */
+  readonly outputs: readonly string[];
+  /** Why it cannot name every signal. */
+  readonly problem: string | null;
+}
+export interface SchemasView { readonly view: string; readonly items: readonly SchemaSummary[] }
+export interface SchemaName { readonly name: string; readonly signal: SignalRef }
+export interface SchemaNamesView { readonly schema: SchemaSummary; readonly text: string; readonly page: Page<SchemaName> }
+export interface SignalNamesView { readonly signal: SignalRef; readonly names: readonly { readonly schema: string; readonly name: string | null }[] }
+export type SchemaChange = { readonly change: 'put'; readonly text: string } | { readonly change: 'remove' };
+export interface SchemaDraftView { readonly sentence: string; readonly state: AskState; readonly text: string | null; readonly provider: string | null; readonly elapsed_ms: number; readonly problem: string | null }

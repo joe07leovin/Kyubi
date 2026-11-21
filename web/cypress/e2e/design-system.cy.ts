@@ -127,6 +127,24 @@ describe('design-system gate', () => {
     }
   }
 
+  // The set-up form's Name step with the site templates (v27 greenfield.html).
+  for (const theme of ['light', 'dark']) {
+    for (const [width, height] of [[1280, 720], [1366, 768]] as const) {
+      it(`shoots Start from a template, ${theme}, ${String(width)}x${String(height)}`, () => {
+        cy.viewport(width, height);
+        login('/#/setup');
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.reload();
+        cy.contains(en.setup.templates(6)).should('be.visible');
+        cy.contains('button', 'Water and wastewater').click();
+        cy.contains(en.setup.stackTitle).should('be.visible');
+        cy.wait(500);
+        cy.scrollTo('top', { ensureScrollable: false });
+        cy.screenshot(`setup-1-templates.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
+      });
+    }
+  }
+
   for (const theme of ['light', 'dark']) {
     it(`checks real contrast, one primary action and layout in ${theme}`, () => {
       login('/#/');

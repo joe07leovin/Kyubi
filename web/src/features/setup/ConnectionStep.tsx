@@ -39,7 +39,10 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
   return (
     <Show state={choices}>
       {(offer) => {
-        const packages = offer.adapters.filter((a) => a.direction === direction);
+        // The chosen template's typical packages come first, marked; the rest keep their order.
+        const template = offer.templates.find((x) => x.id === view.draft.template) ?? null;
+        const typical = new Set(direction === 'in' ? (template?.sources ?? []) : (template?.outputs ?? []));
+        const packages = offer.adapters.filter((a) => a.direction === direction).sort((a, b) => Number(typical.has(b.id)) - Number(typical.has(a.id)));
         const found = packages.filter((p) => `${p.setup.label} ${p.setup.description} ${p.id} ${(p.presentation?.tags ?? []).join(' ')}`.toLowerCase().includes(search.trim().toLowerCase()));
         const packOf = (c: DraftConnection) => packages.find((p) => p.id === c.adapter && p.version === c.version) ?? null;
         const newPack = packages.find((p) => p.id === adding) ?? null;
@@ -90,7 +93,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                   label={t.adapters(direction, packages.length)}
                   selected={adding}
                   onPick={(id) => { edit.clear(); setOpen(null); setAdding(id); }}
-                  cards={found.map((p) => ({ id: p.id, title: p.setup.label, version: t.pkgVersion(p.version), description: p.setup.description, icon: p.presentation?.icon, tags: p.presentation?.tags }))}
+                  cards={found.map((p) => ({ id: p.id, title: p.setup.label, version: t.pkgVersion(p.version), description: p.setup.description, icon: p.presentation?.icon, tags: typical.has(p.id) ? [t.typical, ...(p.presentation?.tags ?? [])] : p.presentation?.tags }))}
                 />
               )}
             </section>

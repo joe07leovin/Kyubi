@@ -69,6 +69,10 @@ pub enum WalError {
     /// The blocking worker thread failed.
     #[error("WAL worker failed: {0}")]
     Worker(String),
+    /// A record could not be encrypted or opened at rest (a missing or wrong key, changed
+    /// bytes); nothing is guessed.
+    #[error("encryption at rest: {0}")]
+    Cipher(String),
 }
 
 /// The file operation that failed.

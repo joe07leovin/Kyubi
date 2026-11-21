@@ -15,13 +15,13 @@ const fields = [
 ];
 const choices = {
   schemas: [],
-  collector: 'edge-1',
+  collector: 'edge-1', templates: [],
   adapters: [
     { direction: 'in', id: 'reader', version: '1.0.0', setup: { label: 'Press reader', description: 'Reads the press.', fields }, presentation: { icon: ['M3 3.5h10v9H3z'], tags: ['Plant', 'Poll'] } },
     { direction: 'out', id: 'sender', version: '2.0.0', setup: { label: 'Broker sender', description: 'Sends to a broker.', fields }, presentation: null },
   ],
 };
-const base: SetupDraft = { site_name: 'Cork packaging', schema: 'isa95', sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } };
+const base: SetupDraft = { site_name: 'Cork packaging', schema: 'isa95', template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } };
 const point = (address: string) => ({ channel: { address, encoding: 'u16be' }, name: `${address} name`, group: 'Words', path: ['Words'], details: { latest: '1250' } });
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);

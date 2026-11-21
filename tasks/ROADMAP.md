@@ -67,6 +67,12 @@ Parked, owner 2026-11-19: `kyubi new source|destination|names|business|codec <na
 starter kit as project templates (like `dotnet new`): a working package with set-up, policy,
 wiring, the shared contract tests and a tutorial page, names filled in. With the package feed.
 
+Parked, owner 2026-11-21: Kyubi OS: a Linux image whose desktop IS Kyubi (not a kiosk). Kyubi's own
+Wayland compositor/shell: the background is the live plant floor map (sites, lines, machines,
+flows, alarms on the map); Kyubi panels (Ask, rules, trends, decisions) are desktop surfaces;
+other apps (HMI, SCADA clients, browser) still open as windows beside them. Updated by Kyubi's
+signed self-update. For control rooms, edge boxes and operator panels. After the pilot.
+
 Parked, owner 2026-11-19: Package feed and trust (the "NuGet" for Kyubi): a feed to browse
 and download packages with versions, publisher signing and per-site trust, version
 resolution before install, codec packages from third parties on the shared protocol layer,

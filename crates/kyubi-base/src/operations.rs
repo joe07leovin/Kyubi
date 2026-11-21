@@ -335,6 +335,8 @@ impl StatusRead for Backend {
                 self.max_bytes
             )));
         }
+        let bytes = crate::at_rest::open_file(FILE, bytes)
+            .map_err(|e| StatusError::Unavailable(e.to_string()))?;
         let value =
             serde_json::from_slice(&bytes).map_err(|e| StatusError::Invalid(e.to_string()))?;
         decode(&value).map_err(|e| StatusError::Invalid(e.to_string()))
@@ -649,6 +651,8 @@ fn write(state: &Path, snapshot: &Snapshot) -> Result<()> {
 fn write_with_limit(state: &Path, snapshot: &Snapshot, maximum: usize) -> Result<()> {
     let bytes = serde_json::to_vec(&encode(snapshot))?;
     ensure!(bytes.len() <= maximum, "snapshot exceeds byte bound");
+    // A read side at rest: encrypted when the site encrypts.
+    let bytes = crate::at_rest::seal_file(FILE, &bytes)?;
     let tmp = state.join(format!("operations-{}.tmp", snapshot.instance.get()));
     std::fs::write(&tmp, bytes)?;
     kyubi_fs::rename(&tmp, &state.join(FILE))?;

@@ -1,0 +1,36 @@
+# A standard site template (pack: data). Sample names are EXAMPLE only; everything stays
+# editable in the set-up form. Reviewed by a plant engineer before it ships.
+id = "discrete-machining"
+label = "Discrete machining"
+description = "MTConnect machine tools: spindles, axes, programs and part counts."
+schema = "isa95"
+naming = "industrial"
+ontology = "ONT-001"
+sources = ["native-mtconnect", "native-opcua"]
+outputs = ["native-postgres", "native-mqtt"]
+stack = ["historian", "dashboards"]
+samples = ["Machining/Cell 4/Mill M-12/spindle speed", "Machining/Cell 4/Lathe L-3/part count"]
+
+[card]
+icon = ["M8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z", "M8 2v2M8 12v2M2 8h2M12 8h2M3.8 3.8l1.4 1.4M10.8 10.8l1.4 1.4M3.8 12.2l1.4-1.4M10.8 5.2l1.4-1.4"]
+tags = ["Discrete", "MTConnect"]
+
+[[machine_kinds]]
+name = "machine-tool"
+measures = ["state", "speed", "power", "count"]
+
+[[machine_kinds]]
+name = "spindle"
+measures = ["speed", "temperature", "power"]
+
+[[machine_kinds]]
+name = "axis"
+measures = ["position", "speed"]
+
+[[rules]]
+name = "Spindle hot"
+sentence = "Flag any spindle whose temperature is above 60 degrees Celsius for 5 minutes."
+
+[[rules]]
+name = "Idle machine"
+sentence = "Flag any machine tool that is idle for more than 30 minutes while scheduled."

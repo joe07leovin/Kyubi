@@ -775,6 +775,12 @@ pub struct SetupDraft {
     /// The schema pack chosen to hold the site's context; None until chosen.
     #[serde(default)]
     pub schema: Option<String>,
+    /// The site template it was started from, if any.
+    #[serde(default)]
+    pub template: Option<String>,
+    /// Starters of the template's stack chosen to set up with the site (deploy starters).
+    #[serde(default)]
+    pub stack: Vec<String>,
     /// Sources to read, in the order they were added.
     #[serde(default)]
     pub sources: Vec<DraftConnection>,
@@ -906,6 +912,21 @@ pub enum SetupEdit {
         /// The name as typed; surrounding spaces are dropped.
         name: String,
     },
+    /// Start from a site template: the draft takes its id and its schema (none for Empty), and
+    /// the stack chosen is cleared. The engine checks the template is offered and the schema is
+    /// the template's own.
+    Template {
+        /// The template's id.
+        id: String,
+        /// Its schema pack, as the template names it.
+        #[serde(default)]
+        schema: Option<String>,
+    },
+    /// Choose which starters of the template's stack to set up with the site.
+    Stack {
+        /// Starter ids, each one the template offers.
+        starters: Vec<String>,
+    },
     /// Choose the schema pack that holds the site's context, by its identifier.
     Schema {
         /// One of the engine's offered packs; the engine checks it is offered.
@@ -992,6 +1013,65 @@ pub struct SetupChoices {
     /// The computer this Kyubi runs on, as its collector names it.
     #[serde(default)]
     pub collector: Option<String>,
+    /// Site templates a site can start from (packs: shipped and the site's own).
+    #[serde(default)]
+    pub templates: Vec<TemplateChoice>,
+}
+
+/// One site template: what it starts a site with. Sample names are examples only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TemplateChoice {
+    /// Stable id.
+    pub id: String,
+    /// Its name.
+    pub label: String,
+    /// What it starts, in one line.
+    pub description: String,
+    /// Its picture and tags, checked like a package's card.
+    #[serde(default)]
+    pub card: Option<Presentation>,
+    /// The schema pack it starts with; none for an empty site.
+    #[serde(default)]
+    pub schema: Option<String>,
+    /// Machine kinds and what they measure.
+    #[serde(default)]
+    pub machine_kinds: Vec<TemplateKind>,
+    /// Adapter package ids a site like this usually reads with.
+    #[serde(default)]
+    pub sources: Vec<String>,
+    /// Adapter package ids a site like this usually sends with.
+    #[serde(default)]
+    pub outputs: Vec<String>,
+    /// Starter rules, as sentences; off until switched on.
+    #[serde(default)]
+    pub rules: Vec<StarterRule>,
+    /// Deploy starters it offers (historian, dashboards), off by default.
+    #[serde(default)]
+    pub stack: Vec<String>,
+    /// Sample names (EXAMPLE).
+    #[serde(default)]
+    pub samples: Vec<String>,
+}
+
+/// A machine kind a template expects.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TemplateKind {
+    /// The kind.
+    pub name: String,
+    /// What it measures.
+    pub measures: Vec<String>,
+}
+
+/// A starter rule of a template.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StarterRule {
+    /// Short name.
+    pub name: String,
+    /// What it does, in a sentence.
+    pub sentence: String,
 }
 
 /// One installed package a source or output can use, with the fields it declares.
@@ -1120,6 +1200,34 @@ impl SetupDraft {
                     return Err(invalid);
                 }
                 next.site_name = Some(name.to_owned());
+            }
+            SetupEdit::Template { id, schema } => {
+                let word = |w: &str| {
+                    !w.is_empty()
+                        && w.len() <= max_bytes.get()
+                        && w.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+                };
+                if !word(id) || schema.as_deref().is_some_and(|s| !word(s)) {
+                    return Err(invalid);
+                }
+                next.template = Some(id.clone());
+                next.schema = schema.clone();
+                next.stack = Vec::new();
+            }
+            SetupEdit::Stack { starters } => {
+                if next.template.is_none()
+                    || starters.len() > max_bytes.get()
+                    || starters
+                        .iter()
+                        .any(|s| s.is_empty() || !plain_text(s, max_bytes.get()))
+                {
+                    return Err(invalid);
+                }
+                let mut chosen = starters.clone();
+                chosen.sort();
+                chosen.dedup();
+                next.stack = chosen;
             }
             SetupEdit::Schema { pack } => {
                 if pack.is_empty()
@@ -1265,7 +1373,9 @@ impl SetupDraft {
             }
         }
         let part = match edit {
-            SetupEdit::SiteName { .. } => "name",
+            SetupEdit::SiteName { .. } | SetupEdit::Template { .. } | SetupEdit::Stack { .. } => {
+                "name"
+            }
             SetupEdit::Schema { .. } => "schema",
             SetupEdit::Add {
                 direction: Direction::Out,
@@ -1336,6 +1446,8 @@ mod setup_tests {
             Ok(SetupDraft {
                 site_name: Some("Cork packaging".into()),
                 schema: None,
+                template: None,
+                stack: vec![],
                 sources: vec![],
                 outputs: vec![],
                 parts: BTreeMap::from([(

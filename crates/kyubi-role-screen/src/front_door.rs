@@ -66,6 +66,14 @@ pub(crate) struct Screens {
     pub send_fields: Vec<String>,
     /// The flows read side's bounds.
     pub flows: kyubi_screen_reads::FlowSettings,
+    /// Bytes read from one folder of site templates.
+    pub template_bytes: NonZeroUsize,
+    /// Site templates in one folder.
+    pub templates: NonZeroUsize,
+    /// Items in any one list of a template.
+    pub template_items: usize,
+    /// Characters of any one text of a template.
+    pub template_chars: usize,
     /// The write gateway's settings file, beside the configuration or absolute; empty: none.
     pub gateway: String,
     /// The writes read side's bounds.
@@ -102,7 +110,7 @@ fn gateway_declared(
     }
 }
 
-fn beside(config: &Path, name: &str) -> PathBuf {
+pub(crate) fn beside(config: &Path, name: &str) -> PathBuf {
     config
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -628,6 +636,12 @@ enum Work {
         base: api::Digest,
         edit: api::SetupEdit,
     },
+    /// A schema change, checked on the schemas view with this digest.
+    Schema {
+        view: [u8; 32],
+        id: String,
+        put: Option<String>,
+    },
     /// A rule change, checked on the view it names.
     Rule {
         change: api::RuleChangeRequest,
@@ -794,6 +808,8 @@ impl Ports {
             context: Some(self.clone()),
             act: None,
             move_data: None,
+            schemas: Some(self.clone()),
+            ask_schemas: None,
             rules: Some(self.clone()),
             ask: None,
             link: None,
@@ -891,6 +907,18 @@ impl Ports {
                 })
                 .collect(),
             not_kept,
+        }
+    }
+
+    /// The limits a picture and tags keep (screens settings).
+    pub(crate) fn card_limits(&self) -> crate::presentation::Limits {
+        let s = &self.screens;
+        crate::presentation::Limits {
+            bytes: s.card_bytes,
+            paths: s.icon_paths,
+            path_bytes: s.icon_path_bytes,
+            tags: s.tags,
+            tag_chars: s.tag_chars,
         }
     }
 
@@ -1456,6 +1484,11 @@ impl Ports {
                 .setup_draft()
                 .map(|(view, draft)| R::SetupDraft(api::SetupDraftView { view, draft })),
             Q::SetupChoices {} => self.setup_choices(budget).map(R::SetupChoices),
+            Q::Schemas {} => self.schemas_view().map(R::Schemas),
+            Q::Schema { id, after, limit } => self
+                .schema_names(id.as_str(), after.as_deref(), limit)
+                .map(|v| R::Schema(Box::new(v))),
+            Q::SignalNames { signal } => self.signal_names(&signal).map(R::SignalNames),
             Q::Rules {} => self
                 .book()?
                 .rules(&self.config, budget.items.get())
@@ -1954,3 +1987,5 @@ mod setup;
 
 #[path = "front_door_rules.rs"]
 mod rules;
+#[path = "front_door_schemas.rs"]
+mod schemas;

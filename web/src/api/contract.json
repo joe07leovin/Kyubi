@@ -583,6 +583,119 @@
     ],
     "view": "abababababababababababababababababababababababababababababababab"
   },
+  "schema": {
+    "page": {
+      "items": [
+        {
+          "name": "plants.site_a.vsd_1.output_frequency",
+          "signal": {
+            "address": "D:100",
+            "source": "plc-1"
+          }
+        }
+      ],
+      "next": "plants.site_a.vsd_1.output_frequency"
+    },
+    "schema": {
+      "id": "data-lake",
+      "outputs": [
+        "uns"
+      ],
+      "problem": null,
+      "signals": 41,
+      "template": "plants.{site}.{equipment}.{signal}",
+      "title": "Data lake"
+    },
+    "text": "id = \"data-lake\"\n"
+  },
+  "schema_changes": [
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "data-lake"
+      },
+      "change": {
+        "change": "put",
+        "text": "id = \"data-lake\"\n"
+      }
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "oee"
+      },
+      "change": {
+        "change": "remove"
+      }
+    }
+  ],
+  "schema_drafts": [
+    {
+      "elapsed_ms": 400,
+      "problem": null,
+      "provider": null,
+      "sentence": "Name signals for the data lake, dots, snake case",
+      "state": "drafting",
+      "text": null
+    },
+    {
+      "elapsed_ms": 3100,
+      "problem": null,
+      "provider": "claude-sonnet",
+      "sentence": "Name signals for the data lake, dots, snake case",
+      "state": "ready",
+      "text": "id = \"data-lake\"\n"
+    },
+    {
+      "elapsed_ms": 10,
+      "problem": "Not drafted",
+      "provider": null,
+      "sentence": "Open valve V-9",
+      "state": "failed",
+      "text": null
+    }
+  ],
+  "schema_queries": [
+    {
+      "operation": "schemas"
+    },
+    {
+      "after": null,
+      "id": "data-lake",
+      "limit": 1,
+      "operation": "schema"
+    },
+    {
+      "operation": "signal_names",
+      "signal": {
+        "address": "D:100",
+        "source": "plc-1"
+      }
+    }
+  ],
+  "schemas": {
+    "items": [
+      {
+        "id": "data-lake",
+        "outputs": [
+          "uns"
+        ],
+        "problem": null,
+        "signals": 41,
+        "template": "plants.{site}.{equipment}.{signal}",
+        "title": "Data lake"
+      },
+      {
+        "id": "oee",
+        "outputs": [],
+        "problem": "plc-1/D:7 cannot be named: the model has no measure for it",
+        "signals": null,
+        "template": "{equipment}/{measure}",
+        "title": "OEE"
+      }
+    ],
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
   "screens": {
     "page_items": 100,
     "refresh_ms": 2000,
@@ -717,6 +830,49 @@
           "Site"
         ]
       }
+    ],
+    "templates": [
+      {
+        "card": {
+          "icon": [
+            "M3 3.5h10v9H3z"
+          ],
+          "tags": [
+            "Process"
+          ]
+        },
+        "description": "ISA-95 with the process pack",
+        "id": "water-wastewater",
+        "label": "Water and wastewater",
+        "machine_kinds": [
+          {
+            "measures": [
+              "flow",
+              "pressure"
+            ],
+            "name": "pump"
+          }
+        ],
+        "outputs": [
+          "native-postgres"
+        ],
+        "rules": [
+          {
+            "name": "Tank high level",
+            "sentence": "Flag any tank whose level is above 90 percent for 5 minutes."
+          }
+        ],
+        "samples": [
+          "Water utility/Plant North/Pump P-101/flow"
+        ],
+        "schema": "isa95",
+        "sources": [
+          "native-mqtt-in"
+        ],
+        "stack": [
+          "historian"
+        ]
+      }
     ]
   },
   "setup_drafts": [
@@ -728,7 +884,9 @@
         "schema": null,
         "signed": null,
         "site_name": null,
-        "sources": []
+        "sources": [],
+        "stack": [],
+        "template": null
       },
       "view": "abababababababababababababababababababababababababababababababab"
     },
@@ -809,12 +967,27 @@
             },
             "version": "1.0.0"
           }
-        ]
+        ],
+        "stack": [
+          "historian"
+        ],
+        "template": "water-wastewater"
       },
       "view": "abababababababababababababababababababababababababababababababab"
     }
   ],
   "setup_edits": [
+    {
+      "edit": "template",
+      "id": "water-wastewater",
+      "schema": "isa95"
+    },
+    {
+      "edit": "stack",
+      "starters": [
+        "historian"
+      ]
+    },
     {
       "edit": "site_name",
       "name": "Cork packaging"
@@ -860,6 +1033,22 @@
       "edit": "sign"
     }
   ],
+  "signal_names": {
+    "names": [
+      {
+        "name": "plants.site_a.vsd_1.output_frequency",
+        "schema": "data-lake"
+      },
+      {
+        "name": null,
+        "schema": "oee"
+      }
+    ],
+    "signal": {
+      "address": "D:100",
+      "source": "plc-1"
+    }
+  },
   "sources": {
     "at_ms": 1,
     "not_shown": 0,

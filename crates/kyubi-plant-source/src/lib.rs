@@ -246,13 +246,7 @@ pub fn reading(
 ) -> WireEvent {
     WireEvent::Reading {
         selected: channel.clone(),
-        sample: WireSample {
-            channel,
-            payload,
-            source_time_ms: time,
-            quality,
-            status,
-        },
+        sample: kyubi_clr::seal::wire_sample(channel, payload, time, quality, status),
     }
 }
 /// Only concrete packages know a protocol, its addresses, and wire behavior.

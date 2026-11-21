@@ -234,13 +234,13 @@ impl Active {
                 .map_err(|_| Error::Protocol)?;
             events.push(WireEvent::Reading {
                 selected: channel.clone(),
-                sample: WireSample {
-                    channel: channel.clone(),
+                sample: kyubi_clr::seal::wire_sample(
+                    channel.clone(),
                     payload,
-                    source_time_ms: None,
-                    quality: Some(kyubi_core::QualityClass::Good.code()),
-                    status: Some(0),
-                },
+                    None,
+                    Some(kyubi_core::QualityClass::Good.code()),
+                    Some(0),
+                ),
             });
         }
         Ok(events)

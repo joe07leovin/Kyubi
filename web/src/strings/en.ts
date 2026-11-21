@@ -63,6 +63,8 @@ function when(at: number, now: number): string {
   return new Date(at).toDateString() === new Date(now).toDateString() ? clock.format(at) : day.format(at);
 }
 
+/** Deploy starters a template offers, in plant words. */
+const STARTERS: Readonly<Record<string, string>> = { historian: 'Historian · long-term history for reports, a table per machine kind; you run it', dashboards: 'Dashboards · one wall screen per machine kind; you run it' };
 /** Sealed record kinds in plant words; a kind not listed shows as the log names it. */
 const KEPT_KINDS: Readonly<Record<string, string>> = { RawPayload: 'Readings', DataGap: 'Gaps', GapRecovery: 'Gaps filled', GapRecoveryDedupe: 'Gaps filled', SourceLifecycle: 'Source starts and stops', SourcePosition: 'Source positions', RuntimeConfig: 'Settings changes', MappingChange: 'Naming changes', MappingChangeProvenance: 'Naming changes', CheckResult: 'Checks', Tombstone: 'Removals', CommandAudit: 'Write requests', CommandExecution: 'Writes', ContextSnapshot: 'Model snapshots', BusinessObservation: 'Business records', BusinessActionAudit: 'Business actions', BusinessExecution: 'Business actions' };
 const unknownWhy: Readonly<Record<string, string>> = { no_clue: 'Unknown: nothing to go on', stopped: 'Unknown: it has not moved', conflict: 'Unknown: the clues disagree', weak: 'Unknown: the clues are too weak', out_of_range: 'Unknown: outside every known range' };
@@ -367,6 +369,12 @@ export const en = {
     draftChanged: (by: string, at: string) => `Draft kept, changed ${at} by ${by}`,
     partOf: 'Part of', thisBox: 'This box', timeZone: 'Time zone', notInVersion: 'not in this version',
     startFrom: 'Start from', emptySite: 'Empty site', templatesLater: 'Templates: not in this version',
+    templates: (n: number) => `Start from · templates · ${count(n)}`,
+    templateLine: (schema: string | null, kinds: number) => (schema === null ? 'nothing filled in' : `${schema} · ${plural(kinds, 'machine kind', 'machine kinds')}`),
+    stackTitle: 'Also set up for this new site · optional',
+    starters: STARTERS,
+    fromTemplate: (label: string) => `From the template ${label}`, typical: 'typical',
+    starterRules: 'Starter rules · off until switched on in Rules', ruleOff: 'off until switched on in Rules', samplesTitle: 'Names look like · EXAMPLE',
     schemaTiles: 'Schemas', levelsInOrder: 'Levels, in order', valueNamed: 'A value is named',
     reset: 'Reset', renameLevel: (level: string) => `Rename ${level}`, removeLevel: (level: string) => `Remove ${level}`, addLevel: '+ Add a level', newLevel: 'New level', was: (old: string) => `was ${old}`, levelName: 'Level name', removeMark: '\u00d7',
     typeColumns: { type: 'Machine type', measures: 'Measures', change: 'Change' }, addType: '+ Add a machine type', typeName: 'Machine type', typeMeasures: 'Measures, comma between', typeDone: 'Done', editType: (name: string) => `Change ${name}`, removeType: (name: string) => `Remove ${name}`, noTypes: 'No machine types yet.',
@@ -431,7 +439,6 @@ export const en = {
       later: 'Later',
       starts: 'Start from',
       template: 'Start from a template',
-      templateLater: 'not in this version',
       found: 'Found on your network',
       foundSource: (source: string, n: number) => `${source} · ${plural(n, 'point', 'points')}`,
       nothingFound: 'Nothing found yet',
@@ -570,10 +577,41 @@ export const en = {
     gap: (cause: string) => `No data (${cause})`,
     gapSince: 'Last value',
   },
+  schemas: {
+    list: 'Schemas',
+    listSub: 'One model, named for each reader',
+    empty: 'This site has no schemas yet. Add one: it names every confirmed signal from the model.',
+    noSettings: 'Schemas need a schemas.toml beside the configuration (limits and which output sends in which schema).',
+    signals: (n: number) => plural(n, 'signal', 'signals'),
+    cannotName: 'Cannot name every signal',
+    sentBy: (outputs: readonly string[]) => (outputs.length === 0 ? 'No output sends in it' : `Sent by ${outputs.join(', ')}`),
+    line: (signals: number | null, outputs: readonly string[]) => `${signals === null ? 'Cannot name every signal' : plural(signals, 'signal', 'signals')} · ${outputs.length === 0 ? 'No output sends in it' : `Sent by ${outputs.join(', ')}`}`,
+    names: 'Names',
+    nameColumns: { name: 'Name it gets', signal: 'Signal' },
+    namesEmpty: 'No confirmed signal yet: names appear as tags are confirmed.',
+    sameSignal: (signal: string) => `${signal} in every schema`,
+    sameColumns: { schema: 'Schema', name: 'Name it gets' },
+    noName: 'Cannot be named',
+    edit: 'Schema file',
+    editHelp: 'A template over the model: {site}, {area}, {equipment}, {signal}, {measure}, {unit}, {device}, {address}; case as_is, lower, snake or kebab; max_bytes.',
+    upload: 'Upload a schema file',
+    ask: 'Describe the names you want',
+    askHelp: 'For example: "for the data lake, dots between levels, snake case". The draft is checked against the model; nothing is saved until you save it.',
+    draft: 'Draft by asking',
+    drafting: 'Drafting…',
+    drafted: (provider: string) => `Drafted by ${provider}; check it, then save.`,
+    save: 'Save schema',
+    add: 'New schema',
+    remove: 'Remove schema',
+    saved: 'Saved. Every output in this schema uses the new names from its next start.',
+    removed: 'Removed.',
+    template: (t: string) => `Template ${t}`,
+    newText: 'id = "new-schema"\ntitle = "New schema"\ntemplate = "{site}/{equipment}/{signal}"\ncase = "as_is"\nmax_bytes = 256\n',
+  },
   model: {
     title: 'Model',
     sub: 'The plant described by confirmed names.',
-    tabs: { plant: 'Plant', ontology: 'Ontology', drawings: 'From drawings', naming: 'Needs naming' },
+    tabs: { plant: 'Plant', ontology: 'Ontology', schemas: 'Schemas', drawings: 'From drawings', naming: 'Needs naming' },
     sections: 'Model sections',
     namingTab: (n: number) => `Needs naming (${count(n)})`,
     select: (name: string) => `Select ${name}`,

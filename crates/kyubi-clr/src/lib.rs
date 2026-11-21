@@ -16,6 +16,8 @@ pub mod proof;
 pub mod runtime;
 /// Exact device sample values shared by every binary language.
 pub mod sample;
+/// The one place a typed wire value becomes the sealed payload.
+pub mod seal;
 /// Compiled routing and company path packs.
 pub mod table;
 mod time;
