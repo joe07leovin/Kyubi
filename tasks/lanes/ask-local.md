@@ -67,3 +67,15 @@ The zero-example 25-sentence run scored 5/25. The five guard refusals made no HT
 Sentence 1 used 1.58 s evaluating its two prompts and 44.42 s generating 919 tokens. Sentence 2 used 0.89 s evaluating prompts and 56.34 s generating 1,201 tokens. Sentence 3 used 0.59 s evaluating prompts and 62.76 s generating 1,272 tokens. Actual decode throughput for these six attempts was 19.9–21.7 tokens/s. Warm cache reduced prompt evaluation, while correcting another long output dominated wall time.
 
 The initial server already received a JSON schema, but the shared provider transformation dropped the rule ID pattern. The local schema now retains the original ID constraint, limits test and assumption counts, and supports a separate refusal object. The response limit is 384 tokens per attempt. The chat stop list includes the Llama and ChatML end-of-turn tokens. llama.cpp's JSON grammar completes the entire envelope, including assumptions and tests.
+
+### Six held-out sentences, capped output
+
+All six are positive rules. No gold drafts were included in the prompts. Times are wall seconds per sentence, including the cold call and any retries. Tokens are totals from streamed usage across all six, including failed answers and cached input. The server used four CPU threads, one slot and greedy decoding. Some local build activity overlapped this run.
+
+| Model | Passed / 6 | Median s | Worst s | Tokens in | Tokens out | Cached input |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| llama | 0/6 | 2.62 | 17.82 | 1338 | 886 | 738 |
+| qwen | 0/6 | 2.63 | 3.44 | 1223 | 194 | 632 |
+| smol | 0/6 | 3.32 | 5.02 | 1367 | 146 | 684 |
+
+Every model selected the refusal alternative on answerable sentences. Llama hit the 384-token cap twice while repeating refusal text. Faster refusals do not count as correct drafts. No model qualified on this six-case check.
