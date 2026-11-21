@@ -633,6 +633,12 @@ pub struct MachineView {
     pub kind: Option<String>,
     /// Original required statements from the selected dictionary.
     pub requirements: Vec<String>,
+    /// Where its signals come from: the sources its signals are read from, by name.
+    #[serde(default)]
+    pub sources: Vec<String>,
+    /// Its newest reading among its signals, if any is tracked.
+    #[serde(default)]
+    pub last: Option<ReadingView>,
 }
 /// Bounded owner inventory, grouped by its supplied place labels in the UI.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

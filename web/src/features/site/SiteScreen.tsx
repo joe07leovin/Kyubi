@@ -109,6 +109,8 @@ function Machines() {
               { key: 'machine', header: t.machineColumns.machine, cell: (m) => m.node.label },
               { key: 'kind', header: t.machineColumns.kind, cell: (m) => <span className="help">{m.kind ?? en.r3.noType}</span> },
               { key: 'place', header: t.machineColumns.place, cell: (m) => <span className="help">{m.place || en.r3.noPlace}</span> },
+              { key: 'from', header: t.machineColumns.from, cell: (m) => <span className="mono">{m.sources.join(', ')}</span> },
+              { key: 'last', header: t.machineColumns.last, cell: (m) => (m.last === null ? null : <span className="figure">{t.lastValue(m.last.value, m.last.unit, m.last.at_ms === null ? '' : en.shortWhen(m.last.at_ms))}</span>) },
               { key: 'signals', header: t.machineColumns.signals, align: 'end', cell: (m) => <span className="figure">{en.count(m.node.measures)}</span> },
             ]}
           />

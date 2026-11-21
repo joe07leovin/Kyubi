@@ -526,6 +526,8 @@ impl Plant {
                         schema: "simulator-schema".into(),
                         kind: Some("press".into()),
                         requirements: vec!["press must have temperature".into()],
+                        sources: vec![DEVICE.into()],
+                        last: None,
                     }]
                 };
                 Ok(LookReply::Machines(MachinesView {
@@ -644,6 +646,8 @@ impl Plant {
                             schema: "simulator-schema".into(),
                             kind: Some("press".into()),
                             requirements: vec!["press must have temperature".into()],
+                            sources: vec![DEVICE.into()],
+                            last: None,
                         })
                     }),
                     view: Self::view(&state),

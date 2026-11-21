@@ -170,6 +170,7 @@
       "items": [
         {
           "kind": "press",
+          "last": null,
           "node": {
             "children": 0,
             "class": "press",
@@ -182,7 +183,10 @@
           "requirements": [
             "press must have temperature"
           ],
-          "schema": "company-schema"
+          "schema": "company-schema",
+          "sources": [
+            "press-1"
+          ]
         }
       ],
       "next": null

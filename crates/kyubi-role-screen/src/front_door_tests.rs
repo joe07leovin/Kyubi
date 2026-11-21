@@ -787,14 +787,30 @@ fn machines_follow_the_selected_owner_level_and_parent_without_measure_leaves() 
         (owner.id.clone(), (owner.clone(), Some(parent))),
         (leaf.id.clone(), (leaf, Some(owner.clone()))),
     ]);
-    let machines = views::machine_inventory(&nodes, &channels);
+    // Its signals come from two sources; each is named once.
+    let row = |device: &str, address: &str| RawMappingRow {
+        device: device.into(),
+        address: address.into(),
+        ..RawMappingRow::default()
+    };
+    let rows = vec![
+        row("press-b", "D:1"),
+        row("press-a", "D:2"),
+        row("press-b", "D:3"),
+    ];
+    let bindings = HashMap::from([(owner.id.clone(), vec![0, 1, 2])]);
+    let machines = views::machine_inventory(&nodes, &channels, &bindings, &rows);
     assert_eq!(machines.len(), 1);
+    assert_eq!(
+        machines[0].sources,
+        vec!["press-a".to_owned(), "press-b".to_owned()]
+    );
     assert_eq!(machines[0].node.id, owner.id);
     assert_eq!(machines[0].place, "Custom place");
     assert_eq!(machines[0].kind.as_deref(), Some("press"));
     assert_eq!(machines[0].schema, channels.context.pack.id);
     channels.context.pack.owner_level = None;
-    assert!(views::machine_inventory(&nodes, &channels).is_empty());
+    assert!(views::machine_inventory(&nodes, &channels, &bindings, &rows).is_empty());
 }
 
 #[test]
@@ -861,6 +877,11 @@ fn a_confirmed_measure_is_joined_by_tag_with_its_parent_unit_and_latest_value() 
         assert_eq!(inventory.total, 1);
         assert_eq!(inventory.page.items[0].node.id, owner.node.id);
         assert!(inventory.page.next.is_none());
+        // Where it comes from, and its newest reading.
+        assert_eq!(inventory.page.items[0].sources, vec![tag.device.clone()]);
+        let last = inventory.page.items[0].last.as_ref().unwrap();
+        assert_eq!(last.value.as_deref(), Some("41"));
+        assert_eq!(last.address.as_deref(), Some(tag.address.as_str()));
         let leaf = prepared
             .nodes
             .iter()

@@ -400,7 +400,7 @@ export const runtimeView = object<RuntimeView>({
 });
 
 const measureView = object<MeasureView>({ tag: tagRef, measure: text, kind: nullable(text), unit: nullable(text), reading: nullable(readingView) });
-const machineView = object<MachineView>({ node: plantNode, place: text, schema: text, kind: nullable(text), requirements: list(text) });
+const machineView = object<MachineView>({ node: plantNode, place: text, schema: text, kind: nullable(text), requirements: list(text), sources: list(text), last: nullable(readingView) });
 export const machinesView = object<MachinesView>({ view: text, total: count, places: count, page: page(machineView) });
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
 

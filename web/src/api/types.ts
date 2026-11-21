@@ -386,7 +386,7 @@ export type ChainCheck = { readonly state: 'empty' } | { readonly state: 'holds'
 export interface KeptKind { readonly kind: string; readonly records: number }
 export interface KeptView { readonly records: number; readonly kinds: readonly KeptKind[]; readonly head: { readonly id: number; readonly hash: string } | null; readonly check: ChainCheck }
 
-export interface MachineView { readonly node: PlantNode; readonly place: string; readonly schema: string; readonly kind: string | null; readonly requirements: readonly string[] }
+export interface MachineView { readonly node: PlantNode; readonly place: string; readonly schema: string; readonly kind: string | null; readonly requirements: readonly string[]; readonly sources: readonly string[]; readonly last: ReadingView | null }
 export interface MachinesView { readonly view: string; readonly total: number; readonly places: number; readonly page: Page<MachineView> }
 
 // ---- Rules (v27 rules.html). Not served by the front door yet: the shapes the screens need,

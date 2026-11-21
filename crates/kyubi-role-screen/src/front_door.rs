@@ -349,7 +349,7 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
             nodes.insert(node.id.clone(), (node.clone(), parent_node.clone()));
         }
     }
-    let machines = views::machine_inventory(&nodes, &channels);
+    let machines = views::machine_inventory(&nodes, &channels, &bindings, &rows);
     let ontology = kyubi_base::ontology::selected(channels.ontology.as_ref());
     let check = kyubi_context::mapping_ontology::check_ontology(&ontology, &rows);
     let words = check
@@ -1286,6 +1286,8 @@ impl Ports {
                 .map(R::Readings),
             Q::Machines { after, limit } => {
                 let p = self.prepared()?;
+                let mut machines = page(&p.machines, after.as_ref(), limit)?;
+                self.newest_readings(&p, &mut machines.items)?;
                 Ok(R::Machines(api::MachinesView {
                     view: p.view,
                     total: p.machines.len() as u64,
@@ -1296,7 +1298,7 @@ impl Ports {
                         .map(|m| &m.place)
                         .collect::<std::collections::BTreeSet<_>>()
                         .len() as u64,
-                    page: page(&p.machines, after.as_ref(), limit)?,
+                    page: machines,
                 }))
             }
             Q::Measures {

@@ -180,3 +180,12 @@ Step 3, Kept (built):
   newest record with its hash; a break is the page's one fault line, saying nothing was changed.
 - Tests: kyubi-screen-reads 9, role-screen, engine-api, front-door pass; Vitest 26 files, 173
   passed | 4 skipped; lint and tsc clean.
+
+Step 4, Machines (built):
+- MachineView gains `sources` (the sources its signals are read from, each once, from the
+  prepared model's bindings) and `last` (its newest reading among its signals, from the
+  existing latest-reading tracker, filled only for the page asked for). The tracker lookup is
+  one method now (`latest_readings`), shared by Machines and Measures.
+- Web: the site's machine table shows From and Last reading.
+- Tests: `machine_inventory` names each source once; the port test seals a reading for a
+  machine's signal and gets it back as the machine's last reading; Vitest site test.

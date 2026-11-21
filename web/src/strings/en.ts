@@ -161,7 +161,7 @@ export const en = {
     log: 'Sealed log', logHere: 'this box', vault: 'Sealed vault', vaultWhere: 'off-site, write-once',
     states: { flowing: 'flowing', stale: 'stale', down: 'down', off: 'not started', unknown: 'not known' },
     since: (at: string) => `since ${at}`, ago: (ms: number) => `${age(ms)} ago`, never: 'never read',
-    machines: 'Machines', openModel: 'Open the model', machineColumns: { machine: 'Machine', kind: 'Kind', place: 'Place', signals: 'Signals' },
+    machines: 'Machines', openModel: 'Open the model', machineColumns: { machine: 'Machine', kind: 'Kind', place: 'Place', from: 'From', last: 'Last reading', signals: 'Signals' }, lastValue: (value: string | null, unit: string | null, at: string) => `${value ?? 'gap'}${unit === null ? '' : ` ${unit}`} · ${at}`,
     noMachines: 'No machines named yet. Name the tags on the Model screen.',
     selected: (side: string) => `Selected · ${side}`, pick: 'Pick a box to see it here.', open: (name: string) => `Open ${name}`,
     facts: { speaks: 'Speaks', address: 'Address', tags: 'Tags', last: 'Last reading', received: 'Readings so far', adapter: 'Adapter', state: 'State', backlog: 'Waiting to send', delivered: 'Last sent' },
