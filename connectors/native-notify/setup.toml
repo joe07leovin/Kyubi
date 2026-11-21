@@ -1,0 +1,110 @@
+id = "native-notify"
+label = "Rule notifications"
+description = "Sends an approved rule's notify actions by e-mail, Teams, Slack or a webhook, once each"
+actions = []
+
+[[fields]]
+id = "provider"
+label = "Provider"
+help = "One of the providers in providers.toml: slack, teams, webhook, smtp"
+required = true
+max_bytes = 64
+default = "webhook"
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "targets"
+label = "Targets"
+help = "The notify targets this output sends, comma between (a rule's notify target)"
+required = true
+max_bytes = 1024
+default = "operators"
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "webhook_url"
+label = "Webhook address reference"
+help = "Chat and webhook providers: the incoming webhook address, kept as a secret reference"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "smtp_host"
+label = "Mail server"
+help = "E-mail: the SMTP server's host name"
+required = false
+max_bytes = 253
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "smtp_port"
+label = "Mail server port"
+help = "E-mail: 587 for STARTTLS, 465 for TLS"
+required = false
+max_bytes = 5
+default = "587"
+[fields.kind]
+type = "unsigned"
+min = 1
+max = 65535
+unit = "port"
+
+[[fields]]
+id = "smtp_tls"
+label = "Mail encryption"
+help = "starttls or tls; none only for a server on this computer (loopback)"
+required = false
+max_bytes = 16
+default = "starttls"
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "smtp_ca_file"
+label = "Mail server CA file"
+help = "E-mail: PEM file of the authority that signed the server's certificate"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "mail_from"
+label = "From address"
+help = "E-mail: the sender address"
+required = false
+max_bytes = 254
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "mail_to"
+label = "To addresses"
+help = "E-mail: recipients, comma between"
+required = false
+max_bytes = 2048
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "username"
+label = "Mail user reference"
+help = "E-mail: the account name, as a secret reference (optional)"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "password"
+label = "Mail password reference"
+help = "E-mail: the account password, as a secret reference (optional)"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"

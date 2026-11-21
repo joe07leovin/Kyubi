@@ -1,0 +1,22 @@
+# Providers are data: a site adds one by giving this package a providers.toml of its own.
+# http-json: one POST of the body template, placeholders {text} {rule} {site} {action_id}
+# {target} replaced inside string values only (JSON-escaped by construction).
+[[providers]]
+id = "slack"
+transport = "http-json"
+body = '{"text": "{text}"}'
+
+[[providers]]
+id = "teams"
+transport = "http-json"
+body = '{"text": "{text}"}'
+
+[[providers]]
+id = "webhook"
+transport = "http-json"
+body = '{"text": "{text}", "rule": "{rule}", "site": "{site}", "target": "{target}", "action_id": "{action_id}"}'
+
+[[providers]]
+id = "smtp"
+transport = "smtp"
+subject = "Kyubi · {rule}"
