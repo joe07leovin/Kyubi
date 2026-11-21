@@ -243,6 +243,16 @@ Affected run (75 crates, 42 min): fmt ok, clippy ok, architecture ok (29), tests
 1 failed: the storage refusal above. `AFFECTED RUN FAILED: base origin/main, 75 crates, head 43eb23e`
 for that one only.
 
+
+### Decision: context and the infrastructure crates (reviewer for the owner, 2026-11-21)
+Context cannot move while kyubi-wal and kyubi-config name its types, and infrastructure may
+depend on no feature crate. Options: (a) make them neutral: kyubi-wal's mapping reader becomes
+generic (`last_record::<T: RecordKind>`), kyubi-config takes `SealedBundle { bundle, digest }`
+that callers build from the mapping change; (b) move both helpers up into kyubi-base. Chosen:
+(a), the recommended one. It keeps the helpers where their callers (base, gateway) already
+find them, adds no copy, and leaves the WAL and config naming no feature. Tests that built
+`Provenance` for config build `SealedBundle` with the same values and expectations.
+
 ### Next (not done yet)
 1. 3d context, history, leaves, adapter contract (the old-log helper `shown()` grows by
    one line per moved kind in the fixture: GapRecovery with history, MappingChange with
