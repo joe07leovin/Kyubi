@@ -25,7 +25,7 @@ function catalogue(entries: (manifest: Record<string, unknown>[]) => Record<stri
 
 describe('visualisers', () => {
   it('starts the shipped Trend and Latest in their sandboxes and feeds them the chosen signals', () => {
-    cy.intercept('POST', '/v1/look', (req) => { if ((req.body as { operation?: string }).operation === 'trend') { req.alias = 'trend'; } });
+    cy.intercept('POST', '/v1/look', (req) => { if (JSON.stringify(req.body).includes('"operation":"trend"')) { req.alias = 'trend'; } });
     login('/#/site?tab=kept');
     cy.get('iframe[title="Trend"]').should('have.attr', 'sandbox', 'allow-scripts');
     cy.get('[data-visualiser="trend"]').should('have.attr', 'data-state', 'ready');
