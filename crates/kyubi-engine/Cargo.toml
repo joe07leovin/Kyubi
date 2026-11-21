@@ -8,13 +8,14 @@ publish.workspace = true
 
 [dependencies]
 kyubi-core.workspace = true
-futures-util.workspace = true
+async-trait.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 kyubi-core = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["macros", "rt"] }
+futures-util.workspace = true
 
 [lints]
 workspace = true

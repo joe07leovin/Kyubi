@@ -1,19 +1,28 @@
 //! The engine core (refactor R1, "like a universal serial bus"): one contract every engine plugs
-//! into, and the bus that runs registered engines over the log. An engine says what it reads
-//! (`subscribe`), keeps its own state and checkpoint, seals only its own record kinds
-//! (`results`), answers questions (`look`), declares its budget (`limits`) and has a life
+//! into, and the bus that runs registered engines over the logs. An engine says what it reads
+//! (`subscribe`: logs, and kinds or owners), rebuilds its own state from the log (`start`),
+//! advances on time (`step`), seals only its own record kinds (the bus's sealing port refuses
+//! any other), answers questions (`look`), declares its budget (`limits`) and has a life
 //! (`start`, `stop`, `health`). Engines are registered at the composition root as data; they
 //! never talk to each other except through the bus (records and Look).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU32, NonZeroU64};
+use std::sync::Arc;
 
-use futures_util::StreamExt as _;
-use kyubi_core::{Envelope, Kind, LogReplay, LogStore, Record, SeqId};
+use kyubi_core::{
+    BoxFuture, BoxStream, ChainHead, Envelope, Kind, LogId, LogKind, LogReplay, LogStore,
+    LogStoreError, Record, RowReader, SeqId, TimestampMs,
+};
 
-/// What an engine reads: record kinds by name, or every kind an owner (a crate) owns.
+/// The logs the bus can read, by log; an engine sees only the ones it subscribes to.
+pub type Logs = BTreeMap<LogId, Arc<dyn RowReader>>;
+
+/// What an engine reads: which logs, and in them which record kinds (by name or by owner).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Subscription {
+    /// The kinds of log it reads.
+    pub logs: BTreeSet<LogKind>,
     /// Kind names (as the kinds table or a named kind spells them).
     pub kinds: BTreeSet<String>,
     /// Owners (crates in the kinds table); every listed kind they own.
@@ -47,7 +56,7 @@ pub struct Limits {
 pub enum Health {
     /// Registered, not started.
     Idle,
-    /// Started and taking changes.
+    /// Started and stepping.
     Running,
     /// Running, with a reason a person should know.
     Degraded(String),
@@ -64,14 +73,6 @@ pub enum EngineError {
     /// No engine with this name.
     #[error("no engine named {0}")]
     Unknown(String),
-    /// An engine produced a record of a kind it does not declare as its results.
-    #[error("engine {engine} sealed {kind}, which it does not declare as its results")]
-    NotItsKind {
-        /// The engine.
-        engine: String,
-        /// The kind it produced.
-        kind: String,
-    },
     /// The engine's own refusal, in words.
     #[error("engine {engine}: {reason}")]
     Engine {
@@ -80,9 +81,6 @@ pub enum EngineError {
         /// Its reason.
         reason: String,
     },
-    /// The log could not be read or written.
-    #[error("log: {0}")]
-    Log(String),
 }
 
 /// The contract every engine implements.
@@ -91,45 +89,86 @@ pub trait Engine: Send {
     fn name(&self) -> &str;
     /// What it reads.
     fn subscribe(&self) -> Subscription;
-    /// The record kinds it seals (by name); the bus refuses any other.
+    /// The record kinds it seals (by name); the bus's sealing port refuses any other.
     fn results(&self) -> BTreeSet<String>;
     /// Its declared budget.
     fn limits(&self) -> Limits;
-    /// Restores its state from its checkpoint (the position its state includes), or from the
-    /// start when there is none; the bus then hands it what changed after that position.
-    ///
-    /// # Errors
-    /// The state cannot be rebuilt (its reason in words).
-    fn start(&mut self) -> Result<Option<SeqId>, String>;
-    /// Takes what changed (only records it subscribes to, in log order) and returns what to
-    /// seal (only its own kinds).
-    ///
-    /// # Errors
-    /// Its reason in words; nothing is sealed and its position does not move.
-    fn take(&mut self, changes: &[Envelope]) -> Result<Vec<Record>, String>;
+    /// Rebuilds its state from its checkpoint and the logs, before its first step.
+    fn start<'a>(
+        &'a mut self,
+        logs: &'a Logs,
+        out: &'a mut dyn LogStore,
+    ) -> BoxFuture<'a, Result<(), String>>;
+    /// Advances to wall time `now`: reads what changed in its logs since its position, seals
+    /// its results through `out`; returns how many records it sealed.
+    fn step<'a>(
+        &'a mut self,
+        now: TimestampMs,
+        logs: &'a Logs,
+        out: &'a mut dyn LogStore,
+    ) -> BoxFuture<'a, Result<usize, String>>;
     /// Answers a question about its state (the engine API's Look), or `None`.
     fn look(&self, question: &str) -> Option<serde_json::Value>;
     /// How it is.
     fn health(&self) -> Health;
-    /// Stops; it keeps nothing the log cannot rebuild.
-    fn stop(&mut self);
+}
+
+/// An engine's own log, as the composition root hands it to the bus (it closes it at the end).
+pub trait EngineLog: LogStore + Send {
+    /// Closes the log after the last step.
+    fn close(self: Box<Self>) -> BoxFuture<'static, Result<(), String>>;
+}
+
+/// The bus's sealing port for one engine: its log, refusing every kind it does not own.
+struct Guard<'a> {
+    engine: &'a str,
+    kinds: &'a BTreeSet<String>,
+    inner: &'a mut dyn LogStore,
+}
+
+impl LogReplay for Guard<'_> {
+    fn log(&self) -> &LogId {
+        self.inner.log()
+    }
+    fn replay(&self, from: SeqId) -> BoxStream<'_, Result<Envelope, LogStoreError>> {
+        self.inner.replay(from)
+    }
+    fn head(&self) -> Option<ChainHead> {
+        self.inner.head()
+    }
+}
+
+#[async_trait::async_trait]
+impl LogStore for Guard<'_> {
+    async fn append(&mut self, records: Vec<Record>) -> Result<Vec<Envelope>, LogStoreError> {
+        if let Some(foreign) = records.iter().find(|r| {
+            !r.kind()
+                .name()
+                .is_some_and(|name| self.kinds.contains(name))
+        }) {
+            return Err(LogStoreError::Storage(
+                format!(
+                    "engine {} sealed {}, which it does not declare as its results",
+                    self.engine,
+                    foreign.kind().describe()
+                )
+                .into(),
+            ));
+        }
+        self.inner.append(records).await
+    }
 }
 
 struct Registered {
     engine: Box<dyn Engine>,
-    /// The last record of the input it has taken.
-    position: Option<SeqId>,
+    out: Box<dyn EngineLog>,
     started: bool,
 }
 
-/// What one step did, per engine: records taken and sealed.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Step {
-    /// (engine, records handed to it, records it sealed).
-    pub engines: Vec<(String, usize, usize)>,
-}
+/// What one step did: each engine's name and the records it sealed.
+pub type Step = Vec<(String, usize)>;
 
-/// The bus: the registered engines and the one way they meet the log.
+/// The bus: the registered engines and the one way they meet the logs.
 #[derive(Default)]
 pub struct Bus {
     engines: Vec<Registered>,
@@ -143,24 +182,36 @@ impl std::fmt::Debug for Bus {
     }
 }
 
+/// The logs an engine subscribes to.
+fn seen(logs: &Logs, subscription: &Subscription) -> Logs {
+    logs.iter()
+        .filter(|(log, _)| subscription.logs.contains(&log.kind))
+        .map(|(log, reader)| (log.clone(), reader.clone()))
+        .collect()
+}
+
 impl Bus {
     /// An empty bus.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Registers an engine (data: the composition root builds the list).
+    /// Registers an engine and its own log (data: the composition root builds the list).
     ///
     /// # Errors
     /// An engine with the same name is already registered.
-    pub fn register(&mut self, engine: Box<dyn Engine>) -> Result<(), EngineError> {
+    pub fn register(
+        &mut self,
+        engine: Box<dyn Engine>,
+        out: Box<dyn EngineLog>,
+    ) -> Result<(), EngineError> {
         let name = engine.name().to_owned();
         if self.engines.iter().any(|r| r.engine.name() == name) {
             return Err(EngineError::Duplicate(name));
         }
         self.engines.push(Registered {
             engine,
-            position: None,
+            out,
             started: false,
         });
         Ok(())
@@ -174,88 +225,40 @@ impl Bus {
             .collect()
     }
 
-    /// Hands every engine what changed in `input` since its position (at most `page` records
-    /// read per engine), and seals what it returns into `output`. An engine starts (restores its
-    /// state) on its first step.
+    /// Steps every engine to wall time `now` over the logs it subscribes to; an engine starts
+    /// (rebuilds its state) on its first step.
     ///
     /// # Errors
-    /// An engine refused, sealed a kind that is not its own, or the log failed; that engine's
-    /// position does not move.
-    pub async fn step(
-        &mut self,
-        input: &dyn LogReplay,
-        output: &mut dyn LogStore,
-        page: usize,
-    ) -> Result<Step, EngineError> {
-        let mut step = Step::default();
+    /// An engine refused (its reason), including a seal of a kind that is not its own.
+    pub async fn step(&mut self, now: TimestampMs, logs: &Logs) -> Result<Step, EngineError> {
+        let mut step = Vec::new();
         for registered in &mut self.engines {
             let name = registered.engine.name().to_owned();
-            if !registered.started {
-                registered.position =
-                    registered
-                        .engine
-                        .start()
-                        .map_err(|reason| EngineError::Engine {
-                            engine: name.clone(),
-                            reason,
-                        })?;
-                registered.started = true;
-            }
-            let from = match registered.position {
-                None => SeqId::FIRST,
-                Some(at) => match at.next() {
-                    Ok(next) => next,
-                    Err(_) => continue,
-                },
+            let kinds = registered.engine.results();
+            let logs = seen(logs, &registered.engine.subscribe());
+            let mut out = Guard {
+                engine: &name,
+                kinds: &kinds,
+                inner: registered.out.as_mut(),
             };
-            let subscription = registered.engine.subscribe();
-            let mut stream = input.replay(from);
-            let mut read = 0;
-            let mut changes = Vec::new();
-            let mut last = registered.position;
-            while read < page {
-                let Some(envelope) = stream.next().await else {
-                    break;
-                };
-                let envelope = envelope.map_err(|e| EngineError::Log(e.to_string()))?;
-                read += 1;
-                last = Some(envelope.id());
-                if subscription.wants(&envelope.kind()) {
-                    changes.push(envelope);
-                }
-            }
-            drop(stream);
-            let records = if changes.is_empty() {
-                Vec::new()
-            } else {
+            let refused = |reason: String| EngineError::Engine {
+                engine: name.clone(),
+                reason,
+            };
+            if !registered.started {
                 registered
                     .engine
-                    .take(&changes)
-                    .map_err(|reason| EngineError::Engine {
-                        engine: name.clone(),
-                        reason,
-                    })?
-            };
-            let own = registered.engine.results();
-            for record in &records {
-                let kind = record.kind();
-                let named = kind.name().unwrap_or_default().to_owned();
-                if !own.contains(&named) {
-                    return Err(EngineError::NotItsKind {
-                        engine: name,
-                        kind: kind.describe(),
-                    });
-                }
-            }
-            let sealed = records.len();
-            if !records.is_empty() {
-                output
-                    .append(records)
+                    .start(&logs, &mut out)
                     .await
-                    .map_err(|e| EngineError::Log(e.to_string()))?;
+                    .map_err(refused)?;
+                registered.started = true;
             }
-            registered.position = last;
-            step.engines.push((name, changes.len(), sealed));
+            let sealed = registered
+                .engine
+                .step(now, &logs, &mut out)
+                .await
+                .map_err(refused)?;
+            step.push((name, sealed));
         }
         Ok(step)
     }
@@ -284,11 +287,22 @@ impl Bus {
             .collect()
     }
 
-    /// Stops every engine.
-    pub fn stop(&mut self) {
-        for registered in &mut self.engines {
-            registered.engine.stop();
+    /// Stops the bus: closes every engine's log.
+    ///
+    /// # Errors
+    /// A log did not close (the first such reason).
+    pub async fn stop(self) -> Result<(), EngineError> {
+        let mut first = None;
+        for registered in self.engines {
+            let name = registered.engine.name().to_owned();
+            if let Err(reason) = registered.out.close().await {
+                first.get_or_insert(EngineError::Engine {
+                    engine: name,
+                    reason,
+                });
+            }
         }
+        first.map_or(Ok(()), Err)
     }
 }
 
