@@ -347,6 +347,8 @@ export interface DraftConnection {
   readonly points: readonly string[];
   readonly found: readonly FoundPoint[];
   readonly test: DraftTest | null;
+  /** A configured connection being changed: signing replaces it. */
+  readonly replaces: boolean;
 }
 
 /** Who is asking, as the door identified them, and every role it knows. */
@@ -400,6 +402,8 @@ export type SetupEdit =
   | { readonly edit: 'points'; readonly id: string; readonly points: readonly string[] }
   | { readonly edit: 'test'; readonly id: string }
   | { readonly edit: 'browse'; readonly id: string }
+  /** Bring a configured connection into the draft, as it runs, to change it. */
+  | { readonly edit: 'open'; readonly id: string }
   | { readonly edit: 'sign' };
 
 /** The existing front-door status view, only the fields used by these screens. */

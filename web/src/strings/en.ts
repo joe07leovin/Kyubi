@@ -172,7 +172,8 @@ export const en = {
   },
   source: {
     tabs: { health: 'Health', signals: 'Signals', settings: 'Settings', history: 'History' },
-    sections: 'About this source', now: 'Now', plant: 'Plant side', feeds: 'Feeds', pkg: 'Package', otherSide: 'Other side', pick: (side: string) => `Pick one of the boxes ${side} to see it here.`,
+    sections: 'About this source', now: 'Now', plant: 'Plant side',
+    changeSettings: 'Change settings', changeHelp: 'Opens it in set-up: change, test, then sign; it keeps running as it is until then.', feeds: 'Feeds', pkg: 'Package', otherSide: 'Other side', pick: (side: string) => `Pick one of the boxes ${side} to see it here.`,
     facts: { state: 'State', last: 'Last reading', received: 'Readings so far', downSince: 'Down since', nextTry: 'Next try', protocol: 'Speaks', address: 'Address', tags: 'Tags', access: 'Access', readOnly: 'read only', adapter: 'Adapter', version: 'Version', enabled: 'Started', yes: 'yes', no: 'no',
       rate: 'Readings per second', rateOver: (readings: number, seconds: number) => `${(readings / seconds).toFixed(1)} /s`, rateHelp: (seconds: number) => `over the last ${count(seconds)} s`,
       connectedSince: 'Connected since', reconnects: 'Reconnects, 24 h', gaps: 'Gaps, 24 h', missingFor: (ms: number) => `${age(ms)} missing`,

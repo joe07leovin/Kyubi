@@ -800,3 +800,26 @@ fn signing_is_refused_until_every_part_is_there_and_a_failed_apply_is_kept_with_
     assert!(signed.cause.is_some_and(|c| !c.is_empty()));
     assert_eq!(std::fs::read(&config).unwrap(), running);
 }
+
+#[test]
+fn opening_a_source_that_is_not_configured_is_refused_and_nothing_is_stored() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    install_reader(&config, dir.path());
+    let ports = ports(&config);
+    let before = draft(&ports);
+    run(async {
+        assert_eq!(
+            step(
+                &ports,
+                &person("alice"),
+                api::SetupEdit::Open {
+                    id: "press-9".into()
+                }
+            )
+            .await,
+            Err(api::Error::NotFound)
+        );
+    });
+    assert_eq!(draft(&ports).view, before.view);
+}

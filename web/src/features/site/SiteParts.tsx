@@ -73,6 +73,10 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
   const flow = useFlows()?.sources.find((x) => x.source === source.source);
   return <>
     <Head end={end} />
+    <p className="acts">
+      <a className="btn-2" href={`#/setup?step=sources&change=${encodeURIComponent(source.source)}`}>{s.changeSettings}</a>
+      <span className="help">{s.changeHelp}</span>
+    </p>
     {source.cause === null ? null : <p className="field-problem">{source.cause}</p>}
     <div className="cols3">
       <section aria-labelledby="source-now">

@@ -257,6 +257,54 @@ impl Ports {
             .ok_or(api::Error::NotFound)
     }
 
+    /// A configured connection, as it runs, brought into `draft` to be changed. Its settings
+    /// (secret fields keep their store references) and chosen points come with it; what it
+    /// reads is offered as found, so a test reads it before anything is browsed again.
+    fn opened(
+        &self,
+        draft: &api::SetupDraft,
+        id: &str,
+        person: &api::Name,
+        now: i64,
+    ) -> Result<api::SetupDraft, api::Error> {
+        let configured = kyubi_base::connections::exported(&self.config).map_err(|e| {
+            tracing::warn!("the configured connections cannot be read: {e:#}");
+            api::Error::Unavailable
+        })?;
+        let running = configured
+            .connections
+            .into_iter()
+            .find(|c| c.id == id)
+            .ok_or(api::Error::NotFound)?;
+        let direction = if running.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink {
+            api::Direction::Out
+        } else {
+            api::Direction::In
+        };
+        let connection = api::DraftConnection {
+            id: running.id.clone(),
+            adapter: running.adapter.clone(),
+            version: running.version.clone(),
+            values: running.settings.values.clone(),
+            secrets: std::collections::BTreeMap::new(),
+            points: running.channels.iter().map(|c| c.address.clone()).collect(),
+            found: running
+                .channels
+                .iter()
+                .map(|c| api::FoundPoint {
+                    channel: c.clone(),
+                    name: None,
+                    group: None,
+                    path: vec![],
+                    details: std::collections::BTreeMap::new(),
+                })
+                .collect(),
+            test: None,
+            replaces: true,
+        };
+        draft.opened(direction, connection, person, now)
+    }
+
     fn packages(&self) -> Result<Vec<api::AdapterChoice>, api::Error> {
         use kyubi_adapter_contract::adapter::ResourceKind as R;
         let installed = kyubi_base::adapter_settings::all_installed(&self.config).map_err(|e| {
@@ -297,6 +345,16 @@ impl Ports {
     )> {
         let mut candidate = kyubi_base::connections::exported(&self.config)?;
         for connection in connections {
+            if connection.replaces {
+                // A configured connection being changed: this one takes its place.
+                let before = candidate.connections.len();
+                candidate.connections.retain(|c| c.id != connection.id);
+                anyhow::ensure!(
+                    candidate.connections.len() < before,
+                    "{} is no longer configured here; remove it from the draft",
+                    connection.id
+                );
+            }
             anyhow::ensure!(
                 candidate.connections.iter().all(|c| c.id != connection.id),
                 "A connection named {} is already configured here; choose another name",
@@ -506,13 +564,17 @@ impl Ports {
         }
         let now = (self.now)().get();
         // The same checks the store makes; a refused edit is refused here, before any review.
-        draft.edited(
-            &edit,
-            person,
-            now,
-            self.screens.cell_bytes,
-            &self.packages()?,
-        )?;
+        if let api::SetupEdit::Open { id } = &edit {
+            self.opened(&draft, id, person, now)?;
+        } else {
+            draft.edited(
+                &edit,
+                person,
+                now,
+                self.screens.cell_bytes,
+                &self.packages()?,
+            )?;
+        }
         // A secret is refused with its reason when the store cannot keep it; nothing is kept.
         if matches!(edit, api::SetupEdit::Secret { .. }) {
             kyubi_base::secrets::store(&self.config).map_err(|e| {
@@ -609,6 +671,10 @@ impl Ports {
             return Err(api::Error::Conflict);
         }
         let now = (self.now)().get();
+        if let api::SetupEdit::Open { id } = edit {
+            let next = self.opened(&draft, id, person, now)?;
+            return self.keep_draft(&next);
+        }
         let next = match worked {
             Some((id, true, _, Ok((found, _)))) => draft.browsed(id, found)?,
             Some((id, browse, settings, outcome)) => {
@@ -667,7 +733,12 @@ impl Ports {
                 next
             }
         };
-        let bytes = serde_json::to_vec_pretty(&next).map_err(|_| api::Error::Unavailable)?;
+        self.keep_draft(&next)
+    }
+
+    /// Store the draft at rest (encrypted when the site encrypts).
+    fn keep_draft(&self, next: &api::SetupDraft) -> Result<(), api::Error> {
+        let bytes = serde_json::to_vec_pretty(next).map_err(|_| api::Error::Unavailable)?;
         kyubi_base::at_rest::seal_file(DRAFT_FILE, &bytes)
             .map_err(anyhow::Error::from)
             .and_then(|sealed| {

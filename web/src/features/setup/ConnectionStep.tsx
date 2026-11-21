@@ -4,7 +4,7 @@
 // sources browse for points.
 // Every change is one edit of the engine-held draft; a secret goes straight to the engine's
 // secret store and is never shown again.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AdapterChoice, Direction, DraftConnection, FoundPoint, SetupDraftView, SetupField } from '../../api/types';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
@@ -16,6 +16,7 @@ import { Table } from '../../components/Table';
 import { TextField } from '../../components/TextField';
 import { AskLine, useTextDraft } from '../../components/AskLine';
 import { en } from '../../strings/en';
+import { useUrlState } from '../../app/url';
 import { StepFoot } from './StepPage';
 import { useDraftEdit, type DraftEdit } from './useDraftEdit';
 
@@ -35,6 +36,19 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
   const edit = useDraftEdit(view, reload);
   const connections = direction === 'in' ? view.draft.sources : view.draft.outputs;
   const [open, setOpen] = useState<string | null>(null);
+  // Site › In sends a configured source here to change it: bring it into the draft once.
+  const [change, setChange] = useUrlState('change');
+  useEffect(() => {
+    if (change === '' || edit.busy) {
+      return;
+    }
+    setChange('', true);
+    if (connections.some((c) => c.id === change)) {
+      setOpen(change);
+      return;
+    }
+    edit.submit({ edit: 'open', id: change }, () => { setOpen(change); });
+  }, [change, connections, edit, setChange]);
   const [adding, setAdding] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   return (

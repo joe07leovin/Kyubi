@@ -408,6 +408,8 @@ const draftConnection = object<DraftConnection>({
     // Left out by the engine when the test saw nothing.
     preview: (value, path) => (value === undefined ? [] : list(object<SeenReading>({ address: text, value: text, at_ms: count }))(value, path)),
   })),
+  // Left out by the engine for a new connection.
+  replaces: (value, path) => (value === undefined ? false : flag(value, path)),
 });
 
 export const setupDraftView = object<SetupDraftView>({

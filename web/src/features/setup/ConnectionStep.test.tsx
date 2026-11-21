@@ -42,7 +42,7 @@ function stateful(start: SetupDraft) {
     const id = String(e.id);
     switch (e.edit) {
       case 'add': {
-        const c: DraftConnection = { id, adapter: String(e.adapter), version: String(e.version), values: { host: '127.0.0.1', port: '5020' }, secrets: {}, points: [], found: [], test: null };
+        const c: DraftConnection = { id, adapter: String(e.adapter), version: String(e.version), values: { host: '127.0.0.1', port: '5020' }, secrets: {}, points: [], found: [], test: null, replaces: false };
         draft = e.direction === 'in' ? { ...draft, sources: [...draft.sources, c] } : { ...draft, outputs: [...draft.outputs, c] };
         break;
       }
@@ -61,6 +61,11 @@ function stateful(start: SetupDraft) {
       case 'test':
         draft = one(id, (c) => ({ ...c, test: c.values.host === '127.0.0.1' ? { at_ms: AT, ok: true, cause: null, preview: [{ address: 'D:100', value: '1250', at_ms: AT }] } : { at_ms: AT, ok: false, cause: 'connect failed: connection refused', preview: [] } }));
         break;
+      case 'open': {
+        const c: DraftConnection = { id, adapter: 'reader', version: '1.0.0', values: { host: '10.1.2.3', port: '5020' }, secrets: {}, points: ['D:100'], found: [point('D:100')], test: null, replaces: true };
+        draft = { ...draft, sources: [...draft.sources, c] };
+        break;
+      }
       case 'remove':
         draft = { ...draft, sources: draft.sources.filter((c) => c.id !== id), outputs: draft.outputs.filter((c) => c.id !== id) };
         break;
@@ -183,7 +188,7 @@ describe('the sources step', () => {
 describe('the outputs step', () => {
   it('adds an output with a sending package, checks its settings, and says it sends once signed', async () => {
     window.location.hash = '#/setup?step=outputs';
-    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] } };
+    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false };
     const { container, } = render(engineFor(stateful({ ...base, sources: [tested] }), <SetupScreen />).node);
     expect(await screen.findByText(t.nothingLeaves)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Press reader/ })).toBeNull();
@@ -196,7 +201,7 @@ describe('the outputs step', () => {
 });
 
 describe('the tag names and sign steps', () => {
-  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] } };
+  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false };
   const out: DraftConnection = { ...ready, id: 'corporate-uns', adapter: 'sender', version: '2.0.0', points: [], found: [] };
   const unsure = unsureView([tag('TT100_PV')]);
 
@@ -265,5 +270,21 @@ describe('asking for a field', () => {
     expect(asked).toEqual([{ connection: 'press-1', field: 'query', sentence: 'temperatures by machine' }]);
     const field = within(region).getByLabelText<HTMLInputElement>('Own SELECT');
     expect(field.value).toBe('SELECT name, temperature FROM machines');
+  });
+});
+
+describe('changing a configured source', () => {
+  it('opens it from Site › In into the draft once, as it runs, to change, test and sign', async () => {
+    const opened: Record<string, unknown>[] = [];
+    const engine = stateful(base);
+    const review = engine['/v1/set-up/review'];
+    window.location.hash = '#/setup?step=sources&change=press-7';
+    const { node } = engineFor({ ...engine, '/v1/set-up/review': (body: Record<string, unknown>) => { opened.push(body); return review(body); } }, <SetupScreen />);
+    render(node);
+    const region = await screen.findByRole('region', { name: t.settingsOf('press-7') });
+    expect(within(region).getByLabelText<HTMLInputElement>('Address').value).toBe('10.1.2.3');
+    // Asked once; the address no longer asks for it.
+    expect(opened.filter((b) => JSON.stringify(b).includes('"open"'))).toHaveLength(1);
+    expect(window.location.hash).not.toContain('change=');
   });
 });
