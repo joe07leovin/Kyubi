@@ -34,3 +34,36 @@ Warm latency covers sentences 2–20, including failed drafts and retries. Sente
 | Model | Examples | Correct | Cold total s | Warm first text s | Warm total s | Peak RSS MiB | Cache |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | llama | 0 | 5/25 | 46.09 | 0.51 | 57.65 | 2142 | 0% |
+
+## Result
+
+### Llama failure diagnosis before capping
+
+The zero-example 25-sentence run scored 5/25. The five guard refusals made no HTTP requests. Each remaining sentence is identified by its one-based position in sentences.toml. Values separated by a slash are the initial request and correction retry. Prompt includes reused tokens, reconstructed from final slot tokens minus generated tokens plus the final sampled token. A hit denotes observed prefix reuse. Cancelled requests lack final timings, so output is the last logged generation count and prompt length is unavailable. Errors below are Kyubi's final reason. Original raw responses and intermediate checker messages were not logged.
+
+| Sentence | Prompt tokens | Output tokens | Cache | Exact final reason |
+| ---: | --- | --- | --- | --- |
+| 1 | 190 / 235 | 406 / 513 | miss / hit | `The rule failed Kyubi's check: /id: "TK-201" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 2 | 189 / 234 | 476 / 725 | hit / hit | `The rule failed Kyubi's check: /id: "R-103" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 3 | 192 / 235 | 541 / 731 | hit / hit | `The rule failed Kyubi's check: /id: "TK-201, TK-202" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 4 | 193 / 236 | 408 / 689 | hit / hit | `The rule failed Kyubi's check: /id: "TK-201, TK-202" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 5 | 189 / 232 | 547 / 707 | hit / hit | `The rule failed Kyubi's check: /id: "R-103" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 6 | 193 / unreported | 278 / ≥2249 | hit / hit | `The drafting provider is unavailable` |
+| 7 | 188 / 231 | 397 / 525 | hit / hit | `The rule failed Kyubi's check: /id: "C-1" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 8 | 192 / 235 | 409 / 701 | hit / hit | `The rule failed Kyubi's check: /id: "B-1" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 9 | 190 / 233 | 403 / 521 | hit / hit | `The rule failed Kyubi's check: /id: "B-1" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 10 | 228 / 273 | 400 / 702 | hit / hit | `The rule failed Kyubi's check: /id: "P-101" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 11 | 202 / 245 | 434 / 373 | hit / hit | `The rule failed Kyubi's check: /id: "P-101" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 12 | 199 / 242 | 504 / 632 | hit / hit | `The rule failed Kyubi's check: /id: "P-101" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 13 | 199 / 242 | 245 / 392 | hit / hit | `The rule failed Kyubi's check: /id: "TK-202" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 14 | 187 / 230 | 411 / 502 | hit / hit | `The rule failed Kyubi's check: /id: "TK-201" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 15 | unreported | ≥2138 | hit | `The drafting provider is unavailable` |
+| 16 | 191 / 234 | 263 / 590 | hit / hit | `The rule failed Kyubi's check: /id: "R-103" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 17 | 227 / 270 | 362 / 522 | hit / hit | `The rule failed Kyubi's check: /id: "P-101" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 18 | unreported | ≥2258 | hit | `The drafting provider is unavailable` |
+| 19 | 186 / 229 | 499 / 633 | hit / hit | `The rule failed Kyubi's check: /id: "TK-201,TK-202" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+| 20 | 187 / 230 | 375 / 536 | hit / hit | `The rule failed Kyubi's check: /id: "B-1" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` |
+
+Sentence 1 used 1.58 s evaluating its two prompts and 44.42 s generating 919 tokens. Sentence 2 used 0.89 s evaluating prompts and 56.34 s generating 1,201 tokens. Sentence 3 used 0.59 s evaluating prompts and 62.76 s generating 1,272 tokens. Actual decode throughput for these six attempts was 19.9–21.7 tokens/s. Warm cache reduced prompt evaluation, while correcting another long output dominated wall time.
+
+The initial server already received a JSON schema, but the shared provider transformation dropped the rule ID pattern. The local schema now retains the original ID constraint, limits test and assumption counts, and supports a separate refusal object. The response limit is 384 tokens per attempt. The chat stop list includes the Llama and ChatML end-of-turn tokens. llama.cpp's JSON grammar completes the entire envelope, including assumptions and tests.
