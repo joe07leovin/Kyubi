@@ -33,6 +33,7 @@ const CORE_FAMILY: &[(&str, Tier)] = &[
     ("kyubi-command-contract", Tier::Feature),
     ("kyubi-rules-contract", Tier::Feature),
     ("kyubi-context-contract", Tier::Feature),
+    ("kyubi-history", Tier::Feature),
 ];
 
 /// Feature -> feature uses that are allowed, one way (design, Step 2: business -> commands).
@@ -63,7 +64,7 @@ const CORE_CONTRACT_MODULES: [&str; 18] = [
 
 /// Feature modules still inside kyubi-core. This list may only shrink: a module that moves out
 /// is removed in the same commit (a stale entry fails), and no module joins it.
-const STILL_IN_CORE: [&str; 25] = [
+const STILL_IN_CORE: [&str; 23] = [
     "adapter",
     "adapter_capabilities",
     "adapter_sink",
@@ -71,14 +72,12 @@ const STILL_IN_CORE: [&str; 25] = [
     "adapter_versions",
     "adapter_write",
     "appearance",
-    "backfill",
     "configuration",
     "connection_setup",
     "credentials",
     "device_identity",
     "discovery",
     "fault_control",
-    "gap_recovery",
     "import",
     "inspect",
     "installed_sources",
@@ -120,11 +119,9 @@ const FEATURE_WORDS: [&str; 19] = [
 /// (file, word) pairs a contract file still names. May only shrink, like `STILL_IN_CORE`.
 const STILL_NAMED: &[(&str, &str)] = &[
     ("record.rs", "access"),
-    ("record.rs", "backfill"),
     ("record.rs", "context"),
     ("record.rs", "lifecycle"),
     ("record.rs", "mapping"),
-    ("record.rs", "recovery"),
     ("record.rs", "rule"),
     ("record.rs", "runtime"),
     ("ports.rs", "access"),
@@ -139,7 +136,6 @@ const STILL_NAMED: &[(&str, &str)] = &[
     ("ports.rs", "runtime"),
     ("envelope.rs", "adapter"),
     ("envelope.rs", "backfill"),
-    ("envelope.rs", "recovery"),
 ];
 
 /// Lines of Rust in kyubi-core/src, sub-folders included. Until 3e this is a ceiling: 3a's

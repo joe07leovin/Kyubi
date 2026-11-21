@@ -650,7 +650,7 @@ impl SourceFactory {
                     device:observed.id.clone(),channels:wanted,reader:context.reader.clone(),
                     log:LogId::raw(context.edge.clone()),run,recent:context.recent.clone(),live:live.downgrade(),out,
                     settings:crate::run_recovery::BackfillSettings {
-                        plan:context.planning.backfill_config(),dedupe_skew:context.dedupe_skew,
+                        plan:kyubi_history::config_of(&context.planning),dedupe_skew:context.dedupe_skew,
                         max_requests_per_s:policy.max_requests_per_s,retry_after:Duration::from_millis(policy.retry_after_ms.get()),
                         pause_poll:Duration::from_millis(policy.pause_poll_ms.get()),emitted_key_capacity:policy.emitted_key_capacity,
                     },plan_capacity:context.planning.max_chunks,retry_limit:policy.retry_limit,
@@ -883,7 +883,7 @@ async fn seal(
                     let history=from_backfill.len();
                     for _ in 0..history {
                         let Ok(output)=from_backfill.try_recv() else{break};
-                        if let Some(batch)=push_boundary(&mut batcher,into_record(output))? && let Err(e)=append(&mut wal,batch,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                        if let Some(batch)=push_boundary(&mut batcher,into_record(output)?)? && let Err(e)=append(&mut wal,batch,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     }
                     let pending=batcher.take();
                     if !pending.is_empty() && let Err(e)=append(&mut wal,pending,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
@@ -937,7 +937,13 @@ async fn seal(
                     backfill_open = false;
                     continue;
                 }
-                recovered.drain(..).map(into_record).collect()
+                match recovered.drain(..).map(into_record).collect() {
+                    Ok(batch) => batch,
+                    Err(e) => {
+                        stop.cancel();
+                        return Err(e);
+                    }
+                }
             }
         };
         if let Err(e) = append(&mut wal, batch, &recent, &counters, &stop).await {
@@ -949,7 +955,10 @@ async fn seal(
     // here has no link yet, so its gap is still pending and the next run does it again (dedupe).
     while from_backfill.try_recv().map(|o| recovered.push(o)).is_ok() {}
     if !recovered.is_empty() {
-        let batch = recovered.drain(..).map(into_record).collect();
+        let batch = recovered
+            .drain(..)
+            .map(into_record)
+            .collect::<anyhow::Result<_>>()?;
         append(&mut wal, batch, &recent, &counters, &stop).await?;
     }
     business_requests.close();
@@ -982,11 +991,11 @@ fn push_boundary(batcher: &mut Batcher, record: Record) -> anyhow::Result<Option
 }
 
 /// A backfill output as the record to seal.
-fn into_record(output: BackfillOutput) -> Record {
-    match output {
+fn into_record(output: BackfillOutput) -> anyhow::Result<Record> {
+    Ok(match output {
         BackfillOutput::Value(reading) => Record::RawPayload(*reading),
-        BackfillOutput::Link(link) => Record::GapRecovery(link),
-    }
+        BackfillOutput::Link(link) => Record::of(&link)?,
+    })
 }
 
 /// Seals `batch`, trying again if the append fails and the log can still be written.
@@ -1473,9 +1482,9 @@ mod tests {
     #[tokio::test]
     async fn backfilled_readings_sealed_late_do_not_move_the_downtime_gap_start_back() {
         use kyubi_core::{
-            ChannelAddress, GapRecovery, LateDelivery, MonoNs, Payload, PayloadEncoding,
-            RawReading, RecordRef, RecoveredValues, RecoveryOutcome,
+            ChannelAddress, LateDelivery, MonoNs, Payload, PayloadEncoding, RawReading, RecordRef,
         };
+        use kyubi_history::{GapRecovery, RecoveredValues, RecoveryOutcome};
 
         let dir = tempfile::tempdir().unwrap();
         let log = raw_log();
@@ -1535,7 +1544,7 @@ mod tests {
             reading(&a, 21_000, 2_000, late(3)),
             reading(&a, 22_000, 22_000, None),
             reading(&b, 21_500, 2_500, late(4)),
-            Record::GapRecovery(GapRecovery {
+            Record::of(&GapRecovery {
                 gap: at(4),
                 recovered: Some(RecoveredValues {
                     count: std::num::NonZeroU64::MIN,
@@ -1544,7 +1553,8 @@ mod tests {
                 }),
                 outcome: RecoveryOutcome::Full,
                 dedupe: None,
-            }),
+            })
+            .unwrap(),
         ])
         .await
         .unwrap();

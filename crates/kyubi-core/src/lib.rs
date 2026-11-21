@@ -51,7 +51,6 @@ pub mod adapter_sink;
 pub mod adapter_source;
 pub mod adapter_write;
 mod alarm;
-mod backfill;
 mod chain;
 mod channel;
 pub mod configuration;
@@ -62,7 +61,6 @@ mod envelope;
 mod error;
 mod event;
 mod gap;
-mod gap_recovery;
 mod id;
 mod import;
 /// Record kinds: the table, named kinds and the owner-only codec.
@@ -80,11 +78,6 @@ mod time;
 pub mod translation;
 
 pub use alarm::{Alarm, AlarmKind, AlarmSite, Collapser, Delivery, Severity};
-pub use backfill::{
-    BackfillConfig, BackfillPlan, DEFAULT_DEDUPE_SKEW, DedupeKey, DedupeMatch, DedupeWindow,
-    HistorySupport, PlanCapacityExceeded, TimeSpan, backfill_span, link_outcome, pending_gaps,
-    plan_backfill, plan_backfill_bounded, plan_pending, split_span,
-};
 pub use chain::{Chain, ChainHead, verify, verify_from};
 pub use channel::{
     ChannelAddress, ChannelId, DeviceId, PayloadEncoding, ScalarValue, SourceChannel,
@@ -97,10 +90,6 @@ pub use error::{
 };
 pub use event::SourceEvent;
 pub use gap::{DataGap, GapCause};
-pub use gap_recovery::{
-    ConflictExample, Conflicts, DedupeSummary, GapRecovery, NotRecoverableReason, PartialReason,
-    RecoveredValues, RecoveryOutcome,
-};
 pub use id::{Hash32, Limit, SeqId};
 pub use import::{ImportPlan, ImportReceipt, plan_import};
 pub use kinds::{Kind, KindOwner, KindOwners, NamedKind, RecordKind};

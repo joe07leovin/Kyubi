@@ -11,11 +11,11 @@ use kyubi_core::{
     ChannelAddress, DataGap, DeviceId, EdgeId, Envelope, GapCause, Hash32, LogId, MonoNs,
     PayloadEncoding, Record, RecordRef, RunId, SeqId, SourceChannel, TimestampMs,
 };
-use kyubi_core::{
+use kyubi_core::{LateDelivery, LateReason, Payload, QualityClass, RawReading, SourceQuality};
+use kyubi_history::{
     ConflictExample, Conflicts, DedupeSummary, GapRecovery, NotRecoverableReason, PartialReason,
     RecoveredValues, RecoveryOutcome,
 };
-use kyubi_core::{LateDelivery, LateReason, Payload, QualityClass, RawReading, SourceQuality};
 use kyubi_mqtt::kokonoe_payload::encode;
 use kyubi_mqtt::{MappingVersion, MessageKind, PayloadContext, PointPath, TopicTree};
 
@@ -147,7 +147,7 @@ fn operator_envelope() -> Envelope {
 fn recovery_envelope() -> Envelope {
     seal(
         45,
-        Record::GapRecovery(GapRecovery {
+        Record::of(&GapRecovery {
             gap: ref_at(43),
             recovered: Some(RecoveredValues {
                 count: 3.try_into().unwrap(),
@@ -156,7 +156,8 @@ fn recovery_envelope() -> Envelope {
             }),
             outcome: RecoveryOutcome::Partial(PartialReason::CutShort),
             dedupe: None,
-        }),
+        })
+        .unwrap(),
     )
 }
 
@@ -171,7 +172,7 @@ fn conflict_envelope() -> Envelope {
     };
     seal(
         46,
-        Record::GapRecovery(GapRecovery {
+        Record::of(&GapRecovery {
             gap: ref_at(43),
             recovered: Some(RecoveredValues {
                 count: 5.try_into().unwrap(),
@@ -186,7 +187,8 @@ fn conflict_envelope() -> Envelope {
                     first: example,
                 }),
             }),
-        }),
+        })
+        .unwrap(),
     )
 }
 
@@ -348,7 +350,7 @@ fn conflicts_are_counted_only_when_dedupe_saw_them() {
     // Dedupe ran but saw no conflict.
     let envelope = seal(
         47,
-        Record::GapRecovery(GapRecovery {
+        Record::of(&GapRecovery {
             gap: ref_at(43),
             recovered: None,
             outcome: RecoveryOutcome::NotRecoverable(NotRecoverableReason::NoHistory),
@@ -356,7 +358,8 @@ fn conflicts_are_counted_only_when_dedupe_saw_them() {
                 skew_duplicates: 4,
                 conflicts: None,
             }),
-        }),
+        })
+        .unwrap(),
     );
     let v = json(&envelope);
     assert_eq!(v["recovery"]["conflicts"], 0);

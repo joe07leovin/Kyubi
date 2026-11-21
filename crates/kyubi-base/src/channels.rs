@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use anyhow::{Context as _, anyhow};
 use kyubi_context::schema_pack::{Catalog, Engine, Selection};
-use kyubi_core::{DEFAULT_DEDUPE_SKEW, EdgeId};
+use kyubi_core::EdgeId;
+use kyubi_history::DEFAULT_DEDUPE_SKEW;
 use serde::Deserialize;
 
 /// The file, validated.

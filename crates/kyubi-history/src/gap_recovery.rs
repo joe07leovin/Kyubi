@@ -2,12 +2,12 @@
 
 use std::num::NonZeroU64;
 
-use crate::channel::{ChannelId, PayloadEncoding};
-use crate::encoding::{Decoder, Encoder};
-use crate::error::{DecodeError, ValueError};
-use crate::log::RecordRef;
-use crate::reading::Payload;
-use crate::time::TimestampMs;
+use kyubi_core::Payload;
+use kyubi_core::RecordRef;
+use kyubi_core::TimestampMs;
+use kyubi_core::{ChannelId, PayloadEncoding};
+use kyubi_core::{DecodeError, ValueError};
+use kyubi_core::{Decoder, Encoder};
 
 /// Why a gap cannot be recovered. Codes are part of the hash encoding and
 /// are never renumbered or reused (ADR 0002, amendment 6).
@@ -281,7 +281,7 @@ impl GapRecovery {
     }
 }
 
-impl crate::RecordKind for GapRecovery {
+impl kyubi_core::RecordKind for GapRecovery {
     const NAMES: &'static [&'static str] = &["GapRecovery", "GapRecoveryDedupe"];
     fn name(&self) -> &'static str {
         Self::NAMES[usize::from(self.dedupe.is_some())]

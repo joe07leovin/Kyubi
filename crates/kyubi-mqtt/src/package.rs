@@ -247,18 +247,18 @@ impl<T: KokonoeTransport> Package<T> {
                     gaps.insert(*seq);
                     Some(gap.channel)
                 }
-                Record::GapRecovery(recovery) => {
-                    if matches!(
+                _ => {
+                    if let Some(Ok(recovery)) = envelope.open::<kyubi_history::GapRecovery>()
+                        && matches!(
                         recovery.outcome,
-                        kyubi_core::RecoveryOutcome::Full
-                            | kyubi_core::RecoveryOutcome::NotRecoverable(_)
+                        kyubi_history::RecoveryOutcome::Full
+                            | kyubi_history::RecoveryOutcome::NotRecoverable(_)
                     ) && *seq <= through
                     {
                         gaps.remove(&recovery.gap.seq);
                     }
                     None
                 }
-                _ => None,
             };
             // Only confirmed records can be announced at a restart (the view is
             // rebuilt up to the confirmed position), so the latest kept per

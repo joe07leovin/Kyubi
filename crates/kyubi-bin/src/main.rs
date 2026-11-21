@@ -36,6 +36,7 @@ fn main() -> std::process::ExitCode {
                 .chain(kyubi_command_contract::owners())
                 .chain(kyubi_rules_contract::owners())
                 .chain(kyubi_context_contract::owners())
+                .chain(kyubi_history::owners())
                 .collect(),
         ),
     })

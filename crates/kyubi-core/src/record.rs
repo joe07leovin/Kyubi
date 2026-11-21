@@ -3,7 +3,6 @@
 use crate::encoding::{Decoder, Encoder};
 use crate::error::DecodeError;
 use crate::gap::DataGap;
-use crate::gap_recovery::GapRecovery;
 use crate::log::RecordRef;
 use crate::reading::RawReading;
 
@@ -31,10 +30,6 @@ pub enum RecordType {
     CheckResult = 3,
     /// A logical invalidation of an earlier record.
     Tombstone = 4,
-    /// The close of a gap after a backfill attempt (ADR 0015; the raw log).
-    GapRecovery = 6,
-    /// The close of a gap after a backfill attempt, with what dedupe saw (ADR 0002 amendment 8; type 6 plus the summary).
-    GapRecoveryDedupe = 8,
     /// Runtime snapshot selection/rejection in the raw log.
     RuntimeConfig = 11,
     /// Source origin/epoch and drained worker lifecycle.
@@ -58,8 +53,6 @@ impl RecordType {
             2 => Some(Self::DataGap),
             3 => Some(Self::CheckResult),
             4 => Some(Self::Tombstone),
-            6 => Some(Self::GapRecovery),
-            8 => Some(Self::GapRecoveryDedupe),
             11 => Some(Self::RuntimeConfig),
             12 => Some(Self::SourceLifecycle),
             16 => Some(Self::SourcePosition),
@@ -180,8 +173,6 @@ pub enum Record {
         /// Free-text explanation for auditors.
         note: String,
     },
-    /// Closes an earlier `DataGap` after a backfill: what was recovered, and how it ended.
-    GapRecovery(GapRecovery),
     /// Audited runtime configuration transition.
     RuntimeConfig(crate::runtime_config::RuntimeConfigChange),
     /// Source worker lifecycle, sealed in the raw chain.
@@ -292,8 +283,6 @@ impl Record {
             Record::DataGap(_) => RecordType::DataGap,
             Record::CheckResult { .. } => RecordType::CheckResult,
             Record::Tombstone { .. } => RecordType::Tombstone,
-            Record::GapRecovery(r) if r.dedupe.is_some() => RecordType::GapRecoveryDedupe,
-            Record::GapRecovery(_) => RecordType::GapRecovery,
             Record::RuntimeConfig(_) => RecordType::RuntimeConfig,
             Record::SourceLifecycle(_) => RecordType::SourceLifecycle,
         })
@@ -327,7 +316,6 @@ impl Record {
                 subject.encode(enc);
                 enc.u8(reason.code()).text(actor.as_str()).text(note);
             }
-            Record::GapRecovery(recovery) => recovery.encode_body(enc),
             Record::RuntimeConfig(audit) => audit.encode_body(enc),
             Record::SourceLifecycle(audit) => audit.encode_body(enc),
         }
@@ -363,9 +351,6 @@ impl Record {
                 actor: ActorId::new(dec.text()?)?,
                 note: dec.text()?.to_owned(),
             },
-            RecordType::GapRecovery | RecordType::GapRecoveryDedupe => {
-                Record::GapRecovery(body(name, dec)?)
-            }
             RecordType::SourceLifecycle => Record::SourceLifecycle(body(name, dec)?),
             RecordType::RuntimeConfig => Record::RuntimeConfig(body(name, dec)?),
         };
@@ -391,14 +376,12 @@ mod tests {
                 RecordType::DataGap,
                 RecordType::CheckResult,
                 RecordType::Tombstone,
-                RecordType::GapRecovery,
-                RecordType::GapRecoveryDedupe,
                 RecordType::RuntimeConfig,
                 RecordType::SourceLifecycle,
                 RecordType::SourcePosition,
             ]
             .map(RecordType::code),
-            [1, 2, 3, 4, 6, 8, 11, 12, 16]
+            [1, 2, 3, 4, 11, 12, 16]
         );
         assert_eq!(
             [CheckOutcome::Pass, CheckOutcome::Flagged].map(CheckOutcome::code),
@@ -417,15 +400,13 @@ mod tests {
     }
 
     /// Every record kind. The match below does not compile until a new kind is listed here.
-    const EVERY_RECORD_TYPE: [RecordType; 10] = {
+    const EVERY_RECORD_TYPE: [RecordType; 8] = {
         use RecordType::*;
         [
             RawPayload,
             DataGap,
             CheckResult,
             Tombstone,
-            GapRecovery,
-            GapRecoveryDedupe,
             RuntimeConfig,
             SourceLifecycle,
             SourcePosition,
@@ -439,8 +420,6 @@ mod tests {
             | DataGap
             | CheckResult
             | Tombstone
-            | GapRecovery
-            | GapRecoveryDedupe
             | RuntimeConfig
             | SourceLifecycle
             | SourcePosition
@@ -539,7 +518,7 @@ mod tests {
                 assert_eq!(v.code(), code);
             }
         }
-        assert_eq!((1..=6).filter_map(RecordType::from_code).count(), 5);
+        assert_eq!((1..=6).filter_map(RecordType::from_code).count(), 4);
         assert_eq!((1..=2).filter_map(CheckOutcome::from_code).count(), 2);
         assert_eq!((1..=4).filter_map(TombstoneReason::from_code).count(), 4);
         assert_eq!(RecordType::from_code(0), None);

@@ -2204,6 +2204,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-engine-api",
  "kyubi-fs",
+ "kyubi-history",
  "kyubi-ingest-json",
  "kyubi-integration",
  "kyubi-mapping-csv",
@@ -2243,6 +2244,7 @@ dependencies = [
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-history",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
  "kyubi-role-central",
@@ -2369,6 +2371,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-history",
  "kyubi-opcua-common",
  "kyubi-process",
  "kyubi-security",
@@ -2572,6 +2575,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-history"
+version = "0.1.0"
+dependencies = [
+ "crc32c",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-history",
+ "proptest",
+ "serde",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-http-authorization"
 version = "0.1.0"
 dependencies = [
@@ -2711,6 +2728,7 @@ dependencies = [
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-history",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
  "kyubi-process",
@@ -3115,6 +3133,7 @@ dependencies = [
  "futures-util",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-history",
  "kyubi-process",
  "kyubi-source-process",
  "kyubi-wal",

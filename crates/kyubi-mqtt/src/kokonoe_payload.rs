@@ -28,9 +28,9 @@ use kyubi_core::GapCause;
 use kyubi_core::PayloadEncoding;
 use kyubi_core::Record;
 use kyubi_core::TimestampMs;
-use kyubi_core::{GapRecovery, NotRecoverableReason, PartialReason, RecoveryOutcome};
 use kyubi_core::{LateDelivery, QualityClass, RawReading};
 use kyubi_core::{LogId, RecordRef};
+use kyubi_history::{GapRecovery, NotRecoverableReason, PartialReason, RecoveryOutcome};
 
 /// The payload schema version, the `schemaVersion` key.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -150,11 +150,13 @@ pub fn encode_with_layout(
                 layout,
             ),
         ),
-        Record::GapRecovery(recovery) => (
-            MessageKind::Recovery,
-            recovery_json(recovery, &record_ref, ctx, layout),
-        ),
-        _ => return None,
+        _ => match envelope.open::<kyubi_history::GapRecovery>() {
+            Some(Ok(recovery)) => (
+                MessageKind::Recovery,
+                recovery_json(&recovery, &record_ref, ctx, layout),
+            ),
+            _ => return None,
+        },
     };
     // A record whose site is unknown is not published under a guessed site.
     let site = envelope.site(log).ok()?;

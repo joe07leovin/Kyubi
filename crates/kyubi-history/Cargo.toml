@@ -1,0 +1,29 @@
+[package]
+name = "kyubi-history"
+description = "History: recovery planning and dedupe after a gap, the gap recovery record and the delivery position. Built on kyubi-core only; owns its record kinds."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# Strategies for tests in this and other crates.
+test-support = ["dep:proptest", "kyubi-core/test-support"]
+
+[dependencies]
+kyubi-core.workspace = true
+crc32c.workspace = true
+thiserror.workspace = true
+proptest = { workspace = true, optional = true }
+
+[dev-dependencies]
+kyubi-history = { path = ".", features = ["test-support"] }
+kyubi-config.workspace = true
+proptest.workspace = true
+
+[build-dependencies]
+serde.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

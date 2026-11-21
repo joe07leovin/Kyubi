@@ -53,7 +53,7 @@ Groups (module -> crate). Names of the new crates are the builder's, neutral, `k
 | commands | command, command_execution |
 | rules | rules |
 | context | context, context_rows, context_audit, access_audit |
-| history | backfill, gap_recovery, kokonoe_position, import |
+| history | backfill, gap_recovery (import stays in the core: the core's `LogImport` port and the WAL use it; kokonoe_position is the delivery bookmark the sink host and the MQTT output keep, so it goes with the adapter contract, not history) |
 | leaves | retry, credentials, runtime_config, appearance, presentation |
 
 The builder confirms each module's group from its real uses before moving it; a module whose
@@ -110,7 +110,7 @@ hash = SHA-256( ENVELOPE_TAG ‖ id ‖ prev_hash ‖ kind ‖ body ‖ [site ex
 | Cycle | What it is | Fix |
 |---|---|---|
 | adapter <-> operations | operations (status snapshots) uses adapter_sink and adapter_versions; adapter uses operations | operations moves into the adapter contract: it is the adapter's own evidence |
-| configuration <-> backfill | configuration holds backfill sizes; backfill reads its default from configuration | backfill owns its settings and default; configuration holds a `BackfillConfig` from history; one way |
+| configuration <-> backfill | configuration holds backfill sizes; backfill reads its default from configuration | backfill owns its settings and default; history converts the planning settings (`backfill::config_of`); one way, history -> configuration (revised 2026-11-21: the earlier direction blocked moving history before the adapter contract) |
 | adapter -> business_presentation | adapter declarations carry an optional business section and its error type | adapter declarations carry an open list of sections; business registers its section the same way kinds register; adapter does not name business |
 
 A crate above may use any number of feature crates. A feature may use another only one way and

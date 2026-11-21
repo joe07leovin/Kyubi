@@ -8,10 +8,10 @@
 use std::time::Duration;
 
 use kyubi_core::testing::strategies::{data_gap, record_ref};
-use kyubi_core::{
-    BackfillConfig, BackfillPlan, DataGap, GapCause, GapRecovery, HistorySupport,
-    NotRecoverableReason, Record, RecoveryOutcome, TimeSpan, TimestampMs, backfill_span,
-    pending_gaps, plan_backfill, split_span,
+use kyubi_core::{DataGap, GapCause, Record, TimestampMs};
+use kyubi_history::{
+    BackfillConfig, BackfillPlan, GapRecovery, HistorySupport, NotRecoverableReason,
+    RecoveryOutcome, TimeSpan, backfill_span, pending_gaps, plan_backfill, split_span,
 };
 use proptest::prelude::*;
 
@@ -123,12 +123,12 @@ proptest! {
                 let seq = SeqId::new(100 + i as u64).unwrap();
                 records.push((
                     RecordRef { log: sample_log(), seq },
-                    Record::GapRecovery(GapRecovery {
+                    Record::of(&GapRecovery {
                         gap: at,
                         recovered: None,
                         outcome: RecoveryOutcome::Full,
                         dedupe: None,
-                    }),
+                    }).unwrap(),
                 ));
             } else {
                 expected.push(at);
@@ -137,18 +137,18 @@ proptest! {
         // A link to a record that is not in this log's gaps changes nothing.
         records.push((
             RecordRef { log: sample_log(), seq: SeqId::new(1000).unwrap() },
-            Record::GapRecovery(GapRecovery {
+            Record::of(&GapRecovery {
                 gap: other,
                 recovered: None,
                 outcome: RecoveryOutcome::Full,
                 dedupe: None,
-            }),
+            }).unwrap(),
         ));
         let pending = pending_gaps(records.iter().map(|(at, r)| (at.clone(), r)));
         let got: Vec<RecordRef> = pending.into_iter().map(|(at, _)| at).collect();
         // `other` is random: it could in principle point at a pending gap; skip that case.
-        prop_assume!(!expected.contains(&records.last().map(|(_, r)| match r {
-            Record::GapRecovery(l) => l.gap.clone(),
+        prop_assume!(!expected.contains(&records.last().map(|(_, r)| match r.open::<GapRecovery>() {
+            Some(l) => l.unwrap().gap,
             _ => unreachable!(),
         }).unwrap()));
         prop_assert_eq!(got, expected);

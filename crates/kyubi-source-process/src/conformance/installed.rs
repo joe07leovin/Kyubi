@@ -4,9 +4,10 @@
 use crate::{Factory, Host, Limits, conformance};
 use futures_util::StreamExt;
 use kyubi_core::{
-    Alarm, AlarmSink, EdgeId, LogId, LogReplay, Record, RunId, SeqId, SourceError, TimeSpan,
-    TimestampMs, adapter_capabilities::SourceDefinition, adapter_source::*,
+    Alarm, AlarmSink, EdgeId, LogId, LogReplay, Record, RunId, SeqId, SourceError, TimestampMs,
+    adapter_capabilities::SourceDefinition, adapter_source::*,
 };
+use kyubi_history::TimeSpan;
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,

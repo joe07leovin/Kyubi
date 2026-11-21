@@ -18,9 +18,10 @@ use crate::run_recovery::{
     BackfillJob, BackfillSettings, BackfillWorker, LiveLoad, StoredReadings,
 };
 use kyubi_core::{
-    ChannelId, DataGap, DedupeKey, DeviceId, LogId, LogReplay as _, Record, RecordRef, RunId,
-    SeqId, TimeSpan, TimestampMs,
+    ChannelId, DataGap, DeviceId, LogId, LogReplay as _, Record, RecordRef, RunId, SeqId,
+    TimestampMs,
 };
+use kyubi_history::{DedupeKey, TimeSpan};
 use kyubi_wal::WalReader;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -290,8 +291,9 @@ impl Pending {
                         }
                     }
                 }
-                Record::GapRecovery(link) => {
-                    if let Some(gap) = self.open.remove(&link.gap)
+                _ => {
+                    if let Some(Ok(link)) = envelope.open::<kyubi_history::GapRecovery>()
+                        && let Some(gap) = self.open.remove(&link.gap)
                         && let Some(references) = self.waiting.get_mut(&gap.channel)
                     {
                         references.retain(|at| at != &link.gap);
@@ -300,7 +302,6 @@ impl Pending {
                         }
                     }
                 }
-                _ => {}
             }
             if let Ok(after) = envelope.id().next() {
                 next = after;
@@ -491,9 +492,10 @@ mod tests {
 
     use kyubi_core::testing::RecordingAlarms;
     use kyubi_core::{
-        ChannelAddress, DedupeMatch, DedupeWindow, EdgeId, LateDelivery, LogStore as _, MonoNs,
-        Payload, PayloadEncoding, RawReading, SourceChannel,
+        ChannelAddress, EdgeId, LateDelivery, LogStore as _, MonoNs, Payload, PayloadEncoding,
+        RawReading, SourceChannel,
     };
+    use kyubi_history::{DedupeMatch, DedupeWindow};
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 
     use super::*;

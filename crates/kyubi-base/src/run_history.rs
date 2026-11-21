@@ -5,13 +5,13 @@ use std::{
 };
 
 use kyubi_core::{
-    MonoNs, RawReading, Record, RunId, SourceChannel, SourceError, SourceQuality, TimeSpan,
-    TimestampMs,
+    MonoNs, RawReading, Record, RunId, SourceChannel, SourceError, SourceQuality, TimestampMs,
     adapter_capabilities::{
         History, HistoryEligibility, HistoryFactory, HistoryQuery, SourceDefinition,
     },
     adapter_source::WireChannel,
 };
+use kyubi_history::TimeSpan;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 

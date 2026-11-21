@@ -284,6 +284,18 @@ Affected run (76 crates, 22 min): fmt ok, clippy ok, architecture ok (29), tests
 1 failed: the storage refusal above. `AFFECTED RUN FAILED: base origin/main, 76 crates, head 993af2f`
 for that one only.
 
+
+### Decision: history and the backfill settings direction (builder, under the reviewer's rule)
+`import` (log import plan and receipt) is the log's own operation: the core's `LogImport` port
+names it and kyubi-wal implements it, so it stays in the core as contract (design corrected).
+3b made the adapter contract's configuration hold `BackfillConfig` from history
+(configuration -> history). With configuration still in the core, history cannot leave first.
+Options: (a) keep the direction and move history together with the adapter contract in one
+step (one large move, the order changed); (b) flip it: history owns the conversion
+`backfill::config_of(&PlanningPolicy)` (history -> configuration, in the core today, the
+adapter contract later, declared then). Chosen: (b), the smaller and safer change; the
+3b decision is revised here and in the design's Step 2 table.
+
 ### Next (not done yet)
 1. 3d history, leaves, adapter contract (the old-log helper `shown()` gains GapRecovery with
    history); then 3e.

@@ -35,9 +35,9 @@ use crate::kokonoe_topic::{Topic, TopicMap};
 use kyubi_core::ChannelId;
 use kyubi_core::Envelope;
 use kyubi_core::Record;
-use kyubi_core::RecoveryOutcome;
 use kyubi_core::SeqId;
 use kyubi_core::{LogId, RecordRef};
+use kyubi_history::{GapRecovery, RecoveryOutcome};
 
 /// A message ready to publish.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,7 +124,10 @@ impl KokonoeProjection {
                 self.gaps.insert(envelope.id(), gap.channel);
                 gap.channel
             }
-            Record::GapRecovery(recovery) => {
+            _ => {
+                let Some(Ok(recovery)) = envelope.open::<GapRecovery>() else {
+                    return Projection::NotPublished;
+                };
                 let known = (recovery.gap.log == self.log)
                     .then(|| self.gaps.get(&recovery.gap.seq).copied())
                     .flatten();
@@ -135,10 +138,9 @@ impl KokonoeProjection {
                         }
                         channel
                     }
-                    None => return Projection::UnknownGap(recovery.gap.clone()),
+                    None => return Projection::UnknownGap(recovery.gap),
                 }
             }
-            _ => return Projection::NotPublished,
         };
         self.project_channel(envelope, channel)
     }
@@ -153,11 +155,15 @@ impl KokonoeProjection {
         let channel = match envelope.record() {
             Record::RawPayload(reading) => reading.channel.id(),
             Record::DataGap(gap) => gap.channel,
-            Record::GapRecovery(recovery) => match gap_channel {
-                Some(channel) if recovery.gap.log == self.log => channel,
-                _ => return Projection::UnknownGap(recovery.gap.clone()),
-            },
-            _ => return Projection::NotPublished,
+            _ => {
+                let Some(Ok(recovery)) = envelope.open::<GapRecovery>() else {
+                    return Projection::NotPublished;
+                };
+                match gap_channel {
+                    Some(channel) if recovery.gap.log == self.log => channel,
+                    _ => return Projection::UnknownGap(recovery.gap),
+                }
+            }
         };
         self.project_channel(envelope, channel)
     }
@@ -192,9 +198,9 @@ mod tests {
     use kyubi_core::EdgeId;
     use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
     use kyubi_core::{DataGap, GapCause};
-    use kyubi_core::{GapRecovery, RecoveryOutcome};
     use kyubi_core::{LateDelivery, Payload, RawReading};
     use kyubi_core::{MonoNs, RunId, TimestampMs};
+    use kyubi_history::{GapRecovery, RecoveryOutcome};
 
     fn sample_log() -> LogId {
         LogId::raw(EdgeId::new("pbg-salts-edge01").unwrap())
@@ -240,12 +246,13 @@ mod tests {
     }
 
     fn recovery(gap: RecordRef) -> Record {
-        Record::GapRecovery(GapRecovery {
+        Record::of(&GapRecovery {
             gap,
             recovered: None,
             outcome: RecoveryOutcome::Full,
             dedupe: None,
         })
+        .unwrap()
     }
 
     fn sealed(records: Vec<Record>) -> Vec<Envelope> {
@@ -322,17 +329,18 @@ mod tests {
     }
 
     fn recovery_with(gap: RecordRef, outcome: RecoveryOutcome) -> Record {
-        Record::GapRecovery(GapRecovery {
+        Record::of(&GapRecovery {
             gap,
             recovered: None,
             outcome,
             dedupe: None,
         })
+        .unwrap()
     }
 
     #[test]
     fn final_recovery_prunes_its_gap_once_delivered_not_before() {
-        use kyubi_core::NotRecoverableReason;
+        use kyubi_history::NotRecoverableReason;
         let a = channel("a");
         let records = vec![
             gap(&a, 1000),
@@ -359,7 +367,7 @@ mod tests {
 
     #[test]
     fn a_partial_recovery_keeps_the_gap_so_a_later_one_resolves() {
-        use kyubi_core::PartialReason;
+        use kyubi_history::PartialReason;
         let a = channel("a");
         let records = vec![
             gap(&a, 1000),

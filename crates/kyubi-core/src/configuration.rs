@@ -125,16 +125,6 @@ pub struct PlanningPolicy {
     /// Maximum chunks allocated for a single gap; excess remains pending.
     pub max_chunks: NonZeroUsize,
 }
-impl PlanningPolicy {
-    /// Capture the pure planner input without configuration or adapter I/O.
-    pub fn backfill_config(&self) -> crate::BackfillConfig {
-        crate::BackfillConfig {
-            max_age: std::time::Duration::from_millis(self.max_age_ms.get()),
-            skew_margin: std::time::Duration::from_millis(self.skew_margin_ms),
-            chunk_span: std::time::Duration::from_millis(self.chunk_span_ms.get()),
-        }
-    }
-}
 /// Host-owned collector deployment policy; captured once at the boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

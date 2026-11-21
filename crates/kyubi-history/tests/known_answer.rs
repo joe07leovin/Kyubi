@@ -23,11 +23,14 @@
 use std::num::NonZeroU64;
 
 use kyubi_core::{
-    ActorId, ChannelAddress, CheckId, CheckOutcome, ConflictExample, Conflicts, DataGap,
-    DedupeSummary, DeviceId, EdgeId, Envelope, GapCause, GapRecovery, Hash32, LateDelivery,
-    LateReason, LogId, MonoNs, NotRecoverableReason, PartialReason, Payload, PayloadEncoding,
-    QualityClass, RawReading, Record, RecordRef, RecoveredValues, RecoveryOutcome, RunId, SeqId,
-    SourceChannel, SourceMessageId, SourceQuality, TimestampMs, TombstoneReason, verify,
+    ActorId, ChannelAddress, CheckId, CheckOutcome, DataGap, DeviceId, EdgeId, Envelope, GapCause,
+    Hash32, LateDelivery, LateReason, LogId, MonoNs, Payload, PayloadEncoding, QualityClass,
+    RawReading, Record, RecordRef, RunId, SeqId, SourceChannel, SourceMessageId, SourceQuality,
+    TimestampMs, TombstoneReason, verify,
+};
+use kyubi_history::{
+    ConflictExample, Conflicts, DedupeSummary, GapRecovery, NotRecoverableReason, PartialReason,
+    RecoveredValues, RecoveryOutcome,
 };
 
 fn edge() -> EdgeId {
@@ -194,7 +197,7 @@ fn fixtures() -> [Envelope; 10] {
     let partial = Envelope::seal(
         SeqId::new(8).unwrap(),
         *backfill.hash(),
-        Record::GapRecovery(GapRecovery {
+        Record::of(&GapRecovery {
             gap: gap_ref.clone(),
             recovered: Some(RecoveredValues {
                 count: NonZeroU64::new(1).unwrap(),
@@ -203,22 +206,24 @@ fn fixtures() -> [Envelope; 10] {
             }),
             outcome: RecoveryOutcome::Partial(PartialReason::CutShort),
             dedupe: None,
-        }),
+        })
+        .unwrap(),
     );
     let none = Envelope::seal(
         SeqId::new(9).unwrap(),
         *partial.hash(),
-        Record::GapRecovery(GapRecovery {
+        Record::of(&GapRecovery {
             gap: gap_ref.clone(),
             recovered: None,
             outcome: RecoveryOutcome::NotRecoverable(NotRecoverableReason::NoHistory),
             dedupe: None,
-        }),
+        })
+        .unwrap(),
     );
     let deduped = Envelope::seal(
         SeqId::new(10).unwrap(),
         *none.hash(),
-        Record::GapRecovery(GapRecovery {
+        Record::of(&GapRecovery {
             gap: gap_ref,
             recovered: Some(RecoveredValues {
                 count: NonZeroU64::new(2).unwrap(),
@@ -240,7 +245,8 @@ fn fixtures() -> [Envelope; 10] {
                     },
                 }),
             }),
-        }),
+        })
+        .unwrap(),
     );
     [
         raw, gap, check, tombstone, absent, late, backfill, partial, none, deduped,

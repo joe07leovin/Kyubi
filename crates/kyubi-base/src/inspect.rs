@@ -763,6 +763,10 @@ fn preview_with_policy(
                     ("Approvals", format!("{:?}", r.approved)),
                     ("Provenance", format!("{:?}", r.provenance)),
                 ]);
+            } else if let Some(Ok(r)) = row.open::<kyubi_history::GapRecovery>() {
+                e.summary = format!("{:?}", r.outcome);
+                e.links.push(r.gap.clone());
+                fields.push(("Recovery", format!("{r:?}")));
             } else {
                 e.summary = unknown.kind().describe();
             }
@@ -815,11 +819,6 @@ fn preview_with_policy(
             e.summary = format!("{reason:?} / {actor}");
             fields.push(("Note", note.clone()));
             e.links.push(subject.clone());
-        }
-        Record::GapRecovery(r) => {
-            e.summary = format!("{:?}", r.outcome);
-            e.links.push(r.gap.clone());
-            fields.push(("Recovery", format!("{r:?}")));
         }
     }
     e.summary = clipped(e.summary, policy);

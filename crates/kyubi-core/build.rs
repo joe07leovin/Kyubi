@@ -2,25 +2,10 @@
 use serde::Deserialize;
 use std::{
     env, fs,
-    num::{NonZeroU32, NonZeroU64, NonZeroUsize},
+    num::{NonZeroU32, NonZeroUsize},
     path::PathBuf,
 };
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Defaults {
-    planning: Planner,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Planner {
-    max_age_ms: NonZeroU64,
-    skew_margin_ms: u64,
-    chunk_span_ms: NonZeroU64,
-    // Parse the host-only budget for schema validation; it is not a domain default.
-    #[serde(rename = "max_chunks")]
-    _max_chunks: NonZeroUsize,
-}
 #[path = "src/kinds/table.rs"]
 mod table;
 
@@ -100,15 +85,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "impl Default for QualityWords {fn default()->Self{Self{$FIELDS}}}"
             .replace("$FIELDS", &word_fields),
     )?;
-    let asset = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?)
-        .join("../../config/recovery-planner-defaults.toml");
-    println!("cargo:rerun-if-changed={}", asset.display());
-    let defaults: Defaults = toml::from_str(&fs::read_to_string(asset)?)?;
-    let plan = defaults.planning;
-    let planner = format!(
-        "pub(crate) const MAX_AGE_MS:u64={};\npub(crate) const SKEW_MARGIN_MS:u64={};\npub(crate) const CHUNK_SPAN_MS:u64={};\n",
-        plan.max_age_ms, plan.skew_margin_ms, plan.chunk_span_ms
-    );
     let host_asset =
         PathBuf::from(env::var("CARGO_MANIFEST_DIR")?).join("../../config/host-defaults.toml");
     println!("cargo:rerun-if-changed={}", host_asset.display());
@@ -122,20 +98,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Err("duplicate owned default".into());
         }
     }
-    let dedupe = host["collector"]["default_dedupe_skew_ms"]
-        .as_integer()
-        .filter(|v| *v >= 0)
-        .ok_or("invalid dedupe default")?;
     let validity = host["security"]["validity_days"]
         .as_integer()
         .and_then(|value| u32::try_from(value).ok())
         .and_then(NonZeroU32::new)
         .ok_or("invalid certificate lifetime default")?;
-    // The recovery planner owns its dedupe default; the host settings only carry the value.
-    fs::write(
-        PathBuf::from(env::var("OUT_DIR")?).join("planner_defaults.rs"),
-        format!("{planner}pub(crate) const DEFAULT_DEDUPE_MS:u64={dedupe};\n"),
-    )?;
     let mut generated = format!(
         "/// Compatibility default generated from the shared security settings asset.\npub const DEFAULT_CERTIFICATE_VALIDITY_DAYS:u32={validity};\n"
     );

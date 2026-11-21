@@ -7,13 +7,13 @@ use std::collections::{BTreeMap, HashSet};
 use std::num::{NonZeroU64, NonZeroUsize};
 use std::time::Duration;
 
-use crate::channel::ChannelId;
-use crate::gap::DataGap;
 use crate::gap_recovery::{NotRecoverableReason, PartialReason, RecoveryOutcome};
-use crate::log::RecordRef;
-use crate::reading::{Payload, RawReading};
-use crate::record::Record;
-use crate::time::TimestampMs;
+use kyubi_core::ChannelId;
+use kyubi_core::DataGap;
+use kyubi_core::Record;
+use kyubi_core::RecordRef;
+use kyubi_core::TimestampMs;
+use kyubi_core::{Payload, RawReading};
 
 mod defaults {
     include!(concat!(env!("OUT_DIR"), "/planner_defaults.rs"));
@@ -221,6 +221,15 @@ impl DedupeKey {
     }
 }
 
+/// The planner input from the host's planning settings, without configuration or adapter I/O.
+pub fn config_of(planning: &kyubi_core::configuration::PlanningPolicy) -> BackfillConfig {
+    BackfillConfig {
+        max_age: Duration::from_millis(planning.max_age_ms.get()),
+        skew_margin: Duration::from_millis(planning.skew_margin_ms),
+        chunk_span: Duration::from_millis(planning.chunk_span_ms.get()),
+    }
+}
+
 /// The dedupe skew when the configuration does not set `dedupe_skew_ms`.
 pub const DEFAULT_DEDUPE_SKEW: Duration = Duration::from_millis(defaults::DEFAULT_DEDUPE_MS);
 
@@ -330,10 +339,12 @@ pub fn pending_gaps<'a>(
     for (at, record) in records {
         match record {
             Record::DataGap(gap) => gaps.push((at, gap.clone())),
-            Record::GapRecovery(link) => {
-                closed.insert(link.gap.clone());
+            // A link that does not open closes nothing: its gap stays pending and is tried again.
+            other => {
+                if let Some(Ok(link)) = other.open::<crate::GapRecovery>() {
+                    closed.insert(link.gap);
+                }
             }
-            _ => {}
         }
     }
     gaps.retain(|(at, _)| !closed.contains(at));
@@ -362,11 +373,11 @@ pub fn plan_pending<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::channel::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
-    use crate::gap::GapCause;
     use crate::gap_recovery::{GapRecovery, RecoveryOutcome};
-    use crate::id::SeqId;
-    use crate::log::{EdgeId, LogId};
+    use kyubi_core::GapCause;
+    use kyubi_core::SeqId;
+    use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
+    use kyubi_core::{EdgeId, LogId};
 
     fn secs(s: i64) -> TimestampMs {
         TimestampMs::new(s * 1000)
@@ -570,12 +581,13 @@ mod tests {
     fn closed_gaps_are_not_pending() {
         let g1 = Record::DataGap(gap(GapCause::Silence, 500, 510));
         let g2 = Record::DataGap(gap(GapCause::Silence, 520, 530));
-        let link = Record::GapRecovery(GapRecovery {
+        let link = Record::of(&GapRecovery {
             gap: at(1),
             recovered: None,
             outcome: RecoveryOutcome::Full,
             dedupe: None,
-        });
+        })
+        .unwrap();
         let log = [(at(1), &g1), (at(2), &g2), (at(3), &link)];
         let pending = pending_gaps(log);
         assert_eq!(pending.len(), 1);

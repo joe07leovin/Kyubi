@@ -116,7 +116,7 @@ impl KokonoeEncoder for KokonoeProjection {
         retained_only: bool,
     ) -> Result<Option<OutgoingMessage>, LogStoreError> {
         let mut channel = None;
-        if let Record::GapRecovery(recovery) = envelope.record() {
+        if let Some(Ok(recovery)) = envelope.open::<kyubi_history::GapRecovery>() {
             if retained_only {
                 return Ok(None);
             }
