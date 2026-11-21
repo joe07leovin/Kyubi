@@ -79,6 +79,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # The Windows installer is compiled (warnings as errors) on Linux by its packaging test.
+      - name: NSIS for the installer compile test
+        run: sudo apt-get install -y -q nsis
+
       - name: Smoke runner and build setup tests
         env:
           KYUBI_TEST_CLEANUP_DOCKER: "1"
@@ -113,3 +117,31 @@ jobs:
       - name: Known-answer reference
         # Every independent implementation must match its frozen vectors.
         run: python3 -I tools/kat/check.py
+
+  # macOS (tasks/lanes/install-wizard.md): Kyubi.pkg and Kyubi.dmg are built from the same
+  # program and proven on a real Mac: role from the pkg choices, the launchd daemon, uninstall
+  # keeping the data. Unsigned here; the release signs when its identity is set.
+  macos-package:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the program (everything profile)
+        run: cargo build --locked --release -p kyubi-bin --bin kyubi
+      - name: kyubi-host on macOS (launchd)
+        run: cargo test --locked -p kyubi-host
+      - name: Kyubi.pkg and Kyubi.dmg
+        run: |
+          mkdir -p build/archive dist
+          cp target/release/kyubi build/archive/
+          if [ -d deploy ]; then cp -R deploy build/archive/deploy; fi
+          tar -czf build/kyubi-everything-macos-arm64.tar.gz -C build/archive .
+          python3 tools/package_install.py macos --archive build/kyubi-everything-macos-arm64.tar.gz --profile everything --version 0.0.0 --out dist
+          pkgutil --expand dist/Kyubi-everything-0.0.0.pkg build/expanded
+          ls build/expanded
+          hdiutil verify dist/Kyubi-everything-0.0.0.dmg
+      - name: Install, prove and remove on this Mac
+        run: sudo python3 packaging/tests/macos_check.py --pkg dist/Kyubi-everything-0.0.0.pkg --role central

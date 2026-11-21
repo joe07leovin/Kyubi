@@ -453,6 +453,31 @@ tr.row-warn td:first-child {
   gap: var(--space-3);
 }
 
+/* The first-run wizard: the login column; the recovery key is the one large thing on its step. */
+.first-run form { display: flex; flex-direction: column; gap: var(--space-3); }
+.first-run .panel-head { display: block; }
+/* The owner's logo (docs/designs/logo/README.md): the whole fox, small, the file for the theme,
+   never recoloured; the files are bundled from there, not copied. */
+.brand-head { margin: 0; }
+.brand-line { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-heading); font-weight: var(--weight-strong); color: var(--text-primary); }
+.brand-logo { display: inline-block; width: var(--logo-width); height: var(--control); background: url('../../../docs/designs/logo/kyubi-light.svg') no-repeat center / contain; }
+[data-theme='dark'] .brand-logo { background-image: url('../../../docs/designs/logo/kyubi-dark.svg'); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .brand-logo { background-image: url('../../../docs/designs/logo/kyubi-dark.svg'); }
+}
+/* The first screens: the large fox, centred, the name under it. */
+.brand-hero { flex-direction: column; gap: var(--space-2); font-size: var(--size-h2); }
+.brand-hero .brand-logo { width: var(--logo-hero-width); height: var(--logo-hero-height); }
+.login > .brand-head { display: flex; justify-content: center; margin-bottom: var(--space-4); }
+.first-run .choice-cards { grid-template-columns: minmax(0, 1fr); }
+.step-why { margin: 0; align-self: center; }
+.stored-check input { accent-color: var(--accent-primary); }
+.recovery-key { font: var(--type-h2); font-family: var(--font-data); letter-spacing: 0.06em; margin: 0; overflow-wrap: anywhere; }
+.stored-check { display: flex; align-items: flex-start; gap: var(--space-2); min-height: var(--control); }
+@media print {
+  .first-run .acts, .first-run .step-foot, .first-run .stored-check, .first-run .help { display: none; }
+}
+
 /* V26 regions: plant at left, selected machine at right; Home reverses it. */
 .screen-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
 .view-tabs { display: flex; flex-wrap: wrap; gap: var(--space-4); border-bottom: var(--rule) solid var(--border-subtle); }
@@ -735,7 +760,7 @@ button.step-item:hover .t { color: var(--accent-primary); }
 .shell, .shell-ask-closed { grid-template-columns: var(--nav-rail) minmax(0, 1fr); grid-template-rows: var(--header-height) minmax(0, 1fr); min-height: 100vh; }
 .shell-ask-open { grid-template-columns: var(--nav-rail) minmax(0, 1fr) var(--ask-width); grid-template-rows: var(--header-height) minmax(0, 1fr); }
 .top-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-3); min-height: var(--header-height); padding: 0 var(--app-padding) 0 0; background: var(--bg-1); border-bottom: var(--rule) solid var(--border-subtle); position: sticky; top: 0; z-index: var(--layer-menu); }
-.top-bar .brand { width: var(--nav-rail); text-align: center; color: var(--text-primary); font-family: var(--font-heading); font-weight: var(--weight-strong); }
+.top-bar .brand { width: var(--nav-rail); display: flex; justify-content: center; color: var(--text-primary); font-family: var(--font-heading); font-weight: var(--weight-strong); }
 .crumb ol { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0; padding: 0 0 0 var(--space-4); color: var(--text-secondary); }
 .crumb li + li::before { content: '\00b7'; margin-inline-end: var(--space-2); color: var(--text-muted); }
 .crumb a { color: var(--text-secondary); font-weight: var(--weight-regular); }
@@ -929,3 +954,20 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 @media (max-width: 63.9375em) {
   .rules-split, .diff, .rule-history { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Kept: trends drawn by installed visualisers (Trends.tsx, visualisers/Slot.tsx). */
+.trends { display: grid; gap: var(--space-3); margin-block-end: var(--space-5); }
+.trend-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.trend-signals { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.trend-signals .chip { align-items: center; gap: var(--space-2); background: var(--bg-2); border-color: var(--edge-2); }
+.trend-signals .unit { color: var(--text-muted); font-family: var(--font-data); }
+.chip-remove { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; padding: 0; }
+.chip-remove:focus-visible { outline: var(--focus) solid var(--accent-primary); }
+.trend-add { display: flex; align-items: center; gap: var(--space-2); }
+.trend-saved { margin-inline-start: auto; }
+.trend-slots { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 20rem); gap: var(--space-4); }
+.trend-main, .trend-side { display: grid; gap: var(--space-3); align-content: start; }
+.visualiser-slot iframe { width: 100%; border: 0; display: block; }
+.trend-main .visualiser-slot iframe { height: 22rem; }
+.trend-side .visualiser-slot iframe { height: 22rem; }
+.trend-note { margin: 0; }

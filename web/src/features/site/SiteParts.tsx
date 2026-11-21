@@ -12,6 +12,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { en } from '../../strings/en';
 import { outputEnd, sourceEnd, tone } from './flow';
 import { Readings } from './Readings';
+import { Trends } from './Trends';
 
 const t = en.site;
 const s = en.source;
@@ -147,6 +148,7 @@ export function Kept({ view, at }: { readonly view: SourcesView; readonly at: nu
   const o = view.overview;
   const k = s.kept;
   return <>
+    <Trends />
     <div className="detail-head">
       <h2 className="detail-name">{k.log}<small>{k.here}</small></h2>
     </div>

@@ -286,6 +286,17 @@ pub enum LookQuery {
         /// The rule's identity.
         id: Name,
     },
+    /// Downsampled history of named signals over a range, from the trend read side.
+    Trend {
+        /// The signals, by exact source identity and address.
+        signals: Vec<crate::views::SignalRef>,
+        /// Range start, milliseconds since the epoch, inclusive.
+        from_ms: i64,
+        /// Range end, exclusive.
+        to_ms: i64,
+        /// About how many points per signal.
+        points: NonZeroUsize,
+    },
 }
 impl LookQuery {
     /// The page size a query asks for, so a transport can refuse one above its budget.
@@ -300,7 +311,9 @@ impl LookQuery {
             | Self::Unsure { limit, .. }
             | Self::UnknownWords { limit, .. } => Some(*limit),
             Self::ReadLog { query } => Some(query.limit),
-            Self::Status {}
+            // The trend read side applies its own points and signals limits from its settings.
+            Self::Trend { .. }
+            | Self::Status {}
             | Self::Health {}
             | Self::Lag {}
             | Self::Screens {}
@@ -407,6 +420,8 @@ pub enum LookReply {
     Rules(RulesView),
     /// One rule.
     Rule(Box<RuleView>),
+    /// Downsampled history.
+    Trend(crate::views::TrendView),
 }
 impl LookReply {
     /// Whether this reply answers `query`'s kind.
@@ -432,6 +447,7 @@ impl LookReply {
                 | (LookQuery::SetupChoices {}, Self::SetupChoices(_))
                 | (LookQuery::Rules {}, Self::Rules(_))
                 | (LookQuery::Rule { .. }, Self::Rule(_))
+                | (LookQuery::Trend { .. }, Self::Trend(_))
         )
     }
     /// Items in the reply's list or page.
@@ -453,6 +469,7 @@ impl LookReply {
             Self::SetupChoices(v) => v.schemas.len(),
             Self::Rules(v) => v.items.len(),
             Self::Rule(v) => v.versions.len().max(v.sites.len()),
+            Self::Trend(v) => v.series.len(),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }
     }

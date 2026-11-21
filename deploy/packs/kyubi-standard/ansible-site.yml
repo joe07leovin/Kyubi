@@ -1,0 +1,23 @@
+# Install Kyubi on the site's box and start it. Rendered by `kyubi deploy plan` for {{ site }}.
+# Run with the site's own Ansible: ansible-playbook -i inventory.yml site.yml
+# kyubi_package is the release's .deb or .rpm, copied from the release by the site.
+- name: Kyubi for {{ site }}
+  hosts: kyubi
+  become: true
+  vars:
+    kyubi_package: ""
+  tasks:
+    - name: The Kyubi package is installed
+      ansible.builtin.apt:
+        deb: "{{ lbrace }} kyubi_package {{ rbrace }}"
+      when: ansible_facts['os_family'] == 'Debian' and kyubi_package != ''
+    - name: The Kyubi package is installed (RPM)
+      ansible.builtin.dnf:
+        name: "{{ lbrace }} kyubi_package {{ rbrace }}"
+        disable_gpg_check: false
+      when: ansible_facts['os_family'] == 'RedHat' and kyubi_package != ''
+    - name: Kyubi starts with the machine and runs
+      ansible.builtin.systemd_service:
+        name: kyubi.service
+        enabled: true
+        state: started

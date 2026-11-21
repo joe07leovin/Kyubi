@@ -620,11 +620,14 @@ pub(crate) struct Ports {
     screens: Screens,
     now: Clock,
     tracker: Arc<Tracker>,
+    /// The trend read side (downsampled history per signal).
+    trend: Arc<crate::front_door_trend::TrendSide>,
     behaviour: Arc<kyubi_base::behaviour::Behaviour>,
     /// Confirmed rows whose behaviour asks for a new look, found at most once per stale
     /// period: mapping view, pack generation, when, rows.
     doubts: Mutex<Option<Doubts>>,
     _stop: mpsc::SyncSender<()>,
+    _trend_stop: mpsc::SyncSender<()>,
     access: AccessLog,
     prepared: Mutex<Option<Arc<Prepared>>>,
     reviews: Mutex<BTreeMap<[u8; 32], Pending>>,
@@ -677,6 +680,16 @@ impl Ports {
             stopped,
             owners.clone(),
         )?;
+        let (trend_stop, trend_stopped) = mpsc::sync_channel(1);
+        let trend = crate::front_door_trend::TrendSide::start(
+            config,
+            Duration::from_millis(screens.refresh_ms.get()),
+            kyubi_core::Limit::new(
+                u32::try_from(screens.follow_records.get()).unwrap_or(u32::MAX),
+            )?,
+            trend_stopped,
+            owners,
+        )?;
         let ports = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             config: config.to_owned(),
@@ -684,9 +697,11 @@ impl Ports {
             screens,
             now,
             tracker,
+            trend,
             behaviour,
             doubts: Mutex::new(None),
             _stop: stop,
+            _trend_stop: trend_stop,
             access,
             prepared: Mutex::new(None),
             reviews: Mutex::new(BTreeMap::new()),
@@ -723,6 +738,7 @@ impl Ports {
             act: None,
             move_data: None,
             rules: Some(self.clone()),
+            ask: None,
             link: None,
             link_admin: None,
         }
@@ -886,6 +902,9 @@ impl Ports {
                     source: names
                         .channel_of(envelope)
                         .map(|channel| channel.device.to_string()),
+                    address: names
+                        .channel_of(envelope)
+                        .map(|channel| channel.address.as_str().to_owned()),
                     point: l.point,
                     meaning: l.meaning,
                     value: l.value,
@@ -1065,6 +1084,15 @@ impl Ports {
             return Err(api::Error::Budget);
         }
         match query {
+            Q::Trend {
+                signals,
+                from_ms,
+                to_ms,
+                points,
+            } => self
+                .trend
+                .look(&signals, from_ms, to_ms, points)
+                .map(R::Trend),
             Q::Health {} => Ok(R::Health(api::Health {
                 state: api::HealthState::Healthy,
                 at_ms: (self.now)().get(),

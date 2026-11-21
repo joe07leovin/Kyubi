@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install wizard</title>
+<link rel="stylesheet" href="kyubi.css">
+<style>
+body { background: var(--bg-1); color: var(--fg-1); margin: 0; display: block !important; height: auto !important; overflow: auto !important; }
+.pg { max-width: 1240px; margin: 0 auto; padding: 28px 24px 48px; }
+.pg h1 { font-size: 22px; font-weight: 500; margin: 0 0 4px; }
+.pg .sub { color: var(--fg-2); font-size: 13px; margin-bottom: 22px; }
+.tabs2 { display:flex; gap: 2px; border-bottom: 1px solid var(--edge-2); margin-bottom: 22px; }
+.tabs2 a { padding: 8px 14px; font-size: 13px; color: var(--fg-2); text-decoration: none; border-radius: 6px 6px 0 0; cursor: pointer; }
+.tabs2 a.on { background: var(--sel-bg); color: var(--sel-fg); }
+.view { display: none; } .view.on { display: block; }
+.row4 { display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px; }
+.row3 { display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 16px; }
+.cap2 { font-size: 11px; color: var(--fg-3); margin: 0 0 6px; letter-spacing: .02em; }
+/* a native installer window */
+.win { border: 1px solid var(--edge-3); border-radius: 6px; background: var(--bg-1); overflow: hidden; display:flex; flex-direction:column; height: 330px; }
+.win .tb { display:flex; align-items:center; gap: 8px; padding: 7px 10px; background: var(--bg-2); border-bottom: 1px solid var(--edge-2); font-size: 12px; color: var(--fg-2); }
+.win .tb .k { width: 14px; height: 14px; border-radius: 3px; background: var(--fg-1); }
+.win .tb .dots { display:flex; gap:5px; } .win .tb .dots i { width:9px; height:9px; border-radius:50%; background: var(--edge-3); display:block; }
+.win .bd { flex:1; padding: 16px 16px 10px; font-size: 13px; line-height: 1.5; }
+.win .bd h3 { font-size: 15px; font-weight: 500; margin: 0 0 8px; }
+.win .bd p { margin: 0 0 8px; color: var(--fg-2); }
+.win .ft { display:flex; justify-content:flex-end; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--edge-2); background: var(--bg-2); }
+.opt { border: 1px solid var(--edge-2); background: var(--bg-2); border-radius: 5px; padding: 7px 9px; margin-bottom: 6px; font-size: 12px; }
+.opt b { font-weight: 500; display:block; font-size: 13px; color: var(--fg-1); }
+.opt span { color: var(--fg-2); }
+.opt.on { background: var(--sel-bg); border-color: var(--sel-bg); color: var(--sel-fg); }
+.opt.on b, .opt.on span { color: var(--sel-fg); }
+.bar { height: 6px; border-radius: 3px; background: var(--bg-3); overflow:hidden; margin: 14px 0 8px; }
+.bar i { display:block; height:100%; width: 64%; background: var(--blued); }
+.ok { color: var(--sage); }
+.mono2 { font-family: KMono, ui-monospace, monospace; font-size: 12px; }
+/* terminal */
+.term { border: 1px solid var(--edge-3); border-radius: 6px; background: var(--bg-2); padding: 14px 16px; font-family: KMono, ui-monospace, monospace; font-size: 12px; line-height: 1.7; white-space: pre; overflow: hidden; color: var(--fg-1); }
+.term .c { color: var(--fg-3); }
+.term .p { color: var(--blued); }
+/* browser wizard */
+.brw { border: 1px solid var(--edge-3); border-radius: 6px; overflow:hidden; background: var(--bg-1); height: 360px; display:flex; flex-direction:column; }
+.brw .url { padding: 6px 10px; background: var(--bg-2); border-bottom: 1px solid var(--edge-2); font-size: 11px; color: var(--fg-3); font-family: KMono, ui-monospace, monospace; }
+.brw .in { flex:1; display:grid; place-items:center; padding: 16px; }
+.brw .card { width: 100%; max-width: 300px; }
+.brw .n { font-size: 11px; color: var(--fg-3); }
+.brw h3 { font-size: 17px; font-weight: 500; margin: 4px 0 6px; }
+.brw p { font-size: 12px; color: var(--fg-2); margin: 0 0 10px; line-height: 1.5; }
+.fl2 { margin-bottom: 9px; } .fl2 label { display:block; font-size: 11px; color: var(--fg-2); margin-bottom: 3px; }
+.fl2 .input { display:block; }
+.key { font-family: KMono, ui-monospace, monospace; font-size: 13px; letter-spacing: .04em; border: 1px solid var(--edge-3); border-radius: 5px; padding: 9px; text-align:center; background: var(--bg-2); margin-bottom: 10px; }
+.chk { display:flex; gap:8px; align-items:flex-start; font-size: 12px; margin-bottom: 10px; color: var(--fg-1); }
+.chk i { width: 13px; height: 13px; border: 1px solid var(--edge-3); border-radius: 3px; flex: none; margin-top: 2px; background: var(--sel-bg); }
+.note2 { font-size: 12px; color: var(--fg-2); margin-top: 18px; max-width: 760px; line-height: 1.55; }
+.flow { display:flex; align-items:center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--fg-2); margin-bottom: 22px; }
+.flow span.s { border: 1px solid var(--edge-2); background: var(--bg-2); border-radius: 4px; padding: 3px 9px; color: var(--fg-1); }
+.flow span.a { color: var(--fg-3); }
+@media (max-width: 900px) { .row4, .row3 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="pg">
+  <h1>Installing Kyubi</h1>
+  <div class="sub">Small installers on each system ask one question. Everything else happens in one browser wizard that looks the same on every system. EXAMPLE.</div>
+  <div class="flow"><span class="s">Installer · role of this box</span><span class="a">→</span><span class="s">Service running</span><span class="a">→</span><span class="s">Browser · password</span><span class="a">→</span><span class="s">Recovery key</span><span class="a">→</span><span class="s">First site</span></div>
+
+  <nav class="tabs2">
+    <a class="on" data-v="win">Windows</a><a data-v="mac">macOS</a><a data-v="lin">Linux</a><a data-v="web">Browser wizard · every system</a>
+  </nav>
+
+  <section class="view on" id="win">
+    <div class="row4">
+      <div><div class="cap2">1 · Welcome</div><div class="win"><div class="tb"><span class="k"></span>Kyubi 0.9 Setup</div><div class="bd"><h3>Install Kyubi</h3><p>Kyubi runs as a Windows service and starts with this PC.</p><p>Program goes to <span class="mono2">C:\Program Files\Kyubi</span>. Your data goes to <span class="mono2">C:\ProgramData\Kyubi</span> and is kept when Kyubi is removed.</p><p>Signed by Kyubi · licence</p></div><div class="ft"><button class="btn">Cancel</button><button class="btn pri">Next</button></div></div></div>
+      <div><div class="cap2">2 · Role of this box · the one question</div><div class="win"><div class="tb"><span class="k"></span>Kyubi 0.9 Setup</div><div class="bd"><h3>What will this box do?</h3>
+        <div class="opt"><b>Edge collector</b><span>reads the plant, keeps the sealed log</span></div>
+        <div class="opt on"><b>Edge with screens</b><span>also the screens for people on site</span></div>
+        <div class="opt"><b>Central</b><span>joins many sites</span></div>
+        <div class="opt"><b>Everything</b><span>all of the above, one box</span></div>
+      </div><div class="ft"><button class="btn">Back</button><button class="btn pri">Install</button></div></div></div>
+      <div><div class="cap2">3 · Install</div><div class="win"><div class="tb"><span class="k"></span>Kyubi 0.9 Setup</div><div class="bd"><h3>Installing</h3><div class="bar"><i></i></div><p class="mono2">Registering the Kyubi service…</p><p><span class="ok">✓</span> Program in place<br><span class="ok">✓</span> Data folder, owner-only<br>· Service<br>· Keys in Windows protected storage</p></div><div class="ft"><button class="btn" disabled>Back</button><button class="btn pri" disabled>Next</button></div></div></div>
+      <div><div class="cap2">4 · Finish</div><div class="win"><div class="tb"><span class="k"></span>Kyubi 0.9 Setup</div><div class="bd"><h3>Kyubi is running</h3><p><span class="ok">✓</span> Service started</p><p>Open Kyubi to set your password, save your recovery key and set up your first site.</p><p class="mono2">https://edge-a:8443</p></div><div class="ft"><button class="btn">Close</button><button class="btn pri">Open Kyubi</button></div></div></div>
+    </div>
+    <div class="note2">Silent install for IT: <span class="mono2">Kyubi-Setup.exe /S /ROLE=edge-screen</span>. Uninstall removes the program and the service and keeps the data folder unless the person ticks "also delete my data".</div>
+  </section>
+
+  <section class="view" id="mac">
+    <div class="row4">
+      <div><div class="cap2">1 · Introduction</div><div class="win"><div class="tb"><span class="dots"><i></i><i></i><i></i></span>Install Kyubi</div><div class="bd"><h3>Install Kyubi</h3><p>Kyubi runs in the background (launchd) and starts with this Mac.</p><p>Data goes to <span class="mono2">/Library/Application Support/Kyubi</span> and is kept when Kyubi is removed.</p><p>Signed and notarised.</p></div><div class="ft"><button class="btn">Go Back</button><button class="btn pri">Continue</button></div></div></div>
+      <div><div class="cap2">2 · Role of this Mac</div><div class="win"><div class="tb"><span class="dots"><i></i><i></i><i></i></span>Install Kyubi</div><div class="bd"><h3>What will this Mac do?</h3>
+        <div class="opt"><b>Edge collector</b><span>reads the plant</span></div>
+        <div class="opt"><b>Edge with screens</b><span>plus screens on site</span></div>
+        <div class="opt on"><b>Central</b><span>joins many sites</span></div>
+        <div class="opt"><b>Everything</b><span>one box</span></div>
+      </div><div class="ft"><button class="btn">Go Back</button><button class="btn pri">Install</button></div></div></div>
+      <div><div class="cap2">3 · Installing</div><div class="win"><div class="tb"><span class="dots"><i></i><i></i><i></i></span>Install Kyubi</div><div class="bd"><h3>Installing</h3><div class="bar"><i></i></div><p><span class="ok">✓</span> Program in place<br><span class="ok">✓</span> Data folder<br>· Background service<br>· Keys in the Keychain</p></div><div class="ft"><button class="btn" disabled>Go Back</button><button class="btn pri" disabled>Continue</button></div></div></div>
+      <div><div class="cap2">4 · Summary</div><div class="win"><div class="tb"><span class="dots"><i></i><i></i><i></i></span>Install Kyubi</div><div class="bd"><h3>Kyubi is running</h3><p><span class="ok">✓</span> Started</p><p>Your browser opens Kyubi to finish set-up.</p><p class="mono2">https://mac-mini:8443</p></div><div class="ft"><button class="btn pri">Close</button></div></div></div>
+    </div>
+    <div class="note2">Comes as Kyubi.pkg inside Kyubi.dmg. For IT: <span class="mono2">sudo installer -pkg Kyubi.pkg -target /</span> with the role in a choices file.</div>
+  </section>
+
+  <section class="view" id="lin">
+    <div class="row3">
+      <div style="grid-column: span 2"><div class="cap2">Debian, Ubuntu, Raspberry Pi · the same on .rpm systems</div>
+<div class="term"><span class="p">$</span> sudo apt install ./kyubi_0.9.0_arm64.deb
+
+<span class="c">  Kyubi · what will this box do?</span>
+<span class="c">    1  Edge collector     reads the plant</span>
+<span class="c">    2  Edge with screens  plus screens on site</span>
+<span class="c">    3  Central            joins many sites</span>
+<span class="c">    4  Everything         one box</span>
+  Choose [2]: 2
+
+  ✓ program in /usr/lib/kyubi
+  ✓ data in /var/lib/kyubi  (kept on remove)
+  ✓ keys in the system keyring
+  ✓ service kyubi started
+
+  Finish set-up in a browser on any PC:
+    https://edge-a.local:8443
+  One-time code: 4821-7736</div></div>
+      <div><div class="cap2">Without questions, for IT and scripts</div>
+<div class="term"><span class="p">$</span> sudo KYUBI_ROLE=edge \
+    apt install -y ./kyubi.deb
+
+  ✓ service kyubi started
+  https://edge-a.local:8443
+  One-time code: 4821-7736</div>
+      <div class="note2" style="margin-top:12px">A Linux box often has no screen. The one-time code proves the person finishing set-up in a browser is the one who installed it.</div></div>
+    </div>
+  </section>
+
+  <section class="view" id="web">
+    <div class="row3">
+      <div><div class="cap2">1 · Your password</div><div class="brw"><div class="url">https://edge-a:8443/first-run</div><div class="in"><div class="card"><span class="n">1 of 3</span><h3>Make the first admin</h3><p>You can add more people later in Settings.</p>
+        <div class="fl2"><label>One-time code (Linux only)</label><span class="input">4821-7736</span></div>
+        <div class="fl2"><label>Your name</label><span class="input">Admin</span></div>
+        <div class="fl2"><label>Password</label><span class="input">••••••••••••</span></div>
+        <button class="btn pri">Next</button></div></div></div></div>
+      <div><div class="cap2">2 · Recovery key · install does not finish without it</div><div class="brw"><div class="url">https://edge-a:8443/first-run</div><div class="in"><div class="card"><span class="n">2 of 3</span><h3>Save your recovery key</h3><p>Everything Kyubi keeps is encrypted. If this box dies, this key opens your data on a new one. Kyubi cannot recover it for you.</p>
+        <div class="key">K7QF-2M9X-VR4D-8HTL-PW3C</div>
+        <div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn">Print set-up sheet</button><button class="btn">Save as file</button></div>
+        <div class="chk"><i></i>I have stored it somewhere safe, away from this box</div>
+        <button class="btn pri">Next</button></div></div></div></div>
+      <div><div class="cap2">3 · First site</div><div class="brw"><div class="url">https://edge-a:8443/first-run</div><div class="in"><div class="card"><span class="n">3 of 3</span><h3>Set up your first site</h3><p>About 15 minutes. Kyubi reads only; nothing is written to the plant.</p>
+        <div class="opt"><b>Start from a template</b><span>water, packaging, machining…</span></div>
+        <div class="opt on"><b>Found on your network</b><span>MQTT broker 10.0.0.9 · S7 PLC 10.0.1.11</span></div>
+        <div class="opt"><b>Ask Kyubi to help</b><span>say what you have</span></div>
+        <button class="btn pri">Set up a site →</button></div></div></div></div>
+    </div>
+    <div class="note2">Step 3 opens the existing set-up Form (setup.html). Leaving at step 3 is fine: next sign-in lands on "Set up your first site" (first-run.html).</div>
+  </section>
+</div>
+<script>
+document.querySelectorAll('.tabs2 a').forEach(a => a.addEventListener('click', () => {
+  document.querySelectorAll('.tabs2 a').forEach(x => x.classList.toggle('on', x === a));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === a.dataset.v));
+}));
+const v = new URLSearchParams(location.search).get('v');
+if (v) document.querySelector(`.tabs2 a[data-v="${v}"]`)?.click();
+</script>
+</body></html>

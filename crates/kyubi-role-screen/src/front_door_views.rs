@@ -330,6 +330,7 @@ impl Ports {
                     .and_then(|envelope| names.latest_of(envelope, policy.inspection))
                     .map(|l| api::ReadingView {
                         source: Some(row.device.clone()),
+                        address: Some(row.address.clone()),
                         point: l.point,
                         meaning: l.meaning,
                         value: l.value,

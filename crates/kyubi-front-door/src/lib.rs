@@ -3,6 +3,7 @@
 mod audit;
 mod deadline;
 mod encryption;
+mod first_run;
 mod health;
 mod identity;
 mod limiter;
@@ -21,5 +22,9 @@ pub mod fake;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_plant;
 
+#[cfg(test)]
+mod ask_tests;
+#[cfg(test)]
+mod first_run_tests;
 #[cfg(test)]
 mod tests;

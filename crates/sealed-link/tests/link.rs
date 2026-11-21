@@ -323,6 +323,7 @@ impl Installed {
                     act: None,
                     move_data: None,
                     rules: None,
+                    ask: None,
                 };
                 let server = kyubi_front_door::Server::bind(door, engine, Arc::new(credentials))
                     .await

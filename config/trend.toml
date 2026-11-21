@@ -1,0 +1,33 @@
+# The trend read side: per signal, buckets of min, max, average, last and count at each
+# resolution below, built from the sealed log. A site copy of this file beside the channel
+# configuration replaces it. Memory per signal is fixed by these numbers (48 bytes a bucket):
+# the defaults keep at most 2,496 buckets a signal, about 120 KB.
+
+# Each resolution: the bucket width, and how many of the newest buckets of that width are kept.
+# Widths must grow from one resolution to the next. A query uses the coarsest resolution that
+# still gives the number of points asked for, so its cost never grows with the range.
+[[resolution]]
+seconds = 10
+keep = 360        # the last hour
+
+[[resolution]]
+seconds = 60
+keep = 720        # the last 12 hours
+
+[[resolution]]
+seconds = 900
+keep = 672        # the last 7 days
+
+[[resolution]]
+seconds = 7200
+keep = 744        # the last 62 days
+
+[limits]
+# Most points a query may ask for per signal, and most signals in one query: sized so a full
+# answer fits the door's 1 MiB reply budget.
+max_points = 1000
+max_signals_per_query = 8
+# Most signals the read side follows; readings of further signals are counted, not kept.
+max_signals = 20000
+# Longest range a query may ask for, in days.
+max_range_days = 400

@@ -17,6 +17,8 @@ kyubi-rules-contract.workspace = true
 kyubi-wal.workspace = true
 kyubi-fs.workspace = true
 kyubi-process.workspace = true
+# Ask: the shared service (providers, request layout, retries, examples).
+kyubi-ask = { path = "../kyubi-ask" }
 kyubi-security.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true

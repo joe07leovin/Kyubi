@@ -48,18 +48,26 @@ pub struct Engine {
     pub move_data: Option<Arc<dyn MoveData>>,
     /// Reviewed rule changes (`/v1/rules/*`), under the context group's rights.
     pub rules: Option<Arc<dyn kyubi_engine_api::Rules>>,
+    /// Drafting rules from a sentence (Ask); a draft never runs.
+    pub ask: Option<Arc<dyn AskRules>>,
 }
-struct Shared {
-    settings: Settings,
-    engine: Engine,
-    identities: Identities,
-    limiter: Limiter,
-    clock: Arc<dyn Clock>,
-    calls: Arc<Semaphore>,
-    people: Vec<Arc<Semaphore>>,
-    connections: Arc<Semaphore>,
+pub(crate) struct Shared {
+    pub(crate) settings: Settings,
+    pub(crate) engine: Engine,
+    pub(crate) identities: Identities,
+    pub(crate) limiter: Limiter,
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) calls: Arc<Semaphore>,
+    pub(crate) people: Vec<Arc<Semaphore>>,
+    pub(crate) connections: Arc<Semaphore>,
     io_tasks: Arc<std::sync::atomic::AtomicUsize>,
     active_connections: Arc<std::sync::atomic::AtomicUsize>,
+    /// The first-run wizard and the sessions it and sign-in hand out, when supplied.
+    pub(crate) first_run: Option<Arc<crate::first_run::Door>>,
+    /// The person slot sessions share.
+    pub(crate) session_slot: usize,
+    /// The limiter slot the first-run and sign-in routes share.
+    pub(crate) first_run_slot: usize,
 }
 /// Ephemeral admission observations only; no engine work is retained in the door.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,11 +107,15 @@ impl Application {
         if identities.slots() > 1 && settings.limits.per_caller == settings.limits.in_flight {
             return Err(StartError::Settings);
         }
-        let people = (0..identities.slots())
+        // Two slots more than the configured people: one shared by sessions, one by the
+        // first-run and sign-in routes.
+        let session_slot = identities.slots();
+        let first_run_slot = session_slot + 1;
+        let people = (0..first_run_slot + 1)
             .map(|_| Arc::new(Semaphore::new(settings.limits.per_caller.get())))
             .collect();
         let limiter = Limiter::new(
-            identities.slots(),
+            first_run_slot + 1,
             settings.limits.calls_per_window,
             settings.limits.window_ms,
             clock.now_ms(),
@@ -122,8 +134,19 @@ impl Application {
                 connections,
                 io_tasks: Default::default(),
                 active_connections: Default::default(),
+                first_run: None,
+                session_slot,
+                first_run_slot,
             }),
         })
+    }
+    /// Open the first-run wizard and password sign-in (when the settings name `admin_role`).
+    #[must_use]
+    pub fn with_first_run(mut self, first_run: Arc<kyubi_security::first_run::FirstRun>) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.first_run = Some(Arc::new(crate::first_run::Door::new(first_run)));
+        }
+        self
     }
     /// The same routed checks used by the live server; the guarded listener is the public entrance.
     pub(crate) fn router(&self) -> Router {
@@ -164,11 +187,26 @@ impl Server {
         engine: Engine,
         provider: Arc<dyn CredentialProvider>,
     ) -> Result<Self, StartError> {
+        Self::bind_with(settings, engine, provider, None).await
+    }
+    /// The same, with the first-run wizard and password sign-in when `first_run` is given.
+    ///
+    /// # Errors
+    /// As [`Server::bind`].
+    pub async fn bind_with(
+        settings: Settings,
+        engine: Engine,
+        provider: Arc<dyn CredentialProvider>,
+        first_run: Option<Arc<kyubi_security::first_run::FirstRun>>,
+    ) -> Result<Self, StartError> {
         settings.validate()?;
         if engine.link.is_some() && settings.tls.as_ref().is_none_or(|t| t.client_ca.is_none()) {
             return Err(StartError::LinkEncryption);
         }
-        let application = Application::new(settings.clone(), engine, provider.as_ref())?;
+        let mut application = Application::new(settings.clone(), engine, provider.as_ref())?;
+        if let Some(first_run) = first_run {
+            application = application.with_first_run(first_run);
+        }
         let captured = settings.clone();
         let tls =
             tokio::task::spawn_blocking(move || encryption::capture(&captured, provider.as_ref()))
@@ -341,6 +379,14 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     if path == "/v1/link/admin" && method == Method::POST {
         return Ok((Group::SetUp, Phase::Apply));
     }
+    // Ask drafts a proposal (context); keeping it for approval changes nothing that runs.
+    match (path, method) {
+        ("/v1/ask/start" | "/v1/ask/draft", &Method::POST) => {
+            return Ok((Group::Context, Phase::Review));
+        }
+        ("/v1/ask/keep", &Method::POST) => return Ok((Group::Context, Phase::Apply)),
+        _ => {}
+    }
     let parts: Vec<_> = path.split('/').collect();
     if parts.len() != 4 || parts[1] != "v1" || method != Method::POST {
         return Err(Error::NotFound);
@@ -374,11 +420,23 @@ async fn handle(State(shared): State<Arc<Shared>>, request: Request) -> Response
     if request.uri().path() == "/v1/link" {
         return handle_link(shared, request).await;
     }
+    if crate::first_run::is_route(request.uri().path()) {
+        return crate::first_run::handle(shared, request).await;
+    }
     let mut caller = Caller::anonymous();
     let mut group = None;
     let mut phase = Phase::Transport;
     let result = crate::deadline::limit(shared.settings.limits.call_timeout_ms, async {
-        let identity = shared.identities.caller(request.headers())?;
+        // A configured token, else a session from the first-run wizard or sign-in.
+        let identity = match shared.identities.caller(request.headers()) {
+            Err(Error::Unauthorized) => shared
+                .first_run
+                .as_ref()
+                .and_then(|door| door.caller(request.headers(), shared.clock.now_ms()))
+                .map(|caller| (caller, shared.session_slot))
+                .ok_or(Error::Unauthorized)?,
+            other => other?,
+        };
         caller = identity.0;
         if request.uri().query().is_some() {
             return Err(Error::InvalidRequest);
@@ -570,6 +628,21 @@ async fn dispatch(
             .administer(caller, decode(&bytes)?)
             .await
             .map(Reply::LinkAdmin);
+    }
+    if let Some(step) = path.strip_prefix("/v1/ask/") {
+        let ask = shared.engine.ask.as_ref().ok_or(Error::Unsupported)?;
+        return match step {
+            "start" => ask.start(caller, decode(&bytes)?).await.map(Reply::Job),
+            "draft" => ask
+                .draft(caller, &decode(&bytes)?)
+                .await
+                .map(|d| Reply::Draft(Box::new(d))),
+            "keep" => ask
+                .keep(caller, &decode(&bytes)?)
+                .await
+                .map(|d| Reply::Draft(Box::new(d))),
+            _ => Err(Error::NotFound),
+        };
     }
     if path == "/v1/jobs/progress" {
         let job: JobHandle = decode(&bytes)?;

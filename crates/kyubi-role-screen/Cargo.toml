@@ -10,9 +10,13 @@ publish.workspace = true
 kyubi-context-contract.workspace = true
 kyubi-base = { path = "../kyubi-base" }
 kyubi-front-door.workspace = true
+# The first run: its state, the one-time code and the key port.
+kyubi-security.workspace = true
 kyubi-engine-api.workspace = true
 kyubi-context.workspace = true
 kyubi-core.workspace = true
+kyubi-profiler.workspace = true
+kyubi-trend.workspace = true
 kyubi-wal.workspace = true
 anyhow.workspace = true
 clap.workspace = true
