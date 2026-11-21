@@ -44,7 +44,6 @@ pub struct Selection {
     pub gaps: bool,
 }
 
-/// Runs `kyubi read` on the terminal.
 /// Where `read --since` starts: a length of time ago, or a record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Since {

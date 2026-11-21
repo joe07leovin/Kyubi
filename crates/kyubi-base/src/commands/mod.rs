@@ -1,3 +1,6 @@
 //! The command handlers: what the command line runs over the engine and its libraries.
-pub(crate) mod log_view;
-pub(crate) mod settings;
+pub mod adapter_settings;
+pub mod log_view;
+pub mod mapping_import;
+pub mod ontology_proposals;
+pub mod settings;

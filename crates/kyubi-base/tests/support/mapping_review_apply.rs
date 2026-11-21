@@ -145,7 +145,7 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
     let equivalent = import_dir.join("draft.csv");
     std::fs::write(&equivalent, &prepared.draft).unwrap();
     let imported = import_dir.join("mapping.csv");
-    crate::mapping_import::run_with_at(
+    crate::commands::mapping_import::run_with_at(
         &config,
         &crate::cli::MappingImportArgs {
             file: equivalent,

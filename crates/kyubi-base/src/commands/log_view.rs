@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use kyubi_wal::names::MANIFEST_FILE;
 
-pub(crate) fn read(
+/// Runs `kyubi read` on the terminal.
+pub fn read(
     config: &Path,
     args: &crate::cli::ReadArgs,
     owners: &kyubi_core::KindOwners,
@@ -105,7 +106,7 @@ pub(crate) fn read(
 }
 
 /// Runs `kyubi verify` on the terminal: fails (exit status 1) if the log is damaged.
-pub(crate) fn verify(
+pub fn verify(
     config: &Path,
     args: &crate::cli::VerifyArgs,
     owners: &kyubi_core::KindOwners,

@@ -11,7 +11,7 @@ mod business_preview;
 mod cert;
 pub mod channels;
 /// Command handlers apart from the engine library (refactor R1).
-mod commands;
+pub mod commands;
 pub mod deploy_folder;
 /// What the engine takes from outside (refactor R1).
 pub mod engine_ports;
@@ -315,7 +315,9 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         ),
         Some(Command::Adapters(args)) => adapters::command(&cli.config, args),
         Some(Command::Settings(args)) => commands::settings::command(&cli.config, args),
-        Some(Command::AdapterSettings(args)) => adapter_settings::command(&cli.config, args),
+        Some(Command::AdapterSettings(args)) => {
+            commands::adapter_settings::command(&cli.config, args)
+        }
         Some(Command::Status { json }) => status::status(&cli.config, *json, &registry, &clock),
         Some(Command::Open { by, setup_draft }) => workspace::ui::open_with_setup(
             &cli.config,
@@ -339,7 +341,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
                 Some(file) => file.clone(),
                 None => mapping_bundle::current(&state::store(&cli.config))?.mapping,
             };
-            mapping_import::check(
+            commands::mapping_import::check(
                 &cli.config,
                 &cli::MappingCheckArgs {
                     file,
@@ -430,19 +432,19 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             })
         }
         Some(Command::Mapping(MappingCommand::Check(args))) => {
-            mapping_import::check(&cli.config, args)
+            commands::mapping_import::check(&cli.config, args)
         }
         Some(Command::Mapping(MappingCommand::Import(args))) => {
-            mapping_import::run(&cli.config, args)
+            commands::mapping_import::run(&cli.config, args)
         }
         Some(Command::Mapping(MappingCommand::Review(args))) => {
             mapping_review::run(&cli.config, args)
         }
         Some(Command::Ontology(OntologyCommand::Proposals(args))) => {
-            ontology_proposals::run(&cli.config, args)
+            commands::ontology_proposals::run(&cli.config, args)
         }
         Some(Command::Ontology(OntologyCommand::RuleProposals(args))) => {
-            ontology_proposals::run_rule_proposals(&cli.config, args)
+            commands::ontology_proposals::run_rule_proposals(&cli.config, args)
         }
         Some(Command::Ontology(OntologyCommand::Show(args))) => {
             ontology_show::run(&cli.config, args)

@@ -71,7 +71,7 @@ fn stored_prefill(dir: &Path) -> PathBuf {
 }
 
 fn import(config: &Path, file: &Path, by: &str) {
-    kyubi_base::mapping_import::run_with_clock(
+    kyubi_base::commands::mapping_import::run_with_clock(
         config,
         &MappingImportArgs {
             allow_unprotected: false,

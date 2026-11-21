@@ -1700,7 +1700,7 @@ impl Ports {
         })?;
         // The same checks `mapping check` makes; a failing edit is refused at review.
         let mut problems = Vec::new();
-        let checked = kyubi_base::mapping_import::check_with(
+        let checked = kyubi_base::commands::mapping_import::check_with(
             &self.config,
             &kyubi_base::cli::MappingCheckArgs {
                 file: draft.clone(),
@@ -1835,7 +1835,7 @@ impl Ports {
     }
 
     fn store(&self, caller: &api::Caller, draft: &Path) -> Result<(), api::Error> {
-        let result = kyubi_base::mapping_import::run_with_clock(
+        let result = kyubi_base::commands::mapping_import::run_with_clock(
             &self.config,
             &kyubi_base::cli::MappingImportArgs {
                 allow_unprotected: false,
