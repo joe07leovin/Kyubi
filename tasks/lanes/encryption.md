@@ -48,7 +48,8 @@ key port later (the shipped provider is the OS secret store).
 | WAL: writer encrypts after the inner log rule; readers open after verifying; sealed() and Import keep ciphertext | kyubi-wal config / writer / reader / read | 73be9295 |
 | Wiring: `encryption.toml`, the ring beside the state store, installed at start; an opened envelope writes its sealed bytes | kyubi-base at_rest.rs, main; core `Envelope::opened` | 6fa63ab5 |
 | `kyubi keys` status / rotate / restore / encrypt-copy | at_rest.rs, cli.rs | c1c772c3 |
-| Overhead measured; tutorial 036 | at_rest_tests.rs | this commit |
+| Overhead measured; tutorial 036 | at_rest_tests.rs | 3cf770a2 |
+| Files at rest: status cache (read side), set-up draft, parquet exports (chunked); `kyubi keys open-file`; the rules log sealed | at_rest.rs, operations.rs, front_door_setup.rs, parquet_export.rs, kyubi-wal config | b3878121 |
 
 Measured (release, this cloud box, AES-256-GCM, 20 000 small records, two runs each):
 
@@ -68,6 +69,9 @@ about 1 % of one core at 10 000 readings/s. The Pi (ChaCha20) is the reviewer's 
 | Nonce reuse | random 96-bit per record; rotation (`rotate_days`) bounds records per key |
 | Mixed plaintext and encrypted records in one log | at_rest a_log_is_encrypted_then_sealed… |
 | An opened record never written onward in clear | at_rest an_opened_envelope_writes_its_sealed_bytes… |
+| A file at rest opened for another purpose, or changed | at_rest a_file_at_rest_opens_only_for_its_purpose… |
+| An export cut, with chunks swapped, or extended | at_rest an_export_is_encrypted_in_chunks… |
+| The rules log encrypted by mistake | at_rest the_rules_log_stays_sealed… |
 
 | # | Decision |
 | --- | --- |
@@ -75,5 +79,6 @@ about 1 % of one core at 10 000 readings/s. The Pi (ChaCha20) is the reviewer's 
 | 2 | The `Encrypted` kind is owned by kyubi-security; the core only gained generic hooks (to/from bytes, opened envelope, `belongs`, the table's `any`), under its size cap. |
 | 3 | One process-wide cipher, installed at start; configs built `sealed()` and Import logs (copies, replicas) keep ciphertext. |
 | 4 | Encryption is off without `encryption.toml` (existing sites unchanged); the first-run wizard turning it on for new installs is a follow-up. |
-| 5 | A log whose writer re-derives its sealed bytes (the rules runtime's deterministic tail check, on main-work/rules-runtime) must be built `sealed()` until the engine encrypts within its own chain. |
-| 6 | Read sides, settings, drafts and exports at rest are not in this lane (brief). |
+| 5 | The rules log is always built sealed (kyubi-wal), so the rules runtime's deterministic tail check holds when it merges; encrypting it waits for the engine to encrypt within its own chain. |
+| 6 | Read sides are rebuilt in memory from the (encrypted) logs; the ones kept on disk (the status cache) and the drafts (the set-up draft) are sealed whole; exports in chunks as written, so no plaintext touches disk. A person reads an export with `kyubi keys open-file`. |
+| 7 | Still plain: the stored mapping bundle and naming evidence (many readers; next), and settings files (configuration a person edits). |
