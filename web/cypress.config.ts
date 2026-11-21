@@ -19,11 +19,11 @@ export default defineConfig({
         if (browser.name === 'electron') { launch.preferences.width = 1600; launch.preferences.height = 1200; }
         return launch;
       });
-      // A screenshot named "<design>.built-<size>-<theme>" is the built picture kept beside its
+      // A screenshot named "<design>.built-[<part>-]<size>-<theme>" is the built picture kept beside its
       // design in docs/designs/v27, so a gate run refreshes the pictures a reviewer compares.
       on('after:screenshot', (details) => {
         const name = basename(details.path);
-        if (/^[a-z-]+\.built-\d+x\d+-(light|dark)\.png$/.test(name)) {
+        if (/^[a-z-]+\.built-([a-z0-9-]+-)?\d+x\d+-(light|dark)\.png$/.test(name)) {
           copyFileSync(details.path, new URL(`../docs/designs/v27/${name}`, import.meta.url));
         }
         return {};
