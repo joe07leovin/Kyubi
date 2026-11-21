@@ -1868,9 +1868,8 @@ fn the_engine_names_no_command() {
 
 /// Modules the engine reaches (by `crate::` paths) that still hold a command handler (they name
 /// `cli` or `role`). May only shrink; each handler moves to the command side (`commands/`).
-const ENGINE_REACHES_COMMANDS: [&str; 8] = [
+const ENGINE_REACHES_COMMANDS: [&str; 7] = [
     "adapter_settings",
-    "log_view",
     "mapping_export",
     "mapping_import",
     "mapping_review",

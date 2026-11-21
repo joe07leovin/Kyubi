@@ -8,7 +8,6 @@ use std::collections::{HashMap, VecDeque};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use anyhow::{Context as _, anyhow};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
@@ -22,7 +21,6 @@ use kyubi_wal::names::MANIFEST_FILE;
 use kyubi_wal::{LogMode, Manifest, OpenError, WalConfig, WalReader, open_read_only};
 
 use crate::channels::{Channels, DEFAULT_LOG_DIR};
-use crate::cli::{ReadArgs, Since, VerifyArgs};
 use crate::style::{self, Stream, Tone};
 use kyubi_adapter_contract::configuration::InspectionPolicy;
 
@@ -47,110 +45,46 @@ pub struct Selection {
 }
 
 /// Runs `kyubi read` on the terminal.
-pub fn read(config: &Path, args: &ReadArgs, owners: &kyubi_core::KindOwners) -> anyhow::Result<()> {
-    let settings = crate::settings::effective(config)?;
-    let policy = settings.presentation;
-    let history = args.mapping_history;
-    let dir = if history {
-        crate::mapping_history::dir_beside(&crate::state::store(config))
-    } else {
-        log_dir(config, args.log.as_deref())
-    };
-    if history && !dir.join(MANIFEST_FILE).exists() {
-        return Err(anyhow!(
-            "no mapping history at {}; it starts with the first `kyubi mapping import`",
-            dir.display()
-        ));
-    }
-    let reader = open_with_policy(&dir, settings.storage, owners)?;
-    let names = if history {
-        Names::default()
-    } else {
-        Names::load(config)
-    };
-    let selection = Selection {
-        last: args
-            .last
-            .or_else(|| args.since.is_none().then_some(policy.read_last.get())),
-        since: args.since,
-        tag: args.tag.clone(),
-        gaps: args.gaps,
-    };
-    let now = now();
-    let stdout = std::io::stdout();
-    let mut out = stdout.lock();
-    if !args.json && !history && args.log.is_none() {
-        for (owner, peers) in
-            crate::operations::peer_versions(config, settings.runtime.operations_max_bytes.get())
-        {
-            for peer in peers {
-                writeln!(
-                    out,
-                    "Peer {owner} | {}: {} (cached, not sealed history)",
-                    peer.label,
-                    peer.version.as_deref().unwrap_or("not announced")
-                )?;
-            }
-        }
-    }
-    let shown = match show_with_policy(
-        &reader,
-        &names,
-        &selection,
-        now,
-        args.json,
-        &mut out,
-        settings.inspection,
-    ) {
-        Ok(shown) => shown,
-        Err(e) if broken_pipe(&e) => return Ok(()),
-        Err(e) => return Err(e),
-    };
-    if let (Some(last), None) = (args.last, args.since)
-        && last == 0
-    {
-        return Ok(());
-    }
-    if args.follow {
-        let mut after = shown.last_seen;
-        let follow = Selection {
-            last: None,
-            since: None,
-            ..selection
+/// Where `read --since` starts: a length of time ago, or a record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Since {
+    /// Records stored this long ago or later.
+    Age(std::time::Duration),
+    /// This record and the ones after it.
+    Record(kyubi_core::SeqId),
+}
+
+impl std::str::FromStr for Since {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        let text = text.trim();
+        let wrong = || {
+            format!(
+                "`{text}` is not a length of time like 30s, 10m, 2h or 1d, nor a record number like 1200"
+            )
         };
-        loop {
-            std::thread::sleep(Duration::from_millis(policy.follow_ms.get()));
-            match follow_with_policy(
-                &reader,
-                &names,
-                &follow,
-                after,
-                args.json,
-                &mut out,
-                (policy.follow_name_width.get(), settings.inspection),
-            ) {
-                Ok(next) => after = next,
-                Err(e) if broken_pipe(&e) => return Ok(()),
-                Err(e) => return Err(e),
-            }
+        if let Ok(number) = text.parse::<u64>() {
+            return kyubi_core::SeqId::new(number)
+                .map(Self::Record)
+                .map_err(|_| "record numbers start at 1".to_owned());
         }
+        let split = text.char_indices().next_back().map_or(0, |(at, _)| at);
+        let (digits, unit) = text.split_at(split);
+        let seconds = match unit {
+            "s" => 1,
+            "m" => 60,
+            "h" => 3_600,
+            "d" => 86_400,
+            _ => return Err(wrong()),
+        };
+        let count: u64 = digits.parse().map_err(|_| wrong())?;
+        count
+            .checked_mul(seconds)
+            .map(|s| Self::Age(std::time::Duration::from_secs(s)))
+            .ok_or_else(wrong)
     }
-    Ok(())
 }
-
-/// Runs `kyubi verify` on the terminal: fails (exit status 1) if the log is damaged.
-pub fn verify(
-    config: &Path,
-    args: &VerifyArgs,
-    owners: &kyubi_core::KindOwners,
-) -> anyhow::Result<()> {
-    verify_to(
-        &log_dir(config, args.log.as_deref()),
-        &mut std::io::stdout(),
-        owners,
-    )
-}
-
 /// The log's folder: `--log` if given, else `[edge] log_dir` of the configuration, else
 /// `data/raw`. A configuration that cannot be read is not an error here; `read` says so itself.
 pub fn log_dir(config: &Path, given: Option<&Path>) -> PathBuf {
@@ -301,7 +235,7 @@ pub fn now() -> TimestampMs {
     TimestampMs::new(ms)
 }
 
-fn broken_pipe(error: &anyhow::Error) -> bool {
+pub(crate) fn broken_pipe(error: &anyhow::Error) -> bool {
     error
         .downcast_ref::<std::io::Error>()
         .is_some_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe)
@@ -1013,7 +947,7 @@ fn show(
         InspectionPolicy::default(),
     )
 }
-fn show_with_policy(
+pub(crate) fn show_with_policy(
     reader: &WalReader,
     names: &Names,
     selection: &Selection,
@@ -1049,7 +983,7 @@ fn show_with_policy(
 }
 
 /// One look for records after `after`, for `--follow`.
-fn follow_with_policy(
+pub(crate) fn follow_with_policy(
     reader: &WalReader,
     names: &Names,
     selection: &Selection,
@@ -1734,7 +1668,7 @@ mod tests {
         let recent = shown(
             &reader,
             &Selection {
-                since: Some(Since::Age(Duration::from_secs(1))),
+                since: Some(Since::Age(std::time::Duration::from_secs(1))),
                 ..all.clone()
             },
             false,

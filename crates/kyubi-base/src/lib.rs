@@ -407,8 +407,8 @@ fn run(program: role::Program) -> anyhow::Result<()> {
                 })
             },
         ),
-        Some(Command::Read(args)) => log_view::read(&cli.config, args, &owners),
-        Some(Command::Verify(args)) => log_view::verify(&cli.config, args, &owners),
+        Some(Command::Read(args)) => commands::log_view::read(&cli.config, args, &owners),
+        Some(Command::Verify(args)) => commands::log_view::verify(&cli.config, args, &owners),
         Some(Command::Cert(CertCommand::Create(args))) => {
             cert::create(&cli.config, args, |edge, policy| {
                 package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
