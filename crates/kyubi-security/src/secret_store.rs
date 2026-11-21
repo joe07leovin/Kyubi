@@ -2,7 +2,7 @@
 //! kept here, encrypted (ChaCha20-Poly1305) with a key file only this user can read, and only
 //! their reference (`<scheme>:<name>`) is kept anywhere else. A value is never returned to a
 //! caller except through `CredentialProvider::resolve` for the package that needs it.
-use kyubi_core::credentials::{CredentialError, CredentialProvider, SecretValue, reference_parts};
+use kyubi_credentials::{CredentialError, CredentialProvider, SecretValue, reference_parts};
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use std::{
     io::{self, Write as _},

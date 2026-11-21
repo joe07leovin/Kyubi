@@ -5,11 +5,9 @@ use crate::{
     workspace::{ReferenceBrowser, Screen, WorkspaceApp},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use kyubi_adapter_contract::operations::{Snapshot, StatusError};
 use kyubi_context::ports::WorkspaceIo;
-use kyubi_core::{
-    TimestampMs, WorkspaceReferenceKind,
-    operations::{Snapshot, StatusError},
-};
+use kyubi_core::{TimestampMs, WorkspaceReferenceKind};
 use ratatui::{
     Frame,
     layout::Rect,

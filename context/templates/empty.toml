@@ -1,0 +1,13 @@
+# A standard site template (pack: data). Sample names are EXAMPLE only; everything stays
+# editable in the set-up form. Reviewed by a plant engineer before it ships.
+id = "empty"
+label = "Empty"
+description = "Nothing filled in: choose a schema, sources and outputs yourself."
+sources = []
+outputs = []
+stack = []
+samples = []
+
+[card]
+icon = ["M3 3.5h10v9H3z"]
+tags = ["Empty"]

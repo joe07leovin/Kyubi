@@ -1,6 +1,6 @@
 //! Protocol-neutral onboarding actions. Storage and execution enter through ports.
 pub mod sources;
-use kyubi_core::adapter::{InstalledAdapter, PackageRepository, PackageReview};
+use kyubi_adapter_contract::adapter::{InstalledAdapter, PackageRepository, PackageReview};
 
 struct Pending {
     source: String,

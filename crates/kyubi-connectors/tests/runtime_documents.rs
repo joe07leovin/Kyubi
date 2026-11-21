@@ -36,7 +36,7 @@ fn installed_channel_declaration_uses_the_reviewed_document() {
         .output()
         .unwrap();
     assert!(output.status.success());
-    let emitted: kyubi_core::adapter::AdapterManifest =
+    let emitted: kyubi_adapter_contract::adapter::AdapterManifest =
         toml::from_str(std::str::from_utf8(&output.stdout).unwrap()).unwrap();
     assert_eq!(emitted.channel_setup.unwrap().label, "Site channel options");
 }

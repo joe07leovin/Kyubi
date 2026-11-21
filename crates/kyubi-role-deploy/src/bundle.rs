@@ -29,25 +29,6 @@ pub struct Request {
     pub starters: Vec<String>,
 }
 
-/// The folder of packs: the one given, else deploy/ beside the program, else the repository's.
-pub fn packs_folder(given: Option<PathBuf>) -> anyhow::Result<PathBuf> {
-    if let Some(folder) = given {
-        return Ok(folder);
-    }
-    let beside = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|p| p.join("deploy")));
-    if let Some(folder) = beside.filter(|f| f.join("packs").is_dir()) {
-        return Ok(folder);
-    }
-    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy");
-    ensure!(
-        repository.join("packs").is_dir(),
-        "no deploy packs found: put deploy/ beside the program or give --packs"
-    );
-    Ok(repository)
-}
-
 /// Render everything in memory: bundle path -> text.
 pub fn render(request: &Request) -> anyhow::Result<BTreeMap<PathBuf, String>> {
     let plan = request.plan.clone().checked()?;
@@ -194,7 +175,7 @@ pub fn plan_from_config(config: &Path) -> anyhow::Result<Plan> {
                 port,
                 secrets,
             };
-            if c.resource == kyubi_core::adapter::ResourceKind::Sink {
+            if c.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink {
                 outputs.push(e)
             } else {
                 sources.push(e)

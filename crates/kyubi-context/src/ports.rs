@@ -20,32 +20,38 @@ pub trait WorkspaceIo: Send {
     /// Begin loading desired numeric settings without blocking rendering.
     fn start_settings(
         &mut self,
-        _edit: Option<crate::configuration::SettingsEdit>,
+        _edit: Option<kyubi_adapter_contract::configuration::SettingsEdit>,
     ) -> Result<(), String> {
         Err("Settings unavailable".into())
     }
     /// Poll a configuration read or explicitly approved save.
-    fn poll_settings(&mut self) -> Option<Result<crate::configuration::SettingsView, String>> {
+    fn poll_settings(
+        &mut self,
+    ) -> Option<Result<kyubi_adapter_contract::configuration::SettingsView, String>> {
         None
     }
 
     /// Installed setup registrations; no vendor dispatch is owned by the UI.
-    fn setup_adapters(&self) -> Result<Vec<crate::connection_setup::SetupAdapter>, String> {
+    fn setup_adapters(
+        &self,
+    ) -> Result<Vec<kyubi_adapter_contract::connection_setup::SetupAdapter>, String> {
         Ok(Vec::new())
     }
     /// Registered component policy owners; this does not advertise installed ingress packages.
-    fn component_settings(&self) -> Result<Vec<crate::connection_setup::SetupAdapter>, String> {
+    fn component_settings(
+        &self,
+    ) -> Result<Vec<kyubi_adapter_contract::connection_setup::SetupAdapter>, String> {
         Ok(Vec::new())
     }
     /// Open the captured current policy through its declared owner.
     fn edit_component_settings(
         &mut self,
         _owner: &str,
-    ) -> Result<crate::connection_setup::SettingsEditor, String> {
+    ) -> Result<kyubi_adapter_contract::connection_setup::SettingsEditor, String> {
         Err("Component settings are unavailable in this workspace".into())
     }
     /// Take a preloaded, inactive settings-file candidate once. No test/approval is implied.
-    fn take_setup_draft(&mut self) -> Option<crate::connection_setup::SetupDraft> {
+    fn take_setup_draft(&mut self) -> Option<kyubi_adapter_contract::connection_setup::SetupDraft> {
         None
     }
     /// Start a new setup session, clearing any prior existing-connection target.
@@ -57,39 +63,47 @@ pub trait WorkspaceIo: Send {
     fn edit_connection_settings(
         &mut self,
         _connection: &crate::DeviceId,
-    ) -> Result<(crate::connection_setup::SetupDraft, Vec<String>), String> {
+    ) -> Result<
+        (
+            kyubi_adapter_contract::connection_setup::SetupDraft,
+            Vec<String>,
+        ),
+        String,
+    > {
         Err("Settings editing is unavailable for this connection".into())
     }
     /// Open settings for a stable source identity. Unsupported owners fail visibly.
     fn edit_source_settings(
         &mut self,
         _source: &crate::mapping_workspace::SignalKey,
-    ) -> Result<crate::connection_setup::SettingsEditor, String> {
+    ) -> Result<kyubi_adapter_contract::connection_setup::SettingsEditor, String> {
         Err("Source settings are unavailable for this adapter".into())
     }
     /// Begin a bounded, read-only test of these exact settings.
     fn start_setup_test(
         &mut self,
-        _draft: &crate::connection_setup::SetupDraft,
+        _draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
     ) -> Result<(), String> {
         Err("Adapter setup test unavailable".into())
     }
     /// Nonblocking test completion with structured, redacted details.
-    fn poll_setup_test(&mut self) -> Option<Result<crate::connection_setup::SetupReport, String>> {
+    fn poll_setup_test(
+        &mut self,
+    ) -> Option<Result<kyubi_adapter_contract::connection_setup::SetupReport, String>> {
         None
     }
     /// Review only successfully tested settings, binding the current workspace.
     fn review_setup_action(
         &self,
-        _draft: &crate::connection_setup::SetupDraft,
+        _draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
         _action: &str,
-    ) -> Result<crate::connection_setup::SetupReview, String> {
+    ) -> Result<kyubi_adapter_contract::connection_setup::SetupReview, String> {
         Err("Adapter preparation unavailable".into())
     }
     /// Execute only the exact explicitly reviewed local setup action.
     fn start_setup_action(
         &mut self,
-        _draft: &crate::connection_setup::SetupDraft,
+        _draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
         _action: &str,
         _digest: &str,
     ) -> Result<(), String> {
@@ -98,7 +112,7 @@ pub trait WorkspaceIo: Send {
     /// Poll local preparation independently of read-only connection testing.
     fn poll_setup_action(
         &mut self,
-    ) -> Option<Result<crate::connection_setup::SetupReport, String>> {
+    ) -> Option<Result<kyubi_adapter_contract::connection_setup::SetupReport, String>> {
         None
     }
     /// An explicitly approved local mutation must settle before normal UI quit.
@@ -108,14 +122,14 @@ pub trait WorkspaceIo: Send {
     /// Review only successfully tested settings, binding the current workspace.
     fn review_setup(
         &mut self,
-        _draft: &crate::connection_setup::SetupDraft,
-    ) -> Result<crate::connection_setup::SetupReview, String> {
+        _draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
+    ) -> Result<kyubi_adapter_contract::connection_setup::SetupReview, String> {
         Err("Adapter setup review unavailable".into())
     }
     /// Confirm the exact reviewed settings; host rechecks revision and policy.
     fn confirm_setup(
         &mut self,
-        _draft: &crate::connection_setup::SetupDraft,
+        _draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
         _digest: &str,
     ) -> Result<String, String> {
         Err("Adapter setup confirmation unavailable".into())
@@ -261,6 +275,6 @@ pub trait WorkbookFormat: Send + Sync {
         schema: &crate::mapping_schema::MappingSchema,
         data: &crate::mapping_workbook::WorkbookData,
         allowed: &crate::mapping_workbook::AllowedValues,
-        policy: kyubi_core::configuration::PresentationPolicy,
+        policy: kyubi_adapter_contract::configuration::PresentationPolicy,
     ) -> Result<Vec<u8>, WorkbookError>;
 }

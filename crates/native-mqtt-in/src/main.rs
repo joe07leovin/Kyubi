@@ -34,13 +34,13 @@ fn speed(args: &[String]) -> Result<Speed, String> {
             .ok_or_else(|| "--speed is max or a positive factor".into()),
     }
 }
-fn secret(variable: Option<&str>) -> Result<Option<kyubi_core::credentials::SecretValue>, String> {
+fn secret(variable: Option<&str>) -> Result<Option<kyubi_credentials::SecretValue>, String> {
     let Some(variable) = variable else {
         return Ok(None);
     };
     let value = std::env::var(variable).map_err(|_| format!("{variable} is not set"))?;
     let limit = std::num::NonZeroUsize::new(value.len().max(1)).ok_or("empty secret")?;
-    kyubi_core::credentials::SecretValue::new(value, limit)
+    kyubi_credentials::SecretValue::new(value, limit)
         .map(Some)
         .map_err(|_| "Invalid secret".into())
 }
@@ -74,8 +74,7 @@ async fn record(args: &[String]) -> Result<(), String> {
                 Some(vhost) => {
                     let text = format!("{vhost}:{}", user.expose());
                     let limit = std::num::NonZeroUsize::new(text.len()).ok_or("empty")?;
-                    kyubi_core::credentials::SecretValue::new(text, limit)
-                        .map_err(|_| "Invalid user")?
+                    kyubi_credentials::SecretValue::new(text, limit).map_err(|_| "Invalid user")?
                 }
                 None => user,
             };

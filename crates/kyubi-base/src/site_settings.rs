@@ -1,6 +1,6 @@
 //! `[edge] site` through the shared reviewed settings revision: a person (or enrolment) changes
 //! the site with `workspace settings export` / `apply`; the applied channels.toml is never edited.
-use kyubi_core::connection_setup::{
+use kyubi_adapter_contract::connection_setup::{
     ConfigurationSettingsOwner, SetupAdapter, SetupDeclaration, SetupDraft, SetupError,
 };
 

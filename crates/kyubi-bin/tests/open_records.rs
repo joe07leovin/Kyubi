@@ -44,6 +44,7 @@ fn a_log_sealed_before_open_records_reads_back_byte_for_byte() {
         .into_iter()
         .chain(kyubi_context_contract::owners())
         .chain(kyubi_history_contract::owners())
+        .chain(kyubi_adapter_contract::owners())
         .collect();
     let mut envelopes = Vec::new();
     for line in text.lines() {

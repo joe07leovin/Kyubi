@@ -177,7 +177,12 @@ impl<L: LogStore> BusinessCoordinator<L> {
     /// Aggregate retained parameters default to the shared business payload bound.
     /// Use an explicit budget when the deployment needs more retained data.
     pub async fn open(store: L, limits: LedgerLimits) -> Result<Self, CoordinatorError> {
-        Self::open_bounded(store, limits, kyubi_core::submission::MAX_PAYLOAD_BYTES).await
+        Self::open_bounded(
+            store,
+            limits,
+            kyubi_adapter_contract::submission::MAX_PAYLOAD_BYTES,
+        )
+        .await
     }
     /// Opens with deployment-configured identity and aggregate parameter bounds.
     /// Replays exceeding either bound fail closed without evicting old identities.

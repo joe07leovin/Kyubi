@@ -1,8 +1,8 @@
-//! The ports (ADR 0001, ADR 0004). Adapters in other crates implement them;
+//! The ports (ADR 0001, ADR 0004). Other crates implement them;
 //! the composition root wires them together.
 //!
 //! All ports are object-safe so the composition root can hold them as trait objects.
-//! None of them names a runtime: streams are `futures_core::Stream`, futures
+//! None of them names an async executor: streams are `futures_core::Stream`, futures
 //! are `std` futures, and async methods use `async_trait` so they stay usable
 //! as `dyn` traits.
 
@@ -56,7 +56,7 @@ pub trait Source: Send {
     /// Opens the session with the device or broker.
     ///
     /// # Errors
-    /// The adapter cannot establish the source session.
+    /// The source session cannot be established.
     async fn connect(&mut self) -> Result<(), SourceError>;
 
     /// Streams readings and gaps as they happen, after [`Source::connect`]
@@ -126,7 +126,7 @@ pub trait LogReplay: Send {
 }
 
 /// Supplies independent read handles to concurrent consumers of one log.
-/// Storage ownership and handle sharing remain in the storage adapter.
+/// Storage ownership and handle sharing remain in the storage implementation.
 pub trait LogReplaySource: Send + Sync {
     /// A reader with the same verified visibility as this source.
     fn reader(&self) -> Box<dyn LogReplay>;
@@ -231,7 +231,7 @@ pub trait RowReader: Send + Sync {
     async fn head(&self) -> Result<Option<ChainHead>, ReadError>;
 }
 
-/// Receives alarms raised by adapters.
+/// Receives alarms raised by the implementations of these ports.
 ///
 /// `raise` must never block and never fail: an implementation hands the alarm
 /// off through a bounded queue and counts what it has to drop. Collapsing of
@@ -242,7 +242,7 @@ pub trait AlarmSink: Send + Sync {
 }
 
 /// Data out: takes sealed records out of the log to another system
-/// (ADR 0011). Defined with the first Sink, Kokonoe (M6 step 4).
+/// (ADR 0011). Defined with the first Sink (M6 step 4).
 ///
 /// A Sink reads through [`LogReplay`] only and keeps its own position
 /// outside the log; it never writes the log, so a failing Sink cannot slow
@@ -306,7 +306,7 @@ pub struct WorkspaceStoragePaths {
 }
 
 /// Inputs for a proposed connection. The trust directory is a reference to
-/// existing certificate material and does not carry credentials.
+/// existing certificate material and does not carry secrets.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct ConnectionPreviewDraft {
     /// Proposed connection identifier.

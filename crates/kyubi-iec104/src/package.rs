@@ -6,8 +6,7 @@ use crate::{
     tls::{self, Profile},
 };
 use async_trait::async_trait;
-use kyubi_core::{
-    GapCause, Hash32,
+use kyubi_adapter_contract::{
     adapter::{
         AdapterManifest, EntryPoint, MANIFEST_FILE, PACKAGE_VERSION, PackageFile, ReadCapability,
         ResourceKind, package_path,
@@ -18,6 +17,7 @@ use kyubi_core::{
     connection_setup::{SetupDraft, SetupReport},
     operations::LinkState,
 };
+use kyubi_core::{GapCause, Hash32};
 use kyubi_security::{Action, ObservedMaterial, Preparation};
 use kyubi_source_process::server::{Backend, EventsBudget, Limits, ReplyBudget, RequestContext};
 use std::{
@@ -29,7 +29,7 @@ use tokio::time::Instant;
 
 /// Installed implementation identity, independent of the source namespace.
 /// Package-owned far-side version declarations.
-pub fn compatibility() -> Result<kyubi_core::adapter_versions::Compatibility, String> {
+pub fn compatibility() -> Result<kyubi_adapter_contract::adapter_versions::Compatibility, String> {
     kyubi_source_process::data::json(
         "versions.json",
         include_str!("../../../connectors/native-iec104/versions.json"),
@@ -234,17 +234,17 @@ impl Active {
 
                         self.pending.push_back(WireEvent::Reading {
                             selected: channel.clone(),
-                            sample: WireSample {
+                            sample: kyubi_clr::seal::wire_sample(
                                 channel,
-                                payload: object.payload,
-                                source_time_ms: object.time,
-                                quality: Some(if cot & codec::COT_TEST_FLAG != 0 {
+                                object.payload,
+                                object.time,
+                                Some(if cot & codec::COT_TEST_FLAG != 0 {
                                     kyubi_core::QualityClass::Uncertain.code()
                                 } else {
                                     object.quality.code()
                                 }),
-                                status: Some(u32::from(object.status)),
-                            },
+                                Some(u32::from(object.status)),
+                            ),
                         });
                     }
                 }
@@ -700,7 +700,7 @@ fn security_failure(error: kyubi_security::Error) -> SourceFailure {
 }
 #[async_trait]
 impl Backend for Native {
-    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+    fn peer_versions(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         compatibility().map(|v| v.unannounced()).unwrap_or_default()
     }
     async fn handle(&mut self, op: SourceOperation, ctx: RequestContext) -> SourceResult {

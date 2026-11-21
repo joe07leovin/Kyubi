@@ -1,6 +1,7 @@
 //! Async log integration over existing ports. Replay has no writer parameter.
 use crate::{model::Model, runtime::Engine};
-use kyubi_core::{Envelope, Limit, LogId, LogStore, Record, RowReader, SeqId, retry::Clock};
+use kyubi_core::{Envelope, Limit, LogId, LogStore, Record, RowReader, SeqId};
+use kyubi_retry::Clock;
 use kyubi_rules_contract::rules::{Position, RulesRecord, Tick};
 use std::{collections::BTreeMap, sync::Arc};
 

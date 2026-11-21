@@ -235,6 +235,78 @@ fn choices(ports: &Ports) -> api::SetupChoices {
 }
 
 #[test]
+fn the_shipped_and_own_templates_are_offered_and_a_template_sets_the_schema_and_stack() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    // The site's own template, beside the configuration, and one that refers to a missing pack.
+    let own = config.parent().unwrap().join("templates");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("ours.toml"), "id = \"ours\"\nlabel = \"Our plant\"\ndescription = \"Ours\"\nschema = \"isa95\"\nstack = [\"historian\"]\n").unwrap();
+    std::fs::write(
+        own.join("broken.toml"),
+        "id = \"broken\"\nlabel = \"Broken\"\ndescription = \"x\"\nschema = \"no-such-pack\"\n",
+    )
+    .unwrap();
+    let ports = ports(&config);
+    let offered = choices(&ports).templates;
+    let ids: Vec<_> = offered.iter().map(|t| t.id.as_str()).collect();
+    for id in [
+        "water-wastewater",
+        "packaging-line",
+        "discrete-machining",
+        "utilities-energy",
+        "buildings-hvac",
+        "empty",
+        "ours",
+    ] {
+        assert!(ids.contains(&id), "{id} not offered: {ids:?}");
+    }
+    assert!(!ids.contains(&"broken"));
+    let water = offered.iter().find(|t| t.id == "water-wastewater").unwrap();
+    assert!(water.card.as_ref().is_some_and(|c| !c.icon.is_empty()));
+    let alice = person("alice");
+    run(async {
+        // A template with another schema than its own is refused; its own is taken.
+        let wrong = api::SetupEdit::Template {
+            id: "ours".into(),
+            schema: Some("isa51".into()),
+        };
+        assert_eq!(
+            step(&ports, &alice, wrong).await.unwrap_err(),
+            api::Error::NotFound
+        );
+        let take = api::SetupEdit::Template {
+            id: "ours".into(),
+            schema: Some("isa95".into()),
+        };
+        step(&ports, &alice, take).await.unwrap();
+        let held = draft(&ports).draft;
+        assert_eq!(
+            (held.template.as_deref(), held.schema.as_deref()),
+            (Some("ours"), Some("isa95"))
+        );
+        // Only the template's own starters.
+        let alien = api::SetupEdit::Stack {
+            starters: vec!["dashboards".into()],
+        };
+        assert_eq!(
+            step(&ports, &alice, alien).await.unwrap_err(),
+            api::Error::NotFound
+        );
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::Stack {
+                starters: vec!["historian".into()],
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(draft(&ports).draft.stack, vec!["historian".to_owned()]);
+    });
+}
+
+#[test]
 fn the_schema_step_offers_the_configured_packs_with_their_levels_and_keeps_the_choice() {
     let dir = TempDir::new().unwrap();
     let config = config_in(dir.path());
@@ -280,11 +352,20 @@ fn the_schema_step_offers_the_configured_packs_with_their_levels_and_keeps_the_c
 /// One installed source package that declares an address and a password reference. Its file is
 /// metadata only: a test or browse launches nothing that can answer.
 fn install_reader(config: &Path, dir: &Path) {
-    use kyubi_core::{adapter::*, connection_setup::*};
+    install_reader_with(config, dir, None);
+}
+
+/// The same, carrying a card file (its picture and tags) when given.
+fn install_reader_with(config: &Path, dir: &Path, presentation: Option<&str>) {
+    use kyubi_adapter_contract::{adapter::*, connection_setup::*};
     let artifact = dir.join("reader.bin");
     std::fs::write(&artifact, b"metadata fixture, never executed").unwrap();
     let candidate = dir.join("reader-candidate");
-    kyubi_config::packages::qualification::native_candidate(
+    let documents: Vec<(&str, &str)> = presentation
+        .map(|text| (crate::presentation::KEY, text))
+        .into_iter()
+        .collect();
+    kyubi_config::packages::qualification::native_candidate_with_data(
         &candidate,
         &artifact,
         |path, sha256, bytes| {
@@ -302,9 +383,9 @@ fn install_reader(config: &Path, dir: &Path) {
                 id: "fixture-reader".into(),
                 label: "Fixture reader".into(),
                 description: "Reads nothing; metadata only".into(),
-                device_identity: vec![kyubi_core::device_identity::Part {
+                device_identity: vec![kyubi_adapter_contract::device_identity::Part {
                     field: "host".into(),
-                    kind: kyubi_core::device_identity::Kind::NetworkHost,
+                    kind: kyubi_adapter_contract::device_identity::Kind::NetworkHost,
                     first_before: None,
                 }],
                 actions: vec![],
@@ -336,6 +417,7 @@ fn install_reader(config: &Path, dir: &Path) {
             );
             Ok(manifest)
         },
+        &documents,
     )
     .unwrap();
     kyubi_config::packages::qualification::install_candidate(
@@ -343,6 +425,47 @@ fn install_reader(config: &Path, dir: &Path) {
         &candidate,
     )
     .unwrap();
+}
+
+#[test]
+fn a_package_shows_its_own_picture_and_tags_and_an_unsafe_one_shows_none() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    install_reader_with(
+        &config,
+        dir.path(),
+        Some("icon = [\"M3 3.5h10v9H3z\"]\ntags = [\"Plant\", \"Poll\"]\n"),
+    );
+    let door = ports(&config);
+    let reader = choices(&door)
+        .adapters
+        .into_iter()
+        .find(|a| a.id == "fixture-reader")
+        .unwrap();
+    assert_eq!(
+        reader.presentation,
+        Some(api::Presentation {
+            icon: vec!["M3 3.5h10v9H3z".into()],
+            tags: vec!["Plant".into(), "Poll".into()],
+        })
+    );
+
+    // A package whose picture carries markup is still offered, without a picture.
+    let other = TempDir::new().unwrap();
+    let config = config_in(other.path());
+    install_reader_with(
+        &config,
+        other.path(),
+        Some("icon = [\"M0 0\\\"/><script>alert(1)</script>\"]\n"),
+    );
+    let door = ports(&config);
+    let reader = choices(&door)
+        .adapters
+        .into_iter()
+        .find(|a| a.id == "fixture-reader")
+        .unwrap();
+    assert_eq!(reader.presentation, None);
+    assert_eq!(reader.setup.label, "Fixture reader");
 }
 
 fn edit_it(view: api::Digest, edit: api::SetupEdit) -> api::SetupChange {

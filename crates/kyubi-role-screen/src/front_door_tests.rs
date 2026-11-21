@@ -788,14 +788,30 @@ fn machines_follow_the_selected_owner_level_and_parent_without_measure_leaves() 
         (owner.id.clone(), (owner.clone(), Some(parent))),
         (leaf.id.clone(), (leaf, Some(owner.clone()))),
     ]);
-    let machines = views::machine_inventory(&nodes, &channels);
+    // Its signals come from two sources; each is named once.
+    let row = |device: &str, address: &str| RawMappingRow {
+        device: device.into(),
+        address: address.into(),
+        ..RawMappingRow::default()
+    };
+    let rows = vec![
+        row("press-b", "D:1"),
+        row("press-a", "D:2"),
+        row("press-b", "D:3"),
+    ];
+    let bindings = HashMap::from([(owner.id.clone(), vec![0, 1, 2])]);
+    let machines = views::machine_inventory(&nodes, &channels, &bindings, &rows);
     assert_eq!(machines.len(), 1);
+    assert_eq!(
+        machines[0].sources,
+        vec!["press-a".to_owned(), "press-b".to_owned()]
+    );
     assert_eq!(machines[0].node.id, owner.id);
     assert_eq!(machines[0].place, "Custom place");
     assert_eq!(machines[0].kind.as_deref(), Some("press"));
     assert_eq!(machines[0].schema, channels.context.pack.id);
     channels.context.pack.owner_level = None;
-    assert!(views::machine_inventory(&nodes, &channels).is_empty());
+    assert!(views::machine_inventory(&nodes, &channels, &bindings, &rows).is_empty());
 }
 
 #[test]
@@ -862,6 +878,11 @@ fn a_confirmed_measure_is_joined_by_tag_with_its_parent_unit_and_latest_value() 
         assert_eq!(inventory.total, 1);
         assert_eq!(inventory.page.items[0].node.id, owner.node.id);
         assert!(inventory.page.next.is_none());
+        // Where it comes from, and its newest reading.
+        assert_eq!(inventory.page.items[0].sources, vec![tag.device.clone()]);
+        let last = inventory.page.items[0].last.as_ref().unwrap();
+        assert_eq!(last.value.as_deref(), Some("41"));
+        assert_eq!(last.address.as_deref(), Some(tag.address.as_str()));
         let leaf = prepared
             .nodes
             .iter()
@@ -904,7 +925,7 @@ fn a_confirmed_measure_is_joined_by_tag_with_its_parent_unit_and_latest_value() 
 
 #[test]
 fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_credentials() {
-    use kyubi_core::{adapter::*, connection_setup::*, installed_sources::*};
+    use kyubi_adapter_contract::{adapter::*, connection_setup::*, installed_sources::*};
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());
     let mut channels = kyubi_base::workspace::load(&config).unwrap();
@@ -919,9 +940,9 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
                 id: "independent-fixture".into(),
                 label: "Independent transport".into(),
                 description: "Metadata only".into(),
-                device_identity: vec![kyubi_core::device_identity::Part {
+                device_identity: vec![kyubi_adapter_contract::device_identity::Part {
                     field: "endpoint".into(),
-                    kind: kyubi_core::device_identity::Kind::NetworkHost,
+                    kind: kyubi_adapter_contract::device_identity::Kind::NetworkHost,
                     first_before: None,
                 }],
                 actions: vec![],
@@ -997,6 +1018,7 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
         &config,
         &channels,
         kyubi_base::settings::bootstrap().packages,
+        &HashMap::new(),
     )
     .unwrap();
     let metadata = &profiles["source-a"];
@@ -1022,7 +1044,8 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
             views::profiles(
                 &config,
                 &channels,
-                kyubi_base::settings::bootstrap().packages
+                kyubi_base::settings::bootstrap().packages,
+                &HashMap::new()
             )
             .unwrap()["source-a"]
                 .address
@@ -1737,6 +1760,161 @@ fn signal_ref(i: usize) -> api::SignalRef {
 }
 
 #[test]
+fn writes_are_answered_from_the_gateway_settings_and_its_write_log_read_only() {
+    use kyubi_command_contract::command::{
+        CommandAudit, CommandContext, CommandId, CommandRequest,
+    };
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    // Without a gateway on this box: no points, nothing waiting.
+    let bare = TempDir::new().unwrap();
+    let none = ports(&stored_prefill(bare.path()));
+    let api::LookReply::Writes(empty) = none.look_now(api::LookQuery::Writes {}, budget()).unwrap()
+    else {
+        panic!("not a writes reply");
+    };
+    assert!(empty.points.is_empty() && empty.waiting.is_empty() && empty.last.is_empty());
+    // A gateway beside the configuration, its write log in its own folder.
+    let write_dir = dir.path().join("gateway-write");
+    let screens = include_str!("../../../config/screens.toml")
+        .replace("gateway = \"\"", "gateway = \"gateway.toml\"");
+    std::fs::write(config.parent().unwrap().join("screens.toml"), screens).unwrap();
+    std::fs::write(
+        config.parent().unwrap().join("gateway.toml"),
+        format!(
+            "edge = \"edge-test\"\nwrite_dir = {:?}\npassword = \"env:NEVER_SHOWN\"\napprovers = [\"operator-b\"]\n[[points]]\nalias = \"speed-sp\"\ndevice = \"pump-1\"\nendpoint = \"127.0.0.1:1883\"\naddress = \"pump-1/speed_sp\"\nminimum = -100\nmaximum = 100\nmax_step = 10\nttl_ms = 600000\nobservation_age_ms = 60000\nwrite_timeout_ms = 5000\nconfirmation_timeout_ms = 5000\n",
+            write_dir.display().to_string()
+        ),
+    )
+    .unwrap();
+    run(async {
+        std::fs::create_dir_all(&write_dir).unwrap();
+        let cfg = WalConfig::builder(
+            &write_dir,
+            LogId::write(EdgeId::new("edge-test").unwrap()),
+            LogMode::Sealing,
+            Arc::new(kyubi_base::log_view::NoAlarms),
+        )
+        .build()
+        .unwrap();
+        let mut wal = WalWriter::<Sealing>::open(cfg).await.unwrap();
+        let request = CommandRequest::new(
+            CommandId::new("w-1").unwrap(),
+            SourceChannel {
+                device: DeviceId::new("pump-1").unwrap(),
+                adapter: "kyubi-sparkplug-write".into(),
+                address: ChannelAddress::new("pump-1/speed_sp").unwrap(),
+                encoding: PayloadEncoding::I16Be,
+            },
+            -5,
+            CommandContext {
+                by: kyubi_core::ActorId::new("consumer-a").unwrap(),
+                issued_at: TimestampMs::new(AT - 1_000),
+                received_at: TimestampMs::new(AT - 1_000),
+                expires_at: TimestampMs::new(AT + 60_000),
+                reason: "slow down for the change-over".into(),
+                policy: kyubi_core::Hash32::from_bytes([7; 32]),
+            },
+        )
+        .unwrap();
+        wal.append(vec![Record::of(&CommandAudit::requested(request)).unwrap()])
+            .await
+            .unwrap();
+        wal.close().await.unwrap();
+        let ports = ports(&config);
+        let view = tokio::time::timeout(Duration::from_secs(60), async {
+            loop {
+                let api::LookReply::Writes(view) =
+                    ports.look_now(api::LookQuery::Writes {}, budget()).unwrap()
+                else {
+                    panic!("not a writes reply");
+                };
+                if !view.waiting.is_empty() {
+                    break view;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the write log was not followed");
+        assert_eq!(view.points.len(), 1);
+        assert_eq!(
+            (view.points[0].minimum, view.points[0].maximum),
+            (-100, 100)
+        );
+        assert_eq!(view.approvers, 1);
+        assert_eq!(view.waiting[0].value, -5);
+        assert_eq!(view.waiting[0].by, "consumer-a");
+        assert!(
+            !serde_json::to_string(&view)
+                .unwrap()
+                .contains("NEVER_SHOWN")
+        );
+    });
+}
+
+#[test]
+fn flows_and_the_log_account_are_answered_from_the_sealed_log() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    run(async {
+        let ports = ports(&config);
+        // Two minutes of readings, 10 a second, up to the door's clock.
+        let records: Vec<Record> = (0..1200_i64)
+            .map(|n| {
+                let mut record = reading(1, 1, None);
+                if let Record::RawPayload(r) = &mut record {
+                    r.t_wall = TimestampMs::new(AT - 120_000 + n * 100);
+                }
+                record
+            })
+            .collect();
+        seal(&config, records).await;
+        let view = tokio::time::timeout(Duration::from_secs(60), async {
+            loop {
+                let api::LookReply::Flows(view) =
+                    ports.look_now(api::LookQuery::Flows {}, budget()).unwrap()
+                else {
+                    panic!("not a flows reply");
+                };
+                if view
+                    .sources
+                    .first()
+                    .is_some_and(|s| s.last_reading_ms == Some(AT - 100))
+                {
+                    break view;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the flows read side did not follow the log");
+        let source = &view.sources[0];
+        assert_eq!(source.source, channel(1).device.as_str());
+        // The shipped window is 60 s: 600 readings in it.
+        assert_eq!((source.window_readings, source.window_s), (600, 60));
+        assert_eq!((source.reconnects_24h, source.gaps_24h), (0, 0));
+        assert_eq!(view.at_ms, AT);
+        assert_eq!(view.not_tracked, 0);
+        // The same follower keeps the log's own account.
+        let api::LookReply::Kept(kept) = ports.look_now(api::LookQuery::Kept {}, budget()).unwrap()
+        else {
+            panic!("not a kept reply");
+        };
+        assert_eq!(kept.records, 1200);
+        assert_eq!(
+            kept.kinds,
+            vec![api::KeptKind {
+                kind: "RawPayload".into(),
+                records: 1200
+            }]
+        );
+        assert_eq!(kept.head.map(|h| h.id), Some(1200));
+        assert_eq!(kept.check, api::ChainCheck::Holds { from: 1 });
+    });
+}
+
+#[test]
 fn trend_history_is_answered_from_the_sealed_log_and_hostile_queries_are_refused() {
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());
@@ -1820,3 +1998,5 @@ fn trend_history_is_answered_from_the_sealed_log_and_hostile_queries_are_refused
 
 #[path = "front_door_rules_tests.rs"]
 mod rules;
+#[path = "front_door_schemas_tests.rs"]
+mod schemas;

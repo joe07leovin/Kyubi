@@ -63,7 +63,7 @@ impl AlarmSink for HandOff {
 /// printing everything handed over and every pending summary, once `finish` is sent to.
 pub(crate) fn start_with_policy(
     now: fn() -> TimestampMs,
-    policy: kyubi_core::configuration::RuntimePolicy,
+    policy: kyubi_adapter_contract::configuration::RuntimePolicy,
 ) -> (
     Arc<HandOff>,
     AlarmCounts,

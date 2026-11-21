@@ -11,6 +11,7 @@ name = "kyubi-fins-adapter"
 path = "src/main.rs"
 
 [dependencies]
+kyubi-adapter-contract.workspace = true
 kyubi-core.workspace = true
 kyubi-source-process.workspace = true
 kyubi-fs.workspace = true

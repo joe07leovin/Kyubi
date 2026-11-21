@@ -98,6 +98,49 @@ describe('design-system gate', () => {
         cy.wait(1500);
         cy.scrollTo('top', { ensureScrollable: false });
         cy.screenshot(`site-kept.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
+        // The sealed log's account below the views: what it holds, the chain check, its head.
+        cy.contains(en.source.kept.holdsFrom(1)).should('be.visible');
+        cy.get('#kept-chain').scrollIntoView();
+        cy.screenshot(`site-kept-log.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
+      });
+
+      // The other Site tabs with the engine's flows and writes, beside docs/designs/v27/site*.html.
+      it(`shoots the Site, In, Out and Writes tabs, ${theme}, ${String(width)}x${String(height)}`, () => {
+        cy.viewport(width, height);
+        login('/#/site');
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        const f = en.source.facts;
+        for (const [name, route, ready] of [
+          ['site', '/#/site', '.flow-end'],
+          ['site-in', '/#/site?tab=in', f.rate],
+          ['site-out', '/#/site?tab=out', f.sends],
+          ['site-writes', '/#/site?tab=writes', en.writes.points],
+        ] as const) {
+          cy.visit(route);
+          cy.get('html').should('have.attr', 'data-theme', theme);
+          if (ready.startsWith('.')) { cy.get(ready).should('be.visible'); } else { cy.contains(ready).should('be.visible'); }
+          cy.wait(500);
+          cy.scrollTo('top', { ensureScrollable: false });
+          cy.screenshot(`${name}.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
+        }
+      });
+    }
+  }
+
+  // The set-up form's Name step with the site templates (v27 greenfield.html).
+  for (const theme of ['light', 'dark']) {
+    for (const [width, height] of [[1280, 720], [1366, 768]] as const) {
+      it(`shoots Start from a template, ${theme}, ${String(width)}x${String(height)}`, () => {
+        cy.viewport(width, height);
+        login('/#/setup');
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.reload();
+        cy.contains(en.setup.templates(6)).should('be.visible');
+        cy.contains('button', 'Water and wastewater').click();
+        cy.contains(en.setup.stackTitle).should('be.visible');
+        cy.wait(500);
+        cy.scrollTo('top', { ensureScrollable: false });
+        cy.screenshot(`setup-1-templates.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
       });
     }
   }

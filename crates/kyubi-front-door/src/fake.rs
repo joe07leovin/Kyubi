@@ -2,9 +2,9 @@
 //! job identities are bounded. It has no physical device or real-engine access.
 use crate::Engine;
 use async_trait::async_trait;
+use kyubi_adapter_contract::operations::*;
 use kyubi_core::{
     Alarm, AlarmKind, AlarmSite, Chain, DeviceId, Envelope, RunId, SeqId, TimestampMs,
-    operations::*,
 };
 use kyubi_engine_api::*;
 use serde::Deserialize;
@@ -129,7 +129,7 @@ impl FakeEngine {
             version: 1,
             instance: SeqId::FIRST,
             at,
-            phase: kyubi_core::operations::Phase::Running,
+            phase: kyubi_adapter_contract::operations::Phase::Running,
             sealed_values: config.rows.get() as u64,
             sealed_payload_bytes: payload_bytes,
             sealed_gaps: 0,
@@ -204,6 +204,8 @@ impl FakeEngine {
             context: Some(self.clone()),
             act: None,
             move_data: None,
+            schemas: None,
+            ask_schemas: None,
             rules: None,
             ask: None,
         }
@@ -381,12 +383,18 @@ impl Look for FakeEngine {
             | LookQuery::UnknownWords { .. }
             | LookQuery::SetupDraft {}
             | LookQuery::SetupChoices {}
-            | LookQuery::Trend { .. } => self.plant.look(&query, budget),
+            | LookQuery::Trend { .. }
+            | LookQuery::Flows {}
+            | LookQuery::Kept {}
+            | LookQuery::Writes {} => self.plant.look(&query, budget),
             // The door answers who is asking; an engine never does.
-            // The fake plant keeps no rules: the Rules screen shows what it shows without them.
-            LookQuery::Viewer {} | LookQuery::Rules {} | LookQuery::Rule { .. } => {
-                Err(Error::Unsupported)
-            }
+            // The fake plant keeps no rules and no custom schemas.
+            LookQuery::Viewer {}
+            | LookQuery::Rules {}
+            | LookQuery::Rule { .. }
+            | LookQuery::Schemas {}
+            | LookQuery::Schema { .. }
+            | LookQuery::SignalNames { .. } => Err(Error::Unsupported),
             LookQuery::ReadLog { query } => {
                 if query.log.0 != kyubi_core::testing::sample_log() {
                     return Err(Error::NotFound);

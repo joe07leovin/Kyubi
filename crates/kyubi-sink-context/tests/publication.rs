@@ -52,7 +52,7 @@ fn every_asset_has_one_stable_key_and_only_confirmed_rows() {
 
 #[test]
 fn layout_revision_replays_history_once_without_accumulating_positions() {
-    use kyubi_core::adapter_sink::PositionStore;
+    use kyubi_adapter_contract::adapter_sink::PositionStore;
     let dir = tempfile::tempdir().unwrap();
     let store = kyubi_sink_process::FilePositions::new(dir.path().into());
     let log = kyubi_core::testing::sample_log();

@@ -2,7 +2,7 @@
 //! (an HTTP request, a broker message). Events wait here in arrival order; a Read offers
 //! them under one position token, and each input's release runs once, only after the
 //! host reports every reading it produced sealed. Close or stop cancels, never confirms.
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter_source::{SourceFailure, SourceResult, WireEvent},
     operations::LinkState,
 };

@@ -5,14 +5,17 @@
 mod first_run;
 mod front_door;
 mod front_door_ask;
+mod front_door_reads;
+mod front_door_schema_ask;
 mod front_door_trend;
+mod presentation;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::anyhow;
 use kyubi_base::role::{Behaviour, BoxFuture, Commands, Context, Group, Role, Service, Start};
-use kyubi_core::credentials::CredentialProvider;
+use kyubi_credentials::CredentialProvider;
 use tokio_util::sync::CancellationToken;
 
 /// The screen role.
@@ -78,6 +81,12 @@ impl Start for Prepared {
             engine.ask = Some(Arc::new(front_door_ask::AskJobs::new(
                 self.config.clone(),
                 self.credentials.clone(),
+            )));
+            // Ask for a schema: a draft, checked against the model, saved only by a person.
+            engine.ask_schemas = Some(Arc::new(front_door_schema_ask::SchemaAskJobs::new(
+                self.config.clone(),
+                self.credentials.clone(),
+                front_door::Screens::load(&self.config)?.jobs.get(),
             )));
             let server = kyubi_front_door::Server::bind_with(
                 self.settings,

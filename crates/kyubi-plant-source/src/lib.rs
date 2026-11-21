@@ -1,13 +1,9 @@
 //! Adapter-owned source lifecycle and bounded transport primitives. No protocol dispatch.
 use async_trait::async_trait;
-use kyubi_core::{
-    adapter::*,
-    adapter_source::*,
-    adapter_versions::*,
-    connection_setup::*,
-    credentials::{CredentialDeclaration, CredentialPurpose, CredentialValues},
-    operations::LinkState,
+use kyubi_adapter_contract::{
+    adapter::*, adapter_source::*, adapter_versions::*, connection_setup::*, operations::LinkState,
 };
+use kyubi_credentials::{CredentialDeclaration, CredentialPurpose, CredentialValues};
 use kyubi_source_process::server::{Backend, EventsBudget, ReplyBudget, RequestContext};
 use std::{
     collections::{BTreeSet, VecDeque},
@@ -244,13 +240,7 @@ pub fn reading(
 ) -> WireEvent {
     WireEvent::Reading {
         selected: channel.clone(),
-        sample: WireSample {
-            channel,
-            payload,
-            source_time_ms: time,
-            quality,
-            status,
-        },
+        sample: kyubi_clr::seal::wire_sample(channel, payload, time, quality, status),
     }
 }
 /// Only concrete packages know a protocol, its addresses, and wire behavior.

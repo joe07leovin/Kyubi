@@ -8,6 +8,9 @@ use kyubi_engine_api as api;
 use sha2::{Digest as _, Sha256};
 use std::path::PathBuf;
 
+/// The set-up draft's purpose label at rest.
+const DRAFT_FILE: &str = "setup-draft";
+
 /// The one engine-owned resource name a draft edit is made on.
 const DRAFT: &str = "setup-draft";
 
@@ -18,7 +21,10 @@ impl Ports {
 
     /// The stored draft and its digest; an untouched site has the empty draft.
     pub(super) fn setup_draft(&self) -> Result<(api::Digest, api::SetupDraft), api::Error> {
-        let draft = match std::fs::read(self.setup_path()) {
+        // A draft at rest: encrypted when the site encrypts.
+        let read = std::fs::read(self.setup_path())
+            .and_then(|bytes| kyubi_base::at_rest::open_file(DRAFT_FILE, bytes));
+        let draft = match read {
             Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
                 tracing::warn!("the set-up draft cannot be read: {e}");
                 api::Error::Unavailable
@@ -53,6 +59,7 @@ impl Ports {
                 schemas: vec![],
                 adapters,
                 collector,
+                templates: vec![],
             });
         };
         let limit = kyubi_base::settings::bootstrap()
@@ -112,21 +119,123 @@ impl Ports {
                 example,
             });
         }
+        let mut templates = self.site_templates(
+            &directory,
+            catalog.selectable().into_iter().collect(),
+            limit,
+        );
+        templates.truncate(budget.items.get());
         Ok(api::SetupChoices {
             schemas,
             adapters,
             collector,
+            templates,
         })
+    }
+
+    /// Site templates from templates/ beside the schema folder and the site's own beside the
+    /// configuration, each checked against the packs and starters this Kyubi has; a template
+    /// that fails is left out and logged.
+    fn site_templates(
+        &self,
+        directory: &std::path::Path,
+        schemas: std::collections::BTreeSet<String>,
+        limit: std::num::NonZeroUsize,
+    ) -> Vec<api::TemplateChoice> {
+        use kyubi_context::site_template as t;
+        let ids = |folder: std::path::PathBuf, kind: &str| -> std::collections::BTreeSet<String> {
+            kyubi_context::pack_files::documents(&folder, limit, kind)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|(_, text)| {
+                    toml::from_str::<toml::Table>(&text)
+                        .ok()?
+                        .get("id")?
+                        .as_str()
+                        .map(str::to_owned)
+                })
+                .collect()
+        };
+        let starters = kyubi_base::deploy_folder::packs_folder(None)
+            .ok()
+            .and_then(|root| std::fs::read_dir(root.join("starters")).ok())
+            .map(|entries| {
+                entries
+                    .filter_map(|e| e.ok()?.file_name().into_string().ok())
+                    .collect()
+            })
+            .unwrap_or_default();
+        // The configured folder holds the schema packs; naming, dictionary and templates sit
+        // beside it, as in the shipped context/ folder.
+        let packs = directory.parent().unwrap_or(directory);
+        let known = t::Known {
+            schemas,
+            naming: ids(packs.join("naming"), "naming"),
+            ontologies: ids(packs.join("dictionary"), "dictionary"),
+            starters,
+        };
+        let s = &self.screens;
+        let limits = t::Limits {
+            folder_bytes: s.template_bytes,
+            templates: s.templates,
+            items: s.template_items,
+            text_chars: s.template_chars,
+        };
+        let own = super::beside(&self.config, "templates");
+        let (templates, left_out) = t::load(&[&packs.join("templates"), &own], &known, limits);
+        for (name, why) in left_out {
+            tracing::warn!("the site template {name} is not offered: {why}");
+        }
+        let card_limits = self.card_limits();
+        templates
+            .into_values()
+            .map(|template| api::TemplateChoice {
+                card: template.card.and_then(|card| {
+                    crate::presentation::checked(card.icon, card.tags, card_limits)
+                        .map_err(|why| {
+                            tracing::warn!(template = %template.id, "its card is not shown: {why}");
+                        })
+                        .ok()
+                }),
+                id: template.id,
+                label: template.label,
+                description: template.description,
+                schema: template.schema,
+                machine_kinds: template
+                    .machine_kinds
+                    .into_iter()
+                    .map(|k| api::TemplateKind {
+                        name: k.name,
+                        measures: k.measures,
+                    })
+                    .collect(),
+                sources: template.sources,
+                outputs: template.outputs,
+                rules: template
+                    .rules
+                    .into_iter()
+                    .map(|r| api::StarterRule {
+                        name: r.name,
+                        sentence: r.sentence,
+                    })
+                    .collect(),
+                stack: template.stack,
+                samples: template.samples,
+            })
+            .collect()
     }
 
     /// Installed packages that read a source or send to an output, with their declared fields.
     /// A delivery package declares its fields without the read-side setup capability.
     fn packages(&self) -> Result<Vec<api::AdapterChoice>, api::Error> {
-        use kyubi_core::adapter::ResourceKind as R;
+        use kyubi_adapter_contract::adapter::ResourceKind as R;
         let installed = kyubi_base::adapter_settings::all_installed(&self.config).map_err(|e| {
             tracing::warn!("the installed packages cannot be read: {e:#}");
             api::Error::Unavailable
         })?;
+        let shown = kyubi_base::settings::effective(&self.config)
+            .map(|policy| self.presentations(policy.packages))
+            .unwrap_or_default();
         Ok(installed
             .into_iter()
             .filter_map(|p| {
@@ -139,6 +248,7 @@ impl Ports {
                     direction,
                     id: p.manifest.id.clone(),
                     version: p.manifest.version.clone(),
+                    presentation: shown.get(&p.digest).cloned(),
                     setup: p.manifest.setup,
                 })
             })
@@ -151,7 +261,10 @@ impl Ports {
         &self,
         connections: &[&api::DraftConnection],
         browse: bool,
-    ) -> anyhow::Result<(kyubi_core::installed_sources::SourceCandidate, String)> {
+    ) -> anyhow::Result<(
+        kyubi_adapter_contract::installed_sources::SourceCandidate,
+        String,
+    )> {
         let mut candidate = kyubi_base::connections::exported(&self.config)?;
         for connection in connections {
             anyhow::ensure!(
@@ -180,7 +293,7 @@ impl Ports {
                 .collect();
             anyhow::ensure!(
                 browse
-                    || added.resource == kyubi_core::adapter::ResourceKind::Sink
+                    || added.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink
                     || !added.channels.is_empty(),
                 "Browse and choose the points to read first; a test reads the chosen points"
             );
@@ -190,11 +303,11 @@ impl Ports {
     }
 
     fn services(
-        credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider>,
+        credentials: std::sync::Arc<dyn kyubi_credentials::CredentialProvider>,
     ) -> impl FnOnce(
         &std::path::Path,
         kyubi_core::EdgeId,
-        kyubi_core::configuration::ConfigurationPolicy,
+        kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<kyubi_base::connections::ProbeServices> {
         move |config, edge, policy| {
             let factory = kyubi_base::package_factory(config, edge, policy, credentials)?;
@@ -258,16 +371,17 @@ impl Ports {
             )?;
             launches.retain(|l| l.connection.id == connection.id);
             let mut found = Vec::new();
-            let mut collect = |named: &kyubi_core::adapter_capabilities::DiscoveredChannel| {
-                if found.len() < limit {
-                    found.push(api::FoundPoint {
-                        channel: named.channel.clone(),
-                        name: Some(named.name.clone()).filter(|n| !n.is_empty()),
-                        group: Some(named.path.join(" / ")).filter(|g| !g.is_empty()),
-                    });
-                }
-                found.len() < limit
-            };
+            let mut collect =
+                |named: &kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel| {
+                    if found.len() < limit {
+                        found.push(api::FoundPoint {
+                            channel: named.channel.clone(),
+                            name: Some(named.name.clone()).filter(|n| !n.is_empty()),
+                            group: Some(named.path.join(" / ")).filter(|g| !g.is_empty()),
+                        });
+                    }
+                    found.len() < limit
+                };
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;
@@ -304,6 +418,31 @@ impl Ports {
         let (view, draft) = self.setup_draft()?;
         if change.candidate.digest != view {
             return Err(api::Error::Conflict);
+        }
+        // A template must be one offered, with its own schema; a stack only its starters.
+        if matches!(
+            edit,
+            api::SetupEdit::Template { .. } | api::SetupEdit::Stack { .. }
+        ) {
+            let offered = self
+                .setup_choices(api::ReadBudget {
+                    items: std::num::NonZeroUsize::MAX,
+                    bytes: std::num::NonZeroUsize::MAX,
+                })?
+                .templates;
+            let fits = match &edit {
+                api::SetupEdit::Template { id, schema } => {
+                    offered.iter().any(|t| &t.id == id && &t.schema == schema)
+                }
+                api::SetupEdit::Stack { starters } => offered
+                    .iter()
+                    .find(|t| Some(&t.id) == draft.template.as_ref())
+                    .is_some_and(|t| starters.iter().all(|s| t.stack.contains(s))),
+                _ => true,
+            };
+            if !fits {
+                return Err(api::Error::NotFound);
+            }
         }
         if let api::SetupEdit::Schema { pack } = &edit
             && !self
@@ -385,7 +524,11 @@ impl Ports {
                 cause: applied.err(),
             });
             let bytes = serde_json::to_vec_pretty(&next).map_err(|_| api::Error::Unavailable)?;
-            return kyubi_base::mapping_export::write_atomically(&self.setup_path(), &bytes)
+            return kyubi_base::at_rest::seal_file(DRAFT_FILE, &bytes)
+                .map_err(anyhow::Error::from)
+                .and_then(|sealed| {
+                    kyubi_base::mapping_export::write_atomically(&self.setup_path(), &sealed)
+                })
                 .map_err(|e| {
                     tracing::warn!("the set-up draft was not stored: {e:#}");
                     api::Error::Unavailable
@@ -475,10 +618,15 @@ impl Ports {
             }
         };
         let bytes = serde_json::to_vec_pretty(&next).map_err(|_| api::Error::Unavailable)?;
-        kyubi_base::mapping_export::write_atomically(&self.setup_path(), &bytes).map_err(|e| {
-            tracing::warn!("the set-up draft was not stored: {e:#}");
-            api::Error::Unavailable
-        })
+        kyubi_base::at_rest::seal_file(DRAFT_FILE, &bytes)
+            .map_err(anyhow::Error::from)
+            .and_then(|sealed| {
+                kyubi_base::mapping_export::write_atomically(&self.setup_path(), &sealed)
+            })
+            .map_err(|e| {
+                tracing::warn!("the set-up draft was not stored: {e:#}");
+                api::Error::Unavailable
+            })
     }
 }
 

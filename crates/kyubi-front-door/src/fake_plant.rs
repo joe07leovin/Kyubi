@@ -178,6 +178,22 @@ impl Plant {
             address: Some("127.0.0.1".into()),
             tags: tags as u64,
             enabled,
+            presentation: Some(Self::presentation(true)),
+        }
+    }
+    /// The simulated packages' own picture and tags (EXAMPLE data, as a package brings it).
+    fn presentation(reads: bool) -> Presentation {
+        Presentation {
+            icon: if reads {
+                vec!["M3 3.5h10v9H3z".into(), "M5.5 6h5M5.5 8h5M5.5 10h3".into()]
+            } else {
+                vec![
+                    "M2.5 8h8".into(),
+                    "M8 5l3 3-3 3".into(),
+                    "M12.5 3.5v9".into(),
+                ]
+            },
+            tags: fake_tags(reads),
         }
     }
     fn overview(&self, state: &State) -> SiteOverview {
@@ -506,6 +522,8 @@ impl Plant {
                         schema: "simulator-schema".into(),
                         kind: Some("press".into()),
                         requirements: vec!["press must have temperature".into()],
+                        sources: vec![DEVICE.into()],
+                        last: None,
                     }]
                 };
                 Ok(LookReply::Machines(MachinesView {
@@ -624,6 +642,8 @@ impl Plant {
                             schema: "simulator-schema".into(),
                             kind: Some("press".into()),
                             requirements: vec!["press must have temperature".into()],
+                            sources: vec![DEVICE.into()],
+                            last: None,
                         })
                     }),
                     view: Self::view(&state),
@@ -641,6 +661,30 @@ impl Plant {
                 page(&words, after.as_ref(), *limit).map(LookReply::UnknownWords)
             }
             LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices())),
+            LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
+            LookQuery::Writes {} => Ok(LookReply::Writes(Self::writes(self.settings.at_ms))),
+            LookQuery::Kept {} => Ok(LookReply::Kept(KeptView {
+                records: 48_213,
+                kinds: vec![
+                    KeptKind {
+                        kind: "RawPayload".into(),
+                        records: 48_120,
+                    },
+                    KeptKind {
+                        kind: "SourceLifecycle".into(),
+                        records: 61,
+                    },
+                    KeptKind {
+                        kind: "DataGap".into(),
+                        records: 32,
+                    },
+                ],
+                head: Some(KeptHead {
+                    id: 48_213,
+                    hash: "9f2c4e7a1b0d3c5e8f6a2b4d7c9e1f3a5b7d9c2e4f6a8b0c1d3e5f7a9b2c4d6e".into(),
+                }),
+                check: ChainCheck::Holds { from: 1 },
+            })),
             LookQuery::Trend {
                 signals,
                 from_ms,
@@ -652,6 +696,96 @@ impl Plant {
                 draft: state.setup.clone(),
             })),
             _ => Err(Error::Unsupported),
+        }
+    }
+
+    /// The simulated plant's writes (EXAMPLE): one point, one request waiting, two writes.
+    fn writes(at: i64) -> WritesView {
+        WritesView {
+            points: vec![WritablePoint {
+                alias: "speed-sp".into(),
+                source: DEVICE.into(),
+                address: "D:200".into(),
+                minimum: -100,
+                maximum: 100,
+                max_step: 10,
+                ttl_ms: 600_000,
+            }],
+            approvers: 1,
+            waiting: vec![WaitingWrite {
+                id: "w-3".into(),
+                source: DEVICE.into(),
+                address: "D:200".into(),
+                value: 45,
+                by: "consumer-a".into(),
+                at_ms: at - 120_000,
+                expires_ms: at + 480_000,
+                reason: "Next batch runs faster".into(),
+            }],
+            last: vec![
+                LastWrite {
+                    id: "w-2".into(),
+                    source: Some(DEVICE.into()),
+                    address: Some("D:200".into()),
+                    value: Some(40),
+                    outcome: WriteOutcome::Confirmed,
+                    at_ms: at - 3_600_000,
+                },
+                LastWrite {
+                    id: "w-1".into(),
+                    source: Some(DEVICE.into()),
+                    address: Some("D:200".into()),
+                    value: Some(120),
+                    outcome: WriteOutcome::Rejected,
+                    at_ms: at - 7_200_000,
+                },
+            ],
+            not_kept: 0,
+        }
+    }
+
+    /// The simulated plant's flow: the running source reads, the stopped one does not.
+    fn flows(&self) -> FlowsView {
+        let at = self.settings.at_ms;
+        const MINUTE: i64 = 60_000;
+        FlowsView {
+            at_ms: at,
+            sources: vec![
+                SourceFlowView {
+                    source: DEVICE.into(),
+                    window_readings: 600,
+                    window_s: 60,
+                    reconnects_24h: 1,
+                    gaps_24h: 1,
+                    missing_ms_24h: 42_000,
+                    connected_since_ms: Some(at - 95 * MINUTE),
+                    last_reading_ms: Some(at - 1_000),
+                },
+                SourceFlowView {
+                    source: "simulated-stopped".into(),
+                    window_readings: 0,
+                    window_s: 60,
+                    reconnects_24h: 0,
+                    gaps_24h: 1,
+                    missing_ms_24h: 0,
+                    connected_since_ms: None,
+                    last_reading_ms: Some(at - 30 * MINUTE),
+                },
+            ],
+            outputs: vec![OutputFlowView {
+                output: "simulated-output".into(),
+                records_per_second: None,
+                acknowledged: None,
+                sends: OutputSends {
+                    shapes: vec!["kokonoe-json".into()],
+                    targets: vec![SendTarget {
+                        label: "Topic".into(),
+                        value: "plant/simulated-site".into(),
+                    }],
+                    batch_records: None,
+                },
+            }],
+            not_tracked: 0,
         }
     }
 
@@ -884,10 +1018,88 @@ impl Plant {
                 id: id.into(),
                 version: "1.0.0".into(),
                 setup: Self::fixture_setup(id, label, description),
+                presentation: Some(Self::presentation(direction == Direction::In)),
             })
             .collect(),
             collector: Some("simulated-edge".into()),
+            templates: Self::templates(),
         }
+    }
+
+    /// The shipped site templates, read from context/templates as the engine reads them (the
+    /// fake reads the files directly; their checks are the engine's, tested there).
+    #[allow(clippy::expect_used, reason = "shipped data")]
+    fn templates() -> Vec<TemplateChoice> {
+        let folder =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/templates");
+        let mut files: Vec<_> = std::fs::read_dir(folder)
+            .map(|entries| entries.filter_map(|e| e.ok().map(|e| e.path())).collect())
+            .unwrap_or_default();
+        files.sort();
+        files
+            .iter()
+            .filter_map(|path| {
+                let value: toml::Table =
+                    toml::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+                let text = |key: &str| value.get(key).and_then(|v| v.as_str()).map(str::to_owned);
+                let list = |v: Option<&toml::Value>| -> Vec<String> {
+                    v.and_then(|v| v.as_array())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_str().map(str::to_owned))
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                };
+                let tables = |key: &str| {
+                    value
+                        .get(key)
+                        .and_then(|v| v.as_array())
+                        .cloned()
+                        .unwrap_or_default()
+                };
+                Some(TemplateChoice {
+                    id: text("id")?,
+                    label: text("label")?,
+                    description: text("description")?,
+                    card: value.get("card").map(|card| Presentation {
+                        icon: list(card.get("icon")),
+                        tags: list(card.get("tags")),
+                    }),
+                    schema: text("schema"),
+                    machine_kinds: tables("machine_kinds")
+                        .iter()
+                        .map(|k| TemplateKind {
+                            name: k
+                                .get("name")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default()
+                                .into(),
+                            measures: list(k.get("measures")),
+                        })
+                        .collect(),
+                    sources: list(value.get("sources")),
+                    outputs: list(value.get("outputs")),
+                    rules: tables("rules")
+                        .iter()
+                        .map(|r| StarterRule {
+                            name: r
+                                .get("name")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default()
+                                .into(),
+                            sentence: r
+                                .get("sentence")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default()
+                                .into(),
+                        })
+                        .collect(),
+                    stack: list(value.get("stack")),
+                    samples: list(value.get("samples")),
+                })
+            })
+            .collect()
     }
 
     /// Fixture setup fields: an address, a port and a password reference.
@@ -896,7 +1108,7 @@ impl Plant {
         id: &str,
         label: &str,
         description: &str,
-    ) -> kyubi_core::connection_setup::SetupAdapter {
+    ) -> kyubi_adapter_contract::connection_setup::SetupAdapter {
         serde_json::from_value(serde_json::json!({
             "id": id, "label": label, "description": description, "actions": [],
             "fields": [
@@ -1060,4 +1272,17 @@ impl Plant {
             .filter(|(owner, _)| owner == caller)
             .map(|(_, p)| p.clone())
     }
+}
+
+/// The simulated plant's card tags, from its data file.
+fn fake_tags(reads: bool) -> Vec<String> {
+    #[derive(serde::Deserialize)]
+    struct Tags {
+        reads: Vec<String>,
+        writes: Vec<String>,
+    }
+    // A bundled, reviewed file: a parse failure shows no tags rather than failing the demo.
+    toml::from_str::<Tags>(include_str!("fake_plant_tags.toml"))
+        .map(|tags| if reads { tags.reads } else { tags.writes })
+        .unwrap_or_default()
 }

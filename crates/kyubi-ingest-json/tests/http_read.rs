@@ -1,6 +1,6 @@
 //! Native HTTP transport limits and fixed-origin credential handling.
 #![allow(clippy::unwrap_used)]
-use kyubi_core::submission::IdentityPart;
+use kyubi_adapter_contract::submission::IdentityPart;
 use kyubi_ingest_json::http_read::*;
 use kyubi_ingest_json::plugin::read::{PlanLimits, ReadPlan};
 use serde_json::json;

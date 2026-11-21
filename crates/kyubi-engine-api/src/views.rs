@@ -146,6 +146,230 @@ pub struct TrendView {
     pub series: Vec<TrendSeries>,
 }
 
+/// How each source and output is flowing, as of `at_ms`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FlowsView {
+    /// When the figures were taken.
+    pub at_ms: i64,
+    /// Every source the sealed log names, by name (up to the read side's cap).
+    pub sources: Vec<SourceFlowView>,
+    /// Configured outputs, by name.
+    pub outputs: Vec<OutputFlowView>,
+    /// Records about sources beyond the read side's cap, not counted here.
+    pub not_tracked: u64,
+}
+
+/// One source's flow from the sealed log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceFlowView {
+    /// The configured source.
+    pub source: String,
+    /// Readings sealed in the last `window_s` whole seconds.
+    pub window_readings: u64,
+    /// Seconds `window_readings` covers.
+    pub window_s: u32,
+    /// Reopened after a fault in the last 24 hours.
+    pub reconnects_24h: u64,
+    /// Gaps opened in the last 24 hours.
+    pub gaps_24h: u64,
+    /// Time those gaps had missing at least.
+    pub missing_ms_24h: u64,
+    /// Open since then, if open now.
+    pub connected_since_ms: Option<i64>,
+    /// The newest reading's receive time.
+    pub last_reading_ms: Option<i64>,
+}
+
+/// One output's flow and what it sends.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutputFlowView {
+    /// The configured output.
+    pub output: String,
+    /// Records per second it delivered lately, as the output measures it; none before its
+    /// first batch.
+    pub records_per_second: Option<u64>,
+    /// The last sealed record it confirmed delivered (a position in the log).
+    pub acknowledged: Option<u64>,
+    /// What it sends.
+    pub sends: OutputSends,
+}
+
+/// What an output sends: each message's shape, where to, from which records, in what order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutputSends {
+    /// The message shapes its package serves (one per message).
+    pub shapes: Vec<String>,
+    /// Where each message goes, by the package's own field (Topic, Table), if it declares one.
+    pub targets: Vec<SendTarget>,
+    /// Records the next batch may hold, as the output sizes it.
+    pub batch_records: Option<u64>,
+}
+
+/// One destination field of an output, as its package labels it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SendTarget {
+    /// The package's label for the field.
+    pub label: String,
+    /// Its configured value.
+    pub value: String,
+}
+
+/// Writes on this box: what may be written within which limits, what waits for approval, and
+/// the last writes with how each ended. Read only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WritesView {
+    /// Points that may be written, from the write gateway's settings.
+    pub points: Vec<WritablePoint>,
+    /// People who may approve a write.
+    pub approvers: u64,
+    /// Requests waiting for approval, oldest first.
+    pub waiting: Vec<WaitingWrite>,
+    /// Last writes, newest first.
+    pub last: Vec<LastWrite>,
+    /// Waiting requests beyond the read side's cap, not listed.
+    pub not_kept: u64,
+}
+
+/// One point that may be written, with its limits.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WritablePoint {
+    /// The name requests use.
+    pub alias: String,
+    /// Its source.
+    pub source: String,
+    /// Its address there.
+    pub address: String,
+    /// Smallest value a write may set.
+    pub minimum: i64,
+    /// Largest value a write may set.
+    pub maximum: i64,
+    /// Largest change from the value read just before.
+    pub max_step: u64,
+    /// How long a request stays valid.
+    pub ttl_ms: u64,
+}
+
+/// A request waiting for approval.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WaitingWrite {
+    /// Request id.
+    pub id: String,
+    /// Source it would write.
+    pub source: String,
+    /// Address there.
+    pub address: String,
+    /// Value asked for.
+    pub value: i64,
+    /// Who asked.
+    pub by: String,
+    /// When it arrived.
+    pub at_ms: i64,
+    /// When it stops being valid.
+    pub expires_ms: i64,
+    /// Why, in the asker's words.
+    pub reason: String,
+}
+
+/// How a write ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WriteOutcome {
+    /// Refused at review.
+    Rejected,
+    /// Sent and accepted by the device.
+    Sent,
+    /// The device refused it.
+    Refused,
+    /// Not sent.
+    NotSent,
+    /// Sent, result unknown.
+    Uncertain,
+    /// Read back and confirmed.
+    Confirmed,
+    /// A person must check the device.
+    ManualCheck,
+}
+
+/// One write and how it ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LastWrite {
+    /// Request id.
+    pub id: String,
+    /// Its source, when the request is remembered.
+    pub source: Option<String>,
+    /// Its address there.
+    pub address: Option<String>,
+    /// The value asked for.
+    pub value: Option<i64>,
+    /// How it ended.
+    pub outcome: WriteOutcome,
+    /// When.
+    pub at_ms: i64,
+}
+
+/// The sealed log's own account, from the log account read side.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptView {
+    /// Records read.
+    pub records: u64,
+    /// Records by kind, most first.
+    pub kinds: Vec<KeptKind>,
+    /// The newest record.
+    pub head: Option<KeptHead>,
+    /// The chain check.
+    pub check: ChainCheck,
+}
+
+/// Records of one kind in the sealed log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptKind {
+    /// The kind, as the log names it.
+    pub kind: String,
+    /// Records of that kind.
+    pub records: u64,
+}
+
+/// The newest sealed record: its id and hash.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptHead {
+    /// Record id.
+    pub id: u64,
+    /// Its hash, hex.
+    pub hash: String,
+}
+
+/// Where the chain check stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ChainCheck {
+    /// Nothing sealed yet.
+    Empty,
+    /// Every link from record `from` to the head holds.
+    Holds {
+        /// The first record checked.
+        from: u64,
+    },
+    /// Record `at` does not continue the chain.
+    Broken {
+        /// The record.
+        at: u64,
+        /// Why.
+        reason: String,
+    },
+}
+
 /// Latest readings page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -392,6 +616,23 @@ pub struct ConnectionView {
     pub tags: u64,
     /// Reviewed collection intent, not observed health.
     pub enabled: bool,
+    /// The package's own picture and tags, when it brings them and they pass the checks.
+    #[serde(default)]
+    pub presentation: Option<Presentation>,
+}
+
+/// What a package brings to be recognised by: a single-colour line icon (SVG path data on a
+/// 16 x 16 grid, drawn as plain paths, never markup) and short tags (Plant, Poll, MQTT).
+/// Checked by the engine before it crosses here: path letters and numbers only, bounded sizes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Presentation {
+    /// Path data strings, each one `d` attribute.
+    #[serde(default)]
+    pub icon: Vec<String>,
+    /// Short words that group packages.
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 /// Configured output with independently observed delivery state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -489,6 +730,12 @@ pub struct MachineView {
     pub kind: Option<String>,
     /// Original required statements from the selected dictionary.
     pub requirements: Vec<String>,
+    /// Where its signals come from: the sources its signals are read from, by name.
+    #[serde(default)]
+    pub sources: Vec<String>,
+    /// Its newest reading among its signals, if any is tracked.
+    #[serde(default)]
+    pub last: Option<ReadingView>,
 }
 /// Bounded owner inventory, grouped by its supplied place labels in the UI.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -528,6 +775,12 @@ pub struct SetupDraft {
     /// The schema pack chosen to hold the site's context; None until chosen.
     #[serde(default)]
     pub schema: Option<String>,
+    /// The site template it was started from, if any.
+    #[serde(default)]
+    pub template: Option<String>,
+    /// Starters of the template's stack chosen to set up with the site (deploy starters).
+    #[serde(default)]
+    pub stack: Vec<String>,
     /// Sources to read, in the order they were added.
     #[serde(default)]
     pub sources: Vec<DraftConnection>,
@@ -588,7 +841,7 @@ pub struct DraftConnection {
 #[serde(deny_unknown_fields)]
 pub struct FoundPoint {
     /// The channel exactly as the package reads it (its address, protocol and encoding).
-    pub channel: kyubi_core::adapter_source::WireChannel,
+    pub channel: kyubi_adapter_contract::adapter_source::WireChannel,
     /// The source's own name for it, if it gives one.
     pub name: Option<String>,
     /// Group it was found under, if any.
@@ -651,6 +904,21 @@ pub enum SetupEdit {
     SiteName {
         /// The name as typed; surrounding spaces are dropped.
         name: String,
+    },
+    /// Start from a site template: the draft takes its id and its schema (none for Empty), and
+    /// the stack chosen is cleared. The engine checks the template is offered and the schema is
+    /// the template's own.
+    Template {
+        /// The template's id.
+        id: String,
+        /// Its schema pack, as the template names it.
+        #[serde(default)]
+        schema: Option<String>,
+    },
+    /// Choose which starters of the template's stack to set up with the site.
+    Stack {
+        /// Starter ids, each one the template offers.
+        starters: Vec<String>,
     },
     /// Choose the schema pack that holds the site's context, by its identifier.
     Schema {
@@ -738,6 +1006,65 @@ pub struct SetupChoices {
     /// The computer this Kyubi runs on, as its collector names it.
     #[serde(default)]
     pub collector: Option<String>,
+    /// Site templates a site can start from (packs: shipped and the site's own).
+    #[serde(default)]
+    pub templates: Vec<TemplateChoice>,
+}
+
+/// One site template: what it starts a site with. Sample names are examples only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TemplateChoice {
+    /// Stable id.
+    pub id: String,
+    /// Its name.
+    pub label: String,
+    /// What it starts, in one line.
+    pub description: String,
+    /// Its picture and tags, checked like a package's card.
+    #[serde(default)]
+    pub card: Option<Presentation>,
+    /// The schema pack it starts with; none for an empty site.
+    #[serde(default)]
+    pub schema: Option<String>,
+    /// Machine kinds and what they measure.
+    #[serde(default)]
+    pub machine_kinds: Vec<TemplateKind>,
+    /// Adapter package ids a site like this usually reads with.
+    #[serde(default)]
+    pub sources: Vec<String>,
+    /// Adapter package ids a site like this usually sends with.
+    #[serde(default)]
+    pub outputs: Vec<String>,
+    /// Starter rules, as sentences; off until switched on.
+    #[serde(default)]
+    pub rules: Vec<StarterRule>,
+    /// Deploy starters it offers (historian, dashboards), off by default.
+    #[serde(default)]
+    pub stack: Vec<String>,
+    /// Sample names (EXAMPLE).
+    #[serde(default)]
+    pub samples: Vec<String>,
+}
+
+/// A machine kind a template expects.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TemplateKind {
+    /// The kind.
+    pub name: String,
+    /// What it measures.
+    pub measures: Vec<String>,
+}
+
+/// A starter rule of a template.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StarterRule {
+    /// Short name.
+    pub name: String,
+    /// What it does, in a sentence.
+    pub sentence: String,
 }
 
 /// One installed package a source or output can use, with the fields it declares.
@@ -751,7 +1078,10 @@ pub struct AdapterChoice {
     /// Installed version.
     pub version: String,
     /// The package's own setup declaration: label, what it is for, fields in order.
-    pub setup: kyubi_core::connection_setup::SetupAdapter,
+    pub setup: kyubi_adapter_contract::connection_setup::SetupAdapter,
+    /// The package's own picture and tags, when it brings them and they pass the checks.
+    #[serde(default)]
+    pub presentation: Option<Presentation>,
 }
 impl PartialEq for AdapterChoice {
     fn eq(&self, other: &Self) -> bool {
@@ -792,8 +1122,8 @@ fn plain_text(value: &str, max_bytes: usize) -> bool {
 }
 
 /// Whether `value` fits a declared field; adapter-owned meaning is checked by the package.
-fn fits(field: &kyubi_core::connection_setup::SetupField, value: &str) -> bool {
-    use kyubi_core::connection_setup::SetupValueKind as K;
+fn fits(field: &kyubi_adapter_contract::connection_setup::SetupField, value: &str) -> bool {
+    use kyubi_adapter_contract::connection_setup::SetupValueKind as K;
     if !plain_text(value, field.max_bytes.get()) || (field.required && value.trim().is_empty()) {
         return false;
     }
@@ -864,6 +1194,34 @@ impl SetupDraft {
                 }
                 next.site_name = Some(name.to_owned());
             }
+            SetupEdit::Template { id, schema } => {
+                let word = |w: &str| {
+                    !w.is_empty()
+                        && w.len() <= max_bytes.get()
+                        && w.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+                };
+                if !word(id) || schema.as_deref().is_some_and(|s| !word(s)) {
+                    return Err(invalid);
+                }
+                next.template = Some(id.clone());
+                next.schema = schema.clone();
+                next.stack = Vec::new();
+            }
+            SetupEdit::Stack { starters } => {
+                if next.template.is_none()
+                    || starters.len() > max_bytes.get()
+                    || starters
+                        .iter()
+                        .any(|s| s.is_empty() || !plain_text(s, max_bytes.get()))
+                {
+                    return Err(invalid);
+                }
+                let mut chosen = starters.clone();
+                chosen.sort();
+                chosen.dedup();
+                next.stack = chosen;
+            }
             SetupEdit::Schema { pack } => {
                 if pack.is_empty()
                     || pack.len() > max_bytes.get()
@@ -900,7 +1258,7 @@ impl SetupDraft {
                         .filter(|f| {
                             !matches!(
                                 f.kind,
-                                kyubi_core::connection_setup::SetupValueKind::Reference
+                                kyubi_adapter_contract::connection_setup::SetupValueKind::Reference
                             )
                         })
                         .filter_map(|f| f.default.clone().map(|d| (f.id.clone(), d)))
@@ -952,7 +1310,7 @@ impl SetupDraft {
                 // Only a field the package declares as a reference holds a secret.
                 if !matches!(
                     field.kind,
-                    kyubi_core::connection_setup::SetupValueKind::Reference
+                    kyubi_adapter_contract::connection_setup::SetupValueKind::Reference
                 ) {
                     return Err(invalid);
                 }
@@ -1008,7 +1366,9 @@ impl SetupDraft {
             }
         }
         let part = match edit {
-            SetupEdit::SiteName { .. } => "name",
+            SetupEdit::SiteName { .. } | SetupEdit::Template { .. } | SetupEdit::Stack { .. } => {
+                "name"
+            }
             SetupEdit::Schema { .. } => "schema",
             SetupEdit::Add {
                 direction: Direction::Out,
@@ -1079,6 +1439,8 @@ mod setup_tests {
             Ok(SetupDraft {
                 site_name: Some("Cork packaging".into()),
                 schema: None,
+                template: None,
+                stack: vec![],
                 sources: vec![],
                 outputs: vec![],
                 parts: BTreeMap::from([(
@@ -1143,7 +1505,7 @@ mod setup_tests {
     }
 
     fn package(direction: Direction) -> AdapterChoice {
-        let setup: kyubi_core::connection_setup::SetupAdapter = serde_json::from_value(serde_json::json!({
+        let setup: kyubi_adapter_contract::connection_setup::SetupAdapter = serde_json::from_value(serde_json::json!({
             "id": "reader", "label": "Reader", "description": "reads", "actions": [],
             "fields": [
                 {"id": "host", "label": "Host", "help": "", "required": true, "max_bytes": 32, "kind": {"type": "text"}, "default": "127.0.0.1"},
@@ -1156,6 +1518,7 @@ mod setup_tests {
             id: "reader".into(),
             version: "1.0.0".into(),
             setup,
+            presentation: None,
         }
     }
 
@@ -1275,7 +1638,7 @@ mod setup_tests {
                 &packages,
             )
             .unwrap();
-        let channel: kyubi_core::adapter_source::WireChannel = serde_json::from_value(serde_json::json!({"protocol": {"namespace": "test"}, "address": "D:100", "encoding": "u16be"})).unwrap();
+        let channel: kyubi_adapter_contract::adapter_source::WireChannel = serde_json::from_value(serde_json::json!({"protocol": {"namespace": "test"}, "address": "D:100", "encoding": "u16be"})).unwrap();
         let found = vec![FoundPoint {
             channel,
             name: None,

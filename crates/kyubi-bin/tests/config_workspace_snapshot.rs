@@ -32,7 +32,7 @@ fn read_verified(
     store: &Path,
     base: &[u8],
     edge: &EdgeId,
-    policy: &kyubi_core::configuration::ConfigurationPolicy,
+    policy: &kyubi_adapter_contract::configuration::ConfigurationPolicy,
 ) -> std::io::Result<VerifiedWorkspace> {
     kyubi_config::workspace_snapshot::read_verified(store, base, edge, policy, || {
         kyubi_wal::tail::last_record::<kyubi_context_contract::context_audit::MappingChange>(

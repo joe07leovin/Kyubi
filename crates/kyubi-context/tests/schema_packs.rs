@@ -309,7 +309,7 @@ fn empty_selection_never_guesses_even_when_names_and_rules_match() {
         ),
         TagGuess::default()
     );
-    let variable = kyubi_core::discovery::BrowseVariable {
+    let variable = kyubi_adapter_contract::discovery::BrowseVariable {
         names: None,
         node: "raw/+/# exact address".into(),
         name: "Pump.BatchId".into(),

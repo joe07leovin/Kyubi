@@ -6,8 +6,8 @@ use std::{collections::BTreeMap, time::Duration};
 
 #[tokio::test]
 async fn twenty_thousand_neutral_mappings_fit_the_real_open_frame() {
+    use kyubi_adapter_contract::adapter_sink::{Operation, Request, VERSION};
     use kyubi_context_contract::context::{Path, ResolvedContext};
-    use kyubi_core::adapter_sink::{Operation, Request, VERSION};
     let cluster = MockCluster::new(1).unwrap();
     cluster.create_topic("evidence", 1, 1).unwrap();
     let declaration = declaration().unwrap();

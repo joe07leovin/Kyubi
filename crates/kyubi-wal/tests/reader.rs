@@ -423,7 +423,7 @@ async fn small_read_buffer_and_replay_queue_preserve_previously_written_evidence
     let expected = baseline
         .rows_since_blocking(None, Limit::new(100).unwrap())
         .unwrap();
-    let policy = kyubi_core::configuration::StoragePolicy {
+    let policy = kyubi_adapter_contract::configuration::StoragePolicy {
         reader_chunk_bytes: std::num::NonZeroUsize::new(1).unwrap(),
         replay_queue: std::num::NonZeroUsize::new(1).unwrap(),
         ..Default::default()
@@ -448,7 +448,7 @@ async fn small_read_buffer_and_replay_queue_preserve_previously_written_evidence
 #[tokio::test]
 async fn captured_writer_batch_budget_refuses_excess_without_sealing_or_losing_prior_data() {
     let env = env();
-    let policy = kyubi_core::configuration::StoragePolicy {
+    let policy = kyubi_adapter_contract::configuration::StoragePolicy {
         batch_records: std::num::NonZeroUsize::new(2).unwrap(),
         acked_every_batches: std::num::NonZeroUsize::new(1).unwrap(),
         ..Default::default()

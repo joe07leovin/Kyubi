@@ -31,16 +31,16 @@ impl Palette {
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     #[serde(skip)]
-    pub(crate) inspection: kyubi_core::configuration::InspectionPolicy,
+    pub(crate) inspection: kyubi_adapter_contract::configuration::InspectionPolicy,
     #[serde(skip, default = "default_ui_policy")]
-    pub(crate) policy: kyubi_core::configuration::UiPolicy,
+    pub(crate) policy: kyubi_adapter_contract::configuration::UiPolicy,
     #[serde(flatten)]
-    appearance: kyubi_core::appearance::Appearance,
+    appearance: kyubi_presentation::appearance::Appearance,
 }
 
-pub(crate) use kyubi_core::appearance::ActivityColors;
+pub(crate) use kyubi_presentation::appearance::ActivityColors;
 impl std::ops::Deref for Settings {
-    type Target = kyubi_core::appearance::Appearance;
+    type Target = kyubi_presentation::appearance::Appearance;
     fn deref(&self) -> &Self::Target {
         &self.appearance
     }
@@ -48,18 +48,21 @@ impl std::ops::Deref for Settings {
 
 impl Settings {
     /// Capture read-only inspection policy at terminal startup; saves require reopen.
-    pub fn with_inspection(mut self, policy: kyubi_core::configuration::InspectionPolicy) -> Self {
+    pub fn with_inspection(
+        mut self,
+        policy: kyubi_adapter_contract::configuration::InspectionPolicy,
+    ) -> Self {
         self.inspection = policy;
         self
     }
 
     /// Inject one validated host snapshot; no database access occurs in rendering.
-    pub fn with_policy(mut self, policy: kyubi_core::configuration::UiPolicy) -> Self {
+    pub fn with_policy(mut self, policy: kyubi_adapter_contract::configuration::UiPolicy) -> Self {
         self.policy = policy;
         self
     }
     /// Immutable behavior captured for this terminal session.
-    pub fn policy(&self) -> kyubi_core::configuration::UiPolicy {
+    pub fn policy(&self) -> kyubi_adapter_contract::configuration::UiPolicy {
         self.policy
     }
     /// Parse a complete terminal settings file.
@@ -74,10 +77,10 @@ impl Settings {
 }
 
 const DEFAULT_SETTINGS: &str = include_str!("../../../config/tui.toml");
-pub(crate) fn default_ui_policy() -> kyubi_core::configuration::UiPolicy {
+pub(crate) fn default_ui_policy() -> kyubi_adapter_contract::configuration::UiPolicy {
     #[derive(serde::Deserialize)]
     struct Seed {
-        ui: kyubi_core::configuration::UiPolicy,
+        ui: kyubi_adapter_contract::configuration::UiPolicy,
     }
     #[allow(
         clippy::expect_used,
@@ -109,8 +112,8 @@ pub(crate) fn rgb([r, g, b]: [u8; 3]) -> Color {
     Color::Rgb(r, g, b)
 }
 
-fn color(value: kyubi_core::appearance::AppearanceColor) -> Color {
-    use kyubi_core::appearance::{AppearanceColor, TerminalColor};
+fn color(value: kyubi_presentation::appearance::AppearanceColor) -> Color {
+    use kyubi_presentation::appearance::{AppearanceColor, TerminalColor};
     match value {
         AppearanceColor::Rgb(value) => rgb(value),
         AppearanceColor::Named(value) => match value {
@@ -139,7 +142,7 @@ pub struct Theme {
     pub nerd_icons: bool,
     pub(crate) focus_enabled: bool,
     accent: Color,
-    semantic: kyubi_core::appearance::SemanticColors,
+    semantic: kyubi_presentation::appearance::SemanticColors,
 }
 
 impl Theme {
@@ -256,10 +259,10 @@ impl Theme {
     /// A labelled connection chip; unavailable evidence cannot masquerade as Up.
     pub fn link_label(
         self,
-        state: Option<kyubi_core::operations::LinkState>,
+        state: Option<kyubi_adapter_contract::operations::LinkState>,
         fresh: bool,
     ) -> String {
-        use kyubi_core::operations::LinkState;
+        use kyubi_adapter_contract::operations::LinkState;
         let (icon, ascii, label) = if !fresh {
             ("◌", "?", "Stale")
         } else {
@@ -293,8 +296,8 @@ impl Theme {
         })
     }
     /// Adapter-observed session health; independent of mapping review decisions.
-    pub fn link(self, state: Option<kyubi_core::operations::LinkState>) -> Style {
-        use kyubi_core::operations::LinkState::*;
+    pub fn link(self, state: Option<kyubi_adapter_contract::operations::LinkState>) -> Style {
+        use kyubi_adapter_contract::operations::LinkState::*;
         match state {
             Some(Up) => self.colour(color(self.semantic.positive)),
             Some(Down | Failed) => self.failure(),

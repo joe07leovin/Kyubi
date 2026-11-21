@@ -1,5 +1,5 @@
 //! Package entry point; collection uses shared host transport/durability.
-use kyubi_core::credentials::CredentialProvider;
+use kyubi_credentials::CredentialProvider;
 use kyubi_ingest_json::{
     business_reader,
     delivery::IngressSender,

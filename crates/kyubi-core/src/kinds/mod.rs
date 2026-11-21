@@ -132,11 +132,20 @@ impl Kind {
     }
 }
 
+/// The kinds table's word for a kind every log takes.
+pub const ANY: &str = "any";
+
 /// Whether a record of `kind` may be sealed in `log`, told from the table without opening it:
 /// a kind that names its logs goes only there, and a log some kind names takes only the kinds
 /// that name it.
-pub(crate) fn belongs(kind: &Kind, log: crate::LogKind) -> Result<(), crate::ValueError> {
+///
+/// # Errors
+/// The kind may not be sealed in `log` (`KindNotInLog`).
+pub fn belongs(kind: &Kind, log: crate::LogKind) -> Result<(), crate::ValueError> {
     let logs = kind.logs();
+    if logs.contains(&ANY) {
+        return Ok(());
+    }
     let restricted = TABLE.iter().any(|r| r.3.contains(&log.as_str()));
     if logs.contains(&log.as_str()) || (logs.is_empty() && !restricted) {
         return Ok(());

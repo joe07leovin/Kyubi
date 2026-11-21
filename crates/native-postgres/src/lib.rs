@@ -1,6 +1,7 @@
 //! PostgreSQL sealed-row destination with a data-defined SQL profile port.
 use async_trait::async_trait;
-use kyubi_core::{connection_setup::SetupDraft, credentials::CredentialValues};
+use kyubi_adapter_contract::connection_setup::SetupDraft;
+use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::Error;
 use kyubi_sql_sink::{Connect, Database, Param, credential, failure};
 /// Package documents, independent of the engine.
@@ -17,7 +18,7 @@ pub fn manifest(
     path: String,
     hash: String,
     bytes: u64,
-) -> Result<kyubi_core::adapter::AdapterManifest, String> {
+) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     DOCUMENTS.manifest(path, hash, bytes)
 }
 /// One owned PostgreSQL client; transport ends when dropped.

@@ -1,13 +1,11 @@
 //! The native package retains the existing source driver's sole output stream.
+use kyubi_adapter_contract::{
+    adapter_source::{SourceFailure, SourceNotice, SourceResult, WireChannel, WireEvent},
+    operations::{LinkObserver, LinkState},
+};
 use kyubi_core::{
     Alarm, AlarmKind, AlarmSink, BoxStream, ChannelId, EdgeId, RunId, Source, SourceError,
     SourceEvent,
-};
-use kyubi_core::{
-    adapter_source::{
-        SourceFailure, SourceNotice, SourceResult, WireChannel, WireEvent, WireSample,
-    },
-    operations::{LinkObserver, LinkState},
 };
 use kyubi_source_process::server::{EventsBudget, RequestContext};
 use std::{
@@ -205,16 +203,16 @@ impl Live {
                 channel.encoding = reading.channel.encoding.name().into();
                 Ok(Some(WireEvent::Reading {
                     selected,
-                    sample: WireSample {
+                    sample: kyubi_clr::seal::wire_sample(
                         channel,
-                        payload: reading.payload.into_vec(),
-                        source_time_ms: reading.t_origin.map(kyubi_core::TimestampMs::get),
-                        quality: reading
+                        reading.payload.into_vec(),
+                        reading.t_origin.map(kyubi_core::TimestampMs::get),
+                        reading
                             .source_quality
                             .as_ref()
                             .map(|quality| quality.class.code()),
-                        status: reading.source_quality.and_then(|quality| quality.native),
-                    },
+                        reading.source_quality.and_then(|quality| quality.native),
+                    ),
                 }))
             }
             Ok(SourceEvent::Gap(gap)) => Ok(Some(WireEvent::Gap {

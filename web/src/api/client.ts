@@ -2,6 +2,12 @@
 // is sent as a bearer header and never stored beyond this browser tab.
 import * as d from './decode';
 import type {
+  SchemaChange,
+  SchemaDraftView,
+  SchemaNamesView,
+  SchemasView,
+  SignalNamesView,
+  SignalRef,
   RuntimeView,
   MeasuresView, MachinesView,
   ErrorCode,
@@ -18,6 +24,9 @@ import type {
   Review,
   ScreenSettings,
   SetupChoices,
+  FlowsView,
+  KeptView,
+  WritesView,
   SetupDraftView,
   SetupEdit,
   SourcesView,
@@ -131,6 +140,18 @@ export class Client {
     return this.look({ operation: 'viewer' }, d.viewerView, signal);
   }
 
+  writes(signal: AbortSignal | null = null): Promise<WritesView> {
+    return this.look({ operation: 'writes' }, d.writesView, signal);
+  }
+
+  kept(signal: AbortSignal | null = null): Promise<KeptView> {
+    return this.look({ operation: 'kept' }, d.keptView, signal);
+  }
+
+  flows(signal: AbortSignal | null = null): Promise<FlowsView> {
+    return this.look({ operation: 'flows' }, d.flowsView, signal);
+  }
+
   setupChoices(signal: AbortSignal | null = null): Promise<SetupChoices> {
     return this.look({ operation: 'setup_choices' }, d.setupChoices, signal);
   }
@@ -160,6 +181,37 @@ export class Client {
 
   rule(id: string, signal: AbortSignal | null = null): Promise<RuleView> {
     return this.look({ operation: 'rule', id }, d.ruleView, signal);
+  }
+
+  schemas(signal: AbortSignal | null = null): Promise<SchemasView> {
+    return this.look({ operation: 'schemas' }, d.schemasView, signal);
+  }
+
+  schema(id: string, page: PageRequest, signal: AbortSignal | null = null): Promise<SchemaNamesView> {
+    return this.look({ operation: 'schema', id, ...page }, d.schemaNamesView, signal);
+  }
+
+  /** One signal's name in every schema. */
+  signalNames(ref: SignalRef, signal: AbortSignal | null = null): Promise<SignalNamesView> {
+    return this.look({ operation: 'signal_names', signal: ref }, d.signalNamesView, signal);
+  }
+
+  /** Draft a schema from a sentence; the draft is kept only when a person saves it. */
+  askSchemaStart(sentence: string): Promise<JobHandle> {
+    return this.call('/v1/schemas/ask/start', { sentence }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  askSchemaDraft(job: string, signal: AbortSignal | null = null): Promise<SchemaDraftView> {
+    return this.call('/v1/schemas/ask/draft', { id: job }, (v) => d.decode(d.schemaDraftView, v), signal);
+  }
+
+  /** Review adding, editing or removing a schema on the schemas view it was made on. */
+  reviewSchema(view: string, id: string, change: SchemaChange): Promise<Review> {
+    return this.call('/v1/schemas/review', { candidate: { id, digest: view }, change }, (v) => d.decode(d.reviewResult, v));
+  }
+
+  applySchema(review: Review): Promise<JobHandle> {
+    return this.call('/v1/schemas/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
   }
 
   /** Review a change to one rule on the view it was made on; applied like every other change. */

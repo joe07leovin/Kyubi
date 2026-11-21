@@ -1,6 +1,6 @@
 //! Independent code 13 canonical vectors; all previous record encodings stay fixed.
+use kyubi_adapter_contract::submission::*;
 use kyubi_business::business::*;
-use kyubi_core::submission::*;
 use kyubi_core::{Chain, EdgeId, Envelope, Hash32, LogId, Record, TimestampMs};
 #[test]
 fn business_native_and_snapshot_vectors_are_frozen() {

@@ -1,12 +1,12 @@
 //! One immutable package-host factory; every capability opens its own process.
 use async_trait::async_trait;
-use kyubi_core::{
-    DeviceId, Source, SourceError,
+use kyubi_adapter_contract::{
     adapter::ReadCapability,
     adapter_capabilities::*,
     adapter_source::{SourceFailure, SourceOperation, SourcePurpose, SourceResult},
     connection_setup::{SetupAdapter, SetupDraft, SetupReport, SetupReview},
 };
+use kyubi_core::{DeviceId, Source, SourceError};
 
 use crate::{Error, Host, Phase, Polling, ProcessSource, Session, source::failure};
 
@@ -31,7 +31,7 @@ type Resolve = dyn Fn(&PackageInstance, Option<&SetupDraft>, InvocationPurpose) 
 /// Composition supplies verified launch resolution, never a protocol dispatch table.
 #[derive(Clone)]
 pub struct Factory {
-    controls: Option<kyubi_core::fault_control::FaultControls>,
+    controls: Option<kyubi_adapter_contract::fault_control::FaultControls>,
     budgets: std::sync::Arc<crate::pacing::Budgets>,
     resolve: std::sync::Arc<Resolve>,
 }
@@ -57,7 +57,7 @@ impl Factory {
     /// Install one host policy and shared device-address budget for every capability.
     pub fn with_fault_controls(
         mut self,
-        controls: kyubi_core::fault_control::FaultControls,
+        controls: kyubi_adapter_contract::fault_control::FaultControls,
     ) -> Self {
         self.controls = Some(controls);
         self
@@ -85,7 +85,7 @@ impl Factory {
                 controls
                     .validate_source(&instance.id, &instance.policy)
                     .map_err(|e| SourceError::Configuration(e.into()))?;
-                let address = kyubi_core::device_identity::address(
+                let address = kyubi_adapter_contract::device_identity::address(
                     &host.package.manifest.setup,
                     settings.ok_or_else(|| {
                         SourceError::Configuration(

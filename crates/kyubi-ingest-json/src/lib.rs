@@ -14,9 +14,9 @@ pub mod plugin;
 pub mod plugin_host;
 pub mod receipt;
 pub mod tls_profile;
+use kyubi_adapter_contract::submission::{IdentityPart, Operation, PayloadKind, Revision};
 use kyubi_business::business::{self, ObservationIdentity};
 use kyubi_core::Hash32;
-use kyubi_core::submission::{IdentityPart, Operation, PayloadKind, Revision};
 use serde::{Deserialize, Serialize};
 
 /// Upper bound on an encoded submission (hex expands bytes twofold).
@@ -91,8 +91,8 @@ pub enum Error {
     #[error("content revision does not match payload")]
     RevisionMismatch,
 }
-impl From<kyubi_core::submission::SubmissionError> for Error {
-    fn from(error: kyubi_core::submission::SubmissionError) -> Self {
+impl From<kyubi_adapter_contract::submission::SubmissionError> for Error {
+    fn from(error: kyubi_adapter_contract::submission::SubmissionError) -> Self {
         Self::Domain(error.into())
     }
 }
@@ -126,7 +126,7 @@ pub fn decode(body: &[u8]) -> Result<Submission, Error> {
         "bytes" => PayloadKind::Bytes,
         _ => return Err(Error::Vocabulary),
     };
-    if wire.payload_hex.len() > kyubi_core::submission::MAX_PAYLOAD_BYTES * 2 {
+    if wire.payload_hex.len() > kyubi_adapter_contract::submission::MAX_PAYLOAD_BYTES * 2 {
         return Err(business::BusinessError::PayloadTooLarge.into());
     }
     if !wire.payload_hex.len().is_multiple_of(2)
@@ -154,7 +154,8 @@ pub fn decode(body: &[u8]) -> Result<Submission, Error> {
         serde_json::from_slice::<serde_json::Value>(&payload).map_err(|_| Error::PayloadJson)?;
     }
     let content_digest = digest(&wire.content_digest)?;
-    if kyubi_core::submission::content_digest(operation, payload_kind, &payload)? != content_digest
+    if kyubi_adapter_contract::submission::content_digest(operation, payload_kind, &payload)?
+        != content_digest
     {
         return Err(Error::DigestMismatch);
     }
@@ -162,7 +163,7 @@ pub fn decode(body: &[u8]) -> Result<Submission, Error> {
         WireRevision::Native(value) => Revision::Native(IdentityPart::new(value)?),
         WireRevision::Content(value) => {
             let value = digest(&value)?;
-            if value != kyubi_core::submission::payload_digest(&payload)? {
+            if value != kyubi_adapter_contract::submission::payload_digest(&payload)? {
                 return Err(Error::RevisionMismatch);
             }
             Revision::Content(value)
@@ -189,7 +190,7 @@ impl Submission {
     /// Encode a newly decoded entity for staging, preserving exact payload bytes.
     /// Never reconstruct an already retained request: resend its stored body.
     pub fn encode(&self) -> Result<Vec<u8>, Error> {
-        if self.payload.len() > kyubi_core::submission::MAX_PAYLOAD_BYTES {
+        if self.payload.len() > kyubi_adapter_contract::submission::MAX_PAYLOAD_BYTES {
             return Err(Error::BodyTooLarge);
         }
         let revision = match &self.identity.revision {

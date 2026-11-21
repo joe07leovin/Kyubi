@@ -7,6 +7,13 @@ Nothing new is built until the top five are FIXED.
 ## Critical gaps (owner 2026-11-18: shown in every report, never hidden)
 
 Core product:
+- [ ] Ask the data in plain words (owner 2026-11-21): ad-hoc questions over the read sides (never
+  the sealed log directly). Ask turns the question into SQL over the read sides, shows the query,
+  runs it read-only with limits; the same SQL face on REST/GraphQL. No new query language.
+- [ ] Docs and diagram engine (owner 2026-11-21: "we have missed docs and diagram engine"): to be
+  defined with the owner. Reviewer's reading: the model drawn as diagrams (plant graph, flows,
+  P&ID-like views, the v27 "From drawings" tab incl. DEXPI import) and documents generated from the
+  model (site handbook, tag lists, data dictionary per schema), kept current from the log.
 - [ ] Rules runtime host (2026-11-21): rules are drafted (Ask), proposed, approved and sealed
   (rules API), but nothing runs approved rules against live readings yet, so firing, "now" and
   "would have fired" stay empty and the Rules screen says so. Needed: a host that loads the rule
@@ -284,20 +291,19 @@ on outside input, no fixed ports or waits outside tests.
 ## Engine API for the v27 screens
 The web screens built to docs/designs/v27 (lane setup-form) keep these out of sight until the
 engine's front door returns them (owner 2026-11-20: hidden, never a "not in this version" line):
-- Adapters: each package's single-colour line icon (path data from its manifest, size limit and
-  safety check) in the setup choices and in every source's and output's connection view; the
-  package's tags or category (Plant, Business, Poll, MQTT) for the cards and their filter.
-- Site arrows and boxes: readings per second per source and per output; reconnects and gaps over
-  24 h; connected since; what an output sends (topic or table, each message, from, when, order).
+- Outputs: reconnects and gaps over 24 h (deliveries are not sealed in the log; needs a delivery
+  record kind, core split). Built in main-work/screens-api: pictures and tags, per source rate,
+  reconnects, gaps and connected since, per output rate and what it sends, Kept's account,
+  Machines' origin and last reading, Writes (tasks/lanes/screens-api.md).
 - Set-up draft: the site's group (Part of) and time zone; live or reconnects per setup field; TLS
   with system certificates (certificates not built); network suggestions; outputs used by other
   sites; templates.
 - Schema: a draft edit for the chosen pack's levels and machine types (`schema_shape { levels,
   machine_types }`, today refused), and each pack's machine types with their measures.
-- Machines: where each comes from and its last reading; Feeds per source.
-- Kept: the sealed log's record count, what it holds, the chain check and its head; the sealed
-  vault and its providers.
-- Writes: writable points with their limits, requests waiting for approval, last writes.
+- Machines: Feeds per source.
+- Kept: the sealed vault and its providers.
+- Writes: approving or refusing from the screen (read only today; approval stays with the write
+  gateway's approvers).
 - Rules (the rules engine answers on the command line only). The Rules screen asks the front door
   for, in web/src/api/types.ts:
   - Look `rules` -> RulesView { view, items: RuleSummary[] }; RuleSummary { id, name, state

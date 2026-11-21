@@ -284,7 +284,7 @@ fn bad_configuration_is_refused() {
 /// the gateway's pinned resolver, the write-v1 pipe, the loopback broker.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_installed_package_writes_through_the_gateway_pipe() {
-    use kyubi_core::adapter_write::DriverOpen;
+    use kyubi_adapter_contract::adapter_write::DriverOpen;
     use kyubi_write_process::host::{OpenError, PackageDriver};
     let root = tempfile::tempdir().unwrap();
     let installed = kyubi_config::packages::qualification::install_native(

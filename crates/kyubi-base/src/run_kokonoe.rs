@@ -1,13 +1,13 @@
 //! Composition of independently installed delivery packages over the sealed read port.
 use crate::{channels::Channels, kokonoe_config::KokonoeConfig};
 use anyhow::{Context as _, Result, ensure};
-use kyubi_context::ChannelMapping;
-use kyubi_core::{
-    EdgeId, LogReplaySource, SourceChannel,
+use kyubi_adapter_contract::{
     adapter::ResourceKind,
     adapter_sink::{DeliveryPolicy, MappingRow, PositionStore},
-    credentials::CredentialProvider,
 };
+use kyubi_context::ChannelMapping;
+use kyubi_core::{EdgeId, LogReplaySource, SourceChannel};
+use kyubi_credentials::CredentialProvider;
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -27,9 +27,9 @@ type Start = Box<
 struct Destination {
     id: String,
     start: Start,
-    host: kyubi_core::adapter_sink::HostPolicy,
+    host: kyubi_adapter_contract::adapter_sink::HostPolicy,
     store: Arc<kyubi_sink_process::FilePositions>,
-    observer: Option<Arc<dyn kyubi_core::operations::PublishObserver>>,
+    observer: Option<Arc<dyn kyubi_adapter_contract::operations::PublishObserver>>,
     alarms: Option<Arc<dyn kyubi_core::AlarmSink>>,
 }
 /// Destinations ready to deliver, built from a pinned revision.
@@ -100,7 +100,7 @@ pub struct Pinned {
     positions: Option<PathBuf>,
     credentials: Option<Arc<dyn CredentialProvider>>,
     metrics: Option<Arc<crate::ops_metrics::Metrics>>,
-    policy: kyubi_core::configuration::PublishingPolicy,
+    policy: kyubi_adapter_contract::configuration::PublishingPolicy,
     owners: kyubi_core::KindOwners,
     /// Only the destinations whose package declares the rules capability (the rules log's).
     rules_only: bool,
@@ -149,7 +149,10 @@ impl Pinned {
         Ok(self)
     }
     /// Publish within these limits.
-    pub fn with_policy(mut self, policy: kyubi_core::configuration::PublishingPolicy) -> Self {
+    pub fn with_policy(
+        mut self,
+        policy: kyubi_adapter_contract::configuration::PublishingPolicy,
+    ) -> Self {
         self.policy = policy;
         self
     }
@@ -209,6 +212,8 @@ impl Pinned {
         let mut hosts = vec![];
         let mut bound = Duration::from_millis(self.policy.shutdown_slack_ms.get());
         let mappings = mapping_rows(&self.configured, &self.mappings, &self.channels.context)?;
+        // Each output names signals in its own schema, when the site gives it one.
+        let schemas = crate::output_schemas::OutputSchemas::prepare(&self.path, &self.mappings)?;
         let site = set_aside_settings(&root)?;
         let site_host = site_settings(&root, kyubi_config::installed_sinks::DESTINATION_HOST_FILE)?;
         // One memory budget for every destination of this host: the top-level setting.
@@ -233,7 +238,7 @@ impl Pinned {
                 launch,
                 provider,
                 &root,
-                mappings.clone(),
+                schemas.rows(&id, &mappings)?,
                 admission.clone(),
                 &self.owners,
             )?;
@@ -351,7 +356,7 @@ pub(crate) fn host(
     let manifest = &launch.package.manifest;
     ensure!(
         manifest.resources == ResourceKind::Sink
-            && manifest.contract == kyubi_core::adapter_sink::CONTRACT,
+            && manifest.contract == kyubi_adapter_contract::adapter_sink::CONTRACT,
         "Pinned package does not implement delivery"
     );
     let delivery = manifest
@@ -366,7 +371,7 @@ pub(crate) fn host(
         .setup
         .validate_draft_details(&launch.connection.settings)
         .map_err(anyhow::Error::msg)?;
-    let mut credentials = kyubi_core::credentials::CredentialValues::new();
+    let mut credentials = kyubi_credentials::CredentialValues::new();
     for field in &manifest.credentials {
         if let Some(reference) = launch
             .connection
@@ -389,15 +394,15 @@ pub(crate) fn host(
             .map_err(std::io::Error::other)?;
     environment.extend(launch.data_environment);
     environment.insert(
-        kyubi_core::adapter_source::DATA_DIRECTORY_ENV.into(),
+        kyubi_adapter_contract::adapter_source::DATA_DIRECTORY_ENV.into(),
         directory.as_os_str().to_owned(),
     );
     environment.insert(
-        kyubi_core::adapter_sink::DESTINATION_ID_ENV.into(),
+        kyubi_adapter_contract::adapter_sink::DESTINATION_ID_ENV.into(),
         launch.connection.id.into(),
     );
     environment.insert(
-        kyubi_core::adapter_source::COLLECTOR_ID_ENV.into(),
+        kyubi_adapter_contract::adapter_source::COLLECTOR_ID_ENV.into(),
         edge.as_str().into(),
     );
     let host = kyubi_sink_process::Host::new(
@@ -544,7 +549,7 @@ pub(crate) fn bookmark_command(
     from: &str,
     owners: &kyubi_core::KindOwners,
 ) -> Result<()> {
-    use kyubi_core::adapter_sink::SetAsideStore as _;
+    use kyubi_adapter_contract::adapter_sink::SetAsideStore as _;
     let channels = crate::workspace::load(config)?;
     let destinations = channels
         .kokonoe

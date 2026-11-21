@@ -1,7 +1,7 @@
 //! Read-only screen composition over reviewed packages, the existing model and sealed values.
 use super::*;
+use kyubi_adapter_contract::adapter::PackageRepository as _;
 use kyubi_context_contract::context::ContextResolver as _;
-use kyubi_core::adapter::PackageRepository as _;
 
 pub(super) fn bindings(
     path: &str,
@@ -46,7 +46,8 @@ pub(super) fn bindings(
 pub(super) fn profiles(
     config: &Path,
     channels: &kyubi_base::channels::Channels,
-    limits: kyubi_core::adapter::PackageLimits,
+    limits: kyubi_adapter_contract::adapter::PackageLimits,
+    shown: &HashMap<String, api::Presentation>,
 ) -> Result<HashMap<String, api::ConnectionView>, api::Error> {
     let repository = kyubi_config::packages::DirectoryPackages::in_state(
         &kyubi_base::state::dir(config),
@@ -83,7 +84,7 @@ pub(super) fn profiles(
                         .find(|field| {
                             matches!(
                                 field.kind,
-                                kyubi_core::connection_setup::SetupValueKind::Endpoint
+                                kyubi_adapter_contract::connection_setup::SetupValueKind::Endpoint
                             )
                         })
                         .and_then(|field| connection.settings.values.get(&field.id))
@@ -92,7 +93,7 @@ pub(super) fn profiles(
             let address = endpoint
                 .or_else(|| {
                     package.and_then(|package| {
-                        kyubi_core::device_identity::address(
+                        kyubi_adapter_contract::device_identity::address(
                             &package.manifest.setup,
                             &connection.settings,
                             connection.policy.device_address.as_deref(),
@@ -102,7 +103,7 @@ pub(super) fn profiles(
                 })
                 .or_else(|| {
                     connection.policy.device_address.as_ref().and_then(|value| {
-                        kyubi_core::fault_control::canonical_device_address(value).ok()
+                        kyubi_adapter_contract::fault_control::canonical_device_address(value).ok()
                     })
                 });
             let address = address.map(|value| {
@@ -125,7 +126,8 @@ pub(super) fn profiles(
                                 .iter()
                                 .map(|served| served.shape.as_str())
                                 .collect();
-                            if connection.resource == kyubi_core::adapter::ResourceKind::Sink
+                            if connection.resource
+                                == kyubi_adapter_contract::adapter::ResourceKind::Sink
                                 && !shapes.is_empty()
                             {
                                 shapes.join(" / ")
@@ -137,6 +139,7 @@ pub(super) fn profiles(
                     address,
                     tags: connection.channels.len() as u64,
                     enabled: connection.enabled,
+                    presentation: package.and_then(|p| shown.get(&p.digest).cloned()),
                 },
             )
         })
@@ -145,7 +148,7 @@ pub(super) fn profiles(
 impl Ports {
     pub(super) fn overview(
         &self,
-        snapshot: Option<&kyubi_core::operations::Snapshot>,
+        snapshot: Option<&kyubi_adapter_contract::operations::Snapshot>,
         channels: &kyubi_base::channels::Channels,
         profiles: &HashMap<String, api::ConnectionView>,
         budget: api::ReadBudget,
@@ -200,7 +203,9 @@ impl Ports {
             .installed
             .connections
             .iter()
-            .filter(|connection| connection.resource == kyubi_core::adapter::ResourceKind::Sink)
+            .filter(|connection| {
+                connection.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink
+            })
             .collect();
         let outputs = all_outputs
             .iter()
@@ -272,6 +277,87 @@ impl Ports {
         })
     }
 
+    /// The latest reading of each `(source, address)` the tracker holds, as the screens show it.
+    pub(super) fn latest_readings(
+        &self,
+        keys: &[(String, String)],
+        inspection: kyubi_adapter_contract::configuration::InspectionPolicy,
+    ) -> Result<HashMap<(String, String), api::ReadingView>, api::Error> {
+        let names = self
+            .tracker
+            .names
+            .read()
+            .map_err(|_| api::Error::Unavailable)?;
+        let points = self
+            .tracker
+            .points
+            .read()
+            .map_err(|_| api::Error::Unavailable)?;
+        let wanted: std::collections::HashSet<(&str, &str)> = keys
+            .iter()
+            .map(|(device, address)| (device.as_str(), address.as_str()))
+            .collect();
+        Ok(points
+            .values()
+            .filter_map(|envelope| {
+                let channel = names.channel_of(envelope)?;
+                let key = (channel.device.as_str(), channel.address.as_str());
+                if !wanted.contains(&key) {
+                    return None;
+                }
+                let l = names.latest_of(envelope, inspection)?;
+                Some((
+                    (key.0.to_owned(), key.1.to_owned()),
+                    api::ReadingView {
+                        source: Some(key.0.to_owned()),
+                        address: Some(key.1.to_owned()),
+                        point: l.point,
+                        meaning: l.meaning,
+                        value: l.value,
+                        unit: l.unit,
+                        quality: l.quality,
+                        at_ms: l.at_ms,
+                        unconfirmed: l.unconfirmed,
+                        gap: l.gap.map(|(cause, last_seen_ms)| api::GapView {
+                            cause,
+                            last_seen_ms,
+                        }),
+                    },
+                ))
+            })
+            .collect())
+    }
+
+    /// Each machine's newest reading among its signals, from the latest-reading tracker; only
+    /// for the machines on the page asked for.
+    pub(super) fn newest_readings(
+        &self,
+        p: &Prepared,
+        machines: &mut [api::MachineView],
+    ) -> Result<(), api::Error> {
+        let policy =
+            kyubi_base::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let keys: Vec<_> = machines
+            .iter()
+            .flat_map(|m| p.bindings.get(&m.node.id).into_iter().flatten())
+            .map(|i| (p.rows[*i].device.clone(), p.rows[*i].address.clone()))
+            .collect();
+        let latest = self.latest_readings(&keys, policy.inspection)?;
+        for machine in machines {
+            machine.last = p
+                .bindings
+                .get(&machine.node.id)
+                .into_iter()
+                .flatten()
+                .filter_map(|i| {
+                    latest.get(&(p.rows[*i].device.clone(), p.rows[*i].address.clone()))
+                })
+                .max_by_key(|reading| reading.at_ms)
+                .cloned();
+        }
+        Ok(())
+    }
+
     pub(super) fn measures(
         &self,
         parent: &api::Name,
@@ -287,27 +373,16 @@ impl Ports {
             kyubi_base::workspace::load(&self.config).map_err(|_| api::Error::Unavailable)?;
         let policy =
             kyubi_base::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
-        let names = self
-            .tracker
-            .names
-            .read()
-            .map_err(|_| api::Error::Unavailable)?;
-        let points = self
-            .tracker
-            .points
-            .read()
-            .map_err(|_| api::Error::Unavailable)?;
-        let latest: HashMap<_, _> = points
-            .values()
-            .filter_map(|envelope| {
-                names.channel_of(envelope).map(|channel| {
-                    (
-                        (channel.device.as_str(), channel.address.as_str()),
-                        envelope,
-                    )
-                })
+        let keys: Vec<_> = indices[start..end]
+            .iter()
+            .map(|index| {
+                (
+                    p.rows[*index].device.clone(),
+                    p.rows[*index].address.clone(),
+                )
             })
             .collect();
+        let latest = self.latest_readings(&keys, policy.inspection)?;
         let ontology = kyubi_base::ontology::selected(channels.ontology.as_ref());
         let items = indices[start..end]
             .iter()
@@ -326,23 +401,8 @@ impl Ports {
                     .context
                     .point(&fields, &fields.keys().cloned().collect());
                 let reading = latest
-                    .get(&(row.device.as_str(), row.address.as_str()))
-                    .and_then(|envelope| names.latest_of(envelope, policy.inspection))
-                    .map(|l| api::ReadingView {
-                        source: Some(row.device.clone()),
-                        address: Some(row.address.clone()),
-                        point: l.point,
-                        meaning: l.meaning,
-                        value: l.value,
-                        unit: l.unit,
-                        quality: l.quality,
-                        at_ms: l.at_ms,
-                        unconfirmed: l.unconfirmed,
-                        gap: l.gap.map(|(cause, last_seen_ms)| api::GapView {
-                            cause,
-                            last_seen_ms,
-                        }),
-                    });
+                    .get(&(row.device.clone(), row.address.clone()))
+                    .cloned();
                 Ok(api::MeasureView {
                     tag: api::TagRef {
                         device: row.device.clone(),
@@ -390,6 +450,8 @@ impl Ports {
 pub(super) fn machine_inventory(
     nodes: &HashMap<api::Name, (api::PlantNode, Option<api::PlantNode>)>,
     channels: &kyubi_base::channels::Channels,
+    bindings: &HashMap<api::Name, Vec<usize>>,
+    rows: &[RawMappingRow],
 ) -> Vec<api::MachineView> {
     let Some(owner) = channels.context.pack.owner_level.as_deref() else {
         return Vec::new();
@@ -423,6 +485,18 @@ pub(super) fn machine_inventory(
                 schema: channels.context.pack.id.clone(),
                 kind,
                 requirements,
+                sources: bindings
+                    .get(&node.id)
+                    .map(|indices| {
+                        indices
+                            .iter()
+                            .map(|i| rows[*i].device.clone())
+                            .collect::<std::collections::BTreeSet<_>>()
+                            .into_iter()
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                last: None,
             }
         })
         .collect();

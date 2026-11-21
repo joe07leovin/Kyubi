@@ -2,13 +2,13 @@
 //! Sparkplug host behaviour, read-only and seal-before-acknowledge, backpressure,
 //! field broker behaviour, hostile input, measured rates, record/replay/shape.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-use kyubi_clr::profile::{Model, Wire};
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter_source::{
         SourceOperation, SourcePurpose, SourceResult, WireChannel, WireEvent, WireProtocol,
     },
     connection_setup::SetupDraft,
 };
+use kyubi_clr::profile::{Model, Wire};
 use kyubi_source_process::server::{Backend, RequestContext};
 use kyubi_sparkplug::proto::{
     Metric, Payload, PropertySet, PropertyValue, Template, metric::Value as V,
@@ -977,7 +977,7 @@ impl Session {
     ) -> (
         Vec<WireEvent>,
         bool,
-        Option<kyubi_core::adapter_source::SourceFailure>,
+        Option<kyubi_adapter_contract::adapter_source::SourceFailure>,
     ) {
         match self.call(SourceOperation::Read { limit }).await {
             SourceResult::Positioned { batch, token } => {
@@ -1277,13 +1277,12 @@ async fn field_broker_behaviour_is_a_setting_or_a_declared_condition() {
         .open_credentials(BTreeMap::from([
             (
                 "username".into(),
-                kyubi_core::credentials::SecretValue::new("kyubi".into(), 16.try_into().unwrap())
+                kyubi_credentials::SecretValue::new("kyubi".into(), 16.try_into().unwrap())
                     .unwrap(),
             ),
             (
                 "password".into(),
-                kyubi_core::credentials::SecretValue::new("pw".into(), 16.try_into().unwrap())
-                    .unwrap(),
+                kyubi_credentials::SecretValue::new("pw".into(), 16.try_into().unwrap()).unwrap(),
             ),
         ]))
         .unwrap();
@@ -1368,7 +1367,7 @@ async fn field_broker_behaviour_is_a_setting_or_a_declared_condition() {
         }
         assert_eq!(
             finished,
-            Some(kyubi_core::adapter_source::SourceFailure::Configuration),
+            Some(kyubi_adapter_contract::adapter_source::SourceFailure::Configuration),
             "close={close}"
         );
         let word = if close {
@@ -1744,7 +1743,7 @@ async fn live_plant_read_only_when_the_instance_has_its_secrets() {
     };
     let secret = |v: String| {
         let n = v.len().max(1);
-        kyubi_core::credentials::SecretValue::new(v, n.try_into().unwrap()).unwrap()
+        kyubi_credentials::SecretValue::new(v, n.try_into().unwrap()).unwrap()
     };
     let mut e = endpoint("127.0.0.1:1".parse().unwrap(), QoS::AtMostOnce);
     e.host = plant_host;

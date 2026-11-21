@@ -10,11 +10,14 @@ mod browse;
 mod business_preview;
 mod cert;
 pub mod channels;
+pub mod deploy_folder;
 mod site_settings;
 // Clap turns doc comments into help text, so documenting every field would change the help.
+pub mod at_rest;
 #[allow(missing_docs)]
 pub mod cli;
 pub mod connections;
+pub mod definitions_log;
 #[path = "../tests/fixtures/demo_plant.rs"]
 mod demo_plant;
 mod demo_reset;
@@ -36,6 +39,7 @@ mod ontology_proposals;
 mod ontology_show;
 pub mod operations;
 mod ops_metrics;
+pub mod output_schemas;
 pub mod role;
 pub mod run;
 mod run_alarms;
@@ -85,10 +89,11 @@ const NAME: &str = "kyubi";
 pub fn package_factory(
     config: &std::path::Path,
     edge: kyubi_core::EdgeId,
-    policy: kyubi_core::configuration::ConfigurationPolicy,
-    credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
+    credentials: std::sync::Arc<dyn kyubi_credentials::CredentialProvider>,
 ) -> anyhow::Result<std::sync::Arc<kyubi_source_process::Factory>> {
-    use kyubi_core::{SourceError, adapter_source::*};
+    use kyubi_adapter_contract::adapter_source::*;
+    use kyubi_core::SourceError;
     use std::{ffi::OsString, sync::Arc};
     let state = std::path::absolute(state::dir(config))?;
     let admission = Arc::new(kyubi_process::Admission::new(
@@ -168,9 +173,7 @@ pub fn package_factory(
             // Do not propagate executable paths, endpoint strings or credential
             // provider diagnostics through a shared source-error message.
             prepare().map_err(|error| {
-                if let Some(error) =
-                    error.downcast_ref::<kyubi_core::credentials::CredentialError>()
-                {
+                if let Some(error) = error.downcast_ref::<kyubi_credentials::CredentialError>() {
                     return SourceError::Configuration(error.to_string().into());
                 }
                 if error.downcast_ref::<std::io::Error>().is_some() {
@@ -254,7 +257,12 @@ fn run(program: role::Program) -> anyhow::Result<()> {
     if behaviour.layout && !matches!(cli.command, Some(Command::State(StateCommand::Migrate))) {
         state::refuse_old_layout(&cli.config)?;
     }
-    let credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider> =
+    // Encryption at rest: the site's cipher for every log this process opens. `kyubi keys`
+    // works on the keys themselves (a restore runs before the keys open).
+    if !matches!(cli.command, Some(Command::Keys(_))) {
+        at_rest::install(&cli.config, log_view::now().get())?;
+    }
+    let credentials: std::sync::Arc<dyn kyubi_credentials::CredentialProvider> =
         secrets::resolver(&cli.config);
     if let Some(role::Target::Role {
         commands, matches, ..
@@ -271,7 +279,10 @@ fn run(program: role::Program) -> anyhow::Result<()> {
     match &cli.command {
         Some(Command::Names(args)) => names::command(&cli.config, args, &owners, |edge, policy| {
             package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
-                factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>
+                factory
+                    as std::sync::Arc<
+                        dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory,
+                    >
             })
         }),
         Some(Command::Kokonoe(cli::KokonoeCommand::Bookmark { destination, from })) => {
@@ -362,7 +373,10 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         }
         Some(Command::Browse(args)) => browse::run(&cli.config, args, |edge, policy| {
             package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
-                factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>
+                factory
+                    as std::sync::Arc<
+                        dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory,
+                    >
             })
         }),
         Some(Command::Run(args)) => run::run(
@@ -386,14 +400,20 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         Some(Command::Cert(CertCommand::Create(args))) => {
             cert::create(&cli.config, args, |edge, policy| {
                 package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
-                    factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::SetupFactory>
+                    factory
+                        as std::sync::Arc<
+                            dyn kyubi_adapter_contract::adapter_capabilities::SetupFactory,
+                        >
                 })
             })
         }
         Some(Command::Mapping(MappingCommand::Export(args))) => {
             mapping_export::run(&cli.config, args, |edge, policy| {
                 package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
-                    factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>
+                    factory
+                        as std::sync::Arc<
+                            dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory,
+                        >
                 })
             })
         }
@@ -420,6 +440,9 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             demo_reset::run(&cli.config, cli.state.as_deref())
         }
         Some(Command::State(StateCommand::Migrate)) => state::migrate_command(&cli.config),
+        Some(Command::Keys(command)) => {
+            at_rest::command(&cli.config, command, &owners, &mut std::io::stdout())
+        }
         // Starting the pipeline by accident is not harmless: say what there is to do.
         None => {
             eprintln!("{}", registry.command(Cli::command()).render_help());

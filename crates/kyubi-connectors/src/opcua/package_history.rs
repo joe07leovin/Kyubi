@@ -1,7 +1,9 @@
 //! Independent, read-only historical capability used by the native package.
 use async_trait::async_trait;
-use kyubi_core::adapter_capabilities::{History, HistoryEligibility, HistoryPage, HistoryQuery};
-use kyubi_core::adapter_source::{SourceResult, WireChannel, WireSample};
+use kyubi_adapter_contract::adapter_capabilities::{
+    History, HistoryEligibility, HistoryPage, HistoryQuery,
+};
+use kyubi_adapter_contract::adapter_source::{SourceResult, WireChannel, WireSample};
 use kyubi_core::{EdgeId, MonoNs, RunId, SourceError, TimestampMs};
 use kyubi_history_contract::HistorySupport;
 use kyubi_source_process::server::{ReplyBudget, RequestContext};
@@ -218,16 +220,16 @@ impl PackageHistory {
                 }
                 let mut wire = query.channel.clone();
                 wire.encoding = reading.channel.encoding.name().into();
-                pending.buffered.push_back(WireSample {
-                    channel: wire,
-                    payload: reading.payload.into_vec(),
-                    source_time_ms: reading.t_origin.map(TimestampMs::get),
-                    quality: reading
+                pending.buffered.push_back(kyubi_clr::seal::wire_sample(
+                    wire,
+                    reading.payload.into_vec(),
+                    reading.t_origin.map(TimestampMs::get),
+                    reading
                         .source_quality
                         .as_ref()
                         .map(|quality| quality.class.code()),
-                    status: reading.source_quality.and_then(|quality| quality.native),
-                });
+                    reading.source_quality.and_then(|quality| quality.native),
+                ));
             }
         }
         let sequence = self.sequence.checked_add(1).ok_or_else(configuration)?;

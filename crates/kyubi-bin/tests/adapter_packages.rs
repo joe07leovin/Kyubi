@@ -1,10 +1,10 @@
 //! Normal CLI package workflow; inert artifact bytes are never executed.
 #![allow(clippy::unwrap_used)]
-use kyubi_core::adapter::{
+use kyubi_adapter_contract::adapter::{
     AdapterManifest, EntryPoint, MANIFEST_FILE, PACKAGE_VERSION, PackageFile, ReadCapability,
     ResourceKind,
 };
-use kyubi_core::connection_setup::{SetupAdapter, SetupField, SetupValueKind};
+use kyubi_adapter_contract::connection_setup::{SetupAdapter, SetupField, SetupValueKind};
 use sha2::{Digest, Sha256};
 use std::{fs, num::NonZeroUsize, path::Path, process::Command};
 
@@ -359,7 +359,7 @@ fn installed_source_candidate_commits_exact_revision_and_rejects_stale_or_change
     let manifest_file = package.join(MANIFEST_FILE);
     let mut manifest: AdapterManifest =
         toml::from_str(&fs::read_to_string(&manifest_file).unwrap()).unwrap();
-    manifest.format_version = kyubi_core::adapter::CREDENTIAL_PACKAGE_VERSION;
+    manifest.format_version = kyubi_adapter_contract::adapter::CREDENTIAL_PACKAGE_VERSION;
     manifest.contract = "source-v4".into();
     manifest.setup.fields.push(SetupField {
         id: "token".into(),
@@ -373,9 +373,9 @@ fn installed_source_candidate_commits_exact_revision_and_rejects_stale_or_change
     });
     manifest
         .credentials
-        .push(kyubi_core::credentials::CredentialDeclaration {
+        .push(kyubi_credentials::CredentialDeclaration {
             field: "token".into(),
-            purpose: kyubi_core::credentials::CredentialPurpose::Token,
+            purpose: kyubi_credentials::CredentialPurpose::Token,
             value_max_bytes: NonZeroUsize::new(64).unwrap(),
         });
     fs::write(&manifest_file, toml::to_string(&manifest).unwrap()).unwrap();
@@ -431,7 +431,7 @@ fn installed_source_candidate_commits_exact_revision_and_rejects_stale_or_change
         ],
         true,
     );
-    let mut document: kyubi_core::installed_sources::SourceCandidate =
+    let mut document: kyubi_adapter_contract::installed_sources::SourceCandidate =
         toml::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
     document.connections[0].enabled = false;
     document.connections[0]
@@ -500,7 +500,7 @@ fn installed_source_candidate_commits_exact_revision_and_rejects_stale_or_change
     );
     let exported = root.join("reopened.toml");
     connection(&["export", exported.to_str().unwrap()], true);
-    let retained: kyubi_core::installed_sources::SourceCandidate =
+    let retained: kyubi_adapter_contract::installed_sources::SourceCandidate =
         toml::from_str(&fs::read_to_string(&exported).unwrap()).unwrap();
     assert_eq!(retained.connections, document.connections);
     assert_eq!(retained.runtimes, document.runtimes);
@@ -734,14 +734,14 @@ fn installed_destination_uses_existing_review_test_apply_and_export_without_engi
     let path = package.join(MANIFEST_FILE);
     let mut manifest: AdapterManifest =
         toml::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-    manifest.format_version = kyubi_core::adapter::CREDENTIAL_PACKAGE_VERSION;
-    manifest.contract = kyubi_core::adapter_sink::CONTRACT.into();
+    manifest.format_version = kyubi_adapter_contract::adapter::CREDENTIAL_PACKAGE_VERSION;
+    manifest.contract = kyubi_adapter_contract::adapter_sink::CONTRACT.into();
     manifest.resources = ResourceKind::Sink;
     manifest.capabilities.clear();
-    manifest.sink = Some(kyubi_core::adapter_sink::Declaration {
+    manifest.sink = Some(kyubi_adapter_contract::adapter_sink::Declaration {
         capabilities: [
-            kyubi_core::adapter_sink::Capability::Validate,
-            kyubi_core::adapter_sink::Capability::Deliver,
+            kyubi_adapter_contract::adapter_sink::Capability::Validate,
+            kyubi_adapter_contract::adapter_sink::Capability::Deliver,
         ]
         .into_iter()
         .collect(),
@@ -786,7 +786,7 @@ fn installed_destination_uses_existing_review_test_apply_and_export_without_engi
         ],
         true,
     );
-    let mut desired: kyubi_core::installed_sources::SourceCandidate =
+    let mut desired: kyubi_adapter_contract::installed_sources::SourceCandidate =
         toml::from_str(&fs::read_to_string(&candidate).unwrap()).unwrap();
     assert_eq!(desired.connections[0].resource, ResourceKind::Sink);
     desired.connections[0]
@@ -824,7 +824,7 @@ fn installed_destination_uses_existing_review_test_apply_and_export_without_engi
     );
     let reopened = root.join("reopened.toml");
     connection(&["export", reopened.to_str().unwrap()], true);
-    let saved: kyubi_core::installed_sources::SourceCandidate =
+    let saved: kyubi_adapter_contract::installed_sources::SourceCandidate =
         toml::from_str(&fs::read_to_string(reopened).unwrap()).unwrap();
     assert_eq!(saved.connections, desired.connections);
     assert!(

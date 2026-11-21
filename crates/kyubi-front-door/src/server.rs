@@ -19,7 +19,7 @@ use hyper_util::{
     rt::{TokioIo, TokioTimer},
     service::TowerToHyperService,
 };
-use kyubi_core::credentials::CredentialProvider;
+use kyubi_credentials::CredentialProvider;
 use kyubi_engine_api::*;
 use std::{future::Future, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::{net::TcpListener, sync::Semaphore, task::JoinSet};
@@ -46,6 +46,10 @@ pub struct Engine {
     pub act: Option<Arc<dyn Act>>,
     /// Reviewed movement/verification.
     pub move_data: Option<Arc<dyn MoveData>>,
+    /// Reviewed schema changes (`/v1/schemas/*`), under the context group's rights.
+    pub schemas: Option<Arc<dyn kyubi_engine_api::Schemas>>,
+    /// Drafting a schema from a sentence (`/v1/schemas/ask/*`); a draft is never kept by itself.
+    pub ask_schemas: Option<Arc<dyn kyubi_engine_api::AskSchemas>>,
     /// Reviewed rule changes (`/v1/rules/*`), under the context group's rights.
     pub rules: Option<Arc<dyn kyubi_engine_api::Rules>>,
     /// Drafting rules from a sentence (Ask); a draft never runs.
@@ -385,6 +389,9 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
             return Ok((Group::Context, Phase::Review));
         }
         ("/v1/ask/keep", &Method::POST) => return Ok((Group::Context, Phase::Apply)),
+        ("/v1/schemas/ask/start" | "/v1/schemas/ask/draft", &Method::POST) => {
+            return Ok((Group::Context, Phase::Review));
+        }
         _ => {}
     }
     let parts: Vec<_> = path.split('/').collect();
@@ -394,8 +401,8 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     let group = match parts[2] {
         "run" => Group::Run,
         "set-up" => Group::SetUp,
-        // Rules are part of the site's model: the context group's rights, the rules port.
-        "context" | "rules" => Group::Context,
+        // Rules and schemas are part of the site's model: the context group's rights.
+        "context" | "rules" | "schemas" => Group::Context,
         "act" => Group::Act,
         "move-data" => Group::MoveData,
         _ => return Err(Error::NotFound),
@@ -403,7 +410,10 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     let phase = match parts[3] {
         "review" => Phase::Review,
         "apply" => Phase::Apply,
-        "inspect" if matches!(group, Group::SetUp | Group::Context) && parts[2] != "rules" => {
+        "inspect"
+            if matches!(group, Group::SetUp | Group::Context)
+                && !matches!(parts[2], "rules" | "schemas") =>
+        {
             Phase::Read
         }
         _ => return Err(Error::NotFound),
@@ -629,6 +639,21 @@ async fn dispatch(
             .await
             .map(Reply::LinkAdmin);
     }
+    if let Some(step) = path.strip_prefix("/v1/schemas/ask/") {
+        let ask = shared
+            .engine
+            .ask_schemas
+            .as_ref()
+            .ok_or(Error::Unsupported)?;
+        return match step {
+            "start" => ask.start(caller, decode(&bytes)?).await.map(Reply::Job),
+            "draft" => ask
+                .draft(caller, &decode(&bytes)?)
+                .await
+                .map(|d| Reply::SchemaDraft(Box::new(d))),
+            _ => Err(Error::NotFound),
+        };
+    }
     if let Some(step) = path.strip_prefix("/v1/ask/") {
         let ask = shared.engine.ask.as_ref().ok_or(Error::Unsupported)?;
         return match step {
@@ -743,6 +768,12 @@ async fn dispatch(
             }
         }};
     }
+    if path.starts_with("/v1/schemas/") {
+        return change!(
+            shared.engine.schemas,
+            decode::<kyubi_engine_api::SchemaChangeRequest>(&bytes)?
+        );
+    }
     if path.starts_with("/v1/rules/") {
         return change!(
             shared.engine.rules,
@@ -845,6 +876,36 @@ mod rule_routes {
             "/v1/rules/review/x",
         ] {
             assert!(route(refused, &Method::POST).is_err(), "{refused}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod schema_routes {
+    use super::*;
+
+    #[test]
+    fn schema_changes_take_the_context_groups_rights_and_have_no_inspect() {
+        for (path, phase) in [
+            ("/v1/schemas/review", Phase::Review),
+            ("/v1/schemas/apply", Phase::Apply),
+        ] {
+            assert_eq!(route(path, &Method::POST), Ok((Group::Context, phase)));
+            assert_eq!(route(path, &Method::GET), Err(Error::NotFound));
+        }
+        for refused in [
+            "/v1/schemas/inspect",
+            "/v1/schemas/../context/apply",
+            "/v1/schemas/review/x",
+            "/v1/schemas/ask/keep",
+        ] {
+            assert!(route(refused, &Method::POST).is_err(), "{refused}");
+        }
+        for step in ["/v1/schemas/ask/start", "/v1/schemas/ask/draft"] {
+            assert_eq!(
+                route(step, &Method::POST),
+                Ok((Group::Context, Phase::Review))
+            );
         }
     }
 }

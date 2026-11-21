@@ -2,7 +2,7 @@
 //! Keep the source server, bounded codec, declared budgets and shared qualification.
 use async_trait::async_trait;
 use futures_util::{SinkExt, StreamExt};
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter::*, adapter_source::*, adapter_versions::*, connection_setup::*, operations::LinkState,
 };
 use kyubi_source_process::server::{Backend, Limits, RequestContext};
@@ -286,17 +286,17 @@ impl Native {
                     .iter()
                     .take(limit)
                     .map(|channel| {
-                        Ok(WireSample {
-                            channel: channel.clone(),
-                            payload: layouts
+                        Ok(kyubi_clr::seal::wire_sample(
+                            channel.clone(),
+                            layouts
                                 .get(&channel.address)
                                 .ok_or(SourceFailure::Configuration)?
                                 .payload(&channel.address, &payload)
                                 .map_err(|_| SourceFailure::Configuration)?,
-                            source_time_ms: None,
-                            quality: Some(kyubi_core::QualityClass::Good.code()),
-                            status: None,
-                        })
+                            None,
+                            Some(kyubi_core::QualityClass::Good.code()),
+                            None,
+                        ))
                     })
                     .collect::<Result<Vec<_>, SourceFailure>>()?;
                 if self.replay {

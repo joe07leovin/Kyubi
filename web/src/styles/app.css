@@ -849,6 +849,8 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 }
 .site-detail .facts, .cols3 .facts, .settings .facts { grid-template-columns: max-content minmax(0, 1fr); }
 .site-detail .facts dd .age, .cols3 .facts dd .age { justify-content: end; }
+/* A long date in a narrow column wraps inside its own cell instead of running into the next. */
+.site-detail .facts dd .age time, .cols3 .facts dd .age time { white-space: normal; }
 .site-detail .facts, .cols3 .facts, .settings .facts { column-gap: 0; }
 .site-detail .facts dd, .cols3 .facts dd, .settings .facts dd { padding-left: var(--space-3); }
 .seg { align-self: start; }
@@ -971,3 +973,16 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .trend-main .visualiser-slot iframe { height: 22rem; }
 .trend-side .visualiser-slot iframe { height: 22rem; }
 .trend-note { margin: 0; }
+/* The sealed log's newest record: its id, and its hash on its own line, wrapped. */
+.kept-head { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.kept-hash { overflow-wrap: anywhere; font: var(--type-caption); color: var(--text-muted); }
+/* Writes: the policy in one line, the requests and writes one per row. */
+.writes-policy { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+.writes-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.writes-list li { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: baseline; }
+.writes-limits { display: block; }
+
+
+/* The optional stack a template offers: a plain group, no box. */
+.stack-choices { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.stack-choices legend { padding: 0; margin-bottom: var(--space-1); }

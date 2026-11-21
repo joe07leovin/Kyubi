@@ -1,6 +1,6 @@
 //! Audited runtime selection and isolated source-worker handover.
 use anyhow::{Result, anyhow, ensure};
-use kyubi_core::runtime_config::{ActivationOutcome, RuntimeConfigChange};
+use kyubi_adapter_contract::runtime_config::{ActivationOutcome, RuntimeConfigChange};
 use kyubi_core::{ActorId, EdgeId, Hash32, Limit, Record, RecordRef, SeqId, SourceChannel};
 use kyubi_wal::WalReader;
 use sha2::{Digest, Sha256};
@@ -41,7 +41,14 @@ pub(crate) async fn seal_record(
 }
 pub(crate) fn validate_record(event: &Record) -> Result<()> {
     match event {
-        Record::RuntimeConfig(event) => event.validate()?,
+        Record::Unknown(_)
+            if <RuntimeConfigChange as kyubi_core::RecordKind>::is(&event.kind()) =>
+        {
+            event
+                .open::<RuntimeConfigChange>()
+                .ok_or_else(|| anyhow!("runtime audit cannot be read"))??
+                .validate()?
+        }
         Record::SourceLifecycle(event) => event.validate()?,
         Record::Unknown(_)
             if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
@@ -319,7 +326,7 @@ pub(crate) fn readiness_cause(error: &anyhow::Error) -> &'static str {
 struct Candidate {
     context: Option<kyubi_context_contract::context_rows::Snapshot>,
     channels: crate::channels::Channels,
-    definitions: Vec<kyubi_core::adapter_capabilities::SourceDefinition>,
+    definitions: Vec<kyubi_adapter_contract::adapter_capabilities::SourceDefinition>,
     publication: Option<crate::run_kokonoe::Pinned>,
 }
 fn fixed_config(config: &Path) -> Result<toml::Value> {
@@ -333,12 +340,13 @@ fn fixed_config(config: &Path) -> Result<toml::Value> {
     Ok(document)
 }
 fn affected_packages(
-    old: &[kyubi_core::adapter_capabilities::SourceDefinition],
-    new: &[kyubi_core::adapter_capabilities::SourceDefinition],
+    old: &[kyubi_adapter_contract::adapter_capabilities::SourceDefinition],
+    new: &[kyubi_adapter_contract::adapter_capabilities::SourceDefinition],
 ) -> Result<Vec<kyubi_core::DeviceId>> {
-    let selected = |definition: &&kyubi_core::adapter_capabilities::SourceDefinition| {
-        definition.connection.enabled && !definition.connection.channels.is_empty()
-    };
+    let selected =
+        |definition: &&kyubi_adapter_contract::adapter_capabilities::SourceDefinition| {
+            definition.connection.enabled && !definition.connection.channels.is_empty()
+        };
     let old: std::collections::BTreeMap<_, _> = old
         .iter()
         .filter(selected)
@@ -367,13 +375,14 @@ pub(crate) struct Watch {
     pub edge: EdgeId,
     pub configured: Vec<SourceChannel>,
     active: crate::channels::Channels,
-    definitions: Vec<kyubi_core::adapter_capabilities::SourceDefinition>,
+    definitions: Vec<kyubi_adapter_contract::adapter_capabilities::SourceDefinition>,
     fixed: toml::Value,
-    restart_settings: std::collections::BTreeMap<String, kyubi_core::connection_setup::SetupDraft>,
+    restart_settings:
+        std::collections::BTreeMap<String, kyubi_adapter_contract::connection_setup::SetupDraft>,
     pub readiness_timeout: Duration,
     publication: Option<crate::run_kokonoe::Pinned>,
-    publishing: kyubi_core::configuration::PublishingPolicy,
-    credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    publishing: kyubi_adapter_contract::configuration::PublishingPolicy,
+    credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     owners: kyubi_core::KindOwners,
 }
 impl Watch {
@@ -387,7 +396,7 @@ impl Watch {
         config: &Path,
         edge: EdgeId,
         configured: Vec<SourceChannel>,
-        credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+        credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
         owners: kyubi_core::KindOwners,
     ) -> Result<Self> {
         let store = crate::state::store(config);
@@ -554,8 +563,7 @@ impl Watch {
             reason: reason.into(),
         };
         event.validate()?;
-        let reference =
-            seal_record(sender, Record::RuntimeConfig(event.clone()), Some(stop)).await?;
+        let reference = seal_record(sender, Record::of(&event)?, Some(stop)).await?;
         let state = serde_json::json!({"version":1,"at":event.at.get(),"activeDigest": if matches!(outcome,ActivationOutcome::Started|ActivationOutcome::Activated) {Some(candidate.digest.to_string())} else {from.map(|h|h.to_string())},"candidateDigest":candidate.digest.to_string(),"candidateBundle":candidate.bundle,"importRef":candidate.imported.as_ref().map(ToString::to_string),"outcome":format!("{outcome:?}"),"rawRecord":reference.to_string(),"reason":reason});
         if let Err(e) = crate::mapping_export::write_atomically(
             &self.state.join("runtime-status.json"),
@@ -893,7 +901,7 @@ mod tests {
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
     #[test]
     fn package_handover_compares_owned_runtime_and_source_snapshots_only() {
-        use kyubi_core::{
+        use kyubi_adapter_contract::{
             adapter_source::{WireChannel, WireProtocol},
             connection_setup::SetupDraft,
             installed_sources::{InstalledConnection, InstalledSources, RuntimeProfile},
@@ -905,7 +913,7 @@ mod tests {
             arguments: vec!["{artifact}".into()],
         };
         let connection = |id: &str, runtime: &str| InstalledConnection {
-            resource: kyubi_core::adapter::ResourceKind::Signals,
+            resource: kyubi_adapter_contract::adapter::ResourceKind::Signals,
             id: id.into(),
             adapter: "independent-package".into(),
             version: "1.0.0".into(),
@@ -979,15 +987,17 @@ mod tests {
         let previous = watch.snapshot.clone();
         let mut collection = crate::workspace::capture(&watch.config, &watch.store).unwrap();
         collection.version = 2;
-        collection.replace_package_sources(kyubi_core::installed_sources::InstalledSources {
-            runtimes: vec![kyubi_core::installed_sources::RuntimeProfile {
-                id: "fixture-runtime".into(),
-                executable: dir.path().join("runtime").to_str().unwrap().into(),
-                sha256: "11".repeat(32),
-                arguments: vec!["{artifact}".into()],
-            }],
-            ..Default::default()
-        });
+        collection.replace_package_sources(
+            kyubi_adapter_contract::installed_sources::InstalledSources {
+                runtimes: vec![kyubi_adapter_contract::installed_sources::RuntimeProfile {
+                    id: "fixture-runtime".into(),
+                    executable: dir.path().join("runtime").to_str().unwrap().into(),
+                    sha256: "11".repeat(32),
+                    arguments: vec!["{artifact}".into()],
+                }],
+                ..Default::default()
+            },
+        );
         let planned = crate::workspace::connection_change(
             &watch.config,
             &watch.store,
@@ -1012,7 +1022,7 @@ mod tests {
     }
     #[test]
     fn restart_bound_component_policy_refuses_activation_and_preserves_the_old_snapshot() {
-        use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
+        use kyubi_adapter_contract::connection_setup::ConfigurationSettingsOwner as _;
         let (_dir, watch) = fixture();
         let old_snapshot = watch.snapshot.clone();
         let old_settings = watch.restart_settings.clone();
@@ -1048,7 +1058,7 @@ mod tests {
     #[test]
     fn desired_runtime_policy_requires_restart_but_ui_edits_do_not_change_active_identity() {
         for supervision in [false, true] {
-            use kyubi_core::configuration::ConfigurationRepository;
+            use kyubi_adapter_contract::configuration::ConfigurationRepository;
             let (_dir, old) = fixture();
             crate::settings::load(&old.config).unwrap();
             let watch = Watch::new(
@@ -1108,8 +1118,8 @@ mod tests {
     }
 
     fn fixture() -> (tempfile::TempDir, Watch) {
-        use kyubi_core::adapter::PackageRepository;
-        use kyubi_core::{
+        use kyubi_adapter_contract::adapter::PackageRepository;
+        use kyubi_adapter_contract::{
             adapter_source::{WireChannel, WireProtocol},
             installed_sources::{InstalledConnection, SourcePolicy},
         };
@@ -1131,7 +1141,7 @@ mod tests {
             "entry":{"kind":"native","artifact":"fixture.bin","arguments":[]},
             "files":[{"path":"fixture.bin","sha256":hash(artifact).to_string(),"bytes":artifact.len()}]
         });
-        let manifest: kyubi_core::adapter::AdapterManifest =
+        let manifest: kyubi_adapter_contract::adapter::AdapterManifest =
             serde_json::from_value(manifest).unwrap();
         std::fs::write(
             package.join("adapter.toml"),
@@ -1148,14 +1158,14 @@ mod tests {
             .install(package.to_str().unwrap(), &reviewed.review)
             .unwrap();
         let connection = InstalledConnection {
-            resource: kyubi_core::adapter::ResourceKind::Signals,
+            resource: kyubi_adapter_contract::adapter::ResourceKind::Signals,
             id: "plc".into(),
             adapter: installed.manifest.id.clone(),
             version: installed.manifest.version.clone(),
             digest: installed.digest,
             runtime: None,
             enabled: true,
-            settings: kyubi_core::connection_setup::SetupDraft {
+            settings: kyubi_adapter_contract::connection_setup::SetupDraft {
                 adapter: installed.manifest.setup.id,
                 values: [("endpoint".into(), "fixture://reload".into())]
                     .into_iter()
@@ -1405,7 +1415,7 @@ log_dir={:?}
         let rows = reader
             .rows_since_blocking(None, Limit::new(1).unwrap())
             .unwrap();
-        let Record::RuntimeConfig(event) = rows[0].record() else {
+        let Some(Ok(event)) = rows[0].open::<RuntimeConfigChange>() else {
             panic!("missing runtime audit")
         };
         assert_eq!(event.reason, expected);

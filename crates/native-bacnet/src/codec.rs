@@ -1,5 +1,5 @@
 //! BACnet/IP Annex J BVLL, local NPDU and unsegmented read services.
-use kyubi_core::adapter_source::SourceFailure as E;
+use kyubi_adapter_contract::adapter_source::SourceFailure as E;
 use kyubi_plant_source::config;
 #[derive(Clone, Debug)]
 pub struct Tag {

@@ -4,8 +4,8 @@
     reason = "Controlled fixture inputs and expected outcomes are assertions"
 )]
 use async_trait::async_trait;
-use kyubi_core::credentials::{CredentialError, CredentialProvider, CredentialValues, SecretValue};
 use kyubi_core::{Chain, LogId, SeqId};
+use kyubi_credentials::{CredentialError, CredentialProvider, CredentialValues, SecretValue};
 use kyubi_engine_api::link::{AdminReply, Administration, Reply, Request};
 use kyubi_engine_api::{LogName, Name};
 use kyubi_security::issue::{Identity, KeyUsages, Request as CertificateRequest};
@@ -86,7 +86,7 @@ struct Installed {
     far: Option<tokio::runtime::Runtime>,
     admin: reqwest::Client,
     box_client: reqwest::Client,
-    draft: kyubi_core::connection_setup::SetupDraft,
+    draft: kyubi_adapter_contract::connection_setup::SetupDraft,
     key: String,
     endpoint: String,
     log: LogName,
@@ -97,7 +97,7 @@ struct Installed {
 struct Enrolled {
     host: Host,
     client: reqwest::Client,
-    draft: kyubi_core::connection_setup::SetupDraft,
+    draft: kyubi_adapter_contract::connection_setup::SetupDraft,
     key: String,
 }
 /// Invite, enrol, approve and certify one box log at Nexo; return its installed host and
@@ -204,7 +204,7 @@ async fn enrol(
 }
 async fn installed_host(
     installation: Arc<conformance::InstalledFixture>,
-    draft: kyubi_core::connection_setup::SetupDraft,
+    draft: kyubi_adapter_contract::connection_setup::SetupDraft,
     key: String,
 ) -> Host {
     tokio::task::spawn_blocking(move || {
@@ -322,6 +322,8 @@ impl Installed {
                     context: None,
                     act: None,
                     move_data: None,
+                    schemas: None,
+                    ask_schemas: None,
                     rules: None,
                     ask: None,
                 };
@@ -416,7 +418,7 @@ impl Fixture for Installed {
     fn installation(&self) -> Option<&conformance::InstalledFixture> {
         Some(&self.installation)
     }
-    fn policy(&self) -> kyubi_core::adapter_sink::DeliveryPolicy {
+    fn policy(&self) -> kyubi_adapter_contract::adapter_sink::DeliveryPolicy {
         self.installation
             .package
             .manifest

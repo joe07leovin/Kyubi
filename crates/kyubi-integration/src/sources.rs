@@ -1,10 +1,10 @@
 //! Protocol-neutral source-configuration planning. No store, process or driver dependency.
-use kyubi_core::{
-    Hash32,
+use kyubi_adapter_contract::{
     adapter::{InstalledAdapter, ReadCapability, ResourceKind},
     configuration::AdmissionPolicy,
     installed_sources::{InstalledSources, SourceCandidate},
 };
+use kyubi_core::Hash32;
 use sha2::{Digest, Sha256};
 
 /// Exact proposed installed-source snapshot and revision-bound confirmation.
@@ -20,8 +20,8 @@ pub struct Review {
 /// Installed execution ownership binds exact settings, selection and selected runtime.
 /// The ingress domain is external; each raw channel retains its own wire protocol code.
 pub fn origin(
-    connection: &kyubi_core::installed_sources::InstalledConnection,
-    runtime: Option<&kyubi_core::installed_sources::RuntimeProfile>,
+    connection: &kyubi_adapter_contract::installed_sources::InstalledConnection,
+    runtime: Option<&kyubi_adapter_contract::installed_sources::RuntimeProfile>,
 ) -> Result<Hash32, String> {
     let bytes = serde_json::to_vec(&(connection, runtime))
         .map_err(|_| "Cannot encode installed source ownership")?;
@@ -30,7 +30,7 @@ pub fn origin(
         .digest
         .parse::<Hash32>()
         .map_err(|_| "Invalid installed package pin")?;
-    Ok(kyubi_core::adapter_source::installed_origin(
+    Ok(kyubi_adapter_contract::adapter_source::installed_origin(
         &connection.adapter,
         &connection.id,
         package,
@@ -92,7 +92,7 @@ pub fn validate(
             && connection.resource == ResourceKind::Signals
             && !connection.channels.is_empty()
         {
-            kyubi_core::device_identity::address(
+            kyubi_adapter_contract::device_identity::address(
                 &package.manifest.setup,
                 &connection.settings,
                 connection.policy.device_address.as_deref(),
@@ -137,7 +137,7 @@ pub fn validate(
             continue;
         }
         if connection.resource == ResourceKind::Sink {
-            if package.manifest.contract != kyubi_core::adapter_sink::CONTRACT
+            if package.manifest.contract != kyubi_adapter_contract::adapter_sink::CONTRACT
                 || !connection.channels.is_empty()
             {
                 return Err(
@@ -184,7 +184,7 @@ pub fn validate(
                 package.manifest.contract == "source-v3"
                     && matches!(
                         field.kind,
-                        kyubi_core::connection_setup::SetupValueKind::Reference
+                        kyubi_adapter_contract::connection_setup::SetupValueKind::Reference
                     )
             })
         {
@@ -202,7 +202,7 @@ pub fn validate(
                 .get(&requirement.field)
                 .filter(|r| !r.is_empty())
             {
-                kyubi_core::credentials::reference_parts(reference).map_err(|e| e.to_string())?;
+                kyubi_credentials::reference_parts(reference).map_err(|e| e.to_string())?;
             }
         }
     }
@@ -214,7 +214,7 @@ pub fn validate(
 /// Aggregate inventory admission belongs to the caller that owns the snapshot.
 pub fn validate_catalog_channels(
     package: &InstalledAdapter,
-    channels: &[kyubi_core::adapter_source::WireChannel],
+    channels: &[kyubi_adapter_contract::adapter_source::WireChannel],
 ) -> Result<(), String> {
     for channel in channels {
         if !package

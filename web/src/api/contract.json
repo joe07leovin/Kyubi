@@ -132,14 +132,91 @@
     "unavailable",
     "audit_unavailable"
   ],
+  "flows": {
+    "at_ms": 1800000000000,
+    "not_tracked": 0,
+    "outputs": [
+      {
+        "acknowledged": 4096,
+        "output": "uns",
+        "records_per_second": 120,
+        "sends": {
+          "batch_records": 500,
+          "shapes": [
+            "kokonoe-json"
+          ],
+          "targets": [
+            {
+              "label": "Topic",
+              "value": "plant/cork"
+            }
+          ]
+        }
+      }
+    ],
+    "sources": [
+      {
+        "connected_since_ms": 1799999000000,
+        "gaps_24h": 1,
+        "last_reading_ms": 1799999999000,
+        "missing_ms_24h": 4500,
+        "reconnects_24h": 2,
+        "source": "press-1",
+        "window_readings": 600,
+        "window_s": 60
+      }
+    ]
+  },
   "job": {
     "id": "change-1"
   },
+  "kept": [
+    {
+      "check": {
+        "from": 1,
+        "state": "holds"
+      },
+      "head": {
+        "hash": "abababababababababababababababababababababababababababababababab",
+        "id": 3
+      },
+      "kinds": [
+        {
+          "kind": "RawPayload",
+          "records": 2
+        },
+        {
+          "kind": "DataGap",
+          "records": 1
+        }
+      ],
+      "records": 3
+    },
+    {
+      "check": {
+        "at": 2,
+        "reason": "previous hash mismatch",
+        "state": "broken"
+      },
+      "head": null,
+      "kinds": [],
+      "records": 3
+    },
+    {
+      "check": {
+        "state": "empty"
+      },
+      "head": null,
+      "kinds": [],
+      "records": 0
+    }
+  ],
   "machines": {
     "page": {
       "items": [
         {
           "kind": "press",
+          "last": null,
           "node": {
             "children": 0,
             "class": "press",
@@ -152,7 +229,10 @@
           "requirements": [
             "press must have temperature"
           ],
-          "schema": "company-schema"
+          "schema": "company-schema",
+          "sources": [
+            "press-1"
+          ]
         }
       ],
       "next": null
@@ -503,6 +583,119 @@
     ],
     "view": "abababababababababababababababababababababababababababababababab"
   },
+  "schema": {
+    "page": {
+      "items": [
+        {
+          "name": "plants.site_a.vsd_1.output_frequency",
+          "signal": {
+            "address": "D:100",
+            "source": "plc-1"
+          }
+        }
+      ],
+      "next": "plants.site_a.vsd_1.output_frequency"
+    },
+    "schema": {
+      "id": "data-lake",
+      "outputs": [
+        "uns"
+      ],
+      "problem": null,
+      "signals": 41,
+      "template": "plants.{site}.{equipment}.{signal}",
+      "title": "Data lake"
+    },
+    "text": "id = \"data-lake\"\n"
+  },
+  "schema_changes": [
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "data-lake"
+      },
+      "change": {
+        "change": "put",
+        "text": "id = \"data-lake\"\n"
+      }
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "oee"
+      },
+      "change": {
+        "change": "remove"
+      }
+    }
+  ],
+  "schema_drafts": [
+    {
+      "elapsed_ms": 400,
+      "problem": null,
+      "provider": null,
+      "sentence": "Name signals for the data lake, dots, snake case",
+      "state": "drafting",
+      "text": null
+    },
+    {
+      "elapsed_ms": 3100,
+      "problem": null,
+      "provider": "claude-sonnet",
+      "sentence": "Name signals for the data lake, dots, snake case",
+      "state": "ready",
+      "text": "id = \"data-lake\"\n"
+    },
+    {
+      "elapsed_ms": 10,
+      "problem": "Not drafted",
+      "provider": null,
+      "sentence": "Open valve V-9",
+      "state": "failed",
+      "text": null
+    }
+  ],
+  "schema_queries": [
+    {
+      "operation": "schemas"
+    },
+    {
+      "after": null,
+      "id": "data-lake",
+      "limit": 1,
+      "operation": "schema"
+    },
+    {
+      "operation": "signal_names",
+      "signal": {
+        "address": "D:100",
+        "source": "plc-1"
+      }
+    }
+  ],
+  "schemas": {
+    "items": [
+      {
+        "id": "data-lake",
+        "outputs": [
+          "uns"
+        ],
+        "problem": null,
+        "signals": 41,
+        "template": "plants.{site}.{equipment}.{signal}",
+        "title": "Data lake"
+      },
+      {
+        "id": "oee",
+        "outputs": [],
+        "problem": "plc-1/D:7 cannot be named: the model has no measure for it",
+        "signals": null,
+        "template": "{equipment}/{measure}",
+        "title": "OEE"
+      }
+    ],
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
   "screens": {
     "page_items": 100,
     "refresh_ms": 2000,
@@ -524,6 +717,14 @@
       {
         "direction": "in",
         "id": "reader",
+        "presentation": {
+          "icon": [
+            "M3 3.5h10v9H3z"
+          ],
+          "tags": [
+            "Plant"
+          ]
+        },
         "setup": {
           "actions": [],
           "description": "Reads a press",
@@ -629,6 +830,49 @@
           "Site"
         ]
       }
+    ],
+    "templates": [
+      {
+        "card": {
+          "icon": [
+            "M3 3.5h10v9H3z"
+          ],
+          "tags": [
+            "Process"
+          ]
+        },
+        "description": "ISA-95 with the process pack",
+        "id": "water-wastewater",
+        "label": "Water and wastewater",
+        "machine_kinds": [
+          {
+            "measures": [
+              "flow",
+              "pressure"
+            ],
+            "name": "pump"
+          }
+        ],
+        "outputs": [
+          "native-postgres"
+        ],
+        "rules": [
+          {
+            "name": "Tank high level",
+            "sentence": "Flag any tank whose level is above 90 percent for 5 minutes."
+          }
+        ],
+        "samples": [
+          "Water utility/Plant North/Pump P-101/flow"
+        ],
+        "schema": "isa95",
+        "sources": [
+          "native-mqtt-in"
+        ],
+        "stack": [
+          "historian"
+        ]
+      }
     ]
   },
   "setup_drafts": [
@@ -640,7 +884,9 @@
         "schema": null,
         "signed": null,
         "site_name": null,
-        "sources": []
+        "sources": [],
+        "stack": [],
+        "template": null
       },
       "view": "abababababababababababababababababababababababababababababababab"
     },
@@ -714,12 +960,27 @@
             },
             "version": "1.0.0"
           }
-        ]
+        ],
+        "stack": [
+          "historian"
+        ],
+        "template": "water-wastewater"
       },
       "view": "abababababababababababababababababababababababababababababababab"
     }
   ],
   "setup_edits": [
+    {
+      "edit": "template",
+      "id": "water-wastewater",
+      "schema": "isa95"
+    },
+    {
+      "edit": "stack",
+      "starters": [
+        "historian"
+      ]
+    },
     {
       "edit": "site_name",
       "name": "Cork packaging"
@@ -765,6 +1026,22 @@
       "edit": "sign"
     }
   ],
+  "signal_names": {
+    "names": [
+      {
+        "name": "plants.site_a.vsd_1.output_frequency",
+        "schema": "data-lake"
+      },
+      {
+        "name": null,
+        "schema": "oee"
+      }
+    ],
+    "signal": {
+      "address": "D:100",
+      "source": "plc-1"
+    }
+  },
   "sources": {
     "at_ms": 1,
     "not_shown": 0,
@@ -787,6 +1064,15 @@
             "adapter": "independent-adapter",
             "address": "127.0.0.1:1234",
             "enabled": true,
+            "presentation": {
+              "icon": [
+                "M3 3.5h10v9H3z"
+              ],
+              "tags": [
+                "Plant",
+                "Poll"
+              ]
+            },
             "protocol": "Independent transport",
             "tags": 2,
             "version": "1.2.3"
@@ -814,6 +1100,15 @@
           "adapter": "independent-adapter",
           "address": "127.0.0.1:1234",
           "enabled": true,
+          "presentation": {
+            "icon": [
+              "M3 3.5h10v9H3z"
+            ],
+            "tags": [
+              "Plant",
+              "Poll"
+            ]
+          },
           "protocol": "Independent transport",
           "tags": 2,
           "version": "1.2.3"
@@ -831,6 +1126,15 @@
           "adapter": "independent-adapter",
           "address": "127.0.0.1:1234",
           "enabled": true,
+          "presentation": {
+            "icon": [
+              "M3 3.5h10v9H3z"
+            ],
+            "tags": [
+              "Plant",
+              "Poll"
+            ]
+          },
           "protocol": "Independent transport",
           "tags": 2,
           "version": "1.2.3"
@@ -848,6 +1152,15 @@
           "adapter": "independent-adapter",
           "address": "127.0.0.1:1234",
           "enabled": true,
+          "presentation": {
+            "icon": [
+              "M3 3.5h10v9H3z"
+            ],
+            "tags": [
+              "Plant",
+              "Poll"
+            ]
+          },
           "protocol": "Independent transport",
           "tags": 2,
           "version": "1.2.3"
@@ -865,6 +1178,15 @@
           "adapter": "independent-adapter",
           "address": "127.0.0.1:1234",
           "enabled": true,
+          "presentation": {
+            "icon": [
+              "M3 3.5h10v9H3z"
+            ],
+            "tags": [
+              "Plant",
+              "Poll"
+            ]
+          },
           "protocol": "Independent transport",
           "tags": 2,
           "version": "1.2.3"
@@ -882,6 +1204,15 @@
           "adapter": "independent-adapter",
           "address": "127.0.0.1:1234",
           "enabled": true,
+          "presentation": {
+            "icon": [
+              "M3 3.5h10v9H3z"
+            ],
+            "tags": [
+              "Plant",
+              "Poll"
+            ]
+          },
           "protocol": "Independent transport",
           "tags": 2,
           "version": "1.2.3"
@@ -1002,6 +1333,43 @@
     "roles": [
       "operator",
       "viewer"
+    ]
+  },
+  "writes": {
+    "approvers": 1,
+    "last": [
+      {
+        "address": null,
+        "at_ms": 1799999000000,
+        "id": "w-1",
+        "outcome": "manual_check",
+        "source": null,
+        "value": null
+      }
+    ],
+    "not_kept": 0,
+    "points": [
+      {
+        "address": "pump-1/speed_sp",
+        "alias": "speed-sp",
+        "max_step": 10,
+        "maximum": 100,
+        "minimum": -100,
+        "source": "pump-1",
+        "ttl_ms": 30000
+      }
+    ],
+    "waiting": [
+      {
+        "address": "pump-1/speed_sp",
+        "at_ms": 1800000000000,
+        "by": "consumer-a",
+        "expires_ms": 1800000030000,
+        "id": "w-3",
+        "reason": "slow down",
+        "source": "pump-1",
+        "value": -5
+      }
     ]
   }
 }

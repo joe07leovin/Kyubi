@@ -1,0 +1,18 @@
+[package]
+name = "kyubi-presentation"
+description = "Presentation leaf: caller-injected quality words and the terminal-independent appearance document."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-core.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[build-dependencies]
+toml.workspace = true
+
+[lints]
+workspace = true

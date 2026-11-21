@@ -1,5 +1,5 @@
 //! Composition of the central role; no source or command gateway is constructed here.
-use kyubi_core::credentials::CredentialProvider;
+use kyubi_credentials::CredentialProvider;
 use kyubi_engine_api::Look;
 use kyubi_nexo::settings::Clock;
 use serde::Deserialize;
@@ -18,7 +18,7 @@ enum Role {
 struct Authority {
     certificate: PathBuf,
     sha256: String,
-    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    #[serde(deserialize_with = "kyubi_credentials::deserialize_reference")]
     private_key_reference: String,
 }
 #[derive(Debug, Deserialize)]
@@ -47,7 +47,7 @@ pub(crate) enum Error {
     #[error("Central settings are invalid: {0}")]
     Settings(#[from] toml::de::Error),
     #[error("Central credential is unavailable: {0}")]
-    Credential(#[from] kyubi_core::credentials::CredentialError),
+    Credential(#[from] kyubi_credentials::CredentialError),
     #[error("Central certificate preparation failed: {0}")]
     Certificate(#[from] kyubi_security::Error),
     #[error("Central owner failed: {0}")]
@@ -117,6 +117,8 @@ pub(crate) fn run(
             context: None,
             act: None,
             move_data: None,
+            schemas: None,
+            ask_schemas: None,
             rules: None,
             ask: None,
         };

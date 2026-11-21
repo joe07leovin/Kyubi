@@ -30,7 +30,7 @@ struct Settings {
 struct DeliverySettings {
     outbox: PathBuf,
     ingress: std::net::SocketAddr,
-    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    #[serde(deserialize_with = "kyubi_credentials::deserialize_reference")]
     ingress_token: String,
     timeout_ms: NonZeroU64,
 }
@@ -67,7 +67,7 @@ impl Summary {
         })
     }
     fn display(self) -> anyhow::Result<String> {
-        use kyubi_core::submission::IdentityPart;
+        use kyubi_adapter_contract::submission::IdentityPart;
         let scope = IdentityPart::new(self.scope)?;
         let instance = IdentityPart::new(self.instance)?;
         let resource = IdentityPart::new(self.resource)?;
@@ -189,7 +189,7 @@ fn adapter_command(
 ) -> anyhow::Result<(tokio::process::Command, String)> {
     let channels = crate::workspace::load(config)?;
     let policy = crate::settings::effective(config)?;
-    use kyubi_core::adapter::PackageRepository;
+    use kyubi_adapter_contract::adapter::PackageRepository;
     let repository = kyubi_config::packages::DirectoryPackages::in_state(
         &crate::state::dir(config),
         policy.packages,
@@ -198,7 +198,10 @@ fn adapter_command(
     let packages = repository.installed().map_err(anyhow::Error::msg)?;
     let matches: Vec<_> = channels
         .installed
-        .definitions_for(kyubi_core::adapter::ResourceKind::Business, policy.security)
+        .definitions_for(
+            kyubi_adapter_contract::adapter::ResourceKind::Business,
+            policy.security,
+        )
         .map_err(anyhow::Error::msg)?
         .into_iter()
         .filter_map(|definition| {

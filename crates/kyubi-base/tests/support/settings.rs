@@ -4,8 +4,8 @@ use crate::cli::SettingsCommand;
 
 #[test]
 fn loading_refuses_a_readiness_deadline_below_a_connection_exchange() {
-    use kyubi_core::connection_setup::SetupDraft;
-    use kyubi_core::installed_sources::*;
+    use kyubi_adapter_contract::connection_setup::SetupDraft;
+    use kyubi_adapter_contract::installed_sources::*;
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("channels.toml");
     let source = InstalledConnection {
