@@ -259,3 +259,61 @@ fn an_approved_rule_runs_on_the_sealed_readings_until_it_is_paused() {
     });
     assert_eq!(results(&config), first, "paused: nothing new");
 }
+
+/// Soak: an approved rule over a log that keeps growing. The bytes the rules engine holds stop
+/// growing once its checkpoint window is full; an engine that keeps what it reads fails here.
+#[test]
+fn a_soak_shows_the_rules_engine_holds_bounded_memory() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    let book = crate::book::Kept;
+    book.propose(
+        &config,
+        "engineer",
+        "Flag tank TK-201 above 80",
+        RULE.as_bytes(),
+        T0,
+    )
+    .unwrap();
+    let view = book.rule(&config, "hot-tank").unwrap().view;
+    book.record(
+        &config,
+        "supervisor",
+        &change(view, api::RuleChange::Send { version: 1 }),
+        T0,
+    )
+    .unwrap();
+    raw_log(&config, vec![snapshot()]);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let mut host = runtime
+        .block_on(Running::open(&config, &owners(), Settings::shipped()))
+        .unwrap();
+    let mut most = Vec::new();
+    let mut second = 1;
+    for _window in 0..8 {
+        let mut held = 0;
+        for _ in 0..10 {
+            raw_log(
+                &config,
+                vec![reading(T0 + second * 1_000, 70 + second % 20)],
+            );
+            second += 1;
+            runtime.block_on(host.step(T0 + second * 1_000)).unwrap();
+            let now = host.held();
+            assert_eq!(now.len(), 1, "{now:?}");
+            held = held.max(now[0].1);
+        }
+        most.push(held);
+    }
+    runtime.block_on(host.close()).unwrap();
+    assert!(most[0] > 0, "the soak measured nothing: {most:?}");
+    let grows = most.windows(2).skip(2).all(|pair| pair[1] > pair[0]);
+    assert!(!grows, "the rules engine's memory keeps growing: {most:?}");
+    assert!(
+        most[most.len() - 1] <= most[2].max(1) * 2,
+        "the rules engine holds more and more: {most:?}"
+    );
+}

@@ -46,13 +46,24 @@ impl Subscription {
     }
 }
 
+/// A connection pool an engine holds, with its most open at once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pool {
+    /// What it connects to, in words.
+    pub name: String,
+    /// The most connections open at once.
+    pub max: NonZeroU32,
+}
+
 /// The budget an engine declares, visible to a health guard.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Limits {
     /// Resident memory it may hold, in bytes.
     pub memory_bytes: NonZeroU64,
     /// CPU it may use, in milliseconds per second of wall time.
     pub cpu_ms_per_s: NonZeroU32,
+    /// The connection pools it holds (none for an engine that only reads the bus's logs).
+    pub pools: Vec<Pool>,
 }
 
 /// How an engine is.
@@ -115,6 +126,14 @@ pub trait Engine: Send {
     fn look(&self, question: &str) -> Option<serde_json::Value>;
     /// How it is.
     fn health(&self) -> Health;
+    /// The bytes of state it holds now (what may grow), compared with its declared budget.
+    fn held_bytes(&self) -> u64;
+    /// Its last work before the bus stops it: seal what it still owes. The bus calls it once,
+    /// after its last step and before its log closes.
+    fn finish<'a>(&'a mut self, out: &'a mut dyn LogStore) -> EngineFuture<'a, Result<(), String>> {
+        let _ = out;
+        Box::pin(async { Ok(()) })
+    }
 }
 
 /// An engine's own log, as the composition root hands it to the bus (it closes it at the end).
@@ -314,22 +333,57 @@ impl Bus {
             .ok_or_else(|| EngineError::Unknown(engine.to_owned()))
     }
 
-    /// Every engine's health.
+    /// Every engine's health; an engine holding more than its declared memory is Degraded,
+    /// whatever it says of itself.
     pub fn health(&self) -> Vec<(String, Health)> {
         self.engines
             .iter()
-            .map(|r| (r.engine.name().to_owned(), r.engine.health()))
+            .map(|r| {
+                let held = r.engine.held_bytes();
+                let budget = r.engine.limits().memory_bytes.get();
+                let health = if held > budget {
+                    Health::Degraded(format!("holds {held} bytes, over its budget of {budget}"))
+                } else {
+                    r.engine.health()
+                };
+                (r.engine.name().to_owned(), health)
+            })
             .collect()
     }
 
-    /// Stops the bus: closes every engine's log.
+    /// The bytes each engine holds now.
+    pub fn held(&self) -> Vec<(String, u64)> {
+        self.engines
+            .iter()
+            .map(|r| (r.engine.name().to_owned(), r.engine.held_bytes()))
+            .collect()
+    }
+
+    /// Stops the bus, in reverse registration order (an engine registered later may read what
+    /// an earlier one seals, so it stops first): each engine finishes through its sealing port,
+    /// then its log closes. Steps run one at a time, so none is cut in half, and the bus spawns
+    /// no task, so none is left behind. Every engine is stopped even when one fails.
     ///
     /// # Errors
-    /// A log did not close (the first such reason).
+    /// An engine did not finish or its log did not close (the first such reason).
     pub async fn stop(self) -> Result<(), EngineError> {
         let mut first = None;
-        for registered in self.engines {
+        for mut registered in self.engines.into_iter().rev() {
             let name = registered.engine.name().to_owned();
+            if registered.started {
+                let kinds = registered.engine.results();
+                let mut out = Guard {
+                    engine: &name,
+                    kinds: &kinds,
+                    inner: registered.out.as_mut(),
+                };
+                if let Err(reason) = registered.engine.finish(&mut out).await {
+                    first.get_or_insert(EngineError::Engine {
+                        engine: name.clone(),
+                        reason,
+                    });
+                }
+            }
             if let Err(reason) = registered.out.close().await {
                 first.get_or_insert(EngineError::Engine {
                     engine: name,

@@ -135,7 +135,7 @@ impl kyubi_engine::Engine for RulesEngine {
     }
 
     fn limits(&self) -> Limits {
-        self.limits
+        self.limits.clone()
     }
 
     fn start<'a>(
@@ -165,5 +165,9 @@ impl kyubi_engine::Engine for RulesEngine {
 
     fn health(&self) -> Health {
         Health::Running
+    }
+
+    fn held_bytes(&self) -> u64 {
+        self.engine.retained_bytes() as u64
     }
 }

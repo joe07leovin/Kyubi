@@ -54,6 +54,7 @@ impl Engine for Counter {
         Limits {
             memory_bytes: NonZeroU64::new(1 << 20).unwrap(),
             cpu_ms_per_s: NonZeroU32::new(10).unwrap(),
+            pools: Vec::new(),
         }
     }
     fn start<'a>(
@@ -107,6 +108,10 @@ impl Engine for Counter {
     }
     fn health(&self) -> Health {
         Health::Running
+    }
+    fn held_bytes(&self) -> u64 {
+        // Its state is a count and a position: bounded, whatever it has read.
+        16
     }
 }
 
@@ -241,8 +246,219 @@ fn engines_are_data_named_once_and_asked_only_through_the_bus() {
     );
     assert_eq!(bus.look("c", "seen"), Err(EngineError::Unknown("c".into())));
     assert_eq!(bus.limits().len(), 2);
+    assert!(bus.limits().iter().all(|(_, l)| l.pools.is_empty()));
     assert_eq!(
         bus.health(),
         vec![("a".into(), Health::Running), ("b".into(), Health::Running)]
+    );
+}
+
+/// An engine that keeps every change it reads (a leak) and records when it finishes.
+struct Hoarder {
+    name: &'static str,
+    kept: Vec<Envelope>,
+    position: Option<SeqId>,
+    order: Arc<Mutex<Vec<String>>>,
+}
+impl Engine for Hoarder {
+    fn name(&self) -> &str {
+        self.name
+    }
+    fn subscribe(&self) -> Subscription {
+        Subscription {
+            logs: BTreeSet::from([LogKind::Raw]),
+            ..Subscription::default()
+        }
+    }
+    fn results(&self) -> BTreeSet<String> {
+        BTreeSet::new()
+    }
+    fn limits(&self) -> Limits {
+        Limits {
+            memory_bytes: NonZeroU64::new(1_000).unwrap(),
+            cpu_ms_per_s: NonZeroU32::new(10).unwrap(),
+            pools: vec![Pool {
+                name: "fixture server".into(),
+                max: NonZeroU32::new(2).unwrap(),
+            }],
+        }
+    }
+    fn start<'a>(
+        &'a mut self,
+        _logs: &'a Logs,
+        _out: &'a mut dyn LogStore,
+    ) -> EngineFuture<'a, Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
+    fn step<'a>(
+        &'a mut self,
+        _now: TimestampMs,
+        logs: &'a Logs,
+        _out: &'a mut dyn LogStore,
+    ) -> EngineFuture<'a, Result<usize, String>> {
+        Box::pin(async move {
+            for reader in logs.values() {
+                for row in reader
+                    .rows_since(self.position, Limit::new(100).unwrap())
+                    .await
+                    .map_err(|e| e.to_string())?
+                {
+                    self.position = Some(row.id());
+                    self.kept.push(row);
+                }
+            }
+            Ok(0)
+        })
+    }
+    fn look(&self, _question: &str) -> Option<serde_json::Value> {
+        None
+    }
+    fn health(&self) -> Health {
+        Health::Running
+    }
+    fn held_bytes(&self) -> u64 {
+        self.kept.iter().map(|e| e.stored_size() as u64).sum()
+    }
+    fn finish<'a>(
+        &'a mut self,
+        _out: &'a mut dyn LogStore,
+    ) -> EngineFuture<'a, Result<(), String>> {
+        self.order
+            .lock()
+            .unwrap()
+            .push(format!("{} finishes", self.name));
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// A log that records when it closes.
+struct Ordered(Out, &'static str, Arc<Mutex<Vec<String>>>);
+impl LogReplay for Ordered {
+    fn log(&self) -> &LogId {
+        self.0.log()
+    }
+    fn replay(&self, from: SeqId) -> BoxStream<'_, Result<Envelope, LogStoreError>> {
+        self.0.replay(from)
+    }
+    fn head(&self) -> Option<ChainHead> {
+        LogReplay::head(&self.0)
+    }
+}
+#[async_trait::async_trait]
+impl LogStore for Ordered {
+    async fn append(&mut self, records: Vec<Record>) -> Result<Vec<Envelope>, LogStoreError> {
+        self.0.append(records).await
+    }
+}
+impl EngineLog for Ordered {
+    fn close(self: Box<Self>) -> EngineFuture<'static, Result<(), String>> {
+        self.2.lock().unwrap().push(format!("{} closes", self.1));
+        Box::pin(async { Ok(()) })
+    }
+}
+
+fn hoarder(
+    name: &'static str,
+    order: &Arc<Mutex<Vec<String>>>,
+) -> (Box<dyn Engine>, Box<dyn EngineLog>) {
+    let log = InMemoryLogStore::new(LogId::derived(EdgeId::new("edge-a").unwrap()));
+    (
+        Box::new(Hoarder {
+            name,
+            kept: Vec::new(),
+            position: None,
+            order: order.clone(),
+        }),
+        Box::new(Ordered(Out(log, Arc::default()), name, order.clone())),
+    )
+}
+
+#[tokio::test]
+async fn the_bus_stops_engines_in_reverse_order_each_finishing_before_its_log_closes() {
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let mut bus = Bus::new();
+    let (engine, log) = hoarder("first", &order);
+    bus.register(engine, log).unwrap();
+    let (engine, log) = hoarder("second", &order);
+    bus.register(engine, log).unwrap();
+    bus.step(now(), &raw(1).await).await.unwrap();
+    bus.stop().await.unwrap();
+    assert_eq!(
+        *order.lock().unwrap(),
+        [
+            "second finishes",
+            "second closes",
+            "first finishes",
+            "first closes"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_engine_over_its_memory_budget_is_degraded_and_its_pools_are_declared() {
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let mut bus = Bus::new();
+    let (engine, log) = hoarder("hoarder", &order);
+    bus.register(engine, log).unwrap();
+    bus.step(now(), &raw(1).await).await.unwrap();
+    assert_eq!(bus.health()[0].1, Health::Running);
+    bus.step(now(), &raw(40).await).await.unwrap();
+    assert!(
+        matches!(&bus.health()[0].1, Health::Degraded(reason) if reason.contains("over its budget")),
+        "{:?}",
+        bus.health()
+    );
+    assert_eq!(bus.limits()[0].1.pools[0].max.get(), 2);
+}
+
+/// Steps the bus `windows` x `window` times over a log that keeps growing and returns, per
+/// engine, the most bytes held in each window: the soak's evidence.
+async fn soak(bus: &mut Bus, windows: u64, window: u64) -> Vec<(String, Vec<u64>)> {
+    let mut held: Vec<(String, Vec<u64>)> = Vec::new();
+    for w in 0..windows {
+        let mut most: Vec<(String, u64)> = Vec::new();
+        for s in 0..window {
+            let records = 1 + (w * window + s) * 3;
+            bus.step(now(), &raw(records).await).await.unwrap();
+            for (name, bytes) in bus.held() {
+                match most.iter_mut().find(|(n, _)| *n == name) {
+                    Some((_, m)) => *m = (*m).max(bytes),
+                    None => most.push((name, bytes)),
+                }
+            }
+        }
+        for (name, bytes) in most {
+            match held.iter_mut().find(|(n, _)| *n == name) {
+                Some((_, v)) => v.push(bytes),
+                None => held.push((name, vec![bytes])),
+            }
+        }
+    }
+    held
+}
+
+/// An engine whose held bytes keep growing window after window fails the soak.
+fn grows(windows: &[u64]) -> bool {
+    windows.windows(2).skip(1).all(|pair| pair[1] > pair[0])
+}
+
+#[tokio::test]
+async fn a_soak_fails_on_an_engine_whose_memory_keeps_growing() {
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let mut bus = Bus::new();
+    bus.register(Box::new(Counter::new("counter")), out().0)
+        .unwrap();
+    let (engine, log) = hoarder("hoarder", &order);
+    bus.register(engine, log).unwrap();
+    let held = soak(&mut bus, 6, 10).await;
+    let counter = &held.iter().find(|(n, _)| n == "counter").unwrap().1;
+    let hoarder = &held.iter().find(|(n, _)| n == "hoarder").unwrap().1;
+    assert!(
+        !grows(counter),
+        "a bounded engine passes the soak: {counter:?}"
+    );
+    assert!(
+        grows(hoarder),
+        "a leaking engine fails the soak: {hoarder:?}"
     );
 }

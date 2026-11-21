@@ -83,6 +83,8 @@ impl EngineLimits {
         Ok(kyubi_engine::Limits {
             memory_bytes: limits.memory_bytes,
             cpu_ms_per_s: limits.cpu_ms_per_s,
+            // The rules engine opens no connections: it reads its logs through the bus.
+            pools: Vec::new(),
         })
     }
 }

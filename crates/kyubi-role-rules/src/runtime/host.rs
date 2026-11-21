@@ -268,6 +268,12 @@ impl Running {
     ///
     /// # Errors
     /// A log cannot be read, the engine refuses the tick, or the rules log cannot be written.
+    /// Bytes each engine on the bus holds now (the soak test's evidence).
+    #[cfg(test)]
+    pub(crate) fn held(&self) -> Vec<(String, u64)> {
+        self.bus.held()
+    }
+
     pub(crate) async fn step(&mut self, now_ms: i64) -> anyhow::Result<usize> {
         self.refresh_readers();
         let step = self
