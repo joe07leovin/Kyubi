@@ -94,7 +94,7 @@ struct Backend {
     worker: Option<Receiver<Result<Discovery, String>>>,
     cancel: CancellationToken,
     running: Arc<AtomicBool>,
-    _lock: Option<crate::mapping_export::DestinationLock>,
+    _lock: Option<crate::files::DestinationLock>,
 }
 
 /// Open configured connections directly, resuming a retained draft if present.
@@ -196,7 +196,7 @@ impl Backend {
         }
         let path = folder.join(DRAFT);
         let lock = if editable {
-            Some(crate::mapping_export::lock_destination(&path)?)
+            Some(crate::files::lock_destination(&path)?)
         } else {
             None
         };
@@ -426,7 +426,7 @@ impl Backend {
             bytes.len() <= self.policy.runtime.runtime_input_max_bytes.get(),
             "Retained workspace exceeds runtime.runtime_input_max_bytes; previous draft unchanged"
         );
-        crate::mapping_export::write_atomically(&self.path, &bytes)?;
+        crate::files::write_atomically(&self.path, &bytes)?;
         self.fingerprint = Some(mapping_commit::digest_of(&bytes));
         Ok(())
     }
@@ -1512,8 +1512,8 @@ pub(crate) fn export_book(config: &Path, out: &Path) -> anyhow::Result<()> {
             crate::settings::presentation(config)?,
         )
         .map_err(anyhow::Error::from_boxed)?;
-    let _lock = crate::mapping_export::lock_destination(out)?;
-    crate::mapping_export::write_atomically(out, &bytes)?;
+    let _lock = crate::files::lock_destination(out)?;
+    crate::files::write_atomically(out, &bytes)?;
     println!(
         "Workspace workbook written. Edit mapping answers and independent Collection choices; close the TUI before importing."
     );

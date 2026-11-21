@@ -15,6 +15,8 @@ pub mod commands;
 pub mod deploy_folder;
 /// What the engine takes from outside (refactor R1).
 pub mod engine_ports;
+/// Safe file writes and the destination lock, shared by the engine and the commands.
+pub mod files;
 /// `kyubi run`: the roles' services composed around the engine.
 pub mod launch;
 mod site_settings;

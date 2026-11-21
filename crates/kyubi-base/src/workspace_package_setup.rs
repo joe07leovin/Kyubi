@@ -40,7 +40,7 @@ impl Edit {
         expected_policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<Self> {
         let store = crate::state::store(config);
-        let _lock = crate::mapping_export::lock_destination(&store)?;
+        let _lock = crate::files::lock_destination(&store)?;
         mapping_commit::verify_active(&store)?;
         let policy = crate::settings::effective(config)?;
         anyhow::ensure!(
@@ -141,7 +141,7 @@ impl Edit {
         config: &Path,
         draft: &SetupDraft,
     ) -> anyhow::Result<AdditionalConnection> {
-        let _lock = crate::mapping_export::lock_destination(&self.store)?;
+        let _lock = crate::files::lock_destination(&self.store)?;
         self.current(config)?;
         self.schema
             .validate_draft_details(draft)
@@ -329,7 +329,7 @@ impl Edit {
             self.schema.actions.iter().any(|item| item.id == action),
             "Preparation action is not declared for this owner"
         );
-        let _lock = crate::mapping_export::lock_destination(&self.store)?;
+        let _lock = crate::files::lock_destination(&self.store)?;
         self.current(config)?;
         let context = self.context(&draft)?;
         let mut session = factory.setup(&self.definition.instance()).await?;

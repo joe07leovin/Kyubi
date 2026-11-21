@@ -195,7 +195,7 @@ pub(crate) fn run_command(
     .with_policy(policy.publishing)
     .with_positions(positions.clone());
     // Existing file lock prevents two replay processes racing the same positions.
-    let _lock = kyubi_base::mapping_export::lock_destination(&positions.join("publisher"))?;
+    let _lock = kyubi_base::files::lock_destination(&positions.join("publisher"))?;
     let prepared = pinned.build()?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

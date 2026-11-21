@@ -1667,7 +1667,7 @@ impl Ports {
             .join(folder);
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(&self.screens.change_file);
-        kyubi_base::mapping_export::write_atomically(&path, &bytes)?;
+        kyubi_base::files::write_atomically(&path, &bytes)?;
         Ok(path)
     }
 

@@ -251,7 +251,7 @@ pub(crate) fn commit_inner_checked(
     if let Some(parent) = store.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;
     }
-    let _lock = crate::mapping_export::lock_destination(store)?;
+    let _lock = crate::files::lock_destination(store)?;
     reconcile(store, &mut std::io::sink())?;
     check()?;
     check_base(schema, store, expected_base, mapping)?;
@@ -629,7 +629,7 @@ mod tests {
         assert_eq!(history(&store).len(), count);
         assert!(mapping_bundle::read_marker(&store).unwrap().is_none());
         // The lock lives in commit, so the stale check and activation share it.
-        let _held = crate::mapping_export::lock_destination(&store).unwrap();
+        let _held = crate::files::lock_destination(&store).unwrap();
         assert!(
             commit(
                 &schema_fixture::schema(),

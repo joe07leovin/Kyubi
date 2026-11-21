@@ -17,7 +17,7 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
     if let Some(parent) = store.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let lock = crate::mapping_export::lock_destination(&store)?;
+    let lock = crate::files::lock_destination(&store)?;
     mapping_commit::reconcile(&store, &mut std::io::stdout())?;
     mapping_commit::verify_active(&store)?;
     let collection = std::fs::read(&args.collection)?;

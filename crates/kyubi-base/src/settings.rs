@@ -74,7 +74,7 @@ pub(crate) fn replace(
 ) -> anyhow::Result<ConfigurationSnapshot> {
     policy.validate()?;
     let channels = crate::channels::Channels::load(config)?;
-    let _lock = crate::mapping_export::lock_destination(&crate::state::store(config))?;
+    let _lock = crate::files::lock_destination(&crate::state::store(config))?;
     let collection = crate::workspace::capture(config, &crate::state::store(config))?;
     collection
         .installed

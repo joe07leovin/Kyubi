@@ -85,7 +85,7 @@ fn merge(
     policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
 ) -> anyhow::Result<Discovery> {
     let store = crate::state::store(config);
-    let _lock = crate::mapping_export::lock_destination(&store)?;
+    let _lock = crate::files::lock_destination(&store)?;
     mapping_commit::reconcile(&store, &mut std::io::sink())?;
     mapping_commit::verify_active(&store)?;
     anyhow::ensure!(

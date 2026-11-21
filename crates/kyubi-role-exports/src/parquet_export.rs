@@ -49,7 +49,7 @@ pub(crate) fn export(
             destination.display()
         );
     }
-    let (temporary, mut output) = kyubi_base::mapping_export::create_temporary(destination)
+    let (temporary, mut output) = kyubi_base::files::create_temporary(destination)
         .with_context(|| format!("cannot stage {}", destination.display()))?;
     let result = (|| {
         let runtime = tokio::runtime::Builder::new_current_thread()

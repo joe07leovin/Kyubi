@@ -73,7 +73,7 @@ pub(crate) fn read(path: &Path) -> anyhow::Result<Vec<EquipmentTemplate>> {
 /// Capture is explicit and cannot overwrite a saved pattern with the same name.
 pub(crate) fn store(path: &Path, pattern: EquipmentTemplate) -> anyhow::Result<()> {
     pattern.validate()?;
-    let _lock = crate::mapping_export::lock_destination(path)?;
+    let _lock = crate::files::lock_destination(path)?;
     let mut templates = read(path)?;
     if templates.iter().any(|p| p.name == pattern.name) {
         return Err(anyhow!(
@@ -99,7 +99,7 @@ pub(crate) fn store(path: &Path, pattern: EquipmentTemplate) -> anyhow::Result<(
                 .collect(),
         })
         .collect();
-    crate::mapping_export::write_atomically(
+    crate::files::write_atomically(
         path,
         &serde_json::to_vec_pretty(&Store {
             version: STORE_VERSION,

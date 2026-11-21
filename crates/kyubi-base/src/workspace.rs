@@ -42,7 +42,7 @@ pub(crate) fn prepare_settings_candidate(
         "Workspace location changed; reopen the settings editor"
     );
     let store = editing.store.clone();
-    let _revision = crate::mapping_export::lock_destination(&store)?;
+    let _revision = crate::files::lock_destination(&store)?;
     mapping_commit::verify_active(&store)?;
     anyhow::ensure!(
         mapping_bundle::read_marker(&store)?.is_none(),
@@ -544,7 +544,7 @@ pub(crate) fn load_for_edit(config: &Path) -> anyhow::Result<Channels> {
         if let Some(parent) = store.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let _lock = crate::mapping_export::lock_destination(&store)?;
+        let _lock = crate::files::lock_destination(&store)?;
         mapping_commit::reconcile(&store, &mut std::io::stderr())?;
     }
     mapping_commit::verify_active(&store)?;
@@ -586,12 +586,12 @@ pub(crate) fn export(config: &Path, out: &Path) -> anyhow::Result<()> {
     if let Some(parent) = store.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let _lock = crate::mapping_export::lock_destination(&store)?;
+    let _lock = crate::files::lock_destination(&store)?;
     mapping_commit::reconcile(&store, &mut std::io::stdout())?;
     mapping_commit::verify_active(&store)?;
     let bytes = serde_json::to_vec_pretty(&capture(config, &store)?)?;
-    let _out_lock = crate::mapping_export::lock_destination(out)?;
-    crate::mapping_export::write_atomically(out, &bytes)?;
+    let _out_lock = crate::files::lock_destination(out)?;
+    crate::files::write_atomically(out, &bytes)?;
     println!(
         "Mapping base: {}\nCollection base: {}",
         mapping_commit::head_digest(&store)?,
@@ -743,7 +743,7 @@ pub(crate) fn component_edit(
     if let Some(parent) = store.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let _revision = crate::mapping_export::lock_destination(&store)?;
+    let _revision = crate::files::lock_destination(&store)?;
     mapping_commit::verify_active(&store)?;
     let collection = capture(config, &store)?;
     let document = toml::to_string(&connection_document(&config_text(config)?, &collection)?)?;

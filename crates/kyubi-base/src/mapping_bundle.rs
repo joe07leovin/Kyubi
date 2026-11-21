@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow};
 
-use crate::mapping_export::{rules_file, write_atomically};
+use crate::files::write_atomically;
+use crate::mapping_export::rules_file;
 
 /// The file in the bundles folder that names the current bundle.
 const CURRENT: &str = "current";

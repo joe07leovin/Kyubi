@@ -71,7 +71,7 @@ pub(crate) fn prepare_setup(
     if let Some(parent) = store.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let _revision_lock = crate::mapping_export::lock_destination(&store)?;
+    let _revision_lock = crate::files::lock_destination(&store)?;
     crate::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
     let channels = crate::workspace::load(config)?;
     let settings = crate::settings::load(config)?.policy;

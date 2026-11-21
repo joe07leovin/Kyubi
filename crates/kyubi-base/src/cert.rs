@@ -65,7 +65,7 @@ pub fn create(
             if let Some(expected) = &args.confirm {
                 ensure!(expected == &binding, "Identity, source, policy or requested lifetime changed; review again");
                 let store = crate::state::store(config);
-                let _lock = crate::mapping_export::lock_destination(&store)?;
+                let _lock = crate::files::lock_destination(&store)?;
                 ensure!(crate::workspace::collection_head(config, &store)? == head && crate::settings::effective(config)? == stored_policy,
                     "Workspace or policy changed during review; review again");
                 let completed = setup.confirm(definition.connection.settings.clone(), action, context, proposal.digest).await

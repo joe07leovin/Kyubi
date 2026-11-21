@@ -89,7 +89,7 @@ pub(crate) fn write(path: &Path, bytes: &[u8], policy: ConfigurationPolicy) -> R
         projected <= policy.runtime.runtime_input_max_bytes.get() as u64,
         "Names evidence and review drafts exceed runtime_input_max_bytes; retained files are not removed"
     );
-    crate::mapping_export::write_atomically(path, bytes)
+    crate::files::write_atomically(path, bytes)
 }
 pub(crate) fn definition(
     config: &Path,
@@ -133,7 +133,7 @@ pub(crate) async fn import(
     kyubi_fs::private_directory(&folder)?;
     let evidence = folder.join("evidence").join(&digest);
     {
-        let _lock = crate::mapping_export::lock_destination(&folder.join(STATE))?;
+        let _lock = crate::files::lock_destination(&folder.join(STATE))?;
         if evidence.try_exists()? {
             ensure!(
                 kyubi_fs::read_bounded(&evidence, policy.runtime.runtime_input_max_bytes)? == bytes,
@@ -177,8 +177,8 @@ pub(crate) async fn import(
     let complete = snapshot.report.limits_reached.is_empty();
     let points = snapshot.raw_names;
     let store = crate::state::store(config);
-    let _lock = crate::mapping_export::lock_destination(&folder.join(STATE))?;
-    let _revision = crate::mapping_export::lock_destination(&store)?;
+    let _lock = crate::files::lock_destination(&folder.join(STATE))?;
+    let _revision = crate::files::lock_destination(&store)?;
     ensure!(
         crate::settings::effective(config)? == policy,
         "Policy changed during names extraction; retry the exact file"

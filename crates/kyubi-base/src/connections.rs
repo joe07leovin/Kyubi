@@ -351,7 +351,7 @@ pub fn apply_candidate(
         std::fs::create_dir_all(parent)?;
     }
     {
-        let _lock = crate::mapping_export::lock_destination(&store)?;
+        let _lock = crate::files::lock_destination(&store)?;
         crate::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
     }
     let (approved, launches, text) =
@@ -786,7 +786,7 @@ pub(crate) fn command(
                     if let Some(expected)=confirm {
                         ensure!(expected==&binding,"Preparation/candidate/policy changed; review again");
                         let store=crate::state::store(config);
-                        let _lock=crate::mapping_export::lock_destination(&store)?;
+                        let _lock=crate::files::lock_destination(&store)?;
                         let (current,_,current_text)=review(config,file,credentials)?;
                         ensure!(current.digest==planned.digest && current_text==text
                             && crate::settings::effective(config)?==policy,

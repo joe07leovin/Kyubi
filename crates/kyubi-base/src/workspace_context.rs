@@ -106,8 +106,8 @@ fn select(path: &Path, dir: &Path, state: Option<&Path>) -> anyhow::Result<Selec
     };
     let parent = path.parent().context("invalid workspace registry path")?;
     std::fs::create_dir_all(parent)?;
-    let _lock = crate::mapping_export::lock_destination(path)?;
-    crate::mapping_export::write_atomically(path, &serde_json::to_vec_pretty(&selection)?)?;
+    let _lock = crate::files::lock_destination(path)?;
+    crate::files::write_atomically(path, &serde_json::to_vec_pretty(&selection)?)?;
     Ok(selection)
 }
 fn show(selection: &Selection) {
@@ -136,7 +136,7 @@ pub(crate) fn handle(cli: &Cli) -> anyhow::Result<bool> {
         WorkspaceCommand::Forget => {
             let path = location()?;
             if path.exists() {
-                let _lock = crate::mapping_export::lock_destination(&path)?;
+                let _lock = crate::files::lock_destination(&path)?;
                 match std::fs::remove_file(&path) {
                     Ok(()) => {}
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -240,14 +240,14 @@ fn create_workspace(
     crate::channels::Channels::parse(&text)?;
     std::fs::create_dir_all(workspace)?;
     let config = workspace.join("channels.toml");
-    let _lock = crate::mapping_export::lock_destination(&config)?;
+    let _lock = crate::files::lock_destination(&config)?;
     if config.try_exists()? {
         bail!("Workspace already has channels.toml; use kyubi workspace use DIR");
     }
     if state.try_exists()? {
         bail!("Workspace already has a state directory; choose a fresh workspace path");
     }
-    crate::mapping_export::write_atomically(&config, text.as_bytes())?;
+    crate::files::write_atomically(&config, text.as_bytes())?;
     select(registry, workspace, None)
 }
 

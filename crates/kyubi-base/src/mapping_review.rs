@@ -8,8 +8,9 @@ use kyubi_context_contract::context_audit::{MappingApplyError, MappingChange};
 use kyubi_mapping_csv::read_mapping;
 
 use crate::cli::MappingReviewArgs;
+use crate::files::lock_destination;
 use crate::mapping_commit::head_digest;
-use crate::mapping_export::{lock_destination, read_state_context};
+use crate::mapping_export::read_state_context;
 use crate::mapping_import::configured_channels;
 
 /// Runs `mapping review` on the terminal.

@@ -116,10 +116,10 @@ pub(crate) fn command(
                 println!("No captured names to count; import a file first");
                 return Ok(());
             }
-            let _lock = crate::mapping_export::lock_destination(&directory(config).join(STATE))?;
+            let _lock = crate::files::lock_destination(&directory(config).join(STATE))?;
             let mut saved = read(config, policy)?;
             let store = crate::state::store(config);
-            let _mapping = crate::mapping_export::lock_destination(&store)?;
+            let _mapping = crate::files::lock_destination(&store)?;
             let head = crate::mapping_commit::head_digest(&store)?;
             let held = crate::mapping_bundle::current(&store)?;
             let rows = if held.mapping.is_file() {

@@ -101,7 +101,7 @@ pub fn migrate_command(config: &Path) -> anyhow::Result<()> {
         return Ok(());
     }
     // The legacy store's lock is the one a running import holds; the lock file stays where it is.
-    let lock = crate::mapping_export::lock_destination(&legacy_dir(config).join(STORE))?;
+    let lock = crate::files::lock_destination(&legacy_dir(config).join(STORE))?;
     std::fs::create_dir_all(&state)
         .with_context(|| format!("cannot create the state folder {}", state.display()))?;
     migrate(config, &state, &mut std::io::stdout());

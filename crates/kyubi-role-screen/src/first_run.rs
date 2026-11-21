@@ -67,7 +67,7 @@ pub(crate) fn run(context: &kyubi_base::role::Context, command: Command) -> anyh
     let Command::FirstRun(FirstRunCommand::Start) = command;
     let door = door_file(&context.config);
     if !door.exists() {
-        kyubi_base::mapping_export::write_atomically(&door, wizard_settings()?.as_bytes())?;
+        kyubi_base::files::write_atomically(&door, wizard_settings()?.as_bytes())?;
         println!("Front door settings written: {}", door.display());
     }
     let settings = crate::front_door::door_settings(&context.config)?;

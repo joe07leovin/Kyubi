@@ -121,7 +121,7 @@ impl Edit {
         expected_policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<Self> {
         let store = crate::state::store(config);
-        let _lock = crate::mapping_export::lock_destination(&store)?;
+        let _lock = crate::files::lock_destination(&store)?;
         let policy = crate::settings::effective(config)?;
         anyhow::ensure!(policy == expected_policy, "Policy changed; reopen setup");
         mapping_commit::verify_active(&store)?;

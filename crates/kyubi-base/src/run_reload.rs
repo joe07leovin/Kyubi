@@ -577,7 +577,7 @@ impl Watch {
         event.validate()?;
         let reference = seal_record(sender, Record::of(&event)?, Some(stop)).await?;
         let state = serde_json::json!({"version":1,"at":event.at.get(),"activeDigest": if matches!(outcome,ActivationOutcome::Started|ActivationOutcome::Activated) {Some(candidate.digest.to_string())} else {from.map(|h|h.to_string())},"candidateDigest":candidate.digest.to_string(),"candidateBundle":candidate.bundle,"importRef":candidate.imported.as_ref().map(ToString::to_string),"outcome":format!("{outcome:?}"),"rawRecord":reference.to_string(),"reason":reason});
-        if let Err(e) = crate::mapping_export::write_atomically(
+        if let Err(e) = crate::files::write_atomically(
             &self.state.join("runtime-status.json"),
             &(state.to_string() + "\n").into_bytes(),
         ) {
@@ -805,7 +805,7 @@ pub(crate) async fn serve(
                 Ok(())=>names_error=None,
                 Err(error)=>{let cause=format!("{error:#}");if names_error.as_ref()!=Some(&cause){tracing::warn!("Names file not imported; previous proposals retained: {cause}");names_error=Some(cause);}}
             }
-            let Ok(lock)=crate::mapping_export::lock_destination(&watch.store) else{continue};
+            let Ok(lock)=crate::files::lock_destination(&watch.store) else{continue};
             let probe=Probe::capture(&watch.config,&watch.store).ok();
             if probe.as_ref().is_some_and(|probe|previous_probe.as_ref()==Some(probe)) {continue;}
             previous_probe=probe;
@@ -857,7 +857,7 @@ pub(crate) async fn serve(
             // Imports may complete during native warm-up. Recheck under the same CAS
             // lock before selecting this candidate; obsolete revisions roll back.
             let selection_lock=if ready.is_ok() {
-                match crate::mapping_export::lock_destination(&watch.store) {
+                match crate::files::lock_destination(&watch.store) {
                     Ok(lock) if Snapshot::capture(&watch.config,&watch.store,&watch.owners,&watch.storage).is_ok_and(|now|now==snapshot)=>Some(lock),
                     _=>{ready=Err(anyhow!("candidate superseded during handover"));None}
                 }
