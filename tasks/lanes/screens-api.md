@@ -1,0 +1,111 @@
+# Screens API: the v27 screens' missing values, from read sides on the log
+Status: BRIEF (reviewer 2026-11-21: "the rest of the 'Engine API for the v27 screens' hole,
+every item except Rules")
+
+Branch: main-work/screens-api, from main. Never push to main.
+Prompt: `Read rules.md and tasks/lanes/screens-api.md on branch main-work/screens-api, then build it.`
+Windows, Linux and macOS equally.
+
+## Why
+The v27 screens keep regions hidden until the engine's front door returns their values
+(tasks/known-holes.md, "Engine API for the v27 screens"). Kyubi holds most of these values
+already, in its sealed logs, its package store and its settings; the screens cannot ask for them.
+Each region appears as soon as its data exists; none says "not in this version".
+
+## Covers / does not cover
+Covers, from the hole:
+- Adapters: each package's single-colour line icon and its tags (Plant, Business, Poll, MQTT) in
+  the set-up choices and every source's and output's connection view, with a size limit and a
+  safety check on the path data.
+- Sources and outputs: readings per second; reconnects and gaps over 24 h; connected since; what
+  an output sends (topic or table, each message, from, when, order).
+- Kept: the sealed log's record count, what it holds, the chain check and its head.
+- Machines: where each comes from (source, addresses) and its last reading.
+- Writes: writable points with their limits, requests waiting for approval, last writes.
+Not here: Rules (another lane), set-up draft extras (Part of, time zone, TLS, network
+suggestions, templates), schema shape edits, the sealed vault and its providers, Decisions
+items, the standard API faces.
+
+## Build on
+The log follower shared by the trend and profiler read sides (`kyubi_profiler::read::Follower`,
+`Feed`; no second reader); the screen role's read-side thread pattern
+(crates/kyubi-role-screen/src/front_door_trend.rs); the existing latest-reading tracker
+(front_door.rs `Tracker`); the chain's incremental check (`kyubi_core::chain::verify_from`, used
+read-only); the package store (`kyubi_base::adapter_settings::all_installed`, the manifest's
+`data` map and inventory); the gateway's point settings (`kyubi_gateway::config::Point`); the
+command ledger's replay of the write log (kyubi-command); the engine API port and front door
+(no new protocol); the screens' settings file (config/screens.toml) for every limit.
+
+## Build (each step pushed)
+1. Adapters. A package names a presentation file in its manifest's existing `data` map
+   (`presentation = "presentation.toml"`), listed in its inventory like every file, so it is
+   hashed, reviewed and signed with the package: `icon` (SVG path data for a 24 x 24 box,
+   single colour) and `tags`. The screen reads it beside the manifest and checks it: path data
+   only from the path command letters, digits, sign, dot, comma, space and exponent; at most
+   `icon_bytes`; at most `tags` tags of at most `tag_chars`; anything else is dropped with a
+   counted, logged reason (the card shows no icon), never an error for the screen. Shipped
+   adapters get their presentation files. AdapterChoice and ConnectionView carry `icon` and
+   `tags`.
+2. Flows read side (sources and outputs). Follows the raw log once from the start, then by
+   exception (each step reads only new records; work per record is a few fixed counters):
+   per source, readings counted into one-second buckets of a short ring (readings per second =
+   the last full window), `SourceLifecycle` transitions (Opened, Recovered after Closed or
+   Failed = reconnect; connected since = the newest Opened or Recovered with no later Closed or
+   Failed), `DataGap` and `GapRecovery` (gaps: count and time missing) into hourly buckets of a
+   24 h ring. Sources tracked are capped (`max_sources`), counted beyond. Outputs: deliveries are
+   not in the log (the sink keeps its acknowledged position in its own file), so readings per
+   second for an output is the advance of its acknowledged position, which is a log position,
+   sampled by the same thread; what it sends comes from its connection settings and its
+   package (topic, table, message shape, ordering). Output reconnects and gaps over 24 h need a
+   delivery record kind in the log; that waits for the core split (open records) and stays
+   hidden, listed in Result.
+3. Kept read side. The same follower counts records per kind and per chain, keeps first and
+   last time, checks the chain page by page from the last checked head (`verify_from`), and
+   holds the head (id, hash) and the acknowledged head. A broken link is shown as a fault with
+   the record id, never repaired. The first build reads the log once; after that, only new
+   records.
+4. Machines. Each machine's sources (devices of its bindings) and addresses from the prepared
+   model, and its last reading per bound signal from the existing tracker.
+5. Writes. Writable points and their limits from the gateway settings; waiting requests and the
+   last writes (capped, `last_writes`) from the write log, through the command ledger's own
+   replay, read-only, plus a follower for new records. Nothing here can request, approve or send
+   a write.
+6. Engine API: one look per region (`flows`, `kept`, `machines` extended, `writes`), fixed
+   refusal words, limits from settings; front door wire and fake engine; web types and decoders.
+7. Screens: each hidden region shows its values when the reply carries them; the regions'
+   "not in this version" lines for these items go. Vitest, the Cypress design-system gate, built
+   screenshots light and dark at 1280 x 720 and 1366 x 768.
+8. Tutorial (rules 12).
+
+## What breaks (rules 14)
+- Load: 20,000 points, 100 sources, a month of readings in the log: first build time, memory,
+  per-step time with 10,000 new records, query time; in Result.
+- Hostile presentation file: oversize, script or URL in the path data, unknown fields, too many
+  tags: dropped with a reason, the package still installs and works.
+- Hostile query: unknown source or machine, too many items: refused with a fixed word.
+- A month of running: rings and caps bounded; per-step work proportional to new records only.
+- A broken chain: the Kept view shows the break; nothing is rewritten.
+- Rebuild: dropping a read side and rebuilding from the log gives the same values.
+
+## Settings, not code
+Icon bytes, tag count and length, ring sizes, caps (sources, last writes, items per reply): the
+screens' settings file. Presentation of each shipped adapter: its package data.
+
+## Don't
+Touch kyubi-core or the contract crates (the core split moves them). Add a record kind. A second
+log reader, package system or settings store. Any write path.
+
+## Check
+`python3 tools/affected.py`; Rust unit and port tests per read side; Vitest and the Cypress
+design-system gate; the load, hostile and rebuild tests; the tutorial followed.
+
+## Decisions taken as the safer option (reviewer: "pick the safer option and note it")
+- Icons and tags travel in a presentation file named by the manifest's existing `data` map, not
+  as new manifest fields: the manifest is a kyubi-core type that refuses unknown fields.
+- Output reconnects and gaps over 24 h stay hidden: deliveries are not sealed in the log and a
+  new record kind is core work (core split). Output readings per second come from the
+  acknowledged position, which is a log position.
+- Read sides live in the screen role beside the trend side unless one needs a crate of its own;
+  any new crate is added to the architecture test's list.
+
+## Result
