@@ -45,7 +45,7 @@ async fn an_old_site_bearing_command_frame_reaches_a_sink_with_its_exact_site() 
         kyubi_command_contract::owners()
             .into_iter()
             .chain(kyubi_context_contract::owners())
-            .chain(kyubi_history::owners())
+            .chain(kyubi_history_contract::owners())
             .collect(),
     );
     let dir = tempfile::tempdir().unwrap();

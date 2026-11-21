@@ -16,13 +16,14 @@ use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::sync::Arc;
 use std::time::Duration;
 
+use kyubi_core::TimeSpan;
 use kyubi_core::{
     ChannelId, DataGap, LateDelivery, RawReading, RecordRef, RunId, SourceChannel, TimestampMs,
 };
-use kyubi_history::{
+use kyubi_history_contract::{
     BackfillConfig, BackfillPlan, ConflictExample, DedupeKey, DedupeMatch, DedupeSummary,
     DedupeWindow, GapRecovery, HistorySupport, NotRecoverableReason, PartialReason,
-    RecoveredValues, RecoveryOutcome, TimeSpan, link_outcome, plan_backfill, plan_backfill_bounded,
+    RecoveredValues, RecoveryOutcome, link_outcome, plan_backfill, plan_backfill_bounded,
 };
 use tokio::sync::mpsc;
 use tokio::time::Instant;

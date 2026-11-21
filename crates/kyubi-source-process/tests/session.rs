@@ -1346,7 +1346,7 @@ async fn shared_qualification_requires_a_real_process_outage_and_sealed_recovery
             deadline: qualification_deadline(),
             pages: 10.try_into().unwrap(),
             batch: 8.try_into().unwrap(),
-            history_span: Some(kyubi_history::TimeSpan {
+            history_span: Some(kyubi_core::TimeSpan {
                 start: kyubi_core::TimestampMs::new(100),
                 end: kyubi_core::TimestampMs::new(200),
             }),

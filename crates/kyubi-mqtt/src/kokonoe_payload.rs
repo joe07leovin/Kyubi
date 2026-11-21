@@ -30,7 +30,7 @@ use kyubi_core::Record;
 use kyubi_core::TimestampMs;
 use kyubi_core::{LateDelivery, QualityClass, RawReading};
 use kyubi_core::{LogId, RecordRef};
-use kyubi_history::{GapRecovery, NotRecoverableReason, PartialReason, RecoveryOutcome};
+use kyubi_history_contract::{GapRecovery, NotRecoverableReason, PartialReason, RecoveryOutcome};
 
 /// The payload schema version, the `schemaVersion` key.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -150,7 +150,7 @@ pub fn encode_with_layout(
                 layout,
             ),
         ),
-        _ => match envelope.open::<kyubi_history::GapRecovery>() {
+        _ => match envelope.open::<kyubi_history_contract::GapRecovery>() {
             Some(Ok(recovery)) => (
                 MessageKind::Recovery,
                 recovery_json(&recovery, &record_ref, ctx, layout),

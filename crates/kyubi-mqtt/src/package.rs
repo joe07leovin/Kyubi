@@ -248,11 +248,11 @@ impl<T: KokonoeTransport> Package<T> {
                     Some(gap.channel)
                 }
                 _ => {
-                    if let Some(Ok(recovery)) = envelope.open::<kyubi_history::GapRecovery>()
+                    if let Some(Ok(recovery)) = envelope.open::<kyubi_history_contract::GapRecovery>()
                         && matches!(
                         recovery.outcome,
-                        kyubi_history::RecoveryOutcome::Full
-                            | kyubi_history::RecoveryOutcome::NotRecoverable(_)
+                        kyubi_history_contract::RecoveryOutcome::Full
+                            | kyubi_history_contract::RecoveryOutcome::NotRecoverable(_)
                     ) && *seq <= through
                     {
                         gaps.remove(&recovery.gap.seq);

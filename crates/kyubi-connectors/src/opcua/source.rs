@@ -60,7 +60,7 @@ use kyubi_core::{
     DataGap, DeviceId, EdgeId, GapCause, LogId, RunId, Source, SourceChannel, SourceError,
     SourceEvent, TimestampMs,
 };
-use kyubi_history::HistorySupport;
+use kyubi_history_contract::HistorySupport;
 use opcua::client::{SessionActivity, SessionConnectMode, SessionPollResult, SubscriptionActivity};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;

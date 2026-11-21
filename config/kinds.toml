@@ -42,7 +42,7 @@ owner = "kyubi-context-contract"
 [[kind]]
 code = 6
 name = "GapRecovery"
-owner = "kyubi-history"
+owner = "kyubi-history-contract"
 
 [[kind]]
 code = 7
@@ -52,7 +52,7 @@ owner = "kyubi-context-contract"
 [[kind]]
 code = 8
 name = "GapRecoveryDedupe"
-owner = "kyubi-history"
+owner = "kyubi-history-contract"
 
 [[kind]]
 code = 9

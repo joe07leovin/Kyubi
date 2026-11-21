@@ -27,7 +27,7 @@ kyubi-context-contract.workspace = true
 kyubi-rules-contract.workspace = true
 kyubi-business.workspace = true
 kyubi-command-contract.workspace = true
-kyubi-history.workspace = true
+kyubi-history-contract.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 kyubi-base = { path = "../kyubi-base" }

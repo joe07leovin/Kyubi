@@ -5,7 +5,7 @@
 //! The gap recovery record round-trips through its envelope, and every field counts in the
 //! hash (moved from the core's envelope tests with the kind).
 use kyubi_core::{EdgeId, Envelope, Hash32, LogId, Record, RecordRef, SeqId, TimestampMs};
-use kyubi_history::{
+use kyubi_history_contract::{
     ConflictExample, DedupeSummary, GapRecovery, NotRecoverableReason, PartialReason,
     RecoveredValues, RecoveryOutcome,
 };

@@ -12,7 +12,7 @@ use kyubi_core::{
     PayloadEncoding, Record, RecordRef, RunId, SeqId, SourceChannel, TimestampMs,
 };
 use kyubi_core::{LateDelivery, LateReason, Payload, QualityClass, RawReading, SourceQuality};
-use kyubi_history::{
+use kyubi_history_contract::{
     ConflictExample, Conflicts, DedupeSummary, GapRecovery, NotRecoverableReason, PartialReason,
     RecoveredValues, RecoveryOutcome,
 };

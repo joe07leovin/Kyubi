@@ -763,7 +763,7 @@ fn preview_with_policy(
                     ("Approvals", format!("{:?}", r.approved)),
                     ("Provenance", format!("{:?}", r.provenance)),
                 ]);
-            } else if let Some(Ok(r)) = row.open::<kyubi_history::GapRecovery>() {
+            } else if let Some(Ok(r)) = row.open::<kyubi_history_contract::GapRecovery>() {
                 e.summary = format!("{:?}", r.outcome);
                 e.links.push(r.gap.clone());
                 fields.push(("Recovery", format!("{r:?}")));

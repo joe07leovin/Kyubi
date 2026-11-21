@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use kyubi_core::ChannelId;
-use kyubi_history::HistorySupport;
+use kyubi_history_contract::HistorySupport;
 use opcua::sync::RwLock;
 use opcua::types::ContextOwned;
 use tokio::sync::watch;

@@ -1484,7 +1484,7 @@ mod tests {
         use kyubi_core::{
             ChannelAddress, LateDelivery, MonoNs, Payload, PayloadEncoding, RawReading, RecordRef,
         };
-        use kyubi_history::{GapRecovery, RecoveredValues, RecoveryOutcome};
+        use kyubi_history_contract::{GapRecovery, RecoveredValues, RecoveryOutcome};
 
         let dir = tempfile::tempdir().unwrap();
         let log = raw_log();

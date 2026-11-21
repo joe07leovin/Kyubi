@@ -110,7 +110,7 @@ pub use reading::{
 pub use record::{
     ActorId, CheckId, CheckOutcome, Record, RecordType, TombstoneReason, UnknownRecord,
 };
-pub use time::{MonoNs, RunId, TimestampMs};
+pub use time::{MonoNs, RunId, TimeSpan, TimestampMs};
 
 pub mod runtime_config;
 

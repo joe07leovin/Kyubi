@@ -37,7 +37,7 @@ use kyubi_core::Envelope;
 use kyubi_core::Record;
 use kyubi_core::SeqId;
 use kyubi_core::{LogId, RecordRef};
-use kyubi_history::{GapRecovery, RecoveryOutcome};
+use kyubi_history_contract::{GapRecovery, RecoveryOutcome};
 
 /// A message ready to publish.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -200,7 +200,7 @@ mod tests {
     use kyubi_core::{DataGap, GapCause};
     use kyubi_core::{LateDelivery, Payload, RawReading};
     use kyubi_core::{MonoNs, RunId, TimestampMs};
-    use kyubi_history::{GapRecovery, RecoveryOutcome};
+    use kyubi_history_contract::{GapRecovery, RecoveryOutcome};
 
     fn sample_log() -> LogId {
         LogId::raw(EdgeId::new("pbg-salts-edge01").unwrap())
@@ -340,7 +340,7 @@ mod tests {
 
     #[test]
     fn final_recovery_prunes_its_gap_once_delivered_not_before() {
-        use kyubi_history::NotRecoverableReason;
+        use kyubi_history_contract::NotRecoverableReason;
         let a = channel("a");
         let records = vec![
             gap(&a, 1000),
@@ -367,7 +367,7 @@ mod tests {
 
     #[test]
     fn a_partial_recovery_keeps_the_gap_so_a_later_one_resolves() {
-        use kyubi_history::PartialReason;
+        use kyubi_history_contract::PartialReason;
         let a = channel("a");
         let records = vec![
             gap(&a, 1000),

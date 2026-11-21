@@ -13,7 +13,7 @@ use kyubi_core::{
     ChannelAddress, DataGap, DeviceId, GapCause, LateDelivery, LogStore, MonoNs, Payload,
     PayloadEncoding, RawReading, Record, RecordRef, RunId, SeqId, SourceChannel, TimestampMs,
 };
-use kyubi_history::{GapRecovery, RecoveryOutcome};
+use kyubi_history_contract::{GapRecovery, RecoveryOutcome};
 use kyubi_mqtt::{
     KokonoeProjection, KokonoeTransport, KokonoeTransportError, MappingVersion, PointPath,
     PublishToken, TopicMap, TopicTree,

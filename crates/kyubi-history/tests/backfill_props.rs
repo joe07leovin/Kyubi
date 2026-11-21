@@ -7,11 +7,13 @@
 
 use std::time::Duration;
 
+use kyubi_core::TimeSpan;
 use kyubi_core::testing::strategies::{data_gap, record_ref};
 use kyubi_core::{DataGap, GapCause, Record, TimestampMs};
-use kyubi_history::{
+use kyubi_history::pending_gaps;
+use kyubi_history_contract::{
     BackfillConfig, BackfillPlan, GapRecovery, HistorySupport, NotRecoverableReason,
-    RecoveryOutcome, TimeSpan, backfill_span, pending_gaps, plan_backfill, split_span,
+    RecoveryOutcome, backfill_span, plan_backfill, split_span,
 };
 use proptest::prelude::*;
 

@@ -28,6 +28,7 @@ kyubi-business = { path = "crates/kyubi-business" }
 kyubi-command = { path = "crates/kyubi-command" }
 kyubi-command-contract = { path = "crates/kyubi-command-contract" }
 kyubi-history = { path = "crates/kyubi-history" }
+kyubi-history-contract = { path = "crates/kyubi-history-contract" }
 kyubi-context-contract = { path = "crates/kyubi-context-contract" }
 kyubi-rules-contract = { path = "crates/kyubi-rules-contract" }
 kyubi-core = { path = "crates/kyubi-core" }

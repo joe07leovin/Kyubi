@@ -11,6 +11,7 @@ mod installed;
 use crate::{Factory, InvocationPurpose};
 use futures_util::StreamExt;
 pub use installed::{case_document, installed_factory, qualify_cases, reference_context};
+use kyubi_core::TimeSpan;
 use kyubi_core::{
     LogStore, Record, SeqId, SourceEvent,
     adapter::ReadCapability,
@@ -19,7 +20,6 @@ use kyubi_core::{
         SourceFactory,
     },
 };
-use kyubi_history::TimeSpan;
 use std::{collections::BTreeSet, num::NonZeroUsize, time::Duration};
 use tokio::time::Instant;
 mod replay;

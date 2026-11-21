@@ -378,7 +378,7 @@ fn history_policy_retains_legacy_defaults_and_explicit_host_context() {
         .apply(OpcUaDevice::builder("fixture", "opc.tcp://localhost:4840"))
         .build()
         .unwrap();
-    let plan = kyubi_history::BackfillConfig {
+    let plan = kyubi_history_contract::BackfillConfig {
         max_age: Duration::from_secs(123),
         ..Default::default()
     };

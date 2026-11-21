@@ -20,7 +20,7 @@ use kyubi_connectors::Clock as _;
 use kyubi_connectors::opcua::{HistoryCapabilities, HistoryError, OpcUaDevice, RawHistoryQuery};
 use kyubi_core::TimestampMs;
 use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
-use kyubi_history::HistorySupport;
+use kyubi_history_contract::HistorySupport;
 use opcua::client::HistoryReadAction;
 use opcua::client::{ClientBuilder, IdentityToken};
 use opcua::crypto::SecurityPolicy;

@@ -16,7 +16,7 @@ use kyubi_core::{
     Alarm, AlarmSink, ChannelId, DataGap, Envelope, GapCause, PayloadEncoding, QualityClass,
     Record, SeqId, SourceChannel, TimestampMs,
 };
-use kyubi_history::RecoveryOutcome;
+use kyubi_history_contract::RecoveryOutcome;
 
 use kyubi_wal::names::MANIFEST_FILE;
 use kyubi_wal::{LogMode, Manifest, OpenError, WalConfig, WalReader, open_read_only};
@@ -787,7 +787,9 @@ impl Line {
                         time: Some(change.at),
                         what: What::Other(crate::mapping_history::describe(&change)),
                     }
-                } else if let Some(Ok(recovery)) = envelope.open::<kyubi_history::GapRecovery>() {
+                } else if let Some(Ok(recovery)) =
+                    envelope.open::<kyubi_history_contract::GapRecovery>()
+                {
                     Self {
                         id,
                         time: None,
@@ -1340,7 +1342,7 @@ pub(crate) fn time_text(time: TimestampMs) -> String {
 
 /// The `--gaps` line for a recovery: `NOT RECOVERABLE` (with the reason) for
 /// a link that recovered nothing, `RECOVERED` for `Full` and `Partial`.
-fn recovery_text(recovery: &kyubi_history::GapRecovery) -> String {
+fn recovery_text(recovery: &kyubi_history_contract::GapRecovery) -> String {
     let seq = recovery.gap.seq.get();
     if let RecoveryOutcome::NotRecoverable(reason) = recovery.outcome {
         return format!("NOT RECOVERABLE: gap record {seq}: {reason:?}");
@@ -1406,7 +1408,7 @@ mod tests {
     #[test]
     fn a_not_recoverable_link_is_not_labelled_recovered() {
         use kyubi_core::RecordRef;
-        use kyubi_history::{GapRecovery, NotRecoverableReason, PartialReason};
+        use kyubi_history_contract::{GapRecovery, NotRecoverableReason, PartialReason};
         let make = |outcome| GapRecovery {
             gap: RecordRef {
                 log: LogId::raw(EdgeId::new("edge-test").unwrap()),

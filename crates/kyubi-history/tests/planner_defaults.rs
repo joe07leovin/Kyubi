@@ -6,6 +6,6 @@ fn planner_defaults_have_one_asset() {
     let policy = kyubi_config::bootstrap_policy().unwrap();
     assert_eq!(
         kyubi_history::config_of(&policy.planning),
-        kyubi_history::BackfillConfig::default()
+        kyubi_history_contract::BackfillConfig::default()
     );
 }

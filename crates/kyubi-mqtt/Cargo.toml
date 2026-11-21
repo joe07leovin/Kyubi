@@ -15,7 +15,7 @@ name = "kyubi-mqtt-adapter"
 path = "src/main.rs"
 
 [dependencies]
-kyubi-history.workspace = true
+kyubi-history-contract.workspace = true
 kyubi-context-contract.workspace = true
 bytes.workspace = true
 kyubi-context.workspace = true

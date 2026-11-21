@@ -4,7 +4,7 @@
 )]
 //! Configurable history chunks must be admitted before vector allocation.
 use kyubi_core::*;
-use kyubi_history::*;
+use kyubi_history_contract::*;
 use std::{num::NonZeroUsize, time::Duration};
 
 fn gap(adapter: &str, end: i64) -> DataGap {

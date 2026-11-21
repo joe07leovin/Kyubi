@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use kyubi_core::ChannelId;
-use kyubi_history::HistorySupport;
+use kyubi_history_contract::HistorySupport;
 use opcua::types::{AttributeId, DataValue, NodeId, ReadValueId, TimestampsToReturn, Variant};
 
 use super::session::{ReadOnlySession, SessionError};

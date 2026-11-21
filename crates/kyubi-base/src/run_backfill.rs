@@ -17,11 +17,12 @@ use std::time::Duration;
 use crate::run_recovery::{
     BackfillJob, BackfillSettings, BackfillWorker, LiveLoad, StoredReadings,
 };
+use kyubi_core::TimeSpan;
 use kyubi_core::{
     ChannelId, DataGap, DeviceId, LogId, LogReplay as _, Record, RecordRef, RunId, SeqId,
     TimestampMs,
 };
-use kyubi_history::{DedupeKey, TimeSpan};
+use kyubi_history_contract::DedupeKey;
 use kyubi_wal::WalReader;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -292,7 +293,7 @@ impl Pending {
                     }
                 }
                 _ => {
-                    if let Some(Ok(link)) = envelope.open::<kyubi_history::GapRecovery>()
+                    if let Some(Ok(link)) = envelope.open::<kyubi_history_contract::GapRecovery>()
                         && let Some(gap) = self.open.remove(&link.gap)
                         && let Some(references) = self.waiting.get_mut(&gap.channel)
                     {
@@ -495,7 +496,7 @@ mod tests {
         ChannelAddress, EdgeId, LateDelivery, LogStore as _, MonoNs, Payload, PayloadEncoding,
         RawReading, SourceChannel,
     };
-    use kyubi_history::{DedupeMatch, DedupeWindow};
+    use kyubi_history_contract::{DedupeMatch, DedupeWindow};
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 
     use super::*;

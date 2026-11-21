@@ -38,7 +38,7 @@ impl HistoryReadPolicy {
     /// Supply only host-owned planning/dedupe context; reuse the existing worker.
     pub fn settings(
         self,
-        plan: kyubi_history::BackfillConfig,
+        plan: kyubi_history_contract::BackfillConfig,
         dedupe_skew: Duration,
     ) -> BackfillSettings {
         BackfillSettings {

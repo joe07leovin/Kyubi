@@ -28,7 +28,7 @@ use kyubi_core::{
     RawReading, Record, RecordRef, RunId, SeqId, SourceChannel, SourceMessageId, SourceQuality,
     TimestampMs, TombstoneReason, verify,
 };
-use kyubi_history::{
+use kyubi_history_contract::{
     ConflictExample, Conflicts, DedupeSummary, GapRecovery, NotRecoverableReason, PartialReason,
     RecoveredValues, RecoveryOutcome,
 };

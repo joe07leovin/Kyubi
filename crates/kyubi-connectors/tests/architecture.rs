@@ -33,12 +33,16 @@ const CORE_FAMILY: &[(&str, Tier)] = &[
     ("kyubi-command-contract", Tier::Feature),
     ("kyubi-rules-contract", Tier::Feature),
     ("kyubi-context-contract", Tier::Feature),
+    ("kyubi-history-contract", Tier::Feature),
     ("kyubi-history", Tier::Feature),
 ];
 
 /// Feature -> feature uses that are allowed, one way (design, Step 2: business -> commands).
 /// A pair joins this list in the commit that splits both crates out.
-const FEATURE_USES: &[(&str, &str)] = &[("kyubi-business", "kyubi-command-contract")];
+const FEATURE_USES: &[(&str, &str)] = &[
+    ("kyubi-business", "kyubi-command-contract"),
+    ("kyubi-history", "kyubi-history-contract"),
+];
 
 /// Core modules that are the contract and stay (design, Groups: "core (stays)").
 const CORE_CONTRACT_MODULES: [&str; 18] = [
