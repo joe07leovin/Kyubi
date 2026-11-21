@@ -36,6 +36,7 @@ mod ontology_proposals;
 mod ontology_show;
 pub mod operations;
 mod ops_metrics;
+pub mod output_schemas;
 pub mod role;
 pub mod run;
 mod run_alarms;
