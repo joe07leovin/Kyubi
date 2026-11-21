@@ -201,6 +201,7 @@ fn host(settings: &Settings, config: &Path, logs: &Path) -> anyhow::Result<()> {
             let _ = log.line(text);
         }
     };
+    let_children_stop_on_ctrl_c();
     let mut child = match Command::new(std::env::current_exe()?)
         .arg("run")
         .arg("--config")
@@ -270,6 +271,19 @@ fn copy(
     })
 }
 
+/// Let the next child stop on Ctrl+C. A process started with Ctrl+C ignored (some shells and
+/// launchers do this) passes that on to every child it starts, and such a run would only ever
+/// be ended hard at the deadline. Clearing it here, just before each start, makes the child
+/// inherit normal Ctrl+C handling whoever started this host.
+fn let_children_stop_on_ctrl_c() {
+    use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
+    // SAFETY: a plain call on this process's own console state with no handler pointer; it only
+    // turns the inherited "ignore Ctrl+C" flag off again.
+    unsafe {
+        SetConsoleCtrlHandler(None, 0);
+    }
+}
+
 /// Send Ctrl+C to the child's console, wait for it to stop, end it hard after `wait`.
 fn stop_child(child: &mut Child, wait: Duration, line: &dyn Fn(&str)) -> anyhow::Result<i32> {
     use windows_sys::Win32::System::Console::{
@@ -312,11 +326,14 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
 
-    /// The one unsafe block: a child on its own hidden console stops by Ctrl+C, well before
+    /// The unsafe calls: a child on its own hidden console stops by Ctrl+C, well before
     /// the deadline, without being ended hard, and this process (the host) keeps running.
     #[test]
     fn a_run_on_its_own_console_stops_by_ctrl_c_and_the_host_survives() {
-        // `ping` stops at Ctrl+C; left alone it would run for a minute.
+        // `ping` stops at Ctrl+C; left alone it would run for a minute. Started the way the
+        // host starts `kyubi run`, so it holds whoever started this test (Git Bash starts
+        // programs with Ctrl+C ignored).
+        let_children_stop_on_ctrl_c();
         let mut child = Command::new("ping")
             .args(["-n", "60", "127.0.0.1"])
             .stdin(Stdio::null())

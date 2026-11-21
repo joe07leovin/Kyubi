@@ -275,3 +275,11 @@ Problems (found, not fixed in this lane):
    Windows forms rely on the volume being there.
 4. `kubeconform` (Kubernetes manifest schema check) could not be fetched here (ghcr.io is
    blocked). Helm lint and the values schema ran; manifest validation is left for the laptop.
+
+Reviewer's Windows run, 2026-11-21: fmt, clippy -D warnings (kyubi-bin, all targets) and the 9
+kyubi-bin service tests pass on Windows. The Ctrl+C test first failed under Git Bash: a process
+started with Ctrl+C ignored passes that to every child, so the run could only be ended hard at the
+deadline. Reviewer's fix: the host clears the inherited flag just before starting `kyubi run`
+(let_children_stop_on_ctrl_c, one SAFETY-commented call); the test starts its child the same way;
+it now passes from Git Bash and PowerShell. Owed: packaging/tests/windows_check.py with the built
+Kyubi-Setup.exe, as administrator (owner's laptop session is not elevated).
