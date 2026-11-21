@@ -1,5 +1,6 @@
 //! The rules runtime host: approved, running rules run against the site's sealed readings.
 mod host;
+pub(crate) mod live;
 mod model;
 pub(crate) mod plans;
 
@@ -14,11 +15,7 @@ use std::path::Path;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Settings {
-    /// Days of past readings a draft is replayed over (read by the draft replay).
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the draft replay is the next step")
-    )]
+    /// Days of past readings a draft is replayed over.
     pub(crate) replay_days: u32,
     /// The rules engine's bounds.
     pub(crate) policy: Policy,

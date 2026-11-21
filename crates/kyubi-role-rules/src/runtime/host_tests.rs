@@ -207,6 +207,35 @@ fn an_approved_rule_runs_on_the_sealed_readings_until_it_is_paused() {
     let first = results(&config);
     assert!(first.iter().any(|r| r == "hot-tank:True"), "{first:?}");
     assert!(!first.iter().any(|r| r.starts_with("refused")), "{first:?}");
+    // The Rules screen: firing now, the When card met, from the sealed results.
+    let firing = book.rule(&config, "hot-tank").unwrap();
+    assert_eq!(firing.rule.state, api::RuleState::Firing);
+    // Since the result that first said so: the tick after the reading.
+    assert_eq!(firing.rule.since_ms, Some(T0 + 2_000));
+    assert_eq!(firing.when[0].now.as_deref(), Some("met"));
+    assert_eq!(firing.when[0].state, api::CardState::Met);
+    assert_eq!(
+        book.rules(&config, 10).unwrap().items[0].state,
+        api::RuleState::Firing
+    );
+
+    // A draft: what it would have done over the readings so far, never in the live log.
+    let warm = RULE
+        .replace("hot-tank", "warm-tank")
+        .replace("temp > 80", "temp > 50");
+    book.propose(
+        &config,
+        "engineer",
+        "Flag tank TK-201 above 50",
+        warm.as_bytes(),
+        T0,
+    )
+    .unwrap();
+    let draft = book.rule(&config, "warm-tank").unwrap();
+    assert_eq!(draft.rule.state, api::RuleState::Draft);
+    let back = draft.would_have_fired.expect("a replay over the raw log");
+    assert_eq!((back.days, back.at_ms), (1, vec![T0 + 1_000]));
+    assert_eq!(results(&config), first, "the replay wrote nothing live");
 
     // Paused: a new hot reading gives no new result. A restart recovers, sealing nothing twice.
     let view = book.rule(&config, "hot-tank").unwrap().view;
