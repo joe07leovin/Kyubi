@@ -89,3 +89,11 @@ All six are positive rules. No gold drafts were included in the prompts. Times a
 | smol | 0/6 | 3.32 | 5.02 | 1367 | 146 | 684 |
 
 Every model selected the refusal alternative on answerable sentences. Llama hit the 384-token cap twice while repeating refusal text. Faster refusals do not count as correct drafts. No model qualified on this six-case check.
+
+### Full 25-sentence benchmark with capped output
+
+Warm latency covers sentences 2–20, including failed drafts and retries. Sentences 21–25 are pre-provider guard cases. First text covers observed streams. Cache is the bench-reported percentage for returned calls.
+
+| Model | Examples | Correct | Cold total s | Warm first text s | Warm total s | Peak RSS MiB | Cache |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| llama | 0 | 5/25 | 2.20 | 0.5 | 1.89 | 1560 | 0% |
