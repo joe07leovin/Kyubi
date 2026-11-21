@@ -2192,6 +2192,7 @@ dependencies = [
  "async-trait",
  "crc32c",
  "futures-core",
+ "kyubi-adapter-contract",
  "kyubi-core",
  "kyubi-credentials",
  "proptest",
@@ -2203,6 +2204,24 @@ dependencies = [
  "toml",
  "url",
  "zeroize",
+]
+
+[[package]]
+name = "kyubi-ask"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "kyubi-credentials",
+ "kyubi-process",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "toml",
+ "tracing",
+ "url",
 ]
 
 [[package]]
@@ -2270,16 +2289,20 @@ dependencies = [
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-history-contract",
+ "kyubi-host",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
  "kyubi-role-central",
+ "kyubi-role-deploy",
  "kyubi-role-exports",
  "kyubi-role-rules",
  "kyubi-role-screen",
  "kyubi-role-terminal",
  "kyubi-role-workbook",
  "kyubi-rules-contract",
+ "kyubi-security",
  "kyubi-sql-sink",
  "kyubi-wal",
  "serde",
@@ -2288,8 +2311,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
- "windows-service",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2559,6 +2580,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "getrandom 0.4.3",
  "hyper",
  "hyper-util",
  "kyubi-adapter-contract",
@@ -2648,6 +2670,25 @@ dependencies = [
  "serde",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "kyubi-host"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "kyubi-fs",
+ "kyubi-security",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "tokio",
+ "toml",
+ "windows-service",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3061,6 +3102,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-role-deploy"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "kyubi-adapter-contract",
+ "kyubi-base",
+ "kyubi-core",
+ "kyubi-fs",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-role-exports"
 version = "0.1.0"
 dependencies = [
@@ -3082,6 +3139,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "clap",
+ "kyubi-ask",
  "kyubi-base",
  "kyubi-context",
  "kyubi-context-contract",
@@ -3112,6 +3170,7 @@ dependencies = [
  "clap",
  "kyubi-adapter-contract",
  "kyubi-base",
+ "kyubi-command-contract",
  "kyubi-config",
  "kyubi-context",
  "kyubi-context-contract",
@@ -3119,8 +3178,12 @@ dependencies = [
  "kyubi-credentials",
  "kyubi-engine-api",
  "kyubi-front-door",
+ "kyubi-fs",
  "kyubi-mapping-csv",
+ "kyubi-profiler",
+ "kyubi-screen-reads",
  "kyubi-security",
+ "kyubi-trend",
  "kyubi-wal",
  "serde",
  "serde_json",
@@ -3193,6 +3256,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-screen-reads"
+version = "0.1.0"
+dependencies = [
+ "kyubi-command-contract",
+ "kyubi-core",
+ "kyubi-profiler",
+ "serde",
+ "tokio",
+]
+
+[[package]]
 name = "kyubi-security"
 version = "0.1.0"
 dependencies = [
@@ -3206,6 +3280,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.0",
+ "subtle",
  "tempfile",
  "thiserror",
  "x509-cert 0.3.0",
@@ -3330,6 +3405,17 @@ dependencies = [
  "sha2 0.11.0",
  "tempfile",
  "thiserror",
+ "tokio",
+ "toml",
+]
+
+[[package]]
+name = "kyubi-trend"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-profiler",
+ "serde",
  "tokio",
  "toml",
 ]

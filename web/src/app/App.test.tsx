@@ -16,7 +16,7 @@ function go(hash: string) {
 async function logIn(routes: Record<string, Handler>, screenSettings = settings) {
   const fake = fakeEngine({ 'look:screens': ok(screenSettings), ...routes });
   const view = render(<App fetcher={fake.fetcher} now={() => NOW} />);
-  fireEvent.change(screen.getByLabelText(en.login.token), { target: { value: 'good-token' } });
+  fireEvent.change(await screen.findByLabelText(en.login.token), { target: { value: 'good-token' } });
   fireEvent.click(screen.getByRole('button', { name: en.login.submit }));
   await screen.findByRole('navigation', { name: en.nav.label });
   return { fake, ...view };
@@ -65,7 +65,7 @@ describe('App', () => {
     const fake = fakeEngine({ 'look:screens': refuse(401, 'unauthorized') });
     const { container } = render(<App fetcher={fake.fetcher} />);
     expectAccessible(container);
-    fireEvent.change(screen.getByLabelText(en.login.token), { target: { value: 'forged' } });
+    fireEvent.change(await screen.findByLabelText(en.login.token), { target: { value: 'forged' } });
     fireEvent.click(screen.getByRole('button', { name: en.login.submit }));
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', en.login.refused);
     expect(screen.queryByRole('navigation')).toBeNull();
@@ -158,7 +158,7 @@ describe('App', () => {
         fetcher={(path, init) => (typeof init.body === 'string' && init.body.includes('"sources"') ? slow() : fake.fetcher(path, init))}
       />,
     );
-    fireEvent.change(screen.getByLabelText(en.login.token), { target: { value: 'good-token' } });
+    fireEvent.change(await screen.findByLabelText(en.login.token), { target: { value: 'good-token' } });
     fireEvent.click(screen.getByRole('button', { name: en.login.submit }));
     await screen.findByText(en.r2.siteSummary(2, 1, 0));
     await new Promise((r) => window.setTimeout(r, 300));

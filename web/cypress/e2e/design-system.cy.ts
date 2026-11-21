@@ -26,6 +26,15 @@ function contrast() {
   });
 }
 
+// The owner's logo (docs/designs/logo): the file for the theme, shown, never recoloured.
+function logo(theme: string) {
+  cy.get('.brand-logo').filter(':visible').first().should(($logo) => {
+    const image = getComputedStyle($logo[0]).backgroundImage;
+    expect(image, 'the logo file for the theme').to.match(new RegExp(`kyubi-${theme}[^/]*\\.svg`));
+    expect($logo[0].getBoundingClientRect().height, 'the logo is drawn').to.be.greaterThan(0);
+  });
+}
+
 beforeEach(() => { cy.viewport(1440, 1000); reviewClock(); });
 
 describe('design-system gate', () => {
@@ -71,6 +80,53 @@ describe('design-system gate', () => {
     cy.window().then((win) => { expect(win.localStorage.getItem('kyubi.viewer.preferences.v1')).not.to.contain('disposable-screen-check-only'); });
   });
 
+  // The built Kept tab beside its design (docs/designs/v27/site-kept.html): Trend and Latest
+  // drawn from the fake engine, at the small sizes first, in both themes.
+  for (const theme of ['light', 'dark']) {
+    for (const [width, height] of [[1280, 720], [1366, 768]] as const) {
+      it(`shoots Kept with Trend and Latest, ${theme}, ${String(width)}x${String(height)}`, () => {
+        cy.viewport(width, height);
+        login('/#/site?tab=kept');
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.reload();
+        cy.get('html').should('have.attr', 'data-theme', theme);
+        logo(theme);
+        cy.get('[data-visualiser="trend"]').should('have.attr', 'data-state', 'ready');
+        cy.get('[data-visualiser="table"]').should('have.attr', 'data-state', 'ready');
+        cy.get('select').select(1);
+        cy.get('iframe[title="Trend"]').should('be.visible');
+        cy.wait(1500);
+        cy.scrollTo('top', { ensureScrollable: false });
+        cy.screenshot(`site-kept.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
+        // The sealed log's account below the views: what it holds, the chain check, its head.
+        cy.contains(en.source.kept.holdsFrom(1)).should('be.visible');
+        cy.get('#kept-chain').scrollIntoView();
+        cy.screenshot(`site-kept-log.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
+      });
+
+      // The other Site tabs with the engine's flows and writes, beside docs/designs/v27/site*.html.
+      it(`shoots the Site, In, Out and Writes tabs, ${theme}, ${String(width)}x${String(height)}`, () => {
+        cy.viewport(width, height);
+        login('/#/site');
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        const f = en.source.facts;
+        for (const [name, route, ready] of [
+          ['site', '/#/site', '.flow-end'],
+          ['site-in', '/#/site?tab=in', f.rate],
+          ['site-out', '/#/site?tab=out', f.sends],
+          ['site-writes', '/#/site?tab=writes', en.writes.points],
+        ] as const) {
+          cy.visit(route);
+          cy.get('html').should('have.attr', 'data-theme', theme);
+          if (ready.startsWith('.')) { cy.get(ready).should('be.visible'); } else { cy.contains(ready).should('be.visible'); }
+          cy.wait(500);
+          cy.scrollTo('top', { ensureScrollable: false });
+          cy.screenshot(`${name}.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
+        }
+      });
+    }
+  }
+
   for (const theme of ['light', 'dark']) {
     it(`checks real contrast, one primary action and layout in ${theme}`, () => {
       login('/#/');
@@ -87,6 +143,121 @@ describe('design-system gate', () => {
       }
       cy.contains('.top-bar button', en.ask).click();
       contrast();
+    });
+  }
+
+  // The first-run wizard of a new box: its calls are answered here (the fake engine's box is set
+  // up already), every step checked for contrast, one primary action and no sideways scroll.
+  for (const theme of ['light', 'dark']) {
+    it(`walks the first-run wizard at small screens in ${theme}`, () => {
+      cy.intercept('GET', '/v1/first-run', { statusCode: 200, body: { step: 'admin', code_required: true } });
+      cy.intercept('POST', '/v1/first-run/admin', { statusCode: 200, body: { token: 'disposable-session', name: 'Anna' } });
+      cy.intercept('POST', '/v1/first-run/recovery', { statusCode: 200, body: { key: 'K7QF-2M9X-VR4D-8HTL-PW3C' } });
+      cy.intercept('POST', '/v1/first-run/finish', { statusCode: 200, body: { step: 'done' } });
+      const t = en.firstRun;
+      // Kyubi's mark and name, one primary action, contrast, no sideways scroll; the built picture
+      // of the step at both small sizes (kept beside docs/designs/v27/install-wizard.html).
+      const step = (shot: string) => {
+        cy.get('h1').should('be.visible');
+        cy.contains('.brand-line', en.shell.brand).should('be.visible');
+        logo(theme);
+        cy.get('main .btn').filter(':visible').should('have.length', 1);
+        contrast();
+        for (const viewport of [[1280, 720], [1366, 768]] as const) {
+          cy.viewport(viewport[0], viewport[1]);
+          cy.document().then((doc) => {
+            expect(doc.documentElement.scrollWidth, 'the page scrolls sideways').to.be.at.most(doc.documentElement.clientWidth);
+          });
+          cy.screenshot(`install-wizard.built-${shot}-${String(viewport[0])}x${String(viewport[1])}-${theme}`, { capture: 'viewport', overwrite: true });
+        }
+      };
+      // An open way on is the full primary colour, once its fade from closed has run.
+      const open = () => {
+        cy.contains('button', t.next).should('not.be.disabled').and('not.have.attr', 'aria-describedby').and(($button) => {
+          const style = getComputedStyle($button[0]);
+          expect(style.opacity, 'the open Next is not faded').to.equal('1');
+          const doc = $button[0].ownerDocument;
+          const probe = doc.createElement('span');
+          probe.style.backgroundColor = 'var(--accent-primary)';
+          doc.body.append(probe);
+          expect(style.backgroundColor, 'the open Next is the primary token').to.equal(getComputedStyle(probe).backgroundColor);
+          probe.remove();
+        });
+      };
+      cy.visit('/#/', {
+        onBeforeLoad(win) {
+          win.sessionStorage.clear();
+          win.localStorage.clear();
+          win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null }));
+        },
+      });
+      cy.intercept('POST', '/v1/look', (request) => {
+        if (JSON.stringify(request.body).includes('"setup_draft"')) {
+          // EXAMPLE source the set-up form browsed: twelve points found.
+          const found = Array.from({ length: 12 }, (_, i) => ({ channel: { address: `D:${String(100 + i)}`, encoding: 'u16' }, name: null, group: null }));
+          const press = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: [], found, test: null };
+          request.reply({ statusCode: 200, body: { view: 'd', draft: { site_name: null, schema: null, sources: [press], outputs: [], parts: {}, signed: null, changed: null } } });
+        }
+      });
+      cy.contains('h1', t.admin.title);
+      // Closed: it says why beside the button, not only by fading.
+      cy.contains('.step-why', t.why.needs([t.why.code, t.why.name, t.why.password])).should('be.visible');
+      cy.viewport(1280, 720);
+      cy.screenshot(`install-wizard.built-step1-why-1280x720-${theme}`, { capture: 'viewport', overwrite: true });
+      cy.get('#first-run-code').type('4821-7736');
+      cy.get('#first-run-name').type('Anna');
+      cy.get('#first-run-password').type('correct horse battery', { log: false });
+      cy.get('#first-run-password').blur();
+      open();
+      step('step1');
+      cy.contains('button', t.next).click();
+      cy.contains('h1', t.recovery.title);
+      cy.contains('.recovery-key', 'K7QF-2M9X-VR4D-8HTL-PW3C');
+      cy.contains('.step-why', t.why.needs([t.why.stored])).should('be.visible');
+      cy.viewport(1280, 720);
+      cy.screenshot(`install-wizard.built-step2-why-1280x720-${theme}`, { capture: 'viewport', overwrite: true });
+      cy.contains('label', t.recovery.stored).click();
+      open();
+      step('step2');
+      cy.contains('button', t.next).click();
+      cy.contains('h1', t.site.title);
+      // The three starts: what the set-up form found, Ask, the template named as later; and Later.
+      cy.contains('.choice-card', t.site.found).should('contain.text', t.site.foundSource('press-1', 12));
+      cy.contains('.choice-card', t.site.ask);
+      cy.contains('.choice-later', t.site.template);
+      cy.contains('button', t.site.later);
+      step('step3');
+    });
+  }
+
+  // The live rule draft from Ask: its calls answered here (the fake engine has no model), the
+  // review checked while cards arrive and once checked, in light and dark, at small screens.
+  for (const theme of ['light', 'dark']) {
+    it(`shows a rule draft from Ask as cards in ${theme}`, () => {
+      const sentence = 'For each pump, flag seal temperature above 80 degrees Celsius';
+      const base = { sentence, only_if: null, id: null, provider: null, problem: null, assumptions: [] };
+      const answers = [
+        { ...base, state: 'drafting', for_each: 'every pump', when: null, then: null, elapsed_ms: 900 },
+        { ...base, state: 'ready', for_each: 'every pump', when: 'temperature is above 80', then: 'Raise the flag "high seal temperature"', assumptions: ['Owner: operator', 'Exactly 80 °C does not flag'], id: 'hot-seal', provider: 'claude-sonnet', elapsed_ms: 4300 },
+      ];
+      cy.intercept('POST', '/v1/ask/start', { statusCode: 200, body: { id: 'ask-1' } });
+      cy.intercept('POST', '/v1/ask/draft', (request) => { request.reply({ statusCode: 200, body: answers.length > 1 ? answers.shift() : answers[0] }); });
+      login('/#/rules');
+      if (theme === 'dark') { cy.get('nav a[href="#/settings"]').click(); cy.contains('button', en.settings.dark).click(); cy.get('nav a[href="#/rules"]').click(); }
+      cy.contains('.top-bar button', en.ask).click();
+      cy.get('#ask-text').type(sentence);
+      cy.contains('aside button', en.rules.ask.start).click();
+      cy.contains('[aria-label="' + en.rules.ask.draftOf + '"]', 'every pump');
+      cy.contains('[aria-label="' + en.rules.ask.draftOf + '"]', 'high seal temperature');
+      cy.contains('aside', 'Owner: operator');
+      for (const viewport of [[1280, 720], [1366, 768]] as const) {
+        cy.viewport(viewport[0], viewport[1]);
+        cy.get('main .btn').filter(':visible').should('have.length', 1);
+        contrast();
+        cy.document().then((doc) => {
+          expect(doc.documentElement.scrollWidth, 'the page scrolls sideways').to.be.at.most(doc.documentElement.clientWidth);
+        });
+      }
     });
   }
 

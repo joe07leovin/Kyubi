@@ -1,5 +1,5 @@
 # Core split: a small contract, features in their own crates
-Status: BRIEF (owner 2026-11-20, designed step by step with the owner: "we do the proper way")
+Status: BUILT (builder 2026-11-21; was BRIEF, owner 2026-11-20: "we do the proper way")
 
 Branch: main-work/core-split, from main. Never push to main.
 Prompt: `Read rules.md, docs/designs/core-split.md and tasks/lanes/core-split.md on branch main-work/core-split, then build it.`

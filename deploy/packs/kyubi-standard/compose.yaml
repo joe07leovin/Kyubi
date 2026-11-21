@@ -1,0 +1,47 @@
+# Kyubi for {{ site }} on one box. Rendered by `kyubi deploy plan` from plan.json (kyubi-standard).
+# Secrets are files the site provides under ../secrets/ (never in this bundle).
+name: {{ id site_id }}
+services:
+  # Kyubi's own container starts with `--profile kyubi` once its image is built
+  # (tools/package_install.py image); a Kyubi installed on this box needs no container.
+  kyubi:
+    profiles: ["kyubi"]
+    image: "kyubi-{{ id profile }}"
+    restart: unless-stopped
+    environment:
+      KYUBI_EDGE: {{ edge }}
+    volumes:
+      - kyubi-data:/var/lib/kyubi
+    healthcheck:
+      test: ["CMD", "/usr/lib/kyubi/kyubi", "status"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+{{#if kyubi_outputs}}    depends_on:
+{{#each kyubi_outputs as o}}      - {{ id o.name }}
+{{/each}}{{/if}}{{#each starters as st}}
+  # {{ st.title }} ({{ st.licence }})
+  {{ id st.name }}:
+    image: {{ st.pinned }}
+    restart: unless-stopped
+    environment: {{ json st.environment }}
+    volumes: {{ json st.volumes }}
+    ports:
+{{#if st.publish}}      - "{{ num st.port }}:{{ num st.port }}"
+{{/if}}{{#if st.local}}      - "127.0.0.1:{{ num st.port }}:{{ num st.port }}"
+{{/if}}    healthcheck:
+      test: {{ json st.health }}
+      interval: 30s
+      timeout: 10s
+      retries: 5
+{{#if st.secrets}}    secrets:
+{{#each st.secrets as sec}}      - {{ id sec }}
+{{/each}}{{/if}}{{/each}}
+volumes:
+  kyubi-data: {}
+{{#each starters as st}}  {{ id st.name }}-data: {}
+{{/each}}{{#if has_starters}}
+secrets:
+{{#each starter_secrets as sec}}  {{ id sec }}:
+    file: ../secrets/{{ id sec }}
+{{/each}}{{/if}}

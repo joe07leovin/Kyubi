@@ -1,0 +1,8 @@
+# The site's Kyubi box. Rendered by `kyubi deploy plan`; the host address is the site's to fill.
+all:
+  children:
+    kyubi:
+      hosts:
+        {{ id edge }}:
+          kyubi_site: {{ site }}
+          kyubi_retention_days: {{ num retention_days }}

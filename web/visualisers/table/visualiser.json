@@ -1,0 +1,11 @@
+{
+  "id": "table",
+  "version": "1.0.0",
+  "title": "Latest",
+  "publisher": "Kyubi",
+  "contract": "visualiser-v1",
+  "takes": ["latest_table"],
+  "settings": [],
+  "network": false,
+  "entry": "index.html"
+}

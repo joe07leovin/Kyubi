@@ -1,0 +1,31 @@
+# Values for Kyubi's Helm chart (packaging/helm) for {{ site }}. Rendered by `kyubi deploy plan`.
+# The starter stack is not part of this chart: its services run from compose/ or their own charts.
+image:
+  repository: "kyubi-{{ id profile }}"
+  tag: "latest"
+  digest: ""
+  pullPolicy: IfNotPresent
+replicas: 1
+places:
+  data: /var/lib/kyubi
+  settings: /etc/kyubi
+  program: /usr/lib/kyubi
+settings: ""
+persistence:
+  size: 20Gi
+  storageClassName: ""
+  accessModes: ["ReadWriteOnce"]
+# Names of existing Kubernetes Secrets, never their values.
+secretRefs: {{ json secret_names }}
+stopSeconds: 60
+probes:
+  periodSeconds: 30
+  timeoutSeconds: 20
+  failureThreshold: 3
+securityContext:
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+resources: {}
+nodeSelector: {}
+tolerations: []

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Before install or upgrade: a KYUBI_ROLE that is not a role of this package is refused here,
+# before any file is unpacked.
+set -e
+{choose_role}
+if [ -n "${KYUBI_ROLE:-}" ] && ! kyubi_role_known "$KYUBI_ROLE"; then
+    kyubi_choose_role /nonexistent
+fi
+exit 0

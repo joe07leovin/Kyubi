@@ -3,6 +3,52 @@
     "approvals": [],
     "digest": "abababababababababababababababababababababababababababababababab"
   },
+  "ask_drafts": [
+    {
+      "assumptions": [],
+      "elapsed_ms": 1200,
+      "for_each": "every pump",
+      "id": null,
+      "only_if": null,
+      "problem": null,
+      "provider": null,
+      "sentence": "For each pump, flag seal temperature above 80 degrees Celsius",
+      "state": "drafting",
+      "then": null,
+      "when": null
+    },
+    {
+      "assumptions": [
+        "Owner: operator"
+      ],
+      "elapsed_ms": 4300,
+      "for_each": "every pump",
+      "id": "hot-seal",
+      "only_if": null,
+      "problem": null,
+      "provider": "claude-sonnet",
+      "sentence": "For each pump, flag seal temperature above 80 degrees Celsius",
+      "state": "ready",
+      "then": "Raise the flag \"high seal temperature\"",
+      "when": "temperature is above 80"
+    },
+    {
+      "assumptions": [],
+      "elapsed_ms": 9000,
+      "for_each": null,
+      "id": null,
+      "only_if": null,
+      "problem": "Could not draft a checked answer. Use a kind from the site context.",
+      "provider": null,
+      "sentence": "Flag the conveyor",
+      "state": "failed",
+      "then": null,
+      "when": null
+    }
+  ],
+  "ask_sentence": {
+    "sentence": "For each pump, flag seal temperature above 80 degrees Celsius"
+  },
   "change": {
     "candidate": {
       "digest": "abababababababababababababababababababababababababababababababab",
@@ -86,14 +132,91 @@
     "unavailable",
     "audit_unavailable"
   ],
+  "flows": {
+    "at_ms": 1800000000000,
+    "not_tracked": 0,
+    "outputs": [
+      {
+        "acknowledged": 4096,
+        "output": "uns",
+        "records_per_second": 120,
+        "sends": {
+          "batch_records": 500,
+          "shapes": [
+            "kokonoe-json"
+          ],
+          "targets": [
+            {
+              "label": "Topic",
+              "value": "plant/cork"
+            }
+          ]
+        }
+      }
+    ],
+    "sources": [
+      {
+        "connected_since_ms": 1799999000000,
+        "gaps_24h": 1,
+        "last_reading_ms": 1799999999000,
+        "missing_ms_24h": 4500,
+        "reconnects_24h": 2,
+        "source": "press-1",
+        "window_readings": 600,
+        "window_s": 60
+      }
+    ]
+  },
   "job": {
     "id": "change-1"
   },
+  "kept": [
+    {
+      "check": {
+        "from": 1,
+        "state": "holds"
+      },
+      "head": {
+        "hash": "abababababababababababababababababababababababababababababababab",
+        "id": 3
+      },
+      "kinds": [
+        {
+          "kind": "RawPayload",
+          "records": 2
+        },
+        {
+          "kind": "DataGap",
+          "records": 1
+        }
+      ],
+      "records": 3
+    },
+    {
+      "check": {
+        "at": 2,
+        "reason": "previous hash mismatch",
+        "state": "broken"
+      },
+      "head": null,
+      "kinds": [],
+      "records": 3
+    },
+    {
+      "check": {
+        "state": "empty"
+      },
+      "head": null,
+      "kinds": [],
+      "records": 0
+    }
+  ],
   "machines": {
     "page": {
       "items": [
         {
           "kind": "press",
+          "last": null,
           "node": {
             "children": 0,
             "class": "press",
@@ -106,7 +229,10 @@
           "requirements": [
             "press must have temperature"
           ],
-          "schema": "company-schema"
+          "schema": "company-schema",
+          "sources": [
+            "press-1"
+          ]
         }
       ],
       "next": null
@@ -131,6 +257,7 @@
           "kind": "reading",
           "measure": "oil temperature",
           "reading": {
+            "address": "D:100",
             "at_ms": 1,
             "gap": null,
             "meaning": null,
@@ -248,6 +375,7 @@
     "page": {
       "items": [
         {
+          "address": "D:100",
           "at_ms": 1,
           "gap": null,
           "meaning": "site/press/oil",
@@ -259,6 +387,7 @@
           "value": "41"
         },
         {
+          "address": "D:7",
           "at_ms": 1,
           "gap": {
             "cause": "disconnected",
@@ -306,6 +435,14 @@
       {
         "direction": "in",
         "id": "reader",
+        "presentation": {
+          "icon": [
+            "M3 3.5h10v9H3z"
+          ],
+          "tags": [
+            "Plant"
+          ]
+        },
         "setup": {
           "actions": [],
           "description": "Reads a press",
@@ -569,6 +706,15 @@
             "adapter": "independent-adapter",
             "address": "127.0.0.1:1234",
             "enabled": true,
+            "presentation": {
+              "icon": [
+                "M3 3.5h10v9H3z"
+              ],
+              "tags": [
+                "Plant",
+                "Poll"
+              ]
+            },
             "protocol": "Independent transport",
             "tags": 2,
             "version": "1.2.3"
@@ -596,6 +742,15 @@
           "adapter": "independent-adapter",
           "address": "127.0.0.1:1234",
           "enabled": true,
+          "presentation": {
+            "icon": [
+              "M3 3.5h10v9H3z"
+            ],
+            "tags": [
+              "Plant",
+              "Poll"
+            ]
+          },
           "protocol": "Independent transport",
           "tags": 2,
           "version": "1.2.3"
@@ -613,6 +768,15 @@
           "adapter": "independent-adapter",
           "address": "127.0.0.1:1234",
           "enabled": true,
+          "presentation": {
+            "icon": [
+              "M3 3.5h10v9H3z"
+            ],
+            "tags": [
+              "Plant",
+              "Poll"
+            ]
+          },
           "protocol": "Independent transport",
           "tags": 2,
           "version": "1.2.3"
@@ -630,6 +794,15 @@
           "adapter": "independent-adapter",
           "address": "127.0.0.1:1234",
           "enabled": true,
+          "presentation": {
+            "icon": [
+              "M3 3.5h10v9H3z"
+            ],
+            "tags": [
+              "Plant",
+              "Poll"
+            ]
+          },
           "protocol": "Independent transport",
           "tags": 2,
           "version": "1.2.3"
@@ -647,6 +820,15 @@
           "adapter": "independent-adapter",
           "address": "127.0.0.1:1234",
           "enabled": true,
+          "presentation": {
+            "icon": [
+              "M3 3.5h10v9H3z"
+            ],
+            "tags": [
+              "Plant",
+              "Poll"
+            ]
+          },
           "protocol": "Independent transport",
           "tags": 2,
           "version": "1.2.3"
@@ -664,6 +846,15 @@
           "adapter": "independent-adapter",
           "address": "127.0.0.1:1234",
           "enabled": true,
+          "presentation": {
+            "icon": [
+              "M3 3.5h10v9H3z"
+            ],
+            "tags": [
+              "Plant",
+              "Poll"
+            ]
+          },
           "protocol": "Independent transport",
           "tags": 2,
           "version": "1.2.3"
@@ -673,6 +864,47 @@
         "state": "unknown"
       }
     ]
+  },
+  "trend": {
+    "series": [
+      {
+        "buckets": [
+          [
+            1800000000000,
+            -1.5,
+            41.25,
+            20.5,
+            40.0,
+            6
+          ],
+          [
+            1800000120000,
+            2.0,
+            3.0,
+            2.5,
+            3.0,
+            2
+          ]
+        ],
+        "signal": {
+          "address": "D:100",
+          "source": "press-1"
+        },
+        "width_ms": 60000
+      }
+    ]
+  },
+  "trend_query": {
+    "from_ms": 1800000000000,
+    "operation": "trend",
+    "points": 60,
+    "signals": [
+      {
+        "address": "D:100",
+        "source": "press-1"
+      }
+    ],
+    "to_ms": 1800003600000
   },
   "unknown_words": {
     "items": [
@@ -743,6 +975,43 @@
     "roles": [
       "operator",
       "viewer"
+    ]
+  },
+  "writes": {
+    "approvers": 1,
+    "last": [
+      {
+        "address": null,
+        "at_ms": 1799999000000,
+        "id": "w-1",
+        "outcome": "manual_check",
+        "source": null,
+        "value": null
+      }
+    ],
+    "not_kept": 0,
+    "points": [
+      {
+        "address": "pump-1/speed_sp",
+        "alias": "speed-sp",
+        "max_step": 10,
+        "maximum": 100,
+        "minimum": -100,
+        "source": "pump-1",
+        "ttl_ms": 30000
+      }
+    ],
+    "waiting": [
+      {
+        "address": "pump-1/speed_sp",
+        "at_ms": 1800000000000,
+        "by": "consumer-a",
+        "expires_ms": 1800000030000,
+        "id": "w-3",
+        "reason": "slow down",
+        "source": "pump-1",
+        "value": -5
+      }
     ]
   }
 }

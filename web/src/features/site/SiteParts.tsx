@@ -1,9 +1,9 @@
 // The In, Out and Kept tabs of the Site: the boxes at the left, the picked one in full at the
 // right (v27 site-in.html, site-out.html, site-kept.html). Only what Kyubi holds is shown.
 import type { ReactNode } from 'react';
-import { useEngine } from '../../app/engine';
+import { useEngine, usePoll } from '../../app/engine';
 import { useUrlState } from '../../app/url';
-import type { DestinationView, SourceView, SourcesView } from '../../api/types';
+import type { DestinationView, FlowsView, KeptView, SourceView, SourcesView } from '../../api/types';
 import { AdapterIcon } from '../../components/AdapterIcon';
 import { Age } from '../../components/Age';
 import { DetailList } from '../../components/DetailList';
@@ -12,10 +12,17 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { en } from '../../strings/en';
 import { outputEnd, sourceEnd, tone } from './flow';
 import { Readings } from './Readings';
+import { Trends } from './Trends';
 
 const t = en.site;
 const s = en.source;
 const f = s.facts;
+
+/** The flows read side's figures, once it has answered; none before. */
+function useFlows(): FlowsView | null {
+  const [flows] = usePoll((client, signal) => client.flows(signal), 'flows');
+  return flows.kind === 'ready' ? flows.data : null;
+}
 
 /** Boxes at the left, the picked one at the right; the first is picked until another is. */
 function Split({ ends, empty, add, children }: {
@@ -63,6 +70,7 @@ export function Inbound({ view, at }: { readonly view: SourcesView; readonly at:
 
 function Source({ source, end, at }: { readonly source: SourceView; readonly end: FlowEnd; readonly at: number }) {
   const p = source.profile;
+  const flow = useFlows()?.sources.find((x) => x.source === source.source);
   return <>
     <Head end={end} />
     {source.cause === null ? null : <p className="field-problem">{source.cause}</p>}
@@ -74,6 +82,12 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
           { label: f.received, value: <span className="figure">{en.count(source.received)}</span> },
           ...(source.down_since_ms === null ? [] : [{ label: f.downSince, value: <Age at={source.down_since_ms} now={at} /> }]),
           ...(source.next_try_ms === null ? [] : [{ label: f.nextTry, value: <span className="figure">{en.when(source.next_try_ms, at)}</span> }]),
+          ...(flow === undefined ? [] : [
+            { label: f.rate, value: <span className="figure" title={f.rateHelp(flow.window_s)}>{f.rateOver(flow.window_readings, flow.window_s)}</span> },
+            ...(flow.connected_since_ms === null ? [] : [{ label: f.connectedSince, value: <Age at={flow.connected_since_ms} now={at} /> }]),
+            { label: f.reconnects, value: <span className="figure">{en.count(flow.reconnects_24h)}</span> },
+            { label: f.gaps, value: <span className="line"><span className="figure">{en.count(flow.gaps_24h)}</span>{flow.missing_ms_24h === 0 ? null : <span className="help">{f.missingFor(flow.missing_ms_24h)}</span>}</span> },
+          ]),
         ]} />
       </section>
       <section aria-labelledby="source-plant">
@@ -113,6 +127,7 @@ export function Outbound({ view, at }: { readonly view: SourcesView; readonly at
 
 function Output({ output, end, at }: { readonly output: DestinationView; readonly end: FlowEnd; readonly at: number }) {
   const p = output.profile;
+  const flow = useFlows()?.outputs.find((x) => x.output === output.id);
   return <>
     <Head end={end} />
     {output.cause === null ? null : <p className="field-problem">{output.cause}</p>}
@@ -122,6 +137,8 @@ function Output({ output, end, at }: { readonly output: DestinationView; readonl
         <DetailList rows={[
           { label: t.facts.backlog, value: output.backlog === null ? null : <span className="figure">{en.count(output.backlog)}</span> },
           { label: t.facts.delivered, value: output.at_ms === null ? null : <Age at={output.at_ms} now={at} /> },
+          ...(flow?.records_per_second == null ? [] : [{ label: f.sentPerSecond, value: <span className="figure">{f.perSecond(flow.records_per_second)}</span> }]),
+          ...(flow?.acknowledged == null ? [] : [{ label: f.confirmed, value: <span className="figure">{f.record(flow.acknowledged)}</span> }]),
         ]} />
       </section>
       <section aria-labelledby="output-other">
@@ -129,6 +146,12 @@ function Output({ output, end, at }: { readonly output: DestinationView; readonl
         <DetailList rows={[
           { label: f.protocol, value: p.protocol },
           { label: f.address, value: p.address === null ? null : <span className="mono">{p.address}</span> },
+          ...(flow === undefined ? [] : [
+            ...(flow.sends.shapes.length === 0 ? [] : [{ label: f.sends, value: <span className="mono">{flow.sends.shapes.join(' · ')}</span> }]),
+            ...flow.sends.targets.map((target) => ({ label: f.sendsTo(target.label), value: <span className="mono">{target.value}</span> })),
+            ...(flow.sends.batch_records === null ? [] : [{ label: f.batch, value: <span className="figure">{f.records(flow.sends.batch_records)}</span> }]),
+            { label: f.order, value: f.sealOrder },
+          ]),
         ]} />
       </section>
       <section aria-labelledby="output-package">
@@ -146,7 +169,10 @@ function Output({ output, end, at }: { readonly output: DestinationView; readonl
 export function Kept({ view, at }: { readonly view: SourcesView; readonly at: number }) {
   const o = view.overview;
   const k = s.kept;
+  const [polled] = usePoll((client, signal) => client.kept(signal), 'kept');
+  const account: KeptView | null = polled.kind === 'ready' ? polled.data : null;
   return <>
+    <Trends />
     <div className="detail-head">
       <h2 className="detail-name">{k.log}<small>{k.here}</small></h2>
     </div>
@@ -158,9 +184,33 @@ export function Kept({ view, at }: { readonly view: SourcesView; readonly at: nu
             { label: k.size, value: <span className="figure">{k.bytes(o.log_bytes)}</span> },
             ...(o.capacity_bytes === null ? [] : [{ label: k.room, value: <span className="figure">{k.bytes(o.capacity_bytes)}</span> }]),
             ...(o.storage_at_ms === null ? [] : [{ label: k.measured, value: <Age at={o.storage_at_ms} now={at} /> }]),
+            ...(account === null ? [] : [{ label: k.records, value: <span className="figure">{en.count(account.records)}</span> }]),
           ]} />
         </section>
+        {account === null ? null : <LogAccount account={account} />}
       </div>
     )}
+    {account?.check.state === 'broken' ? <p className="field-problem" role="alert">{k.broken(account.check.at, account.check.reason)}</p> : null}
+  </>;
+}
+
+/** What the sealed log holds, by kind in plant words, and its chain check and newest record. */
+function LogAccount({ account }: { readonly account: KeptView }) {
+  const k = s.kept;
+  const check = account.check;
+  return <>
+    <section aria-labelledby="kept-holds">
+      <h3 id="kept-holds" className="caption">{k.holds}</h3>
+      <DetailList rows={account.kinds.map((kind) => ({ label: k.kinds[kind.kind] ?? kind.kind, value: <span className="figure">{en.count(kind.records)}</span> }))} />
+    </section>
+    <section aria-labelledby="kept-chain">
+      <h3 id="kept-chain" className="caption">{k.chain}</h3>
+      <DetailList rows={[
+        { label: k.check, value: check.state === 'empty' ? k.empty : check.state === 'holds' ? <StatusBadge tone="ok" label={k.holdsFrom(check.from)} /> : <StatusBadge tone="fault" label={k.brokenShort(check.at)} /> },
+        ...(account.head === null ? [] : [
+          { label: k.head, value: <span className="kept-head"><span className="figure">{k.record(account.head.id)}</span><span className="mono kept-hash">{account.head.hash}</span></span> },
+        ]),
+      ]} />
+    </section>
   </>;
 }

@@ -178,6 +178,26 @@ impl Plant {
             address: Some("127.0.0.1".into()),
             tags: tags as u64,
             enabled,
+            presentation: Some(Self::presentation(true)),
+        }
+    }
+    /// The simulated packages' own picture and tags (EXAMPLE data, as a package brings it).
+    fn presentation(reads: bool) -> Presentation {
+        Presentation {
+            icon: if reads {
+                vec!["M3 3.5h10v9H3z".into(), "M5.5 6h5M5.5 8h5M5.5 10h3".into()]
+            } else {
+                vec![
+                    "M2.5 8h8".into(),
+                    "M8 5l3 3-3 3".into(),
+                    "M12.5 3.5v9".into(),
+                ]
+            },
+            tags: if reads {
+                vec!["Plant".into(), "Poll".into()]
+            } else {
+                vec!["Business".into(), "MQTT".into()]
+            },
         }
     }
     fn overview(&self, state: &State) -> SiteOverview {
@@ -186,6 +206,57 @@ impl Plant {
             named: state.tags.iter().filter(|tag| tag.confirmed).count() as u64, assets: u64::from(state.tags.iter().any(|tag| tag.confirmed)), missing: state.tags.iter().filter(|tag| !tag.confirmed).count() as u64 + 1,
             log_bytes: Some(1048576), capacity_bytes: Some(1073741824), storage_at_ms: Some(self.settings.at_ms),
             outputs: vec![DestinationView { id: "simulated-output".into(), profile: Self::profile(false, 0), state: None, cause: None, at_ms: None, backlog: None }], outputs_not_shown: 0 }
+    }
+
+    /// Simulated history for the plant's tags, with the real read side's refusals and shape:
+    /// buckets of a whole number of 10 s, one series per signal asked, a smooth curve per tag.
+    fn trend(
+        state: &State,
+        signals: &[kyubi_engine_api::SignalRef],
+        from_ms: i64,
+        to_ms: i64,
+        points: std::num::NonZeroUsize,
+    ) -> Result<LookReply, Error> {
+        use kyubi_engine_api::{TrendBucket, TrendSeries, TrendView};
+        const MAX_SIGNALS: usize = 8;
+        const MAX_POINTS: usize = 1000;
+        const MAX_SPAN_MS: i64 = 400 * 86_400_000;
+        if signals.is_empty() || to_ms <= from_ms {
+            return Err(Error::InvalidRequest);
+        }
+        if signals.len() > MAX_SIGNALS
+            || points.get() > MAX_POINTS
+            || to_ms.saturating_sub(from_ms) > MAX_SPAN_MS
+        {
+            return Err(Error::Budget);
+        }
+        let mut series = Vec::with_capacity(signals.len());
+        for signal in signals {
+            let index = state
+                .tags
+                .iter()
+                .position(|t| signal.source == DEVICE && t.tag.address == signal.address)
+                .ok_or(Error::NotFound)?;
+            let span = to_ms - from_ms;
+            let width = (span / points.get() as i64).max(10_000) / 10_000 * 10_000;
+            let first = from_ms.div_euclid(width);
+            let last = (to_ms - 1).div_euclid(width);
+            let base = 20.0 + index as f64;
+            let buckets = (first..=last)
+                .map(|n| {
+                    let start = n * width;
+                    let wave = ((start / 60_000) as f64 / 30.0 + index as f64).sin() * 2.0;
+                    let avg = base + wave;
+                    TrendBucket(start, avg - 0.5, avg + 0.5, avg, avg + 0.1, 6)
+                })
+                .collect();
+            series.push(TrendSeries {
+                signal: signal.clone(),
+                width_ms: width,
+                buckets,
+            });
+        }
+        Ok(LookReply::Trend(TrendView { series }))
     }
 
     fn unsure_tag(state: &State, tag: &Tag, at_ms: i64) -> UnsureTag {
@@ -315,6 +386,7 @@ impl Plant {
                     .enumerate()
                     .map(|(i, t)| ReadingView {
                         source: Some(DEVICE.into()),
+                        address: Some(t.tag.address.to_string()),
                         point: format!("{DEVICE} {}", t.tag.address),
                         meaning: t.confirmed.then(|| t.meaning()),
                         value: Some((20 + i).to_string()),
@@ -327,6 +399,7 @@ impl Plant {
                     .collect();
                 items.push(ReadingView {
                     source: Some("simulated-stopped".into()),
+                    address: Some("D:1".into()),
                     point: "simulated-stopped D:1".into(),
                     meaning: None,
                     value: None,
@@ -453,6 +526,8 @@ impl Plant {
                         schema: "simulator-schema".into(),
                         kind: Some("press".into()),
                         requirements: vec!["press must have temperature".into()],
+                        sources: vec![DEVICE.into()],
+                        last: None,
                     }]
                 };
                 Ok(LookReply::Machines(MachinesView {
@@ -530,6 +605,7 @@ impl Plant {
                         unit: Some("°C".into()),
                         reading: Some(ReadingView {
                             source: Some(DEVICE.into()),
+                            address: Some(tag.tag.address.to_string()),
                             point: format!("{DEVICE} {}", tag.tag.address),
                             meaning: Some(tag.meaning()),
                             value: Some((20 + i).to_string()),
@@ -570,6 +646,8 @@ impl Plant {
                             schema: "simulator-schema".into(),
                             kind: Some("press".into()),
                             requirements: vec!["press must have temperature".into()],
+                            sources: vec![DEVICE.into()],
+                            last: None,
                         })
                     }),
                     view: Self::view(&state),
@@ -587,11 +665,131 @@ impl Plant {
                 page(&words, after.as_ref(), *limit).map(LookReply::UnknownWords)
             }
             LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices())),
+            LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
+            LookQuery::Writes {} => Ok(LookReply::Writes(Self::writes(self.settings.at_ms))),
+            LookQuery::Kept {} => Ok(LookReply::Kept(KeptView {
+                records: 48_213,
+                kinds: vec![
+                    KeptKind {
+                        kind: "RawPayload".into(),
+                        records: 48_120,
+                    },
+                    KeptKind {
+                        kind: "SourceLifecycle".into(),
+                        records: 61,
+                    },
+                    KeptKind {
+                        kind: "DataGap".into(),
+                        records: 32,
+                    },
+                ],
+                head: Some(KeptHead {
+                    id: 48_213,
+                    hash: "9f2c4e7a1b0d3c5e8f6a2b4d7c9e1f3a5b7d9c2e4f6a8b0c1d3e5f7a9b2c4d6e".into(),
+                }),
+                check: ChainCheck::Holds { from: 1 },
+            })),
+            LookQuery::Trend {
+                signals,
+                from_ms,
+                to_ms,
+                points,
+            } => Self::trend(&state, signals, *from_ms, *to_ms, *points),
             LookQuery::SetupDraft {} => Ok(LookReply::SetupDraft(SetupDraftView {
                 view: Self::setup_view(&state)?,
                 draft: state.setup.clone(),
             })),
             _ => Err(Error::Unsupported),
+        }
+    }
+
+    /// The simulated plant's writes (EXAMPLE): one point, one request waiting, two writes.
+    fn writes(at: i64) -> WritesView {
+        WritesView {
+            points: vec![WritablePoint {
+                alias: "speed-sp".into(),
+                source: DEVICE.into(),
+                address: "D:200".into(),
+                minimum: -100,
+                maximum: 100,
+                max_step: 10,
+                ttl_ms: 600_000,
+            }],
+            approvers: 1,
+            waiting: vec![WaitingWrite {
+                id: "w-3".into(),
+                source: DEVICE.into(),
+                address: "D:200".into(),
+                value: 45,
+                by: "consumer-a".into(),
+                at_ms: at - 120_000,
+                expires_ms: at + 480_000,
+                reason: "Next batch runs faster".into(),
+            }],
+            last: vec![
+                LastWrite {
+                    id: "w-2".into(),
+                    source: Some(DEVICE.into()),
+                    address: Some("D:200".into()),
+                    value: Some(40),
+                    outcome: WriteOutcome::Confirmed,
+                    at_ms: at - 3_600_000,
+                },
+                LastWrite {
+                    id: "w-1".into(),
+                    source: Some(DEVICE.into()),
+                    address: Some("D:200".into()),
+                    value: Some(120),
+                    outcome: WriteOutcome::Rejected,
+                    at_ms: at - 7_200_000,
+                },
+            ],
+            not_kept: 0,
+        }
+    }
+
+    /// The simulated plant's flow: the running source reads, the stopped one does not.
+    fn flows(&self) -> FlowsView {
+        let at = self.settings.at_ms;
+        const MINUTE: i64 = 60_000;
+        FlowsView {
+            at_ms: at,
+            sources: vec![
+                SourceFlowView {
+                    source: DEVICE.into(),
+                    window_readings: 600,
+                    window_s: 60,
+                    reconnects_24h: 1,
+                    gaps_24h: 1,
+                    missing_ms_24h: 42_000,
+                    connected_since_ms: Some(at - 95 * MINUTE),
+                    last_reading_ms: Some(at - 1_000),
+                },
+                SourceFlowView {
+                    source: "simulated-stopped".into(),
+                    window_readings: 0,
+                    window_s: 60,
+                    reconnects_24h: 0,
+                    gaps_24h: 1,
+                    missing_ms_24h: 0,
+                    connected_since_ms: None,
+                    last_reading_ms: Some(at - 30 * MINUTE),
+                },
+            ],
+            outputs: vec![OutputFlowView {
+                output: "simulated-output".into(),
+                records_per_second: None,
+                acknowledged: None,
+                sends: OutputSends {
+                    shapes: vec!["kokonoe-json".into()],
+                    targets: vec![SendTarget {
+                        label: "Topic".into(),
+                        value: "plant/simulated-site".into(),
+                    }],
+                    batch_records: None,
+                },
+            }],
+            not_tracked: 0,
         }
     }
 
@@ -824,6 +1022,7 @@ impl Plant {
                 id: id.into(),
                 version: "1.0.0".into(),
                 setup: Self::fixture_setup(id, label, description),
+                presentation: Some(Self::presentation(direction == Direction::In)),
             })
             .collect(),
             collector: Some("simulated-edge".into()),

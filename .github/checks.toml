@@ -1303,13 +1303,98 @@ expires = "2027-02-15"
 scope = "workspace-licensing"
 
 [suites.tools]
-python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.test_build_setup", "tools.test_repeat_load", "tools.tests.test_checks", "tools.tests.test_line_endings"]
+python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.test_build_setup", "tools.test_repeat_load", "tools.tests.test_checks", "tools.tests.test_line_endings", "tools.tests.test_install_roles", "tools.tests.test_package_card"]
 
 [suites.tools-local]
-python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.test_build_setup", "tools.test_repeat_load", "tools.tests.test_checks", "tools.tests.test_line_endings"]
+python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.test_build_setup", "tools.test_repeat_load", "tools.tests.test_checks", "tools.tests.test_line_endings", "tools.tests.test_install_roles", "tools.tests.test_package_card"]
 
 [suites.tools-windows]
 python_modules = ["tools.tests.test_checks", "tools.tests.test_line_endings"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Mac.test_one_ticked_role_is_the_role"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Mac.test_several_ticked_roles_become_the_first_that_carries_them_all"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Mac.test_none_ticked_takes_the_unattended_role"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Mac.test_the_staged_pkg_has_one_choice_per_role_and_valid_scripts"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Windows.test_the_role_page_lists_exactly_the_build_s_roles"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Windows.test_the_installer_compiles_with_warnings_as_errors"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Choices.test_a_title_that_would_break_an_installer_is_refused"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Choices.test_choices_are_the_profiles_the_build_carries"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Choices.test_defaults_fall_back_to_what_the_build_offers"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Choose.test_a_terminal_answer_that_is_no_choice_is_asked_again_then_refused"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Choose.test_a_terminal_is_asked_with_the_default_first_offered"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Choose.test_an_unknown_or_hostile_role_is_refused_and_nothing_is_written"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Choose.test_an_upgrade_keeps_the_earlier_role"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Choose.test_kyubi_role_is_taken_without_questions"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Choose.test_nobody_to_ask_takes_the_unattended_role_and_says_so"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Packages.test_every_linux_script_renders_with_no_placeholder_left"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_install_roles.Packages.test_the_preinst_refuses_an_unknown_role_before_unpacking"
+status = "ok"
+suites = ["tools", "tools-local"]
 
 [[expected_python]]
 name = "tools.test_repeat_load.Repeat.test_deadline_is_failure_and_releases_workers"

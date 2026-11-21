@@ -1,0 +1,22 @@
+{
+  "uid": "kyubi-{{ id mk.name }}",
+  "title": "{{ id mk.name }}",
+  "tags": ["kyubi"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "time": {"from": "now-24h", "to": "now"},
+  "panels": [{{#each mk.measures as m}}
+    {
+      "type": "timeseries",
+      "title": "{{ id m }}",
+      "datasource": {"type": "grafana-postgresql-datasource", "uid": "kyubi-historian"},
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 0},
+      "targets": [{
+        "refId": "A",
+        "format": "time_series",
+        "rawQuery": true,
+        "rawSql": "SELECT time, machine AS metric, value FROM \"{{ id mk.name }}\" WHERE measure = '{{ id m }}' AND $__timeFilter(time) ORDER BY 1"
+      }]
+    }{{#if m_more}},{{/if}}{{/each}}
+  ]
+}

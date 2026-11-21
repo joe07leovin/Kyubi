@@ -156,6 +156,55 @@ pub trait Role: Send + Sync {
     fn terminal(&self) -> Option<Arc<dyn Terminal>> {
         None
     }
+    /// Drafting a rule from a sentence, if it brings that (the rules role).
+    fn rule_ask(&self) -> Option<Arc<dyn RuleAsk>> {
+        None
+    }
+}
+
+/// The cards of a rule draft, as a person reads it: For each / When / Only if / Do. While the
+/// answer streams in, the cards known so far; once checked, all of them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct RuleCards {
+    /// For each: what the rule runs for ("every pump").
+    pub for_each: Option<String>,
+    /// When: what it watches, in words.
+    pub when: Option<String>,
+    /// Only if: a further condition, when it has one.
+    pub only_if: Option<String>,
+    /// Do: what it does.
+    pub then: Option<String>,
+}
+
+/// A checked rule draft: never running until a person approves it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleDraft {
+    /// The rule's id.
+    pub id: String,
+    /// The cards.
+    pub cards: RuleCards,
+    /// What the draft assumed, for the person to confirm.
+    pub assumptions: Vec<String>,
+    /// The provider that drafted it.
+    pub provider: String,
+    /// The rule as its canonical file.
+    pub file: Vec<u8>,
+}
+
+/// Cards as the answer streams in.
+pub type PartialCards = Arc<dyn Fn(RuleCards) + Send + Sync>;
+
+/// Drafting a rule from a sentence for a screen.
+pub trait RuleAsk: Send + Sync {
+    /// Draft a checked rule for `sentence` with this configuration's Ask settings, reporting
+    /// cards to `partial` as the answer streams in.
+    fn ask(
+        &self,
+        config: PathBuf,
+        sentence: String,
+        credentials: Arc<dyn CredentialProvider>,
+        partial: PartialCards,
+    ) -> BoxFuture<RuleDraft>;
 }
 
 /// What the workspace screen shows; the base prepares it all, the terminal draws it.
@@ -229,6 +278,9 @@ pub struct Program {
     pub profile: &'static str,
     /// The owners of record kinds the core does not open, for every log reader of the process.
     pub owners: kyubi_core::KindOwners,
+    /// The profile chosen when this box was installed (a key of the profiles file): only its
+    /// roles register, so a box runs as its role even when the program carries more.
+    pub installed: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -247,6 +299,10 @@ struct Catalog {
 struct ProfileEntry {
     title: String,
     roles: Vec<String>,
+    /// What the installers show beside the title (read by the packaging tools).
+    #[serde(default)]
+    #[allow(dead_code)]
+    about: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -305,8 +361,25 @@ impl Registry {
     pub fn new(program: Program) -> anyhow::Result<Self> {
         let catalog: Catalog = toml::from_str(program.profiles)
             .map_err(|e| anyhow::anyhow!("the install profiles are invalid: {e}"))?;
+        let mut profile = program.profile.to_owned();
+        let mut roles = program.roles;
+        if let Some(chosen) = program.installed {
+            let entry = catalog.profiles.get(&chosen).ok_or_else(|| {
+                anyhow::anyhow!(
+                    "this box was installed as {chosen:?}, which is not an install profile ({})",
+                    catalog
+                        .profiles
+                        .keys()
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            })?;
+            roles.retain(|r| entry.roles.iter().any(|name| name == r.name()));
+            profile = chosen;
+        }
         let mut registry = Self {
-            profile: program.profile.to_owned(),
+            profile,
             catalog,
             commands: Vec::new(),
             services: Vec::new(),
@@ -315,7 +388,8 @@ impl Registry {
         };
         let mut formats = Vec::new();
         let mut terminal = None;
-        for role in program.roles {
+        let mut rule_ask = None;
+        for role in roles {
             let name = role.name().to_owned();
             let parts = catch_unwind(AssertUnwindSafe(|| {
                 (
@@ -323,11 +397,13 @@ impl Registry {
                     role.services(),
                     role.formats(),
                     role.terminal(),
+                    role.rule_ask(),
                 )
             }));
             match parts {
-                Ok((commands, services, role_formats, role_terminal)) => {
+                Ok((commands, services, role_formats, role_terminal, role_rule_ask)) => {
                     terminal = terminal.or(role_terminal);
+                    rule_ask = rule_ask.or(role_rule_ask);
                     registry.commands.extend(commands);
                     registry
                         .services
@@ -351,6 +427,7 @@ impl Registry {
         install(Ports {
             formats,
             terminal,
+            rule_ask,
             hints,
         });
         Ok(registry)
@@ -545,6 +622,7 @@ fn panic_text(panic: &(dyn std::any::Any + Send)) -> String {
 struct Ports {
     formats: Vec<Arc<dyn WorkbookFormat>>,
     terminal: Option<Arc<dyn Terminal>>,
+    rule_ask: Option<Arc<dyn RuleAsk>>,
     /// What a missing provider answers, by what it would provide.
     hints: BTreeMap<String, String>,
 }
@@ -562,6 +640,7 @@ fn ports() -> Option<&'static Ports> {
     let _ = PORTS.get_or_init(|| Ports {
         formats: vec![Arc::new(kyubi_mapping_xlsx::ExcelWorkbook)],
         terminal: None,
+        rule_ask: None,
         hints: BTreeMap::new(),
     });
     PORTS.get()
@@ -600,6 +679,16 @@ pub fn terminal() -> anyhow::Result<Arc<dyn Terminal>> {
     ports()
         .and_then(|p| p.terminal.clone())
         .ok_or_else(|| anyhow::anyhow!("the terminal screen needs {}", hint("terminal")))
+}
+
+/// Drafting a rule from a sentence, if a role brought it.
+///
+/// # Errors
+/// No installed role drafts rules; the message names the role and profiles that do.
+pub fn rule_ask() -> anyhow::Result<Arc<dyn RuleAsk>> {
+    ports()
+        .and_then(|p| p.rule_ask.clone())
+        .ok_or_else(|| anyhow::anyhow!("drafting a rule needs {}", hint("rule-ask")))
 }
 
 /// Where `run` records a role service that stopped, for `status` to show.
@@ -727,8 +816,51 @@ order = ["top", "hello"]
             roles,
             profiles: PROFILES,
             profile,
+            installed: None,
         })
         .unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    #[test]
+    fn the_installed_profile_registers_only_its_roles() {
+        // A program carrying the extra role, installed as the small box: hello is not there.
+        let small = Registry::new(Program {
+            roles: vec![Box::new(Extra)],
+            profiles: PROFILES,
+            profile: "big",
+            installed: Some("small".into()),
+            owners: Default::default(),
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            answer(&small, &["kyubi", "hello"])
+                .is_some_and(|a| a.contains("not installed in this profile (small box)"))
+        );
+        let big = Registry::new(Program {
+            roles: vec![Box::new(Extra)],
+            profiles: PROFILES,
+            profile: "big",
+            installed: Some("big".into()),
+            owners: Default::default(),
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            answer(&big, &["kyubi", "hello"]).as_deref(),
+            Some("role:hello")
+        );
+        for bad in ["huge", "", "../big", "big\n"] {
+            let refused = Registry::new(Program {
+                roles: Vec::new(),
+                profiles: PROFILES,
+                profile: "big",
+                installed: Some(bad.into()),
+                owners: Default::default(),
+            });
+            assert!(
+                refused.is_err_and(|e| e.to_string().contains("not an install profile")),
+                "{bad:?}"
+            );
+        }
     }
 
     fn answer(registry: &Registry, line: &[&str]) -> Option<String> {
@@ -801,6 +933,7 @@ order = ["top", "hello"]
             roles: Vec::new(),
             profiles: "",
             profile: "custom",
+            installed: None,
         })
         .unwrap_or_else(|e| panic!("{e}"));
         assert!(registry.failed().is_empty());
@@ -820,6 +953,7 @@ order = ["top", "hello"]
                     roles: Vec::new(),
                     profiles: text,
                     profile: "x",
+                    installed: None,
                 })
                 .is_err(),
                 "{text:?}"

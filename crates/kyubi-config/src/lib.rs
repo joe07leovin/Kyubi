@@ -10,6 +10,7 @@ const MAX_SNAPSHOT_BYTES: usize = 64 * 1024;
 const DEFAULTS: &str = include_str!("../../../config/runtime-defaults.toml");
 pub mod appearance;
 pub mod document;
+pub mod gateway;
 pub mod input;
 pub mod installed_sources;
 pub mod packages;

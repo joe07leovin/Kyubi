@@ -217,6 +217,12 @@ def collect_builds(cases, variables, check_prerequisites=True):
                          *[arg for package in sorted(packages) for arg in ("-p", package)]]
 
 
+# Each smoke case's connector card (picture and tags), packed like the shipped packages.
+CARDS = {}
+sys.path.insert(0, str(ROOT / "tools"))
+import package_card  # noqa: E402
+
+
 def install(case, variables, cli, exercise=None):
     caller_variables = variables
     artifact = Path(expand(case["artifact"], variables))
@@ -251,6 +257,9 @@ def install(case, variables, cli, exercise=None):
             bindings.append(VALUE(key)+" = "+VALUE(key))
         with manifest_path.open("a",encoding="utf-8") as out:
             out.write("".join(additions)+"\n[data]\n"+"\n".join(bindings)+"\n")
+    card = CARDS.get(case["id"])
+    if card is not None and card.is_file():
+        package_card.add(package, card)
     manifest = tomllib.loads((package / "adapter.toml").read_text(encoding="utf-8"))
     review = json.loads(cli("adapters", "review", package, "--json"))
     cli("adapters", "install", package, "--confirm", review["review"], "--trust-code")
@@ -912,9 +921,13 @@ def main():
     PREBUILT = args.no_build
     variables = dict(root=ROOT, python=sys.executable, suffix=".exe" if os.name == "nt" else "",
                      binary=str(args.binary.resolve()))
-    cases = [case for manifest in sorted((ROOT / "connectors").glob("*/smoke.toml"))
-             for case in tomllib.loads(manifest.read_text(encoding="utf-8"))["case"]
-             if not args.case or case["id"] == args.case]
+    cases = []
+    for manifest in sorted((ROOT / "connectors").glob("*/smoke.toml")):
+        for case in tomllib.loads(manifest.read_text(encoding="utf-8"))["case"]:
+            if not args.case or case["id"] == args.case:
+                cases.append(case)
+                CARDS[case["id"]] = manifest.parent / "card.toml"
+
     stresses = [case for case in stress_cases() if not args.case or case["id"] == args.case]
     for case in cases:
         validate_images(case)

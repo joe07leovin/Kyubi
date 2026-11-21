@@ -280,11 +280,20 @@ fn the_schema_step_offers_the_configured_packs_with_their_levels_and_keeps_the_c
 /// One installed source package that declares an address and a password reference. Its file is
 /// metadata only: a test or browse launches nothing that can answer.
 fn install_reader(config: &Path, dir: &Path) {
+    install_reader_with(config, dir, None);
+}
+
+/// The same, carrying a card file (its picture and tags) when given.
+fn install_reader_with(config: &Path, dir: &Path, presentation: Option<&str>) {
     use kyubi_adapter_contract::{adapter::*, connection_setup::*};
     let artifact = dir.join("reader.bin");
     std::fs::write(&artifact, b"metadata fixture, never executed").unwrap();
     let candidate = dir.join("reader-candidate");
-    kyubi_config::packages::qualification::native_candidate(
+    let documents: Vec<(&str, &str)> = presentation
+        .map(|text| (crate::presentation::KEY, text))
+        .into_iter()
+        .collect();
+    kyubi_config::packages::qualification::native_candidate_with_data(
         &candidate,
         &artifact,
         |path, sha256, bytes| {
@@ -336,6 +345,7 @@ fn install_reader(config: &Path, dir: &Path) {
             );
             Ok(manifest)
         },
+        &documents,
     )
     .unwrap();
     kyubi_config::packages::qualification::install_candidate(
@@ -343,6 +353,47 @@ fn install_reader(config: &Path, dir: &Path) {
         &candidate,
     )
     .unwrap();
+}
+
+#[test]
+fn a_package_shows_its_own_picture_and_tags_and_an_unsafe_one_shows_none() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    install_reader_with(
+        &config,
+        dir.path(),
+        Some("icon = [\"M3 3.5h10v9H3z\"]\ntags = [\"Plant\", \"Poll\"]\n"),
+    );
+    let door = ports(&config);
+    let reader = choices(&door)
+        .adapters
+        .into_iter()
+        .find(|a| a.id == "fixture-reader")
+        .unwrap();
+    assert_eq!(
+        reader.presentation,
+        Some(api::Presentation {
+            icon: vec!["M3 3.5h10v9H3z".into()],
+            tags: vec!["Plant".into(), "Poll".into()],
+        })
+    );
+
+    // A package whose picture carries markup is still offered, without a picture.
+    let other = TempDir::new().unwrap();
+    let config = config_in(other.path());
+    install_reader_with(
+        &config,
+        other.path(),
+        Some("icon = [\"M0 0\\\"/><script>alert(1)</script>\"]\n"),
+    );
+    let door = ports(&config);
+    let reader = choices(&door)
+        .adapters
+        .into_iter()
+        .find(|a| a.id == "fixture-reader")
+        .unwrap();
+    assert_eq!(reader.presentation, None);
+    assert_eq!(reader.setup.label, "Fixture reader");
 }
 
 fn edit_it(view: api::Digest, edit: api::SetupEdit) -> api::SetupChange {

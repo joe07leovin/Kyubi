@@ -1,0 +1,244 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Client, Unreachable, type Fetch } from '../../api/client';
+import { createAdmin, finishFirstRun, FirstRunRefused, recoveryKey, signIn, type Signed } from '../../api/firstRun';
+import type { DraftConnection } from '../../api/types';
+import { Brand } from '../../components/Brand';
+import { ChoiceCards } from '../../components/ChoiceCards';
+import { TextField } from '../../components/TextField';
+import { en } from '../../strings/en';
+
+const t = en.firstRun;
+/** The shortest password the box accepts, in characters. */
+const PASSWORD_CHARS = 12;
+const characters = (text: string) => Array.from(text).length;
+
+function said(error: unknown): string {
+  if (error instanceof FirstRunRefused) {
+    return t.refused(error.word);
+  }
+  return error instanceof Unreachable ? en.unreachable.title : t.refused('unavailable');
+}
+
+/** Where set-up goes after step 3: the set-up form, the form with Ask open, or nowhere yet. */
+export type Start = 'setup' | 'ask' | 'later';
+
+/** The reason a way on is closed, said beside it rather than only fading the button. */
+function Why({ id, missing }: { readonly id: string; readonly missing: readonly string[] }) {
+  return missing.length === 0 ? <span /> : <p id={id} className="help step-why">{t.why.needs(missing)}</p>;
+}
+
+type Stage = { readonly kind: 'admin' } | { readonly kind: 'sign-in' } | { readonly kind: 'recovery'; readonly signed: Signed } | { readonly kind: 'site'; readonly signed: Signed };
+
+/**
+ * The browser set-up of a new box, the same on every system: (1) the first admin, with the
+ * installer's one-time code; (2) the recovery key, shown once, stored before going on; (3) the
+ * hand-over to the set-up form. `start` is where the box is (a browser that closed after step 1
+ * signs in and goes on at step 2).
+ */
+export function FirstRun({ start, fetcher, onDone }: {
+  readonly start: 'admin' | 'recovery';
+  readonly fetcher?: Fetch | undefined;
+  /** Set-up is over: the session, and where to go from step 3. */
+  readonly onDone: (signed: Signed, start: Start) => void;
+}) {
+  const [stage, setStage] = useState<Stage>(start === 'admin' ? { kind: 'admin' } : { kind: 'sign-in' });
+  switch (stage.kind) {
+    case 'admin':
+      return <AdminStep fetcher={fetcher} onSigned={(signed) => { setStage({ kind: 'recovery', signed }); }} />;
+    case 'sign-in':
+      return <SignInStep fetcher={fetcher} onSigned={(signed) => { setStage({ kind: 'recovery', signed }); }} />;
+    case 'recovery':
+      return <RecoveryStep signed={stage.signed} fetcher={fetcher} onStored={() => { setStage({ kind: 'site', signed: stage.signed }); }} />;
+    case 'site':
+      return <SiteStep signed={stage.signed} fetcher={fetcher} onChoose={(chosen) => { onDone(stage.signed, chosen); }} />;
+  }
+}
+
+function Page({ step, title, explain, children }: { readonly step: number | null; readonly title: string; readonly explain: string; readonly children: ReactNode }) {
+  return (
+    <main className="login first-run">
+      <p className="brand-head"><Brand named hero /></p>
+      <section className="panel" aria-labelledby="first-run-title">
+        <div className="panel-head">
+          {step === null ? null : <p className="caption">{t.of(step)}</p>}
+          <h1 id="first-run-title" className="h3">{title}</h1>
+        </div>
+        <div className="panel-body">
+          <p className="help">{explain}</p>
+          {children}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function AdminStep({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefined; readonly onSigned: (signed: Signed) => void }) {
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const short = password.length > 0 && characters(password) < PASSWORD_CHARS;
+  const missing = [
+    ...(code.trim() === '' ? [t.why.code] : []),
+    ...(name.trim() === '' ? [t.why.name] : []),
+    ...(characters(password) < PASSWORD_CHARS ? [t.why.password] : []),
+  ];
+  const submit = (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    setBusy(true);
+    setProblem(null);
+    createAdmin(code.trim(), name.trim(), password, fetcher)
+      .then(onSigned)
+      .catch((error: unknown) => { setProblem(said(error)); setBusy(false); });
+  };
+  return (
+    <Page step={1} title={t.admin.title} explain={t.admin.explain}>
+      <form onSubmit={submit}>
+        <TextField id="first-run-code" label={t.admin.code} value={code} onChange={setCode} autoComplete="one-time-code" required />
+        <p className="help">{t.admin.codeHelp}</p>
+        <TextField id="first-run-name" label={t.admin.name} value={name} onChange={setName} autoComplete="username" required />
+        <TextField id="first-run-password" label={t.admin.password} type="password" value={password} onChange={setPassword} autoComplete="new-password" error={short ? t.admin.passwordHelp : null} required />
+        {short ? null : <p className="help">{t.admin.passwordHelp}</p>}
+        {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
+        <div className="step-foot">
+          <Why id="admin-why" missing={missing} />
+          <button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'admin-why'} disabled={busy || missing.length > 0}>{busy ? t.checking : t.next}</button>
+        </div>
+      </form>
+    </Page>
+  );
+}
+
+function SignInStep({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefined; readonly onSigned: (signed: Signed) => void }) {
+  return (
+    <Page step={2} title={t.signIn.title} explain={t.signIn.explain}>
+      <PasswordForm fetcher={fetcher} onSigned={onSigned} />
+    </Page>
+  );
+}
+
+/** Name and password, the admin's sign-in; also the sign-in page once set-up is over. */
+export function PasswordForm({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefined; readonly onSigned: (signed: Signed) => void }) {
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const missing = [...(name.trim() === '' ? [t.why.name] : []), ...(password === '' ? [t.why.yourPassword] : [])];
+  const submit = (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    setBusy(true);
+    setProblem(null);
+    signIn(name.trim(), password, fetcher)
+      .then(onSigned)
+      .catch((error: unknown) => { setProblem(said(error)); setBusy(false); });
+  };
+  return (
+    <form onSubmit={submit}>
+      <TextField id="sign-in-name" label={en.password.name} value={name} onChange={setName} autoComplete="username" required />
+      <TextField id="sign-in-password" label={en.password.password} type="password" value={password} onChange={setPassword} autoComplete="current-password" required />
+      {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
+      <div className="step-foot">
+        <Why id="sign-in-why" missing={missing} />
+        <button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'sign-in-why'} disabled={busy || missing.length > 0}>{busy ? t.checking : en.password.submit}</button>
+      </div>
+    </form>
+  );
+}
+
+function RecoveryStep({ signed, fetcher, onStored }: { readonly signed: Signed; readonly fetcher?: Fetch | undefined; readonly onStored: () => void }) {
+  const [key, setKey] = useState<string | null>(null);
+  const [stored, setStored] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    recoveryKey(signed.token, fetcher)
+      .then((made) => { if (live) { setKey(made); } })
+      .catch((error: unknown) => { if (live) { setProblem(said(error)); } });
+    return () => { live = false; };
+  }, [signed.token, fetcher]);
+  const missing = key === null ? [t.why.key] : stored ? [] : [t.why.stored];
+  const sheet = key === null ? '' : t.recovery.sheet(key, window.location.host);
+  const save = () => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([sheet], { type: 'text/plain' }));
+    link.download = t.recovery.fileName;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  };
+  const finish = (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    setBusy(true);
+    setProblem(null);
+    finishFirstRun(signed.token, fetcher)
+      .then(onStored)
+      .catch((error: unknown) => { setProblem(said(error)); setBusy(false); });
+  };
+  return (
+    <Page step={2} title={t.recovery.title} explain={t.recovery.explain}>
+      <form onSubmit={finish}>
+        <p className="caption" id="recovery-key-label">{t.recovery.key}</p>
+        {key === null
+          ? <p className="help">{problem === null ? t.recovery.loading : null}</p>
+          : <p className="recovery-key mono" aria-labelledby="recovery-key-label">{key}</p>}
+        <div className="acts">
+          <button type="button" className="btn-2" disabled={key === null} onClick={() => { window.print(); }}>{t.recovery.print}</button>
+          <button type="button" className="btn-2" disabled={key === null} onClick={save}>{t.recovery.save}</button>
+        </div>
+        <label className="stored-check">
+          <input type="checkbox" checked={stored} disabled={key === null} onChange={(e) => { setStored(e.target.checked); }} />
+          {t.recovery.stored}
+        </label>
+        {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
+        <div className="step-foot">
+          <Why id="recovery-why" missing={missing} />
+          <button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'recovery-why'} disabled={busy || missing.length > 0}>{busy ? t.checking : t.next}</button>
+        </div>
+      </form>
+    </Page>
+  );
+}
+
+/**
+ * Step 3: the starts the design offers. What was found is the set-up form's own list (the
+ * engine's set-up draft: each source and the points its browse found), never a second copy;
+ * a start Kyubi does not have yet is named, not choosable.
+ */
+function SiteStep({ signed, fetcher, onChoose }: { readonly signed: Signed; readonly fetcher?: Fetch | undefined; readonly onChoose: (start: Start) => void }) {
+  const [found, setFound] = useState<readonly DraftConnection[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<'setup' | 'ask'>('setup');
+  useEffect(() => {
+    let live = true;
+    new Client(signed.token, fetcher).setupDraft()
+      .then((view) => { if (live) { setFound(view.draft.sources.filter((c) => c.found.length > 0)); } })
+      .catch((error: unknown) => { if (live) { setProblem(said(error)); } });
+    return () => { live = false; };
+  }, [signed.token, fetcher]);
+  const foundDetail = problem !== null
+    ? <span>{problem}</span>
+    : found === null || found.length === 0
+      ? <><span>{t.site.nothingFound}</span><small>{t.site.networkLater}</small></>
+      : found.map((c) => <span key={c.id}>{t.site.foundSource(c.id, c.found.length)}</span>);
+  return (
+    <Page step={3} title={t.site.title} explain={t.site.explain}>
+      <ChoiceCards
+        label={t.site.starts}
+        name="first-site-start"
+        selected={chosen}
+        onSelect={(id) => { setChosen(id === 'ask' ? 'ask' : 'setup'); }}
+        choices={[
+          { id: 'setup', title: t.site.found, detail: foundDetail },
+          { id: 'ask', title: t.site.ask, detail: <span>{t.site.askDetail}</span> },
+        ]}
+        later={t.site.template}
+        laterNote={t.site.templateLater}
+      />
+      <div className="step-foot">
+        <button type="button" className="btn-2" onClick={() => { onChoose('later'); }}>{t.site.later}</button>
+        <button type="button" className="btn" data-primary onClick={() => { onChoose(chosen); }}>{t.site.go}</button>
+      </div>
+    </Page>
+  );
+}

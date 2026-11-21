@@ -2,13 +2,18 @@
 //! collection when the settings ask for one. Built on the base's role port, the shared front
 //! door and engine API libraries, and the base's own views of the log, mapping and model.
 
+mod first_run;
 mod front_door;
+mod front_door_ask;
+mod front_door_reads;
+mod front_door_trend;
+mod presentation;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::anyhow;
-use kyubi_base::role::{BoxFuture, Context, Role, Service, Start};
+use kyubi_base::role::{Behaviour, BoxFuture, Commands, Context, Group, Role, Service, Start};
 use kyubi_credentials::CredentialProvider;
 use tokio_util::sync::CancellationToken;
 
@@ -22,6 +27,14 @@ impl Role for Screen {
     }
     fn services(&self) -> Vec<Arc<dyn Service>> {
         vec![Arc::new(Door)]
+    }
+    fn commands(&self) -> Vec<Box<dyn Commands>> {
+        vec![Box::new(Group::new(first_run::run).behaviour(|_| {
+            Behaviour {
+                workspace: false,
+                ..Behaviour::default()
+            }
+        }))]
     }
 }
 
@@ -56,14 +69,30 @@ impl Start for Prepared {
         Box::pin(async move {
             let ports =
                 front_door::Ports::start(&self.config, kyubi_base::log_view::now, &self.owners)?;
-            let server =
-                kyubi_front_door::Server::bind(self.settings, ports.engine(), self.credentials)
-                    .await
-                    .map_err(|e| anyhow!("cannot start: {e}"))?;
+            // The first-run wizard and password sign-in, when the settings name an admin role.
+            let wizard = self
+                .settings
+                .admin_role
+                .is_some()
+                .then(|| Arc::new(first_run::first_run(&self.config)));
+            // Ask: rule drafts through the rules role's port, when this build carries it.
+            let mut engine = ports.engine();
+            engine.ask = Some(Arc::new(front_door_ask::AskJobs::new(
+                self.config.clone(),
+                self.credentials.clone(),
+            )));
+            let server = kyubi_front_door::Server::bind_with(
+                self.settings,
+                engine,
+                self.credentials,
+                wizard,
+            )
+            .await
+            .map_err(|e| anyhow!("cannot start: {e}"))?;
             let address = server
                 .local_addr()
                 .map_err(|e| anyhow!("cannot start: {e}"))?;
-            println!("Web front door: http://{address}/ (log in with your front door token)");
+            println!("Web front door: http://{address}/");
             Ok(Box::pin(async move {
                 server
                     .serve(stop.cancelled_owned())

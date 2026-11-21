@@ -1,0 +1,44 @@
+# Self-update (`kyubi update`): where releases come from, which keys may sign them, how long a
+# new version has to prove itself, and when updates may run. Everything here is data; the
+# program holds no update address or key of its own. An installed copy beside the program
+# (update.toml in the program folder) replaces these shipped values.
+
+# service: Windows service or systemd; Kyubi switches its own program.
+# container: Kyubi only reports that a newer image exists; the image is pulled and rolled by
+# whatever runs the container (Kubernetes and Helm roll themselves).
+form = "service"
+
+# Where releases are found: a folder (a mounted share, a USB stick) or an https address that
+# holds release.json, release.sig and the program they name. Empty: only `--file` updates.
+source = ""
+
+# Ed25519 public keys (64 hex characters each) a release may be signed with. Empty: every
+# release is refused, so a box updates only once its owner has trusted a key.
+keys = []
+
+# The largest manifest and program read, in bytes.
+manifest_bytes = 65536
+program_bytes = 536870912
+
+# How long a new version has to answer healthy through its own probe, and how often it is asked.
+health_seconds = 120
+probe_every_seconds = 5
+# The probe: the new program run with these arguments and the running configuration; healthy
+# when it reports the run as running, sampled after the switch by a new instance, no role stopped.
+probe = ["status", "--json"]
+
+# Staged versions kept beside the installed program: the active one and the one before it.
+keep_versions = 2
+
+# Updates from `kyubi update scheduled` run only inside this window (UTC, 24-hour). A manual
+# `kyubi update apply` runs at once. No window: scheduled updates never run.
+# [window]
+# days = ["sat", "sun"]
+# from = "02:00"
+# to = "04:00"
+
+# How the service is restarted so it starts the active version: per platform, a program and its
+# arguments, run without a shell.
+[restart]
+linux = ["systemctl", "restart", "kyubi.service"]
+windows = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Restart-Service -Name kyubi"]

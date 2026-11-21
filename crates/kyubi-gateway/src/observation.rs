@@ -1,4 +1,4 @@
-use crate::config::Config;
+use crate::config::{Config, PointRules as _};
 use anyhow::{Result, ensure};
 use kyubi_command_contract::command::CommandObservation;
 use kyubi_core::{ChannelId, EdgeId, Limit, LogId, PayloadEncoding, Record, RecordRef, SeqId};

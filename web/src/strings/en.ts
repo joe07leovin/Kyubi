@@ -28,6 +28,21 @@ function bytes(value: number): string {
 }
 const plural = (n: number, singular: string, many: string) => `${count(n)} ${n === 1 ? singular : many}`;
 
+/** What the first-run wizard and sign-in say for each refusal word of the front door. */
+const FIRST_RUN_REFUSALS: Readonly<Record<string, string>> = {
+  wrong_code: 'That code is not right. Check the code the installer printed.',
+  locked: 'Too many wrong tries. Wait 10 minutes, or make a new code with kyubi first-run start.',
+  code_expired: 'That code is older than a day. Make a new one with kyubi first-run start.',
+  no_code: 'No code is waiting. Make one with kyubi first-run start.',
+  bad_name: 'A name is 1 to 64 letters, digits, spaces, dots, hyphens or underscores.',
+  bad_password: 'A password is at least 12 characters.',
+  admin_exists: 'The first admin exists already. Sign in instead.',
+  wrong_sign_in: 'That name or password is not right.',
+  finished: 'Set-up is finished. Sign in instead.',
+  not_stored: 'Tick that the key is stored first.',
+  unavailable: 'Kyubi could not do that just now. Try again.',
+};
+
 /** How old something is, in the largest whole unit: "4 s", "3 min", "2 h", "5 d". */
 function age(ms: number): string {
   const s = Math.max(0, Math.floor(ms / SECOND_MS));
@@ -48,7 +63,12 @@ function when(at: number, now: number): string {
   return new Date(at).toDateString() === new Date(now).toDateString() ? clock.format(at) : day.format(at);
 }
 
+/** Sealed record kinds in plant words; a kind not listed shows as the log names it. */
+const KEPT_KINDS: Readonly<Record<string, string>> = { RawPayload: 'Readings', DataGap: 'Gaps', GapRecovery: 'Gaps filled', GapRecoveryDedupe: 'Gaps filled', SourceLifecycle: 'Source starts and stops', SourcePosition: 'Source positions', RuntimeConfig: 'Settings changes', MappingChange: 'Naming changes', MappingChangeProvenance: 'Naming changes', CheckResult: 'Checks', Tombstone: 'Removals', CommandAudit: 'Write requests', CommandExecution: 'Writes', ContextSnapshot: 'Model snapshots', BusinessObservation: 'Business records', BusinessActionAudit: 'Business actions', BusinessExecution: 'Business actions' };
 const unknownWhy: Readonly<Record<string, string>> = { no_clue: 'Unknown: nothing to go on', stopped: 'Unknown: it has not moved', conflict: 'Unknown: the clues disagree', weak: 'Unknown: the clues are too weak', out_of_range: 'Unknown: outside every known range' };
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
 
 export const en = {
   shortWhen: (at: number) => shortClock.format(at),
@@ -141,20 +161,52 @@ export const en = {
     log: 'Sealed log', logHere: 'this box', vault: 'Sealed vault', vaultWhere: 'off-site, write-once',
     states: { flowing: 'flowing', stale: 'stale', down: 'down', off: 'not started', unknown: 'not known' },
     since: (at: string) => `since ${at}`, ago: (ms: number) => `${age(ms)} ago`, never: 'never read',
-    machines: 'Machines', openModel: 'Open the model', machineColumns: { machine: 'Machine', kind: 'Kind', place: 'Place', signals: 'Signals' },
+    machines: 'Machines', openModel: 'Open the model', machineColumns: { machine: 'Machine', kind: 'Kind', place: 'Place', from: 'From', last: 'Last reading', signals: 'Signals' }, lastValue: (value: string | null, unit: string | null, at: string) => `${value ?? 'gap'}${unit === null ? '' : ` ${unit}`} · ${at}`,
     noMachines: 'No machines named yet. Name the tags on the Model screen.',
     selected: (side: string) => `Selected · ${side}`, pick: 'Pick a box to see it here.', open: (name: string) => `Open ${name}`,
     facts: { speaks: 'Speaks', address: 'Address', tags: 'Tags', last: 'Last reading', received: 'Readings so far', adapter: 'Adapter', state: 'State', backlog: 'Waiting to send', delivered: 'Last sent' },
     links: 'Each arrow', link: (from: string, to: string, state: string) => `${from} to ${to}: ${state}`,
-    rateMissing: 'Readings per second are not available in this version.',
     waiting: (n: number) => `${count(n)} waiting`,
   },
   source: {
     tabs: { health: 'Health', signals: 'Signals', settings: 'Settings', history: 'History' },
     sections: 'About this source', now: 'Now', plant: 'Plant side', feeds: 'Feeds', pkg: 'Package', otherSide: 'Other side', pick: (side: string) => `Pick one of the boxes ${side} to see it here.`,
-    facts: { state: 'State', last: 'Last reading', received: 'Readings so far', downSince: 'Down since', nextTry: 'Next try', protocol: 'Speaks', address: 'Address', tags: 'Tags', access: 'Access', readOnly: 'read only', adapter: 'Adapter', version: 'Version', enabled: 'Started', yes: 'yes', no: 'no' },
+    facts: { state: 'State', last: 'Last reading', received: 'Readings so far', downSince: 'Down since', nextTry: 'Next try', protocol: 'Speaks', address: 'Address', tags: 'Tags', access: 'Access', readOnly: 'read only', adapter: 'Adapter', version: 'Version', enabled: 'Started', yes: 'yes', no: 'no',
+      rate: 'Readings per second', rateOver: (readings: number, seconds: number) => `${(readings / seconds).toFixed(1)} /s`, rateHelp: (seconds: number) => `over the last ${count(seconds)} s`,
+      connectedSince: 'Connected since', reconnects: 'Reconnects, 24 h', gaps: 'Gaps, 24 h', missingFor: (ms: number) => `${age(ms)} missing`,
+      sends: 'Each message', sendsTo: (label: string) => label, sentPerSecond: 'Records per second', perSecond: (n: number) => `${count(n)} /s`, confirmed: 'Confirmed up to', record: (n: number) => `record ${count(n)}`, batch: 'Per batch', records: (n: number) => plural(n, 'record', 'records'), order: 'Order', sealOrder: 'as sealed, one after another' },
     missing: 'Not found among this site’s sources.', back: 'Back to the site',
-    kept: { log: 'Sealed log', here: 'this box', onBox: 'On this box', size: 'Size', room: 'Disk', measured: 'Measured', unmeasured: 'Not measured yet', bytes: (n: number) => bytes(n) },
+    trends: {
+      title: 'Trends of kept readings', range: 'Range', signals: 'Signals in this view',
+      ranges: (ms: number) => ms >= DAY_MS ? `${String(Math.round(ms / DAY_MS))} d` : `${String(Math.round(ms / HOUR_MS))} h`,
+      removeMark: '×',
+      remove: (name: string) => `Remove ${name} from this view`, add: 'Add a signal', choose: 'Choose…',
+      saved: 'Saved for you · changes apply at once',
+      none: 'No visualiser is installed. Settings · Packages adds one.',
+      notStarted: (name: string) => `${name} did not start. The rest of the screen still works.`,
+      packages: 'Each view is an installed visualiser package in its own sandbox. Settings · Packages adds or removes them.',
+    },
+    kept: { log: 'Sealed log', here: 'this box', onBox: 'On this box', size: 'Size', room: 'Disk', measured: 'Measured', unmeasured: 'Not measured yet', bytes: (n: number) => bytes(n),
+      records: 'Records', holds: 'What it holds', chain: 'Chain', check: 'Check', head: 'Newest record', record: (n: number) => `record ${count(n)}`,
+      holdsFrom: (from: number) => (from === 1 ? 'every link holds' : `every link holds from record ${count(from)}`), empty: 'nothing sealed yet',
+      broken: (at: number, reason: string) => `The chain breaks at record ${count(at)}: ${reason}. Nothing has been changed; the records before it are as sealed.`, brokenShort: (at: number) => `breaks at record ${count(at)}`,
+      kinds: KEPT_KINDS },
+  },
+  writes: {
+    policy: (points: number) => `${plural(points, 'point', 'points')} may be written`,
+    approval: 'each write needs approval', noApprover: 'nobody may approve a write yet',
+    expire: (ms: number) => `requests expire after ${age(ms)}`,
+    sealed: 'every write is read back and sealed',
+    points: 'Writable points', waiting: 'Waiting for approval', last: 'Last writes',
+    limits: (min: number, max: number, step: number) => `${count(min)} to ${count(max)} · steps of at most ${count(step)}`,
+    asked: (by: string, at: string, expires: string) => `Asked by ${by} · ${at} · expires ${expires}`,
+    set: (address: string, value: number) => `Set ${address} to ${count(value)}`,
+    because: (reason: string) => `Why: ${reason}`, approveWhere: 'Approving is done by an approver through the write gateway; this page never writes.',
+    noneWaiting: 'Nothing is waiting for approval.', noneYet: 'No write yet.',
+    notKept: (n: number) => `${plural(n, 'more request', 'more requests')} waiting, not listed`,
+    none: 'No point may be written from this box. A write gateway on this box declares the points it may write.',
+    write: (source: string | null, address: string | null, value: number | null) => (source === null ? 'A write' : `${source} ${address ?? ''}${value === null ? '' : ` to ${count(value)}`}`),
+    outcomes: { rejected: 'refused at review', sent: 'sent', refused: 'refused by the device', not_sent: 'not sent', uncertain: 'sent, result unknown', confirmed: 'read back and confirmed', manual_check: 'a person must check the device' },
   },
   rules: {
     title: 'Rules', newByAsking: 'New rule by asking', changeByAsking: 'Change by asking',
@@ -164,6 +216,19 @@ export const en = {
     stateFor: (state: string, since: string | null) => (since === null ? state : `${state} · ${since}`),
     head: (site: string, origin: string, version: number) => `Rule · ${site} · ${origin} · v${count(version)} approved`,
     draftHead: 'New rule · draft by Ask · not running',
+    forEach: 'For each',
+    ask: {
+      label: 'Say what to watch and what to do',
+      placeholder: 'For each pump, flag seal temperature above 80 °C',
+      start: 'Draft',
+      drafting: (seconds: string) => `Drafting… ${seconds}`,
+      drafted: (seconds: string, provider: string | null) => (provider === null ? `Drafted in ${seconds}` : `Drafted in ${seconds} by ${provider}`),
+      left: 'Drafted on the left. To confirm before it can go for approval:',
+      nothingToConfirm: 'Drafted on the left. Nothing to confirm.',
+      failed: 'No draft that passes Kyubi\'s check.',
+      kept: 'Sent for approval. It does not run until it is approved.',
+      draftOf: 'Rule draft from Ask',
+    },
     origins: { ask: 'from Ask', git: 'from Git', file: 'from a file' },
     asked: (by: string, at: string, approved: string | null) => `Asked by ${by} · ${at}${approved === null ? '' : ` · approved by ${approved}`}`,
     tabs: { now: 'Now', change: 'Change', history: 'History', sites: 'Sites' }, sections: 'About this rule',
@@ -333,6 +398,68 @@ export const en = {
     checking: 'Checking…',
     refused: 'That token was not accepted. Check it and try again.',
     logout: 'Log out',
+  },
+  firstRun: {
+    of: (step: number) => `${String(step)} of 3`,
+    admin: {
+      title: 'Make the first admin',
+      explain: 'You can add more people later in Settings.',
+      code: 'One-time code',
+      codeHelp: 'Printed when Kyubi was installed. A new one: kyubi first-run start.',
+      name: 'Your name',
+      password: 'Password',
+      passwordHelp: 'At least 12 characters.',
+    },
+    recovery: {
+      title: 'Save your recovery key',
+      explain: 'Everything Kyubi keeps is encrypted. If this box dies, this key opens your data on a new one. Kyubi cannot recover it for you.',
+      key: 'Recovery key',
+      print: 'Print set-up sheet',
+      save: 'Save as file',
+      stored: 'I have stored it somewhere safe, away from this box',
+      fileName: 'kyubi-recovery-key.txt',
+      sheet: (key: string, box: string) => `Kyubi recovery key\n\nBox: ${box}\nKey: ${key}\n\nThis key opens the box's data on a new box. Keep it away from the box.\n`,
+      loading: 'Making the key…',
+    },
+    site: {
+      title: 'Set up your first site',
+      explain: 'About 15 minutes. Kyubi reads only; nothing is written to the plant.',
+      go: 'Set up a site',
+      later: 'Later',
+      starts: 'Start from',
+      template: 'Start from a template',
+      templateLater: 'not in this version',
+      found: 'Found on your network',
+      foundSource: (source: string, n: number) => `${source} · ${plural(n, 'point', 'points')}`,
+      nothingFound: 'Nothing found yet',
+      networkLater: 'Searching the network for devices: not in this version. Sources you add are browsed for their points.',
+      ask: 'Ask Kyubi to help',
+      askDetail: 'say what you have',
+    },
+    why: {
+      code: 'the one-time code',
+      name: 'your name',
+      password: 'a password of at least 12 characters',
+      yourPassword: 'your password',
+      stored: 'the tick that the key is stored',
+      key: 'the key, still being made',
+      needs: (missing: readonly string[]) => `Still needs ${missing.join(', ')}.`,
+    },
+    signIn: {
+      title: 'Sign in to finish set-up',
+      explain: 'The first admin exists. Sign in to save the recovery key.',
+    },
+    next: 'Next',
+    checking: 'Checking…',
+    refused: (word: string) => FIRST_RUN_REFUSALS[word] ?? FIRST_RUN_REFUSALS.unavailable ?? '',
+  },
+  password: {
+    title: 'Sign in to Kyubi',
+    name: 'Name',
+    password: 'Password',
+    submit: 'Sign in',
+    useToken: 'Use a front door token instead',
+    usePassword: 'Sign in with name and password',
   },
   unreachable: {
     title: 'Kyubi is not answering',

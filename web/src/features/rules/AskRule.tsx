@@ -1,0 +1,125 @@
+// Ask for a rule (v27 ask-rules-live.html): the sentence in the Ask panel, the draft at the
+// right of the Rules screen as cards that fill in while the answer streams, then the checked
+// draft with what to confirm. The draft's job is page state (the `ask` URL parameter); its
+// answers come through the one engine cache, polled while it is being drafted.
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
+import type { AskDraftView, RuleCard } from '../../api/types';
+import { useAttention } from '../../app/Faults';
+import { useEngine } from '../../app/engine';
+import { useUrlState } from '../../app/url';
+import { en } from '../../strings/en';
+
+const t = en.rules;
+/** How often a draft being written is asked for again. */
+const DRAFT_POLL_MS = 400;
+const MS_PER_SECOND = 1000;
+
+const seconds = (ms: number) => `${(ms / MS_PER_SECOND).toFixed(1)} s`;
+
+/** The draft of the job in the URL, polled while it is being written. */
+export function useAskDraft(): { readonly job: string; readonly draft: AskDraftView | null; readonly clear: () => void } {
+  const { client } = useEngine();
+  const [job, setJob] = useUrlState('ask');
+  const query = useQuery({
+    queryKey: ['engine', 'ask', job],
+    enabled: job !== '',
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: ({ signal }) => client.askDraft(job, signal),
+    refetchInterval: (q) => (q.state.data?.state === 'drafting' ? DRAFT_POLL_MS : false),
+  });
+  return { job, draft: job === '' ? null : (query.data ?? null), clear: () => { setJob(''); } };
+}
+
+/** The Ask panel's part on the Rules screen: the sentence, then what to confirm. */
+export function AskRule() {
+  const { client } = useEngine();
+  const [, setJob] = useUrlState('ask');
+  const { draft } = useAskDraft();
+  const [sentence, setSentence] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const start = (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    setBusy(true);
+    setProblem(null);
+    client
+      .askStart(sentence.trim())
+      .then((handle) => { setJob(handle.id); setSentence(''); })
+      .catch(() => { setProblem(t.ask.failed); })
+      .finally(() => { setBusy(false); });
+  };
+  return (
+    <>
+      <div className="ask-body">
+        {draft === null ? null : <AskStatus draft={draft} />}
+        {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
+      </div>
+      <form className="ask-input" onSubmit={start}>
+        <label htmlFor="ask-text" className="sr-only">{t.ask.label}</label>
+        <input className="input" id="ask-text" value={sentence} placeholder={t.ask.placeholder} onChange={(e) => { setSentence(e.target.value); }} />
+        <button type="submit" className="btn-2" disabled={busy || sentence.trim() === ''}>{t.ask.start}</button>
+      </form>
+    </>
+  );
+}
+
+function AskStatus({ draft }: { readonly draft: AskDraftView }) {
+  if (draft.state === 'drafting') {
+    return <p role="status">{t.ask.drafting(seconds(draft.elapsed_ms))}</p>;
+  }
+  if (draft.state === 'failed') {
+    return <p className="field-problem" role="alert">{t.ask.failed} {draft.problem}</p>;
+  }
+  if (draft.state === 'kept') {
+    return <p role="status">{t.ask.kept}</p>;
+  }
+  return draft.assumptions.length === 0 ? <p>{t.ask.nothingToConfirm}</p> : (
+    <>
+      <p>{t.ask.left}</p>
+      <ul className="ask-confirm">{draft.assumptions.map((a) => <li key={a}>{a}</li>)}</ul>
+    </>
+  );
+}
+
+const card = (text: string): RuleCard => ({ text, detail: null, now: null, state: 'idle' });
+
+/** The draft at the right of the Rules screen: the asked sentence, then the cards known so far. */
+export function AskDraftReview({ cards: Cards }: { readonly cards: (props: { readonly title: string; readonly cards: readonly RuleCard[] }) => ReactNode }) {
+  const { client } = useEngine();
+  const cache = useQueryClient();
+  const { job, draft, clear } = useAskDraft();
+  const [sending, setSending] = useState(false);
+  // While a fault banner shows, its action is the one primary; sending steps back to secondary.
+  const attention = useAttention();
+  if (draft === null) {
+    return null;
+  }
+  const keep = () => {
+    setSending(true);
+    void client.askKeep(job).finally(() => {
+      setSending(false);
+      void cache.invalidateQueries({ queryKey: ['engine', 'ask', job] });
+    });
+  };
+  const sections: [string, string | null][] = [[t.forEach, draft.for_each], [t.when, draft.when], [t.onlyIf, draft.only_if], [t.then, draft.then]];
+  return (
+    <section className="rule-detail" aria-label={t.ask.draftOf}>
+      <div className="rule-head">
+        <p className="caption">{t.draftHead}</p>
+        <div className="acts">
+          <button type="button" className="btn-2" onClick={clear}>{t.discard}</button>
+          <button type="button" className={attention.visible ? 'btn-2' : 'btn'} data-primary={attention.visible ? undefined : true} disabled={draft.state !== 'ready' || sending} onClick={keep}>{t.send}</button>
+        </div>
+      </div>
+      <blockquote className="asked">
+        <p>{draft.sentence}</p>
+        <footer className="help">{draft.state === 'drafting' ? t.ask.drafting(seconds(draft.elapsed_ms)) : t.ask.drafted(seconds(draft.elapsed_ms), draft.provider)}</footer>
+      </blockquote>
+      <div className="auto">
+        {sections.filter(([, text]) => text !== null).map(([title, text]) => <Cards key={title} title={title} cards={[card(text ?? '')]} />)}
+      </div>
+    </section>
+  );
+}

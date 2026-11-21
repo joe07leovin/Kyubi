@@ -7,6 +7,46 @@ Nothing new is built until the top five are FIXED.
 ## Critical gaps (owner 2026-11-18: shown in every report, never hidden)
 
 Core product:
+- [ ] Rules runtime host (2026-11-21): rules are drafted (Ask), proposed, approved and sealed
+  (rules API), but nothing runs approved rules against live readings yet, so firing, "now" and
+  "would have fired" stay empty and the Rules screen says so. Needed: a host that loads the rule
+  book's approved, running versions into the rules engine, feeds it the readings, seals results
+  and notifications, and replays a draft over past data. Pilot-critical (M3 rules).
+- [ ] Ask as one shared service (owner 2026-11-21: "yes that makes sense"). Today Ask lives inside
+  the rules role (kyubi-role-rules/src/rules_ask): only rules can use it. Needed: an Ask port
+  (provider profiles as data, the Drafter contract, slice of the model, limits, assumptions)
+  that rules, set-up (v27 ask-setup), model and naming plug into, built before the set-up Ask.
+  Plus the rule review screen from the live draft: For each / When / Only if / Do cards with the
+  asked sentence and the assumptions to confirm (docs/designs/v27/ask-rules-live.html, the real
+  Claude answer of 2026-11-21, 12.5 s); today's "plain words" view only rewords the YAML.
+  Speed (measured 2026-11-21, same sentence, 2 runs each): Opus high 10.6-12.4 s (today), Opus
+  low 5.6-10.6 s, Sonnet low 4.2-4.4 s, Haiku low 13.8-15.2 s with a failed check. Plan: Sonnet low
+  by default, one retry on Opus when the check fails, stream so the first card shows in 1-2 s.
+  Before switching: 20 varied sentences on each model, speed and correctness compared. Fault:
+  effort "high" is hard-coded in rules_ask/provider.rs; it belongs in the provider file.
+  Owner 2026-11-21: "we need offline model check as well, we need to tune cache". So the same
+  20-sentence check also runs (a) an offline model on CPU only (a local chat server such as
+  llama.cpp, through the existing local-chat provider; no GPU), with time and correctness on the
+  laptop and the Mac mini; (b) caching tuned and proven from the API's usage counts (cache read vs
+  written tokens per call): the fixed instructions and rule schema first and cached, the site's
+  model slice cached per site, only the sentence new; target: second and later calls read most
+  input from cache. Results table in the lane; the default provider is chosen from it.
+  Owner 2026-11-21: a small-parameter local model is the target, customised heavily. Now (A, no
+  training, CPU only): output forced to the rule schema by the local server's grammar; a few
+  approved rules from the same site as examples, picked by similarity; the smallest model slice
+  the sentence needs; the sentence test set as the yardstick. Later, in parallel (B, parked):
+  LoRA fine-tune on a rented GPU from the sentence-to-rule pairs A collects; the tuned model
+  runs on CPU at sites. B lifts the roadmap's "not training language models" line when started.
+- [ ] macOS is a real target in every lane (owner 2026-11-21: "everything is agnostic"). Missing:
+  a .pkg (and .dmg) installer, a launchd service (the service host already covers the Windows
+  service and systemd), Keychain as the secret and master-key store, macOS paths
+  (/Library/Application Support/Kyubi, /Library/Logs/Kyubi), self-update on macOS, and Apple
+  signing and notarisation (the developer ID is the owner's). Tested on the Mac mini.
+- [ ] Install wizard (owner 2026-11-21: "we did not see the installation wizard"). Today the
+  Windows installer shows only a progress bar and Linux asks nothing. Design: small native
+  installers (Windows: welcome, role, install, finish; Linux: the role as a flag or a debconf
+  question; macOS: .pkg), then one browser first-run wizard on every platform (admin password,
+  recovery key confirmed stored, first site). Mock at docs/designs/v27/install-wizard.html.
 - [ ] Passwords typed in the set-up form (owner 2026-11-19: "like MQTT Explorer does"). Today a
   password field takes only a reference (env:NAME) and the only provider is the environment.
   Needed: a secret store behind the existing credential port (OS protected storage on Windows,
@@ -244,20 +284,19 @@ on outside input, no fixed ports or waits outside tests.
 ## Engine API for the v27 screens
 The web screens built to docs/designs/v27 (lane setup-form) keep these out of sight until the
 engine's front door returns them (owner 2026-11-20: hidden, never a "not in this version" line):
-- Adapters: each package's single-colour line icon (path data from its manifest, size limit and
-  safety check) in the setup choices and in every source's and output's connection view; the
-  package's tags or category (Plant, Business, Poll, MQTT) for the cards and their filter.
-- Site arrows and boxes: readings per second per source and per output; reconnects and gaps over
-  24 h; connected since; what an output sends (topic or table, each message, from, when, order).
+- Outputs: reconnects and gaps over 24 h (deliveries are not sealed in the log; needs a delivery
+  record kind, core split). Built in main-work/screens-api: pictures and tags, per source rate,
+  reconnects, gaps and connected since, per output rate and what it sends, Kept's account,
+  Machines' origin and last reading, Writes (tasks/lanes/screens-api.md).
 - Set-up draft: the site's group (Part of) and time zone; live or reconnects per setup field; TLS
   with system certificates (certificates not built); network suggestions; outputs used by other
   sites; templates.
 - Schema: a draft edit for the chosen pack's levels and machine types (`schema_shape { levels,
   machine_types }`, today refused), and each pack's machine types with their measures.
-- Machines: where each comes from and its last reading; Feeds per source.
-- Kept: the sealed log's record count, what it holds, the chain check and its head; the sealed
-  vault and its providers.
-- Writes: writable points with their limits, requests waiting for approval, last writes.
+- Machines: Feeds per source.
+- Kept: the sealed vault and its providers.
+- Writes: approving or refusing from the screen (read only today; approval stays with the write
+  gateway's approvers).
 - Rules (the rules engine answers on the command line only). The Rules screen asks the front door
   for, in web/src/api/types.ts:
   - Look `rules` -> RulesView { view, items: RuleSummary[] }; RuleSummary { id, name, state

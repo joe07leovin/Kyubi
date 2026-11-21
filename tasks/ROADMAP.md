@@ -117,7 +117,8 @@ access for AI clients; more adapters by demand.
 
 A pipeline canvas; user scripts as the main way to build logic; our own firewall, bastion or
 data diode; training large or language models (small plant models on a CPU are in, see
-docs/designs/learning.md); compliance certification before the pilot.
+docs/designs/learning.md; one exception parked by the owner 2026-11-21: a LoRA fine-tune of
+the small Ask model, later and in parallel, see tasks/known-holes.md); compliance certification before the pilot.
 
 ## Speed rules
 

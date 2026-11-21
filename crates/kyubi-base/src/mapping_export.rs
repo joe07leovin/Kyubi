@@ -528,39 +528,13 @@ pub fn lock_destination(path: &Path) -> anyhow::Result<DestinationLock> {
 
 /// Creates a new file next to `path` that no other export, in this process or another, uses.
 pub fn create_temporary(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
-    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let name = path
-        .file_name()
-        .ok_or_else(|| std::io::Error::other("not a file name"))?
-        .to_string_lossy()
-        .into_owned();
-    loop {
-        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let temporary = path.with_file_name(format!(".{name}.{}.{n}.tmp", std::process::id()));
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
-        {
-            Ok(file) => return Ok((temporary, file)),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(e),
-        }
-    }
+    kyubi_fs::create_temporary(path)
 }
 
 /// Writes `bytes` to `path` through a temporary file of its own in the same folder, so a failure
 /// leaves the old file as it was.
 pub fn write_atomically(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    let (temporary, mut file) =
-        create_temporary(path).with_context(|| format!("cannot write {}", path.display()))?;
-    let written = file.write_all(bytes).and_then(|()| file.sync_all());
-    drop(file);
-    written
-        .and_then(|()| kyubi_fs::rename(&temporary, path))
-        .inspect_err(|_| {
-            let _ = std::fs::remove_file(&temporary);
-        })
+    kyubi_fs::write_atomically(path, bytes)
         .with_context(|| format!("cannot write {}", path.display()))
 }
 

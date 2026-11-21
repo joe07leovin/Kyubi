@@ -84,3 +84,15 @@ pub trait AuditSink: Send + Sync {
     /// Hand off one token/body-free audit entry, without a door buffer.
     fn record(&self, event: Audit) -> Result<(), Error>;
 }
+/// Drafting a rule from a person's sentence (Ask). A draft never runs: it is shown as cards
+/// while the answer streams in, then checked, then kept for approval or discarded.
+#[async_trait::async_trait]
+pub trait AskRules: Send + Sync {
+    /// Start drafting; the handle is the caller's alone.
+    async fn start(&self, caller: &Caller, sentence: AskSentence) -> Result<JobHandle, Error>;
+    /// The draft as it stands: cards so far, then the checked draft or why there is none.
+    async fn draft(&self, caller: &Caller, job: &JobHandle) -> Result<AskDraftView, Error>;
+    /// Keep a checked draft for approval (it does not run); a draft still being made, failed
+    /// or already kept is refused.
+    async fn keep(&self, caller: &Caller, job: &JobHandle) -> Result<AskDraftView, Error>;
+}

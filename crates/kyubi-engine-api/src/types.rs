@@ -280,6 +280,24 @@ pub enum LookQuery {
     Viewer {},
     /// What the set-up form can offer: schema packs (and later packages).
     SetupChoices {},
+    /// Downsampled history of named signals over a range, from the trend read side.
+    Trend {
+        /// The signals, by exact source identity and address.
+        signals: Vec<crate::views::SignalRef>,
+        /// Range start, milliseconds since the epoch, inclusive.
+        from_ms: i64,
+        /// Range end, exclusive.
+        to_ms: i64,
+        /// About how many points per signal.
+        points: NonZeroUsize,
+    },
+    /// How each source and output is flowing: rates, reconnects and gaps over 24 h, connected
+    /// since, what an output sends; from the flows read side and the outputs' own state.
+    Flows {},
+    /// The sealed log's own account: records by kind, the head, the chain check.
+    Kept {},
+    /// Writable points and their limits, requests waiting for approval, last writes.
+    Writes {},
 }
 impl LookQuery {
     /// The page size a query asks for, so a transport can refuse one above its budget.
@@ -294,7 +312,12 @@ impl LookQuery {
             | Self::Unsure { limit, .. }
             | Self::UnknownWords { limit, .. } => Some(*limit),
             Self::ReadLog { query } => Some(query.limit),
-            Self::Status {}
+            // The trend read side applies its own points and signals limits from its settings.
+            Self::Trend { .. }
+            | Self::Flows {}
+            | Self::Kept {}
+            | Self::Writes {}
+            | Self::Status {}
             | Self::Health {}
             | Self::Lag {}
             | Self::Screens {}
@@ -395,6 +418,14 @@ pub enum LookReply {
     Viewer(ViewerView),
     /// What the set-up form can offer.
     SetupChoices(SetupChoices),
+    /// Downsampled history.
+    Trend(crate::views::TrendView),
+    /// Sources' and outputs' flow.
+    Flows(crate::views::FlowsView),
+    /// The sealed log's account.
+    Kept(crate::views::KeptView),
+    /// Writes.
+    Writes(crate::views::WritesView),
 }
 impl LookReply {
     /// Whether this reply answers `query`'s kind.
@@ -418,6 +449,10 @@ impl LookReply {
                 | (LookQuery::SetupDraft {}, Self::SetupDraft(_))
                 | (LookQuery::Viewer {}, Self::Viewer(_))
                 | (LookQuery::SetupChoices {}, Self::SetupChoices(_))
+                | (LookQuery::Trend { .. }, Self::Trend(_))
+                | (LookQuery::Flows {}, Self::Flows(_))
+                | (LookQuery::Kept {}, Self::Kept(_))
+                | (LookQuery::Writes {}, Self::Writes(_))
         )
     }
     /// Items in the reply's list or page.
@@ -437,6 +472,10 @@ impl LookReply {
             Self::UnknownWords(p) => p.items.len(),
             Self::Viewer(v) => v.roles.len(),
             Self::SetupChoices(v) => v.schemas.len(),
+            Self::Trend(v) => v.series.len(),
+            Self::Flows(v) => v.sources.len().max(v.outputs.len()),
+            Self::Kept(v) => v.kinds.len(),
+            Self::Writes(v) => v.points.len().max(v.waiting.len()).max(v.last.len()),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }
     }

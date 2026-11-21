@@ -20,6 +20,7 @@ sha2.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+kyubi-adapter-contract.workspace = true
 kyubi-core = { workspace = true, features = ["test-support"] }
 proptest.workspace = true
 tokio.workspace = true

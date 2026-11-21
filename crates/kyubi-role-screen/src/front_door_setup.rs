@@ -127,6 +127,9 @@ impl Ports {
             tracing::warn!("the installed packages cannot be read: {e:#}");
             api::Error::Unavailable
         })?;
+        let shown = kyubi_base::settings::effective(&self.config)
+            .map(|policy| self.presentations(policy.packages))
+            .unwrap_or_default();
         Ok(installed
             .into_iter()
             .filter_map(|p| {
@@ -139,6 +142,7 @@ impl Ports {
                     direction,
                     id: p.manifest.id.clone(),
                     version: p.manifest.version.clone(),
+                    presentation: shown.get(&p.digest).cloned(),
                     setup: p.manifest.setup,
                 })
             })

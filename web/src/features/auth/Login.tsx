@@ -2,16 +2,22 @@ import { useState } from 'react';
 import { Client, Refused, Unreachable, type Fetch } from '../../api/client';
 import type { ScreenSettings } from '../../api/types';
 import { Banner } from '../../components/Banner';
+import { Brand } from '../../components/Brand';
 import { TextField } from '../../components/TextField';
 import { en } from '../../strings/en';
+import { PasswordForm } from './FirstRun';
 
 export interface Session {
   readonly client: Client;
   readonly settings: ScreenSettings;
 }
 
-/** One local login: the front door token. A good token also brings the engine's screen numbers. */
-export function Login({ onLogin, fetcher }: { readonly onLogin: (session: Session, token: string) => void; readonly fetcher?: Fetch | undefined }) {
+/**
+ * One local login. A box set up in the browser signs in with the admin's name and password; a
+ * front door token works everywhere. Either way a good login also brings the screen numbers.
+ */
+export function Login({ onLogin, fetcher, passwords = false }: { readonly onLogin: (session: Session, token: string) => void; readonly fetcher?: Fetch | undefined; readonly passwords?: boolean | undefined }) {
+  const [withPassword, setWithPassword] = useState(passwords);
   const [token, setToken] = useState('');
   const [state, setState] = useState<'idle' | 'checking' | 'refused' | 'unreachable'>('idle');
   const submit = (event: { preventDefault: () => void }) => {
@@ -27,8 +33,31 @@ export function Login({ onLogin, fetcher }: { readonly onLogin: (session: Sessio
         setState(error instanceof Unreachable ? 'unreachable' : error instanceof Refused ? 'refused' : 'refused');
       });
   };
+  if (withPassword) {
+    return (
+      <main className="login">
+        <p className="brand-head"><Brand named hero /></p>
+        <section className="panel" aria-labelledby="login-title">
+          <div className="panel-head">
+            <h1 id="login-title" className="h3">{en.password.title}</h1>
+          </div>
+          <div className="panel-body">
+            <PasswordForm
+              fetcher={fetcher}
+              onSigned={(signed) => {
+                const client = new Client(signed.token, fetcher);
+                void client.screens().then((settings) => { onLogin({ client, settings }, signed.token); });
+              }}
+            />
+            <button type="button" className="linkish" onClick={() => { setWithPassword(false); }}>{en.password.useToken}</button>
+          </div>
+        </section>
+      </main>
+    );
+  }
   return (
     <main className="login">
+      <p className="brand-head"><Brand named hero /></p>
       {state === 'unreachable' ? (
         <Banner tone="fault" title={en.unreachable.title}>
           <p>{en.unreachable.body}</p>
@@ -49,6 +78,7 @@ export function Login({ onLogin, fetcher }: { readonly onLogin: (session: Sessio
               {state === 'checking' ? en.login.checking : en.login.submit}
             </button>
           </div>
+          {passwords ? <button type="button" className="linkish" onClick={() => { setWithPassword(true); }}>{en.password.usePassword}</button> : null}
         </div>
       </form>
     </main>

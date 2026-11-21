@@ -10,15 +10,23 @@ import type {
   EvidenceKind,
   GapView,
   JobHandle,
+  AskDraftView,
+  AskState,
   Page,
   PlantNode,
   PlantView,
   Progress,
   ReadingView,
+  SignalRef,
+  TrendBucket,
+  TrendSeries,
+  TrendView,
   ReadingsView,
   Review,
   ScreenSettings,
   AdapterChoice,
+  FlowsView, WritesView, WritablePoint, WaitingWrite, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  Presentation,
   Direction,
   DraftConnection,
   FieldKind,
@@ -148,7 +156,8 @@ export const screenSettings = object<ScreenSettings>({
 const sourceStates: readonly SourceState[] = ['up', 'stale', 'retrying', 'stopped', 'unknown'];
 
 const siteView = object<SiteView>({ id: text, label: text, purpose: text });
-const connectionView = object<ConnectionView>({ adapter: text, version: text, protocol: text, address: nullable(text), tags: count, enabled: flag });
+const presentation = object<Presentation>({ icon: list(text), tags: list(text) });
+const connectionView = object<ConnectionView>({ adapter: text, version: text, protocol: text, address: nullable(text), tags: count, enabled: flag, presentation: nullable(presentation) });
 const destinationView = object<DestinationView>({ id: text, profile: connectionView, state: nullable(text), cause: nullable(text), at_ms: nullable(count), backlog: nullable(count) });
 const helpMap: Decoder<Readonly<Record<string, string>>> = (value, path) => {
   if (!isRecord(value)) { throw new ShapeError(path); }
@@ -179,6 +188,7 @@ const gapView = object<GapView>({ cause: text, last_seen_ms: count });
 
 const readingView = object<ReadingView>({
   source: nullable(text),
+  address: nullable(text),
   point: text,
   meaning: nullable(text),
   value: nullable(text),
@@ -187,6 +197,23 @@ const readingView = object<ReadingView>({
   at_ms: nullable(count),
   gap: nullable(gapView),
   unconfirmed: flag,
+});
+
+const signalRef = object<SignalRef>({ source: text, address: text });
+
+/** start, min, max, average, last, count */
+const BUCKET_FIELDS = 6;
+
+const trendBucket: Decoder<TrendBucket> = (value, path) => {
+  if (!Array.isArray(value) || value.length !== BUCKET_FIELDS) {
+    throw new ShapeError(path);
+  }
+  const [start, min, max, avg, last, n] = (value as unknown[]).map((item, index) => count(item, `${path}[${String(index)}]`));
+  return [start ?? 0, min ?? 0, max ?? 0, avg ?? 0, last ?? 0, n ?? 0];
+};
+
+export const trendView = object<TrendView>({
+  series: list(object<TrendSeries>({ signal: signalRef, width_ms: count, buckets: list(trendBucket) })),
 });
 
 export const readingsView = object<ReadingsView>({
@@ -252,6 +279,20 @@ export const reviewResult: Decoder<Review> = (value, path) => {
 };
 
 export const jobHandle = object<JobHandle>({ id: text });
+const askStates: readonly AskState[] = ['drafting', 'ready', 'failed', 'kept'];
+export const askDraftView = object<AskDraftView>({
+  sentence: text,
+  state: oneOf(askStates),
+  for_each: nullable(text),
+  when: nullable(text),
+  only_if: nullable(text),
+  then: nullable(text),
+  assumptions: list(text),
+  id: nullable(text),
+  provider: nullable(text),
+  elapsed_ms: count,
+  problem: nullable(text),
+});
 
 export const viewerView = object<ViewerView>({ person: nullable(text), role: nullable(text), roles: list(text) });
 
@@ -290,9 +331,47 @@ const fieldKind: Decoder<FieldKind> = (value, path) => {
 
 const setupField = object<SetupField>({ id: text, label: text, help: text, required: flag, max_bytes: count, kind: fieldKind, default: nullable(text) });
 
+export const flowsView = object<FlowsView>({
+  at_ms: count,
+  sources: list(object<SourceFlowView>({ source: text, window_readings: count, window_s: count, reconnects_24h: count, gaps_24h: count, missing_ms_24h: count, connected_since_ms: nullable(count), last_reading_ms: nullable(count) })),
+  outputs: list(object<OutputFlowView>({ output: text, records_per_second: nullable(count), acknowledged: nullable(count), sends: object<OutputSends>({ shapes: list(text), targets: list(object<SendTarget>({ label: text, value: text })), batch_records: nullable(count) }) })),
+  not_tracked: count,
+});
+
+const chainCheck: Decoder<ChainCheck> = (value, path) => {
+  if (!isRecord(value)) {
+    throw new ShapeError(path);
+  }
+  switch (value.state) {
+    case 'empty':
+      return { state: 'empty' };
+    case 'holds':
+      return { state: 'holds', from: count(value.from, `${path}.from`) };
+    case 'broken':
+      return { state: 'broken', at: count(value.at, `${path}.at`), reason: text(value.reason, `${path}.reason`) };
+    default:
+      throw new ShapeError(`${path}.state`);
+  }
+};
+
+export const writesView = object<WritesView>({
+  points: list(object<WritablePoint>({ alias: text, source: text, address: text, minimum: count, maximum: count, max_step: count, ttl_ms: count })),
+  approvers: count,
+  waiting: list(object<WaitingWrite>({ id: text, source: text, address: text, value: count, by: text, at_ms: count, expires_ms: count, reason: text })),
+  last: list(object<LastWrite>({ id: text, source: nullable(text), address: nullable(text), value: nullable(count), outcome: oneOf<WriteOutcome>(['rejected', 'sent', 'refused', 'not_sent', 'uncertain', 'confirmed', 'manual_check']), at_ms: count })),
+  not_kept: count,
+});
+
+export const keptView = object<KeptView>({
+  records: count,
+  kinds: list(object<KeptKind>({ kind: text, records: count })),
+  head: nullable(object({ id: count, hash: text })),
+  check: chainCheck,
+});
+
 export const setupChoices = object<SetupChoices>({
   schemas: list(object({ id: text, levels: list(text), example: text, in_use: flag })),
-  adapters: list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }) })),
+  adapters: list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }), presentation: nullable(presentation) })),
   collector: nullable(text),
 });
 
@@ -345,7 +424,7 @@ export const runtimeView = object<RuntimeView>({
 });
 
 const measureView = object<MeasureView>({ tag: tagRef, measure: text, kind: nullable(text), unit: nullable(text), reading: nullable(readingView) });
-const machineView = object<MachineView>({ node: plantNode, place: text, schema: text, kind: nullable(text), requirements: list(text) });
+const machineView = object<MachineView>({ node: plantNode, place: text, schema: text, kind: nullable(text), requirements: list(text), sources: list(text), last: nullable(readingView) });
 export const machinesView = object<MachinesView>({ view: text, total: count, places: count, page: page(machineView) });
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
 

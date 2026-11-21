@@ -1,6 +1,6 @@
 use crate::{
     Alarms,
-    config::{Config, Point},
+    config::{Config, Point, PointRules as _},
     now,
     observation::Observations,
     wire,

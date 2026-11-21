@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Client, type Fetch } from '../api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AskPanel } from '../components/AskPanel';
+import { AskRule } from '../features/rules/AskRule';
 import { TopBar, type Crumb } from '../components/TopBar';
 import { Faults } from './Faults';
 import { PreferencesContext, usePreferences } from '../components/Preferences';
@@ -12,6 +13,8 @@ import { Nav, type NavItem } from '../components/Nav';
 import { Panel } from '../components/Panel';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { Login, type Session } from '../features/auth/Login';
+import { FirstRun } from '../features/auth/FirstRun';
+import { firstRunState, type FirstRunState } from '../api/firstRun';
 import { en } from '../strings/en';
 import { EngineContext, type Engine } from './engine';
 import { siteName, useSite } from './site';
@@ -53,6 +56,16 @@ export function App({ fetcher, now = systemClock }: AppProps) {
   const [session, setSession] = useState<Session | null>(null);
   const [cache] = useState(() => new QueryClient());
   const preferences = useViewerPreferences();
+  // A new box shows the first-run wizard; a box set up by it signs in with name and password.
+  const [firstRun, setFirstRun] = useState<FirstRunState | 'checking'>('checking');
+
+  useEffect(() => {
+    let live = true;
+    firstRunState(fetcher)
+      .then((state) => { if (live) { setFirstRun(state); } })
+      .catch(() => { if (live) { setFirstRun('none'); } });
+    return () => { live = false; };
+  }, [fetcher]);
 
 
   useEffect(() => {
@@ -86,9 +99,35 @@ export function App({ fetcher, now = systemClock }: AppProps) {
     [session, now, cache],
   );
 
+  if (engine === null && firstRun === 'checking') {
+    return null;
+  }
+  if (engine === null && (firstRun === 'admin' || firstRun === 'recovery')) {
+    return (
+      <FirstRun
+        start={firstRun}
+        fetcher={fetcher}
+        onDone={(signed, start) => {
+          const client = new Client(signed.token, fetcher);
+          void client.screens().then((settings) => {
+            remember(signed.token);
+            setFirstRun('finished');
+            if (start !== 'later') {
+              window.location.hash = '#/setup';
+            }
+            if (start === 'ask') {
+              preferences.setAskOpen(true);
+            }
+            setSession({ client, settings });
+          });
+        }}
+      />
+    );
+  }
   if (engine === null) {
     return (
       <Login
+        passwords={firstRun === 'finished'}
         fetcher={fetcher}
         onLogin={(next, token) => {
           remember(token);
@@ -135,7 +174,7 @@ function Workspace() {
           <Screen key={entry.route} />
         )}
       </main>
-      {!askOpen ? null : <AskPanel screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }} />}
+      {!askOpen ? null : <AskPanel screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : undefined}</AskPanel>}
     </div>
   );
 }

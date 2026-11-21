@@ -6,15 +6,21 @@ import type {
   MeasuresView, MachinesView,
   ErrorCode,
   JobHandle,
+  AskDraftView,
   LookQuery,
   MappingEdit,
   PageRequest,
   PlantView,
   Progress,
   ReadingsView,
+  TrendQuery,
+  TrendView,
   Review,
   ScreenSettings,
   SetupChoices,
+  FlowsView,
+  KeptView,
+  WritesView,
   SetupDraftView,
   SetupEdit,
   SourcesView,
@@ -100,6 +106,11 @@ export class Client {
     return this.look({ operation: 'readings', source, ...page }, d.readingsView, signal);
   }
 
+  /** Downsampled history of named signals, from the trend read side. */
+  trend(query: TrendQuery, signal: AbortSignal | null = null): Promise<TrendView> {
+    return this.look({ operation: 'trend', ...query }, d.trendView, signal);
+  }
+
   plant(parent: string | null, page: PageRequest, signal: AbortSignal | null = null): Promise<PlantView> {
     return this.look({ operation: 'plant', parent, ...page }, d.plantView, signal);
   }
@@ -123,12 +134,39 @@ export class Client {
     return this.look({ operation: 'viewer' }, d.viewerView, signal);
   }
 
+  writes(signal: AbortSignal | null = null): Promise<WritesView> {
+    return this.look({ operation: 'writes' }, d.writesView, signal);
+  }
+
+  kept(signal: AbortSignal | null = null): Promise<KeptView> {
+    return this.look({ operation: 'kept' }, d.keptView, signal);
+  }
+
+  flows(signal: AbortSignal | null = null): Promise<FlowsView> {
+    return this.look({ operation: 'flows' }, d.flowsView, signal);
+  }
+
   setupChoices(signal: AbortSignal | null = null): Promise<SetupChoices> {
     return this.look({ operation: 'setup_choices' }, d.setupChoices, signal);
   }
 
   setupDraft(signal: AbortSignal | null = null): Promise<SetupDraftView> {
     return this.look({ operation: 'setup_draft' }, d.setupDraftView, signal);
+  }
+
+  /** Ask: start drafting a rule from a sentence; the draft is this caller's job. */
+  askStart(sentence: string): Promise<JobHandle> {
+    return this.call('/v1/ask/start', { sentence }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  /** The draft as it stands: the cards so far, then checked or why not. */
+  askDraft(job: string, signal: AbortSignal | null = null): Promise<AskDraftView> {
+    return this.call('/v1/ask/draft', { id: job }, (v) => d.decode(d.askDraftView, v), signal);
+  }
+
+  /** Keep a checked draft for approval; it does not run. */
+  askKeep(job: string): Promise<AskDraftView> {
+    return this.call('/v1/ask/keep', { id: job }, (v) => d.decode(d.askDraftView, v));
   }
 
   rules(signal: AbortSignal | null = null): Promise<RulesView> {

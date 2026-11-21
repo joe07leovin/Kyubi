@@ -16,6 +16,7 @@ pub(crate) enum Reply {
     Job(JobHandle),
     Progress(Progress),
     Resources(Page<Artifact>),
+    Draft(Box<kyubi_engine_api::AskDraftView>),
 }
 impl Serialize for Reply {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
@@ -26,6 +27,7 @@ impl Serialize for Reply {
             Self::Job(value) => value.serialize(s),
             Self::Progress(value) => value.serialize(s),
             Self::Resources(value) => value.serialize(s),
+            Self::Draft(value) => value.serialize(s),
         }
     }
 }
@@ -49,6 +51,10 @@ impl Serialize for Look<'_> {
             LookReply::SetupDraft(value) => value.serialize(s),
             LookReply::Viewer(value) => value.serialize(s),
             LookReply::SetupChoices(value) => value.serialize(s),
+            LookReply::Trend(value) => value.serialize(s),
+            LookReply::Flows(value) => value.serialize(s),
+            LookReply::Kept(value) => value.serialize(s),
+            LookReply::Writes(value) => value.serialize(s),
             LookReply::Alarms(value) => {
                 let mut m = s.serialize_map(Some(2))?;
                 m.serialize_entry("items", &Alarms(&value.items))?;
