@@ -445,6 +445,35 @@ Affected run (81 crates): fmt ok, clippy ok, architecture ok (31), Rust tests 2,
 e2e not run here (download refused by the network policy).
 `AFFECTED RUN FAILED: base origin/main, 81 crates, head 2b3f4c2` for those two only.
 
+### Result 3d.7: adapter contract (builder)
+kyubi-adapter-contract (new tier `Adapter` in CORE_FAMILY: the core and leaves; features may use
+it) holds, moved unchanged: adapter, adapter_source, adapter_sink, adapter_write,
+adapter_capabilities, adapter_versions, connection_setup, configuration (with the
+host-defaults build step moved from the core's build), installed_sources, device_identity,
+discovery, inspect, fault_control, operations, kokonoe_position, submission and runtime_config.
+credentials is the leaf kyubi-credentials (no workspace dependency).
+runtime_config owns kind 11 (`RuntimeConfig`, owner in kinds.toml): `Record::RuntimeConfig` is
+gone; base opens it through the owners (inspect, log view, operations, reload validation and
+seal by `Record::of`); kyubi-bin and kyubi-gateway add `kyubi_adapter_contract::owners()`.
+Decision (safer option): import, source_lifecycle and source_position stay in the core as
+contract. The core's own ports name them (`LogImport`, the `Source` port's `SourceEvent`, the
+log's seal observer), and source lifecycle and position are core records (kinds 12, 16). Moving
+them would mean opening two more kinds and moving the Source port events, which is a design change,
+not a move. They are listed in CORE_CONTRACT_MODULES; STILL_IN_CORE is empty.
+Edited tests: moved from kyubi-core to kyubi-adapter-contract with their fixtures, import paths
+only: credential_contract.rs, external_source.rs (fixtures/external-source-v1.txt),
+runtime_known_answer.rs (fixtures/runtime-v1.txt; builds the record with `Record::of(&audit)`),
+typed_errors.rs. kyubi-base tests/support/source_handover.rs and run_reload.rs unit test build
+or open the runtime audit with `Record::of` / `open::<RuntimeConfigChange>()`; run_kokonoe tests
+and kyubi-bin open_records and old_site_delivery add the adapter-contract owners. Core unit test
+`codes_are_fixed` lists [1, 2, 3, 4, 12, 16] and every record type 7 (code 11 left). Every other
+edit is an import path. Architecture: the opcua-common optional-dependency literal names the
+adapter contract next to the core (the owner's rule: a test admitting the core admits the
+core-family crates a crate uses); STILL_NAMED drops record.rs "runtime".
+Affected run (83 crates): fmt ok, clippy ok, architecture ok (31), Rust tests 2,343 passed, 1
+failed: the storage refusal. Web: typecheck, lint, build and 147 vitest tests passed; Cypress
+e2e not run here (download refused by the network policy).
+`AFFECTED RUN FAILED: base origin/main, 83 crates, head 8eb5319` for those two only.
+
 ### Next (not done yet)
-1. 3d adapter contract (with kokonoe_position, submission, runtime_config opened; credentials as a
-   leaf it depends on); then 3e.
+1. 3e: lock.
