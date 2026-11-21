@@ -29,6 +29,8 @@ pub mod schema_pack;
 
 pub mod context_mapping;
 
+pub mod custom_schema;
+
 pub mod mapping_export;
 
 #[cfg(test)]
