@@ -576,6 +576,7 @@ export const en = {
     signals: (n: number) => plural(n, 'signal', 'signals'),
     cannotName: 'Cannot name every signal',
     sentBy: (outputs: readonly string[]) => (outputs.length === 0 ? 'No output sends in it' : `Sent by ${outputs.join(', ')}`),
+    line: (signals: number | null, outputs: readonly string[]) => `${signals === null ? 'Cannot name every signal' : plural(signals, 'signal', 'signals')} · ${outputs.length === 0 ? 'No output sends in it' : `Sent by ${outputs.join(', ')}`}`,
     names: 'Names',
     nameColumns: { name: 'Name it gets', signal: 'Signal' },
     namesEmpty: 'No confirmed signal yet: names appear as tags are confirmed.',

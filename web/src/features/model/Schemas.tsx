@@ -55,7 +55,7 @@ function Editor({ view, id, text }: { readonly view: string; readonly id: string
   return <Panel title={t.edit} sub={t.editHelp}>
     <div className="panel-body">
       <textarea className="input mono" aria-label={t.edit} rows={7} value={draft} onChange={(e) => { setDraft(e.target.value); }} />
-      <label className="btn-2">{t.upload}<input type="file" accept=".toml,text/plain" hidden onChange={(e) => { void e.target.files?.[0]?.text().then(setDraft); }} /></label>
+      <label className="btn-2">{t.upload}<input type="file" className="sr-only" aria-label={t.upload} accept=".toml,text/plain" onChange={(e) => { void e.target.files?.[0]?.text().then(setDraft); }} /></label>
       <button type="button" className="btn" data-primary disabled={save.busy} onClick={() => { save.run(view, draftId, { change: 'put', text: draft }); }}>{t.save}</button>
       {id === '' ? null : <button type="button" className="btn-2" disabled={save.busy} onClick={() => { save.run(view, id, { change: 'remove' }); }}>{t.remove}</button>}
       {save.said === null ? null : <p className={save.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{save.said.kind === 'done' ? t.saved : save.said.kind === 'refused' ? en.refused[save.said.code] : en.unreachable.title}</p>}
@@ -88,7 +88,7 @@ export function Schemas() {
   return <Show state={state}>{(view) => <ListDetail variant="list" list={<Panel title={t.list} sub={t.listSub} actions={<button type="button" className="btn-2" onClick={() => { setSelected('new'); }}>{t.add}</button>}>
     {view.items.length === 0 ? <EmptyState text={t.empty} /> : <ul className="plain">{view.items.map((s) => (
       <li key={s.id}><button type="button" className="machine-select" aria-current={selected === s.id ? 'true' : undefined} onClick={() => { setSelected(s.id); }}>
-        <span>{s.title}</span><small>{s.signals === null ? t.cannotName : t.signals(s.signals)} · {t.sentBy(s.outputs)}</small>
+        <span>{s.title}</span><small>{t.line(s.signals, s.outputs)}</small>
       </button></li>
     ))}</ul>}
   </Panel>} detail={selected === 'new' || selected === '' ? <Editor key={`new:${view.view}`} view={view.view} id="" text={t.newText} /> : <Selected key={selected} view={view} id={selected} />} />}</Show>;
