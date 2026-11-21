@@ -563,5 +563,12 @@ loops take the owners. Tests: main's new tests build command records with `Recor
 | already failing on main | kyubi-core `shared_layers_have_no_adapter_knowledge`: main's kyubi-front-door src/fake_plant.rs:199 "MQTT" and kyubi-screen-reads src/writes/tests.rs "kyubi-sparkplug-write" (same lines on origin/main; the test runs here because the core changed). Not fixed here: main's code. |
 `AFFECTED RUN FAILED: base origin/main, 88 crates, head 3d9f52d` for those two only.
 
+### Fix after the merge: shared layers name no protocol (81cdbed)
+| Test | Fix |
+|---|---|
+| kyubi-core `shared_layers_have_no_adapter_knowledge` | fake plant card tags moved to data (kyubi-front-door src/fake_plant_tags.toml); screen-reads write test names `fixture-write`; the scan unchanged |
+Affected run (base origin/main): fmt, clippy, architecture ok; at push 2,397 passed, 1 failed (the
+storage refusal); `adapter_agnostic`, kyubi-front-door and kyubi-screen-reads pass. Final line follows.
+
 ### Next (not done yet)
 1. Night-run time before and after (measuring).
