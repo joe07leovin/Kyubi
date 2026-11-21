@@ -73,6 +73,15 @@ about 1 % of one core at 10 000 readings/s. The Pi (ChaCha20) is the reviewer's 
 | An export cut, with chunks swapped, or extended | at_rest an_export_is_encrypted_in_chunks… |
 | The rules log encrypted by mistake | at_rest the_rules_log_stays_sealed… |
 
+Proof (rule 16): `python3 tools/affected.py --base origin/main-work/core-split` at f0e24455,
+88 crates (debug info off, USER and the Python fixtures set): fmt, clippy, architecture ok;
+398 `test result: ok`.
+
+| Failure in the run | Verdict |
+| --- | --- |
+| kyubi-base `run_kokonoe::…acked` | known Windows-only test (fakes NTFS) |
+| kyubi-core `adapter_agnostic` | fails on origin/main-work/core-split too; the core split's to fix |
+
 | # | Decision |
 | --- | --- |
 | 1 | ring (already in the build) for AES-256-GCM and ChaCha20-Poly1305; no new crypto crate. |
