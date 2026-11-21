@@ -5,7 +5,12 @@
 //! follower (`kyubi_profiler::read::Feed`); each item holds a fixed amount of state; results are
 //! named record kinds owned here, sealed by whoever runs the engine (the engine bus).
 pub mod curve;
+pub mod engine;
+pub mod model;
 pub mod pack;
 pub mod range;
+pub mod records;
 
+pub use engine::{Budget, Learning, PackLook, Refused};
 pub use pack::{Kind, Pack};
+pub use records::{LearningRecord, ModelDecision, owners};
