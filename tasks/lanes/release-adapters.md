@@ -48,3 +48,8 @@ Tools tests; one Linux run here with debug binaries and `install_bundled` of the
 | tools tests | test_package_adapters (every card lands, limit, crate/binary exist), test_package_card pass |
 | Affected run (head cdd6b204, 1126 s) | 35 files, 33 crates; fmt, clippy, architecture ok; only `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal) |
 | Not run here | release.yml and package-release.ps1 (Windows/PowerShell: CI and the laptop) |
+
+| Affected run after merging main (head 8c0d3145, after 1325 s) | Result |
+|---|---|
+| fmt, clippy, architecture | ok |
+| tests | only `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal); doc tests of 10 crates first failed with "cannot find crate" while another branch built in the same folder, then passed rerun alone |
