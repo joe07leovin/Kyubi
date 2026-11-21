@@ -353,5 +353,81 @@ for those two only.
    in the crates this lane touches, with an allow-list holding only the unrelated ones, which
    may only shrink.
 
+### Result: must-fixes 1-5 (builder)
+Three commits: 29eca25 (3, re-exports), 18fc6ed (4, history contract), e3ebef9 (1, 2, 5).
+
+1. Submission primitives: `IdentityPart`, `Revision`, `Operation`, `PayloadKind`, `payload_digest`,
+   `content_digest`, `DeliveryKey`, `MAX_PAYLOAD_BYTES` (and the `frame` helper) moved unchanged
+   from kyubi-business to the core's new `submission` module (contract; listed in
+   CORE_CONTRACT_MODULES). Hash domains keep their spelling. Their two refusals are the core's
+   `SubmissionError` (`Identity`, `PayloadTooLarge`, same words); `BusinessError` converts from it
+   variant for variant, so every caller keeps its error and message. native-http-json and
+   native-mtconnect no longer depend on kyubi-business.
+   Left, for the reviewer: kyubi-ingest-json and template-business still depend on kyubi-business,
+   now only for business types: the business observation record and identity, the business
+   ingest port and its errors, the page gate, and the business presentation section. kyubi-ingest-json
+   is the business submission wire (it builds the business record) and template-business the
+   business package template, so they speak the business contract the way outputs speak context.
+   Both are listed in SPOKEN_CONTRACTS (may only shrink). Option not taken: split a
+   kyubi-business-contract out of kyubi-business; kyubi-business already holds only types and
+   record kinds (its runtime is in kyubi-base and kyubi-command), so the split would be a rename.
+   The native HTTP JSON and MTConnect adapters still reach kyubi-business through
+   kyubi-ingest-json (not directly).
+2. Delivery host and features: kyubi-sink-process names no feature in production. Each kind's
+   owner gives a `DeliveryGate` (core `kinds`: capability name, label, version, `Undeclared::Refuse`
+   or `Withhold`, revisioned), read by the host through `KindOwner::gate` and `KindOwner::logs`
+   (logs from the kinds table). Rules: capability "rules", refused, and its logs (rules,
+   definitions) not opened; context: capability "context", withheld, revisioned. Same words as
+   before ("Package does not declare rules capability"; "… capability requires a supported …
+   version declaration"). `Host::new` takes the owners; they reach it through the existing run
+   context (`Pinned::capture`, the connection probe, `resend_command`); the conformance kit
+   (test-support) passes the context and rules owners. The context capability for packages moved
+   to a new output-side crate kyubi-sink-context: `enable` (was `package::enable_context`),
+   `speaks` (the reported context version) and `publication` (was `context_publication`);
+   `Backend::speaks` replaces `Backend::context_capable` (sql-sink and the MQTT wrapper derive the
+   old bool from it). kyubi-sink-process keeps the evidence contracts only as test-support
+   (conformance) and dev-dependencies.
+3. Re-exports: kyubi-context lib.rs and ports.rs (`pub use kyubi_core::*`) and mapping.rs
+   (`EngineeringRange`, `UnitOfMeasure`) are private imports now; kyubi-command business.rs no
+   longer re-exports `BusinessTarget`; kyubi-protocol (`Backoff`, `Jitter`) and the OPC UA config
+   (`Jitter`) no longer re-export the core's retry types. Importers name the owning crate.
+4. History: kyubi-history-contract holds the gap recovery record kinds (owner in kinds.toml) and
+   the planning and dedupe rules a source follows (pure); kyubi-history keeps the host side
+   (`pending_gaps`, `plan_pending`, `config_of`). kyubi-connectors and kyubi-mqtt depend on the
+   contract only; `TimeSpan` is a core time type, so kyubi-source-process depends on no history
+   crate. FEATURE_USES gains history -> history contract.
+5. Architecture (31 tests): `no_crate_re_exports_another_workspace_crate`: a core-family
+   re-export fails always; other `pub use` of a workspace crate must be in KNOWN_REEXPORTS (14
+   entries, may only shrink: the opcua and xlsx ones the reviewer named plus kyubi_process::data
+   (3), kyubi_config qualification (2), sparkplug (2), protocol (1), http-sink (1), ProcessSpec
+   (1); the reviewer counted three, the scan found these). `adapters_and_infrastructure_depend_on_no_feature_crate`:
+   adapters (native-*, installed packages, the adapter crates, sql-sink, sink-context) depend
+   on no feature crate except SPOKEN_CONTRACTS (may only shrink); infrastructure hosts (fs, wal,
+   process, config, security, protocol, sink host, source host, plant and push sources, http
+   sink) depend on none. Checked by hand that it fails for native-http-json -> kyubi-business and
+   kyubi-sink-process -> a feature contract, and that the re-export rule fails on the old
+   `BusinessTarget` line.
+Edited tests: new: kyubi-sink-process `gate_tests::gates_come_from_the_owners_the_host_is_passed`.
+Changed in how support is read, assertions unchanged: kyubi-sink-process
+`declaring_context_requires_the_host_supported_version_but_legacy_remains_valid` (reads support
+from `Gates` over that feature's owners, one capability at a time as the removed per-feature
+functions did; the
+context version rule is pushed by hand instead of `enable_context`, which moved out); kyubi-mqtt
+main.rs unit test (`speaks()` empty / not empty instead of `context_capable()`; the peers list
+extends with `speaks()` instead of pushing the same context version by hand). Import paths and
+record construction only: run_kokonoe tests (owners passed to `Pinned::capture`), kyubi-bin
+open_records and old_site_delivery (history contract owners), kyubi-business, kyubi-command,
+kyubi-gateway, kyubi-ingest-json, native-http-json tests (submission paths), kyubi-connectors
+opcua_config, history_probe, setup_browse, kyubi-history(-contract) tests (moved with their
+code), kyubi-kafka, kyubi-mqtt installed/kokonoe tests, kyubi-sink-process installed
+(owners), kyubi-sink-context tests/publication.rs (moved from kyubi-sink-process),
+kyubi-source-process session.
+Affected run (79 crates): fmt ok, clippy ok, architecture ok (31), Rust tests 2,343 passed, 1
+failed: the storage refusal (kyubi-base
+`run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked`).
+Web: typecheck, lint, build and 147 vitest tests passed; Cypress e2e not run here (its binary
+download is refused by this container's network policy). `AFFECTED RUN FAILED: base origin/main,
+79 crates, head e3ebef9` for those two only.
+
 ### Next (not done yet)
-1. The must-fixes above (item 3 first), then 3d leaves, adapter contract; then 3e.
+1. 3d leaves, adapter contract (kokonoe_position and the submission module go with it); then 3e.
