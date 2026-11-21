@@ -271,3 +271,157 @@ fn wide_site_selection_requires_named_denormalization_and_uses_declared_referenc
                 .any(|p| matches!(p,kyubi_sql_sink::Param::Text(value) if value=="tank"))
     }));
 }
+
+/// The context tables' references are real FOREIGN KEY constraints: rendered for every SQL
+/// profile, and, with `KYUBI_TEST_POSTGRES_PSQL` set to a psql command (for example
+/// `podman exec -i pg psql -U fixture -d kyubi`), created on a real Postgres, filled from the
+/// fixture's sealed context, read back from information_schema and joined.
+#[test]
+fn context_references_are_real_foreign_keys() {
+    let layout = Layout::parse(include_str!("../layouts/context.toml")).unwrap();
+    for profile in [
+        include_str!("../../../connectors/native-postgres/sql.toml"),
+        include_str!("../../../connectors/native-mysql/sql.toml"),
+        include_str!("../../../connectors/native-sqlserver/sql.toml"),
+        include_str!("../../../connectors/native-timescaledb/profile.toml"),
+        include_str!("../../../connectors/native-mariadb/profile.toml"),
+    ] {
+        // A profile file holds its plan under [sql]; sql.toml is the plan itself.
+        let value: toml::Table = toml::from_str(profile).unwrap();
+        let plan: SqlPlan = match value.get("sql") {
+            Some(sql) => sql.clone().try_into().unwrap(),
+            None => toml::from_str(profile).unwrap(),
+        };
+        let links = context_layout::foreign_keys(&layout, "fixture", &plan).unwrap();
+        assert_eq!(links.left_out, Vec::<String>::new());
+        let ddl = context_layout::prepare(&layout, "fixture", &plan)
+            .unwrap()
+            .join("\n");
+        for wanted in [
+            "fixture_assets_ids",
+            "FOREIGN KEY (log,parent) REFERENCES fixture_assets_ids (log,id)",
+            "FOREIGN KEY (log,asset) REFERENCES fixture_assets_ids (log,id)",
+        ] {
+            assert!(ddl.contains(wanted), "{wanted} missing from\n{ddl}");
+        }
+    }
+    // Off when the layout turns it off: the same DDL as before.
+    let mut off = layout.clone();
+    off.foreign_keys = false;
+    let plan: SqlPlan =
+        toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+    assert!(
+        !context_layout::prepare(&off, "fixture", &plan)
+            .unwrap()
+            .join("")
+            .contains("FOREIGN KEY")
+    );
+
+    let Some(psql) = std::env::var_os("KYUBI_TEST_POSTGRES_PSQL") else {
+        eprintln!("SKIP real Postgres: KYUBI_TEST_POSTGRES_PSQL is not set");
+        return;
+    };
+    let mut plan = plan;
+    plan.values = kyubi_sql_sink::values::ValuePlan::Bound {
+        placeholder: "?".into(),
+    };
+    let literal = |p: &kyubi_sql_sink::Param| match p {
+        kyubi_sql_sink::Param::Null => "NULL".to_owned(),
+        kyubi_sql_sink::Param::Text(s) => format!("'{}'", s.replace('\'', "''")),
+        kyubi_sql_sink::Param::Integer(i) => i.to_string(),
+        kyubi_sql_sink::Param::Unsigned(u) => u.to_string(),
+        kyubi_sql_sink::Param::Float(f) => f.to_string(),
+        kyubi_sql_sink::Param::Bool(b) => b.to_string(),
+    };
+    let bound = |q: &str, params: &[kyubi_sql_sink::Param]| {
+        let mut out = String::new();
+        let mut it = params.iter();
+        for c in q.chars() {
+            if c == '?' {
+                out.push_str(&literal(it.next().unwrap()));
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    };
+    let mut script = vec!["\\set ON_ERROR_STOP on".to_owned(), "BEGIN;".to_owned()];
+    script.extend(
+        context_layout::prepare(&layout, "fixture", &plan)
+            .unwrap()
+            .into_iter()
+            .map(|q| format!("{q};")),
+    );
+    let log = kyubi_core::testing::sample_log();
+    for envelope in kyubi_context_contract::testing::evidence() {
+        let row = Row::from_envelope(&log, &envelope).unwrap();
+        for (q, p) in context_layout::statements(&layout, "fixture", &plan, &row).unwrap() {
+            script.push(format!("{};", bound(&q, &p)));
+        }
+    }
+    script.push("COMMIT;".into());
+    // The constraints as Postgres holds them, and the model back through them.
+    script.push("SELECT DISTINCT 'FK|' || tc.table_name || '|' || kcu.column_name || '|' || ccu.table_name FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON kcu.constraint_name=tc.constraint_name JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name=tc.constraint_name WHERE tc.constraint_type='FOREIGN KEY' AND kcu.column_name<>'log' ORDER BY 1;".into());
+    script
+        .push("SELECT 'REF|' || COUNT(*) FROM information_schema.referential_constraints;".into());
+    script.push("SELECT 'JOIN|' || COUNT(*) FROM fixture_points p JOIN fixture_assets_ids i ON i.log=p.log AND i.id=p.asset;".into());
+    let words: Vec<_> = psql.to_str().unwrap().split_whitespace().collect();
+    let mut child = std::process::Command::new(words[0])
+        .args(&words[1..])
+        .args(["-At", "-v", "ON_ERROR_STOP=1"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    use std::io::Write;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(script.join("\n").as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{}\n{}",
+        text,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    eprintln!("{text}");
+    for wanted in [
+        "FK|fixture_assets|id|fixture_assets_ids",
+        "FK|fixture_parts|id|fixture_parts_ids",
+        "FK|fixture_parts|parent|fixture_assets_ids",
+        "FK|fixture_parts|child|fixture_assets_ids",
+        "FK|fixture_points|id|fixture_points_ids",
+        "FK|fixture_points|asset|fixture_assets_ids",
+    ] {
+        assert!(
+            text.lines().any(|l| l == wanted),
+            "{wanted} not in information_schema:\n{text}"
+        );
+    }
+    let joined: u64 = text
+        .lines()
+        .find_map(|l| l.strip_prefix("JOIN|"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(
+        joined > 0,
+        "no point joined its asset through the identity table"
+    );
+    // A row naming an asset no row ever had is refused by the database itself.
+    let refused = std::process::Command::new(words[0])
+        .args(&words[1..])
+        .args(["-At", "-v", "ON_ERROR_STOP=1", "-c", "INSERT INTO fixture_points_ids (log,id) VALUES ('x','dangling'); INSERT INTO fixture_points (log,id,version,edition,valid_from,signature,asset) VALUES ('x','dangling','1','1',0,'s','nobody')"])
+        .output()
+        .unwrap();
+    let why = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        !refused.status.success() && why.contains("foreign key"),
+        "a dangling reference was kept: {why}"
+    );
+}

@@ -104,6 +104,13 @@ pub struct Layout {
     pub influx: Influx,
     #[serde(default)]
     pub context: Vec<crate::context_layout::Table>,
+    /// Real FOREIGN KEY constraints for the context tables (identity tables, see
+    /// `context_layout::prepare`), where the profile's `context_prepare` takes them.
+    #[serde(default = "foreign_keys_on")]
+    pub foreign_keys: bool,
+}
+fn foreign_keys_on() -> bool {
+    true
 }
 fn invalid(message: impl Into<String>) -> Error {
     Error::Detail(format!("Layout: {}", message.into()))

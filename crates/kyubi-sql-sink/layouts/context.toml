@@ -152,7 +152,7 @@ kind = "kind"
 [[context]]
 entity = "part"
 keys = ["log", "id", "version"]
-types = {log="identity_log", id="identity_log", version="identity_log", edition="short_text", valid_from="clock", valid_to="clock", signature="short_text", parent="short_text", child="short_text"}
+types = {log="identity_log", id="identity_log", version="identity_log", edition="short_text", valid_from="clock", valid_to="clock", signature="short_text", parent="identity_ref", child="identity_ref"}
 references = {parent="asset", child="asset"}
 
 table = "{table}_parts"
@@ -171,7 +171,7 @@ child = "child"
 [[context]]
 entity = "point"
 keys = ["log", "id", "version"]
-types = {log="identity_log", id="identity_log", version="identity_log", edition="short_text", valid_from="clock", valid_to="clock", signature="short_text", asset="short_text", label="text", measure="text", unit="text", sort="text"}
+types = {log="identity_log", id="identity_log", version="identity_log", edition="short_text", valid_from="clock", valid_to="clock", signature="short_text", asset="identity_ref", label="text", measure="text", unit="text", sort="text"}
 references = {asset="asset"}
 
 table = "{table}_points"

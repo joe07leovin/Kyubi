@@ -11,7 +11,7 @@ catalog_aliases = { integer="int", numeric="decimal", boolean="tinyint", bool="t
 catalog_widening = { varchar=["text","mediumtext","longtext"], text=["mediumtext","longtext"], int=["bigint"] }
 evidence_columns = {log_id="identity_log",position="position",evidence="text"}
 version_query = "SELECT VERSION()"
-context_prepare = "CREATE TABLE IF NOT EXISTS {context_table} ({context_definitions}, PRIMARY KEY({context_keys})) ENGINE=InnoDB"
+context_prepare = "CREATE TABLE IF NOT EXISTS {context_table} ({context_definitions}, PRIMARY KEY({context_keys}){context_foreign_keys}) ENGINE=InnoDB"
 prepare = ["SET SESSION sql_mode=CONCAT(@@sql_mode,',NO_BACKSLASH_ESCAPES')", "CREATE TABLE IF NOT EXISTS {table} (log_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, position VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, evidence LONGTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL, PRIMARY KEY(log_id,position)) ENGINE=InnoDB", "CREATE TABLE IF NOT EXISTS {readings} ({definitions}, PRIMARY KEY({keys})) ENGINE=InnoDB"]
 put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ({log},{position},{evidence}) ON DUPLICATE KEY UPDATE log_id=log_id", "INSERT INTO {readings} ({columns}) VALUES ({values}) ON DUPLICATE KEY UPDATE {identity_log}={identity_log}"]
 begin = "START TRANSACTION"
@@ -35,6 +35,8 @@ placeholder = "?"
 
 [types]
 identity_log = "VARCHAR(128) NOT NULL"
+# A reference to another context entity: the id type, nullable, so a FOREIGN KEY holds.
+identity_ref = "VARCHAR(128)"
 position = "VARCHAR(20) NOT NULL"
 record_kind = "INT NOT NULL"
 code = "INT"

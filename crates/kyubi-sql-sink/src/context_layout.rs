@@ -315,6 +315,126 @@ pub fn documents(
     }
     Ok(output)
 }
+/// One entity's identity table: every id the entity has had, one row each, so a versioned
+/// row and a reference can both point at it with a real FOREIGN KEY.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Identity {
+    /// Physical table name.
+    pub table: String,
+    /// Log column.
+    pub log: String,
+    /// Its SQL type.
+    pub log_type: String,
+    /// Id column.
+    pub id: String,
+    /// Its SQL type.
+    pub id_type: String,
+}
+/// The foreign keys a layout gets from a profile: identity tables by entity, FOREIGN KEY
+/// clauses by referencing entity, and each link left out with its reason.
+#[derive(Debug, Default)]
+pub struct Links {
+    /// Identity tables by entity.
+    pub identities: BTreeMap<String, Identity>,
+    /// FOREIGN KEY clauses by referencing entity.
+    pub clauses: BTreeMap<String, Vec<String>>,
+    /// Links left out, each with its reason.
+    pub left_out: Vec<String>,
+}
+fn plain_type(sql: &str) -> String {
+    sql.trim()
+        .trim_end_matches("NOT NULL")
+        .trim()
+        .to_ascii_uppercase()
+}
+/// Work out the identity tables and FOREIGN KEY clauses. Off (empty) when the layout turns
+/// them off or the profile's `context_prepare` has no `{context_foreign_keys}` place. Only
+/// tables Kyubi creates get them; a reference whose column type differs from the target id's
+/// (some databases need identical types) is left out with its reason.
+pub fn foreign_keys(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Links, Error> {
+    let mut links = Links::default();
+    let takes = plan
+        .context_prepare
+        .as_deref()
+        .is_some_and(|t| t.contains("{context_foreign_keys}"));
+    if !layout.foreign_keys || !takes {
+        return Ok(links);
+    }
+    let created: Vec<_> = layout.context.iter().filter(|t| !t.existing).collect();
+    let by_entity: BTreeMap<_, _> = layout
+        .context
+        .iter()
+        .map(|t| (t.entity.as_str(), t))
+        .collect();
+    let sql = |table: &Table, role: &str| -> Result<String, Error> {
+        plan.types
+            .get(table.type_key(role))
+            .cloned()
+            .ok_or(Error::Protocol)
+    };
+    let mut entities: BTreeSet<&str> = created.iter().map(|t| t.entity.as_str()).collect();
+    for table in &created {
+        entities.extend(table.references.values().map(String::as_str));
+    }
+    for entity in entities {
+        let Some(table) = by_entity.get(entity) else {
+            continue;
+        };
+        let (Some(log), Some(id)) = (table.columns.get("log"), table.columns.get("id")) else {
+            links
+                .left_out
+                .push(format!("{entity}: its table has no log and id columns"));
+            continue;
+        };
+        let name = format!("{}_ids", table.name(base)?);
+        crate::table(&name)?;
+        links.identities.insert(
+            entity.to_owned(),
+            Identity {
+                table: name,
+                log: log.clone(),
+                log_type: sql(table, "log")?,
+                id: id.clone(),
+                id_type: sql(table, "id")?,
+            },
+        );
+    }
+    for table in &created {
+        let mut clauses = Vec::new();
+        if let Some(own) = links.identities.get(&table.entity) {
+            clauses.push(format!(
+                "FOREIGN KEY ({},{}) REFERENCES {} ({},{})",
+                table.key("log")?,
+                table.key("id")?,
+                own.table,
+                own.log,
+                own.id
+            ));
+        }
+        for (role, target) in &table.references {
+            let Some(identity) = links.identities.get(target) else {
+                continue;
+            };
+            if plain_type(&sql(table, role)?) != plain_type(&identity.id_type) {
+                links.left_out.push(format!(
+                    "{}.{role}: its type differs from {target}'s id type",
+                    table.entity
+                ));
+                continue;
+            }
+            clauses.push(format!(
+                "FOREIGN KEY ({},{}) REFERENCES {} ({},{})",
+                table.key("log")?,
+                table.key(role)?,
+                identity.table,
+                identity.log,
+                identity.id
+            ));
+        }
+        links.clauses.insert(table.entity.clone(), clauses);
+    }
+    Ok(links)
+}
 /// Render dialect-owned creation statements without making a network request.
 pub fn prepare(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Vec<String>, Error> {
     plan.identifiers(layout, base)?;
@@ -329,7 +449,37 @@ pub fn prepare(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Vec<String
             ));
         }
     }
+    let links = foreign_keys(layout, base, plan)?;
+    for identity in links.identities.values() {
+        if !names.insert(identity.table.clone()) {
+            return Err(Error::Detail(format!(
+                "Context identity table {} collides with another table",
+                identity.table
+            )));
+        }
+    }
     let mut statements = Vec::new();
+    // Identity tables first: every versioned table and every reference points at one.
+    for identity in links.identities.values() {
+        statements.push(render(
+            template,
+            &BTreeMap::from([
+                ("context_table".into(), identity.table.clone()),
+                (
+                    "context_definitions".into(),
+                    format!(
+                        "{} {},{} {}",
+                        identity.log, identity.log_type, identity.id, identity.id_type
+                    ),
+                ),
+                (
+                    "context_keys".into(),
+                    format!("{},{}", identity.log, identity.id),
+                ),
+                ("context_foreign_keys".into(), String::new()),
+            ]),
+        )?);
+    }
     for table in &layout.context {
         if table.existing {
             continue;
@@ -346,6 +496,11 @@ pub fn prepare(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Vec<String
             })
             .collect::<Result<Vec<_>, Error>>()?
             .join(",");
+        let constraints: String = links
+            .clauses
+            .get(&table.entity)
+            .map(|clauses| clauses.iter().map(|c| format!(", {c}")).collect())
+            .unwrap_or_default();
         statements.push(render(
             template,
             &BTreeMap::from([
@@ -360,8 +515,69 @@ pub fn prepare(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Vec<String
                         .collect::<Result<Vec<_>, Error>>()?
                         .join(","),
                 ),
+                ("context_foreign_keys".into(), constraints),
             ]),
         )?);
+    }
+    Ok(statements)
+}
+/// Every id a created table's rows carry or their references name, into its entity's identity
+/// table (once: INSERT ... WHERE NOT EXISTS), before the rows that point at it.
+fn identity_rows(
+    layout: &Layout,
+    base: &str,
+    plan: &SqlPlan,
+    log: &str,
+    snapshot: &Snapshot,
+) -> Result<Vec<(String, Vec<Param>)>, Error> {
+    let links = foreign_keys(layout, base, plan)?;
+    if links.identities.is_empty() {
+        return Ok(vec![]);
+    }
+    let mut ids: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    let closed = &snapshot.closed;
+    for table in layout.context.iter().filter(|t| !t.existing) {
+        let rows = members(table, snapshot)?
+            .into_iter()
+            .chain(closed.iter().filter(|r| r.entity == table.entity).cloned());
+        for row in rows {
+            if links.identities.contains_key(&table.entity) {
+                ids.entry(table.entity.as_str())
+                    .or_default()
+                    .insert(row.id.clone());
+            }
+            let values = selected_values(table, log, &row, snapshot)?;
+            for (role, target) in &table.references {
+                if !links.identities.contains_key(target) {
+                    continue;
+                }
+                if let Some(Value::String(id)) = values.get(role)
+                    && !id.is_empty()
+                {
+                    ids.entry(target.as_str()).or_default().insert(id.clone());
+                }
+            }
+        }
+    }
+    let mut statements = Vec::new();
+    for (entity, entity_ids) in ids {
+        let identity = &links.identities[entity];
+        for id in entity_ids {
+            let mut b = Binder::new(plan);
+            let (l1, i1) = (
+                b.value(Param::Text(log.to_owned()))?,
+                b.value(Param::Text(id.clone()))?,
+            );
+            let (l2, i2) = (
+                b.value(Param::Text(log.to_owned()))?,
+                b.value(Param::Text(id))?,
+            );
+            let (t, lc, ic) = (&identity.table, &identity.log, &identity.id);
+            statements.push((
+                format!("INSERT INTO {t} ({lc},{ic}) SELECT {l1},{i1} WHERE NOT EXISTS (SELECT 1 FROM {t} WHERE {lc}={l2} AND {ic}={i2})"),
+                b.params,
+            ));
+        }
     }
     Ok(statements)
 }
@@ -385,7 +601,7 @@ pub fn statements(
     snapshot
         .validate()
         .map_err(|error| Error::Detail(error.to_string()))?;
-    let mut statements = Vec::new();
+    let mut statements = identity_rows(layout, base, plan, &row.log, snapshot)?;
     for table in &layout.context {
         let name = table.name(base)?;
         if table.existing

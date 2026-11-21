@@ -59,3 +59,23 @@ capability continue receiving their original record types only.
 
 Broker context names come from `config/publication-layout.toml`. Kafka uses its
 separate context stream, preserving the sealed-evidence topic representation.
+
+## Foreign keys
+
+The context tables Kyubi creates carry real FOREIGN KEY constraints (layout option
+`foreign_keys`, on by default). Because each table keeps every version of a meaning, an id is
+not unique in it; so each entity also gets an identity table, `<table>_ids (log, id)`, one row
+per id ever seen. Every versioned row points at its own identity row, and every reference
+(`fixture_parts.parent`, `fixture_points.asset`) at the target's:
+
+```sql
+SELECT tc.table_name, kcu.column_name, ccu.table_name AS points_at
+FROM information_schema.table_constraints tc
+JOIN information_schema.key_column_usage kcu USING (constraint_name)
+JOIN information_schema.constraint_column_usage ccu USING (constraint_name)
+WHERE tc.constraint_type = 'FOREIGN KEY' AND kcu.column_name <> 'log';
+```
+
+A row naming an id no row ever had is refused by the database. Tables you own (`existing`) and
+tables created before this version keep their shape; set `foreign_keys = false` in the layout
+for the earlier DDL.
