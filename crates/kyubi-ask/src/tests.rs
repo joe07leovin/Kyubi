@@ -446,6 +446,24 @@ fn chat(url: &str, stream: bool) -> Profile {
     .unwrap()
 }
 
+#[test]
+fn local_cold_timeout_applies_once_across_provider_instances() {
+    let url = "http://127.0.0.1:18372/v1/chat/completions";
+    let make = || {
+        let mut profile = chat(url, true);
+        if let Profile::Chat {
+            cold_timeout_seconds,
+            ..
+        } = &mut profile
+        {
+            *cold_timeout_seconds = std::num::NonZeroU64::new(300);
+        }
+        HttpDrafter::new("local", profile, &Key, 1 << 20, 1 << 16).unwrap()
+    };
+    assert_eq!(make().next_timeout_seconds(120), 300);
+    assert_eq!(make().next_timeout_seconds(120), 120);
+}
+
 #[tokio::test]
 async fn a_local_chat_server_streams_a_grammar_forced_answer() {
     let events = [
