@@ -121,6 +121,17 @@ design-system gate; the load, hostile and rebuild tests; the tutorial followed.
   link ("every link holds from record N"), never reported as broken.
 - Record kinds are shown in plant words (Readings, Gaps, Source starts and stops); a kind the
   screen does not know shows as the log names it.
+- Writes: Kyubi's program may depend on neither the gateway nor the command crate
+  (architecture test), so the screens read the gateway's own sealed write log through the
+  shared log reader, and its points from its settings file. The point's shape moved from the
+  gateway into kyubi-config (`gateway::WritePoint`), used by both; the gateway's rules about a
+  point stay in the gateway (`PointRules`). The screens read only the edge, write folder, points
+  and approvers of that file, never its credentials or launches. The screens find it through one
+  setting, `gateway` in config/screens.toml (empty: no writes on this box).
+- Writes are read only: the design's Approve and Refuse buttons are not built (the brief: no
+  write path; approving stays with the gateway's approvers). The page says so.
+- A write log names a request's limits only by digest; the limits shown are the gateway's
+  current settings.
 - A clean stop and start (Closed, then Opened) is not a reconnect; a reopen after Failed, Read
   failed or Still down is.
 - Read sides live in the screen role beside the trend side unless one needs a crate of its own;
@@ -189,3 +200,21 @@ Step 4, Machines (built):
 - Web: the site's machine table shows From and Last reading.
 - Tests: `machine_inventory` names each source once; the port test seals a reading for a
   machine's signal and gets it back as the machine's last reading; Vitest site test.
+
+Step 5, Writes (built):
+- kyubi-screen-reads module writes, on the gateway's write log: requests waiting (until
+  reviewed or expired), the last writes newest first with how each ended (refused at review,
+  sent, refused by the device, not sent, result unknown, read back and confirmed, a person must
+  check), caps `[writes]` in config/screens.toml; tests for waiting/expiry/rejection, outcomes
+  and caps.
+- kyubi-config/src/gateway.rs: the shared point shape and a reader of the declared points that
+  keeps nothing secret (test); kyubi-gateway uses it, all its tests pass.
+- Look `writes` -> WritesView { points with limits, approvers, waiting, last, not_kept }; the
+  screen role follows the write log on the same thread as the raw log. Port test
+  `writes_are_answered_from_the_gateway_settings_and_its_write_log_read_only` (a gateway file
+  beside the configuration, a sealed request: answered; the password reference never appears).
+- Web: the Writes tab opens (no longer "soon"): the policy line, writable points with their
+  limits, requests waiting with who asked, when, expiry and why, the last writes with how each
+  ended; no button approves or sends. A box without a gateway says so in one line.
+- Tests: kyubi-config, kyubi-gateway, kyubi-screen-reads (12), role-screen (35), engine-api,
+  front-door pass; Vitest 26 files, 175 passed | 4 skipped; lint and tsc clean.

@@ -9,7 +9,7 @@ use std::time::Duration;
 use anyhow::Context as _;
 use kyubi_core::Envelope;
 use kyubi_profiler::read::{Feed, Follower};
-use kyubi_screen_reads::{FlowSettings, Flows, Kept};
+use kyubi_screen_reads::{FlowSettings, Flows, Kept, WriteSettings, Writes};
 
 /// Every read side the follower feeds.
 pub(crate) struct Sides {
@@ -27,6 +27,8 @@ impl Feed for Sides {
 /// The read sides and their follower thread.
 pub(crate) struct ScreenReads {
     sides: RwLock<Sides>,
+    /// From the write gateway's own log, when this box has one.
+    writes: RwLock<Writes>,
 }
 
 impl ScreenReads {
@@ -37,16 +39,21 @@ impl ScreenReads {
     pub(crate) fn start(
         config: &Path,
         log: kyubi_core::LogId,
-        flows: FlowSettings,
-        refresh: Duration,
-        page: kyubi_core::Limit,
+        write_dir: Option<std::path::PathBuf>,
+        screens: &crate::front_door::Screens,
         stop: mpsc::Receiver<()>,
     ) -> anyhow::Result<Arc<Self>> {
+        let refresh = Duration::from_millis(screens.refresh_ms.get());
+        let page = kyubi_core::Limit::new(
+            u32::try_from(screens.follow_records.get()).unwrap_or(u32::MAX),
+        )?;
+        let (flows, writes): (FlowSettings, WriteSettings) = (screens.flows, screens.writes);
         let reads = Arc::new(Self {
             sides: RwLock::new(Sides {
                 flows: Flows::new(flows),
                 kept: Kept::new(log),
             }),
+            writes: RwLock::new(Writes::new(writes)),
         });
         let policy = kyubi_base::settings::effective(config)?;
         let dir = kyubi_base::log_view::log_dir(config, None);
@@ -59,6 +66,8 @@ impl ScreenReads {
                 };
                 let mut reader = None;
                 let mut follower = Follower::default();
+                let mut write_reader = None;
+                let mut write_follower = Follower::default();
                 loop {
                     if reader.is_none() {
                         reader = kyubi_base::log_view::open_with_policy(&dir, policy.storage).ok();
@@ -77,6 +86,20 @@ impl ScreenReads {
                             caught_up = step.caught_up;
                         }
                     }
+                    if let Some(write_dir) = &write_dir {
+                        if write_reader.is_none() {
+                            write_reader =
+                                kyubi_base::log_view::open_with_policy(write_dir, policy.storage)
+                                    .ok();
+                        }
+                        if let Some(reader) = &write_reader
+                            && let Ok(mut writes) = reads.writes.write()
+                            && let Ok(step) =
+                                runtime.block_on(write_follower.advance(&mut *writes, reader, page))
+                        {
+                            caught_up &= step.caught_up;
+                        }
+                    }
                     drop(reads);
                     let wait = if caught_up { refresh } else { Duration::ZERO };
                     match stop.recv_timeout(wait) {
@@ -87,6 +110,11 @@ impl ScreenReads {
             })
             .context("cannot start the screens' read sides")?;
         Ok(reads)
+    }
+
+    /// Read the writes side under its lock.
+    pub(crate) fn with_writes<T>(&self, read: impl FnOnce(&Writes) -> T) -> Option<T> {
+        self.writes.read().ok().map(|writes| read(&writes))
     }
 
     /// Read the sides under their lock.

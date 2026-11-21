@@ -133,18 +133,38 @@ describe('Site tabs', () => {
     expect(screen.getByText(k.brokenShort(12))).toBeTruthy();
   });
 
-  it('shows an output, the sealed log, and Writes once, marked soon', async () => {
+  it('shows an output, the sealed log, and the writes with their limits, waiting requests and last writes', async () => {
     window.location.hash = '#/site?tab=out';
-    const { node } = engineFor({ 'look:sources': ok(site) }, <SiteScreen />);
-    render(node);
+    const w = en.writes;
+    const writes = {
+      points: [{ alias: 'speed-sp', source: 'pump-1', address: 'pump-1/speed_sp', minimum: -100, maximum: 100, max_step: 10, ttl_ms: 600_000 }],
+      approvers: 1,
+      waiting: [{ id: 'w-3', source: 'pump-1', address: 'pump-1/speed_sp', value: -5, by: 'consumer-a', at_ms: AT, expires_ms: AT + 600_000, reason: 'slow down' }],
+      last: [{ id: 'w-1', source: 'pump-1', address: 'pump-1/speed_sp', value: 40, outcome: 'confirmed', at_ms: AT - 60_000 }],
+      not_kept: 0,
+    };
+    const { node } = engineFor({ 'look:sources': ok(site), 'look:writes': ok(writes) }, <SiteScreen />);
+    const { container } = render(node);
     expect(await screen.findByRole('heading', { level: 2, name: /plant-history/ })).toBeTruthy();
     expect(screen.getByText('40')).toBeTruthy();
     const tabs = screen.getByRole('group', { name: t.sections });
     fireEvent.click(within(tabs).getByRole('button', { name: t.tabs.kept }));
     expect(await screen.findByText(en.source.kept.bytes(1024))).toBeTruthy();
-    const writes = within(tabs).getByRole('button', { name: `${t.tabs.writes}${t.soon}` });
-    expect(writes.getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(writes);
-    expect(window.location.hash).not.toContain('tab=writes');
+    fireEvent.click(within(tabs).getByRole('button', { name: t.tabs.writes }));
+    expect(window.location.hash).toContain('tab=writes');
+    expect(await screen.findByText(w.policy(1))).toBeTruthy();
+    expect(screen.getByText(w.limits(-100, 100, 10))).toBeTruthy();
+    expect(screen.getByText(w.set('pump-1 pump-1/speed_sp', -5))).toBeTruthy();
+    expect(screen.getByText(w.outcomes.confirmed)).toBeTruthy();
+    // Read only: nothing on the page approves or sends a write.
+    expect(screen.queryByRole('button', { name: /approve|refuse|send/i })).toBeNull();
+    expectAccessible(container);
+  });
+
+  it('says plainly when no point may be written from this box', async () => {
+    window.location.hash = '#/site?tab=writes';
+    const { node } = engineFor({ 'look:sources': ok(site), 'look:writes': ok({ points: [], approvers: 0, waiting: [], last: [], not_kept: 0 }) }, <SiteScreen />);
+    render(node);
+    expect(await screen.findByText(en.writes.none)).toBeTruthy();
   });
 });

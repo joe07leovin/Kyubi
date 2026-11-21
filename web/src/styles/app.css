@@ -970,3 +970,9 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 /* The sealed log's newest record: its id, and its hash on its own line, wrapped. */
 .kept-head { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .kept-hash { overflow-wrap: anywhere; font: var(--type-caption); color: var(--text-muted); }
+/* Writes: the policy in one line, the requests and writes one per row. */
+.writes-policy { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+.writes-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.writes-list li { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: baseline; }
+.writes-limits { display: block; }
+

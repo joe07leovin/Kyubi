@@ -930,5 +930,42 @@
       "operator",
       "viewer"
     ]
+  },
+  "writes": {
+    "approvers": 1,
+    "last": [
+      {
+        "address": null,
+        "at_ms": 1799999000000,
+        "id": "w-1",
+        "outcome": "manual_check",
+        "source": null,
+        "value": null
+      }
+    ],
+    "not_kept": 0,
+    "points": [
+      {
+        "address": "pump-1/speed_sp",
+        "alias": "speed-sp",
+        "max_step": 10,
+        "maximum": 100,
+        "minimum": -100,
+        "source": "pump-1",
+        "ttl_ms": 30000
+      }
+    ],
+    "waiting": [
+      {
+        "address": "pump-1/speed_sp",
+        "at_ms": 1800000000000,
+        "by": "consumer-a",
+        "expires_ms": 1800000030000,
+        "id": "w-3",
+        "reason": "slow down",
+        "source": "pump-1",
+        "value": -5
+      }
+    ]
   }
 }

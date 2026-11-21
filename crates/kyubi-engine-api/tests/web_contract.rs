@@ -222,6 +222,7 @@ fn samples() -> serde_json::Value {
             KeptView { records: 3, kinds: vec![], head: None, check: ChainCheck::Broken { at: 2, reason: "previous hash mismatch".into() } },
             KeptView { records: 0, kinds: vec![], head: None, check: ChainCheck::Empty },
         ],
+        "writes": WritesView { points: vec![WritablePoint { alias: "speed-sp".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), minimum: -100, maximum: 100, max_step: 10, ttl_ms: 30_000 }], approvers: 1, waiting: vec![WaitingWrite { id: "w-3".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), value: -5, by: "consumer-a".into(), at_ms: 1_800_000_000_000, expires_ms: 1_800_000_030_000, reason: "slow down".into() }], last: vec![LastWrite { id: "w-1".into(), source: None, address: None, value: None, outcome: WriteOutcome::ManualCheck, at_ms: 1_799_999_000_000 }], not_kept: 0 },
         "trend_query": LookQuery::Trend { signals: vec![SignalRef { source: "press-1".into(), address: "D:100".into() }], from_ms: 1_800_000_000_000, to_ms: 1_800_003_600_000, points: std::num::NonZeroUsize::new(60).unwrap() },
         "viewer": ViewerView { person: Some("engineer".into()), role: Some("operator".into()), roles: vec!["operator".into(), "viewer".into()] },
         "setup_change": SetupChange { resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },

@@ -19,6 +19,7 @@ import type {
   SetupChoices,
   FlowsView,
   KeptView,
+  WritesView,
   SetupDraftView,
   SetupEdit,
   SourcesView,
@@ -130,6 +131,10 @@ export class Client {
 
   viewer(signal: AbortSignal | null = null): Promise<ViewerView> {
     return this.look({ operation: 'viewer' }, d.viewerView, signal);
+  }
+
+  writes(signal: AbortSignal | null = null): Promise<WritesView> {
+    return this.look({ operation: 'writes' }, d.writesView, signal);
   }
 
   kept(signal: AbortSignal | null = null): Promise<KeptView> {

@@ -35,6 +35,9 @@ describe('the engine contract', () => {
     expect(flows.outputs[0]?.sends.targets[0]?.value).toBe('plant/cork');
     expect(contract.kept.map((k) => d.decode(d.keptView, k).check.state)).toEqual(['holds', 'broken', 'empty']);
     expect(d.decode(d.keptView, contract.kept[0]).head?.id).toBe(3);
+    const writes = d.decode(d.writesView, contract.writes);
+    expect(writes.waiting[0]?.value).toBe(-5);
+    expect(writes.last[0]?.outcome).toBe('manual_check');
   });
   it('sends requests in exactly the engine shapes', async () => {
     const fake = fakeEngine({

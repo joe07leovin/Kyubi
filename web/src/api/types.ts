@@ -228,6 +228,7 @@ export type LookQuery =
   | { readonly operation: 'setup_choices' }
   | { readonly operation: 'flows' }
   | { readonly operation: 'kept' }
+  | { readonly operation: 'writes' }
   | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
   | { readonly operation: 'rule'; readonly id: string };
@@ -380,6 +381,13 @@ export interface SendTarget { readonly label: string; readonly value: string }
 export interface OutputSends { readonly shapes: readonly string[]; readonly targets: readonly SendTarget[]; readonly batch_records: number | null }
 export interface OutputFlowView { readonly output: string; readonly records_per_second: number | null; readonly acknowledged: number | null; readonly sends: OutputSends }
 export interface FlowsView { readonly at_ms: number; readonly sources: readonly SourceFlowView[]; readonly outputs: readonly OutputFlowView[]; readonly not_tracked: number }
+
+/** Writes on this box (write gateway settings and its sealed write log); read only. */
+export interface WritablePoint { readonly alias: string; readonly source: string; readonly address: string; readonly minimum: number; readonly maximum: number; readonly max_step: number; readonly ttl_ms: number }
+export interface WaitingWrite { readonly id: string; readonly source: string; readonly address: string; readonly value: number; readonly by: string; readonly at_ms: number; readonly expires_ms: number; readonly reason: string }
+export type WriteOutcome = 'rejected' | 'sent' | 'refused' | 'not_sent' | 'uncertain' | 'confirmed' | 'manual_check';
+export interface LastWrite { readonly id: string; readonly source: string | null; readonly address: string | null; readonly value: number | null; readonly outcome: WriteOutcome; readonly at_ms: number }
+export interface WritesView { readonly points: readonly WritablePoint[]; readonly approvers: number; readonly waiting: readonly WaitingWrite[]; readonly last: readonly LastWrite[]; readonly not_kept: number }
 
 /** The sealed log's own account (log account read side). */
 export type ChainCheck = { readonly state: 'empty' } | { readonly state: 'holds'; readonly from: number } | { readonly state: 'broken'; readonly at: number; readonly reason: string };

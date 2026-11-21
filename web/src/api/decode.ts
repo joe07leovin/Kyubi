@@ -23,7 +23,7 @@ import type {
   Review,
   ScreenSettings,
   AdapterChoice,
-  FlowsView, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  FlowsView, WritesView, WritablePoint, WaitingWrite, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -337,6 +337,14 @@ const chainCheck: Decoder<ChainCheck> = (value, path) => {
       throw new ShapeError(`${path}.state`);
   }
 };
+
+export const writesView = object<WritesView>({
+  points: list(object<WritablePoint>({ alias: text, source: text, address: text, minimum: count, maximum: count, max_step: count, ttl_ms: count })),
+  approvers: count,
+  waiting: list(object<WaitingWrite>({ id: text, source: text, address: text, value: count, by: text, at_ms: count, expires_ms: count, reason: text })),
+  last: list(object<LastWrite>({ id: text, source: nullable(text), address: nullable(text), value: nullable(count), outcome: oneOf<WriteOutcome>(['rejected', 'sent', 'refused', 'not_sent', 'uncertain', 'confirmed', 'manual_check']), at_ms: count })),
+  not_kept: count,
+});
 
 export const keptView = object<KeptView>({
   records: count,

@@ -295,6 +295,8 @@ pub enum LookQuery {
     Flows {},
     /// The sealed log's own account: records by kind, the head, the chain check.
     Kept {},
+    /// Writable points and their limits, requests waiting for approval, last writes.
+    Writes {},
 }
 impl LookQuery {
     /// The page size a query asks for, so a transport can refuse one above its budget.
@@ -313,6 +315,7 @@ impl LookQuery {
             Self::Trend { .. }
             | Self::Flows {}
             | Self::Kept {}
+            | Self::Writes {}
             | Self::Status {}
             | Self::Health {}
             | Self::Lag {}
@@ -420,6 +423,8 @@ pub enum LookReply {
     Flows(crate::views::FlowsView),
     /// The sealed log's account.
     Kept(crate::views::KeptView),
+    /// Writes.
+    Writes(crate::views::WritesView),
 }
 impl LookReply {
     /// Whether this reply answers `query`'s kind.
@@ -446,6 +451,7 @@ impl LookReply {
                 | (LookQuery::Trend { .. }, Self::Trend(_))
                 | (LookQuery::Flows {}, Self::Flows(_))
                 | (LookQuery::Kept {}, Self::Kept(_))
+                | (LookQuery::Writes {}, Self::Writes(_))
         )
     }
     /// Items in the reply's list or page.
@@ -468,6 +474,7 @@ impl LookReply {
             Self::Trend(v) => v.series.len(),
             Self::Flows(v) => v.sources.len().max(v.outputs.len()),
             Self::Kept(v) => v.kinds.len(),
+            Self::Writes(v) => v.points.len().max(v.waiting.len()).max(v.last.len()),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }
     }

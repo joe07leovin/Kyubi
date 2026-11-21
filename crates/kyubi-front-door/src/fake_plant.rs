@@ -666,6 +666,7 @@ impl Plant {
             }
             LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices())),
             LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
+            LookQuery::Writes {} => Ok(LookReply::Writes(Self::writes(self.settings.at_ms))),
             LookQuery::Kept {} => Ok(LookReply::Kept(KeptView {
                 records: 48_213,
                 kinds: vec![
@@ -699,6 +700,51 @@ impl Plant {
                 draft: state.setup.clone(),
             })),
             _ => Err(Error::Unsupported),
+        }
+    }
+
+    /// The simulated plant's writes (EXAMPLE): one point, one request waiting, two writes.
+    fn writes(at: i64) -> WritesView {
+        WritesView {
+            points: vec![WritablePoint {
+                alias: "speed-sp".into(),
+                source: DEVICE.into(),
+                address: "D:200".into(),
+                minimum: -100,
+                maximum: 100,
+                max_step: 10,
+                ttl_ms: 600_000,
+            }],
+            approvers: 1,
+            waiting: vec![WaitingWrite {
+                id: "w-3".into(),
+                source: DEVICE.into(),
+                address: "D:200".into(),
+                value: 45,
+                by: "consumer-a".into(),
+                at_ms: at - 120_000,
+                expires_ms: at + 480_000,
+                reason: "Next batch runs faster".into(),
+            }],
+            last: vec![
+                LastWrite {
+                    id: "w-2".into(),
+                    source: Some(DEVICE.into()),
+                    address: Some("D:200".into()),
+                    value: Some(40),
+                    outcome: WriteOutcome::Confirmed,
+                    at_ms: at - 3_600_000,
+                },
+                LastWrite {
+                    id: "w-1".into(),
+                    source: Some(DEVICE.into()),
+                    address: Some("D:200".into()),
+                    value: Some(120),
+                    outcome: WriteOutcome::Rejected,
+                    at_ms: at - 7_200_000,
+                },
+            ],
+            not_kept: 0,
         }
     }
 

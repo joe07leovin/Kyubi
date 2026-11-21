@@ -3,6 +3,8 @@
 //! time a view is asked at.
 pub mod flows;
 pub mod kept;
+pub mod writes;
 
 pub use flows::{FlowSettings, Flows, SourceFlow};
 pub use kept::{Account, Check, Kept, KindCount};
+pub use writes::{LastWrite, Outcome, Waiting, WriteSettings, Writes};

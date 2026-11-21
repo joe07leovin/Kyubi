@@ -68,6 +68,10 @@ pub(crate) struct Screens {
     pub send_fields: Vec<String>,
     /// The flows read side's bounds.
     pub flows: kyubi_screen_reads::FlowSettings,
+    /// The write gateway's settings file, beside the configuration or absolute; empty: none.
+    pub gateway: String,
+    /// The writes read side's bounds.
+    pub writes: kyubi_screen_reads::WriteSettings,
     /// Most tags one package shows.
     pub tags: NonZeroUsize,
     /// Longest tag, in characters.
@@ -75,6 +79,29 @@ pub(crate) struct Screens {
     /// Optional explicit site assignment, independent of schema level names.
     #[serde(default)]
     pub site: Option<api::SiteView>,
+}
+
+/// The write gateway's declared points and write log, when the screens settings name its file
+/// and it can be read; a file that cannot be read is logged and shows no writes.
+fn gateway_declared(
+    config: &Path,
+    screens: &Screens,
+) -> Option<(PathBuf, kyubi_config::gateway::Declared)> {
+    if screens.gateway.trim().is_empty() {
+        return None;
+    }
+    let path = beside(config, &screens.gateway);
+    let limit = kyubi_base::settings::effective(config)
+        .ok()?
+        .runtime
+        .runtime_input_max_bytes;
+    match kyubi_config::gateway::declared(&path, limit) {
+        Ok(declared) => Some((path, declared)),
+        Err(e) => {
+            tracing::warn!("the write gateway's points are not shown: {e}");
+            None
+        }
+    }
 }
 
 fn beside(config: &Path, name: &str) -> PathBuf {
@@ -687,11 +714,8 @@ impl Ports {
         let reads = crate::front_door_reads::ScreenReads::start(
             config,
             raw_log,
-            screens.flows,
-            Duration::from_millis(screens.refresh_ms.get()),
-            kyubi_core::Limit::new(
-                u32::try_from(screens.follow_records.get()).unwrap_or(u32::MAX),
-            )?,
+            gateway_declared(config, &screens).map(|(_, declared)| declared.write_dir),
+            &screens,
             reads_stopped,
         )?;
         let ports = Arc::new_cyclic(|me| Self {
@@ -767,6 +791,77 @@ impl Ports {
         })?);
         *cached = Some(fresh.clone());
         Ok(fresh)
+    }
+
+    /// Writable points from the gateway's settings, waiting requests and last writes from its
+    /// write log. A box without a gateway has none of either.
+    fn writes(&self) -> api::WritesView {
+        let now = (self.now)().get();
+        let declared = gateway_declared(&self.config, &self.screens).map(|(_, d)| d);
+        let (waiting, last, not_kept) = self
+            .reads
+            .with_writes(|w| (w.waiting(now), w.last(), w.not_kept()))
+            .unwrap_or_default();
+        api::WritesView {
+            points: declared
+                .as_ref()
+                .map(|d| {
+                    d.points
+                        .iter()
+                        .map(|p| api::WritablePoint {
+                            alias: p.alias.clone(),
+                            source: p.device.clone(),
+                            address: p.address.clone(),
+                            minimum: i64::from(p.minimum),
+                            maximum: i64::from(p.maximum),
+                            max_step: u64::from(p.max_step),
+                            ttl_ms: u64::from(p.ttl_ms),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+            approvers: declared.as_ref().map_or(0, |d| d.approvers.len() as u64),
+            waiting: waiting
+                .into_iter()
+                .map(|w| api::WaitingWrite {
+                    id: w.id,
+                    source: w.source,
+                    address: w.address,
+                    value: i64::from(w.value),
+                    by: w.by,
+                    at_ms: w.at_ms,
+                    expires_ms: w.expires_ms,
+                    reason: w.reason,
+                })
+                .collect(),
+            last: last
+                .into_iter()
+                .map(|l| {
+                    use kyubi_screen_reads::Outcome as O;
+                    let (source, address, value) = match l.target {
+                        Some((s, a, v)) => (Some(s), Some(a), Some(i64::from(v))),
+                        None => (None, None, None),
+                    };
+                    api::LastWrite {
+                        id: l.id,
+                        source,
+                        address,
+                        value,
+                        outcome: match l.outcome {
+                            O::Rejected => api::WriteOutcome::Rejected,
+                            O::Sent => api::WriteOutcome::Sent,
+                            O::Refused => api::WriteOutcome::Refused,
+                            O::NotSent => api::WriteOutcome::NotSent,
+                            O::Uncertain => api::WriteOutcome::Uncertain,
+                            O::Confirmed => api::WriteOutcome::Confirmed,
+                            O::ManualCheck => api::WriteOutcome::ManualCheck,
+                        },
+                        at_ms: l.at_ms,
+                    }
+                })
+                .collect(),
+            not_kept,
+        }
     }
 
     /// Every installed package's checked picture and tags, by digest.
@@ -1226,6 +1321,7 @@ impl Ports {
                 .look(&signals, from_ms, to_ms, points)
                 .map(R::Trend),
             Q::Flows {} => self.flows().map(R::Flows),
+            Q::Writes {} => Ok(R::Writes(self.writes())),
             Q::Kept {} => self
                 .reads
                 .with(|sides| {

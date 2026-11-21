@@ -219,6 +219,103 @@ pub struct SendTarget {
     pub value: String,
 }
 
+/// Writes on this box: what may be written within which limits, what waits for approval, and
+/// the last writes with how each ended. Read only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WritesView {
+    /// Points that may be written, from the write gateway's settings.
+    pub points: Vec<WritablePoint>,
+    /// People who may approve a write.
+    pub approvers: u64,
+    /// Requests waiting for approval, oldest first.
+    pub waiting: Vec<WaitingWrite>,
+    /// Last writes, newest first.
+    pub last: Vec<LastWrite>,
+    /// Waiting requests beyond the read side's cap, not listed.
+    pub not_kept: u64,
+}
+
+/// One point that may be written, with its limits.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WritablePoint {
+    /// The name requests use.
+    pub alias: String,
+    /// Its source.
+    pub source: String,
+    /// Its address there.
+    pub address: String,
+    /// Smallest value a write may set.
+    pub minimum: i64,
+    /// Largest value a write may set.
+    pub maximum: i64,
+    /// Largest change from the value read just before.
+    pub max_step: u64,
+    /// How long a request stays valid.
+    pub ttl_ms: u64,
+}
+
+/// A request waiting for approval.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WaitingWrite {
+    /// Request id.
+    pub id: String,
+    /// Source it would write.
+    pub source: String,
+    /// Address there.
+    pub address: String,
+    /// Value asked for.
+    pub value: i64,
+    /// Who asked.
+    pub by: String,
+    /// When it arrived.
+    pub at_ms: i64,
+    /// When it stops being valid.
+    pub expires_ms: i64,
+    /// Why, in the asker's words.
+    pub reason: String,
+}
+
+/// How a write ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WriteOutcome {
+    /// Refused at review.
+    Rejected,
+    /// Sent and accepted by the device.
+    Sent,
+    /// The device refused it.
+    Refused,
+    /// Not sent.
+    NotSent,
+    /// Sent, result unknown.
+    Uncertain,
+    /// Read back and confirmed.
+    Confirmed,
+    /// A person must check the device.
+    ManualCheck,
+}
+
+/// One write and how it ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LastWrite {
+    /// Request id.
+    pub id: String,
+    /// Its source, when the request is remembered.
+    pub source: Option<String>,
+    /// Its address there.
+    pub address: Option<String>,
+    /// The value asked for.
+    pub value: Option<i64>,
+    /// How it ended.
+    pub outcome: WriteOutcome,
+    /// When.
+    pub at_ms: i64,
+}
+
 /// The sealed log's own account, from the log account read side.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

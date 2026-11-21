@@ -99,23 +99,22 @@ pub(crate) struct DriverDocument {
     pub bundle: Option<String>,
     pub revision: Option<String>,
 }
-#[derive(Deserialize, Serialize, Clone)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Point {
-    pub alias: String,
-    pub device: String,
-    pub endpoint: String,
-    pub address: String,
-    pub minimum: i16,
-    pub maximum: i16,
-    pub max_step: u16,
-    pub ttl_ms: u32,
-    pub observation_age_ms: u32,
-    pub write_timeout_ms: u32,
-    pub confirmation_timeout_ms: u32,
+/// A point the gateway may write: the shape is shared with the screens (kyubi-config); the
+/// rules about it stay here.
+pub(crate) use kyubi_config::gateway::WritePoint as Point;
+/// The gateway's rules on a declared point.
+pub(crate) trait PointRules {
+    fn target(&self, adapter: &str) -> Result<SourceChannel>;
+    fn policy(&self, config: &Config, digest: Hash32) -> Result<CommandPolicy>;
+    /// The open frame for this target's driver process.
+    fn open(
+        &self,
+        config: &Config,
+        document: &DriverDocument,
+    ) -> kyubi_core::adapter_write::DriverOpen;
 }
-impl Point {
-    pub fn target(&self, adapter: &str) -> Result<SourceChannel> {
+impl PointRules for Point {
+    fn target(&self, adapter: &str) -> Result<SourceChannel> {
         Ok(SourceChannel {
             device: DeviceId::new(&self.device)?,
             adapter: adapter.into(),
@@ -123,7 +122,7 @@ impl Point {
             encoding: PayloadEncoding::I16Be,
         })
     }
-    pub fn policy(&self, config: &Config, digest: Hash32) -> Result<CommandPolicy> {
+    fn policy(&self, config: &Config, digest: Hash32) -> Result<CommandPolicy> {
         Ok(CommandPolicy::new(
             self.target(config.adapter())?,
             CommandLimits {
@@ -146,8 +145,7 @@ impl Point {
                 .collect::<Result<Vec<_>, _>>()?,
         )?)
     }
-    /// The open frame for this target's driver process.
-    pub fn open(
+    fn open(
         &self,
         config: &Config,
         document: &DriverDocument,

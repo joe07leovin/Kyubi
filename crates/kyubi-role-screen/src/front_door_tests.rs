@@ -1758,6 +1758,98 @@ fn signal_ref(i: usize) -> api::SignalRef {
 }
 
 #[test]
+fn writes_are_answered_from_the_gateway_settings_and_its_write_log_read_only() {
+    use kyubi_core::command::{CommandAudit, CommandContext, CommandId, CommandRequest};
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    // Without a gateway on this box: no points, nothing waiting.
+    let bare = TempDir::new().unwrap();
+    let none = ports(&stored_prefill(bare.path()));
+    let api::LookReply::Writes(empty) = none.look_now(api::LookQuery::Writes {}, budget()).unwrap()
+    else {
+        panic!("not a writes reply");
+    };
+    assert!(empty.points.is_empty() && empty.waiting.is_empty() && empty.last.is_empty());
+    // A gateway beside the configuration, its write log in its own folder.
+    let write_dir = dir.path().join("gateway-write");
+    let screens = include_str!("../../../config/screens.toml")
+        .replace("gateway = \"\"", "gateway = \"gateway.toml\"");
+    std::fs::write(config.parent().unwrap().join("screens.toml"), screens).unwrap();
+    std::fs::write(
+        config.parent().unwrap().join("gateway.toml"),
+        format!(
+            "edge = \"edge-test\"\nwrite_dir = {:?}\npassword = \"env:NEVER_SHOWN\"\napprovers = [\"operator-b\"]\n[[points]]\nalias = \"speed-sp\"\ndevice = \"pump-1\"\nendpoint = \"127.0.0.1:1883\"\naddress = \"pump-1/speed_sp\"\nminimum = -100\nmaximum = 100\nmax_step = 10\nttl_ms = 600000\nobservation_age_ms = 60000\nwrite_timeout_ms = 5000\nconfirmation_timeout_ms = 5000\n",
+            write_dir.display().to_string()
+        ),
+    )
+    .unwrap();
+    run(async {
+        std::fs::create_dir_all(&write_dir).unwrap();
+        let cfg = WalConfig::builder(
+            &write_dir,
+            LogId::write(EdgeId::new("edge-test").unwrap()),
+            LogMode::Sealing,
+            Arc::new(kyubi_base::log_view::NoAlarms),
+        )
+        .build()
+        .unwrap();
+        let mut wal = WalWriter::<Sealing>::open(cfg).await.unwrap();
+        let request = CommandRequest::new(
+            CommandId::new("w-1").unwrap(),
+            SourceChannel {
+                device: DeviceId::new("pump-1").unwrap(),
+                adapter: "kyubi-sparkplug-write".into(),
+                address: ChannelAddress::new("pump-1/speed_sp").unwrap(),
+                encoding: PayloadEncoding::I16Be,
+            },
+            -5,
+            CommandContext {
+                by: kyubi_core::ActorId::new("consumer-a").unwrap(),
+                issued_at: TimestampMs::new(AT - 1_000),
+                received_at: TimestampMs::new(AT - 1_000),
+                expires_at: TimestampMs::new(AT + 60_000),
+                reason: "slow down for the change-over".into(),
+                policy: kyubi_core::Hash32::from_bytes([7; 32]),
+            },
+        )
+        .unwrap();
+        wal.append(vec![Record::CommandAudit(CommandAudit::requested(request))])
+            .await
+            .unwrap();
+        wal.close().await.unwrap();
+        let ports = ports(&config);
+        let view = tokio::time::timeout(Duration::from_secs(60), async {
+            loop {
+                let api::LookReply::Writes(view) =
+                    ports.look_now(api::LookQuery::Writes {}, budget()).unwrap()
+                else {
+                    panic!("not a writes reply");
+                };
+                if !view.waiting.is_empty() {
+                    break view;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the write log was not followed");
+        assert_eq!(view.points.len(), 1);
+        assert_eq!(
+            (view.points[0].minimum, view.points[0].maximum),
+            (-100, 100)
+        );
+        assert_eq!(view.approvers, 1);
+        assert_eq!(view.waiting[0].value, -5);
+        assert_eq!(view.waiting[0].by, "consumer-a");
+        assert!(
+            !serde_json::to_string(&view)
+                .unwrap()
+                .contains("NEVER_SHOWN")
+        );
+    });
+}
+
+#[test]
 fn flows_and_the_log_account_are_answered_from_the_sealed_log() {
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());

@@ -21,6 +21,7 @@ import { ViewTabs } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 import { outputEnd, sideSummary, sourceEnd, tone } from './flow';
 import { Kept, Outbound, Inbound } from './SiteParts';
+import { Writes } from './Writes';
 
 const t = en.site;
 type TabId = keyof typeof t.tabs;
@@ -44,13 +45,14 @@ export function SiteScreen() {
         { id: 'out', label: t.tabs.out, count: view === null ? undefined : view.overview.outputs.length + view.overview.outputs_not_shown },
         // Kept shows the sealed log's size: without a measurement there is nothing to show.
         ...(view !== null && view.overview.log_bytes === null ? [] : [{ id: 'kept' as const, label: t.tabs.kept }]),
-        { id: 'writes', label: t.tabs.writes, soon: t.soon },
+        { id: 'writes', label: t.tabs.writes },
       ]}
     />
     <Show state={state}>
       {(data, at) => tab === 'in' ? <Inbound view={data} at={at} />
         : tab === 'out' ? <Outbound view={data} at={at} />
         : tab === 'kept' ? <Kept view={data} at={at} />
+        : tab === 'writes' ? <Writes />
         : <Overview view={data} at={at} />}
     </Show>
   </>;
