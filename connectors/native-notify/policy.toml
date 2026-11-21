@@ -1,0 +1,7 @@
+# Package bounds: sent-ledger entries kept (oldest dropped), the longest text sent, SMTP reply
+# limits and its time limit for each step.
+ledger_entries = 100000
+text_chars = 4000
+smtp_line_bytes = 1024
+smtp_reply_lines = 64
+smtp_step_ms = 30000
