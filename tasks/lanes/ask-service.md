@@ -153,6 +153,23 @@ Decisions taken without asking (the safer option each time):
 11. Default (from the table): Sonnet low first, Opus once as the fallback (tutorial's site
    settings). Same correctness, a quarter of the time to first text, a third of the total.
 
+12. Reviewer's rerun at e166bf7 (2026-11-21): every refuse case passes on every provider;
+   Sonnet low 24/25 (1.1 s first text, 3.4 s total, 99% cache), Opus 23/25 (2.8 s, 6.8 s).
+   Fixed after it:
+   - "Hotter than 75 C for more than 5 minutes" failed everywhere. The language takes
+     `held(<condition>, <duration>)` (checked: it passes the document check), but nothing
+     said so, and the schema sent to models still offered alarm and expectation results,
+     which this version refuses ("result.kind: not in this version"). Now an instruction
+     line names `held(input_1 > 75, 5m)`, the prompt schema no longer offers alarm or
+     expectation results or their fields, the summary and cards read "temperature is above
+     75 for 5 minutes", and the bench requires `held(…, 5m)` for that sentence.
+   - The checker's exact reason goes to the next try and into the refusal ("The rule failed
+     Kyubi's check: /result: …"), so the bench's `got` line shows it (kyubi_ask::ask's
+     checker returns a Cow reason).
+   - Units: a sentence that names exactly one unit by its pack name or alias ("350 kelvin")
+     must keep it on an input of that dimension; a converted number gets the correction
+     "Keep the unit the person said: use unit K …". Kyubi converts readings.
+
 Live runs (reviewer, Windows laptop, 2026-11-21, before the refusal fix; 24 sentences):
 
 | Provider | Correct | First text (median) | Total (median) | Input read from cache (2nd call on) | Calls |
@@ -181,6 +198,10 @@ For the laptop:
 with KYUBI_ASK_LIVE_TEST_KEY set and `llama-server -m <model.gguf> -ngl 0 --port 8080`
 running. Paste the table here; set `provider`/`fallback` in the site settings and the shipped
 default from it.
+
+Proof (rule 16) at e166bf7 (the refusals): the same run, 76 crates: fmt, clippy,
+architecture and web ok; tests 367 `test result: ok`, and the one known Windows-only failure
+(run_kokonoe::tests::collector_delivery_…acked) in kyubi-base --lib.
 
 Proof (rule 16): `python3 tools/affected.py` at 564df7b, on the real disk, with USER,
 KYUBI_TEST_PLUGIN_PYTHON and KYUBI_PARQUET_DUCKDB_PYTHON set and debug info off:

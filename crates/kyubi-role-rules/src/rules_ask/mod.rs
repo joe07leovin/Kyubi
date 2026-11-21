@@ -720,6 +720,13 @@ fn describe(source: &str, rule: &serde_json::Value, depth: usize) -> String {
                 };
                 format!("{} {phrase} {}", render(left, rule), render(right, rule))
             }
+            // held(c, 5m): "c for 5 minutes".
+            Expression::Call(name, args)
+                if name == "held"
+                    && let [(_, condition), (_, Expression::Atom(duration))] = args.as_slice() =>
+            {
+                format!("{} for {}", render(condition, rule), spoken(duration))
+            }
             Expression::Call(name, args) => format!(
                 "{} of ({})",
                 name.replace('_', " "),
@@ -731,4 +738,21 @@ fn describe(source: &str, rule: &serde_json::Value, depth: usize) -> String {
         }
     }
     parse(source, source.len(), depth).map_or_else(|_| source.into(), |ast| render(&ast, rule))
+}
+
+/// A duration as said: "5m" is "5 minutes".
+fn spoken(duration: &str) -> String {
+    let split = duration.len().saturating_sub(1);
+    let (number, unit) = duration.split_at(split);
+    let word = match unit {
+        "s" => "second",
+        "m" => "minute",
+        "h" => "hour",
+        "d" => "day",
+        _ => return duration.into(),
+    };
+    if number.is_empty() || !number.chars().all(|c| c.is_ascii_digit() || c == '.') {
+        return duration.into();
+    }
+    format!("{number} {word}{}", if number == "1" { "" } else { "s" })
 }

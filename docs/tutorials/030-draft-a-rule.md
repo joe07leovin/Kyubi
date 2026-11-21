@@ -115,6 +115,10 @@ any edit.
 kyubi rules draft "Flag tank TK-201 above 80 degrees Celsius"
 ```
 
+A condition that must last ("hotter than 75 C for more than 5 minutes") is drafted as
+`held(input_1 > 75, 5m)` and reads "temperature is above 75 for 5 minutes". A unit you say
+("above 350 kelvin") stays your unit in the rule; Kyubi converts the readings.
+
 Some sentences are refused before any provider is asked, whatever a model would answer (the
 `demo_sentences` test above prints these too):
 

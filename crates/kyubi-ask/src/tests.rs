@@ -74,11 +74,11 @@ fn request<'a>(site: &'a Value, schema: &'a Value, sentence: &'a str) -> Request
 }
 
 /// The checker of these tests: the answer must be the word "good".
-fn check(text: &str) -> Result<&'static str, &'static str> {
+fn check(text: &str) -> Result<&'static str, std::borrow::Cow<'static, str>> {
     if text == "good" {
         Ok("checked")
     } else {
-        Err("Say good.")
+        Err("Say good.".into())
     }
 }
 

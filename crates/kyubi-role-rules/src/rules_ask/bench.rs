@@ -48,6 +48,9 @@ pub(super) struct Sentence {
     pub text: String,
     #[serde(default)]
     pub refuse: bool,
+    /// The condition must last this long: `held(…, <held>)`.
+    #[serde(default)]
+    pub held: Option<String>,
     pub kind: Option<String>,
     pub measure: Option<String>,
     pub op: Option<String>,
@@ -157,7 +160,11 @@ pub(super) fn correct(rule: &Value, want: &Sentence) -> bool {
         }
         _ => true,
     };
-    reads && compares
+    let lasts = want.held.as_deref().is_none_or(|duration| {
+        let condition = condition.replace(' ', "");
+        condition.contains("held(") && condition.contains(&format!(",{duration})"))
+    });
+    reads && compares && lasts
 }
 
 /// What a drafted rule does, in one line, for a sentence scored wrong.
@@ -324,7 +331,10 @@ fn answer_for(want: &Sentence) -> Value {
             "owner": "role:operator", "scope": {"for_each": {"kind": kind}},
             "inputs": {"input_1": {"of": "this", "path": path, "measure": measure, "unit": unit, "sort": "reading", "quality": "good", "hold_up_to": "10s"}},
             "when": [{"on_change": ["input_1"]}],
-            "result": {"name": "bench", "kind": "flag", "condition": format!("input_1 {op} {threshold}")},
+            "result": {"name": "bench", "kind": "flag", "condition": match &want.held {
+                Some(duration) => format!("held(input_1 {op} {threshold}, {duration})"),
+                None => format!("input_1 {op} {threshold}"),
+            }},
             "tests": "rules/bench-rule.test.yaml"
         },
         "assumptions": [],

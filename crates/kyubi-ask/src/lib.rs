@@ -20,6 +20,7 @@ pub mod schema;
 
 use serde::Serialize;
 use serde_json::Value;
+use std::borrow::Cow;
 
 /// One request to a provider. Its parts are laid out from the most to the least shared.
 #[derive(Debug, Clone, Serialize)]
@@ -189,7 +190,7 @@ pub async fn ask<T>(
     providers: &[&dyn Drafter],
     request: &Request<'_>,
     limits: &Limits,
-    check: impl Fn(&str) -> Result<T, &'static str>,
+    check: impl Fn(&str) -> Result<T, Cow<'static, str>>,
     partial: Partial<'_>,
 ) -> Result<Asked<T>, AskError> {
     if providers.is_empty() {
@@ -198,9 +199,11 @@ pub async fn ask<T>(
     let mut calls = Vec::new();
     let mut last = String::new();
     for provider in providers {
-        let mut asking = request.clone();
-        asking.correction = None;
+        // The checker's reason goes with the next try; the first try has none.
+        let mut correction: Option<Cow<'static, str>> = None;
         for _ in 0..=limits.retries {
+            let mut asking = request.clone();
+            asking.correction = correction.as_deref();
             if serde_json::to_vec(&asking).map_or(true, |bytes| bytes.len() > limits.request_bytes)
             {
                 return Err(AskError::TooLarge);
@@ -215,7 +218,7 @@ pub async fn ask<T>(
                 Ok(drafted) => {
                     calls.push((provider.name().to_owned(), drafted.usage));
                     if drafted.text.len() > limits.response_bytes {
-                        asking.correction = Some(BOUNDED);
+                        correction = Some(BOUNDED.into());
                         last = BOUNDED.into();
                         continue;
                     }
@@ -228,13 +231,13 @@ pub async fn ask<T>(
                             });
                         }
                         Err(reason) => {
-                            asking.correction = Some(reason);
-                            last = reason.into();
+                            last = reason.to_string();
+                            correction = Some(reason);
                         }
                     }
                 }
                 Err(Failure::Invalid) => {
-                    asking.correction = Some(BOUNDED);
+                    correction = Some(BOUNDED.into());
                     last = BOUNDED.into();
                 }
                 // Declined, cut off or unreachable: this provider will not do better on a

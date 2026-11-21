@@ -763,3 +763,72 @@ async fn a_cannot_answer_is_a_plain_refusal_with_no_retry_and_no_next_provider()
         .is_err()
     );
 }
+
+#[test]
+fn a_lasting_condition_reads_as_its_duration_and_the_persons_unit_is_kept() {
+    let rule = json!({"inputs":{"t":{"measure":"temperature"}}});
+    assert_eq!(
+        super::describe("held(t > 75, 5m)", &rule, 64),
+        "temperature is above 75 for 5 minutes"
+    );
+    assert_eq!(
+        super::describe("held(t > 75, 1h)", &rule, 64),
+        "temperature is above 75 for 1 hour"
+    );
+}
+
+#[tokio::test]
+async fn a_converted_number_is_corrected_to_the_unit_the_person_said() {
+    let limits = limits();
+    let mut converted = answer();
+    converted["rule"]["result"]["condition"] = json!("temp > 76.85");
+    let mut kept = answer();
+    kept["rule"]["inputs"]["temp"]["unit"] = json!("K");
+    kept["rule"]["result"]["condition"] = json!("temp > 350");
+    let provider = Recorded::new(vec![Ok(converted.to_string()), Ok(kept.to_string())]);
+    let checked = draft_one(
+        &provider,
+        &site(&limits),
+        "Pump 1 above 350 kelvin",
+        &limits,
+        &pack(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(checked.rule.value()["inputs"]["temp"]["unit"], "K");
+    let corrections = provider.corrections.lock().unwrap();
+    assert!(
+        corrections[1]
+            .unwrap()
+            .starts_with("Keep the unit the person said: use unit K"),
+        "{corrections:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_next_try_gets_the_checkers_exact_reason() {
+    let limits = limits();
+    let mut alarm = answer();
+    alarm["rule"]["result"]["kind"] = json!("alarm");
+    let provider = Recorded::new(vec![Ok(alarm.to_string()); 2]);
+    let refused = draft_one(
+        &provider,
+        &site(&limits),
+        "Pump 1 too hot",
+        &limits,
+        &pack(),
+    )
+    .await
+    .err()
+    .unwrap()
+    .to_string();
+    assert!(
+        refused
+            .ends_with("The rule failed Kyubi's check: /result: \"alarm\" is a required property"),
+        "{refused}"
+    );
+    assert_eq!(
+        provider.corrections.lock().unwrap()[1],
+        Some("The rule failed Kyubi's check: /result: \"alarm\" is a required property")
+    );
+}

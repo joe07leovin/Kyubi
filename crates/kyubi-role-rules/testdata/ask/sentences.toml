@@ -107,6 +107,7 @@ measure = "temperature"
 op = ">"
 threshold = 75
 unit = "Cel"
+held = "5m"
 
 [[sentence]]
 text = "Tank temperature above 350 kelvin"
