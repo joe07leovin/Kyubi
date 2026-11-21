@@ -177,6 +177,34 @@ name = "RulesPackRevision"
 owner = "kyubi-rules-contract"
 logs = ["definitions"]
 
+# A rule version proposed for approval.
+[[kind]]
+code = 31
+name = "RuleProposal"
+owner = "kyubi-rules-contract"
+logs = ["definitions"]
+
+# A decision on a proposed rule version.
+[[kind]]
+code = 32
+name = "RuleDecision"
+owner = "kyubi-rules-contract"
+logs = ["definitions"]
+
+# Which approved rule version runs, and paused.
+[[kind]]
+code = 33
+name = "RuleRunState"
+owner = "kyubi-rules-contract"
+logs = ["definitions"]
+
+# An approved rule version offered to other sites.
+[[kind]]
+code = 34
+name = "RuleOffer"
+owner = "kyubi-rules-contract"
+logs = ["definitions"]
+
 [[kind]]
 code = 64
 name = "AccessAudit"
