@@ -429,6 +429,7 @@ async fn ask_bench() {
             }
             "local" => {
                 let profile = match std::env::var("KYUBI_ASK_BENCH_SETTING").as_deref() {
+                    Ok("compact") => format!("{local}\ncompact_prompt = true\n"),
                     Ok("site") => local.replace("slice = \"sentence\"", "slice = \"site\""),
                     Ok("nocache") => local.replace("cache_prompt = true", "cache_prompt = false"),
                     Ok("baseline") | Err(_) => local.to_owned(),

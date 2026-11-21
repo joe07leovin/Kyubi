@@ -14,3 +14,5 @@ All three use Bartowski Q4_K_M GGUF conversions. The licence below comes from th
 | SmolLM2 1.7B Instruct | Apache 2.0 | `77665ea4815999596525c636fbeb56ba8b080b46ae85efef4f0d986a139834d7` |
 | Llama 3.2 1B Instruct | Llama 3.2 Community License | `6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83` |
 | Qwen2.5 1.5B Instruct | Apache 2.0 | `1adf0b11065d8ad2e8123ea110d1ec956dab4ab038eab665614adba04b6c3370` |
+
+The baseline sends both schemas in the system message and the generated constraint in the API request. The compact setting keeps the caller's instructions and site context in the system message and sends the generated constraint once in response_format. Select a comparison with KYUBI_ASK_BENCH_SETTING=baseline, compact, site or nocache and KYUBI_ASK_BENCH=local. The existing bench counts guarded refusals toward correctness and reports first-text and cache usage only for returned drafts.
