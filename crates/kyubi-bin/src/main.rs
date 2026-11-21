@@ -5,11 +5,15 @@
 //! the service host (src/service.rs), in every profile.
 
 mod service;
+mod update;
 
 fn main() -> std::process::ExitCode {
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     if service::requested(&args) {
         return service::main(args);
+    }
+    if update::requested(&args) {
+        return update::main(args);
     }
     let roles: Vec<Box<dyn kyubi_base::role::Role>> = vec![
         #[cfg(feature = "central")]

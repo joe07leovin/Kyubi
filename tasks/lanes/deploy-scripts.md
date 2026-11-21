@@ -153,3 +153,9 @@ it fakes an NTFS log folder (`faults.set_filesystem("ntfs")`), which the log ref
 storage everywhere but Windows (`Open(UnsafeStorage { filesystem: "ntfs" })`). It fails the same
 way on origin/main on Linux, touches no file of this lane, and passes on Windows (the reviewer's
 runs). This lane changes no test to pass.
+
+Reviewer's Windows run, 2026-11-21: merged with main; fmt, clippy -D warnings (kyubi-role-deploy,
+kyubi-bin) and all kyubi-role-deploy and kyubi-bin tests pass on Windows. Merged. Owed (laptop
+list above): `kyubi deploy run` with Docker up, and helm template, terraform validate and
+ansible --check. Helm, Terraform and Ansible are not installed on the laptop; to be run on the
+Mac mini or in CI.

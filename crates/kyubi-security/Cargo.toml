@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-security"
-description = "Protocol-neutral certificate preparation and bounded credential resolution"
+description = "Protocol-neutral certificate preparation, bounded credential resolution and signed release checks (built on ring and sha2)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
