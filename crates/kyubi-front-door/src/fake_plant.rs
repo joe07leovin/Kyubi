@@ -193,11 +193,7 @@ impl Plant {
                     "M12.5 3.5v9".into(),
                 ]
             },
-            tags: if reads {
-                vec!["Plant".into(), "Poll".into()]
-            } else {
-                vec!["Business".into(), "MQTT".into()]
-            },
+            tags: fake_tags(reads),
         }
     }
     fn overview(&self, state: &State) -> SiteOverview {
@@ -1199,4 +1195,17 @@ impl Plant {
             .filter(|(owner, _)| owner == caller)
             .map(|(_, p)| p.clone())
     }
+}
+
+/// The simulated plant's card tags, from its data file.
+fn fake_tags(reads: bool) -> Vec<String> {
+    #[derive(serde::Deserialize)]
+    struct Tags {
+        reads: Vec<String>,
+        writes: Vec<String>,
+    }
+    // A bundled, reviewed file: a parse failure shows no tags rather than failing the demo.
+    toml::from_str::<Tags>(include_str!("fake_plant_tags.toml"))
+        .map(|tags| if reads { tags.reads } else { tags.writes })
+        .unwrap_or_default()
 }

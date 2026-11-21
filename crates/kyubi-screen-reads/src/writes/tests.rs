@@ -28,7 +28,7 @@ fn request(id: &str, value: i16, at: i64) -> CommandRequest {
         CommandId::new(id).unwrap(),
         SourceChannel {
             device: DeviceId::new("pump-1").unwrap(),
-            adapter: "kyubi-sparkplug-write".into(),
+            adapter: "fixture-write".into(),
             address: ChannelAddress::new("pump-1/speed_sp").unwrap(),
             encoding: PayloadEncoding::I16Be,
         },
