@@ -337,3 +337,83 @@ impl KeyRing {
 #[cfg(test)]
 #[path = "keyring_tests.rs"]
 mod tests;
+
+/// The `Encrypted` record kind (config/kinds.toml): a record's canonical encoding sealed by a
+/// data key. The envelope is chained over this, so the log verifies without the key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Encrypted(pub Sealed);
+
+impl kyubi_core::RecordKind for Encrypted {
+    const NAMES: &'static [&'static str] = &["Encrypted"];
+    fn encode_body(&self, enc: &mut kyubi_core::Encoder) {
+        enc.u32(self.0.key)
+            .u8(self.0.algorithm.code())
+            .bytes(&self.0.nonce)
+            .bytes(&self.0.ciphertext);
+    }
+    fn decode_body(
+        _: &str,
+        _: u32,
+        dec: &mut kyubi_core::Decoder<'_>,
+    ) -> Result<Self, kyubi_core::DecodeError> {
+        let refused = |reason: &str| {
+            kyubi_core::DecodeError::InvalidValue(kyubi_core::ValueError::RefusedByOwner {
+                kind: "Encrypted".into(),
+                reason: reason.into(),
+            })
+        };
+        let key = dec.u32()?;
+        let algorithm = Algorithm::of(dec.u8()?).ok_or_else(|| refused("unknown algorithm"))?;
+        let nonce: [u8; NONCE_LEN] = dec
+            .bytes()?
+            .try_into()
+            .map_err(|_| refused("a nonce of the wrong length"))?;
+        let ciphertext = dec.bytes()?.to_vec();
+        Ok(Self(Sealed {
+            key,
+            algorithm,
+            nonce,
+            ciphertext,
+        }))
+    }
+}
+
+/// What a record is encrypted against: the log it is kept in. A record moved to another log
+/// does not open.
+pub fn associated_data(log: &kyubi_core::LogId) -> Vec<u8> {
+    format!("kyubi.encrypted/1 {log}").into_bytes()
+}
+
+impl KeyRing {
+    /// `record` encrypted for `log`, as an `Encrypted` record to seal.
+    ///
+    /// # Errors
+    /// No randomness, or the record cannot be made (not expected).
+    pub fn encrypt_record(
+        &self,
+        log: &kyubi_core::LogId,
+        record: &kyubi_core::Record,
+    ) -> Result<kyubi_core::Record, KeyError> {
+        let sealed = self.encrypt(&associated_data(log), &record.to_bytes())?;
+        kyubi_core::Record::of(&Encrypted(sealed)).map_err(|_| KeyError::Unavailable)
+    }
+
+    /// The record inside `record` when it is `Encrypted`; any other record as it is (an old,
+    /// plaintext log reads as before).
+    ///
+    /// # Errors
+    /// A data key this ring lacks, changed bytes, a record moved from another log, or an
+    /// inner record that does not read back.
+    pub fn decrypt_record(
+        &self,
+        log: &kyubi_core::LogId,
+        record: &kyubi_core::Record,
+    ) -> Result<kyubi_core::Record, KeyError> {
+        let Some(opened) = record.open::<Encrypted>() else {
+            return Ok(record.clone());
+        };
+        let Encrypted(sealed) = opened.map_err(|_| KeyError::WrongKey)?;
+        let plain = self.decrypt(&associated_data(log), &sealed)?;
+        kyubi_core::Record::from_bytes(&plain).map_err(|_| KeyError::WrongKey)
+    }
+}

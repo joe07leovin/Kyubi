@@ -128,3 +128,64 @@ fn the_algorithm_codes_round_trip() {
     }
     assert_eq!(Algorithm::of(0), None);
 }
+
+#[test]
+fn records_encrypt_then_seal_and_the_chain_verifies_without_the_key() {
+    use kyubi_core::testing::{sample_log, sample_records};
+    let (_dir, keys, path) = site();
+    keys.issue_recovery().unwrap();
+    let ring = KeyRing::open_or_create(&path, &keys, limit(), 1).unwrap();
+    let log = sample_log();
+    let plain = sample_records(1..4);
+    let mut chain = kyubi_core::Chain::new(log.clone());
+    let sealed: Vec<_> = plain
+        .iter()
+        .map(|r| chain.append(ring.encrypt_record(&log, r).unwrap()).unwrap())
+        .collect();
+    // Anyone verifies the chain; nothing of the inner records shows.
+    kyubi_core::verify(&log, sealed.iter()).unwrap();
+    assert!(
+        sealed
+            .iter()
+            .all(|e| e.record().open::<Encrypted>().is_some())
+    );
+    for (envelope, original) in sealed.iter().zip(&plain) {
+        assert_eq!(
+            &ring.decrypt_record(&log, envelope.record()).unwrap(),
+            original
+        );
+    }
+    // An old plaintext record reads as it is; a record moved to another log does not open.
+    assert_eq!(ring.decrypt_record(&log, &plain[0]).unwrap(), plain[0]);
+    let elsewhere = kyubi_core::LogId::raw(kyubi_core::EdgeId::new("another-edge").unwrap());
+    assert!(matches!(
+        ring.decrypt_record(&elsewhere, sealed[0].record()),
+        Err(KeyError::WrongKey)
+    ));
+}
+
+#[test]
+fn the_encrypted_record_has_fixed_bytes() {
+    let sealed = Sealed {
+        key: 7,
+        algorithm: Algorithm::Chacha20Poly1305,
+        nonce: [1; 12],
+        ciphertext: vec![9, 8, 7],
+    };
+    let record = kyubi_core::Record::of(&Encrypted(sealed.clone())).unwrap();
+    let bytes = record.to_bytes();
+    // Kind 36, key 7, algorithm 2, the nonce and the ciphertext, each length-prefixed.
+    assert_eq!(bytes[0], 36);
+    assert_eq!(&bytes[1..5], &7_u32.to_be_bytes());
+    assert_eq!(bytes[5], 2);
+    assert_eq!(kyubi_core::Record::from_bytes(&bytes).unwrap(), record);
+    assert_eq!(
+        record.open::<Encrypted>().unwrap().unwrap(),
+        Encrypted(sealed)
+    );
+    // An unknown algorithm is refused, not guessed.
+    let mut bad = bytes.clone();
+    bad[5] = 9;
+    let unknown = kyubi_core::Record::from_bytes(&bad).unwrap();
+    assert!(unknown.open::<Encrypted>().unwrap().is_err());
+}
