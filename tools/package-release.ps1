@@ -62,7 +62,8 @@ try {
         if ($LASTEXITCODE) { throw 'Extracted distribution could not install its default package catalogue' }
         $registered = kyubi adapters list --json
         if ($LASTEXITCODE) { throw 'Extracted default packages failed integrity verification' }
-        $packages = @($registered | ConvertFrom-Json)
+        # Windows PowerShell 5.1 returns a JSON array as one object: enumerate it, as 7 does.
+        $packages = @((($registered | Out-String) | ConvertFrom-Json) | ForEach-Object { $_ })
         if ($packages.Count -eq 0) { throw 'Release distribution must ship its default adapter packages' }
         # Every package of the catalogue (tools/package_adapters.py) is installed, none missing.
         $pinned = @(Select-String -LiteralPath (Join-Path $packages_root 'catalog.toml') -Pattern '^\[\[packages\]\]').Count
