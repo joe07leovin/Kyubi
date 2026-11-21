@@ -2160,6 +2160,9 @@ impl Engine {
                     .or_insert_with(|| crate::evaluate::Type::Number(unit.clone()));
             }
         }
+        for (name, kind) in plan::thing_names() {
+            names.entry(name).or_insert(kind);
+        }
         let new = Plan::check(rule, binding, pack, &self.policy, names)?;
         if new.id.as_str() != id {
             return Err(Error::Evidence(

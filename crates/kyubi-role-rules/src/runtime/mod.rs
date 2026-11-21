@@ -1,6 +1,9 @@
 //! The rules runtime host: approved, running rules run against the site's sealed readings.
+mod host;
 mod model;
-mod plans;
+pub(crate) mod plans;
+
+pub(crate) use host::Host;
 
 use kyubi_rules_engine::plan::Policy;
 use serde::Deserialize;
@@ -11,10 +14,17 @@ use std::path::Path;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Settings {
-    /// Days of past readings a draft is replayed over.
+    /// Days of past readings a draft is replayed over (read by the draft replay).
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the draft replay is the next step")
+    )]
     pub(crate) replay_days: u32,
     /// The rules engine's bounds.
     pub(crate) policy: Policy,
+    /// The file's text, which identifies these settings in what the engine seals.
+    #[serde(skip)]
+    pub(crate) text: String,
 }
 
 const SHIPPED: &str = include_str!("../../rules-runtime.toml");
@@ -23,7 +33,10 @@ impl Settings {
     /// The shipped settings.
     pub(crate) fn shipped() -> Self {
         #[expect(clippy::expect_used, reason = "the shipped file is checked by a test")]
-        toml::from_str(SHIPPED).expect("the shipped rules runtime settings")
+        let mut settings: Self =
+            toml::from_str(SHIPPED).expect("the shipped rules runtime settings");
+        settings.text = SHIPPED.into();
+        settings
     }
 
     /// The site's settings, else the shipped ones.

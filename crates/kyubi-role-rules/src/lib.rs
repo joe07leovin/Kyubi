@@ -22,6 +22,9 @@ impl Role for Rules {
             ..Behaviour::default()
         }))]
     }
+    fn services(&self) -> Vec<std::sync::Arc<dyn kyubi_base::role::Service>> {
+        vec![std::sync::Arc::new(runtime::Host)]
+    }
     fn rule_book(&self) -> Option<std::sync::Arc<dyn kyubi_base::role::RuleBook>> {
         Some(std::sync::Arc::new(book::Kept))
     }

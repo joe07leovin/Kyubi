@@ -127,7 +127,7 @@ impl Model for SiteModel {
     }
 
     fn thing(&self, snapshot: &Snapshot, instance: &str, path: &[String]) -> Option<String> {
-        if path.len() % 2 != 0 {
+        if !path.len().is_multiple_of(2) {
             return None;
         }
         let mut current = self.row(snapshot, instance)?.id.clone();

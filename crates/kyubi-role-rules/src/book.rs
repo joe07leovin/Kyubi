@@ -10,8 +10,8 @@
 use kyubi_core::{Hash32, Limit, LogId, LogKind, LogStore, Record};
 use kyubi_engine_api as api;
 use kyubi_rules_contract::rules::{
-    Bytes, MAX_ASKED_BYTES, RuleDecision, RuleId, RuleOffer, RuleProposal, RuleRunState,
-    RulesRecord, SiteId, definition_hash,
+    BindingDefinition, Bytes, MAX_ASKED_BYTES, RuleDecision, RuleDefinition, RuleId, RuleOffer,
+    RuleProposal, RuleRunState, RulesRecord, SiteId, binding_hash, definition_hash, tests_digest,
 };
 use kyubi_rules_lang::{
     document::{Document, Kind, Limits},
@@ -64,6 +64,14 @@ fn log(config: &Path) -> Result<(PathBuf, WalConfig), api::Error> {
     Ok((dir, wal))
 }
 
+/// The rules pack shipped with Kyubi, for the runtime host.
+///
+/// # Errors
+/// The shipped pack does not read (a build fault).
+pub(crate) fn shipped_pack() -> anyhow::Result<Pack> {
+    Ok(Pack::parse(PACK, PACK.len())?)
+}
+
 fn pack() -> Result<Pack, api::Error> {
     Pack::parse(PACK, PACK.len()).map_err(unavailable)
 }
@@ -107,6 +115,8 @@ struct Entry {
     paused: bool,
     since_ms: Option<i64>,
     offered: BTreeSet<String>,
+    /// A binding to this site is sealed (the engine runs the rule here).
+    bound: bool,
     /// Over the hashes of this rule's records, in order.
     digest: Sha256,
 }
@@ -142,6 +152,8 @@ impl Entry {
 pub(crate) struct Book {
     /// The log's last record hash; zero for an empty log.
     head: [u8; 32],
+    /// This site in the engine's spelling; None when the edge id cannot be spelled so.
+    site: Option<SiteId>,
     rules: BTreeMap<String, Entry>,
 }
 
@@ -150,7 +162,13 @@ impl Book {
     /// a rules record, or a damaged one, is refused, never guessed.
     pub(crate) fn read(config: &Path) -> Result<Self, api::Error> {
         let (dir, wal) = log(config)?;
-        let mut book = Self::default();
+        let mut book = Self {
+            site: kyubi_base::channels::Channels::load(config)
+                .and_then(|c| c.edge_id(None))
+                .ok()
+                .and_then(|edge| crate::runtime::plans::site(edge.as_str())),
+            ..Self::default()
+        };
         if !dir.exists() {
             return Ok(book);
         }
@@ -185,25 +203,26 @@ impl Book {
             RulesRecord::RuleDecision(v) => v.rule_id.as_str(),
             RulesRecord::RuleRunState(v) => v.rule_id.as_str(),
             RulesRecord::RuleOffer(v) => v.rule_id.as_str(),
+            RulesRecord::BindingDefinition(v) => v.rule_id.as_str(),
             _ => return,
         };
         let entry = self.rules.entry(id.to_owned()).or_default();
         entry.digest.update(hash.as_bytes());
         match record {
             RulesRecord::RuleDefinition(v) => {
-                entry.versions.insert(
-                    v.version,
-                    Version {
-                        canonical: v.canonical.0,
-                        origin: Origin::File,
-                        asked: None,
-                        approved_by: Some(v.author),
-                        discarded: false,
-                        at_ms: 0,
-                    },
-                );
+                // An approved or restored version is defined for the engine; a version the
+                // book does not know came from a rule file.
+                entry.versions.entry(v.version).or_insert_with(|| Version {
+                    canonical: v.canonical.0,
+                    origin: Origin::File,
+                    asked: None,
+                    approved_by: Some(v.author),
+                    discarded: false,
+                    at_ms: 0,
+                });
                 entry.running = Some(v.version);
             }
+            RulesRecord::BindingDefinition(_) => entry.bound = true,
             RulesRecord::RuleProposal(v) => {
                 entry.versions.insert(
                     v.version,
@@ -401,6 +420,18 @@ impl Book {
                 if !v.waiting() {
                     return Err(api::Error::InvalidRequest);
                 }
+                // A version that cannot run on this site is not approved.
+                let site = self.site.as_ref().ok_or(api::Error::InvalidRequest)?;
+                let checked = crate::runtime::plans::check(
+                    &[(id.to_owned(), v.canonical.clone())],
+                    site,
+                    &pack()?,
+                    &crate::runtime::Settings::shipped().policy,
+                );
+                if let Some(reason) = checked.refused.get(id) {
+                    tracing::info!("rule {id} version {n} cannot run here: {reason}");
+                    return Err(api::Error::InvalidRequest);
+                }
                 Ok(v.asked.as_ref().is_some_and(|a| a.by == person))
             }
             api::RuleChange::Discard { version: n } => {
@@ -468,16 +499,55 @@ impl Book {
                 }))
             };
         let running = entry.running.ok_or(api::Error::InvalidRequest);
+        // The engine's definitions of `version`: the rule, and the first time, its binding here.
+        let define = |version: u32, reason: &str| -> Result<Vec<RulesRecord>, api::Error> {
+            let v = entry.versions.get(&version).ok_or(api::Error::NotFound)?;
+            let mut out = vec![RulesRecord::RuleDefinition(RuleDefinition {
+                rule_id: rule_id()?,
+                version,
+                previous: entry
+                    .running
+                    .and_then(|r| entry.versions.get(&r))
+                    .map(|r| definition_hash(&r.canonical)),
+                canonical: Bytes(v.canonical.clone()),
+                def_hash: definition_hash(&v.canonical),
+                tests_digest: tests_digest(b""),
+                author: person.into(),
+                reason: reason.into(),
+            })];
+            if !entry.bound {
+                let site = self.site.clone().ok_or(api::Error::InvalidRequest)?;
+                let text = crate::runtime::plans::binding(id, 1, &site);
+                let canonical = Document::parse(Kind::Binding, &text, limits(), &pack()?)
+                    .and_then(|d| d.canonical_yaml())
+                    .map_err(|_| api::Error::InvalidRequest)?;
+                out.push(RulesRecord::BindingDefinition(BindingDefinition {
+                    site,
+                    rule_id: rule_id()?,
+                    version: 1,
+                    previous: None,
+                    def_hash: binding_hash(&canonical),
+                    canonical: Bytes(canonical),
+                    author: person.into(),
+                    reason: reason.into(),
+                }));
+            }
+            Ok(out)
+        };
         Ok(match &change.change {
             api::RuleChange::Pause {} => vec![run(running?, true, "pause")?],
             api::RuleChange::Resume {} => vec![run(running?, false, "resume")?],
-            api::RuleChange::Send { version } => vec![
-                decide(*version, true, "approved")?,
-                run(*version, false, "approved")?,
-            ],
+            api::RuleChange::Send { version } => {
+                let mut out = vec![decide(*version, true, "approved")?];
+                out.extend(define(*version, "approved")?);
+                out.push(run(*version, false, "approved")?);
+                out
+            }
             api::RuleChange::Discard { version } => vec![decide(*version, false, "discarded")?],
             api::RuleChange::Restore { version } => {
-                vec![run(*version, entry.paused, "restore")?]
+                let mut out = define(*version, "restore")?;
+                out.push(run(*version, entry.paused, "restore")?);
+                out
             }
             api::RuleChange::Offer { sites } => {
                 let mut sites = sites
@@ -704,9 +774,6 @@ impl kyubi_base::role::RuleBook for Kept {
         let text = std::str::from_utf8(file).map_err(|_| api::Error::InvalidRequest)?;
         let document = Document::parse(Kind::Rule, text, limits(), &pack()?)
             .map_err(|_| api::Error::InvalidRequest)?;
-        let canonical = document
-            .canonical_yaml()
-            .map_err(|_| api::Error::InvalidRequest)?;
         let id = document.value()["id"]
             .as_str()
             .ok_or(api::Error::InvalidRequest)?
@@ -720,6 +787,15 @@ impl kyubi_base::role::RuleBook for Kept {
             .and_then(|e| e.versions.keys().next_back().copied())
             .unwrap_or(0)
             .checked_add(1)
+            .ok_or(api::Error::InvalidRequest)?;
+        // The document carries the book's version, so the engine's definition and the book
+        // agree on it.
+        let mut value = document.value().clone();
+        value["version"] = serde_json::json!(version);
+        let canonical = serde_json::to_string(&value)
+            .ok()
+            .and_then(|json| Document::from_json(Kind::Rule, &json, limits(), &pack().ok()?).ok())
+            .and_then(|d| d.canonical_yaml().ok())
             .ok_or(api::Error::InvalidRequest)?;
         seal(
             config,

@@ -24,7 +24,7 @@ pub(crate) fn site(edge: &str) -> Option<SiteId> {
 
 /// The generated binding of `rule` (its id and version) to `site`. It binds one value, the
 /// site (`binding.site`): the strict document reader keeps no empty map.
-fn binding(rule: &str, version: u64, site: &SiteId) -> String {
+pub(crate) fn binding(rule: &str, version: u64, site: &SiteId) -> String {
     let site = site.as_str();
     format!(
         "schema: kyubi.binding/v1\nrule: {rule}\nsite: {site}\nversion: {version}\nbinding: {{site: {site}}}\n"
@@ -50,17 +50,26 @@ pub(crate) fn check(
         let checked = std::str::from_utf8(canonical)
             .map_err(|_| "the rule is not text".to_owned())
             .and_then(|text| {
-                let version = text
-                    .lines()
-                    .find_map(|l| l.strip_prefix("version: "))
-                    .and_then(|v| v.trim().parse::<u64>().ok())
+                let limits = kyubi_rules_lang::document::Limits {
+                    bytes: policy.document_bytes,
+                    depth: policy.expression_depth,
+                };
+                let version = kyubi_rules_lang::document::Document::parse(
+                    kyubi_rules_lang::document::Kind::Rule,
+                    text,
+                    limits,
+                    pack,
+                )
+                .map_err(|e| e.to_string())?
+                .value()["version"]
+                    .as_u64()
                     .ok_or_else(|| "the rule has no version".to_owned())?;
                 Plan::check(
                     text,
                     &binding(id, version, site),
                     pack,
                     policy,
-                    BTreeMap::new(),
+                    kyubi_rules_engine::plan::thing_names(),
                 )
                 .map_err(|e| e.to_string())
             });
