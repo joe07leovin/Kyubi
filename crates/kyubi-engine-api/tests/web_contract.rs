@@ -230,6 +230,12 @@ fn samples() -> serde_json::Value {
         "apply": Apply { digest: digest(), approvals: vec![] },
         "job": JobHandle { id: name("change-1") },
         "progress": [Progress::Queued, Progress::Running { completed: 1, total: None }, Progress::Complete { result: None }, Progress::Failed { error: Error::Conflict }],
+        "ask_sentence": AskSentence { sentence: "For each pump, flag seal temperature above 80 degrees Celsius".into() },
+        "ask_drafts": [
+            AskDraftView { sentence: "For each pump, flag seal temperature above 80 degrees Celsius".into(), state: AskState::Drafting, for_each: Some("every pump".into()), when: None, only_if: None, then: None, assumptions: vec![], id: None, provider: None, elapsed_ms: 1200, problem: None },
+            AskDraftView { sentence: "For each pump, flag seal temperature above 80 degrees Celsius".into(), state: AskState::Ready, for_each: Some("every pump".into()), when: Some("temperature is above 80".into()), only_if: None, then: Some("Raise the flag \"high seal temperature\"".into()), assumptions: vec!["Owner: operator".into()], id: Some("hot-seal".into()), provider: Some("claude-sonnet".into()), elapsed_ms: 4300, problem: None },
+            AskDraftView { sentence: "Flag the conveyor".into(), state: AskState::Failed, for_each: None, when: None, only_if: None, then: None, assumptions: vec![], id: None, provider: None, elapsed_ms: 9000, problem: Some("Could not draft a checked answer. Use a kind from the site context.".into()) },
+        ],
     })
 }
 

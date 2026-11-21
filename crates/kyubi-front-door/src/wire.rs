@@ -14,6 +14,7 @@ pub(crate) enum Reply {
     Job(JobHandle),
     Progress(Progress),
     Resources(Page<Artifact>),
+    Draft(Box<kyubi_engine_api::AskDraftView>),
 }
 impl Serialize for Reply {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
@@ -24,6 +25,7 @@ impl Serialize for Reply {
             Self::Job(value) => value.serialize(s),
             Self::Progress(value) => value.serialize(s),
             Self::Resources(value) => value.serialize(s),
+            Self::Draft(value) => value.serialize(s),
         }
     }
 }

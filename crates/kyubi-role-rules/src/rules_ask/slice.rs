@@ -46,12 +46,46 @@ pub struct Limits {
     pub document_depth: usize,
     pub timeout_seconds: u64,
     pub retries: u16,
+    /// The most approved rules of the site sent as examples with a sentence.
+    #[serde(default = "three")]
+    pub examples: usize,
+}
+
+fn three() -> usize {
+    3
 }
 
 fn words(text: &str) -> impl Iterator<Item = String> + '_ {
     text.split(|ch: char| !ch.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(str::to_lowercase)
+}
+
+/// The site's whole slice (every thing with a kind), the same for every sentence so a provider
+/// can cache it per site. When the whole site is over the slice limits, the sentence's slice.
+pub fn site(
+    sentence: &str,
+    things: &[Thing],
+    aliases: &BTreeMap<String, String>,
+    settings: BTreeSet<String>,
+    actions: BTreeSet<Action>,
+    limits: &Limits,
+) -> Result<Slice> {
+    check_sentence(sentence, limits)?;
+    match collect(things, |_| true, settings.clone(), actions.clone(), limits) {
+        Ok(slice) => Ok(slice),
+        Err(_) => select(sentence, things, aliases, settings, actions, limits),
+    }
+}
+
+fn check_sentence(sentence: &str, limits: &Limits) -> Result<()> {
+    if sentence.trim().is_empty() || sentence.len() > limits.sentence_bytes {
+        bail!("Enter a sentence within the configured byte limit");
+    }
+    if sentence.chars().any(char::is_control) {
+        bail!("The sentence contains a control character");
+    }
+    Ok(())
 }
 
 pub fn select(
@@ -62,22 +96,54 @@ pub fn select(
     actions: BTreeSet<Action>,
     limits: &Limits,
 ) -> Result<Slice> {
-    if sentence.trim().is_empty() || sentence.len() > limits.sentence_bytes {
-        bail!("Enter a sentence within the configured byte limit");
-    }
-    if sentence.chars().any(char::is_control) {
-        bail!("The sentence contains a control character");
-    }
+    check_sentence(sentence, limits)?;
     let query = words(sentence).collect::<Vec<_>>();
     let matches = |name: &str| {
         let name = words(name).collect::<Vec<_>>();
-        !name.is_empty() && query.windows(name.len()).any(|part| part == name)
+        // A plural in the sentence names the kind too ("pumps", "boxes").
+        let same = |said: &String, word: &String| {
+            said == word
+                || said
+                    .strip_suffix('s')
+                    .is_some_and(|stem| stem == word || stem.strip_suffix('e') == Some(word))
+        };
+        !name.is_empty()
+            && query
+                .windows(name.len())
+                .any(|part| part.iter().zip(&name).all(|(said, word)| same(said, word)))
     };
     let matched_kinds = aliases
         .iter()
         .filter(|(alias, _)| matches(alias))
         .map(|(_, kind)| kind.as_str())
         .collect::<BTreeSet<_>>();
+    let slice = collect(
+        things,
+        |thing| {
+            matches(&thing.kind)
+                || thing.names.iter().any(|name| matches(name))
+                || matched_kinds.contains(thing.kind.to_lowercase().as_str())
+        },
+        settings,
+        actions,
+        limits,
+    );
+    match slice {
+        Ok(slice) if slice.kinds.is_empty() => {
+            bail!("No thing or kind was found for: {}", query.join(", "))
+        }
+        other => other,
+    }
+}
+
+/// The things `chosen` picks, with their readings and bounded relations, within the limits.
+fn collect(
+    things: &[Thing],
+    chosen: impl Fn(&Thing) -> bool,
+    settings: BTreeSet<String>,
+    actions: BTreeSet<Action>,
+    limits: &Limits,
+) -> Result<Slice> {
     let mut slice = Slice {
         readings: BTreeSet::new(),
         kinds: BTreeSet::new(),
@@ -86,11 +152,7 @@ pub fn select(
         actions,
     };
     for (index, thing) in things.iter().enumerate() {
-        if thing.kind.is_empty()
-            || !(matches(&thing.kind)
-                || thing.names.iter().any(|name| matches(name))
-                || matched_kinds.contains(thing.kind.to_lowercase().as_str()))
-        {
+        if thing.kind.is_empty() || !chosen(thing) {
             continue;
         }
         slice.kinds.insert(thing.kind.clone());
@@ -119,9 +181,6 @@ pub fn select(
                 }
             }
         }
-    }
-    if slice.kinds.is_empty() {
-        bail!("No thing or kind was found for: {}", query.join(", "));
     }
     check_items(&slice, limits)?;
     if kyubi_process::encode_bounded(&slice, limits.slice_bytes).is_err() {

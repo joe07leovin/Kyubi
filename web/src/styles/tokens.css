@@ -156,6 +156,9 @@
   --nav-rail: 64px;
   /* The logo's box: its drawing is 1312 x 1199, shown at the control height. */
   --logo-width: 31px;
+  /* The large fox on the first screens, same proportions. */
+  --logo-hero-height: 120px;
+  --logo-hero-width: 131px;
   --rail-item: 52px;
   --header-height: 44px;
   --icon: 16px;

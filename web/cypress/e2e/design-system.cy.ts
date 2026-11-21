@@ -230,6 +230,37 @@ describe('design-system gate', () => {
     });
   }
 
+  // The live rule draft from Ask: its calls answered here (the fake engine has no model), the
+  // review checked while cards arrive and once checked, in light and dark, at small screens.
+  for (const theme of ['light', 'dark']) {
+    it(`shows a rule draft from Ask as cards in ${theme}`, () => {
+      const sentence = 'For each pump, flag seal temperature above 80 degrees Celsius';
+      const base = { sentence, only_if: null, id: null, provider: null, problem: null, assumptions: [] };
+      const answers = [
+        { ...base, state: 'drafting', for_each: 'every pump', when: null, then: null, elapsed_ms: 900 },
+        { ...base, state: 'ready', for_each: 'every pump', when: 'temperature is above 80', then: 'Raise the flag "high seal temperature"', assumptions: ['Owner: operator', 'Exactly 80 °C does not flag'], id: 'hot-seal', provider: 'claude-sonnet', elapsed_ms: 4300 },
+      ];
+      cy.intercept('POST', '/v1/ask/start', { statusCode: 200, body: { id: 'ask-1' } });
+      cy.intercept('POST', '/v1/ask/draft', (request) => { request.reply({ statusCode: 200, body: answers.length > 1 ? answers.shift() : answers[0] }); });
+      login('/#/rules');
+      if (theme === 'dark') { cy.get('nav a[href="#/settings"]').click(); cy.contains('button', en.settings.dark).click(); cy.get('nav a[href="#/rules"]').click(); }
+      cy.contains('.top-bar button', en.ask).click();
+      cy.get('#ask-text').type(sentence);
+      cy.contains('aside button', en.rules.ask.start).click();
+      cy.contains('[aria-label="' + en.rules.ask.draftOf + '"]', 'every pump');
+      cy.contains('[aria-label="' + en.rules.ask.draftOf + '"]', 'high seal temperature');
+      cy.contains('aside', 'Owner: operator');
+      for (const viewport of [[1280, 720], [1366, 768]] as const) {
+        cy.viewport(viewport[0], viewport[1]);
+        cy.get('main .btn').filter(':visible').should('have.length', 1);
+        contrast();
+        cy.document().then((doc) => {
+          expect(doc.documentElement.scrollWidth, 'the page scrolls sideways').to.be.at.most(doc.documentElement.clientWidth);
+        });
+      }
+    });
+  }
+
   it('grows every box with long site, box, adapter and signal names; nothing is cut or overflows', () => {
     const long = 'Northern-packaging-hall-line-12-filler-and-capper-main-controller';
     cy.intercept('POST', '/v1/look', (request) => {

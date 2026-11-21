@@ -14,6 +14,9 @@ impl Role for Rules {
     fn name(&self) -> &str {
         "rules"
     }
+    fn rule_ask(&self) -> Option<std::sync::Arc<dyn kyubi_base::role::RuleAsk>> {
+        Some(std::sync::Arc::new(Asking))
+    }
     fn commands(&self) -> Vec<Box<dyn Commands>> {
         vec![Box::new(Group::new(run).behaviour(|_| Behaviour {
             info_log: true,
@@ -42,5 +45,35 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
         Command::Rules(RulesCommand::Draft { sentence }) => {
             rules_ask::run(&context.config, &sentence, context.credentials.as_ref())
         }
+    }
+}
+
+/// Drafting a rule from a sentence for the screens: the same path as `kyubi rules draft`.
+struct Asking;
+
+impl kyubi_base::role::RuleAsk for Asking {
+    fn ask(
+        &self,
+        config: std::path::PathBuf,
+        sentence: String,
+        credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider>,
+        partial: kyubi_base::role::PartialCards,
+    ) -> kyubi_base::role::BoxFuture<kyubi_base::role::RuleDraft> {
+        Box::pin(async move {
+            let (prepared, sentence) = tokio::task::spawn_blocking(move || {
+                rules_ask::prepare(&config, &sentence, credentials.as_ref()).map(|p| (p, sentence))
+            })
+            .await??;
+            let report = move |text: &str| partial(rules_ask::partial_cards(text));
+            let asked = rules_ask::ask(&prepared, &sentence, &report).await?;
+            let rule = asked.value.rule;
+            Ok(kyubi_base::role::RuleDraft {
+                id: rule.value()["id"].as_str().unwrap_or_default().to_owned(),
+                cards: rules_ask::cards(rule.value(), prepared.pack(), prepared.depth()),
+                assumptions: asked.value.assumptions,
+                provider: asked.provider,
+                file: rule.canonical_yaml()?,
+            })
+        })
     }
 }

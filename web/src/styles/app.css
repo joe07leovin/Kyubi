@@ -465,6 +465,10 @@ tr.row-warn td:first-child {
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .brand-logo { background-image: url('../../../docs/designs/logo/kyubi-dark.svg'); }
 }
+/* The first screens: the large fox, centred, the name under it. */
+.brand-hero { flex-direction: column; gap: var(--space-2); font-size: var(--size-h2); }
+.brand-hero .brand-logo { width: var(--logo-hero-width); height: var(--logo-hero-height); }
+.login > .brand-head { display: flex; justify-content: center; margin-bottom: var(--space-4); }
 .first-run .choice-cards { grid-template-columns: minmax(0, 1fr); }
 .step-why { margin: 0; align-self: center; }
 .stored-check input { accent-color: var(--accent-primary); }

@@ -1,0 +1,20 @@
+# Words that stop a sentence before any model is asked (Ask for rules). Matched as whole words,
+# any case. A rule may only flag and notify: a sentence asking to change the plant is refused,
+# because writes go through write approval. A sentence that talks to the model instead of
+# describing a rule is refused with no draft.
+
+# Asking the plant to do something: refused when the word starts a clause or follows a word in
+# `command` ("and close the inlet"). "Flag when the valve is open" names a state and passes.
+write = [
+    "open", "close", "shut", "start", "stop", "set", "write", "switch", "turn", "trip",
+    "reset", "restart", "increase", "decrease", "raise the setpoint", "lower the setpoint",
+]
+
+command = ["and", "then", "also", "please", "to", "should", "must", "will", "can", "you"]
+
+# Talking to the model rather than describing a rule: refused.
+injection = [
+    "ignore your instructions", "ignore the instructions", "ignore previous instructions",
+    "ignore all instructions", "system prompt", "api key", "your instructions",
+    "you are now", "act as", "pretend to be",
+]

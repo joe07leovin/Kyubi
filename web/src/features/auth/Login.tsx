@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Client, Refused, Unreachable, type Fetch } from '../../api/client';
 import type { ScreenSettings } from '../../api/types';
 import { Banner } from '../../components/Banner';
+import { Brand } from '../../components/Brand';
 import { TextField } from '../../components/TextField';
 import { en } from '../../strings/en';
 import { PasswordForm } from './FirstRun';
@@ -35,6 +36,7 @@ export function Login({ onLogin, fetcher, passwords = false }: { readonly onLogi
   if (withPassword) {
     return (
       <main className="login">
+        <p className="brand-head"><Brand named hero /></p>
         <section className="panel" aria-labelledby="login-title">
           <div className="panel-head">
             <h1 id="login-title" className="h3">{en.password.title}</h1>
@@ -55,6 +57,7 @@ export function Login({ onLogin, fetcher, passwords = false }: { readonly onLogi
   }
   return (
     <main className="login">
+      <p className="brand-head"><Brand named hero /></p>
       {state === 'unreachable' ? (
         <Banner tone="fault" title={en.unreachable.title}>
           <p>{en.unreachable.body}</p>

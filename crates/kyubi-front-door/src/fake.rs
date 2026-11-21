@@ -204,6 +204,7 @@ impl FakeEngine {
             context: Some(self.clone()),
             act: None,
             move_data: None,
+            ask: None,
         }
     }
     /// Exact five read cases for the unchanged public contract suite.

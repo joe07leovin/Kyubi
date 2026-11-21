@@ -6,6 +6,7 @@ import type {
   MeasuresView, MachinesView,
   ErrorCode,
   JobHandle,
+  AskDraftView,
   LookQuery,
   MappingEdit,
   PageRequest,
@@ -151,6 +152,21 @@ export class Client {
 
   setupDraft(signal: AbortSignal | null = null): Promise<SetupDraftView> {
     return this.look({ operation: 'setup_draft' }, d.setupDraftView, signal);
+  }
+
+  /** Ask: start drafting a rule from a sentence; the draft is this caller's job. */
+  askStart(sentence: string): Promise<JobHandle> {
+    return this.call('/v1/ask/start', { sentence }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  /** The draft as it stands: the cards so far, then checked or why not. */
+  askDraft(job: string, signal: AbortSignal | null = null): Promise<AskDraftView> {
+    return this.call('/v1/ask/draft', { id: job }, (v) => d.decode(d.askDraftView, v), signal);
+  }
+
+  /** Keep a checked draft for approval; it does not run. */
+  askKeep(job: string): Promise<AskDraftView> {
+    return this.call('/v1/ask/keep', { id: job }, (v) => d.decode(d.askDraftView, v));
   }
 
   rules(signal: AbortSignal | null = null): Promise<RulesView> {
