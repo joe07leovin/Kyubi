@@ -1644,7 +1644,6 @@ fn adapters_and_infrastructure_depend_on_no_feature_crate() {
 const SEALS_ITSELF: &[(&str, usize)] = &[
     ("kyubi-fins", 1),
     ("kyubi-iec104", 1),
-    ("kyubi-plant-source", 1),
     ("kyubi-push-source", 1),
     ("template-source", 1),
 ];
