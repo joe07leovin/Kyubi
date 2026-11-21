@@ -53,7 +53,8 @@ pub(crate) fn bindings(rows: &[RawMappingRow]) -> HashMap<(String, String), Stri
         .collect()
 }
 
-fn kind(kind: Kind) -> &'static str {
+/// A kind's word on the wire, as the pack files spell it.
+pub(crate) fn kind(kind: Kind) -> &'static str {
     match kind {
         Kind::NormalRange => "normal-range",
         Kind::RelationCurve => "relation-curve",

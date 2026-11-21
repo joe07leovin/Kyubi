@@ -38,7 +38,13 @@ impl Ports {
                     .iter()
                     .find(|p| p.id == id)
                     .ok_or(api::Error::NotFound)?;
-                if matches!(pack.kind.as_str(), "normal_range" | "relation_curve") {
+                // Ranges and curves learn as readings arrive; only models are trained.
+                let learns_alone = [
+                    kyubi_learning::Kind::NormalRange,
+                    kyubi_learning::Kind::RelationCurve,
+                ]
+                .map(crate::front_door_learning::kind);
+                if learns_alone.contains(&pack.kind.as_str()) {
                     return Err(api::Error::InvalidRequest);
                 }
             }
