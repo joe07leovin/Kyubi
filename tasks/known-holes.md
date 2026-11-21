@@ -7,6 +7,18 @@ Nothing new is built until the top five are FIXED.
 ## Critical gaps (owner 2026-11-18: shown in every report, never hidden)
 
 Core product:
+- [ ] Learning engine (owner 2026-11-21), a plug-in on the engine bus after the maths engine, CPU
+  only: (1) normal range per operating state, (2) relation curves (e.g. pump flow vs speed),
+  (3) small trainable models with weights and biases (linear/logistic, tiny nets, a few thousand
+  parameters), each a sealed model version with its data window, settings and scores, every
+  training run recorded (no outside tracking service), (4) a person approves a model before any
+  rule uses it, (5) models offered across sites by consent. Model kinds are packs. Screens: the
+  v27 Learning and Teach tabs (docs/designs/v27/learning.html, teach.html).
+- [ ] Engine bus (owner 2026-11-21, "like a universal serial bus"): built inside R1; rules, maths,
+  naming, learning, docs and diagram engines plug in through one contract.
+- [ ] Maths engine matrix: fast checks, CUSUM, FFT (being built); AR poles and conservation next.
+- [ ] Group confirm for tag names plus corrections reaching outputs (owner-approved screen).
+- [ ] Health guard (watch memory, CPU, disk, lag; shed load; fail over to warm standby), after R1.
 - [ ] Ask the data in plain words (owner 2026-11-21): ad-hoc questions over the read sides (never
   the sealed log directly). Ask turns the question into SQL over the read sides, shows the query,
   runs it read-only with limits; the same SQL face on REST/GraphQL. No new query language.
