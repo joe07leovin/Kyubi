@@ -426,7 +426,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             })
         }
         Some(Command::Mapping(MappingCommand::Export(args))) => {
-            mapping_export::run(&cli.config, args, |edge, policy| {
+            commands::mapping_export::run(&cli.config, args, |edge, policy| {
                 package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
                     factory
                         as std::sync::Arc<

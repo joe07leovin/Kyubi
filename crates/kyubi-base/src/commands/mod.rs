@@ -1,6 +1,7 @@
 //! The command handlers: what the command line runs over the engine and its libraries.
 pub mod adapter_settings;
 pub mod log_view;
+pub mod mapping_export;
 pub mod mapping_import;
 pub(crate) mod mapping_review;
 pub(crate) mod names;

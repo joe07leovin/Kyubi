@@ -53,7 +53,7 @@ fn config_in(dir: &Path) -> PathBuf {
 fn stored_prefill(dir: &Path) -> PathBuf {
     let config = config_in(dir);
     let file = dir.join("first.csv");
-    kyubi_base::mapping_export::run(
+    kyubi_base::commands::mapping_export::run(
         &config,
         &MappingExportArgs {
             device: None,

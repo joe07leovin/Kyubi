@@ -297,7 +297,7 @@ mod tests {
             out: Some(file.to_owned()),
             keep: None,
         };
-        crate::mapping_export::run(&config_in(dir_of(file)), &args, |_, _| {
+        crate::commands::mapping_export::run(&config_in(dir_of(file)), &args, |_, _| {
             panic!("Demo export must not construct a package host")
         })
         .unwrap();
@@ -847,7 +847,7 @@ mod tests {
             out: Some(out_file.clone()),
             keep: None,
         };
-        crate::mapping_export::run(&dir.path().join("channels.toml"), &args, |_, _| {
+        crate::commands::mapping_export::run(&dir.path().join("channels.toml"), &args, |_, _| {
             panic!("Demo export must not construct a package host")
         })
         .unwrap();
