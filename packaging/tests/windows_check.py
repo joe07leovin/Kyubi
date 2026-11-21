@@ -151,6 +151,12 @@ def role(machine, installer, chosen):
     until(lambda: KYUBI.is_file(), "the program", 60)
     assert installed_role() == chosen, installed_role()
     assert CONFIG.is_file() and any(DATA.iterdir()), "the data did not survive"
+    # A role with screens: the browser set-up is prepared and the service is started for it.
+    profiles = tomllib.loads((ROOT / "crates/kyubi-bin/profiles.toml").read_text())["profiles"]
+    if PACKAGE["first_run_role"] in profiles[chosen]["roles"]:
+        assert (DATA / "first-run.json").is_file(), "no one-time code was made"
+        assert (SETTINGS / "front-door.toml").is_file(), "the front door was not set up"
+        until(lambda: machine.state() == "RUNNING", "the service to run for the set-up", 60)
     run([str(PROGRAM / "Uninstall.exe"), "/S"], timeout=600)
     until(lambda: machine.state() == "MISSING" and not KYUBI.exists(), "the service and program to go", 120)
 

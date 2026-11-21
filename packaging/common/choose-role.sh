@@ -79,6 +79,21 @@ KYUBI_LIST
     echo "Kyubi: no terminal and no KYUBI_ROLE; installed as {role_unattended}. Change it with KYUBI_ROLE=<role> and reinstall."
 }
 
+# The roles a choice carries (crates/kyubi-bin/profiles.toml).
+kyubi_role_roles() {
+    case "$1" in
+{role_roles}
+    esac
+}
+
+# Whether a choice serves the browser set-up (it carries the `{first_run_role}` role).
+kyubi_role_opens_browser() {
+    case " $(kyubi_role_roles "$1") " in
+        *" {first_run_role} "*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 # The install file the program reads at start: only this profile's roles run.
 kyubi_write_role() {
     printf '# The role this box was installed as; written by the installer.\n[install]\nprofile = "%s"\n' "$1" >"$2.tmp"

@@ -92,6 +92,7 @@ def values_for(form: str, profile: str) -> dict:
     for name in ("role_default", "role_unattended"):
         if values.get(name) not in keys:
             values[name] = keys[0]
+    values["role_roles"] = "\n".join(f'        {c["key"]}) echo "{" ".join(c["roles"])}" ;;' for c in choices)
     values["choose_role"] = render((PACKAGING / "common/choose-role.sh").read_text(encoding="utf-8"), values)
     return values
 
@@ -431,8 +432,6 @@ def macos(args) -> None:
     values["docs"] = values["program"]
     checked(args.version, "version")
     choices = role_choices(args.profile)
-    values["role_roles"] = "\n".join(f'        {c["key"]}) echo "{" ".join(c["roles"])}" ;;' for c in choices)
-    values["choose_role"] = render((PACKAGING / "common/choose-role.sh").read_text(encoding="utf-8"), values)
     out = Path(args.out).resolve()
     stage = out / "stage"
     if stage.exists():

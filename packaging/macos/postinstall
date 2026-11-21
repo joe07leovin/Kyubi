@@ -34,13 +34,6 @@ kyubi_role_from_choices() {
     fi
 }
 
-# The roles each choice carries, for several ticked choices.
-kyubi_role_roles() {
-    case "$1" in
-{role_roles}
-    esac
-}
-
 kyubi_role_from_choices
 # The installer has no terminal: nobody is asked here.
 KYUBI_NO_TTY=1 kyubi_choose_role {program}/install.toml
@@ -75,5 +68,20 @@ if [ ! -e "{settings}/kyubi.toml" ]; then
 fi
 mkdir -p "$(dirname "{command}")"
 ln -sf "{program}/kyubi" "{command}"
+# A role with screens finishes set-up in a browser: the front door and a one-time code, before
+# launchd starts the daemon (a fresh box serves only the front door until a source is set up).
+first_run=""
+if kyubi_role_opens_browser "$KYUBI_CHOSEN" && [ ! -e "{data}/first-run.json" ]; then
+    first_run=$("{program}/kyubi" --config "{settings}/kyubi.toml" first-run start) || first_run=""
+    chown {user}:{user} "{settings}/front-door.toml" "{data}/first-run.json" 2>/dev/null || true
+fi
 "{program}/kyubi" service install --config "{settings}/kyubi.toml" --logs "{logs}"
 echo "Kyubi installed as $KYUBI_CHOSEN. Settings: {settings}/kyubi.toml, data: {data}."
+if [ -n "$first_run" ]; then
+    echo "$first_run"
+    # The person at this Mac: the browser opens on the set-up.
+    console=$(stat -f %Su /dev/console 2>/dev/null || true)
+    if [ -n "$console" ] && [ "$console" != root ]; then
+        sudo -u "$console" open "{first_run}" >/dev/null 2>&1 || true
+    fi
+fi

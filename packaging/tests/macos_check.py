@@ -61,6 +61,14 @@ def install(pkg, role):
     assert "\\" not in DAEMON.read_text()
     run(["launchctl", "print", f"system/{LABEL}"])
     assert not (PROGRAM / "role-choice").exists(), "role markers left behind"
+    # A role with screens: the browser set-up is prepared before launchd starts the daemon.
+    profiles = tomllib.loads((ROOT / "crates/kyubi-bin/profiles.toml").read_text())["profiles"]
+    if PLACES["package"]["first_run_role"] in profiles[role]["roles"]:
+        assert (DATA / "first-run.json").is_file(), "no one-time code was made"
+        assert (SETTINGS / "front-door.toml").is_file(), "the front door was not set up"
+        until(lambda: run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}",
+                           "http://127.0.0.1:9470/v1/first-run"], check=False).stdout == "200",
+              "the wizard to answer", 60)
 
 
 @step("status")

@@ -27,12 +27,30 @@ if [ ! -e {settings}/kyubi.toml ]; then
     chown {user}:{user} {settings}/kyubi.toml
     chmod 0640 {settings}/kyubi.toml
 fi
+# A role with screens finishes set-up in a browser: the front door for it and a one-time code,
+# made before the service starts (a fresh box serves only the front door until a source is set
+# up). An upgrade or a box already set up makes no new code.
+first_run=""
+if kyubi_role_opens_browser "$KYUBI_CHOSEN" && [ ! -e "{data}/first-run.json" ]; then
+    first_run=$({program}/kyubi --config {settings}/kyubi.toml first-run start) || first_run=""
+    chown {user}:{user} "{settings}/front-door.toml" "{data}/first-run.json" 2>/dev/null || true
+fi
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload >/dev/null || true
-    # Enabled to start with the machine; started once a source is set up (install.md).
+    # Enabled to start with the machine; a role with screens starts now, for the browser
+    # set-up; otherwise it starts once a source is set up (install.md).
     systemctl enable {name}.service >/dev/null || true
-    # An upgrade restarts a running service on the new program.
-    systemctl try-restart {name}.service >/dev/null || true
+    if [ -n "$first_run" ]; then
+        systemctl restart {name}.service >/dev/null || true
+    else
+        # An upgrade restarts a running service on the new program.
+        systemctl try-restart {name}.service >/dev/null || true
+    fi
 fi
 echo "Kyubi installed as $KYUBI_CHOSEN. Settings: {settings}/kyubi.toml, data: {data}."
-echo "Set up a source, then: systemctl start {name}"
+if [ -n "$first_run" ]; then
+    echo "$first_run"
+    echo "On a box without a browser: ssh -L 9470:127.0.0.1:9470 <this box>, then open the address on your PC."
+else
+    echo "Set up a source, then: systemctl start {name}"
+fi

@@ -38,6 +38,7 @@ VIAddVersionKey "LegalCopyright" "Kyubi"
 !define ACCOUNT "NT SERVICE\${NAME}"
 
 Var Role
+Var FirstRun
 !include "${ROLES}"
 
 !define MUI_WELCOMEPAGE_TITLE "Install Kyubi"
@@ -67,6 +68,8 @@ Function FinishShow
   ${If} $1 != 1
     ShowWindow $mui.FinishPage.Run ${SW_HIDE}
     SendMessage $mui.FinishPage.Text ${WM_SETTEXT} 0 "STR:Kyubi is installed as $Role. Set it up with the kyubi command (see install.md beside kyubi.exe)."
+  ${ElseIf} $FirstRun != ""
+    SendMessage $mui.FinishPage.Text ${WM_SETTEXT} 0 "STR:Open Kyubi to set your password, save your recovery key and set up your first site.$\r$\n$\r$\n$FirstRun"
   ${EndIf}
 FunctionEnd
 
@@ -157,6 +160,25 @@ Section "Kyubi"
     Abort
   ${EndIf}
 
+  ; A role with screens finishes set-up in a browser: the front door and a one-time code, made
+  ; after the folders are closed (its files inherit that) and before the service starts (a fresh box serves only the front door until a source is set
+  ; up). An upgrade or a box already set up makes no new code.
+  StrCpy $FirstRun ""
+  StrCpy $0 $Role
+  Call RoleOpensBrowser
+  ${If} $1 == 1
+  ${AndIfNot} ${FileExists} "${DATA}\first-run.json"
+    nsExec::ExecToStack '"$INSTDIR\kyubi.exe" --config "${SETTINGS}\kyubi.toml" first-run start'
+    Pop $0
+    Pop $FirstRun
+    ${If} $0 != 0
+      DetailPrint "The browser set-up could not be prepared: $FirstRun"
+      StrCpy $FirstRun ""
+    ${Else}
+      DetailPrint "$FirstRun"
+    ${EndIf}
+  ${EndIf}
+
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "Kyubi (${PROFILE_TITLE})"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
@@ -169,7 +191,13 @@ Section "Kyubi"
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoRepair" 1
 
   DetailPrint "Kyubi installed. Settings: ${SETTINGS}\kyubi.toml, data: ${DATA}."
-  DetailPrint "Set up a source, then start the service: sc start ${NAME}"
+  ${If} $FirstRun != ""
+    ; Started now, for the browser set-up.
+    nsExec::ExecToLog 'sc start ${NAME}'
+    Pop $0
+  ${Else}
+    DetailPrint "Set up a source, then start the service: sc start ${NAME}"
+  ${EndIf}
 SectionEnd
 
 Section "Uninstall"
