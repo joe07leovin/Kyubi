@@ -30,22 +30,28 @@ pub fn number(envelope: &Envelope) -> Option<Number<'_>> {
     {
         return None;
     }
-    let scalar = reading
-        .channel
-        .encoding
-        .decode_scalar(reading.payload.as_bytes())?;
-    let value = match scalar {
-        ScalarValue::Float32(v) => f64::from(v),
-        ScalarValue::Float64(v) => v,
-        ScalarValue::Signed(v) => v as f64,
-        ScalarValue::Unsigned(v) => v as f64,
-        ScalarValue::Boolean(v) => f64::from(u8::from(v)),
-    };
+    let value = scalar(reading)?;
     Some(Number {
         device: reading.channel.device.as_str(),
         address: reading.channel.address.as_str(),
         at_ms: reading.t_origin.unwrap_or(reading.t_wall).get(),
         value,
+    })
+}
+
+/// The plain number a raw reading carries, whatever its quality; `None` for text or opaque
+/// payloads.
+pub fn scalar(reading: &kyubi_core::RawReading) -> Option<f64> {
+    let scalar = reading
+        .channel
+        .encoding
+        .decode_scalar(reading.payload.as_bytes())?;
+    Some(match scalar {
+        ScalarValue::Float32(v) => f64::from(v),
+        ScalarValue::Float64(v) => v,
+        ScalarValue::Signed(v) => v as f64,
+        ScalarValue::Unsigned(v) => v as f64,
+        ScalarValue::Boolean(v) => f64::from(u8::from(v)),
     })
 }
 
