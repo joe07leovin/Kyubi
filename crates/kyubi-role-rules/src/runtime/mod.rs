@@ -17,11 +17,40 @@ use std::path::Path;
 pub(crate) struct Settings {
     /// Days of past readings a draft is replayed over.
     pub(crate) replay_days: u32,
+    /// How much is read back at once and in all.
+    pub(crate) reads: Reads,
     /// The rules engine's bounds.
     pub(crate) policy: Policy,
     /// The file's text, which identifies these settings in what the engine seals.
     #[serde(skip)]
     pub(crate) text: String,
+}
+
+/// How much the runtime and the rule book read back, in records.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Reads {
+    /// Records read from a log in one go.
+    pub(crate) page_records: std::num::NonZeroU32,
+    /// The rules log's most recent records read for the screen's live state.
+    pub(crate) live_tail_records: u64,
+    /// The raw log's most recent records a draft is replayed over, at most.
+    pub(crate) replay_records: u64,
+}
+
+impl Reads {
+    /// One page, as the log readers take it.
+    pub(crate) fn page(self) -> kyubi_core::Limit {
+        #[expect(clippy::expect_used, reason = "a nonzero u32 is always a valid page")]
+        kyubi_core::Limit::new(self.page_records.get()).expect("a nonzero page")
+    }
+}
+
+/// The site's settings, else the shipped ones, for a reader that must not fail on them.
+pub(crate) fn reads(config: &Path) -> Reads {
+    Settings::load(config)
+        .unwrap_or_else(|_| Settings::shipped())
+        .reads
 }
 
 const SHIPPED: &str = include_str!("../../rules-runtime.toml");

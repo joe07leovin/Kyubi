@@ -98,9 +98,12 @@ Decisions taken without asking (the safer option each time):
    says why.
 3. Shipped bounds suit a plant: 100 instances per rule, 1 reading a second per input (the
    engine refused 1000 at 10/s for its state budget); per-input rates are a settings key.
-4. Live state reads only the last 20 000 records of the rules log; a rule with no result
-   there shows nothing now. A draft is replayed over at most the last 100 000 raw records
-   within `replay_days`, so the days shown can be fewer than asked.
+4. Live state reads only the rules log's most recent records (`[reads] live_tail_records`,
+   20 000 shipped); a rule with no result there shows nothing now. A draft is replayed over
+   at most the raw log's most recent `replay_records` (100 000) within `replay_days`, so the
+   days shown can be fewer than asked. The read page (`page_records`) is a setting too, and
+   the book reads documents to the engine's `expression_depth` (reviewer: no hard-coded
+   limits, rule 13).
 5. "Since" is the time of the first result that said true (the tick after the reading), the
    sealed fact, not the reading's time.
 6. The first tick reads the raw log from its start in bounded steps; a site with a long

@@ -7,7 +7,7 @@
 //! cards' `now`, `firing` and `would_have_fired` stay empty until the rules runtime reports
 //! them, and Git stays empty until Git sync exists.
 
-use kyubi_core::{Hash32, Limit, LogId, LogKind, LogStore, Record};
+use kyubi_core::{Hash32, LogId, LogKind, LogStore, Record};
 use kyubi_engine_api as api;
 use kyubi_rules_contract::rules::{
     BindingDefinition, Bytes, MAX_ASKED_BYTES, RuleDecision, RuleDefinition, RuleId, RuleOffer,
@@ -28,10 +28,6 @@ use std::{
 
 /// The rules pack shipped with Kyubi: how a rule version is read back for a person.
 const PACK: &[u8] = include_bytes!("../../../rules-packs/default/pack.json");
-/// The deepest rule document read back.
-const DEPTH: usize = 64;
-/// Records read from the log at once.
-const PAGE: u32 = 1024;
 /// One change is sealed at a time in this process, so a check and its record see the same book.
 static WRITING: Mutex<()> = Mutex::new(());
 
@@ -76,13 +72,20 @@ fn pack() -> Result<Pack, api::Error> {
     Pack::parse(PACK, PACK.len()).map_err(unavailable)
 }
 
+/// The deepest rule document read back: the engine's expression depth from the shipped
+/// rules runtime settings.
+fn depth() -> usize {
+    static DEPTH: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *DEPTH.get_or_init(|| crate::runtime::Settings::shipped().policy.expression_depth)
+}
+
 fn limits() -> Limits {
     Limits {
         bytes: kyubi_base::settings::bootstrap()
             .runtime
             .runtime_input_max_bytes
             .get(),
-        depth: DEPTH,
+        depth: depth(),
     }
 }
 
@@ -173,7 +176,7 @@ impl Book {
             return Ok(book);
         }
         let reader = WalReader::open_detached(wal).map_err(unavailable)?;
-        let page = Limit::new(PAGE).map_err(unavailable)?;
+        let page = crate::runtime::reads(config).page();
         let mut after = None;
         loop {
             let rows = reader
@@ -296,7 +299,7 @@ impl Book {
             },
             summary: read
                 .as_ref()
-                .map_or_else(unreadable, |r| crate::rules_ask::summary(r, pack, DEPTH)),
+                .map_or_else(unreadable, |r| crate::rules_ask::summary(r, pack, depth())),
             cross_site: false,
             waiting: entry.running.is_some() && entry.waiting().is_some(),
         }
@@ -323,7 +326,7 @@ impl Book {
         let document = read(&shown.canonical, &pack);
         let mut shown_cards = document
             .as_ref()
-            .map(|r| cards(r, DEPTH))
+            .map(|r| cards(r, depth()))
             .unwrap_or_default();
         let lives = crate::runtime::live::read(config);
         let live = lives
@@ -361,7 +364,7 @@ impl Book {
             let new = entry.versions.get(&waiting)?;
             let before = shown_cards.clone();
             let after = read(&new.canonical, &pack)
-                .map(|r| cards(&r, DEPTH))
+                .map(|r| cards(&r, depth()))
                 .unwrap_or_default();
             let (before, after) = diff(&before, &after);
             Some(api::RuleProposed {
@@ -428,8 +431,9 @@ impl Book {
                 .rev()
                 .map(|(n, v)| api::RuleVersion {
                     version: *n,
-                    summary: read(&v.canonical, &pack)
-                        .map_or_else(unreadable, |r| crate::rules_ask::summary(&r, &pack, DEPTH)),
+                    summary: read(&v.canonical, &pack).map_or_else(unreadable, |r| {
+                        crate::rules_ask::summary(&r, &pack, depth())
+                    }),
                     asked_by: v.asked.as_ref().map(|a| a.by.clone()),
                     approved_by: v.approved_by.clone(),
                     commit: None,

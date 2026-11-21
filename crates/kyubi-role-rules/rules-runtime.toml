@@ -4,6 +4,15 @@
 # Days of past readings a draft is replayed over for "would have fired".
 replay_days = 7
 
+# How much is read back at once and in all (records).
+[reads]
+# Records read from a log in one go.
+page_records = 4096
+# The rules log's most recent records read for the Rules screen's live state.
+live_tail_records = 20000
+# The raw log's most recent records a draft is replayed over, at most.
+replay_records = 100000
+
 # The rules engine's bounds (kyubi-rules-engine Policy).
 [policy]
 document_bytes = 65536

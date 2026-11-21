@@ -18,10 +18,6 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-/// Records of the rules log read back for the screen.
-const TAIL: u64 = 20_000;
-/// Raw records a draft is replayed over, at most.
-const REPLAY: u64 = 100_000;
 const DAY_MS: i64 = 86_400_000;
 
 /// One rule as the runtime last sealed it.
@@ -76,7 +72,7 @@ fn edge(config: &Path) -> Option<kyubi_core::EdgeId> {
 }
 
 /// The last `count` records of a log, oldest first.
-fn tail(reader: &WalReader, count: u64) -> Vec<Envelope> {
+fn tail(reader: &WalReader, count: u64, page: Limit) -> Vec<Envelope> {
     let Some(head) = reader.durable_head().ok().flatten() else {
         return Vec::new();
     };
@@ -86,9 +82,6 @@ fn tail(reader: &WalReader, count: u64) -> Vec<Envelope> {
         .checked_sub(count)
         .and_then(|s| SeqId::new(s).ok());
     let mut rows = Vec::new();
-    let Ok(page) = Limit::new(4096) else {
-        return rows;
-    };
     loop {
         match reader.rows_since_blocking(after, page) {
             Ok(batch) if !batch.is_empty() => {
@@ -153,8 +146,9 @@ pub(crate) fn read(config: &Path) -> BTreeMap<String, Live> {
     let Some(reader) = reader(&host::dir(config), log) else {
         return BTreeMap::new();
     };
+    let reads = super::reads(config);
     fold(
-        tail(&reader, TAIL)
+        tail(&reader, reads.live_tail_records, reads.page())
             .iter()
             .filter_map(|e| e.record().open::<RulesRecord>()?.ok()),
     )
@@ -214,7 +208,7 @@ fn replay(
         &settings.policy,
     );
     let plan = checked.running.into_iter().next()?;
-    let mut rows = tail(reader, REPLAY);
+    let mut rows = tail(reader, settings.reads.replay_records, settings.reads.page());
     // The context the readings are read in: the latest snapshot at or before the tail.
     let is_context = |e: &Envelope| {
         <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(

@@ -21,9 +21,6 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 
-/// Records read from a log at once.
-const PAGE: u32 = 4096;
-
 /// The site's rules log folder: beside the state store, as the definitions log is.
 pub(crate) fn dir(config: &Path) -> PathBuf {
     kyubi_base::state::store(config).with_file_name("rules")
@@ -123,6 +120,8 @@ pub(crate) struct Running {
     definitions: LogId,
     readers: host::Readers,
     last: Option<i64>,
+    /// Records read from a log in one go.
+    page: Limit,
 }
 
 fn wal(dir: &Path, log: LogId, owners: &kyubi_core::KindOwners) -> anyhow::Result<WalConfig> {
@@ -160,6 +159,7 @@ impl Running {
         std::fs::create_dir_all(&rules_dir)?;
         let writer =
             WalWriter::<Sealing>::open(wal(&rules_dir, log(LogKind::Rules), owners)?).await?;
+        let page = settings.reads.page();
         let mut digest = Sha256::new();
         digest.update(settings.text.as_bytes());
         let engine = Engine::new(
@@ -180,6 +180,7 @@ impl Running {
             definitions: log(LogKind::Definitions),
             readers: host::Readers::new(),
             last: None,
+            page,
         };
         running.refresh_readers();
         host::recover(
@@ -187,7 +188,7 @@ impl Running {
             &running.readers,
             &mut running.writer,
             running.model.clone(),
-            Limit::new(PAGE)?,
+            running.page,
         )
         .await?;
         Ok(running)
@@ -271,7 +272,7 @@ impl Running {
             &self.readers,
             &mut self.writer,
             self.model.clone(),
-            Limit::new(PAGE)?,
+            self.page,
         )
         .await?;
         self.last = Some(event_time);
