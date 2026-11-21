@@ -429,5 +429,22 @@ Web: typecheck, lint, build and 147 vitest tests passed; Cypress e2e not run her
 download is refused by this container's network policy). `AFFECTED RUN FAILED: base origin/main,
 79 crates, head e3ebef9` for those two only.
 
+### Result 3d.6: leaves (builder)
+Moved unchanged: retry -> kyubi-retry; presentation (quality words, with the build step that
+generates their defaults from config/quality-words.toml) and appearance -> kyubi-presentation
+(`kyubi_presentation::appearance`). Both are Leaf tier in CORE_FAMILY (the tier is used now);
+STILL_IN_CORE drops retry, presentation and appearance. Importers name the leaf; no test edited
+except import paths (kyubi-config tests/appearance.rs uses the parse path it already had).
+Decision: credentials and runtime_config do not move here. Adapter-contract modules still in the
+core use them (adapter, adapter_source and connection_setup use credentials; operations and the
+core's closed record list use runtime_config), and the core cannot depend on a leaf. credentials
+becomes a leaf the adapter contract depends on, and runtime_config (it owns kind 11) is opened
+and moves with the adapter contract, in that step.
+Affected run (81 crates): fmt ok, clippy ok, architecture ok (31), Rust tests 2,343 passed,
+1 failed: the storage refusal. Web: typecheck, lint, build and 147 vitest tests passed; Cypress
+e2e not run here (download refused by the network policy).
+`AFFECTED RUN FAILED: base origin/main, 81 crates, head 2b3f4c2` for those two only.
+
 ### Next (not done yet)
-1. 3d leaves, adapter contract (kokonoe_position and the submission module go with it); then 3e.
+1. 3d adapter contract (with kokonoe_position, submission, runtime_config opened; credentials as a
+   leaf it depends on); then 3e.
