@@ -1642,7 +1642,6 @@ fn adapters_and_infrastructure_depend_on_no_feature_crate() {
 /// `Payload::from` in production code), with how many places. Only kyubi-clr does
 /// (`kyubi_clr::seal`); this list may only shrink and is empty when the lane is done.
 const SEALS_ITSELF: &[(&str, usize)] = &[
-    ("kyubi-connectors", 3),
     ("kyubi-fins", 1),
     ("kyubi-iec104", 1),
     ("kyubi-plant-source", 1),

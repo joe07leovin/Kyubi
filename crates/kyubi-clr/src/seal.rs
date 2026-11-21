@@ -67,6 +67,17 @@ pub fn encoding_of(value: &Typed) -> PayloadEncoding {
     seal(value).0
 }
 
+/// The sealed payload of a model value (the exact sample shape of [`crate::sample`]).
+///
+/// # Errors
+/// The value is not a sample shape the CLR reads.
+pub fn model_payload(
+    value: &serde_json::value::RawValue,
+) -> Result<(PayloadEncoding, Payload), crate::Error> {
+    let (encoding, bytes) = crate::sample::payload(value)?;
+    Ok((encoding, Payload::from(bytes)))
+}
+
 /// The model's JSON spelling of a typed value (the `value` of a model record): integers in
 /// decimal, finite floats as JSON numbers, text as a JSON string, bytes as a JSON string of
 /// lowercase hex, JSON as given. `None` for a value JSON cannot hold exactly (a non-finite
