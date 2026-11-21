@@ -19,6 +19,13 @@ Core product:
   by default, one retry on Opus when the check fails, stream so the first card shows in 1-2 s.
   Before switching: 20 varied sentences on each model, speed and correctness compared. Fault:
   effort "high" is hard-coded in rules_ask/provider.rs; it belongs in the provider file.
+  Owner 2026-11-21: "we need offline model check as well, we need to tune cache". So the same
+  20-sentence check also runs (a) an offline model on CPU only (a local chat server such as
+  llama.cpp, through the existing local-chat provider; no GPU), with time and correctness on the
+  laptop and the Mac mini; (b) caching tuned and proven from the API's usage counts (cache read vs
+  written tokens per call): the fixed instructions and rule schema first and cached, the site's
+  model slice cached per site, only the sentence new; target: second and later calls read most
+  input from cache. Results table in the lane; the default provider is chosen from it.
 - [ ] macOS is a real target in every lane (owner 2026-11-21: "everything is agnostic"). Missing:
   a .pkg (and .dmg) installer, a launchd service (the service host already covers the Windows
   service and systemd), Keychain as the secret and master-key store, macOS paths
