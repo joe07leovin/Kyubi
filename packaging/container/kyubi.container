@@ -1,0 +1,30 @@
+# Kyubi as a Podman Quadlet unit: copy to /etc/containers/systemd/ (or
+# ~/.config/containers/systemd/), then `systemctl daemon-reload && systemctl start kyubi`.
+# Rendered from packaging/places.toml by `tools/package_install.py image`.
+[Unit]
+Description={summary}
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec={restart_interval_seconds}
+StartLimitBurst={restart_burst}
+
+[Container]
+Image={image}
+ContainerName={name}
+# The sealed log and the settings on named volumes: a new image never touches them.
+Volume={name}-data:{data}
+Volume={name}-settings:{settings}
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=ALL
+# How long a stop may take; as a Podman option so Podman 4 and 5 both read it.
+PodmanArgs=--stop-timeout={stop_seconds}
+Network=host
+
+[Service]
+Restart=on-failure
+RestartSec={restart_seconds}
+TimeoutStopSec={stop_timeout_seconds}
+
+[Install]
+WantedBy=multi-user.target default.target

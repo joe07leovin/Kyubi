@@ -1,0 +1,10 @@
+#!/bin/sh
+# Before removal (not before an upgrade): stop the service. The data stays.
+set -e
+case "$1" in
+    remove|0) ;;
+    *) exit 0 ;;
+esac
+if [ -d /run/systemd/system ]; then
+    systemctl disable --now {name}.service >/dev/null || true
+fi

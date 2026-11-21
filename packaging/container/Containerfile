@@ -1,0 +1,33 @@
+# Kyubi as a container image. Rendered from packaging/container/Containerfile and
+# packaging/places.toml by `tools/package_install.py image`; the build context holds the
+# release archive's program and the settings template.
+#
+# The base is pinned by digest. It matches the release build host (Ubuntu 24.04), so the
+# program finds the same C library it was linked against.
+FROM docker.io/library/ubuntu:24.04@sha256:9a04f13b3f80ef056361e30868593b1cfd2279fe19e4081cb93a90bf56819d6a
+
+LABEL org.opencontainers.image.title="{name}-{profile}" \
+      org.opencontainers.image.description="{summary} ({profile_title} install profile)" \
+      org.opencontainers.image.source="{homepage}"
+
+# Runs as an account of its own, never as root; it owns only the data and settings folders.
+RUN groupadd --system --gid {uid} {user} \
+ && useradd --system --uid {uid} --gid {uid} --no-create-home --home-dir {data} \
+        --shell /usr/sbin/nologin {user} \
+ && install -d -m 0750 -o {uid} -g {uid} {data} {settings}
+
+COPY --chown=0:0 program/ {program}/
+COPY --chown=0:0 kyubi.toml {program}/kyubi.toml.template
+COPY --chown=0:0 entrypoint.sh {program}/entrypoint.sh
+
+USER {uid}:{uid}
+# Changes made with `podman exec` or `kubectl exec` are recorded as made by this account unless
+# the person names themselves with `--by`.
+ENV USER={user}
+WORKDIR {data}
+# The sealed log lives on a volume; a new image never touches it.
+VOLUME ["{data}"]
+# SIGTERM stops Kyubi the way Ctrl+C does: sources stop, the log closes.
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["{program}/entrypoint.sh"]
+CMD ["run"]

@@ -1,9 +1,16 @@
 //! The `kyubi` program: the base and the roles this build carries.
 //!
 //! This is the one place a role is chosen: each optional role is a cargo feature named as in
-//! profiles.toml, and build.rs names the profile the enabled features make.
+//! profiles.toml, and build.rs names the profile the enabled features make. `kyubi service` is
+//! the service host (src/service.rs), in every profile.
+
+mod service;
 
 fn main() -> std::process::ExitCode {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    if service::requested(&args) {
+        return service::main(args);
+    }
     let roles: Vec<Box<dyn kyubi_base::role::Role>> = vec![
         #[cfg(feature = "central")]
         Box::new(kyubi_role_central::Central),

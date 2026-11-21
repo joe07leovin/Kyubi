@@ -1,0 +1,3 @@
+Kyubi ({{ .Values.image.repository }}) runs as {{ include "kyubi.name" . }}-0 with its sealed log on
+the volume data-{{ include "kyubi.name" . }}-0. Removing the release keeps that volume.
+Set up a source:  kubectl exec -it {{ include "kyubi.name" . }}-0 -- {{ .Values.places.program }}/entrypoint.sh connections --help

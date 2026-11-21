@@ -1,0 +1,12 @@
+#!/bin/sh
+# After removal: the program is gone; data, settings and logs stay unless a person deletes them.
+set -e
+case "$1" in
+    remove|purge|0)
+        if [ -d /run/systemd/system ]; then
+            systemctl daemon-reload >/dev/null || true
+        fi
+        echo "Kyubi removed. Kept: {data} (sealed log), {settings}, {logs}."
+        echo "Delete them by hand only when the log is no longer needed."
+        ;;
+esac

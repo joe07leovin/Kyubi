@@ -1,0 +1,11 @@
+{{- if .Values.settings }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kyubi.name" . }}-settings
+  labels:
+    {{- include "kyubi.labels" . | nindent 4 }}
+data:
+  kyubi.toml: |
+    {{- .Values.settings | nindent 4 }}
+{{- end }}
