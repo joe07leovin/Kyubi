@@ -66,6 +66,26 @@ place: 12 files. Secrets: already passed in (`CredentialProvider`), like the rec
 Changing what the engine does; R2 (safe-save), R3 (package runtime), R5, R6 (commands);
 kyubi-fs, kyubi-wal, kyubi-process, kyubi-config.
 
+### Step 4 measured: the engine and the commands use each other (plan revised, safer order)
+| Edge | Measured (crate:: paths outside tests) |
+|---|---|
+| engine -> commands | `cli::RunArgs` (run.rs), `style::*` (run.rs), `role::{Context, Registry, Start, start, clear_health, stopped}` (run.rs, operations.rs) |
+| engine -> shared config and state | settings, workspace, channels, adapter_settings, names, log_view, mapping_bundle, mapping_history, mapping_commit, mapping_export, at_rest (closure with what they use: about 15,000 lines) |
+| commands -> engine | 24 command modules use engine modules (state folders, operations status, kokonoe bookmarks, reload snapshots) |
+Moving the 12 engine modules alone would make kyubi-base and the engine library depend on
+each other. Options: (a) move the shared config and state readers into the engine library with
+it, the commands depend on the library (one direction); (b) a third crate under both. Chosen
+(a), the safer: one new crate, no new knot; (b) can follow if the readers prove useful alone.
+Revised step 4 (one commit each, no logic change):
+- 4a cut engine -> commands: the run loop takes engine options instead of `cli::RunArgs`;
+  starting the roles' services, health files and `kyubi status` stay in the commands (the run
+  command composes them around the engine); no `style` in the engine (its report port).
+- 4b the rule: engine modules name no `cli`, `style` or `role` (locked).
+- 4c move to `kyubi-engine`: the shared readers first (settings, workspace, channels, names,
+  adapter_settings, log_view, mapping_bundle, mapping_history, at_rest, then what they pull),
+  then the engine modules; kyubi-base depends on kyubi-engine.
+- 5 lock: ENGINE_IN_COMMANDS empty; an engine test with a test clock and a faulty storage.
+
 ## Result
 ### Step 2: the rule (3c53a5c4)
 | | |
