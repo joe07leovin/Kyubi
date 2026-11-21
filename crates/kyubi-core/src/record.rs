@@ -436,7 +436,7 @@ mod tests {
             EVERY_RECORD_TYPE.len(),
             "from_code knows a code no kind owns"
         );
-        // The rules contract owns 18 to 63; the access record (64) belongs to the context crate.
+        // Codes 18 to 64 belong to their owners in config/kinds.toml, never to the core.
         for code in 31..=63 {
             assert_eq!(
                 RecordType::from_code(code),

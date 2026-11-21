@@ -74,10 +74,6 @@ const CORE_CONTRACT_MODULES: [&str; 21] = [
     "translation",
 ];
 
-/// Feature modules still inside kyubi-core. This list may only shrink: a module that moves out
-/// is removed in the same commit (a stale entry fails), and no module joins it.
-const STILL_IN_CORE: [&str; 0] = [];
-
 /// Contract files that must name no feature (design, Rules 1).
 const CONTRACT_FILES: [&str; 3] = ["record.rs", "ports.rs", "envelope.rs"];
 
@@ -104,10 +100,9 @@ const FEATURE_WORDS: [&str; 19] = [
     "runtime",
 ];
 
-/// (file, word) pairs a contract file still names. May only shrink, like `STILL_IN_CORE`.
+/// (file, word) pairs a contract file still names. May only shrink.
 const STILL_NAMED: &[(&str, &str)] = &[
     ("record.rs", "access"),
-    ("record.rs", "context"),
     ("record.rs", "lifecycle"),
     ("record.rs", "mapping"),
     ("record.rs", "rule"),
@@ -115,9 +110,7 @@ const STILL_NAMED: &[(&str, &str)] = &[
     ("ports.rs", "adapter"),
     ("ports.rs", "alarm"),
     ("ports.rs", "backfill"),
-    ("ports.rs", "credential"),
     ("ports.rs", "import"),
-    ("ports.rs", "kokonoe"),
     ("ports.rs", "mapping"),
     ("ports.rs", "rule"),
     ("ports.rs", "runtime"),
@@ -125,10 +118,9 @@ const STILL_NAMED: &[(&str, &str)] = &[
     ("envelope.rs", "backfill"),
 ];
 
-/// Lines of Rust in kyubi-core/src, sub-folders included. Until 3e this is a ceiling: 3a's
-/// 20,358 plus an allowance for what 3b and 3c add before 3d moves anything out (owner
-/// 2026-11-20). It may only go down; 3e sets it just above the contract.
-const CORE_LINES_CAP: usize = 21_000;
+/// Lines of Rust in kyubi-core/src, sub-folders included. Set in 3e just above the contract
+/// (7,958 lines then); it may only go down. Over it needs a brief.
+const CORE_LINES_CAP: usize = 8_000;
 const BIN: &str = "kyubi-bin";
 /// The base program every profile carries; optional roles join it through its role port.
 const BASE: &str = "kyubi-base";
@@ -1060,30 +1052,17 @@ fn core_modules(meta: &Metadata) -> BTreeSet<String> {
         .collect()
 }
 
-/// Rules 1: kyubi-core holds the contract modules and, until they move, the listed feature
-/// modules; no new feature module joins it and the list may only shrink.
+/// Rules 1: kyubi-core holds only the contract modules; no feature module joins it.
 #[test]
-fn core_holds_only_the_contract_and_the_shrinking_list() {
+fn core_holds_only_the_contract() {
+    // Locked (3e): every feature left the core; the contract modules are all it holds.
     let meta = metadata();
     let modules = core_modules(&meta);
     let contract = BTreeSet::from(CORE_CONTRACT_MODULES.map(str::to_owned));
-    let still = BTreeSet::from(STILL_IN_CORE.map(str::to_owned));
-    assert!(
-        contract.is_disjoint(&still),
-        "a module is both contract and feature"
-    );
-    let unknown: Vec<_> = modules
-        .iter()
-        .filter(|m| !contract.contains(*m) && !still.contains(*m))
-        .collect();
+    let unknown: Vec<_> = modules.iter().filter(|m| !contract.contains(*m)).collect();
     assert!(
         unknown.is_empty(),
-        "feature modules {unknown:?} joined {CORE}; a feature lives in its own crate"
-    );
-    let stale: Vec<_> = still.iter().filter(|m| !modules.contains(*m)).collect();
-    assert!(
-        stale.is_empty(),
-        "{stale:?} left {CORE}: remove them from STILL_IN_CORE in the same commit"
+        "modules {unknown:?} joined {CORE}; a feature lives in its own crate"
     );
 }
 
