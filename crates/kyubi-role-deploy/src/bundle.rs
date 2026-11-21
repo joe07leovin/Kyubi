@@ -29,9 +29,6 @@ pub struct Request {
     pub starters: Vec<String>,
 }
 
-/// The folder of packs (shared with the screens, which offer its starters).
-pub use kyubi_base::deploy_folder::packs_folder;
-
 /// Render everything in memory: bundle path -> text.
 pub fn render(request: &Request) -> anyhow::Result<BTreeMap<PathBuf, String>> {
     let plan = request.plan.clone().checked()?;
