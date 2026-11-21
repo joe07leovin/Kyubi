@@ -45,3 +45,4 @@ Rebuild the layout; touch kyubi-core or contract crates.
 | Rendered DDL | Postgres, TimescaleDB, MySQL, MariaDB: all links; SQL Server: own-identity links, 3 references left out with reason |
 | kyubi-sql-sink, native-postgres, native-mysql, native-sqlserver tests | pass |
 | Decision | Temporal tables keep every version, so FKs point at identity tables, not at the versioned rows; `existing` tables and tables created earlier keep their shape; `foreign_keys = false` gives the earlier DDL |
+| Affected run (head d993d9a3, 444 s) | 12 files, 4 touched, 7 affected: fmt, clippy, architecture, tests ok — PASSED |
