@@ -216,3 +216,10 @@ Not provable on this cloud box, listed:
   and open Kyubi.dmg and walk the Installer's Customize page once by hand.
 - Linux: `packaging/tests/linux_check.py` on systemd machines (needs Podman); the role choice
   itself runs here against a pseudo-terminal.
+
+Reviewer, 2026-11-21: read every step at push. Faults found and fixed by the builder: launchd
+text with Windows separators (MSVC run); hand-over to the full run by a false failure (now
+in-process); two hard-coded times (now settings). Windows run on eee8195 merged with main: fmt,
+clippy -D warnings (kyubi-base, front-door, security, host, bin, role-screen), all tests of
+those crates (kyubi-base 249), the wizard's Vitest (16) and tsc pass. Merged. Owed: installer by
+hand as administrator (windows_check.py --role everything); macOS pkg on the Mac mini.
