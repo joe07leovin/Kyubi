@@ -1,6 +1,7 @@
 //! A rule paused by a person (a RuleRunState in the definitions input) is not evaluated until
 //! it is resumed; the pause is part of the engine's state, so a replay of the same inputs
 //! pauses at the same tick.
+#![expect(clippy::expect_used, reason = "fixtures name their failures")]
 mod support;
 use kyubi_core::{Chain, Envelope, LogKind};
 use kyubi_rules_contract::rules::{Position, RuleId, RuleRunState, RulesRecord, Tick};
