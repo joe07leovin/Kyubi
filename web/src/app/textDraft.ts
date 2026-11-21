@@ -1,17 +1,11 @@
-// Ask for one text: a sentence, a Draft button and what became of it. The engine drafts and
-// checks; the draft only fills the caller's editor, and nothing is kept until a person saves.
+// Start a draft (an Ask), wait for it, then fill the caller's editor with its text. The engine
+// drafts and checks; nothing is kept until a person saves.
 import { useState } from 'react';
-import type { JobHandle, SchemaDraftView } from '../api/types';
 import type { Client } from '../api/client';
-import { useEngine } from '../app/engine';
+import type { JobHandle, SchemaDraftView } from '../api/types';
+import type { TextDraft } from '../components/InlineAsk';
 import { en } from '../strings/en';
-import { TextField } from './TextField';
-
-export interface TextDraft {
-  readonly busy: boolean;
-  readonly said: string | null;
-  readonly run: (sentence: string) => void;
-}
+import { useEngine } from './engine';
 
 export interface DraftCalls {
   readonly start: (client: Client, sentence: string) => Promise<JobHandle>;
@@ -55,14 +49,3 @@ export function useTextDraft(calls: DraftCalls, fill: (text: string) => void, wo
   };
 }
 
-/** The sentence, its Draft button and the status line. */
-export function AskLine({ id, label, placeholder, button, ask }: { readonly id: string; readonly label: string; readonly placeholder: string; readonly button: string; readonly ask: TextDraft }) {
-  const [sentence, setSentence] = useState('');
-  return (
-    <div className="ask-line">
-      <TextField id={id} label={label} value={sentence} onChange={setSentence} placeholder={placeholder} />
-      <button type="button" className="btn-2" disabled={ask.busy || sentence.trim() === ''} onClick={() => { ask.run(sentence); }}>{button}</button>
-      {ask.said === null ? null : <p className="help" role="status">{ask.said}</p>}
-    </div>
-  );
-}

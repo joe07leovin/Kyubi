@@ -116,7 +116,9 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   (`role="alert"`, `aria-invalid`). Takes id, label, value, type, placeholder, error. Used:
   Login (token), Set up (site name; later every adapter-declared field).
 - **InlineAsk**: one-line input + Ask button scoped to the thing on screen ("Ask to change
-  this rule"). Used: Rules; later Model.
+  this rule"), and one status line; the draft fills that thing's own editor or field, never
+  kept by itself. Used: Model › Schemas, Set up (a field its package lets Kyubi draft); later
+  Rules.
 
 ## State (best practice, owner 2026-11-18)
 - Engine data through one server-state cache (TanStack Query): one cache entry per engine

@@ -14,7 +14,8 @@ import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
 import { TextField } from '../../components/TextField';
-import { AskLine, useTextDraft } from '../../components/AskLine';
+import { InlineAsk } from '../../components/InlineAsk';
+import { useTextDraft } from '../../app/textDraft';
 import { en } from '../../strings/en';
 import { useUrlState } from '../../app/url';
 import { StepFoot } from './StepPage';
@@ -254,7 +255,7 @@ function Field({ id, field, value, onChange, connection }: { readonly id: string
 /** Ask for this field's value: the engine drafts it from what the source showed; it fills the field. */
 function FieldAsk({ id, connection, field, onDraft }: { readonly id: string; readonly connection: string; readonly field: SetupField; readonly onDraft: (v: string) => void }) {
   const ask = useTextDraft({ start: (c, sentence) => c.askFieldStart(connection, field.id, sentence), draft: (c, job) => c.askFieldDraft(job) }, onDraft, { drafting: t.askFieldDrafting, drafted: t.askFieldDrafted });
-  return <AskLine id={`${id}-ask`} label={t.askField(field.label)} placeholder={t.askFieldHelp} button={t.askFieldButton} ask={ask} />;
+  return <InlineAsk id={`${id}-ask`} label={t.askField(field.label)} placeholder={t.askFieldHelp} button={t.askFieldButton} ask={ask} />;
 }
 
 /** A secret field: typed once, kept by the engine's store, shown only as "stored, changed when by whom". */

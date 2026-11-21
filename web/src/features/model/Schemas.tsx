@@ -13,7 +13,8 @@ import { EmptyState } from '../../components/EmptyState';
 import { ListDetail } from '../../components/ListDetail';
 import { Panel } from '../../components/Panel';
 import { Table } from '../../components/Table';
-import { AskLine, useTextDraft } from '../../components/AskLine';
+import { InlineAsk } from '../../components/InlineAsk';
+import { useTextDraft } from '../../app/textDraft';
 import { en } from '../../strings/en';
 
 const t = en.schemas;
@@ -57,7 +58,7 @@ function Editor({ view, id, text }: { readonly view: string; readonly id: string
   const draftId = /^id\s*=\s*"([^"]*)"/m.exec(draft)?.[1] ?? id;
   return <Panel title={t.edit} sub={t.editHelp}>
     <div className="panel-body">
-      <AskLine id="schema-ask" label={t.ask} placeholder={t.askHelp} button={t.draft} ask={ask} />
+      <InlineAsk id="schema-ask" label={t.ask} placeholder={t.askHelp} button={t.draft} ask={ask} />
       <textarea className="input mono" aria-label={t.edit} rows={7} value={draft} onChange={(e) => { setDraft(e.target.value); }} />
       <label className="btn-2">{t.upload}<input type="file" className="sr-only" aria-label={t.upload} accept=".toml,text/plain" onChange={(e) => { void e.target.files?.[0]?.text().then(setDraft); }} /></label>
       <button type="button" className="btn" data-primary disabled={save.busy} onClick={() => { save.run(view, draftId, { change: 'put', text: draft }); }}>{t.save}</button>
