@@ -163,7 +163,25 @@ Still for the laptop and the Mac mini (unchanged from above): the Windows instal
 windows_check.py --role everything; the macOS CI job / macos_check.py and the Installer's
 Customize page by hand; linux_check.py on systemd machines.
 
-Proof (rule 16): below.
+Proof (rule 16): `python3 tools/affected.py` at eee8195, on the real disk, with USER,
+KYUBI_TEST_PLUGIN_PYTHON and KYUBI_PARQUET_DUCKDB_PYTHON set and debug info off (this box's disk):
+
+```
+== fmt: ok
+== clippy: ok
+== architecture: ok
+== tests: cargo test --locked --no-fail-fast -p kyubi-base -p kyubi-bin … (74 crates)
+test result: FAILED. 248 passed; 1 failed; 1 ignored  (-p kyubi-base --lib)
+== tests: FAILED
+== web: ok  (type check, lint, build, tests, licences, advisories, browser design checks)
+AFFECTED RUN FAILED: base origin/main, 74 crates, head eee8195
+```
+
+Every other test target passed (363 `test result: ok`). The one failure is the same as in the
+deploy-scripts lane: `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_
+reopening_or_waiting_for_acked` fakes an NTFS log folder, which the log refuses off Windows
+(`UnsafeStorage { filesystem: "ntfs" }`). It touches no file of this lane and passes on the
+reviewer's Windows runs. This lane changes no test to pass.
 
 Decisions taken without asking (the safer option each time):
 1. One program per platform carries the roles; the installer writes install.toml
