@@ -1,5 +1,5 @@
 # Refactors R2 + R5: one safe-save, one bookmark store, settings for limits, one home for helpers
-Status: BRIEF (reviewer 2026-11-21, moved from Codex)
+Status: BUILT (reviewer 2026-11-21, moved from Codex)
 
 Branch: main-work/refactor-r2-r5, from main. Never push to main.
 
@@ -80,3 +80,29 @@ log-format code.
   the weights threaded through every evidence caller and is a follow-up.
 
 ## Result
+
+| Step | Commit | What |
+|---|---|---|
+| brief | 50bf9fe2 | inventory |
+| R2 | 23e98390 | `kyubi_fs::{save, save_private, replace}`; 9 hand-written saves replaced (security first_run + secret store, tui draft, sink bookmarks, MQTT bookmark/bdSeq/rebirths/package state, status snapshot and context hint as `replace`) |
+| R5 | cfc98bdb | `kyubi_fs::calendar` (6 date copies) and `kyubi_fs::hex` (14 helpers, ~60 call sites); 5 scoring weights to config/evidence-policy.toml |
+| test | e29a9a05 | architecture scan: safe-save, calendar, hex outside their home fail (probe proved it) |
+| merge | b5dc045c, ce7ecd4d | origin/main in; a new hex copy from main (kyubi-clr seal.rs) moved home; kyubi-tui may use kyubi-fs |
+
+| Behaviour | Change |
+|---|---|
+| first-run state, TUI draft, rebirths | now flushed (they skipped steps); same bytes, same names |
+| hex decoding | stricter: a `+` sign or a non-ASCII pair is refused (from_str_radix accepted `+f`; one copy could panic on non-ASCII) |
+| dates, hex encoding | byte-identical (equality tests over all bytes and 3.8 M days) |
+| status snapshot, context hint | unchanged (atomic, not flushed) |
+
+Follow-ups for the owner: the MQTT package's own bookmark file (republish on damage) vs the host's
+(stop and wait) — merging them is a behaviour choice; site-level override of the scoring weights.
+
+| Affected run (head ce7ecd4d, 1417 s) | Result |
+|---|---|
+| scope | 110 files, 88 crates |
+| fmt, clippy, architecture (incl. the new scan) | ok |
+| tests | only `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal) |
+| web | Cypress binary not downloadable here |
+| note | the kyubi-mqtt installed tests need this container's broker; they fail the same way on main |
