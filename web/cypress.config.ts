@@ -2,7 +2,8 @@
 // tools/first-slice/prepare.py. The address, token and stop command come from the
 // environment, never from code.
 import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { defineConfig } from 'cypress';
 
 export default defineConfig({
@@ -17,6 +18,15 @@ export default defineConfig({
       on('before:browser:launch', (browser, launch) => {
         if (browser.name === 'electron') { launch.preferences.width = 1600; launch.preferences.height = 1200; }
         return launch;
+      });
+      // A screenshot named "<design>.built-<size>-<theme>" is the built picture kept beside its
+      // design in docs/designs/v27, so a gate run refreshes the pictures a reviewer compares.
+      on('after:screenshot', (details) => {
+        const name = basename(details.path);
+        if (/^[a-z-]+\.built-\d+x\d+-(light|dark)\.png$/.test(name)) {
+          copyFileSync(details.path, new URL(`../docs/designs/v27/${name}`, import.meta.url));
+        }
+        return {};
       });
       on('task', {
         log: (message: string) => { console.info(message); return null; },

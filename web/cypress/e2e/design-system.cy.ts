@@ -71,6 +71,27 @@ describe('design-system gate', () => {
     cy.window().then((win) => { expect(win.localStorage.getItem('kyubi.viewer.preferences.v1')).not.to.contain('disposable-screen-check-only'); });
   });
 
+  // The built Kept tab beside its design (docs/designs/v27/site-kept.html): Trend and Latest
+  // drawn from the fake engine, at the small sizes first, in both themes.
+  for (const theme of ['light', 'dark']) {
+    for (const [width, height] of [[1280, 720], [1366, 768]] as const) {
+      it(`shoots Kept with Trend and Latest, ${theme}, ${String(width)}x${String(height)}`, () => {
+        cy.viewport(width, height);
+        login('/#/site?tab=kept');
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.reload();
+        cy.get('html').should('have.attr', 'data-theme', theme);
+        cy.get('[data-visualiser="trend"]').should('have.attr', 'data-state', 'ready');
+        cy.get('[data-visualiser="table"]').should('have.attr', 'data-state', 'ready');
+        cy.get('select').select(1);
+        cy.get('iframe[title="Trend"]').should('be.visible');
+        cy.wait(1500);
+        cy.scrollTo('top', { ensureScrollable: false });
+        cy.screenshot(`site-kept.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
+      });
+    }
+  }
+
   for (const theme of ['light', 'dark']) {
     it(`checks real contrast, one primary action and layout in ${theme}`, () => {
       login('/#/');

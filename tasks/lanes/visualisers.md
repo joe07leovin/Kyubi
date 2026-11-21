@@ -186,3 +186,15 @@ the installed list meanwhile. Settings declared by a visualiser are passed with 
 a per-person settings page is not built. Visualiser pages use the system font (the shipped
 fonts are not passed into the sandbox). The Trend chart draws one panel per unit, stacked,
 rather than the mock's left and right axes: it stays honest for any number of units.
+
+Review round 1 (reviewer: the built screenshots still showed the old Kept):
+- docs/designs/v27/site-kept.built-{1280x720,1366x768}-{light,dark}.png are new: Kept with
+  Trend (one signal, line and min/max band over 8 h) and Latest, from the fake-engine front door
+  (Chromium here, device scale 2), next to the mock site-kept.html. Compared with the mock:
+  same order (range, chosen signals, add a signal, Trend left, Latest right, sealed log under);
+  the differences are the ones listed above (one panel per unit, system font in the frames).
+- The Cypress design-system gate gains one step per theme and size
+  ("shoots Kept with Trend and Latest, ..."); cypress.config.ts copies any screenshot named
+  `<design>.built-<size>-<theme>.png` into docs/designs/v27, so a gate run refreshes them.
+  Written for the laptop run (Cypress cannot be downloaded here); Cypress shoots at the
+  browser's own scale (1 on most laptops), so pictures from it are half the pixels of these.
