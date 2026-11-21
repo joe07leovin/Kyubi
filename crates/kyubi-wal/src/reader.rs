@@ -207,14 +207,30 @@ impl WalReader {
             },
         };
         let config = &self.inner.config;
-        match read::visit_with_policy(
+        // Opened after the chain is verified; a record that does not open stops the read.
+        let mut refused = None;
+        let mut opening = |envelope: Envelope| match &config.cipher {
+            None => visit(envelope),
+            Some(cipher) => match cipher.decrypt(&config.log, envelope.record()) {
+                Ok(record) => visit(envelope.opened(record)),
+                Err(reason) => {
+                    refused = Some(reason);
+                    false
+                }
+            },
+        };
+        let visited = read::visit_with_policy(
             config.storage.as_ref(),
             &snapshot,
             from,
-            &mut visit,
+            &mut opening,
             config.read_policy,
             &config.owners,
-        ) {
+        );
+        if let Some(reason) = refused {
+            return Err(ReadError::Storage(Box::new(WalError::Cipher(reason))));
+        }
+        match visited {
             Ok(()) => Ok(()),
             Err(failure) => {
                 read::raise(&failure, &config.log, config.alarms.as_ref(), &config.clock);
@@ -376,6 +392,7 @@ impl LogReplay for WalReader {
                 clock: config.clock.clone(),
                 policy: config.read_policy,
                 owners: config.owners.clone(),
+                cipher: config.cipher.clone(),
             },
         ))
     }

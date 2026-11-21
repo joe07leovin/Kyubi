@@ -61,7 +61,9 @@ pub fn install(settings: &Settings, config: &Path, logs: &Path) -> anyhow::Resul
     };
     let service = manager.create_service(
         &info,
-        ServiceAccess::CHANGE_CONFIG | ServiceAccess::QUERY_STATUS,
+        // START is required too: Windows refuses failure actions that restart the service
+        // (SC_ACTION_RESTART) on a handle without SERVICE_START (Access is denied, os error 5).
+        ServiceAccess::CHANGE_CONFIG | ServiceAccess::QUERY_STATUS | ServiceAccess::START,
     )?;
     service.set_description(&settings.service.description)?;
     service.update_failure_actions(ServiceFailureActions {

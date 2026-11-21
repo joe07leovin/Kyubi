@@ -1662,6 +1662,315 @@ mod setup_tests {
     }
 }
 
+// ---- Rules (v27 rules.html, rule-edit.html, rule-history.html, rule-promote.html).
+// Kyubi does not run rules yet: `firing`, a card's `now` and `would_have_fired` stay empty
+// until the rules runtime reports them; a rule's state is what was approved.
+
+/// Where a rule stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleState {
+    /// Its When and Only if hold now (reported by the rules runtime).
+    Firing,
+    /// Approved and not paused.
+    Running,
+    /// Approved and paused.
+    Paused,
+    /// Asked for, not approved, never run.
+    Draft,
+}
+
+/// One rule in the site's list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleSummary {
+    /// The rule's identity.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// Where it stands.
+    pub state: RuleState,
+    /// Since when it is in this state; None when the engine does not know.
+    pub since_ms: Option<i64>,
+    /// The rule in one line, as Kyubi reads it.
+    pub summary: String,
+    /// It reads more than this site.
+    pub cross_site: bool,
+    /// A new version of it waits for approval.
+    pub waiting: bool,
+}
+
+/// The site's rules, with the digest a change must be made on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RulesView {
+    /// Digest of the rule book this list was read from.
+    pub view: Digest,
+    /// The rules, bounded by the page budget.
+    pub items: Vec<RuleSummary>,
+}
+
+/// How a When, Only if or Do card stands now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CardState {
+    /// Holds now.
+    Met,
+    /// Does not hold now.
+    NotMet,
+    /// Done.
+    Done,
+    /// Waiting.
+    Waiting,
+    /// In alarm.
+    Alarm,
+    /// Nothing known now.
+    Idle,
+}
+
+/// One card of a rule, in plant words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleCard {
+    /// What it says.
+    pub text: String,
+    /// Which machines and signals, or which output, it uses.
+    pub detail: Option<String>,
+    /// Its value or outcome now; None until the rules runtime reports it.
+    pub now: Option<String>,
+    /// How it stands now.
+    pub state: CardState,
+}
+
+/// One version in a rule's history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleVersion {
+    /// Version number.
+    pub version: u32,
+    /// The version in one line.
+    pub summary: String,
+    /// Who asked for it.
+    pub asked_by: Option<String>,
+    /// Who approved it; None while it waits or after it was discarded.
+    pub approved_by: Option<String>,
+    /// Its Git commit; None unless it came from Git.
+    pub commit: Option<String>,
+    /// When it was asked for.
+    pub at_ms: i64,
+    /// It is the running version.
+    pub running: bool,
+    /// Made in Git, not by asking.
+    pub from_git: bool,
+}
+
+/// How a line differs between the running and the proposed version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DiffChange {
+    /// The same in both.
+    Same,
+    /// Only in the proposed version.
+    Added,
+    /// Only in the running version.
+    Removed,
+    /// In both, worded differently.
+    Changed,
+}
+
+/// One card line of a proposed change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleDiffLine {
+    /// How it changed.
+    pub change: DiffChange,
+    /// What it says.
+    pub text: String,
+    /// Which machines and signals it uses.
+    pub detail: Option<String>,
+    /// For a changed line, what it said before.
+    pub was: Option<String>,
+}
+
+/// Whether a rule fits a site.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleSiteFit {
+    /// The site.
+    pub site: String,
+    /// The box it runs on.
+    #[serde(rename = "box")]
+    pub box_name: String,
+    /// It is this site.
+    pub this_site: bool,
+    /// The rule's readings exist there.
+    pub fits: bool,
+    /// What it binds to there, or what is missing.
+    pub note: String,
+    /// Where it stands there: running, offered, can't run yet.
+    pub state: String,
+}
+
+/// Where a rule came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleOrigin {
+    /// Asked for in a sentence.
+    Ask,
+    /// From Git.
+    Git,
+    /// From a rule file.
+    File,
+}
+
+/// The sentence a rule was asked with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleAsked {
+    /// The sentence.
+    pub sentence: String,
+    /// Who asked.
+    pub by: String,
+    /// When.
+    pub at_ms: i64,
+}
+
+/// What a draft would have done over the last days (from the rules runtime).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WouldHaveFired {
+    /// Days looked at.
+    pub days: u32,
+    /// When it would have fired.
+    pub at_ms: Vec<i64>,
+}
+
+/// A version asked for and not yet approved, beside the running one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleProposed {
+    /// The proposed version.
+    pub version: u32,
+    /// The sentence it was asked with.
+    pub asked: String,
+    /// The running version's cards.
+    pub before: Vec<RuleDiffLine>,
+    /// The proposed version's cards.
+    pub after: Vec<RuleDiffLine>,
+}
+
+/// Where a rule's Git copy stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleGit {
+    /// Repository.
+    pub repo: String,
+    /// Branch.
+    pub branch: String,
+    /// The running version is the branch's.
+    pub in_sync: bool,
+    /// When it was compared.
+    pub at_ms: i64,
+}
+
+/// A rule version's file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleFile {
+    /// Its path in a rules folder.
+    pub path: String,
+    /// The canonical YAML.
+    pub text: String,
+}
+
+/// One rule as Kyubi reads it, with the digest a change must be made on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleView {
+    /// Digest of the rule book this view was read from.
+    pub view: Digest,
+    /// The rule as listed.
+    pub rule: RuleSummary,
+    /// This site.
+    pub site: String,
+    /// Where it came from.
+    pub origin: RuleOrigin,
+    /// The version shown: the running one, or the draft's.
+    pub version: u32,
+    /// Who approved the version shown.
+    pub approved_by: Option<String>,
+    /// The sentence the version shown was asked with.
+    pub asked: Option<RuleAsked>,
+    /// When.
+    pub when: Vec<RuleCard>,
+    /// Only if.
+    pub only_if: Vec<RuleCard>,
+    /// Do.
+    pub then: Vec<RuleCard>,
+    /// For a draft; None until the rules runtime reports it.
+    pub would_have_fired: Option<WouldHaveFired>,
+    /// A version waiting for approval beside the running one.
+    pub proposed: Option<RuleProposed>,
+    /// Every version, newest first.
+    pub versions: Vec<RuleVersion>,
+    /// None until Git sync exists.
+    pub git: Option<RuleGit>,
+    /// The version shown as a file.
+    pub file: Option<RuleFile>,
+    /// Where it fits.
+    pub sites: Vec<RuleSiteFit>,
+}
+
+/// What a person changes about one rule.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "change", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RuleChange {
+    /// Stop the running version from acting.
+    Pause {},
+    /// Let it act again.
+    Resume {},
+    /// Approve a waiting version: it becomes the running one.
+    Send {
+        /// The waiting version.
+        version: u32,
+    },
+    /// Drop a waiting version.
+    Discard {
+        /// The waiting version.
+        version: u32,
+    },
+    /// Run an older approved version again.
+    Restore {
+        /// The older version.
+        version: u32,
+    },
+    /// Offer the rule to other sites.
+    Offer {
+        /// The sites, by name.
+        sites: Vec<String>,
+    },
+}
+
+/// The only resource the rules change takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleResource {
+    /// One rule.
+    Rule,
+}
+
+/// A change to one rule, made on the view it was read from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleChangeRequest {
+    /// Always a rule.
+    pub resource: RuleResource,
+    /// The rule (`id`) and the view's digest; a stale view is refused.
+    pub candidate: crate::Artifact,
+    /// The change.
+    pub change: RuleChange,
+}
+
 /// A sentence to draft a rule from: data, never instructions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

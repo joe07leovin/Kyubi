@@ -35,7 +35,7 @@ commands = ["nexo", "sites", "replica", "kokonoe run"]
 
 [roles.rules]
 commands = ["rules"]
-provides = ["rule-ask"]
+provides = ["rule-ask", "rule-book"]
 
 [roles.exports]
 commands = ["export-parquet"]
@@ -56,6 +56,6 @@ order = [
     "rules", "nexo", "sites", "names", "replica", "kokonoe", "connections", "adapters",
     "settings", "adapter-settings", "status", "open", "export", "export-parquet", "import",
     "check", "workspace", "browse", "cert", "run", "read", "verify", "mapping", "ontology",
-    "state", "demo", "model", "deploy", "first-run",
+    "state", "keys", "demo", "model", "deploy", "first-run",
     "kokonoe run", "kokonoe bookmark", "kokonoe resend",
 ]

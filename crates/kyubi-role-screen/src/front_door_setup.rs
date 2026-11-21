@@ -8,6 +8,9 @@ use kyubi_engine_api as api;
 use sha2::{Digest as _, Sha256};
 use std::path::PathBuf;
 
+/// The set-up draft's purpose label at rest.
+const DRAFT_FILE: &str = "setup-draft";
+
 /// The one engine-owned resource name a draft edit is made on.
 const DRAFT: &str = "setup-draft";
 
@@ -18,7 +21,10 @@ impl Ports {
 
     /// The stored draft and its digest; an untouched site has the empty draft.
     pub(super) fn setup_draft(&self) -> Result<(api::Digest, api::SetupDraft), api::Error> {
-        let draft = match std::fs::read(self.setup_path()) {
+        // A draft at rest: encrypted when the site encrypts.
+        let read = std::fs::read(self.setup_path())
+            .and_then(|bytes| kyubi_base::at_rest::open_file(DRAFT_FILE, bytes));
+        let draft = match read {
             Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
                 tracing::warn!("the set-up draft cannot be read: {e}");
                 api::Error::Unavailable
@@ -518,7 +524,11 @@ impl Ports {
                 cause: applied.err(),
             });
             let bytes = serde_json::to_vec_pretty(&next).map_err(|_| api::Error::Unavailable)?;
-            return kyubi_base::mapping_export::write_atomically(&self.setup_path(), &bytes)
+            return kyubi_base::at_rest::seal_file(DRAFT_FILE, &bytes)
+                .map_err(anyhow::Error::from)
+                .and_then(|sealed| {
+                    kyubi_base::mapping_export::write_atomically(&self.setup_path(), &sealed)
+                })
                 .map_err(|e| {
                     tracing::warn!("the set-up draft was not stored: {e:#}");
                     api::Error::Unavailable
@@ -608,10 +618,15 @@ impl Ports {
             }
         };
         let bytes = serde_json::to_vec_pretty(&next).map_err(|_| api::Error::Unavailable)?;
-        kyubi_base::mapping_export::write_atomically(&self.setup_path(), &bytes).map_err(|e| {
-            tracing::warn!("the set-up draft was not stored: {e:#}");
-            api::Error::Unavailable
-        })
+        kyubi_base::at_rest::seal_file(DRAFT_FILE, &bytes)
+            .map_err(anyhow::Error::from)
+            .and_then(|sealed| {
+                kyubi_base::mapping_export::write_atomically(&self.setup_path(), &sealed)
+            })
+            .map_err(|e| {
+                tracing::warn!("the set-up draft was not stored: {e:#}");
+                api::Error::Unavailable
+            })
     }
 }
 

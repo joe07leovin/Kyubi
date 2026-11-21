@@ -44,6 +44,41 @@ pub struct WalConfig {
     pub(crate) read_policy: kyubi_adapter_contract::configuration::StoragePolicy,
     /// Owners of kinds the core does not open, for frames sealed before open records.
     pub(crate) owners: kyubi_core::KindOwners,
+    /// Encryption at rest: records are encrypted, then sealed; read records are opened.
+    pub(crate) cipher: Option<Arc<dyn RecordCipher>>,
+}
+
+/// The process's cipher, installed once by the program at start: every log config built
+/// afterwards encrypts and opens with it, unless built `sealed` (to verify or copy as sealed).
+static DEFAULT_CIPHER: std::sync::OnceLock<Arc<dyn RecordCipher>> = std::sync::OnceLock::new();
+
+/// Install the process's cipher; false when one is already installed (it stays).
+pub fn install_cipher(cipher: Arc<dyn RecordCipher>) -> bool {
+    DEFAULT_CIPHER.set(cipher).is_ok()
+}
+
+/// Encryption at rest, as the log sees it (kyubi-security's key ring implements it). The writer
+/// encrypts each record before it is sealed; a reader given one opens each record after the
+/// chain is verified. A reader without one returns records as sealed (to verify or copy).
+pub trait RecordCipher: Send + Sync {
+    /// `record` encrypted for `log`.
+    ///
+    /// # Errors
+    /// Why it was not encrypted.
+    fn encrypt(
+        &self,
+        log: &LogId,
+        record: &kyubi_core::Record,
+    ) -> Result<kyubi_core::Record, String>;
+    /// `record` opened when it is encrypted; any other record as it is.
+    ///
+    /// # Errors
+    /// A missing or wrong key, or changed bytes: never a guess.
+    fn decrypt(
+        &self,
+        log: &LogId,
+        record: &kyubi_core::Record,
+    ) -> Result<kyubi_core::Record, String>;
 }
 
 impl fmt::Debug for WalConfig {
@@ -94,6 +129,7 @@ impl WalConfig {
             clock: system_clock(),
             read_policy: policy,
             owners: kyubi_core::KindOwners::default(),
+            cipher: DEFAULT_CIPHER.get().cloned(),
         })
     }
 
@@ -131,6 +167,19 @@ impl WalConfigBuilder {
     /// sealed before open records then read with their exact site.
     pub fn owners(mut self, owners: kyubi_core::KindOwners) -> Self {
         self.0.owners = owners;
+        self
+    }
+
+    /// Read and write records exactly as sealed, without the process's cipher: to verify,
+    /// copy or replicate a log, never to show it.
+    pub fn sealed(mut self) -> Self {
+        self.0.cipher = None;
+        self
+    }
+
+    /// Encrypt records at rest with `cipher`, and open them when reading.
+    pub fn cipher(mut self, cipher: Arc<dyn RecordCipher>) -> Self {
+        self.0.cipher = Some(cipher);
         self
     }
 
@@ -222,7 +271,13 @@ impl WalConfigBuilder {
 
     /// Checks the values and returns the configuration.
     pub fn build(self) -> Result<WalConfig, ConfigError> {
-        let c = self.0;
+        let mut c = self.0;
+        // A copy keeps the sealed bytes: an imported log is never opened or re-encrypted. The
+        // rules log too: the rules engine re-derives each record's sealed bytes to find a
+        // partial tail after a crash, which a random nonce would break.
+        if c.mode == LogMode::Import || c.log.kind == kyubi_core::LogKind::Rules {
+            c.cipher = None;
+        }
         if c.max_batch_records == 0 {
             return Err(ConfigError("max_batch_records must be at least 1"));
         }

@@ -178,6 +178,17 @@ impl Core {
         let mut chain = self.chain.clone();
         let mut envelopes = Vec::with_capacity(records.len());
         for record in records {
+            // Encrypt, then seal: the inner record's own log rule first, then the chain over
+            // the ciphertext.
+            let record = match &self.config.cipher {
+                Some(cipher) => {
+                    kyubi_core::kinds::belongs(&record.kind(), self.config.log.kind)?;
+                    cipher
+                        .encrypt(&self.config.log, &record)
+                        .map_err(|e| storage(WalError::Cipher(e)))?
+                }
+                None => record,
+            };
             envelopes.push(chain.append_at_site(record, self.config.site.as_ref())?);
         }
         self.write_envelopes(&envelopes).map_err(storage)?;
@@ -599,6 +610,7 @@ impl<M: Mode> LogReplay for WalWriter<M> {
                 clock: self.config.clock.clone(),
                 policy: self.config.read_policy,
                 owners: self.config.owners.clone(),
+                cipher: self.config.cipher.clone(),
             },
         ))
     }

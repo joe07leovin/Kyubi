@@ -368,6 +368,13 @@
     },
     {
       "operation": "setup_choices"
+    },
+    {
+      "operation": "rules"
+    },
+    {
+      "id": "hot-tank",
+      "operation": "rule"
     }
   ],
   "readings": {
@@ -413,6 +420,168 @@
       "digest": "abababababababababababababababababababababababababababababababab",
       "expires_at_ms": 5
     }
+  },
+  "rule": {
+    "approved_by": "supervisor",
+    "asked": {
+      "at_ms": 5,
+      "by": "engineer",
+      "sentence": "Flag tank TK-201 above 80 degrees Celsius"
+    },
+    "file": {
+      "path": "rules/hot-tank.yaml",
+      "text": "schema: kyubi.rule/v1\n"
+    },
+    "git": null,
+    "only_if": [],
+    "origin": "ask",
+    "proposed": {
+      "after": [
+        {
+          "change": "changed",
+          "detail": "TK-201 temperature",
+          "text": "temperature is above 85 °C",
+          "was": "temperature is above 80 °C"
+        },
+        {
+          "change": "same",
+          "detail": null,
+          "text": "raise a flag: high temperature",
+          "was": null
+        }
+      ],
+      "asked": "Flag tank TK-201 above 85 degrees Celsius",
+      "before": [
+        {
+          "change": "changed",
+          "detail": null,
+          "text": "temperature is above 80 °C",
+          "was": null
+        }
+      ],
+      "version": 2
+    },
+    "rule": {
+      "cross_site": false,
+      "id": "hot-tank",
+      "name": "Hot tank",
+      "since_ms": 10,
+      "state": "running",
+      "summary": "For each tank, flag when temperature is above 80 °C",
+      "waiting": true
+    },
+    "site": "Cork packaging",
+    "sites": [
+      {
+        "box": "edge-1",
+        "fits": true,
+        "note": "TK-201 temperature",
+        "site": "Cork packaging",
+        "state": "running",
+        "this_site": true
+      }
+    ],
+    "then": [
+      {
+        "detail": "TK-201 temperature",
+        "now": null,
+        "state": "idle",
+        "text": "raise a flag: high temperature"
+      }
+    ],
+    "version": 1,
+    "versions": [
+      {
+        "approved_by": null,
+        "asked_by": "engineer",
+        "at_ms": 7,
+        "commit": null,
+        "from_git": false,
+        "running": false,
+        "summary": "above 85 °C",
+        "version": 2
+      },
+      {
+        "approved_by": "supervisor",
+        "asked_by": "engineer",
+        "at_ms": 5,
+        "commit": null,
+        "from_git": false,
+        "running": true,
+        "summary": "above 80 °C",
+        "version": 1
+      }
+    ],
+    "view": "abababababababababababababababababababababababababababababababab",
+    "when": [
+      {
+        "detail": "TK-201 temperature",
+        "now": null,
+        "state": "idle",
+        "text": "temperature is above 80 °C"
+      }
+    ],
+    "would_have_fired": null
+  },
+  "rule_change": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "hot-tank"
+    },
+    "change": {
+      "change": "send",
+      "version": 2
+    },
+    "resource": "rule"
+  },
+  "rule_changes": [
+    {
+      "change": "pause"
+    },
+    {
+      "change": "resume"
+    },
+    {
+      "change": "send",
+      "version": 2
+    },
+    {
+      "change": "discard",
+      "version": 2
+    },
+    {
+      "change": "restore",
+      "version": 1
+    },
+    {
+      "change": "offer",
+      "sites": [
+        "Dublin bottling"
+      ]
+    }
+  ],
+  "rules": {
+    "items": [
+      {
+        "cross_site": false,
+        "id": "hot-tank",
+        "name": "Hot tank",
+        "since_ms": 10,
+        "state": "running",
+        "summary": "For each tank, flag when temperature is above 80 °C",
+        "waiting": true
+      },
+      {
+        "cross_site": false,
+        "id": "low-level",
+        "name": "Low level",
+        "since_ms": null,
+        "state": "draft",
+        "summary": "For each tank, flag when level is below 5 %",
+        "waiting": false
+      }
+    ],
+    "view": "abababababababababababababababababababababababababababababababab"
   },
   "screens": {
     "page_items": 100,

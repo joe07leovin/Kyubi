@@ -144,7 +144,8 @@ the reason. Replay depends on evaluator support.
 With the web front door on, open Rules, then Ask. Type the sentence and choose Draft. The draft
 appears on the right while the answer is still arriving: the sentence you asked on top, then
 For each, When, Only if and Do as soon as each is known. When it passes the check, the Ask panel
-lists what to confirm, and Send for approval keeps it for approval. A draft never runs until it
+lists what to confirm, and Send for approval makes it a version waiting for another person's
+approval on the Rules screen (see 033-approve-a-rule). A draft never runs until it
 is approved. If no answer passes the check, the Ask panel says why and nothing can be sent.
 
 ## Measure the providers

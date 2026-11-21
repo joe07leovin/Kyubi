@@ -2,6 +2,7 @@
 pub mod credentials;
 pub mod first_run;
 pub mod issue;
+pub mod keyring;
 pub mod keys;
 pub mod release;
 pub mod secret_store;
@@ -657,4 +658,10 @@ fn append_info(
         ]);
     }
     Ok(())
+}
+
+/// The owners of this crate's record kinds (the `Encrypted` record), for a reader built by the
+/// composition root.
+pub fn owners() -> Vec<Box<dyn kyubi_core::KindOwner>> {
+    vec![kyubi_core::kinds::owner::<keyring::Encrypted>()]
 }
