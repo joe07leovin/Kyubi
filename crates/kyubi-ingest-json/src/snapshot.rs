@@ -4,7 +4,7 @@ use crate::{
     json::UniqueValue,
     plugin::read::{DecodedPage, PageBinding, PageLimits},
 };
-use kyubi_core::submission::{IdentityPart, Operation, PayloadKind};
+use kyubi_adapter_contract::submission::{IdentityPart, Operation, PayloadKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
 use std::{collections::BTreeMap, num::NonZeroU8};
@@ -70,7 +70,7 @@ impl JsonSnapshot {
                 .limits
                 .payload_bytes
                 .get()
-                .min(kyubi_core::submission::MAX_PAYLOAD_BYTES)
+                .min(kyubi_adapter_contract::submission::MAX_PAYLOAD_BYTES)
         {
             return Err(SnapshotError::Budget);
         }
@@ -104,7 +104,7 @@ impl JsonSnapshot {
             };
             IdentityPart::new(id.clone()).map_err(|_| SnapshotError::Invalid)?;
             let payload = entity.get().as_bytes();
-            let revision = kyubi_core::submission::payload_digest(payload)
+            let revision = kyubi_adapter_contract::submission::payload_digest(payload)
                 .map_err(|_| SnapshotError::Budget)?;
             if identities
                 .insert(id.clone(), revision)
@@ -112,7 +112,7 @@ impl JsonSnapshot {
             {
                 return Err(SnapshotError::Invalid);
             }
-            let content = kyubi_core::submission::content_digest(
+            let content = kyubi_adapter_contract::submission::content_digest(
                 Operation::Upsert,
                 PayloadKind::Json,
                 payload,

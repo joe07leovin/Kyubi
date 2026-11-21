@@ -1,7 +1,7 @@
-use kyubi_core::{
-    AdapterError, LogId, SeqId,
-    adapter_sink::{PositionStore, SetAsideError, SetAsideRecord, SetAsideStore, SetAsideSummary},
+use kyubi_adapter_contract::adapter_sink::{
+    PositionStore, SetAsideError, SetAsideRecord, SetAsideStore, SetAsideSummary,
 };
+use kyubi_core::{AdapterError, LogId, SeqId};
 use sha2::{Digest, Sha256};
 use std::{
     io::{Read, Write},
@@ -179,13 +179,15 @@ impl FilePositions {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(format!("bookmark {} cannot be read: {e}", path.display()).into()),
         };
-        let expected = kyubi_core::KokonoePosition::new(log, None).to_bytes().len();
+        let expected = kyubi_adapter_contract::KokonoePosition::new(log, None)
+            .to_bytes()
+            .len();
         let mut bytes = Vec::new();
         Read::by_ref(&mut file)
             .take((expected + 1) as u64)
             .read_to_end(&mut bytes)
             .map_err(|e| format!("bookmark {} cannot be read: {e}", path.display()))?;
-        kyubi_core::KokonoePosition::from_bytes(&bytes, log)
+        kyubi_adapter_contract::KokonoePosition::from_bytes(&bytes, log)
             .map(|position| Some(position.acked()))
             .map_err(|cause| format!("bookmark {} is not usable: {cause}", path.display()).into())
     }
@@ -196,7 +198,7 @@ impl FilePositions {
         log: &LogId,
         at: Option<SeqId>,
     ) -> Result<(), AdapterError> {
-        let position = kyubi_core::KokonoePosition::new(log, at);
+        let position = kyubi_adapter_contract::KokonoePosition::new(log, at);
         Self::write(
             &self.directory,
             &self.path(destination, log),
@@ -241,10 +243,10 @@ impl PositionStore for FilePositions {
         &self,
         destination: &str,
         log: &LogId,
-    ) -> Result<kyubi_core::adapter_sink::Bookmark, AdapterError> {
+    ) -> Result<kyubi_adapter_contract::adapter_sink::Bookmark, AdapterError> {
         Ok(match self.read(destination, log)? {
-            None => kyubi_core::adapter_sink::Bookmark::New,
-            Some(at) => kyubi_core::adapter_sink::Bookmark::At(at),
+            None => kyubi_adapter_contract::adapter_sink::Bookmark::New,
+            Some(at) => kyubi_adapter_contract::adapter_sink::Bookmark::At(at),
         })
     }
     fn save(&self, destination: &str, log: &LogId, through: SeqId) -> Result<(), AdapterError> {
@@ -361,7 +363,7 @@ mod tests {
     }
     #[test]
     fn a_new_revision_replays_but_a_new_destination_keeps_its_start_setting() {
-        use kyubi_core::adapter_sink::Bookmark;
+        use kyubi_adapter_contract::adapter_sink::Bookmark;
         let directory = tempfile::tempdir().unwrap();
         let store = FilePositions::new(directory.path().to_owned());
         let log = kyubi_core::testing::sample_log();

@@ -19,6 +19,8 @@ enum Tier {
     Contract,
     /// A leaf split out of the core: depends on the core only.
     Leaf,
+    /// The adapter contract: the core and leaves; features may use it.
+    Adapter,
     /// A feature crate: the core, leaves, and only the declared feature uses.
     Feature,
 }
@@ -36,6 +38,8 @@ const CORE_FAMILY: &[(&str, Tier)] = &[
     ("kyubi-history", Tier::Feature),
     ("kyubi-retry", Tier::Leaf),
     ("kyubi-presentation", Tier::Leaf),
+    ("kyubi-credentials", Tier::Leaf),
+    ("kyubi-adapter-contract", Tier::Adapter),
 ];
 
 /// Feature -> feature uses that are allowed, one way (design, Step 2: business -> commands).
@@ -46,7 +50,7 @@ const FEATURE_USES: &[(&str, &str)] = &[
 ];
 
 /// Core modules that are the contract and stay (design, Groups: "core (stays)").
-const CORE_CONTRACT_MODULES: [&str; 19] = [
+const CORE_CONTRACT_MODULES: [&str; 21] = [
     "alarm",
     "chain",
     "channel",
@@ -56,13 +60,15 @@ const CORE_CONTRACT_MODULES: [&str; 19] = [
     "event",
     "gap",
     "id",
+    "import",
     "kinds",
     "log",
     "measurement",
     "ports",
     "reading",
     "record",
-    "submission",
+    "source_lifecycle",
+    "source_position",
     "testing",
     "time",
     "translation",
@@ -70,28 +76,7 @@ const CORE_CONTRACT_MODULES: [&str; 19] = [
 
 /// Feature modules still inside kyubi-core. This list may only shrink: a module that moves out
 /// is removed in the same commit (a stale entry fails), and no module joins it.
-const STILL_IN_CORE: [&str; 20] = [
-    "adapter",
-    "adapter_capabilities",
-    "adapter_sink",
-    "adapter_source",
-    "adapter_versions",
-    "adapter_write",
-    "configuration",
-    "connection_setup",
-    "credentials",
-    "device_identity",
-    "discovery",
-    "fault_control",
-    "import",
-    "inspect",
-    "installed_sources",
-    "kokonoe_position",
-    "operations",
-    "runtime_config",
-    "source_lifecycle",
-    "source_position",
-];
+const STILL_IN_CORE: [&str; 0] = [];
 
 /// Contract files that must name no feature (design, Rules 1).
 const CONTRACT_FILES: [&str; 3] = ["record.rs", "ports.rs", "envelope.rs"];
@@ -126,7 +111,6 @@ const STILL_NAMED: &[(&str, &str)] = &[
     ("record.rs", "lifecycle"),
     ("record.rs", "mapping"),
     ("record.rs", "rule"),
-    ("record.rs", "runtime"),
     ("ports.rs", "access"),
     ("ports.rs", "adapter"),
     ("ports.rs", "alarm"),
@@ -935,9 +919,16 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
         .filter(|d| d.optional)
         .map(|d| d.name.as_str())
         .collect();
+    // The core, and the core-family crate it uses (the adapter contract's setup types).
     assert_eq!(
         optional,
-        BTreeSet::from(["async-opcua", CORE, "serde", "toml"])
+        BTreeSet::from([
+            "async-opcua",
+            CORE,
+            "kyubi-adapter-contract",
+            "serde",
+            "toml"
+        ])
     );
     assert!(common.features.get("default").is_some_and(Vec::is_empty));
     assert_eq!(
@@ -953,7 +944,13 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
             .iter()
             .map(String::as_str)
             .collect::<BTreeSet<_>>(),
-        BTreeSet::from(["dep:async-opcua", "dep:kyubi-core", "dep:serde", "dep:toml"])
+        BTreeSet::from([
+            "dep:async-opcua",
+            "dep:kyubi-core",
+            "dep:kyubi-adapter-contract",
+            "dep:serde",
+            "dep:toml"
+        ])
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-mqtt"], &ws),
@@ -1136,8 +1133,9 @@ fn core_stays_under_its_size_cap() {
     );
 }
 
-/// Rules 3: the contract depends on nothing, a leaf on the core only, a feature on the core,
-/// leaves and only its declared feature uses.
+/// Rules 3: the contract depends on nothing, a leaf on the core only, the adapter contract on the
+/// core and leaves, a feature on the core, leaves, the adapter contract and only its declared
+/// feature uses.
 #[test]
 fn core_family_tiers_depend_only_downward() {
     let meta = metadata();
@@ -1162,7 +1160,8 @@ fn core_family_tiers_depend_only_downward() {
             let allowed = match (member_tier, tier(&dep)) {
                 (Tier::Contract, _) => false,
                 (_, Some(Tier::Contract)) => true,
-                (Tier::Feature, Some(Tier::Leaf)) => true,
+                (Tier::Adapter | Tier::Feature, Some(Tier::Leaf)) => true,
+                (Tier::Feature, Some(Tier::Adapter)) => true,
                 (Tier::Feature, Some(Tier::Feature)) => {
                     FEATURE_USES.contains(&(*member, dep.as_str()))
                 }

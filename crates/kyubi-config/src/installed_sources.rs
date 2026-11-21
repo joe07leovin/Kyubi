@@ -1,9 +1,9 @@
 //! Verified executable/artifact resolution. Policy and review remain application-owned.
-use kyubi_core::{
-    Hash32,
+use kyubi_adapter_contract::{
     adapter::{EntryPoint, InstalledAdapter, PackageLimits},
     installed_sources::{InstalledConnection, InstalledSources, RuntimeProfile, SourcePolicy},
 };
+use kyubi_core::Hash32;
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -47,7 +47,7 @@ pub struct PackageLaunch {
 /// Resolve an exact captured package/runtime pin independently of its capability.
 pub fn resolve_instance(
     state: &Path,
-    instance: &kyubi_core::adapter_capabilities::PackageInstance,
+    instance: &kyubi_adapter_contract::adapter_capabilities::PackageInstance,
     package_limits: PackageLimits,
     executable_limit: NonZeroUsize,
 ) -> Result<PackageLaunch, String> {
@@ -482,7 +482,7 @@ mod tests {
 
     #[test]
     fn source_configuration_review_binds_exact_text_and_refuses_unsupported_requirements() {
-        use kyubi_core::{
+        use kyubi_adapter_contract::{
             adapter_source::{WireChannel, WireProtocol},
             connection_setup::SetupDraft,
             installed_sources::SourceCandidate,
@@ -502,7 +502,7 @@ mod tests {
             expected: "opening-head".into(),
             runtimes: vec![],
             connections: vec![InstalledConnection {
-                resource: kyubi_core::adapter::ResourceKind::Signals,
+                resource: kyubi_adapter_contract::adapter::ResourceKind::Signals,
                 id: "source-a".into(),
                 adapter: package.manifest.id.clone(),
                 version: package.manifest.version.clone(),
@@ -585,31 +585,31 @@ mod tests {
                 .validate(admission)
                 .is_err()
         );
-        package
-            .manifest
-            .setup
-            .actions
-            .push(kyubi_core::connection_setup::SetupAction {
+        package.manifest.setup.actions.push(
+            kyubi_adapter_contract::connection_setup::SetupAction {
                 intent: None,
                 id: "prepare".into(),
                 label: "Prepare local identity".into(),
-            });
+            },
+        );
         assert!(review("exact candidate", "opening-head", &package).is_err());
         package
             .manifest
             .capabilities
-            .push(kyubi_core::adapter::ReadCapability::Setup);
+            .push(kyubi_adapter_contract::adapter::ReadCapability::Setup);
         assert!(review("exact candidate", "opening-head", &package).is_ok());
         package.manifest.setup.fields[0].kind =
-            kyubi_core::connection_setup::SetupValueKind::Reference;
+            kyubi_adapter_contract::connection_setup::SetupValueKind::Reference;
         assert!(review("exact candidate", "opening-head", &package).is_err());
-        package.manifest.setup.fields[0].kind = kyubi_core::connection_setup::SetupValueKind::Text;
+        package.manifest.setup.fields[0].kind =
+            kyubi_adapter_contract::connection_setup::SetupValueKind::Text;
         package.manifest.contract = "business-v1".into();
         assert!(review("exact candidate", "opening-head", &package).is_err());
-        package.manifest.resources = kyubi_core::adapter::ResourceKind::Business;
+        package.manifest.resources = kyubi_adapter_contract::adapter::ResourceKind::Business;
         package.manifest.setup.actions.clear();
-        package.manifest.capabilities = vec![kyubi_core::adapter::ReadCapability::BusinessPages];
-        candidate.connections[0].resource = kyubi_core::adapter::ResourceKind::Business;
+        package.manifest.capabilities =
+            vec![kyubi_adapter_contract::adapter::ReadCapability::BusinessPages];
+        candidate.connections[0].resource = kyubi_adapter_contract::adapter::ResourceKind::Business;
         let check = |candidate: &SourceCandidate, package: &InstalledAdapter| {
             kyubi_integration::sources::review(
                 candidate,

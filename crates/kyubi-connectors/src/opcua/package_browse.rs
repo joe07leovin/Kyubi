@@ -1,9 +1,9 @@
 //! Native package discovery; names and protocol metadata stay in the adapter.
 use async_trait::async_trait;
-use kyubi_core::adapter_capabilities::{
+use kyubi_adapter_contract::adapter_capabilities::{
     Browse, BrowseIssue, BrowsePage, DiscoveredChannel, DiscoveryHints,
 };
-use kyubi_core::adapter_source::{SourceResult, WireChannel, WireProtocol};
+use kyubi_adapter_contract::adapter_source::{SourceResult, WireChannel, WireProtocol};
 use kyubi_core::{EdgeId, SourceError};
 use kyubi_source_process::server::{ReplyBudget, RequestContext};
 use std::{collections::BTreeMap, num::NonZeroUsize};
@@ -83,7 +83,7 @@ impl PackageBrowse {
             .map(|variable| {
                 let address = variable.node.to_string();
                 let mut hints = DiscoveryHints {
-                    names: Some(kyubi_core::adapter_capabilities::SourceNames {
+                    names: Some(kyubi_adapter_contract::adapter_capabilities::SourceNames {
                         comment: variable.comment.clone(),
                         data_type: Some(variable.data_type.clone()),
                         origin: variable.path.split_last().map(|(_, p)| p.join("/")),

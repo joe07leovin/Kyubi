@@ -1,5 +1,5 @@
 //! File-owned appearance settings over the shared declared editor and review action.
-use kyubi_core::connection_setup::*;
+use kyubi_adapter_contract::connection_setup::*;
 use kyubi_presentation::appearance::Appearance;
 use sha2::{Digest, Sha256};
 use std::{
@@ -55,7 +55,9 @@ impl ConfigurationSettingsOwner for AppearanceOwner {
     fn activation(&self) -> SettingsActivation {
         SettingsActivation::TerminalReopen
     }
-    fn declaration(&self) -> Result<SetupAdapter, kyubi_core::connection_setup::SetupError> {
+    fn declaration(
+        &self,
+    ) -> Result<SetupAdapter, kyubi_adapter_contract::connection_setup::SetupError> {
         let draft = self.read(DEFAULTS)?;
         // The shared admission contract sums field maxima. Divide the captured
         // whole-form budget rather than granting that whole budget to every field.
@@ -80,9 +82,9 @@ impl ConfigurationSettingsOwner for AppearanceOwner {
     fn read(
         &self,
         configuration: &str,
-    ) -> Result<SetupDraft, kyubi_core::connection_setup::SetupError> {
+    ) -> Result<SetupDraft, kyubi_adapter_contract::connection_setup::SetupError> {
         let value = toml::Value::try_from(parse(configuration)?).map_err(|source| {
-            kyubi_core::connection_setup::SetupError::Failed {
+            kyubi_adapter_contract::connection_setup::SetupError::Failed {
                 message: source.to_string(),
                 source: Box::new(source),
             }
@@ -98,10 +100,10 @@ impl ConfigurationSettingsOwner for AppearanceOwner {
         &self,
         configuration: &str,
         requested: &SetupDraft,
-    ) -> Result<String, kyubi_core::connection_setup::SetupError> {
+    ) -> Result<String, kyubi_adapter_contract::connection_setup::SetupError> {
         self.declaration()?.validate_draft_details(requested)?;
         let mut value = toml::Value::try_from(parse(configuration)?).map_err(|source| {
-            kyubi_core::connection_setup::SetupError::Failed {
+            kyubi_adapter_contract::connection_setup::SetupError::Failed {
                 message: source.to_string(),
                 source: Box::new(source),
             }
@@ -118,35 +120,36 @@ impl ConfigurationSettingsOwner for AppearanceOwner {
                 (&mut value, first)
             };
             let old = table.get_mut(key).ok_or("Unknown appearance field")?;
-            *old =
-                if key == "logo_min_width" {
-                    toml::Value::Integer(text.parse().map_err(|source| {
-                        kyubi_core::connection_setup::SetupError::Failed {
-                            message: "Enter a whole column count".into(),
-                            source: Box::new(source),
-                        }
-                    })?)
-                } else if first == "colors"
-                    || key.ends_with("color")
-                    || key.starts_with("header_")
-                    || first == "semantic"
-                {
-                    if text.trim_start().starts_with('[') {
-                        let wrapper: toml::Value = toml::from_str(&format!("value = {text}"))
-                            .map_err(|source| kyubi_core::connection_setup::SetupError::Failed {
+            *old = if key == "logo_min_width" {
+                toml::Value::Integer(text.parse().map_err(|source| {
+                    kyubi_adapter_contract::connection_setup::SetupError::Failed {
+                        message: "Enter a whole column count".into(),
+                        source: Box::new(source),
+                    }
+                })?)
+            } else if first == "colors"
+                || key.ends_with("color")
+                || key.starts_with("header_")
+                || first == "semantic"
+            {
+                if text.trim_start().starts_with('[') {
+                    let wrapper: toml::Value =
+                        toml::from_str(&format!("value = {text}")).map_err(|source| {
+                            kyubi_adapter_contract::connection_setup::SetupError::Failed {
                                 message: "Enter an RGB triplet".into(),
                                 source: Box::new(source),
-                            })?;
-                        wrapper.get("value").ok_or("Missing color")?.clone()
-                    } else {
-                        toml::Value::String(text.clone())
-                    }
+                            }
+                        })?;
+                    wrapper.get("value").ok_or("Missing color")?.clone()
                 } else {
                     toml::Value::String(text.clone())
-                };
+                }
+            } else {
+                toml::Value::String(text.clone())
+            };
         }
         let encoded = toml::to_string(&value).map_err(|source| {
-            kyubi_core::connection_setup::SetupError::Failed {
+            kyubi_adapter_contract::connection_setup::SetupError::Failed {
                 message: source.to_string(),
                 source: Box::new(source),
             }

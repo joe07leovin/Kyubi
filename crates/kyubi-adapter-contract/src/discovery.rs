@@ -1,7 +1,7 @@
 //! Neutral discovery projection used by mapping clients. Source hints are never
 //! approval of an asset, hierarchy, ontology or collection change.
 use crate::adapter_capabilities::{BrowseIssue, DiscoveredChannel, DiscoveryError};
-use crate::{ChannelAddress, EngineeringRange, PayloadEncoding, UnitOfMeasure};
+use kyubi_core::{ChannelAddress, EngineeringRange, PayloadEncoding, UnitOfMeasure};
 
 /// One addressable resource and its independently supplied name/path hints.
 #[derive(Debug, Clone)]

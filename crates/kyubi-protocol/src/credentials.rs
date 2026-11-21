@@ -6,15 +6,15 @@
 /// password.
 #[derive(Clone)]
 pub struct Credentials {
-    username: kyubi_core::credentials::SecretValue,
-    password: kyubi_core::credentials::SecretValue,
+    username: kyubi_credentials::SecretValue,
+    password: kyubi_credentials::SecretValue,
 }
 
 impl Credentials {
     /// Transferred, bounded provider values; no persistent/plaintext copy.
     pub fn new(
-        username: kyubi_core::credentials::SecretValue,
-        password: kyubi_core::credentials::SecretValue,
+        username: kyubi_credentials::SecretValue,
+        password: kyubi_credentials::SecretValue,
     ) -> Self {
         Self { username, password }
     }
@@ -49,12 +49,12 @@ impl Credentials {
         self,
         prefix: &str,
         separator: &str,
-    ) -> Result<Self, kyubi_core::credentials::CredentialError> {
+    ) -> Result<Self, kyubi_credentials::CredentialError> {
         let text = format!("{prefix}{separator}{}", self.username.expose());
         let limit = std::num::NonZeroUsize::new(text.len().max(1))
-            .ok_or(kyubi_core::credentials::CredentialError::Unavailable)?;
+            .ok_or(kyubi_credentials::CredentialError::Unavailable)?;
         Ok(Self {
-            username: kyubi_core::credentials::SecretValue::new(text, limit)?,
+            username: kyubi_credentials::SecretValue::new(text, limit)?,
             password: self.password,
         })
     }

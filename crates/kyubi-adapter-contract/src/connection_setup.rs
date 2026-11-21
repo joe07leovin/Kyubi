@@ -28,7 +28,7 @@ pub enum SetupError {
         message: String,
         /// Original failure retained for error traversal.
         #[source]
-        source: crate::AdapterError,
+        source: kyubi_core::AdapterError,
     },
 }
 
@@ -432,7 +432,7 @@ impl SetupField {
             SetupValueKind::Choice { options } => {
                 options.iter().any(|option| option.value == value)
             }
-            SetupValueKind::Reference => crate::credentials::reference_parts(value).is_ok(),
+            SetupValueKind::Reference => kyubi_credentials::reference_parts(value).is_ok(),
         };
         if valid {
             Ok(())

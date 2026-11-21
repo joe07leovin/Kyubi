@@ -15,8 +15,8 @@
 
 use std::collections::VecDeque;
 
-use crate::id::{Hash32, SeqId};
-use crate::log::LogId;
+use kyubi_core::LogId;
+use kyubi_core::{Hash32, SeqId};
 
 /// Magic bytes that start a position file.
 pub const POSITION_MAGIC: [u8; 4] = *b"SWFP";
@@ -215,7 +215,7 @@ impl AckTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::sample_log;
+    use kyubi_core::testing::sample_log;
 
     fn s(n: u64) -> SeqId {
         SeqId::new(n).unwrap()

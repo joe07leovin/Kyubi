@@ -24,7 +24,7 @@ use kyubi_wal::{LogMode, Manifest, OpenError, WalConfig, WalReader, open_read_on
 use crate::channels::{Channels, DEFAULT_LOG_DIR};
 use crate::cli::{ReadArgs, Since, VerifyArgs};
 use crate::style::{self, Stream, Tone};
-use kyubi_core::configuration::InspectionPolicy;
+use kyubi_adapter_contract::configuration::InspectionPolicy;
 
 /// A reader never raises alarms: damage is returned to the caller, who prints it.
 pub struct NoAlarms;
@@ -271,7 +271,7 @@ pub fn open(dir: &Path, owners: &kyubi_core::KindOwners) -> anyhow::Result<WalRe
 /// Read budgets do not change frame validation or old-log recovery admission.
 pub fn open_with_policy(
     dir: &Path,
-    policy: kyubi_core::configuration::StoragePolicy,
+    policy: kyubi_adapter_contract::configuration::StoragePolicy,
     owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<WalReader> {
     let manifest = manifest_of(dir)?;
@@ -711,6 +711,20 @@ impl Line {
                     format!("{outcome:?}").to_lowercase()
                 )),
             },
+            Record::Unknown(_) if <kyubi_adapter_contract::runtime_config::RuntimeConfigChange as kyubi_core::RecordKind>::is(&envelope.kind()) => {
+                match envelope.open::<kyubi_adapter_contract::runtime_config::RuntimeConfigChange>() {
+                    Some(Ok(event)) => Self {
+                        id,
+                        time: Some(event.at),
+                        what: What::Other(event.to_string()),
+                    },
+                    _ => Self {
+                        id,
+                        time: None,
+                        what: What::Other(envelope.kind().describe()),
+                    },
+                }
+            }
             Record::Unknown(unknown) => {
                 use kyubi_business::{
                     business::BusinessObservation, business_action_audit::BusinessActionAudit,
@@ -818,11 +832,6 @@ impl Line {
                 what: What::Other(event.to_string()),
             },
             Record::TranslationTableRevision(event) => Self {
-                id,
-                time: Some(event.at),
-                what: What::Other(event.to_string()),
-            },
-            Record::RuntimeConfig(event) => Self {
                 id,
                 time: Some(event.at),
                 what: What::Other(event.to_string()),
@@ -1594,7 +1603,7 @@ mod tests {
         let line = Line::of(
             context,
             &Names::default(),
-            kyubi_core::configuration::InspectionPolicy::default(),
+            kyubi_adapter_contract::configuration::InspectionPolicy::default(),
         );
         let json = json_of_with_words(&line, &Default::default());
         assert_eq!(json["kind"], "context");
@@ -1613,7 +1622,7 @@ mod tests {
         let line = Line::of(
             &envelope,
             &Names::default(),
-            kyubi_core::configuration::InspectionPolicy::default(),
+            kyubi_adapter_contract::configuration::InspectionPolicy::default(),
         );
         let words = kyubi_presentation::QualityWords {
             good: "valid".into(),

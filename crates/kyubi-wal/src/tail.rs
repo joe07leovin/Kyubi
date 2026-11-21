@@ -2,10 +2,8 @@
 //! opened as the caller's kind. No configuration repository, source session, repair or writer is
 //! owned here, and no record kind is named.
 use crate::{Manifest, WalConfig, WalReader};
-use kyubi_core::{
-    Alarm, AlarmSink, KindOwners, Limit, LogId, LogKind, RecordKind, SeqId,
-    configuration::StoragePolicy,
-};
+use kyubi_adapter_contract::configuration::StoragePolicy;
+use kyubi_core::{Alarm, AlarmSink, KindOwners, Limit, LogId, LogKind, RecordKind, SeqId};
 use std::{io, num::NonZeroUsize, path::Path, sync::Arc};
 fn invalid(message: &'static str) -> io::Error {
     io::Error::other(message)

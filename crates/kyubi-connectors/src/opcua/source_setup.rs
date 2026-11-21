@@ -15,11 +15,12 @@ pub struct SourceReadSettings {
 impl SourceReadSettings {
     /// Same declared primitive validation for file and terminal consumers.
     pub fn from_settings(values: &BTreeMap<String, String>) -> Result<Self, String> {
-        static DECLARATION: OnceLock<Result<kyubi_core::connection_setup::SetupAdapter, String>> =
-            OnceLock::new();
+        static DECLARATION: OnceLock<
+            Result<kyubi_adapter_contract::connection_setup::SetupAdapter, String>,
+        > = OnceLock::new();
         let adapter = DECLARATION
             .get_or_init(|| {
-                let declaration: kyubi_core::connection_setup::SetupDeclaration =
+                let declaration: kyubi_adapter_contract::connection_setup::SetupDeclaration =
                     kyubi_source_process::data::toml("source-setup.toml", SOURCE_SETUP_DECLARATION)
                         .map_err(|_| "Invalid source settings declaration")?;
                 declaration.validate()?;
@@ -28,7 +29,7 @@ impl SourceReadSettings {
             .as_ref()
             .map_err(Clone::clone)?;
         adapter
-            .validate_draft_details(&kyubi_core::connection_setup::SetupDraft {
+            .validate_draft_details(&kyubi_adapter_contract::connection_setup::SetupDraft {
                 adapter: adapter.id.clone(),
                 values: values.clone(),
             })

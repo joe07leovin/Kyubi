@@ -1,5 +1,6 @@
 //! Source failure policy over the shared retry scheduler. No duplicate backoff.
-use kyubi_core::{SourceError, fault_control::FaultControls};
+use kyubi_adapter_contract::fault_control::FaultControls;
+use kyubi_core::SourceError;
 use kyubi_retry::{Backoff, Clock, Jitter, WindowBudget};
 use std::{
     num::{NonZeroU64, NonZeroUsize},

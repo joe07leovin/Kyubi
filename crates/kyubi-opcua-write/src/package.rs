@@ -2,10 +2,10 @@
 //! the reviewed write operating policy from the settings document (the same
 //! owner the workspace reviews) and builds one [`OpcUaWriteDriver`].
 use crate::OpcUaWriteDriver;
+use kyubi_adapter_contract::adapter::{AdapterManifest, PackageFile, ResourceKind};
+use kyubi_adapter_contract::adapter_write::{Declaration, DriverOpen, WRITE_CONTRACT};
+use kyubi_adapter_contract::connection_setup::ConfigurationSettingsOwner as _;
 use kyubi_core::SourceChannel;
-use kyubi_core::adapter::{AdapterManifest, PackageFile, ResourceKind};
-use kyubi_core::adapter_write::{Declaration, DriverOpen, WRITE_CONTRACT};
-use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
 use kyubi_opcua_common::write_settings::{WriteSettings, WriteSettingsOwner};
 use std::num::{NonZeroU64, NonZeroUsize};
 

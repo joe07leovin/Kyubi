@@ -15,6 +15,8 @@ name = "native-mqtt-in"
 path = "src/main.rs"
 
 [dependencies]
+kyubi-adapter-contract.workspace = true
+kyubi-credentials.workspace = true
 kyubi-retry.workspace = true
 kyubi-protocol.workspace = true
 kyubi-sparkplug.workspace = true

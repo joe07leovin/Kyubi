@@ -836,7 +836,7 @@ impl Plant {
         id: &str,
         label: &str,
         description: &str,
-    ) -> kyubi_core::connection_setup::SetupAdapter {
+    ) -> kyubi_adapter_contract::connection_setup::SetupAdapter {
         serde_json::from_value(serde_json::json!({
             "id": id, "label": label, "description": description, "actions": [],
             "fields": [

@@ -16,9 +16,9 @@ pub fn run(
     args: &BrowseArgs,
     build: impl FnOnce(
         EdgeId,
-        kyubi_core::configuration::ConfigurationPolicy,
+        kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<
-        std::sync::Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>,
+        std::sync::Arc<dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory>,
     >,
 ) -> anyhow::Result<()> {
     let channels = crate::workspace::load_for_edit(config)?;

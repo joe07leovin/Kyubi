@@ -6,8 +6,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use kyubi_adapter_contract::KokonoePosition;
 use kyubi_core::testing::{InMemoryLogStore, sample_log, sample_records};
-use kyubi_core::{Envelope, KokonoePosition, LogId, LogStore, SeqId};
+use kyubi_core::{Envelope, LogId, LogStore, SeqId};
 use kyubi_mqtt::{KokonoePublisher, OutgoingMessage, PositionFile, PositionLoad, PublisherConfig};
 use kyubi_mqtt::{KokonoeTransport, KokonoeTransportError, PublishToken};
 

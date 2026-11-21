@@ -2186,6 +2186,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-adapter-contract"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "crc32c",
+ "futures-core",
+ "kyubi-core",
+ "kyubi-credentials",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "thiserror",
+ "tokio",
+ "toml",
+ "url",
+ "zeroize",
+]
+
+[[package]]
 name = "kyubi-base"
 version = "0.1.0"
 dependencies = [
@@ -2196,12 +2216,14 @@ dependencies = [
  "crossterm 0.28.1",
  "futures-core",
  "indicatif",
+ "kyubi-adapter-contract",
  "kyubi-business",
  "kyubi-command-contract",
  "kyubi-config",
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-engine-api",
  "kyubi-fs",
  "kyubi-history",
@@ -2239,6 +2261,7 @@ dependencies = [
  "anyhow",
  "clap",
  "crc32c",
+ "kyubi-adapter-contract",
  "kyubi-base",
  "kyubi-business",
  "kyubi-command-contract",
@@ -2246,6 +2269,7 @@ dependencies = [
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-history-contract",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
@@ -2273,6 +2297,7 @@ name = "kyubi-business"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-adapter-contract",
  "kyubi-command-contract",
  "kyubi-core",
  "serde",
@@ -2306,6 +2331,7 @@ name = "kyubi-command"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-adapter-contract",
  "kyubi-business",
  "kyubi-command-contract",
  "kyubi-core",
@@ -2329,6 +2355,7 @@ dependencies = [
 name = "kyubi-command-mqtt"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-config",
  "kyubi-core",
  "kyubi-process",
@@ -2346,6 +2373,7 @@ dependencies = [
 name = "kyubi-config"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-integration",
@@ -2370,9 +2398,11 @@ dependencies = [
  "cargo_metadata",
  "futures-core",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-fs",
  "kyubi-history-contract",
  "kyubi-opcua-common",
@@ -2399,6 +2429,7 @@ dependencies = [
 name = "kyubi-context"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-fs",
@@ -2420,6 +2451,7 @@ dependencies = [
  "anyhow",
  "clap",
  "csv",
+ "kyubi-adapter-contract",
  "kyubi-context",
  "kyubi-core",
  "kyubi-names",
@@ -2464,9 +2496,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-credentials"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror",
+ "zeroize",
+]
+
+[[package]]
 name = "kyubi-cx-names"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-core",
  "kyubi-names",
  "serde",
@@ -2478,6 +2520,7 @@ name = "kyubi-engine-api"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-adapter-contract",
  "kyubi-command-contract",
  "kyubi-core",
  "serde",
@@ -2492,6 +2535,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
@@ -2517,8 +2561,10 @@ dependencies = [
  "axum",
  "hyper",
  "hyper-util",
+ "kyubi-adapter-contract",
  "kyubi-command-contract",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-engine-api",
  "kyubi-http-authorization",
  "kyubi-process",
@@ -2555,6 +2601,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "kyubi-adapter-contract",
  "kyubi-business",
  "kyubi-command",
  "kyubi-command-contract",
@@ -2562,6 +2609,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-fs",
  "kyubi-opcua-common",
  "kyubi-opcua-write",
@@ -2582,6 +2630,7 @@ dependencies = [
 name = "kyubi-history"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-config",
  "kyubi-core",
  "kyubi-history-contract",
@@ -2612,6 +2661,7 @@ dependencies = [
 name = "kyubi-http-sink"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-core",
  "kyubi-sink-process",
  "reqwest",
@@ -2624,6 +2674,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
@@ -2647,8 +2698,10 @@ dependencies = [
 name = "kyubi-ingest-json"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-business",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-fs",
  "kyubi-process",
  "kyubi-security",
@@ -2668,7 +2721,9 @@ dependencies = [
 name = "kyubi-integration"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-core",
+ "kyubi-credentials",
  "serde_json",
  "sha2 0.11.0",
 ]
@@ -2679,8 +2734,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-sink-context",
  "kyubi-sink-process",
  "rdkafka",
@@ -2695,6 +2752,7 @@ dependencies = [
 name = "kyubi-l5x-names"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-core",
  "kyubi-names",
  "serde",
@@ -2719,6 +2777,7 @@ name = "kyubi-mapping-xlsx"
 version = "0.1.0"
 dependencies = [
  "calamine",
+ "kyubi-adapter-contract",
  "kyubi-connectors",
  "kyubi-context",
  "kyubi-context-contract",
@@ -2738,9 +2797,11 @@ dependencies = [
  "crc32c",
  "futures-core",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-fs",
  "kyubi-history-contract",
  "kyubi-mapping-csv",
@@ -2778,6 +2839,7 @@ name = "kyubi-names"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-adapter-contract",
  "kyubi-config",
  "kyubi-context",
  "kyubi-core",
@@ -2797,6 +2859,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "getrandom 0.4.3",
+ "kyubi-adapter-contract",
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-engine-api",
@@ -2820,6 +2883,7 @@ version = "0.1.0"
 dependencies = [
  "async-opcua",
  "async-opcua-types",
+ "kyubi-adapter-contract",
  "kyubi-core",
  "proptest",
  "serde",
@@ -2834,6 +2898,7 @@ version = "0.1.0"
 dependencies = [
  "async-opcua",
  "futures-core",
+ "kyubi-adapter-contract",
  "kyubi-command",
  "kyubi-command-contract",
  "kyubi-config",
@@ -2868,8 +2933,10 @@ name = "kyubi-plant-source"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-adapter-contract",
  "kyubi-clr",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-process",
  "kyubi-source-process",
  "serde",
@@ -2883,6 +2950,7 @@ dependencies = [
 name = "kyubi-plcopen-names"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-core",
  "kyubi-names",
  "serde",
@@ -2931,6 +2999,7 @@ name = "kyubi-protocol"
 version = "0.1.0"
 dependencies = [
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-security",
  "rustls",
 ]
@@ -2943,8 +3012,10 @@ dependencies = [
  "axum",
  "flate2",
  "form_urlencoded",
+ "kyubi-adapter-contract",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-process",
  "kyubi-source-process",
  "serde",
@@ -2967,8 +3038,10 @@ dependencies = [
  "anyhow",
  "async-trait",
  "clap",
+ "kyubi-adapter-contract",
  "kyubi-base",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-engine-api",
  "kyubi-front-door",
  "kyubi-fs",
@@ -3013,6 +3086,7 @@ dependencies = [
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-fs",
  "kyubi-process",
  "kyubi-rules-lang",
@@ -3036,11 +3110,13 @@ dependencies = [
  "anyhow",
  "async-trait",
  "clap",
+ "kyubi-adapter-contract",
  "kyubi-base",
  "kyubi-config",
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-engine-api",
  "kyubi-front-door",
  "kyubi-mapping-csv",
@@ -3121,7 +3197,9 @@ name = "kyubi-security"
 version = "0.1.0"
 dependencies = [
  "getrandom 0.4.3",
+ "kyubi-adapter-contract",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-fs",
  "ring",
  "rsa 0.10.0",
@@ -3138,6 +3216,7 @@ dependencies = [
 name = "kyubi-sink-context"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-process",
@@ -3153,9 +3232,11 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-config",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-fs",
  "kyubi-process",
  "kyubi-retry",
@@ -3178,8 +3259,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-process",
  "kyubi-retry",
  "kyubi-source-process",
@@ -3207,6 +3290,7 @@ dependencies = [
 name = "kyubi-sparkplug-write"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-command",
  "kyubi-command-contract",
  "kyubi-config",
@@ -3232,9 +3316,11 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
+ "kyubi-adapter-contract",
  "kyubi-config",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-fs",
  "kyubi-sink-context",
  "kyubi-sink-process",
@@ -3253,6 +3339,7 @@ name = "kyubi-tui"
 version = "0.1.0"
 dependencies = [
  "crossterm 0.28.1",
+ "kyubi-adapter-contract",
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
@@ -3272,6 +3359,7 @@ dependencies = [
  "async-trait",
  "crc32c",
  "futures-core",
+ "kyubi-adapter-contract",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-wal",
@@ -3289,6 +3377,7 @@ dependencies = [
 name = "kyubi-write-process"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-command",
  "kyubi-command-contract",
  "kyubi-core",
@@ -3589,9 +3678,11 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-plant-source",
  "kyubi-process",
  "kyubi-source-process",
@@ -3609,9 +3700,11 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-plant-source",
  "kyubi-process",
  "kyubi-source-process",
@@ -3629,6 +3722,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
@@ -3647,8 +3741,10 @@ dependencies = [
 name = "native-http-json"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-fs",
  "kyubi-http-authorization",
  "kyubi-ingest-json",
@@ -3669,8 +3765,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-http-sink",
  "kyubi-process",
  "kyubi-sink-context",
@@ -3691,9 +3789,11 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-plant-source",
  "kyubi-process",
  "kyubi-source-process",
@@ -3712,9 +3812,11 @@ dependencies = [
  "async-trait",
  "bytes",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-fs",
  "kyubi-process",
  "kyubi-protocol",
@@ -3743,9 +3845,11 @@ dependencies = [
  "async-trait",
  "chrono",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-ingest-json",
  "kyubi-plant-source",
  "kyubi-process",
@@ -3765,8 +3869,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-process",
  "kyubi-sink-process",
  "kyubi-sql-sink",
@@ -3787,8 +3893,10 @@ dependencies = [
  "bytes",
  "chrono",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-process",
  "kyubi-sink-process",
  "kyubi-sql-sink",
@@ -3809,8 +3917,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-process",
  "kyubi-sink-process",
  "kyubi-sql-sink",
@@ -3829,6 +3939,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
@@ -3866,8 +3977,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-http-sink",
  "kyubi-process",
  "kyubi-sink-context",
@@ -5130,8 +5243,10 @@ name = "sealed-link"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-adapter-contract",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-engine-api",
  "kyubi-front-door",
  "kyubi-http-sink",
@@ -5698,9 +5813,11 @@ dependencies = [
 name = "template-business"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-business",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-ingest-json",
  "kyubi-process",
  "kyubi-security",
@@ -5716,6 +5833,7 @@ dependencies = [
 name = "template-names"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-core",
  "kyubi-names",
  "serde",
@@ -5728,8 +5846,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-process",
  "kyubi-sink-process",
  "serde",
@@ -5746,6 +5866,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "kyubi-adapter-contract",
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",

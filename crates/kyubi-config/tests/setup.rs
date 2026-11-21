@@ -1,7 +1,7 @@
 //! The same declaration rules govern file preflight and the shared terminal form.
 #![allow(clippy::unwrap_used)]
+use kyubi_adapter_contract::connection_setup::*;
 use kyubi_config::setup::*;
-use kyubi_core::connection_setup::*;
 use std::num::NonZeroUsize;
 fn limit() -> NonZeroUsize {
     kyubi_config::bootstrap_policy()

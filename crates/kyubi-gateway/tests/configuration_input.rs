@@ -1,6 +1,7 @@
 //! Normal read-only gateway entry point over disposable configuration and policy state.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-use kyubi_core::{ActorId, TimestampMs, configuration::*};
+use kyubi_adapter_contract::configuration::*;
+use kyubi_core::{ActorId, TimestampMs};
 use std::{
     num::NonZeroUsize,
     path::Path,
@@ -46,27 +47,29 @@ fn packages(root: &Path) -> (serde_json::Value, serde_json::Value) {
         return serde_json::from_slice(&bytes).unwrap();
     }
     let executable = fixture_executable();
-    let install = |name: &str,
-                   argument: &str,
-                   manifest: fn(
-        String,
-        String,
-        u64,
-    ) -> Result<kyubi_core::adapter::AdapterManifest, String>| {
-        let candidate = root.join(name);
-        native_candidate(&candidate, &executable, |path, sha, bytes| {
-            let mut manifest = manifest(path.clone(), sha, bytes)?;
-            manifest.entry = kyubi_core::adapter::EntryPoint::Native {
-                artifact: path,
-                arguments: vec![argument.into()],
-            };
-            Ok(manifest)
-        })
-        .unwrap();
-        let installed = install_candidate(&root.join("packages"), &candidate).unwrap();
-        serde_json::json!({"adapter": installed.package.manifest.id,
+    let install =
+        |name: &str,
+         argument: &str,
+         manifest: fn(
+            String,
+            String,
+            u64,
+        )
+            -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String>| {
+            let candidate = root.join(name);
+            native_candidate(&candidate, &executable, |path, sha, bytes| {
+                let mut manifest = manifest(path.clone(), sha, bytes)?;
+                manifest.entry = kyubi_adapter_contract::adapter::EntryPoint::Native {
+                    artifact: path,
+                    arguments: vec![argument.into()],
+                };
+                Ok(manifest)
+            })
+            .unwrap();
+            let installed = install_candidate(&root.join("packages"), &candidate).unwrap();
+            serde_json::json!({"adapter": installed.package.manifest.id,
             "version": installed.package.manifest.version, "digest": installed.package.digest})
-    };
+        };
     let driver = install(
         "driver-candidate",
         "--serve-driver",
@@ -205,9 +208,9 @@ fn describe_never_echoes_invalid_input_and_rejects_nonregular_missing_or_non_utf
 
 #[tokio::test]
 async fn describe_pins_a_verified_workspace_and_exposes_its_captured_driver_policy() {
+    use kyubi_adapter_contract::connection_setup::ConfigurationSettingsOwner as _;
     use kyubi_config::workspace_snapshot::{bundles_dir, digest, revision_digest};
     use kyubi_context_contract::context_audit::{ApprovedBy, MappingChange, Provenance};
-    use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
     use kyubi_core::{EdgeId, LogId, LogStore as _, Record};
     use kyubi_opcua_common::write_settings::WriteSettingsOwner;
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};

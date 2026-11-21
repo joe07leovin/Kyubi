@@ -43,7 +43,7 @@
 //!   (`Disconnected` if the connection was down, `Downtime` otherwise), and
 //!   ends the stream.
 
-use kyubi_core::operations::{LinkObserver, LinkState};
+use kyubi_adapter_contract::operations::{LinkObserver, LinkState};
 use std::collections::HashMap;
 use std::future::poll_fn;
 use std::path::Path;

@@ -1,13 +1,13 @@
 //! A new private fixture package installs and runs without any engine registration.
 #![allow(clippy::unwrap_used)]
 use async_trait::async_trait;
-use kyubi_core::{
-    LogId, SeqId,
+use kyubi_adapter_contract::{
     adapter::{EntryPoint, PackageRepository},
     adapter_sink::DeliveryPolicy,
     connection_setup::{SetupAdapter, SetupDraft, SetupField, SetupValueKind},
-    credentials::{CredentialValues, SecretValue},
 };
+use kyubi_core::{LogId, SeqId};
+use kyubi_credentials::{CredentialValues, SecretValue};
 use kyubi_sink_process::{
     Configuration, Delivery, DeliveryFactory, Error, Host,
     conformance::{self, Fixture, RecordedDelivery},
@@ -64,7 +64,7 @@ impl Installed {
         };
         let mut manifest = kyubi_sink_process::package::manifest(
             kyubi_sink_process::package::NativeArtifact {
-                file: kyubi_core::adapter::PackageFile {
+                file: kyubi_adapter_contract::adapter::PackageFile {
                     path: "fixture.py".into(),
                     sha256: kyubi_core::Hash32::from_bytes(
                         Sha256::digest(SCRIPT.as_bytes()).into(),
@@ -80,9 +80,9 @@ impl Installed {
                 "values_per_second=1\nwarmup_ms=1\nmeasurement_ms=1\nconditions='fixture'",
             )
             .unwrap(),
-            vec![kyubi_core::credentials::CredentialDeclaration {
+            vec![kyubi_credentials::CredentialDeclaration {
                 field: "token".into(),
-                purpose: kyubi_core::credentials::CredentialPurpose::Token,
+                purpose: kyubi_credentials::CredentialPurpose::Token,
                 value_max_bytes: 1024.try_into().unwrap(),
             }],
             vec!["fixture-delivery".into()],

@@ -867,7 +867,7 @@ fn startup_uses_captured_frame_buffer_instead_of_allocating_the_segment() {
         .max()
         .unwrap()
         .max(SEGMENT_HEADER_LEN);
-    let policy = kyubi_core::configuration::StoragePolicy {
+    let policy = kyubi_adapter_contract::configuration::StoragePolicy {
         reader_chunk_bytes: std::num::NonZeroUsize::new(1).unwrap(),
         ..Default::default()
     };

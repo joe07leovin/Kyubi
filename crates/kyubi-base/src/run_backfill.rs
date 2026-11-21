@@ -32,7 +32,7 @@ pub use crate::run_recovery::BackfillOutput;
 /// The keys of the readings the sealing stage sealed lately, per channel.
 #[derive(Debug)]
 pub struct Recent {
-    policy: kyubi_core::configuration::RecoveryPolicy,
+    policy: kyubi_adapter_contract::configuration::RecoveryPolicy,
     keys: Mutex<HashMap<ChannelId, VecDeque<(RunId, DedupeKey)>>>,
 }
 
@@ -43,7 +43,7 @@ impl Default for Recent {
 }
 impl Recent {
     /// Capture the host snapshot once; no settings access occurs per reading.
-    pub fn with_policy(policy: kyubi_core::configuration::RecoveryPolicy) -> Self {
+    pub fn with_policy(policy: kyubi_adapter_contract::configuration::RecoveryPolicy) -> Self {
         Self {
             policy,
             keys: Mutex::new(HashMap::new()),
@@ -220,7 +220,7 @@ impl LiveLoad for QueueLoad {
 /// The gaps in the raw log no `GapRecovery` closes yet, kept up to date by reading only what is
 /// new each time.
 struct Pending {
-    policy: kyubi_core::configuration::RecoveryPolicy,
+    policy: kyubi_adapter_contract::configuration::RecoveryPolicy,
     reader: WalReader,
     log: LogId,
     wanted: HashSet<ChannelId>,
@@ -317,8 +317,8 @@ pub struct DeviceBackfill {
     /// Earliest raw position in this endpoint origin scope; None preserves legacy history.
     pub since: Option<SeqId>,
     /// Independent history factory and the exact reviewed ownership scope.
-    pub history: Arc<dyn kyubi_core::adapter_capabilities::HistoryFactory>,
-    pub definition: kyubi_core::adapter_capabilities::SourceDefinition,
+    pub history: Arc<dyn kyubi_adapter_contract::adapter_capabilities::HistoryFactory>,
+    pub definition: kyubi_adapter_contract::adapter_capabilities::SourceDefinition,
     /// Live connection evidence only; never a shared adapter session.
     pub state: Arc<crate::run_sources::DeviceState>,
     /// The device, for the log lines.
@@ -352,7 +352,7 @@ struct RecoverySchedule {
     rescan: Duration,
 }
 impl RecoverySchedule {
-    fn new(policy: kyubi_core::configuration::RecoveryPolicy) -> Self {
+    fn new(policy: kyubi_adapter_contract::configuration::RecoveryPolicy) -> Self {
         let settle = Duration::from_millis(policy.settle_ms.get());
         Self {
             next: tokio::time::Instant::now() + settle,
@@ -375,7 +375,7 @@ impl RecoverySchedule {
 pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
     let policy = b.recent.policy;
     let mut published = b.state.subscribe_link();
-    while *published.borrow_and_update() != kyubi_core::operations::LinkState::Up {
+    while *published.borrow_and_update() != kyubi_adapter_contract::operations::LinkState::Up {
         tokio::select! {
             () = stop.cancelled() => return,
             changed = published.changed() => if changed.is_err() { return },
@@ -431,7 +431,7 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
     let mut schedule = RecoverySchedule::new(policy);
     'schedule: loop {
         // Only while connected: the open gap of a running outage is not asked for.
-        if *published.borrow() == kyubi_core::operations::LinkState::Up
+        if *published.borrow() == kyubi_adapter_contract::operations::LinkState::Up
             && tokio::time::Instant::now() >= schedule.next
         {
             pending.advance(crate::log_view::now()).await;
@@ -467,7 +467,7 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
                 }
                 schedule.reconnected();
             }
-            () = schedule.wait(), if *published.borrow() == kyubi_core::operations::LinkState::Up => {}
+            () = schedule.wait(), if *published.borrow() == kyubi_adapter_contract::operations::LinkState::Up => {}
         }
     }
     drop(jobs);
@@ -861,7 +861,7 @@ mod tests {
             .await
             .unwrap();
         let mut pending = Pending {
-            policy: kyubi_core::configuration::RecoveryPolicy::default(),
+            policy: kyubi_adapter_contract::configuration::RecoveryPolicy::default(),
             reader: writer.reader(),
             log,
             wanted: HashSet::from([channel().id()]),

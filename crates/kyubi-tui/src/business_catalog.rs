@@ -2,7 +2,7 @@
 use crate::theme::Theme;
 use crate::workspace_render::panel;
 use crossterm::event::KeyCode;
-use kyubi_core::inspect::{BusinessGroup, BusinessPreview, Page};
+use kyubi_adapter_contract::inspect::{BusinessGroup, BusinessPreview, Page};
 use kyubi_core::{RecordRef, SeqId};
 use ratatui::{
     Frame,

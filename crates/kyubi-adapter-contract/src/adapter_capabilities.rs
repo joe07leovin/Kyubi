@@ -6,16 +6,16 @@
 pub enum DiscoveryError {
     /// Invalid source address.
     #[error("Invalid discovery address")]
-    Address(#[source] crate::ValueError),
+    Address(#[source] kyubi_core::ValueError),
     /// Unknown payload representation.
     #[error("Invalid discovery encoding")]
     Encoding,
     /// Invalid unit metadata.
     #[error("Invalid discovery unit")]
-    Unit(#[source] crate::ValueError),
+    Unit(#[source] kyubi_core::ValueError),
     /// Invalid engineering range.
     #[error("Invalid discovery range")]
-    Range(#[source] crate::ValueError),
+    Range(#[source] kyubi_core::ValueError),
 }
 
 use std::{collections::BTreeMap, sync::Arc};
@@ -24,12 +24,12 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ChannelId, RunId, Source, SourceChannel, SourceError, TimestampMs,
     adapter_source::{WireChannel, WireSample},
     connection_setup::{SetupAdapter, SetupDraft, SetupReport, SetupReview},
     installed_sources::{InstalledConnection, RuntimeProfile},
     operations::LinkObserver,
 };
+use kyubi_core::{ChannelId, RunId, Source, SourceChannel, SourceError, TimestampMs};
 
 /// Captured connection and exact runtime pin; factories never consult a changing
 /// runtime catalogue while opening previously reviewed source settings.
@@ -81,9 +81,9 @@ impl SourceDefinition {
 /// Runtime evidence captured by the engine before opening one owned live session.
 pub struct SourceContext {
     /// Last verified sealed position for this ownership, never a separate bookmark.
-    pub position: Option<crate::source_position::SourcePosition>,
+    pub position: Option<kyubi_core::source_position::SourcePosition>,
     /// Host-captured lifecycle provenance; absent for non-worker reference runs.
-    pub lifecycle: Option<crate::source_lifecycle::SourceLifecycle>,
+    pub lifecycle: Option<kyubi_core::source_lifecycle::SourceLifecycle>,
     /// This engine's run identity.
     pub run: RunId,
     /// Verified sealed observations for the selected ownership epoch.
@@ -91,9 +91,9 @@ pub struct SourceContext {
     /// Connection health, independent of changing values.
     pub observer: Arc<dyn LinkObserver>,
     /// Host-owned log scope for source diagnostics; the package cannot supply it.
-    pub log: crate::LogId,
+    pub log: kyubi_core::LogId,
     /// Existing bounded alarm handoff, shared with other collector sources.
-    pub alarms: Arc<dyn crate::AlarmSink>,
+    pub alarms: Arc<dyn kyubi_core::AlarmSink>,
 }
 
 impl std::fmt::Debug for SourceContext {
@@ -194,10 +194,10 @@ impl DiscoveryHints {
     /// The unit or engineering range is invalid.
     pub fn validate(&self) -> Result<(), DiscoveryError> {
         if let Some(unit) = &self.unit {
-            crate::UnitOfMeasure::new(unit.clone()).map_err(DiscoveryError::Unit)?;
+            kyubi_core::UnitOfMeasure::new(unit.clone()).map_err(DiscoveryError::Unit)?;
         }
         if let Some([min, max]) = self.range {
-            crate::EngineeringRange::new(min, max).map_err(DiscoveryError::Range)?;
+            kyubi_core::EngineeringRange::new(min, max).map_err(DiscoveryError::Range)?;
         }
         Ok(())
     }

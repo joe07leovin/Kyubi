@@ -1,9 +1,9 @@
 //! Business action intent, independent of vendor APIs and execution adapters.
 use crate::business::BusinessObservation;
+use kyubi_adapter_contract::submission::{IdentityPart, Operation, Revision, payload_digest};
 use kyubi_command_contract::command::{CommandContext, CommandId};
 use kyubi_command_contract::command::{CommandRefusal, review_approver, review_request_context};
 use kyubi_core::ValueError;
-use kyubi_core::submission::{IdentityPart, Operation, Revision, payload_digest};
 use kyubi_core::{ActorId, Hash32, LogKind, RecordRef, TimestampMs};
 use std::num::NonZeroU32;
 
@@ -258,7 +258,7 @@ impl BusinessActionRequest {
         };
         let action = IdentityPart::new(dec.text()?).map_err(|_| ValueError::InvalidBusiness)?;
         let parameters = dec.bytes()?;
-        if parameters.len() > kyubi_core::submission::MAX_PAYLOAD_BYTES {
+        if parameters.len() > kyubi_adapter_contract::submission::MAX_PAYLOAD_BYTES {
             return Err(ValueError::InvalidBusiness.into());
         }
         let parameters = parameters.to_vec();

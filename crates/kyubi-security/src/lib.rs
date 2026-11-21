@@ -2,7 +2,7 @@
 pub mod credentials;
 pub mod issue;
 pub mod secret_store;
-use kyubi_core::connection_setup::{SetupReport, SetupReview};
+use kyubi_adapter_contract::connection_setup::{SetupReport, SetupReview};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{

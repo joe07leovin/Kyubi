@@ -18,14 +18,14 @@ mod position;
 pub mod server;
 use async_trait::async_trait;
 use futures_util::StreamExt;
-use kyubi_core::{
-    LogId, LogReplay, SeqId, Sink, SinkError,
+use kyubi_adapter_contract::{
     adapter_sink::{
         DeliveryPolicy, MappingRow, Operation, Outcome, PositionStore, Reply, Request, VERSION,
     },
     connection_setup::SetupDraft,
-    credentials::CredentialValues,
 };
+use kyubi_core::{LogId, LogReplay, SeqId, Sink, SinkError};
+use kyubi_credentials::CredentialValues;
 /// Shared runtime document loader.
 pub use kyubi_process::data;
 use kyubi_process::{Admission, ManagedChild, ProcessSpec};
@@ -138,7 +138,7 @@ impl Error {
 /// Private settings captured at activation, not fetched from ambient state by a child.
 pub struct Configuration {
     /// Exact reviewed package declaration, captured by the installed artifact resolver.
-    pub package: kyubi_core::adapter::InstalledAdapter,
+    pub package: kyubi_adapter_contract::adapter::InstalledAdapter,
     /// Reviewed launch specification and explicit environment.
     pub process: ProcessSpec,
     /// Exact package-owned delivery budgets.
@@ -155,7 +155,7 @@ pub struct Configuration {
 #[async_trait]
 pub trait Delivery: Send {
     /// Actual current peer evidence from the admitted destination.
-    fn peer_versions(&self) -> &[kyubi_core::adapter_versions::PeerVersion] {
+    fn peer_versions(&self) -> &[kyubi_adapter_contract::adapter_versions::PeerVersion] {
         &[]
     }
     /// Confirm the whole batch at the destination, or fail without advancing progress.
@@ -208,7 +208,7 @@ struct Gates {
 }
 impl Gates {
     fn new(
-        manifest: &kyubi_core::adapter::AdapterManifest,
+        manifest: &kyubi_adapter_contract::adapter::AdapterManifest,
         owners: &kyubi_core::KindOwners,
     ) -> Result<Self, Error> {
         let mut checked = std::collections::BTreeSet::new();
@@ -220,12 +220,13 @@ impl Gates {
                 continue;
             };
             if checked.insert(gate.capability) {
-                let capability = serde_json::from_value::<kyubi_core::adapter_sink::Capability>(
-                    serde_json::Value::String(gate.capability.into()),
-                )
-                .map_err(|_| {
-                    Error::Detail(format!("Unknown sink capability {}", gate.capability))
-                })?;
+                let capability =
+                    serde_json::from_value::<kyubi_adapter_contract::adapter_sink::Capability>(
+                        serde_json::Value::String(gate.capability.into()),
+                    )
+                    .map_err(|_| {
+                        Error::Detail(format!("Unknown sink capability {}", gate.capability))
+                    })?;
                 if evidence_support(manifest, capability, gate.label, gate.version)? {
                     declared.insert(gate.capability);
                 }
@@ -264,8 +265,8 @@ fn undeclared_capability(capability: &str) -> Error {
     Error::Detail(format!("Package does not declare {capability} capability"))
 }
 fn evidence_support(
-    manifest: &kyubi_core::adapter::AdapterManifest,
-    capability: kyubi_core::adapter_sink::Capability,
+    manifest: &kyubi_adapter_contract::adapter::AdapterManifest,
+    capability: kyubi_adapter_contract::adapter_sink::Capability,
     label: &str,
     version: &str,
 ) -> Result<bool, Error> {
@@ -274,7 +275,7 @@ fn evidence_support(
         .as_ref()
         .is_some_and(|d| d.capabilities.contains(&capability));
     if enabled {
-        let compatibility = kyubi_core::adapter_versions::Compatibility {
+        let compatibility = kyubi_adapter_contract::adapter_versions::Compatibility {
             speaks: manifest
                 .compatibility
                 .speaks
@@ -286,7 +287,7 @@ fn evidence_support(
         };
         if compatibility.speaks.is_empty()
             || compatibility
-                .check_peer(&[kyubi_core::adapter_versions::PeerVersion {
+                .check_peer(&[kyubi_adapter_contract::adapter_versions::PeerVersion {
                     label: label.into(),
                     version: Some(version.into()),
                 }])
@@ -320,8 +321,8 @@ impl Host {
         manifest
             .validate_credentials()
             .map_err(|_| Error::Protocol)?;
-        if manifest.resources != kyubi_core::adapter::ResourceKind::Sink
-            || manifest.contract != kyubi_core::adapter_sink::CONTRACT
+        if manifest.resources != kyubi_adapter_contract::adapter::ResourceKind::Sink
+            || manifest.contract != kyubi_adapter_contract::adapter_sink::CONTRACT
             || manifest.sink.as_ref().map(|s| &s.policy) != Some(&configuration.policy)
         {
             return Err(Error::Protocol);
@@ -395,7 +396,7 @@ impl Host {
         let mut specification = self.configuration.process.clone();
         if let Some(log) = log
             && let Some(root) = specification.environment.get(std::ffi::OsStr::new(
-                kyubi_core::adapter_source::DATA_DIRECTORY_ENV,
+                kyubi_adapter_contract::adapter_source::DATA_DIRECTORY_ENV,
             ))
         {
             let root = std::path::PathBuf::from(root);
@@ -405,7 +406,7 @@ impl Host {
             let directory = kyubi_process::fingerprint_directory(&root, &log.genesis().to_string())
                 .map_err(|error| Error::io(&root, error))?;
             specification.environment.insert(
-                kyubi_core::adapter_source::DATA_DIRECTORY_ENV.into(),
+                kyubi_adapter_contract::adapter_source::DATA_DIRECTORY_ENV.into(),
                 directory.into_os_string(),
             );
         }
@@ -440,7 +441,7 @@ impl Host {
                 .as_ref()
                 .is_some_and(|d| {
                     d.capabilities
-                        .contains(&kyubi_core::adapter_sink::Capability::Window)
+                        .contains(&kyubi_adapter_contract::adapter_sink::Capability::Window)
                 }),
             window: None,
             applied: None,
@@ -533,7 +534,7 @@ struct Session {
     window: Option<std::num::NonZeroUsize>,
     applied: Option<std::num::NonZeroUsize>,
     gates: Gates,
-    peers: Vec<kyubi_core::adapter_versions::PeerVersion>,
+    peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
     path: std::path::PathBuf,
     secrets: CredentialValues,
     child: ManagedChild,
@@ -585,7 +586,7 @@ impl Session {
     async fn deliver_run(&mut self, run: Vec<kyubi_core::Envelope>) -> Result<(), Error> {
         let expected = run.last().ok_or(Error::Protocol)?.id().get();
         let first = expected + 1 - run.len() as u64;
-        let (envelopes, old_layouts) = kyubi_core::adapter_sink::to_delivery(&run);
+        let (envelopes, old_layouts) = kyubi_adapter_contract::adapter_sink::to_delivery(&run);
         match self
             .exchange(
                 Operation::Deliver {
@@ -667,7 +668,7 @@ impl Session {
 }
 #[async_trait]
 impl Delivery for Session {
-    fn peer_versions(&self) -> &[kyubi_core::adapter_versions::PeerVersion] {
+    fn peer_versions(&self) -> &[kyubi_adapter_contract::adapter_versions::PeerVersion] {
         &self.peers
     }
     fn window(&mut self, in_flight: std::num::NonZeroUsize) -> bool {
@@ -701,8 +702,8 @@ impl Delivery for Session {
 }
 impl Session {
     async fn deliver_all(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
-        let decoded =
-            kyubi_core::adapter_sink::decode_chain(&envelopes).map_err(|_| Error::Protocol)?;
+        let decoded = kyubi_adapter_contract::adapter_sink::decode_chain(&envelopes)
+            .map_err(|_| Error::Protocol)?;
         let through = decoded.last().ok_or(Error::Protocol)?.id();
         // Legacy binaries never see the new record code. Confirm every non-context run
         // before acknowledging the original contiguous host batch.
@@ -772,10 +773,10 @@ pub struct ProcessSink {
     factory: Arc<dyn DeliveryFactory>,
     positions: Arc<dyn PositionStore>,
     position: Option<SeqId>,
-    observer: Option<Arc<dyn kyubi_core::operations::PublishObserver>>,
+    observer: Option<Arc<dyn kyubi_adapter_contract::operations::PublishObserver>>,
     log: Option<LogId>,
     refusals: refusal::Refusals,
-    host: kyubi_core::adapter_sink::HostPolicy,
+    host: kyubi_adapter_contract::adapter_sink::HostPolicy,
     /// Self-adjusting batch size and in-flight window.
     sizes: adapt::Sizes,
     /// Whether the destination took the host's window at the last delivery.
@@ -802,7 +803,7 @@ impl ProcessSink {
     pub fn new(
         destination: String,
         policy: DeliveryPolicy,
-        host: kyubi_core::adapter_sink::HostPolicy,
+        host: kyubi_adapter_contract::adapter_sink::HostPolicy,
         factory: Arc<dyn DeliveryFactory>,
         positions: Arc<dyn PositionStore>,
     ) -> Result<Self, Error> {
@@ -866,8 +867,8 @@ impl ProcessSink {
     /// Without a store, the first refusal stops the destination (nothing is skipped).
     pub fn setting_aside(
         mut self,
-        store: Arc<dyn kyubi_core::adapter_sink::SetAsideStore>,
-        policy: kyubi_core::adapter_sink::SetAsidePolicy,
+        store: Arc<dyn kyubi_adapter_contract::adapter_sink::SetAsideStore>,
+        policy: kyubi_adapter_contract::adapter_sink::SetAsidePolicy,
     ) -> Self {
         self.refusals.store = Some(store);
         self.refusals.policy = Some(policy);
@@ -883,7 +884,10 @@ impl ProcessSink {
         self.refusals.stopped.as_deref()
     }
     /// Observe only actual destination progress, never speculative configuration status.
-    pub fn observed(mut self, observer: Arc<dyn kyubi_core::operations::PublishObserver>) -> Self {
+    pub fn observed(
+        mut self,
+        observer: Arc<dyn kyubi_adapter_contract::operations::PublishObserver>,
+    ) -> Self {
         self.observer = Some(observer);
         self
     }
@@ -899,7 +903,7 @@ impl ProcessSink {
     /// Count a failure and choose the wait before the next try through the shared retry
     /// piece. The failure that makes the destination down writes the one outage record.
     fn next_wait(&mut self, error: &Error) -> Duration {
-        use kyubi_core::operations::DestinationState;
+        use kyubi_adapter_contract::operations::DestinationState;
         self.failures = self.failures.saturating_add(1);
         let next_try = self.wait.next_delay();
         let cause = error.to_string();
@@ -939,7 +943,7 @@ impl ProcessSink {
         self.failures = 0;
         self.wait.reset();
         if let Some(observer) = &self.observer {
-            observer.state(&kyubi_core::operations::DestinationState::Delivering);
+            observer.state(&kyubi_adapter_contract::operations::DestinationState::Delivering);
         }
     }
     /// Hold the next batch until the records-per-second ceiling allows it. Old records
@@ -1045,8 +1049,9 @@ impl ProcessSink {
             // the first one the hint list itself. Both are counted exactly.
             let stored = envelope.to_bytes();
             let hint = if envelope.old_layout() {
-                let (_, hints) =
-                    kyubi_core::adapter_sink::to_delivery(std::slice::from_ref(&envelope));
+                let (_, hints) = kyubi_adapter_contract::adapter_sink::to_delivery(
+                    std::slice::from_ref(&envelope),
+                );
                 let entry = kyubi_process::encode_private(&hints[0], usize::MAX)
                     .map_err(|_| Error::Protocol)?
                     .len();
@@ -1107,7 +1112,7 @@ impl ProcessSink {
             session.maintain().await?;
             return Ok(false);
         };
-        kyubi_core::adapter_sink::decode_chain(&batch).map_err(|_| Error::Protocol)?;
+        kyubi_adapter_contract::adapter_sink::decode_chain(&batch).map_err(|_| Error::Protocol)?;
         drop(replay);
         let count = batch.len();
         self.pace(count).await;
@@ -1152,7 +1157,7 @@ impl ProcessSink {
         // Confirmed, then saved: the position moves only once the save is on disk.
         self.save(log.log(), ack).await?;
         if let Some(observer) = &self.observer {
-            observer.link(kyubi_core::operations::LinkState::Up);
+            observer.link(kyubi_adapter_contract::operations::LinkState::Up);
             observer.acknowledged(started.elapsed());
         }
         Ok(true)
@@ -1177,7 +1182,7 @@ impl ProcessSink {
         log: LogId,
         head: Result<Option<SeqId>, Error>,
     ) -> Result<(), Error> {
-        use kyubi_core::adapter_sink::{Bookmark, StartPoint};
+        use kyubi_adapter_contract::adapter_sink::{Bookmark, StartPoint};
         let head = head?;
         self.saved().await?;
         self.refusals
@@ -1279,7 +1284,7 @@ impl ProcessSink {
         self.sizes.batch()
     }
     /// Current sizes, measured latency and rate, as status shows them.
-    pub fn sizes(&self) -> kyubi_core::operations::DeliverySizes {
+    pub fn sizes(&self) -> kyubi_adapter_contract::operations::DeliverySizes {
         self.sizes.report(self.windowed)
     }
     /// Records before `at` are confirmed. Set `at` aside and move past it, or stop.
@@ -1356,7 +1361,7 @@ impl ProcessSink {
         shutdown: &mut kyubi_core::BoxFuture<'static, ()>,
     ) -> bool {
         if let Some(observer) = &self.observer {
-            observer.link(kyubi_core::operations::LinkState::Down);
+            observer.link(kyubi_adapter_contract::operations::LinkState::Down);
         }
         loop {
             tokio::select! {
@@ -1383,7 +1388,7 @@ impl Sink for ProcessSink {
     ) -> Result<(), SinkError> {
         self.log = None;
         if let Some(observer) = &self.observer {
-            observer.link(kyubi_core::operations::LinkState::Connecting);
+            observer.link(kyubi_adapter_contract::operations::LinkState::Connecting);
         }
         loop {
             if self.log.is_none() {
@@ -1399,9 +1404,11 @@ impl Sink for ProcessSink {
             }
             if let Some(reason) = self.refusals.stopped.clone() {
                 if let Some(observer) = &self.observer {
-                    observer.state(&kyubi_core::operations::DestinationState::Stopped {
-                        cause: reason.clone(),
-                    });
+                    observer.state(
+                        &kyubi_adapter_contract::operations::DestinationState::Stopped {
+                            cause: reason.clone(),
+                        },
+                    );
                 }
                 self.failed(&Error::Stopped(reason));
                 if !self.parked(log.log(), &mut shutdown).await {
@@ -1422,7 +1429,7 @@ impl Sink for ProcessSink {
             if let Ok(mut session) = opened {
                 if let Some(observer) = &self.observer {
                     observer.versions(session.peer_versions());
-                    observer.link(kyubi_core::operations::LinkState::Up);
+                    observer.link(kyubi_adapter_contract::operations::LinkState::Up);
                 }
                 loop {
                     let (result, stopping) = {
@@ -1479,7 +1486,7 @@ impl Sink for ProcessSink {
                 continue;
             }
             if let Some(observer) = &self.observer {
-                observer.link(kyubi_core::operations::LinkState::Down);
+                observer.link(kyubi_adapter_contract::operations::LinkState::Down);
             }
             let wait = self.next_wait(&Error::Detail(
                 last.unwrap_or_else(|| "destination session ended".into()),
@@ -1498,7 +1505,7 @@ pub mod conformance;
 mod context_contract_tests {
     #[test]
     fn declaring_context_requires_the_host_supported_version_but_legacy_remains_valid() {
-        use kyubi_core::{
+        use kyubi_adapter_contract::{
             adapter::{AdapterManifest, PackageFile, ResourceKind},
             connection_setup::SetupAdapter,
         };
@@ -1518,16 +1525,16 @@ mod context_contract_tests {
                 bytes: 1,
             },
             "1.0.0",
-            kyubi_core::adapter_sink::CONTRACT,
+            kyubi_adapter_contract::adapter_sink::CONTRACT,
             ResourceKind::Sink,
         )
         .unwrap();
         let policy =
             toml::from_str(include_str!("../../../config/sink-process-defaults.toml")).unwrap();
-        manifest.sink = Some(kyubi_core::adapter_sink::Declaration {
+        manifest.sink = Some(kyubi_adapter_contract::adapter_sink::Declaration {
             capabilities: [
-                kyubi_core::adapter_sink::Capability::Validate,
-                kyubi_core::adapter_sink::Capability::Deliver,
+                kyubi_adapter_contract::adapter_sink::Capability::Validate,
+                kyubi_adapter_contract::adapter_sink::Capability::Deliver,
             ]
             .into_iter()
             .collect(),
@@ -1552,12 +1559,12 @@ mod context_contract_tests {
             .as_mut()
             .unwrap()
             .capabilities
-            .insert(kyubi_core::adapter_sink::Capability::Rules);
+            .insert(kyubi_adapter_contract::adapter_sink::Capability::Rules);
         assert!(rules_support(&manifest).is_err());
         manifest
             .compatibility
             .speaks
-            .push(kyubi_core::adapter_versions::VersionRule {
+            .push(kyubi_adapter_contract::adapter_versions::VersionRule {
                 label: kyubi_rules_contract::rules::LABEL.into(),
                 accepted: vec![kyubi_rules_contract::rules::VERSION.into()],
                 minimum: None,
@@ -1573,12 +1580,12 @@ mod context_contract_tests {
             .as_mut()
             .unwrap()
             .capabilities
-            .insert(kyubi_core::adapter_sink::Capability::Context);
+            .insert(kyubi_adapter_contract::adapter_sink::Capability::Context);
         assert!(context_support(&manifest).is_err());
         manifest
             .compatibility
             .speaks
-            .push(kyubi_core::adapter_versions::VersionRule {
+            .push(kyubi_adapter_contract::adapter_versions::VersionRule {
                 label: kyubi_context_contract::context_rows::LABEL.into(),
                 accepted: vec![kyubi_context_contract::context_rows::VERSION.into()],
                 minimum: None,
@@ -1593,12 +1600,12 @@ mod context_contract_tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod gate_tests {
-    use kyubi_core::adapter::{AdapterManifest, PackageFile, ResourceKind};
-    use kyubi_core::adapter_sink::Capability;
+    use kyubi_adapter_contract::adapter::{AdapterManifest, PackageFile, ResourceKind};
+    use kyubi_adapter_contract::adapter_sink::Capability;
     use kyubi_core::{EdgeId, Kind, KindOwners, LogId, LogKind, Undeclared};
 
     fn manifest(capabilities: &[Capability]) -> AdapterManifest {
-        let setup = kyubi_core::connection_setup::SetupAdapter {
+        let setup = kyubi_adapter_contract::connection_setup::SetupAdapter {
             device_identity: Vec::new(),
             id: "fixture".into(),
             label: "Fixture".into(),
@@ -1614,11 +1621,11 @@ mod gate_tests {
                 bytes: 1,
             },
             "1.0.0",
-            kyubi_core::adapter_sink::CONTRACT,
+            kyubi_adapter_contract::adapter_sink::CONTRACT,
             ResourceKind::Sink,
         )
         .unwrap();
-        manifest.sink = Some(kyubi_core::adapter_sink::Declaration {
+        manifest.sink = Some(kyubi_adapter_contract::adapter_sink::Declaration {
             capabilities: [Capability::Validate, Capability::Deliver]
                 .into_iter()
                 .chain(capabilities.iter().copied())
@@ -1690,7 +1697,7 @@ mod gate_tests {
         context
             .compatibility
             .speaks
-            .push(kyubi_core::adapter_versions::VersionRule {
+            .push(kyubi_adapter_contract::adapter_versions::VersionRule {
                 label: kyubi_context_contract::context_rows::LABEL.into(),
                 accepted: vec![kyubi_context_contract::context_rows::VERSION.into()],
                 minimum: None,

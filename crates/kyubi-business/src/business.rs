@@ -2,11 +2,11 @@
 //!
 //! Submission hashes identify external revisions/content; canonical WAL
 //! envelopes additionally seal receipt and configuration attribution.
-use kyubi_core::Hash32;
-use kyubi_core::submission::{
+use kyubi_adapter_contract::submission::{
     DeliveryKey, IdentityPart, MAX_PAYLOAD_BYTES, Operation, PayloadKind, Revision,
     SubmissionError, content_digest, frame, payload_digest,
 };
+use kyubi_core::Hash32;
 use sha2::{Digest, Sha256};
 
 /// Scope separates datasets even when vendors reuse their IDs.

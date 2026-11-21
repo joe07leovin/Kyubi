@@ -1,5 +1,5 @@
 //! Credential declaration compatibility; no environment or secret provider I/O.
-use kyubi_core::{adapter::AdapterManifest, adapter_source::SourceReply};
+use kyubi_adapter_contract::{adapter::AdapterManifest, adapter_source::SourceReply};
 
 #[test]
 fn credential_manifest_is_explicit_and_legacy_serialization_omits_new_fields() {

@@ -3,11 +3,11 @@
 //! it stops with one alarm and waits for a person. Other destinations are never touched.
 use crate::{Error, ProcessSink, refusal::Refusals};
 use futures_util::FutureExt as _;
-use kyubi_core::{
-    AlarmSink, BoxFuture, LogId, LogReplay, SeqId, Sink,
+use kyubi_adapter_contract::{
     adapter_sink::{HostPolicy, SetAsideStore},
     operations::{DestinationState, PublishObserver},
 };
+use kyubi_core::{AlarmSink, BoxFuture, LogId, LogReplay, SeqId, Sink};
 use kyubi_retry::{Backoff, Clock, Jitter, WindowBudget};
 use std::{
     num::NonZeroUsize,

@@ -8,7 +8,8 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use kyubi_core::{KokonoePosition, LogId, PositionError, SeqId};
+use kyubi_adapter_contract::{KokonoePosition, PositionError};
+use kyubi_core::{LogId, SeqId};
 
 /// What [`PositionFile::load`] found.
 #[derive(Debug, Clone, PartialEq, Eq)]

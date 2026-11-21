@@ -1,6 +1,6 @@
 //! The `KokonoeTransport` implementation over `rumqttc` (ADR 0018).
 
-use kyubi_core::operations::{LinkState, PublishObserver};
+use kyubi_adapter_contract::operations::{LinkState, PublishObserver};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -1287,7 +1287,7 @@ mod tests {
     }
     #[derive(Debug, Default)]
     struct Observed(std::sync::Mutex<(Vec<LinkState>, Vec<Duration>)>);
-    impl kyubi_core::operations::LinkObserver for Observed {
+    impl kyubi_adapter_contract::operations::LinkObserver for Observed {
         fn link(&self, state: LinkState) {
             self.0.lock().unwrap().0.push(state);
         }

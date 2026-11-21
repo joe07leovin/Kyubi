@@ -2,7 +2,7 @@ use crate::{
     codec,
     point::{Kind, Point},
 };
-use kyubi_core::connection_setup::{SetupAdapter, SetupDeclaration, SetupDraft};
+use kyubi_adapter_contract::connection_setup::{SetupAdapter, SetupDeclaration, SetupDraft};
 use std::{
     collections::BTreeSet,
     net::{Ipv4Addr, SocketAddrV4},

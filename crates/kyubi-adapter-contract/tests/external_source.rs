@@ -3,7 +3,7 @@
     reason = "Fixture construction deliberately panics on invalid test data"
 )]
 //! Open adapter identities; known answers come from tools/kat/external-source-v1.cjs.
-use kyubi_core::adapter_source::installed_origin;
+use kyubi_adapter_contract::adapter_source::installed_origin;
 use kyubi_core::{ChannelAddress, DeviceId, Hash32, PayloadEncoding, SourceChannel};
 
 fn vector(key: &str) -> &str {
@@ -20,9 +20,9 @@ fn vector(key: &str) -> &str {
 #[test]
 fn adapter_addresses_are_exact_and_namespaced_by_adapter() {
     for native in ["axis:temp/é", "v1:9:vendor.ioanything", "0", "温度"] {
-        let wire = kyubi_core::adapter_source::WireChannel {
+        let wire = kyubi_adapter_contract::adapter_source::WireChannel {
             settings: Default::default(),
-            protocol: kyubi_core::adapter_source::WireProtocol {
+            protocol: kyubi_adapter_contract::adapter_source::WireProtocol {
                 namespace: "vendor.io".into(),
             },
             address: native.into(),
@@ -92,7 +92,9 @@ fn arbitrary_adapter_readings_roundtrip_sealed_storage() {
 
 #[test]
 fn source_frames_reject_write_operations_duplicates_and_ambiguous_metadata() {
-    use kyubi_core::adapter_source::{SourceReply, SourceRequest, WireChannel, WireProtocol};
+    use kyubi_adapter_contract::adapter_source::{
+        SourceReply, SourceRequest, WireChannel, WireProtocol,
+    };
     for text in [
         r#"{"version":1,"request_id":1,"operation":{"kind":"write"}}"#,
         r#"{"version":1,"version":1,"request_id":1,"operation":{"kind":"describe"}}"#,

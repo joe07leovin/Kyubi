@@ -1,8 +1,8 @@
 //! Vendor-neutral read plans and decoded pages. No HTTP request is sent here.
 use crate::{Submission, json::encode_bounded};
+use kyubi_adapter_contract::submission::{DeliveryKey, IdentityPart};
 use kyubi_business::business::PageGate;
 use kyubi_core::Hash32;
-use kyubi_core::submission::{DeliveryKey, IdentityPart};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
@@ -196,7 +196,7 @@ impl DecodedPage {
         let budget = limits
             .payload_bytes
             .get()
-            .min(kyubi_core::submission::MAX_PAYLOAD_BYTES);
+            .min(kyubi_adapter_contract::submission::MAX_PAYLOAD_BYTES);
         let mut submissions = Vec::with_capacity(wire.submissions.len());
         for value in wire.submissions {
             let wire =

@@ -841,7 +841,7 @@ fn system_now() -> TimestampMs {
 /// The login, with its secrets read from their files.
 fn identity_token(
     identity: &Identity,
-    credentials: &kyubi_core::credentials::CredentialValues,
+    credentials: &kyubi_credentials::CredentialValues,
 ) -> Result<IdentityToken, SessionError> {
     Ok(match identity {
         Identity::Anonymous => IdentityToken::Anonymous,
@@ -1545,7 +1545,7 @@ mod credential_snapshot_tests {
     use super::*;
     #[test]
     fn native_login_uses_the_registered_provider_snapshot_and_never_resolves_in_the_adapter() {
-        use kyubi_core::credentials::{CredentialDeclaration, CredentialPurpose};
+        use kyubi_credentials::{CredentialDeclaration, CredentialPurpose};
         let nz = std::num::NonZeroUsize::new(128).unwrap();
         let requirements = [
             CredentialDeclaration {
@@ -1559,7 +1559,7 @@ mod credential_snapshot_tests {
                 value_max_bytes: nz,
             },
         ];
-        let draft = kyubi_core::connection_setup::SetupDraft {
+        let draft = kyubi_adapter_contract::connection_setup::SetupDraft {
             adapter: "fixture".into(),
             values: [
                 ("username".into(), "test:username".into()),

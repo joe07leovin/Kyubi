@@ -88,7 +88,9 @@ pub fn install(root: &Path) -> Result<PathBuf, String> {
         Path::new(env!("CARGO_BIN_EXE_native-http-json")),
         native_http_json::manifest,
     )?;
-    if installed.package.manifest.resources != kyubi_core::adapter::ResourceKind::Business {
+    if installed.package.manifest.resources
+        != kyubi_adapter_contract::adapter::ResourceKind::Business
+    {
         return Err("Wrong installed resource".into());
     }
     Ok(installed.artifact)

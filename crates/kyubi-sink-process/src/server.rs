@@ -1,12 +1,12 @@
 //! Package-side bounded dispatch; only a destination backend can confirm delivery.
 use crate::Error;
 use async_trait::async_trait;
-use kyubi_core::{
-    Envelope, LogId, SeqId,
+use kyubi_adapter_contract::{
     adapter_sink::{DeliveryPolicy, MappingRow, Operation, Outcome, Reply, VERSION},
     connection_setup::SetupDraft,
-    credentials::{CredentialValues, SecretValue},
 };
+use kyubi_core::{Envelope, LogId, SeqId};
+use kyubi_credentials::{CredentialValues, SecretValue};
 use kyubi_process::framing::PrivateInput;
 use kyubi_process::json::within_depth;
 use serde::Deserialize;
@@ -18,11 +18,11 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 pub trait Backend: Send {
     /// Versions of the sealed evidence this backend renders (for example context rows),
     /// reported with the peer versions; legacy backends render none.
-    fn speaks(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+    fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         Vec::new()
     }
     /// Versions observed after successful connect, never guessed release numbers.
-    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+    fn peer_versions(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         Vec::new()
     }
     /// Validate adapter-owned fields; do not publish data or advance progress.
@@ -142,9 +142,11 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                     old_layouts,
                 } if opened => {
                     // The host adjusts the batch; the request bytes bound it.
-                    let decoded =
-                        kyubi_core::adapter_sink::decode_delivery(&envelopes, &old_layouts)
-                            .map_err(|_| Error::Protocol)?;
+                    let decoded = kyubi_adapter_contract::adapter_sink::decode_delivery(
+                        &envelopes,
+                        &old_layouts,
+                    )
+                    .map_err(|_| Error::Protocol)?;
                     let window = window.map(|window| backend.window(window));
                     let first = decoded.first().ok_or(Error::Protocol)?.id();
                     let through = decoded.last().ok_or(Error::Protocol)?.id();

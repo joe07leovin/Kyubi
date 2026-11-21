@@ -1,5 +1,5 @@
 //! Bounded MTConnect Devices/Streams XML interpretation; no DTD or external entities.
-use kyubi_core::adapter_source::SourceFailure as E;
+use kyubi_adapter_contract::adapter_source::SourceFailure as E;
 use kyubi_plant_source::config;
 use quick_xml::{
     Reader,

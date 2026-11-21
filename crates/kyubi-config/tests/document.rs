@@ -1,7 +1,8 @@
 //! Reviewed settings documents preserve the existing revision authority.
 #![allow(clippy::unwrap_used)]
+use kyubi_adapter_contract::configuration::*;
 use kyubi_config::{Database, bootstrap_policy, document::*};
-use kyubi_core::{ActorId, TimestampMs, configuration::*};
+use kyubi_core::{ActorId, TimestampMs};
 use std::num::NonZeroU64;
 
 #[test]

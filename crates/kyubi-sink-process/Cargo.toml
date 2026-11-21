@@ -10,6 +10,8 @@ publish.workspace = true
 test-support = ["tokio/test-util", "kyubi-core/test-support", "dep:kyubi-wal", "dep:kyubi-config", "dep:toml", "dep:kyubi-context-contract", "dep:kyubi-rules-contract"]
 
 [dependencies]
+kyubi-credentials.workspace = true
+kyubi-adapter-contract.workspace = true
 kyubi-retry.workspace = true
 # Only the conformance kit (test-support) names the evidence contracts; the host reads gates
 # from the owners it is passed.

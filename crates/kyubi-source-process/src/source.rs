@@ -2,11 +2,13 @@
 use super::{Error, Host, Session};
 use async_trait::async_trait;
 use futures_util::FutureExt;
+use kyubi_adapter_contract::{
+    adapter_source::{SourceFailure, WireChannel, WireEvent},
+    connection_setup::SetupDraft,
+};
 use kyubi_core::{
     BoxFuture, BoxStream, ChannelId, DataGap, DeviceId, GapCause, MonoNs, RawReading, RunId,
     Source, SourceChannel, SourceError, SourceEvent, SourceQuality, TimestampMs,
-    adapter_source::{SourceFailure, WireChannel, WireEvent},
-    connection_setup::SetupDraft,
 };
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -51,14 +53,14 @@ pub struct ProcessSource {
     channels: Vec<SourceChannel>,
     run: RunId,
     polling: Polling,
-    read_policy: Option<kyubi_core::installed_sources::SourcePolicy>,
+    read_policy: Option<kyubi_adapter_contract::installed_sources::SourcePolicy>,
     reads: u64,
     session: Option<Session>,
     mono: Instant,
     started: TimestampMs,
     prior: BTreeMap<ChannelId, TimestampMs>,
     lifecycle: Option<kyubi_core::source_lifecycle::SourceLifecycle>,
-    observer: Option<std::sync::Arc<dyn kyubi_core::operations::LinkObserver>>,
+    observer: Option<std::sync::Arc<dyn kyubi_adapter_contract::operations::LinkObserver>>,
     alarms: Option<(kyubi_core::LogId, std::sync::Arc<dyn kyubi_core::AlarmSink>)>,
     revisions: Option<tokio::sync::mpsc::Receiver<Revision>>,
 }
@@ -236,12 +238,12 @@ impl ProcessSource {
     /// Observe actual session health independently of changing values or historical gaps.
     pub fn with_link_observer(
         mut self,
-        observer: std::sync::Arc<dyn kyubi_core::operations::LinkObserver>,
+        observer: std::sync::Arc<dyn kyubi_adapter_contract::operations::LinkObserver>,
     ) -> Self {
         self.observer = Some(observer);
         self
     }
-    fn link(&self, state: kyubi_core::operations::LinkState) {
+    fn link(&self, state: kyubi_adapter_contract::operations::LinkState) {
         if let Some(observer) = &self.observer {
             observer.link(state);
         }
@@ -254,7 +256,7 @@ impl ProcessSource {
     /// The device read gate is unusable.
     pub fn with_read_policy(
         mut self,
-        policy: kyubi_core::installed_sources::SourcePolicy,
+        policy: kyubi_adapter_contract::installed_sources::SourcePolicy,
     ) -> Result<Self, SourceError> {
         self.read_policy = Some(policy);
         self.polling.interval_ms = self.read_interval()?;
@@ -301,8 +303,12 @@ impl ProcessSource {
         self
     }
 
-    fn notice(&self, notice: kyubi_core::adapter_source::SourceNotice) -> Option<SourceError> {
-        use kyubi_core::{AlarmKind, adapter_source::SourceNotice};
+    fn notice(
+        &self,
+        notice: kyubi_adapter_contract::adapter_source::SourceNotice,
+    ) -> Option<SourceError> {
+        use kyubi_adapter_contract::adapter_source::SourceNotice;
+        use kyubi_core::AlarmKind;
         let kind = match notice {
             SourceNotice::ConnectionFailure {} => {
                 return Some(SourceError::Connect(
@@ -356,7 +362,7 @@ impl ProcessSource {
                 self.device.clone(),
                 self.settings.clone(),
                 Vec::new(),
-                kyubi_core::adapter_source::SourcePurpose::Browse,
+                kyubi_adapter_contract::adapter_source::SourcePurpose::Browse,
             )
             .await
             .map_err(failure)?;
@@ -449,7 +455,8 @@ impl Running<'_> {
         Ok(())
     }
     fn accept(&mut self, batch: super::Batch) -> Result<(), SourceError> {
-        if batch.issue.is_none() && batch.link == kyubi_core::operations::LinkState::Up {
+        if batch.issue.is_none() && batch.link == kyubi_adapter_contract::operations::LinkState::Up
+        {
             self.source.retry.recovered();
             if let Some(observer) = &self.source.observer {
                 observer.retry(None, None);
@@ -481,7 +488,7 @@ impl Running<'_> {
                 WireEvent::Notice { notice } => {
                     if matches!(
                         notice,
-                        kyubi_core::adapter_source::SourceNotice::ConnectionFailure {}
+                        kyubi_adapter_contract::adapter_source::SourceNotice::ConnectionFailure {}
                     ) && !explicit_loss
                     {
                         self.gaps()?;
@@ -607,9 +614,9 @@ impl Running<'_> {
         let error = self.source.retryable(error);
         self.source.link(
             if error.is_terminal() || matches!(error, SourceError::MalformedData(_)) {
-                kyubi_core::operations::LinkState::Failed
+                kyubi_adapter_contract::operations::LinkState::Failed
             } else {
-                kyubi_core::operations::LinkState::Down
+                kyubi_adapter_contract::operations::LinkState::Down
             },
         );
         self.source.session = None;
@@ -708,13 +715,13 @@ impl Source for ProcessSource {
                 "Source crash restart limit ({} per hour) reached; source stopped",
                 policy.restart_limit_per_hour
             );
-            self.link(kyubi_core::operations::LinkState::Failed);
+            self.link(kyubi_adapter_contract::operations::LinkState::Failed);
             if let Some(observer) = &self.observer {
                 observer.retry(Some(&message), None);
             }
             return Err(SourceError::Configuration(message.into()));
         }
-        self.link(kyubi_core::operations::LinkState::Connecting);
+        self.link(kyubi_adapter_contract::operations::LinkState::Connecting);
         self.session = None;
         let connected = async {
             let mut session = self.host.start().await.map_err(failure)?;
@@ -751,9 +758,9 @@ impl Source for ProcessSource {
                 let error = self.retryable(error);
                 self.initial_failure = Some((super::retry::Class::of(&error), diagnostic(&error)));
                 self.link(if error.is_terminal() {
-                    kyubi_core::operations::LinkState::Failed
+                    kyubi_adapter_contract::operations::LinkState::Failed
                 } else {
-                    kyubi_core::operations::LinkState::Down
+                    kyubi_adapter_contract::operations::LinkState::Down
                 });
                 Err(error)
             }
@@ -857,10 +864,14 @@ impl Source for ProcessSource {
                             )
                             && let Err(error) = session.close().await
                         {
-                            state.source.link(kyubi_core::operations::LinkState::Failed);
+                            state
+                                .source
+                                .link(kyubi_adapter_contract::operations::LinkState::Failed);
                             return Some((Err(failure(error)), state));
                         }
-                        state.source.link(kyubi_core::operations::LinkState::Closed);
+                        state
+                            .source
+                            .link(kyubi_adapter_contract::operations::LinkState::Closed);
                         return None;
                     }
                     tokio::select! { biased;

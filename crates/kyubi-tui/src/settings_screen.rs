@@ -1,8 +1,8 @@
 //! Numeric policy editor. Storage and validation remain behind WorkspaceIo.
 use crate::{theme::Theme, workspace_render::panel};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use kyubi_adapter_contract::configuration::{SettingsEdit, SettingsView};
 use kyubi_context::ports::WorkspaceIo;
-use kyubi_core::configuration::{SettingsEdit, SettingsView};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -251,7 +251,7 @@ mod fake;
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use kyubi_core::configuration::SettingField;
+    use kyubi_adapter_contract::configuration::SettingField;
     use std::sync::{Arc, Mutex};
     fn key(code: KeyCode) -> KeyEvent {
         KeyEvent::new(code, KeyModifiers::NONE)

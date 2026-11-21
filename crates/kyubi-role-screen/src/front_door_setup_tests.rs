@@ -280,7 +280,7 @@ fn the_schema_step_offers_the_configured_packs_with_their_levels_and_keeps_the_c
 /// One installed source package that declares an address and a password reference. Its file is
 /// metadata only: a test or browse launches nothing that can answer.
 fn install_reader(config: &Path, dir: &Path) {
-    use kyubi_core::{adapter::*, connection_setup::*};
+    use kyubi_adapter_contract::{adapter::*, connection_setup::*};
     let artifact = dir.join("reader.bin");
     std::fs::write(&artifact, b"metadata fixture, never executed").unwrap();
     let candidate = dir.join("reader-candidate");
@@ -302,9 +302,9 @@ fn install_reader(config: &Path, dir: &Path) {
                 id: "fixture-reader".into(),
                 label: "Fixture reader".into(),
                 description: "Reads nothing; metadata only".into(),
-                device_identity: vec![kyubi_core::device_identity::Part {
+                device_identity: vec![kyubi_adapter_contract::device_identity::Part {
                     field: "host".into(),
-                    kind: kyubi_core::device_identity::Kind::NetworkHost,
+                    kind: kyubi_adapter_contract::device_identity::Kind::NetworkHost,
                     first_before: None,
                 }],
                 actions: vec![],

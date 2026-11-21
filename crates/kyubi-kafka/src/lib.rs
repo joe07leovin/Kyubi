@@ -1,12 +1,12 @@
 //! Kafka lives entirely inside this installed destination package.
 use async_trait::async_trait;
 use futures_util::{StreamExt, stream::FuturesOrdered};
-use kyubi_core::{
-    Envelope, LogId, Record, SeqId,
+use kyubi_adapter_contract::{
     adapter_sink::{DeliveryPolicy, MappingRow},
     connection_setup::{SetupAdapter, SetupDraft},
-    credentials::CredentialValues,
 };
+use kyubi_core::{Envelope, LogId, Record, SeqId};
+use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::{Error, server::Backend};
 /// A cap well inside librdkafka's accepted range for `queue.buffering.max.messages`; the
 /// window and the request size keep the queue far below it.
@@ -20,7 +20,7 @@ use rdkafka::{
 };
 
 /// Package-owned far-side declarations.
-pub fn compatibility() -> Result<kyubi_core::adapter_versions::Compatibility, String> {
+pub fn compatibility() -> Result<kyubi_adapter_contract::adapter_versions::Compatibility, String> {
     kyubi_sink_process::data::json(
         "versions.json",
         include_str!("../../../connectors/native-kafka/versions.json"),
@@ -50,10 +50,10 @@ pub fn manifest(
     artifact: String,
     hash: String,
     bytes: u64,
-) -> Result<kyubi_core::adapter::AdapterManifest, String> {
+) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     let mut manifest = kyubi_sink_process::package::manifest(
         kyubi_sink_process::package::NativeArtifact {
-            file: kyubi_core::adapter::PackageFile {
+            file: kyubi_adapter_contract::adapter::PackageFile {
                 path: artifact,
                 sha256: hash,
                 bytes,
@@ -185,14 +185,14 @@ impl Producer {
 }
 #[async_trait]
 impl Backend for Producer {
-    fn speaks(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+    fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         kyubi_sink_context::speaks()
     }
     fn window(&mut self, in_flight: std::num::NonZeroUsize) -> std::num::NonZeroUsize {
         self.window = in_flight;
         in_flight
     }
-    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+    fn peer_versions(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         compatibility().map(|v| v.unannounced()).unwrap_or_default()
     }
     async fn validate(&mut self, settings: SetupDraft) -> Result<(), Error> {
@@ -404,9 +404,9 @@ where
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CredentialMetadata {
-    credentials: Vec<kyubi_core::credentials::CredentialDeclaration>,
+    credentials: Vec<kyubi_credentials::CredentialDeclaration>,
 }
-fn credentials() -> Result<Vec<kyubi_core::credentials::CredentialDeclaration>, String> {
+fn credentials() -> Result<Vec<kyubi_credentials::CredentialDeclaration>, String> {
     kyubi_sink_process::data::toml::<CredentialMetadata>(
         "credentials.toml",
         include_str!("../../../connectors/native-kafka/credentials.toml"),

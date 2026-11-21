@@ -1,15 +1,13 @@
 //! One contract for shipped, company and absent naming selections.
 #![allow(clippy::unwrap_used)]
+use kyubi_adapter_contract::discovery::{BrowseVariable, EngineeringProperties};
 use kyubi_context::{
     mapping_export::{Suggest, merge},
     mapping_ontology::{Ontology, Term, Unit},
     mapping_prefill::Known,
     naming_pack::Naming,
 };
-use kyubi_core::{
-    EngineeringRange, PayloadEncoding, UnitOfMeasure,
-    discovery::{BrowseVariable, EngineeringProperties},
-};
+use kyubi_core::{EngineeringRange, PayloadEncoding, UnitOfMeasure};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap},

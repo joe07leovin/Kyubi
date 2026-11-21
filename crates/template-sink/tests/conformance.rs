@@ -1,7 +1,8 @@
 //! Replace the destination simulator; keep the unchanged sealed-delivery suite.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use async_trait::async_trait;
-use kyubi_core::{LogId, SeqId, credentials::CredentialValues};
+use kyubi_core::{LogId, SeqId};
+use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::{
     Delivery, DeliveryFactory, Error, Host,
     conformance::{self, Fixture, RecordedDelivery},
@@ -75,7 +76,7 @@ impl Fixture for Installed {
     fn installation(&self) -> Option<&conformance::InstalledFixture> {
         Some(&self.installation)
     }
-    fn policy(&self) -> kyubi_core::adapter_sink::DeliveryPolicy {
+    fn policy(&self) -> kyubi_adapter_contract::adapter_sink::DeliveryPolicy {
         template_sink::delivery().unwrap()
     }
     fn available(&self, available: bool) {

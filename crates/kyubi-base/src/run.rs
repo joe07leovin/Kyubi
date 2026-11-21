@@ -36,13 +36,13 @@ use crate::style::{self, Stream, Tone};
 pub(crate) fn run(
     config: &Path,
     args: &RunArgs,
-    credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     owners: &kyubi_core::KindOwners,
     registry: &crate::role::Registry,
     build_packages: impl FnOnce(
         &Path,
         EdgeId,
-        kyubi_core::configuration::ConfigurationPolicy,
+        kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<ReadServices>,
 ) -> anyhow::Result<()> {
     let context = crate::role::Context {
@@ -84,7 +84,7 @@ pub(crate) fn run(
 pub(crate) fn prepare_setup(
     config: &Path,
     args: &RunArgs,
-    credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<Setup> {
     let store = crate::state::store(config);
@@ -114,7 +114,7 @@ pub(crate) fn prepare_setup(
         && args.business_ingress.is_none()
         && !channels.installed.connections.iter().any(|s| {
             s.enabled
-                && s.resource == kyubi_core::adapter::ResourceKind::Names
+                && s.resource == kyubi_adapter_contract::adapter::ResourceKind::Names
                 && s.settings
                     .values
                     .get("directory")
@@ -224,14 +224,14 @@ pub(crate) fn prepare_setup(
 
 /// What `run` needs, read from the configuration.
 pub(crate) struct Setup {
-    settings: kyubi_core::configuration::ConfigurationPolicy,
+    settings: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     business: Option<crate::run_business::Profile>,
     reload: crate::run_reload::Watch,
     state_dir: PathBuf,
     log_dir: PathBuf,
     edge: EdgeId,
     site: Option<EdgeId>,
-    installed: Vec<kyubi_core::adapter_capabilities::SourceDefinition>,
+    installed: Vec<kyubi_adapter_contract::adapter_capabilities::SourceDefinition>,
     installed_channels: Vec<SourceChannel>,
     names: Names,
     /// `[backfill] dedupe_skew_ms`.
@@ -273,8 +273,8 @@ pub async fn stop_on_signal(stop: CancellationToken) {
 /// What the sealing task and the status line share.
 #[derive(Debug, Default)]
 pub(crate) struct Counters {
-    policy: std::sync::OnceLock<kyubi_core::configuration::RuntimePolicy>,
-    collector: kyubi_core::configuration::CollectorPolicy,
+    policy: std::sync::OnceLock<kyubi_adapter_contract::configuration::RuntimePolicy>,
+    collector: kyubi_adapter_contract::configuration::CollectorPolicy,
     pub last_append_us: AtomicU64,
     pub append_count: AtomicU64,
     pub append_failures: AtomicU64,
@@ -286,14 +286,16 @@ pub(crate) struct Counters {
     pub worst_append_us: AtomicU64,
 }
 impl Counters {
-    fn with_settings(settings: &kyubi_core::configuration::ConfigurationPolicy) -> Self {
+    fn with_settings(
+        settings: &kyubi_adapter_contract::configuration::ConfigurationPolicy,
+    ) -> Self {
         Self {
             policy: std::sync::OnceLock::from(settings.runtime),
             collector: settings.collector,
             ..Self::default()
         }
     }
-    pub(crate) fn runtime_policy(&self) -> &kyubi_core::configuration::RuntimePolicy {
+    pub(crate) fn runtime_policy(&self) -> &kyubi_adapter_contract::configuration::RuntimePolicy {
         self.policy
             .get_or_init(|| crate::settings::bootstrap().runtime)
     }
@@ -563,15 +565,15 @@ async fn pipeline(
 
 /// Native composition; the worker supervisor receives only protocol-neutral launches.
 pub(crate) struct ReadServices {
-    pub browse: Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>,
-    pub source: Arc<dyn kyubi_core::adapter_capabilities::SourceFactory>,
-    pub history: Arc<dyn kyubi_core::adapter_capabilities::HistoryFactory>,
+    pub browse: Arc<dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory>,
+    pub source: Arc<dyn kyubi_adapter_contract::adapter_capabilities::SourceFactory>,
+    pub history: Arc<dyn kyubi_adapter_contract::adapter_capabilities::HistoryFactory>,
 }
 #[derive(Clone)]
 pub(crate) struct SourceFactory {
-    pub(crate) browse: Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>,
-    history: Arc<dyn kyubi_core::adapter_capabilities::HistoryFactory>,
-    packages: Arc<dyn kyubi_core::adapter_capabilities::SourceFactory>,
+    pub(crate) browse: Arc<dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory>,
+    history: Arc<dyn kyubi_adapter_contract::adapter_capabilities::HistoryFactory>,
+    packages: Arc<dyn kyubi_adapter_contract::adapter_capabilities::SourceFactory>,
     edge: EdgeId,
     reader: kyubi_wal::WalReader,
     recent: Arc<Recent>,
@@ -581,12 +583,12 @@ pub(crate) struct SourceFactory {
     sink: Arc<dyn AlarmSink>,
     stats: Arc<RunStats>,
     dedupe_skew: Duration,
-    planning: kyubi_core::configuration::PlanningPolicy,
+    planning: kyubi_adapter_contract::configuration::PlanningPolicy,
 }
 impl SourceFactory {
     pub(crate) fn build_packages(
         &self,
-        definitions: Vec<kyubi_core::adapter_capabilities::SourceDefinition>,
+        definitions: Vec<kyubi_adapter_contract::adapter_capabilities::SourceDefinition>,
         selected: kyubi_core::Hash32,
     ) -> anyhow::Result<Vec<crate::run_sources::Worker>> {
         let mut workers = Vec::new();
@@ -627,7 +629,7 @@ impl SourceFactory {
                     Ok(position)=>position,Err(_)=>{observed.fail();return FeedOutcome::Terminal("Source replay position could not be verified".into());}
                 };
                 if let Some(position)=&position {observed.sealed_through.store(position.at.get(),Ordering::Release);}
-                let source_context=kyubi_core::adapter_capabilities::SourceContext {
+                let source_context=kyubi_adapter_contract::adapter_capabilities::SourceContext {
                     position,
                     lifecycle:Some(kyubi_core::source_lifecycle::SourceLifecycle {
                         by, device:observed.id.clone(),origin,selected,
@@ -1107,7 +1109,7 @@ async fn last_times_since(
     wal: &impl kyubi_core::LogReplay,
     wanted: &HashSet<ChannelId>,
     floor: Option<SeqId>,
-    policy: kyubi_core::configuration::CollectorPolicy,
+    policy: kyubi_adapter_contract::configuration::CollectorPolicy,
 ) -> anyhow::Result<HashMap<ChannelId, TimestampMs>> {
     let mut found = HashMap::new();
     let Some(head) = wal.head() else {
@@ -1563,7 +1565,7 @@ mod tests {
         // The crash restart's scan.
         let wanted: HashSet<ChannelId> = [a.id(), b.id()].into();
         let found = last_times(&wal, &wanted).await.unwrap();
-        let small = kyubi_core::configuration::CollectorPolicy {
+        let small = kyubi_adapter_contract::configuration::CollectorPolicy {
             lookup_window_records: std::num::NonZeroUsize::new(1).unwrap(),
             lookup_yield_records: std::num::NonZeroUsize::new(1).unwrap(),
             ..Default::default()
@@ -1731,8 +1733,8 @@ mod tests {
     #[tokio::test]
     async fn terminal_open_drains_first_loss_before_failing_without_reconnecting() {
         let device = DeviceId::new("fixture").unwrap();
-        let channel = kyubi_core::adapter_source::WireChannel {
-            protocol: kyubi_core::adapter_source::WireProtocol {
+        let channel = kyubi_adapter_contract::adapter_source::WireChannel {
+            protocol: kyubi_adapter_contract::adapter_source::WireProtocol {
                 namespace: "fixture".into(),
             },
             address: "point".into(),

@@ -1,12 +1,12 @@
 use super::*;
 use crate::business::{BusinessReadbackVerifier, BusinessWrite, BusinessWriteOutcome};
 use crate::{NotSentReason, WriteTimeout};
+use kyubi_adapter_contract::submission::{IdentityPart, Operation};
 use kyubi_business::business_action::BusinessActionObservation;
 use kyubi_business::business_execution::{
     BusinessExecutionEvent as Event, BusinessExecutionRecord as Audit,
     BusinessExecutionResult as Outcome,
 };
-use kyubi_core::submission::{IdentityPart, Operation};
 use std::num::NonZeroU32;
 
 impl Ledger {

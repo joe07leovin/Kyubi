@@ -1,6 +1,6 @@
 //! Settings metadata only: never links or exposes the native Write driver.
 use crate::native_sdk::{SdkLimits, settings_fields};
-use kyubi_core::connection_setup::{
+use kyubi_adapter_contract::connection_setup::{
     ConfigurationSettingsOwner, SettingsActivation, SetupAdapter, SetupDeclaration, SetupDraft,
 };
 use serde::{Deserialize, Serialize};
@@ -143,15 +143,17 @@ impl ConfigurationSettingsOwner for WriteSettingsOwner {
     fn activation(&self) -> SettingsActivation {
         SettingsActivation::ExternalProcessRestart
     }
-    fn declaration(&self) -> Result<SetupAdapter, kyubi_core::connection_setup::SetupError> {
+    fn declaration(
+        &self,
+    ) -> Result<SetupAdapter, kyubi_adapter_contract::connection_setup::SetupError> {
         schema().cloned().map_err(Into::into)
     }
     fn read(
         &self,
         configuration: &str,
-    ) -> Result<SetupDraft, kyubi_core::connection_setup::SetupError> {
+    ) -> Result<SetupDraft, kyubi_adapter_contract::connection_setup::SetupError> {
         let document: toml::Value = toml::from_str(configuration).map_err(|source| {
-            kyubi_core::connection_setup::SetupError::Failed {
+            kyubi_adapter_contract::connection_setup::SetupError::Failed {
                 message: "Invalid captured configuration".into(),
                 source: Box::new(source),
             }
@@ -164,10 +166,10 @@ impl ConfigurationSettingsOwner for WriteSettingsOwner {
         &self,
         configuration: &str,
         requested: &SetupDraft,
-    ) -> Result<String, kyubi_core::connection_setup::SetupError> {
+    ) -> Result<String, kyubi_adapter_contract::connection_setup::SetupError> {
         let settings = WriteSettings::from_draft(requested)?;
         let mut document: toml::Value = toml::from_str(configuration).map_err(|source| {
-            kyubi_core::connection_setup::SetupError::Failed {
+            kyubi_adapter_contract::connection_setup::SetupError::Failed {
                 message: "Invalid captured configuration".into(),
                 source: Box::new(source),
             }
@@ -178,14 +180,14 @@ impl ConfigurationSettingsOwner for WriteSettingsOwner {
             .insert(
                 TABLE.into(),
                 toml::Value::try_from(settings).map_err(|source| {
-                    kyubi_core::connection_setup::SetupError::Failed {
+                    kyubi_adapter_contract::connection_setup::SetupError::Failed {
                         message: "Invalid native write settings".into(),
                         source: Box::new(source),
                     }
                 })?,
             );
         toml::to_string(&document).map_err(|source| {
-            kyubi_core::connection_setup::SetupError::Failed {
+            kyubi_adapter_contract::connection_setup::SetupError::Failed {
                 message: "Cannot overlay native write settings".into(),
                 source: Box::new(source),
             }

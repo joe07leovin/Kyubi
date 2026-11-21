@@ -5,9 +5,9 @@
 /// Layout-backed context documents for keyed and retained publication.
 pub mod publication;
 
+use kyubi_adapter_contract::adapter::AdapterManifest;
+use kyubi_adapter_contract::adapter_versions::{PeerVersion, VersionRule};
 use kyubi_context_contract::context_rows::{LABEL, VERSION};
-use kyubi_core::adapter::AdapterManifest;
-use kyubi_core::adapter_versions::{PeerVersion, VersionRule};
 
 /// Declare support only when the backend implements the neutral sealed context record.
 ///
@@ -19,7 +19,7 @@ pub fn enable(manifest: &mut AdapterManifest) -> Result<(), String> {
         .as_mut()
         .ok_or("Missing sink declaration")?
         .capabilities
-        .insert(kyubi_core::adapter_sink::Capability::Context);
+        .insert(kyubi_adapter_contract::adapter_sink::Capability::Context);
     manifest.compatibility.speaks.push(VersionRule {
         label: LABEL.into(),
         accepted: vec![VERSION.into()],

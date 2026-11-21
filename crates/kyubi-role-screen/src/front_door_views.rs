@@ -1,7 +1,7 @@
 //! Read-only screen composition over reviewed packages, the existing model and sealed values.
 use super::*;
+use kyubi_adapter_contract::adapter::PackageRepository as _;
 use kyubi_context_contract::context::ContextResolver as _;
-use kyubi_core::adapter::PackageRepository as _;
 
 pub(super) fn bindings(
     path: &str,
@@ -46,7 +46,7 @@ pub(super) fn bindings(
 pub(super) fn profiles(
     config: &Path,
     channels: &kyubi_base::channels::Channels,
-    limits: kyubi_core::adapter::PackageLimits,
+    limits: kyubi_adapter_contract::adapter::PackageLimits,
 ) -> Result<HashMap<String, api::ConnectionView>, api::Error> {
     let repository = kyubi_config::packages::DirectoryPackages::in_state(
         &kyubi_base::state::dir(config),
@@ -83,7 +83,7 @@ pub(super) fn profiles(
                         .find(|field| {
                             matches!(
                                 field.kind,
-                                kyubi_core::connection_setup::SetupValueKind::Endpoint
+                                kyubi_adapter_contract::connection_setup::SetupValueKind::Endpoint
                             )
                         })
                         .and_then(|field| connection.settings.values.get(&field.id))
@@ -92,7 +92,7 @@ pub(super) fn profiles(
             let address = endpoint
                 .or_else(|| {
                     package.and_then(|package| {
-                        kyubi_core::device_identity::address(
+                        kyubi_adapter_contract::device_identity::address(
                             &package.manifest.setup,
                             &connection.settings,
                             connection.policy.device_address.as_deref(),
@@ -102,7 +102,7 @@ pub(super) fn profiles(
                 })
                 .or_else(|| {
                     connection.policy.device_address.as_ref().and_then(|value| {
-                        kyubi_core::fault_control::canonical_device_address(value).ok()
+                        kyubi_adapter_contract::fault_control::canonical_device_address(value).ok()
                     })
                 });
             let address = address.map(|value| {
@@ -125,7 +125,8 @@ pub(super) fn profiles(
                                 .iter()
                                 .map(|served| served.shape.as_str())
                                 .collect();
-                            if connection.resource == kyubi_core::adapter::ResourceKind::Sink
+                            if connection.resource
+                                == kyubi_adapter_contract::adapter::ResourceKind::Sink
                                 && !shapes.is_empty()
                             {
                                 shapes.join(" / ")
@@ -145,7 +146,7 @@ pub(super) fn profiles(
 impl Ports {
     pub(super) fn overview(
         &self,
-        snapshot: Option<&kyubi_core::operations::Snapshot>,
+        snapshot: Option<&kyubi_adapter_contract::operations::Snapshot>,
         channels: &kyubi_base::channels::Channels,
         profiles: &HashMap<String, api::ConnectionView>,
         budget: api::ReadBudget,
@@ -200,7 +201,9 @@ impl Ports {
             .installed
             .connections
             .iter()
-            .filter(|connection| connection.resource == kyubi_core::adapter::ResourceKind::Sink)
+            .filter(|connection| {
+                connection.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink
+            })
             .collect();
         let outputs = all_outputs
             .iter()

@@ -45,17 +45,9 @@ macro_rules! text_id {
     };
 }
 
-pub mod adapter;
-pub mod adapter_capabilities;
-pub mod adapter_sink;
-pub mod adapter_source;
-pub mod adapter_write;
 mod alarm;
 mod chain;
 mod channel;
-pub mod configuration;
-pub mod connection_setup;
-pub mod discovery;
 mod encoding;
 mod envelope;
 mod error;
@@ -65,14 +57,11 @@ mod id;
 mod import;
 /// Record kinds: the table, named kinds and the owner-only codec.
 pub mod kinds;
-mod kokonoe_position;
 mod log;
 mod measurement;
 mod ports;
 mod reading;
 mod record;
-/// Identity and delivery primitives of submitted entities, shared by adapters and hosts.
-pub mod submission;
 #[cfg(feature = "test-support")]
 pub mod testing;
 mod time;
@@ -95,10 +84,6 @@ pub use gap::{DataGap, GapCause};
 pub use id::{Hash32, Limit, SeqId};
 pub use import::{ImportPlan, ImportReceipt, plan_import};
 pub use kinds::{DeliveryGate, Kind, KindOwner, KindOwners, NamedKind, RecordKind, Undeclared};
-pub use kokonoe_position::{
-    AckTracker, KokonoePosition, OutOfOrder, POSITION_LEN, POSITION_MAGIC, POSITION_VERSION,
-    PositionError,
-};
 pub use log::{EdgeId, LogId, LogKind, RecordRef};
 pub use measurement::{EngineeringRange, UnitOfMeasure, ucum_well_formed};
 pub use ports::{
@@ -114,23 +99,6 @@ pub use record::{
 };
 pub use time::{MonoNs, RunId, TimeSpan, TimestampMs};
 
-pub mod runtime_config;
-
 pub mod source_lifecycle;
 /// Source replay boundaries and durable receipt port.
 pub mod source_position;
-
-pub mod operations;
-
-pub mod credentials;
-pub mod inspect;
-pub mod installed_sources;
-
-/// Package-owned version compatibility, independent of protocol identities.
-pub mod adapter_versions;
-
-/// Host pacing and failure controls, independent of installed protocols.
-pub mod fault_control;
-
-/// Package-declared physical device identity from captured settings.
-pub mod device_identity;

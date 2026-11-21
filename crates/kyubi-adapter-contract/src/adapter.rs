@@ -13,7 +13,7 @@ pub enum PackageRepositoryError {
         message: String,
         /// Original repository failure.
         #[source]
-        source: crate::AdapterError,
+        source: kyubi_core::AdapterError,
     },
 }
 
@@ -111,7 +111,8 @@ pub enum ManifestError {
     PositionContract,
 }
 
-use crate::{Hash32, connection_setup::SetupAdapter};
+use crate::connection_setup::SetupAdapter;
+use kyubi_core::Hash32;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -299,7 +300,7 @@ pub struct AdapterManifest {
     pub channel_setup: Option<SetupAdapter>,
     /// Opt-in v2 credential requirements; absent legacy field stays absent on serialization.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub credentials: Vec<crate::credentials::CredentialDeclaration>,
+    pub credentials: Vec<kyubi_credentials::CredentialDeclaration>,
     /// Reviewed executable or interpreter artifact.
     pub entry: EntryPoint,
     /// Exact package inventory; the manifest itself is separately hashed.
@@ -701,7 +702,7 @@ impl AdapterManifest {
     ///
     /// # Errors
     /// The section does not decode as `S`, or `S` refuses it.
-    pub fn section<S: crate::DeclarationSection>(&self) -> Result<Option<S>, ManifestError> {
+    pub fn section<S: kyubi_core::DeclarationSection>(&self) -> Result<Option<S>, ManifestError> {
         let refused = |reason: String| ManifestError::Section {
             name: S::NAME.into(),
             reason,
@@ -718,7 +719,7 @@ impl AdapterManifest {
     ///
     /// # Errors
     /// `S` refuses the section, or it does not encode as a table.
-    pub fn set_section<S: crate::DeclarationSection>(
+    pub fn set_section<S: kyubi_core::DeclarationSection>(
         &mut self,
         section: &S,
     ) -> Result<(), ManifestError> {

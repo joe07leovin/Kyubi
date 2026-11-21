@@ -1,7 +1,8 @@
 //! Disposable settings revisions: no demo files, mappings or WALs are opened.
 #![allow(clippy::unwrap_used)]
+use kyubi_adapter_contract::configuration::*;
 use kyubi_config::*;
-use kyubi_core::{ActorId, TimestampMs, configuration::*};
+use kyubi_core::{ActorId, TimestampMs};
 use std::num::{NonZeroU64, NonZeroUsize};
 fn actor() -> ActorId {
     ActorId::new("configuration-test").unwrap()

@@ -1,4 +1,5 @@
 use crate::{Coverage, Field, Predictions, Result, Set, read};
+use kyubi_adapter_contract::discovery::{BrowseVariable, EngineeringProperties};
 use kyubi_context::{
     mapping_export::{Suggest, merge},
     mapping_ontology::Ontology,
@@ -6,10 +7,7 @@ use kyubi_context::{
     naming_pack::Naming,
     schema_pack::{Catalog, Engine, Selection},
 };
-use kyubi_core::{
-    PayloadEncoding, UnitOfMeasure,
-    discovery::{BrowseVariable, EngineeringProperties},
-};
+use kyubi_core::{PayloadEncoding, UnitOfMeasure};
 use serde::Deserialize;
 use std::{
     collections::HashMap,

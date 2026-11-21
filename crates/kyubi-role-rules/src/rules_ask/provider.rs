@@ -1,5 +1,5 @@
 use super::draft::{Drafter, Failure, Request};
-use kyubi_core::credentials::{CredentialProvider, SecretValue};
+use kyubi_credentials::{CredentialProvider, SecretValue};
 use kyubi_rules_lang::document::Kind;
 use reqwest::{Client, Url};
 use serde::Deserialize;

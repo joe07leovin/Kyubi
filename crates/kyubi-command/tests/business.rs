@@ -1,11 +1,11 @@
 //! Business adapters receive resource actions without scalar PLC identities.
 #![allow(clippy::unwrap_used)]
+use kyubi_adapter_contract::submission::{IdentityPart, MAX_PAYLOAD_BYTES, Revision};
 use kyubi_business::business_action::BusinessTarget;
 use kyubi_command::business::*;
 use kyubi_command::{NotSentReason, WriteTimeout};
 use kyubi_command_contract::command::CommandId;
 use kyubi_core::BoxFuture;
-use kyubi_core::submission::{IdentityPart, MAX_PAYLOAD_BYTES, Revision};
 
 fn part(value: &str) -> IdentityPart {
     IdentityPart::new(value).unwrap()

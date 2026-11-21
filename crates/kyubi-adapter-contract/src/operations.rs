@@ -1,5 +1,5 @@
 //! Read-only operational evidence. These snapshots are caches, never audit records.
-use crate::{DeviceId, SeqId, TimestampMs};
+use kyubi_core::{DeviceId, SeqId, TimestampMs};
 use std::time::Duration;
 /// Adapter-observed transport/session state; idle values do not change this state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -175,7 +175,7 @@ pub struct SourceStatus {
     /// Configured device identity.
     pub device: DeviceId,
     /// Opening raw sequence identifies this worker; new epoch resets its counters.
-    pub epoch: Option<crate::RunId>,
+    pub epoch: Option<kyubi_core::RunId>,
     /// None until the adapter actually reports health.
     pub link: Option<LinkSample>,
     /// Readings delivered by Source, before sealing; resets when this worker is replaced.
@@ -217,17 +217,17 @@ pub struct FaceStatus {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecisionStatus {
     /// Exact raw audit record; not a claim of whole-chain verification.
-    pub record: crate::RecordRef,
+    pub record: kyubi_core::RecordRef,
     /// Selected runtime digest (desired and active may differ).
-    pub active: Option<crate::Hash32>,
+    pub active: Option<kyubi_core::Hash32>,
     /// Candidate digest, including a rejected/failed candidate.
-    pub candidate: crate::Hash32,
+    pub candidate: kyubi_core::Hash32,
     /// Sealed outcome, separate from broker delivery.
     pub outcome: crate::runtime_config::ActivationOutcome,
     /// Fixed diagnostic from the sealed decision.
     pub reason: String,
     /// Import audit ref if this revision came from a reviewed bundle.
-    pub imported: Option<crate::RecordRef>,
+    pub imported: Option<kyubi_core::RecordRef>,
 }
 /// Versioned bounded process snapshot, separate from immutable WAL history.
 #[derive(Debug, Clone, PartialEq)]

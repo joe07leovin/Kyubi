@@ -2,12 +2,14 @@
 use crate::*;
 use async_trait::async_trait;
 use futures_util::stream;
-use kyubi_core::{
-    BoxStream, ChainHead, ChannelId, Envelope, LogId, LogReplay, LogStoreError, Record, SeqId,
+use kyubi_adapter_contract::{
     adapter_sink::{DeliveryPolicy, MappingRow},
     connection_setup::{SetupAdapter, SetupDraft},
-    credentials::CredentialValues,
 };
+use kyubi_core::{
+    BoxStream, ChainHead, ChannelId, Envelope, LogId, LogReplay, LogStoreError, Record, SeqId,
+};
+use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::{Error, server::Backend};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -27,7 +29,7 @@ pub enum Format {
 /// Package-owned far-side versions and served representations.
 pub fn compatibility(
     format: Format,
-) -> Result<kyubi_core::adapter_versions::Compatibility, String> {
+) -> Result<kyubi_adapter_contract::adapter_versions::Compatibility, String> {
     let key = match format {
         Format::Json => "versions.json",
         Format::Sparkplug => "sparkplug-versions.json",
@@ -75,10 +77,10 @@ pub fn manifest(
     artifact: String,
     hash: String,
     bytes: u64,
-) -> Result<kyubi_core::adapter::AdapterManifest, String> {
+) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     let mut manifest = kyubi_sink_process::package::manifest(
         kyubi_sink_process::package::NativeArtifact {
-            file: kyubi_core::adapter::PackageFile {
+            file: kyubi_adapter_contract::adapter::PackageFile {
                 path: artifact,
                 sha256: hash,
                 bytes,
@@ -99,7 +101,9 @@ pub fn manifest(
         },
         compatibility(format)?,
     )?;
-    if let kyubi_core::adapter::EntryPoint::Native { arguments, .. } = &mut manifest.entry {
+    if let kyubi_adapter_contract::adapter::EntryPoint::Native { arguments, .. } =
+        &mut manifest.entry
+    {
         arguments.extend([
             "--format".into(),
             match format {
@@ -356,10 +360,10 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         }
         std::num::NonZeroUsize::new(self.window).unwrap_or(std::num::NonZeroUsize::MIN)
     }
-    fn speaks(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+    fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         kyubi_sink_context::speaks()
     }
-    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+    fn peer_versions(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         // A successful CONNACK confirms the requested MQTT level, not the broker's release.
         compatibility(self.format)
             .map(|metadata| {
@@ -721,9 +725,9 @@ fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CredentialMetadata {
-    credentials: Vec<kyubi_core::credentials::CredentialDeclaration>,
+    credentials: Vec<kyubi_credentials::CredentialDeclaration>,
 }
-fn credentials() -> Result<Vec<kyubi_core::credentials::CredentialDeclaration>, String> {
+fn credentials() -> Result<Vec<kyubi_credentials::CredentialDeclaration>, String> {
     kyubi_sink_process::data::toml::<CredentialMetadata>(
         "credentials.toml",
         include_str!("../../../connectors/native-mqtt/credentials.toml"),
@@ -845,12 +849,13 @@ mod resolved_context_tests {
                 ("context".into(), serde_json::to_string(&context).unwrap()),
             ]),
         };
-        let selection =
-            crate::selection::Selection::parse(&kyubi_core::connection_setup::SetupDraft {
+        let selection = crate::selection::Selection::parse(
+            &kyubi_adapter_contract::connection_setup::SetupDraft {
                 adapter: "fixture".into(),
                 values: Default::default(),
-            })
-            .unwrap();
+            },
+        )
+        .unwrap();
         let (topics, points) =
             topic_maps(&[row], &selection, true, crate::layout::Layout::default()).unwrap();
         assert_eq!(points.len(), 1);

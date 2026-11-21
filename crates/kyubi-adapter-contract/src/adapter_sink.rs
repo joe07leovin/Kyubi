@@ -1,5 +1,6 @@
 //! Installed delivery contract. Packages receive sealed evidence, never a log writer.
-use crate::{Envelope, LogId, SeqId, connection_setup::SetupDraft};
+use crate::connection_setup::SetupDraft;
+use kyubi_core::{Envelope, LogId, SeqId};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -115,8 +116,8 @@ impl MappingRow {
     ///
     /// # Errors
     /// The channel text is not exactly one hexadecimal hash.
-    pub fn channel_id(&self) -> Result<crate::ChannelId, crate::ValueError> {
-        self.channel.parse().map(crate::ChannelId::from_hash)
+    pub fn channel_id(&self) -> Result<kyubi_core::ChannelId, kyubi_core::ValueError> {
+        self.channel.parse().map(kyubi_core::ChannelId::from_hash)
     }
 }
 
@@ -360,7 +361,7 @@ pub enum SetAsideError {
     /// The store reached its size limit; the destination must stop.
     Full,
     /// Storage failed.
-    Storage(crate::AdapterError),
+    Storage(kyubi_core::AdapterError),
 }
 impl std::fmt::Display for SetAsideError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -527,7 +528,7 @@ pub trait PositionStore: Send + Sync {
         _destination: &str,
         _log: &LogId,
         _revision: &str,
-    ) -> Result<(), crate::AdapterError> {
+    ) -> Result<(), kyubi_core::AdapterError> {
         Ok(())
     }
 
@@ -536,12 +537,20 @@ pub trait PositionStore: Send + Sync {
     ///
     /// # Errors
     /// The bookmark cannot be read, is damaged or belongs to another log.
-    fn load(&self, destination: &str, log: &LogId) -> Result<Option<SeqId>, crate::AdapterError>;
+    fn load(
+        &self,
+        destination: &str,
+        log: &LogId,
+    ) -> Result<Option<SeqId>, kyubi_core::AdapterError>;
     /// Whether a bookmark exists, and what it says.
     ///
     /// # Errors
     /// As for [`Self::load`].
-    fn bookmark(&self, destination: &str, log: &LogId) -> Result<Bookmark, crate::AdapterError> {
+    fn bookmark(
+        &self,
+        destination: &str,
+        log: &LogId,
+    ) -> Result<Bookmark, kyubi_core::AdapterError> {
         Ok(match self.load(destination, log)? {
             None => Bookmark::New,
             at => Bookmark::At(at),
@@ -556,5 +565,5 @@ pub trait PositionStore: Send + Sync {
         destination: &str,
         log: &LogId,
         through: SeqId,
-    ) -> Result<(), crate::AdapterError>;
+    ) -> Result<(), kyubi_core::AdapterError>;
 }

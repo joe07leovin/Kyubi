@@ -1,7 +1,7 @@
 //! Portable identity CLI over the installed package's declared Setup actions.
 use crate::cli::CertCreateArgs;
 use anyhow::{Context as _, Result, ensure};
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter_capabilities::{SetupContext, SetupFactory},
     connection_setup::SetupIntent,
 };
@@ -14,7 +14,7 @@ pub fn create(
     args: &CertCreateArgs,
     build: impl FnOnce(
         kyubi_core::EdgeId,
-        kyubi_core::configuration::ConfigurationPolicy,
+        kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> Result<Arc<dyn SetupFactory>>,
 ) -> Result<()> {
     let stored_policy = crate::settings::effective(config)?;
@@ -83,7 +83,7 @@ pub fn create(
         Ok(())
     })
 }
-fn report(report: kyubi_core::connection_setup::SetupReport) {
+fn report(report: kyubi_adapter_contract::connection_setup::SetupReport) {
     let mut table = crate::style::table(&["Detail", "Identity action"]);
     for (label, value) in report.details {
         table.add_row([label, value]);
@@ -92,7 +92,7 @@ fn report(report: kyubi_core::connection_setup::SetupReport) {
 }
 
 fn lifetime(
-    mut policy: kyubi_core::configuration::ConfigurationPolicy,
+    mut policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     requested: Option<u32>,
 ) -> anyhow::Result<u32> {
     policy.validate()?;

@@ -13,6 +13,7 @@ name = "review"
 path = "examples/review.rs"
 
 [dependencies]
+kyubi-adapter-contract.workspace = true
 kyubi-presentation.workspace = true
 kyubi-context-contract.workspace = true
 kyubi-context.workspace = true

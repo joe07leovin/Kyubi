@@ -13,7 +13,7 @@ pub fn manifest(
     path: String,
     hash: String,
     bytes: u64,
-) -> Result<kyubi_core::adapter::AdapterManifest, String> {
+) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     DOCUMENTS.manifest(path, hash, bytes)
 }
 /// Immutable package budgets.
@@ -30,10 +30,10 @@ mod codec;
 /// BACnet property values on the shared translation port.
 pub mod language;
 use async_trait::async_trait;
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter_source::*, adapter_versions::PeerVersion, connection_setup::SetupDraft,
-    credentials::CredentialValues,
 };
+use kyubi_credentials::CredentialValues;
 use kyubi_plant_source::{Datagram, Driver, config, reading};
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]

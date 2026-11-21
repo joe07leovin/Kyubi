@@ -17,12 +17,10 @@ use std::{
 
 use anyhow::{Context as _, anyhow};
 use async_trait::async_trait;
+use kyubi_adapter_contract::operations::{Freshness, LinkState, StatusRead as _};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context_contract::access_audit::AccessAudit;
-use kyubi_core::{
-    Envelope, LogId, LogReplay as _, LogStore as _, Record, SeqId, TimestampMs,
-    operations::{Freshness, LinkState, StatusRead as _},
-};
+use kyubi_core::{Envelope, LogId, LogReplay as _, LogStore as _, Record, SeqId, TimestampMs};
 use kyubi_engine_api as api;
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};
@@ -756,7 +754,7 @@ impl Ports {
         let snapshot = snapshot.ok();
         let mut configured = BTreeMap::new();
         for connection in &channels.installed.connections {
-            if connection.resource != kyubi_core::adapter::ResourceKind::Sink {
+            if connection.resource != kyubi_adapter_contract::adapter::ResourceKind::Sink {
                 configured.insert(
                     connection.id.clone(),
                     api::SourceView {

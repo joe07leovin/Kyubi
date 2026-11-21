@@ -119,7 +119,7 @@ pub struct OpcUaDevice {
     /// Who Kyubi logs in as.
     pub identity: Identity,
     /// Transient host-captured login values; never part of serialized settings.
-    pub credentials: std::sync::Arc<kyubi_core::credentials::CredentialValues>,
+    pub credentials: std::sync::Arc<kyubi_credentials::CredentialValues>,
     /// Metadata used only by the next explicit client-certificate creation.
     pub certificate_subject: super::CertificateSubject,
     /// The subscription's publishing interval.
@@ -1274,9 +1274,9 @@ fn validate_identity(raw: RawIdentity, security: &Security) -> Result<Identity, 
             if matches!(security, Security::None(_)) {
                 return Err(Problem::PasswordWithoutSecurity);
             }
-            kyubi_core::credentials::reference_parts(&username)
+            kyubi_credentials::reference_parts(&username)
                 .map_err(|_| Problem::CredentialReference)?;
-            kyubi_core::credentials::reference_parts(&password)
+            kyubi_credentials::reference_parts(&password)
                 .map_err(|_| Problem::CredentialReference)?;
             Ok(Identity::UserName {
                 user: username,

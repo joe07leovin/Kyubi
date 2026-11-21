@@ -551,7 +551,7 @@ pub struct DraftConnection {
 #[serde(deny_unknown_fields)]
 pub struct FoundPoint {
     /// The channel exactly as the package reads it (its address, protocol and encoding).
-    pub channel: kyubi_core::adapter_source::WireChannel,
+    pub channel: kyubi_adapter_contract::adapter_source::WireChannel,
     /// The source's own name for it, if it gives one.
     pub name: Option<String>,
     /// Group it was found under, if any.
@@ -714,7 +714,7 @@ pub struct AdapterChoice {
     /// Installed version.
     pub version: String,
     /// The package's own setup declaration: label, what it is for, fields in order.
-    pub setup: kyubi_core::connection_setup::SetupAdapter,
+    pub setup: kyubi_adapter_contract::connection_setup::SetupAdapter,
 }
 impl PartialEq for AdapterChoice {
     fn eq(&self, other: &Self) -> bool {
@@ -755,8 +755,8 @@ fn plain_text(value: &str, max_bytes: usize) -> bool {
 }
 
 /// Whether `value` fits a declared field; adapter-owned meaning is checked by the package.
-fn fits(field: &kyubi_core::connection_setup::SetupField, value: &str) -> bool {
-    use kyubi_core::connection_setup::SetupValueKind as K;
+fn fits(field: &kyubi_adapter_contract::connection_setup::SetupField, value: &str) -> bool {
+    use kyubi_adapter_contract::connection_setup::SetupValueKind as K;
     if !plain_text(value, field.max_bytes.get()) || (field.required && value.trim().is_empty()) {
         return false;
     }
@@ -863,7 +863,7 @@ impl SetupDraft {
                         .filter(|f| {
                             !matches!(
                                 f.kind,
-                                kyubi_core::connection_setup::SetupValueKind::Reference
+                                kyubi_adapter_contract::connection_setup::SetupValueKind::Reference
                             )
                         })
                         .filter_map(|f| f.default.clone().map(|d| (f.id.clone(), d)))
@@ -915,7 +915,7 @@ impl SetupDraft {
                 // Only a field the package declares as a reference holds a secret.
                 if !matches!(
                     field.kind,
-                    kyubi_core::connection_setup::SetupValueKind::Reference
+                    kyubi_adapter_contract::connection_setup::SetupValueKind::Reference
                 ) {
                     return Err(invalid);
                 }
@@ -1106,7 +1106,7 @@ mod setup_tests {
     }
 
     fn package(direction: Direction) -> AdapterChoice {
-        let setup: kyubi_core::connection_setup::SetupAdapter = serde_json::from_value(serde_json::json!({
+        let setup: kyubi_adapter_contract::connection_setup::SetupAdapter = serde_json::from_value(serde_json::json!({
             "id": "reader", "label": "Reader", "description": "reads", "actions": [],
             "fields": [
                 {"id": "host", "label": "Host", "help": "", "required": true, "max_bytes": 32, "kind": {"type": "text"}, "default": "127.0.0.1"},
@@ -1238,7 +1238,7 @@ mod setup_tests {
                 &packages,
             )
             .unwrap();
-        let channel: kyubi_core::adapter_source::WireChannel = serde_json::from_value(serde_json::json!({"protocol": {"namespace": "test"}, "address": "D:100", "encoding": "u16be"})).unwrap();
+        let channel: kyubi_adapter_contract::adapter_source::WireChannel = serde_json::from_value(serde_json::json!({"protocol": {"namespace": "test"}, "address": "D:100", "encoding": "u16be"})).unwrap();
         let found = vec![FoundPoint {
             channel,
             name: None,
