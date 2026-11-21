@@ -99,7 +99,7 @@ pub(crate) fn command(
                     .review
                     .context("No names review draft; import a file first")?,
             );
-            crate::mapping_review::run(
+            crate::commands::mapping_review::run(
                 config,
                 &crate::cli::MappingReviewArgs {
                     allow_unprotected: false,

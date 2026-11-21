@@ -442,7 +442,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             commands::mapping_import::run(&cli.config, args)
         }
         Some(Command::Mapping(MappingCommand::Review(args))) => {
-            mapping_review::run(&cli.config, args)
+            commands::mapping_review::run(&cli.config, args)
         }
         Some(Command::Ontology(OntologyCommand::Proposals(args))) => {
             commands::ontology_proposals::run(&cli.config, args)
