@@ -118,7 +118,7 @@ mod tests {
         again.wait().await.unwrap();
         assert_eq!(start.elapsed(), Duration::from_millis(220));
     }
-    fn policy(text: &str) -> kyubi_core::installed_sources::SourcePolicy {
+    fn policy(text: &str) -> kyubi_adapter_contract::installed_sources::SourcePolicy {
         let mut policy = toml::from_str::<toml::Table>(include_str!(
             "../../../config/source-process-defaults.toml"
         ))
@@ -129,7 +129,7 @@ mod tests {
     /// Read as the collector does: wait at the gate, then set the next interval.
     async fn read(
         lease: &Lease,
-        policy: &kyubi_core::installed_sources::SourcePolicy,
+        policy: &kyubi_adapter_contract::installed_sources::SourcePolicy,
         floor: NonZeroU64,
         completed: &mut u64,
     ) -> Instant {
@@ -210,11 +210,13 @@ mod load_tests {
             .map(|n| {
                 budgets
                     .register(
-                        kyubi_core::fault_control::canonical_device_address(if n % 2 == 0 {
-                            "tcp://PLC.Example.:502/path"
-                        } else {
-                            "plc.example:123"
-                        })
+                        kyubi_adapter_contract::fault_control::canonical_device_address(
+                            if n % 2 == 0 {
+                                "tcp://PLC.Example.:502/path"
+                            } else {
+                                "plc.example:123"
+                            },
+                        )
                         .unwrap(),
                         NonZeroU64::new(10).unwrap(),
                     )

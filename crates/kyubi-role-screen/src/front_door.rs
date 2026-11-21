@@ -17,12 +17,10 @@ use std::{
 
 use anyhow::{Context as _, anyhow};
 use async_trait::async_trait;
+use kyubi_adapter_contract::operations::{Freshness, LinkState, StatusRead as _};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context_contract::access_audit::AccessAudit;
-use kyubi_core::{
-    Envelope, LogId, LogReplay as _, LogStore as _, Record, SeqId, TimestampMs,
-    operations::{Freshness, LinkState, StatusRead as _},
-};
+use kyubi_core::{Envelope, LogId, LogReplay as _, LogStore as _, Record, SeqId, TimestampMs};
 use kyubi_engine_api as api;
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};
@@ -58,9 +56,50 @@ pub(crate) struct Screens {
     pub audit_queue: NonZeroUsize,
     /// Name the mapping history records for a change made on a page.
     pub change_file: String,
+    /// Largest package card file read (its picture and tags).
+    pub card_bytes: NonZeroUsize,
+    /// Most paths in one package icon.
+    pub icon_paths: NonZeroUsize,
+    /// Longest path data in one icon path.
+    pub icon_path_bytes: NonZeroUsize,
+    /// Package fields that name where an output's messages go (topic, table).
+    pub send_fields: Vec<String>,
+    /// The flows read side's bounds.
+    pub flows: kyubi_screen_reads::FlowSettings,
+    /// The write gateway's settings file, beside the configuration or absolute; empty: none.
+    pub gateway: String,
+    /// The writes read side's bounds.
+    pub writes: kyubi_screen_reads::WriteSettings,
+    /// Most tags one package shows.
+    pub tags: NonZeroUsize,
+    /// Longest tag, in characters.
+    pub tag_chars: NonZeroUsize,
     /// Optional explicit site assignment, independent of schema level names.
     #[serde(default)]
     pub site: Option<api::SiteView>,
+}
+
+/// The write gateway's declared points and write log, when the screens settings name its file
+/// and it can be read; a file that cannot be read is logged and shows no writes.
+fn gateway_declared(
+    config: &Path,
+    screens: &Screens,
+) -> Option<(PathBuf, kyubi_config::gateway::Declared)> {
+    if screens.gateway.trim().is_empty() {
+        return None;
+    }
+    let path = beside(config, &screens.gateway);
+    let limit = kyubi_base::settings::effective(config)
+        .ok()?
+        .runtime
+        .runtime_input_max_bytes;
+    match kyubi_config::gateway::declared(&path, limit) {
+        Ok(declared) => Some((path, declared)),
+        Err(e) => {
+            tracing::warn!("the write gateway's points are not shown: {e}");
+            None
+        }
+    }
 }
 
 fn beside(config: &Path, name: &str) -> PathBuf {
@@ -335,7 +374,7 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
             nodes.insert(node.id.clone(), (node.clone(), parent_node.clone()));
         }
     }
-    let machines = views::machine_inventory(&nodes, &channels);
+    let machines = views::machine_inventory(&nodes, &channels, &bindings, &rows);
     let ontology = kyubi_base::ontology::selected(channels.ontology.as_ref());
     let check = kyubi_context::mapping_ontology::check_ontology(&ontology, &rows);
     let words = check
@@ -622,6 +661,9 @@ pub(crate) struct Ports {
     tracker: Arc<Tracker>,
     /// The trend read side (downsampled history per signal).
     trend: Arc<crate::front_door_trend::TrendSide>,
+    /// The screens' other read sides on the raw log (flows).
+    reads: Arc<crate::front_door_reads::ScreenReads>,
+    _reads_stop: mpsc::SyncSender<()>,
     behaviour: Arc<kyubi_base::behaviour::Behaviour>,
     /// Confirmed rows whose behaviour asks for a new look, found at most once per stale
     /// period: mapping view, pack generation, when, rows.
@@ -637,6 +679,8 @@ pub(crate) struct Ports {
     setup_draft: Mutex<()>,
     /// The site's rule book, when the rules role is installed.
     rule_book: Mutex<Option<Arc<dyn kyubi_base::role::RuleBook>>>,
+    /// Packages' checked pictures and tags, read once per package digest.
+    presentations: crate::presentation::Cache,
 }
 
 impl Ports {
@@ -665,6 +709,7 @@ impl Ports {
         let screens = Screens::load(config)?;
         let channels = kyubi_base::workspace::load(config)?;
         let edge = channels.edge_id(None)?;
+        let raw_log = LogId::raw(edge.clone());
         let access = AccessLog::start(
             kyubi_base::state::dir(config).join("access-log"),
             edge,
@@ -690,6 +735,15 @@ impl Ports {
             trend_stopped,
             owners,
         )?;
+        let (reads_stop, reads_stopped) = mpsc::sync_channel(1);
+        let reads = crate::front_door_reads::ScreenReads::start(
+            config,
+            raw_log,
+            gateway_declared(config, &screens).map(|(_, declared)| declared.write_dir),
+            &screens,
+            reads_stopped,
+            owners,
+        )?;
         let ports = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             config: config.to_owned(),
@@ -698,6 +752,8 @@ impl Ports {
             now,
             tracker,
             trend,
+            reads,
+            _reads_stop: reads_stop,
             behaviour,
             doubts: Mutex::new(None),
             _stop: stop,
@@ -710,6 +766,7 @@ impl Ports {
             next_job: AtomicU64::new(1),
             setup_draft: Mutex::new(()),
             rule_book: Mutex::new(kyubi_base::role::rule_book().ok()),
+            presentations: crate::presentation::Cache::default(),
         });
         // Prepare the stored mapping once off the request path, so the first screen to open
         // does not pay for reading and checking every row. A request that arrives earlier
@@ -766,6 +823,205 @@ impl Ports {
         Ok(fresh)
     }
 
+    /// Writable points from the gateway's settings, waiting requests and last writes from its
+    /// write log. A box without a gateway has none of either.
+    fn writes(&self) -> api::WritesView {
+        let now = (self.now)().get();
+        let declared = gateway_declared(&self.config, &self.screens).map(|(_, d)| d);
+        let (waiting, last, not_kept) = self
+            .reads
+            .with_writes(|w| (w.waiting(now), w.last(), w.not_kept()))
+            .unwrap_or_default();
+        api::WritesView {
+            points: declared
+                .as_ref()
+                .map(|d| {
+                    d.points
+                        .iter()
+                        .map(|p| api::WritablePoint {
+                            alias: p.alias.clone(),
+                            source: p.device.clone(),
+                            address: p.address.clone(),
+                            minimum: i64::from(p.minimum),
+                            maximum: i64::from(p.maximum),
+                            max_step: u64::from(p.max_step),
+                            ttl_ms: u64::from(p.ttl_ms),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+            approvers: declared.as_ref().map_or(0, |d| d.approvers.len() as u64),
+            waiting: waiting
+                .into_iter()
+                .map(|w| api::WaitingWrite {
+                    id: w.id,
+                    source: w.source,
+                    address: w.address,
+                    value: i64::from(w.value),
+                    by: w.by,
+                    at_ms: w.at_ms,
+                    expires_ms: w.expires_ms,
+                    reason: w.reason,
+                })
+                .collect(),
+            last: last
+                .into_iter()
+                .map(|l| {
+                    use kyubi_screen_reads::Outcome as O;
+                    let (source, address, value) = match l.target {
+                        Some((s, a, v)) => (Some(s), Some(a), Some(i64::from(v))),
+                        None => (None, None, None),
+                    };
+                    api::LastWrite {
+                        id: l.id,
+                        source,
+                        address,
+                        value,
+                        outcome: match l.outcome {
+                            O::Rejected => api::WriteOutcome::Rejected,
+                            O::Sent => api::WriteOutcome::Sent,
+                            O::Refused => api::WriteOutcome::Refused,
+                            O::NotSent => api::WriteOutcome::NotSent,
+                            O::Uncertain => api::WriteOutcome::Uncertain,
+                            O::Confirmed => api::WriteOutcome::Confirmed,
+                            O::ManualCheck => api::WriteOutcome::ManualCheck,
+                        },
+                        at_ms: l.at_ms,
+                    }
+                })
+                .collect(),
+            not_kept,
+        }
+    }
+
+    /// Every installed package's checked picture and tags, by digest.
+    pub(crate) fn presentations(
+        &self,
+        packages: kyubi_adapter_contract::adapter::PackageLimits,
+    ) -> HashMap<String, api::Presentation> {
+        let s = &self.screens;
+        crate::presentation::all(
+            &self.config,
+            packages,
+            &self.presentations,
+            crate::presentation::Limits {
+                bytes: s.card_bytes,
+                paths: s.icon_paths,
+                path_bytes: s.icon_path_bytes,
+                tags: s.tags,
+                tag_chars: s.tag_chars,
+            },
+        )
+    }
+
+    /// Each configured source's flow from the read side, each output's from its own state and
+    /// its package's declaration.
+    fn flows(&self) -> Result<api::FlowsView, api::Error> {
+        let policy =
+            kyubi_base::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let now = (self.now)().get();
+        let channels =
+            kyubi_base::workspace::load(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let snapshot = kyubi_base::operations::Backend {
+            state: kyubi_base::state::dir(&self.config),
+            max_bytes: policy.runtime.operations_max_bytes.get(),
+        }
+        .snapshot()
+        .ok();
+        let packages =
+            kyubi_base::adapter_settings::all_installed(&self.config).unwrap_or_default();
+        let connections = &channels.installed.connections;
+        let is_output = |c: &&kyubi_adapter_contract::installed_sources::InstalledConnection| {
+            c.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink
+        };
+        let (sources, not_tracked) = self
+            .reads
+            .with(|sides| {
+                let flows = &sides.flows;
+                let sources: Vec<_> = flows
+                    .views(now)
+                    .into_iter()
+                    .map(|f| api::SourceFlowView {
+                        source: f.source,
+                        window_readings: f.window_readings,
+                        window_s: f.window_s,
+                        reconnects_24h: f.reconnects_24h,
+                        gaps_24h: f.gaps_24h,
+                        missing_ms_24h: f.missing_ms_24h,
+                        connected_since_ms: f.connected_since_ms,
+                        last_reading_ms: f.last_reading_ms,
+                    })
+                    .collect();
+                (sources, flows.not_tracked())
+            })
+            .ok_or(api::Error::Unavailable)?;
+        let outputs = connections
+            .iter()
+            .filter(is_output)
+            .map(|c| {
+                let face = snapshot
+                    .as_ref()
+                    .and_then(|s| s.faces.iter().find(|f| f.name == c.id));
+                let sizes = face.and_then(|f| f.sizes.as_ref());
+                let package = packages.iter().find(|p| {
+                    p.manifest.id == c.adapter
+                        && p.manifest.version == c.version
+                        && p.digest == c.digest
+                });
+                let targets = package
+                    .map(|p| {
+                        p.manifest
+                            .setup
+                            .fields
+                            .iter()
+                            .filter(|field| {
+                                self.screens.send_fields.contains(&field.id)
+                                    && !matches!(
+                                        field.kind,
+                                        kyubi_adapter_contract::connection_setup::SetupValueKind::Reference
+                                    )
+                            })
+                            .filter_map(|field| {
+                                c.settings
+                                    .values
+                                    .get(&field.id)
+                                    .map(|value| api::SendTarget {
+                                        label: field.label.clone(),
+                                        value: value.clone(),
+                                    })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                api::OutputFlowView {
+                    output: c.id.clone(),
+                    records_per_second: sizes.map(|s| s.records_per_second),
+                    acknowledged: face.and_then(|f| f.acknowledged.map(kyubi_core::SeqId::get)),
+                    sends: api::OutputSends {
+                        shapes: package
+                            .map(|p| {
+                                p.manifest
+                                    .compatibility
+                                    .serves
+                                    .iter()
+                                    .map(|served| served.shape.as_str().to_owned())
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
+                        targets,
+                        batch_records: sizes.map(|s| s.batch_records as u64),
+                    },
+                }
+            })
+            .collect();
+        Ok(api::FlowsView {
+            at_ms: now,
+            sources,
+            outputs,
+            not_tracked,
+        })
+    }
+
     fn sources(&self, budget: api::ReadBudget) -> Result<api::SourcesView, api::Error> {
         let policy =
             kyubi_base::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
@@ -777,12 +1033,13 @@ impl Ports {
         .snapshot();
         let channels =
             kyubi_base::workspace::load(&self.config).map_err(|_| api::Error::Unavailable)?;
-        let profiles = views::profiles(&self.config, &channels, policy.packages)?;
+        let shown = self.presentations(policy.packages);
+        let profiles = views::profiles(&self.config, &channels, policy.packages, &shown)?;
         let overview = self.overview(snapshot.as_ref().ok(), &channels, &profiles, budget)?;
         let snapshot = snapshot.ok();
         let mut configured = BTreeMap::new();
         for connection in &channels.installed.connections {
-            if connection.resource != kyubi_core::adapter::ResourceKind::Sink {
+            if connection.resource != kyubi_adapter_contract::adapter::ResourceKind::Sink {
                 configured.insert(
                     connection.id.clone(),
                     api::SourceView {
@@ -1093,6 +1350,36 @@ impl Ports {
                 .trend
                 .look(&signals, from_ms, to_ms, points)
                 .map(R::Trend),
+            Q::Flows {} => self.flows().map(R::Flows),
+            Q::Writes {} => Ok(R::Writes(self.writes())),
+            Q::Kept {} => self
+                .reads
+                .with(|sides| {
+                    let account = sides.kept.account();
+                    api::KeptView {
+                        records: account.records,
+                        kinds: account
+                            .kinds
+                            .into_iter()
+                            .map(|k| api::KeptKind {
+                                kind: k.kind,
+                                records: k.records,
+                            })
+                            .collect(),
+                        head: account.head.map(|(id, hash)| api::KeptHead { id, hash }),
+                        check: match account.check {
+                            kyubi_screen_reads::Check::Empty => api::ChainCheck::Empty,
+                            kyubi_screen_reads::Check::Holds { from } => {
+                                api::ChainCheck::Holds { from }
+                            }
+                            kyubi_screen_reads::Check::Broken { at, reason } => {
+                                api::ChainCheck::Broken { at, reason }
+                            }
+                        },
+                    }
+                })
+                .map(R::Kept)
+                .ok_or(api::Error::Unavailable),
             Q::Health {} => Ok(R::Health(api::Health {
                 state: api::HealthState::Healthy,
                 at_ms: (self.now)().get(),
@@ -1125,6 +1412,8 @@ impl Ports {
                 .map(R::Readings),
             Q::Machines { after, limit } => {
                 let p = self.prepared()?;
+                let mut machines = page(&p.machines, after.as_ref(), limit)?;
+                self.newest_readings(&p, &mut machines.items)?;
                 Ok(R::Machines(api::MachinesView {
                     view: p.view,
                     total: p.machines.len() as u64,
@@ -1135,7 +1424,7 @@ impl Ports {
                         .map(|m| &m.place)
                         .collect::<std::collections::BTreeSet<_>>()
                         .len() as u64,
-                    page: page(&p.machines, after.as_ref(), limit)?,
+                    page: machines,
                 }))
             }
             Q::Measures {

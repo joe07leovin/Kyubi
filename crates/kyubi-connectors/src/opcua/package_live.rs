@@ -1,13 +1,13 @@
 //! The native package retains the existing source driver's sole output stream.
-use kyubi_core::{
-    Alarm, AlarmKind, AlarmSink, BoxStream, ChannelId, EdgeId, RunId, Source, SourceError,
-    SourceEvent,
-};
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter_source::{
         SourceFailure, SourceNotice, SourceResult, WireChannel, WireEvent, WireSample,
     },
     operations::{LinkObserver, LinkState},
+};
+use kyubi_core::{
+    Alarm, AlarmKind, AlarmSink, BoxStream, ChannelId, EdgeId, RunId, Source, SourceError,
+    SourceEvent,
 };
 use kyubi_source_process::server::{EventsBudget, RequestContext};
 use std::{

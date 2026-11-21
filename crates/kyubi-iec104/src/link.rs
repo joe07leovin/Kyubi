@@ -3,7 +3,8 @@ use crate::{
     settings::Settings,
     tls::{self, Socket},
 };
-use kyubi_core::{GapCause, adapter_source::SourceNotice, configuration::SecurityPolicy};
+use kyubi_adapter_contract::{adapter_source::SourceNotice, configuration::SecurityPolicy};
+use kyubi_core::GapCause;
 use std::{collections::VecDeque, path::Path, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -62,28 +63,33 @@ impl Link {
         };
         link.write(Frame::U(codec::START_ACT))
             .await
-            .map_err(|_| kyubi_core::adapter_source::SourceFailure::Disconnected)?;
+            .map_err(|_| kyubi_adapter_contract::adapter_source::SourceFailure::Disconnected)?;
         let deadline = Instant::now() + settings.t1;
         loop {
             match link.frame(deadline).await {
                 Ok(Some(Frame::U(codec::START_CON))) => break,
-                Ok(Some(Frame::U(codec::TEST_ACT))) => link
-                    .write(Frame::U(codec::TEST_CON))
-                    .await
-                    .map_err(|_| kyubi_core::adapter_source::SourceFailure::Disconnected)?,
+                Ok(Some(Frame::U(codec::TEST_ACT))) => {
+                    link.write(Frame::U(codec::TEST_CON)).await.map_err(|_| {
+                        kyubi_adapter_contract::adapter_source::SourceFailure::Disconnected
+                    })?
+                }
                 Ok(None) => {
                     return Err(tls::Failure {
-                        reason: kyubi_core::adapter_source::SourceFailure::Disconnected,
+                        reason: kyubi_adapter_contract::adapter_source::SourceFailure::Disconnected,
                         gap: GapCause::Silence,
                         notices: vec![],
                     });
                 }
-                _ => return Err(kyubi_core::adapter_source::SourceFailure::Disconnected.into()),
+                _ => {
+                    return Err(
+                        kyubi_adapter_contract::adapter_source::SourceFailure::Disconnected.into(),
+                    );
+                }
             }
         }
         link.send_i(codec::interrogation(settings.casdu, codec::ACTIVATION))
             .await
-            .map_err(|_| kyubi_core::adapter_source::SourceFailure::Disconnected)?;
+            .map_err(|_| kyubi_adapter_contract::adapter_source::SourceFailure::Disconnected)?;
         Ok((link, notices))
     }
     async fn write(&mut self, frame: Frame) -> Result<(), Lost> {

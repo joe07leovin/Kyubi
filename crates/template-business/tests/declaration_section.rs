@@ -4,12 +4,12 @@
 )]
 //! The business presentation travels as a section of the adapter declaration: stored by the
 //! contract as data, decoded and checked only by the business type that registers it.
-use kyubi_business::business_presentation::Declaration;
-use kyubi_core::{
-    DeclarationSection,
+use kyubi_adapter_contract::{
     adapter::{AdapterManifest, ManifestError},
     configuration::PackagesPolicy,
 };
+use kyubi_business::business_presentation::Declaration;
+use kyubi_core::DeclarationSection;
 
 fn manifest() -> AdapterManifest {
     template_business::manifest("template-business".into(), "ab".repeat(32), 1).unwrap()

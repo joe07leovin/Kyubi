@@ -1,5 +1,5 @@
 //! DNP3 link/transport/application READ subset from publicly described IEEE 1815 framing.
-use kyubi_core::adapter_source::SourceFailure as E;
+use kyubi_adapter_contract::adapter_source::SourceFailure as E;
 use kyubi_plant_source::config;
 pub fn crc(bytes: &[u8]) -> u16 {
     let mut crc = 0u16;

@@ -1,6 +1,6 @@
 //! Replace simulator/point/settings; keep the shared suite and negative peer check.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter_capabilities::{BrowseFactory, SourceDefinition},
     installed_sources::{InstalledConnection, SourcePolicy},
 };
@@ -88,7 +88,7 @@ async fn fixture() -> Fixture {
             version: installation.package.manifest.version.clone(),
             digest: installation.package.digest.clone(),
             runtime: None,
-            resource: kyubi_core::adapter::ResourceKind::Signals,
+            resource: kyubi_adapter_contract::adapter::ResourceKind::Signals,
             enabled: true,
             settings,
             channels: vec![template_source::channel().unwrap()],

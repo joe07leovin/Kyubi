@@ -233,7 +233,7 @@ async fn a_restart_births_the_gap_not_an_older_backfill_and_routes_the_recovery(
     .unwrap();
     // A restart with 1..=3 confirmed rebuilds the retained view from them and
     // resolves the recovery from the original sealed gap.
-    file.save(&kyubi_core::KokonoePosition::new(
+    file.save(&kyubi_adapter_contract::KokonoePosition::new(
         &sample_log(),
         Some(SeqId::new(3).unwrap()),
     ))

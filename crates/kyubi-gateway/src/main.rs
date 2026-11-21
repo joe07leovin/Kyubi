@@ -42,14 +42,14 @@ async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
     let policy = match args.settings_database {
         Some(path) => {
-            use kyubi_core::configuration::ConfigurationRepository as _;
+            use kyubi_adapter_contract::configuration::ConfigurationRepository as _;
             kyubi_config::Database::read(&path)?.snapshot()?.policy
         }
         None => kyubi_config::bootstrap_policy()?,
     };
     let credentials = kyubi_security::credentials::Resolver::environment();
     let mut config = config::Config::load(&args.config, &policy)?;
-    use kyubi_core::credentials::CredentialProvider as _;
+    use kyubi_credentials::CredentialProvider as _;
     credentials.validate(&config.username)?;
     credentials.validate(&config.password)?;
     // The owners of record kinds the core does not open, built once for every log reader.
@@ -58,6 +58,7 @@ async fn main() -> anyhow::Result<()> {
             .into_iter()
             .chain(kyubi_command_contract::owners())
             .chain(kyubi_context_contract::owners())
+            .chain(kyubi_adapter_contract::owners())
             .collect(),
     );
     let document = match (

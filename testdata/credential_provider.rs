@@ -1,6 +1,6 @@
 //! Shared test-only provider: registration changes, consumer code does not.
 #![allow(clippy::expect_used)]
-use kyubi_core::credentials::{CredentialError, CredentialProvider, SecretValue};
+use kyubi_credentials::{CredentialError, CredentialProvider, SecretValue};
 use std::{num::NonZeroUsize, sync::Arc};
 pub const CANARY: &str = "fixture-private-credential-value-006-0123456789";
 pub struct Fixture;

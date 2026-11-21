@@ -299,9 +299,9 @@ pub fn run_workspace(io: Box<dyn kyubi_context::ports::WorkspaceIo>) -> io::Resu
 /// Read-only operations event loop. A bounded background reader cannot block terminal input.
 pub fn run_application(
     io: Box<dyn kyubi_context::ports::WorkspaceIo>,
-    mut evidence: Box<dyn kyubi_core::inspect::EvidenceRead>,
-    mut business_evidence: Box<dyn kyubi_core::inspect::EvidenceRead>,
-    reader: Box<dyn kyubi_core::operations::StatusRead>,
+    mut evidence: Box<dyn kyubi_adapter_contract::inspect::EvidenceRead>,
+    mut business_evidence: Box<dyn kyubi_adapter_contract::inspect::EvidenceRead>,
+    reader: Box<dyn kyubi_adapter_contract::operations::StatusRead>,
     theme: crate::theme::Theme,
     settings: crate::theme::Settings,
 ) -> io::Result<()> {

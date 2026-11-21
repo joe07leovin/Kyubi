@@ -1,10 +1,10 @@
 //! Connection-owned generic profile; reviewed file replacement adds a shape without code.
 use super::{JsonPush, config};
+use kyubi_adapter_contract::{adapter_source::SourceFailure, connection_setup::SetupDraft};
 use kyubi_clr::{
     Limits,
     profile::{Language, Profile, Wire},
 };
-use kyubi_core::{adapter_source::SourceFailure, connection_setup::SetupDraft};
 use kyubi_push_source::{Address, Batch, Codec, Issue, Observation, Policy, PreparedCodec};
 use std::sync::Arc;
 pub(super) fn profile(p: &Policy) -> Result<Option<Profile>, SourceFailure> {

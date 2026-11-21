@@ -1,10 +1,10 @@
 //! The installed write-driver package: its manifest, its settings document and
 //! the `open` that turns them into one [`SparkplugWriteDriver`].
 use crate::{Connection, SparkplugWriteDriver};
+use kyubi_adapter_contract::adapter::{AdapterManifest, PackageFile, ResourceKind};
+use kyubi_adapter_contract::adapter_write::{Declaration, DriverOpen, WRITE_CONTRACT};
+use kyubi_adapter_contract::connection_setup::{SetupAdapter, SetupDraft};
 use kyubi_core::SourceChannel;
-use kyubi_core::adapter::{AdapterManifest, PackageFile, ResourceKind};
-use kyubi_core::adapter_write::{Declaration, DriverOpen, WRITE_CONTRACT};
-use kyubi_core::connection_setup::{SetupAdapter, SetupDraft};
 use kyubi_sparkplug::{CommandTarget, DataType, SparkplugId};
 use std::collections::BTreeMap;
 use std::num::{NonZeroU64, NonZeroUsize};

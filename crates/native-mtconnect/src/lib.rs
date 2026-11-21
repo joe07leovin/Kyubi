@@ -13,7 +13,7 @@ pub fn manifest(
     path: String,
     hash: String,
     bytes: u64,
-) -> Result<kyubi_core::adapter::AdapterManifest, String> {
+) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     DOCUMENTS.manifest(path, hash, bytes)
 }
 /// Immutable package budgets.
@@ -30,10 +30,11 @@ pub async fn run(args: &[String]) -> Result<(), String> {
 pub mod language;
 mod xml;
 use async_trait::async_trait;
-use kyubi_core::{
-    GapCause, adapter_source::*, adapter_versions::PeerVersion, connection_setup::SetupDraft,
-    credentials::CredentialValues,
+use kyubi_adapter_contract::{
+    adapter_source::*, adapter_versions::PeerVersion, connection_setup::SetupDraft,
 };
+use kyubi_core::GapCause;
+use kyubi_credentials::CredentialValues;
 use kyubi_ingest_json::{
     http_read::{HttpReadConfig, HttpReadLimits, HttpReadTransport, TrustRoots},
     plugin::read::ReadPlan,
@@ -54,12 +55,12 @@ impl Peer {
         query: Vec<(&str, String)>,
     ) -> Result<xml::Document, SourceFailure> {
         let plan = ReadPlan::get(
-            vec![kyubi_core::submission::IdentityPart::new(path).map_err(config)?],
+            vec![kyubi_adapter_contract::submission::IdentityPart::new(path).map_err(config)?],
             query
                 .into_iter()
                 .map(|(k, v)| {
                     Ok((
-                        kyubi_core::submission::IdentityPart::new(k).map_err(config)?,
+                        kyubi_adapter_contract::submission::IdentityPart::new(k).map_err(config)?,
                         v,
                     ))
                 })

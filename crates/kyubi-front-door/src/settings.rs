@@ -48,7 +48,7 @@ pub enum StartError {
     Admission(#[from] tokio::sync::AcquireError),
     /// Credential lookup failed without exposing its value.
     #[error("TLS credential failed: {0}")]
-    Credential(#[from] kyubi_core::credentials::CredentialError),
+    Credential(#[from] kyubi_credentials::CredentialError),
 }
 /// Twelve hours: a working day on one sign-in.
 fn session_ms() -> NonZeroU64 {
@@ -111,7 +111,7 @@ pub struct Identity {
     /// Existing configured role.
     pub role: Name,
     /// Scheme-dispatched credential reference.
-    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    #[serde(deserialize_with = "kyubi_credentials::deserialize_reference")]
     pub reference: String,
 }
 /// TLS material stays outside the settings document.
@@ -123,7 +123,7 @@ pub struct Tls {
     /// Public PEM chain; read using shared bounded certificate infrastructure.
     pub certificate: PathBuf,
     /// Private key reference resolved through the injected credential provider.
-    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    #[serde(deserialize_with = "kyubi_credentials::deserialize_reference")]
     pub private_key_reference: String,
 }
 /// Complete captured front door configuration, independent of an engine implementation.

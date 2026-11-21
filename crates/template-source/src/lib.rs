@@ -2,7 +2,7 @@
 //! Keep the source server, bounded codec, declared budgets and shared qualification.
 use async_trait::async_trait;
 use futures_util::{SinkExt, StreamExt};
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter::*, adapter_source::*, adapter_versions::*, connection_setup::*, operations::LinkState,
 };
 use kyubi_source_process::server::{Backend, Limits, RequestContext};

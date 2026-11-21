@@ -1,6 +1,7 @@
 //! SQL Server TDS destination with serializable replay-key insertion.
 use async_trait::async_trait;
-use kyubi_core::{connection_setup::SetupDraft, credentials::CredentialValues};
+use kyubi_adapter_contract::connection_setup::SetupDraft;
+use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::Error;
 use kyubi_sql_sink::{Connect, Database, Param, credential, failure};
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
@@ -20,7 +21,7 @@ pub fn manifest(
     path: String,
     hash: String,
     bytes: u64,
-) -> Result<kyubi_core::adapter::AdapterManifest, String> {
+) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     DOCUMENTS.manifest(path, hash, bytes)
 }
 /// One authenticated TDS connection.

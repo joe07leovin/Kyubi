@@ -1,7 +1,8 @@
 //! Both installed publisher formats pass the same unmodified delivery qualification.
 #![allow(clippy::unwrap_used)]
 use async_trait::async_trait;
-use kyubi_core::{LogId, SeqId, credentials::CredentialValues};
+use kyubi_core::{LogId, SeqId};
+use kyubi_credentials::CredentialValues;
 use kyubi_mqtt::{
     KokonoeTransport, KokonoeTransportError, PublishToken,
     package::{self, Format, Package},
@@ -145,7 +146,7 @@ impl Installed {
 impl DeliveryFactory for Installed {
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
         let declaration = package::declaration(self.format).unwrap();
-        let mut settings = kyubi_core::connection_setup::SetupDraft {
+        let mut settings = kyubi_adapter_contract::connection_setup::SetupDraft {
             adapter: declaration.id.clone(),
             values: declaration
                 .fields
@@ -186,7 +187,7 @@ impl DeliveryFactory for Installed {
             role: None,
             edition: None,
         };
-        mappings.push(kyubi_core::adapter_sink::MappingRow {
+        mappings.push(kyubi_adapter_contract::adapter_sink::MappingRow {
             channel: row
                 .things
                 .iter()
@@ -208,7 +209,7 @@ impl DeliveryFactory for Installed {
                 role: None,
                 edition: None,
             };
-            kyubi_core::adapter_sink::MappingRow {
+            kyubi_adapter_contract::adapter_sink::MappingRow {
                 channel: line_channel(line).id().to_string(),
                 fields: std::collections::BTreeMap::from([
                     ("context".into(), serde_json::to_string(&context).unwrap()),
@@ -237,7 +238,7 @@ impl Fixture for Installed {
     fn installation(&self) -> Option<&conformance::InstalledFixture> {
         Some(&self.installation)
     }
-    fn policy(&self) -> kyubi_core::adapter_sink::DeliveryPolicy {
+    fn policy(&self) -> kyubi_adapter_contract::adapter_sink::DeliveryPolicy {
         let mut policy = package::policy().unwrap();
         policy.batch_records = self.batch.try_into().unwrap();
         policy.idle_ms = 1.try_into().unwrap();

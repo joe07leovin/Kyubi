@@ -33,18 +33,19 @@ fn per_destination<T: serde::de::DeserializeOwned>(
 pub fn set_aside(
     site: Option<&str>,
     destination: &str,
-) -> Result<kyubi_core::adapter_sink::SetAsidePolicy, crate::input::TomlInputError> {
+) -> Result<kyubi_adapter_contract::adapter_sink::SetAsidePolicy, crate::input::TomlInputError> {
     per_destination(SET_ASIDE, site, destination)
 }
 /// The host policy for one destination: the site's file if present, else the shipped one.
 pub fn destination_host(
     site: Option<&str>,
     destination: &str,
-) -> Result<kyubi_core::adapter_sink::HostPolicy, crate::input::TomlInputError> {
-    let host: kyubi_core::adapter_sink::HostPolicy =
+) -> Result<kyubi_adapter_contract::adapter_sink::HostPolicy, crate::input::TomlInputError> {
+    let host: kyubi_adapter_contract::adapter_sink::HostPolicy =
         per_destination(DESTINATION_HOST, site, destination)?;
     // The memory budget is the whole host's: a destination section cannot change it.
-    let whole: kyubi_core::adapter_sink::HostPolicy = per_destination(DESTINATION_HOST, site, "")?;
+    let whole: kyubi_adapter_contract::adapter_sink::HostPolicy =
+        per_destination(DESTINATION_HOST, site, "")?;
     if host.delivery_memory_bytes != whole.delivery_memory_bytes {
         return Err(crate::input::TomlInputError::schema());
     }
@@ -74,13 +75,19 @@ mod tests {
         );
         assert!(super::set_aside(Some("refusals_in_row = 0\nstore_bytes = 1\n"), "x").is_err());
         let host = super::destination_host(None, "any").unwrap();
-        assert_eq!(host.start, kyubi_core::adapter_sink::StartPoint::Beginning);
+        assert_eq!(
+            host.start,
+            kyubi_adapter_contract::adapter_sink::StartPoint::Beginning
+        );
         let site = format!(
             "{}\n[destinations.db]\nstart = \"now\"\n",
             super::DESTINATION_HOST
         );
         let db = super::destination_host(Some(&site), "db").unwrap();
-        assert_eq!(db.start, kyubi_core::adapter_sink::StartPoint::Now);
+        assert_eq!(
+            db.start,
+            kyubi_adapter_contract::adapter_sink::StartPoint::Now
+        );
         assert_eq!(
             db.slow_tries, host.slow_tries,
             "unnamed settings keep the file's values"

@@ -15,3 +15,30 @@ cell_bytes = 256
 change_file = "kyubi-web.csv"
 # Access records waiting to be sealed; a full queue refuses the call.
 audit_queue = 1024
+# A package's picture and tags (its card file, card.toml): the file's size, the icon's paths and
+# their length, and the tags' number and length. Anything beyond is dropped, never shown.
+card_bytes = 4096
+icon_paths = 8
+icon_path_bytes = 1024
+tags = 6
+tag_chars = 24
+# What an output sends: its package fields that name where each message goes.
+send_fields = ["topic", "table", "bucket", "measurement", "stream", "index", "path"]
+
+# The write gateway's settings file on this box, beside this configuration or absolute; empty
+# when this box has no write gateway. Its points and its sealed write log are shown, read only.
+gateway = ""
+
+# The flows read side: seconds a readings-per-second figure covers, sources kept, channels whose
+# source is remembered (a gap names a channel). Beyond them records are counted, not kept.
+[flows]
+rate_window_s = 60
+max_sources = 1000
+max_channels = 200000
+
+# Writes read from the gateway's write log: requests kept while they wait, last writes shown,
+# requests whose target is remembered for the writes that follow them.
+[writes]
+max_waiting = 100
+last_writes = 20
+max_known = 10000

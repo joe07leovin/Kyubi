@@ -1,6 +1,6 @@
 //! Adapter fixture composition into the existing installed qualification path.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter::AdapterManifest,
     adapter_capabilities::SourceDefinition,
     installed_sources::{InstalledConnection, SourcePolicy},
@@ -160,7 +160,7 @@ pub async fn qualify_smoke(
             version: installed.package.manifest.version.clone(),
             digest: installed.package.digest.clone(),
             runtime: None,
-            resource: kyubi_core::adapter::ResourceKind::Signals,
+            resource: kyubi_adapter_contract::adapter::ResourceKind::Signals,
             enabled: true,
             settings,
             channels: case["channels"].clone().try_into().unwrap(),
@@ -175,7 +175,7 @@ pub async fn qualify_smoke(
         .package
         .manifest
         .capabilities
-        .contains(&kyubi_core::adapter::ReadCapability::Browse)
+        .contains(&kyubi_adapter_contract::adapter::ReadCapability::Browse)
     {
         let factory = super::installed::factory_with_credentials(
             installed.state.clone(),
@@ -183,7 +183,7 @@ pub async fn qualify_smoke(
             kyubi_config::bootstrap_policy().unwrap(),
             credentials.clone(),
         );
-        kyubi_core::adapter_capabilities::BrowseFactory::browse(&factory, &definition)
+        kyubi_adapter_contract::adapter_capabilities::BrowseFactory::browse(&factory, &definition)
             .await
             .expect("installed fixture must resolve, open and browse before WAL qualification");
     }

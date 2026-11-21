@@ -8,12 +8,12 @@ pub use kyubi_process::data;
 #[cfg(feature = "test-support")]
 pub mod conformance;
 pub mod server;
-use kyubi_core::{
-    DeviceId, PayloadEncoding, SourceChannel,
+use kyubi_adapter_contract::{
     adapter::{InstalledAdapter, ReadCapability, ResourceKind},
     adapter_source::*,
     connection_setup::SetupDraft,
 };
+use kyubi_core::{DeviceId, PayloadEncoding, SourceChannel};
 use kyubi_process::{Admission, ManagedChild, ProcessSpec};
 pub use source::{Polling, ProcessSource, Revision};
 use std::{
@@ -31,11 +31,11 @@ fn encode_open(
     channels: &[WireChannel],
     purpose: SourcePurpose,
     connection: &str,
-    values: &kyubi_core::credentials::CredentialValues,
+    values: &kyubi_credentials::CredentialValues,
     limit: usize,
 ) -> Result<zeroize::Zeroizing<Vec<u8>>, Error> {
     use serde::ser::SerializeMap as _;
-    struct Secrets<'a>(&'a kyubi_core::credentials::CredentialValues);
+    struct Secrets<'a>(&'a kyubi_credentials::CredentialValues);
     impl serde::Serialize for Secrets<'_> {
         fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
             let mut map = serializer.serialize_map(Some(self.0.len()))?;
@@ -150,13 +150,13 @@ pub enum Error {
 
 /// Reviewed launch factory. It does not register packages, resolve credentials or own WAL.
 pub struct Host {
-    controls: Option<kyubi_core::fault_control::FaultControls>,
+    controls: Option<kyubi_adapter_contract::fault_control::FaultControls>,
     read_gate: Option<Arc<pacing::Lease>>,
     spec: ProcessSpec,
     package: InstalledAdapter,
     limits: Limits,
     admission: Arc<Admission>,
-    credentials: Arc<kyubi_core::credentials::CredentialValues>,
+    credentials: Arc<kyubi_credentials::CredentialValues>,
 }
 impl Host {
     /// Wire an admitted installed package and explicit process settings without spawning.
@@ -206,7 +206,7 @@ impl Host {
         })
     }
     /// Inject an admitted startup snapshot; no lookup during reads or reconnect.
-    pub fn with_credentials(mut self, values: kyubi_core::credentials::CredentialValues) -> Self {
+    pub fn with_credentials(mut self, values: kyubi_credentials::CredentialValues) -> Self {
         self.credentials = Arc::new(values);
         self
     }
@@ -250,7 +250,7 @@ impl Host {
             protocols: vec![],
             device: None,
             selected: BTreeMap::new(),
-            link: kyubi_core::operations::LinkState::Connecting,
+            link: kyubi_adapter_contract::operations::LinkState::Connecting,
             selection: BTreeMap::new(),
             credentials: self.credentials.clone(),
             settings: None,
@@ -316,7 +316,7 @@ pub struct Batch {
     /// Admitted replay boundary, absent for ordinary sources.
     pub position: Option<String>,
     /// Actual adapter-observed connection health.
-    pub link: kyubi_core::operations::LinkState,
+    pub link: kyubi_adapter_contract::operations::LinkState,
     /// Intake ended and this batch exhausts the adapter queue.
     pub finished: bool,
     /// A fixed adapter issue, surfaced after admitted events.
@@ -328,7 +328,7 @@ pub struct Session {
     read_gate: Option<Arc<pacing::Lease>>,
     offered_position: Option<String>,
     resume: Option<String>,
-    peers: Vec<kyubi_core::adapter_versions::PeerVersion>,
+    peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
     path: std::path::PathBuf,
     io: Option<SessionIo>,
     phase: Phase,
@@ -339,9 +339,9 @@ pub struct Session {
     protocols: Vec<WireProtocol>,
     device: Option<DeviceId>,
     selected: BTreeMap<kyubi_core::ChannelId, SourceChannel>,
-    link: kyubi_core::operations::LinkState,
+    link: kyubi_adapter_contract::operations::LinkState,
     selection: BTreeMap<kyubi_core::ChannelId, WireChannel>,
-    credentials: Arc<kyubi_core::credentials::CredentialValues>,
+    credentials: Arc<kyubi_credentials::CredentialValues>,
     /// The settings in effect and the revision label they were applied as
     /// (`None` for the settings the session was opened with).
     settings: Option<(Option<String>, SetupDraft)>,
@@ -357,7 +357,7 @@ pub struct SettingsRefused {
 }
 impl Session {
     /// The settings declaration of the running package.
-    pub fn declaration(&self) -> &kyubi_core::connection_setup::SetupAdapter {
+    pub fn declaration(&self) -> &kyubi_adapter_contract::connection_setup::SetupAdapter {
         &self.package.manifest.setup
     }
     /// The package process id while the session lives (for proofs that a
@@ -435,7 +435,7 @@ impl Session {
         }
     }
     /// Actual current peer evidence, separate from sealed history.
-    pub fn peer_versions(&self) -> &[kyubi_core::adapter_versions::PeerVersion] {
+    pub fn peer_versions(&self) -> &[kyubi_adapter_contract::adapter_versions::PeerVersion] {
         &self.peers
     }
     fn channel(&self, wire: &WireChannel, device: &DeviceId) -> Result<SourceChannel, Error> {
@@ -702,8 +702,8 @@ impl Session {
         cursor: Option<String>,
     ) -> Result<
         (
-            Vec<kyubi_core::adapter_capabilities::DiscoveredChannel>,
-            Vec<kyubi_core::adapter_capabilities::BrowseIssue>,
+            Vec<kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel>,
+            Vec<kyubi_adapter_contract::adapter_capabilities::BrowseIssue>,
             Option<String>,
             bool,
         ),
@@ -804,7 +804,7 @@ impl Session {
                             .map_err(|_| Error::Protocol)?
                             .id();
                         Ok(metadata.remove(&id).unwrap_or_else(|| {
-                            kyubi_core::adapter_capabilities::DiscoveredChannel {
+                            kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel {
                                 name: wire.address.clone(),
                                 display_name: String::new(),
                                 path: Vec::new(),
@@ -938,7 +938,7 @@ impl Session {
                         sample,
                     })
                     .collect::<Vec<_>>(),
-                kyubi_core::operations::LinkState::Up,
+                kyubi_adapter_contract::operations::LinkState::Up,
                 false,
                 None,
             ),
@@ -980,7 +980,9 @@ impl Session {
                 if let WireEvent::Notice { notice } = event {
                     if matches!(
                         notice,
-                        kyubi_core::adapter_source::SourceNotice::AlarmOverflow { count: 0 }
+                        kyubi_adapter_contract::adapter_source::SourceNotice::AlarmOverflow {
+                            count: 0
+                        }
                     ) {
                         return Err(Error::Protocol);
                     }
@@ -1039,7 +1041,7 @@ impl Session {
         })
     }
     /// Whether this live subscription must stop intake and drain before close.
-    pub(crate) fn link(&self) -> kyubi_core::operations::LinkState {
+    pub(crate) fn link(&self) -> kyubi_adapter_contract::operations::LinkState {
         self.link
     }
 

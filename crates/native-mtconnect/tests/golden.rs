@@ -1,7 +1,7 @@
 //! What the reader seals from a canned agent and from its simulator, compared with the
 //! golden recorded before its translation moved onto the shared core.
 #![allow(clippy::unwrap_used)]
-use kyubi_core::adapter_source::WireEvent;
+use kyubi_adapter_contract::adapter_source::WireEvent;
 use kyubi_plant_source::Driver;
 use std::{
     io::{Read, Write},
@@ -105,7 +105,10 @@ fn agent() -> String {
     address
 }
 
-fn settings(endpoint: &str, points: &[&str]) -> kyubi_core::connection_setup::SetupDraft {
+fn settings(
+    endpoint: &str,
+    points: &[&str],
+) -> kyubi_adapter_contract::connection_setup::SetupDraft {
     let mut s = native_mtconnect::DOCUMENTS
         .declaration()
         .unwrap()
@@ -119,7 +122,7 @@ fn settings(endpoint: &str, points: &[&str]) -> kyubi_core::connection_setup::Se
 
 fn record(
     out: &mut String,
-    events: Result<Vec<WireEvent>, kyubi_core::adapter_source::SourceFailure>,
+    events: Result<Vec<WireEvent>, kyubi_adapter_contract::adapter_source::SourceFailure>,
 ) {
     match events {
         Err(e) => *out += &format!("poll failed {e:?}\n"),

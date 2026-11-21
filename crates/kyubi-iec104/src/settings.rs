@@ -1,5 +1,5 @@
 use crate::codec;
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter_source::WireChannel,
     connection_setup::{SetupAdapter, SetupDeclaration, SetupDraft},
 };
@@ -178,7 +178,7 @@ pub(crate) fn point(c: &WireChannel) -> Result<(u16, u32, u8), String> {
 }
 pub(crate) fn channel(object: &codec::Object) -> WireChannel {
     WireChannel {
-        protocol: kyubi_core::adapter_source::WireProtocol {
+        protocol: kyubi_adapter_contract::adapter_source::WireProtocol {
             namespace: "iec104".into(),
         },
         address: format!("{}/{}", object.casdu, object.ioa),

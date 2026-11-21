@@ -1,5 +1,6 @@
 //! SQLite adapter for immutable desired runtime policies. No vendor/UI logic.
-use kyubi_core::{ActorId, Hash32, TimestampMs, configuration::*};
+use kyubi_adapter_contract::configuration::*;
+use kyubi_core::{ActorId, Hash32, TimestampMs};
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use std::{path::Path, time::Duration};
@@ -9,6 +10,7 @@ const MAX_SNAPSHOT_BYTES: usize = 64 * 1024;
 const DEFAULTS: &str = include_str!("../../../config/runtime-defaults.toml");
 pub mod appearance;
 pub mod document;
+pub mod gateway;
 pub mod input;
 pub mod installed_sources;
 pub mod packages;

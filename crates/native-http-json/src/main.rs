@@ -1,7 +1,7 @@
 //! Package entry point; collection uses shared host transport/durability.
 //! Every profile runs through this one installed package: the profile is the
 //! settings and mapping files handed to `--collect` (or `--preview`).
-use kyubi_core::credentials::CredentialProvider;
+use kyubi_credentials::CredentialProvider;
 use kyubi_ingest_json::{
     delivery::IngressSender,
     mapping::JsonMapping,

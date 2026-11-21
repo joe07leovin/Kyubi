@@ -1,8 +1,8 @@
 //! Host identity/runtime fields around a verified package-owned declaration.
 use super::*;
-use kyubi_core::adapter::{EntryPoint, InstalledAdapter, PackageRepository as _};
-use kyubi_core::connection_setup::{SetupField, SetupOption, SetupValueKind};
-use kyubi_core::installed_sources::{InstalledConnection, SourcePolicy};
+use kyubi_adapter_contract::adapter::{EntryPoint, InstalledAdapter, PackageRepository as _};
+use kyubi_adapter_contract::connection_setup::{SetupField, SetupOption, SetupValueKind};
+use kyubi_adapter_contract::installed_sources::{InstalledConnection, SourcePolicy};
 
 const ID: &str = "connection_id";
 const RUNTIME: &str = "runtime_profile";
@@ -23,7 +23,7 @@ pub(crate) fn adapters(config: &Path) -> anyhow::Result<Vec<SetupAdapter>> {
             package
                 .manifest
                 .capabilities
-                .contains(&kyubi_core::adapter::ReadCapability::Setup)
+                .contains(&kyubi_adapter_contract::adapter::ReadCapability::Setup)
         })
         .map(|package| form(config, &package))
         .collect()
@@ -118,7 +118,7 @@ impl Edit {
         config: &Path,
         draft: &SetupDraft,
         by: Option<&str>,
-        expected_policy: kyubi_core::configuration::ConfigurationPolicy,
+        expected_policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<Self> {
         let store = crate::state::store(config);
         let _lock = crate::mapping_export::lock_destination(&store)?;
@@ -170,7 +170,7 @@ impl Edit {
             kyubi_config::input::parse_toml(kyubi_config::installed_sources::DEFAULTS)?;
         let definition = SourceDefinition {
             connection: InstalledConnection {
-                resource: kyubi_core::adapter::ResourceKind::Signals,
+                resource: kyubi_adapter_contract::adapter::ResourceKind::Signals,
                 id: id.clone(),
                 adapter: package.manifest.id.clone(),
                 version: package.manifest.version.clone(),

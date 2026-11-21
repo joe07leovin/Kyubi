@@ -1,6 +1,6 @@
 //! Status cache adapter and sampler. Dedicated thread: no filesystem work on ingest.
 use anyhow::{Result, anyhow, ensure};
-use kyubi_core::operations::*;
+use kyubi_adapter_contract::operations::*;
 use kyubi_core::{DeviceId, LogReplay, SeqId, TimestampMs};
 use kyubi_wal::WalReader;
 use serde_json::{Value, json};
@@ -50,8 +50,8 @@ fn ref_parse(value: &str) -> Result<kyubi_core::RecordRef> {
 fn decision_json(d: &Option<DecisionStatus>) -> Value {
     d.as_ref().map_or(Value::Null,|d|json!({"record":d.record.to_string(),"active":d.active.map(|h|h.to_string()),"candidate":d.candidate.to_string(),"outcome":format!("{:?}",d.outcome),"reason":d.reason,"imported":d.imported.as_ref().map(ToString::to_string)}))
 }
-fn outcome(s: &str) -> Result<kyubi_core::runtime_config::ActivationOutcome> {
-    use kyubi_core::runtime_config::ActivationOutcome::*;
+fn outcome(s: &str) -> Result<kyubi_adapter_contract::runtime_config::ActivationOutcome> {
+    use kyubi_adapter_contract::runtime_config::ActivationOutcome::*;
     Ok(match s {
         "Started" => Started,
         "Prepared" => Prepared,
@@ -106,15 +106,15 @@ pub(crate) fn encode(s: &Snapshot) -> Value {
     "sources":s.sources.iter().map(|d|json!({"diagnostic": d.diagnostic,"next_try_ms":d.next_try.map(TimestampMs::get),"device":d.device.as_str(),"peer_versions":d.peer_versions,"down_since_ms":d.down_since.map(TimestampMs::get),"sealed_through_ms":d.sealed_through.map(TimestampMs::get),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
     "faces":s.faces.iter().map(|f|json!({"name":f.name,"peer_versions":f.peer_versions,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic,"state":f.state,"next_try_ms":f.next_try.map(TimestampMs::get),"sizes":f.sizes.map(sizes_json)})).collect::<Vec<_>>()})
 }
-fn sizes_json(s: kyubi_core::operations::DeliverySizes) -> Value {
+fn sizes_json(s: kyubi_adapter_contract::operations::DeliverySizes) -> Value {
     json!({"batch_records":s.batch_records,"in_flight":s.in_flight,"latency_us":micros(s.latency),"records_per_second":s.records_per_second})
 }
-fn sizes(v: &Value) -> Result<Option<kyubi_core::operations::DeliverySizes>> {
+fn sizes(v: &Value) -> Result<Option<kyubi_adapter_contract::operations::DeliverySizes>> {
     if v.is_null() {
         return Ok(None);
     }
     let count = |k: &str| usize::try_from(number(v, k)?).map_err(anyhow::Error::from);
-    Ok(Some(kyubi_core::operations::DeliverySizes {
+    Ok(Some(kyubi_adapter_contract::operations::DeliverySizes {
         batch_records: count("batch_records")?,
         in_flight: if v["in_flight"].is_null() {
             None
@@ -462,13 +462,15 @@ impl Inputs {
             return Ok(None);
         };
         ensure!(row.id() == reference.seq, "runtime record unavailable");
-        let kyubi_core::Record::RuntimeConfig(event) = row.record() else {
+        let Some(Ok(event)) =
+            row.open::<kyubi_adapter_contract::runtime_config::RuntimeConfigChange>()
+        else {
             return Err(anyhow!("not a runtime decision"));
         };
         let active = if matches!(
             event.outcome,
-            kyubi_core::runtime_config::ActivationOutcome::Started
-                | kyubi_core::runtime_config::ActivationOutcome::Activated
+            kyubi_adapter_contract::runtime_config::ActivationOutcome::Started
+                | kyubi_adapter_contract::runtime_config::ActivationOutcome::Activated
         ) {
             Some(event.to)
         } else {
@@ -584,7 +586,7 @@ impl Drop for Monitor {
     }
 }
 
-fn print_peers(owner: &str, versions: &[kyubi_core::adapter_versions::PeerVersion]) {
+fn print_peers(owner: &str, versions: &[kyubi_adapter_contract::adapter_versions::PeerVersion]) {
     for peer in versions {
         println!(
             "  {owner} | {}: {} (cached peer evidence)",
@@ -597,7 +599,10 @@ fn print_peers(owner: &str, versions: &[kyubi_core::adapter_versions::PeerVersio
 pub(crate) fn peer_versions(
     config: &Path,
     max_bytes: usize,
-) -> Vec<(String, Vec<kyubi_core::adapter_versions::PeerVersion>)> {
+) -> Vec<(
+    String,
+    Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
+)> {
     let Ok(snapshot) = (Backend {
         state: crate::state::dir(config),
         max_bytes,
@@ -618,8 +623,8 @@ pub(crate) fn peer_versions(
         .collect()
 }
 
-fn peers(value: &Value) -> Result<Vec<kyubi_core::adapter_versions::PeerVersion>> {
-    let peers: Vec<kyubi_core::adapter_versions::PeerVersion> = value
+fn peers(value: &Value) -> Result<Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>> {
+    let peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> = value
         .get("peer_versions")
         .map(|v| serde_json::from_value(v.clone()))
         .transpose()?
@@ -909,7 +914,7 @@ mod tests {
     #[test]
     fn destination_state_cause_and_next_try_survive_the_status_cache() {
         use crate::ops_metrics::LinkMetrics;
-        use kyubi_core::operations::{DestinationState, PublishObserver};
+        use kyubi_adapter_contract::operations::{DestinationState, PublishObserver};
         let metrics = LinkMetrics::default();
         metrics.state(&DestinationState::Down {
             cause: "far side is not answering".into(),
@@ -935,7 +940,7 @@ mod tests {
             diagnostic: sample.diagnostic,
             state: sample.state.map(str::to_owned),
             next_try: sample.next_try,
-            sizes: Some(kyubi_core::operations::DeliverySizes {
+            sizes: Some(kyubi_adapter_contract::operations::DeliverySizes {
                 batch_records: 288,
                 in_flight: Some(40),
                 latency: std::time::Duration::from_micros(1500),

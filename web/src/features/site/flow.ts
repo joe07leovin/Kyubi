@@ -14,14 +14,14 @@ export const sourceEnd = (source: SourceView, now: number, staleAfter: number): 
   const state: EndState = said === 'flowing' && isOld(source.last_received_ms, now, staleAfter) ? 'stale' : said;
   const note = state === 'down' && source.down_since_ms !== null ? en.site.since(en.at24(source.down_since_ms, now))
     : source.last_received_ms === null ? en.site.never : en.site.ago(now - source.last_received_ms);
-  return { id: `source:${source.source}`, name: source.source, kind: source.profile?.protocol ?? en.r2.profileMissing, state, note };
+  return { id: `source:${source.source}`, name: source.source, kind: source.profile?.protocol ?? en.r2.profileMissing, icon: source.profile?.presentation?.icon, state, note };
 };
 
 export const outputEnd = (output: DestinationView, now: number): FlowEnd => {
   const state = outputStates[outputNodeState(output)];
   const note = output.backlog !== null && output.backlog > 0 ? en.site.waiting(output.backlog)
     : output.at_ms === null ? en.site.states[state] : en.site.ago(now - output.at_ms);
-  return { id: `output:${output.id}`, name: output.id, kind: output.profile.protocol, state, note };
+  return { id: `output:${output.id}`, name: output.id, kind: output.profile.protocol, icon: output.profile.presentation?.icon, state, note };
 };
 
 /** "1 failing", "2 stale" or "all working": the side's state in a few words. */

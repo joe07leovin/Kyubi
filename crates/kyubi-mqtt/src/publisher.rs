@@ -32,9 +32,9 @@ use crate::{
 };
 use async_trait::async_trait;
 use futures_core::Stream;
+use kyubi_adapter_contract::{AckTracker, KokonoePosition};
 use kyubi_core::{
-    AckTracker, BoxFuture, Envelope, KokonoePosition, LogId, LogReplay, LogStoreError, Record,
-    SeqId, Sink, SinkError,
+    BoxFuture, Envelope, LogId, LogReplay, LogStoreError, Record, SeqId, Sink, SinkError,
 };
 use tokio::time::{Instant, sleep, timeout};
 
@@ -320,7 +320,7 @@ impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
             view_rebuild_records: settings.view_rebuild_records as usize,
             config,
             idle_ack: Duration::from_millis(
-                kyubi_core::configuration::PublishingPolicy::default()
+                kyubi_adapter_contract::configuration::PublishingPolicy::default()
                     .idle_ack_ms
                     .get(),
             ),

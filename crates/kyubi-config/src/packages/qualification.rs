@@ -1,6 +1,6 @@
 //! Test-support only. Installation uses the real repository and review binding.
 use crate::packages::DirectoryPackages;
-use kyubi_core::adapter::{AdapterManifest, InstalledAdapter, PackageRepository};
+use kyubi_adapter_contract::adapter::{AdapterManifest, InstalledAdapter, PackageRepository};
 use std::path::{Path, PathBuf};
 
 /// Disposable installed artifact; the caller owns and removes its fixture root.
@@ -72,7 +72,7 @@ pub fn native_candidate_with_data(
     let bytes = std::fs::read(executable).map_err(|error| error.to_string())?;
     let mut manifest = manifest(name.into(), super::hash(&bytes), bytes.len() as u64)?;
     for (key, text) in documents {
-        if !kyubi_core::adapter::package_path(key) {
+        if !kyubi_adapter_contract::adapter::package_path(key) {
             return Err("Invalid fixture document path".into());
         }
         let path = candidate.join(key);
@@ -81,15 +81,17 @@ pub fn native_candidate_with_data(
         }
         std::fs::write(path, text).map_err(|e| e.to_string())?;
         manifest.data.insert((*key).into(), (*key).into());
-        manifest.files.push(kyubi_core::adapter::PackageFile {
-            path: (*key).into(),
-            sha256: super::hash(text.as_bytes()),
-            bytes: text.len() as u64,
-        });
+        manifest
+            .files
+            .push(kyubi_adapter_contract::adapter::PackageFile {
+                path: (*key).into(),
+                sha256: super::hash(text.as_bytes()),
+                bytes: text.len() as u64,
+            });
     }
     std::fs::write(candidate.join(name), bytes).map_err(|error| error.to_string())?;
     std::fs::write(
-        candidate.join(kyubi_core::adapter::MANIFEST_FILE),
+        candidate.join(kyubi_adapter_contract::adapter::MANIFEST_FILE),
         toml::to_string(&manifest).map_err(|error| error.to_string())?,
     )
     .map_err(|error| error.to_string())?;

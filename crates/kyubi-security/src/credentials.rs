@@ -1,5 +1,6 @@
 //! Initial explicit environment provider and bounded snapshot capture; no provider fallback.
-use kyubi_core::{connection_setup::SetupDraft, credentials::*};
+use kyubi_adapter_contract::connection_setup::SetupDraft;
+use kyubi_credentials::*;
 use std::num::NonZeroUsize;
 
 /// Resolve only an explicitly declared environment reference in the parent process.

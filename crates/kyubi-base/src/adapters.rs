@@ -1,6 +1,6 @@
 //! CLI presentation over the existing package trust/installation application.
 use anyhow::{Context as _, Result};
-use kyubi_core::adapter::{EntryPoint, InstalledAdapter};
+use kyubi_adapter_contract::adapter::{EntryPoint, InstalledAdapter};
 use std::path::Path;
 
 pub(crate) fn command(config: &Path, args: &crate::cli::AdaptersCommand) -> Result<()> {

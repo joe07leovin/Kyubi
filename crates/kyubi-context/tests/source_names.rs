@@ -1,8 +1,10 @@
 //! Source proposals use the ordinary review session and explicit answers.
 #![allow(clippy::unwrap_used)]
+use kyubi_adapter_contract::adapter_capabilities::{
+    DiscoveredChannel, DiscoveryHints, SourceNames,
+};
+use kyubi_adapter_contract::adapter_source::{WireChannel, WireProtocol};
 use kyubi_context::{mapping_review::ReviewSession, mapping_rules::MappingStatus, source_names::*};
-use kyubi_core::adapter_capabilities::{DiscoveredChannel, DiscoveryHints, SourceNames};
-use kyubi_core::adapter_source::{WireChannel, WireProtocol};
 #[path = "support/schema.rs"]
 mod fixture;
 fn capture(source: &str, name: &str, comment: &str) -> Capture {

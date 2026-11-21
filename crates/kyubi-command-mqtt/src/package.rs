@@ -1,10 +1,12 @@
 //! The installed command-intake package: its manifest, its settings table and
 //! the transport the gateway pipe serves.
 use crate::{CommandMqtt, ResultSender, Session, TopicLayout};
+use kyubi_adapter_contract::adapter::{AdapterManifest, PackageFile, ResourceKind};
+use kyubi_adapter_contract::adapter_write::{
+    Declaration, Delivery, INTAKE_CONTRACT, IntakeOpen, IntakeReply,
+};
+use kyubi_adapter_contract::connection_setup::SetupAdapter;
 use kyubi_core::BoxFuture;
-use kyubi_core::adapter::{AdapterManifest, PackageFile, ResourceKind};
-use kyubi_core::adapter_write::{Declaration, Delivery, INTAKE_CONTRACT, IntakeOpen, IntakeReply};
-use kyubi_core::connection_setup::SetupAdapter;
 use kyubi_write_process::package::{IntakeTransport, ResultPublisher};
 use std::num::{NonZeroU64, NonZeroUsize};
 use std::sync::Arc;

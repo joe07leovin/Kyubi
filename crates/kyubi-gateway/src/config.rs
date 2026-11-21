@@ -1,8 +1,8 @@
 use anyhow::{Result, anyhow, ensure};
+use kyubi_adapter_contract::adapter::ResourceKind;
+use kyubi_adapter_contract::adapter_write::Declaration;
+use kyubi_adapter_contract::connection_setup::SetupDraft;
 use kyubi_command_contract::command::{CommandLimits, CommandPolicy};
-use kyubi_core::adapter::ResourceKind;
-use kyubi_core::adapter_write::Declaration;
-use kyubi_core::connection_setup::SetupDraft;
 use kyubi_core::{
     ActorId, ChannelAddress, DeviceId, EdgeId, Hash32, PayloadEncoding, SourceChannel,
 };
@@ -23,9 +23,9 @@ pub(crate) struct Config {
     pub kill_switch: PathBuf,
     pub acknowledge_insecure_simulator: bool,
     pub gateway_user: String,
-    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    #[serde(deserialize_with = "kyubi_credentials::deserialize_reference")]
     pub username: String,
-    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    #[serde(deserialize_with = "kyubi_credentials::deserialize_reference")]
     pub password: String,
     pub requesters: Vec<String>,
     pub approvers: Vec<String>,
@@ -99,23 +99,22 @@ pub(crate) struct DriverDocument {
     pub bundle: Option<String>,
     pub revision: Option<String>,
 }
-#[derive(Deserialize, Serialize, Clone)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Point {
-    pub alias: String,
-    pub device: String,
-    pub endpoint: String,
-    pub address: String,
-    pub minimum: i16,
-    pub maximum: i16,
-    pub max_step: u16,
-    pub ttl_ms: u32,
-    pub observation_age_ms: u32,
-    pub write_timeout_ms: u32,
-    pub confirmation_timeout_ms: u32,
+/// A point the gateway may write: the shape is shared with the screens (kyubi-config); the
+/// rules about it stay here.
+pub(crate) use kyubi_config::gateway::WritePoint as Point;
+/// The gateway's rules on a declared point.
+pub(crate) trait PointRules {
+    fn target(&self, adapter: &str) -> Result<SourceChannel>;
+    fn policy(&self, config: &Config, digest: Hash32) -> Result<CommandPolicy>;
+    /// The open frame for this target's driver process.
+    fn open(
+        &self,
+        config: &Config,
+        document: &DriverDocument,
+    ) -> kyubi_adapter_contract::adapter_write::DriverOpen;
 }
-impl Point {
-    pub fn target(&self, adapter: &str) -> Result<SourceChannel> {
+impl PointRules for Point {
+    fn target(&self, adapter: &str) -> Result<SourceChannel> {
         Ok(SourceChannel {
             device: DeviceId::new(&self.device)?,
             adapter: adapter.into(),
@@ -123,7 +122,7 @@ impl Point {
             encoding: PayloadEncoding::I16Be,
         })
     }
-    pub fn policy(&self, config: &Config, digest: Hash32) -> Result<CommandPolicy> {
+    fn policy(&self, config: &Config, digest: Hash32) -> Result<CommandPolicy> {
         Ok(CommandPolicy::new(
             self.target(config.adapter())?,
             CommandLimits {
@@ -146,13 +145,12 @@ impl Point {
                 .collect::<Result<Vec<_>, _>>()?,
         )?)
     }
-    /// The open frame for this target's driver process.
-    pub fn open(
+    fn open(
         &self,
         config: &Config,
         document: &DriverDocument,
-    ) -> kyubi_core::adapter_write::DriverOpen {
-        kyubi_core::adapter_write::DriverOpen {
+    ) -> kyubi_adapter_contract::adapter_write::DriverOpen {
+        kyubi_adapter_contract::adapter_write::DriverOpen {
             device: self.device.clone(),
             address: self.address.clone(),
             endpoint: self.endpoint.clone(),
@@ -172,7 +170,7 @@ fn launch(
     config: &Config,
     pin: (&str, &str, &str),
     resource: ResourceKind,
-    policy: &kyubi_core::configuration::ConfigurationPolicy,
+    policy: &kyubi_adapter_contract::configuration::ConfigurationPolicy,
 ) -> Result<Launch> {
     let (adapter, version, digest) = pin;
     let resolved = kyubi_config::installed_sources::resolve_native(
@@ -214,11 +212,11 @@ impl Config {
     }
     pub fn credentials(
         &self,
-        provider: &dyn kyubi_core::credentials::CredentialProvider,
+        provider: &dyn kyubi_credentials::CredentialProvider,
         limit: std::num::NonZeroUsize,
     ) -> Result<(
-        kyubi_core::credentials::SecretValue,
-        kyubi_core::credentials::SecretValue,
+        kyubi_credentials::SecretValue,
+        kyubi_credentials::SecretValue,
     )> {
         provider.validate(&self.username)?;
         provider.validate(&self.password)?;
@@ -229,7 +227,7 @@ impl Config {
     }
     pub fn load(
         path: &std::path::Path,
-        policy: &kyubi_core::configuration::ConfigurationPolicy,
+        policy: &kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> Result<Self> {
         let bytes =
             kyubi_config::input::read_bounded(path, policy.runtime.runtime_input_max_bytes)?;
@@ -329,7 +327,7 @@ impl Config {
     /// The driver's own settings file, when one is named and no workspace is selected.
     pub fn driver_document(
         &self,
-        policy: &kyubi_core::configuration::ConfigurationPolicy,
+        policy: &kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> Result<DriverDocument> {
         let text = match &self.driver.settings {
             Some(path) => {
@@ -356,7 +354,7 @@ impl Config {
         &self,
         configuration: &std::path::Path,
         store: &std::path::Path,
-        policy: &kyubi_core::configuration::ConfigurationPolicy,
+        policy: &kyubi_adapter_contract::configuration::ConfigurationPolicy,
         owners: &kyubi_core::KindOwners,
     ) -> Result<DriverDocument> {
         let bytes = kyubi_config::input::read_bounded(

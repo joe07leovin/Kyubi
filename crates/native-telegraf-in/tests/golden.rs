@@ -89,7 +89,7 @@ fn requests_seal_what_the_golden_recorded() {
 }
 
 fn record(
-    settings: &kyubi_core::connection_setup::SetupDraft,
+    settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
     body: &[u8],
     query: &str,
     p: &kyubi_push_source::Policy,

@@ -13,7 +13,7 @@ pub fn manifest(
     path: String,
     hash: String,
     bytes: u64,
-) -> Result<kyubi_core::adapter::AdapterManifest, String> {
+) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     DOCUMENTS.manifest(path, hash, bytes)
 }
 /// Immutable package budgets.
@@ -27,10 +27,10 @@ pub async fn run(args: &[String]) -> Result<(), String> {
     kyubi_plant_source::serve::<Peer>(args).await
 }
 use async_trait::async_trait;
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter_source::*, adapter_versions::PeerVersion, connection_setup::SetupDraft,
-    credentials::CredentialValues,
 };
+use kyubi_credentials::CredentialValues;
 use kyubi_plant_source::{Driver, config, disconnected, reading};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 #[derive(serde::Deserialize)]

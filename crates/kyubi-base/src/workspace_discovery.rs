@@ -1,7 +1,7 @@
 //! Workspace discovery over the same bounded package port as file exports.
 use super::*;
 use crate::mapping_export::DiscoverySnapshot;
-use kyubi_core::adapter_capabilities::{BrowseFactory, BrowseIssue};
+use kyubi_adapter_contract::adapter_capabilities::{BrowseFactory, BrowseIssue};
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ReportEvidence {
@@ -20,11 +20,11 @@ pub(super) async fn discover(
     id: &DeviceId,
     state: State,
     factory: &dyn BrowseFactory,
-    policy: kyubi_core::configuration::ConfigurationPolicy,
+    policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
 ) -> anyhow::Result<Discovery> {
     let empty = DiscoverySnapshot {
         raw_names: Vec::new(),
-        report: kyubi_core::discovery::BrowseSnapshot {
+        report: kyubi_adapter_contract::discovery::BrowseSnapshot {
             root: id.to_string(),
             variables: Vec::new(),
             nodes_found: 0,
@@ -82,7 +82,7 @@ fn merge(
     mut collection: Collection,
     mut evidence: Evidence,
     snapshot: DiscoverySnapshot,
-    policy: kyubi_core::configuration::ConfigurationPolicy,
+    policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
 ) -> anyhow::Result<Discovery> {
     let store = crate::state::store(config);
     let _lock = crate::mapping_export::lock_destination(&store)?;

@@ -1,5 +1,6 @@
 //! Portable reviewed settings documents. No second configuration authority.
-use kyubi_core::{Hash32, configuration::*};
+use kyubi_adapter_contract::configuration::*;
+use kyubi_core::Hash32;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

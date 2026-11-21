@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
-use kyubi_core::{GapCause, adapter_source::*, connection_setup::SetupDraft};
+use kyubi_adapter_contract::{adapter_source::*, connection_setup::SetupDraft};
+use kyubi_core::GapCause;
 use kyubi_source_process::server::{Backend, RequestContext};
 use std::{num::NonZeroUsize, sync::atomic::Ordering, time::Duration};
 #[path = "../tests/support/mod.rs"]

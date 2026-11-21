@@ -15,7 +15,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use kyubi_context::ports::WorkbookFormat;
-use kyubi_core::credentials::CredentialProvider;
+use kyubi_credentials::CredentialProvider;
 use serde::Deserialize;
 use tokio_util::sync::CancellationToken;
 
@@ -276,17 +276,17 @@ pub struct WorkspaceScreens {
     /// The workspace: connections, browse, setup, mapping and settings.
     pub io: Box<dyn kyubi_context::ports::WorkspaceIo>,
     /// The log's evidence.
-    pub evidence: Box<dyn kyubi_core::inspect::EvidenceRead>,
+    pub evidence: Box<dyn kyubi_adapter_contract::inspect::EvidenceRead>,
     /// The business log's evidence.
-    pub business_evidence: Box<dyn kyubi_core::inspect::EvidenceRead>,
+    pub business_evidence: Box<dyn kyubi_adapter_contract::inspect::EvidenceRead>,
     /// The status cache.
-    pub status: Box<dyn kyubi_core::operations::StatusRead>,
+    pub status: Box<dyn kyubi_adapter_contract::operations::StatusRead>,
     /// The appearance file (`tui.toml` beside the configuration), as text; empty when absent.
     pub appearance: String,
     /// Screen limits from the settings.
-    pub ui: kyubi_core::configuration::UiPolicy,
+    pub ui: kyubi_adapter_contract::configuration::UiPolicy,
     /// Inspection limits from the settings.
-    pub inspection: kyubi_core::configuration::InspectionPolicy,
+    pub inspection: kyubi_adapter_contract::configuration::InspectionPolicy,
     /// Draw without colour.
     pub plain: bool,
 }

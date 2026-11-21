@@ -5,9 +5,9 @@
 // Fixture-only qualification: a failed step panics with its name.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use crate::Session;
+use kyubi_adapter_contract::adapter_source::WireEvent;
+use kyubi_adapter_contract::connection_setup::{SettingsApply, SetupDraft, SetupValueKind};
 use kyubi_core::BoxFuture;
-use kyubi_core::adapter_source::WireEvent;
-use kyubi_core::connection_setup::{SettingsApply, SetupDraft, SetupValueKind};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::time::Duration;
@@ -96,7 +96,7 @@ async fn collect(
 /// collection uses) and run the check. Panics name the step that failed.
 pub async fn exercise_live_settings(
     factory: &crate::Factory,
-    definition: &kyubi_core::adapter_capabilities::SourceDefinition,
+    definition: &kyubi_adapter_contract::adapter_capabilities::SourceDefinition,
     fixture: LiveFixture<'_>,
 ) {
     let settings = definition.connection.settings.clone();
@@ -149,7 +149,7 @@ struct Worker<'a> {
 /// readings; a refused revision changes nothing.
 async fn revision_on_worker(
     factory: &crate::Factory,
-    definition: &kyubi_core::adapter_capabilities::SourceDefinition,
+    definition: &kyubi_adapter_contract::adapter_capabilities::SourceDefinition,
     mut worker: Worker<'_>,
 ) {
     use futures_util::StreamExt as _;

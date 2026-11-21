@@ -207,7 +207,9 @@ impl Layout {
         crate::context_layout::validate(&layout)?;
         Ok(layout)
     }
-    pub fn selected(settings: &kyubi_core::connection_setup::SetupDraft) -> Result<Self, Error> {
+    pub fn selected(
+        settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
+    ) -> Result<Self, Error> {
         let policy: toml::Value = kyubi_sink_process::data::toml(
             "layout-policy.toml",
             include_str!("../layouts/policy.toml"),

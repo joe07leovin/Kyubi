@@ -1,0 +1,107 @@
+//! A write gateway's point declarations and the parts of its settings file a screen may show.
+//! The gateway owns the file and every rule about it (crates/kyubi-gateway); this module only
+//! holds the point's shape, shared by the gateway and the screens, and reads the declared points
+//! and the write log's folder, never the gateway's credentials or launch settings.
+use serde::{Deserialize, Serialize};
+use std::num::NonZeroUsize;
+use std::path::{Path, PathBuf};
+
+/// One point a gateway may write, with its limits.
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct WritePoint {
+    /// The name requests use.
+    pub alias: String,
+    /// The source (device) the point belongs to.
+    pub device: String,
+    /// The device's endpoint.
+    pub endpoint: String,
+    /// The point's address at the device.
+    pub address: String,
+    /// Smallest value a write may set.
+    pub minimum: i16,
+    /// Largest value a write may set.
+    pub maximum: i16,
+    /// Largest change from the value read just before.
+    pub max_step: u16,
+    /// How long a request stays valid.
+    pub ttl_ms: u32,
+    /// Oldest reading a write may be judged against.
+    pub observation_age_ms: u32,
+    /// How long sending may take.
+    pub write_timeout_ms: u32,
+    /// How long the read-back confirmation may take.
+    pub confirmation_timeout_ms: u32,
+}
+
+/// What a screen reads of a gateway's settings: its points and where it seals its writes.
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Declared {
+    /// The gateway's edge.
+    pub edge: String,
+    /// The folder of its write log (absolute, as the gateway requires).
+    pub write_dir: PathBuf,
+    /// The points it may write.
+    pub points: Vec<WritePoint>,
+    /// Who may approve a write.
+    #[serde(default)]
+    pub approvers: Vec<String>,
+}
+
+/// Read a gateway settings file's declared points; bounded by `limit` bytes.
+///
+/// # Errors
+/// The file cannot be read, is not UTF-8 TOML, or does not declare points as the gateway does.
+pub fn declared(path: &Path, limit: NonZeroUsize) -> Result<Declared, String> {
+    let bytes = crate::input::read_bounded(path, limit)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let text =
+        std::str::from_utf8(&bytes).map_err(|_| format!("{} is not UTF-8", path.display()))?;
+    let declared: Declared =
+        crate::input::parse_toml(text).map_err(|e| format!("{}: {e}", path.display()))?;
+    if !declared.write_dir.is_absolute() {
+        return Err(format!("{}: write_dir must be absolute", path.display()));
+    }
+    Ok(declared)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn the_declared_points_are_read_and_nothing_secret_is_kept() {
+        let dir =
+            std::env::temp_dir().join(format!("kyubi-gateway-declared-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("gateway.toml");
+        let write_dir = if cfg!(windows) {
+            "C:/kyubi/write"
+        } else {
+            "/kyubi/write"
+        };
+        std::fs::write(
+            &path,
+            format!(
+                "edge = \"edge-a\"\nwrite_dir = \"{write_dir}\"\nusername = \"env:USER\"\npassword = \"env:SECRET\"\napprovers = [\"operator-b\"]\n[[points]]\nalias = \"speed-sp\"\ndevice = \"pump-1\"\nendpoint = \"127.0.0.1:1883\"\naddress = \"pump-1/speed_sp\"\nminimum = -100\nmaximum = 100\nmax_step = 10\nttl_ms = 30000\nobservation_age_ms = 60000\nwrite_timeout_ms = 5000\nconfirmation_timeout_ms = 5000\n"
+            ),
+        )
+        .unwrap();
+        let read = declared(&path, NonZeroUsize::new(64 * 1024).unwrap()).unwrap();
+        assert_eq!(read.points.len(), 1);
+        assert_eq!(
+            (read.points[0].minimum, read.points[0].maximum),
+            (-100, 100)
+        );
+        assert_eq!(read.approvers, vec!["operator-b".to_owned()]);
+        assert!(!format!("{read:?}").contains("SECRET"));
+        std::fs::write(
+            &path,
+            "edge = \"e\"\nwrite_dir = \"relative\"\npoints = []\n",
+        )
+        .unwrap();
+        assert!(declared(&path, NonZeroUsize::new(1024).unwrap()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

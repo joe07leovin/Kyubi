@@ -289,7 +289,7 @@ mod tests {
     }
     #[tokio::test(start_paused = true)]
     async fn reviewed_disconnect_deadline_reaches_the_actual_cleanup_wait() {
-        use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
+        use kyubi_adapter_contract::connection_setup::ConfigurationSettingsOwner as _;
         use kyubi_opcua_common::write_settings::WriteSettingsOwner;
         for ms in [7, 19] {
             let owner = WriteSettingsOwner;

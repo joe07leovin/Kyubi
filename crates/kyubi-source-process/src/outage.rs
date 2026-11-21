@@ -92,8 +92,8 @@ mod tests {
     fn channels() -> Vec<(ChannelId, TimestampMs)> {
         (0..1000)
             .map(|n| {
-                let channel = kyubi_core::adapter_source::WireChannel {
-                    protocol: kyubi_core::adapter_source::WireProtocol {
+                let channel = kyubi_adapter_contract::adapter_source::WireChannel {
+                    protocol: kyubi_adapter_contract::adapter_source::WireProtocol {
                         namespace: "fixture".into(),
                     },
                     address: n.to_string(),

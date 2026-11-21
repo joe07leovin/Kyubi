@@ -1,5 +1,5 @@
 //! One bounded probe worker; a blocked mount cannot stall status capture or quit.
-use kyubi_core::operations::StorageObservation;
+use kyubi_adapter_contract::operations::StorageObservation;
 use kyubi_wal::WalReader;
 use std::sync::mpsc::{self, Receiver, SyncSender};
 

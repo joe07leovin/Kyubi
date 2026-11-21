@@ -1,6 +1,7 @@
 //! Generic SQL-over-HTTP choice. SQL, version and row settings belong to profile data.
 use async_trait::async_trait;
-use kyubi_core::{connection_setup::SetupDraft, credentials::CredentialValues};
+use kyubi_adapter_contract::connection_setup::SetupDraft;
+use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::Error;
 use kyubi_sql_sink::{
     Connect, Database, Row, credential, failure,
@@ -193,7 +194,7 @@ row_format="json-lines"
             credentials: BTreeMap::from([
                 (
                     "username".into(),
-                    kyubi_core::credentials::SecretValue::new(
+                    kyubi_credentials::SecretValue::new(
                         "fixture".into(),
                         64_usize.try_into().unwrap(),
                     )
@@ -201,7 +202,7 @@ row_format="json-lines"
                 ),
                 (
                     "password".into(),
-                    kyubi_core::credentials::SecretValue::new(
+                    kyubi_credentials::SecretValue::new(
                         "fixture-secret".into(),
                         64_usize.try_into().unwrap(),
                     )

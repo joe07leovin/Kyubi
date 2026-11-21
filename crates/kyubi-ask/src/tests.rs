@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::http::{HttpDrafter, Profile, SliceScope};
 use super::*;
-use kyubi_core::credentials::{CredentialError, CredentialProvider, SecretValue};
+use kyubi_credentials::{CredentialError, CredentialProvider, SecretValue};
 use serde_json::json;
 use std::num::NonZeroUsize;
 use std::sync::Mutex;

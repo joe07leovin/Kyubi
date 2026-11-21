@@ -1,12 +1,12 @@
 //! Adapter-owned simulator rehearsal. No qualification when fixture variables are absent.
 #![allow(clippy::unwrap_used)]
 use futures_util::StreamExt;
-use kyubi_core::{
-    DeviceId, RunId, Source, SourceEvent,
+use kyubi_adapter_contract::{
     adapter::InstalledAdapter,
     adapter_source::{WireChannel, WireProtocol},
     connection_setup::SetupDraft,
 };
+use kyubi_core::{DeviceId, RunId, Source, SourceEvent};
 use kyubi_process::{Admission, ProcessSpec};
 use kyubi_source_process::{Host, Limits, Polling, ProcessSource};
 use std::{

@@ -63,6 +63,8 @@ function when(at: number, now: number): string {
   return new Date(at).toDateString() === new Date(now).toDateString() ? clock.format(at) : day.format(at);
 }
 
+/** Sealed record kinds in plant words; a kind not listed shows as the log names it. */
+const KEPT_KINDS: Readonly<Record<string, string>> = { RawPayload: 'Readings', DataGap: 'Gaps', GapRecovery: 'Gaps filled', GapRecoveryDedupe: 'Gaps filled', SourceLifecycle: 'Source starts and stops', SourcePosition: 'Source positions', RuntimeConfig: 'Settings changes', MappingChange: 'Naming changes', MappingChangeProvenance: 'Naming changes', CheckResult: 'Checks', Tombstone: 'Removals', CommandAudit: 'Write requests', CommandExecution: 'Writes', ContextSnapshot: 'Model snapshots', BusinessObservation: 'Business records', BusinessActionAudit: 'Business actions', BusinessExecution: 'Business actions' };
 const unknownWhy: Readonly<Record<string, string>> = { no_clue: 'Unknown: nothing to go on', stopped: 'Unknown: it has not moved', conflict: 'Unknown: the clues disagree', weak: 'Unknown: the clues are too weak', out_of_range: 'Unknown: outside every known range' };
 
 const HOUR_MS = 3_600_000;
@@ -159,18 +161,20 @@ export const en = {
     log: 'Sealed log', logHere: 'this box', vault: 'Sealed vault', vaultWhere: 'off-site, write-once',
     states: { flowing: 'flowing', stale: 'stale', down: 'down', off: 'not started', unknown: 'not known' },
     since: (at: string) => `since ${at}`, ago: (ms: number) => `${age(ms)} ago`, never: 'never read',
-    machines: 'Machines', openModel: 'Open the model', machineColumns: { machine: 'Machine', kind: 'Kind', place: 'Place', signals: 'Signals' },
+    machines: 'Machines', openModel: 'Open the model', machineColumns: { machine: 'Machine', kind: 'Kind', place: 'Place', from: 'From', last: 'Last reading', signals: 'Signals' }, lastValue: (value: string | null, unit: string | null, at: string) => `${value ?? 'gap'}${unit === null ? '' : ` ${unit}`} · ${at}`,
     noMachines: 'No machines named yet. Name the tags on the Model screen.',
     selected: (side: string) => `Selected · ${side}`, pick: 'Pick a box to see it here.', open: (name: string) => `Open ${name}`,
     facts: { speaks: 'Speaks', address: 'Address', tags: 'Tags', last: 'Last reading', received: 'Readings so far', adapter: 'Adapter', state: 'State', backlog: 'Waiting to send', delivered: 'Last sent' },
     links: 'Each arrow', link: (from: string, to: string, state: string) => `${from} to ${to}: ${state}`,
-    rateMissing: 'Readings per second are not available in this version.',
     waiting: (n: number) => `${count(n)} waiting`,
   },
   source: {
     tabs: { health: 'Health', signals: 'Signals', settings: 'Settings', history: 'History' },
     sections: 'About this source', now: 'Now', plant: 'Plant side', feeds: 'Feeds', pkg: 'Package', otherSide: 'Other side', pick: (side: string) => `Pick one of the boxes ${side} to see it here.`,
-    facts: { state: 'State', last: 'Last reading', received: 'Readings so far', downSince: 'Down since', nextTry: 'Next try', protocol: 'Speaks', address: 'Address', tags: 'Tags', access: 'Access', readOnly: 'read only', adapter: 'Adapter', version: 'Version', enabled: 'Started', yes: 'yes', no: 'no' },
+    facts: { state: 'State', last: 'Last reading', received: 'Readings so far', downSince: 'Down since', nextTry: 'Next try', protocol: 'Speaks', address: 'Address', tags: 'Tags', access: 'Access', readOnly: 'read only', adapter: 'Adapter', version: 'Version', enabled: 'Started', yes: 'yes', no: 'no',
+      rate: 'Readings per second', rateOver: (readings: number, seconds: number) => `${(readings / seconds).toFixed(1)} /s`, rateHelp: (seconds: number) => `over the last ${count(seconds)} s`,
+      connectedSince: 'Connected since', reconnects: 'Reconnects, 24 h', gaps: 'Gaps, 24 h', missingFor: (ms: number) => `${age(ms)} missing`,
+      sends: 'Each message', sendsTo: (label: string) => label, sentPerSecond: 'Records per second', perSecond: (n: number) => `${count(n)} /s`, confirmed: 'Confirmed up to', record: (n: number) => `record ${count(n)}`, batch: 'Per batch', records: (n: number) => plural(n, 'record', 'records'), order: 'Order', sealOrder: 'as sealed, one after another' },
     missing: 'Not found among this site’s sources.', back: 'Back to the site',
     trends: {
       title: 'Trends of kept readings', range: 'Range', signals: 'Signals in this view',
@@ -182,7 +186,27 @@ export const en = {
       notStarted: (name: string) => `${name} did not start. The rest of the screen still works.`,
       packages: 'Each view is an installed visualiser package in its own sandbox. Settings · Packages adds or removes them.',
     },
-    kept: { log: 'Sealed log', here: 'this box', onBox: 'On this box', size: 'Size', room: 'Disk', measured: 'Measured', unmeasured: 'Not measured yet', bytes: (n: number) => bytes(n) },
+    kept: { log: 'Sealed log', here: 'this box', onBox: 'On this box', size: 'Size', room: 'Disk', measured: 'Measured', unmeasured: 'Not measured yet', bytes: (n: number) => bytes(n),
+      records: 'Records', holds: 'What it holds', chain: 'Chain', check: 'Check', head: 'Newest record', record: (n: number) => `record ${count(n)}`,
+      holdsFrom: (from: number) => (from === 1 ? 'every link holds' : `every link holds from record ${count(from)}`), empty: 'nothing sealed yet',
+      broken: (at: number, reason: string) => `The chain breaks at record ${count(at)}: ${reason}. Nothing has been changed; the records before it are as sealed.`, brokenShort: (at: number) => `breaks at record ${count(at)}`,
+      kinds: KEPT_KINDS },
+  },
+  writes: {
+    policy: (points: number) => `${plural(points, 'point', 'points')} may be written`,
+    approval: 'each write needs approval', noApprover: 'nobody may approve a write yet',
+    expire: (ms: number) => `requests expire after ${age(ms)}`,
+    sealed: 'every write is read back and sealed',
+    points: 'Writable points', waiting: 'Waiting for approval', last: 'Last writes',
+    limits: (min: number, max: number, step: number) => `${count(min)} to ${count(max)} · steps of at most ${count(step)}`,
+    asked: (by: string, at: string, expires: string) => `Asked by ${by} · ${at} · expires ${expires}`,
+    set: (address: string, value: number) => `Set ${address} to ${count(value)}`,
+    because: (reason: string) => `Why: ${reason}`, approveWhere: 'Approving is done by an approver through the write gateway; this page never writes.',
+    noneWaiting: 'Nothing is waiting for approval.', noneYet: 'No write yet.',
+    notKept: (n: number) => `${plural(n, 'more request', 'more requests')} waiting, not listed`,
+    none: 'No point may be written from this box. A write gateway on this box declares the points it may write.',
+    write: (source: string | null, address: string | null, value: number | null) => (source === null ? 'A write' : `${source} ${address ?? ''}${value === null ? '' : ` to ${count(value)}`}`),
+    outcomes: { rejected: 'refused at review', sent: 'sent', refused: 'refused by the device', not_sent: 'not sent', uncertain: 'sent, result unknown', confirmed: 'read back and confirmed', manual_check: 'a person must check the device' },
   },
   rules: {
     title: 'Rules', newByAsking: 'New rule by asking', changeByAsking: 'Change by asking',

@@ -1,12 +1,12 @@
 //! File and runtime-folder intake share one installed Browse port and the normal
 //! mapping review. Evidence is immutable; proposals never activate collection.
 use anyhow::{Context as _, Result, ensure};
-use kyubi_context::source_names::{Book, Capture, hash};
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter::ResourceKind,
     adapter_capabilities::{BrowseFactory, SourceDefinition},
     configuration::ConfigurationPolicy,
 };
+use kyubi_context::source_names::{Book, Capture, hash};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -467,8 +467,10 @@ mod polling_tests {
         async fn browse(
             &self,
             _: &SourceDefinition,
-        ) -> Result<Box<dyn kyubi_core::adapter_capabilities::Browse>, kyubi_core::SourceError>
-        {
+        ) -> Result<
+            Box<dyn kyubi_adapter_contract::adapter_capabilities::Browse>,
+            kyubi_core::SourceError,
+        > {
             panic!("an empty active names selection must not open a package")
         }
     }
