@@ -49,6 +49,18 @@ struct File {
     patterns: Selection,
     #[serde(default)]
     units: Selection,
+    #[serde(default)]
+    confirm: Confirm,
+}
+
+/// How the Tag names screen groups proposals (`[confirm]`).
+#[derive(serde::Deserialize, Default, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+struct Confirm {
+    /// A proposal's share of the evidence at or above this is Sure (Accept all); absent: the
+    /// pattern pack's high mark.
+    #[serde(default)]
+    sure_at: Option<f64>,
 }
 
 type Signature = Vec<(PathBuf, Option<SystemTime>, u64)>;
@@ -95,6 +107,7 @@ pub struct Tagged {
 pub struct Behaviour {
     patterns: Selection,
     units: Selection,
+    confirm: Confirm,
     minimum: Minimum,
     budget: std::num::NonZeroUsize,
     state: Mutex<State>,
@@ -226,6 +239,13 @@ impl Behaviour {
                 path.display()
             );
         }
+        if let Some(at) = file.confirm.sure_at {
+            anyhow::ensure!(
+                at > 0.0 && at <= 1.0,
+                "{}: [confirm] sure_at is a share of the evidence, above 0 and at most 1",
+                path.display()
+            );
+        }
         let profiler = Profiler::new(file.profiler, patterns.clone())
             .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         Ok(Arc::new(Self {
@@ -240,6 +260,7 @@ impl Behaviour {
             }),
             patterns: pattern_selection,
             units: unit_selection,
+            confirm: file.confirm,
             minimum: file.minimum_evidence,
             budget,
         }))
@@ -670,6 +691,17 @@ pub fn shown(row: &RawMappingRow, tagged: &Tagged, patterns_conflict: &str) -> S
 }
 
 impl Behaviour {
+    /// The share of the evidence at or above which a proposal is Sure: the site's `[confirm]
+    /// sure_at`, else the pattern pack's high mark.
+    pub fn sure_at(&self) -> f64 {
+        self.confirm.sure_at.unwrap_or_else(|| {
+            self.state
+                .lock()
+                .map(|s| s.patterns.data().thresholds.high_at)
+                .unwrap_or(1.0)
+        })
+    }
+
     /// The pack's words for clues that disagree.
     pub fn conflict_words(&self) -> String {
         self.state().patterns.data().wording.conflict.clone()

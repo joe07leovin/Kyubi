@@ -12,6 +12,11 @@ step_share = 0.1
 reset_share = 0.5
 level_gain = 0.05
 
+# The Tag names screen: a proposal whose share of the evidence is at least sure_at is Sure and is
+# accepted with the others in one step. Absent: the pattern pack's high mark (0.8 in process).
+[confirm]
+# sure_at = 0.8
+
 # Weakest evidence kind accepted, from the pattern pack's list. Empty accepts any kind.
 [minimum_evidence]
 any = ""
