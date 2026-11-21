@@ -198,3 +198,9 @@ Review round 1 (reviewer: the built screenshots still showed the old Kept):
   `<design>.built-<size>-<theme>.png` into docs/designs/v27, so a gate run refreshes them.
   Written for the laptop run (Cypress cannot be downloaded here); Cypress shoots at the
   browser's own scale (1 on most laptops), so pictures from it are half the pixels of these.
+
+Reviewer, 2026-11-21: read at each push (kyubi-trend depends only on the core and the profiler;
+used only by the screen role). Windows: fmt, clippy -D warnings and all tests of kyubi-trend,
+engine-api, front-door, profiler, role-screen; the 21 Vitest tests and tsc pass. The first
+screenshots were stale; the fresh ones show Trend and Latest in Kept as in the approved mock.
+Merged. Owed: the Cypress visualisers spec on the laptop against the fake-engine front door.
