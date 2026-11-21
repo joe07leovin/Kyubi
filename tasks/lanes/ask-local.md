@@ -68,6 +68,16 @@ Sentence 1 used 1.58 s evaluating its two prompts and 44.42 s generating 919 tok
 
 The initial server already received a JSON schema, but the shared provider transformation dropped the rule ID pattern. The local schema now retains the original ID constraint, limits test and assumption counts, and supports a separate refusal object. The response limit is 384 tokens per attempt. The chat stop list includes the Llama and ChatML end-of-turn tokens. llama.cpp's JSON grammar completes the entire envelope, including assumptions and tests.
 
+### Replay of the three reported failures
+
+A greedy replay on the original branch revision reproduced the original prompt and output token counts and all three final errors. All six outputs parsed as complete JSON envelopes. The model spent tokens inside the rule: it wrote optional windows, repeated the sentence inside assumptions and test inputs, and used sentence text as an expected result. On retry it copied the checker message into assumptions and, for the reactor and tank-level cases, into test fields. There was no trailing prose to remove. An end-of-turn stop alone cannot shorten those fields.
+
+| Sentence | Exact checker reason sent on retry | Cached tokens, initial / retry |
+| ---: | --- | ---: |
+| 1 | `The rule failed Kyubi's check: /inputs/input_1/hold_up_to: "80" does not match "^[0-9]+(\.[0-9]+)?(s|m|h|d)$"` | 0 / 166 |
+| 2 | `The rule failed Kyubi's check: /inputs/input_1/hold_up_to: "20" does not match "^[0-9]+(\.[0-9]+)?(s|m|h|d)$"` | 101 / 165 |
+| 3 | `The rule failed Kyubi's check: /id: "TK-201" does not match "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"` | 174 / 166 |
+
 ### Six held-out sentences, capped output
 
 All six are positive rules. No gold drafts were included in the prompts. Times are wall seconds per sentence, including the cold call and any retries. Tokens are totals from streamed usage across all six, including failed answers and cached input. The server used four CPU threads, one slot and greedy decoding. Some local build activity overlapped this run.
