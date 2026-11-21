@@ -2189,12 +2189,15 @@ dependencies = [
 name = "kyubi-ask"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "async-trait",
  "kyubi-core",
+ "kyubi-fs",
  "kyubi-process",
  "reqwest",
  "serde",
  "serde_json",
+ "sha2 0.11.0",
  "thiserror",
  "tokio",
  "toml",
