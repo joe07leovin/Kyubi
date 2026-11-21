@@ -7,6 +7,31 @@ Nothing new is built until the top five are FIXED.
 ## Critical gaps (owner 2026-11-18: shown in every report, never hidden)
 
 Core product:
+- [ ] Ask as one shared service (owner 2026-11-21: "yes that makes sense"). Today Ask lives inside
+  the rules role (kyubi-role-rules/src/rules_ask): only rules can use it. Needed: an Ask port
+  (provider profiles as data, the Drafter contract, slice of the model, limits, assumptions)
+  that rules, set-up (v27 ask-setup), model and naming plug into, built before the set-up Ask.
+  Plus the rule review screen from the live draft: For each / When / Only if / Do cards with the
+  asked sentence and the assumptions to confirm (docs/designs/v27/ask-rules-live.html, the real
+  Claude answer of 2026-11-21, 12.5 s); today's "plain words" view only rewords the YAML.
+  Speed (measured 2026-11-21, same sentence, 2 runs each): Opus high 10.6-12.4 s (today), Opus
+  low 5.6-10.6 s, Sonnet low 4.2-4.4 s, Haiku low 13.8-15.2 s with a failed check. Plan: Sonnet low
+  by default, one retry on Opus when the check fails, stream so the first card shows in 1-2 s.
+  Before switching: 20 varied sentences on each model, speed and correctness compared. Fault:
+  effort "high" is hard-coded in rules_ask/provider.rs; it belongs in the provider file.
+  Owner 2026-11-21: "we need offline model check as well, we need to tune cache". So the same
+  20-sentence check also runs (a) an offline model on CPU only (a local chat server such as
+  llama.cpp, through the existing local-chat provider; no GPU), with time and correctness on the
+  laptop and the Mac mini; (b) caching tuned and proven from the API's usage counts (cache read vs
+  written tokens per call): the fixed instructions and rule schema first and cached, the site's
+  model slice cached per site, only the sentence new; target: second and later calls read most
+  input from cache. Results table in the lane; the default provider is chosen from it.
+  Owner 2026-11-21: a small-parameter local model is the target, customised heavily. Now (A, no
+  training, CPU only): output forced to the rule schema by the local server's grammar; a few
+  approved rules from the same site as examples, picked by similarity; the smallest model slice
+  the sentence needs; the sentence test set as the yardstick. Later, in parallel (B, parked):
+  LoRA fine-tune on a rented GPU from the sentence-to-rule pairs A collects; the tuned model
+  runs on CPU at sites. B lifts the roadmap's "not training language models" line when started.
 - [ ] macOS is a real target in every lane (owner 2026-11-21: "everything is agnostic"). Missing:
   a .pkg (and .dmg) installer, a launchd service (the service host already covers the Windows
   service and systemd), Keychain as the secret and master-key store, macOS paths
