@@ -76,7 +76,7 @@ Touch kyubi-core or the contract crates; a second CUSUM, FFT or follower; depend
 |---|---|
 | 894aab40 | brief |
 | e63c5f2a | rows 1-3: `Profiler::observe_at` -> `Outcome` (findings, onset, sweep window); `maths::Maths` (Feed, take, look, budget, checkpoint); `MathsRecord` named kinds; config/maths.toml, `[profiler.checks]` |
-| (this) | load example, tutorial 037, Result |
+| (this) | load example, tutorial 038, Result |
 
 | Known signal (shipped settings) | Detected |
 |---|---|
