@@ -2189,7 +2189,6 @@ dependencies = [
 name = "kyubi-ask"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "async-trait",
  "kyubi-core",
  "kyubi-fs",
