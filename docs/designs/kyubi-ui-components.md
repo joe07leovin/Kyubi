@@ -85,10 +85,12 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   done, the current one marked (blued); done steps open to be changed. The current step alone
   fills the right under its place ("3 / 6 · Sources · in"), Back at the left of its foot and the
   way on ("Next: Tag names") at the right. Takes steps (id, title, state, line, open). Used: Set up.
+- **Brand**: Kyubi's mark (the frame's "K" in a thin square) and name, in the text colour so it
+  follows light and dark; for pages outside the frame. Used: first-run wizard (every step).
 - **ChoiceCards**: options compared side by side, one to pick: a native radio group drawn as
   tiles (title, a short flag such as "In use here", optional detail); a last dashed tile can name
   an option not in this version. Arrow keys move between them. Takes label, name, choices (id,
-  title, detail, flag), selected, later. Used: Set up (schemas).
+  title, detail, flag), selected, later. Used: Set up (schemas), first-run step 3 (where to start).
 - **AdapterCards**: adapters listed like packages in a package manager (v27): the package's own
   icon, name, version and installed state on one line, what it does, its tags; all from the
   package manifest; one marked at most. Takes label, cards (id, title, version, description,

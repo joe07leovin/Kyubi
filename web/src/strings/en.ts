@@ -138,7 +138,7 @@ export const en = {
   },
   // The v27 frame and screens (owner 2026-11-20): little text, labels, values and one action.
   shell: {
-    brand: 'Kyubi', home: 'Kyubi, all sites', crumb: 'Where you are', box: 'This box',
+    brand: 'Kyubi', mark: 'K', home: 'Kyubi, all sites', crumb: 'Where you are', box: 'This box',
     decisions: (n: number) => `${plural(n, 'decision', 'decisions')} waiting`,
   },
   settings: {
@@ -376,6 +376,24 @@ export const en = {
       explain: 'About 15 minutes. Kyubi reads only; nothing is written to the plant.',
       go: 'Set up a site',
       later: 'Later',
+      starts: 'Start from',
+      template: 'Start from a template',
+      templateLater: 'not in this version',
+      found: 'Found on your network',
+      foundSource: (source: string, n: number) => `${source} · ${plural(n, 'point', 'points')}`,
+      nothingFound: 'Nothing found yet',
+      networkLater: 'Searching the network for devices: not in this version. Sources you add are browsed for their points.',
+      ask: 'Ask Kyubi to help',
+      askDetail: 'say what you have',
+    },
+    why: {
+      code: 'the one-time code',
+      name: 'your name',
+      password: 'a password of at least 12 characters',
+      yourPassword: 'your password',
+      stored: 'the tick that the key is stored',
+      key: 'the key, still being made',
+      needs: (missing: readonly string[]) => `Still needs ${missing.join(', ')}.`,
     },
     signIn: {
       title: 'Sign in to finish set-up',

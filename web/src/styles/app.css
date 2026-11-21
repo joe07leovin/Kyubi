@@ -456,6 +456,11 @@ tr.row-warn td:first-child {
 /* The first-run wizard: the login column; the recovery key is the one large thing on its step. */
 .first-run form { display: flex; flex-direction: column; gap: var(--space-3); }
 .first-run .panel-head { display: block; }
+/* Kyubi's mark and name above every step; the mark is the frame's "K", in the text colour. */
+.brand-line { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-family: var(--font-heading); font-weight: var(--weight-strong); color: var(--text-primary); }
+.brand-mark { display: inline-grid; place-items: center; width: var(--control); height: var(--control); border: var(--rule) solid var(--text-primary); border-radius: var(--radius-sm); }
+.first-run .choice-cards { grid-template-columns: minmax(0, 1fr); }
+.step-why { margin: 0; align-self: center; }
 .stored-check input { accent-color: var(--accent-primary); }
 .recovery-key { font: var(--type-h2); font-family: var(--font-data); letter-spacing: 0.06em; margin: 0; overflow-wrap: anywhere; }
 .stored-check { display: flex; align-items: flex-start; gap: var(--space-2); min-height: var(--control); }

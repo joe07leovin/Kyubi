@@ -98,8 +98,12 @@ describe('design-system gate', () => {
       cy.intercept('POST', '/v1/first-run/admin', { statusCode: 200, body: { token: 'disposable-session', name: 'Anna' } });
       cy.intercept('POST', '/v1/first-run/recovery', { statusCode: 200, body: { key: 'K7QF-2M9X-VR4D-8HTL-PW3C' } });
       cy.intercept('POST', '/v1/first-run/finish', { statusCode: 200, body: { step: 'done' } });
-      const step = () => {
+      const t = en.firstRun;
+      // Kyubi's mark and name, one primary action, contrast, no sideways scroll; the built picture
+      // of the step at both small sizes (kept beside docs/designs/v27/install-wizard.html).
+      const step = (shot: string) => {
         cy.get('h1').should('be.visible');
+        cy.contains('.brand-line', en.shell.brand).should('be.visible');
         cy.get('main .btn').filter(':visible').should('have.length', 1);
         contrast();
         for (const viewport of [[1280, 720], [1366, 768]] as const) {
@@ -107,7 +111,21 @@ describe('design-system gate', () => {
           cy.document().then((doc) => {
             expect(doc.documentElement.scrollWidth, 'the page scrolls sideways').to.be.at.most(doc.documentElement.clientWidth);
           });
+          cy.screenshot(`install-wizard.built-${shot}-${String(viewport[0])}x${String(viewport[1])}-${theme}`, { capture: 'viewport', overwrite: true });
         }
+      };
+      // An open way on is the full primary colour, once its fade from closed has run.
+      const open = () => {
+        cy.contains('button', t.next).should('not.be.disabled').and('not.have.attr', 'aria-describedby').and(($button) => {
+          const style = getComputedStyle($button[0]);
+          expect(style.opacity, 'the open Next is not faded').to.equal('1');
+          const doc = $button[0].ownerDocument;
+          const probe = doc.createElement('span');
+          probe.style.backgroundColor = 'var(--accent-primary)';
+          doc.body.append(probe);
+          expect(style.backgroundColor, 'the open Next is the primary token').to.equal(getComputedStyle(probe).backgroundColor);
+          probe.remove();
+        });
       };
       cy.visit('/#/', {
         onBeforeLoad(win) {
@@ -116,19 +134,42 @@ describe('design-system gate', () => {
           win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null }));
         },
       });
-      cy.contains('h1', en.firstRun.admin.title);
-      step();
+      cy.intercept('POST', '/v1/look', (request) => {
+        if (JSON.stringify(request.body).includes('"setup_draft"')) {
+          // EXAMPLE source the set-up form browsed: twelve points found.
+          const found = Array.from({ length: 12 }, (_, i) => ({ channel: { address: `D:${String(100 + i)}`, encoding: 'u16' }, name: null, group: null }));
+          const press = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: [], found, test: null };
+          request.reply({ statusCode: 200, body: { view: 'd', draft: { site_name: null, schema: null, sources: [press], outputs: [], parts: {}, signed: null, changed: null } } });
+        }
+      });
+      cy.contains('h1', t.admin.title);
+      // Closed: it says why beside the button, not only by fading.
+      cy.contains('.step-why', t.why.needs([t.why.code, t.why.name, t.why.password])).should('be.visible');
+      cy.viewport(1280, 720);
+      cy.screenshot(`install-wizard.built-step1-why-1280x720-${theme}`, { capture: 'viewport', overwrite: true });
       cy.get('#first-run-code').type('4821-7736');
       cy.get('#first-run-name').type('Anna');
       cy.get('#first-run-password').type('correct horse battery', { log: false });
-      cy.contains('button', en.firstRun.next).click();
-      cy.contains('h1', en.firstRun.recovery.title);
+      cy.get('#first-run-password').blur();
+      open();
+      step('step1');
+      cy.contains('button', t.next).click();
+      cy.contains('h1', t.recovery.title);
       cy.contains('.recovery-key', 'K7QF-2M9X-VR4D-8HTL-PW3C');
-      step();
-      cy.contains('label', en.firstRun.recovery.stored).click();
-      cy.contains('button', en.firstRun.next).click();
-      cy.contains('h1', en.firstRun.site.title);
-      step();
+      cy.contains('.step-why', t.why.needs([t.why.stored])).should('be.visible');
+      cy.viewport(1280, 720);
+      cy.screenshot(`install-wizard.built-step2-why-1280x720-${theme}`, { capture: 'viewport', overwrite: true });
+      cy.contains('label', t.recovery.stored).click();
+      open();
+      step('step2');
+      cy.contains('button', t.next).click();
+      cy.contains('h1', t.site.title);
+      // The three starts: what the set-up form found, Ask, the template named as later; and Later.
+      cy.contains('.choice-card', t.site.found).should('contain.text', t.site.foundSource('press-1', 12));
+      cy.contains('.choice-card', t.site.ask);
+      cy.contains('.choice-later', t.site.template);
+      cy.contains('button', t.site.later);
+      step('step3');
     });
   }
 
