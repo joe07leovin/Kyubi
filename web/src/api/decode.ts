@@ -25,6 +25,7 @@ import type {
   Review,
   ScreenSettings,
   AdapterChoice,
+  TemplateChoice,
   FlowsView, WritesView, WritablePoint, WaitingWrite, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
@@ -373,6 +374,13 @@ export const setupChoices = object<SetupChoices>({
   schemas: list(object({ id: text, levels: list(text), example: text, in_use: flag })),
   adapters: list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }), presentation: nullable(presentation) })),
   collector: nullable(text),
+  templates: list(object<TemplateChoice>({
+    id: text, label: text, description: text, card: nullable(presentation), schema: nullable(text),
+    machine_kinds: list(object({ name: text, measures: list(text) })),
+    sources: list(text), outputs: list(text),
+    rules: list(object({ name: text, sentence: text })),
+    stack: list(text), samples: list(text),
+  })),
 });
 
 const draftChange = object({ by: text, at_ms: count });
@@ -385,7 +393,7 @@ const draftConnection = object<DraftConnection>({
 
 export const setupDraftView = object<SetupDraftView>({
   view: text,
-  draft: object({ site_name: nullable(text), schema: nullable(text), sources: list(draftConnection), outputs: list(draftConnection), parts: record(draftChange), signed: nullable(object({ by: text, at_ms: count, ok: flag, cause: nullable(text) })), changed: nullable(draftChange) }),
+  draft: object({ site_name: nullable(text), schema: nullable(text), template: nullable(text), stack: list(text), sources: list(draftConnection), outputs: list(draftConnection), parts: record(draftChange), signed: nullable(object({ by: text, at_ms: count, ok: flag, cause: nullable(text) })), changed: nullable(draftChange) }),
 });
 
 export const progress: Decoder<Progress> = (value, path) => {

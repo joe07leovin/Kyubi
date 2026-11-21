@@ -4,6 +4,7 @@ import { FixedField } from '../../components/FixedField';
 import { TextField } from '../../components/TextField';
 import { en } from '../../strings/en';
 import { StepFoot } from './StepPage';
+import { Templates } from './Templates';
 import { useDraftEdit } from './useDraftEdit';
 
 const t = en.setup;
@@ -35,12 +36,14 @@ export function NameStep({ view, typed, onType, reload, onDone, label }: {
   };
   const problem = edit.problem === t.badValue ? t.badName : edit.problem;
   const box = choices.kind === 'ready' ? choices.data.collector : null;
+  const templates = choices.kind === 'ready' ? choices.data.templates : [];
   return (
     <form className="step-form" onSubmit={save} aria-label={t.step.name}>
       <div className="field-grid field-grid-2">
         <TextField id="site-name" label={t.siteName} placeholder={t.example} value={value} error={problem} onChange={(v) => { edit.clear(); onType(v); }} />
         {box === null ? null : <FixedField label={t.thisBox}><span className="mono">{box}</span></FixedField>}
       </div>
+      {templates.length === 0 ? null : <Templates templates={templates} view={view} edit={edit} />}
       <StepFoot back={null} label={edit.busy ? t.saving : label} disabled={name === '' || edit.busy} />
     </form>
   );
