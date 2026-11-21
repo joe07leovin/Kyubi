@@ -86,4 +86,38 @@ in one file, Vitest and the Cypress design gate), the existing set-up Form.
   check; `python tools/affected.py` (rules 16).
 
 ## Result
-(builder fills in)
+(in progress; builder fills in at the end)
+
+Decisions taken without asking (the safer option each time):
+1. One program per platform carries the roles; the installer writes install.toml
+   (`[install] profile`) beside it and only that profile's roles register (reviewer agreed).
+   A file naming no profile stops the program with the reason; no file runs every role.
+2. The choices are the install profiles whose roles the build carries (profiles.toml, each
+   with an `about` line), worked out by tools/package_install.py at packaging time and written
+   into each installer as data. Defaults are data in places.toml: offered first edge-screen;
+   with nobody to ask (no terminal, silent, no role ticked) edge, the smallest role, which
+   opens no screen to the network, and the installer says so.
+3. Linux and macOS share one POSIX shell choice (packaging/common/choose-role.sh): KYUBI_ROLE
+   (refused in preinst/%pre before unpacking when not offered, exit 3; only [a-z0-9-] keys),
+   an upgrade keeps its role, a terminal is asked on /dev/tty (5 tries), else unattended.
+4. Windows keeps the role in its uninstall key for upgrades; `/S /ROLE=` unknown exits 3 in
+   .onInit before anything changes. "Open Kyubi" is offered only for a role that carries the
+   screen (`first_run_role` in places.toml), opening `first_run` (127.0.0.1:9470/first-run,
+   the front door's shipped loopback address). makensis runs with -WX.
+5. macOS: the pkg's choices are ordinary checkboxes (Installer has no radio group); several
+   ticked become the first role that carries all of theirs. Unsigned unless a Developer ID
+   Installer identity is passed (`--sign`).
+6. kyubi-host (reviewer, step 0): service managers and the self-updater left kyubi-bin; launchd
+   writes the daemon and a newsyslog rotation (same files and sizes as the Windows host);
+   macOS text is joined with '/' on every host (the reviewer's MSVC run caught backslashes).
+
+Not provable on this cloud box, listed:
+- Windows (laptop): run the installer by hand: welcome, role, install, finish with Open Kyubi;
+  `python packaging/tests/windows_check.py --installer <exe> --role everything` (refused role,
+  silent unattended role, reinstall with /ROLE keeps the data). The installer compiles here
+  with makensis -WX (tools/tests/test_install_roles.py).
+- macOS (Mac mini, and CI job macos-package on macos-15, which runs on a pull request or main):
+  build pkg and dmg, `sudo python3 packaging/tests/macos_check.py --pkg <pkg> --role central`,
+  and open Kyubi.dmg and walk the Installer's Customize page once by hand.
+- Linux: `packaging/tests/linux_check.py` on systemd machines (needs Podman); the role choice
+  itself runs here against a pseudo-terminal.
