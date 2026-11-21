@@ -8,7 +8,8 @@
 //!   first-run route answers 410.
 //! - `POST /v1/login` `{name, password}`: a session for the admin.
 //!
-//! Sessions are random tokens kept only as hashes in memory, at most `max_tokens`, for 12 hours.
+//! Sessions are random tokens kept only as hashes in memory, at most `max_tokens`, for
+//! `session_ms` (both in the front door settings).
 
 use crate::server::Shared;
 use axum::{
@@ -23,9 +24,6 @@ use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
 use std::sync::{Arc, Mutex};
 use subtle::ConstantTimeEq as _;
-
-/// How long a session lasts.
-const SESSION_MS: u64 = 12 * 60 * 60 * 1000;
 
 /// Whether `path` is one of these routes.
 pub(crate) fn is_route(path: &str) -> bool {
@@ -72,7 +70,13 @@ impl Door {
             .map(|s| s.caller.clone())
     }
 
-    fn open(&self, caller: Caller, now_ms: u64, most: usize) -> Result<String, Refused> {
+    fn open(
+        &self,
+        caller: Caller,
+        now_ms: u64,
+        most: usize,
+        last_ms: u64,
+    ) -> Result<String, Refused> {
         let mut raw = [0_u8; 32];
         getrandom::fill(&mut raw).map_err(|_| Refused::Unavailable)?;
         let token: String = raw.iter().map(|b| format!("{b:02x}")).collect();
@@ -86,7 +90,7 @@ impl Door {
         sessions.push(Session {
             hash,
             caller,
-            until_ms: now_ms.saturating_add(SESSION_MS),
+            until_ms: now_ms.saturating_add(last_ms),
         });
         Ok(token)
     }
@@ -212,6 +216,7 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
         Err(_) => return Refused::Request.into_response(),
     };
     let most = shared.settings.limits.max_tokens.get();
+    let last_ms = shared.settings.limits.session_ms.get();
     // The password hash takes a moment: off the async threads.
     let work = tokio::task::spawn_blocking(move || -> Result<Response, Refused> {
         let run = &door.first_run;
@@ -227,7 +232,7 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
                 let name = run
                     .create_admin(&b.code, &b.name, &b.password, wall_ms())
                     .map_err(Refused::Step)?;
-                let token = door.open(admin(&name, &role)?, now, most)?;
+                let token = door.open(admin(&name, &role)?, now, most, last_ms)?;
                 Ok(json(serde_json::json!({"token": token, "name": name})))
             }
             (Method::POST, "/v1/first-run/recovery") => {
@@ -252,7 +257,7 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
                 let name = run
                     .sign_in(&b.name, &b.password, wall_ms())
                     .map_err(Refused::Step)?;
-                let token = door.open(admin(&name, &role)?, now, most)?;
+                let token = door.open(admin(&name, &role)?, now, most, last_ms)?;
                 Ok(json(serde_json::json!({"token": token, "name": name})))
             }
             _ => Err(Refused::NotHere),

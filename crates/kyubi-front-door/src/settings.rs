@@ -50,6 +50,10 @@ pub enum StartError {
     #[error("TLS credential failed: {0}")]
     Credential(#[from] kyubi_core::credentials::CredentialError),
 }
+/// Twelve hours: a working day on one sign-in.
+fn session_ms() -> NonZeroU64 {
+    NonZeroU64::MIN.saturating_add(12 * 60 * 60 * 1000 - 1)
+}
 /// Every operational number is captured deployment data.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -84,8 +88,11 @@ pub struct Limits {
     pub max_people: NonZeroUsize,
     /// Maximum configured roles.
     pub max_roles: NonZeroUsize,
-    /// Maximum captured token bindings.
+    /// Maximum captured token bindings, and live sessions from sign-in.
     pub max_tokens: NonZeroUsize,
+    /// How long a session from the first-run wizard or sign-in lasts.
+    #[serde(default = "session_ms")]
+    pub session_ms: NonZeroU64,
     /// Maximum configured person/role identifier bytes.
     pub identity_bytes: NonZeroUsize,
     /// Maximum resolved token bytes.

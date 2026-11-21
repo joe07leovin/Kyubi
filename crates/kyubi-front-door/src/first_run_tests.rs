@@ -36,6 +36,10 @@ struct Box {
 }
 
 fn a_box(admin_role: Option<&str>) -> Box {
+    a_box_with(admin_role, None)
+}
+
+fn a_box_with(admin_role: Option<&str>, session_ms: Option<u64>) -> Box {
     let dir = tempfile::tempdir().unwrap();
     let keys = Arc::new(StoreKeys::with_rounds(
         dir.path().join("secrets"),
@@ -46,6 +50,9 @@ fn a_box(admin_role: Option<&str>) -> Box {
     settings.bind = "127.0.0.1:0".parse().unwrap();
     settings.identities = Vec::new();
     settings.admin_role = admin_role.map(|r| Name::new(r).unwrap());
+    if let Some(ms) = session_ms {
+        settings.limits.session_ms = std::num::NonZeroU64::new(ms).unwrap();
+    }
     let engine = FakeEngine::new(FakeSettings::bundled().unwrap()).unwrap();
     let app = Application::new(settings, engine.ports(), &NoSecrets)
         .unwrap()
@@ -304,4 +311,49 @@ fn an_admin_role_the_settings_do_not_have_is_refused() {
     assert!(settings.validate().is_err());
     settings.admin_role = Some(Name::new("operator").unwrap());
     assert!(settings.validate().is_ok());
+}
+
+#[tokio::test]
+async fn a_session_ends_after_session_ms() {
+    let b = a_box_with(Some("operator"), Some(20));
+    let code = b.run.new_code(now()).unwrap();
+    let (_, body) = call(
+        &b.app,
+        "POST",
+        "/v1/first-run/admin",
+        None,
+        &admin_body(&code, "Anna", PASSWORD),
+    )
+    .await;
+    let token = body["token"].as_str().unwrap().to_owned();
+    let (status, _) = call(
+        &b.app,
+        "POST",
+        "/v1/look",
+        Some(&token),
+        r#"{"operation":"health"}"#,
+    )
+    .await;
+    assert_eq!(status, 200);
+    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+    let (status, _) = call(
+        &b.app,
+        "POST",
+        "/v1/look",
+        Some(&token),
+        r#"{"operation":"health"}"#,
+    )
+    .await;
+    assert_eq!(status, 401);
+}
+
+#[test]
+fn the_session_length_is_a_setting_with_a_twelve_hour_default() {
+    let shipped = settings::Settings::bundled().unwrap();
+    assert_eq!(shipped.limits.session_ms.get(), 12 * 60 * 60 * 1000);
+    // A settings file from before this setting still loads, with the default.
+    let older =
+        include_str!("../../../config/front-door.toml").replace("session_ms = 43200000\n", "");
+    let read: settings::Settings = toml::from_str(&older).unwrap();
+    assert_eq!(read.limits.session_ms.get(), 12 * 60 * 60 * 1000);
 }

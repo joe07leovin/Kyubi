@@ -1,5 +1,5 @@
 # Install wizard: native installers ask the box's role, one browser first-run wizard
-Status: BRIEF (design owner-approved 2026-11-21: docs/designs/v27/install-wizard.html,
+Status: BUILT, waiting for review (design owner-approved 2026-11-21: docs/designs/v27/install-wizard.html,
 ?v=win|mac|lin|web; requested by the reviewer on the owner's behalf, 2026-11-21)
 
 Branch: main-work/install-wizard, from origin/main. Never push to main.
@@ -86,7 +86,84 @@ in one file, Vitest and the Cypress design gate), the existing set-up Form.
   check; `python tools/affected.py` (rules 16).
 
 ## Result
-(in progress; builder fills in at the end)
+Built on main-work/install-wizard.
+
+What a person can do now:
+- Install on Windows, Linux or macOS and answer one question, the box's role. The choices come
+  from crates/kyubi-bin/profiles.toml (each profile has an `about` line). Each installer writes
+  install.toml, and only that profile's roles run.
+- For a role with screens: the installer prepares the browser set-up (`kyubi first-run start`)
+  and starts the service. The browser then shows (1) first admin, with the one-time code,
+  (2) recovery key, shown once, print or save, "I have stored it" required, (3) set up a site,
+  or later. After that the box signs in with name and password; a front door token still works.
+- Remove Kyubi on any system and keep the data.
+
+How (new parts):
+- kyubi-host (step 0): the service managers (Windows service, systemd, launchd) and the
+  self-updater, out of kyubi-bin, chosen in main.rs; the architecture test holds the split.
+- kyubi-security::keys: the KeyProvider port, and StoreKeys, the provider that wraps the
+  master key with the credential store. kyubi-security::first_run: the code, the admin, the
+  recovery key, finish, sign-in.
+- kyubi-front-door: /v1/first-run, /v1/first-run/{admin,recovery,finish}, /v1/login and
+  in-memory sessions, open only with `admin_role`; kyubi-role-screen: `kyubi first-run start`.
+- kyubi-base: `kyubi run` with no source yet serves the roles' services alone (so a fresh box
+  shows the wizard). When the set-up gains a source it goes on into the full run in the same
+  process, the front door still serving: no exit, so no restart is counted and no alarm is
+  raised (reviewer's REDO of the first version, which ended as a failure). It looks for a change
+  with the collector's own signal (the set-up snapshot) at the collector's reload_interval_ms,
+  and prepares only when the snapshot moved; a half-edited set-up is said once and waited on.
+- web: src/api/firstRun.ts, src/features/auth/FirstRun.tsx; Login offers name and password.
+- packaging: packaging/common/choose-role.sh (Linux and macOS), preinst, NSIS pages,
+  packaging/macos/{preinstall,postinstall,uninstall.sh}, `package_install.py macos`.
+- Tutorial: docs/tutorials/install-wizard.md (the "from the checkout" part walked here with the
+  stated output; the installer parts are for the laptop and the Mac mini).
+- Screenshots: docs/designs/v27/install-wizard.built-step{1,2,3}-{1280x720,1366x768}-{light,dark}.png.
+
+More decisions (the safer option each time):
+7. The one-time code is always required, not only on headless installs: an installer cannot
+   reliably tell who opens the browser. Windows shows it on the finish page, macOS writes it to
+   the installer log, Linux prints it.
+8. The wizard runs on the front door's shipped loopback address (127.0.0.1:9470). The front
+   door refuses a network address without TLS and configured identities. A box with no browser
+   is reached with an SSH tunnel (printed by the Linux installer). Opening it to the network
+   with TLS belongs to the TLS / certificates work, not this lane.
+9. The first admin gets the `operator` role from the shipped settings (`admin_role`).
+   Sessions are memory only (`session_ms`, 12 hours by default, and at most `max_tokens`,
+   both front door settings), so a restart asks to sign in again.
+   More people, and an "admin" role of its own, belong to Settings (later).
+10. The recovery key can be asked for again until set-up finishes, each new key replacing the
+    last. A browser that lost the page is not stuck; the replaced key stops opening the data.
+11. Password hash: PBKDF2-HMAC-SHA256, 600,000 rounds (ring, already a dependency; no new
+    crate). Recovery wrap: PBKDF2 210,000 rounds + ChaCha20-Poly1305. The master key is made
+    now and kept in the store; encryption at rest will use it.
+12. In the wizard, the step count sits above the title and the title is the focal point. The
+    design drew them on one row with the title pushed right. The login column stays centred, as
+    the existing login page is.
+
+Proof (rules 14):
+- Code single use, expiry, 5-try lock, a new code lifting it, constant-time compare
+  (kyubi-security first_run tests). The wizard can't re-run: every route answers 410, a second
+  admin is refused, and `first-run start` says "set-up is finished" (front-door
+  first_run_tests, kyubi-bin tests/first_run_cli.rs with the real program).
+- Hostile input: names (scripts, control characters, 65 characters), short or long or
+  control-character passwords, malformed codes, bad JSON, unknown fields, 100 KB bodies,
+  queries, wrong methods. Roles with newlines or patterns, or not offered, are refused in
+  preinst, %pre, NSIS .onInit and macOS preinstall (tools/tests/test_install_roles.py, 17 tests,
+  including a real pseudo-terminal).
+- Keys: the recovery key never in the store, a replaced key no longer opens, wrong shapes refused
+  (keys tests).
+- Uninstall keeps data: windows_check.py (silent uninstall; reinstall with /ROLE keeps the
+  data), macos_check.py (uninstall.sh keeps it, --delete-data removes it), deb/rpm postrm
+  (linux_check.py remove step).
+- A real browser against the real program walked all three steps here (Playwright);
+  `python3 tools/checks.py web` passes, with the wizard in the Cypress design gate in light and
+  dark.
+
+Still for the laptop and the Mac mini (unchanged from above): the Windows installer by hand and
+windows_check.py --role everything; the macOS CI job / macos_check.py and the Installer's
+Customize page by hand; linux_check.py on systemd machines.
+
+Proof (rule 16): below.
 
 Decisions taken without asking (the safer option each time):
 1. One program per platform carries the roles; the installer writes install.toml
