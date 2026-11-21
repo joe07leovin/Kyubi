@@ -44,6 +44,32 @@ pub struct WalConfig {
     pub(crate) read_policy: kyubi_adapter_contract::configuration::StoragePolicy,
     /// Owners of kinds the core does not open, for frames sealed before open records.
     pub(crate) owners: kyubi_core::KindOwners,
+    /// Encryption at rest: records are encrypted, then sealed; read records are opened.
+    pub(crate) cipher: Option<Arc<dyn RecordCipher>>,
+}
+
+/// Encryption at rest, as the log sees it (kyubi-security's key ring implements it). The writer
+/// encrypts each record before it is sealed; a reader given one opens each record after the
+/// chain is verified. A reader without one returns records as sealed (to verify or copy).
+pub trait RecordCipher: Send + Sync {
+    /// `record` encrypted for `log`.
+    ///
+    /// # Errors
+    /// Why it was not encrypted.
+    fn encrypt(
+        &self,
+        log: &LogId,
+        record: &kyubi_core::Record,
+    ) -> Result<kyubi_core::Record, String>;
+    /// `record` opened when it is encrypted; any other record as it is.
+    ///
+    /// # Errors
+    /// A missing or wrong key, or changed bytes: never a guess.
+    fn decrypt(
+        &self,
+        log: &LogId,
+        record: &kyubi_core::Record,
+    ) -> Result<kyubi_core::Record, String>;
 }
 
 impl fmt::Debug for WalConfig {
@@ -94,6 +120,7 @@ impl WalConfig {
             clock: system_clock(),
             read_policy: policy,
             owners: kyubi_core::KindOwners::default(),
+            cipher: None,
         })
     }
 
@@ -131,6 +158,12 @@ impl WalConfigBuilder {
     /// sealed before open records then read with their exact site.
     pub fn owners(mut self, owners: kyubi_core::KindOwners) -> Self {
         self.0.owners = owners;
+        self
+    }
+
+    /// Encrypt records at rest with `cipher`, and open them when reading.
+    pub fn cipher(mut self, cipher: Arc<dyn RecordCipher>) -> Self {
+        self.0.cipher = Some(cipher);
         self
     }
 

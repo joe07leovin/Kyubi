@@ -113,6 +113,17 @@ impl Envelope {
         Self::seal(id, prev_hash, record).verified(stored)
     }
 
+    /// The same envelope with its record opened (decrypted at rest): id, previous hash, hash and
+    /// site stay the sealed ones, so positions and the chain head read the same. Its hash covers
+    /// the sealed record, not `record`: re-verifying needs the sealed envelope, which readers
+    /// without a key return.
+    pub fn opened(&self, record: Record) -> Self {
+        Self {
+            record,
+            ..self.clone()
+        }
+    }
+
     fn verified(self, stored: Hash32) -> Result<Self, EnvelopeError> {
         if self.hash == stored {
             Ok(self)

@@ -195,4 +195,4 @@ owner = "kyubi-core"
 code = 36
 name = "Encrypted"
 owner = "kyubi-security"
-logs = ["raw", "derived", "mapping", "write", "rules", "definitions", "access"]
+logs = ["any"]

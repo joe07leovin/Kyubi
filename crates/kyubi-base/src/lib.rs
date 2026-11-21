@@ -12,6 +12,7 @@ mod cert;
 pub mod channels;
 mod site_settings;
 // Clap turns doc comments into help text, so documenting every field would change the help.
+pub mod at_rest;
 #[allow(missing_docs)]
 pub mod cli;
 pub mod connections;

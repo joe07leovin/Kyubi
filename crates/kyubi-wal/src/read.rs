@@ -319,6 +319,8 @@ pub(crate) struct AlarmTarget {
     pub(crate) clock: Clock,
     pub(crate) policy: kyubi_adapter_contract::configuration::StoragePolicy,
     pub(crate) owners: kyubi_core::KindOwners,
+    /// Encryption at rest: replayed records are opened with it.
+    pub(crate) cipher: Option<Arc<dyn crate::config::RecordCipher>>,
 }
 
 /// Streams envelopes `from..=head` of a snapshot, read on the blocking pool
@@ -353,7 +355,21 @@ impl Stream for ReplayStream {
                     storage.as_ref(),
                     &snapshot,
                     from,
-                    &mut |envelope| tx.blocking_send(Ok(envelope)).is_ok(),
+                    &mut |envelope: Envelope| {
+                        let item = match &target.cipher {
+                            None => Ok(envelope),
+                            Some(cipher) => cipher
+                                .decrypt(&target.log, envelope.record())
+                                .map(|record| envelope.opened(record))
+                                .map_err(|reason| {
+                                    LogStoreError::Storage(Box::new(crate::WalError::Cipher(
+                                        reason,
+                                    )))
+                                }),
+                        };
+                        let opened = item.is_ok();
+                        tx.blocking_send(item).is_ok() && opened
+                    },
                     target.policy,
                     &target.owners,
                 );
