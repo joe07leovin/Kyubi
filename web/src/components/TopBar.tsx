@@ -1,3 +1,4 @@
+import { Brand } from './Brand';
 import { en } from '../strings/en';
 
 export interface Crumb {
@@ -13,7 +14,7 @@ export interface Crumb {
 export function TopBar({ crumb, box, askOpen, onAsk }: { readonly crumb: readonly Crumb[]; readonly box: string | null; readonly askOpen: boolean; readonly onAsk: () => void }) {
   return (
     <header className="top-bar">
-      <a className="brand" href="#/" aria-label={en.shell.home}>{en.shell.brand}</a>
+      <a className="brand" href="#/" aria-label={en.shell.home}><Brand /></a>
       <nav className="crumb" aria-label={en.shell.crumb}>
         <ol>
           {crumb.map((part) => (

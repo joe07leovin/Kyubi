@@ -26,6 +26,15 @@ function contrast() {
   });
 }
 
+// The owner's logo (docs/designs/logo): the file for the theme, shown, never recoloured.
+function logo(theme: string) {
+  cy.get('.brand-logo').filter(':visible').first().should(($logo) => {
+    const image = getComputedStyle($logo[0]).backgroundImage;
+    expect(image, 'the logo file for the theme').to.match(new RegExp(`kyubi-${theme}[^/]*\\.svg`));
+    expect($logo[0].getBoundingClientRect().height, 'the logo is drawn').to.be.greaterThan(0);
+  });
+}
+
 beforeEach(() => { cy.viewport(1440, 1000); reviewClock(); });
 
 describe('design-system gate', () => {
@@ -81,6 +90,7 @@ describe('design-system gate', () => {
         cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
         cy.reload();
         cy.get('html').should('have.attr', 'data-theme', theme);
+        logo(theme);
         cy.get('[data-visualiser="trend"]').should('have.attr', 'data-state', 'ready');
         cy.get('[data-visualiser="table"]').should('have.attr', 'data-state', 'ready');
         cy.get('select').select(1);
@@ -125,6 +135,7 @@ describe('design-system gate', () => {
       const step = (shot: string) => {
         cy.get('h1').should('be.visible');
         cy.contains('.brand-line', en.shell.brand).should('be.visible');
+        logo(theme);
         cy.get('main .btn').filter(':visible').should('have.length', 1);
         contrast();
         for (const viewport of [[1280, 720], [1366, 768]] as const) {

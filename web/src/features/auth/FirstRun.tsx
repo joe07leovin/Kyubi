@@ -57,7 +57,7 @@ export function FirstRun({ start, fetcher, onDone }: {
 function Page({ step, title, explain, children }: { readonly step: number | null; readonly title: string; readonly explain: string; readonly children: ReactNode }) {
   return (
     <main className="login first-run">
-      <Brand />
+      <p className="brand-head"><Brand named /></p>
       <section className="panel" aria-labelledby="first-run-title">
         <div className="panel-head">
           {step === null ? null : <p className="caption">{t.of(step)}</p>}

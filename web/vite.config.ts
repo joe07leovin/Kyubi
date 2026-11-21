@@ -36,6 +36,8 @@ export default defineConfig({
     },
   }],
   base: '/',
+  // The logo is bundled from docs/designs/logo, where the owner keeps it.
+  server: { fs: { allow: ['.', '../docs/designs/logo'] } },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

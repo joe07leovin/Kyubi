@@ -59,7 +59,7 @@ Web front door: http://127.0.0.1:9470/
 
 Open http://127.0.0.1:9470/first-run in a browser.
 
-Every step has Kyubi's mark and name at the top. While Next is closed, the line beside it says
+Every step has Kyubi's logo, the fox, and its name at the top. While Next is closed, the line beside it says
 what is still missing ("Still needs the one-time code, your name, ...").
 
 1. **1 of 3 · Make the first admin.** Type the one-time code, your name and a password of at

@@ -1,15 +1,15 @@
 import { en } from '../strings/en';
 
 /**
- * Kyubi's mark and name, for pages outside the frame (the first-run wizard): the same "K" the
- * frame's top bar carries in v27, drawn in the text colour so it follows the light and dark
- * themes.
+ * The owner's logo, the whole fox (docs/designs/logo), drawn from the logo files themselves by
+ * the stylesheet, the light or dark file following the theme; never recoloured. `named` adds the
+ * name beside it (the first-run wizard); in the top bar the link around it carries the name.
  */
-export function Brand() {
+export function Brand({ named = false }: { readonly named?: boolean }) {
   return (
-    <p className="brand-line">
-      <span className="brand-mark" aria-hidden="true">{en.shell.mark}</span>
-      <span className="brand-name">{en.shell.brand}</span>
-    </p>
+    <span className="brand-line">
+      <span className="brand-logo" aria-hidden="true" />
+      {named ? <span className="brand-name">{en.shell.brand}</span> : null}
+    </span>
   );
 }

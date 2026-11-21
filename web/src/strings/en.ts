@@ -141,7 +141,7 @@ export const en = {
   },
   // The v27 frame and screens (owner 2026-11-20): little text, labels, values and one action.
   shell: {
-    brand: 'Kyubi', mark: 'K', home: 'Kyubi, all sites', crumb: 'Where you are', box: 'This box',
+    brand: 'Kyubi', home: 'Kyubi, all sites', crumb: 'Where you are', box: 'This box',
     decisions: (n: number) => `${plural(n, 'decision', 'decisions')} waiting`,
   },
   settings: {

@@ -24,9 +24,9 @@ no Rust is touched.
    list the form uses: each source and the points its browse found, "press-1 · 12 points"), or
    "Nothing found yet" with why. Ask opens the set-up form with the Ask panel open (the
    viewer's saved `askOpen`, the same switch as the top bar's Ask).
-2. Brand (web/src/components/Brand.tsx, added to kyubi-ui-components.md): the frame's "K" mark
-   in a thin square, with the name, in the text colour (light and dark); at the top of every
-   step, including "Sign in to finish set-up".
+2. Brand (web/src/components/Brand.tsx, in kyubi-ui-components.md): the owner's logo with the
+   name, at the top of every step including "Sign in to finish set-up"; the logo alone in the
+   top bar.
 3. Next on steps 1–2 (and the sign-in form): open, it is the plain primary button (the primary
    token, as on step 3); closed, a line beside it says what is missing ("Still needs the
    one-time code, your name, a password of at least 12 characters."), tied to the button by
@@ -54,10 +54,13 @@ no Rust is touched.
   owner's layout rule: keep the region, say it is not there), not choosable. ChoiceCards puts
   that tile last, so the order is Found, Ask, Template, not the design's Template, Found, Ask:
   the two working starts come first and no new pattern is drawn.
-- **The mark.** There is no logo file in web/ (searched for svg, png, ico, logo, brand); the v27
-  designs mark Kyubi with a "K" (kyubi.css `.brand`, first-run.html). Safer than inventing a
-  logo: the same "K" and the name, drawn in the text colour. A real logo file replaces the
-  letter in one place (Brand.tsx).
+- **The mark** (review round 1: the owner's logo, docs/designs/logo, replaces the first "K"
+  box). Brand shows the whole fox, small (control height), from kyubi-light.svg or
+  kyubi-dark.svg by the theme, never recoloured; the files are bundled from docs/designs/logo
+  by the stylesheet (`url()`), so no copy of the drawing is in code. It heads every wizard step
+  with the name beside it, and replaces the word "Kyubi" in the top bar (the home link keeps
+  its accessible name, "Kyubi, all sites"). Vite's dev server may read that one folder
+  (`server.fs.allow`).
 - **No arrow in "Set up a site →".** The label stays without the arrow (words file, existing
   string); the design system keeps decoration out of action labels.
 
@@ -88,7 +91,7 @@ docs/designs/v27):
 | 3 | Template / Found (MQTT broker, S7 PLC) / Ask, "Set up a site →" | install-wizard.built-step3-1280x720-light.png: Found (EXAMPLE press-1 · 12 points) / Ask / Template "not in this version"; Later and "Set up a site" |
 
 Differences kept on purpose (see Decisions): the order of the starts, no invented network
-results, the "K" mark, no arrow. The design shows the wizard inside a mock browser frame at a
+results, no arrow. The design shows the wizard inside a mock browser frame at a
 smaller scale; the built page is the real column (login width) with the brand above.
 
 Check output:
@@ -118,3 +121,15 @@ Check output:
 
 Not covered (for the reviewer): the Cypress gate itself (laptop run); network discovery and
 templates (not in Kyubi; see Decisions).
+
+Review round 1 (reviewer: the "K" box is not our mark):
+- Merged origin/main (visualisers merged). Brand now draws the owner's logo from
+  docs/designs/logo (see Decisions, "The mark"), in the wizard header and the top bar.
+- Cypress gate: the logo shown is the theme's file and is drawn, on each wizard step and in
+  the top bar of the Kept shots.
+- Pictures refreshed: install-wizard.built-* (16) and site-kept.built-* (4, the top bar);
+  the other screens' built pictures show the old word in the top bar until their gate run.
+- Vitest: 26 files, 170 passed, 4 skipped; lint, tsc (app and cypress), build clean.
+- Affected run after the merge (80 s): changed files 34, touched crates 0; fmt ok,
+  architecture ok, web: tsc, lint, build clean, Vitest 26 files 170 passed | 4 skipped; the
+  only failure again the missing Cypress binary (gate runs on the laptop).

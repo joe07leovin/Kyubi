@@ -154,6 +154,8 @@
   --row: 32px;
   --control: 28px;
   --nav-rail: 64px;
+  /* The logo's box: its drawing is 1312 x 1199, shown at the control height. */
+  --logo-width: 31px;
   --rail-item: 52px;
   --header-height: 44px;
   --icon: 16px;
