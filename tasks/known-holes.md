@@ -7,6 +7,11 @@ Nothing new is built until the top five are FIXED.
 ## Critical gaps (owner 2026-11-18: shown in every report, never hidden)
 
 Core product:
+- [ ] Rules runtime host (2026-11-21): rules are drafted (Ask), proposed, approved and sealed
+  (rules API), but nothing runs approved rules against live readings yet, so firing, "now" and
+  "would have fired" stay empty and the Rules screen says so. Needed: a host that loads the rule
+  book's approved, running versions into the rules engine, feeds it the readings, seals results
+  and notifications, and replays a draft over past data. Pilot-critical (M3 rules).
 - [ ] Ask as one shared service (owner 2026-11-21: "yes that makes sense"). Today Ask lives inside
   the rules role (kyubi-role-rules/src/rules_ask): only rules can use it. Needed: an Ask port
   (provider profiles as data, the Drafter contract, slice of the model, limits, assumptions)
