@@ -9,8 +9,10 @@ use anyhow::Context as _;
 use kyubi_security::release::{Checked, Version, hash_capped};
 use serde::{Deserialize, Serialize};
 
-/// The state file, in the program folder.
-pub const STATE: &str = "update-state.json";
+/// The folder of the update state, in the program folder: the one place under it the service
+/// itself may write (the systemd unit lists it), so a start can record a trial.
+pub const STATE_DIR: &str = "update";
+const STATE: &str = "state.json";
 /// The folder of staged versions, in the program folder.
 pub const VERSIONS: &str = "versions";
 const STAGING: &str = ".staging";
@@ -89,7 +91,7 @@ impl Places {
     }
 
     pub fn state_file(&self) -> PathBuf {
-        self.root.join(STATE)
+        self.root.join(STATE_DIR).join(STATE)
     }
 
     /// The program file of a slot.
@@ -117,6 +119,7 @@ impl Places {
 
     /// Replace the state in one step: a kill leaves the old state or the new one, never half.
     pub fn save(&self, state: &State) -> anyhow::Result<()> {
+        kyubi_fs::create_dir_durable(&self.root.join(STATE_DIR))?;
         kyubi_base::mapping_export::write_atomically(
             &self.state_file(),
             &serde_json::to_vec_pretty(state)?,

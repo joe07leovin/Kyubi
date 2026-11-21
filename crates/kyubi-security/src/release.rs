@@ -177,28 +177,22 @@ pub struct Checked {
     pub program: PathBuf,
 }
 
-/// Check the release in `folder` for this machine, against the running version.
-pub fn check(
-    folder: &Path,
-    trust: &Trust,
-    platform: &str,
-    running: Version,
-    allow_downgrade: bool,
-) -> Result<Checked, Refused> {
+/// The manifest in `folder`, once its signature verifies against a trusted key. Nothing in it
+/// is believed before that, so a download may use it to fetch the program it names.
+pub fn signed_manifest(folder: &Path, trust: &Trust) -> Result<Manifest, Refused> {
     if trust.keys.is_empty() {
         return Err(Refused::NoTrustedKey);
     }
     let manifest_bytes = read_capped(&folder.join(MANIFEST), trust.manifest_bytes, "the manifest")?;
-    let signature = match read_capped(
+    if !folder.join(SIGNATURE).exists() {
+        return Err(Refused::Unsigned);
+    }
+    let signature = read_capped(
         &folder.join(SIGNATURE),
         SIGNATURE_BYTES as u64,
         "the signature",
-    ) {
-        Err(Refused::Unreadable(_)) if !folder.join(SIGNATURE).exists() => {
-            return Err(Refused::Unsigned);
-        }
-        other => other?,
-    };
+    )
+    .map_err(|_| Refused::BadSignature)?;
     if signature.len() != SIGNATURE_BYTES {
         return Err(Refused::BadSignature);
     }
@@ -213,6 +207,27 @@ pub fn check(
     }
     let manifest: Manifest = serde_json::from_slice(&manifest_bytes)
         .map_err(|e| Refused::Unreadable(format!("the manifest: {e}")))?;
+    if !plain_name(&manifest.program) {
+        return Err(Refused::Unreadable(format!(
+            "program {:?} is not a plain file name",
+            manifest.program
+        )));
+    }
+    if manifest.size > trust.program_bytes {
+        return Err(Refused::TooBig("the program"));
+    }
+    Ok(manifest)
+}
+
+/// Check the release in `folder` for this machine, against the running version.
+pub fn check(
+    folder: &Path,
+    trust: &Trust,
+    platform: &str,
+    running: Version,
+    allow_downgrade: bool,
+) -> Result<Checked, Refused> {
+    let manifest = signed_manifest(folder, trust)?;
     if manifest.platform != platform {
         return Err(Refused::OtherPlatform {
             found: manifest.platform,
@@ -224,15 +239,6 @@ pub fn check(
             found: manifest.version,
             running,
         });
-    }
-    if !plain_name(&manifest.program) {
-        return Err(Refused::Unreadable(format!(
-            "program {:?} is not a plain file name",
-            manifest.program
-        )));
-    }
-    if manifest.size > trust.program_bytes {
-        return Err(Refused::TooBig("the program"));
     }
     let program = folder.join(&manifest.program);
     let (size, digest) = hash_capped(&program, trust.program_bytes)?;

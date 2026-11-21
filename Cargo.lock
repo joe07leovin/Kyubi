@@ -2247,6 +2247,7 @@ dependencies = [
  "kyubi-role-workbook",
  "kyubi-security",
  "kyubi-wal",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2 0.11.0",

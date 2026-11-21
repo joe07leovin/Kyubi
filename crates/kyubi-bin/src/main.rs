@@ -12,6 +12,9 @@ fn main() -> std::process::ExitCode {
     if service::requested(&args) {
         return service::main(args);
     }
+    if update::requested(&args) {
+        return update::main(args);
+    }
     let roles: Vec<Box<dyn kyubi_base::role::Role>> = vec![
         #[cfg(feature = "central")]
         Box::new(kyubi_role_central::Central),
