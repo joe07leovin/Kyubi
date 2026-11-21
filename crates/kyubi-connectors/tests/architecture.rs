@@ -16,6 +16,8 @@ const BIN: &str = "kyubi-bin";
 const BASE: &str = "kyubi-base";
 /// The host around the program: the service managers and the self-updater.
 const HOST: &str = "kyubi-host";
+/// Ask: the shared sentence-to-draft service every role uses.
+const ASK: &str = "kyubi-ask";
 const FS: &str = "kyubi-fs";
 const SECURITY: &str = "kyubi-security";
 const CONFIG: &str = "kyubi-config";
@@ -245,6 +247,7 @@ fn workspace_has_the_expected_crates() {
             &BIN,
             &BASE,
             &HOST,
+            &ASK,
             &FS,
             &COMMAND,
             &SECURITY,
@@ -901,4 +904,20 @@ fn the_host_knows_no_role_or_base_and_the_program_stays_thin() {
             }
         }
     }
+}
+
+/// Ask is shared below the roles: it knows no role and not the base, so rules, set-up, model
+/// and naming all plug into the same port.
+#[test]
+fn ask_is_shared_below_the_roles() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let ask = normal_closure(&meta, &ws[ASK].id);
+    assert!(!ask.contains(BASE), "{ASK} depends on {BASE}");
+    let roles: Vec<_> = ws
+        .values()
+        .filter(|p| role_package(p) && ask.contains(p.name.as_str()))
+        .map(|p| p.name.to_string())
+        .collect();
+    assert!(roles.is_empty(), "{ASK} depends on role {roles:?}");
 }

@@ -1,0 +1,16 @@
+# Claude Sonnet through the Messages API, at low effort: the fast first try. When its answer
+# fails Kyubi's check, the site's fallback provider (Opus) is asked once more.
+protocol = "messages"
+url = "https://api.anthropic.com/v1/messages"
+api_version = "2026-10-21"
+beta = ["server-side-fallback-2026-07-01"]
+fallbacks = "default"
+constrained = false
+model = "claude-sonnet-5-5"
+effort = "low"
+cache_ttl = "5m"
+stream = true
+slice = "site"
+credential = "env:ANTHROPIC_API_KEY"
+credential_bytes = 4096
+max_tokens = 16000

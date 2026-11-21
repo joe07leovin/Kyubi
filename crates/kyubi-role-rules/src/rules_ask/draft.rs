@@ -1,11 +1,12 @@
 use super::slice::{Action, Limits, Slice};
 use anyhow::{Result, anyhow, bail};
+use kyubi_ask::{Asked, Drafter, Partial, Request};
 use kyubi_rules_lang::{
     document::{Document, Kind, Limits as DocumentLimits},
     expression::{Expression, parse},
     pack::Pack,
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub const INSTRUCTIONS: &str = concat!(
@@ -18,32 +19,6 @@ pub const INSTRUCTIONS: &str = concat!(
     "This is a shape example only. Replace its names, thresholds and durations with grounded values.\n",
     r#"{"rule":{"schema":"kyubi.rule/v1","id":"hot-pump","version":1,"about":"High temperature","owner":"role:operator","scope":{"for_each":{"kind":"pump"}},"inputs":{"input_1":{"of":"this","measure":"temperature","unit":"Cel","quality":"good","hold_up_to":"10s"}},"when":[{"on_change":["input_1"]}],"result":{"name":"high temperature","kind":"flag","condition":"input_1 > 80"},"tests":"rules/hot-pump.test.yaml"},"assumptions":["Hold the last good sample for ten seconds."],"tests":[{"name":"above threshold","inputs":{"input_1":[85]},"expected":true}]}"#,
 );
-
-#[derive(Serialize)]
-pub struct Request<'a> {
-    pub instructions: &'static str,
-    pub schema: &'a Value,
-    pub context: &'a Slice,
-    pub sentence: &'a str,
-    pub correction: Option<&'static str>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Failure {
-    #[error("The drafting provider declined this request")]
-    Refused,
-    #[error("The drafting provider cut off its answer")]
-    CutOff,
-    #[error("The drafting provider is unavailable")]
-    Unavailable,
-    #[error("The drafting provider returned an invalid answer")]
-    Invalid,
-}
-
-#[async_trait::async_trait]
-pub trait Drafter {
-    async fn draft(&self, request: &Request<'_>) -> Result<String, Failure>;
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -159,13 +134,17 @@ fn schema(slice: &Slice, pack: &Pack) -> Result<Value> {
     }))
 }
 
+/// Draft a checked rule for `sentence` from the providers in order (the first, then once on the
+/// next when the check still fails), with the site's approved `examples` most like it.
 pub async fn draft(
-    provider: &dyn Drafter,
+    providers: &[&dyn Drafter],
     slice: &Slice,
     sentence: &str,
     limits: &Limits,
     pack: &Pack,
-) -> Result<Checked> {
+    examples: &[Value],
+    partial: Partial<'_>,
+) -> Result<Asked<Checked>> {
     if !slice
         .readings
         .iter()
@@ -174,40 +153,96 @@ pub async fn draft(
         bail!("The matching equipment has no confirmed reading with a unit in the rules pack");
     }
     let schema = schema(slice, pack)?;
-    let mut request = Request {
+    let output = constrained_schema(&schema, slice);
+    let site = serde_json::to_value(slice)?;
+    let request = Request {
         instructions: INSTRUCTIONS,
+        frozen_schema: Kind::Rule.schema(),
+        site: &site,
         schema: &schema,
-        context: slice,
+        output_schema: Some(&output),
         sentence,
+        examples,
         correction: None,
     };
-    for _ in 0..=limits.retries {
-        if kyubi_process::encode_bounded(&request, limits.request_bytes).is_err() {
-            bail!("Draft request exceeds its configured byte limit");
-        }
-        let answer = tokio::time::timeout(
-            std::time::Duration::from_secs(limits.timeout_seconds),
-            provider.draft(&request),
-        )
-        .await
-        .map_err(|_| Failure::Unavailable)?;
-        match answer {
-            Ok(text) if text.len() <= limits.response_bytes => {
-                match check(&text, slice, limits, pack) {
-                    Ok(checked) => return Ok(checked),
-                    Err(reason) => request.correction = Some(reason),
-                }
-            }
-            Ok(_) | Err(Failure::Invalid) => {
-                request.correction = Some("Return one bounded JSON answer.")
-            }
-            Err(reason) => return Err(reason.into()),
+    let ask_limits = kyubi_ask::Limits {
+        request_bytes: limits.request_bytes,
+        response_bytes: limits.response_bytes,
+        timeout_seconds: limits.timeout_seconds,
+        retries: limits.retries,
+    };
+    kyubi_ask::ask(
+        providers,
+        &request,
+        &ask_limits,
+        |text| check(text, slice, limits, pack),
+        partial,
+    )
+    .await
+    .map_err(|error| anyhow!("{error}"))
+}
+
+/// Strict-output providers need closed objects. Allocate bounded aliases before passing the
+/// frozen fields to them; Kyubi still checks every answer against the original contract.
+fn constrained_schema(schema: &Value, slice: &Slice) -> Value {
+    let mut schema = schema.clone();
+    let slots = slice.readings.len();
+    let mut definitions = serde_json::Map::new();
+    let rule = &mut schema["properties"]["rule"]["properties"];
+    for (field, prefix) in [("inputs", "input"), ("let", "let"), ("windows", "window")] {
+        close_named_object(&mut rule[field], field, prefix, slots, &mut definitions);
+    }
+    if let Some(triggers) = rule["when"]["items"]["properties"].as_object_mut() {
+        for field in [
+            "at",
+            "deadband",
+            "hysteresis",
+            "on_fall",
+            "on_rise",
+            "sequence",
+        ] {
+            triggers.remove(field);
         }
     }
-    Err(anyhow!(
-        "Could not draft a checked rule. {}",
-        request.correction.unwrap_or_default()
-    ))
+    if let Some(actions) = rule["actions"]["items"]["properties"].as_object_mut() {
+        actions.remove("escalate");
+    }
+    if slice.actions.is_empty()
+        && let Some(fields) = rule.as_object_mut()
+    {
+        fields.remove("actions");
+    }
+    let sample = json!({"type":["number","string","boolean","null"]});
+    let tests = &mut schema["properties"]["tests"]["items"]["properties"];
+    tests["inputs"]["additionalProperties"] = json!({"type":"array","items":sample});
+    close_named_object(
+        &mut tests["inputs"],
+        "samples",
+        "input",
+        slots,
+        &mut definitions,
+    );
+    tests["expected"] = sample;
+    schema["$defs"] = Value::Object(definitions);
+    kyubi_ask::schema::for_constrained_decoding(&mut schema);
+    schema
+}
+
+fn close_named_object(
+    schema: &mut Value,
+    definition: &str,
+    prefix: &str,
+    slots: usize,
+    definitions: &mut serde_json::Map<String, Value>,
+) {
+    definitions.insert(definition.into(), schema["additionalProperties"].take());
+    let entry = json!({"$ref":format!("#/$defs/{definition}")});
+    schema["properties"] = Value::Object(
+        (1..=slots)
+            .map(|index| (format!("{prefix}_{index}"), entry.clone()))
+            .collect(),
+    );
+    schema["additionalProperties"] = Value::Bool(false);
 }
 
 fn check(text: &str, slice: &Slice, limits: &Limits, pack: &Pack) -> Result<Checked, &'static str> {
