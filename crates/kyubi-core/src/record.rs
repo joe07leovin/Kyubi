@@ -212,16 +212,14 @@ impl Record {
         enc.into_bytes().len()
     }
 
-    /// The record's canonical encoding (its kind and body, no envelope): what encryption at
-    /// rest encrypts, so the record reads back exactly.
+    /// The record's canonical encoding (kind and body, no envelope).
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut enc = Encoder::default();
         self.encode(&mut enc);
         enc.into_bytes()
     }
 
-    /// A record from its canonical encoding (`to_bytes`), all of `bytes` and nothing else.
-    ///
+    /// A record from its canonical encoding (`to_bytes`).
     /// # Errors
     /// The bytes are not one whole record.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, DecodeError> {

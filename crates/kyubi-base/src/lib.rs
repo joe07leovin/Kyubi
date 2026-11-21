@@ -254,6 +254,8 @@ fn run(program: role::Program) -> anyhow::Result<()> {
     if behaviour.layout && !matches!(cli.command, Some(Command::State(StateCommand::Migrate))) {
         state::refuse_old_layout(&cli.config)?;
     }
+    // Encryption at rest: the site's cipher for every log this process opens.
+    at_rest::install(&cli.config, log_view::now().get())?;
     let credentials: std::sync::Arc<dyn kyubi_credentials::CredentialProvider> =
         secrets::resolver(&cli.config);
     if let Some(role::Target::Role {

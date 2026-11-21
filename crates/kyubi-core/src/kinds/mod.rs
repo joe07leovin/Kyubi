@@ -143,8 +143,6 @@ pub const ANY: &str = "any";
 /// The kind may not be sealed in `log` (`KindNotInLog`).
 pub fn belongs(kind: &Kind, log: crate::LogKind) -> Result<(), crate::ValueError> {
     let logs = kind.logs();
-    // A kind listed for `any` log (the record encrypted at rest) goes everywhere and restricts
-    // no log.
     if logs.contains(&ANY) {
         return Ok(());
     }

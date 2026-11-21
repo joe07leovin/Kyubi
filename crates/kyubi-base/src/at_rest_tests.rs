@@ -108,3 +108,77 @@ async fn a_computer_without_the_key_is_told_plainly_and_given_nothing() {
     let said = format!("{refused:#}");
     assert!(said.contains("recovery key"), "{said}");
 }
+
+fn site(dir: &std::path::Path, settings: Option<&str>) -> std::path::PathBuf {
+    let config = dir.join("channels.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[edge]\nid = \"edge-a\"\nstate_dir = {:?}\n",
+            dir.join("state")
+        ),
+    )
+    .unwrap();
+    if let Some(text) = settings {
+        std::fs::write(settings_file(&config), text).unwrap();
+    }
+    config
+}
+
+#[test]
+fn a_site_encrypts_when_its_settings_say_so_and_rotates_an_old_key() {
+    let dir = tempfile::tempdir().unwrap();
+    // No settings and no ring: nothing to do, logs read as before.
+    let none = site(dir.path(), None);
+    assert!(site_cipher(&none, 1).unwrap().is_none());
+    let config = site(dir.path(), Some("encrypt = true\nrotate_days = 30\n"));
+    // Encrypting without a master key: refused with what to do.
+    let refused = site_cipher(&config, 1).unwrap_err().to_string();
+    assert!(refused.contains("recovery key"), "{refused}");
+    keys(&config).issue_recovery().unwrap();
+    let cipher = site_cipher(&config, 1).unwrap().unwrap();
+    let log = kyubi_core::testing::sample_log();
+    let record = kyubi_core::testing::sample_records(1..2).remove(0);
+    let sealed = cipher.encrypt(&log, &record).unwrap();
+    assert!(
+        sealed
+            .open::<kyubi_security::keyring::Encrypted>()
+            .is_some()
+    );
+    assert_eq!(cipher.decrypt(&log, &sealed).unwrap(), record);
+    // 31 days later the data key is new; the old one still opens old records.
+    let later = site_cipher(&config, 1 + 31 * DAY_MS).unwrap().unwrap();
+    let newer = later.encrypt(&log, &record).unwrap();
+    let key = |r: &Record| {
+        r.open::<kyubi_security::keyring::Encrypted>()
+            .unwrap()
+            .unwrap()
+            .0
+            .key
+    };
+    assert_eq!((key(&sealed), key(&newer)), (1, 2));
+    assert_eq!(later.decrypt(&log, &sealed).unwrap(), record);
+    // Encryption turned off: new records stay plain, encrypted ones still open.
+    std::fs::write(settings_file(&config), "encrypt = false\nrotate_days = 0\n").unwrap();
+    let off = site_cipher(&config, 2 + 31 * DAY_MS).unwrap().unwrap();
+    assert_eq!(off.encrypt(&log, &record).unwrap(), record);
+    assert_eq!(off.decrypt(&log, &newer).unwrap(), record);
+}
+
+#[test]
+fn an_opened_envelope_writes_its_sealed_bytes_never_the_plaintext() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = site(dir.path(), Some("encrypt = true\nrotate_days = 0\n"));
+    keys(&config).issue_recovery().unwrap();
+    let cipher = site_cipher(&config, 1).unwrap().unwrap();
+    let log = kyubi_core::testing::sample_log();
+    let record = kyubi_core::testing::sample_records(1..2).remove(0);
+    let sealed = kyubi_core::Chain::new(log.clone())
+        .append(cipher.encrypt(&log, &record).unwrap())
+        .unwrap();
+    let opened = sealed.opened(cipher.decrypt(&log, sealed.record()).unwrap());
+    assert_eq!(opened.record(), &record);
+    assert_eq!(opened.to_bytes(), sealed.to_bytes());
+    assert_eq!(opened.to_wire(), sealed.to_wire());
+    assert_eq!(opened.stored_size(), sealed.stored_size());
+}

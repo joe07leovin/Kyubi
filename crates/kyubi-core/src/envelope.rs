@@ -26,6 +26,8 @@ pub struct Envelope {
     site: Option<crate::EdgeId>,
     site_after_body: bool,
     site_unknown: bool,
+    /// The record as sealed, when `record` was opened at rest; bytes out are always sealed.
+    sealed: Option<Box<Record>>,
 }
 
 /// The site of a record from an old frame cannot be told: its body may carry the site after it,
@@ -63,6 +65,7 @@ impl Envelope {
             site,
             site_after_body,
             site_unknown: false,
+            sealed: None,
         };
         let mut enc = Encoder::new(ENVELOPE_TAG);
         envelope.encode_body(&mut enc);
@@ -113,15 +116,17 @@ impl Envelope {
         Self::seal(id, prev_hash, record).verified(stored)
     }
 
-    /// The same envelope with its record opened (decrypted at rest): id, previous hash, hash and
-    /// site stay the sealed ones, so positions and the chain head read the same. Its hash covers
-    /// the sealed record, not `record`: re-verifying needs the sealed envelope, which readers
-    /// without a key return.
+    /// This envelope with its record opened at rest; id, hashes, site and bytes stay sealed.
     pub fn opened(&self, record: Record) -> Self {
         Self {
+            sealed: Some(Box::new(self.stored().clone())),
             record,
             ..self.clone()
         }
+    }
+
+    fn stored(&self) -> &Record {
+        self.sealed.as_deref().unwrap_or(&self.record)
     }
 
     fn verified(self, stored: Hash32) -> Result<Self, EnvelopeError> {
@@ -184,7 +189,7 @@ impl Envelope {
 
     /// Exact stored size, including an enrolled site if present.
     pub fn stored_size(&self) -> usize {
-        Self::stored_len(&self.record) + self.site.as_ref().map_or(0, |s| 1 + 8 + s.as_str().len())
+        Self::stored_len(self.stored()) + self.site.as_ref().map_or(0, |s| 1 + 8 + s.as_str().len())
     }
 
     /// The kind of a stored envelope, read from its frame without opening the body or checking
@@ -290,7 +295,7 @@ impl Envelope {
         if self.site_unknown {
             enc.u8(0);
         } else if self.site_after_body {
-            let len = u32::try_from(self.record.encoded_len()).unwrap_or(u32::MAX);
+            let len = u32::try_from(self.stored().encoded_len()).unwrap_or(u32::MAX);
             enc.u8(1).u32(len);
         } else {
             enc.u8(2);
@@ -353,13 +358,13 @@ impl Envelope {
         match &self.site {
             Some(site) if !self.site_after_body => {
                 enc.u8(crate::kinds::SITE).text(site.as_str());
-                self.record.encode(enc);
+                self.stored().encode(enc);
             }
             Some(site) => {
-                self.record.encode(enc);
+                self.stored().encode(enc);
                 enc.u8(1).text(site.as_str());
             }
-            None => self.record.encode(enc),
+            None => self.stored().encode(enc),
         }
     }
 }

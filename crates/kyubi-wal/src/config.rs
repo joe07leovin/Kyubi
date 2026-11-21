@@ -48,6 +48,15 @@ pub struct WalConfig {
     pub(crate) cipher: Option<Arc<dyn RecordCipher>>,
 }
 
+/// The process's cipher, installed once by the program at start: every log config built
+/// afterwards encrypts and opens with it, unless built `sealed` (to verify or copy as sealed).
+static DEFAULT_CIPHER: std::sync::OnceLock<Arc<dyn RecordCipher>> = std::sync::OnceLock::new();
+
+/// Install the process's cipher; false when one is already installed (it stays).
+pub fn install_cipher(cipher: Arc<dyn RecordCipher>) -> bool {
+    DEFAULT_CIPHER.set(cipher).is_ok()
+}
+
 /// Encryption at rest, as the log sees it (kyubi-security's key ring implements it). The writer
 /// encrypts each record before it is sealed; a reader given one opens each record after the
 /// chain is verified. A reader without one returns records as sealed (to verify or copy).
@@ -120,7 +129,7 @@ impl WalConfig {
             clock: system_clock(),
             read_policy: policy,
             owners: kyubi_core::KindOwners::default(),
-            cipher: None,
+            cipher: DEFAULT_CIPHER.get().cloned(),
         })
     }
 
@@ -158,6 +167,13 @@ impl WalConfigBuilder {
     /// sealed before open records then read with their exact site.
     pub fn owners(mut self, owners: kyubi_core::KindOwners) -> Self {
         self.0.owners = owners;
+        self
+    }
+
+    /// Read and write records exactly as sealed, without the process's cipher: to verify,
+    /// copy or replicate a log, never to show it.
+    pub fn sealed(mut self) -> Self {
+        self.0.cipher = None;
         self
     }
 
@@ -255,7 +271,11 @@ impl WalConfigBuilder {
 
     /// Checks the values and returns the configuration.
     pub fn build(self) -> Result<WalConfig, ConfigError> {
-        let c = self.0;
+        let mut c = self.0;
+        // A copy keeps the sealed bytes: an imported log is never opened or re-encrypted.
+        if c.mode == LogMode::Import {
+            c.cipher = None;
+        }
         if c.max_batch_records == 0 {
             return Err(ConfigError("max_batch_records must be at least 1"));
         }
