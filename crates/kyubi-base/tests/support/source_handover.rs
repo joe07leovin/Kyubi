@@ -1,7 +1,7 @@
 //! Deterministic worker isolation and durable boundary tests, without a protocol server.
 use super::*;
 use crate::run_sources::{self, Worker};
-use kyubi_core::runtime_config::{ActivationOutcome, RuntimeConfigChange};
+use kyubi_adapter_contract::runtime_config::{ActivationOutcome, RuntimeConfigChange};
 use kyubi_core::source_lifecycle::{SourceHistory, SourceTransition};
 use kyubi_core::{ActorId, Hash32, Limit, MonoNs, Payload, RawReading, RecordRef};
 use tokio::sync::{Notify, oneshot};
@@ -85,7 +85,7 @@ async fn sample(control: &Control) {
 async fn barrier(audit: &mpsc::Sender<crate::run_reload::AuditRequest>) -> RecordRef {
     crate::run_reload::seal_record(
         audit,
-        Record::RuntimeConfig(RuntimeConfigChange {
+        Record::of(&RuntimeConfigChange {
             by: ActorId::new("test").unwrap(),
             at: crate::log_view::now(),
             from: None,
@@ -94,7 +94,8 @@ async fn barrier(audit: &mpsc::Sender<crate::run_reload::AuditRequest>) -> Recor
             imported: None,
             outcome: ActivationOutcome::Started,
             reason: "test boundary".into(),
-        }),
+        })
+        .unwrap(),
         None,
     )
     .await
@@ -153,7 +154,7 @@ fn readiness_requires_each_selected_channel() {
 
 #[test]
 fn partial_readiness_is_explicit_and_still_requires_a_selected_channel() {
-    use kyubi_core::installed_sources::SourceReadiness;
+    use kyubi_adapter_contract::installed_sources::SourceReadiness;
     let a = kyubi_command_contract::testing::target().id();
     let mut other = kyubi_command_contract::testing::target();
     other.address = kyubi_core::ChannelAddress::new("s=slow").unwrap();

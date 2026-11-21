@@ -5,14 +5,16 @@
 mod first_run;
 mod front_door;
 mod front_door_ask;
+mod front_door_reads;
 mod front_door_trend;
+mod presentation;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::anyhow;
 use kyubi_base::role::{Behaviour, BoxFuture, Commands, Context, Group, Role, Service, Start};
-use kyubi_core::credentials::CredentialProvider;
+use kyubi_credentials::CredentialProvider;
 use tokio_util::sync::CancellationToken;
 
 /// The screen role.

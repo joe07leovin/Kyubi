@@ -1,9 +1,10 @@
 //! Browser adapter over the existing detached WAL reader. No repair, sealing or protocol sessions.
+use kyubi_adapter_contract::inspect::*;
 use kyubi_business::business::BusinessObservation;
 use kyubi_business::business_action_audit::BusinessActionAudit;
 use kyubi_business::business_execution::BusinessExecutionRecord;
 use kyubi_command_contract::command_execution::ExecutionEvent;
-use kyubi_core::{inspect::*, *};
+use kyubi_core::*;
 use kyubi_wal::WalReader;
 use std::{
     collections::HashMap,
@@ -91,7 +92,7 @@ impl BusinessIndex {
         after: Option<SeqId>,
         filter: &Filter,
         head: Option<SeqId>,
-        policy: kyubi_core::configuration::InspectionPolicy,
+        policy: kyubi_adapter_contract::configuration::InspectionPolicy,
         resources: &Resources,
     ) -> Result<Option<Page>, InspectError> {
         let Some(anchor) = self.through.filter(|anchor| after < Some(anchor.id())) else {
@@ -134,7 +135,7 @@ impl BusinessIndex {
 pub(crate) struct Backend {
     config: PathBuf,
     business: bool,
-    policy: kyubi_core::configuration::InspectionPolicy,
+    policy: kyubi_adapter_contract::configuration::InspectionPolicy,
     diagnostics: tracing::Dispatch,
     readers: HashMap<LogKind, WalReader>,
     business_index: BusinessIndex,
@@ -154,7 +155,7 @@ impl Backend {
     }
     pub(crate) fn with_policy(
         mut self,
-        policy: kyubi_core::configuration::InspectionPolicy,
+        policy: kyubi_adapter_contract::configuration::InspectionPolicy,
     ) -> Self {
         self.policy = policy;
         self
@@ -168,7 +169,7 @@ impl Backend {
         Self {
             config: config.into(),
             business: false,
-            policy: kyubi_core::configuration::InspectionPolicy::default(),
+            policy: kyubi_adapter_contract::configuration::InspectionPolicy::default(),
             diagnostics: tracing::dispatcher::get_default(Clone::clone),
             readers: HashMap::new(),
             business_index: BusinessIndex::default(),
@@ -333,7 +334,7 @@ impl EvidenceRead for Backend {
 }
 fn clipped(
     value: impl std::fmt::Display,
-    policy: kyubi_core::configuration::InspectionPolicy,
+    policy: kyubi_adapter_contract::configuration::InspectionPolicy,
 ) -> String {
     {
         let mut out = String::new();
@@ -350,7 +351,7 @@ fn clipped(
 // Bounded structural presentation for any JSON business adapter; no vendor field assumptions.
 fn structured_fields(
     value: &serde_json::Value,
-    policy: kyubi_core::configuration::InspectionPolicy,
+    policy: kyubi_adapter_contract::configuration::InspectionPolicy,
     fields: &mut Vec<(String, String)>,
 ) {
     use std::collections::VecDeque;
@@ -411,7 +412,7 @@ fn preview(log: &LogId, row: &Envelope) -> Evidence {
     preview_with_policy(
         log,
         row,
-        kyubi_core::configuration::InspectionPolicy::default(),
+        kyubi_adapter_contract::configuration::InspectionPolicy::default(),
     )
 }
 type Resources =
@@ -425,7 +426,7 @@ fn resources(config: &Path) -> Result<Resources, InspectError> {
             policy.packages,
         )
         .map_err(anyhow::Error::msg)?;
-        use kyubi_core::adapter::PackageRepository;
+        use kyubi_adapter_contract::adapter::PackageRepository;
         let mut resources = Resources::new();
         for package in packages.installed().map_err(anyhow::Error::msg)? {
             if !channels
@@ -456,7 +457,7 @@ fn resources(config: &Path) -> Result<Resources, InspectError> {
 fn preview_declared(
     log: &LogId,
     envelope: &Envelope,
-    policy: kyubi_core::configuration::InspectionPolicy,
+    policy: kyubi_adapter_contract::configuration::InspectionPolicy,
     resources: &Resources,
 ) -> Evidence {
     let mut evidence = preview_with_policy(log, envelope, policy);
@@ -465,7 +466,7 @@ fn preview_declared(
         && let Some(business) = &mut evidence.business
     {
         business.resource = resource.label.clone();
-        if observation.payload_kind == kyubi_core::submission::PayloadKind::Json
+        if observation.payload_kind == kyubi_adapter_contract::submission::PayloadKind::Json
             && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&observation.payload)
         {
             let field = |pointer: &str| {
@@ -504,7 +505,7 @@ fn preview_declared(
 fn preview_with_policy(
     log: &LogId,
     row: &Envelope,
-    policy: kyubi_core::configuration::InspectionPolicy,
+    policy: kyubi_adapter_contract::configuration::InspectionPolicy,
 ) -> Evidence {
     let mut e = Evidence {
         reference: RecordRef {
@@ -594,19 +595,20 @@ fn preview_with_policy(
                 ("Changed", r.changed.clone()),
             ]);
         }
-        Record::RuntimeConfig(r) => {
-            e.at = Some(r.at);
-            e.summary = r.to_string();
-            fields.extend([
-                ("Actor", r.by.to_string()),
-                ("Candidate", r.to.to_string()),
-                ("Previous", format!("{:?}", r.from)),
-                ("Reason", r.reason.clone()),
-            ]);
-            e.links.extend(r.imported.clone());
-        }
         Record::Unknown(unknown) => {
-            if let Some(Ok(r)) = row.open::<BusinessExecutionRecord>() {
+            if let Some(Ok(r)) =
+                row.open::<kyubi_adapter_contract::runtime_config::RuntimeConfigChange>()
+            {
+                e.at = Some(r.at);
+                e.summary = r.to_string();
+                fields.extend([
+                    ("Actor", r.by.to_string()),
+                    ("Candidate", r.to.to_string()),
+                    ("Previous", format!("{:?}", r.from)),
+                    ("Reason", r.reason.clone()),
+                ]);
+                e.links.extend(r.imported.clone());
+            } else if let Some(Ok(r)) = row.open::<BusinessExecutionRecord>() {
                 e.at = Some(r.at());
                 e.summary = r.to_string();
                 fields.push(("Actor", r.actor().to_string()));
@@ -653,7 +655,7 @@ fn preview_with_policy(
                     resource: r.identity.entity_kind.as_str().into(),
                     label: r.identity.external_id.as_str().into(),
                     status: None,
-                    deleted: r.operation == kyubi_core::submission::Operation::Deleted,
+                    deleted: r.operation == kyubi_adapter_contract::submission::Operation::Deleted,
                 };
                 e.summary = format!(
                     "business {}/{} {}",
@@ -661,7 +663,7 @@ fn preview_with_policy(
                     r.identity.instance.as_str(),
                     r.identity.external_id.as_str()
                 );
-                if r.payload_kind == kyubi_core::submission::PayloadKind::Json
+                if r.payload_kind == kyubi_adapter_contract::submission::PayloadKind::Json
                     && let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&r.payload)
                 {
                     structured_fields(&payload, policy, &mut structured);
@@ -1134,7 +1136,7 @@ mod tests {
             .await
             .unwrap();
         writer.record_acked_head().await.unwrap();
-        let policy = kyubi_core::configuration::InspectionPolicy {
+        let policy = kyubi_adapter_contract::configuration::InspectionPolicy {
             page_records: std::num::NonZeroUsize::new(2).unwrap(),
             scan_records: std::num::NonZeroUsize::new(3).unwrap(),
             payload_hex_preview_bytes: std::num::NonZeroUsize::new(3).unwrap(),

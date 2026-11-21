@@ -8,6 +8,7 @@ publish.workspace = true
 [features]
 test-support = ["kyubi-core/test-support"]
 [dependencies]
+kyubi-adapter-contract.workspace = true
 kyubi-context-contract.workspace = true
 kyubi-core.workspace = true
 kyubi-engine-api.workspace = true

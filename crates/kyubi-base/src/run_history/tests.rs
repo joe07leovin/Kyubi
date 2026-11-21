@@ -1,5 +1,5 @@
 use super::*;
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter_capabilities::HistoryPage,
     adapter_source::{WireProtocol, WireSample},
     connection_setup::SetupDraft,
@@ -92,7 +92,7 @@ fn fixture(replies: Vec<Reply>) -> (Reader, SourceChannel, TimeSpan, Arc<Evidenc
     policy.recovery.overall_timeout_ms = NonZeroU64::new(50).unwrap();
     let definition = SourceDefinition {
         connection: InstalledConnection {
-            resource: kyubi_core::adapter::ResourceKind::Signals,
+            resource: kyubi_adapter_contract::adapter::ResourceKind::Signals,
             id: "source-a".into(),
             adapter: "fixture-package".into(),
             version: "1.0.0".into(),

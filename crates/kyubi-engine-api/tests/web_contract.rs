@@ -38,6 +38,10 @@ fn samples() -> serde_json::Value {
         address: Some("127.0.0.1:1234".into()),
         tags: 2,
         enabled: true,
+        presentation: Some(Presentation {
+            icon: vec!["M3 3.5h10v9H3z".into()],
+            tags: vec!["Plant".into(), "Poll".into()],
+        }),
     };
     let overview = SiteOverview {
         site: Some(SiteView {
@@ -263,7 +267,7 @@ fn samples() -> serde_json::Value {
             unmapped: Unmapped { declined: 1, not_sure: 2, not_in_mapping: 3 },
             page: Page { items: vec![PlantNode { measures: 1, id: name("n1"), level: Some("site".into()), label: "Plant".into(), class: None, children: 1 }], next: None },
         },
-        "machines": MachinesView { view: digest(), total: 1, places: 1, page: Page { items: vec![MachineView { node: PlantNode { id: name("n1"), label: "Press 1".into(), level: Some("custom-owner".into()), class: Some("press".into()), children: 0, measures: 1 }, place: "Packaging".into(), schema: "company-schema".into(), kind: Some("press".into()), requirements: vec!["press must have temperature".into()] }], next: None } },
+        "machines": MachinesView { view: digest(), total: 1, places: 1, page: Page { items: vec![MachineView { node: PlantNode { id: name("n1"), label: "Press 1".into(), level: Some("custom-owner".into()), class: Some("press".into()), children: 0, measures: 1 }, place: "Packaging".into(), schema: "company-schema".into(), kind: Some("press".into()), requirements: vec!["press must have temperature".into()], sources: vec!["press-1".into()], last: None }], next: None } },
         "measures": MeasuresView { machine: None, view: digest(), node: PlantNode { id: name("n1"), label: "Press 1".into(), level: None, class: None, children: 0, measures: 1 }, parent: None, total: 1, page: Page { items: vec![MeasureView { tag: tag.clone(), measure: "oil temperature".into(), kind: Some("reading".into()), unit: Some("degC".into()), reading: Some(ReadingView { source: Some("press-1".into()), address: Some("D:100".into()), point: "press-1 D:100".into(), meaning: None, value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false }) }], next: None } },
         "unsure": UnsureView {
             view: digest(),
@@ -294,7 +298,7 @@ fn samples() -> serde_json::Value {
                 {"id": "mode", "label": "Mode", "help": "", "required": false, "max_bytes": 8, "kind": {"type": "choice", "options": [{"value": "a", "label": "A"}]}},
                 {"id": "password", "label": "Password", "help": "", "required": false, "max_bytes": 64, "kind": {"type": "reference"}}
             ]
-        })).unwrap() }], collector: Some("edge-1".into()) },
+        })).unwrap(), presentation: Some(Presentation { icon: vec!["M3 3.5h10v9H3z".into()], tags: vec!["Plant".into()] }) }], collector: Some("edge-1".into()) },
         "setup_edits": [
             SetupEdit::SiteName { name: "Cork packaging".into() },
             SetupEdit::Schema { pack: "isa95".into() },
@@ -313,6 +317,13 @@ fn samples() -> serde_json::Value {
         ],
         "rule_change": RuleChangeRequest { resource: RuleResource::Rule, candidate: Artifact { id: name("hot-tank"), digest: digest() }, change: RuleChange::Send { version: 2 } },
         "trend": TrendView { series: vec![TrendSeries { signal: SignalRef { source: "press-1".into(), address: "D:100".into() }, width_ms: 60_000, buckets: vec![TrendBucket(1_800_000_000_000, -1.5, 41.25, 20.5, 40.0, 6), TrendBucket(1_800_000_120_000, 2.0, 3.0, 2.5, 3.0, 2)] }] },
+        "flows": FlowsView { at_ms: 1_800_000_000_000, sources: vec![SourceFlowView { source: "press-1".into(), window_readings: 600, window_s: 60, reconnects_24h: 2, gaps_24h: 1, missing_ms_24h: 4_500, connected_since_ms: Some(1_799_999_000_000), last_reading_ms: Some(1_799_999_999_000) }], outputs: vec![OutputFlowView { output: "uns".into(), records_per_second: Some(120), acknowledged: Some(4_096), sends: OutputSends { shapes: vec!["kokonoe-json".into()], targets: vec![SendTarget { label: "Topic".into(), value: "plant/cork".into() }], batch_records: Some(500) } }], not_tracked: 0 },
+        "kept": [
+            KeptView { records: 3, kinds: vec![KeptKind { kind: "RawPayload".into(), records: 2 }, KeptKind { kind: "DataGap".into(), records: 1 }], head: Some(KeptHead { id: 3, hash: "ab".repeat(32) }), check: ChainCheck::Holds { from: 1 } },
+            KeptView { records: 3, kinds: vec![], head: None, check: ChainCheck::Broken { at: 2, reason: "previous hash mismatch".into() } },
+            KeptView { records: 0, kinds: vec![], head: None, check: ChainCheck::Empty },
+        ],
+        "writes": WritesView { points: vec![WritablePoint { alias: "speed-sp".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), minimum: -100, maximum: 100, max_step: 10, ttl_ms: 30_000 }], approvers: 1, waiting: vec![WaitingWrite { id: "w-3".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), value: -5, by: "consumer-a".into(), at_ms: 1_800_000_000_000, expires_ms: 1_800_000_030_000, reason: "slow down".into() }], last: vec![LastWrite { id: "w-1".into(), source: None, address: None, value: None, outcome: WriteOutcome::ManualCheck, at_ms: 1_799_999_000_000 }], not_kept: 0 },
         "trend_query": LookQuery::Trend { signals: vec![SignalRef { source: "press-1".into(), address: "D:100".into() }], from_ms: 1_800_000_000_000, to_ms: 1_800_003_600_000, points: std::num::NonZeroUsize::new(60).unwrap() },
         "viewer": ViewerView { person: Some("engineer".into()), role: Some("operator".into()), roles: vec!["operator".into(), "viewer".into()] },
         "setup_change": SetupChange { resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },

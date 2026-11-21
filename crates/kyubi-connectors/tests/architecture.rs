@@ -18,8 +18,9 @@ enum Tier {
     /// The contract itself: depends on no workspace crate.
     Contract,
     /// A leaf split out of the core: depends on the core only.
-    #[expect(dead_code, reason = "named by the first leaf that moves out (step 3d)")]
     Leaf,
+    /// The adapter contract: the core and leaves; features may use it.
+    Adapter,
     /// A feature crate: the core, leaves, and only the declared feature uses.
     Feature,
 }
@@ -35,6 +36,10 @@ const CORE_FAMILY: &[(&str, Tier)] = &[
     ("kyubi-context-contract", Tier::Feature),
     ("kyubi-history-contract", Tier::Feature),
     ("kyubi-history", Tier::Feature),
+    ("kyubi-retry", Tier::Leaf),
+    ("kyubi-presentation", Tier::Leaf),
+    ("kyubi-credentials", Tier::Leaf),
+    ("kyubi-adapter-contract", Tier::Adapter),
 ];
 
 /// Feature -> feature uses that are allowed, one way (design, Step 2: business -> commands).
@@ -45,7 +50,7 @@ const FEATURE_USES: &[(&str, &str)] = &[
 ];
 
 /// Core modules that are the contract and stay (design, Groups: "core (stays)").
-const CORE_CONTRACT_MODULES: [&str; 19] = [
+const CORE_CONTRACT_MODULES: [&str; 21] = [
     "alarm",
     "chain",
     "channel",
@@ -55,44 +60,18 @@ const CORE_CONTRACT_MODULES: [&str; 19] = [
     "event",
     "gap",
     "id",
+    "import",
     "kinds",
     "log",
     "measurement",
     "ports",
     "reading",
     "record",
-    "submission",
+    "source_lifecycle",
+    "source_position",
     "testing",
     "time",
     "translation",
-];
-
-/// Feature modules still inside kyubi-core. This list may only shrink: a module that moves out
-/// is removed in the same commit (a stale entry fails), and no module joins it.
-const STILL_IN_CORE: [&str; 23] = [
-    "adapter",
-    "adapter_capabilities",
-    "adapter_sink",
-    "adapter_source",
-    "adapter_versions",
-    "adapter_write",
-    "appearance",
-    "configuration",
-    "connection_setup",
-    "credentials",
-    "device_identity",
-    "discovery",
-    "fault_control",
-    "import",
-    "inspect",
-    "installed_sources",
-    "kokonoe_position",
-    "operations",
-    "presentation",
-    "retry",
-    "runtime_config",
-    "source_lifecycle",
-    "source_position",
 ];
 
 /// Contract files that must name no feature (design, Rules 1).
@@ -121,21 +100,17 @@ const FEATURE_WORDS: [&str; 19] = [
     "runtime",
 ];
 
-/// (file, word) pairs a contract file still names. May only shrink, like `STILL_IN_CORE`.
+/// (file, word) pairs a contract file still names. May only shrink.
 const STILL_NAMED: &[(&str, &str)] = &[
     ("record.rs", "access"),
-    ("record.rs", "context"),
     ("record.rs", "lifecycle"),
     ("record.rs", "mapping"),
     ("record.rs", "rule"),
-    ("record.rs", "runtime"),
     ("ports.rs", "access"),
     ("ports.rs", "adapter"),
     ("ports.rs", "alarm"),
     ("ports.rs", "backfill"),
-    ("ports.rs", "credential"),
     ("ports.rs", "import"),
-    ("ports.rs", "kokonoe"),
     ("ports.rs", "mapping"),
     ("ports.rs", "rule"),
     ("ports.rs", "runtime"),
@@ -143,10 +118,9 @@ const STILL_NAMED: &[(&str, &str)] = &[
     ("envelope.rs", "backfill"),
 ];
 
-/// Lines of Rust in kyubi-core/src, sub-folders included. Until 3e this is a ceiling: 3a's
-/// 20,358 plus an allowance for what 3b and 3c add before 3d moves anything out (owner
-/// 2026-11-20). It may only go down; 3e sets it just above the contract.
-const CORE_LINES_CAP: usize = 21_000;
+/// Lines of Rust in kyubi-core/src, sub-folders included. Set in 3e just above the contract
+/// (7,958 lines then); it may only go down. Over it needs a brief.
+const CORE_LINES_CAP: usize = 8_000;
 const BIN: &str = "kyubi-bin";
 /// The base program every profile carries; optional roles join it through its role port.
 const BASE: &str = "kyubi-base";
@@ -201,9 +175,10 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 11] = [
+const NEW: [&str; 12] = [
     "kyubi-profiler",
     "kyubi-trend",
+    "kyubi-screen-reads",
     "kyubi-opcua-common",
     "kyubi-opcua-write",
     "kyubi-command-mqtt",
@@ -946,9 +921,16 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
         .filter(|d| d.optional)
         .map(|d| d.name.as_str())
         .collect();
+    // The core, and the core-family crate it uses (the adapter contract's setup types).
     assert_eq!(
         optional,
-        BTreeSet::from(["async-opcua", CORE, "serde", "toml"])
+        BTreeSet::from([
+            "async-opcua",
+            CORE,
+            "kyubi-adapter-contract",
+            "serde",
+            "toml"
+        ])
     );
     assert!(common.features.get("default").is_some_and(Vec::is_empty));
     assert_eq!(
@@ -964,7 +946,13 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
             .iter()
             .map(String::as_str)
             .collect::<BTreeSet<_>>(),
-        BTreeSet::from(["dep:async-opcua", "dep:kyubi-core", "dep:serde", "dep:toml"])
+        BTreeSet::from([
+            "dep:async-opcua",
+            "dep:kyubi-core",
+            "dep:kyubi-adapter-contract",
+            "dep:serde",
+            "dep:toml"
+        ])
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-mqtt"], &ws),
@@ -1038,6 +1026,73 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     }
 }
 
+/// The host (service managers, self-update) knows no role and not the base; the program, the
+/// composition root, only calls it and holds no service or update code of its own.
+#[test]
+fn the_host_knows_no_role_or_base_and_the_program_stays_thin() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let host = normal_closure(&meta, &ws[HOST].id);
+    assert!(!host.contains(BASE), "{HOST} depends on {BASE}");
+    let roles: Vec<_> = ws
+        .values()
+        .filter(|p| role_package(p) && host.contains(p.name.as_str()))
+        .map(|p| p.name.to_string())
+        .collect();
+    assert!(roles.is_empty(), "{HOST} depends on role {roles:?}");
+    assert!(
+        normal_workspace_deps(ws[BIN], &ws).contains(HOST),
+        "{BIN} does not call {HOST}"
+    );
+    let source = std::path::Path::new(ws[BIN].manifest_path.as_std_path())
+        .parent()
+        .expect("the program's folder")
+        .join("src");
+    for entry in std::fs::read_dir(&source).expect("the program's sources") {
+        let path = entry.expect("a source entry").path();
+        let name = path
+            .file_stem()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        assert!(
+            !matches!(name, "service" | "update"),
+            "{BIN} holds service or update code: {}",
+            path.display()
+        );
+        if path.is_file() {
+            let text = std::fs::read_to_string(&path).expect("a source file");
+            for word in [
+                "windows_service",
+                "ServiceControl",
+                "release::check",
+                "systemctl",
+            ] {
+                assert!(
+                    !text.contains(word),
+                    "{BIN} holds service or update code ({word}) in {}",
+                    path.display()
+                );
+            }
+        }
+    }
+}
+
+/// Ask is shared below the roles: it knows no role and not the base, so rules, set-up, model
+/// and naming all plug into the same port.
+#[test]
+fn ask_is_shared_below_the_roles() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let ask = normal_closure(&meta, &ws[ASK].id);
+    assert!(!ask.contains(BASE), "{ASK} depends on {BASE}");
+    let roles: Vec<_> = ws
+        .values()
+        .filter(|p| role_package(p) && ask.contains(p.name.as_str()))
+        .map(|p| p.name.to_string())
+        .collect();
+    assert!(roles.is_empty(), "{ASK} depends on role {roles:?}");
+}
+
 // ---- Core split (docs/designs/core-split.md, Rules) ----
 
 fn core_src(meta: &Metadata) -> std::path::PathBuf {
@@ -1074,30 +1129,17 @@ fn core_modules(meta: &Metadata) -> BTreeSet<String> {
         .collect()
 }
 
-/// Rules 1: kyubi-core holds the contract modules and, until they move, the listed feature
-/// modules; no new feature module joins it and the list may only shrink.
+/// Rules 1: kyubi-core holds only the contract modules; no feature module joins it.
 #[test]
-fn core_holds_only_the_contract_and_the_shrinking_list() {
+fn core_holds_only_the_contract() {
+    // Locked (3e): every feature left the core; the contract modules are all it holds.
     let meta = metadata();
     let modules = core_modules(&meta);
     let contract = BTreeSet::from(CORE_CONTRACT_MODULES.map(str::to_owned));
-    let still = BTreeSet::from(STILL_IN_CORE.map(str::to_owned));
-    assert!(
-        contract.is_disjoint(&still),
-        "a module is both contract and feature"
-    );
-    let unknown: Vec<_> = modules
-        .iter()
-        .filter(|m| !contract.contains(*m) && !still.contains(*m))
-        .collect();
+    let unknown: Vec<_> = modules.iter().filter(|m| !contract.contains(*m)).collect();
     assert!(
         unknown.is_empty(),
-        "feature modules {unknown:?} joined {CORE}; a feature lives in its own crate"
-    );
-    let stale: Vec<_> = still.iter().filter(|m| !modules.contains(*m)).collect();
-    assert!(
-        stale.is_empty(),
-        "{stale:?} left {CORE}: remove them from STILL_IN_CORE in the same commit"
+        "modules {unknown:?} joined {CORE}; a feature lives in its own crate"
     );
 }
 
@@ -1147,8 +1189,9 @@ fn core_stays_under_its_size_cap() {
     );
 }
 
-/// Rules 3: the contract depends on nothing, a leaf on the core only, a feature on the core,
-/// leaves and only its declared feature uses.
+/// Rules 3: the contract depends on nothing, a leaf on the core only, the adapter contract on the
+/// core and leaves, a feature on the core, leaves, the adapter contract and only its declared
+/// feature uses.
 #[test]
 fn core_family_tiers_depend_only_downward() {
     let meta = metadata();
@@ -1173,7 +1216,8 @@ fn core_family_tiers_depend_only_downward() {
             let allowed = match (member_tier, tier(&dep)) {
                 (Tier::Contract, _) => false,
                 (_, Some(Tier::Contract)) => true,
-                (Tier::Feature, Some(Tier::Leaf)) => true,
+                (Tier::Adapter | Tier::Feature, Some(Tier::Leaf)) => true,
+                (Tier::Feature, Some(Tier::Adapter)) => true,
                 (Tier::Feature, Some(Tier::Feature)) => {
                     FEATURE_USES.contains(&(*member, dep.as_str()))
                 }
@@ -1590,71 +1634,4 @@ fn adapters_and_infrastructure_depend_on_no_feature_crate() {
             "{user} no longer depends on {contract}: remove it from SPOKEN_CONTRACTS"
         );
     }
-}
-
-/// The host (service managers, self-update) knows no role and not the base; the program, the
-/// composition root, only calls it and holds no service or update code of its own.
-#[test]
-fn the_host_knows_no_role_or_base_and_the_program_stays_thin() {
-    let meta = metadata();
-    let ws = workspace_packages(&meta);
-    let host = normal_closure(&meta, &ws[HOST].id);
-    assert!(!host.contains(BASE), "{HOST} depends on {BASE}");
-    let roles: Vec<_> = ws
-        .values()
-        .filter(|p| role_package(p) && host.contains(p.name.as_str()))
-        .map(|p| p.name.to_string())
-        .collect();
-    assert!(roles.is_empty(), "{HOST} depends on role {roles:?}");
-    assert!(
-        normal_workspace_deps(ws[BIN], &ws).contains(HOST),
-        "{BIN} does not call {HOST}"
-    );
-    let source = std::path::Path::new(ws[BIN].manifest_path.as_std_path())
-        .parent()
-        .expect("the program's folder")
-        .join("src");
-    for entry in std::fs::read_dir(&source).expect("the program's sources") {
-        let path = entry.expect("a source entry").path();
-        let name = path
-            .file_stem()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default();
-        assert!(
-            !matches!(name, "service" | "update"),
-            "{BIN} holds service or update code: {}",
-            path.display()
-        );
-        if path.is_file() {
-            let text = std::fs::read_to_string(&path).expect("a source file");
-            for word in [
-                "windows_service",
-                "ServiceControl",
-                "release::check",
-                "systemctl",
-            ] {
-                assert!(
-                    !text.contains(word),
-                    "{BIN} holds service or update code ({word}) in {}",
-                    path.display()
-                );
-            }
-        }
-    }
-}
-
-/// Ask is shared below the roles: it knows no role and not the base, so rules, set-up, model
-/// and naming all plug into the same port.
-#[test]
-fn ask_is_shared_below_the_roles() {
-    let meta = metadata();
-    let ws = workspace_packages(&meta);
-    let ask = normal_closure(&meta, &ws[ASK].id);
-    assert!(!ask.contains(BASE), "{ASK} depends on {BASE}");
-    let roles: Vec<_> = ws
-        .values()
-        .filter(|p| role_package(p) && ask.contains(p.name.as_str()))
-        .map(|p| p.name.to_string())
-        .collect();
-    assert!(roles.is_empty(), "{ASK} depends on role {roles:?}");
 }

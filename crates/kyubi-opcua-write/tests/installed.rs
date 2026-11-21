@@ -1,9 +1,9 @@
 //! The installed OPC UA driver package through the gateway's own path:
 //! reviewed install, the pinned resolver, the write-v1 pipe.
 #![allow(clippy::unwrap_used)]
+use kyubi_adapter_contract::adapter_write::DriverOpen;
 use kyubi_command::{NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout};
 use kyubi_command_contract::command::{CommandId, CommandRequest};
-use kyubi_core::adapter_write::DriverOpen;
 use kyubi_write_process::host::{OpenError, PackageDriver};
 
 const ADDRESS: &str = "nsu=http://microsoft.com/Opc/OpcPlc/ReferenceTest;s=Scalar_Static_Int16";

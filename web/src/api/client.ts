@@ -18,6 +18,9 @@ import type {
   Review,
   ScreenSettings,
   SetupChoices,
+  FlowsView,
+  KeptView,
+  WritesView,
   SetupDraftView,
   SetupEdit,
   SourcesView,
@@ -129,6 +132,18 @@ export class Client {
 
   viewer(signal: AbortSignal | null = null): Promise<ViewerView> {
     return this.look({ operation: 'viewer' }, d.viewerView, signal);
+  }
+
+  writes(signal: AbortSignal | null = null): Promise<WritesView> {
+    return this.look({ operation: 'writes' }, d.writesView, signal);
+  }
+
+  kept(signal: AbortSignal | null = null): Promise<KeptView> {
+    return this.look({ operation: 'kept' }, d.keptView, signal);
+  }
+
+  flows(signal: AbortSignal | null = null): Promise<FlowsView> {
+    return this.look({ operation: 'flows' }, d.flowsView, signal);
   }
 
   setupChoices(signal: AbortSignal | null = null): Promise<SetupChoices> {

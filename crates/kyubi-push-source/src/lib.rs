@@ -8,14 +8,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::any,
 };
-use kyubi_core::{
-    adapter::*,
-    adapter_source::*,
-    adapter_versions::*,
-    connection_setup::*,
-    credentials::{CredentialDeclaration, CredentialPurpose, CredentialValues, SecretValue},
-    operations::LinkState,
+use kyubi_adapter_contract::{
+    adapter::*, adapter_source::*, adapter_versions::*, connection_setup::*, operations::LinkState,
 };
+use kyubi_credentials::{CredentialDeclaration, CredentialPurpose, CredentialValues, SecretValue};
 use kyubi_source_process::server::{Backend, ReplyBudget, RequestContext};
 use std::{
     collections::BTreeMap,

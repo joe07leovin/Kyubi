@@ -40,7 +40,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
     <Show state={choices}>
       {(offer) => {
         const packages = offer.adapters.filter((a) => a.direction === direction);
-        const found = packages.filter((p) => `${p.setup.label} ${p.setup.description} ${p.id}`.toLowerCase().includes(search.trim().toLowerCase()));
+        const found = packages.filter((p) => `${p.setup.label} ${p.setup.description} ${p.id} ${(p.presentation?.tags ?? []).join(' ')}`.toLowerCase().includes(search.trim().toLowerCase()));
         const packOf = (c: DraftConnection) => packages.find((p) => p.id === c.adapter && p.version === c.version) ?? null;
         const newPack = packages.find((p) => p.id === adding) ?? null;
         return (
@@ -55,7 +55,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                   return (
                     <li key={c.id}>
                       <div className="added-row" data-open={isOpen}>
-                        <AdapterIcon />
+                        <AdapterIcon paths={pack?.presentation?.icon} />
                         <span className="added-name"><strong>{c.id}</strong><small>{pack?.setup.label ?? c.adapter}</small></span>
                         <TestState connection={c} direction={direction} />
                         {isOpen
@@ -69,7 +69,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                 {newPack === null ? null : (
                   <li>
                     <div className="added-row" data-open="true">
-                      <AdapterIcon />
+                      <AdapterIcon paths={newPack.presentation?.icon} />
                       <span className="added-name"><strong>{newPack.setup.label}</strong><small>{t.isNew}</small></span>
                       <span className="help">{t.settingUp}</span>
                       <button type="button" className="linkish" onClick={() => { setAdding(null); }}>{t.removeLabel}</button>
@@ -90,7 +90,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                   label={t.adapters(direction, packages.length)}
                   selected={adding}
                   onPick={(id) => { edit.clear(); setOpen(null); setAdding(id); }}
-                  cards={found.map((p) => ({ id: p.id, title: p.setup.label, version: t.pkgVersion(p.version), description: p.setup.description }))}
+                  cards={found.map((p) => ({ id: p.id, title: p.setup.label, version: t.pkgVersion(p.version), description: p.setup.description, icon: p.presentation?.icon, tags: p.presentation?.tags }))}
                 />
               )}
             </section>

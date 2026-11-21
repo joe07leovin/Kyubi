@@ -3,9 +3,9 @@
     reason = "Fixture construction deliberately panics on invalid test data"
 )]
 //! Business intent identity and shared request-context validation.
+use kyubi_adapter_contract::submission::{IdentityPart, MAX_PAYLOAD_BYTES, Revision};
 use kyubi_business::business_action::{BusinessActionRequest, BusinessTarget};
 use kyubi_command_contract::command::{CommandContext, CommandId};
-use kyubi_core::submission::{IdentityPart, MAX_PAYLOAD_BYTES, Revision};
 use kyubi_core::{ActorId, Hash32, TimestampMs};
 
 fn part(value: &str) -> IdentityPart {
@@ -172,9 +172,9 @@ fn policy() -> kyubi_business::business_action::BusinessActionPolicy {
     }
 }
 fn state() -> kyubi_business::business_action::BusinessActionReview {
+    use kyubi_adapter_contract::submission::*;
     use kyubi_business::business::*;
     use kyubi_business::business_action::*;
-    use kyubi_core::submission::*;
     let payload = b"{}".to_vec();
     BusinessActionReview {
         now: TimestampMs::new(110),
@@ -284,7 +284,7 @@ fn business_review_requires_independent_approval_and_fresh_matching_wal_evidence
                 .push(0),
             "deleted" => {
                 state.observation.as_mut().unwrap().observation.operation =
-                    kyubi_core::submission::Operation::Deleted
+                    kyubi_adapter_contract::submission::Operation::Deleted
             }
             "stale" => {
                 state.observation.as_mut().unwrap().observation.received_at = TimestampMs::new(89)
@@ -375,7 +375,7 @@ fn audit_bytes_match_independent_vectors_and_reject_invalid_references() {
     );
     let snapshot = request(
         target(),
-        Revision::Content(kyubi_core::submission::payload_digest(b"{}").unwrap()),
+        Revision::Content(kyubi_adapter_contract::submission::payload_digest(b"{}").unwrap()),
         "reschedule",
         b"{}".to_vec(),
         context(),

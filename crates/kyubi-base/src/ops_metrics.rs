@@ -1,11 +1,11 @@
 //! Bounded transient measurements. No I/O, callbacks never await or perform filesystem work.
-use kyubi_core::operations::{LinkObserver, LinkSample, LinkState, PublishObserver};
+use kyubi_adapter_contract::operations::{LinkObserver, LinkSample, LinkState, PublishObserver};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Sample {
-    pub peer_versions: Vec<kyubi_core::adapter_versions::PeerVersion>,
+    pub peer_versions: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
     pub broker: Option<String>,
     pub diagnostic: Option<String>,
     pub acknowledged: Option<kyubi_core::SeqId>,
@@ -14,7 +14,7 @@ pub(crate) struct Sample {
     pub puback_at: Option<kyubi_core::TimestampMs>,
     pub state: Option<&'static str>,
     pub next_try: Option<kyubi_core::TimestampMs>,
-    pub sizes: Option<kyubi_core::operations::DeliverySizes>,
+    pub sizes: Option<kyubi_adapter_contract::operations::DeliverySizes>,
 }
 #[derive(Debug, Default)]
 pub(crate) struct LinkMetrics(Mutex<Sample>);
@@ -27,7 +27,7 @@ impl LinkMetrics {
     }
 }
 impl LinkObserver for LinkMetrics {
-    fn versions(&self, versions: &[kyubi_core::adapter_versions::PeerVersion]) {
+    fn versions(&self, versions: &[kyubi_adapter_contract::adapter_versions::PeerVersion]) {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -64,7 +64,7 @@ impl PublishObserver for LinkMetrics {
     fn broker(&self, address: &str) {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).broker = Some(address.to_owned());
     }
-    fn state(&self, state: &kyubi_core::operations::DestinationState) {
+    fn state(&self, state: &kyubi_adapter_contract::operations::DestinationState) {
         let mut sample = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         sample.state = Some(state.word());
         sample.next_try = state.next_try().map(|wait| {
@@ -80,7 +80,7 @@ impl PublishObserver for LinkMetrics {
         sample.puback = Some(elapsed);
         sample.puback_at = Some(crate::log_view::now());
     }
-    fn sizes(&self, sizes: &kyubi_core::operations::DeliverySizes) {
+    fn sizes(&self, sizes: &kyubi_adapter_contract::operations::DeliverySizes) {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).sizes = Some(*sizes);
     }
 }
@@ -133,7 +133,7 @@ struct Face {
     current: Arc<std::sync::atomic::AtomicU64>,
 }
 impl LinkObserver for Face {
-    fn versions(&self, versions: &[kyubi_core::adapter_versions::PeerVersion]) {
+    fn versions(&self, versions: &[kyubi_adapter_contract::adapter_versions::PeerVersion]) {
         self.sample.versions(versions);
     }
     fn link(&self, state: LinkState) {
@@ -166,13 +166,13 @@ impl PublishObserver for Face {
     fn broker(&self, address: &str) {
         self.sample.broker(address);
     }
-    fn state(&self, state: &kyubi_core::operations::DestinationState) {
+    fn state(&self, state: &kyubi_adapter_contract::operations::DestinationState) {
         self.sample.state(state);
     }
     fn acknowledged(&self, elapsed: Duration) {
         self.sample.acknowledged(elapsed);
     }
-    fn sizes(&self, sizes: &kyubi_core::operations::DeliverySizes) {
+    fn sizes(&self, sizes: &kyubi_adapter_contract::operations::DeliverySizes) {
         self.sample.sizes(sizes);
     }
 }

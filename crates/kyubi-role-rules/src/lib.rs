@@ -64,7 +64,7 @@ impl kyubi_base::role::RuleAsk for Asking {
         &self,
         config: std::path::PathBuf,
         sentence: String,
-        credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider>,
+        credentials: std::sync::Arc<dyn kyubi_credentials::CredentialProvider>,
         partial: kyubi_base::role::PartialCards,
     ) -> kyubi_base::role::BoxFuture<kyubi_base::role::RuleDraft> {
         Box::pin(async move {

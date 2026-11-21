@@ -1,6 +1,7 @@
 //! MySQL sealed-row destination using a transaction and a composite replay key.
 use async_trait::async_trait;
-use kyubi_core::{connection_setup::SetupDraft, credentials::CredentialValues};
+use kyubi_adapter_contract::connection_setup::SetupDraft;
+use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::Error;
 use kyubi_sql_sink::{Connect, Database, Param, credential, failure};
 use mysql_async::prelude::Queryable;
@@ -18,7 +19,7 @@ pub fn manifest(
     path: String,
     hash: String,
     bytes: u64,
-) -> Result<kyubi_core::adapter::AdapterManifest, String> {
+) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     DOCUMENTS.manifest(path, hash, bytes)
 }
 /// Owned authenticated database session.

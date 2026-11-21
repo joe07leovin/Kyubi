@@ -17,7 +17,9 @@ use kyubi_history_contract::{
 };
 
 /// The planner input from the host's planning settings, without configuration or adapter I/O.
-pub fn config_of(planning: &kyubi_core::configuration::PlanningPolicy) -> BackfillConfig {
+pub fn config_of(
+    planning: &kyubi_adapter_contract::configuration::PlanningPolicy,
+) -> BackfillConfig {
     BackfillConfig {
         max_age: Duration::from_millis(planning.max_age_ms.get()),
         skew_margin: Duration::from_millis(planning.skew_margin_ms),

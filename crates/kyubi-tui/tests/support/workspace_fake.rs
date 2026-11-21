@@ -64,11 +64,12 @@ pub struct State {
     pub configured_connections: Option<Vec<WorkspaceConnection>>,
     pub browsed_connection: Option<DeviceId>,
     pub setup_test_details: Option<Vec<(String, String)>>,
-    pub source_edit: Option<kyubi_core::connection_setup::SettingsEditor>,
+    pub source_edit: Option<kyubi_adapter_contract::connection_setup::SettingsEditor>,
     pub source_requested: Option<SignalKey>,
     pub setup_review_details: Option<Vec<(String, String)>>,
-    pub settings_result: Option<Result<kyubi_core::configuration::SettingsView, String>>,
-    pub settings_edit: Option<kyubi_core::configuration::SettingsEdit>,
+    pub settings_result:
+        Option<Result<kyubi_adapter_contract::configuration::SettingsView, String>>,
+    pub settings_edit: Option<kyubi_adapter_contract::configuration::SettingsEdit>,
     pub settings_started: bool,
     pub patterns: Vec<kyubi_context::mapping_template::EquipmentTemplate>,
     pub begins: usize,
@@ -82,10 +83,13 @@ pub struct State {
     pub not_saved_after_apply: bool,
     pub confirmed_connection: Option<String>,
     pub business_delivery_started: bool,
-    pub setup_adapters: Vec<kyubi_core::connection_setup::SetupAdapter>,
-    pub setup_initial: Option<kyubi_core::connection_setup::SetupDraft>,
-    pub setup_edit: Option<(kyubi_core::connection_setup::SetupDraft, Vec<String>)>,
-    pub setup_tested: Option<kyubi_core::connection_setup::SetupDraft>,
+    pub setup_adapters: Vec<kyubi_adapter_contract::connection_setup::SetupAdapter>,
+    pub setup_initial: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
+    pub setup_edit: Option<(
+        kyubi_adapter_contract::connection_setup::SetupDraft,
+        Vec<String>,
+    )>,
+    pub setup_tested: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
     pub setup_confirmed: bool,
     pub setup_action_started: bool,
     pub setup_action_completed: bool,
@@ -97,25 +101,27 @@ pub struct Fake {
 impl WorkspaceIo for Fake {
     fn start_settings(
         &mut self,
-        edit: Option<kyubi_core::configuration::SettingsEdit>,
+        edit: Option<kyubi_adapter_contract::configuration::SettingsEdit>,
     ) -> Result<(), String> {
         let mut state = self.state.lock().unwrap();
         state.settings_started = true;
         state.settings_edit = edit;
         Ok(())
     }
-    fn poll_settings(&mut self) -> Option<Result<kyubi_core::configuration::SettingsView, String>> {
+    fn poll_settings(
+        &mut self,
+    ) -> Option<Result<kyubi_adapter_contract::configuration::SettingsView, String>> {
         self.state.lock().unwrap().settings_result.take()
     }
 
     fn review_setup_action(
         &self,
-        _draft: &kyubi_core::connection_setup::SetupDraft,
+        _draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
         _action: &str,
-    ) -> Result<kyubi_core::connection_setup::SetupReview, String> {
-        Ok(kyubi_core::connection_setup::SetupReview {
+    ) -> Result<kyubi_adapter_contract::connection_setup::SetupReview, String> {
+        Ok(kyubi_adapter_contract::connection_setup::SetupReview {
             digest: "action-binding".into(),
-            report: kyubi_core::connection_setup::SetupReport {
+            report: kyubi_adapter_contract::connection_setup::SetupReport {
                 summary: "Review local preparation".into(),
                 details: vec![
                     ("SHA-256".into(), "ab".repeat(32)),
@@ -129,7 +135,7 @@ impl WorkspaceIo for Fake {
     }
     fn start_setup_action(
         &mut self,
-        _draft: &kyubi_core::connection_setup::SetupDraft,
+        _draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
         _action: &str,
         digest: &str,
     ) -> Result<(), String> {
@@ -141,11 +147,11 @@ impl WorkspaceIo for Fake {
     }
     fn poll_setup_action(
         &mut self,
-    ) -> Option<Result<kyubi_core::connection_setup::SetupReport, String>> {
+    ) -> Option<Result<kyubi_adapter_contract::connection_setup::SetupReport, String>> {
         let mut state = self.state.lock().unwrap();
         if state.setup_action_started && !state.setup_action_completed {
             state.setup_action_completed = true;
-            Some(Ok(kyubi_core::connection_setup::SetupReport {
+            Some(Ok(kyubi_adapter_contract::connection_setup::SetupReport {
                 summary: "Local preparation completed".into(),
                 details: vec![("Public certificate".into(), "fixture/own/cert.der".into())],
             }))
@@ -157,16 +163,18 @@ impl WorkspaceIo for Fake {
         let state = self.state.lock().unwrap();
         state.setup_action_started && !state.setup_action_completed
     }
-    fn take_setup_draft(&mut self) -> Option<kyubi_core::connection_setup::SetupDraft> {
+    fn take_setup_draft(&mut self) -> Option<kyubi_adapter_contract::connection_setup::SetupDraft> {
         self.state.lock().unwrap().setup_initial.take()
     }
-    fn setup_adapters(&self) -> Result<Vec<kyubi_core::connection_setup::SetupAdapter>, String> {
+    fn setup_adapters(
+        &self,
+    ) -> Result<Vec<kyubi_adapter_contract::connection_setup::SetupAdapter>, String> {
         Ok(self.state.lock().unwrap().setup_adapters.clone())
     }
     fn edit_source_settings(
         &mut self,
         source: &SignalKey,
-    ) -> Result<kyubi_core::connection_setup::SettingsEditor, String> {
+    ) -> Result<kyubi_adapter_contract::connection_setup::SettingsEditor, String> {
         let mut state = self.state.lock().unwrap();
         state.source_requested = Some(source.clone());
         state
@@ -177,7 +185,13 @@ impl WorkspaceIo for Fake {
     fn edit_connection_settings(
         &mut self,
         _connection: &DeviceId,
-    ) -> Result<(kyubi_core::connection_setup::SetupDraft, Vec<String>), String> {
+    ) -> Result<
+        (
+            kyubi_adapter_contract::connection_setup::SetupDraft,
+            Vec<String>,
+        ),
+        String,
+    > {
         self.state
             .lock()
             .unwrap()
@@ -187,15 +201,15 @@ impl WorkspaceIo for Fake {
     }
     fn start_setup_test(
         &mut self,
-        draft: &kyubi_core::connection_setup::SetupDraft,
+        draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
     ) -> Result<(), String> {
         self.state.lock().unwrap().setup_tested = Some(draft.clone());
         Ok(())
     }
     fn poll_setup_test(
         &mut self,
-    ) -> Option<Result<kyubi_core::connection_setup::SetupReport, String>> {
-        Some(Ok(kyubi_core::connection_setup::SetupReport {
+    ) -> Option<Result<kyubi_adapter_contract::connection_setup::SetupReport, String>> {
+        Some(Ok(kyubi_adapter_contract::connection_setup::SetupReport {
             summary: "Business fixture reachable".into(),
             details: self
                 .state
@@ -208,15 +222,15 @@ impl WorkspaceIo for Fake {
     }
     fn review_setup(
         &mut self,
-        draft: &kyubi_core::connection_setup::SetupDraft,
-    ) -> Result<kyubi_core::connection_setup::SetupReview, String> {
+        draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
+    ) -> Result<kyubi_adapter_contract::connection_setup::SetupReview, String> {
         assert_eq!(
             self.state.lock().unwrap().setup_tested.as_ref(),
             Some(draft)
         );
-        Ok(kyubi_core::connection_setup::SetupReview {
+        Ok(kyubi_adapter_contract::connection_setup::SetupReview {
             digest: "review-binding".into(),
-            report: kyubi_core::connection_setup::SetupReport {
+            report: kyubi_adapter_contract::connection_setup::SetupReport {
                 summary: "Review business fixture".into(),
                 details: self
                     .state
@@ -230,7 +244,7 @@ impl WorkspaceIo for Fake {
     }
     fn confirm_setup(
         &mut self,
-        draft: &kyubi_core::connection_setup::SetupDraft,
+        draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
         digest: &str,
     ) -> Result<String, String> {
         let mut state = self.state.lock().unwrap();

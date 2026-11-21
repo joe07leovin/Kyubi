@@ -28,7 +28,9 @@ impl Records {
             std::path::Path::new(env!("CARGO_BIN_EXE_template-business")),
             template_business::manifest,
         )?;
-        if installed.package.manifest.resources != kyubi_core::adapter::ResourceKind::Business {
+        if installed.package.manifest.resources
+            != kyubi_adapter_contract::adapter::ResourceKind::Business
+        {
             return Err("Wrong installed resource".into());
         }
         let runtime = tokio::runtime::Builder::new_multi_thread()

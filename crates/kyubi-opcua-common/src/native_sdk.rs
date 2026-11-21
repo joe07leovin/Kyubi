@@ -1,5 +1,7 @@
 //! Captured native SDK policy. Absent historical policy uses a frozen compatibility asset.
-use kyubi_core::connection_setup::{SetupAdapter, SetupDeclaration, SetupDraft, SetupField};
+use kyubi_adapter_contract::connection_setup::{
+    SetupAdapter, SetupDeclaration, SetupDraft, SetupField,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -231,9 +233,10 @@ impl SdkLimits {
             .iter()
             .map(|field| {
                 let unit = match &field.kind {
-                    kyubi_core::connection_setup::SetupValueKind::Unsigned { unit, .. } => {
-                        unit.as_str()
-                    }
+                    kyubi_adapter_contract::connection_setup::SetupValueKind::Unsigned {
+                        unit,
+                        ..
+                    } => unit.as_str(),
                     _ => "",
                 };
                 format!(

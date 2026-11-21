@@ -7,8 +7,8 @@
 //! given no owners says the site is unknown and the row is refused, never guessed.
 use std::sync::Arc;
 
+use kyubi_adapter_contract::adapter_sink::{decode_delivery, to_delivery};
 use kyubi_command_contract::command::CommandAudit;
-use kyubi_core::adapter_sink::{decode_delivery, to_delivery};
 use kyubi_core::testing::RecordingAlarms;
 use kyubi_core::{EdgeId, Envelope, KindOwners, Limit, LogId, LogImport, RecordKind};
 use kyubi_wal::{LogMode, WalConfig, WalReader, WalWriter, writer::Importing};
@@ -46,6 +46,7 @@ async fn an_old_site_bearing_command_frame_reaches_a_sink_with_its_exact_site() 
             .into_iter()
             .chain(kyubi_context_contract::owners())
             .chain(kyubi_history_contract::owners())
+            .chain(kyubi_adapter_contract::owners())
             .collect(),
     );
     let dir = tempfile::tempdir().unwrap();

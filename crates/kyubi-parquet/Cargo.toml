@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+kyubi-presentation.workspace = true
 kyubi-core.workspace = true
 arrow-array = "60.1"
 parquet = { version = "60.1", default-features = false, features = ["arrow"] }

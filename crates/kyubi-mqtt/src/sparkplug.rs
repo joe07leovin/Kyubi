@@ -33,10 +33,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use crate::kokonoe_sparkplug::{MessageType, REBIRTH_METRIC};
 use crate::{BdSeq, KokonoeTransport, PublishToken, SparkplugFace};
 use async_trait::async_trait;
-use kyubi_core::{
-    AckTracker, BoxFuture, Envelope, KokonoePosition, LogId, LogReplay, SeqId, Sink, SinkError,
-    TimestampMs,
-};
+use kyubi_adapter_contract::{AckTracker, KokonoePosition};
+use kyubi_core::{BoxFuture, Envelope, LogId, LogReplay, SeqId, Sink, SinkError, TimestampMs};
 use tokio::time::{Instant, sleep, timeout};
 
 use crate::position::PositionFile;
@@ -273,7 +271,7 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
             view_rebuild_records: settings.view_rebuild_records as usize,
             config,
             idle_ack: Duration::from_millis(
-                kyubi_core::configuration::PublishingPolicy::default()
+                kyubi_adapter_contract::configuration::PublishingPolicy::default()
                     .idle_ack_ms
                     .get(),
             ),

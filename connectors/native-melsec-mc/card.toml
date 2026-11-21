@@ -1,0 +1,4 @@
+# What this package's card shows in the screens (its picture and tags); packed with the
+# package by tools/package_card.py and checked by the screens before they show it.
+icon = ["M2.5 3.5h11v9h-11z", "M5 6.5h6", "M5 9.5h3"]
+tags = ["Plant", "Poll", "MELSEC"]

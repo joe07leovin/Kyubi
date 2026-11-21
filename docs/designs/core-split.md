@@ -14,6 +14,10 @@ A change to a crate reaches this many other crates (reverse dependency closure):
 | kyubi-process | 53 | later lane |
 | kyubi-config | 47 | later lane |
 
+After the split (branch main-work/core-split, 83 crates; Result 3e has the full table): a change to
+kyubi-core (7,958 lines, the contract only) reaches 77; a change to a feature reaches only that
+feature's users: business 18, commands 23, rules 23, context 49, history 8-12.
+
 Every night run tested 64-72 crates, because every lane touched kyubi-core and almost every
 crate depends on it.
 
@@ -47,14 +51,14 @@ Groups (module -> crate). Names of the new crates are the builder's, neutral, `k
 
 | Group | Modules |
 |---|---|
-| core (stays) | id, time, channel, reading, record (header only), envelope, log, event, gap, measurement, error, encoding, chain, ports, translation, testing, kinds, submission (identity and delivery primitives of submitted entities, shared by business adapters and the host: identity part, revision, delivery key, payload and content digests), alarm (the minimal damage report the core's own `AlarmSink` port carries; rule alarms with states, shifts and acknowledgement belong to the rules crate, never here) |
-| adapter contract | adapter, adapter_source, adapter_sink, adapter_write, adapter_capabilities, adapter_versions, connection_setup, configuration, installed_sources, source_lifecycle, source_position, device_identity, discovery, inspect, fault_control, operations |
+| core (stays) | id, time, channel, reading, record (header only), envelope, log, event, gap, measurement, error, encoding, chain, ports, translation, testing, kinds, import (the log's own import plan and receipt; the `LogImport` port names it), source_lifecycle and source_position (the core's `Source` port events and the log's seal observer name them; their kinds 12 and 16 stay core records), alarm (the minimal damage report the core's own `AlarmSink` port carries; rule alarms with states, shifts and acknowledgement belong to the rules crate, never here) |
+| adapter contract | kyubi-adapter-contract (its own tier: the core and leaves; features may use it): adapter, adapter_source, adapter_sink, adapter_write, adapter_capabilities, adapter_versions, connection_setup, configuration (with the host-defaults build step), installed_sources, device_identity, discovery, inspect, fault_control, operations, kokonoe_position (the delivery bookmark), submission (identity and delivery primitives of submitted entities), runtime_config (opened: it owns kind 11). credentials is the leaf kyubi-credentials it depends on |
 | business | business, business_action, business_action_audit, business_execution, business_presentation |
 | commands | command, command_execution |
 | rules | rules |
 | context | context, context_rows, context_audit, access_audit |
 | history | kyubi-history-contract: gap_recovery and the planning and dedupe rules a source follows (sources and outputs depend on this, never on the feature); kyubi-history: pending gaps of a log, their plans, planner settings from the planning policy (host side). Import stays in the core (the core's `LogImport` port and the WAL use it); kokonoe_position is the delivery bookmark the sink host and the MQTT output keep, so it goes with the adapter contract, not history; `TimeSpan` is a core time type |
-| leaves | retry, credentials, runtime_config, appearance, presentation |
+| leaves | kyubi-retry: retry; kyubi-presentation: presentation (quality words) and appearance. credentials and runtime_config are used by adapter-contract modules still in the core (adapter, adapter_source, connection_setup; operations), so they leave with the adapter contract: credentials as a leaf it depends on, runtime_config (it owns record kind 11) with it |
 
 The builder confirms each module's group from its real uses before moving it; a module whose
 uses say otherwise is moved where its uses say, and the table here is corrected in the same

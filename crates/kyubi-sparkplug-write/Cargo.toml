@@ -11,6 +11,8 @@ package = true
 family = "mqtt"
 
 [dependencies]
+kyubi-adapter-contract.workspace = true
+kyubi-retry.workspace = true
 kyubi-core.workspace = true
 kyubi-command.workspace = true
 kyubi-protocol.workspace = true

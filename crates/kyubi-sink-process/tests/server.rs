@@ -1,12 +1,12 @@
 //! Exercise the native server codec, independently of a package backend.
 #![allow(clippy::unwrap_used)]
 use async_trait::async_trait;
-use kyubi_core::{
-    Envelope, LogId, SeqId,
+use kyubi_adapter_contract::{
     adapter_sink::{DeliveryPolicy, MappingRow, Outcome, Reply},
     connection_setup::SetupDraft,
-    credentials::CredentialValues,
 };
+use kyubi_core::{Envelope, LogId, SeqId};
+use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::{
     Error,
     server::{self, Backend},

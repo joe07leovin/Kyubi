@@ -1,6 +1,7 @@
 //! Plain request and reply values shared by every engine client.
 use crate::views::*;
-use kyubi_core::{Alarm, Envelope, Hash32, LogId, operations::Snapshot};
+use kyubi_adapter_contract::operations::Snapshot;
+use kyubi_core::{Alarm, Envelope, Hash32, LogId};
 use serde::{Deserialize, Serialize};
 use std::num::{NonZeroU64, NonZeroUsize};
 
@@ -297,6 +298,13 @@ pub enum LookQuery {
         /// About how many points per signal.
         points: NonZeroUsize,
     },
+    /// How each source and output is flowing: rates, reconnects and gaps over 24 h, connected
+    /// since, what an output sends; from the flows read side and the outputs' own state.
+    Flows {},
+    /// The sealed log's own account: records by kind, the head, the chain check.
+    Kept {},
+    /// Writable points and their limits, requests waiting for approval, last writes.
+    Writes {},
 }
 impl LookQuery {
     /// The page size a query asks for, so a transport can refuse one above its budget.
@@ -313,6 +321,9 @@ impl LookQuery {
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
             Self::Trend { .. }
+            | Self::Flows {}
+            | Self::Kept {}
+            | Self::Writes {}
             | Self::Status {}
             | Self::Health {}
             | Self::Lag {}
@@ -422,6 +433,12 @@ pub enum LookReply {
     Rule(Box<RuleView>),
     /// Downsampled history.
     Trend(crate::views::TrendView),
+    /// Sources' and outputs' flow.
+    Flows(crate::views::FlowsView),
+    /// The sealed log's account.
+    Kept(crate::views::KeptView),
+    /// Writes.
+    Writes(crate::views::WritesView),
 }
 impl LookReply {
     /// Whether this reply answers `query`'s kind.
@@ -448,6 +465,9 @@ impl LookReply {
                 | (LookQuery::Rules {}, Self::Rules(_))
                 | (LookQuery::Rule { .. }, Self::Rule(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
+                | (LookQuery::Flows {}, Self::Flows(_))
+                | (LookQuery::Kept {}, Self::Kept(_))
+                | (LookQuery::Writes {}, Self::Writes(_))
         )
     }
     /// Items in the reply's list or page.
@@ -470,6 +490,9 @@ impl LookReply {
             Self::Rules(v) => v.items.len(),
             Self::Rule(v) => v.versions.len().max(v.sites.len()),
             Self::Trend(v) => v.series.len(),
+            Self::Flows(v) => v.sources.len().max(v.outputs.len()),
+            Self::Kept(v) => v.kinds.len(),
+            Self::Writes(v) => v.points.len().max(v.waiting.len()).max(v.last.len()),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }
     }

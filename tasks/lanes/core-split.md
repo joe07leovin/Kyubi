@@ -1,5 +1,5 @@
 # Core split: a small contract, features in their own crates
-Status: BRIEF (owner 2026-11-20, designed step by step with the owner: "we do the proper way")
+Status: BUILT (builder 2026-11-21; was BRIEF, owner 2026-11-20: "we do the proper way")
 
 Branch: main-work/core-split, from main. Never push to main.
 Prompt: `Read rules.md, docs/designs/core-split.md and tasks/lanes/core-split.md on branch main-work/core-split, then build it.`
@@ -429,5 +429,153 @@ Web: typecheck, lint, build and 147 vitest tests passed; Cypress e2e not run her
 download is refused by this container's network policy). `AFFECTED RUN FAILED: base origin/main,
 79 crates, head e3ebef9` for those two only.
 
+### Result 3d.6: leaves (builder)
+Moved unchanged: retry -> kyubi-retry; presentation (quality words, with the build step that
+generates their defaults from config/quality-words.toml) and appearance -> kyubi-presentation
+(`kyubi_presentation::appearance`). Both are Leaf tier in CORE_FAMILY (the tier is used now);
+STILL_IN_CORE drops retry, presentation and appearance. Importers name the leaf; no test edited
+except import paths (kyubi-config tests/appearance.rs uses the parse path it already had).
+Decision: credentials and runtime_config do not move here. Adapter-contract modules still in the
+core use them (adapter, adapter_source and connection_setup use credentials; operations and the
+core's closed record list use runtime_config), and the core cannot depend on a leaf. credentials
+becomes a leaf the adapter contract depends on, and runtime_config (it owns kind 11) is opened
+and moves with the adapter contract, in that step.
+Affected run (81 crates): fmt ok, clippy ok, architecture ok (31), Rust tests 2,343 passed,
+1 failed: the storage refusal. Web: typecheck, lint, build and 147 vitest tests passed; Cypress
+e2e not run here (download refused by the network policy).
+`AFFECTED RUN FAILED: base origin/main, 81 crates, head 2b3f4c2` for those two only.
+
+### Result 3d.7: adapter contract (builder)
+kyubi-adapter-contract (new tier `Adapter` in CORE_FAMILY: the core and leaves; features may use
+it) holds, moved unchanged: adapter, adapter_source, adapter_sink, adapter_write,
+adapter_capabilities, adapter_versions, connection_setup, configuration (with the
+host-defaults build step moved from the core's build), installed_sources, device_identity,
+discovery, inspect, fault_control, operations, kokonoe_position, submission and runtime_config.
+credentials is the leaf kyubi-credentials (no workspace dependency).
+runtime_config owns kind 11 (`RuntimeConfig`, owner in kinds.toml): `Record::RuntimeConfig` is
+gone; base opens it through the owners (inspect, log view, operations, reload validation and
+seal by `Record::of`); kyubi-bin and kyubi-gateway add `kyubi_adapter_contract::owners()`.
+Decision (safer option): import, source_lifecycle and source_position stay in the core as
+contract. The core's own ports name them (`LogImport`, the `Source` port's `SourceEvent`, the
+log's seal observer), and source lifecycle and position are core records (kinds 12, 16). Moving
+them would mean opening two more kinds and moving the Source port events, which is a design change,
+not a move. They are listed in CORE_CONTRACT_MODULES; STILL_IN_CORE is empty.
+Edited tests: moved from kyubi-core to kyubi-adapter-contract with their fixtures, import paths
+only: credential_contract.rs, external_source.rs (fixtures/external-source-v1.txt),
+runtime_known_answer.rs (fixtures/runtime-v1.txt; builds the record with `Record::of(&audit)`),
+typed_errors.rs. kyubi-base tests/support/source_handover.rs and run_reload.rs unit test build
+or open the runtime audit with `Record::of` / `open::<RuntimeConfigChange>()`; run_kokonoe tests
+and kyubi-bin open_records and old_site_delivery add the adapter-contract owners. Core unit test
+`codes_are_fixed` lists [1, 2, 3, 4, 12, 16] and every record type 7 (code 11 left). Every other
+edit is an import path. Architecture: the opcua-common optional-dependency literal names the
+adapter contract next to the core (the owner's rule: a test admitting the core admits the
+core-family crates a crate uses); STILL_NAMED drops record.rs "runtime".
+Affected run (83 crates): fmt ok, clippy ok, architecture ok (31), Rust tests 2,343 passed, 1
+failed: the storage refusal. Web: typecheck, lint, build and 147 vitest tests passed; Cypress
+e2e not run here (download refused by the network policy).
+`AFFECTED RUN FAILED: base origin/main, 83 crates, head 8eb5319` for those two only.
+
+### Result 3e: lock (builder)
+Locked in the architecture test:
+- The core holds only its contract modules: `core_holds_only_the_contract` (STILL_IN_CORE is gone;
+  any other module in kyubi-core fails). Contract modules: alarm, chain, channel, encoding,
+  envelope, error, event, gap, id, import, kinds, log, measurement, ports, reading, record,
+  source_lifecycle, source_position, testing, time, translation.
+- Core size cap 8,000 lines (7,958 now, 27 files; it was a 21,000 ceiling, 17,700 lines in 56
+  files on main). It may only go down.
+- STILL_NAMED (feature words in record.rs, ports.rs, envelope.rs) shrinks by three: comments
+  in ports.rs and record.rs no longer say credential, Kokonoe or context. What stays names core
+  items, not features: the log kinds Access, Mapping and Rules (record.rs tests), the core record
+  `SourceLifecycle`, the core's `Alarm` port and `import`, `LateDelivery::Backfill`, the
+  `adapter` field of a source channel, and doc words (adapter, runtime, mapping, rule) in
+  ports.rs. Renaming those would change the wire names or the contract, not move a feature, so
+  the list is not empty; it may only shrink.
+
+Reach (reverse dependency closure, `cargo metadata`, every dependency kind, as affected.py counts):
+
+| Crate | Before (main 912fbe2, 76 crates) | After (83 crates) |
+|---|---|---|
+| kyubi-core | 72 (17,700 lines: every feature inside) | 77 (7,958 lines: the contract only) |
+| a business change | 72 (in the core) | 18 (kyubi-business) |
+| a commands change | 72 | 23 (kyubi-command-contract) |
+| a rules change | 72 | 23 (kyubi-rules-contract) |
+| a context change | 72 | 49 (kyubi-context-contract) |
+| a history change | 72 | 12 (kyubi-history-contract), 8 (kyubi-history) |
+| retry | 72 | 44 (kyubi-retry) |
+| presentation | 72 | 52 (kyubi-presentation) |
+| credentials | 72 | 69 (kyubi-credentials) |
+| adapter contract | 72 | 68 (kyubi-adapter-contract) |
+| kyubi-fs | 67 | 65 |
+| kyubi-wal | 53 | 54 |
+| kyubi-process | 55 | 54 |
+| kyubi-config | 48 | 49 |
+
+Against the design's targets (business ~7, rules ~4, retry ~5, adapter contract ~34): the
+direct users are few (business 6, rules 5 counting the sink host's test-support kit, retry 7,
+presentation 5), but kyubi-base, kyubi-config, kyubi-wal and the sink and source hosts
+depend on them, and most crates depend on those. Lowering this is the next lanes' work
+(kyubi-fs, kyubi-wal, kyubi-process, kyubi-config, "Later, same method"), not a move left
+undone here. The core itself is still reached by nearly every crate, as a contract should be;
+what changed is that a feature change no longer edits it.
+
+Night run (Linux container, 4 cores, overlay disk; whole workspace tests, the same commands
+the laptop runs; the laptop numbers are the reviewer's):
+Being measured (`cargo test --locked --workspace --no-fail-fast` from a clean target, main
+then branch); the numbers follow in the next commit.
+
+Rules replay on the laptop case: not measurable here (the laptop's release build and its case);
+the reviewer's laptop run is the proof for it.
+
+Proof lines and their tests:
+- Old log byte for byte: kyubi-core tests/open_records.rs
+  `a_log_sealed_before_open_records_verifies_without_opening_kinds_the_core_does_not_own`
+  (bytes, hashes, chain, unowned kinds stay unopened) and kyubi-bin tests/open_records.rs
+  `a_log_sealed_before_open_records_reads_back_byte_for_byte` (every record opens through its
+  owner to the value it had).
+- Kind not installed: `a_kind_not_installed_is_verified_kept_and_exported_unchanged`.
+- Body that lies about its length: `a_body_that_lies_about_its_length_is_refused_and_the_log_verifies_up_to_it`.
+- Oversized named kind: `an_oversized_kind_name_is_refused_at_the_limit_before_it_is_read`.
+- Code collision in kinds.toml: `a_code_collision_in_the_kinds_table_is_refused_at_load`
+  (and the build refuses a colliding table: kyubi-core build.rs `table::check`).
+Affected run (83 crates, 1,263 s): fmt ok, clippy ok, architecture ok (31), Rust tests 2,343
+passed, 1 failed: the storage refusal. No web step (origin/main now carries the web changes).
+`AFFECTED RUN FAILED: base origin/main, 83 crates, head 9abeac9` for that one only.
+
+### Result: merge origin/main 26d90f1 (builder)
+| Conflict | Resolution |
+|---|---|
+| Cargo.lock | main's, regenerated |
+| kyubi-base role.rs, kyubi-bin main.rs | both: `installed` (main) and `owners` |
+| kyubi-base run.rs | main's flow; owners passed to `prepare_setup` and `Snapshot::capture` |
+| kyubi-bin Cargo.toml | both dependency sets |
+| architecture test | both test sets (main's host and Ask rules, the core-split rules) |
+| engine-api views.rs, role-screen front_door_setup_tests.rs, front_door_views.rs, lib.rs | main's; core paths rewritten to the adapter contract and credentials leaf; owners to `Ports::start` |
+| role-rules rules_ask/provider.rs | main's delete (the branch changed only its import) |
+Main's new code threaded: kyubi-screen-reads opens command records through the command contract
+and names kinds from the kinds table (was the core's closed list); role-screen's read and trend
+loops take the owners. Tests: main's new tests build command records with `Record::of` (mechanical).
+
+| Affected run (88 crates, 1,326 s) | |
+|---|---|
+| fmt, clippy, architecture (33) | ok |
+| Rust tests | 2,483 passed, 2 failed |
+| expected | `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (storage) |
+| already failing on main | kyubi-core `shared_layers_have_no_adapter_knowledge`: main's kyubi-front-door src/fake_plant.rs:199 "MQTT" and kyubi-screen-reads src/writes/tests.rs "kyubi-sparkplug-write" (same lines on origin/main; the test runs here because the core changed). Not fixed here: main's code. |
+`AFFECTED RUN FAILED: base origin/main, 88 crates, head 3d9f52d` for those two only.
+
+### Fix after the merge: shared layers name no protocol (81cdbed)
+| Test | Fix |
+|---|---|
+| kyubi-core `shared_layers_have_no_adapter_knowledge` | fake plant card tags moved to data (kyubi-front-door src/fake_plant_tags.toml); screen-reads write test names `fixture-write`; the scan unchanged |
+Affected run (base origin/main): fmt, clippy, architecture ok; at push 2,397 passed, 1 failed (the
+storage refusal); `adapter_agnostic`, kyubi-front-door and kyubi-screen-reads pass. Final: 2,484
+passed, 1 failed (the storage refusal). `AFFECTED RUN FAILED: base origin/main, 88 crates, head abb125f` for that one only.
+
 ### Next (not done yet)
-1. 3d leaves, adapter contract (kokonoe_position and the submission module go with it); then 3e.
+1. Night-run time before and after (measuring).
+
+Reviewer, 2026-11-21: full Windows run on the merged head: fmt, clippy -D warnings (workspace),
+397 test groups ok; adapter_agnostic failed on the earlier head and passes on 81cdbedf; one
+role-screen test (hostile_calls_through_the_real_door) failed once while the disk was full
+(9 MB free) and passes 3 of 3 after space was freed. Coupling read at every push; the
+reviewer's must-fixes are done. Merged.

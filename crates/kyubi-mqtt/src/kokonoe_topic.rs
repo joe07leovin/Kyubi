@@ -362,7 +362,7 @@ mod tests {
     use kyubi_core::Hash32;
 
     fn ch(n: u8) -> ChannelId {
-        kyubi_core::adapter_sink::MappingRow {
+        kyubi_adapter_contract::adapter_sink::MappingRow {
             channel: Hash32::from_bytes([n; 32]).to_string(),
             fields: Default::default(),
         }

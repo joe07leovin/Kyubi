@@ -7,8 +7,10 @@ pub(crate) fn read(path: &Path, limit: NonZeroUsize) -> Result<Vec<u8>> {
     kyubi_config::input::read_bounded(path, limit).context("Cannot read adapter document")
 }
 /// Every verified installed package, integrity-checked; no code runs.
-pub fn all_installed(config: &Path) -> Result<Vec<kyubi_core::adapter::InstalledAdapter>> {
-    use kyubi_core::adapter::PackageRepository as _;
+pub fn all_installed(
+    config: &Path,
+) -> Result<Vec<kyubi_adapter_contract::adapter::InstalledAdapter>> {
+    use kyubi_adapter_contract::adapter::PackageRepository as _;
     // Refuse invalid configuration instead of falling back to diagnostic state.
     crate::channels::Channels::load(config)?;
     let policy = crate::settings::effective(config)?;
@@ -21,8 +23,10 @@ pub fn all_installed(config: &Path) -> Result<Vec<kyubi_core::adapter::Installed
 }
 /// Only verified installed packages advertising setup enter this metadata list.
 /// An arbitrary descriptor file never installs or registers an implementation.
-fn installed_packages(config: &Path) -> Result<Vec<kyubi_core::adapter::InstalledAdapter>> {
-    use kyubi_core::adapter::ReadCapability;
+fn installed_packages(
+    config: &Path,
+) -> Result<Vec<kyubi_adapter_contract::adapter::InstalledAdapter>> {
+    use kyubi_adapter_contract::adapter::ReadCapability;
     Ok(all_installed(config)?
         .into_iter()
         .filter(|package| {
@@ -146,7 +150,7 @@ pub(crate) fn load_registered(
     path: &Path,
     registry: &setup::DeclarationRegistry,
     limit: NonZeroUsize,
-) -> Result<kyubi_core::connection_setup::SetupDraft> {
+) -> Result<kyubi_adapter_contract::connection_setup::SetupDraft> {
     let bytes = read(path, limit)?;
     if let Ok(draft) = registry.parse_draft(&bytes, limit) {
         return Ok(draft);
@@ -186,11 +190,11 @@ pub(crate) fn write_new(file: &Path, encoded: &str) -> Result<()> {
 
 /// Composition only: owner implementation and existing runtime probe are paired here.
 pub(crate) struct RegisteredSettings {
-    pub owner: Box<dyn kyubi_core::connection_setup::ConfigurationSettingsOwner>,
+    pub owner: Box<dyn kyubi_adapter_contract::connection_setup::ConfigurationSettingsOwner>,
     pub probe: fn(
         &Path,
         &crate::channels::Channels,
-        &dyn kyubi_core::credentials::CredentialProvider,
+        &dyn kyubi_credentials::CredentialProvider,
     ) -> Result<String>,
     pub file: Option<&'static str>,
 }
@@ -236,8 +240,9 @@ pub(crate) fn component_settings(
             .runtime
             .runtime_input_max_bytes,
     };
-    let declaration = kyubi_core::connection_setup::ConfigurationSettingsOwner::declaration(&owner)
-        .map_err(anyhow::Error::msg)?;
+    let declaration =
+        kyubi_adapter_contract::connection_setup::ConfigurationSettingsOwner::declaration(&owner)
+            .map_err(anyhow::Error::msg)?;
     declaration.validate().map_err(anyhow::Error::msg)?;
     ensure!(
         !registrations.contains_key(&declaration.id),

@@ -44,7 +44,7 @@ struct Bounds {
 }
 /// Monotonic elapsed time for phase timings.
 pub struct Elapsed(pub std::time::Instant);
-impl kyubi_core::retry::Clock for Elapsed {
+impl kyubi_retry::Clock for Elapsed {
     fn now(&self) -> std::time::Duration {
         self.0.elapsed()
     }

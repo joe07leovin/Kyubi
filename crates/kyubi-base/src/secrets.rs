@@ -2,7 +2,7 @@
 //! (`kyubi:` references) that the set-up form writes. Consumers see only the resolver.
 use std::{path::Path, sync::Arc};
 
-use kyubi_core::credentials::CredentialProvider;
+use kyubi_credentials::CredentialProvider;
 use kyubi_security::secret_store::{SecretStore, StoreError};
 
 /// The secret store of this configuration's state folder.

@@ -244,6 +244,9 @@ export type LookQuery =
   | { readonly operation: 'setup_draft' }
   | { readonly operation: 'viewer' }
   | { readonly operation: 'setup_choices' }
+  | { readonly operation: 'flows' }
+  | { readonly operation: 'kept' }
+  | { readonly operation: 'writes' }
   | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
   | { readonly operation: 'rule'; readonly id: string };
@@ -277,11 +280,15 @@ export interface SetupField {
   readonly default: string | null;
 }
 
+/** A package's own picture (path data on a 16 grid, checked by the engine) and its tags. */
+export interface Presentation { readonly icon: readonly string[]; readonly tags: readonly string[] }
+
 export interface AdapterChoice {
   readonly direction: Direction;
   readonly id: string;
   readonly version: string;
   readonly setup: { readonly label: string; readonly description: string; readonly fields: readonly SetupField[] };
+  readonly presentation: Presentation | null;
 }
 
 export interface SetupChoices {
@@ -379,13 +386,33 @@ export interface RuntimeView {
 }
 
 export interface SiteView { readonly id: string; readonly label: string; readonly purpose: string }
-export interface ConnectionView { readonly adapter: string; readonly version: string; readonly protocol: string; readonly address: string | null; readonly tags: number; readonly enabled: boolean }
+export interface ConnectionView { readonly adapter: string; readonly version: string; readonly protocol: string; readonly address: string | null; readonly tags: number; readonly enabled: boolean; readonly presentation: Presentation | null }
 export interface DestinationView { readonly id: string; readonly profile: ConnectionView; readonly state: string | null; readonly cause: string | null; readonly at_ms: number | null; readonly backlog: number | null }
 export interface SiteOverview { readonly command_help: Readonly<Record<string, string>>; readonly site: SiteView | null; readonly collector: string; readonly runtimes: number; readonly needs_naming: number; readonly named: number; readonly assets: number; readonly missing: number; readonly log_bytes: number | null; readonly capacity_bytes: number | null; readonly storage_at_ms: number | null; readonly outputs: readonly DestinationView[]; readonly outputs_not_shown: number }
 export interface MeasureView { readonly tag: TagRef; readonly measure: string; readonly kind: string | null; readonly unit: string | null; readonly reading: ReadingView | null }
 export interface MeasuresView { readonly machine: MachineView | null; readonly view: string; readonly node: PlantNode; readonly parent: PlantNode | null; readonly total: number; readonly page: Page<MeasureView> }
 
-export interface MachineView { readonly node: PlantNode; readonly place: string; readonly schema: string; readonly kind: string | null; readonly requirements: readonly string[] }
+/** How a source flows, from the sealed log (flows read side). */
+export interface SourceFlowView { readonly source: string; readonly window_readings: number; readonly window_s: number; readonly reconnects_24h: number; readonly gaps_24h: number; readonly missing_ms_24h: number; readonly connected_since_ms: number | null; readonly last_reading_ms: number | null }
+export interface SendTarget { readonly label: string; readonly value: string }
+/** What an output sends: each message's shape and where it goes. */
+export interface OutputSends { readonly shapes: readonly string[]; readonly targets: readonly SendTarget[]; readonly batch_records: number | null }
+export interface OutputFlowView { readonly output: string; readonly records_per_second: number | null; readonly acknowledged: number | null; readonly sends: OutputSends }
+export interface FlowsView { readonly at_ms: number; readonly sources: readonly SourceFlowView[]; readonly outputs: readonly OutputFlowView[]; readonly not_tracked: number }
+
+/** Writes on this box (write gateway settings and its sealed write log); read only. */
+export interface WritablePoint { readonly alias: string; readonly source: string; readonly address: string; readonly minimum: number; readonly maximum: number; readonly max_step: number; readonly ttl_ms: number }
+export interface WaitingWrite { readonly id: string; readonly source: string; readonly address: string; readonly value: number; readonly by: string; readonly at_ms: number; readonly expires_ms: number; readonly reason: string }
+export type WriteOutcome = 'rejected' | 'sent' | 'refused' | 'not_sent' | 'uncertain' | 'confirmed' | 'manual_check';
+export interface LastWrite { readonly id: string; readonly source: string | null; readonly address: string | null; readonly value: number | null; readonly outcome: WriteOutcome; readonly at_ms: number }
+export interface WritesView { readonly points: readonly WritablePoint[]; readonly approvers: number; readonly waiting: readonly WaitingWrite[]; readonly last: readonly LastWrite[]; readonly not_kept: number }
+
+/** The sealed log's own account (log account read side). */
+export type ChainCheck = { readonly state: 'empty' } | { readonly state: 'holds'; readonly from: number } | { readonly state: 'broken'; readonly at: number; readonly reason: string };
+export interface KeptKind { readonly kind: string; readonly records: number }
+export interface KeptView { readonly records: number; readonly kinds: readonly KeptKind[]; readonly head: { readonly id: number; readonly hash: string } | null; readonly check: ChainCheck }
+
+export interface MachineView { readonly node: PlantNode; readonly place: string; readonly schema: string; readonly kind: string | null; readonly requirements: readonly string[]; readonly sources: readonly string[]; readonly last: ReadingView | null }
 export interface MachinesView { readonly view: string; readonly total: number; readonly places: number; readonly page: Page<MachineView> }
 
 // ---- Rules (v27 rules.html), served by the front door from the rules role's rule book;

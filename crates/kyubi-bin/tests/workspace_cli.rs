@@ -240,7 +240,7 @@ fn check_component_file(
 
 #[test]
 fn inspection_policy_changes_actual_cli_opaque_preview_and_preserves_wal() {
-    use kyubi_core::configuration::ConfigurationRepository;
+    use kyubi_adapter_contract::configuration::ConfigurationRepository;
     use kyubi_core::*;
     let dir = tempfile::tempdir().unwrap();
     let state = dir.path().join("state");

@@ -3,13 +3,13 @@
 //! the same implementation for every reader.
 #![allow(clippy::unwrap_used)]
 use crate::{Extract, Limits};
-use kyubi_context::source_names::{Book, Capture, hash};
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter::AdapterManifest,
     adapter_capabilities::{BrowseFactory, SourceDefinition},
     connection_setup::SetupDraft,
     installed_sources::InstalledConnection,
 };
+use kyubi_context::source_names::{Book, Capture, hash};
 use std::path::Path;
 /// A package's synthetic, original fixture, not a vendor sample project.
 pub struct Fixture<'a> {
@@ -35,7 +35,7 @@ pub fn contract(fixture: Fixture<'_>) -> Result<(), String> {
 }
 /// Run the unchanged installed-reader contract with reviewed profile replacements.
 pub fn contract_with_data(fixture: Fixture<'_>, documents: &[(&str, &str)]) -> Result<(), String> {
-    use kyubi_core::adapter_source::SourceFailure;
+    use kyubi_adapter_contract::adapter_source::SourceFailure;
     let root = tempfile::tempdir().map_err(|e| e.to_string())?;
     let candidate = root.path().join("candidate");
     kyubi_config::packages::qualification::native_candidate_with_data(
@@ -93,34 +93,36 @@ pub fn contract_with_data(fixture: Fixture<'_>, documents: &[(&str, &str)]) -> R
         .enable_all()
         .build()
         .map_err(|e| e.to_string())?;
-    let mut observe =
-        |text: &str| -> Result<Vec<kyubi_core::adapter_capabilities::DiscoveredChannel>, String> {
-            definition.connection.settings.values.insert(
-                "document".into(),
-                serde_json::to_string(text).map_err(|e| e.to_string())?,
-            );
-            runtime.block_on(async {
-                let mut session = factory
-                    .browse(&definition)
+    let mut observe = |text: &str| -> Result<
+        Vec<kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel>,
+        String,
+    > {
+        definition.connection.settings.values.insert(
+            "document".into(),
+            serde_json::to_string(text).map_err(|e| e.to_string())?,
+        );
+        runtime.block_on(async {
+            let mut session = factory
+                .browse(&definition)
+                .await
+                .map_err(|e| format!("Opening installed reader: {e:?}"))?;
+            let mut points = Vec::new();
+            let mut next = None;
+            loop {
+                let page = session
+                    .page(next)
                     .await
-                    .map_err(|e| format!("Opening installed reader: {e:?}"))?;
-                let mut points = Vec::new();
-                let mut next = None;
-                loop {
-                    let page = session
-                        .page(next)
-                        .await
-                        .map_err(|e| format!("Browsing installed reader: {e:?}"))?;
-                    points.extend(page.channels.into_iter().map(|(_, p)| p));
-                    next = page.next;
-                    if next.is_none() {
-                        break;
-                    }
+                    .map_err(|e| format!("Browsing installed reader: {e:?}"))?;
+                points.extend(page.channels.into_iter().map(|(_, p)| p));
+                next = page.next;
+                if next.is_none() {
+                    break;
                 }
-                session.close().await.map_err(|e| e.to_string())?;
-                Ok(points)
-            })
-        };
+            }
+            session.close().await.map_err(|e| e.to_string())?;
+            Ok(points)
+        })
+    };
     let original = observe(fixture.original)?;
     if original.first().is_none_or(|p| p.name != fixture.name) {
         return Err("Installed Browse lost the original source name".into());

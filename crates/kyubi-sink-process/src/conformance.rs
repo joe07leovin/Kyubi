@@ -11,8 +11,8 @@ pub use kyubi_config::packages::qualification::{
 /// injection remains in each package's simulator, not in this helper.
 pub fn installed_host(
     fixture: &InstalledFixture,
-    settings: kyubi_core::connection_setup::SetupDraft,
-    credentials: kyubi_core::credentials::CredentialValues,
+    settings: kyubi_adapter_contract::connection_setup::SetupDraft,
+    credentials: kyubi_credentials::CredentialValues,
 ) -> Result<crate::Host, Error> {
     let policy = kyubi_config::bootstrap_policy().map_err(|e| Error::Detail(e.to_string()))?;
     let delivery = fixture
@@ -23,7 +23,8 @@ pub fn installed_host(
         .ok_or(Error::Protocol)?
         .policy
         .clone();
-    let kyubi_core::adapter::EntryPoint::Native { arguments, .. } = &fixture.package.manifest.entry
+    let kyubi_adapter_contract::adapter::EntryPoint::Native { arguments, .. } =
+        &fixture.package.manifest.entry
     else {
         return Err(Error::Protocol);
     };
@@ -36,7 +37,7 @@ pub fn installed_host(
             .map_err(Error::Detail)?,
     );
     environment.insert(
-        kyubi_core::adapter_source::DATA_DIRECTORY_ENV.into(),
+        kyubi_adapter_contract::adapter_source::DATA_DIRECTORY_ENV.into(),
         directory.into_os_string(),
     );
     crate::Host::new(
@@ -70,9 +71,9 @@ pub fn owners() -> kyubi_core::KindOwners {
             .collect(),
     )
 }
+use kyubi_adapter_contract::adapter_sink::{DeliveryPolicy, PositionStore};
 use kyubi_core::{
     Envelope, LogImport, LogStore, SeqId, Sink,
-    adapter_sink::{DeliveryPolicy, PositionStore},
     testing::{RecordingAlarms, sample_log},
 };
 use kyubi_wal::{Importing, LogMode, Sealing, WalConfig, WalWriter};
@@ -194,7 +195,7 @@ impl Delivery for RecordedDelivery {
     }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
         // The host adjusts the batch; the package's request bytes bound it.
-        let ids: Vec<_> = kyubi_core::adapter_sink::decode_chain(&envelopes)
+        let ids: Vec<_> = kyubi_adapter_contract::adapter_sink::decode_chain(&envelopes)
             .map_err(|_| Error::Protocol)?
             .iter()
             .map(Envelope::id)
@@ -239,8 +240,8 @@ impl Delivery for BackendSession {
         self.applied
     }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
-        let envelopes =
-            kyubi_core::adapter_sink::decode_chain(&envelopes).map_err(|_| Error::Protocol)?;
+        let envelopes = kyubi_adapter_contract::adapter_sink::decode_chain(&envelopes)
+            .map_err(|_| Error::Protocol)?;
         let expected = envelopes.last().ok_or(Error::Protocol)?.id();
         let ids: Vec<_> = envelopes.iter().map(Envelope::id).collect();
         let ack = self.backend.deliver(envelopes).await?;
@@ -267,7 +268,7 @@ pub fn channel() -> kyubi_core::SourceChannel {
     }
 }
 /// Approved neutral context; the same identity is used for per-key ordering assertions.
-pub fn mappings() -> Vec<kyubi_core::adapter_sink::MappingRow> {
+pub fn mappings() -> Vec<kyubi_adapter_contract::adapter_sink::MappingRow> {
     let context = kyubi_context_contract::context::ResolvedContext {
         path: kyubi_context_contract::context::Path::Levels(vec![
             kyubi_context_contract::context::Level {
@@ -285,7 +286,7 @@ pub fn mappings() -> Vec<kyubi_core::adapter_sink::MappingRow> {
         role: None,
         edition: None,
     };
-    vec![kyubi_core::adapter_sink::MappingRow {
+    vec![kyubi_adapter_contract::adapter_sink::MappingRow {
         channel: channel().id().to_string(),
         fields: [
             ("device".into(), "device".into()),
@@ -326,7 +327,7 @@ fn config_for(path: &Path, log: kyubi_core::LogId, mode: LogMode) -> WalConfig {
         .unwrap()
 }
 /// The shipped host settings, with waits shortened so the scenarios finish quickly.
-pub fn host() -> kyubi_core::adapter_sink::HostPolicy {
+pub fn host() -> kyubi_adapter_contract::adapter_sink::HostPolicy {
     let mut host = kyubi_config::installed_sinks::destination_host(None, "contract").unwrap();
     host.wait_initial_ms = 1.try_into().unwrap();
     host.wait_max_ms = 20.try_into().unwrap();
@@ -581,7 +582,7 @@ impl DeliveryFactory for Panicking {
 /// A destination task that panics at every start: restarts stop at the hourly limit with
 /// one alarm and a stop that waits for a person; another destination is not affected.
 pub async fn restarts<F: Fixture + 'static>(fixture: Arc<F>) {
-    use kyubi_core::adapter_sink::SetAsideStore;
+    use kyubi_adapter_contract::adapter_sink::SetAsideStore;
     let directory = tempfile::tempdir().unwrap();
     let records = 30;
     let wal = sealed(&directory.path().join("log"), "restarts", records).await;
@@ -667,7 +668,7 @@ pub async fn restarts<F: Fixture + 'static>(fixture: Arc<F>) {
     assert!(cause.contains("panicked on purpose"), "{cause}");
     assert!(matches!(
         watched.states.lock().unwrap().last(),
-        Some(kyubi_core::operations::DestinationState::Stopped { .. })
+        Some(kyubi_adapter_contract::operations::DestinationState::Stopped { .. })
     ));
     assert_eq!(broken_end.and_then(|end| end.position), None);
     assert_eq!(
@@ -742,22 +743,22 @@ impl<F: Fixture> DeliveryFactory for Outage<F> {
 /// What `status` would be told: states, outage and recovery records, confirmed progress.
 #[derive(Debug, Default)]
 struct Watched {
-    states: Mutex<Vec<kyubi_core::operations::DestinationState>>,
+    states: Mutex<Vec<kyubi_adapter_contract::operations::DestinationState>>,
     outages: std::sync::atomic::AtomicU32,
     recoveries: std::sync::atomic::AtomicU32,
     through: std::sync::atomic::AtomicU64,
 }
-impl kyubi_core::operations::LinkObserver for Watched {
-    fn link(&self, _state: kyubi_core::operations::LinkState) {}
+impl kyubi_adapter_contract::operations::LinkObserver for Watched {
+    fn link(&self, _state: kyubi_adapter_contract::operations::LinkState) {}
 }
-impl kyubi_core::operations::PublishObserver for Watched {
+impl kyubi_adapter_contract::operations::PublishObserver for Watched {
     fn delivered(&self, through: Option<SeqId>) {
         self.through.store(
             through.map_or(0, SeqId::get),
             std::sync::atomic::Ordering::SeqCst,
         );
     }
-    fn state(&self, state: &kyubi_core::operations::DestinationState) {
+    fn state(&self, state: &kyubi_adapter_contract::operations::DestinationState) {
         self.states.lock().unwrap().push(state.clone());
     }
     fn outage(&self, _cause: &str) {
@@ -776,7 +777,7 @@ impl Watched {
     }
     /// The waits chosen so far, in order.
     fn waits(&self) -> Vec<Duration> {
-        use kyubi_core::operations::DestinationState::{Down, Waiting};
+        use kyubi_adapter_contract::operations::DestinationState::{Down, Waiting};
         self.states
             .lock()
             .unwrap()
@@ -1098,7 +1099,7 @@ impl Delivery for Slow {
 /// already takes more than the latency target does not grow into the next timeout. One record that
 /// can never finish in time stops the destination with one alarm and is not set aside.
 pub async fn slow<F: Fixture + 'static>(fixture: Arc<F>) {
-    use kyubi_core::adapter_sink::SetAsideStore;
+    use kyubi_adapter_contract::adapter_sink::SetAsideStore;
     let directory = tempfile::tempdir().unwrap();
     let records = 12;
     let wal = sealed(&directory.path().join("log"), "slow-far-side", records).await;
@@ -1231,7 +1232,7 @@ pub async fn adaptive<F: Fixture + 'static>(fixture: Arc<F>) {
     host.grow_in_flight = 16.try_into().unwrap();
     let memory = crate::MemoryBudget::new(policy.request_bytes);
     let store = Arc::new(FilePositions::new(directory.path().join("adaptive")));
-    let open = |host: kyubi_core::adapter_sink::HostPolicy| {
+    let open = |host: kyubi_adapter_contract::adapter_sink::HostPolicy| {
         ProcessSink::new(
             "adaptive".into(),
             policy.clone(),
@@ -1403,13 +1404,15 @@ impl kyubi_core::LogReplay for Unreadable<'_> {
 /// A bookmark that exists but cannot be trusted never means "start again": the destination
 /// stops and waits; a person chooses where it continues. A missing one follows the setting.
 pub async fn bookmarks<F: Fixture + 'static>(fixture: Arc<F>) {
-    use kyubi_core::adapter_sink::{SetAsideStore, StartPoint};
+    use kyubi_adapter_contract::adapter_sink::{SetAsideStore, StartPoint};
     let directory = tempfile::tempdir().unwrap();
     let wal = sealed(&directory.path().join("log"), "bookmark-faults", 6).await;
     let mut log = wal.reader();
     let other = kyubi_core::LogId::raw(kyubi_core::EdgeId::new("another-log").unwrap());
-    let foreign = kyubi_core::KokonoePosition::new(&other, Some(SeqId::new(2).unwrap()));
-    let ahead = kyubi_core::KokonoePosition::new(log.log(), Some(SeqId::new(99).unwrap()));
+    let foreign =
+        kyubi_adapter_contract::KokonoePosition::new(&other, Some(SeqId::new(2).unwrap()));
+    let ahead =
+        kyubi_adapter_contract::KokonoePosition::new(log.log(), Some(SeqId::new(99).unwrap()));
     let random: Vec<u8> = (0..ahead.to_bytes().len())
         .map(|i| (i as u8).wrapping_mul(97).wrapping_add(13))
         .collect();
@@ -1601,11 +1604,12 @@ struct Refusing {
 #[async_trait]
 impl Delivery for Refusing {
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
-        let ids: Vec<_> = kyubi_core::adapter_sink::decode_batch(&envelopes, &self.policy)
-            .map_err(|_| Error::Protocol)?
-            .iter()
-            .map(Envelope::id)
-            .collect();
+        let ids: Vec<_> =
+            kyubi_adapter_contract::adapter_sink::decode_batch(&envelopes, &self.policy)
+                .map_err(|_| Error::Protocol)?
+                .iter()
+                .map(Envelope::id)
+                .collect();
         let Some(index) = ids.iter().position(|id| (self.refuse)(id.get())) else {
             return self.session.deliver(envelopes).await;
         };
@@ -1816,8 +1820,8 @@ async fn sealed(path: &Path, name: &str, count: u64) -> WalWriter<Sealing> {
 fn aside_policy(
     refusals_in_row: u32,
     store_bytes: u64,
-) -> kyubi_core::adapter_sink::SetAsidePolicy {
-    kyubi_core::adapter_sink::SetAsidePolicy {
+) -> kyubi_adapter_contract::adapter_sink::SetAsidePolicy {
+    kyubi_adapter_contract::adapter_sink::SetAsidePolicy {
         refusals_in_row: refusals_in_row.try_into().unwrap(),
         store_bytes: store_bytes.try_into().unwrap(),
     }
@@ -1826,7 +1830,7 @@ fn refusing_sink<F: Fixture + 'static>(
     factory: Arc<RefusingFactory<F>>,
     positions: Arc<dyn PositionStore>,
     store: Arc<FilePositions>,
-    policy: kyubi_core::adapter_sink::SetAsidePolicy,
+    policy: kyubi_adapter_contract::adapter_sink::SetAsidePolicy,
     alarms: &RecordingAlarms,
 ) -> ProcessSink {
     let delivery = factory.fixture.policy();
@@ -1849,7 +1853,7 @@ async fn drive(
 /// skip a record: the first refusal stops it with one alarm naming the record and the cause,
 /// nothing after it is sent, and once it is accepted delivery continues exactly from it.
 async fn ordered_refusal<F: Fixture + 'static>(fixture: Arc<F>) {
-    use kyubi_core::adapter_sink::SetAsideStore;
+    use kyubi_adapter_contract::adapter_sink::SetAsideStore;
     const RECORDS: u64 = 1_000;
     const REFUSED: u64 = 500;
     let directory = tempfile::tempdir().unwrap();
@@ -1958,7 +1962,7 @@ async fn ordered_refusal<F: Fixture + 'static>(fixture: Arc<F>) {
 /// Records the far side never accepts: set aside, counted, limited, resent. Every package
 /// runs this unchanged against its own real session; only the far side's answer is chosen.
 pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
-    use kyubi_core::adapter_sink::SetAsideStore;
+    use kyubi_adapter_contract::adapter_sink::SetAsideStore;
     if fixture.policy().ordered {
         return ordered_refusal(fixture).await;
     }
@@ -2248,7 +2252,7 @@ pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
         .put(
             "probe",
             log.log(),
-            &kyubi_core::adapter_sink::SetAsideRecord {
+            &kyubi_adapter_contract::adapter_sink::SetAsideRecord {
                 seq: envelope.id(),
                 envelope: envelope.to_wire(),
                 cause: "far side never accepts this record".into(),

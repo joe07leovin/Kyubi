@@ -1,4 +1,4 @@
-use crate::config::Config;
+use crate::config::{Config, PointRules as _};
 use anyhow::{Result, ensure};
 use kyubi_command_contract::command::CommandObservation;
 use kyubi_core::{ChannelId, EdgeId, Limit, LogId, PayloadEncoding, Record, RecordRef, SeqId};
@@ -26,8 +26,8 @@ impl Observations {
     }
     pub fn open_with_settings(
         config: &Config,
-        policy: kyubi_core::configuration::GatewayPolicy,
-        storage: kyubi_core::configuration::StoragePolicy,
+        policy: kyubi_adapter_contract::configuration::GatewayPolicy,
+        storage: kyubi_adapter_contract::configuration::StoragePolicy,
         owners: &kyubi_core::KindOwners,
     ) -> Result<Self> {
         let manifest = Manifest::decode(&std::fs::read(config.raw_dir.join("MANIFEST"))?)?;
@@ -179,7 +179,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let mut target = kyubi_command_contract::testing::target();
         target.adapter = "opcua".into();
-        let declaration = kyubi_core::adapter_write::Declaration {
+        let declaration = kyubi_adapter_contract::adapter_write::Declaration {
             adapter: Some("opcua".into()),
             frame_bytes: std::num::NonZeroUsize::MIN,
             open_ms: std::num::NonZeroU64::MIN,
@@ -289,7 +289,7 @@ mod tests {
         assert_eq!(view.latest[&target.id()].value, 42);
         // A one-record budget must accumulate privately, never expose a partial
         // cache, and become ready even when the final page exactly fills the budget.
-        let policy = kyubi_core::configuration::GatewayPolicy {
+        let policy = kyubi_adapter_contract::configuration::GatewayPolicy {
             observation_rows: std::num::NonZeroU32::new(1).unwrap(),
             ..Default::default()
         };

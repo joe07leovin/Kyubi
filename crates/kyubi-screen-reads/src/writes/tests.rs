@@ -1,0 +1,160 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::*;
+use kyubi_command_contract::command::{
+    CommandAudit, CommandContext, CommandId, CommandRefusal, CommandRequest,
+};
+use kyubi_core::Record;
+use kyubi_core::{
+    ActorId, Chain, ChannelAddress, DeviceId, EdgeId, Hash32, LogId, PayloadEncoding, RecordRef,
+    SeqId, SourceChannel, TimestampMs,
+};
+
+const NOW: i64 = 1_800_000_000_000;
+
+fn settings() -> WriteSettings {
+    WriteSettings {
+        max_waiting: 3,
+        last_writes: 2,
+        max_known: 10,
+    }
+}
+
+fn log() -> LogId {
+    LogId::write(EdgeId::new("edge-a").unwrap())
+}
+
+fn request(id: &str, value: i16, at: i64) -> CommandRequest {
+    CommandRequest::new(
+        CommandId::new(id).unwrap(),
+        SourceChannel {
+            device: DeviceId::new("pump-1").unwrap(),
+            adapter: "fixture-write".into(),
+            address: ChannelAddress::new("pump-1/speed_sp").unwrap(),
+            encoding: PayloadEncoding::I16Be,
+        },
+        value,
+        CommandContext {
+            by: ActorId::new("consumer-a").unwrap(),
+            issued_at: TimestampMs::new(at),
+            received_at: TimestampMs::new(at),
+            expires_at: TimestampMs::new(at + 600_000),
+            reason: "raise the speed for the next batch".into(),
+            policy: Hash32::from_bytes([7; 32]),
+        },
+    )
+    .unwrap()
+}
+
+fn at_ref(seq: u64) -> RecordRef {
+    RecordRef {
+        log: log(),
+        seq: SeqId::new(seq).unwrap(),
+    }
+}
+
+fn result(id: &str, at: i64, outcome: ExecutionResult) -> Record {
+    Record::of(
+        &CommandExecutionRecord::new(
+            ActorId::new("gateway").unwrap(),
+            TimestampMs::new(at),
+            ExecutionEvent::Result {
+                id: CommandId::new(id).unwrap(),
+                previous: at_ref(1),
+                outcome,
+                note: "sent once".into(),
+            },
+        )
+        .unwrap(),
+    )
+    .unwrap()
+}
+
+fn fed(records: Vec<Record>) -> Writes {
+    let mut chain = Chain::new(log());
+    let mut writes = Writes::new(settings());
+    for record in records {
+        writes.feed(&chain.append(record).unwrap());
+    }
+    writes
+}
+
+#[test]
+fn a_request_waits_until_it_ends_or_expires() {
+    let asked = request("w-1", 42, NOW - 60_000);
+    let writes = fed(vec![
+        Record::of(&CommandAudit::requested(asked.clone())).unwrap(),
+    ]);
+    let waiting = writes.waiting(NOW);
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(
+        (
+            waiting[0].source.as_str(),
+            waiting[0].value,
+            waiting[0].by.as_str()
+        ),
+        ("pump-1", 42, "consumer-a")
+    );
+    assert_eq!(waiting[0].expires_ms, NOW + 540_000);
+    // Ten minutes after it was asked it is no longer waiting.
+    assert!(writes.waiting(NOW + 600_000).is_empty());
+
+    let rejected = CommandAudit::denied(
+        at_ref(1),
+        &asked,
+        ActorId::new("operator-b").unwrap(),
+        TimestampMs::new(NOW - 30_000),
+        CommandRefusal::ApproverDenied,
+    )
+    .unwrap();
+    let writes = fed(vec![
+        Record::of(&CommandAudit::requested(asked)).unwrap(),
+        Record::of(&rejected).unwrap(),
+    ]);
+    assert!(writes.waiting(NOW).is_empty());
+    assert_eq!(writes.last()[0].outcome, Outcome::Rejected);
+    assert_eq!(
+        writes.last()[0].target,
+        Some(("pump-1".into(), "pump-1/speed_sp".into(), 42))
+    );
+}
+
+#[test]
+fn the_last_writes_are_newest_first_with_how_each_ended_and_capped() {
+    let writes = fed(vec![
+        Record::of(&CommandAudit::requested(request("w-1", 10, NOW - 9_000))).unwrap(),
+        Record::of(&CommandAudit::requested(request("w-2", 20, NOW - 8_000))).unwrap(),
+        Record::of(&CommandAudit::requested(request("w-3", 30, NOW - 7_000))).unwrap(),
+        result("w-1", NOW - 6_000, ExecutionResult::Accepted(0)),
+        result("w-2", NOW - 5_000, ExecutionResult::NotSent),
+        result("w-3", NOW - 4_000, ExecutionResult::Uncertain),
+    ]);
+    let last = writes.last();
+    assert_eq!(last.len(), 2);
+    assert_eq!(
+        (last[0].id.as_str(), last[0].outcome),
+        ("w-3", Outcome::Uncertain)
+    );
+    assert_eq!(
+        (last[1].id.as_str(), last[1].outcome),
+        ("w-2", Outcome::NotSent)
+    );
+    assert_eq!(last[0].target.as_ref().map(|t| t.2), Some(30));
+    assert!(writes.waiting(NOW).is_empty());
+}
+
+#[test]
+fn requests_beyond_the_cap_are_counted_not_kept() {
+    let records = (0..5)
+        .map(|i| {
+            Record::of(&CommandAudit::requested(request(
+                &format!("w-{i}"),
+                i,
+                NOW - 1_000,
+            )))
+            .unwrap()
+        })
+        .collect();
+    let writes = fed(records);
+    assert_eq!(writes.waiting(NOW).len(), 3);
+    assert_eq!(writes.not_kept(), 2);
+}

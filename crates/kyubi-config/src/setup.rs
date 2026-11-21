@@ -1,5 +1,6 @@
 //! Bounded adapter descriptors and editable drafts; neither is activation authority.
-use kyubi_core::{Hash32, connection_setup::*};
+use kyubi_adapter_contract::connection_setup::*;
+use kyubi_core::Hash32;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

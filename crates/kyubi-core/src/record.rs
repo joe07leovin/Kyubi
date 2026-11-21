@@ -30,8 +30,6 @@ pub enum RecordType {
     CheckResult = 3,
     /// A logical invalidation of an earlier record.
     Tombstone = 4,
-    /// Runtime snapshot selection/rejection in the raw log.
-    RuntimeConfig = 11,
     /// Source origin/epoch and drained worker lifecycle.
     SourceLifecycle = 12,
     /// Durable source replay boundary, sealed with its batch.
@@ -53,7 +51,6 @@ impl RecordType {
             2 => Some(Self::DataGap),
             3 => Some(Self::CheckResult),
             4 => Some(Self::Tombstone),
-            11 => Some(Self::RuntimeConfig),
             12 => Some(Self::SourceLifecycle),
             16 => Some(Self::SourcePosition),
             65 => Some(Self::TranslationTableRevision),
@@ -173,8 +170,6 @@ pub enum Record {
         /// Free-text explanation for auditors.
         note: String,
     },
-    /// Audited runtime configuration transition.
-    RuntimeConfig(crate::runtime_config::RuntimeConfigChange),
     /// Source worker lifecycle, sealed in the raw chain.
     SourceLifecycle(crate::source_lifecycle::SourceLifecycle),
     /// A kind this build does not read: verified, kept and copied unchanged, never dropped.
@@ -283,7 +278,6 @@ impl Record {
             Record::DataGap(_) => RecordType::DataGap,
             Record::CheckResult { .. } => RecordType::CheckResult,
             Record::Tombstone { .. } => RecordType::Tombstone,
-            Record::RuntimeConfig(_) => RecordType::RuntimeConfig,
             Record::SourceLifecycle(_) => RecordType::SourceLifecycle,
         })
     }
@@ -316,7 +310,6 @@ impl Record {
                 subject.encode(enc);
                 enc.u8(reason.code()).text(actor.as_str()).text(note);
             }
-            Record::RuntimeConfig(audit) => audit.encode_body(enc),
             Record::SourceLifecycle(audit) => audit.encode_body(enc),
         }
     }
@@ -352,7 +345,6 @@ impl Record {
                 note: dec.text()?.to_owned(),
             },
             RecordType::SourceLifecycle => Record::SourceLifecycle(body(name, dec)?),
-            RecordType::RuntimeConfig => Record::RuntimeConfig(body(name, dec)?),
         };
         Ok(record)
     }
@@ -376,12 +368,11 @@ mod tests {
                 RecordType::DataGap,
                 RecordType::CheckResult,
                 RecordType::Tombstone,
-                RecordType::RuntimeConfig,
                 RecordType::SourceLifecycle,
                 RecordType::SourcePosition,
             ]
             .map(RecordType::code),
-            [1, 2, 3, 4, 11, 12, 16]
+            [1, 2, 3, 4, 12, 16]
         );
         assert_eq!(
             [CheckOutcome::Pass, CheckOutcome::Flagged].map(CheckOutcome::code),
@@ -400,14 +391,13 @@ mod tests {
     }
 
     /// Every record kind. The match below does not compile until a new kind is listed here.
-    const EVERY_RECORD_TYPE: [RecordType; 8] = {
+    const EVERY_RECORD_TYPE: [RecordType; 7] = {
         use RecordType::*;
         [
             RawPayload,
             DataGap,
             CheckResult,
             Tombstone,
-            RuntimeConfig,
             SourceLifecycle,
             SourcePosition,
             TranslationTableRevision,
@@ -420,7 +410,6 @@ mod tests {
             | DataGap
             | CheckResult
             | Tombstone
-            | RuntimeConfig
             | SourceLifecycle
             | SourcePosition
             | TranslationTableRevision => true,
@@ -447,7 +436,7 @@ mod tests {
             EVERY_RECORD_TYPE.len(),
             "from_code knows a code no kind owns"
         );
-        // The rules contract owns 18 to 63; the access record (64) belongs to the context crate.
+        // Codes 18 to 64 belong to their owners in config/kinds.toml, never to the core.
         for code in 31..=63 {
             assert_eq!(
                 RecordType::from_code(code),

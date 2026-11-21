@@ -1,9 +1,8 @@
 //! InfluxDB v2 HTTP line protocol: one stable point per log/sequence, exact evidence.
 use async_trait::async_trait;
-use kyubi_core::{
-    Envelope, LogId, SeqId, adapter_sink::MappingRow, connection_setup::SetupDraft,
-    credentials::CredentialValues,
-};
+use kyubi_adapter_contract::{adapter_sink::MappingRow, connection_setup::SetupDraft};
+use kyubi_core::{Envelope, LogId, SeqId};
+use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::{Error, server::Backend};
 use kyubi_sql_sink::{credential, failure};
 /// Reviewed package documents.
@@ -20,7 +19,7 @@ pub fn manifest(
     path: String,
     hash: String,
     bytes: u64,
-) -> Result<kyubi_core::adapter::AdapterManifest, String> {
+) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     let mut manifest = DOCUMENTS.manifest(path, hash, bytes)?;
     kyubi_sink_context::enable(&mut manifest)?;
     Ok(manifest)
@@ -38,10 +37,10 @@ pub struct Native {
 }
 #[async_trait]
 impl Backend for Native {
-    fn speaks(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+    fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         kyubi_sink_context::speaks()
     }
-    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+    fn peer_versions(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         DOCUMENTS
             .compatibility()
             .map(|c| c.unannounced())

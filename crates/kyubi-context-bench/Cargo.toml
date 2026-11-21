@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+kyubi-adapter-contract.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 csv.workspace = true

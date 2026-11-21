@@ -1,7 +1,7 @@
 //! Generic JSON resource snapshots preserve entity slices and declare selectors.
 #![allow(clippy::unwrap_used)]
+use kyubi_adapter_contract::submission::IdentityPart;
 use kyubi_core::Hash32;
-use kyubi_core::submission::IdentityPart;
 use kyubi_ingest_json::{
     plugin::read::{PageBinding, PageLimits},
     snapshot::*,

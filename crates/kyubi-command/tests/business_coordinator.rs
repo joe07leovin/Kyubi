@@ -1,12 +1,12 @@
 //! Business retry/review contract on memory and real WAL; no vendor mutations.
 #![allow(clippy::unwrap_used)]
+use kyubi_adapter_contract::submission::*;
 use kyubi_business::business::*;
 use kyubi_business::business_action::*;
 use kyubi_business::business_action_audit::BusinessActionAudit;
 use kyubi_command::{BusinessCoordinator, CommandState, CoordinatorError, LedgerLimits};
 use kyubi_command_contract::command::CommandId;
 use kyubi_command_contract::testing as f;
-use kyubi_core::submission::*;
 use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms};
 use kyubi_core::{
     ActorId, BoxStream, ChainHead, Envelope, Hash32, LogId, LogReplay, LogStore, LogStoreError,

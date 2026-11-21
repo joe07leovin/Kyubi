@@ -17,11 +17,15 @@ pub fn endpoint(value: &str) -> Result<reqwest::Url, Error> {
 ///
 /// # Errors
 /// Returns client construction failures with their transport cause.
-pub fn client(policy: &kyubi_core::adapter_sink::DeliveryPolicy) -> Result<reqwest::Client, Error> {
+pub fn client(
+    policy: &kyubi_adapter_contract::adapter_sink::DeliveryPolicy,
+) -> Result<reqwest::Client, Error> {
     builder(policy).build().map_err(Error::cause)
 }
 /// Capture HTTP timeout and redirect policy before adding package-owned authentication.
-pub fn builder(policy: &kyubi_core::adapter_sink::DeliveryPolicy) -> reqwest::ClientBuilder {
+pub fn builder(
+    policy: &kyubi_adapter_contract::adapter_sink::DeliveryPolicy,
+) -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_millis(

@@ -1,6 +1,6 @@
 //! The gateway's installed packages: write drivers and command intake, each its
 //! own process on the `write-v1` / `intake-v1` pipes (frames in
-//! [`kyubi_core::adapter_write`]).
+//! [`kyubi_adapter_contract::adapter_write`]).
 //!
 //! [`host`] is the gateway side: [`host::PackageDriver`] is a [`WriteDriver`]
 //! that forwards one attempt to a package process, [`host::PackageIntake`]
@@ -12,8 +12,8 @@
 pub mod host;
 pub mod package;
 
+use kyubi_adapter_contract::adapter_write::{WireNotSent, WireOutcome};
 use kyubi_command::{NativeStatus, NotSentReason, WriteOutcome};
-use kyubi_core::adapter_write::{WireNotSent, WireOutcome};
 
 /// The port's outcome on the wire.
 pub fn to_wire(outcome: WriteOutcome) -> WireOutcome {

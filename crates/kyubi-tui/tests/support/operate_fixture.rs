@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
-use kyubi_core::{operations::*, *};
+use kyubi_adapter_contract::operations::*;
+use kyubi_core::*;
 use std::time::Duration;
 pub fn snapshot() -> Snapshot {
     let at = TimestampMs::new(60_000);
@@ -117,7 +118,7 @@ pub fn snapshot() -> Snapshot {
             },
             active: Some(Hash32::from_bytes([1; 32])),
             candidate: Hash32::from_bytes([1; 32]),
-            outcome: runtime_config::ActivationOutcome::Activated,
+            outcome: kyubi_adapter_contract::runtime_config::ActivationOutcome::Activated,
             reason: "workers ready; runtime selected".into(),
             imported: None,
         }),

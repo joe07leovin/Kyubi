@@ -7,6 +7,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-credentials.workspace = true
+kyubi-adapter-contract.workspace = true
 kyubi-context-contract.workspace = true
 kyubi-base = { path = "../kyubi-base" }
 kyubi-front-door.workspace = true
@@ -17,7 +19,10 @@ kyubi-context.workspace = true
 kyubi-core.workspace = true
 kyubi-profiler.workspace = true
 kyubi-trend.workspace = true
+kyubi-screen-reads.workspace = true
 kyubi-wal.workspace = true
+# Pinned reads of package documents (a package's card file).
+kyubi-fs.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 kyubi-config.workspace = true
@@ -32,6 +37,7 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync
 tokio-util.workspace = true
 
 [dev-dependencies]
+kyubi-command-contract.workspace = true
 kyubi-base = { path = "../kyubi-base", features = ["test-support"] }
 kyubi-security.workspace = true
 kyubi-config = { workspace = true, features = ["test-support"] }

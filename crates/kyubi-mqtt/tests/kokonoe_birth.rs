@@ -191,7 +191,7 @@ fn open(t: &Fake, file: &PositionFile) -> KokonoePublisher<Fake, Enc> {
 
 /// The destination already confirmed records up to `n`.
 fn confirmed(file: &PositionFile, n: u64) {
-    file.save(&kyubi_core::KokonoePosition::new(
+    file.save(&kyubi_adapter_contract::KokonoePosition::new(
         &sample_log(),
         Some(kyubi_core::SeqId::new(n).unwrap()),
     ))

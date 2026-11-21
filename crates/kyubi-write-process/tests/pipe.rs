@@ -4,12 +4,14 @@
 //! text, a full gateway queue (backpressure, nothing lost) and results out.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use kyubi_adapter_contract::adapter_write::{
+    Declaration, Delivery, DriverOpen, IntakeOpen, IntakeReply,
+};
 use kyubi_command::{
     NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout,
 };
 use kyubi_command_contract::command::{CommandId, CommandRequest};
 use kyubi_core::BoxFuture;
-use kyubi_core::adapter_write::{Declaration, Delivery, DriverOpen, IntakeOpen, IntakeReply};
 use kyubi_process::ProcessSpec;
 use kyubi_write_process::host::{IntakeEvent, OpenError, PackageDriver, PackageIntake};
 use kyubi_write_process::package::{IntakeTransport, ResultPublisher, serve_driver, serve_intake};

@@ -4,7 +4,7 @@
 pub mod conformance;
 pub mod profile;
 pub mod xml;
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter::*,
     adapter_capabilities::{BrowseIssue, DiscoveredChannel, DiscoveryHints, SourceNames},
     adapter_source::*,
@@ -228,7 +228,7 @@ impl Backend for Reader {
                         .map_err(|_| SourceFailure::Configuration)?;
                     self.opened = Some((self.extract)(&document, self.limits)?);
                     Ok(SourceResult::Opened {
-                        link: kyubi_core::operations::LinkState::Up,
+                        link: kyubi_adapter_contract::operations::LinkState::Up,
                     })
                 }
                 SourceOperation::Browse { cursor, limit } => {

@@ -3,7 +3,7 @@
 #[path = "support/workspace_fake.rs"]
 mod fake;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use kyubi_core::connection_setup::{SetupAdapter, SetupField};
+use kyubi_adapter_contract::connection_setup::{SetupAdapter, SetupField};
 use kyubi_tui::{shell::Shell, theme::Theme, workspace::Screen};
 use std::sync::{Arc, Mutex};
 fn key(code: KeyCode) -> KeyEvent {
@@ -59,7 +59,7 @@ fn existing_connection_edit_uses_declared_fields_and_keeps_identity_read_only() 
     identity.id = "identity".into();
     identity.label = "Identity".into();
     model.fields.insert(0, identity);
-    let draft = kyubi_core::connection_setup::SetupDraft {
+    let draft = kyubi_adapter_contract::connection_setup::SetupDraft {
         adapter: model.id.clone(),
         values: [
             ("identity".into(), "stable".into()),
@@ -100,7 +100,7 @@ fn existing_fixed_values_have_wrapped_scrollable_details_at_both_sizes() {
         let (mut shell, state) = shell();
         let mut model = adapter();
         model.fields[0].max_bytes = std::num::NonZeroUsize::new(2048).unwrap();
-        let draft = kyubi_core::connection_setup::SetupDraft {
+        let draft = kyubi_adapter_contract::connection_setup::SetupDraft {
             adapter: model.id.clone(),
             values: [("tenant".into(), format!("{}TAIL", "segment/".repeat(80)))].into(),
         };
@@ -133,7 +133,7 @@ fn edit_mode_does_not_require_an_adapter_to_lock_a_visible_field() {
     let (mut shell, state) = shell();
     let model = adapter();
     state.lock().unwrap().setup_edit = Some((
-        kyubi_core::connection_setup::SetupDraft {
+        kyubi_adapter_contract::connection_setup::SetupDraft {
             adapter: model.id,
             values: [("tenant".into(), "plant".into())].into(),
         },
@@ -239,7 +239,7 @@ fn existing_clean_mapping_can_review_but_unsaved_mapping_edits_block_setup() {
 fn local_preparation_requires_its_own_review_and_is_not_a_successful_connection_test() {
     let (mut shell, state) = shell();
     state.lock().unwrap().setup_adapters[0].actions =
-        vec![kyubi_core::connection_setup::SetupAction {
+        vec![kyubi_adapter_contract::connection_setup::SetupAction {
             intent: None,
             id: "prepare".into(),
             label: "Prepare identity".into(),
@@ -272,7 +272,7 @@ fn local_preparation_requires_its_own_review_and_is_not_a_successful_connection_
 fn pending_preparation_retains_form_and_cannot_deliver_to_another_draft() {
     let (mut shell, state) = shell();
     state.lock().unwrap().setup_adapters[0].actions =
-        vec![kyubi_core::connection_setup::SetupAction {
+        vec![kyubi_adapter_contract::connection_setup::SetupAction {
             intent: None,
             id: "prepare".into(),
             label: "Prepare identity".into(),
@@ -304,7 +304,7 @@ fn pending_preparation_retains_form_and_cannot_deliver_to_another_draft() {
 
 #[test]
 fn typed_defaults_choices_and_references_use_the_common_configure_form() {
-    use kyubi_core::connection_setup::{SetupOption, SetupValueKind};
+    use kyubi_adapter_contract::connection_setup::{SetupOption, SetupValueKind};
     let (mut shell, state) = shell();
     let make = |id: &str, label: &str, kind, default: Option<&str>| SetupField {
         id: id.into(),
@@ -518,20 +518,21 @@ fn focused_source_settings_use_owner_fields_and_full_context_at_both_sizes() {
     for (width, height) in [(80, 24), (160, 50)] {
         let (mut shell, state) = shell();
         let model = adapter();
-        state.lock().unwrap().source_edit = Some(kyubi_core::connection_setup::SettingsEditor {
-            adapter: model.clone(),
-            draft: kyubi_core::connection_setup::SetupDraft {
-                adapter: model.id,
-                values: [("tenant".into(), "plant".into())].into(),
-            },
-            context: kyubi_core::connection_setup::SetupReport {
-                summary: "Edit resource settings".into(),
-                details: vec![(
-                    "Resource (fixed)".into(),
-                    format!("{}TAIL", "resource/".repeat(90)),
-                )],
-            },
-        });
+        state.lock().unwrap().source_edit =
+            Some(kyubi_adapter_contract::connection_setup::SettingsEditor {
+                adapter: model.clone(),
+                draft: kyubi_adapter_contract::connection_setup::SetupDraft {
+                    adapter: model.id,
+                    values: [("tenant".into(), "plant".into())].into(),
+                },
+                context: kyubi_adapter_contract::connection_setup::SetupReport {
+                    summary: "Edit resource settings".into(),
+                    details: vec![(
+                        "Resource (fixed)".into(),
+                        format!("{}TAIL", "resource/".repeat(90)),
+                    )],
+                },
+            });
         shell.configure.draft = Some(fake::draft());
         shell.configure.connection_focus = false;
         let source = shell.configure.current_key().unwrap();
@@ -613,7 +614,7 @@ fn back_resumes_each_adapter_draft_and_cancel_requires_explicit_discard() {
 
 #[test]
 fn basic_and_advanced_use_declared_defaults_and_preserve_custom_values() {
-    use kyubi_core::connection_setup::SetupValueKind;
+    use kyubi_adapter_contract::connection_setup::SetupValueKind;
     let (mut shell, state) = shell();
     let mut optional = adapter().fields.remove(0);
     optional.id = "optional".into();
@@ -710,7 +711,7 @@ fn visible_add_action_keyboard_and_mouse_route_to_the_same_guarded_workflow() {
 fn certificate_navigation_returns_one_level_and_never_erases_inputs() {
     let (mut shell, state) = shell();
     state.lock().unwrap().setup_adapters[0].actions =
-        vec![kyubi_core::connection_setup::SetupAction {
+        vec![kyubi_adapter_contract::connection_setup::SetupAction {
             intent: None,
             id: "prepare".into(),
             label: "Prepare identity".into(),
@@ -799,7 +800,7 @@ fn setup_remains_readable_in_monochrome_ascii_and_small_viewports() {
 fn field_details_return_to_the_form_even_when_preparation_actions_exist() {
     let (mut shell, state) = shell();
     state.lock().unwrap().setup_adapters[0].actions =
-        vec![kyubi_core::connection_setup::SetupAction {
+        vec![kyubi_adapter_contract::connection_setup::SetupAction {
             intent: None,
             id: "prepare".into(),
             label: "Prepare identity".into(),

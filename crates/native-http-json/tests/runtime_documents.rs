@@ -54,7 +54,7 @@ fn replaced_setup_form_is_used_without_a_rebuild() {
         ],
     );
     assert!(output.status.success());
-    let emitted: kyubi_core::adapter::AdapterManifest =
+    let emitted: kyubi_adapter_contract::adapter::AdapterManifest =
         toml::from_str(std::str::from_utf8(&output.stdout).unwrap()).unwrap();
     assert!(emitted.setup.label.starts_with("Site record lists"));
 }

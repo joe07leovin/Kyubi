@@ -1,17 +1,17 @@
 use crate::{
     Alarms,
-    config::{Config, Point},
+    config::{Config, Point, PointRules as _},
     now,
     observation::Observations,
     wire,
 };
 use anyhow::{Result, anyhow};
+use kyubi_adapter_contract::adapter_write::{Delivery, IntakeOpen};
 use kyubi_command::{
     CommandCoordinator, CommandState, LedgerLimits, NativeWrite, NotSentReason, Receipt,
     WriteDriver, WriteOutcome, WriteTimeout,
 };
 use kyubi_command_contract::command::{CommandContext, CommandId, CommandRequest, CommandReview};
-use kyubi_core::adapter_write::{Delivery, IntakeOpen};
 use kyubi_core::{ActorId, EdgeId, Hash32, LogId};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use kyubi_write_process::host::{IntakeEvent, PackageDriver, PackageIntake, ResultSender};
@@ -27,7 +27,7 @@ type Coordinator = CommandCoordinator<WalWriter<Sealing>>;
 struct Shared {
     uncertain_release_ms: std::num::NonZeroU64,
     config: Arc<Config>,
-    policy: kyubi_core::configuration::GatewayPolicy,
+    policy: kyubi_adapter_contract::configuration::GatewayPolicy,
     digest: Hash32,
     coordinator: Arc<Mutex<Coordinator>>,
     observations: Arc<Mutex<Observations>>,
@@ -108,8 +108,8 @@ enum Input {
 pub(crate) async fn run(
     config: Config,
     drivers: Vec<(String, PackageDriver)>,
-    settings: kyubi_core::configuration::ConfigurationPolicy,
-    credentials: &dyn kyubi_core::credentials::CredentialProvider,
+    settings: kyubi_adapter_contract::configuration::ConfigurationPolicy,
+    credentials: &dyn kyubi_credentials::CredentialProvider,
     owners: &kyubi_core::KindOwners,
 ) -> Result<()> {
     settings.validate()?;

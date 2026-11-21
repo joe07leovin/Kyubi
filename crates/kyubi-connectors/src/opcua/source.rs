@@ -43,7 +43,7 @@
 //!   (`Disconnected` if the connection was down, `Downtime` otherwise), and
 //!   ends the stream.
 
-use kyubi_core::operations::{LinkObserver, LinkState};
+use kyubi_adapter_contract::operations::{LinkObserver, LinkState};
 use std::collections::HashMap;
 use std::future::poll_fn;
 use std::path::Path;
@@ -74,7 +74,7 @@ use super::history_support::HistoryCapabilities;
 use super::session::{ReadOnlySession, SessionError, SessionEvents};
 use super::subscription::DeviceSubscription;
 use crate::clock::Clock;
-use kyubi_core::retry::Backoff;
+use kyubi_retry::Backoff;
 
 /// The OPC UA connector for one device.
 pub struct OpcUaSource {

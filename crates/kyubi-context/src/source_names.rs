@@ -1,9 +1,7 @@
 //! Source-authored evidence and proposals. No reader knows a vendor, no source
 //! wins by arrival order, and no proposal changes an approved mapping.
-use kyubi_core::{
-    Hash32,
-    adapter_capabilities::{DiscoveredChannel, SourceNames},
-};
+use kyubi_adapter_contract::adapter_capabilities::{DiscoveredChannel, SourceNames};
+use kyubi_core::Hash32;
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
 use std::collections::{BTreeMap, BTreeSet};
@@ -164,7 +162,7 @@ impl Book {
                 && let Some(choice) = current.first()
             {
                 let metadata = choice.point.hints.names.clone();
-                let variable = kyubi_core::discovery::BrowseVariable {
+                let variable = kyubi_adapter_contract::discovery::BrowseVariable {
                     node: address.clone(),
                     name: choice.point.name.clone(),
                     display_name: choice.point.display_name.clone(),
@@ -191,7 +189,7 @@ impl Book {
                 .retain(|(key, _)| !key.starts_with("source-name:"));
             for p in &choices {
                 let known = crate::mapping_prefill::Known::default();
-                let variable = kyubi_core::discovery::BrowseVariable {
+                let variable = kyubi_adapter_contract::discovery::BrowseVariable {
                     node: address.clone(),
                     name: p.point.name.clone(),
                     display_name: p.point.display_name.clone(),
@@ -314,7 +312,7 @@ pub fn review_lines(row: &crate::RawMappingRow) -> Vec<String> {
 /// Preserve literal live Browse metadata separately from guessed context cells.
 pub fn browse_metadata(
     row: &mut crate::RawMappingRow,
-    variable: &kyubi_core::discovery::BrowseVariable,
+    variable: &kyubi_adapter_contract::discovery::BrowseVariable,
 ) {
     let Some(names) = &variable.names else { return };
     row.extra.retain(|(key, _)| key != "source-browse");

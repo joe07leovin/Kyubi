@@ -1,12 +1,12 @@
 // Engine answers for screen tests, in the engine's own shapes.
-import type { PlantView, ReadingView, ReadingsView, SourceView, SourcesView, UnsureTag, UnsureView } from '../api/types';
+import type { ConnectionView, PlantView, ReadingView, ReadingsView, SourceView, SourcesView, UnsureTag, UnsureView } from '../api/types';
 
 
 export const AT = 1_763_400_000_000;
 /** The page's clock in tests: four seconds after the samples were read. */
 export const NOW = AT + 4_000;
 
-export const profile = { adapter: 'test-adapter', version: '1.0.0', protocol: 'Test protocol', address: '127.0.0.1', tags: 2, enabled: true };
+export const profile: ConnectionView = { adapter: 'test-adapter', version: '1.0.0', protocol: 'Test protocol', address: '127.0.0.1', tags: 2, enabled: true, presentation: { icon: ['M3 3.5h10v9H3z'], tags: ['Plant', 'Poll'] } };
 export const overview = { command_help: { install: 'Usage: kyubi adapters install', source: 'Usage: kyubi connections template' }, site: { id: 'plant', label: 'Plant', purpose: 'Packaging' }, collector: 'edge', runtimes: 2, needs_naming: 1, named: 1, assets: 1, missing: 1, log_bytes: 1024, capacity_bytes: 1048576, storage_at_ms: AT, outputs: [], outputs_not_shown: 0 };
 
 export const upSource: SourceView = { profile, source: 'press-1', state: 'up', cause: null, down_since_ms: null, last_received_ms: AT, next_try_ms: null, received: 12 };
@@ -78,7 +78,7 @@ export const scopedReadings = (body: Record<string, unknown>) => {
 };
 export const measures = { machine: null, view: 'view-1', node: plant.page.items[0], parent: null, total: 1, page: { next: null, items: [{ tag: { device: 'press-1', address: 'D:100' }, measure: 'oil temperature', kind: 'reading', unit: 'degC', reading: liveReading }] } };
 
-export const machine = { node: { measures: 1, id: 'm1', level: 'owner', label: 'Press 1', class: 'press', children: 1 }, place: 'Packaging hall', schema: 'company-schema', kind: 'press', requirements: ['press must have temperature'] };
+export const machine = { node: { measures: 1, id: 'm1', level: 'owner', label: 'Press 1', class: 'press', children: 1 }, place: 'Packaging hall', schema: 'company-schema', kind: 'press', requirements: ['press must have temperature'], sources: ['press-1'], last: null };
 export const machines = { view: 'view-1', total: 1, places: 1, page: { items: [machine], next: null } };
 export const machineMeasures = { ...measures, machine, node: machine.node, parent: plant.page.items[0] ?? null, page: { next: null, items: measures.page.items.map((item) => ({ ...item, unit: '°C' })) } };
 

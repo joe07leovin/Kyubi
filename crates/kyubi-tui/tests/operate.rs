@@ -5,7 +5,8 @@ mod fixture;
 #[path = "support/screen_snapshot.rs"]
 mod screen_snapshot;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use kyubi_core::{TimestampMs, operations::StatusError};
+use kyubi_adapter_contract::operations::StatusError;
+use kyubi_core::TimestampMs;
 use kyubi_tui::{operate::OperateApp, render::plain_text, theme::Theme};
 use ratatui::{
     Terminal,
@@ -22,7 +23,7 @@ fn storage_gauges_use_measured_denominators_and_independent_sample_age() {
     let mut app = OperateApp::new(Theme::new(false, true));
     let mut sample = fixture::snapshot();
     sample.at = TimestampMs::new(60_000);
-    sample.storage = Some(kyubi_core::operations::StorageObservation {
+    sample.storage = Some(kyubi_adapter_contract::operations::StorageObservation {
         at_ms: 60_000,
         wal_segment_bytes: Some(20),
         total_bytes: Some(100),

@@ -17,8 +17,8 @@ const choices = {
   schemas: [],
   collector: 'edge-1',
   adapters: [
-    { direction: 'in', id: 'reader', version: '1.0.0', setup: { label: 'Press reader', description: 'Reads the press.', fields } },
-    { direction: 'out', id: 'sender', version: '2.0.0', setup: { label: 'Broker sender', description: 'Sends to a broker.', fields } },
+    { direction: 'in', id: 'reader', version: '1.0.0', setup: { label: 'Press reader', description: 'Reads the press.', fields }, presentation: { icon: ['M3 3.5h10v9H3z'], tags: ['Plant', 'Poll'] } },
+    { direction: 'out', id: 'sender', version: '2.0.0', setup: { label: 'Broker sender', description: 'Sends to a broker.', fields }, presentation: null },
   ],
 };
 const base: SetupDraft = { site_name: 'Cork packaging', schema: 'isa95', sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } };
@@ -107,6 +107,12 @@ describe('the sources step', () => {
     const cards = screen.getByRole('list', { name: t.adapters('in', 1) });
     expect(within(cards).getByText(t.pkgVersion('1.0.0'))).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Broker sender/ })).toBeNull();
+    // The package's own picture and tags are on its card; its tags find it.
+    const reader = within(cards).getByRole('button', { name: /Press reader/ });
+    expect(within(reader).getByText('Plant')).toBeTruthy();
+    expect(reader.querySelector('.adapter-icon path')?.getAttribute('d')).toBe('M3 3.5h10v9H3z');
+    fireEvent.change(screen.getByRole('searchbox', { name: t.searchLabel('in') }), { target: { value: 'poll' } });
+    expect(within(screen.getByRole('list', { name: t.adapters('in', 1) })).getByRole('button', { name: /Press reader/ })).toBeTruthy();
     // Search narrows the cards; nothing found says so.
     fireEvent.change(screen.getByRole('searchbox', { name: t.searchLabel('in') }), { target: { value: 'kafka' } });
     expect(screen.getByText(t.noMatch)).toBeTruthy();
