@@ -1635,3 +1635,81 @@ fn adapters_and_infrastructure_depend_on_no_feature_crate() {
         );
     }
 }
+
+// ---- R1: the engine is a library (tasks/lanes/refactor-r1.md) ----
+
+/// Engine modules still inside the command crate (kyubi-base). May only shrink: a module that
+/// moves to the engine library leaves this list in the same commit, and no engine module joins
+/// the command crate.
+const ENGINE_IN_COMMANDS: [&str; 12] = [
+    "operations",
+    "ops_metrics",
+    "run",
+    "run_alarms",
+    "run_backfill",
+    "run_business",
+    "run_history",
+    "run_kokonoe",
+    "run_recovery",
+    "run_reload",
+    "run_sources",
+    "state",
+];
+
+/// Top-level modules of a crate: `src/<name>.rs` files and `src/<name>/` folders.
+fn crate_modules(package: &Package) -> BTreeSet<String> {
+    let src = package.manifest_path.parent().unwrap().join("src");
+    std::fs::read_dir(src.as_std_path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter_map(|path| {
+            let stem = path.file_stem()?.to_str()?.to_owned();
+            (path.is_dir() || path.extension().is_some_and(|e| e == "rs")).then_some(stem)
+        })
+        .filter(|stem| !matches!(stem.as_str(), "lib" | "main"))
+        .collect()
+}
+
+/// The program wires; it runs nothing itself: no log, no source or delivery host, no engine
+/// module, and the command crate's engine modules only shrink.
+#[test]
+fn the_program_and_the_commands_hold_no_engine_logic() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let bin = raw_workspace_deps(ws[BIN], &ws);
+    for engine_part in [
+        "kyubi-wal",
+        "kyubi-source-process",
+        "kyubi-sink-process",
+        PROCESS,
+    ] {
+        assert!(
+            !bin.contains(engine_part),
+            "{BIN} depends on {engine_part}: the engine runs in its library, the program wires it"
+        );
+    }
+    let bin_modules = crate_modules(ws[BIN]);
+    let engine_named: Vec<_> = bin_modules
+        .iter()
+        .filter(|m| m.starts_with("run") || ENGINE_IN_COMMANDS.contains(&m.as_str()))
+        .collect();
+    assert!(
+        engine_named.is_empty(),
+        "{BIN} holds engine modules {engine_named:?}"
+    );
+    let base = crate_modules(ws[BASE]);
+    let listed = BTreeSet::from(ENGINE_IN_COMMANDS.map(str::to_owned));
+    let joined: Vec<_> = base
+        .iter()
+        .filter(|m| m.starts_with("run") && !listed.contains(*m))
+        .collect();
+    assert!(
+        joined.is_empty(),
+        "engine modules {joined:?} joined {BASE}; they belong in the engine library"
+    );
+    let stale: Vec<_> = listed.iter().filter(|m| !base.contains(*m)).collect();
+    assert!(
+        stale.is_empty(),
+        "{stale:?} left {BASE}: remove them from ENGINE_IN_COMMANDS in the same commit"
+    );
+}
