@@ -1053,6 +1053,9 @@ impl Plant {
                     .expect("valid fixture channel"),
                 name: None,
                 group: Some(if address.starts_with('M') { "Bits" } else { "Words" }.into()),
+                path: vec![if address.starts_with('M') { "Bits" } else { "Words" }.into()],
+                details: [("latest".to_owned(), if address.starts_with('M') { "true" } else { "1250" }.to_owned())]
+                    .into(),
             })
             .collect()
     }

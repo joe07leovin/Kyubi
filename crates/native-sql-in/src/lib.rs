@@ -703,6 +703,9 @@ impl Peer {
                 if path.is_empty() {
                     path.push(key.clone());
                 }
+                // The read (a table, or the own SELECT) is the outermost folder: the set-up
+                // screen ticks a whole table by it.
+                path.insert(0, plan.read.id.clone());
                 properties.insert("read".into(), plan.read.id.clone());
                 properties.insert(plan.read.key.clone(), key.clone());
                 // What the set-up screen shows beside each signal: how Kyubi reads its table.

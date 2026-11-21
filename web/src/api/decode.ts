@@ -379,7 +379,14 @@ const draftChange = object({ by: text, at_ms: count });
 const draftConnection = object<DraftConnection>({
   id: text, adapter: text, version: text,
   values: record(text), secrets: record(draftChange), points: list(text),
-  found: list(object<FoundPoint>({ channel: object({ address: text, encoding: text }), name: nullable(text), group: nullable(text) })),
+  found: list(object<FoundPoint>({
+    channel: object({ address: text, encoding: text }),
+    name: nullable(text),
+    group: nullable(text),
+    // Left out by the engine when empty.
+    path: (value, path) => (value === undefined ? [] : list(text)(value, path)),
+    details: (value, path) => (value === undefined ? {} : record(text)(value, path)),
+  })),
   test: nullable(object({ at_ms: count, ok: flag, cause: nullable(text) })),
 });
 

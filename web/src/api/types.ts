@@ -301,6 +301,10 @@ export interface FoundPoint {
   readonly channel: { readonly address: string; readonly encoding: string };
   readonly name: string | null;
   readonly group: string | null;
+  /** The folders it was found under, outermost first. */
+  readonly path: readonly string[];
+  /** The source's labelled facts about it; `latest` is its newest value. */
+  readonly details: Readonly<Record<string, string>>;
 }
 
 export interface DraftTest {

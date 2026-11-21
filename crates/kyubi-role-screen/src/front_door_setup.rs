@@ -272,6 +272,8 @@ impl Ports {
                             channel: named.channel.clone(),
                             name: Some(named.name.clone()).filter(|n| !n.is_empty()),
                             group: Some(named.path.join(" / ")).filter(|g| !g.is_empty()),
+                            path: named.path.clone(),
+                            details: named.properties.clone(),
                         });
                     }
                     found.len() < limit

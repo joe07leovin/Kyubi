@@ -5,7 +5,7 @@
 // Every change is one edit of the engine-held draft; a secret goes straight to the engine's
 // secret store and is never shown again.
 import { useState } from 'react';
-import type { AdapterChoice, Direction, DraftConnection, SetupDraftView, SetupField } from '../../api/types';
+import type { AdapterChoice, Direction, DraftConnection, FoundPoint, SetupDraftView, SetupField } from '../../api/types';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { AdapterCards } from '../../components/AdapterCards';
@@ -250,6 +250,18 @@ function Secret({ connection, field, edit }: { readonly connection: DraftConnect
   );
 }
 
+/** A group's name and the facts every point in it shares (a table's rows, its change column). */
+function GroupTitle({ name, rows }: { readonly name: string; readonly rows: readonly FoundPoint[] }) {
+  const first = rows[0]?.details ?? {};
+  const shared = Object.entries(first).filter(([label, value]) => label !== 'latest' && rows.every((p) => p.details[label] === value));
+  return (
+    <span className="group-title">
+      <strong>{name}</strong>
+      {shared.length === 0 ? null : <span className="help">{shared.map(([label, value]) => `${label}: ${value}`).join(' · ')}</span>}
+    </span>
+  );
+}
+
 /** What a browse found, grouped as the source groups it; the chosen ones are read. */
 function Points({ connection, edit, onBrowse }: { readonly connection: DraftConnection; readonly edit: DraftEdit; readonly onBrowse: () => void }) {
   const [chosen, setChosen] = useState<readonly string[]>(connection.points);
@@ -268,11 +280,27 @@ function Points({ connection, edit, onBrowse }: { readonly connection: DraftConn
             caption={t.pointsCaption(connection.id, connection.found.length, chosen.length)}
             rows={connection.found}
             rowKey={(p) => p.channel.address}
+            group={{
+              // The outermost folder (a database's table, a controller's area) groups the points;
+              // what every point of it shares is said once, in its heading.
+              of: (p) => p.path[0] ?? p.group ?? '',
+              title: (key, rows) => <GroupTitle name={key} rows={rows} />,
+              actions: (key, rows) => {
+                const addresses = rows.map((p) => p.channel.address);
+                return (
+                  <span className="acts">
+                    <button type="button" className="btn-3" aria-label={t.chooseAll(key)} onClick={() => { setChosen([...new Set([...chosen, ...addresses])]); }}>{t.allLabel}</button>
+                    <button type="button" className="btn-3" aria-label={t.chooseNone(key)} onClick={() => { setChosen(chosen.filter((a) => !addresses.includes(a))); }}>{t.noneLabel}</button>
+                  </span>
+                );
+              },
+            }}
             columns={[
               { key: 'use', header: t.pointColumns.use, cell: (p) => <input type="checkbox" aria-label={t.choosePoint(p.channel.address)} checked={chosen.includes(p.channel.address)} onChange={() => { toggle(p.channel.address); }} /> },
-              { key: 'address', header: t.pointColumns.address, cell: (p) => <span className="mono">{p.channel.address}</span> },
               { key: 'name', header: t.pointColumns.name, cell: (p) => p.name ?? '' },
-              { key: 'group', header: t.pointColumns.group, cell: (p) => p.group ?? '' },
+              { key: 'place', header: t.pointColumns.place, cell: (p) => p.path.slice(1).join(' / ') },
+              { key: 'latest', header: t.pointColumns.latest, align: 'end', cell: (p) => <span className="mono">{p.details.latest ?? ''}</span> },
+              { key: 'address', header: t.pointColumns.address, cell: (p) => <span className="mono">{p.channel.address}</span> },
               { key: 'encoding', header: t.pointColumns.encoding, cell: (p) => <span className="mono">{p.channel.encoding}</span> },
             ]}
           />

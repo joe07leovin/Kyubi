@@ -213,7 +213,10 @@ async fn foreign_keys_place_each_machine_under_its_line_area_and_site() {
         .iter()
         .find(|n| n.channel.address == "readings/1/temperature")
         .unwrap();
-    assert_eq!(filler.path, ["Plant North", "Packing", "Line 1", "Filler"]);
+    assert_eq!(
+        filler.path,
+        ["readings", "Plant North", "Packing", "Line 1", "Filler"]
+    );
     assert_eq!(filler.name, "Filler temperature");
     assert_eq!(filler.hints.parent_type.as_deref(), Some("machines"));
     assert_eq!(filler.hints.unit.as_deref(), Some("°C"));
@@ -223,7 +226,10 @@ async fn foreign_keys_place_each_machine_under_its_line_area_and_site() {
         .iter()
         .find(|n| n.channel.address == "readings/3/speed")
         .unwrap();
-    assert_eq!(mixer.path, ["Plant North", "Mixing", "Line 2", "Mixer"]);
+    assert_eq!(
+        mixer.path,
+        ["readings", "Plant North", "Mixing", "Line 2", "Mixer"]
+    );
 }
 
 #[tokio::test]
@@ -444,7 +450,10 @@ async fn with_nothing_written_kyubi_builds_the_reads_from_the_tables_and_shows_t
         "{:?}",
         temp.properties
     );
-    assert_eq!(temp.path, ["Plant North", "Packing", "Line 1", "Filler"]);
+    assert_eq!(
+        temp.path,
+        ["readings", "Plant North", "Packing", "Line 1", "Filler"]
+    );
     let name = names
         .iter()
         .find(|n| n.channel.address == "machines/2/name")

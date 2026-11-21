@@ -22,7 +22,7 @@ const choices = {
   ],
 };
 const base: SetupDraft = { site_name: 'Cork packaging', schema: 'isa95', sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } };
-const point = (address: string) => ({ channel: { address, encoding: 'u16be' }, name: `${address} name`, group: 'Words' });
+const point = (address: string) => ({ channel: { address, encoding: 'u16be' }, name: `${address} name`, group: 'Words', path: ['Words'], details: { latest: '1250' } });
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 const pairs = (v: unknown): Record<string, string> => (typeof v === 'object' && v !== null ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, String(x)])) : {});

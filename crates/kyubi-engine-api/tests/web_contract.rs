@@ -23,7 +23,7 @@ fn samples() -> serde_json::Value {
         values: BTreeMap::from([("host".to_owned(), "127.0.0.1".to_owned()), ("password".to_owned(), secret_reference("press-1", "password"))]),
         secrets: BTreeMap::from([("password".to_owned(), DraftChange { by: "engineer".into(), at_ms: 2 })]),
         points: vec!["D:100".into()],
-        found: vec![FoundPoint { channel: serde_json::from_value(serde_json::json!({"protocol": {"namespace": "fixture"}, "address": "D:100", "encoding": "u16be"})).unwrap(), name: Some("TT100".into()), group: Some("Words".into()) }],
+        found: vec![FoundPoint { channel: serde_json::from_value(serde_json::json!({"protocol": {"namespace": "fixture"}, "address": "D:100", "encoding": "u16be"})).unwrap(), name: Some("TT100".into()), group: Some("Words".into()), path: vec!["Words".into()], details: [("latest".to_owned(), "1250".to_owned()), ("table rows".to_owned(), "about 30".to_owned())].into() }],
         test: Some(DraftTest { at_ms: 3, ok: false, cause: Some("connect failed".into()), settings: digest() }),
     };
     let page = |items: serde_json::Value| serde_json::json!({ "items": items, "next": "10" });

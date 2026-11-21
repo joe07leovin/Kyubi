@@ -840,6 +840,13 @@ pub struct FoundPoint {
     pub name: Option<String>,
     /// Group it was found under, if any.
     pub group: Option<String>,
+    /// The folders it was found under, outermost first (`group` joins them).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<String>,
+    /// The source's labelled facts about it (for a table: its rows, change column, relations).
+    /// `latest`, when the source gives it, is its newest value, shown as a preview.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub details: std::collections::BTreeMap<String, String>,
 }
 
 /// What the last test of a connection showed. A test reads a sample and never writes.
@@ -1531,6 +1538,8 @@ mod setup_tests {
             channel,
             name: None,
             group: None,
+            path: vec![],
+            details: Default::default(),
         }];
         let d = d.browsed("press-1", found).unwrap();
         let pick = |p: &str| {
