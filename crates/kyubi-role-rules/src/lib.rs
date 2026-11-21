@@ -4,6 +4,7 @@
 
 mod book;
 mod rules_ask;
+mod runtime;
 
 use kyubi_base::role::{Behaviour, Commands, Context, Group, Role};
 

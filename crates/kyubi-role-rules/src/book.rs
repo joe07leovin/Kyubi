@@ -737,6 +737,12 @@ impl kyubi_base::role::RuleBook for Kept {
     }
 }
 
+/// The shipped pack, for tests elsewhere in the role.
+#[cfg(test)]
+pub(crate) fn tests_pack() -> Pack {
+    Pack::parse(PACK, PACK.len()).unwrap()
+}
+
 #[cfg(test)]
 #[path = "book_tests.rs"]
 mod tests;

@@ -2997,6 +2997,7 @@ dependencies = [
  "kyubi-fs",
  "kyubi-process",
  "kyubi-rules-contract",
+ "kyubi-rules-engine",
  "kyubi-rules-lang",
  "kyubi-security",
  "kyubi-wal",
