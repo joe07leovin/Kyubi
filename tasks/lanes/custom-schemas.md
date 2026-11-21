@@ -68,5 +68,15 @@ back to its one signal. Renaming a machine once in the model renames it in every
 | Damaged or foreign schema record | schema_record a_bad_version_is_refused… (check on seal and on read) |
 | Draft that is not a schema, or a refusal | front_door_schema_ask an_answer_is_a_checked_schema_text… |
 
+Proof (rule 16): `python3 tools/affected.py --base origin/main-work/rules-api` at ae21a70f
+(debug info off, USER and the Python fixtures set): fmt and clippy ok; 286 `test result: ok`.
+
+| Failure in the run | Verdict |
+| --- | --- |
+| architecture `only_bin_depends_on_anyhow` (kyubi-ask used anyhow) | fixed in 03b99890; architecture 33/33 |
+| kyubi-base `run_kokonoe::…acked` | known Windows-only test (fakes NTFS) |
+| kyubi-core `adapter_agnostic` (main's fake_plant.rs "MQTT", screen-reads tests "kyubi-sparkplug-write") | fails on origin/main-work/core-split too; the core split's to fix |
+| kyubi-sink-process `hostile_package_replies…` | passes 3/3 alone; load in the full run |
+
 Still open: no inbound face addresses a write by name yet; the reverse table (`Names::signal`)
 is ready for it, and such a write still goes through write approval.
