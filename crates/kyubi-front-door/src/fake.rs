@@ -379,7 +379,8 @@ impl Look for FakeEngine {
             | LookQuery::UnknownWords { .. }
             | LookQuery::SetupDraft {}
             | LookQuery::SetupChoices {}
-            | LookQuery::Trend { .. } => self.plant.look(&query, budget),
+            | LookQuery::Trend { .. }
+            | LookQuery::Flows {} => self.plant.look(&query, budget),
             // The door answers who is asking; an engine never does.
             LookQuery::Viewer {} => Err(Error::Unsupported),
             LookQuery::ReadLog { query } => {

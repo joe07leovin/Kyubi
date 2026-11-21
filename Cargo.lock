@@ -2974,6 +2974,7 @@ dependencies = [
  "kyubi-fs",
  "kyubi-mapping-csv",
  "kyubi-profiler",
+ "kyubi-screen-reads",
  "kyubi-security",
  "kyubi-trend",
  "kyubi-wal",
@@ -3032,6 +3033,16 @@ dependencies = [
  "serde_json",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "kyubi-screen-reads"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-profiler",
+ "serde",
+ "tokio",
 ]
 
 [[package]]

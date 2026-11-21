@@ -164,13 +164,15 @@ export const en = {
     selected: (side: string) => `Selected · ${side}`, pick: 'Pick a box to see it here.', open: (name: string) => `Open ${name}`,
     facts: { speaks: 'Speaks', address: 'Address', tags: 'Tags', last: 'Last reading', received: 'Readings so far', adapter: 'Adapter', state: 'State', backlog: 'Waiting to send', delivered: 'Last sent' },
     links: 'Each arrow', link: (from: string, to: string, state: string) => `${from} to ${to}: ${state}`,
-    rateMissing: 'Readings per second are not available in this version.',
     waiting: (n: number) => `${count(n)} waiting`,
   },
   source: {
     tabs: { health: 'Health', signals: 'Signals', settings: 'Settings', history: 'History' },
     sections: 'About this source', now: 'Now', plant: 'Plant side', feeds: 'Feeds', pkg: 'Package', otherSide: 'Other side', pick: (side: string) => `Pick one of the boxes ${side} to see it here.`,
-    facts: { state: 'State', last: 'Last reading', received: 'Readings so far', downSince: 'Down since', nextTry: 'Next try', protocol: 'Speaks', address: 'Address', tags: 'Tags', access: 'Access', readOnly: 'read only', adapter: 'Adapter', version: 'Version', enabled: 'Started', yes: 'yes', no: 'no' },
+    facts: { state: 'State', last: 'Last reading', received: 'Readings so far', downSince: 'Down since', nextTry: 'Next try', protocol: 'Speaks', address: 'Address', tags: 'Tags', access: 'Access', readOnly: 'read only', adapter: 'Adapter', version: 'Version', enabled: 'Started', yes: 'yes', no: 'no',
+      rate: 'Readings per second', rateOver: (readings: number, seconds: number) => `${(readings / seconds).toFixed(1)} /s`, rateHelp: (seconds: number) => `over the last ${count(seconds)} s`,
+      connectedSince: 'Connected since', reconnects: 'Reconnects, 24 h', gaps: 'Gaps, 24 h', gapsMissing: (n: number, ms: number) => `${count(n)} · ${age(ms)} missing`,
+      sends: 'Each message', sendsTo: (label: string) => label, sentPerSecond: 'Records per second', perSecond: (n: number) => `${count(n)} /s`, confirmed: 'Confirmed up to', record: (n: number) => `record ${count(n)}`, batch: 'Per batch', records: (n: number) => plural(n, 'record', 'records'), order: 'Order', sealOrder: 'as sealed, one after another' },
     missing: 'Not found among this site’s sources.', back: 'Back to the site',
     trends: {
       title: 'Trends of kept readings', range: 'Range', signals: 'Signals in this view',

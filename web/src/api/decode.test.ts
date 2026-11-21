@@ -30,6 +30,9 @@ describe('the engine contract', () => {
     expect(contract.setup_drafts.map((v) => d.decode(d.setupDraftView, v).draft.site_name)).toEqual([null, 'Cork packaging']);
     expect(d.decode(d.setupDraftView, contract.setup_drafts[1]).draft.changed?.by).toBe('engineer');
     expect(contract.progress.map((p) => d.decode(d.progress, p).state)).toEqual(['queued', 'running', 'complete', 'failed']);
+    const flows = d.decode(d.flowsView, contract.flows);
+    expect(flows.sources[0]?.reconnects_24h).toBe(2);
+    expect(flows.outputs[0]?.sends.targets[0]?.value).toBe('plant/cork');
   });
   it('sends requests in exactly the engine shapes', async () => {
     const fake = fakeEngine({

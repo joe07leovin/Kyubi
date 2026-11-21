@@ -108,8 +108,15 @@ design-system gate; the load, hostile and rebuild tests; the tutorial followed.
   packagers (smoke tool, demo packager, the five package.ps1) call it when the connector folder
   has a card.toml.
 - Output reconnects and gaps over 24 h stay hidden: deliveries are not sealed in the log and a
-  new record kind is core work (core split). Output readings per second come from the
-  acknowledged position, which is a log position.
+  new record kind is core work (core split). An output's rate is the records per second the
+  output measures itself (its own state); no second estimate is made.
+- `flows` answers every source the log names (up to `max_sources`), not only configured ones:
+  the screens match by name, and a removed source's history stays visible.
+- A gap names a channel, not its source: the flows side learns each channel's source from the
+  readings it seals (up to `max_channels`); a gap on a channel never seen reading is counted
+  as unplaced.
+- A clean stop and start (Closed, then Opened) is not a reconnect; a reopen after Failed, Read
+  failed or Still down is.
 - Read sides live in the screen role beside the trend side unless one needs a crate of its own;
   any new crate is added to the architecture test's list.
 
@@ -135,3 +142,21 @@ Step 1, adapter icons and tags (built):
   `every_shipped_card_passes_the_checks`, web_contract samples; kyubi-role-screen,
   kyubi-engine-api, kyubi-front-door all tests pass; Vitest 26 files, 170 passed | 4 skipped
   plus the new card assertions; lint and tsc clean; tools suite 71 run, 0 failed.
+
+Step 2, flows (built):
+- New crate kyubi-screen-reads (added to the architecture test's list), module flows: per
+  source a ring of one-second slots (`rate_window_s` + 1) and a ring of 24 hour slots
+  (reconnects, gaps, time missing), connected since, last reading; each record touches one slot.
+  Settings `[flows]` in config/screens.toml. Tests: window covers whole seconds only; reconnect
+  after a fault vs a clean restart; gaps placed by channel over 24 h; caps counted, memory fixed;
+  a rebuild from the log equals the state built while following it.
+- kyubi-role-screen/src/front_door_reads.rs: one follower thread over the raw log feeding the
+  screens' read sides (flows now, the log's account next). Look `flows` -> FlowsView: sources'
+  figures; each output's records per second and confirmed position from its own state, and
+  what it sends (shapes its package serves, its destination fields named by `send_fields`, its
+  batch size, in seal order). Port test `flows_are_answered_from_the_sealed_log`.
+- Web: In and Out details show readings per second, connected since, reconnects and gaps over
+  24 h; each message's shape, its destination, records per second, confirmed position, batch and
+  order. The old "Readings per second are not available in this version" line is gone.
+- Tests: kyubi-screen-reads, kyubi-role-screen, kyubi-engine-api, kyubi-front-door all pass;
+  clippy -D warnings clean; Vitest 26 files, 171 passed | 4 skipped; lint and tsc clean.

@@ -64,6 +64,10 @@ pub(crate) struct Screens {
     pub icon_paths: NonZeroUsize,
     /// Longest path data in one icon path.
     pub icon_path_bytes: NonZeroUsize,
+    /// Package fields that name where an output's messages go (topic, table).
+    pub send_fields: Vec<String>,
+    /// The flows read side's bounds.
+    pub flows: kyubi_screen_reads::FlowSettings,
     /// Most tags one package shows.
     pub tags: NonZeroUsize,
     /// Longest tag, in characters.
@@ -618,6 +622,9 @@ pub(crate) struct Ports {
     tracker: Arc<Tracker>,
     /// The trend read side (downsampled history per signal).
     trend: Arc<crate::front_door_trend::TrendSide>,
+    /// The screens' other read sides on the raw log (flows).
+    reads: Arc<crate::front_door_reads::ScreenReads>,
+    _reads_stop: mpsc::SyncSender<()>,
     behaviour: Arc<kyubi_base::behaviour::Behaviour>,
     /// Confirmed rows whose behaviour asks for a new look, found at most once per stale
     /// period: mapping view, pack generation, when, rows.
@@ -675,6 +682,16 @@ impl Ports {
             )?,
             trend_stopped,
         )?;
+        let (reads_stop, reads_stopped) = mpsc::sync_channel(1);
+        let reads = crate::front_door_reads::ScreenReads::start(
+            config,
+            screens.flows,
+            Duration::from_millis(screens.refresh_ms.get()),
+            kyubi_core::Limit::new(
+                u32::try_from(screens.follow_records.get()).unwrap_or(u32::MAX),
+            )?,
+            reads_stopped,
+        )?;
         let ports = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             config: config.to_owned(),
@@ -683,6 +700,8 @@ impl Ports {
             now,
             tracker,
             trend,
+            reads,
+            _reads_stop: reads_stop,
             behaviour,
             doubts: Mutex::new(None),
             _stop: stop,
@@ -766,6 +785,114 @@ impl Ports {
                 tag_chars: s.tag_chars,
             },
         )
+    }
+
+    /// Each configured source's flow from the read side, each output's from its own state and
+    /// its package's declaration.
+    fn flows(&self) -> Result<api::FlowsView, api::Error> {
+        let policy =
+            kyubi_base::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let now = (self.now)().get();
+        let channels =
+            kyubi_base::workspace::load(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let snapshot = kyubi_base::operations::Backend {
+            state: kyubi_base::state::dir(&self.config),
+            max_bytes: policy.runtime.operations_max_bytes.get(),
+        }
+        .snapshot()
+        .ok();
+        let packages =
+            kyubi_base::adapter_settings::all_installed(&self.config).unwrap_or_default();
+        let connections = &channels.installed.connections;
+        let is_output = |c: &&kyubi_core::installed_sources::InstalledConnection| {
+            c.resource == kyubi_core::adapter::ResourceKind::Sink
+        };
+        let (sources, not_tracked) = self
+            .reads
+            .with(|sides| {
+                let flows = &sides.flows;
+                let sources: Vec<_> = flows
+                    .views(now)
+                    .into_iter()
+                    .map(|f| api::SourceFlowView {
+                        source: f.source,
+                        window_readings: f.window_readings,
+                        window_s: f.window_s,
+                        reconnects_24h: f.reconnects_24h,
+                        gaps_24h: f.gaps_24h,
+                        missing_ms_24h: f.missing_ms_24h,
+                        connected_since_ms: f.connected_since_ms,
+                        last_reading_ms: f.last_reading_ms,
+                    })
+                    .collect();
+                (sources, flows.not_tracked())
+            })
+            .ok_or(api::Error::Unavailable)?;
+        let outputs = connections
+            .iter()
+            .filter(is_output)
+            .map(|c| {
+                let face = snapshot
+                    .as_ref()
+                    .and_then(|s| s.faces.iter().find(|f| f.name == c.id));
+                let sizes = face.and_then(|f| f.sizes.as_ref());
+                let package = packages.iter().find(|p| {
+                    p.manifest.id == c.adapter
+                        && p.manifest.version == c.version
+                        && p.digest == c.digest
+                });
+                let targets = package
+                    .map(|p| {
+                        p.manifest
+                            .setup
+                            .fields
+                            .iter()
+                            .filter(|field| {
+                                self.screens.send_fields.contains(&field.id)
+                                    && !matches!(
+                                        field.kind,
+                                        kyubi_core::connection_setup::SetupValueKind::Reference
+                                    )
+                            })
+                            .filter_map(|field| {
+                                c.settings
+                                    .values
+                                    .get(&field.id)
+                                    .map(|value| api::SendTarget {
+                                        label: field.label.clone(),
+                                        value: value.clone(),
+                                    })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                api::OutputFlowView {
+                    output: c.id.clone(),
+                    records_per_second: sizes.map(|s| s.records_per_second),
+                    acknowledged: face.and_then(|f| f.acknowledged.map(kyubi_core::SeqId::get)),
+                    sends: api::OutputSends {
+                        shapes: package
+                            .map(|p| {
+                                p.manifest
+                                    .compatibility
+                                    .serves
+                                    .iter()
+                                    .map(|served| served.shape.as_str().to_owned())
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
+                        targets,
+                        batch_records: sizes.map(|s| s.batch_records as u64),
+                    },
+                }
+            })
+            .collect();
+        Ok(api::FlowsView {
+            at_ms: now,
+            sources,
+            outputs,
+            not_tracked,
+        })
     }
 
     fn sources(&self, budget: api::ReadBudget) -> Result<api::SourcesView, api::Error> {
@@ -1096,6 +1223,7 @@ impl Ports {
                 .trend
                 .look(&signals, from_ms, to_ms, points)
                 .map(R::Trend),
+            Q::Flows {} => self.flows().map(R::Flows),
             Q::Health {} => Ok(R::Health(api::Health {
                 state: api::HealthState::Healthy,
                 at_ms: (self.now)().get(),

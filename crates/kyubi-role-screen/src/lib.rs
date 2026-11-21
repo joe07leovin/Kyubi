@@ -4,6 +4,7 @@
 
 mod first_run;
 mod front_door;
+mod front_door_reads;
 mod front_door_trend;
 mod presentation;
 

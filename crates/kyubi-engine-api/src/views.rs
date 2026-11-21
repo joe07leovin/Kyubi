@@ -146,6 +146,79 @@ pub struct TrendView {
     pub series: Vec<TrendSeries>,
 }
 
+/// How each source and output is flowing, as of `at_ms`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FlowsView {
+    /// When the figures were taken.
+    pub at_ms: i64,
+    /// Every source the sealed log names, by name (up to the read side's cap).
+    pub sources: Vec<SourceFlowView>,
+    /// Configured outputs, by name.
+    pub outputs: Vec<OutputFlowView>,
+    /// Records about sources beyond the read side's cap, not counted here.
+    pub not_tracked: u64,
+}
+
+/// One source's flow from the sealed log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceFlowView {
+    /// The configured source.
+    pub source: String,
+    /// Readings sealed in the last `window_s` whole seconds.
+    pub window_readings: u64,
+    /// Seconds `window_readings` covers.
+    pub window_s: u32,
+    /// Reopened after a fault in the last 24 hours.
+    pub reconnects_24h: u64,
+    /// Gaps opened in the last 24 hours.
+    pub gaps_24h: u64,
+    /// Time those gaps had missing at least.
+    pub missing_ms_24h: u64,
+    /// Open since then, if open now.
+    pub connected_since_ms: Option<i64>,
+    /// The newest reading's receive time.
+    pub last_reading_ms: Option<i64>,
+}
+
+/// One output's flow and what it sends.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutputFlowView {
+    /// The configured output.
+    pub output: String,
+    /// Records per second it delivered lately, as the output measures it; none before its
+    /// first batch.
+    pub records_per_second: Option<u64>,
+    /// The last sealed record it confirmed delivered (a position in the log).
+    pub acknowledged: Option<u64>,
+    /// What it sends.
+    pub sends: OutputSends,
+}
+
+/// What an output sends: each message's shape, where to, from which records, in what order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutputSends {
+    /// The message shapes its package serves (one per message).
+    pub shapes: Vec<String>,
+    /// Where each message goes, by the package's own field (Topic, Table), if it declares one.
+    pub targets: Vec<SendTarget>,
+    /// Records the next batch may hold, as the output sizes it.
+    pub batch_records: Option<u64>,
+}
+
+/// One destination field of an output, as its package labels it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SendTarget {
+    /// The package's label for the field.
+    pub label: String,
+    /// Its configured value.
+    pub value: String,
+}
+
 /// Latest readings page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -290,6 +290,9 @@ pub enum LookQuery {
         /// About how many points per signal.
         points: NonZeroUsize,
     },
+    /// How each source and output is flowing: rates, reconnects and gaps over 24 h, connected
+    /// since, what an output sends; from the flows read side and the outputs' own state.
+    Flows {},
 }
 impl LookQuery {
     /// The page size a query asks for, so a transport can refuse one above its budget.
@@ -306,6 +309,7 @@ impl LookQuery {
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
             Self::Trend { .. }
+            | Self::Flows {}
             | Self::Status {}
             | Self::Health {}
             | Self::Lag {}
@@ -409,6 +413,8 @@ pub enum LookReply {
     SetupChoices(SetupChoices),
     /// Downsampled history.
     Trend(crate::views::TrendView),
+    /// Sources' and outputs' flow.
+    Flows(crate::views::FlowsView),
 }
 impl LookReply {
     /// Whether this reply answers `query`'s kind.
@@ -433,6 +439,7 @@ impl LookReply {
                 | (LookQuery::Viewer {}, Self::Viewer(_))
                 | (LookQuery::SetupChoices {}, Self::SetupChoices(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
+                | (LookQuery::Flows {}, Self::Flows(_))
         )
     }
     /// Items in the reply's list or page.
@@ -453,6 +460,7 @@ impl LookReply {
             Self::Viewer(v) => v.roles.len(),
             Self::SetupChoices(v) => v.schemas.len(),
             Self::Trend(v) => v.series.len(),
+            Self::Flows(v) => v.sources.len().max(v.outputs.len()),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }
     }

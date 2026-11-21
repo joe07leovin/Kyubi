@@ -23,6 +23,7 @@ import type {
   Review,
   ScreenSettings,
   AdapterChoice,
+  FlowsView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -313,6 +314,13 @@ const fieldKind: Decoder<FieldKind> = (value, path) => {
 };
 
 const setupField = object<SetupField>({ id: text, label: text, help: text, required: flag, max_bytes: count, kind: fieldKind, default: nullable(text) });
+
+export const flowsView = object<FlowsView>({
+  at_ms: count,
+  sources: list(object<SourceFlowView>({ source: text, window_readings: count, window_s: count, reconnects_24h: count, gaps_24h: count, missing_ms_24h: count, connected_since_ms: nullable(count), last_reading_ms: nullable(count) })),
+  outputs: list(object<OutputFlowView>({ output: text, records_per_second: nullable(count), acknowledged: nullable(count), sends: object<OutputSends>({ shapes: list(text), targets: list(object<SendTarget>({ label: text, value: text })), batch_records: nullable(count) }) })),
+  not_tracked: count,
+});
 
 export const setupChoices = object<SetupChoices>({
   schemas: list(object({ id: text, levels: list(text), example: text, in_use: flag })),

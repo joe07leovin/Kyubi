@@ -239,10 +239,7 @@ mod tests {
         let long = format!("icon = [\"M{}\"]", " 1".repeat(600));
         assert!(check(&long, limits()).is_err());
         let large = format!("tags = []\n#{}", "x".repeat(5000));
-        assert_eq!(
-            check(&large, limits()),
-            Err("larger than card_bytes")
-        );
+        assert_eq!(check(&large, limits()), Err("larger than card_bytes"));
     }
 
     #[test]
@@ -253,8 +250,13 @@ mod tests {
             let card = entry.unwrap().path().join("card.toml");
             if card.is_file() {
                 let text = std::fs::read_to_string(&card).unwrap();
-                let shown = check(&text, limits()).unwrap_or_else(|why| panic!("{}: {why}", card.display()));
-                assert!(!shown.icon.is_empty() && !shown.tags.is_empty(), "{}", card.display());
+                let shown = check(&text, limits())
+                    .unwrap_or_else(|why| panic!("{}: {why}", card.display()));
+                assert!(
+                    !shown.icon.is_empty() && !shown.tags.is_empty(),
+                    "{}",
+                    card.display()
+                );
                 seen += 1;
             }
         }

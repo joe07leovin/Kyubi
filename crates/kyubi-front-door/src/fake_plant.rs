@@ -661,6 +661,7 @@ impl Plant {
                 page(&words, after.as_ref(), *limit).map(LookReply::UnknownWords)
             }
             LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices())),
+            LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
             LookQuery::Trend {
                 signals,
                 from_ms,
@@ -672,6 +673,51 @@ impl Plant {
                 draft: state.setup.clone(),
             })),
             _ => Err(Error::Unsupported),
+        }
+    }
+
+    /// The simulated plant's flow: the running source reads, the stopped one does not.
+    fn flows(&self) -> FlowsView {
+        let at = self.settings.at_ms;
+        const MINUTE: i64 = 60_000;
+        FlowsView {
+            at_ms: at,
+            sources: vec![
+                SourceFlowView {
+                    source: DEVICE.into(),
+                    window_readings: 600,
+                    window_s: 60,
+                    reconnects_24h: 1,
+                    gaps_24h: 1,
+                    missing_ms_24h: 42_000,
+                    connected_since_ms: Some(at - 95 * MINUTE),
+                    last_reading_ms: Some(at - 1_000),
+                },
+                SourceFlowView {
+                    source: "simulated-stopped".into(),
+                    window_readings: 0,
+                    window_s: 60,
+                    reconnects_24h: 0,
+                    gaps_24h: 1,
+                    missing_ms_24h: 0,
+                    connected_since_ms: None,
+                    last_reading_ms: Some(at - 30 * MINUTE),
+                },
+            ],
+            outputs: vec![OutputFlowView {
+                output: "simulated-output".into(),
+                records_per_second: None,
+                acknowledged: None,
+                sends: OutputSends {
+                    shapes: vec!["kokonoe-json".into()],
+                    targets: vec![SendTarget {
+                        label: "Topic".into(),
+                        value: "plant/simulated-site".into(),
+                    }],
+                    batch_records: None,
+                },
+            }],
+            not_tracked: 0,
         }
     }
 

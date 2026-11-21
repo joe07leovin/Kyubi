@@ -8,6 +8,7 @@ import { AT, machines, profile, readings, sources } from '../../test/samples';
 import { SiteScreen } from './SiteScreen';
 
 const t = en.site;
+const f = en.source.facts;
 const failing: DestinationView = { id: 'plant-history', profile: { ...profile, protocol: 'SQL' }, state: 'down', cause: 'connection refused', at_ms: null, backlog: 40 };
 const site = { ...sources, overview: { ...sources.overview, outputs: [failing] } };
 
@@ -76,6 +77,27 @@ describe('Site tabs', () => {
     fireEvent.click(screen.getByRole('button', { name: /press-1/ }));
     expect(await screen.findByRole('heading', { level: 2, name: /press-1/ })).toBeTruthy();
     expectAccessible(container);
+  });
+
+  it('shows each source\'s and output\'s flow from the flows read side once it answers', async () => {
+    window.location.hash = '#/site?tab=in&selected=source%3Apress-1';
+    const flows = {
+      at_ms: AT,
+      sources: [{ source: 'press-1', window_readings: 600, window_s: 60, reconnects_24h: 2, gaps_24h: 1, missing_ms_24h: 42_000, connected_since_ms: AT - 3_600_000, last_reading_ms: AT }],
+      outputs: [{ output: 'plant-history', records_per_second: 120, acknowledged: 4096, sends: { shapes: ['kokonoe-json'], targets: [{ label: 'Table', value: 'readings' }], batch_records: 500 } }],
+      not_tracked: 0,
+    };
+    const { node } = engineFor({ 'look:sources': ok(site), 'look:readings': ok(readings), 'look:flows': ok(flows) }, <SiteScreen />);
+    const { container } = render(node);
+    expect(await screen.findByText(f.rateOver(600, 60))).toBeTruthy();
+    expect(screen.getByText(f.gapsMissing(1, 42_000))).toBeTruthy();
+    expect(screen.getByText(f.reconnects)).toBeTruthy();
+    expectAccessible(container);
+    fireEvent.click(within(screen.getByRole('group', { name: t.sections })).getByRole('button', { name: /^Out/ }));
+    expect(await screen.findByText('kokonoe-json')).toBeTruthy();
+    expect(screen.getByText('readings')).toBeTruthy();
+    expect(screen.getByText(f.perSecond(120))).toBeTruthy();
+    expect(screen.getByText(f.sealOrder)).toBeTruthy();
   });
 
   it('shows an output, the sealed log, and Writes once, marked soon', async () => {

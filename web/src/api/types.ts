@@ -226,6 +226,7 @@ export type LookQuery =
   | { readonly operation: 'setup_draft' }
   | { readonly operation: 'viewer' }
   | { readonly operation: 'setup_choices' }
+  | { readonly operation: 'flows' }
   | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
   | { readonly operation: 'rule'; readonly id: string };
@@ -370,6 +371,14 @@ export interface DestinationView { readonly id: string; readonly profile: Connec
 export interface SiteOverview { readonly command_help: Readonly<Record<string, string>>; readonly site: SiteView | null; readonly collector: string; readonly runtimes: number; readonly needs_naming: number; readonly named: number; readonly assets: number; readonly missing: number; readonly log_bytes: number | null; readonly capacity_bytes: number | null; readonly storage_at_ms: number | null; readonly outputs: readonly DestinationView[]; readonly outputs_not_shown: number }
 export interface MeasureView { readonly tag: TagRef; readonly measure: string; readonly kind: string | null; readonly unit: string | null; readonly reading: ReadingView | null }
 export interface MeasuresView { readonly machine: MachineView | null; readonly view: string; readonly node: PlantNode; readonly parent: PlantNode | null; readonly total: number; readonly page: Page<MeasureView> }
+
+/** How a source flows, from the sealed log (flows read side). */
+export interface SourceFlowView { readonly source: string; readonly window_readings: number; readonly window_s: number; readonly reconnects_24h: number; readonly gaps_24h: number; readonly missing_ms_24h: number; readonly connected_since_ms: number | null; readonly last_reading_ms: number | null }
+export interface SendTarget { readonly label: string; readonly value: string }
+/** What an output sends: each message's shape and where it goes. */
+export interface OutputSends { readonly shapes: readonly string[]; readonly targets: readonly SendTarget[]; readonly batch_records: number | null }
+export interface OutputFlowView { readonly output: string; readonly records_per_second: number | null; readonly acknowledged: number | null; readonly sends: OutputSends }
+export interface FlowsView { readonly at_ms: number; readonly sources: readonly SourceFlowView[]; readonly outputs: readonly OutputFlowView[]; readonly not_tracked: number }
 
 export interface MachineView { readonly node: PlantNode; readonly place: string; readonly schema: string; readonly kind: string | null; readonly requirements: readonly string[] }
 export interface MachinesView { readonly view: string; readonly total: number; readonly places: number; readonly page: Page<MachineView> }

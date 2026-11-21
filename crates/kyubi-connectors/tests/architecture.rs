@@ -61,9 +61,10 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 11] = [
+const NEW: [&str; 12] = [
     "kyubi-profiler",
     "kyubi-trend",
+    "kyubi-screen-reads",
     "kyubi-opcua-common",
     "kyubi-opcua-write",
     "kyubi-command-mqtt",

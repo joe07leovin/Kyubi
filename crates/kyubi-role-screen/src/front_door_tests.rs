@@ -1737,6 +1737,52 @@ fn signal_ref(i: usize) -> api::SignalRef {
 }
 
 #[test]
+fn flows_are_answered_from_the_sealed_log() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    run(async {
+        let ports = ports(&config);
+        // Two minutes of readings, 10 a second, up to the door's clock.
+        let records: Vec<Record> = (0..1200_i64)
+            .map(|n| {
+                let mut record = reading(1, 1, None);
+                if let Record::RawPayload(r) = &mut record {
+                    r.t_wall = TimestampMs::new(AT - 120_000 + n * 100);
+                }
+                record
+            })
+            .collect();
+        seal(&config, records).await;
+        let view = tokio::time::timeout(Duration::from_secs(60), async {
+            loop {
+                let api::LookReply::Flows(view) =
+                    ports.look_now(api::LookQuery::Flows {}, budget()).unwrap()
+                else {
+                    panic!("not a flows reply");
+                };
+                if view
+                    .sources
+                    .first()
+                    .is_some_and(|s| s.last_reading_ms == Some(AT - 100))
+                {
+                    break view;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the flows read side did not follow the log");
+        let source = &view.sources[0];
+        assert_eq!(source.source, channel(1).device.as_str());
+        // The shipped window is 60 s: 600 readings in it.
+        assert_eq!((source.window_readings, source.window_s), (600, 60));
+        assert_eq!((source.reconnects_24h, source.gaps_24h), (0, 0));
+        assert_eq!(view.at_ms, AT);
+        assert_eq!(view.not_tracked, 0);
+    });
+}
+
+#[test]
 fn trend_history_is_answered_from_the_sealed_log_and_hostile_queries_are_refused() {
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());

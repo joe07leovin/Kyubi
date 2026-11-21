@@ -22,3 +22,12 @@ icon_paths = 8
 icon_path_bytes = 1024
 tags = 6
 tag_chars = 24
+# What an output sends: its package fields that name where each message goes.
+send_fields = ["topic", "table", "bucket", "measurement", "stream", "index", "path"]
+
+# The flows read side: seconds a readings-per-second figure covers, sources kept, channels whose
+# source is remembered (a gap names a channel). Beyond them records are counted, not kept.
+[flows]
+rate_window_s = 60
+max_sources = 1000
+max_channels = 200000

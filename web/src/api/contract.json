@@ -86,6 +86,41 @@
     "unavailable",
     "audit_unavailable"
   ],
+  "flows": {
+    "at_ms": 1800000000000,
+    "not_tracked": 0,
+    "outputs": [
+      {
+        "acknowledged": 4096,
+        "output": "uns",
+        "records_per_second": 120,
+        "sends": {
+          "batch_records": 500,
+          "shapes": [
+            "kokonoe-json"
+          ],
+          "targets": [
+            {
+              "label": "Topic",
+              "value": "plant/cork"
+            }
+          ]
+        }
+      }
+    ],
+    "sources": [
+      {
+        "connected_since_ms": 1799999000000,
+        "gaps_24h": 1,
+        "last_reading_ms": 1799999999000,
+        "missing_ms_24h": 4500,
+        "reconnects_24h": 2,
+        "source": "press-1",
+        "window_readings": 600,
+        "window_s": 60
+      }
+    ]
+  },
   "job": {
     "id": "change-1"
   },

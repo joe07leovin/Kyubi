@@ -1,0 +1,92 @@
+//! The screens' read sides on the raw log (flows, and the log's own account): one thread
+//! follows the sealed log from its first record through the shared follower, feeding each side
+//! one record at a time; a look reads them. Rebuilt from the log at every start.
+
+use std::path::Path;
+use std::sync::{Arc, RwLock, mpsc};
+use std::time::Duration;
+
+use anyhow::Context as _;
+use kyubi_core::Envelope;
+use kyubi_profiler::read::{Feed, Follower};
+use kyubi_screen_reads::{FlowSettings, Flows};
+
+/// Every read side the follower feeds.
+pub(crate) struct Sides {
+    pub flows: Flows,
+}
+
+impl Feed for Sides {
+    fn feed(&mut self, envelope: &Envelope) {
+        self.flows.feed(envelope);
+    }
+}
+
+/// The read sides and their follower thread.
+pub(crate) struct ScreenReads {
+    sides: RwLock<Sides>,
+}
+
+impl ScreenReads {
+    /// Start following the raw log for this configuration; the thread ends when `stop` closes.
+    ///
+    /// # Errors
+    /// The settings cannot be read or the thread cannot start.
+    pub(crate) fn start(
+        config: &Path,
+        flows: FlowSettings,
+        refresh: Duration,
+        page: kyubi_core::Limit,
+        stop: mpsc::Receiver<()>,
+    ) -> anyhow::Result<Arc<Self>> {
+        let reads = Arc::new(Self {
+            sides: RwLock::new(Sides {
+                flows: Flows::new(flows),
+            }),
+        });
+        let policy = kyubi_base::settings::effective(config)?;
+        let dir = kyubi_base::log_view::log_dir(config, None);
+        let worker = Arc::downgrade(&reads);
+        std::thread::Builder::new()
+            .name("screen-reads".into())
+            .spawn(move || {
+                let Ok(runtime) = tokio::runtime::Builder::new_current_thread().build() else {
+                    return;
+                };
+                let mut reader = None;
+                let mut follower = Follower::default();
+                loop {
+                    if reader.is_none() {
+                        reader = kyubi_base::log_view::open_with_policy(&dir, policy.storage).ok();
+                    }
+                    let Some(reads) = worker.upgrade() else {
+                        return;
+                    };
+                    let mut caught_up = true;
+                    if let Some(reader) = &reader
+                        && let Ok(mut sides) = reads.sides.write()
+                    {
+                        // A bounded page under the lock; a failed read is tried again.
+                        if let Ok(step) =
+                            runtime.block_on(follower.advance(&mut *sides, reader, page))
+                        {
+                            caught_up = step.caught_up;
+                        }
+                    }
+                    drop(reads);
+                    let wait = if caught_up { refresh } else { Duration::ZERO };
+                    match stop.recv_timeout(wait) {
+                        Err(mpsc::RecvTimeoutError::Timeout) => {}
+                        _ => return,
+                    }
+                }
+            })
+            .context("cannot start the screens' read sides")?;
+        Ok(reads)
+    }
+
+    /// Read the sides under their lock.
+    pub(crate) fn with<T>(&self, read: impl FnOnce(&Sides) -> T) -> Option<T> {
+        self.sides.read().ok().map(|sides| read(&sides))
+    }
+}
