@@ -4,3 +4,13 @@ Branch `main-work/ask-local` starts at `26d90f1`. Use llama-server with zero GPU
 Compare Q4 GGUF builds of Llama 3.2 1B Instruct, Qwen2.5 1.5B Instruct and SmolLM2 1.7B Instruct. Verify each model's upstream licence and pin the artifact before recording measurements. Keep server build, CPU threads, sampling and context fixed. Restart the server between settings. Compare site and sentence slices, zero and a few similarity-selected approved examples, instruction variants, and explicit cache on/off. Keep benchmark answers out of the example pool.
 
 Record correct out of 25, latency to first nonempty text, total time, peak server RSS and cached prompt tokens for every model and setting. Select by correctness first, then latency and memory. Ship the measured provider with a checksum-verifying fetch script.
+
+## Candidate weights
+
+All three use Bartowski Q4_K_M GGUF conversions. The licence below comes from the upstream model card. SHA-256 digests come from the conversion repositories' Git LFS metadata.
+
+| Model | Upstream licence | GGUF SHA-256 |
+| --- | --- | --- |
+| SmolLM2 1.7B Instruct | Apache 2.0 | `77665ea4815999596525c636fbeb56ba8b080b46ae85efef4f0d986a139834d7` |
+| Llama 3.2 1B Instruct | Llama 3.2 Community License | `6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83` |
+| Qwen2.5 1.5B Instruct | Apache 2.0 | `1adf0b11065d8ad2e8123ea110d1ec956dab4ab038eab665614adba04b6c3370` |

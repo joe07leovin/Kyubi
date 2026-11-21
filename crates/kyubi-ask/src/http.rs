@@ -334,9 +334,7 @@ impl HttpDrafter {
             body["stream"] = json!(true);
             body["stream_options"] = json!({"include_usage": true});
         }
-        if *cache_prompt {
-            body["cache_prompt"] = json!(true);
-        }
+        body["cache_prompt"] = json!(cache_prompt);
         if *constrained && let Some(schema) = request.output_schema {
             body["response_format"] = json!({"type": "json_schema", "json_schema": {
                 "name": "kyubi_draft", "strict": true, "schema": schema
