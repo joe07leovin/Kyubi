@@ -338,24 +338,34 @@ pub fn apply(
     }
 }
 
-/// Start the active version (see `Launch`): the choice is saved before the program starts.
-fn launch(places: &Places, args: &[OsString]) -> anyhow::Result<ExitCode> {
+/// The program a start runs now, with the choice saved first, and an alarm raised by this
+/// choice (said once, by whoever starts it). The Windows service host and `launch` both use it.
+pub fn program_to_start(places: &Places) -> anyhow::Result<(PathBuf, Option<String>)> {
     let state = places.load()?;
     let (slot, next) = places::at_start(places, &state, now_ms());
     if next != state {
         places.save(&next)?;
     }
-    if let Some(alarm) = next
+    let alarm = next
         .alarm
         .as_ref()
         .filter(|a| state.alarm.as_ref() != Some(*a))
-    {
-        eprintln!(
-            "kyubi update: alarm: the update to {} was rolled back: {}",
-            alarm.version, alarm.reason
-        );
+        .map(|a| format!("the update to {} was rolled back: {}", a.version, a.reason));
+    Ok((places.program_of(slot), alarm))
+}
+
+/// The program folder of the running program, for the service host.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn places() -> anyhow::Result<Places> {
+    Places::of_running_program()
+}
+
+/// Start the active version (see `Launch`): the choice is saved before the program starts.
+fn launch(places: &Places, args: &[OsString]) -> anyhow::Result<ExitCode> {
+    let (program, alarm) = program_to_start(places)?;
+    if let Some(alarm) = alarm {
+        eprintln!("kyubi update: alarm: {alarm}");
     }
-    let program = places.program_of(slot);
     let mut command = std::process::Command::new(&program);
     command.args(args);
     #[cfg(unix)]

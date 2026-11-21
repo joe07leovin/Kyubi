@@ -47,8 +47,22 @@ pub struct Settings {
 const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 impl Settings {
-    /// The installed update.toml in the program folder, else the shipped one.
+    /// The installed update.toml in the program folder, else the shipped one; the form may be
+    /// set by the image (KYUBI_UPDATE_FORM=container).
     pub fn load(program_folder: &Path) -> anyhow::Result<Self> {
+        let mut settings = Self::read(program_folder)?;
+        match std::env::var("KYUBI_UPDATE_FORM").ok().as_deref() {
+            None | Some("") => {}
+            Some("container") => settings.form = Form::Container,
+            Some("service") => settings.form = Form::Service,
+            Some(other) => {
+                anyhow::bail!("KYUBI_UPDATE_FORM must be service or container, not {other:?}")
+            }
+        }
+        Ok(settings)
+    }
+
+    fn read(program_folder: &Path) -> anyhow::Result<Self> {
         let installed = program_folder.join("update.toml");
         match std::fs::read_to_string(&installed) {
             Ok(text) => {

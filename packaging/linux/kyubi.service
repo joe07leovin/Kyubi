@@ -20,7 +20,9 @@ Type=simple
 User={user}
 Group={user}
 WorkingDirectory={data}
-ExecStart={program}/kyubi run --config {settings}/kyubi.toml
+# Started through the update launcher, so the active version runs (`kyubi update`): a version
+# on trial starts once; started again before it was proven healthy, the previous one runs.
+ExecStart={program}/kyubi update launch -- run --config {settings}/kyubi.toml
 # Stop: SIGTERM to Kyubi only, which stops its sources and closes the log the way Ctrl+C does;
 # whatever is still running after {stop_seconds} s is ended hard.
 KillMode=mixed
@@ -36,7 +38,8 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-ReadWritePaths={data} {settings} {logs}
+# {program}/update holds only the update's state; the versions stay root's.
+ReadWritePaths={data} {settings} {logs} {program}/update
 UMask=0027
 
 [Install]
