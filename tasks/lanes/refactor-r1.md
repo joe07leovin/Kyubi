@@ -67,3 +67,11 @@ Changing what the engine does; R2 (safe-save), R3 (package runtime), R5, R6 (com
 kyubi-fs, kyubi-wal, kyubi-process, kyubi-config.
 
 ## Result
+### Step 2: the rule (3c53a5c4)
+| | |
+|---|---|
+| Test | `the_program_and_the_commands_hold_no_engine_logic`: kyubi-bin depends on no kyubi-wal, source or sink host, kyubi-process, and holds no engine module; ENGINE_IN_COMMANDS (12: operations, ops_metrics, run, run_alarms, run_backfill, run_business, run_history, run_kokonoe, run_recovery, run_reload, run_sources, state) may only shrink; no new `run*` module joins kyubi-base |
+| Affected (base origin/main, 12 crates) | fmt, clippy, architecture ok; 889 passed, 2 failed |
+| expected | `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (storage) |
+| intermittent, not this change | `workspace::ui::package_setup_tests::package_new_connection_uses_pinned_form_owned_session_and_existing_transaction`: "another export ... is running (it holds mapping.csv.lock)"; passed 3 of 3 reruns alone; main's test, reported, not fixed |
+
