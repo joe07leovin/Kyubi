@@ -68,6 +68,12 @@ info off, USER and the Python fixtures set): fmt and clippy ok; 405 `test result
 | kyubi-base `run_kokonoe::…acked` | known Windows-only test (fakes NTFS) |
 | web design-system gate: Site tabs dark (2), first-run wizard small screens (2) | the same 4 fail on origin/main (check_web.py run there, 17 passing, 4 failing); not this lane |
 
+Second run at 708383eb (after Ask, preview, Site › In change): 405 `test result: ok`, the same
+kyubi-base Windows-only failure; web lint found a state set in an effect (fixed, f86936ed) and
+the design-system gate showed a fifth failure, the rule Ask panel's Draft button measured in its
+fade from disabled (the check now waits for animations to settle, 6051b2ed); then the same 4
+failures as origin/main (17 passing). origin/main's own Cargo.lock is stale for `--locked`.
+
 The real-PostgreSQL tests are `#[ignore]` (they need PostgreSQL installed) and were run
 explicitly: `cargo test -p native-sql-in -- --include-ignored --test-threads 1`, 13 + 3 + 7 ok.
 
