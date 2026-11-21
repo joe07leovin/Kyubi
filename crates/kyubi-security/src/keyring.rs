@@ -219,6 +219,22 @@ impl KeyRing {
         })
     }
 
+    /// Keep the current recovery key's copy of the master key in the ring at `path` (after a
+    /// new recovery key was issued), so the newest key is the one that restores the data.
+    ///
+    /// # Errors
+    /// No ring at `path`, no master key or recovery key, or the ring cannot be written.
+    pub fn refresh_recovery(
+        path: &Path,
+        keys: &dyn KeyProvider,
+        limit: NonZeroUsize,
+    ) -> Result<(), KeyError> {
+        let mut file = read(path, limit)?.ok_or(KeyError::NoMaster)?;
+        Self::opened(&file, keys)?;
+        file.recovery = kyubi_fs::hex::encode(&keys.recovery_copy()?);
+        write(path, &file)
+    }
+
     /// Add a new data key and make it current; older keys stay for older records.
     ///
     /// # Errors

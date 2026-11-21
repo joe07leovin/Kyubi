@@ -67,13 +67,15 @@ jobs:
           $roles = if ($features) { @('--features', $features) } else { @() }
           cargo $build --locked --release -p kyubi-bin --no-default-features @roles --bin kyubi @target
           if ($LASTEXITCODE) { throw 'Could not build the profile' }
-          cargo $build --locked --release -p kyubi-connectors --bin kyubi-opcua-adapter @target
-          if ($LASTEXITCODE) { throw 'Could not build the default adapter' }
+          # Every shipped adapter, as the connector cards name them (tools/package_adapters.py).
+          $adapters = (python tools/package_adapters.py --crates) -split ' '
+          cargo $build --locked --release @adapters @target
+          if ($LASTEXITCODE) { throw 'Could not build the shipped adapters' }
           if (-not $env:BUILT) { "BUILT=target/release" >> $env:GITHUB_ENV }
       - name: Prepare pinned default adapter repository
         run: |
-          $suffix = [IO.Path]::GetExtension($env:EXECUTABLE)
-          ./connectors/native-opcua/package.ps1 -Executable "./$env:BUILT/kyubi-opcua-adapter$suffix" -Output ./target/release/packages/native-source -DistributionDefault
+          python tools/package_adapters.py --out ./target/release/packages --built "./$env:BUILT"
+          if ($LASTEXITCODE) { throw 'Could not package the shipped adapters' }
       - name: Package and test the extracted executable
         run: ./tools/package-release.ps1 -Executable "./$env:BUILT/$env:EXECUTABLE" -Packages ./target/release/packages -Platform $env:PLATFORM -Profile $env:PROFILE -Output ./dist
       - name: Software bill of materials

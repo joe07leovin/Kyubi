@@ -140,6 +140,24 @@ pub struct FirstRun {
     keys: Arc<dyn KeyProvider>,
     rounds: NonZeroU32,
     lock: Mutex<()>,
+    at_rest: Option<Arc<dyn AtRest>>,
+}
+
+/// Encryption at rest as the wizard turns it on: the program supplies where the site's key ring
+/// and settings live. Called under the first run's lock, so two browsers never race.
+pub trait AtRest: Send + Sync {
+    /// A recovery key was just issued: make the site's key ring if there is none, and keep the
+    /// new recovery key's copy of the master key in it, so this key is the one that restores
+    /// the data.
+    ///
+    /// # Errors
+    /// The ring cannot be made or written; the reason, never a key.
+    fn keys_issued(&self) -> Result<(), String>;
+    /// First run is finishing: encrypt new records from now on.
+    ///
+    /// # Errors
+    /// The settings cannot be written or the ring cannot be opened.
+    fn turn_on(&self) -> Result<(), String>;
 }
 
 fn random(bytes: &mut [u8]) -> Result<(), FirstRunError> {
@@ -196,7 +214,16 @@ impl FirstRun {
             keys,
             rounds,
             lock: Mutex::new(()),
+            at_rest: None,
         }
+    }
+
+    /// The same, turning encryption at rest on as the wizard goes: the key ring at the recovery
+    /// step, new records encrypted when first run finishes.
+    #[must_use]
+    pub fn with_at_rest(mut self, at_rest: Arc<dyn AtRest>) -> Self {
+        self.at_rest = Some(at_rest);
+        self
     }
 
     fn load(&self) -> Result<State, FirstRunError> {
@@ -350,6 +377,13 @@ impl FirstRun {
                 .keys
                 .issue_recovery()
                 .map_err(|_| FirstRunError::Unavailable)?;
+            if let Some(at_rest) = &self.at_rest {
+                // The key is not shown unless the ring holds its copy: a refused step issues a
+                // new key the next time, and the earlier one opens nothing.
+                at_rest
+                    .keys_issued()
+                    .map_err(|_| FirstRunError::Unavailable)?;
+            }
             state.recovery_issued = true;
             Ok(key)
         })
@@ -369,6 +403,9 @@ impl FirstRun {
             }
             if !stored {
                 return Err(FirstRunError::NotStored);
+            }
+            if let Some(at_rest) = &self.at_rest {
+                at_rest.turn_on().map_err(|_| FirstRunError::Unavailable)?;
             }
             state.finished = true;
             Ok(())

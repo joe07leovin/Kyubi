@@ -369,6 +369,156 @@ async fn at_rest_overhead() {
     );
 }
 
+/// The site's first run, as the wizard drives it, with encryption at rest turned on as it goes.
+fn wizard(config: &std::path::Path) -> kyubi_security::first_run::FirstRun {
+    let state = crate::state::dir(config);
+    kyubi_security::first_run::FirstRun::with_rounds(
+        &state,
+        Arc::new(keys(config)),
+        NonZeroU32::MIN,
+    )
+    .with_at_rest(Arc::new(Wizard::new(config)))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_wizard_makes_one_ring_shows_its_real_key_and_turns_encryption_on() {
+    use kyubi_security::first_run::FirstRunError;
+    let dir = tempfile::tempdir().unwrap();
+    let config = site(dir.path(), None);
+    let limit = NonZeroUsize::new(1 << 20).unwrap();
+    // A plaintext log from before the wizard.
+    let log_dir = dir.path().join("log");
+    let mut plain = WalWriter::<Sealing>::open(config_plain(&log_dir))
+        .await
+        .unwrap();
+    let old = kyubi_core::testing::sample_records(1..3);
+    plain.append(old.clone()).await.unwrap();
+    plain.close().await.unwrap();
+
+    let run = wizard(&config);
+    let code = run.new_code(1).unwrap();
+    run.create_admin(&code, "anna", "correct horse battery", 2)
+        .unwrap();
+    // The recovery step makes the ring; asked again (a second browser), the same ring holds the
+    // newest key's copy and the first key opens nothing.
+    let first = run.issue_recovery().unwrap().grouped();
+    let ring = ring_file(&config);
+    let made = std::fs::read(&ring).unwrap();
+    let second = run.issue_recovery().unwrap().grouped();
+    let after: serde_json::Value = serde_json::from_slice(&std::fs::read(&ring).unwrap()).unwrap();
+    let before: serde_json::Value = serde_json::from_slice(&made).unwrap();
+    assert_eq!(after["keys"], before["keys"], "a second ring was made");
+    assert_ne!(after["recovery"], before["recovery"]);
+    let elsewhere = |key: &str| {
+        let other = tempfile::tempdir().unwrap();
+        let keys = StoreKeys::new(other.path().join("store"));
+        KeyRing::restore(&ring, &keys, key, limit)
+            .and_then(|()| KeyRing::existing(&ring, &keys, limit))
+            .map(|r| r.current())
+    };
+    assert!(
+        elsewhere(&first).is_err(),
+        "an earlier recovery key still opens the data"
+    );
+    assert_eq!(
+        elsewhere(&second).unwrap(),
+        1,
+        "the shown key does not restore the ring"
+    );
+    // Not stored: first run does not finish and nothing is turned on.
+    assert!(matches!(run.finish(false), Err(FirstRunError::NotStored)));
+    assert!(!settings_file(&config).exists());
+    // Finished: new records are encrypted, the old plaintext log still reads.
+    run.finish(true).unwrap();
+    let text = std::fs::read_to_string(settings_file(&config)).unwrap();
+    assert!(text.contains("encrypt = true"), "{text}");
+    let cipher = Arc::new(site_cipher(&config, 3).unwrap().unwrap());
+    let log = kyubi_core::testing::sample_log();
+    let sealed = cipher.encrypt(&log, &old[0]).unwrap();
+    assert!(
+        sealed
+            .open::<kyubi_security::keyring::Encrypted>()
+            .is_some()
+    );
+    let builder = |c: Option<Arc<SiteCipher>>| {
+        let b = WalConfig::builder(
+            &log_dir,
+            log.clone(),
+            LogMode::Sealing,
+            Arc::new(crate::log_view::NoAlarms),
+        );
+        match c {
+            Some(c) => b.cipher(c),
+            None => b,
+        }
+        .build()
+        .unwrap()
+    };
+    let mut writer = WalWriter::<Sealing>::open(builder(Some(cipher.clone())))
+        .await
+        .unwrap();
+    let new = kyubi_core::testing::sample_records(3..5);
+    writer.append(new.clone()).await.unwrap();
+    writer.close().await.unwrap();
+    let read: Vec<_> = WalReader::open_detached(builder(Some(cipher)))
+        .unwrap()
+        .rows_since_blocking(None, Limit::new(100).unwrap())
+        .unwrap()
+        .iter()
+        .map(|e| e.record().clone())
+        .collect();
+    assert_eq!(read, [old, new].concat());
+}
+
+#[test]
+fn a_site_with_its_own_settings_keeps_them_and_a_failed_ring_shows_no_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = site(dir.path(), Some("encrypt = false\nrotate_days = 0\n"));
+    let run = wizard(&config);
+    let code = run.new_code(1).unwrap();
+    run.create_admin(&code, "anna", "correct horse battery", 2)
+        .unwrap();
+    run.issue_recovery().unwrap();
+    run.finish(true).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(settings_file(&config)).unwrap(),
+        "encrypt = false\nrotate_days = 0\n"
+    );
+    // A ring the master key does not open (another site's): the recovery step is refused, so
+    // no key is shown that would restore nothing.
+    let other = tempfile::tempdir().unwrap();
+    let config = site(other.path(), None);
+    let foreign = StoreKeys::with_rounds(other.path().join("foreign"), NonZeroU32::MIN);
+    foreign.issue_recovery().unwrap();
+    std::fs::create_dir_all(ring_file(&config).parent().unwrap()).unwrap();
+    KeyRing::open_or_create(
+        &ring_file(&config),
+        &foreign,
+        NonZeroUsize::new(1 << 20).unwrap(),
+        1,
+    )
+    .unwrap();
+    let run = wizard(&config);
+    let code = run.new_code(1).unwrap();
+    run.create_admin(&code, "anna", "correct horse battery", 2)
+        .unwrap();
+    assert!(matches!(
+        run.issue_recovery(),
+        Err(kyubi_security::first_run::FirstRunError::Unavailable)
+    ));
+}
+
+fn config_plain(dir: &std::path::Path) -> WalConfig {
+    WalConfig::builder(
+        dir,
+        kyubi_core::testing::sample_log(),
+        LogMode::Sealing,
+        Arc::new(crate::log_view::NoAlarms),
+    )
+    .build()
+    .unwrap()
+}
+
 fn ring_cipher(dir: &std::path::Path) -> (std::path::PathBuf, std::sync::Arc<SiteCipher>) {
     let config = site(dir, Some("encrypt = true\nrotate_days = 0\n"));
     keys(&config).issue_recovery().unwrap();

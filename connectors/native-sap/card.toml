@@ -2,3 +2,7 @@
 # package by tools/package_card.py and checked by the screens before they show it.
 icon = ["M4 2.5h6l2 2v9H4z", "M6 6.5h4", "M6 9h4", "M6 11.5h2"]
 tags = ["Business", "Poll", "SAP"]
+
+# A vendor profile: the release ships it inside the generic package named here.
+[profile]
+of = "native-http-json"
