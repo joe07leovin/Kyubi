@@ -1,5 +1,6 @@
 //! File-owned appearance settings over the shared declared editor and review action.
-use kyubi_core::{appearance::Appearance, connection_setup::*};
+use kyubi_core::connection_setup::*;
+use kyubi_presentation::appearance::Appearance;
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,

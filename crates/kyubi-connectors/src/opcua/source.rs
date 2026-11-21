@@ -74,7 +74,7 @@ use super::history_support::HistoryCapabilities;
 use super::session::{ReadOnlySession, SessionError, SessionEvents};
 use super::subscription::DeviceSubscription;
 use crate::clock::Clock;
-use kyubi_core::retry::Backoff;
+use kyubi_retry::Backoff;
 
 /// The OPC UA connector for one device.
 pub struct OpcUaSource {

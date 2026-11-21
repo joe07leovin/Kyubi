@@ -1034,7 +1034,7 @@ impl kyubi_core::source_position::SealObserver for PositionReceipt {
 }
 
 struct RetryClock(Instant);
-impl kyubi_core::retry::Clock for RetryClock {
+impl kyubi_retry::Clock for RetryClock {
     fn now(&self) -> Duration {
         self.0.elapsed()
     }

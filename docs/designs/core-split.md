@@ -54,7 +54,7 @@ Groups (module -> crate). Names of the new crates are the builder's, neutral, `k
 | rules | rules |
 | context | context, context_rows, context_audit, access_audit |
 | history | kyubi-history-contract: gap_recovery and the planning and dedupe rules a source follows (sources and outputs depend on this, never on the feature); kyubi-history: pending gaps of a log, their plans, planner settings from the planning policy (host side). Import stays in the core (the core's `LogImport` port and the WAL use it); kokonoe_position is the delivery bookmark the sink host and the MQTT output keep, so it goes with the adapter contract, not history; `TimeSpan` is a core time type |
-| leaves | retry, credentials, runtime_config, appearance, presentation |
+| leaves | kyubi-retry: retry; kyubi-presentation: presentation (quality words) and appearance. credentials and runtime_config are used by adapter-contract modules still in the core (adapter, adapter_source, connection_setup; operations), so they leave with the adapter contract: credentials as a leaf it depends on, runtime_config (it owns record kind 11) with it |
 
 The builder confirms each module's group from its real uses before moving it; a module whose
 uses say otherwise is moved where its uses say, and the table here is corrected in the same

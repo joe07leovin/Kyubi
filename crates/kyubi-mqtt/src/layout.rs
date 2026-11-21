@@ -39,7 +39,7 @@ pub struct Layout {
     pub sparkplug: Option<crate::kokonoe_template::TemplateLayout>,
     /// Shared quality table; absent keeps the centrally owned shipped table.
     #[serde(skip)]
-    pub quality: kyubi_core::presentation::QualityWords,
+    pub quality: kyubi_presentation::QualityWords,
 }
 impl Default for Layout {
     fn default() -> Self {

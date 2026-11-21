@@ -299,7 +299,7 @@ fn broken_pipe(error: &anyhow::Error) -> bool {
 /// The names of channels: from the stored mapping where there is one, else the PLC's own.
 #[derive(Debug, Default)]
 pub struct Names {
-    quality: Option<kyubi_core::presentation::QualityWords>,
+    quality: Option<kyubi_presentation::QualityWords>,
     quality_error: Option<String>,
     /// `(device, address)` to the resolved context path and the unit, from the stored mapping.
     mapped: HashMap<(String, String), (String, Option<String>)>,
@@ -343,7 +343,7 @@ impl Names {
             doubted: Default::default(),
             channels: configured.iter().map(|c| (c.id(), c.clone())).collect(),
         };
-        let quality = (|| -> anyhow::Result<kyubi_core::presentation::QualityWords> {
+        let quality = (|| -> anyhow::Result<kyubi_presentation::QualityWords> {
             let policy = crate::settings::effective(config)?;
             let document = kyubi_config::installed_sources::selected_document(
                 &crate::state::dir(config),
@@ -354,7 +354,7 @@ impl Names {
             .map_err(anyhow::Error::msg)?;
             let words = match document {
                 Some(text) => toml::from_str(&text)?,
-                None => kyubi_core::presentation::QualityWords::default(),
+                None => kyubi_presentation::QualityWords::default(),
             };
             words.validate().map_err(anyhow::Error::msg)?;
             Ok(words)
@@ -523,7 +523,7 @@ impl Names {
                 !self.mapped.contains_key(&key) || self.doubted.contains(&key)
             })
         };
-        let default_words = kyubi_core::presentation::QualityWords::default();
+        let default_words = kyubi_presentation::QualityWords::default();
         let words = self.quality.as_ref().unwrap_or(&default_words);
         let line = Line::of(envelope, self, policy);
         let at_ms = line.time.map(TimestampMs::get);
@@ -1021,7 +1021,7 @@ fn show_with_policy(
             names
                 .quality
                 .as_ref()
-                .unwrap_or(&kyubi_core::presentation::QualityWords::default()),
+                .unwrap_or(&kyubi_presentation::QualityWords::default()),
         )?;
     }
     out.flush()?;
@@ -1067,7 +1067,7 @@ fn follow_with_policy(
             names
                 .quality
                 .as_ref()
-                .unwrap_or(&kyubi_core::presentation::QualityWords::default()),
+                .unwrap_or(&kyubi_presentation::QualityWords::default()),
         )?;
     }
     out.flush()?;
@@ -1170,7 +1170,7 @@ fn write_line_with_words(
     line: &Line,
     width: usize,
     json: bool,
-    words: &kyubi_core::presentation::QualityWords,
+    words: &kyubi_presentation::QualityWords,
 ) -> anyhow::Result<()> {
     if json {
         writeln!(out, "{}", json_of_with_words(line, words))?;
@@ -1239,10 +1239,7 @@ fn write_line_with_words(
     Ok(())
 }
 
-fn json_of_with_words(
-    line: &Line,
-    words: &kyubi_core::presentation::QualityWords,
-) -> serde_json::Value {
+fn json_of_with_words(line: &Line, words: &kyubi_presentation::QualityWords) -> serde_json::Value {
     let mut object = serde_json::json!({ "record": line.id.get() });
     let fields = object.as_object_mut();
     let Some(fields) = fields else {
@@ -1618,7 +1615,7 @@ mod tests {
             &Names::default(),
             kyubi_core::configuration::InspectionPolicy::default(),
         );
-        let words = kyubi_core::presentation::QualityWords {
+        let words = kyubi_presentation::QualityWords {
             good: "valid".into(),
             ..Default::default()
         };

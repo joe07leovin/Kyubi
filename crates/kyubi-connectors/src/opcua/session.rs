@@ -40,7 +40,7 @@ use super::insecure::{self, Insecure};
 use super::node::Namespaces;
 use super::transport::{self, EachAddress};
 use crate::clock::{Clock as _, SystemClock};
-use kyubi_core::retry::Backoff;
+use kyubi_retry::Backoff;
 
 /// A subscription on the server, as the server numbered it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

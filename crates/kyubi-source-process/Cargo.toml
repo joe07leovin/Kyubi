@@ -11,6 +11,7 @@ publish.workspace = true
 test-support = ["dep:toml","dep:kyubi-config", "dep:kyubi-wal", "dep:tempfile"]
 
 [dependencies]
+kyubi-retry.workspace = true
 toml = { workspace = true, optional = true }
 kyubi-wal = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }

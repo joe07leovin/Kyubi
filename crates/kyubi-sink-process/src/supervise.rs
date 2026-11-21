@@ -7,8 +7,8 @@ use kyubi_core::{
     AlarmSink, BoxFuture, LogId, LogReplay, SeqId, Sink,
     adapter_sink::{HostPolicy, SetAsideStore},
     operations::{DestinationState, PublishObserver},
-    retry::{Backoff, Clock, Jitter, WindowBudget},
 };
+use kyubi_retry::{Backoff, Clock, Jitter, WindowBudget};
 use std::{
     num::NonZeroUsize,
     sync::{

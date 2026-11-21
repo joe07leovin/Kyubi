@@ -11,6 +11,7 @@ publish.workspace = true
 test-support = []
 
 [dependencies]
+kyubi-presentation.workspace = true
 kyubi-history.workspace = true
 kyubi-history-contract.workspace = true
 kyubi-context-contract.workspace = true

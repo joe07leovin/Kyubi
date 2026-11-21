@@ -1,3 +1,6 @@
+//! Shared clock-injected retry scheduling and bounded admission (moved from kyubi-core
+//! unchanged; core split, leaves).
+//!
 //! Reconnect delays promoted from the existing transport backoff. No source,
 //! destination, wall clock or runtime knowledge: callers inject time and policy.
 use std::{

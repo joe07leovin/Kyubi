@@ -49,10 +49,7 @@ struct Values<'a> {
 }
 
 impl<'a> Values<'a> {
-    fn from_with_words(
-        envelope: &'a Envelope,
-        words: &kyubi_core::presentation::QualityWords,
-    ) -> Self {
+    fn from_with_words(envelope: &'a Envelope, words: &kyubi_presentation::QualityWords) -> Self {
         match envelope.record() {
             Record::RawPayload(reading) => {
                 let mut row = Self {
@@ -275,7 +272,7 @@ pub struct Layout {
     pub columns: std::collections::BTreeMap<String, String>,
     /// Shared quality word table injected by the caller.
     #[serde(skip)]
-    pub quality: kyubi_core::presentation::QualityWords,
+    pub quality: kyubi_presentation::QualityWords,
 }
 impl Default for Layout {
     fn default() -> Self {

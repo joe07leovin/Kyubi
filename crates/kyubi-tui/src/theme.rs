@@ -35,12 +35,12 @@ pub struct Settings {
     #[serde(skip, default = "default_ui_policy")]
     pub(crate) policy: kyubi_core::configuration::UiPolicy,
     #[serde(flatten)]
-    appearance: kyubi_core::appearance::Appearance,
+    appearance: kyubi_presentation::appearance::Appearance,
 }
 
-pub(crate) use kyubi_core::appearance::ActivityColors;
+pub(crate) use kyubi_presentation::appearance::ActivityColors;
 impl std::ops::Deref for Settings {
-    type Target = kyubi_core::appearance::Appearance;
+    type Target = kyubi_presentation::appearance::Appearance;
     fn deref(&self) -> &Self::Target {
         &self.appearance
     }
@@ -109,8 +109,8 @@ pub(crate) fn rgb([r, g, b]: [u8; 3]) -> Color {
     Color::Rgb(r, g, b)
 }
 
-fn color(value: kyubi_core::appearance::AppearanceColor) -> Color {
-    use kyubi_core::appearance::{AppearanceColor, TerminalColor};
+fn color(value: kyubi_presentation::appearance::AppearanceColor) -> Color {
+    use kyubi_presentation::appearance::{AppearanceColor, TerminalColor};
     match value {
         AppearanceColor::Rgb(value) => rgb(value),
         AppearanceColor::Named(value) => match value {
@@ -139,7 +139,7 @@ pub struct Theme {
     pub nerd_icons: bool,
     pub(crate) focus_enabled: bool,
     accent: Color,
-    semantic: kyubi_core::appearance::SemanticColors,
+    semantic: kyubi_presentation::appearance::SemanticColors,
 }
 
 impl Theme {

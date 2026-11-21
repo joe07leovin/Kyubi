@@ -785,7 +785,7 @@ pub struct ProcessSink {
     /// Timeouts in a row of one record at the smallest batch.
     slow: u32,
     /// The shared wait-and-retry piece, from the host settings.
-    wait: kyubi_core::retry::Backoff,
+    wait: kyubi_retry::Backoff,
     /// Failures in a row; at `down_after` the destination is down.
     failures: u32,
     /// Earliest start of the next batch under the records-per-second ceiling.
@@ -810,10 +810,10 @@ impl ProcessSink {
             return Err(Error::Protocol);
         }
         host.validate(&policy).map_err(Error::Detail)?;
-        let wait = kyubi_core::retry::Backoff::new(
+        let wait = kyubi_retry::Backoff::new(
             Duration::from_millis(host.wait_initial_ms.get()),
             Duration::from_millis(host.wait_max_ms.get()),
-            kyubi_core::retry::Jitter::percent(host.wait_spread_percent)
+            kyubi_retry::Jitter::percent(host.wait_spread_percent)
                 .ok_or_else(|| Error::Detail("wait_spread_percent exceeds 100".into()))?,
             host.wait_multiplier,
         );

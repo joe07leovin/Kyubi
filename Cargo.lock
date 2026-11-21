@@ -2210,6 +2210,7 @@ dependencies = [
  "kyubi-integration",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
+ "kyubi-presentation",
  "kyubi-process",
  "kyubi-profiler",
  "kyubi-security",
@@ -2348,6 +2349,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-fs",
  "kyubi-integration",
+ "kyubi-presentation",
  "kyubi-wal",
  "rusqlite",
  "serde",
@@ -2375,6 +2377,7 @@ dependencies = [
  "kyubi-history-contract",
  "kyubi-opcua-common",
  "kyubi-process",
+ "kyubi-retry",
  "kyubi-security",
  "kyubi-source-process",
  "proptest",
@@ -2742,8 +2745,10 @@ dependencies = [
  "kyubi-history-contract",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
+ "kyubi-presentation",
  "kyubi-process",
  "kyubi-protocol",
+ "kyubi-retry",
  "kyubi-security",
  "kyubi-sink-context",
  "kyubi-sink-process",
@@ -2851,6 +2856,7 @@ version = "0.1.0"
 dependencies = [
  "arrow-array",
  "kyubi-core",
+ "kyubi-presentation",
  "parquet",
  "serde",
  "thiserror",
@@ -2880,6 +2886,16 @@ dependencies = [
  "kyubi-core",
  "kyubi-names",
  "serde",
+ "toml",
+]
+
+[[package]]
+name = "kyubi-presentation"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "serde",
+ "thiserror",
  "toml",
 ]
 
@@ -2939,6 +2955,10 @@ dependencies = [
  "tokio",
  "toml",
 ]
+
+[[package]]
+name = "kyubi-retry"
+version = "0.1.0"
 
 [[package]]
 name = "kyubi-role-central"
@@ -3070,6 +3090,7 @@ dependencies = [
  "async-trait",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-retry",
  "kyubi-rules-contract",
  "kyubi-rules-lang",
  "kyubi-wal",
@@ -3137,6 +3158,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-fs",
  "kyubi-process",
+ "kyubi-retry",
  "kyubi-rules-contract",
  "kyubi-sink-process",
  "kyubi-wal",
@@ -3159,6 +3181,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-process",
+ "kyubi-retry",
  "kyubi-source-process",
  "kyubi-wal",
  "serde",
@@ -3190,6 +3213,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-process",
  "kyubi-protocol",
+ "kyubi-retry",
  "kyubi-sparkplug",
  "kyubi-write-process",
  "native-mqtt-in",
@@ -3232,6 +3256,7 @@ dependencies = [
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-presentation",
  "ratatui",
  "serde",
  "thiserror",
@@ -3694,6 +3719,7 @@ dependencies = [
  "kyubi-process",
  "kyubi-protocol",
  "kyubi-push-source",
+ "kyubi-retry",
  "kyubi-security",
  "kyubi-source-process",
  "kyubi-sparkplug",

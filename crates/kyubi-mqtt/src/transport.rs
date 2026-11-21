@@ -590,8 +590,7 @@ fn spawn_driver(
         let mut failures = 0u32;
         // The shared reconnect waits; the declared policy is one constant wait.
         let delay = Duration::from_millis(settings.reconnect_delay_ms);
-        let mut backoff =
-            kyubi_core::retry::Backoff::doubling(delay, delay, kyubi_core::retry::Jitter::NONE);
+        let mut backoff = kyubi_retry::Backoff::doubling(delay, delay, kyubi_retry::Jitter::NONE);
         loop {
             // rumqttc clears pending retransmissions AND requests drained by clean()
             // when the broker has no session. Requests admitted while reconnecting

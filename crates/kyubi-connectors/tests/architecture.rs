@@ -18,7 +18,6 @@ enum Tier {
     /// The contract itself: depends on no workspace crate.
     Contract,
     /// A leaf split out of the core: depends on the core only.
-    #[expect(dead_code, reason = "named by the first leaf that moves out (step 3d)")]
     Leaf,
     /// A feature crate: the core, leaves, and only the declared feature uses.
     Feature,
@@ -35,6 +34,8 @@ const CORE_FAMILY: &[(&str, Tier)] = &[
     ("kyubi-context-contract", Tier::Feature),
     ("kyubi-history-contract", Tier::Feature),
     ("kyubi-history", Tier::Feature),
+    ("kyubi-retry", Tier::Leaf),
+    ("kyubi-presentation", Tier::Leaf),
 ];
 
 /// Feature -> feature uses that are allowed, one way (design, Step 2: business -> commands).
@@ -69,14 +70,13 @@ const CORE_CONTRACT_MODULES: [&str; 19] = [
 
 /// Feature modules still inside kyubi-core. This list may only shrink: a module that moves out
 /// is removed in the same commit (a stale entry fails), and no module joins it.
-const STILL_IN_CORE: [&str; 23] = [
+const STILL_IN_CORE: [&str; 20] = [
     "adapter",
     "adapter_capabilities",
     "adapter_sink",
     "adapter_source",
     "adapter_versions",
     "adapter_write",
-    "appearance",
     "configuration",
     "connection_setup",
     "credentials",
@@ -88,8 +88,6 @@ const STILL_IN_CORE: [&str; 23] = [
     "installed_sources",
     "kokonoe_position",
     "operations",
-    "presentation",
-    "retry",
     "runtime_config",
     "source_lifecycle",
     "source_position",

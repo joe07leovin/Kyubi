@@ -414,7 +414,7 @@ pub struct Phases {
     pub records: u64,
 }
 #[derive(Clone)]
-struct Meter(std::sync::Arc<dyn kyubi_core::retry::Clock>);
+struct Meter(std::sync::Arc<dyn kyubi_retry::Clock>);
 impl std::fmt::Debug for Meter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Meter")
@@ -553,7 +553,7 @@ impl Engine {
         self.seal_all(records, out)
     }
     /// Measure each tick's phases with this monotonic clock (diagnostics only).
-    pub fn meter(&mut self, clock: std::sync::Arc<dyn kyubi_core::retry::Clock>) {
+    pub fn meter(&mut self, clock: std::sync::Arc<dyn kyubi_retry::Clock>) {
         self.meter = Some(Meter(clock));
     }
     /// Phase timings of the last tick; all zero without a meter.
