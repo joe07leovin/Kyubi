@@ -107,13 +107,16 @@ export function App({ fetcher, now = systemClock }: AppProps) {
       <FirstRun
         start={firstRun}
         fetcher={fetcher}
-        onDone={(signed, setUpSite) => {
+        onDone={(signed, start) => {
           const client = new Client(signed.token, fetcher);
           void client.screens().then((settings) => {
             remember(signed.token);
             setFirstRun('finished');
-            if (setUpSite) {
+            if (start !== 'later') {
               window.location.hash = '#/setup';
+            }
+            if (start === 'ask') {
+              preferences.setAskOpen(true);
             }
             setSession({ client, settings });
           });

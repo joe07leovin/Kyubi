@@ -1,6 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Unreachable, type Fetch } from '../../api/client';
+import { Client, Unreachable, type Fetch } from '../../api/client';
 import { createAdmin, finishFirstRun, FirstRunRefused, recoveryKey, signIn, type Signed } from '../../api/firstRun';
+import type { DraftConnection } from '../../api/types';
+import { Brand } from '../../components/Brand';
+import { ChoiceCards } from '../../components/ChoiceCards';
 import { TextField } from '../../components/TextField';
 import { en } from '../../strings/en';
 
@@ -16,6 +19,14 @@ function said(error: unknown): string {
   return error instanceof Unreachable ? en.unreachable.title : t.refused('unavailable');
 }
 
+/** Where set-up goes after step 3: the set-up form, the form with Ask open, or nowhere yet. */
+export type Start = 'setup' | 'ask' | 'later';
+
+/** The reason a way on is closed, said beside it rather than only fading the button. */
+function Why({ id, missing }: { readonly id: string; readonly missing: readonly string[] }) {
+  return missing.length === 0 ? <span /> : <p id={id} className="help step-why">{t.why.needs(missing)}</p>;
+}
+
 type Stage = { readonly kind: 'admin' } | { readonly kind: 'sign-in' } | { readonly kind: 'recovery'; readonly signed: Signed } | { readonly kind: 'site'; readonly signed: Signed };
 
 /**
@@ -27,8 +38,8 @@ type Stage = { readonly kind: 'admin' } | { readonly kind: 'sign-in' } | { reado
 export function FirstRun({ start, fetcher, onDone }: {
   readonly start: 'admin' | 'recovery';
   readonly fetcher?: Fetch | undefined;
-  /** Set-up is over: the session, and whether to open the set-up form. */
-  readonly onDone: (signed: Signed, setUpSite: boolean) => void;
+  /** Set-up is over: the session, and where to go from step 3. */
+  readonly onDone: (signed: Signed, start: Start) => void;
 }) {
   const [stage, setStage] = useState<Stage>(start === 'admin' ? { kind: 'admin' } : { kind: 'sign-in' });
   switch (stage.kind) {
@@ -39,13 +50,14 @@ export function FirstRun({ start, fetcher, onDone }: {
     case 'recovery':
       return <RecoveryStep signed={stage.signed} fetcher={fetcher} onStored={() => { setStage({ kind: 'site', signed: stage.signed }); }} />;
     case 'site':
-      return <SiteStep onChoose={(setUp) => { onDone(stage.signed, setUp); }} />;
+      return <SiteStep signed={stage.signed} fetcher={fetcher} onChoose={(chosen) => { onDone(stage.signed, chosen); }} />;
   }
 }
 
 function Page({ step, title, explain, children }: { readonly step: number | null; readonly title: string; readonly explain: string; readonly children: ReactNode }) {
   return (
     <main className="login first-run">
+      <p className="brand-head"><Brand named hero /></p>
       <section className="panel" aria-labelledby="first-run-title">
         <div className="panel-head">
           {step === null ? null : <p className="caption">{t.of(step)}</p>}
@@ -67,6 +79,11 @@ function AdminStep({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefined
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const short = password.length > 0 && characters(password) < PASSWORD_CHARS;
+  const missing = [
+    ...(code.trim() === '' ? [t.why.code] : []),
+    ...(name.trim() === '' ? [t.why.name] : []),
+    ...(characters(password) < PASSWORD_CHARS ? [t.why.password] : []),
+  ];
   const submit = (event: { preventDefault: () => void }) => {
     event.preventDefault();
     setBusy(true);
@@ -85,8 +102,8 @@ function AdminStep({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefined
         {short ? null : <p className="help">{t.admin.passwordHelp}</p>}
         {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
         <div className="step-foot">
-          <span />
-          <button type="submit" className="btn" data-primary disabled={busy || code.trim() === '' || name.trim() === '' || characters(password) < PASSWORD_CHARS}>{busy ? t.checking : t.next}</button>
+          <Why id="admin-why" missing={missing} />
+          <button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'admin-why'} disabled={busy || missing.length > 0}>{busy ? t.checking : t.next}</button>
         </div>
       </form>
     </Page>
@@ -107,6 +124,7 @@ export function PasswordForm({ fetcher, onSigned }: { readonly fetcher?: Fetch |
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const missing = [...(name.trim() === '' ? [t.why.name] : []), ...(password === '' ? [t.why.yourPassword] : [])];
   const submit = (event: { preventDefault: () => void }) => {
     event.preventDefault();
     setBusy(true);
@@ -121,8 +139,8 @@ export function PasswordForm({ fetcher, onSigned }: { readonly fetcher?: Fetch |
       <TextField id="sign-in-password" label={en.password.password} type="password" value={password} onChange={setPassword} autoComplete="current-password" required />
       {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
       <div className="step-foot">
-        <span />
-        <button type="submit" className="btn" data-primary disabled={busy || name.trim() === '' || password === ''}>{busy ? t.checking : en.password.submit}</button>
+        <Why id="sign-in-why" missing={missing} />
+        <button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'sign-in-why'} disabled={busy || missing.length > 0}>{busy ? t.checking : en.password.submit}</button>
       </div>
     </form>
   );
@@ -140,6 +158,7 @@ function RecoveryStep({ signed, fetcher, onStored }: { readonly signed: Signed; 
       .catch((error: unknown) => { if (live) { setProblem(said(error)); } });
     return () => { live = false; };
   }, [signed.token, fetcher]);
+  const missing = key === null ? [t.why.key] : stored ? [] : [t.why.stored];
   const sheet = key === null ? '' : t.recovery.sheet(key, window.location.host);
   const save = () => {
     const link = document.createElement('a');
@@ -173,22 +192,53 @@ function RecoveryStep({ signed, fetcher, onStored }: { readonly signed: Signed; 
         </label>
         {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
         <div className="step-foot">
-          <span />
-          <button type="submit" className="btn" data-primary disabled={busy || key === null || !stored}>{busy ? t.checking : t.next}</button>
+          <Why id="recovery-why" missing={missing} />
+          <button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'recovery-why'} disabled={busy || missing.length > 0}>{busy ? t.checking : t.next}</button>
         </div>
       </form>
     </Page>
   );
 }
 
-function SiteStep({ onChoose }: { readonly onChoose: (setUp: boolean) => void }) {
+/**
+ * Step 3: the starts the design offers. What was found is the set-up form's own list (the
+ * engine's set-up draft: each source and the points its browse found), never a second copy;
+ * a start Kyubi does not have yet is named, not choosable.
+ */
+function SiteStep({ signed, fetcher, onChoose }: { readonly signed: Signed; readonly fetcher?: Fetch | undefined; readonly onChoose: (start: Start) => void }) {
+  const [found, setFound] = useState<readonly DraftConnection[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<'setup' | 'ask'>('setup');
+  useEffect(() => {
+    let live = true;
+    new Client(signed.token, fetcher).setupDraft()
+      .then((view) => { if (live) { setFound(view.draft.sources.filter((c) => c.found.length > 0)); } })
+      .catch((error: unknown) => { if (live) { setProblem(said(error)); } });
+    return () => { live = false; };
+  }, [signed.token, fetcher]);
+  const foundDetail = problem !== null
+    ? <span>{problem}</span>
+    : found === null || found.length === 0
+      ? <><span>{t.site.nothingFound}</span><small>{t.site.networkLater}</small></>
+      : found.map((c) => <span key={c.id}>{t.site.foundSource(c.id, c.found.length)}</span>);
   return (
     <Page step={3} title={t.site.title} explain={t.site.explain}>
+      <ChoiceCards
+        label={t.site.starts}
+        name="first-site-start"
+        selected={chosen}
+        onSelect={(id) => { setChosen(id === 'ask' ? 'ask' : 'setup'); }}
+        choices={[
+          { id: 'setup', title: t.site.found, detail: foundDetail },
+          { id: 'ask', title: t.site.ask, detail: <span>{t.site.askDetail}</span> },
+        ]}
+        later={t.site.template}
+        laterNote={t.site.templateLater}
+      />
       <div className="step-foot">
-        <button type="button" className="btn-2" onClick={() => { onChoose(false); }}>{t.site.later}</button>
-        <button type="button" className="btn" data-primary onClick={() => { onChoose(true); }}>{t.site.go}</button>
+        <button type="button" className="btn-2" onClick={() => { onChoose('later'); }}>{t.site.later}</button>
+        <button type="button" className="btn" data-primary onClick={() => { onChoose(chosen); }}>{t.site.go}</button>
       </div>
     </Page>
   );
 }
-

@@ -221,3 +221,8 @@ deploy-scripts and install-wizard lanes: `run_kokonoe::tests::collector_delivery
 NTFS log folder, which the log refuses off Windows; it passes on the reviewer's Windows runs. After
 the run, main was merged (kyubi-role-screen/src/lib.rs keeps both `mod front_door_ask` and
 `mod front_door_trend`); the whole workspace checks and the web tests pass after it.
+
+Reviewer, 2026-11-21: Windows (merged with main): clippy -D warnings and all tests of kyubi-ask,
+kyubi-role-rules, engine-api, front-door, role-screen pass. Live bench on the laptop after the
+fixes: Claude Sonnet low 25/25 (first text 1.2 s, total 3.5 s, 99% cache read); Claude Opus
+25/25 (1.9 s / 5.7 s, 99%). Merged. Owed: the local CPU model row (weights on the Mac mini).

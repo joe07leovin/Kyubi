@@ -59,13 +59,22 @@ Web front door: http://127.0.0.1:9470/
 
 Open http://127.0.0.1:9470/first-run in a browser.
 
+Every step has Kyubi's logo, the fox, and its name at the top. While Next is closed, the line beside it says
+what is still missing ("Still needs the one-time code, your name, ...").
+
 1. **1 of 3 · Make the first admin.** Type the one-time code, your name and a password of at
    least 12 characters. Next.
 2. **2 of 3 · Save your recovery key.** A key like `ZCQT-Z163-8JB7-D9N1-7M8Z` is shown. Print
    the set-up sheet or save it as a file. Tick "I have stored it somewhere safe, away from this
    box" (Next stays closed until you do). Next.
-3. **3 of 3 · Set up your first site.** "Set up a site" opens the set-up form; "Later" opens
-   Kyubi.
+3. **3 of 3 · Set up your first site.** Pick where to start:
+   - **Found on your network** (picked first): lists what the set-up form has found so far, for
+     each source the points its browse found ("press-1 · 12 points"). On a new box it says
+     "Nothing found yet": searching the network for devices is not in this version.
+   - **Ask Kyubi to help**: the set-up form opens with the Ask panel beside it.
+   - **Start from a template**: shown as not in this version.
+
+   "Set up a site" opens the set-up form for the start you picked; "Later" opens Kyubi.
 
 Open http://127.0.0.1:9470/ in a new tab: it now asks for your name and password ("Sign in to
 Kyubi"). Stop Kyubi with Ctrl+C. Delete the `try-box` folder when you are done.
