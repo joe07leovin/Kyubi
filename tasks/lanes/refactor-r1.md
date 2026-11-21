@@ -75,3 +75,14 @@ kyubi-fs, kyubi-wal, kyubi-process, kyubi-config.
 | expected | `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (storage) |
 | intermittent, not this change | `workspace::ui::package_setup_tests::package_new_connection_uses_pinned_form_owned_session_and_existing_transaction`: "another export ... is running (it holds mapping.csv.lock)"; passed 3 of 3 reruns alone; main's test, reported, not fixed |
 
+### Step 3: the clock from outside (7da38790, cbd829a1)
+| | |
+|---|---|
+| Port | `kyubi_base::engine_ports::{WallClock, SystemClock, Clock}`; the program passes `Program.clock` (kyubi-bin: `system_clock()`) |
+| Threaded | run loop (alarms drain, lifecycle, feed, terminal alarms, loss gaps, status line), source supervisor and device states, backfill and history clock, reload audits and metrics, operations snapshots and storage probe; `kyubi status` takes the program's clock |
+| Rule | `the_engine_takes_its_clock_from_outside`: no `log_view::now` / `SystemTime::now` in the engine modules (was 24; locked at 0) |
+| Tests | changed only to pass a clock (`system_clock()` or a fixed test clock in run_alarms); `feed` takes `FeedTo { log, alarms, clock }` (8 arguments otherwise) |
+| Affected (base origin/main, 12 crates) | fmt, clippy, architecture (35) ok; 891 passed, 2 failed |
+| expected | `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (storage) |
+| intermittent, not this change | kyubi-bin `update_cli::a_downgrade_is_judged_against_the_active_version_and_failed_versions_are_not_kept`: "Text file busy" (Linux exec race in main's test); 3 of 3 reruns pass |
+
