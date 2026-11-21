@@ -2,6 +2,7 @@
 pub mod credentials;
 pub mod first_run;
 pub mod issue;
+pub mod keyring;
 pub mod keys;
 pub mod release;
 pub mod secret_store;
