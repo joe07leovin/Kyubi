@@ -1,5 +1,5 @@
 # Visualisers: installable chart and table packages on a trend read side
-Status: BRIEF (owner 2026-11-20: "we need an offline minimal chart library and maybe customise the
+Status: BUILT (owner 2026-11-20: "we need an offline minimal chart library and maybe customise the
 chart live"; owner 2026-11-21 via reviewer: visualisers are installable packages, like adapter
 packages; reviewer answers 2026-11-21 below)
 
@@ -105,4 +105,84 @@ hostile-query, hostile-visualiser and rebuild tests; the tutorial followed.
   the signal exactly (rules: data Kyubi holds goes into the engine API, never guessed).
 
 ## Result
-(builder fills in)
+
+Built in the cloud (Linux, ext4, 4 cores) on main-work/visualisers. kyubi-core and the contract
+crates are not touched; the read side, the engine API, the front door's web serving and the web.
+
+Changed, step by step (each step pushed):
+1. Mock: Site › Kept (docs/designs/v27/site-kept.html), owner's decision: no Trends tab.
+2. Trend read side: new crate kyubi-trend. Per signal, one fixed ring of buckets (min, max, avg,
+   last, count) per resolution in config/trend.toml (10 s x 1 h, 1 min x 12 h, 15 min x 7 d,
+   2 h x 62 d). A reading touches one bucket per resolution. A query uses only rings that span
+   the whole range, the coarsest that still gives the points. The follower and the reading-to-
+   number step are shared with the profiler (`kyubi_profiler::read::{Feed, number}`), not copied.
+3. Engine API: look operation `trend` (signals, from_ms, to_ms, points) through the existing
+   door; refusals use the fixed words (invalid_request, not_found, budget). Reading views carry
+   `address`. The screen role follows the log into the read side on its own thread.
+4-6. Contract visualiser-v1 (web/src/visualisers/contract.ts): a manifest (id, version, title,
+   publisher, takes, settings schema, network, entry, sha256) and versioned messages, checked
+   (size 16 KiB, 20 messages/s, declared data only, exact fields). Host (Slot.tsx): iframe with
+   `sandbox="allow-scripts"` only; the front door serves a visualiser page with its own policy
+   (`sandbox allow-scripts; connect-src 'none'; frame-ancestors 'self'`). The screen gives
+   only the view's data. Shipped Trend (own canvas chart: line, min/max band, one panel per
+   unit, time axis, hover readout, gaps as gaps) and Latest (sortable table) are package-shaped
+   bundles built beside the app, listed in visualisers/catalog.json (manifest + SHA-256 of the
+   page). Kept shows them with range and signals saved per person (web/src/app/views.ts).
+7. Tutorial: docs/tutorials/033-trends-and-visualisers.md.
+
+Check output:
+- kyubi-trend: 9 tests pass (buckets, resolution choice incl. "a day is answered whole",
+  gaps stay gaps, fixed memory over 90 days, counted drops, hostile queries, rebuild equals
+  incremental through the real follower and an in-memory log, 1,000 x 3 days shape).
+- Load, release build (`cargo run --release -p kyubi-trend --example load`): 10,000 signals x
+  30 days, one reading a signal a minute = 432,000,000 readings fed in 202 s (2.1 M/s, one
+  thread); bucket memory 1,198 MB, peak process memory 1,149 MB. 8-signal queries: 1 hour 0.01
+  ms (10 s buckets), 1 day 0.02 ms (15 min), 30 days 0.08 ms (2 h). Rebuild after a restart
+  costs the same feed time (202 s for that month); a persisted snapshot is a later step if a site
+  needs a faster start.
+- Engine API through the real ports: `trend_history_is_answered_from_the_sealed_log_and_hostile_
+  queries_are_refused` (an hour of sealed readings comes back as 60 one-minute buckets; the bad
+  reading is not a value; 7 hostile queries refused with fixed words).
+- Front door: visualiser pages sandboxed with no network, the screen frames only its own origin,
+  a removed visualiser is 404 never the app (2 tests in web.rs).
+- Web: Vitest 25 files, 162 tests pass (contract, chart, table sort, Kept slots, removal, saved
+  view, the decoders and contract samples); lint, type check and build clean.
+- Real browser: Cypress spec web/cypress/e2e/visualisers.cy.ts written for the laptop (the
+  Cypress binary cannot be downloaded here). The same checks ran here once in Chromium
+  (Playwright, not committed) against the fake-engine front door: all 8 pass. Shipped Trend and
+  Latest start in their sandboxes; the trend query comes from the screen, never the frame; a
+  hostile visualiser makes no call (3 browser refusals logged), cannot change the page's title
+  or navigate it, and during its 2 s message flood the screen answers a click in 27 ms with
+  Trend still running; with Latest removed the screen and Trend keep working.
+- Affected run: all 74 crates (Cargo.lock gained kyubi-trend), `USER` set and a duckdb
+  Python given as this container lacks both; 1,272 s:
+  ```text
+  changed files: 59; touched crates: 74; affected: 74
+  == fmt: ok
+  == clippy: ok
+  == architecture: ok
+  error: 1 target failed:
+      `-p kyubi-base --lib`
+  == tests: FAILED
+  AFFECTED RUN FAILED: base origin/main, 74 crates, head f8ade6a9
+  ```
+  The one failure is the expected storage refusal,
+  `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked`
+  (a fake NTFS disk on Linux; the storage check is unchanged). The architecture test's crate list
+  gained kyubi-trend (its message asks for that when a crate is added; no rule changed).
+
+Load and security (rules 14), per Brief line:
+- Load: measured above (432 M readings, 1.15 GB, sub-millisecond queries).
+- Hostile query: refused, never run (unit and through the door).
+- Hostile visualiser: refused in the browser (above); malformed, oversized, undeclared or
+  flooding messages are dropped (contract tests).
+- Rebuild equals incremental: tested through the real follower with paging and interleaved
+  queries.
+- A month of running: rings are fixed size; signals capped (`max_signals`, counted beyond it).
+
+Not covered (for the reviewer): installing and removing visualisers through the shared package
+store waits for `ResourceKind::Visualiser` from the core split (decision above); the catalogue is
+the installed list meanwhile. Settings declared by a visualiser are passed with their defaults;
+a per-person settings page is not built. Visualiser pages use the system font (the shipped
+fonts are not passed into the sandbox). The Trend chart draws one panel per unit, stacked,
+rather than the mock's left and right axes: it stays honest for any number of units.
