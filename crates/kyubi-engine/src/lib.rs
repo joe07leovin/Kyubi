@@ -11,9 +11,13 @@ use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::Arc;
 
 use kyubi_core::{
-    BoxFuture, BoxStream, ChainHead, Envelope, Kind, LogId, LogKind, LogReplay, LogStore,
-    LogStoreError, Record, RowReader, SeqId, TimestampMs,
+    BoxStream, ChainHead, Envelope, Kind, LogId, LogKind, LogReplay, LogStore, LogStoreError,
+    Record, RowReader, SeqId, TimestampMs,
 };
+
+/// An engine's future. Not `Send`: an engine's bus runs on its own thread (as the rules host
+/// did), so an engine may hold its logs across an await.
+pub type EngineFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + 'a>>;
 
 /// The logs the bus can read, by log; an engine sees only the ones it subscribes to.
 pub type Logs = BTreeMap<LogId, Arc<dyn RowReader>>;
@@ -98,7 +102,7 @@ pub trait Engine: Send {
         &'a mut self,
         logs: &'a Logs,
         out: &'a mut dyn LogStore,
-    ) -> BoxFuture<'a, Result<(), String>>;
+    ) -> EngineFuture<'a, Result<(), String>>;
     /// Advances to wall time `now`: reads what changed in its logs since its position, seals
     /// its results through `out`; returns how many records it sealed.
     fn step<'a>(
@@ -106,7 +110,7 @@ pub trait Engine: Send {
         now: TimestampMs,
         logs: &'a Logs,
         out: &'a mut dyn LogStore,
-    ) -> BoxFuture<'a, Result<usize, String>>;
+    ) -> EngineFuture<'a, Result<usize, String>>;
     /// Answers a question about its state (the engine API's Look), or `None`.
     fn look(&self, question: &str) -> Option<serde_json::Value>;
     /// How it is.
@@ -116,7 +120,7 @@ pub trait Engine: Send {
 /// An engine's own log, as the composition root hands it to the bus (it closes it at the end).
 pub trait EngineLog: LogStore + Send {
     /// Closes the log after the last step.
-    fn close(self: Box<Self>) -> BoxFuture<'static, Result<(), String>>;
+    fn close(self: Box<Self>) -> EngineFuture<'static, Result<(), String>>;
 }
 
 /// The bus's sealing port for one engine: its log, refusing every kind it does not own.
@@ -223,6 +227,37 @@ impl Bus {
             .iter()
             .map(|r| (r.engine.name().to_owned(), r.engine.limits()))
             .collect()
+    }
+
+    /// Starts every engine not started yet: each rebuilds its state from its checkpoint and the
+    /// logs it subscribes to, before any step.
+    ///
+    /// # Errors
+    /// An engine refused (its reason).
+    pub async fn start(&mut self, logs: &Logs) -> Result<(), EngineError> {
+        for registered in &mut self.engines {
+            if registered.started {
+                continue;
+            }
+            let name = registered.engine.name().to_owned();
+            let kinds = registered.engine.results();
+            let logs = seen(logs, &registered.engine.subscribe());
+            let mut out = Guard {
+                engine: &name,
+                kinds: &kinds,
+                inner: registered.out.as_mut(),
+            };
+            registered
+                .engine
+                .start(&logs, &mut out)
+                .await
+                .map_err(|reason| EngineError::Engine {
+                    engine: name.clone(),
+                    reason,
+                })?;
+            registered.started = true;
+        }
+        Ok(())
     }
 
     /// Steps every engine to wall time `now` over the logs it subscribes to; an engine starts

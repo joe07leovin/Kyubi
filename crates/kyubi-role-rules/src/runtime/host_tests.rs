@@ -4,6 +4,7 @@
 use super::*;
 use kyubi_base::role::RuleBook as _;
 use kyubi_context_contract::context_rows::{Definition, Snapshot, Thing};
+use kyubi_core::Limit;
 use kyubi_core::{
     ChannelAddress, DeviceId, EdgeId, LogStore, MonoNs, PayloadEncoding, RawReading, Record, RunId,
     SourceChannel, TimestampMs,

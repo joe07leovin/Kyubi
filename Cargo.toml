@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 url = "2.5"
 kyubi-front-door = { path = "crates/kyubi-front-door" }
+kyubi-engine = { path = "crates/kyubi-engine" }
 kyubi-engine-api = { path = "crates/kyubi-engine-api" }
 kyubi-names = { path = "crates/kyubi-names" }
 quick-xml = "0.42"

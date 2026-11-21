@@ -60,7 +60,7 @@ impl Engine for Counter {
         &'a mut self,
         _logs: &'a Logs,
         _out: &'a mut dyn LogStore,
-    ) -> BoxFuture<'a, Result<(), String>> {
+    ) -> EngineFuture<'a, Result<(), String>> {
         self.position = self.checkpoint;
         Box::pin(async { Ok(()) })
     }
@@ -69,7 +69,7 @@ impl Engine for Counter {
         _now: TimestampMs,
         logs: &'a Logs,
         out: &'a mut dyn LogStore,
-    ) -> BoxFuture<'a, Result<usize, String>> {
+    ) -> EngineFuture<'a, Result<usize, String>> {
         Box::pin(async move {
             let subscription = self.subscribe();
             let mut new = 0;
@@ -132,7 +132,7 @@ impl LogStore for Out {
     }
 }
 impl EngineLog for Out {
-    fn close(self: Box<Self>) -> BoxFuture<'static, Result<(), String>> {
+    fn close(self: Box<Self>) -> EngineFuture<'static, Result<(), String>> {
         Box::pin(async { Ok(()) })
     }
 }

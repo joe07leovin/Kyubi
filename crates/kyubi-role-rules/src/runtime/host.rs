@@ -9,8 +9,7 @@
 
 use super::{Settings, model::SiteModel};
 use kyubi_base::role::{BoxFuture, Context, Service, Start};
-use kyubi_core::{Hash32, Limit, LogId, LogKind, RowReader};
-use kyubi_rules_contract::rules::{Position, Tick};
+use kyubi_core::{Hash32, LogId, LogKind, RowReader};
 use kyubi_rules_engine::{host, runtime::Engine};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalReader, WalWriter};
 use sha2::{Digest as _, Sha256};
@@ -109,19 +108,49 @@ impl Start for Prepared {
     }
 }
 
-/// An open host: the engine, its readers and the rules log writer.
+/// An open host: the engine bus (with the rules engine on it) and the logs it reads.
 pub(crate) struct Running {
     config: PathBuf,
     owners: kyubi_core::KindOwners,
-    engine: Engine,
-    model: Arc<SiteModel>,
-    writer: WalWriter<Sealing>,
+    bus: kyubi_engine::Bus,
     raw: LogId,
     definitions: LogId,
     readers: host::Readers,
-    last: Option<i64>,
-    /// Records read from a log in one go.
-    page: Limit,
+    interval: Duration,
+}
+
+/// The rules log as the bus holds it: the engine's own log, closed on stop.
+struct RulesLog(WalWriter<Sealing>);
+
+impl kyubi_core::LogReplay for RulesLog {
+    fn log(&self) -> &LogId {
+        kyubi_core::LogReplay::log(&self.0)
+    }
+    fn replay(
+        &self,
+        from: kyubi_core::SeqId,
+    ) -> kyubi_core::BoxStream<'_, Result<kyubi_core::Envelope, kyubi_core::LogStoreError>> {
+        kyubi_core::LogReplay::replay(&self.0, from)
+    }
+    fn head(&self) -> Option<kyubi_core::ChainHead> {
+        kyubi_core::LogReplay::head(&self.0)
+    }
+}
+
+#[async_trait::async_trait]
+impl kyubi_core::LogStore for RulesLog {
+    async fn append(
+        &mut self,
+        records: Vec<kyubi_core::Record>,
+    ) -> Result<Vec<kyubi_core::Envelope>, kyubi_core::LogStoreError> {
+        kyubi_core::LogStore::append(&mut self.0, records).await
+    }
+}
+
+impl kyubi_engine::EngineLog for RulesLog {
+    fn close(self: Box<Self>) -> kyubi_engine::EngineFuture<'static, Result<(), String>> {
+        Box::pin(async move { self.0.close().await.map_err(|e| e.to_string()) })
+    }
 }
 
 fn wal(dir: &Path, log: LogId, owners: &kyubi_core::KindOwners) -> anyhow::Result<WalConfig> {
@@ -136,7 +165,8 @@ fn wal(dir: &Path, log: LogId, owners: &kyubi_core::KindOwners) -> anyhow::Resul
 }
 
 impl Running {
-    /// Open the rules log, recover its tail and return the host ready to tick.
+    /// Open the rules log, register the rules engine on the bus, recover its tail and return
+    /// the host ready to tick.
     ///
     /// # Errors
     /// The configuration, the site's spelling, a log or the recovery fails.
@@ -170,32 +200,39 @@ impl Running {
             settings.policy,
             Hash32::from_bytes(digest.finalize().into()),
         )?;
+        let interval =
+            Duration::from_millis(u64::try_from(engine.policy().tick_interval).unwrap_or(1000));
+        let rules = kyubi_rules_engine::engine::RulesEngine::new(
+            engine,
+            model,
+            log(LogKind::Raw),
+            log(LogKind::Definitions),
+            page,
+            super::EngineLimits::load(config)?,
+        );
+        let mut bus = kyubi_engine::Bus::new();
+        bus.register(Box::new(rules), Box::new(RulesLog(writer)))
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
         let mut running = Self {
             config: config.to_owned(),
             owners: owners.clone(),
-            engine,
-            model,
-            writer,
+            bus,
             raw: log(LogKind::Raw),
             definitions: log(LogKind::Definitions),
             readers: host::Readers::new(),
-            last: None,
-            page,
+            interval,
         };
         running.refresh_readers();
-        host::recover(
-            &mut running.engine,
-            &running.readers,
-            &mut running.writer,
-            running.model.clone(),
-            running.page,
-        )
-        .await?;
+        running
+            .bus
+            .start(&running.readers)
+            .await
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
         Ok(running)
     }
 
     fn interval(&self) -> Duration {
-        Duration::from_millis(u64::try_from(self.engine.policy().tick_interval).unwrap_or(1000))
+        self.interval
     }
 
     /// Open a log that exists now and was not open yet (the definitions log appears with the
@@ -226,62 +263,23 @@ impl Running {
         }
     }
 
-    /// One tick at wall time `now_ms`: positions up to each log's head, at most the engine's
-    /// input budget in all; nothing when no time has passed since the last tick.
+    /// One tick at wall time `now_ms` through the bus: the rules engine reads what changed in
+    /// its logs and seals its records; nothing when no time has passed since the last tick.
     ///
     /// # Errors
     /// A log cannot be read, the engine refuses the tick, or the rules log cannot be written.
     pub(crate) async fn step(&mut self, now_ms: i64) -> anyhow::Result<usize> {
         self.refresh_readers();
-        let interval = self.engine.policy().tick_interval.max(1);
-        let event_time = now_ms.div_euclid(interval) * interval;
-        if self.last.is_some_and(|last| event_time <= last) {
-            return Ok(0);
-        }
-        let mut budget = u64::try_from(self.engine.policy().input_records_per_tick).unwrap_or(0);
-        let done: std::collections::BTreeMap<LogId, u64> = self
-            .engine
-            .positions()
-            .into_iter()
-            .map(|p| (p.log, p.seq))
-            .collect();
-        let mut positions = Vec::new();
-        // Definitions first: a rule approved before a reading is known when the reading is read.
-        for log in [&self.definitions, &self.raw] {
-            let Some(reader) = self.readers.get(log) else {
-                continue;
-            };
-            let head = reader.head().await?.map_or(0, |h| h.id().get());
-            let from = done.get(log).copied().unwrap_or(0);
-            let to = head.min(from.saturating_add(budget));
-            budget -= to.saturating_sub(from);
-            if to > 0 || done.contains_key(log) {
-                positions.push(Position {
-                    log: log.clone(),
-                    seq: to,
-                });
-            }
-        }
-        positions.sort_by(|a, b| a.log.cmp(&b.log));
-        let sealed = host::advance(
-            &mut self.engine,
-            Tick {
-                event_time,
-                positions,
-            },
-            &self.readers,
-            &mut self.writer,
-            self.model.clone(),
-            self.page,
-        )
-        .await?;
-        self.last = Some(event_time);
-        Ok(sealed.len())
+        let step = self
+            .bus
+            .step(kyubi_core::TimestampMs::new(now_ms), &self.readers)
+            .await
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        Ok(step.iter().map(|(_, sealed)| sealed).sum())
     }
 
     async fn close(self) -> anyhow::Result<()> {
-        self.writer.close().await?;
-        Ok(())
+        self.bus.stop().await.map_err(|e| anyhow::anyhow!("{e}"))
     }
 }
 
