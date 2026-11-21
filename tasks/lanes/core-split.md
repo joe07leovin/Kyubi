@@ -332,6 +332,26 @@ tests passed; the Cypress e2e step could not run here: its binary download
 Windows run that proves it. `AFFECTED RUN FAILED: base origin/main, 77 crates, head ad479d1`
 for those two only.
 
+### Must-fix before merge (reviewer, REDO; may be done inside the adapter contract step)
+1. Adapters import kyubi_business (IdentityPart, Revision, DeliveryKey, payload_digest,
+   MAX_PAYLOAD_BYTES; native-http-json, native-mtconnect, kyubi-ingest-json): move these generic
+   identity and delivery primitives to the adapter contract (or the core).
+2. kyubi-sink-process imports rules and context LABEL/VERSION (and RecordKind checks on their
+   types): the delivery host learns accepted kinds and versions from the owners registry passed
+   through the run context (data), never by importing a feature crate. kyubi-mqtt using them
+   for its own output format is fine.
+3. Re-exports that defeat the split: kyubi-context lib.rs:2 and ports.rs:2 `pub use
+   kyubi_core::*`, mapping.rs:4, kyubi-command business.rs:6 `pub use ... BusinessTarget`.
+   Remove them and fix the importers (opcua and xlsx re-exports are not core-split matters;
+   reviewer lists them as known holes).
+4. kyubi-connectors, kyubi-mqtt and kyubi-source-process depend on kyubi-history (feature):
+   what sources need for backfill and gap recovery becomes a contract type (adapter contract or
+   a small kyubi-history-contract); the feature stays out of their dependencies.
+5. The architecture test catches all of them: adapters (connectors/*, native-*) depend only on
+   the core and the adapter contract; infrastructure (incl. kyubi-sink-process) depends on no
+   *-contract feature crate, kyubi-business or kyubi-history; no `pub use` of another kyubi crate
+   in the crates this lane touches, with an allow-list holding only the unrelated ones, which
+   may only shrink.
+
 ### Next (not done yet)
-1. 3d history, leaves, adapter contract (the old-log helper `shown()` gains GapRecovery with
-   history); then 3e.
+1. The must-fixes above (item 3 first), then 3d leaves, adapter contract; then 3e.

@@ -1385,3 +1385,94 @@ fn infrastructure_depends_on_no_feature_crate_even_in_tests() {
         );
     }
 }
+
+/// `pub use` of another workspace crate that predates the core split and is not part of it:
+/// (crate, file under its `src/`, re-exported crate). May only shrink; a new entry is refused.
+const KNOWN_REEXPORTS: &[(&str, &str, &str)] = &[
+    ("kyubi-connectors", "opcua/node.rs", "kyubi_opcua_common"),
+    (
+        "kyubi-connectors",
+        "opcua/sdk_limits.rs",
+        "kyubi_opcua_common",
+    ),
+    ("kyubi-ingest-json", "plugin_host.rs", "kyubi_process"),
+    ("kyubi-mapping-xlsx", "lib.rs", "kyubi_context"),
+    ("kyubi-mapping-xlsx", "workspace.rs", "kyubi_context"),
+    ("kyubi-mqtt", "builder.rs", "kyubi_protocol"),
+    ("kyubi-mqtt", "kokonoe_sparkplug.rs", "kyubi_sparkplug"),
+    ("kyubi-mqtt", "lib.rs", "kyubi_sparkplug"),
+    ("kyubi-names", "lib.rs", "kyubi_process"),
+    ("kyubi-sink-process", "conformance.rs", "kyubi_config"),
+    ("kyubi-sink-process", "lib.rs", "kyubi_process"),
+    ("kyubi-source-process", "conformance.rs", "kyubi_config"),
+    ("kyubi-source-process", "lib.rs", "kyubi_process"),
+    ("native-webhook", "lib.rs", "kyubi_http_sink"),
+];
+
+/// No crate re-exports another workspace crate (a forwarding `pub use` lets importers keep
+/// naming a crate after its types moved, which undoes the split). Re-exports of a core-family
+/// crate are never allowed; the unrelated ones above may only shrink.
+#[test]
+fn no_crate_re_exports_another_workspace_crate() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let crate_names: BTreeSet<String> = ws.keys().map(|name| name.replace('-', "_")).collect();
+    let mut found = BTreeSet::new();
+    for (name, package) in &ws {
+        let src = package
+            .manifest_path
+            .parent()
+            .unwrap()
+            .join("src")
+            .into_std_path_buf();
+        if !src.is_dir() {
+            continue;
+        }
+        let mut files = Vec::new();
+        rust_files(&src, &mut files);
+        let own = name.replace('-', "_");
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            for line in text.lines() {
+                let Some(rest) = line.trim_start().strip_prefix("pub use ") else {
+                    continue;
+                };
+                let target = rest
+                    .trim_start_matches("::")
+                    .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                    .next()
+                    .unwrap_or_default();
+                if target != own && crate_names.contains(target) {
+                    let relative = file
+                        .strip_prefix(&src)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    found.insert((name.clone(), relative, target.to_owned()));
+                }
+            }
+        }
+    }
+    let family: Vec<_> = found
+        .iter()
+        .filter(|(_, _, target)| in_core_family(&target.replace('_', "-")))
+        .collect();
+    assert!(
+        family.is_empty(),
+        "re-exports of a core-family crate (fix the importers instead): {family:?}"
+    );
+    let known: BTreeSet<(String, String, String)> = KNOWN_REEXPORTS
+        .iter()
+        .map(|(a, b, c)| ((*a).to_owned(), (*b).to_owned(), (*c).to_owned()))
+        .collect();
+    let new: Vec<_> = found.difference(&known).collect();
+    assert!(
+        new.is_empty(),
+        "re-exports of another workspace crate (fix the importers instead): {new:?}"
+    );
+    let gone: Vec<_> = known.difference(&found).collect();
+    assert!(
+        gone.is_empty(),
+        "{gone:?} no longer re-exported: remove them from KNOWN_REEXPORTS in the same commit"
+    );
+}

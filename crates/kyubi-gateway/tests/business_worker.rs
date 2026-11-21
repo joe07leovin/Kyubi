@@ -1,6 +1,7 @@
 //! Business worker containment on native Tokio, without vendor mutations.
 #![allow(clippy::unwrap_used)]
 use kyubi_business::business::{IdentityPart, Revision};
+use kyubi_business::business_action::BusinessTarget;
 use kyubi_command::business::*;
 use kyubi_command::{NotSentReason, WriteTimeout};
 use kyubi_command_contract::command::CommandId;

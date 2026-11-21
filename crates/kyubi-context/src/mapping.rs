@@ -1,7 +1,7 @@
 //! Resolved channel context. Hierarchy and role semantics belong to injected packs.
 use crate::{ChannelAddress, DeviceId};
 
-pub use kyubi_core::{EngineeringRange, UnitOfMeasure};
+use kyubi_core::{EngineeringRange, UnitOfMeasure};
 
 /// What the plant calls one channel. Identified by its device and address, as in `channels.toml`.
 #[derive(Debug, Clone, PartialEq)]

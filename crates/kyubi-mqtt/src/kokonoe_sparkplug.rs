@@ -21,7 +21,6 @@ use crate::kokonoe_payload::{
     Latest, MappingVersion, Origin, cause_name, is_valid_json, replaces_latest, worst,
 };
 use crate::kokonoe_topic::PointPath;
-use kyubi_context::mapping::UnitOfMeasure;
 use kyubi_context::mapping_suggest::suggest_segment;
 use kyubi_core::ChannelId;
 use kyubi_core::Envelope;
@@ -29,6 +28,7 @@ use kyubi_core::PayloadEncoding;
 use kyubi_core::Record;
 use kyubi_core::SeqId;
 use kyubi_core::TimestampMs;
+use kyubi_core::UnitOfMeasure;
 use kyubi_core::{LateDelivery, QualityClass, RawReading};
 use kyubi_core::{LogId, RecordRef};
 

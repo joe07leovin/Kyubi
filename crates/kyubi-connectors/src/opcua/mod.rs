@@ -62,7 +62,7 @@ pub use certificate::{
 };
 pub use config::{
     Browse, ConfigError, ConfigWarning, DELIVERY_QUEUE_FLOOR, DELIVERY_QUEUE_MARGIN,
-    DeliveryQueuePolicy, DeliveryQueueSize, EndpointUrl, Identity, InsecureAcknowledged, Jitter,
+    DeliveryQueuePolicy, DeliveryQueueSize, EndpointUrl, Identity, InsecureAcknowledged,
     MAX_KEEP_ALIVE_COUNT, MIN_DEAD_SESSION_MS, MIN_LIFETIME_COUNT, OpcUaChannel, OpcUaConfig,
     OpcUaDevice, OpcUaDeviceBuilder, OpcUaSection, Policy, PolicyChoice, Problem, QUEUE_SIZE_CAP,
     QueueSizeOrigin, Reconnect, Security, Timeouts, delivery_queue_minimum, queue_size_for,

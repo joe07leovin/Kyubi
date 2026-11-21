@@ -8,6 +8,7 @@ use super::{
     session::{Acker, Endpoint, Failure, Subscription},
 };
 use async_trait::async_trait;
+use kyubi_core::retry::{Backoff, Jitter};
 use kyubi_core::{
     GapCause,
     adapter::*,
@@ -18,7 +19,7 @@ use kyubi_core::{
     credentials::{CredentialDeclaration, CredentialPurpose, CredentialValues, SecretValue},
     operations::LinkState,
 };
-use kyubi_protocol::{Backoff, Credentials, Jitter, TlsOptions};
+use kyubi_protocol::{Credentials, TlsOptions};
 use kyubi_push_source::handoff::{Bounds, Handoff, Release};
 use kyubi_source_process::server::{Backend, ReplyBudget, RequestContext};
 use rumqttc::{Publish, QoS};

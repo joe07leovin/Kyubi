@@ -6,7 +6,8 @@ use kyubi_context::mapping_rules::MappingStatus;
 use kyubi_context::mapping_workspace::{
     MappingWorkspace, RowField, SignalKey, WorkspaceConnection,
 };
-use kyubi_context::ports::{WorkspaceIo, WorkspaceReference, WorkspaceReferenceKind};
+use kyubi_context::ports::WorkspaceIo;
+use kyubi_core::{WorkspaceReference, WorkspaceReferenceKind};
 
 /// Selection and scroll state for a read-only Configure reference.
 #[derive(Debug, Clone)]
