@@ -33,6 +33,19 @@ impl Default for Launchd {
     }
 }
 
+/// `folder/file` with `/`, whatever system renders it: these files are macOS text, and the
+/// same settings give the same bytes on every host.
+fn posix(folder: &Path, file: &str) -> anyhow::Result<String> {
+    let folder = folder
+        .to_str()
+        .with_context(|| format!("not valid text: {}", folder.display()))?;
+    anyhow::ensure!(
+        !folder.contains('\\') && !file.contains(['/', '\\']),
+        "a macOS path holds a backslash: {folder}"
+    );
+    Ok(format!("{}/{file}", folder.trim_end_matches('/')))
+}
+
 /// Text put inside the daemon file's XML: the five XML characters escaped.
 fn xml(text: &str) -> String {
     text.replace('&', "&amp;")
@@ -109,7 +122,7 @@ impl Launchd {
             .replace("{user}", &xml(&l.user))
             .replace("{program}", &text(program)?)
             .replace("{config}", &text(config)?)
-            .replace("{log}", &text(&logs.join(&settings.logs.file_name))?)
+            .replace("{log}", &xml(&posix(logs, &settings.logs.file_name)?))
             .replace("{throttle}", &throttle.to_string())
             .replace("{stop}", &settings.service.stop_seconds.to_string()))
     }
@@ -117,12 +130,12 @@ impl Launchd {
     /// The newsyslog line keeping Kyubi's output within `files` files of `file_bytes`.
     pub fn rotation(settings: &Settings, logs: &Path) -> anyhow::Result<String> {
         let l = Self::settings(settings)?;
-        let log = logs.join(&settings.logs.file_name);
-        let log = log.to_str().context("the log path is not valid text")?;
+        let log = posix(logs, &settings.logs.file_name)?;
         anyhow::ensure!(
             !log.contains(char::is_whitespace),
             "newsyslog cannot name a log path with a space: {log}"
         );
+        let log = log.as_str();
         Ok(format!(
             "# Kyubi's own output, written by `kyubi service install` from service.toml.\n\
              # logfilename [owner:group] mode count size(KB) when flags\n\
@@ -243,6 +256,24 @@ mod tests {
         assert!(text.contains("<string>/Library/Logs/Kyubi/kyubi.log</string>"));
         assert!(text.contains("<integer>60</integer>"));
         assert!(text.contains("<string>update</string>"));
+    }
+
+    #[test]
+    fn both_files_are_posix_text_on_every_host() {
+        let settings = Settings::shipped().unwrap();
+        let daemon = Launchd::daemon(
+            &settings,
+            Path::new("/Library/Kyubi/kyubi"),
+            Path::new("/Library/Application Support/Kyubi/config/kyubi.toml"),
+            Path::new("/Library/Logs/Kyubi/"),
+        )
+        .unwrap();
+        let rotation = Launchd::rotation(&settings, Path::new("/Library/Logs/Kyubi")).unwrap();
+        for text in [&daemon, &rotation] {
+            assert!(!text.contains('\\'), "{text}");
+            assert!(text.contains("/Library/Logs/Kyubi/kyubi.log"), "{text}");
+        }
+        assert!(Launchd::rotation(&settings, Path::new("C:\\Logs")).is_err());
     }
 
     #[test]
