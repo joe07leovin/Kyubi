@@ -198,3 +198,14 @@ format through `role::format`, the roles' global port registry). It comes throug
 | Affected (base origin/main, 89 crates: the workspace manifest changed) | fmt, clippy, architecture (39) ok; 2,539 passed, 1 failed: the storage refusal |
 `AFFECTED RUN FAILED: base origin/main, 89 crates, head 3e4b1ba4` for that one only.
 
+### E1 revised and E3: the rules runtime on the bus (f67f79b3, 9351d40a)
+| | |
+|---|---|
+| Contract revised | real engines step on time and read their own logs: `start(logs, out)` rebuilds state, `step(now, logs, out)` advances; the bus hands each engine only the logs it subscribes to (by log kind) and a sealing port (`Guard`) that refuses any kind it does not declare; the bus owns each engine's log (`EngineLog`, closed on `stop`); `Bus::start` starts engines before the first step; futures are not `Send` (an engine's bus runs on its own thread, as the rules host did) |
+| Rules engine | `kyubi_rules_engine::engine::RulesEngine` (crate marked an engine): subscribes to raw and definitions logs, `start` = `host::recover`, `step` = the host's former tick (positions, budget, `host::advance`) unchanged, results = `RulesRecord::NAMES` |
+| Rules host | registers it with its log (`RulesLog` over the WAL writer), recovers at open through `Bus::start` (as before), ticks through `Bus::step` |
+| Budget | `rules-engine-limits.toml` (shipped; a site's beside its configuration): kept apart from `rules-runtime.toml`, whose text the engine seals, so sealed records do not change |
+| Tests | kyubi-rules-engine, kyubi-role-rules (equivalence, replay, host) unchanged and passing (one test import); kyubi-engine 5 tests rewritten for the revised contract |
+| Affected (base origin/main, 89 crates) | fmt, clippy, architecture (39) ok; 2,541 passed, 1 failed: the storage refusal |
+`AFFECTED RUN FAILED: base origin/main, 89 crates, head 9351d40a` for that one only.
+
