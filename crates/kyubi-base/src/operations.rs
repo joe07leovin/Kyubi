@@ -426,7 +426,7 @@ impl Inputs {
             version: 1,
             storage: None,
             instance: self.instance,
-            at: crate::log_view::now(),
+            at: self.metrics.now(),
             phase,
             sealed_values: load(&c.values),
             sealed_payload_bytes: load(&c.payload_bytes),
@@ -526,7 +526,8 @@ impl Monitor {
         let result = std::thread::Builder::new()
             .name("kyubi-status".into())
             .spawn(move || {
-                let mut storage = storage::Worker::start(inputs.reader.clone());
+                let mut storage =
+                    storage::Worker::start(inputs.reader.clone(), inputs.metrics.clock());
                 let mut previous = None;
                 let mut phase = Phase::Running;
                 let mut warned = false;
@@ -662,6 +663,7 @@ pub(crate) fn status(
     config: &Path,
     json_output: bool,
     registry: &crate::role::Registry,
+    clock: &crate::engine_ports::Clock,
 ) -> Result<()> {
     let policy =
         crate::settings::existing(config)?.map_or_else(crate::settings::bootstrap, |s| s.policy);
@@ -672,7 +674,7 @@ pub(crate) fn status(
     .snapshot()
     .map_err(|e| anyhow!(e))?;
     let freshness = snapshot.freshness(
-        crate::log_view::now(),
+        clock.now(),
         Duration::from_millis(policy.ui.freshness_ms.get()),
     );
     // Read from the store itself, so it is shown even while nothing runs.
@@ -919,7 +921,7 @@ mod tests {
     fn destination_state_cause_and_next_try_survive_the_status_cache() {
         use crate::ops_metrics::LinkMetrics;
         use kyubi_adapter_contract::operations::{DestinationState, PublishObserver};
-        let metrics = LinkMetrics::default();
+        let metrics = LinkMetrics::new(crate::engine_ports::system_clock());
         metrics.state(&DestinationState::Down {
             cause: "far side is not answering".into(),
             next_try: std::time::Duration::from_secs(60),
@@ -930,7 +932,7 @@ mod tests {
             sample.diagnostic.as_deref(),
             Some("far side is not answering")
         );
-        let next = sample.next_try.unwrap().get() - crate::log_view::now().get();
+        let next = sample.next_try.unwrap().get() - crate::engine_ports::system_clock().now().get();
         assert!((55_000..=60_000).contains(&next), "{next}");
         let face = FaceStatus {
             peer_versions: vec![],
@@ -1003,7 +1005,9 @@ mod tests {
             reader: writer.reader(),
             counters: Arc::default(),
             sources: Arc::default(),
-            metrics: Arc::default(),
+            metrics: Arc::new(crate::ops_metrics::Metrics::new(
+                crate::engine_ports::system_clock(),
+            )),
             instance: SeqId::FIRST,
         };
         (dir, writer, inputs)

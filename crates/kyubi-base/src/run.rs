@@ -241,6 +241,7 @@ pub(crate) fn prepare_setup(
         configured,
         credentials.clone(),
         owners.clone(),
+        clock.clone(),
     )?;
     reload.readiness_timeout = Duration::from_millis(
         args.handover_timeout_ms
@@ -568,7 +569,7 @@ async fn pipeline(
         clock: setup.clock.clone(),
     };
     let (source_control, source_supervisor) =
-        crate::run_sources::channel(stop.clone(), setup.settings)?;
+        crate::run_sources::channel(stop.clone(), setup.settings, setup.clock.clone())?;
     let states = source_control.states.clone();
     let mut operations = crate::operations::Monitor::start(
         setup.state_dir.clone(),
@@ -722,8 +723,12 @@ impl SourceFactory {
             )
             .map_err(anyhow::Error::msg)?;
             let state = Arc::new(
-                DeviceState::with_channels(id.clone(), channels.iter().map(SourceChannel::id))
-                    .with_readiness(definition.connection.policy.readiness),
+                DeviceState::with_channels(
+                    id.clone(),
+                    channels.iter().map(SourceChannel::id),
+                    self.clock.clone(),
+                )
+                .with_readiness(definition.connection.policy.readiness),
             );
             let by = kyubi_core::ActorId::new("run")?;
             let context = self.clone();
@@ -762,7 +767,7 @@ impl SourceFactory {
                 let Some(out)=context.backfill.upgrade() else {return FeedOutcome::Done;};
                 let policy=&history_definition.connection.policy.recovery;
                 let backfill=tokio::spawn(run_backfill::run(DeviceBackfill {
-                    since:floor,history:context.history.clone(),definition:history_definition.clone(),state:observed.clone(),
+                    clock:context.clock.clone(),since:floor,history:context.history.clone(),definition:history_definition.clone(),state:observed.clone(),
                     device:observed.id.clone(),channels:wanted,reader:context.reader.clone(),
                     log:LogId::raw(context.edge.clone()),run,recent:context.recent.clone(),live:live.downgrade(),out,
                     settings:crate::run_recovery::BackfillSettings {
@@ -1505,7 +1510,7 @@ mod tests {
             encoding: PayloadEncoding::U32Be,
         }
         .id();
-        let state = DeviceState::new(plc);
+        let state = DeviceState::new(plc, crate::engine_ports::system_clock());
         assert_eq!(state.word(), "connecting");
         let gap = |cause| {
             SourceEvent::Gap(DataGap {
@@ -1718,7 +1723,10 @@ mod tests {
     use kyubi_core::testing::{FakeEvent, FakeSource};
 
     fn device_state(id: &str) -> Arc<DeviceState> {
-        Arc::new(DeviceState::new(DeviceId::new(id).unwrap()))
+        Arc::new(DeviceState::new(
+            DeviceId::new(id).unwrap(),
+            crate::engine_ports::system_clock(),
+        ))
     }
 
     fn raw_log() -> LogId {
@@ -1893,7 +1901,10 @@ mod tests {
             last_seen: TimestampMs::new(1),
             detected_at: TimestampMs::new(2),
         };
-        let state = Arc::new(DeviceState::new(device));
+        let state = Arc::new(DeviceState::new(
+            device,
+            crate::engine_ports::system_clock(),
+        ));
         let (to_log, mut logged) = mpsc::channel(2);
         let outcome = feed(
             kyubi_core::testing::FakeSource::new(

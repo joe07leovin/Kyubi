@@ -1656,18 +1656,6 @@ const ENGINE_IN_COMMANDS: [&str; 12] = [
     "state",
 ];
 
-/// Clock reads in place in the engine modules (`log_view::now`, `SystemTime::now`), by module.
-/// The engine takes its wall clock from the program (`engine_ports::Clock`); this may only
-/// shrink and is empty when every engine path stamps with the injected clock.
-const ENGINE_CLOCK_READS: &[(&str, usize)] = &[
-    ("operations", 3),
-    ("ops_metrics", 3),
-    ("run_backfill", 1),
-    ("run_history", 1),
-    ("run_reload", 1),
-    ("run_sources", 2),
-];
-
 /// Text of a source file without its trailing `#[cfg(test)] mod`.
 fn without_test_module(text: &str) -> &str {
     let mut from = 0;
@@ -1777,13 +1765,9 @@ fn the_engine_takes_its_clock_from_outside() {
             found.insert(module.to_owned(), reads);
         }
     }
-    let listed: BTreeMap<String, usize> = ENGINE_CLOCK_READS
-        .iter()
-        .map(|(m, n)| ((*m).to_owned(), *n))
-        .collect();
-    assert_eq!(
-        found, listed,
-        "clock reads in place in the engine; a new one is refused, a smaller count is written \
-         into ENGINE_CLOCK_READS in the same commit"
+    // Locked: every engine path stamps with the clock the program passes in.
+    assert!(
+        found.is_empty(),
+        "clock reads in place in the engine (use the injected engine_ports::Clock): {found:?}"
     );
 }

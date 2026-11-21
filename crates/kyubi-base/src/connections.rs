@@ -535,7 +535,7 @@ pub async fn probe(
                     let device = kyubi_core::DeviceId::new(&definition.connection.id)?;
                     let mut unseen = definition.connection.channels.iter().map(|wire| wire.source_channel(&device).map(|channel| channel.id()))
                         .collect::<std::result::Result<BTreeSet<_>, _>>()?;
-                    let observed = Arc::new(crate::ops_metrics::LinkMetrics::default());
+                    let observed = Arc::new(crate::ops_metrics::LinkMetrics::new(crate::engine_ports::system_clock()));
                     let origin=kyubi_integration::sources::origin(&definition.connection,definition.runtime_profile.as_ref()).map_err(anyhow::Error::msg)?;
                     let log=kyubi_core::LogId::raw(edge.clone());
                     let directory=crate::channels::Channels::load(config)?.log_dir();

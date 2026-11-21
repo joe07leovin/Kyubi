@@ -43,11 +43,11 @@ pub(crate) struct DeviceState {
     readiness: kyubi_adapter_contract::installed_sources::SourceReadiness,
 }
 impl DeviceState {
-    pub fn new(id: DeviceId) -> Self {
+    pub fn new(id: DeviceId, clock: crate::engine_ports::Clock) -> Self {
         Self {
             retry: Default::default(),
             id,
-            metrics: Default::default(),
+            metrics: crate::ops_metrics::LinkMetrics::new(clock),
             epoch: Default::default(),
             received: Default::default(),
             payload_bytes: Default::default(),
@@ -69,8 +69,9 @@ impl DeviceState {
     pub fn with_channels(
         id: DeviceId,
         channels: impl IntoIterator<Item = kyubi_core::ChannelId>,
+        clock: crate::engine_ports::Clock,
     ) -> Self {
-        let mut state = Self::new(id);
+        let mut state = Self::new(id, clock);
         state.expected = channels.into_iter().collect();
         state
     }
@@ -231,6 +232,7 @@ impl Handle {
 pub(crate) fn channel(
     stop: CancellationToken,
     policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
+    clock: crate::engine_ports::Clock,
 ) -> Result<(Handle, Supervisor)> {
     policy.validate()?;
     let (commands, receiver) = mpsc::channel(policy.supervision.control_queue.get());
@@ -243,6 +245,7 @@ pub(crate) fn channel(
             stop: stop.clone(),
         },
         Supervisor {
+            clock,
             receiver,
             policy,
             states,
@@ -253,6 +256,8 @@ pub(crate) fn channel(
     ))
 }
 pub(crate) struct Supervisor {
+    /// The engine's wall clock, from the program.
+    clock: crate::engine_ports::Clock,
     policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     receiver: mpsc::Receiver<Change>,
     states: States,
@@ -276,7 +281,7 @@ impl Supervisor {
                 origin: worker.origin,
                 selected: worker.selected,
                 history: worker.history.clone(),
-                at: crate::log_view::now(),
+                at: self.clock.now(),
                 transition,
             }),
             None,
@@ -332,7 +337,7 @@ impl Supervisor {
                     origin: worker.origin,
                     selected: worker.selected,
                     history: history.clone(),
-                    at: crate::log_view::now(),
+                    at: self.clock.now(),
                     transition: SourceTransition::Opened,
                 }),
                 None,
@@ -584,8 +589,12 @@ mod tests {
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
     #[tokio::test(start_paused = true)]
     async fn readiness_timeout_has_a_typed_plain_cause_for_status() {
-        let (handle, _supervisor) =
-            channel(CancellationToken::new(), crate::settings::bootstrap()).unwrap();
+        let (handle, _supervisor) = channel(
+            CancellationToken::new(),
+            crate::settings::bootstrap(),
+            crate::engine_ports::system_clock(),
+        )
+        .unwrap();
         let error = handle
             .ready(
                 &[DeviceId::new("silent-source").unwrap()],
@@ -610,7 +619,8 @@ mod tests {
         policy.supervision.control_queue = std::num::NonZeroUsize::new(2).unwrap();
         policy.supervision.readiness_poll_ms = std::num::NonZeroU64::new(73).unwrap();
         let stop = CancellationToken::new();
-        let (handle, _supervisor) = channel(stop.clone(), policy).unwrap();
+        let (handle, _supervisor) =
+            channel(stop.clone(), policy, crate::engine_ports::system_clock()).unwrap();
         for _ in 0..2 {
             let (done, _) = oneshot::channel();
             handle
@@ -624,7 +634,10 @@ mod tests {
             Err(mpsc::error::TrySendError::Full(_))
         ));
         let id = DeviceId::new("readiness-test").unwrap();
-        let state = Arc::new(DeviceState::new(id.clone()));
+        let state = Arc::new(DeviceState::new(
+            id.clone(),
+            crate::engine_ports::system_clock(),
+        ));
         handle.states.write().unwrap().push(state.clone());
         let waiter = tokio::spawn(async move { handle.ready(&[id], Duration::from_secs(1)).await });
         tokio::task::yield_now().await;
@@ -667,7 +680,8 @@ mod tests {
         let mut policy = crate::settings::bootstrap();
         policy.supervision.reap_interval_ms = std::num::NonZeroU64::new(13).unwrap();
         let stop = CancellationToken::new();
-        let (_handle, supervisor) = channel(stop.clone(), policy).unwrap();
+        let (_handle, supervisor) =
+            channel(stop.clone(), policy, crate::engine_ports::system_clock()).unwrap();
         let log = LogId::raw(EdgeId::new("reap-fixture").unwrap());
         let replay = EmptyReplay(log.clone());
         let (audit, mut requests) = mpsc::channel::<crate::run_reload::AuditRequest>(1);
@@ -725,7 +739,7 @@ mod tests {
             id: id.clone(),
             origin: Hash32::from_bytes([1; 32]),
             selected: Hash32::from_bytes([2; 32]),
-            state: Arc::new(DeviceState::new(id)),
+            state: Arc::new(DeviceState::new(id, crate::engine_ports::system_clock())),
             launch: Box::new(|stop, _, _| {
                 Box::pin(async move {
                     stop.cancelled().await;
@@ -765,7 +779,8 @@ mod tests {
         let stop = CancellationToken::new();
         let mut policy = crate::settings::bootstrap();
         policy.runtime.max_source_workers = std::num::NonZeroUsize::new(257).unwrap();
-        let (_handle, mut supervisor) = channel(stop.clone(), policy).unwrap();
+        let (_handle, mut supervisor) =
+            channel(stop.clone(), policy, crate::engine_ports::system_clock()).unwrap();
         supervisor
             .start_workers((0..257).map(worker).collect(), &audit, &reader)
             .await
@@ -864,7 +879,12 @@ mod tests {
         assert_eq!(previous.history, SourceHistory::ThisEpoch);
         assert_eq!(previous.transition, SourceTransition::Opened);
         let stop = CancellationToken::new();
-        let (handle, _supervisor) = channel(stop.clone(), crate::settings::bootstrap()).unwrap();
+        let (handle, _supervisor) = channel(
+            stop.clone(),
+            crate::settings::bootstrap(),
+            crate::engine_ports::system_clock(),
+        )
+        .unwrap();
         assert!(
             handle
                 .ready(&[device], Duration::from_millis(20))

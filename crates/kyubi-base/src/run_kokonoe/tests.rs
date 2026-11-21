@@ -145,7 +145,9 @@ fn prepare(
     let receipt = kyubi_process::fingerprint_directory(&outer, &sample_log().genesis().to_string())
         .unwrap()
         .join("delivered.txt");
-    let metrics = Arc::new(crate::ops_metrics::Metrics::default());
+    let metrics = Arc::new(crate::ops_metrics::Metrics::new(
+        crate::engine_ports::system_clock(),
+    ));
     let prepared = Pinned::capture(
         &vec![destination],
         &channels,

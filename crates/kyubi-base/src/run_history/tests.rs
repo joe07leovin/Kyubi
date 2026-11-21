@@ -124,7 +124,7 @@ fn fixture(replies: Vec<Reply>) -> (Reader, SourceChannel, TimeSpan, Arc<Evidenc
             factory,
             definition,
             RunId::new(9),
-            Arc::new(ReceiveClock::new()),
+            Arc::new(ReceiveClock::new(crate::engine_ports::system_clock())),
             live.downgrade(),
             50,
         ),

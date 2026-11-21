@@ -10,11 +10,11 @@ pub(super) struct Worker {
     last: Option<StorageObservation>,
 }
 impl Worker {
-    pub(super) fn start(reader: WalReader) -> Option<Self> {
+    pub(super) fn start(reader: WalReader, clock: crate::engine_ports::Clock) -> Option<Self> {
         Self::with_probe(move || {
             let measured = kyubi_fs::volume_bytes(reader.directory());
             StorageObservation {
-                at_ms: crate::log_view::now().get(),
+                at_ms: clock.now().get(),
                 wal_segment_bytes: reader.live_segment_bytes(),
                 total_bytes: measured.as_ref().ok().map(|v| v.total),
                 free_bytes: measured.as_ref().ok().map(|v| v.free),

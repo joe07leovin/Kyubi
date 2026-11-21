@@ -16,9 +16,13 @@ pub(crate) struct Sample {
     pub next_try: Option<kyubi_core::TimestampMs>,
     pub sizes: Option<kyubi_adapter_contract::operations::DeliverySizes>,
 }
-#[derive(Debug, Default)]
-pub(crate) struct LinkMetrics(Mutex<Sample>);
+#[derive(Debug)]
+pub(crate) struct LinkMetrics(Mutex<Sample>, crate::engine_ports::Clock);
 impl LinkMetrics {
+    /// A link sample that stamps with the engine's clock.
+    pub(crate) fn new(clock: crate::engine_ports::Clock) -> Self {
+        Self(Mutex::default(), clock)
+    }
     pub fn snapshot(&self) -> Sample {
         self.0
             .lock()
@@ -37,7 +41,7 @@ impl LinkObserver for LinkMetrics {
         let mut sample = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         sample.link = Some(LinkSample {
             state,
-            at: crate::log_view::now(),
+            at: self.1.now(),
         });
         if state == LinkState::Up {
             sample.diagnostic = None;
@@ -68,7 +72,7 @@ impl PublishObserver for LinkMetrics {
         let mut sample = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         sample.state = Some(state.word());
         sample.next_try = state.next_try().map(|wait| {
-            let now = crate::log_view::now().get();
+            let now = self.1.now().get();
             kyubi_core::TimestampMs::new(
                 now.saturating_add(i64::try_from(wait.as_millis()).unwrap_or(i64::MAX)),
             )
@@ -78,19 +82,38 @@ impl PublishObserver for LinkMetrics {
     fn acknowledged(&self, elapsed: Duration) {
         let mut sample = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         sample.puback = Some(elapsed);
-        sample.puback_at = Some(crate::log_view::now());
+        sample.puback_at = Some(self.1.now());
     }
     fn sizes(&self, sizes: &kyubi_adapter_contract::operations::DeliverySizes) {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).sizes = Some(*sizes);
     }
 }
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Metrics {
+    /// The engine's wall clock, from the program.
+    clock: crate::engine_ports::Clock,
     faces: Mutex<BTreeMap<String, (u64, Arc<LinkMetrics>)>>,
     next: std::sync::atomic::AtomicU64,
     generations: Mutex<BTreeMap<String, std::sync::Weak<std::sync::atomic::AtomicU64>>>,
 }
 impl Metrics {
+    /// The engine's wall clock, for the operations workers.
+    pub(crate) fn clock(&self) -> crate::engine_ports::Clock {
+        self.clock.clone()
+    }
+    /// The engine's wall clock these metrics stamp with.
+    pub(crate) fn now(&self) -> kyubi_core::TimestampMs {
+        self.clock.now()
+    }
+    /// Metrics that stamp with the engine's clock.
+    pub(crate) fn new(clock: crate::engine_ports::Clock) -> Self {
+        Self {
+            clock,
+            faces: Mutex::default(),
+            next: std::sync::atomic::AtomicU64::default(),
+            generations: Mutex::default(),
+        }
+    }
     // Register only actual connection attempts; validation-only builders cannot replace active metrics.
     pub fn face(self: &Arc<Self>, name: &str) -> Arc<dyn PublishObserver> {
         let current = {
@@ -112,7 +135,7 @@ impl Metrics {
             name: name.into(),
             generation: self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             owner: self.clone(),
-            sample: Arc::new(LinkMetrics::default()),
+            sample: Arc::new(LinkMetrics::new(self.clock.clone())),
         })
     }
     pub fn faces(&self) -> Vec<(String, Sample)> {
@@ -182,7 +205,7 @@ mod tests {
     use super::*;
     #[test]
     fn old_publisher_events_and_validation_builds_cannot_replace_new_status() {
-        let metrics = Arc::new(Metrics::default());
+        let metrics = Arc::new(Metrics::new(crate::engine_ports::system_clock()));
         let old = metrics.face("json");
         old.link(LinkState::Up);
         let new = metrics.face("json");
@@ -217,7 +240,7 @@ mod retirement_tests {
     use super::*;
     #[test]
     fn arbitrary_destination_names_are_retired_and_stale_observers_cannot_resurrect_them() {
-        let metrics = Arc::new(Metrics::default());
+        let metrics = Arc::new(Metrics::new(crate::engine_ports::system_clock()));
         let old = metrics.face("destination");
         old.link(LinkState::Up);
         let new = metrics.face("destination");
@@ -248,7 +271,7 @@ mod failure_tests {
     use super::*;
     #[test]
     fn destination_failure_survives_until_an_actual_recovery() {
-        let metrics = Arc::new(Metrics::default());
+        let metrics = Arc::new(Metrics::new(crate::engine_ports::system_clock()));
         let face = metrics.face("destination");
         face.failure("down: fixture path: connection refused (os error 10061)");
         face.link(LinkState::Down);

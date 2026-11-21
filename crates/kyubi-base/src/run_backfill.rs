@@ -314,6 +314,8 @@ impl Pending {
 
 /// What one device's backfill task needs.
 pub struct DeviceBackfill {
+    /// The engine's wall clock, from the program.
+    pub clock: crate::engine_ports::Clock,
     /// Earliest raw position in this endpoint origin scope; None preserves legacy history.
     pub since: Option<SeqId>,
     /// Independent history factory and the exact reviewed ownership scope.
@@ -382,7 +384,7 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
         }
     }
     let clock: Arc<dyn crate::run_recovery::Clock> =
-        Arc::new(crate::run_history::ReceiveClock::new());
+        Arc::new(crate::run_history::ReceiveClock::new(b.clock.clone()));
     let channels = match b.definition.connection.declared_channels() {
         Ok(channels) => channels,
         Err(_) => {
@@ -434,7 +436,7 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
         if *published.borrow() == kyubi_adapter_contract::operations::LinkState::Up
             && tokio::time::Instant::now() >= schedule.next
         {
-            pending.advance(crate::log_view::now()).await;
+            pending.advance(b.clock.now()).await;
             sent.retain(|at| pending.open.contains_key(at));
             let fresh: Vec<(RecordRef, DataGap)> = pending
                 .open

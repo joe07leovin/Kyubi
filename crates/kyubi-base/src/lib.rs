@@ -309,7 +309,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         Some(Command::Adapters(args)) => adapters::command(&cli.config, args),
         Some(Command::Settings(args)) => settings::command(&cli.config, args),
         Some(Command::AdapterSettings(args)) => adapter_settings::command(&cli.config, args),
-        Some(Command::Status { json }) => operations::status(&cli.config, *json, &registry),
+        Some(Command::Status { json }) => operations::status(&cli.config, *json, &registry, &clock),
         Some(Command::Open { by, setup_draft }) => workspace::ui::open_with_setup(
             &cli.config,
             by.clone(),

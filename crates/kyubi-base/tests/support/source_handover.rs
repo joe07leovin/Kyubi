@@ -13,7 +13,10 @@ struct Control {
 }
 fn worker(id: &str, origin: u8, raw: mpsc::Sender<Record>, delay_close: bool) -> (Worker, Control) {
     let device = DeviceId::new(id).unwrap();
-    let state = Arc::new(DeviceState::new(device.clone()));
+    let state = Arc::new(DeviceState::new(
+        device.clone(),
+        crate::engine_ports::system_clock(),
+    ));
     let (permit, mut incoming) = mpsc::channel::<oneshot::Sender<()>>(8);
     let (closing, closed) = oneshot::channel();
     let release = Arc::new(Notify::new());
@@ -109,7 +112,7 @@ async fn replacing_one_worker_preserves_the_other_and_seals_its_entire_tail() {
         let wal=WalWriter::<Sealing>::open(cfg.clone()).await.unwrap();let reader=wal.reader();let policy=BatchPolicy::from(&cfg);
         let stop=CancellationToken::new();let (raw,from_sources)=mpsc::channel(32);let (history,from_backfill)=mpsc::channel(8);let (audit,runtime_requests)=mpsc::channel(8);
         let sealing=tokio::spawn(seal(wal,policy,SealInputs{from_sources,from_backfill,runtime_requests,business_requests:mpsc::channel(1).1,business_index:kyubi_business::business::DurableIndex::new(0),clock:crate::engine_ports::system_clock()},Arc::new(Recent::default()),Arc::new(Counters::default()),stop.clone()));
-        let (handle,supervisor)=run_sources::channel(stop.clone(),crate::settings::bootstrap()).unwrap();
+        let (handle,supervisor)=run_sources::channel(stop.clone(),crate::settings::bootstrap(),crate::engine_ports::system_clock()).unwrap();
         let (first,mut a)=worker("a",1,raw.clone(),true);let (second,b)=worker("b",2,raw.clone(),false);
         let run=tokio::spawn(supervisor.run(vec![first,second],audit.clone(),raw.clone(),history,reader.clone()));
         sample(&a).await;sample(&b).await;handle.ready(&[DeviceId::new("a").unwrap(),DeviceId::new("b").unwrap()],Duration::from_secs(2)).await.unwrap();
@@ -143,7 +146,11 @@ fn readiness_requires_each_selected_channel() {
     let mut other = kyubi_command_contract::testing::target();
     other.address = kyubi_core::ChannelAddress::new("s=other").unwrap();
     let b = other.id();
-    let state = DeviceState::with_channels(DeviceId::new("a").unwrap(), [a, b]);
+    let state = DeviceState::with_channels(
+        DeviceId::new("a").unwrap(),
+        [a, b],
+        crate::engine_ports::system_clock(),
+    );
     state.note(1, Some(a));
     assert!(state.needs_readiness());
     state.note(1, Some(a));
@@ -158,8 +165,12 @@ fn partial_readiness_is_explicit_and_still_requires_a_selected_channel() {
     let a = kyubi_command_contract::testing::target().id();
     let mut other = kyubi_command_contract::testing::target();
     other.address = kyubi_core::ChannelAddress::new("s=slow").unwrap();
-    let state = DeviceState::with_channels(DeviceId::new("a").unwrap(), [a, other.id()])
-        .with_readiness(SourceReadiness::Any);
+    let state = DeviceState::with_channels(
+        DeviceId::new("a").unwrap(),
+        [a, other.id()],
+        crate::engine_ports::system_clock(),
+    )
+    .with_readiness(SourceReadiness::Any);
     let mut foreign = kyubi_command_contract::testing::target();
     foreign.address = kyubi_core::ChannelAddress::new("s=foreign").unwrap();
     state.note(1, Some(foreign.id()));

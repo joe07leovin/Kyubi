@@ -384,6 +384,8 @@ pub(crate) struct Watch {
     publishing: kyubi_adapter_contract::configuration::PublishingPolicy,
     credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     owners: kyubi_core::KindOwners,
+    /// The engine's wall clock, from the program.
+    clock: crate::engine_ports::Clock,
 }
 impl Watch {
     pub fn observe_publication(&mut self) {
@@ -398,6 +400,7 @@ impl Watch {
         configured: Vec<SourceChannel>,
         credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
         owners: kyubi_core::KindOwners,
+        clock: crate::engine_ports::Clock,
     ) -> Result<Self> {
         let store = crate::state::store(config);
         let active = crate::workspace::load(config)?;
@@ -412,7 +415,8 @@ impl Watch {
             owners: owners.clone(),
             publishing,
             config: config.into(),
-            metrics: Arc::default(),
+            metrics: Arc::new(crate::ops_metrics::Metrics::new(clock.clone())),
+            clock,
             state: crate::state::dir(config),
             snapshot: Snapshot::capture(config, &store, &owners)?,
             store,
@@ -554,7 +558,7 @@ impl Watch {
     ) -> Result<RecordRef> {
         let event = RuntimeConfigChange {
             by: ActorId::new("run")?,
-            at: crate::log_view::now(),
+            at: self.clock.now(),
             from,
             to: candidate.digest,
             bundle: candidate.bundle.clone(),
@@ -1048,6 +1052,7 @@ mod tests {
             watch.configured.clone(),
             watch.credentials.clone(),
             Default::default(),
+            crate::engine_ports::system_clock(),
         )
         .unwrap();
         assert_eq!(
@@ -1067,6 +1072,7 @@ mod tests {
                 old.configured.clone(),
                 old.credentials.clone(),
                 Default::default(),
+                crate::engine_ports::system_clock(),
             )
             .unwrap();
             let before = watch.snapshot.clone();
@@ -1212,6 +1218,7 @@ log_dir={:?}
             configured,
             Arc::new(crate::credential_tests::provider()),
             Default::default(),
+            crate::engine_ports::system_clock(),
         )
         .unwrap();
         (dir, watch)
@@ -1362,8 +1369,12 @@ log_dir={:?}
         let (dir, watch) = fixture();
         let state = watch.state.clone();
         let stop = CancellationToken::new();
-        let (sources, _supervisor) =
-            crate::run_sources::channel(stop.clone(), crate::settings::bootstrap()).unwrap();
+        let (sources, _supervisor) = crate::run_sources::channel(
+            stop.clone(),
+            crate::settings::bootstrap(),
+            crate::engine_ports::system_clock(),
+        )
+        .unwrap();
         let error = sources
             .ready(
                 &[kyubi_core::DeviceId::new("silent-source").unwrap()],

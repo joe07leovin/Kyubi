@@ -19,15 +19,15 @@ use tokio_util::sync::CancellationToken;
 
 use crate::run_recovery::{Clock, HistoryEnd, HistoryError, HistoryReader, RawHistory};
 
-pub struct ReceiveClock(Instant);
+pub struct ReceiveClock(Instant, crate::engine_ports::Clock);
 impl ReceiveClock {
-    pub fn new() -> Self {
-        Self(Instant::now())
+    pub fn new(clock: crate::engine_ports::Clock) -> Self {
+        Self(Instant::now(), clock)
     }
 }
 impl Clock for ReceiveClock {
     fn wall(&self) -> TimestampMs {
-        crate::log_view::now()
+        self.1.now()
     }
     fn mono(&self) -> MonoNs {
         MonoNs::new(u64::try_from(self.0.elapsed().as_nanos()).unwrap_or(u64::MAX))
