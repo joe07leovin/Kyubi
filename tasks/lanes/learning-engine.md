@@ -105,3 +105,11 @@ RelationChart, added to the components inventory first.
 | Load (release, cloud builder) | about 6 M readings/s per pack (153–169 ns); about 280 KB per pack; training on 5,000 samples 33 ms linear, 38 ms logistic, 381 ms net |
 | Not covered | rules reading a model (`usable` exists; the rules language has no model call yet); Cypress binary missing here, step written |
 
+| Affected run (head db3c3519, 1471 s) | Result |
+|---|---|
+| Scope | 91 changed files, 89 crates |
+| fmt, clippy, architecture | ok |
+| tests | only `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal) |
+| web | build, lint, Vitest 192 passed; only the Cypress binary missing |
+| Fixed before it (db3c3519) | the range/curve training refusal compared old snake_case kind words after the view moved to the packs' kebab-case; it now uses the kinds' own words |
+
