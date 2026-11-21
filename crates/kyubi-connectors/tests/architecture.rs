@@ -1638,12 +1638,6 @@ fn adapters_and_infrastructure_depend_on_no_feature_crate() {
 
 // ---- Typed readings (tasks/lanes/clr-typed.md) ----
 
-/// Source-side crates that still form the sealed reading themselves (a `WireSample` or a
-/// `Payload::from` in production code), with how many places. Only kyubi-clr does
-/// (`kyubi_clr::seal`); this list may only shrink and is empty when the lane is done.
-const SEALS_ITSELF: &[(&str, usize)] = &[
-];
-
 /// Production source text of a crate: `src/` without test modules, test files or fixtures.
 fn production_text(package: &Package) -> Vec<String> {
     let mut files = Vec::new();
@@ -1700,13 +1694,9 @@ fn only_the_clr_forms_the_sealed_reading() {
             found.insert(name.clone(), count);
         }
     }
-    let listed: BTreeMap<String, usize> = SEALS_ITSELF
-        .iter()
-        .map(|(name, count)| ((*name).to_owned(), *count))
-        .collect();
-    assert_eq!(
-        found, listed,
-        "crates forming the sealed reading themselves; a new one is refused, a smaller count is \
-         written into SEALS_ITSELF in the same commit"
+    // Locked: only kyubi-clr forms a sealed reading (`kyubi_clr::seal`).
+    assert!(
+        found.is_empty(),
+        "crates forming the sealed reading themselves (use kyubi_clr::seal): {found:?}"
     );
 }

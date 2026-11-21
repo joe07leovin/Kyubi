@@ -1,5 +1,5 @@
 # Typed readings: only the CLR turns wire bytes into the sealed form
-Status: BRIEF (reviewer for the owner 2026-11-21; design: docs/designs/core-split.md "Later, same
+Status: BUILT (builder 2026-11-21; brief: reviewer for the owner 2026-11-21; design: docs/designs/core-split.md "Later, same
 method": "only the CLR turns a wire value into a Kyubi value; readers and families carry bytes
 and a language name")
 
