@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rules</title>
+<link rel="stylesheet" href="kyubi.css">
+<style>
+.rl { display:grid; grid-template-columns: 420px 1fr; min-height:0; }
+.rl > div { min-width:0; }
+.list .rr { display:grid; grid-template-columns: 1fr auto; gap:2px 10px; padding:9px 12px; border:1px solid var(--edge-2); background:var(--bg-2); border-radius:3px; margin-bottom:8px; }
+.list .rr.on { background: var(--sel-bg); border-color: var(--sel-bg); color: var(--sel-fg); }
+.list .rr b { font-weight:500; }
+.list .rr .s { grid-column: 1 / 3; font-size:12px; color: var(--fg-2); }
+.list .rr.on .s { color: var(--sel-fg-2); }
+.list .rr .st { font-size:12px; text-align:right; }
+.det { padding-left: 24px; border-left:1px solid var(--rule); margin-left: 20px; }
+.sentence { font-size:14px; line-height:1.45; margin: 4px 0 8px; }
+.sentence .sig { border-bottom: 1px dotted var(--fg-3); }
+svg.chart { width:100%; height:120px; }
+svg.chart .ln { stroke: var(--fg-1); stroke-width:1.2; fill:none; }
+svg.chart .th { stroke: var(--signal); stroke-width:1; stroke-dasharray:4 3; }
+svg.chart .ax { stroke: var(--rule); }
+svg.chart text { font: 10px Jost, sans-serif; fill: var(--fg-3); }
+svg.chart .fire { fill: var(--signal); opacity:.12; }
+.two { display:grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+
+.sentence { font-size:15px; line-height:1.5; margin: 2px 0 10px; }
+.sentence .sig { border-bottom: 1px dotted var(--fg-3); }
+svg.rg { display:block; }
+.rg .n rect { fill: var(--bg-2); stroke: var(--edge-2); }
+.rg .n.true rect { fill: var(--bg-3); stroke: var(--edge-3); }
+.rg .n.fire rect { stroke: var(--signal); }
+.rg .n.op rect { fill: var(--bg-1); stroke: var(--edge-3); }
+.rg text { font: 12px Jost, sans-serif; fill: var(--fg-1); }
+.rg text.k { font-size: 9.5px; letter-spacing: .08em; fill: var(--fg-3); text-transform: uppercase; }
+.rg text.v { font-size: 11px; fill: var(--fg-2); }
+.rg text.t { font-size: 10.5px; }
+.rg text.yes { fill: var(--fg-1); font-weight:500; } .rg text.alarm { fill: var(--signal); } .rg text.no { fill: var(--fg-3); } .rg text.okk { fill: var(--sage); }
+.rg .e { fill:none; stroke: var(--fg-3); stroke-width: 1; }
+.rg .e.hot { stroke: var(--fg-1); stroke-width: 1.4; }
+.rg .e.off { stroke-dasharray: 3 3; }
+.rg .col { font-size: 10px; letter-spacing:.08em; fill: var(--fg-2); }
+
+.rl { grid-template-columns: 300px 1fr; }
+.det { margin-left: 16px; padding-left: 20px; }
+
+.clauses { margin-top: 4px; }
+.cl { display:grid; grid-template-columns: 54px 1fr 260px; gap: 12px; align-items:baseline; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+.cl .w { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-3); }
+.cl .c { font-size: 15px; }
+.cl .c .sig { border-bottom: 1px dotted var(--fg-3); }
+.cl .s { font-size: 12px; text-align: right; color: var(--fg-2); }
+.cl .s b { font-weight: 500; color: var(--fg-1); }
+.cl.no .c { color: var(--fg-3); }
+.cl .sub { grid-column: 2 / 4; display:flex; gap: 18px; font-size: 12px; color: var(--fg-2); margin-top: 2px; }
+.mk { display:inline-block; width: 16px; font-weight: 600; }
+.mk.y { color: var(--fg-1); } .mk.n { color: var(--fg-3); }
+.then .c { font-weight: 500; } .cl .s.bad { color: var(--signal); } .cl .s.ok { color: var(--sage); }
+
+.sent2 { font-size:15px; line-height:2; margin: 2px 0 6px; }
+.sent2 .sig { border-bottom: 1px dotted var(--fg-3); }
+.lv { display:inline-block; font-size:11px; line-height:1.5; padding:0 6px; margin:0 2px; border-radius:2px; background: var(--bg-3); color: var(--fg-1); vertical-align: 1px; }
+.lv.off { background: transparent; border:1px solid var(--edge-2); color: var(--fg-3); }
+.lv.al { background: transparent; border:1px solid var(--signal); color: var(--signal); }
+svg.lanes { display:block; width: 830px; height: 250px; }
+.lanes text { font: 11px Jost, sans-serif; fill: var(--fg-2); }
+.lanes text.t { font-size: 10px; fill: var(--fg-3); }
+.lanes .on { fill: var(--fg-1); }
+.lanes .on2 { fill: var(--fg-2); }
+.lanes .base { stroke: var(--rule); }
+.lanes .rule { fill: var(--blued); }
+.lanes .now { stroke: var(--fg-3); stroke-dasharray: 2 3; }
+.lanes .mk { stroke: var(--signal); }
+.lanes .mt { font-size: 10px; fill: var(--signal); }
+.lanes .mt2 { font-size: 10px; fill: var(--sage); }
+.lanes .br { stroke: var(--fg-3); fill: none; }
+
+.auto { max-width: 680px; } .det { overflow-y: auto; max-height: calc(100vh - 170px); padding-right: 8px; }
+.blk { margin-bottom: 4px; }
+.blk .bh { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-2); margin: 18px 0 8px; }
+.card2 { display:grid; grid-template-columns: 32px 1fr auto; gap: 14px; align-items:center; padding: 11px 16px; border:1px solid var(--edge-2); background: var(--bg-2); border-radius: 6px; margin-bottom: 10px; }
+.card2 .ic { width: 28px; height: 28px; border-radius: 50%; background: var(--bg-1); border:1px solid var(--edge-2); display:flex; align-items:center; justify-content:center; }
+.card2 .tx { font-size: 14px; }
+.card2 .tx small { display:block; font-size: 12px; color: var(--fg-2); margin-top: 1px; }
+.card2 .st { font-size: 12px; text-align: right; white-space: nowrap; }
+.card2.met .st { color: var(--fg-1); font-weight: 500; }
+.card2.wait { background: transparent; }
+.card2.wait .tx, .card2.wait .st { color: var(--fg-3); }
+.card2.alarm .st { color: var(--signal); }
+.card2.done .st { color: var(--sage); }
+.join { display:none; border-left: 1px solid var(--edge-3); }
+.onoff { display:inline-flex; align-items:center; gap:8px; font-size: 13px; }
+.sw { width: 30px; height: 16px; border-radius: 8px; background: var(--blued); position: relative; }
+.sw:after { content:""; position:absolute; right:2px; top:2px; width:12px; height:12px; border-radius:50%; background:#fff; }
+.asked { border-left: 2px solid var(--edge-3); padding: 4px 0 4px 14px; margin: 14px 0 4px; line-height:1.55; max-width: 620px; font-size: 14px; color: var(--fg-1); }
+.asked small { display:block; font-size: 11px; color: var(--fg-3); margin-top: 2px; }
+body { grid-template-columns: 64px 1fr 380px !important; }
+.top { grid-column: 1 / 4 !important; }
+.askp { grid-row: 2; grid-column: 3; border-left: 1px solid var(--edge-2); background: var(--bg-2); display:flex; flex-direction:column; min-height:0; }
+.askp .ah { display:flex; justify-content:space-between; align-items:center; padding: 12px 16px; border-bottom: 1px solid var(--edge-2); }
+.askp .ah b { font-weight: 500; }
+.askp .ctx { font-size: 11px; color: var(--fg-3); }
+.askp .thread { flex:1; overflow:auto; padding: 14px 16px; display:flex; flex-direction:column; gap: 12px; }
+.msg { font-size: 13px; line-height: 1.5; }
+.msg.me { align-self: flex-end; background: var(--sel-bg); color: var(--sel-fg); padding: 8px 12px; border-radius: 10px 10px 2px 10px; max-width: 85%; }
+.msg.k { color: var(--fg-1); }
+.act { border:1px solid var(--edge-3); background: var(--bg-1); border-radius: 6px; padding: 10px 12px; font-size: 12px; }
+.act .r2 { display:flex; justify-content:space-between; padding: 3px 0; border-bottom: 1px solid var(--rule); }
+.act .r2:last-of-type { border-bottom: 0; }
+.act .r2 span:first-child { color: var(--fg-2); }
+.act .btns { display:flex; gap:8px; margin-top: 8px; }
+.askp .in { border-top: 1px solid var(--edge-2); padding: 10px 12px; display:flex; gap:8px; align-items:center; }
+.askp .in .box { flex:1; border:1px solid var(--edge-3); background: var(--bg-1); border-radius: 18px; padding: 7px 14px; font-size: 13px; color: var(--fg-3); }
+.mic { width: 32px; height: 32px; border-radius: 50%; border:1px solid var(--edge-3); display:flex; align-items:center; justify-content:center; background: var(--bg-1); }
+.byask { box-shadow: 0 0 0 2px var(--sel-bg); }
+.top .askon { background: var(--sel-bg); color: var(--sel-fg); padding: 3px 10px; border-radius: 12px; }
+.rl { grid-template-columns: 250px 1fr !important; }
+.draft { border: 1px dashed var(--edge-3); border-radius: 6px; padding: 4px 16px 10px; background: var(--bg-1); }
+.card2.new { border-color: var(--edge-3); }
+.qq { font-size: 12px; color: var(--gilt); }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">K</div>
+  <div class="crumb">Group · <b>Site A</b></div>
+  <div class="right"><span class="mono">edge-a</span><span class="askon">Ask</span></div>
+</header>
+<nav class="rail">
+  <a href="home.html"><span data-icon="site"></span>Home</a>
+  <a href="site.html"><span data-icon="log"></span>Site</a>
+  <a href="model.html"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="rules.html" class="on"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><span class="badge num">9</span><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <a href="learning.html"><svg class="i" viewBox="0 0 16 16"><circle cx="5" cy="5" r="1.6"/><circle cx="11" cy="5" r="1.6"/><circle cx="8" cy="11" r="1.6"/><path d="M6.3 5.8l1 3.6M9.7 5.8l-1 3.6M6.6 5h2.8"/></svg>Learning</a>
+  <span class="gap"></span>
+  <a href="settings.html"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav>
+<main style="grid-template-rows:auto auto 1fr">
+  <div class="head">
+    <h1>Rules</h1>
+    <span class="live" style="gap:16px"><span class="ex">EXAMPLE RULES</span><button class="btn">New rule by asking</button></span>
+  </div>
+  <div class="chips">
+    <a class="chip on" href="#">All 5</a><a class="chip" href="#">Firing 1</a><a class="chip" href="#">Running 3</a><a class="chip" href="#">Paused 1</a><a class="chip" href="#">Cross-site</a>
+  </div>
+  <section class="rl">
+    <div class="list">
+      <div class="rr on" style="border-style:dashed"><b>Seal temperature above 80 °C</b><span class="st" style="color:var(--fg-3)">draft</span><span class="s">by Ask · not running</span></div>
+      <div class="rr"><b>Main pressure, pumps hard</b><span class="st bad">firing · 6 min</span><span class="s">pressure low, a drive above 45 Hz, no work order</span></div>
+      <div class="rr"><b>Pressure low at the main</b><span class="st ok">running</span><span class="s">Water main pressure &lt; 3.5 bar for 2 min</span></div>
+      <div class="rr"><b>Drive bus voltage drift</b><span class="st ok">running</span><span class="s">Drive VSD-1 or VSD-2 bus voltage moves 5 % from its day average</span></div>
+      <div class="rr"><b>Drives out of step</b><span class="st ok">running</span><span class="s">Drive VSD-1 and VSD-2 frequency differ by more than 2 Hz</span></div>
+      <div class="rr"><b>Site B feed predicts Site A</b><span class="st" style="color:var(--fg-3)">paused</span><span class="s">Cross-site · Site B OEE drop → Site A ticket after a day</span></div>
+    </div>
+
+    <div class="det">
+      <div class="mhead" style="margin-bottom:0"><div><div class="cap">New rule · draft by Ask · not running</div><div class="big" style="margin-top:2px">Seal temperature above 80 °C</div></div>
+        <span style="display:flex;gap:10px;align-items:center"><button class="btn">Discard</button><button class="btn pri" disabled title="2 things still to confirm">Send for approval</button></span></div>
+      <div class="asked">"For each pump, flag seal temperature above 80 degrees Celsius. Check the reading at each change and hold it up to 10 seconds."<small>Asked by J. Operator · now · drafted in 12.5 s</small></div>
+      <div class="auto draft">
+        <div class="blk"><div class="bh">For each · every pump</div>
+          <div class="card2 new"><span class="ic"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg></span><span class="tx">Every pump on the site<small>not only Pump 1</small></span><span class="st">4 pumps</span></div></div>
+        <div class="blk"><div class="bh">When · as Kyubi reads it</div>
+          <div class="card2 new"><span class="ic"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg></span><span class="tx">Seal temperature is above 80 °C<small>Seal 1 › temperature · each change · good readings only · last one held up to 10 s</small></span><span class="st">now 61 °C · would not fire</span></div></div>
+        <div class="blk"><div class="bh">Do</div>
+          <div class="card2 new"><span class="ic"><svg class="i" viewBox="0 0 16 16"><path d="M4 14V2.5h7l-1.5 2.5L11 7.5H4"/></svg></span><span class="tx">Raise the flag "high seal temperature"<small>no one is told · add someone to tell</small></span><span class="st">—</span></div></div>
+        <div class="qq">Owner: operator · placeholder, to confirm</div>
+      </div>
+    </div>
+  </section>
+</main>
+<aside class="askp">
+  <div class="ah"><div><b>Ask</b><div class="ctx">Rules · Site A</div></div><span class="hint">Ctrl K</span></div>
+  <div class="thread">
+    <div class="msg me">For each pump, flag seal temperature above 80 degrees Celsius. Check the reading at each change and hold it up to 10 seconds.</div>
+    <div class="msg k">Drafted on the left. Two things to confirm before it can go for approval:</div>
+    <div class="act"><div class="r2"><span>Who owns it?</span><span>I put <b>operator</b></span></div><div class="r2"><span>Tell anyone?</span><span>today it only <b>flags</b></span></div><div class="btns"><button class="btn">Keep both</button><button class="btn">Change</button></div></div>
+    <div class="msg k" style="color:var(--fg-2);font-size:12px">I also read: exactly 80 °C does not flag · only good readings count · Seal 1 is the seal on each pump. Tap a card to change any of these.</div>
+  </div>
+  <div class="in"><span class="box">Change something, or ask why…</span><span class="mic"><svg class="i" viewBox="0 0 16 16"><rect x="6" y="2.5" width="4" height="7" rx="2"/><path d="M4 8a4 4 0 0 0 8 0M8 12v2"/></svg></span></div>
+</aside>
+<script src="icons.js"></script>
+</body>
+</html>

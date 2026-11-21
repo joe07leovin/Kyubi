@@ -2237,6 +2237,7 @@ dependencies = [
  "kyubi-context",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-host",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
  "kyubi-role-central",
@@ -2248,15 +2249,12 @@ dependencies = [
  "kyubi-role-workbook",
  "kyubi-security",
  "kyubi-wal",
- "reqwest",
  "serde",
  "serde_json",
  "sha2 0.11.0",
  "tempfile",
  "tokio",
  "toml",
- "windows-service",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2466,6 +2464,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "getrandom 0.4.3",
  "hyper",
  "hyper-util",
  "kyubi-core",
@@ -2523,6 +2522,25 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "kyubi-host"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "kyubi-fs",
+ "kyubi-security",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "tokio",
+ "toml",
+ "windows-service",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3027,6 +3045,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.0",
+ "subtle",
  "tempfile",
  "thiserror",
  "x509-cert 0.3.0",

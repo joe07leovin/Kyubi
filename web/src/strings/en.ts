@@ -28,6 +28,21 @@ function bytes(value: number): string {
 }
 const plural = (n: number, singular: string, many: string) => `${count(n)} ${n === 1 ? singular : many}`;
 
+/** What the first-run wizard and sign-in say for each refusal word of the front door. */
+const FIRST_RUN_REFUSALS: Readonly<Record<string, string>> = {
+  wrong_code: 'That code is not right. Check the code the installer printed.',
+  locked: 'Too many wrong tries. Wait 10 minutes, or make a new code with kyubi first-run start.',
+  code_expired: 'That code is older than a day. Make a new one with kyubi first-run start.',
+  no_code: 'No code is waiting. Make one with kyubi first-run start.',
+  bad_name: 'A name is 1 to 64 letters, digits, spaces, dots, hyphens or underscores.',
+  bad_password: 'A password is at least 12 characters.',
+  admin_exists: 'The first admin exists already. Sign in instead.',
+  wrong_sign_in: 'That name or password is not right.',
+  finished: 'Set-up is finished. Sign in instead.',
+  not_stored: 'Tick that the key is stored first.',
+  unavailable: 'Kyubi could not do that just now. Try again.',
+};
+
 /** How old something is, in the largest whole unit: "4 s", "3 min", "2 h", "5 d". */
 function age(ms: number): string {
   const s = Math.max(0, Math.floor(ms / SECOND_MS));
@@ -346,6 +361,50 @@ export const en = {
     checking: 'Checking…',
     refused: 'That token was not accepted. Check it and try again.',
     logout: 'Log out',
+  },
+  firstRun: {
+    of: (step: number) => `${String(step)} of 3`,
+    admin: {
+      title: 'Make the first admin',
+      explain: 'You can add more people later in Settings.',
+      code: 'One-time code',
+      codeHelp: 'Printed when Kyubi was installed. A new one: kyubi first-run start.',
+      name: 'Your name',
+      password: 'Password',
+      passwordHelp: 'At least 12 characters.',
+    },
+    recovery: {
+      title: 'Save your recovery key',
+      explain: 'Everything Kyubi keeps is encrypted. If this box dies, this key opens your data on a new one. Kyubi cannot recover it for you.',
+      key: 'Recovery key',
+      print: 'Print set-up sheet',
+      save: 'Save as file',
+      stored: 'I have stored it somewhere safe, away from this box',
+      fileName: 'kyubi-recovery-key.txt',
+      sheet: (key: string, box: string) => `Kyubi recovery key\n\nBox: ${box}\nKey: ${key}\n\nThis key opens the box's data on a new box. Keep it away from the box.\n`,
+      loading: 'Making the key…',
+    },
+    site: {
+      title: 'Set up your first site',
+      explain: 'About 15 minutes. Kyubi reads only; nothing is written to the plant.',
+      go: 'Set up a site',
+      later: 'Later',
+    },
+    signIn: {
+      title: 'Sign in to finish set-up',
+      explain: 'The first admin exists. Sign in to save the recovery key.',
+    },
+    next: 'Next',
+    checking: 'Checking…',
+    refused: (word: string) => FIRST_RUN_REFUSALS[word] ?? FIRST_RUN_REFUSALS.unavailable ?? '',
+  },
+  password: {
+    title: 'Sign in to Kyubi',
+    name: 'Name',
+    password: 'Password',
+    submit: 'Sign in',
+    useToken: 'Use a front door token instead',
+    usePassword: 'Sign in with name and password',
   },
   unreachable: {
     title: 'Kyubi is not answering',

@@ -38,7 +38,7 @@ fn site(health_seconds: u64) -> Site {
     let config = dir.path().join("kyubi.toml");
     std::fs::write(&config, "[edge]\nid = \"edge\"\n").unwrap();
     let (pkcs8, public) = release::new_key().unwrap();
-    let settings = include_str!("../update.toml")
+    let settings = include_str!("../../kyubi-host/update.toml")
         .replace("keys = []", &format!("keys = [\"{public}\"]"))
         .replace(
             "health_seconds = 120",

@@ -1,10 +1,10 @@
-//! `kyubi service`: Kyubi as a Windows service.
+//! `kyubi service`: Kyubi under the platform's service manager.
 //!
-//! The service host runs `kyubi run` as a child process and asks it to stop the way Ctrl+C
-//! does, so a service stop and a person's Ctrl+C take one path: the log closes the same way.
-//! Its output goes to size-limited files. On Linux the service is the systemd unit the
-//! packages install; this command then says so. Names, account and limits are data
-//! (service.toml).
+//! Each service manager is one implementation of [`ServiceManager`], chosen by the program at
+//! its composition root: the Windows service manager (the host runs `kyubi run` as a child and
+//! asks it to stop the way Ctrl+C does, so a service stop and a person's Ctrl+C take one path;
+//! its output goes to size-limited files), and systemd, whose unit the packages install. Names,
+//! account and limits are data (service.toml).
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -14,11 +14,78 @@ use clap::{Parser, Subcommand};
 use serde::Deserialize;
 
 // The log files are written by the Windows host; their tests run everywhere.
+mod launchd;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod logs;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows;
+
+pub use launchd::{Launchctl, Launchd};
+
+/// One platform's service manager: what `kyubi service install|uninstall|status|run` does there.
+/// Paths reach it checked (absolute, bounded, no quote, control character or `..`).
+pub trait ServiceManager {
+    /// Register the service to start with the machine and run `kyubi run` with `config`.
+    fn install(&self, settings: &Settings, config: &Path, logs: &Path) -> anyhow::Result<()>;
+    /// Stop the service and remove its registration; data, settings and logs stay.
+    fn uninstall(&self, settings: &Settings) -> anyhow::Result<()>;
+    /// Say whether the service is registered and running.
+    fn status(&self, settings: &Settings) -> anyhow::Result<()>;
+    /// Run as the service (the service manager starts this, people do not).
+    fn serve(&self, settings: Settings, config: PathBuf, logs: PathBuf) -> anyhow::Result<()>;
+}
+
+/// The Windows service manager.
+#[cfg(windows)]
+#[derive(Debug, Default)]
+pub struct WindowsService;
+
+#[cfg(windows)]
+impl ServiceManager for WindowsService {
+    fn install(&self, settings: &Settings, config: &Path, logs: &Path) -> anyhow::Result<()> {
+        windows::install(settings, config, logs)
+    }
+    fn uninstall(&self, settings: &Settings) -> anyhow::Result<()> {
+        windows::uninstall(settings)
+    }
+    fn status(&self, settings: &Settings) -> anyhow::Result<()> {
+        windows::status(settings)
+    }
+    fn serve(&self, settings: Settings, config: PathBuf, logs: PathBuf) -> anyhow::Result<()> {
+        windows::serve(settings, config, logs)
+    }
+}
+
+/// systemd: the packages install the unit; this command points there.
+#[derive(Debug, Default)]
+pub struct Systemd;
+
+impl Systemd {
+    fn elsewhere(settings: &Settings) -> anyhow::Result<()> {
+        anyhow::bail!(
+            "this command is for Windows; here the service is the systemd unit `{}.service` \
+             that the .deb and .rpm install: use `systemctl start|stop|status {}`",
+            settings.service.name,
+            settings.service.name
+        )
+    }
+}
+
+impl ServiceManager for Systemd {
+    fn install(&self, settings: &Settings, _: &Path, _: &Path) -> anyhow::Result<()> {
+        Self::elsewhere(settings)
+    }
+    fn uninstall(&self, settings: &Settings) -> anyhow::Result<()> {
+        Self::elsewhere(settings)
+    }
+    fn status(&self, settings: &Settings) -> anyhow::Result<()> {
+        Self::elsewhere(settings)
+    }
+    fn serve(&self, settings: Settings, _: PathBuf, _: PathBuf) -> anyhow::Result<()> {
+        Self::elsewhere(&settings)
+    }
+}
 
 #[cfg(windows)]
 use logs::RotatingLog;
@@ -28,8 +95,26 @@ use logs::RotatingLog;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    /// How the service is registered and stopped.
     pub service: Service,
+    /// Where and how much of Kyubi's own output is kept.
     pub logs: Logs,
+    /// macOS: the LaunchDaemon's label, account and folders.
+    pub launchd: Option<LaunchdSettings>,
+}
+
+/// How launchd knows Kyubi (macOS).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LaunchdSettings {
+    /// The daemon's label, its name to launchctl.
+    pub label: String,
+    /// The account it runs as.
+    pub user: String,
+    /// The folder of daemon files.
+    pub daemons: String,
+    /// The folder of newsyslog rotation files.
+    pub newsyslog: String,
 }
 
 /// How the service is registered and stopped.
@@ -37,13 +122,21 @@ pub struct Settings {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Service {
+    /// The service's name in the service manager.
     pub name: String,
+    /// The name people see.
     pub display_name: String,
+    /// What the service is, as the service manager shows it.
     pub description: String,
+    /// The account it runs as.
     pub account: String,
+    /// How long a stop may take before the run is ended.
     pub stop_seconds: u64,
+    /// Waits before each restart after a failure.
     pub restart_after_seconds: Vec<u64>,
+    /// After how long without a failure the count starts again.
     pub reset_failures_after_seconds: u64,
+    /// The longest path put on a service command line.
     pub max_path_chars: usize,
 }
 
@@ -51,8 +144,11 @@ pub struct Service {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Logs {
+    /// The log file's name.
     pub file_name: String,
+    /// The largest log file.
     pub file_bytes: u64,
+    /// How many log files are kept.
     pub files: usize,
 }
 
@@ -84,13 +180,31 @@ impl Settings {
             !settings.service.name.is_empty() && settings.service.stop_seconds > 0,
             "service.toml: service.name and service.stop_seconds must be set"
         );
+        if let Some(l) = &settings.launchd {
+            let plain = |t: &str| {
+                !t.is_empty()
+                    && t.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+            };
+            anyhow::ensure!(
+                plain(&l.label) && plain(&l.user),
+                "service.toml: launchd.label and launchd.user must be plain names"
+            );
+            anyhow::ensure!(
+                l.daemons.starts_with('/') && l.newsyslog.starts_with('/'),
+                "service.toml: launchd folders must be absolute"
+            );
+        }
         Ok(settings)
     }
 }
 
 /// `kyubi service`.
 #[derive(Debug, Parser)]
-#[command(name = "kyubi service", about = "Kyubi as a Windows service")]
+#[command(
+    name = "kyubi service",
+    about = "Kyubi under this platform's service manager"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -125,8 +239,8 @@ pub fn requested(args: &[OsString]) -> bool {
     args.get(1).is_some_and(|word| word == "service")
 }
 
-/// Run `kyubi service …`; `args` is the whole command line.
-pub fn main(args: Vec<OsString>) -> ExitCode {
+/// Run `kyubi service …` with `manager`; `args` is the whole command line.
+pub fn main(args: Vec<OsString>, manager: &dyn ServiceManager) -> ExitCode {
     let cli = match Cli::try_parse_from(args.into_iter().skip(1)) {
         Ok(cli) => cli,
         Err(error) => {
@@ -138,7 +252,7 @@ pub fn main(args: Vec<OsString>) -> ExitCode {
             };
         }
     };
-    match run(cli) {
+    match run(cli, manager) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("kyubi service: {error:#}");
@@ -147,20 +261,20 @@ pub fn main(args: Vec<OsString>) -> ExitCode {
     }
 }
 
-fn run(cli: Cli) -> anyhow::Result<()> {
+fn run(cli: Cli, platform: &dyn ServiceManager) -> anyhow::Result<()> {
     let settings = Settings::shipped()?;
     match cli.command {
         Command::Install { config, logs } => {
             let config = checked_file(&config, &settings)?;
             let logs = checked_folder(&logs, &settings)?;
-            platform::install(&settings, &config, &logs)
+            platform.install(&settings, &config, &logs)
         }
-        Command::Uninstall => platform::uninstall(&settings),
-        Command::Status => platform::status(&settings),
+        Command::Uninstall => platform.uninstall(&settings),
+        Command::Status => platform.status(&settings),
         Command::Run { config, logs } => {
             let config = checked_file(&config, &settings)?;
             let logs = checked_folder(&logs, &settings)?;
-            platform::serve(settings, config, logs)
+            platform.serve(settings, config, logs)
         }
     }
 }
@@ -210,37 +324,6 @@ fn checked_folder(path: &Path, settings: &Settings) -> anyhow::Result<PathBuf> {
         path.display()
     );
     Ok(path.to_owned())
-}
-
-#[cfg(windows)]
-use windows as platform;
-
-#[cfg(not(windows))]
-mod platform {
-    //! Outside Windows the service manager is systemd, set up by the packages.
-    use super::Settings;
-    use std::path::{Path, PathBuf};
-
-    fn elsewhere(settings: &Settings) -> anyhow::Result<()> {
-        anyhow::bail!(
-            "this command is for Windows; here the service is the systemd unit `{}.service` \
-             that the .deb and .rpm install: use `systemctl start|stop|status {}`",
-            settings.service.name,
-            settings.service.name
-        )
-    }
-    pub fn install(settings: &Settings, _: &Path, _: &Path) -> anyhow::Result<()> {
-        elsewhere(settings)
-    }
-    pub fn uninstall(settings: &Settings) -> anyhow::Result<()> {
-        elsewhere(settings)
-    }
-    pub fn status(settings: &Settings) -> anyhow::Result<()> {
-        elsewhere(settings)
-    }
-    pub fn serve(settings: Settings, _: PathBuf, _: PathBuf) -> anyhow::Result<()> {
-        elsewhere(&settings)
-    }
 }
 
 #[cfg(test)]
@@ -303,12 +386,9 @@ mod tests {
     }
 
     #[test]
-    fn outside_windows_the_command_points_to_systemd() {
-        if cfg!(windows) {
-            return;
-        }
+    fn under_systemd_the_command_points_to_systemctl() {
         let cli = Cli::try_parse_from(["kyubi service", "status"]).unwrap();
-        let error = run(cli).unwrap_err().to_string();
+        let error = run(cli, &Systemd).unwrap_err().to_string();
         assert!(error.contains("systemctl"), "{error}");
     }
 }

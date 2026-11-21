@@ -1,0 +1,87 @@
+#!/bin/sh
+# After install or upgrade (Kyubi.pkg): the account, the folders, the first settings, the role,
+# and the launchd daemon; never the data. Rendered from packaging/places.toml.
+set -e
+{choose_role}
+
+# The role from the pkg's choices: each chosen role left a marker in {program}/role-choice.
+# One marker: that role. Several: the first role (profiles order) that carries all of theirs.
+# None: KYUBI_ROLE, an earlier install, else the unattended role.
+kyubi_role_from_choices() {
+    markers="{program}/role-choice"
+    [ -d "$markers" ] || return 0
+    chosen=$(ls "$markers" 2>/dev/null | grep -E '^[a-z0-9-]+$' || true)
+    rm -rf "$markers"
+    count=$(printf '%s\n' "$chosen" | grep -c . || true)
+    if [ "$count" = 1 ]; then
+        export KYUBI_ROLE="$chosen"
+    elif [ "$count" -gt 1 ]; then
+        needed=""
+        for key in $chosen; do
+            needed="$needed $(kyubi_role_roles "$key")"
+        done
+        for key in $(kyubi_role_choices | cut -d'|' -f1); do
+            have=" $(kyubi_role_roles "$key") "
+            fits=1
+            for role in $needed; do
+                case "$have" in *" $role "*) ;; *) fits=0 ;; esac
+            done
+            if [ "$fits" = 1 ]; then
+                export KYUBI_ROLE="$key"
+                return 0
+            fi
+        done
+    fi
+}
+
+kyubi_role_from_choices
+# The installer has no terminal: nobody is asked here.
+KYUBI_NO_TTY=1 kyubi_choose_role {program}/install.toml
+
+if ! dscl . -read /Users/{user} >/dev/null 2>&1; then
+    # A hidden service account and group with the first free id below 500.
+    id=400
+    while dscl . -list /Users UniqueID | awk '{print $2}' | grep -qx "$id" \
+        || dscl . -list /Groups PrimaryGroupID | awk '{print $2}' | grep -qx "$id"; do
+        id=$((id + 1))
+    done
+    dscl . -create /Groups/{user} PrimaryGroupID "$id"
+    dscl . -create /Users/{user} UniqueID "$id"
+    dscl . -create /Users/{user} PrimaryGroupID "$id"
+    dscl . -create /Users/{user} UserShell /usr/bin/false
+    dscl . -create /Users/{user} NFSHomeDirectory /var/empty
+    dscl . -create /Users/{user} RealName "Kyubi service"
+    dscl . -create /Users/{user} IsHidden 1
+fi
+for folder in "{data}" "{data}/raw" "{settings}" "{logs}" "{program}/update"; do
+    install -d -m 0750 -o {user} -g {user} "$folder"
+done
+rm -f "{program}/update/state.json"
+kyubi_write_role "$KYUBI_CHOSEN" "{program}/install.toml"
+if [ ! -e "{settings}/kyubi.toml" ]; then
+    id=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
+    id=$(printf '%s' "$id" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9-' '-' | cut -c1-64 | sed 's/^-*//; s/-*$//')
+    [ -n "$id" ] || id=edge
+    sed "s/{edge_id}/$id/" "{program}/kyubi.toml.template" > "{settings}/kyubi.toml"
+    chown {user}:{user} "{settings}/kyubi.toml"
+    chmod 0640 "{settings}/kyubi.toml"
+fi
+mkdir -p "$(dirname "{command}")"
+ln -sf "{program}/kyubi" "{command}"
+# A role with screens finishes set-up in a browser: the front door and a one-time code, before
+# launchd starts the daemon (a fresh box serves only the front door until a source is set up).
+first_run=""
+if kyubi_role_opens_browser "$KYUBI_CHOSEN" && [ ! -e "{data}/first-run.json" ]; then
+    first_run=$("{program}/kyubi" --config "{settings}/kyubi.toml" first-run start) || first_run=""
+    chown {user}:{user} "{settings}/front-door.toml" "{data}/first-run.json" 2>/dev/null || true
+fi
+"{program}/kyubi" service install --config "{settings}/kyubi.toml" --logs "{logs}"
+echo "Kyubi installed as $KYUBI_CHOSEN. Settings: {settings}/kyubi.toml, data: {data}."
+if [ -n "$first_run" ]; then
+    echo "$first_run"
+    # The person at this Mac: the browser opens on the set-up.
+    console=$(stat -f %Su /dev/console 2>/dev/null || true)
+    if [ -n "$console" ] && [ "$console" != root ]; then
+        sudo -u "$console" open "{first_run}" >/dev/null 2>&1 || true
+    fi
+fi

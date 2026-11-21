@@ -4,16 +4,15 @@
 //! profiles.toml, and build.rs names the profile the enabled features make. `kyubi service` is
 //! the service host (src/service.rs), in every profile.
 
-mod service;
-mod update;
+mod install;
 
 fn main() -> std::process::ExitCode {
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
-    if service::requested(&args) {
-        return service::main(args);
+    if kyubi_host::service::requested(&args) {
+        return kyubi_host::service::main(args, &service_manager());
     }
-    if update::requested(&args) {
-        return update::main(args);
+    if kyubi_host::update::requested(&args) {
+        return kyubi_host::update::main(args);
     }
     let roles: Vec<Box<dyn kyubi_base::role::Role>> = vec![
         #[cfg(feature = "central")]
@@ -31,9 +30,36 @@ fn main() -> std::process::ExitCode {
         #[cfg(feature = "deploy")]
         Box::new(kyubi_role_deploy::Deploy),
     ];
+    // The role this box was installed as: only that profile's roles register.
+    let installed = match install::profile() {
+        Ok(installed) => installed,
+        Err(e) => {
+            eprintln!("kyubi: {e:#}");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
     kyubi_base::main(kyubi_base::role::Program {
         roles,
         profiles: include_str!("../profiles.toml"),
         profile: env!("KYUBI_PROFILE"),
+        installed,
     })
+}
+
+/// This platform's service manager: the one place it is chosen.
+#[cfg(windows)]
+fn service_manager() -> kyubi_host::service::WindowsService {
+    kyubi_host::service::WindowsService
+}
+
+/// This platform's service manager: the one place it is chosen.
+#[cfg(target_os = "macos")]
+fn service_manager() -> kyubi_host::service::Launchd {
+    kyubi_host::service::Launchd::system()
+}
+
+/// This platform's service manager: the one place it is chosen.
+#[cfg(not(any(windows, target_os = "macos")))]
+fn service_manager() -> kyubi_host::service::Systemd {
+    kyubi_host::service::Systemd
 }

@@ -16,6 +16,14 @@ stop_seconds = 60
 restart_seconds = 10
 restart_burst = 5
 restart_interval_seconds = 600
+# The role asked at install: the one offered first, and the one taken when nobody can be asked
+# (no terminal, no KYUBI_ROLE): the smallest, which opens no screen to the network.
+role_default = "edge-screen"
+role_unattended = "edge"
+# Where the browser finishes set-up (the first-run wizard), on this machine; only a role that
+# carries `first_run_role` serves it, so only then do the installers offer to open it.
+first_run = "http://127.0.0.1:9470/first-run"
+first_run_role = "screen"
 
 [linux]
 # The oldest C library (glibc) the Linux release runs on: the release is linked against it
@@ -37,6 +45,19 @@ program = "$PROGRAMFILES64\\Kyubi"
 data = "$APPDATA\\Kyubi\\data"
 settings = "$APPDATA\\Kyubi\\config"
 logs = "$APPDATA\\Kyubi\\logs"
+
+[macos]
+# Kyubi.pkg inside Kyubi.dmg; the service is a launchd daemon (`kyubi service install`, with the
+# label, account and folders in crates/kyubi-host/service.toml [launchd]).
+program = "/Library/Kyubi"
+command = "/usr/local/bin/kyubi"
+data = "/Library/Application Support/Kyubi/data"
+settings = "/Library/Application Support/Kyubi/config"
+logs = "/Library/Logs/Kyubi"
+# The service account: hidden, no login, owns only the data, settings and logs.
+user = "_kyubi"
+# The pkg's identifiers.
+identifier = "io.kyubi.pkg"
 
 [container]
 program = "/usr/lib/kyubi"

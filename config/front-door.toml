@@ -22,6 +22,8 @@ window_ms = 1000
 max_people = 128
 max_roles = 32
 max_tokens = 256
+# How long a session from the first-run wizard or sign-in lasts (12 hours).
+session_ms = 43200000
 identity_bytes = 128
 token_bytes = 256
 page_items = 256

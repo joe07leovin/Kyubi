@@ -50,6 +50,10 @@ pub enum StartError {
     #[error("TLS credential failed: {0}")]
     Credential(#[from] kyubi_core::credentials::CredentialError),
 }
+/// Twelve hours: a working day on one sign-in.
+fn session_ms() -> NonZeroU64 {
+    NonZeroU64::MIN.saturating_add(12 * 60 * 60 * 1000 - 1)
+}
 /// Every operational number is captured deployment data.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -84,8 +88,11 @@ pub struct Limits {
     pub max_people: NonZeroUsize,
     /// Maximum configured roles.
     pub max_roles: NonZeroUsize,
-    /// Maximum captured token bindings.
+    /// Maximum captured token bindings, and live sessions from sign-in.
     pub max_tokens: NonZeroUsize,
+    /// How long a session from the first-run wizard or sign-in lasts.
+    #[serde(default = "session_ms")]
+    pub session_ms: NonZeroU64,
     /// Maximum configured person/role identifier bytes.
     pub identity_bytes: NonZeroUsize,
     /// Maximum resolved token bytes.
@@ -140,6 +147,10 @@ pub struct Settings {
     pub roles: BTreeMap<Name, Vec<Group>>,
     /// Credential bindings captured before listening.
     pub identities: Vec<Identity>,
+    /// The role the first admin gets from the first-run wizard and keeps at sign-in; the
+    /// wizard and password sign-in are open only when it is set (and the program supplies them).
+    #[serde(default)]
+    pub admin_role: Option<Name>,
 }
 impl Settings {
     /// Parse the shipped seed; production composition may instead inject reviewed settings.
@@ -149,6 +160,13 @@ impl Settings {
     }
     /// Refuse insecure bindings and inconsistent/excessive captured policy.
     pub fn validate(&self) -> Result<(), StartError> {
+        if self
+            .admin_role
+            .as_ref()
+            .is_some_and(|role| !self.roles.contains_key(role))
+        {
+            return Err(StartError::Settings);
+        }
         let l = &self.limits;
         if !self.bind.ip().is_loopback()
             && (self.tls.is_none() || !self.login_required || self.identities.is_empty())
