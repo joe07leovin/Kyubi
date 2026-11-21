@@ -16,6 +16,10 @@ stop_seconds = 60
 restart_seconds = 10
 restart_burst = 5
 restart_interval_seconds = 600
+# The role asked at install: the one offered first, and the one taken when nobody can be asked
+# (no terminal, no KYUBI_ROLE): the smallest, which opens no screen to the network.
+role_default = "edge-screen"
+role_unattended = "edge"
 
 [linux]
 # The oldest C library (glibc) the Linux release runs on: the release is linked against it

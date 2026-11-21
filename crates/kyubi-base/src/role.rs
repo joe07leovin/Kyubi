@@ -246,6 +246,10 @@ struct Catalog {
 struct ProfileEntry {
     title: String,
     roles: Vec<String>,
+    /// What the installers show beside the title (read by the packaging tools).
+    #[serde(default)]
+    #[allow(dead_code)]
+    about: String,
 }
 
 #[derive(Debug, Deserialize)]

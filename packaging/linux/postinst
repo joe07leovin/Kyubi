@@ -5,6 +5,9 @@ case "$1" in
     configure|1|2) ;;
     *) exit 0 ;;
 esac
+{choose_role}
+# The box's role first, so a refused or unanswered choice changes nothing.
+kyubi_choose_role {program}/install.toml
 if ! getent passwd {user} >/dev/null; then
     useradd --system --user-group --no-create-home --home-dir {data} \
         --shell /usr/sbin/nologin --comment "Kyubi service" {user}
@@ -15,6 +18,7 @@ done
 # A package upgrade brings its own program: it becomes the active one again, and a self-update
 # state from before no longer points away from it. The data folder is not touched.
 rm -f {program}/update/state.json
+kyubi_write_role "$KYUBI_CHOSEN" {program}/install.toml
 if [ ! -e {settings}/kyubi.toml ]; then
     # The edge id: this machine's name, lowercase letters, digits and hyphens, at most 64.
     id=$(uname -n 2>/dev/null | tr 'A-Z' 'a-z' | tr -c 'a-z0-9-' '-' | cut -c1-64 | sed 's/^-*//; s/-*$//')
@@ -30,5 +34,5 @@ if [ -d /run/systemd/system ]; then
     # An upgrade restarts a running service on the new program.
     systemctl try-restart {name}.service >/dev/null || true
 fi
-echo "Kyubi installed. Settings: {settings}/kyubi.toml, data: {data}."
+echo "Kyubi installed as $KYUBI_CHOSEN. Settings: {settings}/kyubi.toml, data: {data}."
 echo "Set up a source, then: systemctl start {name}"

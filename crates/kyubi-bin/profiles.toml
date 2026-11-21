@@ -6,20 +6,25 @@
 # build without the role can say which role and profile provide them. [help].order is the order
 # the help lists commands in.
 
+# `about` is what the installers show beside the title when they ask the box's role.
 [profiles.edge]
 title = "edge collector"
+about = "reads the plant, keeps the sealed log"
 roles = []
 
 [profiles.edge-screen]
 title = "edge + screen"
+about = "also the screens for people on site"
 roles = ["screen"]
 
 [profiles.central]
 title = "central"
+about = "joins many sites"
 roles = ["central", "screen", "exports"]
 
 [profiles.everything]
 title = "everything"
+about = "all of the above, one box"
 roles = ["screen", "central", "rules", "exports", "workbook", "terminal"]
 
 [roles.screen]

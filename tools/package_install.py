@@ -59,12 +59,39 @@ def render(text: str, values: dict) -> str:
     return text
 
 
+def role_choices(profile: str) -> list[dict]:
+    """The roles a box installed from this build can take: every install profile whose roles
+    the build carries, in the profiles file's order."""
+    known = profiles()
+    if profile not in known:
+        raise SystemExit(f"package_install: {profile!r} is not an install profile ({', '.join(known)})")
+    carried = set(known[profile]["roles"])
+    choices = []
+    for key, entry in known.items():
+        if set(entry["roles"]) <= carried:
+            checked(key, "profile")
+            for field in ("title", "about"):
+                if any(c in entry.get(field, "") for c in "|\n\r'\"$`\\{}<>&"):
+                    raise SystemExit(f"package_install: profile {key}: {field} holds a character installers cannot show")
+            choices.append({"key": key, "title": entry["title"], "about": entry.get("about", "")})
+    return choices
+
+
 def values_for(form: str, profile: str) -> dict:
     data = places()
     values = dict(data["package"])
     values.update(data[form])
     values["profile"] = profile
     values["profile_title"] = profiles()[profile]["title"]
+    choices = role_choices(profile)
+    keys = [c["key"] for c in choices]
+    values["role_keys"] = " ".join(keys)
+    values["role_choices"] = "\n".join(f"{c['key']}|{c['title']}|{c['about']}" for c in choices)
+    # The defaults, when this build offers them; else its first role.
+    for name in ("role_default", "role_unattended"):
+        if values.get(name) not in keys:
+            values[name] = keys[0]
+    values["choose_role"] = render((PACKAGING / "common/choose-role.sh").read_text(encoding="utf-8"), values)
     return values
 
 
@@ -131,7 +158,7 @@ def stage_linux(archive: Path, root: Path, values: dict) -> None:
 
 def scripts(values: dict) -> dict:
     return {name: render((PACKAGING / "linux" / name).read_text(encoding="utf-8"), values)
-            for name in ("postinst", "prerm", "postrm")}
+            for name in ("preinst", "postinst", "prerm", "postrm")}
 
 
 def build_deb(stage: Path, values: dict, version: str, arch: str, out: Path) -> Path:
@@ -193,6 +220,7 @@ def build_rpm(stage: Path, values: dict, version: str, arch: str, out: Path) -> 
             f"cp -a {stage}/. %{{buildroot}}/",
             "%files",
             *lines,
+            "%pre", body["preinst"],
             "%post", body["postinst"],
             "%preun", body["prerm"],
             "%postun", body["postrm"],
