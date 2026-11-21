@@ -28,3 +28,9 @@ CPU llama-bench b12606, zero GPU layers, four threads, two repetitions. Standalo
 | SmolLM2 | 111.9 | 19.6 |
 
 Use a sentence slice, compact instructions and prompt caching throughout. Restart between model/example-count combinations. Give the first provider call 300 seconds and keep the server warm for subsequent sentences. Compare zero and three retrieved examples from six held-out sample rules. Score all 25 with the original checker. Report cold wall time and warm median wall time separately. The acceptance threshold is 20/25 correct and at most 30 seconds warm.
+
+Warm latency covers sentences 2–20, including failed drafts and retries. Sentences 21–25 are pre-provider guard cases. First text covers observed streams. Cache is the bench-reported percentage for returned calls.
+
+| Model | Examples | Correct | Cold total s | Warm first text s | Warm total s | Peak RSS MiB | Cache |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| llama | 0 | 5/25 | 46.09 | 0.51 | 57.65 | 2142 | 0% |
