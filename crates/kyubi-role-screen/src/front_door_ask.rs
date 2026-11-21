@@ -1,7 +1,8 @@
 //! Ask in the web front door: a person's sentence becomes a rule draft through the rules role's
 //! drafting port. The draft is a job of the caller's: its cards fill in as the answer streams,
-//! then it is checked (ready) or says why not (failed). Keeping it writes the checked rule to
-//! the state folder's `ask/proposed/`, which nothing runs: approval is the rules screen's.
+//! then it is checked (ready) or says why not (failed). Keeping it makes the checked rule a
+//! version waiting for approval in the site's rule book (a sealed proposal with the sentence
+//! and who asked); nothing runs until another person approves it on the Rules screen.
 
 use kyubi_engine_api as api;
 use std::collections::BTreeMap;
@@ -31,6 +32,10 @@ pub(crate) struct AskJobs {
     next: AtomicU64,
     /// The drafting port; the installed rules role's when not given.
     port: Option<Arc<dyn kyubi_base::role::RuleAsk>>,
+    /// The rule book a kept draft is proposed to; the installed rules role's when not given.
+    book: Option<Arc<dyn kyubi_base::role::RuleBook>>,
+    /// The wall clock, in milliseconds since 1970.
+    now: fn() -> kyubi_core::TimestampMs,
 }
 
 impl AskJobs {
@@ -44,6 +49,8 @@ impl AskJobs {
             drafts: Arc::default(),
             next: AtomicU64::new(1),
             port: None,
+            book: None,
+            now: kyubi_base::log_view::now,
         }
     }
 
@@ -52,6 +59,20 @@ impl AskJobs {
     fn with_port(mut self, port: Arc<dyn kyubi_base::role::RuleAsk>) -> Self {
         self.port = Some(port);
         self
+    }
+
+    /// The same with a rule book of its own (tests).
+    #[cfg(test)]
+    fn with_book(mut self, book: Arc<dyn kyubi_base::role::RuleBook>) -> Self {
+        self.book = Some(book);
+        self
+    }
+
+    fn book(&self) -> Result<Arc<dyn kyubi_base::role::RuleBook>, api::Error> {
+        match &self.book {
+            Some(book) => Ok(book.clone()),
+            None => kyubi_base::role::rule_book().map_err(|_| api::Error::Unsupported),
+        }
     }
 }
 
@@ -186,7 +207,13 @@ impl api::AskRules for AskJobs {
         caller: &api::Caller,
         job: &api::JobHandle,
     ) -> Result<api::AskDraftView, api::Error> {
-        let (id, file) = {
+        let person = caller
+            .person
+            .as_ref()
+            .ok_or(api::Error::Unauthorized)?
+            .as_str()
+            .to_owned();
+        let (id, file, sentence) = {
             let drafts = self.drafts.lock().map_err(|_| api::Error::Unavailable)?;
             let entry = drafts
                 .get(job.id.as_str())
@@ -196,22 +223,25 @@ impl api::AskRules for AskJobs {
                 return Err(api::Error::Conflict);
             }
             let id = entry.view.id.clone().ok_or(api::Error::Conflict)?;
-            (id, entry.file.clone().ok_or(api::Error::Conflict)?)
+            (
+                id,
+                entry.file.clone().ok_or(api::Error::Conflict)?,
+                entry.view.sentence.clone(),
+            )
         };
         if !plain_id(&id) {
             return Err(api::Error::Conflict);
         }
-        let folder = kyubi_base::state::dir(&self.config)
-            .join("ask")
-            .join("proposed");
-        let path = folder.join(format!("{id}.yaml"));
-        tokio::task::spawn_blocking(move || {
-            std::fs::create_dir_all(&folder)?;
-            kyubi_base::mapping_export::write_atomically(&path, &file)
+        let book = self.book()?;
+        let (config, at_ms) = (self.config.clone(), (self.now)().get());
+        let (proposed, _version) = tokio::task::spawn_blocking(move || {
+            book.propose(&config, &person, &sentence, &file, at_ms)
         })
         .await
-        .map_err(|_| api::Error::Unavailable)?
-        .map_err(|_| api::Error::Unavailable)?;
+        .map_err(|_| api::Error::Unavailable)??;
+        if proposed != id {
+            return Err(api::Error::Conflict);
+        }
         let mut drafts = self.drafts.lock().map_err(|_| api::Error::Unavailable)?;
         let entry = drafts
             .get_mut(job.id.as_str())
@@ -285,6 +315,49 @@ mod tests {
         }
     }
 
+    /// A rule book that keeps what was proposed to it.
+    #[derive(Default)]
+    struct Book {
+        proposed: Mutex<Vec<(String, String, Vec<u8>)>>,
+    }
+    impl kyubi_base::role::RuleBook for Book {
+        fn rules(&self, _: &std::path::Path, _: usize) -> Result<api::RulesView, api::Error> {
+            Err(api::Error::Unsupported)
+        }
+        fn rule(&self, _: &std::path::Path, _: &str) -> Result<api::RuleView, api::Error> {
+            Err(api::Error::Unsupported)
+        }
+        fn check(
+            &self,
+            _: &std::path::Path,
+            _: &str,
+            _: &api::RuleChangeRequest,
+        ) -> Result<bool, api::Error> {
+            Err(api::Error::Unsupported)
+        }
+        fn record(
+            &self,
+            _: &std::path::Path,
+            _: &str,
+            _: &api::RuleChangeRequest,
+            _: i64,
+        ) -> Result<(), api::Error> {
+            Err(api::Error::Unsupported)
+        }
+        fn propose(
+            &self,
+            _: &std::path::Path,
+            person: &str,
+            sentence: &str,
+            file: &[u8],
+            _: i64,
+        ) -> Result<(String, u32), api::Error> {
+            let mut proposed = self.proposed.lock().unwrap();
+            proposed.push((person.into(), sentence.into(), file.to_vec()));
+            Ok(("hot-pump".into(), u32::try_from(proposed.len()).unwrap()))
+        }
+    }
+
     fn caller(person: &str) -> api::Caller {
         api::Caller {
             person: Some(api::Name::new(person).unwrap()),
@@ -322,11 +395,14 @@ mod tests {
         )
         .unwrap();
         let go = Arc::new(tokio::sync::Notify::new());
-        let jobs = AskJobs::new(config, Arc::new(NoKeys)).with_port(Arc::new(Scripted {
-            go: go.clone(),
-            id: "hot-pump",
-            fail: false,
-        }));
+        let book = Arc::new(Book::default());
+        let jobs = AskJobs::new(config, Arc::new(NoKeys))
+            .with_port(Arc::new(Scripted {
+                go: go.clone(),
+                id: "hot-pump",
+                fail: false,
+            }))
+            .with_book(book.clone());
         let anna = caller("anna");
         let job = jobs
             .start(&anna, sentence("Flag a hot pump"))
@@ -360,8 +436,19 @@ mod tests {
         );
         let kept = jobs.keep(&anna, &job).await.unwrap();
         assert_eq!(kept.state, api::AskState::Kept);
-        let file = dir.path().join("state/ask/proposed/hot-pump.yaml");
-        assert_eq!(std::fs::read(file).unwrap(), b"schema: kyubi.rule/v1\n");
+        // Kept as a version waiting for approval, with the sentence and who asked.
+        assert_eq!(
+            *book.proposed.lock().unwrap(),
+            [(
+                "anna".to_owned(),
+                "Flag a hot pump".to_owned(),
+                b"schema: kyubi.rule/v1\n".to_vec()
+            )]
+        );
+        assert!(
+            !dir.path().join("state/ask").exists(),
+            "no file beside the log"
+        );
         // Kept once: a second keep is refused.
         assert_eq!(
             jobs.keep(&anna, &job).await.unwrap_err(),

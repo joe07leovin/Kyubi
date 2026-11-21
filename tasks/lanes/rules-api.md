@@ -148,5 +148,5 @@ debug info off: 79 crates; fmt, clippy, architecture and web ok; tests 378 `test
 and the one known Windows-only failure in kyubi-base --lib
 (run_kokonoe::tests::collector_delivery_…acked fakes an NTFS log folder; it passes on Windows).
 
-Still open: Ask's keep becomes `RuleBook::propose` once main-work/ask-service is merged (today
-it writes state/ask/proposed/ on that branch).
+Ask's keep (after merging main, 47a3e20): Send for approval calls `RuleBook::propose` with the
+sentence and who asked; nothing is written beside the log.
