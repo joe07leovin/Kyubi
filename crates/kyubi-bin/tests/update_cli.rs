@@ -319,3 +319,64 @@ fn the_permissions_of_a_staged_version_let_it_run() {
         .mode();
     assert_eq!(mode & 0o777, 0o755);
 }
+
+#[test]
+fn a_downgrade_is_judged_against_the_active_version_and_failed_versions_are_not_kept() {
+    let site = site(2);
+    let config = site.config.to_str().unwrap();
+    let good = signed(&site, "9.0.0", true);
+    assert!(
+        kyubi(
+            &site,
+            &[
+                "apply",
+                "--file",
+                good.path().to_str().unwrap(),
+                "--config",
+                config
+            ]
+        )
+        .status
+        .success()
+    );
+    // The program asked is the installed 0.1.0, but 9.0.0 runs: 8.0.0 is a downgrade.
+    let older = signed(&site, "8.0.0", true);
+    let out = kyubi(
+        &site,
+        &[
+            "apply",
+            "--file",
+            older.path().to_str().unwrap(),
+            "--config",
+            config,
+        ],
+    );
+    assert!(
+        !out.status.success() && text(&out).contains("older than the running 9.0.0"),
+        "{}",
+        text(&out)
+    );
+    // A version that failed its health check is not left beside the program.
+    let bad = signed(&site, "9.1.0", false);
+    assert!(
+        !kyubi(
+            &site,
+            &[
+                "apply",
+                "--file",
+                bad.path().to_str().unwrap(),
+                "--config",
+                config
+            ]
+        )
+        .status
+        .success()
+    );
+    let mut kept: Vec<String> = std::fs::read_dir(site.root.join("versions"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    kept.sort();
+    assert_eq!(kept, ["9.0.0"]);
+}

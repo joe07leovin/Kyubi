@@ -27,6 +27,15 @@ pub fn running_version() -> anyhow::Result<Version> {
     Version::parse(env!("CARGO_PKG_VERSION")).map_err(anyhow::Error::new)
 }
 
+/// The version that runs now: the active staged one, else the installed program's. A release is
+/// a downgrade when it is older than this, whichever program was asked to apply it.
+fn active_version(places: &Places) -> anyhow::Result<Version> {
+    match places.load()?.active {
+        Slot::Version(v) => Ok(v),
+        Slot::Installed => running_version(),
+    }
+}
+
 #[derive(Debug, Parser)]
 #[command(
     name = "kyubi update",
@@ -64,6 +73,29 @@ enum Command {
     Rollback,
     /// Show the active and previous versions, a version on trial, and an alarm not yet seen.
     Status,
+    /// Make a release signing key: the private key to a file only its owner can read, the
+    /// public key printed for update.toml's `keys`. The release key ceremony is the owner's.
+    NewKey {
+        /// Where to write the private key (it must not exist yet).
+        #[arg(long)]
+        private: PathBuf,
+    },
+    /// Make a signed release folder from a program: release.json, release.sig and the program.
+    Sign {
+        #[arg(long)]
+        private: PathBuf,
+        #[arg(long)]
+        program: PathBuf,
+        /// MAJOR.MINOR.PATCH.
+        #[arg(long)]
+        version: String,
+        /// The platform it is for; this machine's when not given.
+        #[arg(long)]
+        platform: Option<String>,
+        /// The release folder to make (it must not exist yet).
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Start the active version with the given arguments (the service manager runs this): a
     /// version on trial starts once; started again before it was proven healthy, the previous
     /// version starts instead and one alarm is raised.
@@ -109,6 +141,53 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
     let settings = Settings::load(&places.root)?;
     match cli.command {
         Command::Launch { args } => launch(&places, &args),
+        Command::NewKey { private } => {
+            let (pkcs8, public) = release::new_key().map_err(anyhow::Error::new)?;
+            write_new(&private, &pkcs8)?;
+            kyubi_fs::owner_only(&private)?;
+            println!(
+                "Private key: {} (keep it off the plant network)\nPublic key for update.toml: {public}",
+                private.display()
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Sign {
+            private,
+            program,
+            version,
+            platform,
+            out,
+        } => {
+            let version = Version::parse(&version).map_err(anyhow::Error::new)?;
+            let name = program
+                .file_name()
+                .and_then(|n| n.to_str())
+                .context("the program has no plain file name")?
+                .to_owned();
+            anyhow::ensure!(
+                release::plain_name(&name),
+                "the program has no plain file name"
+            );
+            let pkcs8 = std::fs::read(&private)
+                .with_context(|| format!("cannot read {}", private.display()))?;
+            let (size, sha256) = release::hash_capped(&program, settings.program_bytes)
+                .map_err(anyhow::Error::new)?;
+            let manifest = serde_json::to_vec_pretty(&release::Manifest {
+                version,
+                platform: platform.unwrap_or_else(release::this_platform),
+                program: name.clone(),
+                sha256,
+                size,
+            })?;
+            let signature = release::sign(&manifest, &pkcs8).map_err(anyhow::Error::new)?;
+            anyhow::ensure!(!out.exists(), "{} exists already", out.display());
+            std::fs::create_dir_all(&out)?;
+            std::fs::copy(&program, out.join(&name))?;
+            write_new(&out.join(release::MANIFEST), &manifest)?;
+            write_new(&out.join(release::SIGNATURE), &signature)?;
+            println!("Signed release {version} in {}", out.display());
+            Ok(ExitCode::SUCCESS)
+        }
         Command::Status => {
             let mut state = places.load()?;
             println!("{}", describe(&state));
@@ -139,16 +218,17 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Command::Check => {
             let source = fetch::source_of(&settings)?;
             let folder = fetch::fetch(&source, &places, &settings)?;
+            let current = active_version(&places)?;
             let checked = release::check(
                 &folder,
                 &trust(&settings)?,
                 &release::this_platform(),
-                running_version()?,
+                current,
                 true,
             )
             .map_err(anyhow::Error::new)?;
             let found = checked.manifest.version;
-            if found > running_version()? {
+            if found > current {
                 match settings.form {
                     Form::Container => println!(
                         "A new image is available: Kyubi {found}. Pull it; Kubernetes and Helm roll themselves."
@@ -159,7 +239,7 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                     ),
                 }
             } else {
-                println!("Kyubi {} is the newest signed release.", running_version()?);
+                println!("Kyubi {current} is the newest signed release.");
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -185,6 +265,19 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             update(&places, &settings, &folder, false, &config)
         }
     }
+}
+
+/// Write a file that must not exist yet.
+fn write_new(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+    use std::io::Write as _;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .with_context(|| format!("cannot create {}", path.display()))?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    Ok(())
 }
 
 fn refuse_container(settings: &Settings) -> anyhow::Result<()> {
@@ -226,7 +319,7 @@ fn update(
         now: &now_ms,
         sleep: &std::thread::sleep,
     };
-    match apply(&steps, folder, running_version()?, allow_downgrade)? {
+    match apply(&steps, folder, active_version(places)?, allow_downgrade)? {
         Outcome::Updated(v) => {
             println!("Updated to {v}: it answered healthy and stays.");
             Ok(ExitCode::SUCCESS)
@@ -328,10 +421,11 @@ pub fn apply(
         }),
         Err(reason) => {
             if now.active == Slot::Version(version) {
-                steps
-                    .places
-                    .save(&places::rolled_back(&now, &reason, (steps.now)()))?;
+                let back = places::rolled_back(&now, &reason, (steps.now)());
+                steps.places.save(&back)?;
                 (steps.restart)()?;
+                // The version that failed is not kept beside the program.
+                steps.places.prune(&back, s.keep_versions)?;
             }
             Ok(Outcome::RolledBack { version, reason })
         }

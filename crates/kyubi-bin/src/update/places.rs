@@ -178,7 +178,8 @@ impl Places {
         Ok(())
     }
 
-    /// Remove staged versions that are neither active nor previous, keeping at most `keep`.
+    /// Remove every staged version that is neither active, previous nor on trial: what stays is
+    /// the running version and the one to go back to, never more than `keep`.
     pub fn prune(&self, state: &State, keep: usize) -> anyhow::Result<Vec<Version>> {
         let versions = self.root.join(VERSIONS);
         let Ok(entries) = std::fs::read_dir(&versions) else {
@@ -194,11 +195,14 @@ impl Places {
             .collect();
         found.sort();
         let mut removed = Vec::new();
-        let spare = found.len().saturating_sub(keep);
-        for v in found.into_iter().filter(|v| !held(*v)).take(spare) {
+        for v in found.iter().copied().filter(|v| !held(*v)) {
             std::fs::remove_dir_all(versions.join(v.to_string()))?;
             removed.push(v);
         }
+        anyhow::ensure!(
+            found.len() - removed.len() <= keep,
+            "more versions are held than keep_versions allows"
+        );
         Ok(removed)
     }
 }
