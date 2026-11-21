@@ -417,6 +417,35 @@ fn live(file: &str, name: &str, url: Option<String>) -> (HttpDrafter, SliceScope
     (drafter, scope)
 }
 
+#[test]
+fn sample_examples_are_checked_and_held_out() {
+    let limits = limits();
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let folder = std::path::Path::new("testdata/ask/examples");
+    let scored = sentences();
+    let pack = pack();
+    let files = std::fs::read_dir(base.join(folder))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(files.len(), 6);
+    for file in files {
+        let rule: Value = serde_json::from_slice(&std::fs::read(file.path()).unwrap()).unwrap();
+        let description = rule["about"].as_str().unwrap();
+        assert!(scored.iter().all(|s| s.text != description));
+        let picked = super::examples(
+            base,
+            folder,
+            limits.response_bytes.try_into().unwrap(),
+            &limits,
+            &pack,
+            description,
+        )
+        .unwrap();
+        assert!(picked.iter().any(|r| r["id"] == rule["id"]));
+    }
+}
+
 #[tokio::test]
 async fn ask_bench() {
     let mut rows = vec![run("recorded", &[&Recorded], SliceScope::Site).await];
