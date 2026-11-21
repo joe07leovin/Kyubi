@@ -70,6 +70,11 @@ change_port!(
     MoveChange,
     "Reviewed export/import/verify jobs; existing logs stay engine-owned."
 );
+change_port!(
+    Schemas,
+    SchemaChangeRequest,
+    "Schema changes (add, edit, upload, remove), each on the schemas view it was made on."
+);
 /// Shared progress belongs to the engine, not an HTTP connection/session.
 #[async_trait]
 pub trait Jobs: Send + Sync {

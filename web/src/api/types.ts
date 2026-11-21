@@ -249,7 +249,10 @@ export type LookQuery =
   | { readonly operation: 'writes' }
   | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
-  | { readonly operation: 'rule'; readonly id: string };
+  | { readonly operation: 'rule'; readonly id: string }
+  | { readonly operation: 'schemas' }
+  | ({ readonly operation: 'schema'; readonly id: string } & PageRequest)
+  | { readonly operation: 'signal_names'; readonly signal: SignalRef };
 
 export interface SchemaChoice {
   readonly id: string;
@@ -510,3 +513,22 @@ export type RuleChange =
   | { readonly change: 'discard'; readonly version: number }
   | { readonly change: 'restore'; readonly version: number }
   | { readonly change: 'offer'; readonly sites: readonly string[] };
+
+// ---- Custom schemas (v27 schemas.html): one model, many ways to name it.
+export interface SchemaSummary {
+  readonly id: string;
+  readonly title: string;
+  /** The name template, `{field}` slots over the model. */
+  readonly template: string;
+  /** Confirmed signals it names; null when it cannot name them all. */
+  readonly signals: number | null;
+  /** The outputs that send in it. */
+  readonly outputs: readonly string[];
+  /** Why it cannot name every signal. */
+  readonly problem: string | null;
+}
+export interface SchemasView { readonly view: string; readonly items: readonly SchemaSummary[] }
+export interface SchemaName { readonly name: string; readonly signal: SignalRef }
+export interface SchemaNamesView { readonly schema: SchemaSummary; readonly text: string; readonly page: Page<SchemaName> }
+export interface SignalNamesView { readonly signal: SignalRef; readonly names: readonly { readonly schema: string; readonly name: string | null }[] }
+export type SchemaChange = { readonly change: 'put'; readonly text: string } | { readonly change: 'remove' };

@@ -2,6 +2,11 @@
 // is sent as a bearer header and never stored beyond this browser tab.
 import * as d from './decode';
 import type {
+  SchemaChange,
+  SchemaNamesView,
+  SchemasView,
+  SignalNamesView,
+  SignalRef,
   RuntimeView,
   MeasuresView, MachinesView,
   ErrorCode,
@@ -175,6 +180,28 @@ export class Client {
 
   rule(id: string, signal: AbortSignal | null = null): Promise<RuleView> {
     return this.look({ operation: 'rule', id }, d.ruleView, signal);
+  }
+
+  schemas(signal: AbortSignal | null = null): Promise<SchemasView> {
+    return this.look({ operation: 'schemas' }, d.schemasView, signal);
+  }
+
+  schema(id: string, page: PageRequest, signal: AbortSignal | null = null): Promise<SchemaNamesView> {
+    return this.look({ operation: 'schema', id, ...page }, d.schemaNamesView, signal);
+  }
+
+  /** One signal's name in every schema. */
+  signalNames(ref: SignalRef, signal: AbortSignal | null = null): Promise<SignalNamesView> {
+    return this.look({ operation: 'signal_names', signal: ref }, d.signalNamesView, signal);
+  }
+
+  /** Review adding, editing or removing a schema on the schemas view it was made on. */
+  reviewSchema(view: string, id: string, change: SchemaChange): Promise<Review> {
+    return this.call('/v1/schemas/review', { candidate: { id, digest: view }, change }, (v) => d.decode(d.reviewResult, v));
+  }
+
+  applySchema(review: Review): Promise<JobHandle> {
+    return this.call('/v1/schemas/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
   }
 
   /** Review a change to one rule on the view it was made on; applied like every other change. */

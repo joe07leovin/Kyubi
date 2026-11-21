@@ -224,6 +224,25 @@ fn samples() -> serde_json::Value {
         ],
         "writes": WritesView { points: vec![WritablePoint { alias: "speed-sp".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), minimum: -100, maximum: 100, max_step: 10, ttl_ms: 30_000 }], approvers: 1, waiting: vec![WaitingWrite { id: "w-3".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), value: -5, by: "consumer-a".into(), at_ms: 1_800_000_000_000, expires_ms: 1_800_000_030_000, reason: "slow down".into() }], last: vec![LastWrite { id: "w-1".into(), source: None, address: None, value: None, outcome: WriteOutcome::ManualCheck, at_ms: 1_799_999_000_000 }], not_kept: 0 },
         "trend_query": LookQuery::Trend { signals: vec![SignalRef { source: "press-1".into(), address: "D:100".into() }], from_ms: 1_800_000_000_000, to_ms: 1_800_003_600_000, points: std::num::NonZeroUsize::new(60).unwrap() },
+        "schemas": SchemasView { view: digest(), items: vec![
+            SchemaSummary { id: "data-lake".into(), title: "Data lake".into(), template: "plants.{site}.{equipment}.{signal}".into(), signals: Some(41), outputs: vec!["uns".into()], problem: None },
+            SchemaSummary { id: "oee".into(), title: "OEE".into(), template: "{equipment}/{measure}".into(), signals: None, outputs: vec![], problem: Some("plc-1/D:7 cannot be named: the model has no measure for it".into()) },
+        ] },
+        "schema": SchemaNamesView {
+            schema: SchemaSummary { id: "data-lake".into(), title: "Data lake".into(), template: "plants.{site}.{equipment}.{signal}".into(), signals: Some(41), outputs: vec!["uns".into()], problem: None },
+            text: "id = \"data-lake\"\n".into(),
+            page: Page { items: vec![SchemaName { name: "plants.site_a.vsd_1.output_frequency".into(), signal: SignalRef { source: "plc-1".into(), address: "D:100".into() } }], next: Some(name("plants.site_a.vsd_1.output_frequency")) },
+        },
+        "signal_names": SignalNamesView { signal: SignalRef { source: "plc-1".into(), address: "D:100".into() }, names: vec![SignalName { schema: "data-lake".into(), name: Some("plants.site_a.vsd_1.output_frequency".into()) }, SignalName { schema: "oee".into(), name: None }] },
+        "schema_queries": [
+            LookQuery::Schemas {},
+            LookQuery::Schema { id: name("data-lake"), after: None, limit: NonZeroUsize::MIN },
+            LookQuery::SignalNames { signal: SignalRef { source: "plc-1".into(), address: "D:100".into() } },
+        ],
+        "schema_changes": [
+            SchemaChangeRequest { candidate: Artifact { id: name("data-lake"), digest: digest() }, change: SchemaChange::Put { text: "id = \"data-lake\"\n".into() } },
+            SchemaChangeRequest { candidate: Artifact { id: name("oee"), digest: digest() }, change: SchemaChange::Remove {} },
+        ],
         "viewer": ViewerView { person: Some("engineer".into()), role: Some("operator".into()), roles: vec!["operator".into(), "viewer".into()] },
         "setup_change": SetupChange { resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },
         "review": ReviewResult::Ready(Review { digest: digest(), expires_at_ms: 5, approval_required: false }),
