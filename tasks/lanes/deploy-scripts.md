@@ -132,4 +132,24 @@ Known holes: machine kinds and measures are not read from the model yet (`--mode
 the per-machine-kind historian tables are created but filled by a later model/historian step;
 Git sync of the bundle follows the Git sync lane.
 
-Proof (rule 16): below.
+Proof (rule 16): `python3 tools/affected.py` on this branch at 4ed26c4 (its code is
+247d287's: 4ed26c4 adds only this Result), on the real disk, with USER,
+KYUBI_TEST_PLUGIN_PYTHON and KYUBI_PARQUET_DUCKDB_PYTHON set and debug info off
+(CARGO_PROFILE_DEV_DEBUG=0: the first run filled this box's disk while linking):
+
+```
+== fmt: ok
+== clippy: ok
+== architecture: ok
+== tests: cargo test --locked --no-fail-fast -p kyubi-base -p kyubi-bin … (73 crates)
+test result: FAILED. 243 passed; 1 failed; 1 ignored  (-p kyubi-base --lib)
+error: 1 target failed: `-p kyubi-base --lib`
+AFFECTED RUN FAILED: base origin/main, 73 crates, head 4ed26c4
+```
+
+Every other test target passed (359 `test result: ok` lines). The one failure is
+`run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked`:
+it fakes an NTFS log folder (`faults.set_filesystem("ntfs")`), which the log refuses as unsafe
+storage everywhere but Windows (`Open(UnsafeStorage { filesystem: "ntfs" })`). It fails the same
+way on origin/main on Linux, touches no file of this lane, and passes on Windows (the reviewer's
+runs). This lane changes no test to pass.
