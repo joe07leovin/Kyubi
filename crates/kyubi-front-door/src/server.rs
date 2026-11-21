@@ -46,6 +46,8 @@ pub struct Engine {
     pub act: Option<Arc<dyn Act>>,
     /// Reviewed movement/verification.
     pub move_data: Option<Arc<dyn MoveData>>,
+    /// Reviewed rule changes (`/v1/rules/*`), under the context group's rights.
+    pub rules: Option<Arc<dyn kyubi_engine_api::Rules>>,
 }
 struct Shared {
     settings: Settings,
@@ -346,7 +348,8 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     let group = match parts[2] {
         "run" => Group::Run,
         "set-up" => Group::SetUp,
-        "context" => Group::Context,
+        // Rules are part of the site's model: the context group's rights, the rules port.
+        "context" | "rules" => Group::Context,
         "act" => Group::Act,
         "move-data" => Group::MoveData,
         _ => return Err(Error::NotFound),
@@ -354,7 +357,9 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     let phase = match parts[3] {
         "review" => Phase::Review,
         "apply" => Phase::Apply,
-        "inspect" if matches!(group, Group::SetUp | Group::Context) => Phase::Read,
+        "inspect" if matches!(group, Group::SetUp | Group::Context) && parts[2] != "rules" => {
+            Phase::Read
+        }
         _ => return Err(Error::NotFound),
     };
     Ok((group, phase))
@@ -665,6 +670,12 @@ async fn dispatch(
             }
         }};
     }
+    if path.starts_with("/v1/rules/") {
+        return change!(
+            shared.engine.rules,
+            decode::<kyubi_engine_api::RuleChangeRequest>(&bytes)?
+        );
+    }
     match group {
         Group::Run => change!(shared.engine.run, decode::<RunChange>(&bytes)?),
         Group::SetUp => change!(shared.engine.setup, decode::<SetupChange>(&bytes)?),
@@ -739,4 +750,28 @@ fn command(
         },
     )
     .map_err(|_| Error::InvalidRequest)
+}
+
+#[cfg(test)]
+mod rule_routes {
+    use super::*;
+
+    #[test]
+    fn rule_changes_take_the_context_groups_rights_and_have_no_inspect() {
+        for (path, phase) in [
+            ("/v1/rules/review", Phase::Review),
+            ("/v1/rules/apply", Phase::Apply),
+        ] {
+            assert_eq!(route(path, &Method::POST), Ok((Group::Context, phase)));
+            assert_eq!(route(path, &Method::GET), Err(Error::NotFound));
+        }
+        for refused in [
+            "/v1/rules/inspect",
+            "/v1/rules/run",
+            "/v1/rules/../context/apply",
+            "/v1/rules/review/x",
+        ] {
+            assert!(route(refused, &Method::POST).is_err(), "{refused}");
+        }
+    }
 }

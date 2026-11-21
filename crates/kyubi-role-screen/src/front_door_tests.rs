@@ -1705,3 +1705,6 @@ fn a_taken_port_stops_only_the_door_says_why_once_and_status_shows_it() {
     assert!(reason.starts_with("cannot start:"), "{reason}");
     assert_eq!(stopped.len(), 1);
 }
+
+#[path = "front_door_rules_tests.rs"]
+mod rules;
