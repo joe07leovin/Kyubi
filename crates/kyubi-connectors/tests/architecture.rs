@@ -6,7 +6,7 @@
 // Test-only file: a failing metadata call should fail the test loudly.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use cargo_metadata::{DependencyKind, Metadata, MetadataCommand, Package, PackageId};
 
@@ -1634,4 +1634,86 @@ fn adapters_and_infrastructure_depend_on_no_feature_crate() {
             "{user} no longer depends on {contract}: remove it from SPOKEN_CONTRACTS"
         );
     }
+}
+
+// ---- Typed readings (tasks/lanes/clr-typed.md) ----
+
+/// Source-side crates that still form the sealed reading themselves (a `WireSample` or a
+/// `Payload::from` in production code), with how many places. Only kyubi-clr does
+/// (`kyubi_clr::seal`); this list may only shrink and is empty when the lane is done.
+const SEALS_ITSELF: &[(&str, usize)] = &[
+    ("kyubi-connectors", 3),
+    ("kyubi-fins", 1),
+    ("kyubi-iec104", 1),
+    ("kyubi-plant-source", 1),
+    ("kyubi-push-source", 1),
+    ("native-mqtt-in", 1),
+    ("template-source", 1),
+];
+
+/// Production source text of a crate: `src/` without test modules, test files or fixtures.
+fn production_text(package: &Package) -> Vec<String> {
+    let mut files = Vec::new();
+    let src = package.manifest_path.parent().unwrap().join("src");
+    if src.exists() {
+        rust_files(src.as_std_path(), &mut files);
+    }
+    files
+        .into_iter()
+        .filter(|f| {
+            let name = f.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            !f.components().any(|c| c.as_os_str() == "tests")
+                && !matches!(name, "tests.rs" | "testing.rs")
+                && !name.ends_with("_tests.rs")
+        })
+        .map(|f| {
+            let text = std::fs::read_to_string(&f).unwrap();
+            // A trailing `#[cfg(test)]` module is test code.
+            match text.find("#[cfg(test)]") {
+                Some(at) => text[..at].to_owned(),
+                None => text,
+            }
+        })
+        .collect()
+}
+
+/// A source adapter hands bytes and a language name to the CLR; only the CLR forms the sealed
+/// reading. Crates on the source side (sources, source families, native readers, installed
+/// packages) are scanned for the two ways a reading is formed.
+#[test]
+fn only_the_clr_forms_the_sealed_reading() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    // rustfmt spells both forms this way.
+    let wire = |text: &str| text.matches("WireSample {").count();
+    let payload = |text: &str| text.matches("Payload::from(").count();
+    let exempt = [CORE, "kyubi-clr", "kyubi-adapter-contract"];
+    let mut found = BTreeMap::new();
+    for (name, package) in &ws {
+        if exempt.contains(&name.as_str()) {
+            continue;
+        }
+        let source_side = name.starts_with("native-")
+            || installed_package(package)
+            || matches!(
+                name.as_str(),
+                "kyubi-connectors" | "kyubi-fins" | "kyubi-iec104" | PLANT_SOURCE | PUSH_SOURCE
+            );
+        let count: usize = production_text(package)
+            .iter()
+            .map(|text| wire(text) + if source_side { payload(text) } else { 0 })
+            .sum();
+        if count > 0 {
+            found.insert(name.clone(), count);
+        }
+    }
+    let listed: BTreeMap<String, usize> = SEALS_ITSELF
+        .iter()
+        .map(|(name, count)| ((*name).to_owned(), *count))
+        .collect();
+    assert_eq!(
+        found, listed,
+        "crates forming the sealed reading themselves; a new one is refused, a smaller count is \
+         written into SEALS_ITSELF in the same commit"
+    );
 }
