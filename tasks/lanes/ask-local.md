@@ -97,3 +97,4 @@ Warm latency covers sentences 2–20, including failed drafts and retries. Sente
 | Model | Examples | Correct | Cold total s | Warm first text s | Warm total s | Peak RSS MiB | Cache |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | llama | 0 | 5/25 | 2.20 | 0.5 | 1.89 | 1560 | 0% |
+| qwen | 0 | 5/25 | 2.71 | 0.69 | 1.95 | 1860 | 0% |
