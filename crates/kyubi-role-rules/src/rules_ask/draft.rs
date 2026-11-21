@@ -201,6 +201,18 @@ pub async fn draft(
     }
     let schema = schema(slice, pack)?;
     let output = constrained_schema(&schema, slice);
+    let mut local = output.clone();
+    local["properties"]["rule"]["properties"]["id"] =
+        schema["properties"]["rule"]["properties"]["id"].clone();
+    local["properties"]["tests"]["minItems"] = json!(1);
+    local["properties"]["tests"]["maxItems"] = json!(2);
+    local["properties"]["assumptions"]["maxItems"] = json!(2);
+    // Definitions are document scoped, including inside alternatives.
+    let defs = local.as_object_mut().and_then(|o| o.remove("$defs"));
+    if let Some(fields) = local["properties"].as_object_mut() {
+        fields.remove("cannot");
+    }
+    let local = json!({"$defs":defs, "anyOf":[local,cannot_schema()]});
     let schema = json!({"anyOf": [schema, cannot_schema()]});
     let site = serde_json::to_value(slice)?;
     let request = Request {
@@ -209,6 +221,7 @@ pub async fn draft(
         site: &site,
         schema: &schema,
         output_schema: Some(&output),
+        local_output_schema: Some(&local),
         sentence,
         examples,
         correction: None,

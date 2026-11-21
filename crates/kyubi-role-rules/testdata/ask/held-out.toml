@@ -1,0 +1,47 @@
+[[sentence]]
+text = "Flag each boiler when its pressure is below 4 bar"
+kind = "boiler"
+measure = "pressure"
+op = "<"
+threshold = 4.0
+unit = "bar"
+
+[[sentence]]
+text = "Flag each compressor when its temperature is below 42 Cel"
+kind = "compressor"
+measure = "temperature"
+op = "<"
+threshold = 42.0
+unit = "Cel"
+
+[[sentence]]
+text = "Flag each pump when its flow is above 2700 kg/h"
+kind = "pump"
+measure = "flow"
+op = ">"
+threshold = 2700.0
+unit = "kg/h"
+
+[[sentence]]
+text = "Flag each reactor when its pressure is above 8 bar"
+kind = "reactor"
+measure = "pressure"
+op = ">"
+threshold = 8.0
+unit = "bar"
+
+[[sentence]]
+text = "Flag each tank when its level is above 67 %"
+kind = "tank"
+measure = "level"
+op = ">"
+threshold = 67.0
+unit = "%"
+
+[[sentence]]
+text = "Flag each tank when its temperature is below 17 Cel"
+kind = "tank"
+measure = "temperature"
+op = "<"
+threshold = 17.0
+unit = "Cel"

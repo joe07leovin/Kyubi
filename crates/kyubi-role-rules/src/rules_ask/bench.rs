@@ -242,7 +242,15 @@ pub(super) async fn run(name: &str, providers: &[&dyn Drafter], scope: SliceScop
         name: name.into(),
         ..Row::default()
     };
-    for want in sentences() {
+    let held_out = name == "Local model (CPU)" && std::env::var_os("KYUBI_ASK_HELD_OUT").is_some();
+    let cases = if held_out {
+        toml::from_str::<Sentences>(include_str!("../../testdata/ask/held-out.toml"))
+            .unwrap()
+            .sentence
+    } else {
+        sentences()
+    };
+    for want in cases {
         row.sentences += 1;
         let context = match scope {
             SliceScope::Site => site(
@@ -262,7 +270,7 @@ pub(super) async fn run(name: &str, providers: &[&dyn Drafter], scope: SliceScop
                 &limits,
             ),
         };
-        let selected = if name == "Local model (CPU)" {
+        let selected = if name == "Local model (CPU)" && !held_out {
             let mut limits = self::limits();
             limits.examples =
                 std::env::var("KYUBI_ASK_BENCH_EXAMPLES").map_or(0, |s| s.parse().unwrap());

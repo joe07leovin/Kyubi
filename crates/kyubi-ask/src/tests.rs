@@ -67,6 +67,7 @@ fn request<'a>(site: &'a Value, schema: &'a Value, sentence: &'a str) -> Request
         site,
         schema,
         output_schema: Some(schema),
+        local_output_schema: None,
         sentence,
         examples: &[],
         correction: None,

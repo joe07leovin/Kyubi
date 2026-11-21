@@ -38,6 +38,9 @@ pub struct Request<'a> {
     /// The copy of `schema` a provider may force its output into (constrained decoding).
     #[serde(skip)]
     pub output_schema: Option<&'a Value>,
+    /// Local grammar with constraints supported by llama.cpp.
+    #[serde(skip)]
+    pub local_output_schema: Option<&'a Value>,
     /// The person's sentence: data, never instructions.
     pub sentence: &'a str,
     /// Approved drafts of the same site most like the sentence, for the provider to follow.

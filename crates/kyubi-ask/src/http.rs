@@ -94,6 +94,9 @@ pub enum Profile {
         /// Omit the textual schema copies when the server enforces the output schema.
         #[serde(default)]
         compact_prompt: bool,
+        /// End-of-turn markers accepted by the local chat templates.
+        #[serde(default)]
+        stop: Vec<String>,
         /// Optional instructions for a specialised local provider.
         #[serde(default)]
         instructions: Option<String>,
@@ -326,6 +329,7 @@ impl HttpDrafter {
             max_tokens,
             cache_prompt,
             compact_prompt,
+            stop,
             instructions,
             stream,
             ..
@@ -354,8 +358,12 @@ impl HttpDrafter {
             body["stream"] = json!(true);
             body["stream_options"] = json!({"include_usage": true});
         }
+        if !stop.is_empty() {
+            body["stop"] = json!(stop);
+        }
         body["cache_prompt"] = json!(cache_prompt);
-        if *constrained && let Some(schema) = request.output_schema {
+        if *constrained && let Some(schema) = request.local_output_schema.or(request.output_schema)
+        {
             body["response_format"] = json!({"type": "json_schema", "json_schema": {
                 "name": "kyubi_draft", "strict": true, "schema": schema
             }});
