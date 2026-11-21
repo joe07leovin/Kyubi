@@ -27,6 +27,8 @@ fn main() -> std::process::ExitCode {
         Box::new(kyubi_role_workbook::Workbook),
         #[cfg(feature = "rules")]
         Box::new(kyubi_role_rules::Rules),
+        #[cfg(feature = "deploy")]
+        Box::new(kyubi_role_deploy::Deploy),
     ];
     // The role this box was installed as: only that profile's roles register.
     let installed = match install::profile() {

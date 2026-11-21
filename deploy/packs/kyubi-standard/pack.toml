@@ -1,0 +1,42 @@
+# Kyubi standard: the deploy bundle Kyubi ships. A customer pack replaces it (`--pack`).
+name = "kyubi-standard"
+version = "1.0.0"
+licence = "Apache-2.0"
+description = "Compose on one box, Helm values for Kyubi's chart, an Ansible playbook, a provider-neutral Terraform module, firewall rules and certificate requests."
+
+[[file]]
+template = "compose.yaml"
+out = "compose/compose.yaml"
+
+[[file]]
+template = "helm-values.yaml"
+out = "helm/values.yaml"
+
+[[file]]
+template = "ansible-site.yml"
+out = "ansible/site.yml"
+
+[[file]]
+template = "ansible-inventory.yml"
+out = "ansible/inventory.yml"
+
+[[file]]
+template = "main.tf"
+out = "terraform/main.tf"
+
+[[file]]
+template = "firewall.csv"
+out = "firewall/rules.csv"
+
+[[file]]
+template = "certificate.yaml"
+out = "certificates/{{ id edge }}.yaml"
+
+[[file]]
+template = "starter-certificate.yaml"
+out = "certificates/{{ id st.name }}.yaml"
+each = "starters as st"
+
+[[file]]
+template = "kyubi-outputs.toml"
+out = "kyubi/outputs.toml"

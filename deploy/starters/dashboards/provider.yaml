@@ -1,0 +1,10 @@
+# The dashboards Kyubi rendered for {{ site }}, one per machine kind.
+apiVersion: 1
+providers:
+  - name: kyubi
+    folder: Kyubi
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/kyubi-dashboards

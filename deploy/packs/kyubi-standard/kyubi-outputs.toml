@@ -1,0 +1,9 @@
+# Outputs the starter stack adds to Kyubi for {{ site }}: add each in the set-up Form (Outputs)
+# or with `kyubi connections`. Passwords are references to the site's secret store.
+{{#each kyubi_outputs as o}}
+[[output]]
+name = "{{ id o.name }}"
+adapter = "{{ id o.adapter }}"
+[output.settings]
+{{#each o.pairs as kv}}{{ id kv.key }} = {{ kv.value }}
+{{/each}}{{/each}}

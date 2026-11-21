@@ -1,0 +1,36 @@
+# Dashboards starter: Grafana OSS, reading the historian, one dashboard per machine kind.
+# Image pinned by digest (read from Docker Hub, 2026-11-21).
+name = "dashboards"
+title = "Dashboards (Grafana)"
+image = "grafana/grafana-oss"
+digest = "sha256:147620479985b5780600dea24223c71eb8525e01727cce7fcd4bba8896d66d60"
+# The image's tag at that digest, for people: 11.3.1.
+licence = "Grafana OSS: AGPL-3.0 (run unmodified as a separate service)"
+port = 3000
+publish = true
+health = ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/api/health"]
+data = "/var/lib/grafana"
+secrets = ["dashboards-admin-password", "historian-user", "historian-password"]
+
+[environment]
+GF_SECURITY_ADMIN_PASSWORD__FILE = "/run/secrets/dashboards-admin-password"
+GF_ANALYTICS_REPORTING_ENABLED = "false"
+GF_ANALYTICS_CHECK_FOR_UPDATES = "false"
+GF_USERS_ALLOW_SIGN_UP = "false"
+
+[mounts]
+"provisioning" = "/etc/grafana/provisioning"
+"dashboards" = "/var/lib/kyubi-dashboards"
+
+[[file]]
+template = "datasource.yaml"
+out = "provisioning/datasources/historian.yaml"
+
+[[file]]
+template = "provider.yaml"
+out = "provisioning/dashboards/kyubi.yaml"
+
+[[file]]
+template = "dashboard.json"
+out = "dashboards/{{ id mk.name }}.json"
+each = "machine_kinds as mk"

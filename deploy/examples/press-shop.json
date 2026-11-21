@@ -1,0 +1,16 @@
+{
+  "site": "Press shop, Hall 2",
+  "site_id": "press-shop",
+  "edge": "hall2-edge",
+  "profile": "everything",
+  "retention_days": 400,
+  "sources": [
+    {"name": "press-1", "adapter": "native-modbus", "host": "10.20.0.11", "port": 502, "secrets": []},
+    {"name": "press-2", "adapter": "native-opcua", "host": "press2.hall2.local", "port": 4840, "secrets": ["secret://press2-opcua-password"]}
+  ],
+  "outputs": [],
+  "machine_kinds": [
+    {"name": "press", "measures": ["force", "stroke-rate", "temperature"]},
+    {"name": "oven", "measures": ["temperature"]}
+  ]
+}
