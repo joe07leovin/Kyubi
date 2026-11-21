@@ -4,6 +4,7 @@
 //! profiles.toml, and build.rs names the profile the enabled features make. `kyubi service` is
 //! the service host (src/service.rs), in every profile.
 
+mod install;
 mod service;
 mod update;
 
@@ -29,9 +30,18 @@ fn main() -> std::process::ExitCode {
         #[cfg(feature = "rules")]
         Box::new(kyubi_role_rules::Rules),
     ];
+    // The role this box was installed as: only that profile's roles register.
+    let installed = match install::profile() {
+        Ok(installed) => installed,
+        Err(e) => {
+            eprintln!("kyubi: {e:#}");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
     kyubi_base::main(kyubi_base::role::Program {
         roles,
         profiles: include_str!("../profiles.toml"),
         profile: env!("KYUBI_PROFILE"),
+        installed,
     })
 }
