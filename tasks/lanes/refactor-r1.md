@@ -219,3 +219,14 @@ format through `role::format`, the roles' global port registry). It comes throug
 | Affected (base origin/main, 89 crates) | fmt, clippy, architecture (39) ok; 2,541 passed, 1 failed: the storage refusal |
 `AFFECTED RUN FAILED: base origin/main, 89 crates, head 9351d40a` for that one only.
 
+
+### E3b: pools, budgets, shutdown order, soak (f81eeb7f)
+| What | How |
+|---|---|
+| Pools and budgets | `Limits { memory_bytes, cpu_ms_per_s, pools }`; each `Pool` names a connection pool and its max. Rules engine: no pools (reads through the bus) |
+| Memory | `Engine::held_bytes`; the bus reports an engine over its memory budget `Degraded`; `Bus::held()` per engine |
+| Shutdown | `Bus::stop` in reverse registration order: each engine `finish`es, then its log closes; first error kept, every log still closed |
+| Soak | kyubi-engine `a_soak_fails_on_an_engine_whose_memory_keeps_growing` (a leaking fake fails, the counter passes); kyubi-role-rules `a_soak_shows_the_rules_engine_holds_bounded_memory` (80 ticks: 3,806 then flat at 3,978 bytes) |
+| Other tests | `the_bus_stops_engines_in_reverse_order_each_finishing_before_its_log_closes`, `an_engine_over_its_memory_budget_is_degraded_and_its_pools_are_declared` |
+| Affected (base origin/main, 89 crates) | fmt, clippy, architecture (39) ok; 2,543 passed, 1 failed: the storage refusal |
+`AFFECTED RUN FAILED: base origin/main, 89 crates, head f81eeb7f` for that one only.
