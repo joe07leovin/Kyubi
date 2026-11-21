@@ -1,5 +1,5 @@
 # Release adapters: every shipped adapter in the release's package catalogue
-Status: BRIEF (reviewer 2026-11-21, urgent)
+Status: BUILT (reviewer 2026-11-21, urgent)
 
 Branch: main-work/release-adapters, from main. Never push to main.
 
@@ -28,5 +28,23 @@ Tools tests; one Linux run here with debug binaries and `install_bundled` of the
 `python3 tools/affected.py`.
 
 ## Decisions taken as the safer option
+- Vendor business profiles (eMaint, Maximo, openMAINT, REST business, SAP, Tulip) are not
+  separate packages: they are all the native-http-json binary, and one id/version with different
+  bytes conflicts. They ship as documents inside the native-http-json package
+  (`profiles/<vendor>/*.json`, data keys `profile-<vendor>-<file>`).
+- The card format gains `[[packages]]` and `[profile]`; the screens' card check knows both
+  fields and ignores them (they are not shown).
+- The catalogue pins each package's final manifest bytes (after its card and documents). The
+  old OPC UA script pinned the manifest before its card was added; it is no longer used by the
+  release.
+- package-release.ps1 now refuses a release that installs fewer packages than its catalogue.
 
 ## Result
+
+| Check | Result |
+|---|---|
+| plan | 27 cards -> 22 packages (MQTT json and sparkplug; mariadb and timescaledb by profile; 6 vendor profiles inside native-http-json); 22 <= install limit 32 |
+| Linux run here (debug binaries) | `tools/package_adapters.py` made 22 packages; a fresh workspace installed all 22 from the catalogue (install_bundled) |
+| tools tests | test_package_adapters (every card lands, limit, crate/binary exist), test_package_card pass |
+| Affected run (head cdd6b204, 1126 s) | 35 files, 33 crates; fmt, clippy, architecture ok; only `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal) |
+| Not run here | release.yml and package-release.ps1 (Windows/PowerShell: CI and the laptop) |
