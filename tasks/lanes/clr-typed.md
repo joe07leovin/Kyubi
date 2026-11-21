@@ -61,3 +61,15 @@ kyubi-wal, kyubi-process, kyubi-config.
 | Rule | `only_the_clr_forms_the_sealed_reading`: `WireSample {` anywhere, `Payload::from(` on the source side, outside kyubi-clr, core, adapter contract. SEALS_ITSELF (may only shrink): connectors 3, fins 1, iec104 1, plant-source 1, push-source 1, native-mqtt-in 1, template-source 1 |
 | Affected (base origin/main-work/core-split, 25 crates) | fmt, clippy, architecture ok; 1,037 passed, 1 failed: the storage refusal (run_kokonoe collector test) |
 
+### Step 3: native-mqtt-in (cd1a4f9)
+| | |
+|---|---|
+| Moved to the CLR | value spelling `seal::json_value` (was sparkplug_in `json()`), sample document `seal::SampleDocument`/`sample_document` (was package.rs `Sample`), reading `seal::wire_sample` |
+| Adapter keeps | its language: `typed()` maps a Sparkplug metric to `Typed` |
+| Same bytes | golden `metric_values_spell_as_before` (every datatype, NaN/inf refused, bytes as hex); line goldens and installed-source tests unchanged and passing |
+| Rule | SEALS_ITSELF drops native-mqtt-in |
+| Affected (base core-split, 88 crates) | fmt, clippy, architecture ok; 2,489 passed, 1 failed: the storage refusal |
+Decision (safer option): the sealed form stays the JSON sample document (bytes identical), now
+formed only by the CLR. Option not taken: seal the typed scalar (`seal()`) as the payload; that
+changes what new readings seal (outputs read the document), so it is an owner decision.
+
