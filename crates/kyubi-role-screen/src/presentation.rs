@@ -32,6 +32,12 @@ struct File {
     icon: Vec<String>,
     #[serde(default)]
     tags: Vec<String>,
+    /// How the release packages the connector (tools/package_adapters.py); not shown.
+    #[serde(default, rename = "packages")]
+    _packages: Option<toml::Value>,
+    /// The generic package a vendor profile ships in; not shown.
+    #[serde(default, rename = "profile")]
+    _profile: Option<toml::Value>,
 }
 
 /// Path data only: the SVG path command letters, digits, sign, dot, comma, space and exponent.

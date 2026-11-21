@@ -10,6 +10,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $binary = (Resolve-Path -LiteralPath $Executable).Path
 $packages = (Resolve-Path -LiteralPath $Packages).Path
+$packages_root = $packages
 if (-not (Test-Path -LiteralPath (Join-Path $packages 'catalog.toml') -PathType Leaf)) {
     throw 'A pinned default package repository is required; no adapter is compiled into the collector'
 }
@@ -63,6 +64,9 @@ try {
         if ($LASTEXITCODE) { throw 'Extracted default packages failed integrity verification' }
         $packages = @($registered | ConvertFrom-Json)
         if ($packages.Count -eq 0) { throw 'Release distribution must ship its default adapter packages' }
+        # Every package of the catalogue (tools/package_adapters.py) is installed, none missing.
+        $pinned = @(Select-String -LiteralPath (Join-Path $packages_root 'catalog.toml') -Pattern '^\[\[packages\]\]').Count
+        if ($packages.Count -ne $pinned) { throw "Installed $($packages.Count) of the catalogue's $pinned adapter packages" }
         kyubi workspace use $workspace
         if ($LASTEXITCODE) { throw 'Default package registration is not idempotent' }
         if (@(Get-ChildItem -LiteralPath $wal -Force).Count -ne 0) { throw 'Package installation unexpectedly wrote to the WAL' }
