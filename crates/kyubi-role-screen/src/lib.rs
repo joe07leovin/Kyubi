@@ -4,6 +4,7 @@
 
 mod first_run;
 mod front_door;
+mod front_door_ask;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -68,9 +69,15 @@ impl Start for Prepared {
                 .admin_role
                 .is_some()
                 .then(|| Arc::new(first_run::first_run(&self.config)));
+            // Ask: rule drafts through the rules role's port, when this build carries it.
+            let mut engine = ports.engine();
+            engine.ask = Some(Arc::new(front_door_ask::AskJobs::new(
+                self.config.clone(),
+                self.credentials.clone(),
+            )));
             let server = kyubi_front_door::Server::bind_with(
                 self.settings,
-                ports.engine(),
+                engine,
                 self.credentials,
                 wizard,
             )

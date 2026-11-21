@@ -112,6 +112,7 @@ pub(crate) fn run(path: &Path, credentials: Arc<dyn CredentialProvider>) -> Resu
             context: None,
             act: None,
             move_data: None,
+            ask: None,
         };
         let server = kyubi_front_door::Server::bind(settings.door, engine, credentials).await?;
         println!(

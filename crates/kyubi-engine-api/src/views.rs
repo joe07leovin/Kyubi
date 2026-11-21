@@ -1261,3 +1261,53 @@ mod setup_tests {
         assert_eq!(pick("D:999"), Err(crate::Error::InvalidRequest));
     }
 }
+
+/// A sentence to draft a rule from: data, never instructions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AskSentence {
+    /// The person's sentence.
+    pub sentence: String,
+}
+
+/// Where a rule draft is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AskState {
+    /// The answer is streaming in; the cards are what is known so far.
+    Drafting,
+    /// Checked: the cards are the rule's, the assumptions are to confirm.
+    Ready,
+    /// No checked draft came; `problem` says why.
+    Failed,
+    /// Kept for approval; it does not run until approved.
+    Kept,
+}
+
+/// A rule draft as the Ask panel and the review screen show it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AskDraftView {
+    /// The asked sentence.
+    pub sentence: String,
+    /// Where the draft is.
+    pub state: AskState,
+    /// For each: what the rule runs for.
+    pub for_each: Option<String>,
+    /// When: what it watches.
+    pub when: Option<String>,
+    /// Only if: a further condition.
+    pub only_if: Option<String>,
+    /// Do: what it does.
+    pub then: Option<String>,
+    /// What the draft assumed, to confirm before approval.
+    pub assumptions: Vec<String>,
+    /// The checked rule's id.
+    pub id: Option<String>,
+    /// The provider that drafted it.
+    pub provider: Option<String>,
+    /// Time since the sentence was asked.
+    pub elapsed_ms: u64,
+    /// Why there is no checked draft.
+    pub problem: Option<String>,
+}

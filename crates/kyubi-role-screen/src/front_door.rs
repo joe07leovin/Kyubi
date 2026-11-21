@@ -694,6 +694,7 @@ impl Ports {
             context: Some(self.clone()),
             act: None,
             move_data: None,
+            ask: None,
             link: None,
             link_admin: None,
         }

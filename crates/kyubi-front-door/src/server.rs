@@ -46,6 +46,8 @@ pub struct Engine {
     pub act: Option<Arc<dyn Act>>,
     /// Reviewed movement/verification.
     pub move_data: Option<Arc<dyn MoveData>>,
+    /// Drafting rules from a sentence (Ask); a draft never runs.
+    pub ask: Option<Arc<dyn AskRules>>,
 }
 pub(crate) struct Shared {
     pub(crate) settings: Settings,
@@ -375,6 +377,14 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     if path == "/v1/link/admin" && method == Method::POST {
         return Ok((Group::SetUp, Phase::Apply));
     }
+    // Ask drafts a proposal (context); keeping it for approval changes nothing that runs.
+    match (path, method) {
+        ("/v1/ask/start" | "/v1/ask/draft", &Method::POST) => {
+            return Ok((Group::Context, Phase::Review));
+        }
+        ("/v1/ask/keep", &Method::POST) => return Ok((Group::Context, Phase::Apply)),
+        _ => {}
+    }
     let parts: Vec<_> = path.split('/').collect();
     if parts.len() != 4 || parts[1] != "v1" || method != Method::POST {
         return Err(Error::NotFound);
@@ -613,6 +623,21 @@ async fn dispatch(
             .administer(caller, decode(&bytes)?)
             .await
             .map(Reply::LinkAdmin);
+    }
+    if let Some(step) = path.strip_prefix("/v1/ask/") {
+        let ask = shared.engine.ask.as_ref().ok_or(Error::Unsupported)?;
+        return match step {
+            "start" => ask.start(caller, decode(&bytes)?).await.map(Reply::Job),
+            "draft" => ask
+                .draft(caller, &decode(&bytes)?)
+                .await
+                .map(|d| Reply::Draft(Box::new(d))),
+            "keep" => ask
+                .keep(caller, &decode(&bytes)?)
+                .await
+                .map(|d| Reply::Draft(Box::new(d))),
+            _ => Err(Error::NotFound),
+        };
     }
     if path == "/v1/jobs/progress" {
         let job: JobHandle = decode(&bytes)?;
