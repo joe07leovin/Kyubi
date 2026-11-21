@@ -1,0 +1,36 @@
+# A standard site template (pack: data). Sample names are EXAMPLE only; everything stays
+# editable in the set-up form. Reviewed by a plant engineer before it ships.
+id = "utilities-energy"
+label = "Utilities and energy"
+description = "Compressed air, boilers, chillers and meters: energy per machine and per area."
+schema = "isa95"
+naming = "industrial"
+ontology = "ONT-001"
+sources = ["native-opcua", "native-mqtt-in", "native-telegraf-in"]
+outputs = ["native-influxdb", "native-postgres"]
+stack = ["historian", "dashboards"]
+samples = ["Utilities/Energy centre/Compressor K-1/power", "Utilities/Energy centre/Main meter E-1/energy"]
+
+[card]
+icon = ["M9 2l-5 7h4l-1 5 5-7H8z"]
+tags = ["Utilities", "Energy"]
+
+[[machine_kinds]]
+name = "compressor"
+measures = ["pressure", "power", "state"]
+
+[[machine_kinds]]
+name = "boiler"
+measures = ["temperature", "pressure", "state"]
+
+[[machine_kinds]]
+name = "meter"
+measures = ["energy", "power"]
+
+[[rules]]
+name = "Air pressure low"
+sentence = "Flag the compressed air main when its pressure is below 6 bar for 2 minutes."
+
+[[rules]]
+name = "Energy at night"
+sentence = "Flag any meter whose power at night is above 30 percent of its daytime average."

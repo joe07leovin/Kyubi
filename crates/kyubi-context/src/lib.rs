@@ -47,3 +47,4 @@ pub mod shape;
 
 /// Dictionary relationships applied to declared shapes.
 pub mod shape_rules;
+pub mod site_template;
