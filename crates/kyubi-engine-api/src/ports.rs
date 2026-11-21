@@ -70,6 +70,11 @@ change_port!(
     MoveChange,
     "Reviewed export/import/verify jobs; existing logs stay engine-owned."
 );
+change_port!(
+    Rules,
+    RuleChangeRequest,
+    "Rule changes (pause, resume, send, discard, restore, offer), each on the view it was made on; the person who asked for a version cannot approve it alone."
+);
 /// Shared progress belongs to the engine, not an HTTP connection/session.
 #[async_trait]
 pub trait Jobs: Send + Sync {

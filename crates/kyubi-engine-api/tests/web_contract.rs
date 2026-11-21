@@ -126,7 +126,102 @@ fn samples() -> serde_json::Value {
         LookQuery::SetupDraft {},
         LookQuery::Viewer {},
         LookQuery::SetupChoices {},
+        LookQuery::Rules {},
+        LookQuery::Rule {
+            id: name("hot-tank"),
+        },
     ];
+    let summary = RuleSummary {
+        id: "hot-tank".into(),
+        name: "Hot tank".into(),
+        state: RuleState::Running,
+        since_ms: Some(10),
+        summary: "For each tank, flag when temperature is above 80 °C".into(),
+        cross_site: false,
+        waiting: true,
+    };
+    let card = |text: &str| RuleCard {
+        text: text.into(),
+        detail: Some("TK-201 temperature".into()),
+        now: None,
+        state: CardState::Idle,
+    };
+    let rule = RuleView {
+        view: digest(),
+        rule: summary.clone(),
+        site: "Cork packaging".into(),
+        origin: RuleOrigin::Ask,
+        version: 1,
+        approved_by: Some("supervisor".into()),
+        asked: Some(RuleAsked {
+            sentence: "Flag tank TK-201 above 80 degrees Celsius".into(),
+            by: "engineer".into(),
+            at_ms: 5,
+        }),
+        when: vec![card("temperature is above 80 °C")],
+        only_if: vec![],
+        then: vec![card("raise a flag: high temperature")],
+        would_have_fired: None,
+        proposed: Some(RuleProposed {
+            version: 2,
+            asked: "Flag tank TK-201 above 85 degrees Celsius".into(),
+            before: vec![RuleDiffLine {
+                change: DiffChange::Changed,
+                text: "temperature is above 80 °C".into(),
+                detail: None,
+                was: None,
+            }],
+            after: vec![
+                RuleDiffLine {
+                    change: DiffChange::Changed,
+                    text: "temperature is above 85 °C".into(),
+                    detail: Some("TK-201 temperature".into()),
+                    was: Some("temperature is above 80 °C".into()),
+                },
+                RuleDiffLine {
+                    change: DiffChange::Same,
+                    text: "raise a flag: high temperature".into(),
+                    detail: None,
+                    was: None,
+                },
+            ],
+        }),
+        versions: vec![
+            RuleVersion {
+                version: 2,
+                summary: "above 85 °C".into(),
+                asked_by: Some("engineer".into()),
+                approved_by: None,
+                commit: None,
+                at_ms: 7,
+                running: false,
+                from_git: false,
+            },
+            RuleVersion {
+                version: 1,
+                summary: "above 80 °C".into(),
+                asked_by: Some("engineer".into()),
+                approved_by: Some("supervisor".into()),
+                commit: None,
+                at_ms: 5,
+                running: true,
+                from_git: false,
+            },
+        ],
+        git: None,
+        file: Some(RuleFile {
+            path: "rules/hot-tank.yaml".into(),
+            text: "schema: kyubi.rule/v1\n".into(),
+        }),
+        sites: vec![RuleSiteFit {
+            site: "Cork packaging".into(),
+            box_name: "edge-1".into(),
+            this_site: true,
+            fits: true,
+            note: "TK-201 temperature".into(),
+            state: "running".into(),
+        }],
+    };
     serde_json::json!({
         "errors": Error::ALL,
         "screens": ScreenSettings {
@@ -211,6 +306,12 @@ fn samples() -> serde_json::Value {
             SetupEdit::Remove { id: "press-1".into() },
             SetupEdit::Sign {},
         ],
+        "rules": RulesView { view: digest(), items: vec![summary, RuleSummary { id: "low-level".into(), name: "Low level".into(), state: RuleState::Draft, since_ms: None, summary: "For each tank, flag when level is below 5 %".into(), cross_site: false, waiting: false }] },
+        "rule": rule,
+        "rule_changes": [
+            RuleChange::Pause {}, RuleChange::Resume {}, RuleChange::Send { version: 2 }, RuleChange::Discard { version: 2 }, RuleChange::Restore { version: 1 }, RuleChange::Offer { sites: vec!["Dublin bottling".into()] },
+        ],
+        "rule_change": RuleChangeRequest { resource: RuleResource::Rule, candidate: Artifact { id: name("hot-tank"), digest: digest() }, change: RuleChange::Send { version: 2 } },
         "viewer": ViewerView { person: Some("engineer".into()), role: Some("operator".into()), roles: vec!["operator".into(), "viewer".into()] },
         "setup_change": SetupChange { resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },
         "review": ReviewResult::Ready(Review { digest: digest(), expires_at_ms: 5, approval_required: false }),

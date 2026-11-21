@@ -279,6 +279,13 @@ pub enum LookQuery {
     Viewer {},
     /// What the set-up form can offer: schema packs (and later packages).
     SetupChoices {},
+    /// The site's rules, bounded by the page budget.
+    Rules {},
+    /// One rule as Kyubi reads it.
+    Rule {
+        /// The rule's identity.
+        id: Name,
+    },
 }
 impl LookQuery {
     /// The page size a query asks for, so a transport can refuse one above its budget.
@@ -300,7 +307,9 @@ impl LookQuery {
             | Self::Sources {}
             | Self::SetupDraft {}
             | Self::Viewer {}
-            | Self::SetupChoices {} => None,
+            | Self::SetupChoices {}
+            | Self::Rules {}
+            | Self::Rule { .. } => None,
         }
     }
 }
@@ -394,6 +403,10 @@ pub enum LookReply {
     Viewer(ViewerView),
     /// What the set-up form can offer.
     SetupChoices(SetupChoices),
+    /// The site's rules.
+    Rules(RulesView),
+    /// One rule.
+    Rule(Box<RuleView>),
 }
 impl LookReply {
     /// Whether this reply answers `query`'s kind.
@@ -417,6 +430,8 @@ impl LookReply {
                 | (LookQuery::SetupDraft {}, Self::SetupDraft(_))
                 | (LookQuery::Viewer {}, Self::Viewer(_))
                 | (LookQuery::SetupChoices {}, Self::SetupChoices(_))
+                | (LookQuery::Rules {}, Self::Rules(_))
+                | (LookQuery::Rule { .. }, Self::Rule(_))
         )
     }
     /// Items in the reply's list or page.
@@ -436,6 +451,8 @@ impl LookReply {
             Self::UnknownWords(p) => p.items.len(),
             Self::Viewer(v) => v.roles.len(),
             Self::SetupChoices(v) => v.schemas.len(),
+            Self::Rules(v) => v.items.len(),
+            Self::Rule(v) => v.versions.len().max(v.sites.len()),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }
     }
