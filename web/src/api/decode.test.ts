@@ -27,6 +27,7 @@ describe('the engine contract', () => {
     expect(d.decode(d.unknownWords, contract.unknown_words).items[0]?.word).toBe('glorbinator');
     expect(d.decode(d.reviewResult, contract.review).digest).toBe(contract.review.value.digest);
     expect(d.decode(d.jobHandle, contract.job).id).toBe('change-1');
+    expect(contract.ask_drafts.map((draft) => d.decode(d.askDraftView, draft).state)).toEqual(['drafting', 'ready', 'failed']);
     expect(contract.setup_drafts.map((v) => d.decode(d.setupDraftView, v).draft.site_name)).toEqual([null, 'Cork packaging']);
     expect(d.decode(d.setupDraftView, contract.setup_drafts[1]).draft.changed?.by).toBe('engineer');
     expect(contract.progress.map((p) => d.decode(d.progress, p).state)).toEqual(['queued', 'running', 'complete', 'failed']);

@@ -69,7 +69,7 @@ impl kyubi_base::role::RuleAsk for Asking {
             let rule = asked.value.rule;
             Ok(kyubi_base::role::RuleDraft {
                 id: rule.value()["id"].as_str().unwrap_or_default().to_owned(),
-                cards: rules_ask::cards(rule.value(), prepared.depth()),
+                cards: rules_ask::cards(rule.value(), prepared.pack(), prepared.depth()),
                 assumptions: asked.value.assumptions,
                 provider: asked.provider,
                 file: rule.canonical_yaml()?,

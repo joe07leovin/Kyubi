@@ -16,6 +16,7 @@ import { usePreferences } from '../../components/Preferences';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { ViewTabs, type Tab } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
+import { AskDraftReview, useAskDraft } from './AskRule';
 
 const t = en.rules;
 type Filter = 'all' | 'firing' | 'running' | 'paused' | 'cross';
@@ -28,18 +29,22 @@ const fits = (rule: RuleSummary, filter: Filter) => filter === 'all' || (filter 
 export function RulesScreen() {
   const [state] = usePoll((client, signal) => client.rules(signal), 'rules');
   const [filter, setFilter] = useUrlState('filter', 'all');
+  const asking = useAskDraft();
   const [picked, setPicked] = useUrlState('rule');
   const { setAskOpen } = usePreferences();
   const attention = useAttention();
   const [tab] = useUrlState('tab', 'now');
   // The rule's own action (send, offer) is the primary one while its tab is open.
-  const headPrimary = !attention.visible && tab !== 'change' && tab !== 'sites';
+  // A draft from Ask brings its own primary (send for approval).
+  const headPrimary = !attention.visible && tab !== 'change' && tab !== 'sites' && asking.draft === null;
+  // The draft shows whether or not the site's rules are listed yet.
+  const alone = asking.draft !== null && (state.kind !== 'ready' || state.data.items.length === 0);
   return <>
     <ScreenHeader
       title={t.title}
       actions={<button type="button" className={headPrimary ? 'btn' : 'btn-2'} data-primary={headPrimary ? true : undefined} onClick={() => { setAskOpen(true); }}>{t.newByAsking}</button>}
     />
-    <Show state={state}>
+    {alone ? <AskDraftReview cards={Cards} /> : <Show state={state}>
       {(view) => {
         if (view.items.length === 0) {
           return <EmptyState text={t.none} />;
@@ -69,11 +74,12 @@ export function RulesScreen() {
                 </li>
               ))}
             </ul>
-            {chosen === null ? null : <Rule key={chosen.id} id={chosen.id} onAsk={() => { setAskOpen(true); }} />}
+            {asking.draft !== null ? <AskDraftReview cards={Cards} />
+              : chosen === null ? null : <Rule key={chosen.id} id={chosen.id} onAsk={() => { setAskOpen(true); }} />}
           </div>
         </>;
       }}
-    </Show>
+    </Show>}
   </>;
 }
 

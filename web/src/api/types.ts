@@ -165,6 +165,24 @@ export interface JobHandle {
   readonly id: string;
 }
 
+/** Where a rule draft from Ask is. */
+export type AskState = 'drafting' | 'ready' | 'failed' | 'kept';
+
+/** A rule draft from Ask: the asked sentence, the cards known so far, then checked or why not. */
+export interface AskDraftView {
+  readonly sentence: string;
+  readonly state: AskState;
+  readonly for_each: string | null;
+  readonly when: string | null;
+  readonly only_if: string | null;
+  readonly then: string | null;
+  readonly assumptions: readonly string[];
+  readonly id: string | null;
+  readonly provider: string | null;
+  readonly elapsed_ms: number;
+  readonly problem: string | null;
+}
+
 export type Progress =
   | { readonly state: 'queued' }
   | { readonly state: 'running'; readonly completed: number; readonly total: number | null }

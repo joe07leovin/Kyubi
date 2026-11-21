@@ -10,6 +10,8 @@ import type {
   EvidenceKind,
   GapView,
   JobHandle,
+  AskDraftView,
+  AskState,
   Page,
   PlantNode,
   PlantView,
@@ -252,6 +254,20 @@ export const reviewResult: Decoder<Review> = (value, path) => {
 };
 
 export const jobHandle = object<JobHandle>({ id: text });
+const askStates: readonly AskState[] = ['drafting', 'ready', 'failed', 'kept'];
+export const askDraftView = object<AskDraftView>({
+  sentence: text,
+  state: oneOf(askStates),
+  for_each: nullable(text),
+  when: nullable(text),
+  only_if: nullable(text),
+  then: nullable(text),
+  assumptions: list(text),
+  id: nullable(text),
+  provider: nullable(text),
+  elapsed_ms: count,
+  problem: nullable(text),
+});
 
 export const viewerView = object<ViewerView>({ person: nullable(text), role: nullable(text), roles: list(text) });
 

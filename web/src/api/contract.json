@@ -3,6 +3,52 @@
     "approvals": [],
     "digest": "abababababababababababababababababababababababababababababababab"
   },
+  "ask_drafts": [
+    {
+      "assumptions": [],
+      "elapsed_ms": 1200,
+      "for_each": "every pump",
+      "id": null,
+      "only_if": null,
+      "problem": null,
+      "provider": null,
+      "sentence": "For each pump, flag seal temperature above 80 degrees Celsius",
+      "state": "drafting",
+      "then": null,
+      "when": null
+    },
+    {
+      "assumptions": [
+        "Owner: operator"
+      ],
+      "elapsed_ms": 4300,
+      "for_each": "every pump",
+      "id": "hot-seal",
+      "only_if": null,
+      "problem": null,
+      "provider": "claude-sonnet",
+      "sentence": "For each pump, flag seal temperature above 80 degrees Celsius",
+      "state": "ready",
+      "then": "Raise the flag \"high seal temperature\"",
+      "when": "temperature is above 80"
+    },
+    {
+      "assumptions": [],
+      "elapsed_ms": 9000,
+      "for_each": null,
+      "id": null,
+      "only_if": null,
+      "problem": "Could not draft a checked answer. Use a kind from the site context.",
+      "provider": null,
+      "sentence": "Flag the conveyor",
+      "state": "failed",
+      "then": null,
+      "when": null
+    }
+  ],
+  "ask_sentence": {
+    "sentence": "For each pump, flag seal temperature above 80 degrees Celsius"
+  },
   "change": {
     "candidate": {
       "digest": "abababababababababababababababababababababababababababababababab",

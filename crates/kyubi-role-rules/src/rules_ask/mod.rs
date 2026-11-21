@@ -93,6 +93,10 @@ impl Prepared {
     pub(crate) fn depth(&self) -> usize {
         self.limits.document_depth
     }
+    /// The site's rules pack.
+    pub(crate) fn pack(&self) -> &Pack {
+        &self.pack
+    }
 }
 
 /// `kyubi rules draft`: draft, check and print a rule for `sentence`.
@@ -522,7 +526,11 @@ fn projected<'a>(
 }
 
 /// The cards of a checked rule: For each / When / Only if / Do, in the words of the summary.
-pub(crate) fn cards(rule: &serde_json::Value, depth: usize) -> kyubi_base::role::RuleCards {
+pub(crate) fn cards(
+    rule: &serde_json::Value,
+    pack: &Pack,
+    depth: usize,
+) -> kyubi_base::role::RuleCards {
     let scope = &rule["scope"];
     let (every, selected) = match scope.get("for_each") {
         Some(each) => ("every", each),
@@ -552,9 +560,29 @@ pub(crate) fn cards(rule: &serde_json::Value, depth: usize) -> kyubi_base::role:
         for_each: selected["kind"]
             .as_str()
             .map(|kind| format!("{every} {kind}")),
-        when: result["condition"]
-            .as_str()
-            .map(|condition| describe(condition, rule, depth)),
+        // Every number with its unit: the units the rule reads in, as the pack shows them.
+        when: result["condition"].as_str().map(|condition| {
+            let units: Vec<String> = rule["inputs"]
+                .as_object()
+                .into_iter()
+                .flat_map(|inputs| inputs.values())
+                .filter_map(|input| {
+                    let (measure, code) = (input["measure"].as_str()?, input["unit"].as_str()?);
+                    let unit = pack
+                        .resolve(code)
+                        .ok()
+                        .and_then(|(_, unit)| unit.display.clone())
+                        .unwrap_or_else(|| code.to_owned());
+                    Some(format!("{measure} in {unit}"))
+                })
+                .collect();
+            let text = describe(condition, rule, depth);
+            if units.is_empty() {
+                text
+            } else {
+                format!("{text} ({})", units.join(", "))
+            }
+        }),
         only_if: selected["where"]
             .as_str()
             .map(|filter| describe(filter, rule, depth)),
@@ -582,11 +610,18 @@ pub(crate) fn partial_cards(text: &str) -> kyubi_base::role::RuleCards {
         let at = inputs.find(&format!("\"{word}\":"))?;
         string_after(&inputs[at..], "measure")
     };
+    let unit = inputs.and_then(|i| string_after(i, "unit"));
     let condition = result.and_then(|r| string_after(r, "condition")).map(|c| {
-        c.split(' ')
+        let text = c
+            .split(' ')
             .map(|word| measure_of(word).unwrap_or(word))
             .collect::<Vec<_>>()
-            .join(" ")
+            .join(" ");
+        // A number never shows without its unit, once the unit has arrived.
+        match unit {
+            Some(unit) => format!("{text} ({unit})"),
+            None => text,
+        }
     });
     let flag = result.and_then(|r| string_after(r, "name"));
     kyubi_base::role::RuleCards {

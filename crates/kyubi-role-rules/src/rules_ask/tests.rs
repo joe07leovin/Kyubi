@@ -620,9 +620,12 @@ fn external_messages_mode_refuses_plain_http_before_reading_a_credential() {
 #[test]
 fn a_checked_rule_reads_as_four_cards() {
     let rule = answer()["rule"].clone();
-    let cards = super::cards(&rule, 32);
+    let cards = super::cards(&rule, &pack(), 32);
     assert_eq!(cards.for_each.as_deref(), Some("every pump"));
-    assert_eq!(cards.when.as_deref(), Some("temperature is above 80"));
+    assert_eq!(
+        cards.when.as_deref(),
+        Some("temperature is above 80 (temperature in degrees Celsius)")
+    );
     assert_eq!(cards.only_if, None);
     assert_eq!(
         cards.then.as_deref(),
@@ -643,7 +646,7 @@ fn cards_appear_as_the_answer_streams_in() {
     assert_eq!(seen[0], kyubi_base::role::RuleCards::default());
     let last = seen.last().unwrap();
     assert_eq!(last.for_each.as_deref(), Some("every pump"));
-    assert_eq!(last.when.as_deref(), Some("temperature > 80"));
+    assert_eq!(last.when.as_deref(), Some("temperature > 80 (Cel)"));
     assert_eq!(
         last.then.as_deref(),
         Some("Raise the flag \"high temperature\"")
