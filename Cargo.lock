@@ -2805,6 +2805,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-learning"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-mapping-csv"
 version = "0.1.0"
 dependencies = [
