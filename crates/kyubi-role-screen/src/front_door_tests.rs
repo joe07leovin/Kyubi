@@ -996,6 +996,7 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
         &config,
         &channels,
         kyubi_base::settings::bootstrap().packages,
+        &HashMap::new(),
     )
     .unwrap();
     let metadata = &profiles["source-a"];
@@ -1021,7 +1022,8 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
             views::profiles(
                 &config,
                 &channels,
-                kyubi_base::settings::bootstrap().packages
+                kyubi_base::settings::bootstrap().packages,
+                &HashMap::new()
             )
             .unwrap()["source-a"]
                 .address

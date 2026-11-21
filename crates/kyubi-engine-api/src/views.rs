@@ -392,6 +392,23 @@ pub struct ConnectionView {
     pub tags: u64,
     /// Reviewed collection intent, not observed health.
     pub enabled: bool,
+    /// The package's own picture and tags, when it brings them and they pass the checks.
+    #[serde(default)]
+    pub presentation: Option<Presentation>,
+}
+
+/// What a package brings to be recognised by: a single-colour line icon (SVG path data on a
+/// 16 x 16 grid, drawn as plain paths, never markup) and short tags (Plant, Poll, MQTT).
+/// Checked by the engine before it crosses here: path letters and numbers only, bounded sizes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Presentation {
+    /// Path data strings, each one `d` attribute.
+    #[serde(default)]
+    pub icon: Vec<String>,
+    /// Short words that group packages.
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 /// Configured output with independently observed delivery state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -752,6 +769,9 @@ pub struct AdapterChoice {
     pub version: String,
     /// The package's own setup declaration: label, what it is for, fields in order.
     pub setup: kyubi_core::connection_setup::SetupAdapter,
+    /// The package's own picture and tags, when it brings them and they pass the checks.
+    #[serde(default)]
+    pub presentation: Option<Presentation>,
 }
 impl PartialEq for AdapterChoice {
     fn eq(&self, other: &Self) -> bool {
@@ -1156,6 +1176,7 @@ mod setup_tests {
             id: "reader".into(),
             version: "1.0.0".into(),
             setup,
+            presentation: None,
         }
     }
 

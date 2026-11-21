@@ -58,6 +58,16 @@ pub(crate) struct Screens {
     pub audit_queue: NonZeroUsize,
     /// Name the mapping history records for a change made on a page.
     pub change_file: String,
+    /// Largest package card file read (its picture and tags).
+    pub card_bytes: NonZeroUsize,
+    /// Most paths in one package icon.
+    pub icon_paths: NonZeroUsize,
+    /// Longest path data in one icon path.
+    pub icon_path_bytes: NonZeroUsize,
+    /// Most tags one package shows.
+    pub tags: NonZeroUsize,
+    /// Longest tag, in characters.
+    pub tag_chars: NonZeroUsize,
     /// Optional explicit site assignment, independent of schema level names.
     #[serde(default)]
     pub site: Option<api::SiteView>,
@@ -621,6 +631,8 @@ pub(crate) struct Ports {
     next_job: AtomicU64,
     /// One writer of the set-up draft at a time: its digest check and store are one step.
     setup_draft: Mutex<()>,
+    /// Packages' checked pictures and tags, read once per package digest.
+    presentations: crate::presentation::Cache,
 }
 
 impl Ports {
@@ -681,6 +693,7 @@ impl Ports {
             jobs: Mutex::new(BTreeMap::new()),
             next_job: AtomicU64::new(1),
             setup_draft: Mutex::new(()),
+            presentations: crate::presentation::Cache::default(),
         });
         // Prepare the stored mapping once off the request path, so the first screen to open
         // does not pay for reading and checking every row. A request that arrives earlier
@@ -735,6 +748,26 @@ impl Ports {
         Ok(fresh)
     }
 
+    /// Every installed package's checked picture and tags, by digest.
+    pub(crate) fn presentations(
+        &self,
+        packages: kyubi_core::adapter::PackageLimits,
+    ) -> HashMap<String, api::Presentation> {
+        let s = &self.screens;
+        crate::presentation::all(
+            &self.config,
+            packages,
+            &self.presentations,
+            crate::presentation::Limits {
+                bytes: s.card_bytes,
+                paths: s.icon_paths,
+                path_bytes: s.icon_path_bytes,
+                tags: s.tags,
+                tag_chars: s.tag_chars,
+            },
+        )
+    }
+
     fn sources(&self, budget: api::ReadBudget) -> Result<api::SourcesView, api::Error> {
         let policy =
             kyubi_base::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
@@ -746,7 +779,8 @@ impl Ports {
         .snapshot();
         let channels =
             kyubi_base::workspace::load(&self.config).map_err(|_| api::Error::Unavailable)?;
-        let profiles = views::profiles(&self.config, &channels, policy.packages)?;
+        let shown = self.presentations(policy.packages);
+        let profiles = views::profiles(&self.config, &channels, policy.packages, &shown)?;
         let overview = self.overview(snapshot.as_ref().ok(), &channels, &profiles, budget)?;
         let snapshot = snapshot.ok();
         let mut configured = BTreeMap::new();

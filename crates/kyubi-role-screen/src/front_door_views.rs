@@ -46,6 +46,7 @@ pub(super) fn profiles(
     config: &Path,
     channels: &kyubi_base::channels::Channels,
     limits: kyubi_core::adapter::PackageLimits,
+    shown: &HashMap<String, api::Presentation>,
 ) -> Result<HashMap<String, api::ConnectionView>, api::Error> {
     let repository = kyubi_config::packages::DirectoryPackages::in_state(
         &kyubi_base::state::dir(config),
@@ -136,6 +137,7 @@ pub(super) fn profiles(
                     address,
                     tags: connection.channels.len() as u64,
                     enabled: connection.enabled,
+                    presentation: package.and_then(|p| shown.get(&p.digest).cloned()),
                 },
             )
         })

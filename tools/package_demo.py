@@ -11,10 +11,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 import runpy
+import sys
+sys.path.insert(0, str(ROOT / "tools"))
+import package_card  # noqa: E402
 value = runpy.run_path(str(ROOT / "tools/configuration.py"))["value"]
 
 
-def install(config, executable, name="demo-adapter-package"):
+def install(config, executable, name="demo-adapter-package", card=None):
     """Review and install one built package executable into the demo's state with the
     normal CLI; returns its manifest and reviewed digest. Never starts the package."""
     suffix = ".exe" if os.name == "nt" else ""
@@ -31,6 +34,9 @@ def install(config, executable, name="demo-adapter-package"):
     manifest_text = subprocess.check_output([str(executable), "--package-manifest", artifact.name,
         hashlib.sha256(contents).hexdigest(), str(len(contents))], text=True, encoding="utf-8")
     (package / "adapter.toml").write_text(manifest_text, encoding="utf-8")
+    if card is not None:
+        package_card.add(package, card)
+        manifest_text = (package / "adapter.toml").read_text(encoding="utf-8")
 
     def cli(*args):
         return subprocess.check_output([str(binary), "--config", str(config), *map(str, args)], text=True, encoding="utf-8")
@@ -49,7 +55,7 @@ def append(config, source_id, settings, channels=()):
     """
     suffix = ".exe" if os.name == "nt" else ""
     executable = Path(os.environ.get("KYUBI_DEMO_ADAPTER", ROOT / "target/debug" / ("kyubi-opcua-adapter" + suffix)))
-    manifest, digest = install(config, executable)
+    manifest, digest = install(config, executable, card=ROOT / "connectors/native-opcua/card.toml")
     defaults = {field["id"]: field.get("default", "") for field in manifest["setup"]["fields"]}
     defaults.update(settings)
     read_options = {field["id"]: field.get("default", "") for field in manifest["channel_setup"]["fields"]}

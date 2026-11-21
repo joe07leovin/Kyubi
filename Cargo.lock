@@ -2971,6 +2971,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-engine-api",
  "kyubi-front-door",
+ "kyubi-fs",
  "kyubi-mapping-csv",
  "kyubi-profiler",
  "kyubi-security",

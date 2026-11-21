@@ -309,6 +309,14 @@
       {
         "direction": "in",
         "id": "reader",
+        "presentation": {
+          "icon": [
+            "M3 3.5h10v9H3z"
+          ],
+          "tags": [
+            "Plant"
+          ]
+        },
         "setup": {
           "actions": [],
           "description": "Reads a press",
@@ -572,6 +580,15 @@
             "adapter": "independent-adapter",
             "address": "127.0.0.1:1234",
             "enabled": true,
+            "presentation": {
+              "icon": [
+                "M3 3.5h10v9H3z"
+              ],
+              "tags": [
+                "Plant",
+                "Poll"
+              ]
+            },
             "protocol": "Independent transport",
             "tags": 2,
             "version": "1.2.3"
@@ -599,6 +616,15 @@
           "adapter": "independent-adapter",
           "address": "127.0.0.1:1234",
           "enabled": true,
+          "presentation": {
+            "icon": [
+              "M3 3.5h10v9H3z"
+            ],
+            "tags": [
+              "Plant",
+              "Poll"
+            ]
+          },
           "protocol": "Independent transport",
           "tags": 2,
           "version": "1.2.3"
@@ -616,6 +642,15 @@
           "adapter": "independent-adapter",
           "address": "127.0.0.1:1234",
           "enabled": true,
+          "presentation": {
+            "icon": [
+              "M3 3.5h10v9H3z"
+            ],
+            "tags": [
+              "Plant",
+              "Poll"
+            ]
+          },
           "protocol": "Independent transport",
           "tags": 2,
           "version": "1.2.3"
@@ -633,6 +668,15 @@
           "adapter": "independent-adapter",
           "address": "127.0.0.1:1234",
           "enabled": true,
+          "presentation": {
+            "icon": [
+              "M3 3.5h10v9H3z"
+            ],
+            "tags": [
+              "Plant",
+              "Poll"
+            ]
+          },
           "protocol": "Independent transport",
           "tags": 2,
           "version": "1.2.3"
@@ -650,6 +694,15 @@
           "adapter": "independent-adapter",
           "address": "127.0.0.1:1234",
           "enabled": true,
+          "presentation": {
+            "icon": [
+              "M3 3.5h10v9H3z"
+            ],
+            "tags": [
+              "Plant",
+              "Poll"
+            ]
+          },
           "protocol": "Independent transport",
           "tags": 2,
           "version": "1.2.3"
@@ -667,6 +720,15 @@
           "adapter": "independent-adapter",
           "address": "127.0.0.1:1234",
           "enabled": true,
+          "presentation": {
+            "icon": [
+              "M3 3.5h10v9H3z"
+            ],
+            "tags": [
+              "Plant",
+              "Poll"
+            ]
+          },
           "protocol": "Independent transport",
           "tags": 2,
           "version": "1.2.3"

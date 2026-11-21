@@ -23,6 +23,7 @@ import type {
   Review,
   ScreenSettings,
   AdapterChoice,
+  Presentation,
   Direction,
   DraftConnection,
   FieldKind,
@@ -152,7 +153,8 @@ export const screenSettings = object<ScreenSettings>({
 const sourceStates: readonly SourceState[] = ['up', 'stale', 'retrying', 'stopped', 'unknown'];
 
 const siteView = object<SiteView>({ id: text, label: text, purpose: text });
-const connectionView = object<ConnectionView>({ adapter: text, version: text, protocol: text, address: nullable(text), tags: count, enabled: flag });
+const presentation = object<Presentation>({ icon: list(text), tags: list(text) });
+const connectionView = object<ConnectionView>({ adapter: text, version: text, protocol: text, address: nullable(text), tags: count, enabled: flag, presentation: nullable(presentation) });
 const destinationView = object<DestinationView>({ id: text, profile: connectionView, state: nullable(text), cause: nullable(text), at_ms: nullable(count), backlog: nullable(count) });
 const helpMap: Decoder<Readonly<Record<string, string>>> = (value, path) => {
   if (!isRecord(value)) { throw new ShapeError(path); }
@@ -314,7 +316,7 @@ const setupField = object<SetupField>({ id: text, label: text, help: text, requi
 
 export const setupChoices = object<SetupChoices>({
   schemas: list(object({ id: text, levels: list(text), example: text, in_use: flag })),
-  adapters: list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }) })),
+  adapters: list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }), presentation: nullable(presentation) })),
   collector: nullable(text),
 });
 

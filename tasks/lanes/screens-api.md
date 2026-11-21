@@ -37,10 +37,10 @@ command ledger's replay of the write log (kyubi-command); the engine API port an
 (no new protocol); the screens' settings file (config/screens.toml) for every limit.
 
 ## Build (each step pushed)
-1. Adapters. A package names a presentation file in its manifest's existing `data` map
-   (`presentation = "presentation.toml"`), listed in its inventory like every file, so it is
-   hashed, reviewed and signed with the package: `icon` (SVG path data for a 24 x 24 box,
-   single colour) and `tags`. The screen reads it beside the manifest and checks it: path data
+1. Adapters. A package names a card file in its manifest's existing `data` map
+   (`card = "card.toml"`), listed in its inventory like every file, so it is hashed, reviewed
+   and signed with the package: `icon` (SVG path data on the screens' 16 x 16 grid, single
+   colour) and `tags`. The screen reads it beside the manifest and checks it: path data
    only from the path command letters, digits, sign, dot, comma, space and exponent; at most
    `icon_bytes`; at most `tags` tags of at most `tag_chars`; anything else is dropped with a
    counted, logged reason (the card shows no icon), never an error for the screen. Shipped
@@ -100,8 +100,13 @@ log reader, package system or settings store. Any write path.
 design-system gate; the load, hostile and rebuild tests; the tutorial followed.
 
 ## Decisions taken as the safer option (reviewer: "pick the safer option and note it")
-- Icons and tags travel in a presentation file named by the manifest's existing `data` map, not
-  as new manifest fields: the manifest is a kyubi-core type that refuses unknown fields.
+- Icons and tags travel in a card file named by the manifest's existing `data` map, not as new
+  manifest fields: the manifest is a kyubi-core type that refuses unknown fields. Named `card`,
+  not `presentation`: business packages already ship a presentation.toml with another meaning.
+- Shipped adapters' cards are packed at packaging time by one helper (tools/package_card.py),
+  the way the smoke tool already adds runtime documents, so no adapter's Rust code changes; the
+  packagers (smoke tool, demo packager, the five package.ps1) call it when the connector folder
+  has a card.toml.
 - Output reconnects and gaps over 24 h stay hidden: deliveries are not sealed in the log and a
   new record kind is core work (core split). Output readings per second come from the
   acknowledged position, which is a log position.
@@ -109,3 +114,24 @@ design-system gate; the load, hostile and rebuild tests; the tutorial followed.
   any new crate is added to the architecture test's list.
 
 ## Result
+
+Step 1, adapter icons and tags (built):
+- engine API: `Presentation { icon, tags }` on AdapterChoice and ConnectionView (so on every
+  source's and output's connection view); contract samples regenerated (web/src/api/contract.json).
+- kyubi-role-screen/src/presentation.rs: reads the card through the pinned read (path, size and
+  SHA-256 from the inventory), checks it (path data letters, digits, sign, dot, comma, space,
+  exponent only; `icon_paths`, `icon_path_bytes`, `tags`, `tag_chars`, `card_bytes` in
+  config/screens.toml), caches it by package digest; anything else is dropped with a logged
+  reason and the package is still offered.
+- 27 shipped cards (connectors/*/card.toml): plant readers, push intakes, business systems,
+  outputs; one test runs every card through the same check.
+- tools/package_card.py packs a card (refuses a package packed twice, keeps existing runtime
+  documents); tools/tests/test_package_card.py; wired into the smoke tool, the demo packager and
+  the five package.ps1 (not run here: no PowerShell in this container; the reviewer's laptop).
+- Web: the cards show the package's picture and tags and the search finds packages by tag; the
+  site's boxes and the set-up rows show the package's picture.
+- Tests: `a_package_shows_its_own_picture_and_tags_and_an_unsafe_one_shows_none` (installs a
+  package with a card through the real store), `hostile_cards_are_dropped_with_a_reason`,
+  `every_shipped_card_passes_the_checks`, web_contract samples; kyubi-role-screen,
+  kyubi-engine-api, kyubi-front-door all tests pass; Vitest 26 files, 170 passed | 4 skipped
+  plus the new card assertions; lint and tsc clean; tools suite 71 run, 0 failed.

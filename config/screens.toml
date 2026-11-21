@@ -15,3 +15,10 @@ cell_bytes = 256
 change_file = "kyubi-web.csv"
 # Access records waiting to be sealed; a full queue refuses the call.
 audit_queue = 1024
+# A package's picture and tags (its card file, card.toml): the file's size, the icon's paths and
+# their length, and the tags' number and length. Anything beyond is dropped, never shown.
+card_bytes = 4096
+icon_paths = 8
+icon_path_bytes = 1024
+tags = 6
+tag_chars = 24

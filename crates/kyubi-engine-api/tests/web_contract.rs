@@ -38,6 +38,10 @@ fn samples() -> serde_json::Value {
         address: Some("127.0.0.1:1234".into()),
         tags: 2,
         enabled: true,
+        presentation: Some(Presentation {
+            icon: vec!["M3 3.5h10v9H3z".into()],
+            tags: vec!["Plant".into(), "Poll".into()],
+        }),
     };
     let overview = SiteOverview {
         site: Some(SiteView {
@@ -199,7 +203,7 @@ fn samples() -> serde_json::Value {
                 {"id": "mode", "label": "Mode", "help": "", "required": false, "max_bytes": 8, "kind": {"type": "choice", "options": [{"value": "a", "label": "A"}]}},
                 {"id": "password", "label": "Password", "help": "", "required": false, "max_bytes": 64, "kind": {"type": "reference"}}
             ]
-        })).unwrap() }], collector: Some("edge-1".into()) },
+        })).unwrap(), presentation: Some(Presentation { icon: vec!["M3 3.5h10v9H3z".into()], tags: vec!["Plant".into()] }) }], collector: Some("edge-1".into()) },
         "setup_edits": [
             SetupEdit::SiteName { name: "Cork packaging".into() },
             SetupEdit::Schema { pack: "isa95".into() },

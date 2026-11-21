@@ -178,6 +178,26 @@ impl Plant {
             address: Some("127.0.0.1".into()),
             tags: tags as u64,
             enabled,
+            presentation: Some(Self::presentation(true)),
+        }
+    }
+    /// The simulated packages' own picture and tags (EXAMPLE data, as a package brings it).
+    fn presentation(reads: bool) -> Presentation {
+        Presentation {
+            icon: if reads {
+                vec!["M3 3.5h10v9H3z".into(), "M5.5 6h5M5.5 8h5M5.5 10h3".into()]
+            } else {
+                vec![
+                    "M2.5 8h8".into(),
+                    "M8 5l3 3-3 3".into(),
+                    "M12.5 3.5v9".into(),
+                ]
+            },
+            tags: if reads {
+                vec!["Plant".into(), "Poll".into()]
+            } else {
+                vec!["Business".into(), "MQTT".into()]
+            },
         }
     }
     fn overview(&self, state: &State) -> SiteOverview {
@@ -884,6 +904,7 @@ impl Plant {
                 id: id.into(),
                 version: "1.0.0".into(),
                 setup: Self::fixture_setup(id, label, description),
+                presentation: Some(Self::presentation(direction == Direction::In)),
             })
             .collect(),
             collector: Some("simulated-edge".into()),

@@ -259,11 +259,15 @@ export interface SetupField {
   readonly default: string | null;
 }
 
+/** A package's own picture (path data on a 16 grid, checked by the engine) and its tags. */
+export interface Presentation { readonly icon: readonly string[]; readonly tags: readonly string[] }
+
 export interface AdapterChoice {
   readonly direction: Direction;
   readonly id: string;
   readonly version: string;
   readonly setup: { readonly label: string; readonly description: string; readonly fields: readonly SetupField[] };
+  readonly presentation: Presentation | null;
 }
 
 export interface SetupChoices {
@@ -361,7 +365,7 @@ export interface RuntimeView {
 }
 
 export interface SiteView { readonly id: string; readonly label: string; readonly purpose: string }
-export interface ConnectionView { readonly adapter: string; readonly version: string; readonly protocol: string; readonly address: string | null; readonly tags: number; readonly enabled: boolean }
+export interface ConnectionView { readonly adapter: string; readonly version: string; readonly protocol: string; readonly address: string | null; readonly tags: number; readonly enabled: boolean; readonly presentation: Presentation | null }
 export interface DestinationView { readonly id: string; readonly profile: ConnectionView; readonly state: string | null; readonly cause: string | null; readonly at_ms: number | null; readonly backlog: number | null }
 export interface SiteOverview { readonly command_help: Readonly<Record<string, string>>; readonly site: SiteView | null; readonly collector: string; readonly runtimes: number; readonly needs_naming: number; readonly named: number; readonly assets: number; readonly missing: number; readonly log_bytes: number | null; readonly capacity_bytes: number | null; readonly storage_at_ms: number | null; readonly outputs: readonly DestinationView[]; readonly outputs_not_shown: number }
 export interface MeasureView { readonly tag: TagRef; readonly measure: string; readonly kind: string | null; readonly unit: string | null; readonly reading: ReadingView | null }

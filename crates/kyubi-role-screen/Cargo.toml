@@ -17,6 +17,8 @@ kyubi-core.workspace = true
 kyubi-profiler.workspace = true
 kyubi-trend.workspace = true
 kyubi-wal.workspace = true
+# Pinned reads of package documents (a package's card file).
+kyubi-fs.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 kyubi-config.workspace = true

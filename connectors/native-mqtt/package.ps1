@@ -45,5 +45,11 @@ try {
 $null = New-Item -ItemType Directory -Path $destination
 Copy-Item -LiteralPath $binary.FullName -Destination (Join-Path $destination $artifact)
 [IO.File]::WriteAllText((Join-Path $destination 'adapter.toml'), $text, (New-Object Text.UTF8Encoding($false)))
+# The package's card (picture and tags for the screens), packed as one more reviewed document.
+$card = Join-Path $PSScriptRoot 'card.toml'
+if (Test-Path -LiteralPath $card) {
+    & python (Join-Path $PSScriptRoot '..\..\tools\package_card.py') $destination $card
+    if ($LASTEXITCODE) { throw 'Could not pack the card' }
+}
 Write-Output "Created native package: $destination"
 Write-Output 'Exact artifact bytes still require repository review and explicit installation.'
