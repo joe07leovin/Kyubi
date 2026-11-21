@@ -30,7 +30,7 @@ impl Cluster {
             cluster.create_topic("evidence", 1, 1).unwrap();
             cluster
                 .create_topic(
-                    &kyubi_sink_process::context_publication::Layout::load("layout.toml")
+                    &kyubi_sink_context::publication::Layout::load("layout.toml")
                         .unwrap()
                         .stream,
                     1,
@@ -211,7 +211,7 @@ async fn keyed_context_uses_the_same_confirmed_delivery_and_replay_contract() {
         ClientConfig, Message, Offset, TopicPartitionList,
         consumer::{BaseConsumer, Consumer},
     };
-    let layout = kyubi_sink_process::context_publication::Layout::load("layout.toml").unwrap();
+    let layout = kyubi_sink_context::publication::Layout::load("layout.toml").unwrap();
     let consumer: BaseConsumer = ClientConfig::new()
         .set("bootstrap.servers", &installed.cluster.brokers)
         .set("group.id", "context-readback")

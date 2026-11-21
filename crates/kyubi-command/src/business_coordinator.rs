@@ -2,13 +2,13 @@
 mod execution;
 use crate::journal::{Journal, Projection, next_head};
 use crate::{CommandState, CoordinatorError, LedgerLimits, Receipt};
-use kyubi_core::TimestampMs;
-use kyubi_core::business_action::{
+use kyubi_business::business_action::{
     BusinessActionPolicy, BusinessActionRequest, BusinessActionReview,
 };
-use kyubi_core::business_action_audit::BusinessActionAudit;
-use kyubi_core::business_execution::BusinessEvidence;
-use kyubi_core::command::CommandId;
+use kyubi_business::business_action_audit::BusinessActionAudit;
+use kyubi_business::business_execution::{BusinessEvidence, BusinessExecutionRecord};
+use kyubi_command_contract::command::CommandId;
+use kyubi_core::TimestampMs;
 use kyubi_core::{
     ActorId, ChainHead, Envelope, LogId, LogKind, LogStore, Record, RecordRef, SeqId,
 };
@@ -39,7 +39,7 @@ struct Ledger {
     entries: HashMap<CommandId, Entry>,
     roots: HashMap<SeqId, CommandId>,
     limits: LedgerLimits,
-    active: HashMap<kyubi_core::business_action::BusinessTarget, CommandId>,
+    active: HashMap<kyubi_business::business_action::BusinessTarget, CommandId>,
     parameter_bytes: usize,
     parameter_budget: usize,
 }
@@ -73,16 +73,18 @@ impl Projection for Ledger {
     }
     fn apply(&mut self, envelope: &Envelope) -> Result<(), CoordinatorError> {
         let head = next_head(&self.log, self.head, envelope)?;
-        if let Record::BusinessExecution(event) = envelope.record() {
-            self.execution(envelope, event)?;
+        let unreadable = || CoordinatorError::InvalidHistory("unreadable business record");
+        if let Some(event) = envelope.open::<BusinessExecutionRecord>() {
+            self.execution(envelope, &event.map_err(|_| unreadable())?)?;
             self.head = Some(head);
             return Ok(());
         }
-        let Record::BusinessActionAudit(audit) = envelope.record() else {
+        let Some(audit) = envelope.open::<BusinessActionAudit>() else {
             return Err(CoordinatorError::InvalidHistory(
                 "non-business record in business journal",
             ));
         };
+        let audit = audit.map_err(|_| unreadable())?;
         let at = RecordRef {
             log: self.log.clone(),
             seq: envelope.id(),
@@ -175,7 +177,7 @@ impl<L: LogStore> BusinessCoordinator<L> {
     /// Aggregate retained parameters default to the shared business payload bound.
     /// Use an explicit budget when the deployment needs more retained data.
     pub async fn open(store: L, limits: LedgerLimits) -> Result<Self, CoordinatorError> {
-        Self::open_bounded(store, limits, kyubi_core::business::MAX_PAYLOAD_BYTES).await
+        Self::open_bounded(store, limits, kyubi_core::submission::MAX_PAYLOAD_BYTES).await
     }
     /// Opens with deployment-configured identity and aggregate parameter bounds.
     /// Replays exceeding either bound fail closed without evicting old identities.
@@ -231,9 +233,11 @@ impl<L: LogStore> BusinessCoordinator<L> {
         }
         let id = request.id().clone();
         self.journal
-            .commit(Record::BusinessActionAudit(BusinessActionAudit::requested(
-                request,
-            )))
+            .commit(
+                Record::of(&BusinessActionAudit::requested(request)).map_err(|_| {
+                    CoordinatorError::InvalidHistory("business record does not encode")
+                })?,
+            )
             .await?;
         self.receipt(&id, false)
     }
@@ -270,7 +274,11 @@ impl<L: LogStore> BusinessCoordinator<L> {
             gateway,
         )?;
         self.journal
-            .commit(Record::BusinessActionAudit(decision))
+            .commit(
+                Record::of(&decision).map_err(|_| {
+                    CoordinatorError::InvalidHistory("business record does not encode")
+                })?,
+            )
             .await?;
         self.receipt(id, false)
     }

@@ -54,3 +54,12 @@ impl MonoNs {
         self.0
     }
 }
+
+/// A half-open span of source time: `start` included, `end` excluded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TimeSpan {
+    /// First millisecond in the span.
+    pub start: TimestampMs,
+    /// First millisecond after the span.
+    pub end: TimestampMs,
+}

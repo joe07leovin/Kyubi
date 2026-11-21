@@ -1,11 +1,8 @@
 //! Log records: what an envelope carries.
 
-use crate::command::CommandAudit;
-use crate::context_audit::MappingChange;
 use crate::encoding::{Decoder, Encoder};
 use crate::error::DecodeError;
 use crate::gap::DataGap;
-use crate::gap_recovery::GapRecovery;
 use crate::log::RecordRef;
 use crate::reading::RawReading;
 
@@ -25,33 +22,6 @@ text_id!(
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum RecordType {
-    /// Frozen rules Tick record.
-    Tick = 18,
-    /// Frozen rules RuleResult record.
-    RuleResult = 19,
-    /// Frozen rules RuleSkip record.
-    RuleSkip = 20,
-    /// Frozen rules RuleHealth record.
-    RuleHealth = 21,
-    /// Frozen rules IncidentEvent record.
-    IncidentEvent = 22,
-    /// Frozen rules ActionRequest record.
-    ActionRequest = 23,
-    /// Frozen rules ActionRetraction record.
-    ActionRetraction = 24,
-    /// Frozen rules BudgetSummary record.
-    BudgetSummary = 25,
-    /// Frozen rules RuleCheckpoint record.
-    RuleCheckpoint = 26,
-    /// Frozen rules RuleDefinition record.
-    RuleDefinition = 27,
-    /// Frozen rules BindingDefinition record.
-    BindingDefinition = 28,
-    /// Frozen rules SettingsRevision record.
-    SettingsRevision = 29,
-    /// Frozen rules RulesPackRevision record.
-    RulesPackRevision = 30,
-
     /// A reading as received.
     RawPayload = 1,
     /// A span with no valid data.
@@ -60,35 +30,12 @@ pub enum RecordType {
     CheckResult = 3,
     /// A logical invalidation of an earlier record.
     Tombstone = 4,
-    /// A stored mapping import (the mapping log).
-    MappingChange = 5,
-    /// The close of a gap after a backfill attempt (ADR 0015; the raw log).
-    GapRecovery = 6,
-    /// A stored mapping import that names the bundle it activated (the mapping log; type 5 plus provenance).
-    MappingChangeProvenance = 7,
-    /// The close of a gap after a backfill attempt, with what dedupe saw (ADR 0002 amendment 8; type 6 plus the summary).
-    GapRecoveryDedupe = 8,
-    /// Command request or review outcome in the write log (ADR 0002 amendment 9).
-    CommandAudit = 9,
-    /// Durable command execution/ownership and refused ingress.
-    CommandExecution = 10,
     /// Runtime snapshot selection/rejection in the raw log.
     RuntimeConfig = 11,
     /// Source origin/epoch and drained worker lifecycle.
     SourceLifecycle = 12,
-    /// Exact submitted business entity in the raw chain.
-    BusinessObservation = 13,
-    /// Business action request or review decision in the write chain.
-    BusinessActionAudit = 14,
-    /// Business resource claims, native outcomes and independent confirmation.
-    BusinessExecution = 15,
     /// Durable source replay boundary, sealed with its batch.
     SourcePosition = 16,
-    /// Confirmed context snapshot in the sealed delivery chain.
-    ContextSnapshot = 17,
-    /// An entrance's decision on one call, in the access log. 18 to 63 belong to the rules
-    /// contract (31 to 63 reserved); the context lane continues at 65.
-    AccessAudit = 64,
     /// Immutable translation table selected for subsequent readings.
     TranslationTableRevision = 65,
 }
@@ -106,33 +53,9 @@ impl RecordType {
             2 => Some(Self::DataGap),
             3 => Some(Self::CheckResult),
             4 => Some(Self::Tombstone),
-            5 => Some(Self::MappingChange),
-            6 => Some(Self::GapRecovery),
-            7 => Some(Self::MappingChangeProvenance),
-            8 => Some(Self::GapRecoveryDedupe),
-            9 => Some(Self::CommandAudit),
-            10 => Some(Self::CommandExecution),
             11 => Some(Self::RuntimeConfig),
             12 => Some(Self::SourceLifecycle),
-            13 => Some(Self::BusinessObservation),
-            14 => Some(Self::BusinessActionAudit),
-            15 => Some(Self::BusinessExecution),
             16 => Some(Self::SourcePosition),
-            17 => Some(Self::ContextSnapshot),
-            18 => Some(Self::Tick),
-            19 => Some(Self::RuleResult),
-            20 => Some(Self::RuleSkip),
-            21 => Some(Self::RuleHealth),
-            22 => Some(Self::IncidentEvent),
-            23 => Some(Self::ActionRequest),
-            24 => Some(Self::ActionRetraction),
-            25 => Some(Self::BudgetSummary),
-            26 => Some(Self::RuleCheckpoint),
-            27 => Some(Self::RuleDefinition),
-            28 => Some(Self::BindingDefinition),
-            29 => Some(Self::SettingsRevision),
-            30 => Some(Self::RulesPackRevision),
-            64 => Some(Self::AccessAudit),
             65 => Some(Self::TranslationTableRevision),
 
             _ => None,
@@ -214,14 +137,8 @@ impl TombstoneReason {
 pub enum Record {
     /// Translation table boundary; subsequent readings use this digest.
     TranslationTableRevision(crate::translation::TranslationTableRevision),
-    /// Frozen rules and definitions evidence; never belongs in the raw log.
-    Rules(crate::rules::RulesRecord),
-    /// Complete confirmed context with its mapping revision and effective time.
-    ContextSnapshot(crate::context_rows::Snapshot),
     /// Host-bound replay boundary.
     SourcePosition(crate::source_position::SourcePosition),
-    /// An entrance's decision on one call.
-    AccessAudit(crate::access_audit::AccessAudit),
     /// A reading exactly as received.
     RawPayload(RawReading),
     /// Possible loss between neighbouring sealed readings of a channel, by order.
@@ -256,27 +173,42 @@ pub enum Record {
         /// Free-text explanation for auditors.
         note: String,
     },
-    /// A mapping import that stored a new mapping: who, when, what changed (the mapping log).
-    MappingChange(MappingChange),
-    /// Closes an earlier `DataGap` after a backfill: what was recovered, and how it ended.
-    GapRecovery(GapRecovery),
-    /// A command request or approval/refusal; never a sensor measurement.
-    CommandAudit(CommandAudit),
-    /// Execution intent, outcome, normal-source confirmation or refused input.
-    CommandExecution(crate::command_execution::CommandExecutionRecord),
     /// Audited runtime configuration transition.
     RuntimeConfig(crate::runtime_config::RuntimeConfigChange),
     /// Source worker lifecycle, sealed in the raw chain.
     SourceLifecycle(crate::source_lifecycle::SourceLifecycle),
-    /// Business source entity, distinct from sensor readings.
-    BusinessObservation(crate::business::BusinessObservation),
-    /// Business action request or independently approved/refused decision.
-    BusinessActionAudit(crate::business_action_audit::BusinessActionAudit),
-    /// Business execution lifecycle in its separately owned write chain.
-    BusinessExecution(crate::business_execution::BusinessExecutionRecord),
+    /// A kind this build does not read: verified, kept and copied unchanged, never dropped.
+    Unknown(UnknownRecord),
+}
+
+/// A record of a kind this build does not read, kept as its exact sealed bytes.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct UnknownRecord {
+    kind: crate::Kind,
+    body: Vec<u8>,
+}
+
+impl UnknownRecord {
+    /// The kind its frame names.
+    pub fn kind(&self) -> &crate::Kind {
+        &self.kind
+    }
+
+    /// The body exactly as sealed.
+    pub fn body(&self) -> &[u8] {
+        &self.body
+    }
+
+    /// Splits off what follows the first `len` bytes of the body.
+    pub(crate) fn split_off(&mut self, len: usize) -> Vec<u8> {
+        self.body.split_off(len)
+    }
 }
 
 impl Record {
+    /// The kinds the core opens itself, beside readings and gaps: a check and a tombstone.
+    pub const NAMES: &'static [&'static str] = &["CheckResult", "Tombstone"];
+
     /// Bytes this record takes in the canonical encoding (ADR 0002). An
     /// envelope's storage form adds 80 bytes: id, `prev_hash` and hash.
     pub fn encoded_len(&self) -> usize {
@@ -285,44 +217,88 @@ impl Record {
         enc.into_bytes().len()
     }
 
-    /// Returns the kind of this record.
-    pub fn kind(&self) -> RecordType {
-        match self {
+    /// The record for `value`, sealed as its own kind: a built-in kind becomes its variant, any
+    /// other kind is kept as its bytes for its owner to open.
+    ///
+    /// # Errors
+    /// Its owner refuses `value`, its kind name is unusable, or its body does not read back.
+    pub fn of<T: crate::RecordKind>(value: &T) -> Result<Self, DecodeError> {
+        value
+            .check()
+            .map_err(|reason| crate::ValueError::RefusedByOwner {
+                kind: value.name().into(),
+                reason,
+            })?;
+        let mut enc = Encoder::default();
+        value.kind()?.encode(&mut enc);
+        value.encode_body(&mut enc);
+        let bytes = enc.into_bytes();
+        let mut dec = Decoder::new(&bytes);
+        let record = Record::decode(&mut dec, 0)?;
+        dec.finish()?;
+        Ok(record)
+    }
+
+    /// Opens the record as `T`, decoded by `T` alone; `None` when the kind is not one of `T`'s.
+    pub fn open<T: crate::RecordKind>(&self) -> Option<Result<T, DecodeError>> {
+        let kind = self.kind();
+        let name = kind.name()?;
+        if !T::NAMES.contains(&name) {
+            return None;
+        }
+        let version = match &kind {
+            crate::Kind::Named(named) => named.version(),
+            crate::Kind::Code(_) => T::VERSION,
+        };
+        let mut body = Encoder::default();
+        self.encode(&mut body);
+        let body = body.into_bytes();
+        let mut dec = Decoder::new(&body);
+        Some(
+            crate::Kind::decode(&mut dec)
+                .and_then(|_| T::decode_body(name, version, &mut dec))
+                .and_then(|value| dec.finish().map(|()| value)),
+        )
+    }
+
+    /// Returns the kind of this record, as its frame names it.
+    pub fn kind(&self) -> crate::Kind {
+        match self.built_in() {
+            Ok(kind) => crate::Kind::Code(kind.code()),
+            Err(unknown) => unknown.kind.clone(),
+        }
+    }
+
+    /// The built-in record type, or `None` for a kind this build does not read.
+    pub fn record_type(&self) -> Option<RecordType> {
+        self.built_in().ok()
+    }
+
+    fn built_in(&self) -> Result<RecordType, &UnknownRecord> {
+        Ok(match self {
+            Record::Unknown(unknown) => return Err(unknown),
             Record::TranslationTableRevision(_) => RecordType::TranslationTableRevision,
-            Record::Rules(v) => v.kind(),
-            Record::ContextSnapshot(_) => RecordType::ContextSnapshot,
             Record::SourcePosition(_) => RecordType::SourcePosition,
-            Record::AccessAudit(_) => RecordType::AccessAudit,
             Record::RawPayload(_) => RecordType::RawPayload,
             Record::DataGap(_) => RecordType::DataGap,
             Record::CheckResult { .. } => RecordType::CheckResult,
             Record::Tombstone { .. } => RecordType::Tombstone,
-            Record::MappingChange(c) if c.provenance.is_some() => {
-                RecordType::MappingChangeProvenance
-            }
-            Record::MappingChange(_) => RecordType::MappingChange,
-            Record::GapRecovery(r) if r.dedupe.is_some() => RecordType::GapRecoveryDedupe,
-            Record::GapRecovery(_) => RecordType::GapRecovery,
-            Record::CommandAudit(_) => RecordType::CommandAudit,
-            Record::CommandExecution(_) => RecordType::CommandExecution,
             Record::RuntimeConfig(_) => RecordType::RuntimeConfig,
             Record::SourceLifecycle(_) => RecordType::SourceLifecycle,
-            Record::BusinessObservation(_) => RecordType::BusinessObservation,
-            Record::BusinessActionAudit(_) => RecordType::BusinessActionAudit,
-            Record::BusinessExecution(_) => RecordType::BusinessExecution,
-        }
+        })
     }
 
     pub(crate) fn encode(&self, enc: &mut Encoder) {
-        enc.u8(self.kind().code());
+        use crate::RecordKind;
+        self.kind().encode(enc);
         match self {
-            Record::TranslationTableRevision(value) => value.encode(enc),
-            Record::Rules(value) => value.encode(enc),
-            Record::ContextSnapshot(value) => value.encode(enc),
-            Record::SourcePosition(value) => value.encode(enc),
-            Record::AccessAudit(value) => value.encode(enc),
-            Record::RawPayload(reading) => reading.encode(enc),
-            Record::DataGap(gap) => gap.encode(enc),
+            Record::Unknown(unknown) => {
+                enc.raw(&unknown.body);
+            }
+            Record::TranslationTableRevision(value) => value.encode_body(enc),
+            Record::SourcePosition(value) => value.encode_body(enc),
+            Record::RawPayload(reading) => reading.encode_body(enc),
+            Record::DataGap(gap) => gap.encode_body(enc),
             Record::CheckResult {
                 subject,
                 check,
@@ -340,58 +316,30 @@ impl Record {
                 subject.encode(enc);
                 enc.u8(reason.code()).text(actor.as_str()).text(note);
             }
-            Record::MappingChange(change) => change.encode(enc),
-            Record::GapRecovery(recovery) => recovery.encode(enc),
-            Record::CommandAudit(audit) => audit.encode(enc),
-            Record::CommandExecution(audit) => audit.encode(enc),
-            Record::RuntimeConfig(audit) => audit.encode(enc),
-            Record::SourceLifecycle(audit) => audit.encode(enc),
-            Record::BusinessObservation(value) => value.encode(enc),
-            Record::BusinessActionAudit(value) => value.encode(enc),
-            Record::BusinessExecution(value) => value.encode(enc),
+            Record::RuntimeConfig(audit) => audit.encode_body(enc),
+            Record::SourceLifecycle(audit) => audit.encode_body(enc),
         }
     }
 
-    pub(crate) fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let record = match dec.code("record type", RecordType::from_code)? {
-            kind @ (RecordType::Tick
-            | RecordType::RuleResult
-            | RecordType::RuleSkip
-            | RecordType::RuleHealth
-            | RecordType::IncidentEvent
-            | RecordType::ActionRequest
-            | RecordType::ActionRetraction
-            | RecordType::BudgetSummary
-            | RecordType::RuleCheckpoint
-            | RecordType::RuleDefinition
-            | RecordType::BindingDefinition
-            | RecordType::SettingsRevision
-            | RecordType::RulesPackRevision) => {
-                Record::Rules(crate::rules::RulesRecord::decode(kind, dec)?)
+    /// Reads a record whose frame ends `tail` bytes before the input does. A kind this build
+    /// does not read keeps everything up to there as its body.
+    pub(crate) fn decode(dec: &mut Decoder<'_>, tail: usize) -> Result<Self, DecodeError> {
+        let kind = crate::Kind::decode(dec)?;
+        let Some(built_in) = kind.record_type() else {
+            let body = dec.all_but(tail)?.to_vec();
+            return Ok(Record::Unknown(UnknownRecord { kind, body }));
+        };
+        let name = kind.name().unwrap_or_default();
+        fn body<T: crate::RecordKind>(name: &str, dec: &mut Decoder<'_>) -> Result<T, DecodeError> {
+            T::decode_body(name, T::VERSION, dec)
+        }
+        let record = match built_in {
+            RecordType::SourcePosition => Record::SourcePosition(body(name, dec)?),
+            RecordType::TranslationTableRevision => {
+                Record::TranslationTableRevision(body(name, dec)?)
             }
-            RecordType::BusinessExecution => Record::BusinessExecution(
-                crate::business_execution::BusinessExecutionRecord::decode(dec)?,
-            ),
-            RecordType::BusinessActionAudit => Record::BusinessActionAudit(
-                crate::business_action_audit::BusinessActionAudit::decode(dec)?,
-            ),
-            RecordType::BusinessObservation => {
-                Record::BusinessObservation(crate::business::BusinessObservation::decode(dec)?)
-            }
-            RecordType::ContextSnapshot => {
-                Record::ContextSnapshot(crate::context_rows::Snapshot::decode(dec)?)
-            }
-            RecordType::SourcePosition => {
-                Record::SourcePosition(crate::source_position::SourcePosition::decode(dec)?)
-            }
-            RecordType::AccessAudit => {
-                Record::AccessAudit(crate::access_audit::AccessAudit::decode(dec)?)
-            }
-            RecordType::TranslationTableRevision => Record::TranslationTableRevision(
-                crate::translation::TranslationTableRevision::decode(dec)?,
-            ),
-            RecordType::RawPayload => Record::RawPayload(RawReading::decode(dec)?),
-            RecordType::DataGap => Record::DataGap(DataGap::decode(dec)?),
+            RecordType::RawPayload => Record::RawPayload(body(name, dec)?),
+            RecordType::DataGap => Record::DataGap(body(name, dec)?),
             RecordType::CheckResult => Record::CheckResult {
                 subject: RecordRef::decode(dec)?,
                 check: CheckId::new(dec.text()?)?,
@@ -403,22 +351,8 @@ impl Record {
                 actor: ActorId::new(dec.text()?)?,
                 note: dec.text()?.to_owned(),
             },
-            RecordType::MappingChange => Record::MappingChange(MappingChange::decode(dec, false)?),
-            RecordType::MappingChangeProvenance => {
-                Record::MappingChange(MappingChange::decode(dec, true)?)
-            }
-            RecordType::GapRecovery => Record::GapRecovery(GapRecovery::decode(dec, false)?),
-            RecordType::GapRecoveryDedupe => Record::GapRecovery(GapRecovery::decode(dec, true)?),
-            RecordType::CommandAudit => Record::CommandAudit(CommandAudit::decode(dec)?),
-            RecordType::SourceLifecycle => {
-                Record::SourceLifecycle(crate::source_lifecycle::SourceLifecycle::decode(dec)?)
-            }
-            RecordType::RuntimeConfig => {
-                Record::RuntimeConfig(crate::runtime_config::RuntimeConfigChange::decode(dec)?)
-            }
-            RecordType::CommandExecution => Record::CommandExecution(
-                crate::command_execution::CommandExecutionRecord::decode(dec)?,
-            ),
+            RecordType::SourceLifecycle => Record::SourceLifecycle(body(name, dec)?),
+            RecordType::RuntimeConfig => Record::RuntimeConfig(body(name, dec)?),
         };
         Ok(record)
     }
@@ -442,25 +376,12 @@ mod tests {
                 RecordType::DataGap,
                 RecordType::CheckResult,
                 RecordType::Tombstone,
-                RecordType::MappingChange,
-                RecordType::GapRecovery,
-                RecordType::MappingChangeProvenance,
-                RecordType::GapRecoveryDedupe,
-                RecordType::CommandAudit,
-                RecordType::CommandExecution,
                 RecordType::RuntimeConfig,
                 RecordType::SourceLifecycle,
-                RecordType::BusinessObservation,
-                RecordType::BusinessActionAudit,
-                RecordType::BusinessExecution,
                 RecordType::SourcePosition,
-                RecordType::ContextSnapshot,
-                RecordType::AccessAudit,
             ]
             .map(RecordType::code),
-            [
-                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 64
-            ]
+            [1, 2, 3, 4, 11, 12, 16]
         );
         assert_eq!(
             [CheckOutcome::Pass, CheckOutcome::Flagged].map(CheckOutcome::code),
@@ -479,40 +400,16 @@ mod tests {
     }
 
     /// Every record kind. The match below does not compile until a new kind is listed here.
-    const EVERY_RECORD_TYPE: [RecordType; 32] = {
+    const EVERY_RECORD_TYPE: [RecordType; 8] = {
         use RecordType::*;
         [
             RawPayload,
             DataGap,
             CheckResult,
             Tombstone,
-            MappingChange,
-            GapRecovery,
-            MappingChangeProvenance,
-            GapRecoveryDedupe,
-            CommandAudit,
-            CommandExecution,
             RuntimeConfig,
             SourceLifecycle,
-            BusinessObservation,
-            BusinessActionAudit,
-            BusinessExecution,
             SourcePosition,
-            ContextSnapshot,
-            Tick,
-            RuleResult,
-            RuleSkip,
-            RuleHealth,
-            IncidentEvent,
-            ActionRequest,
-            ActionRetraction,
-            BudgetSummary,
-            RuleCheckpoint,
-            RuleDefinition,
-            BindingDefinition,
-            SettingsRevision,
-            RulesPackRevision,
-            AccessAudit,
             TranslationTableRevision,
         ]
     };
@@ -523,33 +420,9 @@ mod tests {
             | DataGap
             | CheckResult
             | Tombstone
-            | MappingChange
-            | GapRecovery
-            | MappingChangeProvenance
-            | GapRecoveryDedupe
-            | CommandAudit
-            | CommandExecution
             | RuntimeConfig
             | SourceLifecycle
-            | BusinessObservation
-            | BusinessActionAudit
-            | BusinessExecution
             | SourcePosition
-            | ContextSnapshot
-            | Tick
-            | RuleResult
-            | RuleSkip
-            | RuleHealth
-            | IncidentEvent
-            | ActionRequest
-            | ActionRetraction
-            | BudgetSummary
-            | RuleCheckpoint
-            | RuleDefinition
-            | BindingDefinition
-            | SettingsRevision
-            | RulesPackRevision
-            | AccessAudit
             | TranslationTableRevision => true,
         }
     }
@@ -574,8 +447,7 @@ mod tests {
             EVERY_RECORD_TYPE.len(),
             "from_code knows a code no kind owns"
         );
-        // The rules contract owns 18 to 63; the access record is 64.
-        assert_eq!(RecordType::AccessAudit.code(), 64);
+        // The rules contract owns 18 to 63; the access record (64) belongs to the context crate.
         for code in 31..=63 {
             assert_eq!(
                 RecordType::from_code(code),
@@ -646,7 +518,7 @@ mod tests {
                 assert_eq!(v.code(), code);
             }
         }
-        assert_eq!((1..=6).filter_map(RecordType::from_code).count(), 6);
+        assert_eq!((1..=6).filter_map(RecordType::from_code).count(), 4);
         assert_eq!((1..=2).filter_map(CheckOutcome::from_code).count(), 2);
         assert_eq!((1..=4).filter_map(TombstoneReason::from_code).count(), 4);
         assert_eq!(RecordType::from_code(0), None);

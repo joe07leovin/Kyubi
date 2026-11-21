@@ -14,8 +14,9 @@ use anyhow::{Context as _, anyhow};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_core::{
     Alarm, AlarmSink, ChannelId, DataGap, Envelope, GapCause, PayloadEncoding, QualityClass,
-    Record, RecoveryOutcome, SeqId, SourceChannel, TimestampMs,
+    Record, SeqId, SourceChannel, TimestampMs,
 };
+use kyubi_history_contract::RecoveryOutcome;
 
 use kyubi_wal::names::MANIFEST_FILE;
 use kyubi_wal::{LogMode, Manifest, OpenError, WalConfig, WalReader, open_read_only};
@@ -46,7 +47,7 @@ pub struct Selection {
 }
 
 /// Runs `kyubi read` on the terminal.
-pub fn read(config: &Path, args: &ReadArgs) -> anyhow::Result<()> {
+pub fn read(config: &Path, args: &ReadArgs, owners: &kyubi_core::KindOwners) -> anyhow::Result<()> {
     let settings = crate::settings::effective(config)?;
     let policy = settings.presentation;
     let history = args.mapping_history;
@@ -61,7 +62,7 @@ pub fn read(config: &Path, args: &ReadArgs) -> anyhow::Result<()> {
             dir.display()
         ));
     }
-    let reader = open_with_policy(&dir, settings.storage)?;
+    let reader = open_with_policy(&dir, settings.storage, owners)?;
     let names = if history {
         Names::default()
     } else {
@@ -138,10 +139,15 @@ pub fn read(config: &Path, args: &ReadArgs) -> anyhow::Result<()> {
 }
 
 /// Runs `kyubi verify` on the terminal: fails (exit status 1) if the log is damaged.
-pub fn verify(config: &Path, args: &VerifyArgs) -> anyhow::Result<()> {
+pub fn verify(
+    config: &Path,
+    args: &VerifyArgs,
+    owners: &kyubi_core::KindOwners,
+) -> anyhow::Result<()> {
     verify_to(
         &log_dir(config, args.log.as_deref()),
         &mut std::io::stdout(),
+        owners,
     )
 }
 
@@ -158,9 +164,13 @@ pub fn log_dir(config: &Path, given: Option<&Path>) -> PathBuf {
 }
 
 /// `verify` with its output given.
-pub fn verify_to(dir: &Path, out: &mut dyn Write) -> anyhow::Result<()> {
+pub fn verify_to(
+    dir: &Path,
+    out: &mut dyn Write,
+    owners: &kyubi_core::KindOwners,
+) -> anyhow::Result<()> {
     let manifest = manifest_of(dir)?;
-    let config = config_for(dir, &manifest)?;
+    let config = config_for(dir, &manifest, owners)?;
     let opened = open_read_only(&config).map_err(|e| damaged(dir, &e))?;
     let found = opened.recovered;
     writeln!(
@@ -243,24 +253,31 @@ fn damaged(dir: &Path, error: &OpenError) -> anyhow::Error {
 }
 
 /// The reader's configuration: the log and mode the manifest names, nothing else of interest.
-fn config_for(dir: &Path, manifest: &Manifest) -> anyhow::Result<WalConfig> {
+fn config_for(
+    dir: &Path,
+    manifest: &Manifest,
+    owners: &kyubi_core::KindOwners,
+) -> anyhow::Result<WalConfig> {
     WalConfig::builder(dir, manifest.log.clone(), manifest.mode, Arc::new(NoAlarms))
+        .owners(owners.clone())
         .build()
         .map_err(|e| anyhow!("{e}"))
 }
 
-/// Opens the log in `dir` for reading.
-pub fn open(dir: &Path) -> anyhow::Result<WalReader> {
-    open_with_policy(dir, Default::default())
+/// Opens the log in `dir` for reading, with the owners the composition root passed.
+pub fn open(dir: &Path, owners: &kyubi_core::KindOwners) -> anyhow::Result<WalReader> {
+    open_with_policy(dir, Default::default(), owners)
 }
 /// Read budgets do not change frame validation or old-log recovery admission.
 pub fn open_with_policy(
     dir: &Path,
     policy: kyubi_core::configuration::StoragePolicy,
+    owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<WalReader> {
     let manifest = manifest_of(dir)?;
     let config = WalConfig::builder(dir, manifest.log, manifest.mode, Arc::new(NoAlarms))
         .policy(policy)
+        .owners(owners.clone())
         .build()?;
     WalReader::open_detached(config).map_err(|e| damaged(dir, &e))
 }
@@ -640,16 +657,6 @@ impl Line {
     fn of(envelope: &Envelope, names: &Names, policy: InspectionPolicy) -> Self {
         let id = envelope.id();
         match envelope.record() {
-            Record::ContextSnapshot(s) => Self {
-                id,
-                time: Some(kyubi_core::TimestampMs::new(s.valid_from)),
-                what: What::Context(format!(
-                    "Context {}: {} types, {} things",
-                    s.version,
-                    s.schema.len(),
-                    s.things.len()
-                )),
-            },
             Record::RawPayload(reading) => {
                 let (name, mapped_unit) = names.name_of(&reading.channel);
                 Self {
@@ -704,33 +711,98 @@ impl Line {
                     format!("{outcome:?}").to_lowercase()
                 )),
             },
-            Record::Rules(value) => Self {
-                id,
-                time: None,
-                what: What::Other(format!("{:?}", value.kind())),
-            },
-            Record::BusinessExecution(value) => Self {
-                id,
-                time: Some(value.at()),
-                what: What::Other(value.to_string()),
-            },
-            Record::BusinessActionAudit(value) => Self {
-                id,
-                time: Some(value.at()),
-                what: What::Other(value.to_string()),
-            },
-            Record::BusinessObservation(value) => Self {
-                id,
-                time: Some(value.received_at),
-                what: What::Other(format!(
-                    "business {}/{}/{} revision {:?} ({} bytes)",
-                    value.identity.scope.as_str(),
-                    value.identity.instance.as_str(),
-                    value.identity.external_id.as_str(),
-                    value.identity.revision,
-                    value.payload.len()
-                )),
-            },
+            Record::Unknown(unknown) => {
+                use kyubi_business::{
+                    business::BusinessObservation, business_action_audit::BusinessActionAudit,
+                    business_execution::BusinessExecutionRecord,
+                };
+                if let Some(Ok(value)) = envelope.open::<BusinessExecutionRecord>() {
+                    Self {
+                        id,
+                        time: Some(value.at()),
+                        what: What::Other(value.to_string()),
+                    }
+                } else if let Some(Ok(value)) = envelope.open::<BusinessActionAudit>() {
+                    Self {
+                        id,
+                        time: Some(value.at()),
+                        what: What::Other(value.to_string()),
+                    }
+                } else if let Some(Ok(value)) = envelope.open::<BusinessObservation>() {
+                    Self {
+                        id,
+                        time: Some(value.received_at),
+                        what: What::Other(format!(
+                            "business {}/{}/{} revision {:?} ({} bytes)",
+                            value.identity.scope.as_str(),
+                            value.identity.instance.as_str(),
+                            value.identity.external_id.as_str(),
+                            value.identity.revision,
+                            value.payload.len()
+                        )),
+                    }
+                } else if let Some(Ok(audit)) =
+                    envelope
+                        .open::<kyubi_command_contract::command_execution::CommandExecutionRecord>()
+                {
+                    Self {
+                        id,
+                        time: Some(audit.at()),
+                        what: What::Other(audit.to_string()),
+                    }
+                } else if let Some(Ok(audit)) =
+                    envelope.open::<kyubi_command_contract::command::CommandAudit>()
+                {
+                    Self {
+                        id,
+                        time: Some(audit.at()),
+                        what: What::Other(audit.to_string()),
+                    }
+                } else if let Some(Ok(s)) =
+                    envelope.open::<kyubi_context_contract::context_rows::Snapshot>()
+                {
+                    Self {
+                        id,
+                        time: Some(kyubi_core::TimestampMs::new(s.valid_from)),
+                        what: What::Context(format!(
+                            "Context {}: {} types, {} things",
+                            s.version,
+                            s.schema.len(),
+                            s.things.len()
+                        )),
+                    }
+                } else if let Some(Ok(event)) =
+                    envelope.open::<kyubi_context_contract::access_audit::AccessAudit>()
+                {
+                    Self {
+                        id,
+                        time: Some(event.at),
+                        what: What::Other(event.to_string()),
+                    }
+                } else if let Some(Ok(change)) =
+                    envelope.open::<kyubi_context_contract::context_audit::MappingChange>()
+                {
+                    Self {
+                        id,
+                        time: Some(change.at),
+                        what: What::Other(crate::mapping_history::describe(&change)),
+                    }
+                } else if let Some(Ok(recovery)) =
+                    envelope.open::<kyubi_history_contract::GapRecovery>()
+                {
+                    Self {
+                        id,
+                        time: None,
+                        what: What::Recovery(recovery_text(&recovery)),
+                    }
+                } else {
+                    Self {
+                        id,
+                        time: None,
+                        what: What::Other(unknown.kind().describe()),
+                    }
+                }
+            }
             Record::SourcePosition(event) => Self {
                 id,
                 time: Some(event.at),
@@ -754,31 +826,6 @@ impl Line {
                 id,
                 time: Some(event.at),
                 what: What::Other(event.to_string()),
-            },
-            Record::AccessAudit(event) => Self {
-                id,
-                time: Some(event.at),
-                what: What::Other(event.to_string()),
-            },
-            Record::CommandExecution(audit) => Self {
-                id,
-                time: Some(audit.at()),
-                what: What::Other(audit.to_string()),
-            },
-            Record::CommandAudit(audit) => Self {
-                id,
-                time: Some(audit.at()),
-                what: What::Other(audit.to_string()),
-            },
-            Record::MappingChange(change) => Self {
-                id,
-                time: Some(change.at),
-                what: What::Other(crate::mapping_history::describe(change)),
-            },
-            Record::GapRecovery(recovery) => Self {
-                id,
-                time: None,
-                what: What::Recovery(recovery_text(recovery)),
             },
             Record::Tombstone {
                 subject,
@@ -1295,7 +1342,7 @@ pub(crate) fn time_text(time: TimestampMs) -> String {
 
 /// The `--gaps` line for a recovery: `NOT RECOVERABLE` (with the reason) for
 /// a link that recovered nothing, `RECOVERED` for `Full` and `Partial`.
-fn recovery_text(recovery: &kyubi_core::GapRecovery) -> String {
+fn recovery_text(recovery: &kyubi_history_contract::GapRecovery) -> String {
     let seq = recovery.gap.seq.get();
     if let RecoveryOutcome::NotRecoverable(reason) = recovery.outcome {
         return format!("NOT RECOVERABLE: gap record {seq}: {reason:?}");
@@ -1360,7 +1407,8 @@ mod tests {
 
     #[test]
     fn a_not_recoverable_link_is_not_labelled_recovered() {
-        use kyubi_core::{GapRecovery, NotRecoverableReason, PartialReason, RecordRef};
+        use kyubi_core::RecordRef;
+        use kyubi_history_contract::{GapRecovery, NotRecoverableReason, PartialReason};
         let make = |outcome| GapRecovery {
             gap: RecordRef {
                 log: LogId::raw(EdgeId::new("edge-test").unwrap()),
@@ -1426,7 +1474,7 @@ mod tests {
             wal.append(records).await.unwrap();
             wal.close().await.unwrap();
         });
-        open(dir).unwrap()
+        open(dir, &Default::default()).unwrap()
     }
 
     fn shown(reader: &WalReader, selection: &Selection, json: bool) -> String {
@@ -1465,7 +1513,7 @@ mod tests {
             ]))
             .unwrap();
         runtime.block_on(writer.record_acked_head()).unwrap();
-        let reader = open(directory.path()).unwrap();
+        let reader = open(directory.path(), &Default::default()).unwrap();
         let mut seen = Vec::new();
         scan(
             &reader,
@@ -1539,9 +1587,13 @@ mod tests {
     /// reader of `read --json` must be able to tell it from lifecycle records.
     #[test]
     fn a_context_snapshot_has_its_own_json_kind_and_the_same_text() {
-        let envelopes = kyubi_core::testing::context::evidence();
+        let envelopes = kyubi_context_contract::testing::evidence();
         let context = &envelopes[0];
-        assert!(matches!(context.record(), Record::ContextSnapshot(_)));
+        assert!(
+            <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                &context.record().kind()
+            )
+        );
         let line = Line::of(
             context,
             &Names::default(),
@@ -1684,7 +1736,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let _ = log(dir.path());
         let mut out = Vec::new();
-        verify_to(dir.path(), &mut out).unwrap();
+        verify_to(dir.path(), &mut out, &Default::default()).unwrap();
         let text = String::from_utf8(out).unwrap();
         assert!(text.contains("Log: edge-test/raw"), "{text}");
         assert!(text.contains("Records: 10"), "{text}");
@@ -1693,7 +1745,7 @@ mod tests {
         assert!(text.contains("Hash chain: OK"), "{text}");
         // A folder with no log says so in plain words.
         let empty = tempfile::tempdir().unwrap();
-        let error = verify_to(empty.path(), &mut Vec::new())
+        let error = verify_to(empty.path(), &mut Vec::new(), &Default::default())
             .unwrap_err()
             .to_string();
         assert!(error.contains("no log found at"), "{error}");

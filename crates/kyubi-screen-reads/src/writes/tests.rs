@@ -1,10 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
+use kyubi_command_contract::command::{
+    CommandAudit, CommandContext, CommandId, CommandRefusal, CommandRequest,
+};
 use kyubi_core::{
-    ActorId, Chain, ChannelAddress, DeviceId, EdgeId, Hash32, LogId, PayloadEncoding, RecordRef,
-    SeqId, SourceChannel, TimestampMs,
-    command::{CommandAudit, CommandContext, CommandId, CommandRefusal, CommandRequest},
-    command_execution::CommandExecutionRecord,
+    ActorId, Chain, ChannelAddress, DeviceId, EdgeId, Hash32, LogId, PayloadEncoding, Record,
+    RecordRef, SeqId, SourceChannel, TimestampMs,
 };
 
 const NOW: i64 = 1_800_000_000_000;
@@ -51,8 +52,8 @@ fn at_ref(seq: u64) -> RecordRef {
 }
 
 fn result(id: &str, at: i64, outcome: ExecutionResult) -> Record {
-    Record::CommandExecution(
-        CommandExecutionRecord::new(
+    Record::of(
+        &CommandExecutionRecord::new(
             ActorId::new("gateway").unwrap(),
             TimestampMs::new(at),
             ExecutionEvent::Result {
@@ -64,6 +65,7 @@ fn result(id: &str, at: i64, outcome: ExecutionResult) -> Record {
         )
         .unwrap(),
     )
+    .unwrap()
 }
 
 fn fed(records: Vec<Record>) -> Writes {
@@ -78,9 +80,9 @@ fn fed(records: Vec<Record>) -> Writes {
 #[test]
 fn a_request_waits_until_it_ends_or_expires() {
     let asked = request("w-1", 42, NOW - 60_000);
-    let writes = fed(vec![Record::CommandAudit(CommandAudit::requested(
-        asked.clone(),
-    ))]);
+    let writes = fed(vec![
+        Record::of(&CommandAudit::requested(asked.clone())).unwrap(),
+    ]);
     let waiting = writes.waiting(NOW);
     assert_eq!(waiting.len(), 1);
     assert_eq!(
@@ -104,8 +106,8 @@ fn a_request_waits_until_it_ends_or_expires() {
     )
     .unwrap();
     let writes = fed(vec![
-        Record::CommandAudit(CommandAudit::requested(asked)),
-        Record::CommandAudit(rejected),
+        Record::of(&CommandAudit::requested(asked)).unwrap(),
+        Record::of(&rejected).unwrap(),
     ]);
     assert!(writes.waiting(NOW).is_empty());
     assert_eq!(writes.last()[0].outcome, Outcome::Rejected);
@@ -118,9 +120,9 @@ fn a_request_waits_until_it_ends_or_expires() {
 #[test]
 fn the_last_writes_are_newest_first_with_how_each_ended_and_capped() {
     let writes = fed(vec![
-        Record::CommandAudit(CommandAudit::requested(request("w-1", 10, NOW - 9_000))),
-        Record::CommandAudit(CommandAudit::requested(request("w-2", 20, NOW - 8_000))),
-        Record::CommandAudit(CommandAudit::requested(request("w-3", 30, NOW - 7_000))),
+        Record::of(&CommandAudit::requested(request("w-1", 10, NOW - 9_000))).unwrap(),
+        Record::of(&CommandAudit::requested(request("w-2", 20, NOW - 8_000))).unwrap(),
+        Record::of(&CommandAudit::requested(request("w-3", 30, NOW - 7_000))).unwrap(),
         result("w-1", NOW - 6_000, ExecutionResult::Accepted(0)),
         result("w-2", NOW - 5_000, ExecutionResult::NotSent),
         result("w-3", NOW - 4_000, ExecutionResult::Uncertain),
@@ -143,11 +145,12 @@ fn the_last_writes_are_newest_first_with_how_each_ended_and_capped() {
 fn requests_beyond_the_cap_are_counted_not_kept() {
     let records = (0..5)
         .map(|i| {
-            Record::CommandAudit(CommandAudit::requested(request(
+            Record::of(&CommandAudit::requested(request(
                 &format!("w-{i}"),
                 i,
                 NOW - 1_000,
             )))
+            .unwrap()
         })
         .collect();
     let writes = fed(records);

@@ -1,7 +1,8 @@
 //! Cross-component regression: session -> real apply transaction -> import -> model.
 use super::*;
 use kyubi_context::mapping_review::ReviewSession;
-use kyubi_context::ports::{DraftSave, MappingApply};
+use kyubi_context::ports::DraftSave;
+use kyubi_context_contract::context_audit::MappingApply;
 use kyubi_mapping_csv::write_mapping;
 use kyubi_tui::app::{DraftContext, Screen};
 use std::sync::{Arc, Mutex};

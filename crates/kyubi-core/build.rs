@@ -2,26 +2,74 @@
 use serde::Deserialize;
 use std::{
     env, fs,
-    num::{NonZeroU32, NonZeroU64, NonZeroUsize},
+    num::{NonZeroU32, NonZeroUsize},
     path::PathBuf,
 };
 
+#[path = "src/kinds/table.rs"]
+mod table;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Defaults {
-    planning: Planner,
+struct Kinds {
+    frame: Frame,
+    kind: Vec<KindRow>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Planner {
-    max_age_ms: NonZeroU64,
-    skew_margin_ms: u64,
-    chunk_span_ms: NonZeroU64,
-    // Parse the host-only budget for schema validation; it is not a domain default.
-    #[serde(rename = "max_chunks")]
-    _max_chunks: NonZeroUsize,
+struct Frame {
+    site: u8,
+    named: u8,
+    named_max_bytes: NonZeroUsize,
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KindRow {
+    code: u8,
+    name: String,
+    owner: String,
+    /// The logs a record of this kind may be sealed in; empty means any log.
+    #[serde(default)]
+    logs: Vec<String>,
+}
+
+/// The kinds table is data: refused at build when it collides, then compiled in as constants.
+fn kinds() -> Result<(), Box<dyn std::error::Error>> {
+    let path = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?).join("../../config/kinds.toml");
+    println!("cargo:rerun-if-changed={}", path.display());
+    let kinds: Kinds = toml::from_str(&fs::read_to_string(path)?)?;
+    let rows: Vec<_> = kinds
+        .kind
+        .iter()
+        .map(|k| table::Row {
+            code: k.code,
+            name: &k.name,
+            owner: &k.owner,
+        })
+        .collect();
+    table::check(&rows, [kinds.frame.site, kinds.frame.named])?;
+    let rows: String = rows
+        .iter()
+        .zip(&kinds.kind)
+        .map(|(r, k)| format!("({}, {:?}, {:?}, &{:?}),", r.code, r.name, r.owner, k.logs))
+        .collect();
+    let frame = kinds.frame;
+    fs::write(
+        PathBuf::from(env::var("OUT_DIR")?).join("kinds_table.rs"),
+        format!(
+            "/// Listed kinds from `config/kinds.toml`: code, name, owner, the logs it may be sealed in.\n\
+             pub const TABLE: &[(u8, &str, &str, &[&str])] = &[{rows}];\n\
+             /// Frame code of the site header.\npub const SITE: u8 = {};\n\
+             /// Frame code of a named kind.\npub const NAMED: u8 = {};\n\
+             /// Longest named-kind name, in bytes.\npub const NAMED_MAX_BYTES: usize = {};\n",
+            frame.site, frame.named, frame.named_max_bytes
+        ),
+    )?;
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    kinds()?;
     let words_path =
         PathBuf::from(env::var("CARGO_MANIFEST_DIR")?).join("../../config/quality-words.toml");
     println!("cargo:rerun-if-changed={}", words_path.display());
@@ -37,19 +85,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "impl Default for QualityWords {fn default()->Self{Self{$FIELDS}}}"
             .replace("$FIELDS", &word_fields),
     )?;
-    let asset = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?)
-        .join("../../config/recovery-planner-defaults.toml");
-    println!("cargo:rerun-if-changed={}", asset.display());
-    let defaults: Defaults = toml::from_str(&fs::read_to_string(asset)?)?;
-    let plan = defaults.planning;
-    let generated = format!(
-        "pub(crate) const MAX_AGE_MS:u64={};\npub(crate) const SKEW_MARGIN_MS:u64={};\npub(crate) const CHUNK_SPAN_MS:u64={};\n",
-        plan.max_age_ms, plan.skew_margin_ms, plan.chunk_span_ms
-    );
-    fs::write(
-        PathBuf::from(env::var("OUT_DIR")?).join("planner_defaults.rs"),
-        generated,
-    )?;
     let host_asset =
         PathBuf::from(env::var("CARGO_MANIFEST_DIR")?).join("../../config/host-defaults.toml");
     println!("cargo:rerun-if-changed={}", host_asset.display());
@@ -63,17 +98,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Err("duplicate owned default".into());
         }
     }
-    let dedupe = host["collector"]["default_dedupe_skew_ms"]
-        .as_integer()
-        .filter(|v| *v >= 0)
-        .ok_or("invalid dedupe default")?;
     let validity = host["security"]["validity_days"]
         .as_integer()
         .and_then(|value| u32::try_from(value).ok())
         .and_then(NonZeroU32::new)
         .ok_or("invalid certificate lifetime default")?;
     let mut generated = format!(
-        "pub(crate) const DEFAULT_DEDUPE_MS:u64={dedupe};\n/// Compatibility default generated from the shared security settings asset.\npub const DEFAULT_CERTIFICATE_VALIDITY_DAYS:u32={validity};\n"
+        "/// Compatibility default generated from the shared security settings asset.\npub const DEFAULT_CERTIFICATE_VALIDITY_DAYS:u32={validity};\n"
     );
     for field in ["page_records", "scan_records"] {
         let value = host["inspection"][field]

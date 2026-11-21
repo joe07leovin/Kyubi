@@ -1,6 +1,6 @@
 //! Selected, bounded dictionary packs. Spoken grammar and semantic words are data.
 use crate::mapping_ontology::{Ontology, Term, Unit};
-use kyubi_core::context::{
+use kyubi_context_contract::context::{
     ContextResolver, Expectation, ExpectationEffect, ExpectedSignal, Knowledge, PointMeaning,
 };
 use serde::Deserialize;
@@ -60,7 +60,7 @@ struct Verb {
 struct Grammar {
     not_both: Option<String>,
     #[serde(default)]
-    cardinalities: BTreeMap<String, kyubi_core::context::Cardinality>,
+    cardinalities: BTreeMap<String, kyubi_context_contract::context::Cardinality>,
     verbs: Vec<Verb>,
     condition: String,
     one_of: String,
@@ -391,13 +391,13 @@ impl Dictionary {
             }
             self.ontology
                 .structural
-                .push(kyubi_core::context::RelationshipRule {
+                .push(kyubi_context_contract::context::RelationshipRule {
                     kind: kind.into(),
                     target: what.into(),
                     relationship: if matches!(verb.action, Action::Parent) {
-                        kyubi_core::context::RelationshipKind::Inherits
+                        kyubi_context_contract::context::RelationshipKind::Inherits
                     } else {
-                        kyubi_core::context::RelationshipKind::Contains
+                        kyubi_context_contract::context::RelationshipKind::Contains
                     },
                     cardinality,
                     sentence: sentence.into(),
@@ -636,7 +636,7 @@ impl Dictionary {
     }
 }
 impl ContextResolver for Ontology {
-    fn relationships(&self, kind: &str) -> Vec<kyubi_core::context::RelationshipRule> {
+    fn relationships(&self, kind: &str) -> Vec<kyubi_context_contract::context::RelationshipRule> {
         self.structural
             .iter()
             .filter(|rule| self.is_a(kind, &rule.kind))
@@ -647,9 +647,12 @@ impl ContextResolver for Ontology {
         &self,
         _fields: &BTreeMap<String, String>,
         address: &str,
-    ) -> Result<kyubi_core::context::ResolvedContext, kyubi_core::context::ContextError> {
-        Ok(kyubi_core::context::ResolvedContext {
-            path: kyubi_core::context::Path::Raw(address.into()),
+    ) -> Result<
+        kyubi_context_contract::context::ResolvedContext,
+        kyubi_context_contract::context::ContextError,
+    > {
+        Ok(kyubi_context_contract::context::ResolvedContext {
+            path: kyubi_context_contract::context::Path::Raw(address.into()),
             topic: address.into(),
             owner: None,
             name: None,

@@ -570,7 +570,7 @@ fn a_large_match_is_refused_instead_of_silently_truncated() {
 #[test]
 fn projection_uses_the_packs_declared_relationships_and_readings() {
     use kyubi_context::shape::ProjectionRule;
-    use kyubi_core::context_rows::{Definition, Snapshot, Thing as Row};
+    use kyubi_context_contract::context_rows::{Definition, Snapshot, Thing as Row};
     use std::collections::BTreeMap;
 
     #[derive(serde::Deserialize)]

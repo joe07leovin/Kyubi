@@ -10,10 +10,8 @@ mod measured;
     reason = "this case builds its own captured model and plans"
 )]
 mod support;
-use kyubi_core::{
-    Chain, Envelope, Hash32, LogKind, Record,
-    rules::{InstanceKey, Position, RulesRecord, SiteId, Tick, Value},
-};
+use kyubi_core::{Chain, Envelope, Hash32, LogKind};
+use kyubi_rules_contract::rules::{InstanceKey, Position, RulesRecord, SiteId, Tick, Value};
 use kyubi_rules_engine::{plan::Plan, runtime::Engine};
 use std::collections::BTreeMap;
 
@@ -113,7 +111,9 @@ fn a_graph_change_under_load_never_mixes_versions() {
     for (index, records) in ticks.iter().enumerate() {
         let second = i64::try_from(index).expect("index") + 1;
         for envelope in records {
-            let Record::Rules(RulesRecord::RuleResult(r)) = envelope.record() else {
+            let Some(RulesRecord::RuleResult(r)) =
+                envelope.record().open::<RulesRecord>().map(Result::unwrap)
+            else {
                 continue;
             };
             let context = r

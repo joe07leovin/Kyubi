@@ -341,7 +341,7 @@ pub struct Proposal {
 }
 /// Propose exact name/type matches; ambiguous candidates stay separate for a person to choose.
 pub fn propose(
-    schema: &BTreeMap<String, kyubi_core::context_rows::Definition>,
+    schema: &BTreeMap<String, kyubi_context_contract::context_rows::Definition>,
     catalog: &[CatalogTable],
     plan: &SqlPlan,
 ) -> Vec<Proposal> {

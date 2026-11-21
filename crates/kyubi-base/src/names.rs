@@ -316,11 +316,17 @@ pub(crate) async fn poll(
 pub(crate) fn command(
     config: &Path,
     args: &crate::cli::NamesCommand,
+    owners: &kyubi_core::KindOwners,
     build: impl FnOnce(kyubi_core::EdgeId, ConfigurationPolicy) -> Result<Arc<dyn BrowseFactory>>,
 ) -> Result<()> {
     use crate::cli::NamesCommand;
     if let NamesCommand::Behaviour { key } = args {
-        return crate::behaviour::report(config, key.as_deref(), &mut std::io::stdout().lock());
+        return crate::behaviour::report(
+            config,
+            key.as_deref(),
+            &mut std::io::stdout().lock(),
+            owners,
+        );
     }
     let channels = crate::workspace::load_for_edit(config)?;
     let policy = crate::settings::effective(config)?;

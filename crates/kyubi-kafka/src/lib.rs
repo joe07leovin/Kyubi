@@ -71,7 +71,7 @@ pub fn manifest(
         vec!["kafka".into()],
         compatibility()?,
     )?;
-    kyubi_sink_process::package::enable_context(&mut manifest)?;
+    kyubi_sink_context::enable(&mut manifest)?;
     kyubi_sink_process::package::enable_window(&mut manifest)?;
     Ok(manifest)
 }
@@ -106,7 +106,7 @@ pub struct Producer {
     policy: DeliveryPolicy,
     /// Unconfirmed messages on the wire: the package's number until the host sends its own.
     window: std::num::NonZeroUsize,
-    context_layout: Option<kyubi_sink_process::context_publication::Layout>,
+    context_layout: Option<kyubi_sink_context::publication::Layout>,
     /// Bound for one topic metadata lookup, fixed at Open.
     metadata_timeout: std::time::Duration,
     /// The broker has the context stream topic; checked once per session, before first use.
@@ -185,8 +185,8 @@ impl Producer {
 }
 #[async_trait]
 impl Backend for Producer {
-    fn context_capable(&self) -> bool {
-        true
+    fn speaks(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        kyubi_sink_context::speaks()
     }
     fn window(&mut self, in_flight: std::num::NonZeroUsize) -> std::num::NonZeroUsize {
         self.window = in_flight;
@@ -241,7 +241,7 @@ impl Backend for Producer {
             "destination topic is missing".into()
         })
         .await?;
-        self.context_layout = Some(kyubi_sink_process::context_publication::Layout::load(
+        self.context_layout = Some(kyubi_sink_context::publication::Layout::load(
             "layout.toml",
         )?);
         self.log = Some(log);
@@ -249,9 +249,11 @@ impl Backend for Producer {
     }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
         if !self.context_ready
-            && envelopes
-                .iter()
-                .any(|e| matches!(e.record(), Record::ContextSnapshot(_)))
+            && envelopes.iter().any(|e| {
+                <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                    &e.record().kind(),
+                )
+            })
         {
             // A topic the broker does not have never confirms: fail before sending any record.
             let stream = self
@@ -277,7 +279,9 @@ impl Backend for Producer {
         // the other messages already admitted into this bounded window.
         let mut records = Vec::new();
         for envelope in envelopes {
-            if matches!(envelope.record(), Record::ContextSnapshot(_)) {
+            if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                &envelope.record().kind(),
+            ) {
                 let layout = self.context_layout.as_ref().ok_or(Error::Protocol)?;
                 records.extend(
                     layout
@@ -425,7 +429,7 @@ fn validate_settings(settings: &SetupDraft) -> Result<(), Error> {
     }) {
         return Err(Error::Protocol);
     }
-    let layout = kyubi_sink_process::context_publication::Layout::load("layout.toml")?;
+    let layout = kyubi_sink_context::publication::Layout::load("layout.toml")?;
     let descriptor = declaration().map_err(Error::Detail)?;
     let limit = descriptor
         .fields

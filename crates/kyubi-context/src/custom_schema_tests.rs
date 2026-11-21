@@ -1,5 +1,5 @@
 use super::*;
-use kyubi_core::context::{Level, Path as CtxPath, ResolvedContext};
+use kyubi_context_contract::context::{Level, Path as CtxPath, ResolvedContext};
 
 fn row(device: &str, address: &str, levels: &[(&str, &str)], signal: &str) -> ChannelMapping {
     ChannelMapping {

@@ -28,7 +28,7 @@ pub struct Layout {
     /// Topic names, not transport semantics.
     pub topics: Topics,
     /// Optional neutral context document spelling for installed publishers.
-    pub context: Option<kyubi_sink_process::context_publication::Layout>,
+    pub context: Option<kyubi_sink_context::publication::Layout>,
     /// Installed context capability adds a join identity; standalone legacy encoders keep their bytes.
     #[serde(skip)]
     pub context_identity: bool,

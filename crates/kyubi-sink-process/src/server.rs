@@ -16,9 +16,10 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 /// Small destination-specific lifecycle. No command execution or WAL append exists.
 #[async_trait]
 pub trait Backend: Send {
-    /// Implemented neutral context representation; legacy backends opt out.
-    fn context_capable(&self) -> bool {
-        false
+    /// Versions of the sealed evidence this backend renders (for example context rows),
+    /// reported with the peer versions; legacy backends render none.
+    fn speaks(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        Vec::new()
     }
     /// Versions observed after successful connect, never guessed release numbers.
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
@@ -107,12 +108,7 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                 Operation::PeerVersions {} if opened => Ok(Outcome::PeerVersions {
                     versions: {
                         let mut versions = backend.peer_versions();
-                        if backend.context_capable() {
-                            versions.push(kyubi_core::adapter_versions::PeerVersion {
-                                label: kyubi_core::context_rows::LABEL.into(),
-                                version: Some(kyubi_core::context_rows::VERSION.into()),
-                            });
-                        }
+                        versions.extend(backend.speaks());
                         versions
                     },
                 }),
@@ -140,10 +136,15 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                             Outcome::Opened {}
                         })
                 }
-                Operation::Deliver { envelopes, window } if opened => {
+                Operation::Deliver {
+                    envelopes,
+                    window,
+                    old_layouts,
+                } if opened => {
                     // The host adjusts the batch; the request bytes bound it.
-                    let decoded = kyubi_core::adapter_sink::decode_chain(&envelopes)
-                        .map_err(|_| Error::Protocol)?;
+                    let decoded =
+                        kyubi_core::adapter_sink::decode_delivery(&envelopes, &old_layouts)
+                            .map_err(|_| Error::Protocol)?;
                     let window = window.map(|window| backend.window(window));
                     let first = decoded.first().ok_or(Error::Protocol)?.id();
                     let through = decoded.last().ok_or(Error::Protocol)?.id();

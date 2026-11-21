@@ -392,8 +392,7 @@ pub struct Reconnect {
     pub jitter: Jitter,
 }
 
-/// Shared retry jitter, preserving the existing transport configuration API.
-pub use kyubi_core::retry::Jitter;
+use kyubi_core::retry::Jitter;
 
 /// How long each step of a session's life may take before it is an error
 /// instead of a wait.

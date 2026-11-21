@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use anyhow::{Context as _, anyhow};
 use kyubi_context::schema_pack::{Catalog, Engine, Selection};
-use kyubi_core::{DEFAULT_DEDUPE_SKEW, EdgeId};
+use kyubi_core::EdgeId;
+use kyubi_history_contract::DEFAULT_DEDUPE_SKEW;
 use serde::Deserialize;
 
 /// The file, validated.
@@ -365,7 +366,7 @@ mod tests {
 
     #[test]
     fn context_defaults_do_not_select_a_schema() {
-        use kyubi_core::context::{ContextResolver, Path as ContextPath};
+        use kyubi_context_contract::context::{ContextResolver, Path as ContextPath};
         let mut channels =
             Channels::parse("[edge]\nid='e'\n[context.defaults]\ncustom_level='Anything'\n")
                 .unwrap();

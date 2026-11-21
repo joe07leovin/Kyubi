@@ -1,6 +1,7 @@
 //! Read-only screen composition over reviewed packages, the existing model and sealed values.
 use super::*;
-use kyubi_core::{adapter::PackageRepository as _, context::ContextResolver as _};
+use kyubi_context_contract::context::ContextResolver as _;
+use kyubi_core::adapter::PackageRepository as _;
 
 pub(super) fn bindings(
     path: &str,
@@ -465,7 +466,8 @@ pub(super) fn machine_inventory(
                         .expected(kind)
                         .into_iter()
                         .filter(|rule| {
-                            rule.effect == kyubi_core::context::ExpectationEffect::Required
+                            rule.effect
+                                == kyubi_context_contract::context::ExpectationEffect::Required
                         })
                         .map(|rule| rule.sentence)
                         .collect()

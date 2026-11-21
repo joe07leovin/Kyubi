@@ -45,8 +45,8 @@ impl Lookup {
     /// Resolve a declared attribute path within this sealed context snapshot only.
     pub fn input(
         &self,
-        projection: &kyubi_core::context_rows::Projection,
-        snapshot: &kyubi_core::context_rows::Snapshot,
+        projection: &kyubi_context_contract::context_rows::Projection,
+        snapshot: &kyubi_context_contract::context_rows::Snapshot,
     ) -> Result<Value, Error> {
         let value = attribute(&self.source, projection, snapshot);
         value.map(Value::String).ok_or_else(|| {
@@ -83,8 +83,8 @@ impl Lookup {
 /// Read a declared attribute, including one reference traversal, at the member's effective time.
 pub fn attribute(
     source: &str,
-    projection: &kyubi_core::context_rows::Projection,
-    snapshot: &kyubi_core::context_rows::Snapshot,
+    projection: &kyubi_context_contract::context_rows::Projection,
+    snapshot: &kyubi_context_contract::context_rows::Snapshot,
 ) -> Option<String> {
     let effective = if projection.valid_to == Some(projection.valid_from) {
         snapshot

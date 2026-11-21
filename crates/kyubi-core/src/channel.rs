@@ -182,7 +182,7 @@ pub struct ChannelId(Hash32);
 
 impl ChannelId {
     /// Wraps a hash read back from storage.
-    pub(crate) const fn from_hash(hash: Hash32) -> Self {
+    pub const fn from_hash(hash: Hash32) -> Self {
         Self(hash)
     }
 
@@ -236,14 +236,19 @@ impl SourceChannel {
         ChannelId(enc.finish())
     }
 
-    pub(crate) fn encode(&self, enc: &mut Encoder) {
+    /// Writes the channel's canonical encoding.
+    pub fn encode(&self, enc: &mut Encoder) {
         enc.text(self.device.as_str())
             .text(&self.adapter)
             .text(self.address.as_str())
             .u8(self.encoding.code());
     }
 
-    pub(crate) fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+    /// Reads a channel's canonical encoding.
+    ///
+    /// # Errors
+    /// The bytes are truncated or hold an invalid device, address or encoding.
+    pub fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
         let channel = Self {
             device: DeviceId::new(dec.text()?)?,
             adapter: dec.text()?.to_owned(),

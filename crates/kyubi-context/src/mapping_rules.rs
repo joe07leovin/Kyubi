@@ -4,8 +4,8 @@
 
 use std::fmt;
 
-use crate::mapping::UnitOfMeasure;
 use crate::mapping_schema::col;
+use kyubi_core::UnitOfMeasure;
 
 /// One row of a mapping file as read, before any checking: every cell is text, empty if missing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

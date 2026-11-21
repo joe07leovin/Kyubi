@@ -7,10 +7,13 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-command-contract.workspace = true
+kyubi-business.workspace = true
 kyubi-core.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+kyubi-command-contract = { workspace = true, features = ["test-support"] }
 kyubi-process.workspace = true
 async-trait.workspace = true
 kyubi-core = { workspace = true, features = ["test-support"] }

@@ -57,6 +57,17 @@ pub fn installed_host(
             kyubi_process::Admission::new(policy.runtime.max_source_workers)
                 .map_err(|e| Error::Detail(e.to_string()))?,
         ),
+        &owners(),
+    )
+}
+/// The owners of the evidence kinds a qualified destination may be handed, as the program
+/// passes them to the host.
+pub fn owners() -> kyubi_core::KindOwners {
+    Arc::new(
+        kyubi_context_contract::owners()
+            .into_iter()
+            .chain(kyubi_rules_contract::owners())
+            .collect(),
     )
 }
 use kyubi_core::{
@@ -257,13 +268,13 @@ pub fn channel() -> kyubi_core::SourceChannel {
 }
 /// Approved neutral context; the same identity is used for per-key ordering assertions.
 pub fn mappings() -> Vec<kyubi_core::adapter_sink::MappingRow> {
-    let context = kyubi_core::context::ResolvedContext {
-        path: kyubi_core::context::Path::Levels(vec![
-            kyubi_core::context::Level {
+    let context = kyubi_context_contract::context::ResolvedContext {
+        path: kyubi_context_contract::context::Path::Levels(vec![
+            kyubi_context_contract::context::Level {
                 id: "owner".into(),
                 segment: "company".into(),
             },
-            kyubi_core::context::Level {
+            kyubi_context_contract::context::Level {
                 id: "member".into(),
                 segment: "temperature".into(),
             },
@@ -2239,7 +2250,7 @@ pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
             log.log(),
             &kyubi_core::adapter_sink::SetAsideRecord {
                 seq: envelope.id(),
-                envelope: envelope.to_bytes(),
+                envelope: envelope.to_wire(),
                 cause: "far side never accepts this record".into(),
             },
             u64::MAX.try_into().unwrap(),
@@ -2352,7 +2363,7 @@ pub async fn context_contract(
 ) -> Vec<Envelope> {
     let log = kyubi_core::LogId::raw(kyubi_core::EdgeId::new("context-contract").unwrap());
     let mut chain = kyubi_core::Chain::new(log.clone());
-    let rows: Vec<_> = kyubi_core::testing::context::evidence()
+    let rows: Vec<_> = kyubi_context_contract::testing::evidence()
         .into_iter()
         .map(|e| chain.append(e.record().clone()).unwrap())
         .collect();
@@ -2361,7 +2372,7 @@ pub async fn context_contract(
         for chunk in rows.chunks(policy.batch_records.get()) {
             assert_eq!(
                 session
-                    .deliver(chunk.iter().map(Envelope::to_bytes).collect())
+                    .deliver(chunk.iter().map(Envelope::to_wire).collect())
                     .await
                     .unwrap(),
                 chunk.last().unwrap().id()

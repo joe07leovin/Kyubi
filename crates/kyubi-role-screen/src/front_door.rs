@@ -18,9 +18,9 @@ use std::{
 use anyhow::{Context as _, anyhow};
 use async_trait::async_trait;
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_context_contract::access_audit::AccessAudit;
 use kyubi_core::{
     Envelope, LogId, LogReplay as _, LogStore as _, Record, SeqId, TimestampMs,
-    access_audit::AccessAudit,
     operations::{Freshness, LinkState, StatusRead as _},
 };
 use kyubi_engine_api as api;
@@ -453,7 +453,10 @@ impl AccessLog {
                     };
                     let _ = opened.send(Ok(()));
                     while let Ok((entry, done)) = entries.recv() {
-                        let sealed = wal.append(vec![Record::AccessAudit(entry)]).await.is_ok();
+                        let sealed = match Record::of(&entry) {
+                            Ok(record) => wal.append(vec![record]).await.is_ok(),
+                            Err(_) => false,
+                        };
                         if !sealed {
                             tracing::warn!("an access record could not be sealed");
                         }
@@ -505,6 +508,7 @@ impl Tracker {
         behaviour: Arc<kyubi_base::behaviour::Behaviour>,
         demo: bool,
         stop: mpsc::Receiver<()>,
+        owners: kyubi_core::KindOwners,
     ) -> anyhow::Result<Arc<Self>> {
         // The built-in demo plant's tags count as configured here too, as they do for the
         // mapping the same door prepares; otherwise their confirmed names never reach a reading.
@@ -544,7 +548,9 @@ impl Tracker {
                 let mut digest = kyubi_base::mapping_commit::head_digest(&store).ok();
                 loop {
                     if reader.is_none() {
-                        reader = kyubi_base::log_view::open_with_policy(&dir, policy.storage).ok();
+                        reader =
+                            kyubi_base::log_view::open_with_policy(&dir, policy.storage, &owners)
+                                .ok();
                     }
                     let now_digest = kyubi_base::mapping_commit::head_digest(&store).ok();
                     if now_digest != digest {
@@ -630,6 +636,12 @@ enum Work {
         id: String,
         put: Option<String>,
     },
+    /// A rule change, checked on the view it names.
+    Rule {
+        change: api::RuleChangeRequest,
+        /// The person sends a version they asked for: another person must approve it.
+        approval_required: bool,
+    },
 }
 
 impl Work {
@@ -647,6 +659,8 @@ type Doubts = (api::Digest, u64, i64, Arc<Vec<usize>>);
 /// The real engine behind the door's Look, Context, Jobs and audit ports.
 pub(crate) struct Ports {
     me: std::sync::Weak<Ports>,
+    /// Record kind owners, built once at the composition root.
+    owners: kyubi_core::KindOwners,
     config: PathBuf,
     /// The built-in demo plant's tags count as configured, as `mapping import --demo-plant`.
     demo: bool,
@@ -673,6 +687,8 @@ pub(crate) struct Ports {
     setup_draft: Mutex<()>,
     /// Packages' checked pictures and tags, read once per package digest.
     presentations: crate::presentation::Cache,
+    /// The site's rule book, when the rules role is installed.
+    rule_book: Mutex<Option<Arc<dyn kyubi_base::role::RuleBook>>>,
 }
 
 impl Ports {
@@ -680,15 +696,24 @@ impl Ports {
     ///
     /// # Errors
     /// The settings, the edge identity or the access log cannot be opened.
-    pub(crate) fn start(config: &Path, now: Clock) -> anyhow::Result<Arc<Self>> {
-        Self::start_with(config, now, false)
+    pub(crate) fn start(
+        config: &Path,
+        now: Clock,
+        owners: &kyubi_core::KindOwners,
+    ) -> anyhow::Result<Arc<Self>> {
+        Self::start_with(config, now, false, owners)
     }
 
     /// The same, optionally over the built-in demo plant's tags.
     ///
     /// # Errors
     /// As [`Self::start`].
-    pub(crate) fn start_with(config: &Path, now: Clock, demo: bool) -> anyhow::Result<Arc<Self>> {
+    pub(crate) fn start_with(
+        config: &Path,
+        now: Clock,
+        demo: bool,
+        owners: &kyubi_core::KindOwners,
+    ) -> anyhow::Result<Arc<Self>> {
         let screens = Screens::load(config)?;
         let channels = kyubi_base::workspace::load(config)?;
         let edge = channels.edge_id(None)?;
@@ -706,6 +731,7 @@ impl Ports {
             behaviour.clone(),
             demo,
             stopped,
+            owners.clone(),
         )?;
         let (trend_stop, trend_stopped) = mpsc::sync_channel(1);
         let trend = crate::front_door_trend::TrendSide::start(
@@ -715,6 +741,7 @@ impl Ports {
                 u32::try_from(screens.follow_records.get()).unwrap_or(u32::MAX),
             )?,
             trend_stopped,
+            owners,
         )?;
         let (reads_stop, reads_stopped) = mpsc::sync_channel(1);
         let reads = crate::front_door_reads::ScreenReads::start(
@@ -723,6 +750,7 @@ impl Ports {
             gateway_declared(config, &screens).map(|(_, declared)| declared.write_dir),
             &screens,
             reads_stopped,
+            owners,
         )?;
         let ports = Arc::new_cyclic(|me| Self {
             me: me.clone(),
@@ -742,9 +770,11 @@ impl Ports {
             prepared: Mutex::new(None),
             reviews: Mutex::new(BTreeMap::new()),
             jobs: Mutex::new(BTreeMap::new()),
+            owners: owners.clone(),
             next_job: AtomicU64::new(1),
             setup_draft: Mutex::new(()),
             presentations: crate::presentation::Cache::default(),
+            rule_book: Mutex::new(kyubi_base::role::rule_book().ok()),
         });
         // Prepare the stored mapping once off the request path, so the first screen to open
         // does not pay for reading and checking every row. A request that arrives earlier
@@ -773,6 +803,7 @@ impl Ports {
             act: None,
             move_data: None,
             schemas: Some(self.clone()),
+            rules: Some(self.clone()),
             ask: None,
             link: None,
             link_admin: None,
@@ -1439,6 +1470,14 @@ impl Ports {
                 .schema_names(id.as_str(), after.as_deref(), limit)
                 .map(|v| R::Schema(Box::new(v))),
             Q::SignalNames { signal } => self.signal_names(&signal).map(R::SignalNames),
+            Q::Rules {} => self
+                .book()?
+                .rules(&self.config, budget.items.get())
+                .map(R::Rules),
+            Q::Rule { id } => self
+                .book()?
+                .rule(&self.config, id.as_str())
+                .map(|view| R::Rule(Box::new(view))),
             // Sites are the central (Nexo) view; one plant's engine does not answer them.
             // Who is asking is answered by the door itself.
             Q::Viewer {} | Q::Lag {} | Q::Alarms { .. } | Q::ReadLog { .. } | Q::Sites { .. } => {
@@ -1673,7 +1712,7 @@ impl Ports {
             let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(&draft));
             return Err(
                 if error
-                    .downcast_ref::<kyubi_core::MappingApplyError>()
+                    .downcast_ref::<kyubi_context_contract::context_audit::MappingApplyError>()
                     .is_some()
                 {
                     api::Error::Conflict
@@ -1811,7 +1850,7 @@ impl Ports {
             Ok(_) => Ok(()),
             Err(error)
                 if error
-                    .downcast_ref::<kyubi_core::MappingApplyError>()
+                    .downcast_ref::<kyubi_context_contract::context_audit::MappingApplyError>()
                     .is_some() =>
             {
                 Err(api::Error::Conflict)
@@ -1927,5 +1966,7 @@ mod views;
 #[path = "front_door_setup.rs"]
 mod setup;
 
+#[path = "front_door_rules.rs"]
+mod rules;
 #[path = "front_door_schemas.rs"]
 mod schemas;

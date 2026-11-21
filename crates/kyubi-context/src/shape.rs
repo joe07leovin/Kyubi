@@ -1,5 +1,5 @@
 //! Pack-selected projections of confirmed context; no type or attribute vocabulary is built in.
-use kyubi_core::{
+use kyubi_context_contract::{
     context::{PointMeaning, ResolvedContext},
     context_rows::{Definition, Snapshot, Thing, identity},
 };
@@ -258,12 +258,12 @@ fields={owner="$owner",document="$ref:document"}
             .insert("zone".into(), "zone".into());
         validate(&pack.shape, &pack.projection).unwrap();
         let context = ResolvedContext {
-            path: kyubi_core::context::Path::Levels(vec![
-                kyubi_core::context::Level {
+            path: kyubi_context_contract::context::Path::Levels(vec![
+                kyubi_context_contract::context::Level {
                     id: "place".into(),
                     segment: "north".into(),
                 },
-                kyubi_core::context::Level {
+                kyubi_context_contract::context::Level {
                     id: "machine".into(),
                     segment: "tank".into(),
                 },
@@ -282,9 +282,9 @@ fields={owner="$owner",document="$ref:document"}
             ("zone".into(), "north".into()),
         ]);
         let meaning = PointMeaning {
-            kind: kyubi_core::context::Knowledge::Unsure,
-            measure: kyubi_core::context::Knowledge::Unsure,
-            sort: kyubi_core::context::Knowledge::Unsure,
+            kind: kyubi_context_contract::context::Knowledge::Unsure,
+            measure: kyubi_context_contract::context::Knowledge::Unsure,
+            sort: kyubi_context_contract::context::Knowledge::Unsure,
         };
         add(
             &mut snapshot,

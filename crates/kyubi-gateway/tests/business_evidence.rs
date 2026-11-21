@@ -1,13 +1,13 @@
 //! Business provenance resolution on a disposable native WAL.
 #![allow(clippy::unwrap_used)]
-use kyubi_core::business_action::BusinessTarget;
+use kyubi_business::business_action::BusinessTarget;
 use kyubi_core::testing::{RecordingAlarms, sample_records};
 use kyubi_core::{EdgeId, Envelope, Hash32, LogId, LogStore, Record, RecordRef, SeqId};
 use kyubi_gateway::business_evidence::BusinessEvidenceReader;
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalReader, WalWriter};
 use std::sync::Arc;
-fn observation() -> kyubi_core::business::BusinessObservation {
-    let fixture = include_str!("../../kyubi-core/tests/fixtures/business-v1.txt");
+fn observation() -> kyubi_business::business::BusinessObservation {
+    let fixture = include_str!("../../kyubi-business/tests/fixtures/business-v1.txt");
     let hex = fixture
         .lines()
         .find_map(|line| line.strip_prefix("business_stored1 "))
@@ -20,7 +20,7 @@ fn observation() -> kyubi_core::business::BusinessObservation {
         .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
         .collect::<Vec<_>>();
     let envelope = Envelope::decode(&bytes).unwrap();
-    let Record::BusinessObservation(value) = envelope.record() else {
+    let Some(Ok(value)) = envelope.open::<kyubi_business::business::BusinessObservation>() else {
         panic!("fixture is not business");
     };
     value.clone()
@@ -51,7 +51,7 @@ async fn exact_durable_source_is_required_instead_of_a_caller_supplied_payload()
     let mut writer = WalWriter::<Sealing>::open(config()).await.unwrap();
     writer
         .append(vec![
-            Record::BusinessObservation(observation()),
+            Record::of(&observation()).unwrap(),
             sample_records(1..2).remove(0),
         ])
         .await
@@ -86,7 +86,7 @@ async fn exact_durable_source_is_required_instead_of_a_caller_supplied_payload()
             .is_err()
     );
     let mut foreign = target();
-    foreign.external_id = kyubi_core::business::IdentityPart::new("other-order").unwrap();
+    foreign.external_id = kyubi_core::submission::IdentityPart::new("other-order").unwrap();
     assert!(
         BusinessEvidenceReader::new(reader.clone(), foreign, Hash32::from_bytes([0; 32]))
             .unwrap()
@@ -116,7 +116,7 @@ async fn damage_after_open_is_not_accepted_as_normal_source_evidence() {
     };
     let mut writer = WalWriter::<Sealing>::open(config()).await.unwrap();
     writer
-        .append(vec![Record::BusinessObservation(observation())])
+        .append(vec![Record::of(&observation()).unwrap()])
         .await
         .unwrap();
     writer.close().await.unwrap();

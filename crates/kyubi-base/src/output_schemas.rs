@@ -136,7 +136,7 @@ impl OutputSchemas {
                 if let (Some(name), Some(context)) =
                     (names.name(&signal), row.fields.get("context"))
                 {
-                    let mut context: kyubi_core::context::ResolvedContext =
+                    let mut context: kyubi_context_contract::context::ResolvedContext =
                         serde_json::from_str(context)?;
                     context.topic = name.to_owned();
                     row.fields
@@ -172,7 +172,7 @@ pub fn check_id(id: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kyubi_core::context::{Level, Path as CtxPath, ResolvedContext};
+    use kyubi_context_contract::context::{Level, Path as CtxPath, ResolvedContext};
 
     fn mapping(address: &str, equipment: &str) -> ChannelMapping {
         ChannelMapping {

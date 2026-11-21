@@ -48,6 +48,8 @@ pub struct Engine {
     pub move_data: Option<Arc<dyn MoveData>>,
     /// Reviewed schema changes (`/v1/schemas/*`), under the context group's rights.
     pub schemas: Option<Arc<dyn kyubi_engine_api::Schemas>>,
+    /// Reviewed rule changes (`/v1/rules/*`), under the context group's rights.
+    pub rules: Option<Arc<dyn kyubi_engine_api::Rules>>,
     /// Drafting rules from a sentence (Ask); a draft never runs.
     pub ask: Option<Arc<dyn AskRules>>,
 }
@@ -394,8 +396,8 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     let group = match parts[2] {
         "run" => Group::Run,
         "set-up" => Group::SetUp,
-        // Schemas name the site's model: the context group's rights, the schemas port.
-        "context" | "schemas" => Group::Context,
+        // Rules and schemas are part of the site's model: the context group's rights.
+        "context" | "rules" | "schemas" => Group::Context,
         "act" => Group::Act,
         "move-data" => Group::MoveData,
         _ => return Err(Error::NotFound),
@@ -403,7 +405,10 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     let phase = match parts[3] {
         "review" => Phase::Review,
         "apply" => Phase::Apply,
-        "inspect" if matches!(group, Group::SetUp | Group::Context) && parts[2] != "schemas" => {
+        "inspect"
+            if matches!(group, Group::SetUp | Group::Context)
+                && !matches!(parts[2], "rules" | "schemas") =>
+        {
             Phase::Read
         }
         _ => return Err(Error::NotFound),
@@ -749,6 +754,12 @@ async fn dispatch(
             decode::<kyubi_engine_api::SchemaChangeRequest>(&bytes)?
         );
     }
+    if path.starts_with("/v1/rules/") {
+        return change!(
+            shared.engine.rules,
+            decode::<kyubi_engine_api::RuleChangeRequest>(&bytes)?
+        );
+    }
     match group {
         Group::Run => change!(shared.engine.run, decode::<RunChange>(&bytes)?),
         Group::SetUp => change!(shared.engine.setup, decode::<SetupChange>(&bytes)?),
@@ -789,10 +800,13 @@ struct CommandWire {
     reason: String,
     policy: Digest,
 }
-fn command(caller: &Caller, bytes: &[u8]) -> Result<kyubi_core::command::CommandRequest, Error> {
+fn command(
+    caller: &Caller,
+    bytes: &[u8],
+) -> Result<kyubi_command_contract::command::CommandRequest, Error> {
+    use kyubi_command_contract::command::{CommandContext, CommandId, CommandRequest};
     use kyubi_core::{
         ActorId, ChannelAddress, DeviceId, PayloadEncoding, SourceChannel, TimestampMs,
-        command::{CommandContext, CommandId, CommandRequest},
     };
     let v: CommandWire = decode(bytes)?;
     let person = caller.person.as_ref().ok_or(Error::Unauthorized)?;
@@ -820,6 +834,30 @@ fn command(caller: &Caller, bytes: &[u8]) -> Result<kyubi_core::command::Command
         },
     )
     .map_err(|_| Error::InvalidRequest)
+}
+
+#[cfg(test)]
+mod rule_routes {
+    use super::*;
+
+    #[test]
+    fn rule_changes_take_the_context_groups_rights_and_have_no_inspect() {
+        for (path, phase) in [
+            ("/v1/rules/review", Phase::Review),
+            ("/v1/rules/apply", Phase::Apply),
+        ] {
+            assert_eq!(route(path, &Method::POST), Ok((Group::Context, phase)));
+            assert_eq!(route(path, &Method::GET), Err(Error::NotFound));
+        }
+        for refused in [
+            "/v1/rules/inspect",
+            "/v1/rules/run",
+            "/v1/rules/../context/apply",
+            "/v1/rules/review/x",
+        ] {
+            assert!(route(refused, &Method::POST).is_err(), "{refused}");
+        }
+    }
 }
 
 #[cfg(test)]

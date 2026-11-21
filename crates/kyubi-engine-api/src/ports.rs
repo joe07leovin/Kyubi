@@ -3,7 +3,7 @@
 //! cannot cancel already accepted engine-owned work or its audit ownership.
 use crate::*;
 use async_trait::async_trait;
-use kyubi_core::command::CommandRequest;
+use kyubi_command_contract::command::CommandRequest;
 
 /// Observational engine access. It must not start workers, append records, resolve
 /// credentials, alter cursors or cancel jobs. Apply the supplied response budget.
@@ -74,6 +74,11 @@ change_port!(
     Schemas,
     SchemaChangeRequest,
     "Schema changes (add, edit, upload, remove), each on the schemas view it was made on."
+);
+change_port!(
+    Rules,
+    RuleChangeRequest,
+    "Rule changes (pause, resume, send, discard, restore, offer), each on the view it was made on; the person who asked for a version cannot approve it alone."
 );
 /// Shared progress belongs to the engine, not an HTTP connection/session.
 #[async_trait]

@@ -8,7 +8,8 @@ mod tests;
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use kyubi_context::shape::{ProjectionRule, Scope};
-use kyubi_core::{context_rows::Snapshot, credentials::CredentialProvider};
+use kyubi_context_contract::context_rows::Snapshot;
+use kyubi_core::credentials::CredentialProvider;
 use kyubi_rules_lang::pack::Pack;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -515,7 +516,7 @@ fn project(snapshot: &Snapshot, rules: &BTreeMap<String, ProjectionRule>) -> Vec
 }
 
 fn projected<'a>(
-    row: &'a kyubi_core::context_rows::Thing,
+    row: &'a kyubi_context_contract::context_rows::Thing,
     rule: &ProjectionRule,
     source: &str,
 ) -> Option<&'a str> {
@@ -633,7 +634,7 @@ pub(crate) fn partial_cards(text: &str) -> kyubi_base::role::RuleCards {
     }
 }
 
-fn summary(rule: &serde_json::Value, pack: &Pack, depth: usize) -> String {
+pub(crate) fn summary(rule: &serde_json::Value, pack: &Pack, depth: usize) -> String {
     let scope = &rule["scope"];
     let (quantifier, selected) = if let Some(each) = scope.get("for_each") {
         ("For each", each)
@@ -693,7 +694,7 @@ fn summary(rule: &serde_json::Value, pack: &Pack, depth: usize) -> String {
     text
 }
 
-fn describe(source: &str, rule: &serde_json::Value, depth: usize) -> String {
+pub(crate) fn describe(source: &str, rule: &serde_json::Value, depth: usize) -> String {
     use kyubi_rules_lang::expression::{Expression, parse};
     fn render(expression: &Expression, rule: &serde_json::Value) -> String {
         match expression {

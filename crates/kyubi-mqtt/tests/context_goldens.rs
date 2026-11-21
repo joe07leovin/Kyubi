@@ -4,7 +4,8 @@ use kyubi_context::{
     RawMappingRow,
     schema_pack::{Catalog, Engine, Selection},
 };
-use kyubi_core::{context::ContextResolver, *};
+use kyubi_context_contract::context::ContextResolver;
+use kyubi_core::*;
 use kyubi_mqtt::*;
 use std::{
     collections::BTreeMap,
@@ -205,7 +206,10 @@ fn no_schema_retains_exact_raw_identity_and_supports_both_publishers() {
     let context = engine
         .resolve(&BTreeMap::from([("device".into(), "fixture".into())]), raw)
         .unwrap();
-    assert_eq!(context.path, kyubi_core::context::Path::Raw(raw.into()));
+    assert_eq!(
+        context.path,
+        kyubi_context_contract::context::Path::Raw(raw.into())
+    );
     let point = PointPath::mapped(context);
     let channel = channel();
     let topics = TopicMap::build(TopicTree::default(), [(channel.id(), point.clone())]).unwrap();

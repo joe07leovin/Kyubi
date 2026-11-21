@@ -1,6 +1,6 @@
 //! Recovery acknowledgement guards against advancing an unrelated page.
 #![allow(clippy::unwrap_used)]
-use kyubi_core::business::DeliveryKey;
+use kyubi_core::submission::DeliveryKey;
 use kyubi_ingest_json::receipt::{AcceptedReceipt, ReceiptError};
 use serde_json::{Value, json};
 use std::num::NonZeroUsize;

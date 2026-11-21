@@ -619,13 +619,14 @@ fn files_holding(state: &Path, needle: &[u8]) -> (Vec<PathBuf>, Vec<PathBuf>) {
 fn sealed_records(log: &Path) -> Vec<Vec<u8>> {
     let started = std::time::Instant::now();
     loop {
-        let records: Vec<Vec<u8>> = kyubi_base::log_view::open(log)
-            .unwrap()
-            .rows_since_blocking(None, kyubi_core::Limit::new(10_000).unwrap())
-            .unwrap()
-            .iter()
-            .map(|r| r.to_bytes())
-            .collect();
+        let records: Vec<Vec<u8>> =
+            kyubi_base::log_view::open(log, &kyubi_core::KindOwners::default())
+                .unwrap()
+                .rows_since_blocking(None, kyubi_core::Limit::new(10_000).unwrap())
+                .unwrap()
+                .iter()
+                .map(|r| r.to_bytes())
+                .collect();
         if !records.is_empty() || started.elapsed() > std::time::Duration::from_secs(10) {
             return records;
         }

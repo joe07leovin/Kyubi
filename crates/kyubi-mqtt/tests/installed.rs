@@ -177,9 +177,9 @@ impl DeliveryFactory for Installed {
             retained: self.retained.clone(),
         };
         let mut mappings = conformance::mappings();
-        let row = kyubi_core::testing::context::snapshot("fixture", 1000, "temperature");
-        let context = kyubi_core::context::ResolvedContext {
-            path: kyubi_core::context::Path::Raw("2/tank/temperature".into()),
+        let row = kyubi_context_contract::testing::snapshot("fixture", 1000, "temperature");
+        let context = kyubi_context_contract::context::ResolvedContext {
+            path: kyubi_context_contract::context::Path::Raw("2/tank/temperature".into()),
             topic: "2/tank/temperature".into(),
             owner: Some("2/tank".into()),
             name: Some("temperature".into()),
@@ -200,8 +200,8 @@ impl DeliveryFactory for Installed {
             ]),
         });
         mappings.extend((0..self.lines).map(|line| {
-            let context = kyubi_core::context::ResolvedContext {
-                path: kyubi_core::context::Path::Raw(format!("load/line-{line}")),
+            let context = kyubi_context_contract::context::ResolvedContext {
+                path: kyubi_context_contract::context::Path::Raw(format!("load/line-{line}")),
                 topic: format!("load/line-{line}"),
                 owner: Some("load".into()),
                 name: Some(format!("line-{line}")),
@@ -410,7 +410,7 @@ async fn delivery_preserves_transport_cause_instead_of_hiding_it_until_timeout()
     installed.available(false);
     let records = kyubi_core::testing::sealed_chain(&log, 2)
         .into_iter()
-        .map(|envelope| envelope.to_bytes())
+        .map(|envelope| envelope.to_wire())
         .collect();
     let error = session.deliver(records).await.unwrap_err();
     assert!(error.to_string().contains("fixture broker connection lost"));
@@ -440,8 +440,8 @@ async fn both_faces_confirm_context_before_advancing_and_rebirth_never_regresses
                 }
             }
         }
-        let point = kyubi_core::testing::context::channel().id().to_string();
-        let layout = kyubi_sink_process::context_publication::Layout::load("layout.toml").unwrap();
+        let point = kyubi_context_contract::testing::channel().id().to_string();
+        let layout = kyubi_sink_context::publication::Layout::load("layout.toml").unwrap();
         let identity = &layout.keys["point_identity"];
         let joined=messages.iter().filter(|(topic,_,_)|!topic.starts_with(&layout.root)).any(|(_,body,_)|match format {
             Format::Json=>serde_json::from_slice::<serde_json::Value>(body).ok().is_some_and(|v|v.get(identity).and_then(serde_json::Value::as_str)==Some(point.as_str())),
@@ -540,7 +540,7 @@ impl Host {
             let end = (self.confirmed + self.installed.batch).min(until);
             let batch = log[self.confirmed..end]
                 .iter()
-                .map(kyubi_core::Envelope::to_bytes)
+                .map(kyubi_core::Envelope::to_wire)
                 .collect();
             let outcome = match cut() {
                 Some(after) => tokio::time::timeout(after, session.deliver(batch))
@@ -595,7 +595,7 @@ async fn stop_with_backlog(host: &mut Host, log: &[kyubi_core::Envelope]) {
     let end = (host.confirmed + host.installed.batch).min(log.len());
     let batch = log[host.confirmed..end]
         .iter()
-        .map(kyubi_core::Envelope::to_bytes)
+        .map(kyubi_core::Envelope::to_wire)
         .collect();
     assert!(session.deliver(batch).await.is_err());
     drop(session);

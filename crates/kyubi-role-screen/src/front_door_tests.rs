@@ -91,7 +91,7 @@ fn import(config: &Path, file: &Path, by: &str) {
 }
 
 fn ports(config: &Path) -> Arc<Ports> {
-    Ports::start_with(config, pinned, true).unwrap()
+    Ports::start_with(config, pinned, true, &Default::default()).unwrap()
 }
 
 fn unsure(ports: &Ports) -> api::UnsureView {
@@ -195,7 +195,7 @@ fn mapping_bytes(config: &Path) -> Vec<u8> {
 
 fn history(config: &Path) -> Vec<Vec<u8>> {
     let dir = kyubi_base::mapping_history::dir_beside(&kyubi_base::state::store(config));
-    let reader = kyubi_base::log_view::open(&dir).unwrap();
+    let reader = kyubi_base::log_view::open(&dir, &Default::default()).unwrap();
     reader
         .rows_since_blocking(None, kyubi_core::Limit::new(1000).unwrap())
         .unwrap()
@@ -219,15 +219,16 @@ fn closed_access(config: &Path, ports: Arc<Ports>) -> Vec<AccessAudit> {
 
 fn access(config: &Path) -> Vec<AccessAudit> {
     let dir = kyubi_base::state::dir(config).join("access-log");
-    let reader = kyubi_base::log_view::open(&dir).unwrap();
+    let reader = kyubi_base::log_view::open(&dir, &Default::default()).unwrap();
 
     reader
         .rows_since_blocking(None, kyubi_core::Limit::new(10_000).unwrap())
         .unwrap()
         .into_iter()
-        .filter_map(|e| match e.record() {
-            Record::AccessAudit(a) => Some(a.clone()),
-            _ => None,
+        .filter_map(|e| {
+            e.record()
+                .open::<kyubi_context_contract::access_audit::AccessAudit>()
+                .map(Result::unwrap)
         })
         .collect()
 }
@@ -1478,7 +1479,7 @@ fn behaviour_names_tags_on_the_page_and_a_confirmation_carries_its_evidence() {
         )
         .unwrap();
         let mut out = Vec::new();
-        kyubi_base::behaviour::report(&config, Some(&key), &mut out).unwrap();
+        kyubi_base::behaviour::report(&config, Some(&key), &mut out, &Default::default()).unwrap();
         let out = String::from_utf8(out).unwrap();
         assert!(out.contains("1600 sealed records read"), "{out}");
         assert!(out.contains("right 1, wrong 0, unknown 2"), "{out}");
@@ -1556,7 +1557,7 @@ fn with_no_pack_behaviour_says_nothing_and_everything_else_works_as_before() {
         assert!(spare.questions.is_empty());
         assert!(!spare.guess.iter().any(|c| c.column == "Measures"));
         let mut out = Vec::new();
-        kyubi_base::behaviour::report(&config, None, &mut out).unwrap();
+        kyubi_base::behaviour::report(&config, None, &mut out, &Default::default()).unwrap();
         let out = String::from_utf8(out).unwrap();
         assert!(out.contains("unknown (no_clue)"), "{out}");
     });
@@ -1663,7 +1664,7 @@ fn a_name_sent_back_for_a_new_look_keeps_sealing_its_readings_flagged_and_none_i
         // Nothing dropped, doubled or reordered across the three states: the sealed log holds
         // every reading once, in order, and still verifies.
         let log = kyubi_base::log_view::log_dir(&config, None);
-        let sealed: Vec<i64> = kyubi_base::log_view::open(&log)
+        let sealed: Vec<i64> = kyubi_base::log_view::open(&log, &Default::default())
             .unwrap()
             .rows_since_blocking(None, kyubi_core::Limit::new(1000).unwrap())
             .unwrap()
@@ -1677,10 +1678,10 @@ fn a_name_sent_back_for_a_new_look_keeps_sealing_its_readings_flagged_and_none_i
             .collect();
         assert_eq!(sealed, (0..300).map(at).collect::<Vec<_>>());
         let mut verified = Vec::new();
-        kyubi_base::log_view::verify_to(&log, &mut verified).unwrap();
+        kyubi_base::log_view::verify_to(&log, &mut verified, &Default::default()).unwrap();
         // And the value profiler read all of them too.
         let mut out = Vec::new();
-        kyubi_base::behaviour::report(&config, None, &mut out).unwrap();
+        kyubi_base::behaviour::report(&config, None, &mut out, &Default::default()).unwrap();
         assert!(
             String::from_utf8(out)
                 .unwrap()
@@ -1704,6 +1705,7 @@ fn a_taken_port_stops_only_the_door_says_why_once_and_status_shows_it() {
         settings,
         config: config.clone(),
         credentials: std::sync::Arc::new(crate::credential_tests::provider()),
+        owners: Default::default(),
     });
     let state = dir.path().join("role-state");
     std::fs::create_dir_all(&state).unwrap();
@@ -1759,7 +1761,9 @@ fn signal_ref(i: usize) -> api::SignalRef {
 
 #[test]
 fn writes_are_answered_from_the_gateway_settings_and_its_write_log_read_only() {
-    use kyubi_core::command::{CommandAudit, CommandContext, CommandId, CommandRequest};
+    use kyubi_command_contract::command::{
+        CommandAudit, CommandContext, CommandId, CommandRequest,
+    };
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());
     // Without a gateway on this box: no points, nothing waiting.
@@ -1813,7 +1817,7 @@ fn writes_are_answered_from_the_gateway_settings_and_its_write_log_read_only() {
             },
         )
         .unwrap();
-        wal.append(vec![Record::CommandAudit(CommandAudit::requested(request))])
+        wal.append(vec![Record::of(&CommandAudit::requested(request)).unwrap()])
             .await
             .unwrap();
         wal.close().await.unwrap();
@@ -1992,5 +1996,7 @@ fn trend_history_is_answered_from_the_sealed_log_and_hostile_queries_are_refused
     });
 }
 
+#[path = "front_door_rules_tests.rs"]
+mod rules;
 #[path = "front_door_schemas_tests.rs"]
 mod schemas;

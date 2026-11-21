@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use kyubi_command::{NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout};
-use kyubi_core::command::{CommandId, CommandRequest};
+use kyubi_command_contract::command::{CommandId, CommandRequest};
 use kyubi_sparkplug::{CommandTarget, DataType, MessageType, SparkplugId, proto, topic::Topic};
 use kyubi_sparkplug_write::{ConfigError, Connection, SparkplugWriteDriver};
 use native_mqtt_in::broker::{Broker, Options};
@@ -56,7 +56,7 @@ fn targets() -> Vec<(String, CommandTarget)> {
 }
 
 fn command(id: &str, address: &str, adapter: &str, value: i16, ms: u32) -> NativeWrite {
-    let fixture = kyubi_core::testing::command::request(id);
+    let fixture = kyubi_command_contract::testing::request(id);
     let mut channel = fixture.target().clone();
     channel.adapter = adapter.into();
     channel.address = kyubi_core::ChannelAddress::new(address).unwrap();
@@ -312,7 +312,7 @@ async fn the_installed_package_writes_through_the_gateway_pipe() {
     let broker = broker().await;
     let port = broker.address().port();
     let mut seen = edge_node(port).await;
-    let device = kyubi_core::testing::command::target().device.to_string();
+    let device = kyubi_command_contract::testing::target().device.to_string();
     let document = "[sparkplug_write]\nclient_id = 'installed-1'\nreconnect_first_ms = 200\n\
         [sparkplug_write.metrics.\"pump-1/speed_sp\"]\ngroup = 'plant'\nnode = 'edge01'\n\
         device = 'pump-1'\nmetric = \"Setpoints/speed'; DROP TABLE x;--\"\ndatatype = 'Int16'\n";

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { fakeEngine, ok } from '../test/fakeEngine';
 import { Client } from './client';
-import type { SchemaChange, MappingEdit } from './types';
+import type { MappingEdit, RuleChange, SchemaChange } from './types';
 import contract from './contract.json';
 import * as d from './decode';
 
@@ -39,6 +39,11 @@ describe('the engine contract', () => {
     const writes = d.decode(d.writesView, contract.writes);
     expect(writes.waiting[0]?.value).toBe(-5);
     expect(writes.last[0]?.outcome).toBe('manual_check');
+    expect(d.decode(d.rulesView, contract.rules).items.map((r) => r.state)).toEqual(['running', 'draft']);
+    const rule = d.decode(d.ruleView, contract.rule);
+    expect(rule.sites[0]?.box).toBe('edge-1');
+    expect(rule.proposed?.after[0]?.was).toBe('temperature is above 80 °C');
+    expect(rule.when[0]?.now).toBeNull();
   });
   it('sends requests in exactly the engine shapes', async () => {
     const fake = fakeEngine({
@@ -51,6 +56,10 @@ describe('the engine contract', () => {
       'look:setup_draft': ok(contract.setup_drafts[0]),
       'look:viewer': ok(contract.viewer),
       'look:setup_choices': ok(contract.setup_choices),
+      'look:rules': ok(contract.rules),
+      'look:rule': ok(contract.rule),
+      '/v1/rules/review': ok(contract.review),
+      '/v1/rules/apply': ok(contract.job),
       '/v1/context/review': ok(contract.review),
       '/v1/context/apply': ok(contract.job),
       '/v1/set-up/review': ok(contract.review),
@@ -68,6 +77,8 @@ describe('the engine contract', () => {
     await client.setupDraft();
     expect((await client.viewer()).roles).toEqual(['operator', 'viewer']);
     expect((await client.setupChoices()).schemas[0]?.levels).toEqual(['Enterprise', 'Site']);
+    expect((await client.rules()).items).toHaveLength(2);
+    expect((await client.rule('hot-tank')).versions[1]?.running).toBe(true);
     const edit = contract.edits[0];
     if (edit?.edit !== 'confirm' || edit.tag === undefined) {
       throw new Error('the first sample edit is a confirm');
@@ -82,6 +93,13 @@ describe('the engine contract', () => {
     await client.applySetup(reviewed);
     expect(fake.calls[contract.queries.length + 2]?.body).toEqual(setup);
     expect(fake.calls[contract.queries.length + 3]?.body).toEqual(contract.apply);
+    const change = contract.rule_change;
+    const ruled = await client.reviewRule(change.candidate.digest, change.candidate.id, { change: 'send', version: 2 });
+    await client.applyRule(ruled);
+    expect(fake.calls[contract.queries.length + 4]?.body).toEqual(change);
+    expect(fake.calls[contract.queries.length + 5]?.body).toEqual(contract.apply);
+    const changes: RuleChange[] = [{ change: 'pause' }, { change: 'resume' }, { change: 'send', version: 2 }, { change: 'discard', version: 2 }, { change: 'restore', version: 1 }, { change: 'offer', sites: ['Dublin bottling'] }];
+    expect(changes).toEqual(contract.rule_changes);
   });
   it('sends every mapping edit exactly as the engine reads it', async () => {
     const fake = fakeEngine({ '/v1/context/review': ok(contract.review) });

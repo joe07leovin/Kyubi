@@ -1,0 +1,28 @@
+#![deny(
+    missing_debug_implementations,
+    clippy::allow_attributes_without_reason,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc
+)]
+//! Confirmed context and the records that carry it: context snapshots, mapping changes and
+//! entrance access decisions. Owns these record kinds (`config/kinds.toml`): only this crate
+//! encodes and decodes them.
+
+/// Entrance decisions sealed in the access log.
+pub mod access_audit;
+pub mod context;
+/// Mapping changes and the port that applies a reviewed mapping.
+pub mod context_audit;
+/// Confirmed temporal context evidence and projections.
+pub mod context_rows;
+#[cfg(feature = "test-support")]
+pub mod testing;
+
+/// The owners of this crate's kinds, for a reader built by the composition root.
+pub fn owners() -> Vec<Box<dyn kyubi_core::KindOwner>> {
+    vec![
+        kyubi_core::kinds::owner::<context_rows::Snapshot>(),
+        kyubi_core::kinds::owner::<context_audit::MappingChange>(),
+        kyubi_core::kinds::owner::<access_audit::AccessAudit>(),
+    ]
+}

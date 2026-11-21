@@ -1,5 +1,7 @@
 //! Installed delivery host. No protocol implementation or mutable log port exists here.
 mod adapt;
+/// The JSON the hint list adds to a deliver request when it is not empty.
+const OLD_LAYOUTS_FIELD: &str = ",\"old_layouts\":[]";
 #[cfg(feature = "test-support")]
 mod contract_clock;
 
@@ -189,27 +191,77 @@ pub trait DeliveryFactory: Send + Sync {
 
 /// Reviewed child factory shared across sessions; mutable resources remain session-owned.
 pub struct Host {
-    context: bool,
-    rules: bool,
+    gates: Gates,
     configuration: Configuration,
     admission: Arc<Admission>,
     kept: Option<std::num::NonZeroUsize>,
 }
-fn context_support(manifest: &kyubi_core::adapter::AdapterManifest) -> Result<bool, Error> {
-    evidence_support(
-        manifest,
-        kyubi_core::adapter_sink::Capability::Context,
-        kyubi_core::context_rows::LABEL,
-        kyubi_core::context_rows::VERSION,
-    )
+/// The delivery gates of the kinds this host may be handed, read from the owners it is passed
+/// (data: the host names no feature), and which of their capabilities the package declares.
+#[derive(Clone)]
+struct Gates {
+    owners: kyubi_core::KindOwners,
+    declared: std::collections::BTreeSet<&'static str>,
+    /// (log name, capability): a log that only a sink declaring the capability may open.
+    logs: Vec<(&'static str, &'static str)>,
+    revisioned: bool,
 }
-fn rules_support(manifest: &kyubi_core::adapter::AdapterManifest) -> Result<bool, Error> {
-    evidence_support(
-        manifest,
-        kyubi_core::adapter_sink::Capability::Rules,
-        kyubi_core::rules::LABEL,
-        kyubi_core::rules::VERSION,
-    )
+impl Gates {
+    fn new(
+        manifest: &kyubi_core::adapter::AdapterManifest,
+        owners: &kyubi_core::KindOwners,
+    ) -> Result<Self, Error> {
+        let mut checked = std::collections::BTreeSet::new();
+        let mut declared = std::collections::BTreeSet::new();
+        let mut logs = Vec::new();
+        let mut revisioned = false;
+        for owner in owners.iter() {
+            let Some(gate) = owner.gate() else {
+                continue;
+            };
+            if checked.insert(gate.capability) {
+                let capability = serde_json::from_value::<kyubi_core::adapter_sink::Capability>(
+                    serde_json::Value::String(gate.capability.into()),
+                )
+                .map_err(|_| {
+                    Error::Detail(format!("Unknown sink capability {}", gate.capability))
+                })?;
+                if evidence_support(manifest, capability, gate.label, gate.version)? {
+                    declared.insert(gate.capability);
+                }
+            }
+            revisioned |= gate.revisioned && declared.contains(gate.capability);
+            if gate.undeclared == kyubi_core::Undeclared::Refuse {
+                logs.extend(owner.logs().into_iter().map(|log| (log, gate.capability)));
+            }
+        }
+        Ok(Self {
+            owners: owners.clone(),
+            declared,
+            logs,
+            revisioned,
+        })
+    }
+    /// The gate of `kind` that this package does not pass, if any.
+    fn undeclared(&self, kind: &kyubi_core::Kind) -> Option<kyubi_core::DeliveryGate> {
+        self.owners
+            .iter()
+            .find(|owner| owner.owns(kind))
+            .and_then(|owner| owner.gate())
+            .filter(|gate| !self.declared.contains(gate.capability))
+    }
+    /// The capability opening `log` needs that this package does not declare, if any.
+    fn refused_log(&self, log: &LogId) -> Option<&'static str> {
+        self.logs
+            .iter()
+            .find(|(name, capability)| {
+                *name == log.kind.as_str() && !self.declared.contains(capability)
+            })
+            .map(|(_, capability)| *capability)
+    }
+}
+fn undeclared_capability(capability: &str) -> Error {
+    Error::Detail(format!("Package does not declare {capability} capability"))
 }
 fn evidence_support(
     manifest: &kyubi_core::adapter::AdapterManifest,
@@ -253,14 +305,14 @@ impl Host {
         configuration: Configuration,
         ceiling: &DeliveryPolicy,
         admission: Arc<Admission>,
+        owners: &kyubi_core::KindOwners,
     ) -> Result<Self, Error> {
         configuration
             .policy
             .within(ceiling)
             .map_err(|_| Error::Protocol)?;
         let manifest = &configuration.package.manifest;
-        let context = context_support(manifest)?;
-        let rules = rules_support(manifest)?;
+        let gates = Gates::new(manifest, owners)?;
         manifest
             .compatibility
             .check_selection(&configuration.settings)
@@ -309,8 +361,7 @@ impl Host {
             return Err(Error::Protocol);
         }
         Ok(Self {
-            context,
-            rules,
+            gates,
             configuration,
             admission,
             kept: None,
@@ -393,8 +444,7 @@ impl Host {
                 }),
             window: None,
             applied: None,
-            context: self.context,
-            rules: self.rules,
+            gates: self.gates.clone(),
             peers: Vec::new(),
             child,
             stdin,
@@ -413,7 +463,7 @@ impl Host {
 #[async_trait]
 impl DeliveryFactory for Host {
     fn revision(&self) -> Option<String> {
-        if !self.context {
+        if !self.gates.revisioned {
             return None;
         }
         use sha2::{Digest, Sha256};
@@ -436,14 +486,8 @@ impl DeliveryFactory for Host {
     }
 
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
-        if matches!(
-            log.kind,
-            kyubi_core::LogKind::Rules | kyubi_core::LogKind::Definitions
-        ) && !self.rules
-        {
-            return Err(Error::Detail(
-                "Package does not declare rules capability".into(),
-            ));
+        if let Some(capability) = self.gates.refused_log(log) {
+            return Err(undeclared_capability(capability));
         }
         let mut session = self.spawn(Some(log))?;
         match self.open_session(&mut session, log).await {
@@ -488,8 +532,7 @@ struct Session {
     windowed: bool,
     window: Option<std::num::NonZeroUsize>,
     applied: Option<std::num::NonZeroUsize>,
-    context: bool,
-    rules: bool,
+    gates: Gates,
     peers: Vec<kyubi_core::adapter_versions::PeerVersion>,
     path: std::path::PathBuf,
     secrets: CredentialValues,
@@ -539,19 +582,16 @@ impl Session {
             &self.secrets,
         )
     }
-    async fn deliver_run(&mut self, envelopes: Vec<Vec<u8>>) -> Result<(), Error> {
-        let expected = kyubi_core::adapter_sink::decode_chain(&envelopes)
-            .map_err(|_| Error::Protocol)?
-            .last()
-            .ok_or(Error::Protocol)?
-            .id()
-            .get();
-        let first = expected + 1 - envelopes.len() as u64;
+    async fn deliver_run(&mut self, run: Vec<kyubi_core::Envelope>) -> Result<(), Error> {
+        let expected = run.last().ok_or(Error::Protocol)?.id().get();
+        let first = expected + 1 - run.len() as u64;
+        let (envelopes, old_layouts) = kyubi_core::adapter_sink::to_delivery(&run);
         match self
             .exchange(
                 Operation::Deliver {
                     envelopes,
                     window: self.window,
+                    old_layouts,
                 },
                 None,
             )
@@ -667,19 +707,17 @@ impl Session {
         // Legacy binaries never see the new record code. Confirm every non-context run
         // before acknowledging the original contiguous host batch.
         let mut run = Vec::new();
-        for (bytes, envelope) in envelopes.into_iter().zip(decoded) {
-            if !self.rules && matches!(envelope.record(), kyubi_core::Record::Rules(_)) {
-                return Err(Error::Detail(
-                    "Package does not declare rules capability".into(),
-                ));
-            }
-            if !self.context && matches!(envelope.record(), kyubi_core::Record::ContextSnapshot(_))
-            {
-                if !run.is_empty() {
-                    self.deliver_run(std::mem::take(&mut run)).await?;
+        for envelope in decoded {
+            match self.gates.undeclared(&envelope.kind()) {
+                Some(gate) if gate.undeclared == kyubi_core::Undeclared::Refuse => {
+                    return Err(undeclared_capability(gate.capability));
                 }
-            } else {
-                run.push(bytes);
+                Some(_) => {
+                    if !run.is_empty() {
+                        self.deliver_run(std::mem::take(&mut run)).await?;
+                    }
+                }
+                None => run.push(envelope),
             }
         }
         if !run.is_empty() {
@@ -973,6 +1011,7 @@ impl ProcessSink {
         };
         let mut replay = log.replay(from);
         let mut batch = Vec::new();
+        let mut old_hints = 0;
         let mut through = None;
         // Reserve the exact empty frame and longest correlation spelling once.
         // Each encoded byte-array adds its own length and, after the first, one comma.
@@ -982,6 +1021,7 @@ impl ProcessSink {
             operation: Operation::Deliver {
                 envelopes: vec![],
                 window: Some(std::num::NonZeroUsize::MAX),
+                old_layouts: vec![],
             },
         };
         let mut used = kyubi_process::encode_private(&empty, self.policy.request_bytes.get())
@@ -1001,15 +1041,33 @@ impl ProcessSink {
             if id != through.and_then(|id: SeqId| id.next().ok()).unwrap_or(from) {
                 return Err(Error::Protocol);
             }
-            let bytes = envelope.to_bytes();
+            // The package receives the stored bytes; an old envelope adds its layout hint, and
+            // the first one the hint list itself. Both are counted exactly.
+            let stored = envelope.to_bytes();
+            let hint = if envelope.old_layout() {
+                let (_, hints) =
+                    kyubi_core::adapter_sink::to_delivery(std::slice::from_ref(&envelope));
+                let entry = kyubi_process::encode_private(&hints[0], usize::MAX)
+                    .map_err(|_| Error::Protocol)?
+                    .len();
+                entry
+                    + if old_hints == 0 {
+                        OLD_LAYOUTS_FIELD.len()
+                    } else {
+                        1
+                    }
+            } else {
+                0
+            };
             let comma = usize::from(!batch.is_empty());
             let remaining = self
                 .policy
                 .request_bytes
                 .get()
                 .saturating_sub(used)
-                .saturating_sub(comma);
-            let encoded = match kyubi_process::encode_bounded(&bytes, remaining) {
+                .saturating_sub(comma)
+                .saturating_sub(hint);
+            let encoded = match kyubi_process::encode_bounded(&stored, remaining) {
                 Ok(encoded) => encoded,
                 // No package can ever take a record larger than its whole request budget.
                 Err(_) if batch.is_empty() => {
@@ -1028,13 +1086,14 @@ impl ProcessSink {
                     break;
                 }
             };
-            if !batch.is_empty() && used + comma + encoded.len() > memory {
+            if !batch.is_empty() && used + comma + encoded.len() + hint > memory {
                 filled = adapt::Filled::Bytes;
                 break;
             }
-            used += comma + encoded.len();
+            used += comma + encoded.len() + hint;
+            old_hints += usize::from(hint > 0);
             last = encoded.len() + 1;
-            batch.push(bytes);
+            batch.push(envelope.to_wire());
             through = Some(id);
         }
         // A full batch with no room for one more record like the last is at the byte
@@ -1434,9 +1493,6 @@ impl Sink for ProcessSink {
 #[cfg(feature = "test-support")]
 pub mod conformance;
 
-/// Layout-backed context documents for keyed and retained publication.
-pub mod context_publication;
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod context_contract_tests {
@@ -1477,38 +1533,177 @@ mod context_contract_tests {
             .collect(),
             policy,
         });
-        assert!(!super::rules_support(&manifest).unwrap());
+        // Support as the host reads it, one capability at a time: the gates of that feature's
+        // owners (the host checks every owner's gate the same way).
+        let rules_owners: kyubi_core::KindOwners =
+            std::sync::Arc::new(kyubi_rules_contract::owners());
+        let context_owners: kyubi_core::KindOwners =
+            std::sync::Arc::new(kyubi_context_contract::owners());
+        let rules_support = |manifest: &AdapterManifest| {
+            super::Gates::new(manifest, &rules_owners).map(|gates| gates.declared.contains("rules"))
+        };
+        let context_support = |manifest: &AdapterManifest| {
+            super::Gates::new(manifest, &context_owners)
+                .map(|gates| gates.declared.contains("context"))
+        };
+        assert!(!rules_support(&manifest).unwrap());
         manifest
             .sink
             .as_mut()
             .unwrap()
             .capabilities
             .insert(kyubi_core::adapter_sink::Capability::Rules);
-        assert!(super::rules_support(&manifest).is_err());
+        assert!(rules_support(&manifest).is_err());
         manifest
             .compatibility
             .speaks
             .push(kyubi_core::adapter_versions::VersionRule {
-                label: kyubi_core::rules::LABEL.into(),
-                accepted: vec![kyubi_core::rules::VERSION.into()],
+                label: kyubi_rules_contract::rules::LABEL.into(),
+                accepted: vec![kyubi_rules_contract::rules::VERSION.into()],
                 minimum: None,
                 maximum: None,
             });
-        assert!(super::rules_support(&manifest).unwrap());
+        assert!(rules_support(&manifest).unwrap());
         manifest.compatibility.speaks[0].accepted = vec!["unsupported".into()];
-        assert!(super::rules_support(&manifest).is_err());
+        assert!(rules_support(&manifest).is_err());
         manifest.compatibility.speaks.clear();
-        assert!(!super::context_support(&manifest).unwrap());
+        assert!(!context_support(&manifest).unwrap());
         manifest
             .sink
             .as_mut()
             .unwrap()
             .capabilities
             .insert(kyubi_core::adapter_sink::Capability::Context);
-        assert!(super::context_support(&manifest).is_err());
-        crate::package::enable_context(&mut manifest).unwrap();
-        assert!(super::context_support(&manifest).unwrap());
+        assert!(context_support(&manifest).is_err());
+        manifest
+            .compatibility
+            .speaks
+            .push(kyubi_core::adapter_versions::VersionRule {
+                label: kyubi_context_contract::context_rows::LABEL.into(),
+                accepted: vec![kyubi_context_contract::context_rows::VERSION.into()],
+                minimum: None,
+                maximum: None,
+            });
+        assert!(context_support(&manifest).unwrap());
         manifest.compatibility.speaks[0].accepted = vec!["unsupported".into()];
-        assert!(super::context_support(&manifest).is_err());
+        assert!(context_support(&manifest).is_err());
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod gate_tests {
+    use kyubi_core::adapter::{AdapterManifest, PackageFile, ResourceKind};
+    use kyubi_core::adapter_sink::Capability;
+    use kyubi_core::{EdgeId, Kind, KindOwners, LogId, LogKind, Undeclared};
+
+    fn manifest(capabilities: &[Capability]) -> AdapterManifest {
+        let setup = kyubi_core::connection_setup::SetupAdapter {
+            device_identity: Vec::new(),
+            id: "fixture".into(),
+            label: "Fixture".into(),
+            description: "Fixture".into(),
+            fields: vec![],
+            actions: vec![],
+        };
+        let mut manifest = AdapterManifest::native(
+            setup,
+            PackageFile {
+                path: "fixture.exe".into(),
+                sha256: "0".repeat(64),
+                bytes: 1,
+            },
+            "1.0.0",
+            kyubi_core::adapter_sink::CONTRACT,
+            ResourceKind::Sink,
+        )
+        .unwrap();
+        manifest.sink = Some(kyubi_core::adapter_sink::Declaration {
+            capabilities: [Capability::Validate, Capability::Deliver]
+                .into_iter()
+                .chain(capabilities.iter().copied())
+                .collect(),
+            policy: toml::from_str(include_str!("../../../config/sink-process-defaults.toml"))
+                .unwrap(),
+        });
+        manifest
+    }
+
+    fn owners() -> KindOwners {
+        std::sync::Arc::new(
+            kyubi_context_contract::owners()
+                .into_iter()
+                .chain(kyubi_rules_contract::owners())
+                .collect(),
+        )
+    }
+
+    fn log(kind: LogKind) -> LogId {
+        LogId {
+            edge: EdgeId::new("e1").unwrap(),
+            kind,
+        }
+    }
+
+    #[test]
+    fn gates_come_from_the_owners_the_host_is_passed() {
+        let rules = Kind::of("RuleResult", 1).unwrap();
+        let snapshot = Kind::of("ContextSnapshot", 1).unwrap();
+        let reading = kyubi_core::Record::DataGap(kyubi_core::DataGap {
+            channel: kyubi_core::SourceChannel {
+                device: kyubi_core::DeviceId::new("d").unwrap(),
+                adapter: "a".into(),
+                address: kyubi_core::ChannelAddress::new("x").unwrap(),
+                encoding: kyubi_core::PayloadEncoding::F64Be,
+            }
+            .id(),
+            cause: kyubi_core::GapCause::Silence,
+            last_seen: kyubi_core::TimestampMs::new(0),
+            detected_at: kyubi_core::TimestampMs::new(1),
+        })
+        .kind();
+
+        // A legacy sink: rules refused (and their logs not opened), context withheld.
+        let gates = super::Gates::new(&manifest(&[]), &owners()).unwrap();
+        let refused = gates.undeclared(&rules).unwrap();
+        assert_eq!(
+            (refused.capability, refused.undeclared),
+            ("rules", Undeclared::Refuse)
+        );
+        let withheld = gates.undeclared(&snapshot).unwrap();
+        assert_eq!(
+            (withheld.capability, withheld.undeclared),
+            ("context", Undeclared::Withhold)
+        );
+        assert!(gates.undeclared(&reading).is_none());
+        assert_eq!(gates.refused_log(&log(LogKind::Rules)), Some("rules"));
+        assert_eq!(gates.refused_log(&log(LogKind::Definitions)), Some("rules"));
+        assert_eq!(gates.refused_log(&log(LogKind::Raw)), None);
+        assert!(!gates.revisioned);
+        assert_eq!(
+            super::undeclared_capability(refused.capability).to_string(),
+            super::Error::Detail("Package does not declare rules capability".into()).to_string()
+        );
+
+        // A sink that declares context and speaks its version takes snapshots and is revisioned.
+        let mut context = manifest(&[Capability::Context]);
+        context
+            .compatibility
+            .speaks
+            .push(kyubi_core::adapter_versions::VersionRule {
+                label: kyubi_context_contract::context_rows::LABEL.into(),
+                accepted: vec![kyubi_context_contract::context_rows::VERSION.into()],
+                minimum: None,
+                maximum: None,
+            });
+        let gates = super::Gates::new(&context, &owners()).unwrap();
+        assert!(gates.undeclared(&snapshot).is_none());
+        assert!(gates.undeclared(&rules).is_some());
+        assert!(gates.revisioned);
+
+        // The host names no feature: without owners nothing is gated.
+        let gates = super::Gates::new(&manifest(&[]), &KindOwners::default()).unwrap();
+        assert!(gates.undeclared(&rules).is_none());
+        assert_eq!(gates.refused_log(&log(LogKind::Rules)), None);
     }
 }

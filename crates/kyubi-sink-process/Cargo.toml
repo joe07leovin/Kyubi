@@ -7,9 +7,13 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
-test-support = ["tokio/test-util", "kyubi-core/test-support", "dep:kyubi-wal", "dep:kyubi-config", "dep:toml"]
+test-support = ["tokio/test-util", "kyubi-core/test-support", "dep:kyubi-wal", "dep:kyubi-config", "dep:toml", "dep:kyubi-context-contract", "dep:kyubi-rules-contract"]
 
 [dependencies]
+# Only the conformance kit (test-support) names the evidence contracts; the host reads gates
+# from the owners it is passed.
+kyubi-context-contract = { workspace = true, optional = true, features = ["test-support"] }
+kyubi-rules-contract = { workspace = true, optional = true }
 kyubi-config = { workspace = true, optional = true, features = ["test-support"] }
 kyubi-core.workspace = true
 kyubi-wal = { workspace = true, optional = true }
@@ -27,6 +31,8 @@ tokio = { workspace = true, features = ["io-util", "time", "macros", "rt"] }
 toml = { workspace = true, optional = true }
 
 [dev-dependencies]
+kyubi-context-contract = { workspace = true, features = ["test-support"] }
+kyubi-rules-contract.workspace = true
 kyubi-config.workspace = true
 toml.workspace = true
 kyubi-sink-process = { path = ".", features = ["test-support"] }

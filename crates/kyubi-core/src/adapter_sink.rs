@@ -159,6 +159,10 @@ pub enum Operation {
         /// [`Capability::Window`]; it stays within the package's own native limit.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         window: Option<NonZeroUsize>,
+        /// Envelopes in the batch sealed before open records whose site may follow the body;
+        /// absent when there are none. A package that reads envelope bytes itself may ignore it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        old_layouts: Vec<OldLayout>,
     },
     /// Maintain destination sessions and rebirth obligations while the sealed head is idle.
     Maintain {},
@@ -232,6 +236,73 @@ pub fn decode_batch(
     }
     decode_chain(bytes)
 }
+/// An envelope in a delivery batch sealed before open records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OldLayout {
+    /// Its place in the batch.
+    pub index: usize,
+    /// Bytes of its record (kind and body) when its site follows the body; `None` when the
+    /// host could not tell, so its site is unknown.
+    pub record_len: Option<u32>,
+}
+
+/// A batch as a package receives it: the stored bytes of each envelope, unchanged, and the
+/// old-layout hints for the few sealed before open records.
+pub fn to_delivery(envelopes: &[Envelope]) -> (Vec<Vec<u8>>, Vec<OldLayout>) {
+    let mut old = Vec::new();
+    let bytes = envelopes
+        .iter()
+        .enumerate()
+        .map(|(index, envelope)| {
+            let wire = envelope.to_wire();
+            match wire[0] {
+                2 => {}
+                1 => old.push(OldLayout {
+                    index,
+                    record_len: Some(u32::from_be_bytes([wire[1], wire[2], wire[3], wire[4]])),
+                }),
+                _ => old.push(OldLayout {
+                    index,
+                    record_len: None,
+                }),
+            }
+            envelope.to_bytes()
+        })
+        .collect();
+    (bytes, old)
+}
+
+/// Decode a batch as a package receives it ([`to_delivery`]): one contiguous sealed chain.
+///
+/// # Errors
+/// As [`decode_chain`], or a hint names no envelope of the batch.
+pub fn decode_delivery(
+    bytes: &[Vec<u8>],
+    old: &[OldLayout],
+) -> Result<Vec<Envelope>, &'static str> {
+    if old.iter().any(|hint| hint.index >= bytes.len()) {
+        return Err("old layout names no envelope of the batch");
+    }
+    let wire: Vec<Vec<u8>> = bytes
+        .iter()
+        .enumerate()
+        .map(|(index, stored)| {
+            let mut out = match old.iter().find(|hint| hint.index == index) {
+                None => vec![2],
+                Some(OldLayout {
+                    record_len: Some(len),
+                    ..
+                }) => [&[1][..], &len.to_be_bytes()].concat(),
+                Some(_) => vec![0],
+            };
+            out.extend_from_slice(stored);
+            out
+        })
+        .collect();
+    decode_chain(&wire)
+}
+
 /// Decode one delivery batch whose size the host adjusts: any number of records, bounded
 /// only by the request bytes that carried them.
 ///
@@ -243,7 +314,7 @@ pub fn decode_chain(bytes: &[Vec<u8>]) -> Result<Vec<Envelope>, &'static str> {
     }
     let mut records: Vec<Envelope> = Vec::with_capacity(bytes.len());
     for bytes in bytes {
-        let next = Envelope::decode(bytes).map_err(|_| "invalid sealed envelope")?;
+        let next = Envelope::from_wire(bytes).map_err(|_| "invalid sealed envelope")?;
         if let Some(previous) = records.last()
             && (previous.id().next().ok() != Some(next.id()) || previous.hash() != next.prev_hash())
         {

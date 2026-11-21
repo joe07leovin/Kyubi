@@ -44,6 +44,7 @@ fn acknowledged(
     dir: &Path,
     policy: ConfigurationPolicy,
     replica: bool,
+    owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<WalReader> {
     kyubi_base::workspace_context::check_wal_filesystem(dir)?;
     let manifest = kyubi_base::log_view::manifest_of(dir)?;
@@ -54,10 +55,11 @@ fn acknowledged(
     let reader = if replica {
         let config = WalConfig::builder(dir, manifest.log, LogMode::Import, Arc::new(ImportAlarms))
             .policy(policy.storage)
+            .owners(owners.clone())
             .build()?;
         WalReader::open_replica(config)?
     } else {
-        kyubi_base::log_view::open_with_policy(dir, policy.storage)?
+        kyubi_base::log_view::open_with_policy(dir, policy.storage, owners)?
     };
     ensure!(
         reader.acked_head()?.is_some(),
@@ -66,16 +68,25 @@ fn acknowledged(
     Ok(reader)
 }
 
-pub(crate) fn open(dir: &Path, policy: ConfigurationPolicy) -> anyhow::Result<WalReader> {
-    acknowledged(dir, policy, true)
+pub(crate) fn open(
+    dir: &Path,
+    policy: ConfigurationPolicy,
+    owners: &kyubi_core::KindOwners,
+) -> anyhow::Result<WalReader> {
+    acknowledged(dir, policy, true, owners)
 }
 
-pub(crate) fn import_command(config: &Path, from: &Path, to: &Path) -> anyhow::Result<()> {
+pub(crate) fn import_command(
+    config: &Path,
+    from: &Path,
+    to: &Path,
+    owners: &kyubi_core::KindOwners,
+) -> anyhow::Result<()> {
     let policy = policy(config)?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    let receipt = runtime.block_on(import(from, to, policy, Arc::new(ImportAlarms)))?;
+    let receipt = runtime.block_on(import(from, to, policy, Arc::new(ImportAlarms), owners))?;
     println!(
         "Replica: {} imported, {} already present; head {:?}",
         receipt.imported, receipt.already_present, receipt.head
@@ -88,8 +99,9 @@ pub(crate) async fn import(
     to: &Path,
     policy: ConfigurationPolicy,
     alarms: Arc<dyn AlarmSink>,
+    owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<ImportReceipt> {
-    let source = acknowledged(from, policy, false)?;
+    let source = acknowledged(from, policy, false, owners)?;
     let source_dir = from.canonicalize()?;
     let destination = resolved(to)?;
     ensure!(
@@ -99,6 +111,7 @@ pub(crate) async fn import(
     let head = source.acked_head()?.context("source has no ACKED head")?;
     let config = WalConfig::builder(&destination, source.log().clone(), LogMode::Import, alarms)
         .policy(policy.storage)
+        .owners(owners.clone())
         .max_batch_bytes(policy.runtime.telemetry_batch_bytes.get())
         .build()?;
     let max_bytes = config.max_batch_bytes();
@@ -155,9 +168,10 @@ pub(crate) fn run_command(
     config: &Path,
     directory: &Path,
     credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<()> {
     let policy = policy(config)?;
-    let reader = open(directory, policy)?;
+    let reader = open(directory, policy, owners)?;
     let channels = kyubi_base::workspace::load(config)?;
     let edge = channels.edge_id(None)?;
     ensure!(
@@ -175,6 +189,7 @@ pub(crate) fn run_command(
         &kyubi_base::workspace::sources(&channels),
         &edge,
         config,
+        owners,
     )?
     .with_credentials(credentials)?
     .with_policy(policy.publishing)
@@ -313,9 +328,15 @@ mod tests {
         let policy = kyubi_base::settings::bootstrap();
         for damage in ["missing ACKED", "tampered segment", "incomplete tail"] {
             let destination = tempfile::tempdir().unwrap();
-            crate::replica::import(source.path(), destination.path(), policy, quiet())
-                .await
-                .unwrap();
+            crate::replica::import(
+                source.path(),
+                destination.path(),
+                policy,
+                quiet(),
+                &Default::default(),
+            )
+            .await
+            .unwrap();
             let acked = destination.path().join(kyubi_wal::names::ACKED_FILE);
             let segment = destination
                 .path()
@@ -348,7 +369,7 @@ mod tests {
             };
             let before = snapshot();
             assert!(
-                crate::replica::open(destination.path(), policy).is_err(),
+                crate::replica::open(destination.path(), policy, &Default::default()).is_err(),
                 "{damage}"
             );
             assert_eq!(before, snapshot(), "read-only startup repaired {damage}");
@@ -367,9 +388,14 @@ mod tests {
                 .await
                 .unwrap();
             wal.close().await.unwrap();
-            let result =
-                crate::replica::import(source.path(), destination.path(), policy, alarms.clone())
-                    .await;
+            let result = crate::replica::import(
+                source.path(),
+                destination.path(),
+                policy,
+                alarms.clone(),
+                &Default::default(),
+            )
+            .await;
             if value == 1 {
                 assert_eq!(result.unwrap().imported, 1);
             } else {
@@ -383,7 +409,7 @@ mod tests {
             }
         }
         assert_eq!(
-            crate::replica::open(destination.path(), policy)
+            crate::replica::open(destination.path(), policy, &Default::default())
                 .unwrap()
                 .head()
                 .unwrap()
@@ -406,10 +432,16 @@ mod tests {
         std::fs::write(source.path().join(kyubi_wal::names::ACKED_FILE), &acked).unwrap();
         let policy = kyubi_base::settings::bootstrap();
         assert_eq!(
-            crate::replica::import(source.path(), replica.path(), policy, quiet())
-                .await
-                .unwrap()
-                .imported,
+            crate::replica::import(
+                source.path(),
+                replica.path(),
+                policy,
+                quiet(),
+                &Default::default()
+            )
+            .await
+            .unwrap()
+            .imported,
             1
         );
         let mut imported = kyubi_wal::WalWriter::<kyubi_wal::Importing>::open(
@@ -422,7 +454,7 @@ mod tests {
         imported.import(tail).await.unwrap();
         imported.close().await.unwrap();
         std::fs::write(replica.path().join(kyubi_wal::names::ACKED_FILE), acked).unwrap();
-        let reader = crate::replica::open(replica.path(), policy).unwrap();
+        let reader = crate::replica::open(replica.path(), policy, &Default::default()).unwrap();
         assert_eq!(reader.head().unwrap().id(), first[0].id());
     }
 }

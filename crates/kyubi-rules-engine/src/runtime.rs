@@ -9,13 +9,13 @@ use crate::{
     plan::{self, Plan, Policy, Trigger},
     world::{InstanceView, World, expand},
 };
-use kyubi_core::rules::{
+use kyubi_core::{Envelope, Hash32, LogId, LogKind, Record, RecordRef, SeqId};
+use kyubi_rules_contract::rules::{
     ActionRequest, ActionRetraction, BindingId, Bytes, Decision, Episode, HealthState,
     IncidentEvent, IncidentKind, InstanceKey, Position, Quality, ResultTruth, RuleHealth,
     RuleResult, RuleSkip, RulesRecord, SiteId, SkipReason, Tick, Truth, Value, WindowKey,
     action_id,
 };
-use kyubi_core::{Envelope, Hash32, LogId, LogKind, Record, RecordRef, SeqId};
 use kyubi_rules_lang::{expression::Expression, pack::Pack};
 use slots::{RuleSlots, Slots, Small};
 
@@ -37,6 +37,9 @@ pub enum Error {
     /// Frozen encoding/identifier failure.
     #[error(transparent)]
     Value(#[from] kyubi_core::ValueError),
+    /// A rules value or record its owner refuses.
+    #[error("{0}")]
+    Rules(#[from] kyubi_rules_contract::rules::RulesError),
     /// Positions, time or sequences went backwards or skipped evidence.
     #[error("invalid tick or noncontiguous merged position")]
     Order,
@@ -808,7 +811,7 @@ impl Engine {
             .map(|h| *h.hash())
             .unwrap_or_else(|| self.log.genesis());
         let envelope = Envelope::seal(seq, previous, record.into_record()?);
-        if let Record::Rules(RulesRecord::RuleResult(r)) = envelope.record() {
+        if let Some(RulesRecord::RuleResult(r)) = crate::rules_of(envelope.record()) {
             let consumed = self.consumers.contains(r.rule_id.as_str());
             if consumed || !r.final_result {
                 self.chained_refs.insert(
@@ -1041,7 +1044,7 @@ impl Engine {
                 if envelope.prev_hash() != &hash {
                     return Err(Error::Evidence(format!("input chain fork in {log}")));
                 }
-                if let Record::Rules(r) = envelope.record() {
+                if let Some(r) = crate::rules_of(envelope.record()) {
                     r.validate()?;
                     if r.log_kind() != log.kind {
                         return Err(Error::Order);
@@ -1062,7 +1065,9 @@ impl Engine {
         // Capture settings before projecting this tick's readings. Their activation
         // boundary is still the merging tick, never their backdated proposal time.
         for (log, envelope) in &merged {
-            if let Record::Rules(RulesRecord::SettingsRevision(revision)) = envelope.record() {
+            if let Some(RulesRecord::SettingsRevision(revision)) =
+                crate::rules_of(envelope.record())
+            {
                 if revision.site != self.site {
                     return Err(Error::Evidence("settings belong to another site".into()));
                 }
@@ -1129,8 +1134,8 @@ impl Engine {
         };
         let graph_changed = merged.iter().any(|(_, e)| {
             matches!(
-                e.record(),
-                Record::Rules(RulesRecord::RuleDefinition(_) | RulesRecord::BindingDefinition(_))
+                crate::rules_of(e.record()),
+                Some(RulesRecord::RuleDefinition(_) | RulesRecord::BindingDefinition(_))
             )
         });
         self.index(model)?;
@@ -1141,7 +1146,7 @@ impl Engine {
             merged
         };
         for (log, envelope) in merged {
-            if matches!(envelope.record(),Record::Rules(RulesRecord::SettingsRevision(s)) if s.site != self.site)
+            if matches!(crate::rules_of(envelope.record()), Some(RulesRecord::SettingsRevision(s)) if s.site != self.site)
             {
                 return Err(Error::Evidence("settings belong to another site".into()));
             }
@@ -1175,9 +1180,9 @@ impl Engine {
             }
             if let Err(cause) = self.definition(envelope.record(), tick.event_time, model, &mut out)
             {
-                let id = match envelope.record() {
-                    Record::Rules(RulesRecord::RuleDefinition(d)) => d.rule_id.clone(),
-                    Record::Rules(RulesRecord::BindingDefinition(d)) => d.rule_id.clone(),
+                let id = match crate::rules_of(envelope.record()) {
+                    Some(RulesRecord::RuleDefinition(d)) => d.rule_id.clone(),
+                    Some(RulesRecord::BindingDefinition(d)) => d.rule_id.clone(),
                     _ => return Err(cause),
                 };
                 // The rejected proposal is consumed, but never replaces the active definition.
@@ -1223,7 +1228,9 @@ impl Engine {
             self.retain_evidence(log.clone(), envelope.clone(), tick.event_time);
             if matches!(
                 envelope.record(),
-                Record::RawPayload(_) | Record::DataGap(_) | Record::ContextSnapshot(_)
+                Record::RawPayload(_) | Record::DataGap(_)
+            ) || <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                &envelope.kind(),
             ) {
                 let event_time = if let Record::RawPayload(raw) = envelope.record() {
                     self.world
@@ -1341,9 +1348,15 @@ impl Engine {
         }
         let mut definitions = BTreeSet::new();
         let mut kept_definitions = BTreeSet::new();
-        for (log, envelope, _) in self.retained.iter().rev() {
-            let identity = match envelope.record() {
-                Record::Rules(RulesRecord::RuleDefinition(d))
+        let opened: Vec<_> = self
+            .retained
+            .iter()
+            .rev()
+            .map(|(_, envelope, _)| crate::rules_of(envelope.record()))
+            .collect();
+        for ((log, envelope, _), opened) in self.retained.iter().rev().zip(&opened) {
+            let identity = match opened {
+                Some(RulesRecord::RuleDefinition(d))
                     if self
                         .plans
                         .iter()
@@ -1351,7 +1364,7 @@ impl Engine {
                 {
                     Some((d.rule_id.as_str(), false))
                 }
-                Record::Rules(RulesRecord::BindingDefinition(d))
+                Some(RulesRecord::BindingDefinition(d))
                     if self
                         .plans
                         .iter()
@@ -1761,7 +1774,7 @@ impl Engine {
         &mut self,
         index: usize,
         version: &str,
-        snapshot: &kyubi_core::context_rows::Snapshot,
+        snapshot: &kyubi_context_contract::context_rows::Snapshot,
         model: &dyn Model,
     ) -> Bind {
         self.derived_current();
@@ -2080,11 +2093,12 @@ impl Engine {
         model: &dyn Model,
         out: &mut Vec<Envelope>,
     ) -> Result<(), Error> {
-        let (id, rule, binding) = match record {
-            Record::Rules(RulesRecord::RuleDefinition(r)) => {
+        let opened = crate::rules_of(record);
+        let (id, rule, binding) = match &opened {
+            Some(RulesRecord::RuleDefinition(r)) => {
                 (r.rule_id.as_str(), Some(r.canonical.0.as_slice()), None)
             }
-            Record::Rules(RulesRecord::BindingDefinition(b)) if b.site == self.site => {
+            Some(RulesRecord::BindingDefinition(b)) if b.site == self.site => {
                 (b.rule_id.as_str(), None, Some(b.canonical.0.as_slice()))
             }
             _ => return Ok(()),
@@ -2135,7 +2149,7 @@ impl Engine {
                 "definition identity differs from its canonical body".into(),
             ));
         }
-        if let Record::Rules(RulesRecord::RuleDefinition(definition)) = record
+        if let Some(RulesRecord::RuleDefinition(definition)) = &opened
             && new.version != definition.version
         {
             return Err(Error::Evidence(

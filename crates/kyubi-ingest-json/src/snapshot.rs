@@ -4,7 +4,7 @@ use crate::{
     json::UniqueValue,
     plugin::read::{DecodedPage, PageBinding, PageLimits},
 };
-use kyubi_core::business::{self, IdentityPart, Operation, PayloadKind};
+use kyubi_core::submission::{IdentityPart, Operation, PayloadKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
 use std::{collections::BTreeMap, num::NonZeroU8};
@@ -70,7 +70,7 @@ impl JsonSnapshot {
                 .limits
                 .payload_bytes
                 .get()
-                .min(business::MAX_PAYLOAD_BYTES)
+                .min(kyubi_core::submission::MAX_PAYLOAD_BYTES)
         {
             return Err(SnapshotError::Budget);
         }
@@ -104,15 +104,20 @@ impl JsonSnapshot {
             };
             IdentityPart::new(id.clone()).map_err(|_| SnapshotError::Invalid)?;
             let payload = entity.get().as_bytes();
-            let revision = business::payload_digest(payload).map_err(|_| SnapshotError::Budget)?;
+            let revision = kyubi_core::submission::payload_digest(payload)
+                .map_err(|_| SnapshotError::Budget)?;
             if identities
                 .insert(id.clone(), revision)
                 .is_some_and(|previous| previous != revision)
             {
                 return Err(SnapshotError::Invalid);
             }
-            let content = business::content_digest(Operation::Upsert, PayloadKind::Json, payload)
-                .map_err(|_| SnapshotError::Budget)?;
+            let content = kyubi_core::submission::content_digest(
+                Operation::Upsert,
+                PayloadKind::Json,
+                payload,
+            )
+            .map_err(|_| SnapshotError::Budget)?;
             submissions.push(serde_json::json!({"version":1,"scope":self.binding.scope.as_str(),"instance":self.binding.instance.as_str(),"entity_kind":self.binding.entity_kind.as_str(),"external_id":id,"revision":{"strategy":"content_sha256","value":revision.to_string()},"config_digest":self.binding.config_digest.to_string(),"source_updated_at_ms":null,"operation":"upsert","payload_kind":"json","payload_hex":hex(payload),"content_digest":content.to_string()}));
         }
         DecodedPage::decode(

@@ -252,14 +252,14 @@ mod tests {
     use kyubi_command::WriteTimeout;
     mod f {
         pub fn target() -> kyubi_core::SourceChannel {
-            let mut target = kyubi_core::testing::command::target();
+            let mut target = kyubi_command_contract::testing::target();
             target.adapter = "opcua".into();
             target
         }
-        pub fn request(id: &str) -> kyubi_core::command::CommandRequest {
-            let original = kyubi_core::testing::command::request(id);
-            kyubi_core::command::CommandRequest::new(
-                kyubi_core::command::CommandId::new(id).unwrap(),
+        pub fn request(id: &str) -> kyubi_command_contract::command::CommandRequest {
+            let original = kyubi_command_contract::testing::request(id);
+            kyubi_command_contract::command::CommandRequest::new(
+                kyubi_command_contract::command::CommandId::new(id).unwrap(),
                 target(),
                 original.value(),
                 original.context().clone(),

@@ -25,7 +25,7 @@ fn page() -> Page {
                 },
                 hash: Hash32::from_bytes([n as u8; 32]),
                 previous: Hash32::from_bytes([0; 32]),
-                kind: RecordType::RawPayload,
+                kind: Kind::Code(RecordType::RawPayload.code()),
                 at: Some(TimestampMs::new(n as i64 * 1000)),
                 device: Some("plc-a".into()),
                 channel: Some("channel-a".into()),
@@ -138,7 +138,7 @@ fn business_scans_empty_windows_until_it_finds_records() {
     let mut found = empty;
     found.records = vec![page().records.remove(0)];
     found.records[0].reference.seq = SeqId::new(1100).unwrap();
-    found.records[0].kind = RecordType::BusinessObservation;
+    found.records[0].kind = Kind::of("BusinessObservation", 1).unwrap();
     found.records[0].summary = "Corrective work order".into();
     found.through = found.head;
     found.more = false;

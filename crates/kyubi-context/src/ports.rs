@@ -1,5 +1,5 @@
 //! Ports for mapping presentation and reviewed workspace edits.
-pub use kyubi_core::*;
+use kyubi_core::*;
 
 /// Serialises draft rows to CSV bytes (ADR 0019).
 ///

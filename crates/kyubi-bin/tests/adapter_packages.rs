@@ -15,7 +15,7 @@ fn candidate(root: &Path, id: &str) -> std::path::PathBuf {
     fs::write(source.join("bridge.jar"), bytes).unwrap();
     let manifest = AdapterManifest {
         position_bytes: None,
-        business: None,
+        sections: Default::default(),
         data: Default::default(),
         implementation_version: None,
         compatibility: Default::default(),
@@ -512,13 +512,18 @@ fn installed_source_candidate_commits_exact_revision_and_rejects_stale_or_change
         &kyubi_core::EdgeId::new("package-cli-test").unwrap(),
         &policy,
         || {
-            kyubi_wal::mapping_audit::last_audit(
+            kyubi_wal::tail::last_record::<kyubi_context_contract::context_audit::MappingChange>(
                 &root.join("state/mapping-history"),
+                kyubi_core::LogKind::Mapping,
                 policy.storage,
+                &Default::default(),
             )
             .map(|value| {
                 value.map(
-                    |(log, change)| kyubi_config::workspace_snapshot::MappingAudit { log, change },
+                    |(log, change)| kyubi_config::workspace_snapshot::MappingAudit {
+                        log,
+                        bundle: change.sealed_bundle().map(Into::into),
+                    },
                 )
             })
         },

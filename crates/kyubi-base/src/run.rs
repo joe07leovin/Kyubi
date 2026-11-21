@@ -37,6 +37,7 @@ pub(crate) fn run(
     config: &Path,
     args: &RunArgs,
     credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    owners: &kyubi_core::KindOwners,
     registry: &crate::role::Registry,
     build_packages: impl FnOnce(
         &Path,
@@ -48,6 +49,7 @@ pub(crate) fn run(
         config: config.to_path_buf(),
         state: None,
         credentials: credentials.clone(),
+        owners: owners.clone(),
     };
     let mut services = Vec::new();
     for (_role, service) in registry.services() {
@@ -72,7 +74,7 @@ pub(crate) fn run(
         });
     };
     let mut waiting = Some(services);
-    let setup = match prepare_setup(config, args, credentials.clone()) {
+    let setup = match prepare_setup(config, args, credentials.clone(), owners) {
         Ok(setup) => setup,
         // Nothing to read yet, but a role serves (the web front door, for the first run and the
         // set-up form): serve it, and when the set-up gains a source go on into the full run in
@@ -82,9 +84,9 @@ pub(crate) fn run(
             start_services(waiting.take().unwrap_or_default());
             let every = Duration::from_millis(reload_interval(config).get());
             let store = crate::state::store(config);
-            let mut last = crate::run_reload::Snapshot::capture(config, &store).ok();
+            let mut last = crate::run_reload::Snapshot::capture(config, &store, owners).ok();
             let changed = || {
-                let now = crate::run_reload::Snapshot::capture(config, &store).ok();
+                let now = crate::run_reload::Snapshot::capture(config, &store, owners).ok();
                 let moved = now.is_some() && now != last;
                 if moved {
                     last = now;
@@ -92,7 +94,7 @@ pub(crate) fn run(
                 moved
             };
             match until_sources(&stop, every, changed, || {
-                prepare_setup(config, args, credentials.clone())
+                prepare_setup(config, args, credentials.clone(), owners)
             }) {
                 Some(setup) => {
                     println!("A source is set up: starting collection.");
@@ -190,6 +192,7 @@ pub(crate) fn prepare_setup(
     config: &Path,
     args: &RunArgs,
     credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<Setup> {
     let store = crate::state::store(config);
     if let Some(parent) = store.parent() {
@@ -230,8 +233,13 @@ pub(crate) fn prepare_setup(
     let edge = channels.edge_id(args.edge.as_deref())?;
     let names = Names::from_channels(config, &channels);
     let configured = crate::workspace::sources(&channels);
-    let mut reload =
-        crate::run_reload::Watch::new(config, edge.clone(), configured, credentials.clone())?;
+    let mut reload = crate::run_reload::Watch::new(
+        config,
+        edge.clone(),
+        configured,
+        credentials.clone(),
+        owners.clone(),
+    )?;
     reload.readiness_timeout = Duration::from_millis(
         args.handover_timeout_ms
             .map(u64::from)
@@ -249,6 +257,7 @@ pub(crate) fn prepare_setup(
                     &configured,
                     &edge,
                     config,
+                    owners,
                 )?
                 .with_credentials(credentials.clone())?
                 .with_policy(settings.publishing)
@@ -293,6 +302,7 @@ pub(crate) fn prepare_setup(
     )
     .map_err(anyhow::Error::msg)?;
     let setup = Setup {
+        owners: owners.clone(),
         settings,
         business,
         state_dir: crate::state::dir(config),
@@ -332,6 +342,8 @@ pub(crate) struct Setup {
     dedupe_skew: std::time::Duration,
     /// `[kokonoe]`'s faces, when Kokonoe is enabled (ADR 0018).
     kokonoe: Option<crate::run_kokonoe::Prepared>,
+    /// The owners of record kinds the core does not open, from the program.
+    owners: kyubi_core::KindOwners,
 }
 
 /// What a finished run counted.
@@ -441,6 +453,7 @@ async fn pipeline(
     )
     .site(setup.site.clone())
     .policy(setup.settings.storage)
+    .owners(setup.owners.clone())
     .max_batch_bytes(if setup.business.is_some() {
         runtime_policy.business_batch_bytes.get()
     } else {
@@ -462,7 +475,7 @@ async fn pipeline(
     let business_index = if setup.business.is_some() {
         crate::run_business::rebuild(&wal, business_capacity).await?
     } else {
-        kyubi_core::business::DurableIndex::new(0)
+        kyubi_business::business::DurableIndex::new(0)
     };
     let business_listener = match setup.business.take() {
         Some(profile) => Some(profile.bind_with_limits(setup.settings.ingress).await?),
@@ -742,7 +755,7 @@ impl SourceFactory {
                     device:observed.id.clone(),channels:wanted,reader:context.reader.clone(),
                     log:LogId::raw(context.edge.clone()),run,recent:context.recent.clone(),live:live.downgrade(),out,
                     settings:crate::run_recovery::BackfillSettings {
-                        plan:context.planning.backfill_config(),dedupe_skew:context.dedupe_skew,
+                        plan:kyubi_history::config_of(&context.planning),dedupe_skew:context.dedupe_skew,
                         max_requests_per_s:policy.max_requests_per_s,retry_after:Duration::from_millis(policy.retry_after_ms.get()),
                         pause_poll:Duration::from_millis(policy.pause_poll_ms.get()),emitted_key_capacity:policy.emitted_key_capacity,
                     },plan_capacity:context.planning.max_chunks,retry_limit:policy.retry_limit,
@@ -931,7 +944,7 @@ struct SealInputs {
     from_backfill: mpsc::Receiver<BackfillOutput>,
     runtime_requests: mpsc::Receiver<crate::run_reload::AuditRequest>,
     business_requests: mpsc::Receiver<crate::run_business::Request>,
-    business_index: kyubi_core::business::DurableIndex,
+    business_index: kyubi_business::business::DurableIndex,
 }
 async fn seal(
     mut wal: WalWriter<Sealing>,
@@ -975,7 +988,7 @@ async fn seal(
                     let history=from_backfill.len();
                     for _ in 0..history {
                         let Ok(output)=from_backfill.try_recv() else{break};
-                        if let Some(batch)=push_boundary(&mut batcher,into_record(output))? && let Err(e)=append(&mut wal,batch,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                        if let Some(batch)=push_boundary(&mut batcher,into_record(output)?)? && let Err(e)=append(&mut wal,batch,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     }
                     let pending=batcher.take();
                     if !pending.is_empty() && let Err(e)=append(&mut wal,pending,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
@@ -1029,7 +1042,13 @@ async fn seal(
                     backfill_open = false;
                     continue;
                 }
-                recovered.drain(..).map(into_record).collect()
+                match recovered.drain(..).map(into_record).collect() {
+                    Ok(batch) => batch,
+                    Err(e) => {
+                        stop.cancel();
+                        return Err(e);
+                    }
+                }
             }
         };
         if let Err(e) = append(&mut wal, batch, &recent, &counters, &stop).await {
@@ -1041,7 +1060,10 @@ async fn seal(
     // here has no link yet, so its gap is still pending and the next run does it again (dedupe).
     while from_backfill.try_recv().map(|o| recovered.push(o)).is_ok() {}
     if !recovered.is_empty() {
-        let batch = recovered.drain(..).map(into_record).collect();
+        let batch = recovered
+            .drain(..)
+            .map(into_record)
+            .collect::<anyhow::Result<_>>()?;
         append(&mut wal, batch, &recent, &counters, &stop).await?;
     }
     business_requests.close();
@@ -1074,11 +1096,11 @@ fn push_boundary(batcher: &mut Batcher, record: Record) -> anyhow::Result<Option
 }
 
 /// A backfill output as the record to seal.
-fn into_record(output: BackfillOutput) -> Record {
-    match output {
+fn into_record(output: BackfillOutput) -> anyhow::Result<Record> {
+    Ok(match output {
         BackfillOutput::Value(reading) => Record::RawPayload(*reading),
-        BackfillOutput::Link(link) => Record::GapRecovery(link),
-    }
+        BackfillOutput::Link(link) => Record::of(&link)?,
+    })
 }
 
 /// Seals `batch`, trying again if the append fails and the log can still be written.
@@ -1527,7 +1549,7 @@ mod tests {
                 from_backfill: no_backfill,
                 runtime_requests: mpsc::channel(1).1,
                 business_requests: mpsc::channel(1).1,
-                business_index: kyubi_core::business::DurableIndex::new(100),
+                business_index: kyubi_business::business::DurableIndex::new(100),
             },
             Arc::new(Recent::default()),
             counters.clone(),
@@ -1565,9 +1587,9 @@ mod tests {
     #[tokio::test]
     async fn backfilled_readings_sealed_late_do_not_move_the_downtime_gap_start_back() {
         use kyubi_core::{
-            ChannelAddress, GapRecovery, LateDelivery, MonoNs, Payload, PayloadEncoding,
-            RawReading, RecordRef, RecoveredValues, RecoveryOutcome,
+            ChannelAddress, LateDelivery, MonoNs, Payload, PayloadEncoding, RawReading, RecordRef,
         };
+        use kyubi_history_contract::{GapRecovery, RecoveredValues, RecoveryOutcome};
 
         let dir = tempfile::tempdir().unwrap();
         let log = raw_log();
@@ -1627,7 +1649,7 @@ mod tests {
             reading(&a, 21_000, 2_000, late(3)),
             reading(&a, 22_000, 22_000, None),
             reading(&b, 21_500, 2_500, late(4)),
-            Record::GapRecovery(GapRecovery {
+            Record::of(&GapRecovery {
                 gap: at(4),
                 recovered: Some(RecoveredValues {
                     count: std::num::NonZeroU64::MIN,
@@ -1636,7 +1658,8 @@ mod tests {
                 }),
                 outcome: RecoveryOutcome::Full,
                 dedupe: None,
-            }),
+            })
+            .unwrap(),
         ])
         .await
         .unwrap();
@@ -1987,8 +2010,13 @@ mod hand_over_tests {
         )
         .unwrap();
         let store = crate::state::store(&config);
-        let before = crate::run_reload::Snapshot::capture(&config, &store).unwrap();
-        assert!(before == crate::run_reload::Snapshot::capture(&config, &store).unwrap());
+        let before =
+            crate::run_reload::Snapshot::capture(&config, &store, &Default::default()).unwrap();
+        assert!(
+            before
+                == crate::run_reload::Snapshot::capture(&config, &store, &Default::default())
+                    .unwrap()
+        );
         std::fs::write(
             &config,
             format!(
@@ -1997,6 +2025,10 @@ mod hand_over_tests {
             ),
         )
         .unwrap();
-        assert!(before != crate::run_reload::Snapshot::capture(&config, &store).unwrap());
+        assert!(
+            before
+                != crate::run_reload::Snapshot::capture(&config, &store, &Default::default())
+                    .unwrap()
+        );
     }
 }

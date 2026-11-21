@@ -1,11 +1,13 @@
 //! Business retry/review contract on memory and real WAL; no vendor mutations.
 #![allow(clippy::unwrap_used)]
+use kyubi_business::business::*;
+use kyubi_business::business_action::*;
+use kyubi_business::business_action_audit::BusinessActionAudit;
 use kyubi_command::{BusinessCoordinator, CommandState, CoordinatorError, LedgerLimits};
-use kyubi_core::business::*;
-use kyubi_core::business_action::*;
-use kyubi_core::business_action_audit::BusinessActionAudit;
-use kyubi_core::command::CommandId;
-use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms, command as f};
+use kyubi_command_contract::command::CommandId;
+use kyubi_command_contract::testing as f;
+use kyubi_core::submission::*;
+use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms};
 use kyubi_core::{
     ActorId, BoxStream, ChainHead, Envelope, Hash32, LogId, LogReplay, LogStore, LogStoreError,
     Record, SeqId, TimestampMs,
@@ -201,7 +203,7 @@ async fn conflicting_retry_and_capacity_never_forget_retained_identities() {
 #[tokio::test]
 async fn malformed_review_duplicate_request_and_scalar_history_are_refused() {
     let mut store = InMemoryLogStore::new(f::log());
-    let requested = Record::BusinessActionAudit(BusinessActionAudit::requested(request("one")));
+    let requested = Record::of(&BusinessActionAudit::requested(request("one"))).unwrap();
     store
         .append(vec![requested.clone(), requested])
         .await
@@ -226,7 +228,7 @@ async fn malformed_review_duplicate_request_and_scalar_history_are_refused() {
     )
     .unwrap();
     store
-        .append(vec![Record::BusinessActionAudit(orphan)])
+        .append(vec![Record::of(&orphan).unwrap()])
         .await
         .unwrap();
     assert!(matches!(
@@ -236,8 +238,8 @@ async fn malformed_review_duplicate_request_and_scalar_history_are_refused() {
     let mut store = InMemoryLogStore::new(f::log());
     store
         .append(vec![
-            Record::BusinessActionAudit(BusinessActionAudit::requested(request("one"))),
-            Record::BusinessActionAudit(BusinessActionAudit::requested(request("two"))),
+            Record::of(&BusinessActionAudit::requested(request("one"))).unwrap(),
+            Record::of(&BusinessActionAudit::requested(request("two"))).unwrap(),
         ])
         .await
         .unwrap();
@@ -453,7 +455,7 @@ async fn one_attempt_retains_ownership_until_fresh_matching_independent_readback
     assert!(operation.is_none());
     assert_eq!(
         busy.state,
-        CommandState::Refused(kyubi_core::command::CommandRefusal::TargetBusy)
+        CommandState::Refused(kyubi_command_contract::command::CommandRefusal::TargetBusy)
     );
     for field in [
         "old-sequence",

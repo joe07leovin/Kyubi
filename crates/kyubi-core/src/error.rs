@@ -6,14 +6,22 @@ use crate::log::LogId;
 /// A value rejected when constructing a domain newtype.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ValueError {
-    /// Retains the parser cause for rules action parameters.
-    #[error(transparent)]
-    RulesJson(#[from] crate::rules::JsonCause),
-    /// A frozen rules contract was violated.
-    #[error("invalid rules contract: {reason}")]
-    InvalidRules {
-        /// Precise field or representation failure.
-        reason: crate::rules::Refusal,
+    /// The crate that owns a kind refused a value of it; the reason is the owner's, in words.
+    #[error("{kind} refused by its owner: {reason}")]
+    RefusedByOwner {
+        /// The kind, by name.
+        kind: String,
+        /// The owner's reason.
+        reason: String,
+    },
+    /// A kind sealed in a log the kinds table does not name for it, or a log that takes only
+    /// listed kinds given one it does not list.
+    #[error("{kind} records do not belong in the {log} log")]
+    KindNotInLog {
+        /// The kind, by name or code.
+        kind: String,
+        /// The log kind.
+        log: &'static str,
     },
     /// Confirmed context has malformed references, intervals or representation.
     #[error("invalid confirmed context snapshot")]
@@ -215,6 +223,14 @@ pub enum DecodeError {
     /// The envelope decoded but its stored hash does not match its contents.
     #[error("hash check failed")]
     Hash(#[from] EnvelopeError),
+    /// A field states a length over its limit; refused before it is read.
+    #[error("{field} longer than its limit of {limit} bytes")]
+    Oversized {
+        /// Which field.
+        field: &'static str,
+        /// The limit, from settings.
+        limit: usize,
+    },
 }
 
 /// Cause reported by an adapter, kept opaque so core stays free of adapter types.
@@ -343,29 +359,6 @@ pub enum SinkError {
     /// The Sink's own position store failed beyond retrying.
     #[error("sink position store failed")]
     Position(#[source] AdapterError),
-}
-
-/// Error from [`MappingApply::apply`](crate::MappingApply::apply).
-#[derive(Debug, thiserror::Error)]
-pub enum MappingApplyError {
-    /// The stored mapping differs from the exported base; re-export and start again.
-    #[error(
-        "stale mapping base (stored digest: {stored}, expected: {expected}); re-export to a new file with `mapping export --out <file>` and review again. Tags that would be lost:\n{lost}"
-    )]
-    StaleBase {
-        /// The digest currently in the stored mapping.
-        stored: String,
-        /// The digest captured by the export (or an acknowledged legacy review).
-        expected: String,
-        /// Mapped tags absent from the proposed mapping, or an explicit empty list.
-        lost: String,
-    },
-    /// A mapping validation error.
-    #[error("{0}")]
-    Validation(String),
-    /// An I/O or other error.
-    #[error("{0}")]
-    Other(String),
 }
 
 #[cfg(test)]

@@ -1,11 +1,12 @@
 //! Business mutation boundary. Review, durable intent and retries belong to
 //! the coordinator; vendor addressing and parameter schemas belong to adapters.
 use crate::{NotSentReason, WriteTimeout};
+use kyubi_business::business::BusinessError;
+use kyubi_business::business_action::BusinessActionRequest;
+use kyubi_business::business_action::BusinessTarget;
+use kyubi_command_contract::command::CommandId;
 use kyubi_core::BoxFuture;
-use kyubi_core::business::{BusinessError, IdentityPart, Revision, payload_digest};
-use kyubi_core::business_action::BusinessActionRequest;
-pub use kyubi_core::business_action::BusinessTarget;
-use kyubi_core::command::CommandId;
+use kyubi_core::submission::{IdentityPart, Revision, payload_digest};
 
 /// Bounded data for one business mutation attempt, never an execution permit.
 ///
@@ -116,6 +117,6 @@ pub trait BusinessReadbackVerifier: Send + Sync {
     fn confirms(
         &self,
         request: &BusinessActionRequest,
-        observation: &kyubi_core::business::BusinessObservation,
+        observation: &kyubi_business::business::BusinessObservation,
     ) -> bool;
 }

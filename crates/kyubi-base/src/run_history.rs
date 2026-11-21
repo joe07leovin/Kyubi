@@ -4,9 +4,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+use kyubi_core::TimeSpan;
 use kyubi_core::{
-    MonoNs, RawReading, Record, RunId, SourceChannel, SourceError, SourceQuality, TimeSpan,
-    TimestampMs,
+    MonoNs, RawReading, Record, RunId, SourceChannel, SourceError, SourceQuality, TimestampMs,
     adapter_capabilities::{
         History, HistoryEligibility, HistoryFactory, HistoryQuery, SourceDefinition,
     },

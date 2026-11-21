@@ -43,7 +43,16 @@ pub(crate) fn validate_record(event: &Record) -> Result<()> {
     match event {
         Record::RuntimeConfig(event) => event.validate()?,
         Record::SourceLifecycle(event) => event.validate()?,
-        Record::ContextSnapshot(event) => event.validate().map_err(anyhow::Error::msg)?,
+        Record::Unknown(_)
+            if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                &event.kind(),
+            ) =>
+        {
+            let snapshot = event
+                .open::<kyubi_context_contract::context_rows::Snapshot>()
+                .ok_or_else(|| anyhow!("invalid runtime control record"))??;
+            snapshot.validate().map_err(anyhow::Error::msg)?
+        }
         _ => return Err(anyhow!("invalid runtime control record")),
     };
     Ok(())
@@ -174,7 +183,11 @@ impl Probe {
     }
 }
 impl Snapshot {
-    pub(crate) fn capture(config: &Path, store: &Path) -> Result<Self> {
+    pub(crate) fn capture(
+        config: &Path,
+        store: &Path,
+        owners: &kyubi_core::KindOwners,
+    ) -> Result<Self> {
         ensure!(
             crate::mapping_bundle::read_marker(store)?.is_none(),
             "mapping import is still committing"
@@ -221,6 +234,7 @@ impl Snapshot {
             bundle.as_deref(),
             mapping.as_deref(),
             runtime.import_history_scan.get(),
+            owners,
         )?;
         Ok(Self {
             digest,
@@ -237,6 +251,7 @@ fn import_ref(
     bundle: Option<&str>,
     mapping: Option<&[u8]>,
     scan: u32,
+    owners: &kyubi_core::KindOwners,
 ) -> Result<Option<RecordRef>> {
     let Some(bundle) = bundle else {
         return Ok(None);
@@ -245,7 +260,7 @@ fn import_ref(
     if !directory.exists() {
         return Ok(None);
     }
-    let reader = crate::log_view::open(&directory)?;
+    let reader = crate::log_view::open(&directory, owners)?;
     let Some(head) = reader.durable_head()? else {
         return Ok(None);
     };
@@ -256,7 +271,9 @@ fn import_ref(
     };
     let rows = reader.rows_since_blocking(since, Limit::new(scan)?)?;
     for row in rows.into_iter().rev() {
-        if let Record::MappingChange(change) = row.record()
+        if let Some(change) = row
+            .open::<kyubi_context_contract::context_audit::MappingChange>()
+            .transpose()?
             && let Some(provenance) = &change.provenance
             && provenance.bundle == bundle
         {
@@ -300,7 +317,7 @@ pub(crate) fn readiness_cause(error: &anyhow::Error) -> &'static str {
     }
 }
 struct Candidate {
-    context: Option<kyubi_core::context_rows::Snapshot>,
+    context: Option<kyubi_context_contract::context_rows::Snapshot>,
     channels: crate::channels::Channels,
     definitions: Vec<kyubi_core::adapter_capabilities::SourceDefinition>,
     publication: Option<crate::run_kokonoe::Pinned>,
@@ -357,6 +374,7 @@ pub(crate) struct Watch {
     publication: Option<crate::run_kokonoe::Pinned>,
     publishing: kyubi_core::configuration::PublishingPolicy,
     credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    owners: kyubi_core::KindOwners,
 }
 impl Watch {
     pub fn observe_publication(&mut self) {
@@ -370,6 +388,7 @@ impl Watch {
         edge: EdgeId,
         configured: Vec<SourceChannel>,
         credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+        owners: kyubi_core::KindOwners,
     ) -> Result<Self> {
         let store = crate::state::store(config);
         let active = crate::workspace::load(config)?;
@@ -381,11 +400,12 @@ impl Watch {
             .map_or_else(Default::default, |s| s.policy.publishing);
         Ok(Self {
             credentials: credentials.clone(),
+            owners: owners.clone(),
             publishing,
             config: config.into(),
             metrics: Arc::default(),
             state: crate::state::dir(config),
-            snapshot: Snapshot::capture(config, &store)?,
+            snapshot: Snapshot::capture(config, &store, &owners)?,
             store,
             edge: edge.clone(),
             configured,
@@ -418,6 +438,7 @@ impl Watch {
                                 &configured,
                                 &edge,
                                 config,
+                                &owners,
                             )?
                             .with_credentials(credentials.clone())?
                             .with_policy(publishing),
@@ -490,6 +511,7 @@ impl Watch {
                     &configured,
                     &self.edge,
                     &self.config,
+                    &self.owners,
                 )
             })
             .transpose()?
@@ -501,7 +523,7 @@ impl Watch {
             })
             .transpose()?;
         ensure!(
-            Snapshot::capture(&self.config, &self.store)? == *candidate,
+            Snapshot::capture(&self.config, &self.store, &self.owners)? == *candidate,
             "candidate changed during validation"
         );
         let context = capture_context(self, candidate, &channels)?;
@@ -551,11 +573,14 @@ fn capture_context(
     watch: &Watch,
     snapshot: &Snapshot,
     channels: &crate::channels::Channels,
-) -> Result<Option<kyubi_core::context_rows::Snapshot>> {
+) -> Result<Option<kyubi_context_contract::context_rows::Snapshot>> {
     let Some(reference) = &snapshot.imported else {
         return Ok(None);
     };
-    let reader = crate::log_view::open(&crate::mapping_history::dir_beside(&watch.store))?;
+    let reader = crate::log_view::open(
+        &crate::mapping_history::dir_beside(&watch.store),
+        &watch.owners,
+    )?;
     ensure!(
         reader.log() == &reference.log,
         "context approval log changed"
@@ -575,7 +600,10 @@ fn capture_context(
         row.id() == reference.seq,
         "context approval was not retained"
     );
-    let Record::MappingChange(change) = row.record() else {
+    let Some(change) = row
+        .open::<kyubi_context_contract::context_audit::MappingChange>()
+        .transpose()?
+    else {
         return Err(anyhow!("context approval reference is not a mapping"));
     };
     let provenance = change
@@ -621,7 +649,7 @@ fn hinted_context(
     hint: &Path,
     raw: &WalReader,
     maximum: usize,
-) -> Result<Option<kyubi_core::context_rows::Snapshot>> {
+) -> Result<Option<kyubi_context_contract::context_rows::Snapshot>> {
     let Some(bytes) = read(hint, maximum)? else {
         return Ok(None);
     };
@@ -641,10 +669,8 @@ fn hinted_context(
     Ok(rows
         .first()
         .filter(|r| r.id().get() == seq)
-        .and_then(|r| match r.record() {
-            Record::ContextSnapshot(s) => Some(s.clone()),
-            _ => None,
-        }))
+        .and_then(|r| r.open::<kyubi_context_contract::context_rows::Snapshot>())
+        .transpose()?)
 }
 /// The context sealed last, which this start's context continues from. Looked up only when this
 /// start has a context: without one nothing is compared or sealed, and the search back through
@@ -655,8 +681,8 @@ fn hinted_context(
 async fn previous_context(
     watch: &Watch,
     raw: &WalReader,
-    active: Option<&kyubi_core::context_rows::Snapshot>,
-) -> Result<Option<kyubi_core::context_rows::Snapshot>> {
+    active: Option<&kyubi_context_contract::context_rows::Snapshot>,
+) -> Result<Option<kyubi_context_contract::context_rows::Snapshot>> {
     if active.is_none() {
         return Ok(None);
     }
@@ -689,10 +715,8 @@ async fn previous_context(
             .into_iter()
             .rev()
             .filter(|r| r.id().get() <= through)
-            .find_map(|r| match r.record() {
-                Record::ContextSnapshot(s) => Some(s.clone()),
-                _ => None,
-            })
+            .find_map(|r| r.open::<kyubi_context_contract::context_rows::Snapshot>())
+            .transpose()?
         {
             return Ok(Some(context));
         }
@@ -704,8 +728,8 @@ async fn previous_context(
     }
 }
 async fn seal_context(
-    context: &Option<kyubi_core::context_rows::Snapshot>,
-    previous: &Option<kyubi_core::context_rows::Snapshot>,
+    context: &Option<kyubi_context_contract::context_rows::Snapshot>,
+    previous: &Option<kyubi_context_contract::context_rows::Snapshot>,
     sender: &mpsc::Sender<AuditRequest>,
     stop: &CancellationToken,
     hint: &Path,
@@ -715,7 +739,7 @@ async fn seal_context(
             .as_ref()
             .is_none_or(|p| p.version != context.version)
     {
-        let at = seal_record(sender, Record::ContextSnapshot(context.clone()), Some(stop)).await?;
+        let at = seal_record(sender, Record::of(&context.clone())?, Some(stop)).await?;
         remember_context(hint, &at);
     }
     Ok(())
@@ -763,7 +787,7 @@ pub(crate) async fn serve(
             let probe=Probe::capture(&watch.config,&watch.store).ok();
             if probe.as_ref().is_some_and(|probe|previous_probe.as_ref()==Some(probe)) {continue;}
             previous_probe=probe;
-            let snapshot=match Snapshot::capture(&watch.config,&watch.store) {
+            let snapshot=match Snapshot::capture(&watch.config,&watch.store,&watch.owners) {
                 Ok(candidate)=>{unreadable=false;candidate},
                 Err(_)=>{previous_probe=None;drop(lock);
                     if !unreadable {let mut unknown=watch.snapshot.clone();unknown.digest=Hash32::from_bytes([0;32]);unknown.imported=None;
@@ -812,7 +836,7 @@ pub(crate) async fn serve(
             // lock before selecting this candidate; obsolete revisions roll back.
             let selection_lock=if ready.is_ok() {
                 match crate::mapping_export::lock_destination(&watch.store) {
-                    Ok(lock) if Snapshot::capture(&watch.config,&watch.store).is_ok_and(|now|now==snapshot)=>Some(lock),
+                    Ok(lock) if Snapshot::capture(&watch.config,&watch.store,&watch.owners).is_ok_and(|now|now==snapshot)=>Some(lock),
                     _=>{ready=Err(anyhow!("candidate superseded during handover"));None}
                 }
             } else {None};
@@ -980,7 +1004,7 @@ mod tests {
             Some("fixture-engineer"),
         )
         .unwrap();
-        let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
+        let candidate = Snapshot::capture(&watch.config, &watch.store, &watch.owners).unwrap();
         let failure = watch.prepare(&candidate).err().unwrap();
         assert!(!failure.is::<StartupComponentPolicyChanged>());
         assert_eq!(watch.snapshot, previous);
@@ -997,7 +1021,7 @@ mod tests {
         let mut draft = owner.read(&original).unwrap();
         draft.values.insert("header_max_bytes".into(), "256".into());
         std::fs::write(&watch.config, owner.overlay(&original, &draft).unwrap()).unwrap();
-        let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
+        let candidate = Snapshot::capture(&watch.config, &watch.store, &watch.owners).unwrap();
         assert!(
             watch
                 .prepare(&candidate)
@@ -1013,6 +1037,7 @@ mod tests {
             watch.edge.clone(),
             watch.configured.clone(),
             watch.credentials.clone(),
+            Default::default(),
         )
         .unwrap();
         assert_eq!(
@@ -1031,6 +1056,7 @@ mod tests {
                 old.edge.clone(),
                 old.configured.clone(),
                 old.credentials.clone(),
+                Default::default(),
             )
             .unwrap();
             let before = watch.snapshot.clone();
@@ -1052,7 +1078,7 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(
-                Snapshot::capture(&watch.config, &watch.store).unwrap(),
+                Snapshot::capture(&watch.config, &watch.store, &watch.owners).unwrap(),
                 before
             );
             if supervision {
@@ -1067,7 +1093,7 @@ mod tests {
                 crate::log_view::now(),
             )
             .unwrap();
-            let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
+            let candidate = Snapshot::capture(&watch.config, &watch.store, &watch.owners).unwrap();
             assert_ne!(candidate.digest, before.digest);
             assert!(
                 watch
@@ -1175,6 +1201,7 @@ log_dir={:?}
             EdgeId::new("test-edge").unwrap(),
             configured,
             Arc::new(crate::credential_tests::provider()),
+            Default::default(),
         )
         .unwrap();
         (dir, watch)
@@ -1217,7 +1244,7 @@ log_dir={:?}
     fn mapping_is_live_but_fixed_edge_changes_are_rejected_without_mutating_active() {
         let (_dir, watch) = fixture();
         mapping(&watch, "level");
-        let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
+        let candidate = Snapshot::capture(&watch.config, &watch.store, &watch.owners).unwrap();
         assert_ne!(candidate.digest, watch.snapshot.digest);
         assert!(watch.prepare(&candidate).is_ok());
         let before = watch.snapshot.clone();
@@ -1225,7 +1252,7 @@ log_dir={:?}
             .unwrap()
             .replace("site = \"pbg\"", "site = \"other\"");
         std::fs::write(&watch.config, text).unwrap();
-        let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
+        let candidate = Snapshot::capture(&watch.config, &watch.store, &watch.owners).unwrap();
         assert!(watch.prepare(&candidate).is_err());
         assert_eq!(watch.snapshot, before);
     }
@@ -1235,10 +1262,10 @@ log_dir={:?}
         mapping(&watch, "level");
         let held = crate::mapping_bundle::current(&watch.store).unwrap();
         std::fs::write(held.mapping, b"not,a,mapping\n").unwrap();
-        let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
+        let candidate = Snapshot::capture(&watch.config, &watch.store, &watch.owners).unwrap();
         assert!(watch.prepare(&candidate).is_err());
         crate::mapping_bundle::write_marker(&watch.store, b"pending").unwrap();
-        assert!(Snapshot::capture(&watch.config, &watch.store).is_err());
+        assert!(Snapshot::capture(&watch.config, &watch.store, &watch.owners).is_err());
     }
     #[test]
     fn a_valid_looking_mutated_bundle_cannot_borrow_its_original_import_approval() {
@@ -1246,7 +1273,7 @@ log_dir={:?}
         mapping(&watch, "level");
         let held = crate::mapping_bundle::current(&watch.store).unwrap();
         let bytes = std::fs::read(&held.mapping).unwrap();
-        let change = kyubi_core::MappingChange {
+        let change = kyubi_context_contract::context_audit::MappingChange {
             by: ActorId::new("engineer").unwrap(),
             at: crate::log_view::now(),
             file: "review.csv".into(),
@@ -1254,7 +1281,7 @@ log_dir={:?}
             changed: 0,
             removed: 0,
             approved: Default::default(),
-            provenance: Some(kyubi_core::Provenance {
+            provenance: Some(kyubi_context_contract::context_audit::Provenance {
                 transaction: "fixture".into(),
                 bundle: "0001".into(),
                 digest: crate::mapping_commit::digest_of(&bytes),
@@ -1267,7 +1294,7 @@ log_dir={:?}
         )
         .unwrap();
         assert!(
-            Snapshot::capture(&watch.config, &watch.store)
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners)
                 .unwrap()
                 .imported
                 .is_some()
@@ -1276,7 +1303,7 @@ log_dir={:?}
             .unwrap()
             .replace("level", "other-level");
         std::fs::write(held.mapping, changed).unwrap();
-        assert!(Snapshot::capture(&watch.config, &watch.store).is_err());
+        assert!(Snapshot::capture(&watch.config, &watch.store, &watch.owners).is_err());
     }
     #[test]
     fn collection_revision_is_validated_without_mutating_active() {
@@ -1298,7 +1325,7 @@ log_dir={:?}
         crate::mapping_history::append(
             &crate::mapping_history::dir_beside(&watch.store),
             &watch.edge,
-            kyubi_core::MappingChange {
+            kyubi_context_contract::context_audit::MappingChange {
                 by: ActorId::new("engineer").unwrap(),
                 at: crate::log_view::now(),
                 file: "workspace.csv".into(),
@@ -1306,7 +1333,7 @@ log_dir={:?}
                 changed: 0,
                 removed: 0,
                 approved: Default::default(),
-                provenance: Some(kyubi_core::Provenance {
+                provenance: Some(kyubi_context_contract::context_audit::Provenance {
                     transaction: "collection-fixture".into(),
                     bundle: name.clone(),
                     digest: crate::mapping_bundle::revision_digest(&watch.store, &name)
@@ -1316,7 +1343,7 @@ log_dir={:?}
             },
         )
         .unwrap();
-        let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
+        let candidate = Snapshot::capture(&watch.config, &watch.store, &watch.owners).unwrap();
         assert_ne!(watch.snapshot.digest, candidate.digest);
         assert!(watch.prepare(&candidate).is_ok());
     }
@@ -1373,7 +1400,8 @@ log_dir={:?}
             .unwrap();
         task.await.unwrap();
         writer.close().await.unwrap();
-        let reader = crate::log_view::open(&dir.path().join("timeout-wal")).unwrap();
+        let reader =
+            crate::log_view::open(&dir.path().join("timeout-wal"), &Default::default()).unwrap();
         let rows = reader
             .rows_since_blocking(None, Limit::new(1).unwrap())
             .unwrap();
@@ -1428,7 +1456,7 @@ log_dir={:?}
         request.sealed.send(reference.clone()).unwrap();
         assert_eq!(task.await.unwrap(), reference);
         writer.close().await.unwrap();
-        let reader = crate::log_view::open(&dir.path().join("wal")).unwrap();
+        let reader = crate::log_view::open(&dir.path().join("wal"), &Default::default()).unwrap();
         let rows = reader
             .rows_since_blocking(None, Limit::new(10).unwrap())
             .unwrap();
@@ -1448,7 +1476,7 @@ log_dir={:?}
         crate::mapping_history::append(
             &crate::mapping_history::dir_beside(&watch.store),
             &watch.edge,
-            kyubi_core::MappingChange {
+            kyubi_context_contract::context_audit::MappingChange {
                 by: ActorId::new("engineer").unwrap(),
                 at: kyubi_core::TimestampMs::new(1000),
                 file: "review.csv".into(),
@@ -1456,7 +1484,7 @@ log_dir={:?}
                 changed: 0,
                 removed: 0,
                 approved: Default::default(),
-                provenance: Some(kyubi_core::Provenance {
+                provenance: Some(kyubi_context_contract::context_audit::Provenance {
                     transaction: "context".into(),
                     bundle,
                     digest: digest.clone(),
@@ -1464,7 +1492,7 @@ log_dir={:?}
             },
         )
         .unwrap();
-        let snapshot = Snapshot::capture(&watch.config, &watch.store).unwrap();
+        let snapshot = Snapshot::capture(&watch.config, &watch.store, &watch.owners).unwrap();
         let candidate = watch.prepare(&snapshot).unwrap();
         let context = candidate.context.unwrap();
         assert_eq!(context.version, digest);
@@ -1500,7 +1528,8 @@ log_dir={:?}
         let reader = writer.reader();
         let (tx, mut rx) = mpsc::channel::<AuditRequest>(1);
         let stop = CancellationToken::new();
-        let mut context = kyubi_core::testing::context::snapshot("approved", 1000, "temperature");
+        let mut context =
+            kyubi_context_contract::testing::snapshot("approved", 1000, "temperature");
         context.transition(None).unwrap();
         let wanted = context.clone();
         let sender = tx.clone();
@@ -1563,10 +1592,11 @@ log_dir={:?}
         .unwrap();
         let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
         let reader = writer.reader();
-        let mut context = kyubi_core::testing::context::snapshot("approved", 1000, "temperature");
+        let mut context =
+            kyubi_context_contract::testing::snapshot("approved", 1000, "temperature");
         context.transition(None).unwrap();
         let sealed = writer
-            .append(vec![Record::ContextSnapshot(context.clone())])
+            .append(vec![Record::of(&context.clone()).unwrap()])
             .await
             .unwrap();
         writer.close().await.unwrap();
@@ -1623,10 +1653,11 @@ log_dir={:?}
         .unwrap();
         let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
         let reader = writer.reader();
-        let mut readings = kyubi_core::testing::context::snapshot("approved", 1000, "temperature");
+        let mut readings =
+            kyubi_context_contract::testing::snapshot("approved", 1000, "temperature");
         readings.transition(None).unwrap();
         writer
-            .append(vec![Record::ContextSnapshot(readings.clone())])
+            .append(vec![Record::of(&readings.clone()).unwrap()])
             .await
             .unwrap();
         writer.close().await.unwrap();

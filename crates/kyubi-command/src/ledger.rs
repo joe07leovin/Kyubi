@@ -1,8 +1,10 @@
 use crate::CoordinatorError;
-use kyubi_core::command::CommandObservation;
-use kyubi_core::command::{CommandAudit, CommandId, CommandRefusal, CommandRequest};
-use kyubi_core::command_execution::{CommandExecutionRecord, ExecutionEvent, ExecutionResult};
-use kyubi_core::{ChainHead, Envelope, LogId, LogKind, QualityClass, Record, RecordRef};
+use kyubi_command_contract::command::CommandObservation;
+use kyubi_command_contract::command::{CommandAudit, CommandId, CommandRefusal, CommandRequest};
+use kyubi_command_contract::command_execution::{
+    CommandExecutionRecord, ExecutionEvent, ExecutionResult,
+};
+use kyubi_core::{ChainHead, Envelope, LogId, LogKind, QualityClass, RecordRef};
 use kyubi_core::{ChannelId, TimestampMs};
 use std::collections::HashMap;
 
@@ -93,16 +95,18 @@ impl Ledger {
     }
     pub(crate) fn apply(&mut self, envelope: &Envelope) -> Result<(), CoordinatorError> {
         let next = crate::journal::next_head(&self.log, self.head, envelope)?;
-        if let Record::CommandExecution(event) = envelope.record() {
-            self.execution(envelope, event)?;
+        let unreadable = || CoordinatorError::InvalidHistory("unreadable command record");
+        if let Some(event) = envelope.open::<CommandExecutionRecord>() {
+            self.execution(envelope, &event.map_err(|_| unreadable())?)?;
             self.head = Some(next);
             return Ok(());
         }
-        let Record::CommandAudit(audit) = envelope.record() else {
+        let Some(audit) = envelope.open::<CommandAudit>() else {
             return Err(CoordinatorError::InvalidHistory(
                 "non-command record in Write log",
             ));
         };
+        let audit = audit.map_err(|_| unreadable())?;
         let at = RecordRef {
             log: self.log.clone(),
             seq: envelope.id(),
@@ -135,7 +139,7 @@ impl Ledger {
                     "invalid command review transition/reference",
                 ));
             }
-            validate_review(audit, &entry.request)?;
+            validate_review(&audit, &entry.request)?;
             entry.state = if audit.is_approved() {
                 CommandState::Approved
             } else {

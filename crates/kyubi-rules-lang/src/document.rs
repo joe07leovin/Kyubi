@@ -424,8 +424,8 @@ fn normalize(kind: Kind, value: &mut Value, pack: &Pack) -> Result<(), Error> {
             && s.starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '+')
         {
             let text = match pack.quantity(s)? {
-                kyubi_core::rules::Value::Integer(n, unit) => format!("{n} {unit}"),
-                kyubi_core::rules::Value::Quantity(n, unit) => {
+                kyubi_rules_contract::rules::Value::Integer(n, unit) => format!("{n} {unit}"),
+                kyubi_rules_contract::rules::Value::Quantity(n, unit) => {
                     let number = n.get().to_string();
                     // A whole f64 outside i64 must retain floating syntax so its
                     // canonical text is not re-admitted as an overflowing integer.

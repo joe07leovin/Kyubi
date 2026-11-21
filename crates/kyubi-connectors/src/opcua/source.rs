@@ -57,9 +57,10 @@ use async_trait::async_trait;
 use futures_core::Stream;
 use kyubi_core::{
     Alarm, AlarmKind, AlarmSink, AlarmSite, BoxFuture, BoxStream, ChannelAddress, ChannelId,
-    DataGap, DeviceId, EdgeId, GapCause, HistorySupport, LogId, RunId, Source, SourceChannel,
-    SourceError, SourceEvent, TimestampMs,
+    DataGap, DeviceId, EdgeId, GapCause, LogId, RunId, Source, SourceChannel, SourceError,
+    SourceEvent, TimestampMs,
 };
+use kyubi_history_contract::HistorySupport;
 use opcua::client::{SessionActivity, SessionConnectMode, SessionPollResult, SubscriptionActivity};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;

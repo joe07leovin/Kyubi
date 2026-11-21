@@ -104,6 +104,8 @@ pub fn last_sealed<'a>(
     })
 }
 
+crate::record_kind!(SourcePosition, "SourcePosition");
+
 #[cfg(test)]
 mod tests {
     use super::*;

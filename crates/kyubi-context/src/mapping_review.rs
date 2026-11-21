@@ -40,7 +40,7 @@ pub struct SerializedReview {
     /// Diff from the same rows serialized above.
     pub changes: MappingChanges,
     /// Approval counts calculated with the same helper used by mapping import.
-    pub approved: crate::ApprovedBy,
+    pub approved: kyubi_context_contract::context_audit::ApprovedBy,
 }
 
 impl SerializedReview {
@@ -50,9 +50,9 @@ impl SerializedReview {
         by: crate::ActorId,
         at: crate::TimestampMs,
         file: String,
-    ) -> crate::MappingChange {
+    ) -> kyubi_context_contract::context_audit::MappingChange {
         let count = |n| u32::try_from(n).unwrap_or(u32::MAX);
-        crate::MappingChange {
+        kyubi_context_contract::context_audit::MappingChange {
             by,
             at,
             file,

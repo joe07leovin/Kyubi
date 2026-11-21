@@ -132,11 +132,15 @@ fn fixture() -> (Planned<Driver>, Driver, SqlPlan, Layout) {
     let mut input = child.stdin.take().unwrap();
     let output = BufReader::new(child.stdout.take().unwrap());
     // Populate the lookup tables from the fixture's confirmed values, with unrelated site keys.
-    let evidence = kyubi_core::testing::context::evidence();
+    let evidence = kyubi_context_contract::testing::evidence();
     let mut labels = std::collections::BTreeSet::new();
     let mut signals = std::collections::BTreeSet::new();
     for envelope in &evidence {
-        if let kyubi_core::Record::ContextSnapshot(s) = envelope.record() {
+        if let Some(s) = envelope
+            .record()
+            .open::<kyubi_context_contract::context_rows::Snapshot>()
+            .map(Result::unwrap)
+        {
             for thing in &s.things {
                 if let Some(Some(label)) = thing.fields.get("label") {
                     if thing.entity == "asset" {
@@ -149,7 +153,8 @@ fn fixture() -> (Planned<Driver>, Driver, SqlPlan, Layout) {
         }
     }
     for envelope in &evidence {
-        let row = kyubi_sql_sink::Row::from_envelope(&kyubi_core::testing::sample_log(), envelope);
+        let row = kyubi_sql_sink::Row::from_envelope(&kyubi_core::testing::sample_log(), envelope)
+            .unwrap();
         if let Some(point) = row.readable.point {
             signals.insert(point);
         }
@@ -196,14 +201,12 @@ async fn catalog_proposals_and_missing_or_changed_site_columns_recover_without_h
     )
     .await
     .unwrap();
-    let snapshot = kyubi_core::testing::context::evidence()
+    let snapshot = kyubi_context_contract::testing::evidence()
         .into_iter()
         .find_map(|e| {
-            if let kyubi_core::Record::ContextSnapshot(s) = e.record() {
-                Some(s.clone())
-            } else {
-                None
-            }
+            e.record()
+                .open::<kyubi_context_contract::context_rows::Snapshot>()
+                .map(Result::unwrap)
         })
         .unwrap();
     let proposals = kyubi_sql_sink::existing::propose(&snapshot.schema, &catalog, &plan);
@@ -214,7 +217,7 @@ async fn catalog_proposals_and_missing_or_changed_site_columns_recover_without_h
     let error = deliver(
         &mut database,
         &log,
-        kyubi_core::testing::context::evidence(),
+        kyubi_context_contract::testing::evidence(),
     )
     .await
     .unwrap_err();
@@ -226,7 +229,7 @@ async fn catalog_proposals_and_missing_or_changed_site_columns_recover_without_h
         deliver(
             &mut database,
             &log,
-            kyubi_core::testing::context::evidence()
+            kyubi_context_contract::testing::evidence()
         )
         .await
         .unwrap_err()
@@ -255,7 +258,7 @@ async fn catalog_proposals_and_missing_or_changed_site_columns_recover_without_h
     let error = deliver(
         &mut database,
         &log,
-        kyubi_core::testing::context::evidence(),
+        kyubi_context_contract::testing::evidence(),
     )
     .await
     .unwrap_err()
@@ -267,7 +270,7 @@ async fn catalog_proposals_and_missing_or_changed_site_columns_recover_without_h
     deliver(
         &mut database,
         &log,
-        kyubi_core::testing::context::evidence(),
+        kyubi_context_contract::testing::evidence(),
     )
     .await
     .unwrap();
@@ -296,7 +299,7 @@ async fn catalog_proposals_and_missing_or_changed_site_columns_recover_without_h
     deliver(
         &mut destination,
         &log,
-        kyubi_core::testing::context::evidence(),
+        kyubi_context_contract::testing::evidence(),
     )
     .await
     .unwrap();
@@ -315,14 +318,14 @@ async fn site_keys_load_replay_and_trigger_refusal_use_shared_delivery() {
     let (mut database, peer, _, _) = fixture();
     database.prepare().await.unwrap();
     let log = kyubi_core::testing::sample_log();
-    let context = kyubi_core::testing::context::evidence();
+    let context = kyubi_context_contract::testing::evidence();
     deliver(&mut database, &log, context.clone()).await.unwrap();
     deliver(&mut database, &log, context).await.unwrap();
     assert_eq!(
         peer.admin("SELECT COUNT(*) FROM fixture_points WHERE id NOT LIKE 'signal-%'"),
         Some("0".into())
     );
-    let mut previous = *kyubi_core::testing::context::evidence()
+    let mut previous = *kyubi_context_contract::testing::evidence()
         .last()
         .unwrap()
         .hash();
@@ -331,7 +334,7 @@ async fn site_keys_load_replay_and_trigger_refusal_use_shared_delivery() {
         let envelope = kyubi_core::Envelope::seal(
             kyubi_core::SeqId::new(index).unwrap(),
             previous,
-            kyubi_core::testing::context::reading(1500, index as i64, true),
+            kyubi_context_contract::testing::reading(1500, index as i64, true),
         );
         previous = *envelope.hash();
         batch.push(envelope);
@@ -350,7 +353,7 @@ async fn site_keys_load_replay_and_trigger_refusal_use_shared_delivery() {
     let refused = kyubi_core::Envelope::seal(
         kyubi_core::SeqId::new(10006).unwrap(),
         previous,
-        kyubi_core::testing::context::reading(1500, 123456, true),
+        kyubi_context_contract::testing::reading(1500, 123456, true),
     );
     let error = deliver(&mut database, &log, vec![refused])
         .await
@@ -367,11 +370,15 @@ async fn append_only_removal_is_a_tombstone_and_equal_times_require_ordering() {
     let (mut database, peer, _, _) = fixture();
     database.prepare().await.unwrap();
     let log = kyubi_core::testing::sample_log();
-    let evidence = kyubi_core::testing::context::evidence();
+    let evidence = kyubi_context_contract::testing::evidence();
     deliver(&mut database, &log, evidence.clone())
         .await
         .unwrap();
-    let kyubi_core::Record::ContextSnapshot(previous) = evidence[3].record() else {
+    let Some(previous) = evidence[3]
+        .record()
+        .open::<kyubi_context_contract::context_rows::Snapshot>()
+        .map(Result::unwrap)
+    else {
         panic!("context fixture");
     };
     let mut removed = previous.clone();
@@ -380,11 +387,11 @@ async fn append_only_removal_is_a_tombstone_and_equal_times_require_ordering() {
     removed.current.clear();
     removed.closed.clear();
     removed.things.clear();
-    removed.transition(Some(previous)).unwrap();
+    removed.transition(Some(&previous)).unwrap();
     let envelope = kyubi_core::Envelope::seal(
         kyubi_core::SeqId::new(6).unwrap(),
         *evidence.last().unwrap().hash(),
-        kyubi_core::Record::ContextSnapshot(removed),
+        kyubi_core::Record::of(&removed).unwrap(),
     );
     peer.admin("CREATE TRIGGER ignore_removal BEFORE INSERT ON fixture_points WHEN NEW.valid_from=NEW.valid_to BEGIN SELECT RAISE(IGNORE); END");
     assert!(
@@ -408,8 +415,9 @@ async fn append_only_removal_is_a_tombstone_and_equal_times_require_ordering() {
         Some("1".into())
     );
     assert_eq!(peer.admin("SELECT COUNT(*) FROM fixture_points p WHERE p.valid_to IS NULL AND NOT EXISTS(SELECT 1 FROM fixture_points n WHERE n.id=p.id AND n.valid_from>p.valid_from)"),Some("0".into()));
-    let mut simultaneous = kyubi_core::testing::context::snapshot("simultaneous", 2000, "changed");
-    simultaneous.transition(Some(previous)).unwrap();
+    let mut simultaneous =
+        kyubi_context_contract::testing::snapshot("simultaneous", 2000, "changed");
+    simultaneous.transition(Some(&previous)).unwrap();
     let row = kyubi_sql_sink::Row {
         site: log.edge.to_string(),
         log_name: log.to_string(),

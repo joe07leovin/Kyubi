@@ -279,6 +279,13 @@ pub enum LookQuery {
     Viewer {},
     /// What the set-up form can offer: schema packs (and later packages).
     SetupChoices {},
+    /// The site's rules, bounded by the page budget.
+    Rules {},
+    /// One rule as Kyubi reads it.
+    Rule {
+        /// The rule's identity.
+        id: Name,
+    },
     /// Downsampled history of named signals over a range, from the trend read side.
     Trend {
         /// The signals, by exact source identity and address.
@@ -342,7 +349,9 @@ impl LookQuery {
             | Self::Viewer {}
             | Self::SetupChoices {}
             | Self::Schemas {}
-            | Self::SignalNames { .. } => None,
+            | Self::SignalNames { .. }
+            | Self::Rules {}
+            | Self::Rule { .. } => None,
         }
     }
 }
@@ -436,6 +445,10 @@ pub enum LookReply {
     Viewer(ViewerView),
     /// What the set-up form can offer.
     SetupChoices(SetupChoices),
+    /// The site's rules.
+    Rules(RulesView),
+    /// One rule.
+    Rule(Box<RuleView>),
     /// Downsampled history.
     Trend(crate::views::TrendView),
     /// The site's schemas.
@@ -473,6 +486,8 @@ impl LookReply {
                 | (LookQuery::SetupDraft {}, Self::SetupDraft(_))
                 | (LookQuery::Viewer {}, Self::Viewer(_))
                 | (LookQuery::SetupChoices {}, Self::SetupChoices(_))
+                | (LookQuery::Rules {}, Self::Rules(_))
+                | (LookQuery::Rule { .. }, Self::Rule(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
                 | (LookQuery::Flows {}, Self::Flows(_))
                 | (LookQuery::Schemas {}, Self::Schemas(_))
@@ -499,6 +514,8 @@ impl LookReply {
             Self::UnknownWords(p) => p.items.len(),
             Self::Viewer(v) => v.roles.len(),
             Self::SetupChoices(v) => v.schemas.len(),
+            Self::Rules(v) => v.items.len(),
+            Self::Rule(v) => v.versions.len().max(v.sites.len()),
             Self::Trend(v) => v.series.len(),
             Self::Flows(v) => v.sources.len().max(v.outputs.len()),
             Self::Schemas(v) => v.items.len(),

@@ -1,7 +1,7 @@
 //! Exact normal-source WAL resolution for business approval and confirmation.
 use anyhow::{Result, anyhow, ensure};
-use kyubi_core::business_action::{BusinessActionObservation, BusinessTarget};
-use kyubi_core::{Hash32, LogKind, Record, RecordRef, SeqId};
+use kyubi_business::business_action::{BusinessActionObservation, BusinessTarget};
+use kyubi_core::{Hash32, LogKind, RecordRef, SeqId};
 use kyubi_wal::WalReader;
 
 /// One configured resource/profile binding over the existing verified reader.
@@ -49,9 +49,10 @@ impl BusinessEvidenceReader {
             row.id() == reference.seq,
             "business evidence sequence mismatch"
         );
-        let Record::BusinessObservation(value) = row.record() else {
+        let Some(value) = row.open::<kyubi_business::business::BusinessObservation>() else {
             return Err(anyhow!("record is not a business observation"));
         };
+        let value = value.map_err(|e| anyhow!("business observation cannot be read: {e}"))?;
         let identity = &value.identity;
         ensure!(
             identity.scope == self.target.scope

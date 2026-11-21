@@ -8,8 +8,10 @@ use kyubi_context::mapping_confidence::Confidence;
 use kyubi_context::mapping_diff::MappingChanges;
 use kyubi_context::mapping_review::{ReviewFilter, ReviewSession};
 use kyubi_context::mapping_rules::MappingStatus;
-use kyubi_context::ports::{DraftSave, MappingApply};
-use kyubi_core::{ActorId, MappingApplyError, MappingChange, TimestampMs};
+use kyubi_context::ports::DraftSave;
+use kyubi_context_contract::context_audit::MappingApply;
+use kyubi_context_contract::context_audit::{MappingApplyError, MappingChange};
+use kyubi_core::{ActorId, TimestampMs};
 
 /// Which screen is currently displayed.
 #[derive(Debug)]

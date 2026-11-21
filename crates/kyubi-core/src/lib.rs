@@ -45,44 +45,34 @@ macro_rules! text_id {
     };
 }
 
-/// Entrance decisions sealed in the access log.
-pub mod access_audit;
 pub mod adapter;
 pub mod adapter_capabilities;
 pub mod adapter_sink;
 pub mod adapter_source;
 pub mod adapter_write;
 mod alarm;
-mod backfill;
-pub mod business;
-pub mod business_action;
-pub mod business_action_audit;
-pub mod business_execution;
 mod chain;
 mod channel;
-pub mod command;
-pub mod command_execution;
 pub mod configuration;
 pub mod connection_setup;
-pub mod context;
-mod context_audit;
-/// Confirmed temporal context evidence and projections.
-pub mod context_rows;
 pub mod discovery;
 mod encoding;
 mod envelope;
 mod error;
 mod event;
 mod gap;
-mod gap_recovery;
 mod id;
 mod import;
+/// Record kinds: the table, named kinds and the owner-only codec.
+pub mod kinds;
 mod kokonoe_position;
 mod log;
 mod measurement;
 mod ports;
 mod reading;
 mod record;
+/// Identity and delivery primitives of submitted entities, shared by adapters and hosts.
+pub mod submission;
 #[cfg(feature = "test-support")]
 pub mod testing;
 mod time;
@@ -90,29 +80,21 @@ mod time;
 pub mod translation;
 
 pub use alarm::{Alarm, AlarmKind, AlarmSite, Collapser, Delivery, Severity};
-pub use backfill::{
-    BackfillConfig, BackfillPlan, DEFAULT_DEDUPE_SKEW, DedupeKey, DedupeMatch, DedupeWindow,
-    HistorySupport, PlanCapacityExceeded, TimeSpan, backfill_span, link_outcome, pending_gaps,
-    plan_backfill, plan_backfill_bounded, plan_pending, split_span,
-};
 pub use chain::{Chain, ChainHead, verify, verify_from};
 pub use channel::{
     ChannelAddress, ChannelId, DeviceId, PayloadEncoding, ScalarValue, SourceChannel,
 };
-pub use context_audit::{ApprovedBy, MappingChange, Provenance};
-pub use envelope::Envelope;
+pub use encoding::{Decoder, Encoder};
+pub use envelope::{Envelope, SiteUnknown};
 pub use error::{
     AdapterError, ChainError, ChainFault, DecodeError, EnvelopeError, ImportError, LogStoreError,
-    MappingApplyError, ReadError, SinkError, SourceError, ValueError,
+    ReadError, SinkError, SourceError, ValueError,
 };
 pub use event::SourceEvent;
 pub use gap::{DataGap, GapCause};
-pub use gap_recovery::{
-    ConflictExample, Conflicts, DedupeSummary, GapRecovery, NotRecoverableReason, PartialReason,
-    RecoveredValues, RecoveryOutcome,
-};
 pub use id::{Hash32, Limit, SeqId};
 pub use import::{ImportPlan, ImportReceipt, plan_import};
+pub use kinds::{DeliveryGate, Kind, KindOwner, KindOwners, NamedKind, RecordKind, Undeclared};
 pub use kokonoe_position::{
     AckTracker, KokonoePosition, OutOfOrder, POSITION_LEN, POSITION_MAGIC, POSITION_VERSION,
     PositionError,
@@ -120,15 +102,17 @@ pub use kokonoe_position::{
 pub use log::{EdgeId, LogId, LogKind, RecordRef};
 pub use measurement::{EngineeringRange, UnitOfMeasure, ucum_well_formed};
 pub use ports::{
-    AlarmSink, BoxFuture, BoxStream, Check, ConnectionPreviewDraft, ConnectionReview, LogImport,
-    LogReplay, LogReplaySource, LogStore, MappingApply, RowReader, Sink, Source,
+    AlarmSink, BoxFuture, BoxStream, Check, ConnectionPreviewDraft, ConnectionReview,
+    DeclarationSection, LogImport, LogReplay, LogReplaySource, LogStore, RowReader, Sink, Source,
     WorkspaceReference, WorkspaceReferenceEntry, WorkspaceReferenceKind, WorkspaceStoragePaths,
 };
 pub use reading::{
     LateDelivery, LateReason, Payload, QualityClass, RawReading, SourceMessageId, SourceQuality,
 };
-pub use record::{ActorId, CheckId, CheckOutcome, Record, RecordType, TombstoneReason};
-pub use time::{MonoNs, RunId, TimestampMs};
+pub use record::{
+    ActorId, CheckId, CheckOutcome, Record, RecordType, TombstoneReason, UnknownRecord,
+};
+pub use time::{MonoNs, RunId, TimeSpan, TimestampMs};
 
 pub mod runtime_config;
 
@@ -148,8 +132,6 @@ pub mod adapter_versions;
 
 pub mod presentation;
 
-pub mod business_presentation;
-
 /// Host pacing and failure controls, independent of installed protocols.
 pub mod fault_control;
 
@@ -158,6 +140,3 @@ pub mod retry;
 
 /// Package-declared physical device identity from captured settings.
 pub mod device_identity;
-
-/// Frozen rules evidence, values and identities.
-pub mod rules;

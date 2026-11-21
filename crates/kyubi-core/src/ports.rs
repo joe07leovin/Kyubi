@@ -14,17 +14,27 @@ use futures_core::Stream;
 
 use crate::alarm::Alarm;
 use crate::chain::ChainHead;
-use crate::context_audit::MappingChange;
 use crate::envelope::Envelope;
-use crate::error::{
-    ImportError, LogStoreError, MappingApplyError, ReadError, SinkError, SourceError,
-};
+use crate::error::{ImportError, LogStoreError, ReadError, SinkError, SourceError};
 use crate::event::SourceEvent;
 use crate::id::{Limit, SeqId};
 use crate::import::ImportReceipt;
 use crate::log::LogId;
 use crate::record::{CheckId, Record};
 use crate::time::TimestampMs;
+
+/// A named section of a declaration that the shared contract stores but never reads. The crate
+/// that reads a section registers it by implementing this trait; the declaration carries it as
+/// data under `NAME`, and only this type decodes and checks it.
+pub trait DeclarationSection: serde::Serialize + serde::de::DeserializeOwned {
+    /// Key of the section in the declaration.
+    const NAME: &'static str;
+    /// Refuse an unusable section, with the reason.
+    ///
+    /// # Errors
+    /// The section cannot be used.
+    fn check(&self) -> Result<(), String>;
+}
 
 /// A boxed, sendable stream, as returned by the ports.
 pub type BoxStream<'a, T> = Pin<Box<dyn Stream<Item = T> + Send + 'a>>;
@@ -254,25 +264,6 @@ pub trait Sink: Send {
     ) -> Result<(), SinkError>;
 }
 
-/// Applies a reviewed draft to the stored mapping (ADR 0019). The TUI's only write path.
-///
-/// The implementation validates the draft and passes its expected base to the
-/// shared commit transaction, which locks, checks and stores it atomically.
-pub trait MappingApply: Send {
-    /// Apply the draft (CSV bytes) to the stored mapping. `open_digest` is the digest of the
-    /// exported mapping base (hex string, or `"none"` for no prior mapping).
-    /// `change` describes who, when, from which file, and how many rows changed.
-    ///
-    /// # Errors
-    /// The mapping cannot be validated or durably applied.
-    fn apply(
-        &self,
-        draft: &[u8],
-        open_digest: &str,
-        change: MappingChange,
-    ) -> Result<usize, MappingApplyError>;
-}
-
 /// Read-only reference available from Configure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkspaceReferenceKind {
@@ -363,7 +354,6 @@ mod tests {
         assert_send::<dyn RowReader>();
         assert_sync::<dyn RowReader>();
         assert_send::<dyn Sink>();
-        assert_send::<dyn MappingApply>();
         assert_send::<BoxStream<'static, Envelope>>();
         assert_send::<BoxFuture<'static, ()>>();
     }

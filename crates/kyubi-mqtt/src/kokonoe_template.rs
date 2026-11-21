@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::kokonoe_sparkplug::{DataType, SparkplugMap};
 use kyubi_context::mapping_suggest::suggest_segment;
+use kyubi_context_contract::context_rows::Snapshot;
 use kyubi_core::ChannelId;
-use kyubi_core::context_rows::Snapshot;
 use sha2::{Digest, Sha256};
 
 /// The largest MQTT remaining length (MQTT 3.1.1 section 2.2.3).
@@ -329,7 +329,7 @@ impl Model {
         facts: &BTreeMap<ChannelId, Engineering>,
     ) -> Result<Self, TemplateError> {
         let b = &layout.model;
-        let attr = |thing: &kyubi_core::context_rows::Thing, name: &str| {
+        let attr = |thing: &kyubi_context_contract::context_rows::Thing, name: &str| {
             thing.fields.get(name).cloned().flatten()
         };
         let things: BTreeMap<&str, String> = snapshot
@@ -338,7 +338,7 @@ impl Model {
             .filter(|t| t.entity == b.thing)
             .filter_map(|t| Some((t.id.as_str(), attr(t, &b.kind)?)))
             .collect();
-        let members: BTreeMap<&str, &kyubi_core::context_rows::Thing> = snapshot
+        let members: BTreeMap<&str, &kyubi_context_contract::context_rows::Thing> = snapshot
             .things
             .iter()
             .filter(|t| t.entity == b.member)

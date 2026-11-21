@@ -2,10 +2,11 @@
 //! review, not MQTT authentication or physical execution/target leases.
 #![allow(clippy::unwrap_used)]
 use kyubi_command::{CommandCoordinator, CommandState, CoordinatorError, LedgerLimits, Receipt};
-use kyubi_core::command::{
+use kyubi_command_contract::command::{
     CommandContext, CommandId, CommandLimits, CommandPolicy, CommandRequest,
 };
-use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms, command as f};
+use kyubi_command_contract::testing as f;
+use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms};
 use kyubi_core::{
     ActorId, BoxStream, ChainHead, Envelope, Limit, LogId, LogReplay, LogStore, LogStoreError,
     Record, RowReader, SeqId, TimestampMs, verify,
@@ -94,9 +95,11 @@ async fn two_users_same_target_keep_both_intents_in_one_verified_wal() {
         .unwrap();
     assert_eq!(rows.len(), 2);
     for request in &requests {
-        assert!(rows.iter().any(
-            |row| matches!(row.record(),Record::CommandAudit(a) if a.request()==Some(request))
-        ));
+        assert!(rows.iter().any(|row| {
+            row.record()
+                .open::<kyubi_command_contract::command::CommandAudit>()
+                .is_some_and(|a| a.is_ok_and(|a| a.request() == Some(request)))
+        }));
     }
     assert!(verify(&f::log(), rows).unwrap().is_some());
     // Keeping both intents is not permission to execute them together. Physical
@@ -158,7 +161,10 @@ async fn concurrent_changed_intent_with_same_id_has_one_winner_and_one_conflict(
         .unwrap();
     assert_eq!(rows.len(), 1);
     assert!(
-        matches!(rows[0].record(),Record::CommandAudit(a) if a.request()==Some(&requests[winner]))
+        rows[0]
+            .record()
+            .open::<kyubi_command_contract::command::CommandAudit>()
+            .is_some_and(|a| a.is_ok_and(|a| a.request() == Some(&requests[winner])))
     );
     close(shared).await;
 }
@@ -219,7 +225,12 @@ async fn two_approvers_do_not_overwrite_or_duplicate_the_first_sealed_review() {
         .unwrap();
     assert_eq!(rows.len(), 2);
     assert!(
-        matches!(rows[1].record(),Record::CommandAudit(a) if a.is_approved() && ["operator-a","operator-b"].contains(&a.actor().as_str()))
+        rows[1]
+            .record()
+            .open::<kyubi_command_contract::command::CommandAudit>()
+            .is_some_and(|a| a
+                .is_ok_and(|a| a.is_approved()
+                    && ["operator-a", "operator-b"].contains(&a.actor().as_str())))
     );
     assert!(verify(&f::log(), rows).unwrap().is_some());
     close(shared).await;

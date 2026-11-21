@@ -1116,15 +1116,21 @@ mod tests {
         assert_eq!(second.unwrap(), Outcome::Stored(3), "{out}");
 
         let mut verified = Vec::new();
-        crate::log_view::verify_to(&history, &mut verified).unwrap();
-        let reader = crate::log_view::open(&history).unwrap();
+        crate::log_view::verify_to(&history, &mut verified, &Default::default()).unwrap();
+        let reader = crate::log_view::open(&history, &Default::default()).unwrap();
         let lines: Vec<String> = reader
             .rows_since_blocking(None, kyubi_core::Limit::new(10).unwrap())
             .unwrap()
             .iter()
-            .map(|e| match e.record() {
-                kyubi_core::Record::MappingChange(c) => crate::mapping_history::describe(c),
-                other => panic!("{other:?}"),
+            .map(|e| {
+                match e
+                    .record()
+                    .open::<kyubi_context_contract::context_audit::MappingChange>()
+                    .map(Result::unwrap)
+                {
+                    Some(c) => crate::mapping_history::describe(&c),
+                    None => panic!("not a MappingChange"),
+                }
             })
             .collect();
         let expected = [

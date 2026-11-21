@@ -24,6 +24,11 @@ terminal = ["dep:kyubi-role-terminal"]
 deploy = ["dep:kyubi-role-deploy"]
 
 [dependencies]
+kyubi-context-contract.workspace = true
+kyubi-rules-contract.workspace = true
+kyubi-business.workspace = true
+kyubi-command-contract.workspace = true
+kyubi-history-contract.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 kyubi-base = { path = "../kyubi-base" }
@@ -45,6 +50,10 @@ serde.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+kyubi-context-contract = { workspace = true, features = ["test-support"] }
+kyubi-sql-sink = { path = "../kyubi-sql-sink" }
+kyubi-command-contract = { workspace = true, features = ["test-support"] }
+crc32c.workspace = true
 kyubi-security.workspace = true
 anyhow.workspace = true
 kyubi-config = { workspace = true, features = ["test-support"] }

@@ -52,12 +52,20 @@ async fn main() -> anyhow::Result<()> {
     use kyubi_core::credentials::CredentialProvider as _;
     credentials.validate(&config.username)?;
     credentials.validate(&config.password)?;
+    // The owners of record kinds the core does not open, built once for every log reader.
+    let owners: kyubi_core::KindOwners = std::sync::Arc::new(
+        kyubi_business::owners()
+            .into_iter()
+            .chain(kyubi_command_contract::owners())
+            .chain(kyubi_context_contract::owners())
+            .collect(),
+    );
     let document = match (
         args.workspace_config.as_deref(),
         args.workspace_store.as_deref(),
     ) {
         (Some(configuration), Some(store)) => {
-            config.workspace_document(configuration, store, &policy)?
+            config.workspace_document(configuration, store, &policy, &owners)?
         }
         _ => config.driver_document(&policy)?,
     };
@@ -72,7 +80,7 @@ async fn main() -> anyhow::Result<()> {
         println!("{description}");
         return Ok(());
     }
-    runtime::run(config, drivers, policy, &credentials).await
+    runtime::run(config, drivers, policy, &credentials, &owners).await
 }
 
 #[cfg(test)]

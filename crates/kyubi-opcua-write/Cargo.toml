@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-command-contract.workspace = true
 futures-core.workspace = true
 async-opcua = { workspace = true, features = ["client"] }
 kyubi-core.workspace = true
@@ -20,6 +21,7 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time", "io-std
 thiserror.workspace = true
 
 [dev-dependencies]
+kyubi-command-contract = { workspace = true, features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-config = { workspace = true, features = ["test-support"] }
 kyubi-process.workspace = true

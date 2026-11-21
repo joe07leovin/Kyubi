@@ -3,10 +3,9 @@
 #[expect(dead_code, reason = "this fixture uses its own hysteresis engine")]
 mod support;
 use kyubi_core::{
-    Chain, Hash32, Limit, LogKind, LogStore, Record, RowReader,
-    rules::{Bytes, Position, ResultTruth, RulesRecord, SiteId, Tick},
-    testing::InMemoryLogStore,
+    Chain, Hash32, Limit, LogKind, LogStore, Record, RowReader, testing::InMemoryLogStore,
 };
+use kyubi_rules_contract::rules::{Bytes, Position, ResultTruth, RulesRecord, SiteId, Tick};
 use kyubi_rules_engine::{host, plan::Plan, runtime::Engine};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, sync::Arc};
@@ -95,11 +94,13 @@ async fn unreadable_checkpoint_keeps_latch_and_cooldown_unknown_until_proved() {
         for e in output {
             let mut record = e.record().clone();
             if now == 60000
-                && let Record::Rules(RulesRecord::RuleCheckpoint(c)) = &mut record
+                && let Some(RulesRecord::RuleCheckpoint(mut c)) =
+                    record.open::<RulesRecord>().map(Result::unwrap)
             {
                 c.state_format = u32::MAX;
                 c.state = Bytes(vec![255, 0, 255]);
                 c.state_digest = Hash32::from_bytes(Sha256::digest(&c.state.0).into());
+                record = Record::of(&RulesRecord::RuleCheckpoint(c)).unwrap();
             }
             records.push(prefix.append(record).expect("sealed opaque state"));
         }
@@ -121,11 +122,11 @@ async fn unreadable_checkpoint_keeps_latch_and_cooldown_unknown_until_proved() {
         "state rebuilt: hysteresis latch unknown after an unreadable checkpoint format",
         "state rebuilt: cooldown unknown after an unreadable checkpoint format",
     ] {
-        assert_eq!(rebuilt.iter().filter(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleHealth(h)) if h.detail==detail)).count(),2);
+        assert_eq!(rebuilt.iter().filter(|e|matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleHealth(h)) if h.detail==detail)).count(),2);
     }
     assert!(!rebuilt.iter().any(|e| matches!(
-        e.record(),
-        Record::Rules(RulesRecord::ActionRequest(_) | RulesRecord::IncidentEvent(_))
+        e.record().open::<RulesRecord>().map(Result::unwrap),
+        Some(RulesRecord::ActionRequest(_) | RulesRecord::IncidentEvent(_))
     )));
     // Every crash boundary in the rebuild itself must resume byte-for-byte,
     // including health notices and a partial multi-rule checkpoint group.
@@ -169,18 +170,20 @@ async fn unreadable_checkpoint_keeps_latch_and_cooldown_unknown_until_proved() {
         .await
         .expect("advance");
         assert!(
-            !out.iter()
-                .any(|e| matches!(e.record(), Record::Rules(RulesRecord::ActionRequest(_)))),
+            !out.iter().any(|e| matches!(
+                e.record().open::<RulesRecord>().map(Result::unwrap),
+                Some(RulesRecord::ActionRequest(_))
+            )),
             "unknown cooldown cannot authorize an action"
         );
         if now == 61000 {
-            assert!(!out.iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleResult(r)) if r.complete&&r.truth==ResultTruth::True)));
+            assert!(!out.iter().any(|e|matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleResult(r)) if r.complete&&r.truth==ResultTruth::True)));
         }
         if now == 62000 {
-            assert!(out.iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleResult(r)) if r.complete&&r.truth==ResultTruth::True)));
+            assert!(out.iter().any(|e|matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleResult(r)) if r.complete&&r.truth==ResultTruth::True)));
         }
         if now == 66000 {
-            assert!(out.iter().any(|e|matches!(e.record(),Record::Rules(RulesRecord::RuleResult(r)) if r.complete&&r.truth==ResultTruth::False)));
+            assert!(out.iter().any(|e|matches!(e.record().open::<RulesRecord>().map(Result::unwrap), Some(RulesRecord::RuleResult(r)) if r.complete&&r.truth==ResultTruth::False)));
         }
     }
 }

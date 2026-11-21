@@ -205,6 +205,7 @@ impl FakeEngine {
             act: None,
             move_data: None,
             schemas: None,
+            rules: None,
             ask: None,
         }
     }
@@ -386,8 +387,10 @@ impl Look for FakeEngine {
             | LookQuery::Kept {}
             | LookQuery::Writes {} => self.plant.look(&query, budget),
             // The door answers who is asking; an engine never does.
-            // The fake plant keeps no custom schemas.
+            // The fake plant keeps no rules and no custom schemas.
             LookQuery::Viewer {}
+            | LookQuery::Rules {}
+            | LookQuery::Rule { .. }
             | LookQuery::Schemas {}
             | LookQuery::Schema { .. }
             | LookQuery::SignalNames { .. } => Err(Error::Unsupported),

@@ -143,6 +143,7 @@ impl Installed {
             },
             &policy,
             Arc::new(kyubi_process::Admission::new(4.try_into().unwrap()).unwrap()),
+            &conformance::owners(),
         )
         .unwrap();
         let host = match kept {
@@ -212,11 +213,11 @@ async fn real_time_delivery_contract() {
 async fn legacy_package_skips_only_context_and_preserves_the_host_position() {
     let fixture = Installed::new();
     let log = kyubi_core::testing::sample_log();
-    let evidence = kyubi_core::testing::context::evidence();
+    let evidence = kyubi_context_contract::testing::evidence();
     let mut session = fixture.host.open(&log).await.unwrap();
     for chunk in evidence.chunks(fixture.policy.batch_records.get()) {
         let through = session
-            .deliver(chunk.iter().map(kyubi_core::Envelope::to_bytes).collect())
+            .deliver(chunk.iter().map(kyubi_core::Envelope::to_wire).collect())
             .await
             .unwrap();
         assert_eq!(through, chunk.last().unwrap().id());
@@ -240,11 +241,12 @@ async fn undeclared_package_never_opens_or_receives_rules_evidence()
     assert!(
         matches!(fixture.host.open(&log).await, Err(Error::Detail(cause)) if cause.contains("rules capability"))
     );
-    let record = kyubi_core::rules::RulesRecord::Tick(kyubi_core::rules::Tick {
-        event_time: 0,
-        positions: vec![],
-    })
-    .into_record()?;
+    let record =
+        kyubi_rules_contract::rules::RulesRecord::Tick(kyubi_rules_contract::rules::Tick {
+            event_time: 0,
+            positions: vec![],
+        })
+        .into_record()?;
     log.kind = kyubi_core::LogKind::Definitions;
     assert!(
         matches!(fixture.host.open(&log).await, Err(Error::Detail(cause)) if cause.contains("rules capability"))
@@ -256,7 +258,7 @@ async fn undeclared_package_never_opens_or_receives_rules_evidence()
         .open(&kyubi_core::testing::sample_log())
         .await?;
     assert!(
-        matches!(raw.deliver(vec![envelope.to_bytes()]).await, Err(Error::Detail(cause)) if cause.contains("rules capability"))
+        matches!(raw.deliver(vec![envelope.to_wire()]).await, Err(Error::Detail(cause)) if cause.contains("rules capability"))
     );
     raw.close().await?;
     Ok(())
@@ -271,11 +273,15 @@ async fn hostile_package_replies_and_error_output_stay_bounded() {
     let hostile = fixture.directory.path().join("hostile");
     let log = kyubi_core::testing::sample_log();
     // One record the package itself receives (context records skip a legacy package).
-    let record = kyubi_core::testing::context::evidence()
+    let record = kyubi_context_contract::testing::evidence()
         .into_iter()
-        .find(|envelope| !matches!(envelope.record(), kyubi_core::Record::ContextSnapshot(_)))
+        .find(|envelope| {
+            !<kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                &envelope.record().kind(),
+            )
+        })
         .unwrap();
-    let batch = || vec![record.to_bytes()];
+    let batch = || vec![record.to_wire()];
     let deadline = std::time::Duration::from_millis(fixture.policy.ack_timeout_ms.get() * 3);
     for mode in ["huge", "malformed"] {
         let mut session = fixture.host.open(&log).await.unwrap();

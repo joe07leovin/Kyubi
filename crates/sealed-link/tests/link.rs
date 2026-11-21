@@ -323,6 +323,7 @@ impl Installed {
                     act: None,
                     move_data: None,
                     schemas: None,
+                    rules: None,
                     ask: None,
                 };
                 let server = kyubi_front_door::Server::bind(door, engine, Arc::new(credentials))
@@ -448,23 +449,23 @@ async fn installed_link_mtls_confirmation_outage_and_reconnect_keep_exact_eviden
     let log = fixture.log.0.clone();
     let mut chain = Chain::new(log.clone());
     let first: Vec<_> = (1..4)
-        .map(|n| kyubi_core::testing::context::reading(1_794_000_000_000, n, true))
+        .map(|n| kyubi_context_contract::testing::reading(1_794_000_000_000, n, true))
         .map(|r| chain.append(r).unwrap())
         .collect();
     let mut session = fixture.open(&log).await.unwrap();
     session
-        .deliver(first.iter().map(kyubi_core::Envelope::to_bytes).collect())
+        .deliver(first.iter().map(kyubi_core::Envelope::to_wire).collect())
         .await
         .unwrap();
     fixture.available(false);
     let next: Vec<_> = (4..7)
-        .map(|n| kyubi_core::testing::context::reading(1_794_000_000_000, n, true))
+        .map(|n| kyubi_context_contract::testing::reading(1_794_000_000_000, n, true))
         .map(|r| chain.append(r).unwrap())
         .collect();
     assert!(
         tokio::time::timeout(
             Duration::from_millis(50),
-            session.deliver(next.iter().map(kyubi_core::Envelope::to_bytes).collect())
+            session.deliver(next.iter().map(kyubi_core::Envelope::to_wire).collect())
         )
         .await
         .is_err()
@@ -473,7 +474,7 @@ async fn installed_link_mtls_confirmation_outage_and_reconnect_keep_exact_eviden
     let _ = session.close().await;
     let mut session = fixture.open(&log).await.unwrap();
     let confirmed = session
-        .deliver(next.iter().map(kyubi_core::Envelope::to_bytes).collect())
+        .deliver(next.iter().map(kyubi_core::Envelope::to_wire).collect())
         .await
         .unwrap();
     assert_eq!(confirmed.get(), 6);
@@ -640,7 +641,7 @@ impl kyubi_engine_api::link::Link for WrongConfirmation {
     ) -> Result<Reply, kyubi_engine_api::Error> {
         match request {
             Request::Import { envelopes, .. } => {
-                let last = kyubi_core::Envelope::decode(envelopes.last().unwrap()).unwrap();
+                let last = kyubi_core::Envelope::from_wire(envelopes.last().unwrap()).unwrap();
                 Ok(Reply::Confirmed {
                     sequence: last.id().get(),
                     hash: "0".repeat(64),
@@ -658,7 +659,7 @@ async fn successful_http_with_wrong_seal_never_confirms_delivery() {
         .append(kyubi_core::testing::sample_records(1..2).remove(0))
         .unwrap();
     let mut session = fixture.open(&fixture.log.0).await.unwrap();
-    assert!(session.deliver(vec![row.to_bytes()]).await.is_err());
+    assert!(session.deliver(vec![row.to_wire()]).await.is_err());
     assert!(fixture.confirmed().is_empty());
     assert!(fixture.copies.logs.lock().await.is_empty());
     assert!(session.close().await.is_err());
@@ -672,23 +673,23 @@ async fn a_site_changed_away_from_the_certificate_is_refused_with_its_cause() {
     let mut chain = Chain::new(log.clone());
     let approved = kyubi_core::EdgeId::new(fixture.site.as_str()).unwrap();
     let before: Vec<_> = (1..3)
-        .map(|n| kyubi_core::testing::context::reading(1_794_000_000_000, n, true))
+        .map(|n| kyubi_context_contract::testing::reading(1_794_000_000_000, n, true))
         .map(|r| chain.append_at_site(r, Some(&approved)).unwrap())
         .collect();
     let mut session = fixture.open(&log).await.unwrap();
     session
-        .deliver(before.iter().map(kyubi_core::Envelope::to_bytes).collect())
+        .deliver(before.iter().map(kyubi_core::Envelope::to_wire).collect())
         .await
         .unwrap();
     // A person changed the plant's site through review and apply; the next records are
     // sealed for the new site. The link stops at the first of them and says why.
     let moved = kyubi_core::EdgeId::new("plant-elsewhere").unwrap();
     let after: Vec<_> = (3..5)
-        .map(|n| kyubi_core::testing::context::reading(1_794_000_000_000, n, true))
+        .map(|n| kyubi_context_contract::testing::reading(1_794_000_000_000, n, true))
         .map(|r| chain.append_at_site(r, Some(&moved)).unwrap())
         .collect();
     let refused = session
-        .deliver(after.iter().map(kyubi_core::Envelope::to_bytes).collect())
+        .deliver(after.iter().map(kyubi_core::Envelope::to_wire).collect())
         .await
         .unwrap_err();
     let cause = refused.to_string();

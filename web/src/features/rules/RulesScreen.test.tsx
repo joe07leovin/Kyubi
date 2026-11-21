@@ -95,6 +95,13 @@ describe('Rules', () => {
     expect(screen.queryByRole('switch')).toBeNull();
   });
 
+  it('says Kyubi does not run rules yet when no card has a value now', async () => {
+    const idle = (cards: RuleView['when']) => cards.map((c) => ({ ...c, now: null, state: 'idle' as const }));
+    const quiet: RuleView = { ...ruleDetail, rule: { ...ruleDetail.rule, state: 'running' }, when: idle(ruleDetail.when), only_if: idle(ruleDetail.only_if), then: idle(ruleDetail.then) };
+    render(engineFor(engine(quiet), <RulesScreen />).node);
+    expect(await screen.findByText(t.notRunYet)).toBeTruthy();
+  });
+
   it('says plainly when Kyubi does not answer for rules', async () => {
     render(engineFor(engine(ruleDetail, { 'look:rules': refuse(400, 'unsupported') }), <RulesScreen />).node);
     expect(await screen.findByText(en.refused.unsupported)).toBeTruthy();

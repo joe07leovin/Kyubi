@@ -38,6 +38,7 @@ fn connection_test_partial_readiness_does_not_wait_for_a_silent_selected_point()
             file: candidate.clone(),
         },
         provider.as_ref(),
+        &Default::default(),
         build,
     )
     .unwrap();
@@ -49,6 +50,7 @@ fn connection_test_partial_readiness_does_not_wait_for_a_silent_selected_point()
             trust_runtime: true,
         },
         provider.as_ref(),
+        &Default::default(),
         build,
     )
     .unwrap();
@@ -175,7 +177,7 @@ fn package_settings_policy_guard_runs_inside_shared_lock_before_any_new_commit()
     let current = crate::settings::load(&config).unwrap();
     let store = crate::state::store(&config);
     let mapping = kyubi_mapping_csv::write_mapping(&schema_fixture::schema(), &[]).unwrap();
-    let change = kyubi_core::MappingChange {
+    let change = kyubi_context_contract::context_audit::MappingChange {
         by: kyubi_core::ActorId::new("fixture-reviewer").unwrap(),
         at: crate::log_view::now(),
         file: "fixture-policy-check".into(),

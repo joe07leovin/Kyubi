@@ -7,6 +7,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-context-contract.workspace = true
+kyubi-rules-contract.workspace = true
 kyubi-core.workspace = true
 kyubi-rules-lang = { path = "../kyubi-rules-lang" }
 serde.workspace = true

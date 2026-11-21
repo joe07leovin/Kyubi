@@ -11,7 +11,8 @@ use kyubi_context::mapping_diff::MappingChanges;
 use kyubi_context::mapping_review::EQUIPMENT_SUMMARY_APPROVAL as APPROVED_VIA;
 use kyubi_context::mapping_rules::RawMappingRow;
 use kyubi_context::mapping_workbook::RuleLine;
-use kyubi_core::{ActorId, ApprovedBy, EdgeId, LogId, LogStore as _, MappingChange, Record};
+use kyubi_context_contract::context_audit::{ApprovedBy, MappingChange};
+use kyubi_core::{ActorId, EdgeId, LogId, LogStore as _, Record};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 
 use crate::log_view::NoAlarms;
@@ -115,7 +116,7 @@ pub fn append(dir: &Path, edge: &EdgeId, change: MappingChange) -> anyhow::Resul
         let mut wal = WalWriter::<Sealing>::open(config)
             .await
             .with_context(|| format!("cannot open the mapping history at {}", dir.display()))?;
-        let sealed = wal.append(vec![Record::MappingChange(change)]).await;
+        let sealed = wal.append(vec![Record::of(&change)?]).await;
         let closed = wal.close().await;
         sealed.map_err(|e| anyhow!("cannot record the import in the mapping history: {e}"))?;
         closed.map_err(|e| anyhow!("cannot finish the mapping history: {e}"))
@@ -125,7 +126,15 @@ pub fn append(dir: &Path, edge: &EdgeId, change: MappingChange) -> anyhow::Resul
 /// The last import recorded in the history in `dir`, or `None` if no history exists yet. Used to
 /// recognise an import whose history record was already sealed, so recovery never seals it twice.
 pub fn last(dir: &Path) -> anyhow::Result<Option<MappingChange>> {
-    Ok(kyubi_wal::mapping_audit::last_audit(dir, Default::default())?.map(|(_, change)| change))
+    // Only the import's value is read here, never its site: the owners that place an old site
+    // are not needed to open it, so none are passed.
+    Ok(kyubi_wal::tail::last_record::<MappingChange>(
+        dir,
+        kyubi_core::LogKind::Mapping,
+        Default::default(),
+        &kyubi_core::KindOwners::default(),
+    )?
+    .map(|(_, change)| change))
 }
 
 /// One line of the history, for people.

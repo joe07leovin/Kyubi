@@ -1,6 +1,6 @@
 use crate::config::{Config, PointRules as _};
 use anyhow::{Result, ensure};
-use kyubi_core::command::CommandObservation;
+use kyubi_command_contract::command::CommandObservation;
 use kyubi_core::{ChannelId, EdgeId, Limit, LogId, PayloadEncoding, Record, RecordRef, SeqId};
 use kyubi_wal::{Manifest, WalConfig, WalReader};
 use std::collections::HashMap;
@@ -17,12 +17,18 @@ pub(crate) struct Observations {
 impl Observations {
     #[cfg(test)]
     pub fn open(config: &Config) -> Result<Self> {
-        Self::open_with_settings(config, Default::default(), Default::default())
+        Self::open_with_settings(
+            config,
+            Default::default(),
+            Default::default(),
+            &Default::default(),
+        )
     }
     pub fn open_with_settings(
         config: &Config,
         policy: kyubi_core::configuration::GatewayPolicy,
         storage: kyubi_core::configuration::StoragePolicy,
+        owners: &kyubi_core::KindOwners,
     ) -> Result<Self> {
         let manifest = Manifest::decode(&std::fs::read(config.raw_dir.join("MANIFEST"))?)?;
         ensure!(
@@ -36,6 +42,7 @@ impl Observations {
             Arc::new(crate::Alarms),
         )
         .policy(storage)
+        .owners(owners.clone())
         .build()?;
         Ok(Self {
             reader: WalReader::open_detached(cfg)?,
@@ -170,7 +177,7 @@ mod tests {
     #[tokio::test]
     async fn readback_is_bound_to_the_configured_endpoint_and_open_epoch_across_restart() {
         let temp = tempfile::tempdir().unwrap();
-        let mut target = kyubi_core::testing::command::target();
+        let mut target = kyubi_command_contract::testing::target();
         target.adapter = "opcua".into();
         let declaration = kyubi_core::adapter_write::Declaration {
             adapter: Some("opcua".into()),
@@ -286,8 +293,13 @@ mod tests {
             observation_rows: std::num::NonZeroU32::new(1).unwrap(),
             ..Default::default()
         };
-        let mut limited =
-            Observations::open_with_settings(&config, policy, Default::default()).unwrap();
+        let mut limited = Observations::open_with_settings(
+            &config,
+            policy,
+            Default::default(),
+            &Default::default(),
+        )
+        .unwrap();
         for _ in 0..2 {
             assert!(limited.refresh(&config).is_err());
             assert!(limited.latest.is_empty());

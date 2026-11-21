@@ -248,3 +248,5 @@ impl std::fmt::Display for SourceLifecycle {
         )
     }
 }
+
+crate::record_kind!(SourceLifecycle, "SourceLifecycle");

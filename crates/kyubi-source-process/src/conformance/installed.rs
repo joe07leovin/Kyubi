@@ -3,9 +3,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use crate::{Factory, Host, Limits, conformance};
 use futures_util::StreamExt;
+use kyubi_core::TimeSpan;
 use kyubi_core::{
-    Alarm, AlarmSink, EdgeId, LogId, LogReplay, Record, RunId, SeqId, SourceError, TimeSpan,
-    TimestampMs, adapter_capabilities::SourceDefinition, adapter_source::*,
+    Alarm, AlarmSink, EdgeId, LogId, LogReplay, Record, RunId, SeqId, SourceError, TimestampMs,
+    adapter_capabilities::SourceDefinition, adapter_source::*,
 };
 use serde::Deserialize;
 use std::{

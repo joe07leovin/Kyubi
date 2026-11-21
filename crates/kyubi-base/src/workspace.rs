@@ -183,7 +183,7 @@ pub(crate) fn commit_connection_change(
     }
     let store = &candidate.store;
     let active = validate_collection(config, &candidate.collection)?;
-    let change = kyubi_core::MappingChange {
+    let change = kyubi_context_contract::context_audit::MappingChange {
         by: crate::mapping_history::who(by)?,
         at: crate::log_view::now(),
         file: candidate.evidence_name.into(),

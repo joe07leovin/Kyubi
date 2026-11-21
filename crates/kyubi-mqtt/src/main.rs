@@ -17,8 +17,11 @@ struct Native {
 }
 #[async_trait]
 impl Backend for Native {
-    fn context_capable(&self) -> bool {
-        self.package.as_ref().is_some_and(Backend::context_capable)
+    fn speaks(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        self.package
+            .as_ref()
+            .map(Backend::speaks)
+            .unwrap_or_default()
     }
     fn window(&mut self, in_flight: std::num::NonZeroUsize) -> std::num::NonZeroUsize {
         match self.package.as_mut() {
@@ -264,14 +267,14 @@ mod context_capability_tests {
                 package: None,
                 directory: directory.path().into(),
             };
-            assert!(!native.context_capable());
+            assert!(native.speaks().is_empty());
             native.package = Some(Package::new(
                 format,
                 package::policy().unwrap(),
                 native.directory.clone(),
                 None,
             ));
-            assert!(native.context_capable());
+            assert!(!native.speaks().is_empty());
             let manifest =
                 package::manifest(format, "fixture.exe".into(), "0".repeat(64), 1).unwrap();
             assert!(
@@ -282,12 +285,7 @@ mod context_capability_tests {
                     .contains(&kyubi_core::adapter_sink::Capability::Context)
             );
             let mut peers = native.peer_versions();
-            if native.context_capable() {
-                peers.push(kyubi_core::adapter_versions::PeerVersion {
-                    label: kyubi_core::context_rows::LABEL.into(),
-                    version: Some(kyubi_core::context_rows::VERSION.into()),
-                });
-            }
+            peers.extend(native.speaks());
             manifest.compatibility.check_peer(&peers).unwrap();
         }
     }

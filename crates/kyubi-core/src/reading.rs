@@ -244,6 +244,8 @@ impl RawReading {
     }
 }
 
+crate::record_kind!(RawReading, "RawPayload");
+
 #[cfg(test)]
 mod tests {
     use super::*;

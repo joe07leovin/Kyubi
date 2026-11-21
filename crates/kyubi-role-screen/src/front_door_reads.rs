@@ -42,7 +42,9 @@ impl ScreenReads {
         write_dir: Option<std::path::PathBuf>,
         screens: &crate::front_door::Screens,
         stop: mpsc::Receiver<()>,
+        owners: &kyubi_core::KindOwners,
     ) -> anyhow::Result<Arc<Self>> {
+        let owners = owners.clone();
         let refresh = Duration::from_millis(screens.refresh_ms.get());
         let page = kyubi_core::Limit::new(
             u32::try_from(screens.follow_records.get()).unwrap_or(u32::MAX),
@@ -70,7 +72,9 @@ impl ScreenReads {
                 let mut write_follower = Follower::default();
                 loop {
                     if reader.is_none() {
-                        reader = kyubi_base::log_view::open_with_policy(&dir, policy.storage).ok();
+                        reader =
+                            kyubi_base::log_view::open_with_policy(&dir, policy.storage, &owners)
+                                .ok();
                     }
                     let Some(reads) = worker.upgrade() else {
                         return;
@@ -88,9 +92,12 @@ impl ScreenReads {
                     }
                     if let Some(write_dir) = &write_dir {
                         if write_reader.is_none() {
-                            write_reader =
-                                kyubi_base::log_view::open_with_policy(write_dir, policy.storage)
-                                    .ok();
+                            write_reader = kyubi_base::log_view::open_with_policy(
+                                write_dir,
+                                policy.storage,
+                                &owners,
+                            )
+                            .ok();
                         }
                         if let Some(reader) = &write_reader
                             && let Ok(mut writes) = reads.writes.write()

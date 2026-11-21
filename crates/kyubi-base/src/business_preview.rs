@@ -67,7 +67,7 @@ impl Summary {
         })
     }
     fn display(self) -> anyhow::Result<String> {
-        use kyubi_core::business::IdentityPart;
+        use kyubi_core::submission::IdentityPart;
         let scope = IdentityPart::new(self.scope)?;
         let instance = IdentityPart::new(self.instance)?;
         let resource = IdentityPart::new(self.resource)?;
@@ -205,15 +205,21 @@ fn adapter_command(
             let package = packages
                 .iter()
                 .find(|p| p.digest == definition.connection.digest)?;
-            let presentation = package.manifest.business.as_ref()?;
+            let presentation = match package
+                .manifest
+                .section::<kyubi_business::business_presentation::Declaration>(
+            ) {
+                Ok(presentation) => presentation?,
+                Err(error) => return Some(Err(error)),
+            };
             (settings
                 .adapter
                 .as_ref()
                 .is_none_or(|id| id == &definition.connection.id)
                 && !presentation.preview_arguments.is_empty())
-            .then_some((definition, presentation))
+            .then_some(Ok((definition, presentation)))
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     anyhow::ensure!(
         matches.len() == 1,
         "Select one installed business connection declaring a preview entry point"

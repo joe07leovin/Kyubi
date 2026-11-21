@@ -1,10 +1,11 @@
 //! Execution ownership and replay safety, with the actual shared WAL engine.
 #![allow(clippy::unwrap_used)]
 use kyubi_command::*;
-use kyubi_core::command::{CommandRefusal, CommandRequest};
-use kyubi_core::command_execution::ExecutionEvent;
-use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms, command as f};
-use kyubi_core::{ActorId, LogReplay, Record, SeqId, TimestampMs, verify};
+use kyubi_command_contract::command::{CommandRefusal, CommandRequest};
+use kyubi_command_contract::command_execution::ExecutionEvent;
+use kyubi_command_contract::testing as f;
+use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms};
+use kyubi_core::{ActorId, LogReplay, SeqId, TimestampMs, verify};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use std::sync::Arc;
 fn actor() -> ActorId {
@@ -197,7 +198,17 @@ async fn in_flight_claim_survives_real_wal_restart_and_never_reexecutes() {
     while let Some(row) = std::future::poll_fn(|cx| stream.as_mut().poll_next(cx)).await {
         rows.push(row.unwrap());
     }
-    assert_eq!(rows.iter().filter(|r|matches!(r.record(),Record::CommandExecution(e) if matches!(e.event(),ExecutionEvent::Attempt{..}))).count(),1);
+    assert_eq!(
+        rows.iter()
+            .filter(|r| r
+                .record()
+                .open::<kyubi_command_contract::command_execution::CommandExecutionRecord>()
+                .is_some_and(
+                    |e| e.is_ok_and(|e| matches!(e.event(), ExecutionEvent::Attempt { .. }))
+                ))
+            .count(),
+        1
+    );
     assert!(verify(&f::log(), rows).unwrap().is_some());
     drop(stream);
     store.close().await.unwrap();
@@ -276,9 +287,9 @@ async fn independent_targets_do_not_share_a_global_claim() {
         original.context().clone(),
     )
     .unwrap();
-    let policy = kyubi_core::command::CommandPolicy::new(
+    let policy = kyubi_command_contract::command::CommandPolicy::new(
         target.clone(),
-        kyubi_core::command::CommandLimits {
+        kyubi_command_contract::command::CommandLimits {
             minimum: i16::MIN,
             maximum: i16::MAX,
             max_step: 100,
@@ -350,13 +361,14 @@ async fn uncertain_timeout_releases_once_but_retains_identity_across_replay() {
     }
     let manual: Vec<_> = rows
         .iter()
-        .filter_map(|r| match r.as_ref().unwrap().record() {
-            Record::CommandExecution(e)
-                if matches!(e.event(), ExecutionEvent::ManualCheckRequired { .. }) =>
-            {
-                Some(e)
-            }
-            _ => None,
+        .filter_map(|r| {
+            let e = r
+                .as_ref()
+                .unwrap()
+                .record()
+                .open::<kyubi_command_contract::command_execution::CommandExecutionRecord>()?;
+            let e = e.unwrap();
+            matches!(e.event(), ExecutionEvent::ManualCheckRequired { .. }).then_some(e)
         })
         .collect();
     assert_eq!(manual.len(), 1);

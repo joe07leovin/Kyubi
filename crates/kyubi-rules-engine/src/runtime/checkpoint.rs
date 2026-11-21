@@ -1,11 +1,9 @@
 //! Checkpoints encode retained evidence and transition state, never unbounded output history.
 use super::{Engine, Error, Last, Pending, Slot};
-use kyubi_core::{
-    Envelope, Hash32, Record, SeqId,
-    rules::{
-        Bytes, Finite, InstanceKey, Quality, ResultTruth, RuleCheckpoint, RulesRecord, Truth,
-        Value, WindowKey,
-    },
+use kyubi_core::{Envelope, Hash32, Record, SeqId};
+use kyubi_rules_contract::rules::{
+    Bytes, Finite, InstanceKey, Quality, ResultTruth, RuleCheckpoint, RulesRecord, Truth, Value,
+    WindowKey,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -197,9 +195,9 @@ fn encoded(record: RulesRecord) -> Result<Vec<u8>, Error> {
     .to_bytes())
 }
 fn decoded(bytes: &[u8]) -> Result<RulesRecord, Error> {
-    match Envelope::decode(bytes)?.record() {
-        Record::Rules(r) => Ok(r.clone()),
-        _ => Err(Error::Evidence(
+    match Envelope::decode(bytes)?.open::<RulesRecord>() {
+        Some(r) => Ok(r?),
+        None => Err(Error::Evidence(
             "checkpoint contained a non-rules state record".into(),
         )),
     }
@@ -382,8 +380,8 @@ impl Engine {
                 }
             }
             for (log, envelope, _) in &self.retained {
-                if matches!(envelope.record(),Record::Rules(RulesRecord::RuleDefinition(d)) if d.rule_id==plan.id)
-                    || matches!(envelope.record(),Record::Rules(RulesRecord::BindingDefinition(d)) if d.rule_id==plan.id)
+                if matches!(crate::rules_of(envelope.record()), Some(RulesRecord::RuleDefinition(d)) if d.rule_id==plan.id)
+                    || matches!(crate::rules_of(envelope.record()), Some(RulesRecord::BindingDefinition(d)) if d.rule_id==plan.id)
                 {
                     as_of.insert(
                         format!("definition.{log}.{}", envelope.id()),
@@ -402,7 +400,10 @@ impl Engine {
                     positions: positions.clone(),
                     as_of: as_of
                         .into_iter()
-                        .map(|(name, reference)| kyubi_core::rules::AsOf { name, reference })
+                        .map(|(name, reference)| kyubi_rules_contract::rules::AsOf {
+                            name,
+                            reference,
+                        })
                         .collect(),
                     state_format: STATE_FORMAT,
                     state: Bytes(state.clone()),
@@ -437,7 +438,8 @@ impl Engine {
         let mut combined: Option<State> = None;
         let mut ids = Vec::new();
         for envelope in envelopes {
-            let Record::Rules(RulesRecord::RuleCheckpoint(checkpoint)) = envelope.record() else {
+            let Some(RulesRecord::RuleCheckpoint(checkpoint)) = crate::rules_of(envelope.record())
+            else {
                 return Err(Error::Evidence("expected checkpoint group".into()));
             };
             if checkpoint.state_format != STATE_FORMAT {
@@ -513,8 +515,8 @@ impl Engine {
             let key = (log.parse()?, SeqId::new(*seq)?);
             if let Some(envelope) = evidence.get(&key)
                 && matches!(
-                    envelope.record(),
-                    Record::Rules(RulesRecord::SettingsRevision(_))
+                    crate::rules_of(envelope.record()),
+                    Some(RulesRecord::SettingsRevision(_))
                 )
             {
                 next.world.apply(&key.0, envelope, *at, &next.policy)?;

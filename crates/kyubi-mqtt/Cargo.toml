@@ -15,8 +15,11 @@ name = "kyubi-mqtt-adapter"
 path = "src/main.rs"
 
 [dependencies]
+kyubi-history-contract.workspace = true
+kyubi-context-contract.workspace = true
 bytes.workspace = true
 kyubi-context.workspace = true
+kyubi-sink-context.workspace = true
 kyubi-sink-process.workspace = true
 kyubi-process.workspace = true
 rusqlite.workspace = true
@@ -40,6 +43,7 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time",
 tracing.workspace = true
 
 [dev-dependencies]
+kyubi-context-contract = { workspace = true, features = ["test-support"] }
 prost.workspace = true
 # Test only: our own Sparkplug output read back through the source package.
 native-mqtt-in = { path = "../native-mqtt-in" }
