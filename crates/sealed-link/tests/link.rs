@@ -325,6 +325,7 @@ impl Installed {
                     schemas: None,
                     ask_schemas: None,
                     rules: None,
+                    learning: None,
                     ask: None,
                 };
                 let server = kyubi_front_door::Server::bind(door, engine, Arc::new(credentials))

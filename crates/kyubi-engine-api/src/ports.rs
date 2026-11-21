@@ -80,6 +80,11 @@ change_port!(
     RuleChangeRequest,
     "Rule changes (pause, resume, send, discard, restore, offer), each on the view it was made on; the person who asked for a version cannot approve it alone."
 );
+change_port!(
+    Learning,
+    LearningChangeRequest,
+    "Learning changes (train a pack, approve or refuse a model version), each on the learning view it was made on; a model is used by rules only once approved."
+);
 /// Drafting a schema from a sentence; the draft is checked against the model but kept only
 /// when a person saves it through the schema change.
 #[async_trait]

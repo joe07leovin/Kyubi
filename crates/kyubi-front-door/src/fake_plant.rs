@@ -662,6 +662,7 @@ impl Plant {
             }
             LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices())),
             LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
+            LookQuery::Learning {} => Ok(LookReply::Learning(Self::learning(self.settings.at_ms))),
             LookQuery::Writes {} => Ok(LookReply::Writes(Self::writes(self.settings.at_ms))),
             LookQuery::Kept {} => Ok(LookReply::Kept(KeptView {
                 records: 48_213,
@@ -741,6 +742,125 @@ impl Plant {
                 },
             ],
             not_kept: 0,
+        }
+    }
+
+    /// The simulated plant's learning (EXAMPLE): a drive's normal ranges per state, a pump
+    /// curve, and an energy model with one version approved and one waiting.
+    fn learning(at: i64) -> LearningView {
+        const DAY: i64 = 86_400_000;
+        let range = |input: &str, state: i64, mean: f64, spread: f64| LearnedRange {
+            input: input.into(),
+            state,
+            count: 1_200,
+            mean,
+            spread,
+            low: mean - 3.0 * spread,
+            high: mean + 3.0 * spread,
+        };
+        let version = |n: u32, fit: f64, decision: Option<ModelDecisionView>| ModelVersionView {
+            id: format!("{:032x}", 0x5ee_u128 + u128::from(n)),
+            version: n,
+            parameters: 3,
+            held_out_fit: fit,
+            held_out_loss: 1.0 - fit,
+            held_out: 2_000,
+            from_ms: at - 14 * DAY,
+            to_ms: at - i64::from(3 - n) * DAY,
+            decision,
+        };
+        let pack = |id: &str, label: &str, description: &str, kind: &str, inputs: &[&str]| {
+            LearningPackView {
+                id: id.into(),
+                label: label.into(),
+                description: description.into(),
+                kind: kind.into(),
+                inputs: inputs.iter().map(|s| (*s).to_owned()).collect(),
+                state: None,
+                target: None,
+                ranges: vec![],
+                outside: 0,
+                curve: None,
+                samples: 0,
+                versions: vec![],
+                last_run: None,
+            }
+        };
+        LearningView {
+            view: digest(b"simulated-learning"),
+            packs: vec![
+                LearningPackView {
+                    state: Some("state".into()),
+                    ranges: vec![
+                        range("frequency", 0, 0.0, 0.2),
+                        range("frequency", 1, 49.8, 0.4),
+                        range("current", 0, 0.3, 0.1),
+                        range("current", 1, 12.4, 0.9),
+                    ],
+                    outside: 3,
+                    ..pack(
+                        "drive-behaviour",
+                        "Drive behaviour",
+                        "Normal or not, per operating state: frequency and current of each drive.",
+                        "normal_range",
+                        &["frequency", "current"],
+                    )
+                },
+                LearningPackView {
+                    target: Some("flow".into()),
+                    curve: Some(LearnedCurve {
+                        a: 1.0,
+                        b: 0.0,
+                        c: 0.02,
+                        r2: 0.98,
+                        samples: 4_320,
+                        bins: (0..10)
+                            .map(|i| {
+                                let x = f64::from(i) * 5.0 + 2.5;
+                                (x, 0.02 * x * x + 1.0, 432)
+                            })
+                            .collect(),
+                    }),
+                    ..pack(
+                        "pump-curve",
+                        "Pump curve",
+                        "Flow against speed for each pump; a reading off the curve is worth a look.",
+                        "relation_curve",
+                        &["speed"],
+                    )
+                },
+                LearningPackView {
+                    target: Some("power".into()),
+                    samples: 5_000,
+                    versions: vec![
+                        version(
+                            1,
+                            0.97,
+                            Some(ModelDecisionView {
+                                approved: true,
+                                by: "j.engineer".into(),
+                                at_ms: at - 2 * DAY,
+                            }),
+                        ),
+                        version(2, 0.99, None),
+                    ],
+                    last_run: Some(TrainingRunView {
+                        started_ms: at - DAY,
+                        finished_ms: at - DAY + 1_800,
+                        samples: 5_000,
+                        epochs: 200,
+                        first_loss: 0.41,
+                        last_loss: 0.012,
+                    }),
+                    ..pack(
+                        "energy-per-machine",
+                        "Energy per machine",
+                        "Expected power from speed and load; the difference is energy to explain.",
+                        "linear",
+                        &["speed", "load"],
+                    )
+                },
+            ],
         }
     }
 

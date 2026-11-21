@@ -4,6 +4,7 @@
 //! side fails one of the two tests. `KYUBI_WRITE_CONTRACT=1` rewrites the file after a
 //! deliberate change.
 #![allow(clippy::unwrap_used)]
+#![recursion_limit = "256"]
 use kyubi_engine_api::*;
 use std::{collections::BTreeMap, num::NonZeroUsize};
 
@@ -326,6 +327,22 @@ fn samples() -> serde_json::Value {
             KeptView { records: 0, kinds: vec![], head: None, check: ChainCheck::Empty },
         ],
         "writes": WritesView { points: vec![WritablePoint { alias: "speed-sp".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), minimum: -100, maximum: 100, max_step: 10, ttl_ms: 30_000 }], approvers: 1, waiting: vec![WaitingWrite { id: "w-3".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), value: -5, by: "consumer-a".into(), at_ms: 1_800_000_000_000, expires_ms: 1_800_000_030_000, reason: "slow down".into() }], last: vec![LastWrite { id: "w-1".into(), source: None, address: None, value: None, outcome: WriteOutcome::ManualCheck, at_ms: 1_799_999_000_000 }], not_kept: 0 },
+        "learning": LearningView { view: digest(), packs: vec![
+            LearningPackView { id: "drive-behaviour".into(), label: "Drive behaviour".into(), description: "Normal range per state".into(), kind: "normal-range".into(), inputs: vec!["frequency".into()], state: Some("state".into()), target: None, ranges: vec![LearnedRange { input: "frequency".into(), state: 1, count: 1_200, mean: 49.9, spread: 0.2, low: 49.1, high: 50.6 }], outside: 3, curve: None, samples: 2_400, versions: vec![], last_run: None },
+            LearningPackView { id: "pump-curve".into(), label: "Pump curve".into(), description: "Flow against speed".into(), kind: "relation-curve".into(), inputs: vec!["speed".into()], state: None, target: Some("flow".into()), ranges: vec![], outside: 0, curve: Some(LearnedCurve { a: 1.0, b: 2.0, c: 0.02, r2: 0.98, samples: 800, bins: vec![(10.0, 22.0, 40)] }), samples: 800, versions: vec![], last_run: None },
+            LearningPackView { id: "energy-per-machine".into(), label: "Energy per machine".into(), description: "Power from speed and load".into(), kind: "linear".into(), inputs: vec!["speed".into(), "load".into()], state: None, target: Some("power".into()), ranges: vec![], outside: 0, curve: None, samples: 5_000,
+                versions: vec![
+                    ModelVersionView { id: "energy-per-machine-v2-0011aabb".into(), version: 2, parameters: 3, held_out_fit: 0.97, held_out_loss: 0.03, held_out: 1_000, from_ms: 1_799_000_000_000, to_ms: 1_800_000_000_000, decision: None },
+                    ModelVersionView { id: "energy-per-machine-v1-2233ccdd".into(), version: 1, parameters: 3, held_out_fit: 0.95, held_out_loss: 0.05, held_out: 1_000, from_ms: 1_798_000_000_000, to_ms: 1_799_000_000_000, decision: Some(ModelDecisionView { approved: true, by: "engineer".into(), at_ms: 1_799_500_000_000 }) },
+                ],
+                last_run: Some(TrainingRunView { started_ms: 1_800_000_000_000, finished_ms: 1_800_000_000_400, samples: 5_000, epochs: 200, first_loss: 1.0, last_loss: 0.03 }) },
+        ] },
+        "learning_query": LookQuery::Learning {},
+        "learning_changes": [
+            LearningChangeRequest { resource: LearningResource::Pack, candidate: Artifact { id: name("energy-per-machine"), digest: digest() }, change: LearningChange::Train {} },
+            LearningChangeRequest { resource: LearningResource::Model, candidate: Artifact { id: name("energy-per-machine-v2-0011aabb"), digest: digest() }, change: LearningChange::Approve {} },
+            LearningChangeRequest { resource: LearningResource::Model, candidate: Artifact { id: name("energy-per-machine-v2-0011aabb"), digest: digest() }, change: LearningChange::Refuse {} },
+        ],
         "trend_query": LookQuery::Trend { signals: vec![SignalRef { source: "press-1".into(), address: "D:100".into() }], from_ms: 1_800_000_000_000, to_ms: 1_800_003_600_000, points: std::num::NonZeroUsize::new(60).unwrap() },
         "schemas": SchemasView { view: digest(), items: vec![
             SchemaSummary { id: "data-lake".into(), title: "Data lake".into(), template: "plants.{site}.{equipment}.{signal}".into(), signals: Some(41), outputs: vec!["uns".into()], problem: None },
