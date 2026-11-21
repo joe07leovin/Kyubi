@@ -1,5 +1,5 @@
 # Rule actions: an approved rule's notifications sent by sink packages
-Status: BRIEF (reviewer 2026-11-21)
+Status: BUILT (reviewer 2026-11-21)
 
 Branch: main-work/rule-actions, from main-work/rules-runtime. Never push to main.
 Windows, Linux and macOS equally.
@@ -73,3 +73,16 @@ simulators; tutorial followed.
   are the evidence.
 
 ## Result
+
+| Step | Commit | What |
+|---|---|---|
+| 1 | 0694a19c | rules role starts outputs declaring the rules capability on its rules log (same host: positions, retries, set-aside) |
+| 2-3 | bce530a1 | native-notify: webhook, Teams, Slack, e-mail (SMTP); providers as data; sent-ledger by action id; expiry and retraction honoured |
+| 5 | 6399fc72 | tutorial 036 |
+
+| Check | Result |
+|---|---|
+| native-notify tests | sent once across a re-delivered batch; text cannot change the body shape; e-mail Message-ID from action id; unsafe settings refused before connecting, no secret in errors; other records confirmed without sending; ledger cap, reopen, oldest dropped |
+| kyubi-role-rules | 37 passed |
+| Affected run (head 6399fc72, 1674 s) | 406 files, 84 crates; fmt, clippy, architecture ok; tests: only `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal); web: only the Cypress binary missing |
+| Not covered | crash between send and ledger write: at most one duplicate, dropped by the receiver key (Message-ID, idempotency key); no sealed "delivered" record (core) |
