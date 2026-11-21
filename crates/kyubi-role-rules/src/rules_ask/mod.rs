@@ -79,7 +79,65 @@ enum Network {
     ExternalHttps,
 }
 
+/// Everything a draft needs, read from the site's Ask settings and the site's model.
+pub(crate) struct Prepared {
+    providers: Vec<(Box<dyn kyubi_ask::Drafter>, kyubi_ask::http::SliceScope)>,
+    context: slice::Slice,
+    limits: slice::Limits,
+    pack: Pack,
+    examples: Vec<serde_json::Value>,
+}
+
+impl Prepared {
+    /// How deep a rule document may nest.
+    pub(crate) fn depth(&self) -> usize {
+        self.limits.document_depth
+    }
+}
+
+/// `kyubi rules draft`: draft, check and print a rule for `sentence`.
 pub fn run(config: &Path, sentence: &str, credentials: &dyn CredentialProvider) -> Result<()> {
+    let prepared = prepare(config, sentence, credentials)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let asked = runtime.block_on(ask(&prepared, sentence, &|_: &str| {}))?;
+    print!(
+        "{}",
+        output(asked.value, &prepared.pack, prepared.limits.document_depth)
+    );
+    Ok(())
+}
+
+/// Ask the prepared providers for a checked rule.
+pub(crate) async fn ask(
+    prepared: &Prepared,
+    sentence: &str,
+    partial: kyubi_ask::Partial<'_>,
+) -> Result<kyubi_ask::Asked<draft::Checked>> {
+    let asking: Vec<&dyn kyubi_ask::Drafter> = prepared
+        .providers
+        .iter()
+        .map(|(provider, _)| provider.as_ref())
+        .collect();
+    draft::draft(
+        &asking,
+        &prepared.context,
+        sentence,
+        &prepared.limits,
+        &prepared.pack,
+        &prepared.examples,
+        partial,
+    )
+    .await
+}
+
+/// Read the site's Ask settings, its model and its approved examples for `sentence`.
+pub(crate) fn prepare(
+    config: &Path,
+    sentence: &str,
+    credentials: &dyn CredentialProvider,
+) -> Result<Prepared> {
     let base = config.parent().unwrap_or(Path::new("."));
     let limit = kyubi_base::settings::bootstrap()
         .runtime
@@ -196,24 +254,13 @@ pub fn run(config: &Path, sentence: &str, credentials: &dyn CredentialProvider) 
         Some(folder) => examples(base, folder, limit, &limits, &pack, sentence)?,
         None => Vec::new(),
     };
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    let asking: Vec<&dyn kyubi_ask::Drafter> = providers
-        .iter()
-        .map(|(provider, _)| provider.as_ref())
-        .collect();
-    let asked = runtime.block_on(draft::draft(
-        &asking,
-        &context,
-        sentence,
-        &limits,
-        &pack,
-        &examples,
-        &|_: &str| {},
-    ))?;
-    print!("{}", output(asked.value, &pack, limits.document_depth));
-    Ok(())
+    Ok(Prepared {
+        providers,
+        context,
+        limits,
+        pack,
+        examples,
+    })
 }
 
 /// The provider `name` of the site's Ask settings: its reviewed file, checked against its
@@ -472,6 +519,82 @@ fn projected<'a>(
             .then(|| row.fields.get(field)?.as_deref())
             .flatten()
     })
+}
+
+/// The cards of a checked rule: For each / When / Only if / Do, in the words of the summary.
+pub(crate) fn cards(rule: &serde_json::Value, depth: usize) -> kyubi_base::role::RuleCards {
+    let scope = &rule["scope"];
+    let (every, selected) = match scope.get("for_each") {
+        Some(each) => ("every", each),
+        None => ("across all", &scope["across"]),
+    };
+    let result = &rule["result"];
+    let mut then: Vec<String> = Vec::new();
+    match result["kind"].as_str() {
+        Some("value") => then.push("Calculate a value".into()),
+        Some("event") => then.push("Report an event".into()),
+        _ => then.push(format!(
+            "Raise the flag \"{}\"",
+            result["name"].as_str().unwrap_or("flag")
+        )),
+    }
+    for action in rule["actions"].as_array().into_iter().flatten() {
+        if let Some((operation, args)) = action["do"].as_object().and_then(|map| map.iter().next())
+        {
+            then.push(format!(
+                "propose {} for {}",
+                operation.replace('_', " "),
+                args["target"].as_str().unwrap_or_default()
+            ));
+        }
+    }
+    kyubi_base::role::RuleCards {
+        for_each: selected["kind"]
+            .as_str()
+            .map(|kind| format!("{every} {kind}")),
+        when: result["condition"]
+            .as_str()
+            .map(|condition| describe(condition, rule, depth)),
+        only_if: selected["where"]
+            .as_str()
+            .map(|filter| describe(filter, rule, depth)),
+        then: Some(then.join("; ")),
+    }
+}
+
+/// The cards known so far from an answer still streaming in: the kind, the condition with its
+/// inputs named by what they measure, and the flag, as soon as each is complete.
+pub(crate) fn partial_cards(text: &str) -> kyubi_base::role::RuleCards {
+    fn string_after<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+        let at = text.find(&format!("\"{key}\""))?;
+        let rest = text[at + key.len() + 2..].trim_start().strip_prefix(':')?;
+        let rest = rest.trim_start().strip_prefix('"')?;
+        let end = rest.find('"')?;
+        Some(&rest[..end])
+    }
+    let scope = text.find("\"scope\"").map(|at| &text[at..]);
+    let kind = scope.and_then(|s| string_after(s, "kind"));
+    let result = text.find("\"result\"").map(|at| &text[at..]);
+    let inputs = text.find("\"inputs\"").map(|at| &text[at..]);
+    // Each word of the condition that names an input reads as what that input measures.
+    let measure_of = |word: &str| {
+        let inputs = inputs?;
+        let at = inputs.find(&format!("\"{word}\":"))?;
+        string_after(&inputs[at..], "measure")
+    };
+    let condition = result.and_then(|r| string_after(r, "condition")).map(|c| {
+        c.split(' ')
+            .map(|word| measure_of(word).unwrap_or(word))
+            .collect::<Vec<_>>()
+            .join(" ")
+    });
+    let flag = result.and_then(|r| string_after(r, "name"));
+    kyubi_base::role::RuleCards {
+        for_each: kind.map(|kind| format!("every {kind}")),
+        when: condition,
+        only_if: None,
+        then: flag.map(|name| format!("Raise the flag \"{name}\"")),
+    }
 }
 
 fn summary(rule: &serde_json::Value, pack: &Pack, depth: usize) -> String {

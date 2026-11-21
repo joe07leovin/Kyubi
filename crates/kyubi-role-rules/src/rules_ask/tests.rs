@@ -616,3 +616,47 @@ fn external_messages_mode_refuses_plain_http_before_reading_a_credential() {
         );
     }
 }
+
+#[test]
+fn a_checked_rule_reads_as_four_cards() {
+    let rule = answer()["rule"].clone();
+    let cards = super::cards(&rule, 32);
+    assert_eq!(cards.for_each.as_deref(), Some("every pump"));
+    assert_eq!(cards.when.as_deref(), Some("temperature is above 80"));
+    assert_eq!(cards.only_if, None);
+    assert_eq!(
+        cards.then.as_deref(),
+        Some("Raise the flag \"high temperature\"")
+    );
+}
+
+#[test]
+fn cards_appear_as_the_answer_streams_in() {
+    let whole = answer().to_string();
+    let mut seen = Vec::new();
+    for end in (1..=whole.len()).step_by(7).chain([whole.len()]) {
+        if whole.is_char_boundary(end) {
+            seen.push(super::partial_cards(&whole[..end]));
+        }
+    }
+    // Nothing is made up from half a word: a card shows only once its value is complete.
+    assert_eq!(seen[0], kyubi_base::role::RuleCards::default());
+    let last = seen.last().unwrap();
+    assert_eq!(last.for_each.as_deref(), Some("every pump"));
+    assert_eq!(last.when.as_deref(), Some("temperature > 80"));
+    assert_eq!(
+        last.then.as_deref(),
+        Some("Raise the flag \"high temperature\"")
+    );
+    // Cards appear one by one while the answer streams, not all at the end.
+    let first = seen
+        .iter()
+        .position(|c| *c != kyubi_base::role::RuleCards::default())
+        .unwrap();
+    assert!(first < seen.len() - 1, "no card before the whole answer");
+    for cards in &seen {
+        if let Some(kind) = &cards.for_each {
+            assert_eq!(kind, "every pump", "a half value was shown");
+        }
+    }
+}

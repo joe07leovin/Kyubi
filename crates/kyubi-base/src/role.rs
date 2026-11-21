@@ -154,6 +154,55 @@ pub trait Role: Send + Sync {
     fn terminal(&self) -> Option<Arc<dyn Terminal>> {
         None
     }
+    /// Drafting a rule from a sentence, if it brings that (the rules role).
+    fn rule_ask(&self) -> Option<Arc<dyn RuleAsk>> {
+        None
+    }
+}
+
+/// The cards of a rule draft, as a person reads it: For each / When / Only if / Do. While the
+/// answer streams in, the cards known so far; once checked, all of them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct RuleCards {
+    /// For each: what the rule runs for ("every pump").
+    pub for_each: Option<String>,
+    /// When: what it watches, in words.
+    pub when: Option<String>,
+    /// Only if: a further condition, when it has one.
+    pub only_if: Option<String>,
+    /// Do: what it does.
+    pub then: Option<String>,
+}
+
+/// A checked rule draft: never running until a person approves it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleDraft {
+    /// The rule's id.
+    pub id: String,
+    /// The cards.
+    pub cards: RuleCards,
+    /// What the draft assumed, for the person to confirm.
+    pub assumptions: Vec<String>,
+    /// The provider that drafted it.
+    pub provider: String,
+    /// The rule as its canonical file.
+    pub file: Vec<u8>,
+}
+
+/// Cards as the answer streams in.
+pub type PartialCards = Arc<dyn Fn(RuleCards) + Send + Sync>;
+
+/// Drafting a rule from a sentence for a screen.
+pub trait RuleAsk: Send + Sync {
+    /// Draft a checked rule for `sentence` with this configuration's Ask settings, reporting
+    /// cards to `partial` as the answer streams in.
+    fn ask(
+        &self,
+        config: PathBuf,
+        sentence: String,
+        credentials: Arc<dyn CredentialProvider>,
+        partial: PartialCards,
+    ) -> BoxFuture<RuleDraft>;
 }
 
 /// What the workspace screen shows; the base prepares it all, the terminal draws it.
@@ -335,6 +384,7 @@ impl Registry {
         };
         let mut formats = Vec::new();
         let mut terminal = None;
+        let mut rule_ask = None;
         for role in roles {
             let name = role.name().to_owned();
             let parts = catch_unwind(AssertUnwindSafe(|| {
@@ -343,11 +393,13 @@ impl Registry {
                     role.services(),
                     role.formats(),
                     role.terminal(),
+                    role.rule_ask(),
                 )
             }));
             match parts {
-                Ok((commands, services, role_formats, role_terminal)) => {
+                Ok((commands, services, role_formats, role_terminal, role_rule_ask)) => {
                     terminal = terminal.or(role_terminal);
+                    rule_ask = rule_ask.or(role_rule_ask);
                     registry.commands.extend(commands);
                     registry
                         .services
@@ -371,6 +423,7 @@ impl Registry {
         install(Ports {
             formats,
             terminal,
+            rule_ask,
             hints,
         });
         Ok(registry)
@@ -565,6 +618,7 @@ fn panic_text(panic: &(dyn std::any::Any + Send)) -> String {
 struct Ports {
     formats: Vec<Arc<dyn WorkbookFormat>>,
     terminal: Option<Arc<dyn Terminal>>,
+    rule_ask: Option<Arc<dyn RuleAsk>>,
     /// What a missing provider answers, by what it would provide.
     hints: BTreeMap<String, String>,
 }
@@ -582,6 +636,7 @@ fn ports() -> Option<&'static Ports> {
     let _ = PORTS.get_or_init(|| Ports {
         formats: vec![Arc::new(kyubi_mapping_xlsx::ExcelWorkbook)],
         terminal: None,
+        rule_ask: None,
         hints: BTreeMap::new(),
     });
     PORTS.get()
@@ -620,6 +675,16 @@ pub fn terminal() -> anyhow::Result<Arc<dyn Terminal>> {
     ports()
         .and_then(|p| p.terminal.clone())
         .ok_or_else(|| anyhow::anyhow!("the terminal screen needs {}", hint("terminal")))
+}
+
+/// Drafting a rule from a sentence, if a role brought it.
+///
+/// # Errors
+/// No installed role drafts rules; the message names the role and profiles that do.
+pub fn rule_ask() -> anyhow::Result<Arc<dyn RuleAsk>> {
+    ports()
+        .and_then(|p| p.rule_ask.clone())
+        .ok_or_else(|| anyhow::anyhow!("drafting a rule needs {}", hint("rule-ask")))
 }
 
 /// Where `run` records a role service that stopped, for `status` to show.
