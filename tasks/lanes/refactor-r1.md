@@ -1,0 +1,69 @@
+# R1: the engine is a library; the program only wires it
+Status: BRIEF (reviewer for the owner 2026-11-21: tasks/known-holes.md "Refactoring" R1; plan
+shown to the owner before any step)
+
+Branch: main-work/refactor-r1, from origin/main (after core split and CLR typed land). Never push
+to main.
+Prompt: `Read rules.md and tasks/lanes/refactor-r1.md on branch main-work/refactor-r1, then build it.`
+
+## Why
+The engine runs inside the command-line crate: kyubi-base is 32,500 lines in 59 files, the run
+loop and its workers beside the clap commands. It opens its own logs, reads the system clock
+itself and is started only through `kyubi run`. So it cannot be started from a service host, a
+warm standby or a container with another log, clock or secret store, and its pieces are tested
+only through the whole program.
+
+## Measured (origin/main d8bb271)
+| Piece | Lines | Where it takes its inputs today |
+|---|---|---|
+| run loop (run.rs) | 2,036 | opens the WAL itself (`WalWriter::open`), system clock |
+| workers: sources, backfill, business, kokonoe, reload, alarms, history, recovery | 6,959 (+ 998 in sub-folders) | each opens its log or reader itself; clock read in place |
+| operations, ops_metrics, state | 1,716 | files under the state folder, system clock |
+| roles and services (role.rs) | 1,103 | clap commands and the run context |
+| commands (cli.rs, names, connections, mapping_*, workspace_*, inspect, ...) | the rest | files beside a stopped engine |
+Clock read in place: 45 calls in 21 files (`log_view::now`, `SystemTime::now`). Logs opened in
+place: 12 files. Secrets: already passed in (`CredentialProvider`), like the record owners.
+
+## Target
+1. A library crate (name the builder's, neutral: `kyubi-engine`) holds the run loop and its
+   workers, operations, metrics and state. No clap, no printing to the terminal, no process
+   exit; it returns errors and reports through its ports.
+2. It takes from outside, at the composition root: the log (a `LogOpener` port: open the
+   writer and readers for a log; production: kyubi-wal), the clock (the existing
+   `kyubi_retry::Clock` for elapsed time, plus a wall-clock port for timestamps), the secret store
+   (`CredentialProvider`, as today) and the record owners (as today).
+3. kyubi-base keeps the commands; `kyubi run` builds the engine with the production ports and
+   runs it. kyubi-bin stays the thin composition root.
+
+## Steps (one commit each, each passes `python3 tools/affected.py`; no behaviour change)
+1. This brief (owner sees it first).
+2. Architecture test: kyubi-bin holds no engine logic (only composition: main.rs, no module
+   holding run, worker or log code), the command crate's engine modules are listed and may only
+   shrink, the engine crate depends on no clap and prints nothing.
+3. Ports in place, still in kyubi-base: the clock and log opener passed through the run context
+   to every engine path (the 45 clock reads and 12 log opens), production implementations at
+   the composition root. Tests that need time pass a test clock.
+4. Move the engine modules to the library, one group per commit (run loop; source workers;
+   backfill and recovery; business; kokonoe; reload; operations, metrics, state), no logic
+   change, every import fixed in the same commit, no forwarding re-exports.
+5. Lock: the list empty; the engine started from a test with an in-memory log and a test clock
+   (proof that each piece runs on its own).
+
+## Proof
+- All tests pass, edited only for import paths and for passing a clock or log opener.
+- The stress tool (tools/stress) gives the same results before and after on the same input;
+  numbers in Result.
+- The sealed log of a run is the same before and after for the same input and clock (golden).
+- New: an engine test with an in-memory log and a test clock: sources sealed, stop, restart,
+  nothing lost or doubled.
+
+## What breaks (each a named test in Result)
+- A clock that goes backwards or jumps: the engine refuses or stamps as today (no new behaviour).
+- A log opener that fails mid-run: the engine stops with the same error and alarm as today.
+- Two engines on one log: refused by the log's own lock, as today.
+
+## Not in this lane
+Changing what the engine does; R2 (safe-save), R3 (package runtime), R5, R6 (commands);
+kyubi-fs, kyubi-wal, kyubi-process, kyubi-config.
+
+## Result
