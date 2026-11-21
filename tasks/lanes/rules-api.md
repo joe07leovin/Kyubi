@@ -1,5 +1,5 @@
 # Rules engine API for the v27 screens
-Status: BRIEF (owner-approved: tasks/known-holes.md, "Engine API for the v27 screens" › Rules;
+Status: BUILT (Ask's keep joins once main-work/ask-service is merged) (owner-approved: tasks/known-holes.md, "Engine API for the v27 screens" › Rules;
 requested by the reviewer on the owner's behalf, 2026-11-21)
 
 Branch: main-work/rules-api, from origin/main. Never push to main.
@@ -90,4 +90,57 @@ The Ask lane's keep (main-work/ask-service) joins here once both are merged.
 - Many rules: the list stays bounded (page budget) and fast.
 
 ## Result
-(builder fills in)
+Built on main-work/rules-api (from main-work/core-split).
+
+- Records (kyubi-rules-contract, codes 31-34 in config/kinds.toml, the definitions log):
+  RuleProposal, RuleDecision, RuleRunState, RuleOffer, with validation and known-answer bytes
+  from tools/rules-kat.py (fixtures/rules/*.hex; tests/rules_known_answers.rs).
+- Engine API: RulesView, RuleSummary, RuleView, RuleCard, CardState, RuleVersion,
+  RuleDiffLine, RuleSiteFit and the rest exactly as web/src/api/types.ts; LookQuery
+  `rules {}` and `rule { id }`; RuleChangeRequest { resource rule, candidate { id, digest },
+  change } with RuleChange pause, resume, send, discard, restore, offer; the `Rules` change
+  port. Contract samples in web/src/api/contract.json, decoded and sent in decode.test.ts.
+- Rule book (kyubi-base RuleBook port, provided by the rules role, crates/kyubi-role-rules/
+  src/book.rs): replayed from the definitions log on every read, never written beside it.
+  Changes are sealed as records: send = RuleDecision(approved) + RuleRunState; discard =
+  RuleDecision(not approved); pause/resume/restore = RuleRunState; offer = RuleOffer;
+  `propose` = RuleProposal (for Ask's keep).
+- Front door: `/v1/rules/review|apply` under the context group's rights, to the rules port;
+  no inspect. Screen role: Look from the book; review checks the change on its view and holds
+  it (expiry, digest, caller, group) like set-up and mapping; apply seals the access record,
+  then a job checks again and records it.
+- Web: the Rules screen already spoke the contract; it now says, when no card has a value now,
+  that Kyubi does not run rules in this version.
+- Tutorial: docs/tutorials/033-approve-a-rule.md.
+
+What breaks, each with its test:
+- stale view: refused (Conflict), nothing written (book_tests, front_door_rules_tests);
+- the asker approving alone: review says approval_required, apply refuses (ApprovalRequired);
+- a hostile or unknown id, unknown version, restore of the running version, bad offers
+  (empty, blank, padded, repeated, over the site-name limit), a second send or discard:
+  refused before anything is written (the book's head is unchanged);
+- records: round-trip and known-answer bytes for each kind; a damaged or newer one refused by
+  the contract; a record of another kind is refused by the definitions log itself
+  (KindNotInLog), so the book never has to guess;
+- the same records rebuild the same book; the list is bounded by the page budget;
+- a rules review is never applied by another person or through another group's port.
+
+Decisions taken without asking (the safer option each time):
+1. The definitions log lives in `definitions/` beside the state store, as the mapping history
+   does; the rules runtime host reads the same folder when it exists.
+2. A change's view is the rule's own digest (its records' hashes), or the whole book's head;
+   either is accepted, a stale one is refused.
+3. Approval by another person is that person sending it themselves; approval references
+   (`approvals`) stay refused, as for every other change today.
+4. The book reads versions with the rules pack shipped with Kyubi (rules-packs/default); a
+   version it cannot read shows "Kyubi cannot read this version with its rules pack".
+5. `site` and the site's `box` are the edge id until the engine holds a site name; offered
+   sites show "offered" until the central role delivers them.
+6. A RuleDefinition (a rule installed from a file) shows as running, approved by its author,
+   with at_ms 0 (the record has no time). Nothing writes those into a site's definitions log
+   yet.
+7. Live state stays empty (firing, now, would_have_fired) and Git stays empty, as the brief
+   says; the screen says so. The rules runtime host is a known hole (the reviewer records it).
+
+Still open: Ask's keep becomes `RuleBook::propose` once main-work/ask-service is merged (today
+it writes state/ask/proposed/ on that branch).
