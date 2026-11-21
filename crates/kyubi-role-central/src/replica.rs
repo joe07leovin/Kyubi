@@ -202,7 +202,7 @@ pub(crate) fn run_command(
         .build()?;
     runtime.block_on(async {
         let stop = CancellationToken::new();
-        let signal = tokio::spawn(kyubi_base::run::stop_on_signal(stop.clone()));
+        let signal = tokio::spawn(kyubi_base::launch::stop_on_signal(stop.clone()));
         let faces = kyubi_base::run_kokonoe::KokonoeTasks::spawn(prepared, &reader);
         println!(
             "Publishing verified replica {}; positions {}. Ctrl+C stops publishing.",

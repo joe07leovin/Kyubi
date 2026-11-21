@@ -1822,3 +1822,46 @@ fn the_engine_opens_its_logs_on_the_storage_it_is_given() {
         "the engine opens logs on its own (use engine_ports::LogStorage): {faults:?}"
     );
 }
+
+/// The engine names no command: not the command line, the roles, the run command or the status
+/// command. The program composes them around the engine.
+#[test]
+fn the_engine_names_no_command() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let src = ws[BASE].manifest_path.parent().unwrap().join("src");
+    let mut faults = Vec::new();
+    for module in ENGINE_IN_COMMANDS {
+        let mut files = Vec::new();
+        let file = src.join(format!("{module}.rs"));
+        if file.exists() {
+            files.push(file.into_std_path_buf());
+        }
+        let folder = src.join(module);
+        if folder.exists() {
+            rust_files(folder.as_std_path(), &mut files);
+        }
+        for file in files {
+            let name = file
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default();
+            if name.contains("test") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).unwrap();
+            let code = without_test_module(&text);
+            for command in [
+                "crate::cli",
+                "crate::role",
+                "crate::launch",
+                "crate::status",
+            ] {
+                if code.contains(command) {
+                    faults.push(format!("{module}: {command}"));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "the engine names commands: {faults:?}");
+}

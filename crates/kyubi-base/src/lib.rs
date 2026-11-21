@@ -13,7 +13,11 @@ pub mod channels;
 pub mod deploy_folder;
 /// What the engine takes from outside (refactor R1).
 pub mod engine_ports;
+/// `kyubi run`: the roles' services composed around the engine.
+pub mod launch;
 mod site_settings;
+/// `kyubi status` (a command over the engine's state folder).
+mod status;
 // Clap turns doc comments into help text, so documenting every field would change the help.
 pub mod at_rest;
 #[allow(missing_docs)]
@@ -310,7 +314,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         Some(Command::Adapters(args)) => adapters::command(&cli.config, args),
         Some(Command::Settings(args)) => settings::command(&cli.config, args),
         Some(Command::AdapterSettings(args)) => adapter_settings::command(&cli.config, args),
-        Some(Command::Status { json }) => operations::status(&cli.config, *json, &registry, &clock),
+        Some(Command::Status { json }) => status::status(&cli.config, *json, &registry, &clock),
         Some(Command::Open { by, setup_draft }) => workspace::ui::open_with_setup(
             &cli.config,
             by.clone(),
@@ -381,7 +385,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
                     >
             })
         }),
-        Some(Command::Run(args)) => run::run(
+        Some(Command::Run(args)) => launch::run(
             &cli.config,
             args,
             &engine_ports::Ports {

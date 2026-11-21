@@ -126,7 +126,7 @@ pub(crate) fn run(
             server.local_addr()?
         );
         let stop = tokio_util::sync::CancellationToken::new();
-        let signal = tokio::spawn(kyubi_base::run::stop_on_signal(stop.clone()));
+        let signal = tokio::spawn(kyubi_base::launch::stop_on_signal(stop.clone()));
         let served = server.serve(stop.cancelled()).await;
         let closed = service.shutdown().await;
         signal.abort();
