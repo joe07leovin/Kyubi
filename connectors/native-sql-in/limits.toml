@@ -1,0 +1,15 @@
+# Limits of one SQL source (rule 13: settings, not code). A site may replace this file.
+# Rows one poll reads from one read, at most; the rest follow on the next poll.
+rows_per_poll = 5000
+# Rows a current-values read (no watermark) may hold; more is refused with the reason.
+snapshot_rows = 20000
+# Bytes of a read-only query in a profile.
+query_bytes = 8192
+# Reads in one profile.
+reads = 64
+# Foreign-key steps followed to name a thing's place (machine -> line -> area -> site).
+relation_depth = 6
+# Foreign keys read from the database's catalogue for browsing.
+foreign_keys = 4096
+# Columns that name a table's rows when the profile names none, tried in this order.
+label_columns = ["name", "label", "title", "description"]

@@ -1,0 +1,18 @@
+# MySQL: the generic SQL reader's dialect, data only (rule 13).
+id = "mysql"
+driver = "mysql"
+parser = "mysql"
+quote = ['`', '`']
+session = ["SET SESSION TRANSACTION READ ONLY", "SET SESSION max_execution_time = {timeout_ms}"]
+read_only_check = { query = "SELECT @@session.transaction_read_only", expect = "1" }
+begin = "START TRANSACTION READ ONLY"
+end = "ROLLBACK"
+page = "SELECT {columns} FROM {source} WHERE {after} ORDER BY {order} LIMIT {rows}"
+first = "SELECT {columns} FROM {source} ORDER BY {order} LIMIT {rows}"
+keys = "SELECT DISTINCT {key} FROM {source} ORDER BY {key} LIMIT {rows}"
+foreign_keys = "SELECT TABLE_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY TABLE_NAME, ORDINAL_POSITION"
+columns = "SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION"
+denied_functions = ["sleep", "benchmark", "load_file", "get_lock", "release_lock", "release_all_locks", "is_free_lock", "master_pos_wait", "source_pos_wait", "sys_exec", "sys_eval", "last_insert_id", "uuid_short"]
+[[versions]]
+label = "MySQL server"
+query = "SELECT VERSION()"

@@ -1,0 +1,105 @@
+device_identity = [{ field = "host", kind = "network_host" }, { field = "database", kind = "text" }]
+id = "native-sql-in"
+label = "SQL database (read only)"
+description = "Reads tables or read-only queries from PostgreSQL, TimescaleDB, MySQL, MariaDB or SQL Server; never writes"
+actions = []
+
+[[fields]]
+id = "dialect"
+label = "Database"
+help = "The database product; each is a dialect file of this package"
+required = true
+max_bytes = 32
+default = "postgres"
+[fields.kind]
+type = "choice"
+options = [{value="postgres",label="PostgreSQL"},{value="timescale",label="TimescaleDB"},{value="mysql",label="MySQL"},{value="mariadb",label="MariaDB"},{value="sqlserver",label="SQL Server"}]
+
+[[fields]]
+id = "host"
+label = "Host"
+help = "Database server name or address"
+required = true
+max_bytes = 255
+default = "127.0.0.1"
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "port"
+label = "Port"
+help = "PostgreSQL 5432, MySQL and MariaDB 3306, SQL Server 1433"
+required = true
+max_bytes = 5
+default = "5432"
+[fields.kind]
+type = "unsigned"
+min = 1
+max = 65535
+unit = "port"
+
+[[fields]]
+id = "database"
+label = "Database name"
+help = "The database (catalog) to read"
+required = true
+max_bytes = 128
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "tls"
+label = "Connection security"
+help = "Require TLS on any network you do not fully control"
+required = true
+max_bytes = 16
+default = "required"
+[fields.kind]
+type = "choice"
+options = [{value="required",label="TLS required"},{value="disabled",label="No TLS (isolated network only)"}]
+
+[[fields]]
+id = "username"
+label = "User"
+help = "A login with read rights only; kept in the secret store"
+required = true
+max_bytes = 256
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "password"
+label = "Password"
+help = "Kept in the secret store, never in the settings"
+required = true
+max_bytes = 1024
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "profile"
+label = "What to read"
+help = "A shipped system profile, or this site's own profile file (profile.toml)"
+required = true
+max_bytes = 64
+default = "site"
+[fields.kind]
+type = "choice"
+options = [{value="site",label="This site's profile (profile.toml)"},{value="kepware-datalogger-narrow",label="Kepware DataLogger, narrow table"}]
+
+[[fields]]
+id = "table"
+label = "Table"
+help = "For a system profile: the table it reads, when the system lets you name it"
+required = false
+max_bytes = 128
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "points"
+label = "Selected signals"
+help = "JSON array of addresses (read/key/column); Browse lists what the database holds"
+required = true
+max_bytes = 65536
+default = "[]"

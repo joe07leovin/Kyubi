@@ -1,0 +1,25 @@
+# SQL Server: the generic SQL reader's dialect, data only (rule 13). SQL Server has no read-only
+# session: every read runs in a transaction that is rolled back, after the statement check.
+# Give the login read rights only (db_datareader).
+id = "sqlserver"
+driver = "tds"
+parser = "mssql"
+quote = ['[', ']']
+session = ["SET LOCK_TIMEOUT {timeout_ms}", "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"]
+begin = "BEGIN TRANSACTION"
+end = "ROLLBACK TRANSACTION"
+page = "SELECT TOP ({rows}) {columns} FROM {source} WHERE {after} ORDER BY {order}"
+first = "SELECT TOP ({rows}) {columns} FROM {source} ORDER BY {order}"
+keys = "SELECT DISTINCT TOP ({rows}) {key} FROM {source} ORDER BY {key}"
+foreign_keys = """
+SELECT tp.name, cp.name, tr.name, cr.name FROM sys.foreign_key_columns fkc
+JOIN sys.tables tp ON fkc.parent_object_id = tp.object_id
+JOIN sys.columns cp ON fkc.parent_object_id = cp.object_id AND fkc.parent_column_id = cp.column_id
+JOIN sys.tables tr ON fkc.referenced_object_id = tr.object_id
+JOIN sys.columns cr ON fkc.referenced_object_id = cr.object_id AND fkc.referenced_column_id = cr.column_id
+ORDER BY tp.name, fkc.constraint_column_id"""
+columns = "SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS ORDER BY TABLE_NAME, ORDINAL_POSITION"
+denied_functions = ["openrowset", "opendatasource", "openquery", "openxml", "xp_cmdshell", "xp_dirtree", "xp_fileexist", "sp_executesql", "sp_oacreate", "newsequentialid"]
+[[versions]]
+label = "SQL Server"
+query = "SELECT CAST(SERVERPROPERTY('ProductVersion') AS NVARCHAR(128))"

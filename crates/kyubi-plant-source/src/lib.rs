@@ -27,6 +27,9 @@ pub struct Policy {
     pub channels: NonZeroUsize,
     /// Maximum retained events.
     pub pending: NonZeroUsize,
+    /// Bytes of one position the package names itself (a watermark); absent: a batch count.
+    #[serde(default)]
+    pub position_bytes: Option<NonZeroUsize>,
 }
 /// Decode reviewed runtime data in one shared place, with an explicit compiled default.
 pub fn document<T: serde::de::DeserializeOwned>(key: &str, default: &str) -> Result<T, String> {
@@ -189,7 +192,10 @@ impl Documents {
         m.protocols = vec![self.policy()?.namespace];
         m.capabilities = self.capabilities();
         if self.positioned() {
-            m.position_bytes = NonZeroUsize::new(TOKEN_BYTES);
+            m.position_bytes = self
+                .policy()?
+                .position_bytes
+                .or(NonZeroUsize::new(TOKEN_BYTES));
         }
         m.performance = Some(document("rating.toml", self.rating).map_err(|_| "Invalid rating")?);
         if let EntryPoint::Native { arguments, .. } = &mut m.entry {
@@ -273,6 +279,23 @@ pub trait Driver: Send + Sized + 'static {
     async fn browse(&mut self, settings: &SetupDraft) -> Result<Vec<WireChannel>, SourceFailure> {
         Self::channels(settings)
     }
+    /// Source names, folder paths and labelled metadata for what the last browse found
+    /// (a database's foreign keys, for one). Default: none, the addresses stand alone.
+    fn names(&self) -> Vec<kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel> {
+        vec![]
+    }
+    /// True when the package's position is far-side data (a table's watermark) that it names
+    /// itself; otherwise the position is the count of sealed batches.
+    const POSITIONS: bool = false;
+    /// The position after `delivered` events of the current poll, when [`Self::POSITIONS`]:
+    /// reading on from it after a restart gives exactly the events not yet delivered.
+    fn position(&self, _delivered: usize) -> Result<String, SourceFailure> {
+        Err(SourceFailure::Configuration)
+    }
+    /// Continue after a sealed position this package named, before the first poll.
+    fn resume(&mut self, _position: &str) -> Result<(), SourceFailure> {
+        Err(SourceFailure::Configuration)
+    }
 }
 /// Generic source backend; it does not contain protocol identities or switches.
 pub struct Native<D> {
@@ -281,11 +304,17 @@ pub struct Native<D> {
     selected: Vec<WireChannel>,
     pending: VecDeque<WireEvent>,
     catalog: Option<Vec<WireChannel>>,
+    /// Names for the catalog, from the driver; may be empty.
+    named: Vec<kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel>,
+    /// Events of the current poll handed out so far (a package-named position counts them).
+    delivered: usize,
+    /// A package-named position to continue from, given to the driver once it is open.
+    resume_at: Option<String>,
     peers: Vec<PeerVersion>,
     credentials: CredentialValues,
     stopped: bool,
     /// Token of the offered batch the host has not yet reported sealed.
-    offered: Option<u64>,
+    offered: Option<String>,
     /// Last token handed out, continuing from the sealed one the host resumes with.
     last_token: u64,
 }
@@ -297,6 +326,9 @@ impl<D> Default for Native<D> {
             selected: vec![],
             pending: VecDeque::new(),
             catalog: None,
+            named: vec![],
+            delivered: 0,
+            resume_at: None,
             peers: vec![],
             credentials: CredentialValues::new(),
             stopped: false,
@@ -357,11 +389,18 @@ impl<D: Driver> Native<D> {
                 if resume.is_some() && !docs.positioned() {
                     return Err(SourceFailure::Configuration);
                 }
-                self.last_token = resume
-                    .map(|token| token.parse::<u64>())
-                    .transpose()
-                    .map_err(config)?
-                    .unwrap_or(0);
+                self.delivered = 0;
+                self.resume_at = None;
+                if D::POSITIONS {
+                    self.last_token = 0;
+                    self.resume_at = resume;
+                } else {
+                    self.last_token = resume
+                        .map(|token| token.parse::<u64>())
+                        .transpose()
+                        .map_err(config)?
+                        .unwrap_or(0);
+                }
                 let declared = D::channels(&settings)?;
                 if channels.len() > p.channels.get()
                     || channels
@@ -378,6 +417,10 @@ impl<D: Driver> Native<D> {
                 )
                 .await
                 .map_err(|_| SourceFailure::Unreachable)??;
+                let mut driver = driver;
+                if let Some(position) = self.resume_at.take() {
+                    driver.resume(&position)?;
+                }
                 docs.compatibility()
                     .map_err(config)?
                     .check_peer(&peers)
@@ -408,6 +451,7 @@ impl<D: Driver> Native<D> {
                     if channels.len() > p.channels.get() {
                         return Err(SourceFailure::Budget);
                     }
+                    self.named = self.driver.as_ref().map(Driver::names).unwrap_or_default();
                     self.catalog = Some(channels);
                 }
                 let catalog = self.catalog.as_ref().ok_or(SourceFailure::Disconnected)?;
@@ -430,19 +474,22 @@ impl<D: Driver> Native<D> {
                     },
                 )?;
                 let mut channels = vec![];
+                let mut names = vec![];
                 for ch in catalog.iter().skip(start).take(limit) {
-                    if !budget.admit(ch) {
+                    let name = self.named.iter().find(|n| &n.channel == ch);
+                    if !budget.admit(ch) || name.is_some_and(|n| !budget.admit(n)) {
                         if channels.is_empty() {
                             return Err(SourceFailure::Budget);
                         }
                         break;
                     }
                     channels.push(ch.clone());
+                    names.extend(name.cloned());
                 }
                 let end = start + channels.len();
                 Ok(SourceResult::Browsed {
                     channels,
-                    names: vec![],
+                    names,
                     issues: vec![],
                     next: (end < catalog.len()).then(|| end.to_string()),
                     complete: true,
@@ -473,6 +520,7 @@ impl<D: Driver> Native<D> {
                         return Err(SourceFailure::Budget);
                     }
                     self.pending = events.into();
+                    self.delivered = 0;
                 }
                 let batch = if docs.events {
                     let mut budget = EventsBudget::new(c)?;
@@ -522,33 +570,40 @@ impl<D: Driver> Native<D> {
                 if !docs.positioned() {
                     return Ok(batch);
                 }
-                let empty = match &batch {
-                    SourceResult::Events { events, .. } => events.is_empty(),
-                    SourceResult::Read { samples } => samples.is_empty(),
-                    _ => false,
+                let count = match &batch {
+                    SourceResult::Events { events, .. } => events.len(),
+                    SourceResult::Read { samples } => samples.len(),
+                    _ => 0,
                 };
-                if empty {
+                self.delivered += count;
+                if count == 0 {
                     if self.pending.is_empty() {
                         // Nothing of the last poll awaits a seal.
                         self.sealed(&p).await?;
                     }
                     return Ok(batch);
                 }
-                let token = self
-                    .last_token
-                    .checked_add(1)
-                    .ok_or(SourceFailure::Budget)?;
-                self.last_token = token;
-                self.offered = Some(token);
+                let token = if D::POSITIONS {
+                    self.driver
+                        .as_ref()
+                        .ok_or(SourceFailure::Disconnected)?
+                        .position(self.delivered)?
+                } else {
+                    let token = self
+                        .last_token
+                        .checked_add(1)
+                        .ok_or(SourceFailure::Budget)?;
+                    self.last_token = token;
+                    token.to_string()
+                };
+                self.offered = Some(token.clone());
                 Ok(SourceResult::Positioned {
                     batch: Box::new(batch),
-                    token: token.to_string(),
+                    token,
                 })
             }
             SourceOperation::SealedThrough { token } => {
-                if !docs.positioned()
-                    || self.offered.map(|t| t.to_string()).as_ref() != Some(&token)
-                {
+                if !docs.positioned() || self.offered.as_ref() != Some(&token) {
                     return Err(SourceFailure::Configuration);
                 }
                 self.offered = None;
@@ -559,6 +614,12 @@ impl<D: Driver> Native<D> {
             }
             SourceOperation::StopIntake {} => {
                 self.stopped = true;
+                if D::POSITIONS && self.offered.is_none() {
+                    // Not yet offered, so not sealed: a package that names its own position
+                    // reads these again from the sealed one after a restart. Draining them
+                    // now would offer batches nobody seals.
+                    self.pending.clear();
+                }
                 Ok(SourceResult::IntakeStopped {})
             }
             SourceOperation::Close {} => {

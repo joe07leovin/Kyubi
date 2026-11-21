@@ -1,0 +1,25 @@
+# Kepware DataLogger, narrow table format: one row per tag value, with the columns _NAME,
+# _NUMERICID, _VALUE, _TIMESTAMP and _QUALITY (Kepware DataLogger plug-in manual, section
+# "Narrow Format"; the page link is to be confirmed against a site's own KEPServerEX install).
+# The table name is the site's: set "Table" in the source's settings.
+id = "kepware-datalogger-narrow"
+title = "Kepware DataLogger, narrow table"
+
+[[reads]]
+id = "tags"
+table = "{table}"
+key = "_NAME"
+values = ["_VALUE"]
+# _VALUE is text in the narrow table; numbers in it are sent as numbers.
+numbers = ["_VALUE"]
+time = "_TIMESTAMP"
+status = "_QUALITY"
+# Rows arrive in time order; the tag name breaks ties within one timestamp.
+watermark = "_TIMESTAMP"
+# _QUALITY is the OPC DA quality word: 0xC0.. good, 0x40..0x7F uncertain, below 0x40 bad.
+[reads.quality]
+otherwise = 3
+quality = [
+  { any = 0x80, quality = 1 },
+  { any = 0x40, none = 0x80, quality = 2 },
+]
