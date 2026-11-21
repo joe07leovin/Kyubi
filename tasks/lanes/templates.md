@@ -1,5 +1,5 @@
 # Standard site templates: start a site from a pack
-Status: BRIEF (owner-approved, via reviewer 2026-11-21)
+Status: BUILT (owner-approved, via reviewer 2026-11-21)
 
 Branch: main-work/templates, from main. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/templates.md on branch main-work/templates, then build it.`
@@ -64,5 +64,33 @@ Touch kyubi-core or the contract crates. A second pack loader. Real plant names 
 - Starter rules ship in the pack and are shown, never switched on here (Rules lane).
 - Machine kinds of a template are shown, not written into the draft: the draft refuses shape
   edits today (`schema_shape`, known hole).
+- Starter rules are sentences (`kyubi rules draft` input), not rule documents: a rule document
+  needs the site's rules pack and dictionary, which a template cannot know.
+- The configured context folder is the schema folder; templates/, naming/ and dictionary/ are
+  read beside it, as in the shipped context/.
+- The deploy folder lookup moved from role-deploy to kyubi-base (`deploy_folder`), shared by
+  the deploy role and the screens (one copy).
+- A template edit must name an offered template with its own schema; a stack only that
+  template's starters (refused otherwise).
+- Two adapter names in the merged screens-API code (a fake card tag, a test adapter id) broke
+  `shared_layers_have_no_adapter_knowledge`; fixed here.
 
 ## Result
+
+| Step | Commit | What |
+|---|---|---|
+| 1 | 0487f200 | six packs in context/templates; kyubi-context `site_template` (load, checks, override) |
+| 2 | 012dd9f6 | `SetupChoices.templates`, draft `template`/`stack`, edits `template`/`stack`, fake, contract |
+| 3 | d7c0fb73 | Name step cards + stack; Schema kinds and samples; typical adapters first; Check lists rules; first-run card; tutorial 035 |
+| 4 | (this) | pictures setup-1-templates.built-* (light/dark, both sizes); Cypress gate step |
+
+| Check | Result |
+|---|---|
+| kyubi-context, role-screen, role-deploy, engine-api, front-door, screen-reads tests | all pass (24 result lines ok) |
+| `site_template`: shipped load, 6 hostile left out with reasons, own replaces shipped | pass |
+| port test: shipped + own offered, broken left out, wrong schema/stack refused, draft holds template and stack | pass |
+| adapter_agnostic | pass |
+| clippy -D warnings, fmt | clean |
+| Vitest | 27 files, 179 passed / 4 skipped; lint, tsc clean |
+| Cypress gate | written for the laptop (binary not downloadable here) |
+| Affected run | not repeated after step 4 (web/CSS only); steps 1-3 Rust checked as above |

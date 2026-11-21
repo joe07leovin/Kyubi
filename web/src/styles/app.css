@@ -982,3 +982,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .writes-list li { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: baseline; }
 .writes-limits { display: block; }
 
+
+/* The optional stack a template offers: a plain group, no box. */
+.stack-choices { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.stack-choices legend { padding: 0; margin-bottom: var(--space-1); }
