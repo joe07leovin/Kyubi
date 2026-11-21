@@ -9,9 +9,12 @@ if ! getent passwd {user} >/dev/null; then
     useradd --system --user-group --no-create-home --home-dir {data} \
         --shell /usr/sbin/nologin --comment "Kyubi service" {user}
 fi
-for folder in {data} {data}/raw {settings} {logs}; do
+for folder in {data} {data}/raw {settings} {logs} {program}/update; do
     install -d -m 0750 -o {user} -g {user} "$folder"
 done
+# A package upgrade brings its own program: it becomes the active one again, and a self-update
+# state from before no longer points away from it. The data folder is not touched.
+rm -f {program}/update/state.json
 if [ ! -e {settings}/kyubi.toml ]; then
     # The edge id: this machine's name, lowercase letters, digits and hyphens, at most 64.
     id=$(uname -n 2>/dev/null | tr 'A-Z' 'a-z' | tr -c 'a-z0-9-' '-' | cut -c1-64 | sed 's/^-*//; s/-*$//')

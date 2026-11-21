@@ -1,6 +1,7 @@
 //! Shared local certificate lifecycle and credential resolution. No protocol, network or UI logic.
 pub mod credentials;
 pub mod issue;
+pub mod release;
 pub mod secret_store;
 use kyubi_core::connection_setup::{SetupReport, SetupReview};
 use serde::Serialize;
