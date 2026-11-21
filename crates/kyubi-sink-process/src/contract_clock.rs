@@ -43,6 +43,19 @@ pub(crate) async fn timed<T>(future: impl Future<Output = T>) -> T {
 }
 
 impl ContractClock {
+    /// The clock the shared contract uses on this platform. Windows runs installed packages'
+    /// stdio on Tokio's blocking threads, and paused time never advances while a blocking task
+    /// is running, so a paused wait beside a live package pipe would never end there (the
+    /// unregistered-package contract hung for hours on 2026-11-20). Windows keeps real time
+    /// until the advanced clock no longer pauses Tokio; elsewhere the waits are advanced.
+    pub fn for_this_platform() -> Self {
+        if cfg!(windows) {
+            ContractClock::Real
+        } else {
+            ContractClock::Advanced
+        }
+    }
+
     pub(crate) async fn run<T>(self, future: impl Future<Output = T>) -> T {
         CLOCK.scope(self, future).await
     }

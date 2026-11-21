@@ -153,3 +153,12 @@ The one failure is the expected storage refusal:
 passed, every contract copy included. The harness flagged 5 tests as running over 60 s, all
 contract copies from the table: installed_sink_shared_contract (4 packages) and one
 data_profiles_contract.
+
+Reviewer's Windows run, 2026-11-21: the advanced clock hung on Windows
+(unregistered_installed_package_delivery_contract ran ~3 h; on main the same test passes in
+141 s). Cause: Windows runs installed packages' stdio on Tokio's blocking threads, and paused
+time never advances while a blocking task runs, so a paused wait beside a live package pipe never
+ends. Reviewer's fix: ContractClock::for_this_platform(): Windows uses the real clock, Linux and
+macOS the advanced one; contract() uses it. Windows proof: that test 68 s, kyubi-sink-process and
+sealed-link tests green, clippy clean. Next (for this lane): an advanced clock that does not
+pause Tokio (virtual time offset for pacing, retry and restart budgets), so Windows is fast too.

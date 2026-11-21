@@ -343,7 +343,13 @@ pub async fn contract<F: Fixture + 'static>(
     healthy: Arc<F>,
     replica_fixture: Arc<F>,
 ) {
-    contract_on(ContractClock::Advanced, fixture, healthy, replica_fixture).await;
+    contract_on(
+        ContractClock::for_this_platform(),
+        fixture,
+        healthy,
+        replica_fixture,
+    )
+    .await;
 }
 
 pub use crate::contract_clock::ContractClock;
