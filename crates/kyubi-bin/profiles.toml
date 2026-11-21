@@ -28,7 +28,7 @@ about = "all of the above, one box"
 roles = ["screen", "central", "rules", "exports", "workbook", "terminal", "deploy"]
 
 [roles.screen]
-commands = []
+commands = ["first-run"]
 
 [roles.central]
 commands = ["nexo", "sites", "replica", "kokonoe run"]
@@ -55,6 +55,6 @@ order = [
     "rules", "nexo", "sites", "names", "replica", "kokonoe", "connections", "adapters",
     "settings", "adapter-settings", "status", "open", "export", "export-parquet", "import",
     "check", "workspace", "browse", "cert", "run", "read", "verify", "mapping", "ontology",
-    "state", "demo", "model", "deploy",
+    "state", "demo", "model", "deploy", "first-run",
     "kokonoe run", "kokonoe bookmark", "kokonoe resend",
 ]

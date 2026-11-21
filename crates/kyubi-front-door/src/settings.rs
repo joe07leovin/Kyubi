@@ -140,6 +140,10 @@ pub struct Settings {
     pub roles: BTreeMap<Name, Vec<Group>>,
     /// Credential bindings captured before listening.
     pub identities: Vec<Identity>,
+    /// The role the first admin gets from the first-run wizard and keeps at sign-in; the
+    /// wizard and password sign-in are open only when it is set (and the program supplies them).
+    #[serde(default)]
+    pub admin_role: Option<Name>,
 }
 impl Settings {
     /// Parse the shipped seed; production composition may instead inject reviewed settings.
@@ -149,6 +153,13 @@ impl Settings {
     }
     /// Refuse insecure bindings and inconsistent/excessive captured policy.
     pub fn validate(&self) -> Result<(), StartError> {
+        if self
+            .admin_role
+            .as_ref()
+            .is_some_and(|role| !self.roles.contains_key(role))
+        {
+            return Err(StartError::Settings);
+        }
         let l = &self.limits;
         if !self.bind.ip().is_loopback()
             && (self.tls.is_none() || !self.login_required || self.identities.is_empty())

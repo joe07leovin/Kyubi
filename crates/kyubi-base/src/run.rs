@@ -55,7 +55,16 @@ pub(crate) fn run(
             services.push((service.name().to_owned(), prepared));
         }
     }
-    let setup = prepare_setup(config, args, credentials)?;
+    let setup = match prepare_setup(config, args, credentials.clone()) {
+        Ok(setup) => setup,
+        // Nothing to read yet, but a role serves (the web front door, for the first run and
+        // the set-up form): serve it until a source is set up, then end so the service manager
+        // starts a full run.
+        Err(e) if e.is::<NoSources>() && !services.is_empty() => {
+            return serve_until_sources(config, args, credentials, services);
+        }
+        Err(e) => return Err(e),
+    };
     let packages = build_packages(config, setup.edge.clone(), setup.settings)?;
     let status_every = Duration::from_millis(setup.settings.runtime.status_interval_ms.get());
     let state = crate::state::dir(config);
@@ -76,6 +85,69 @@ pub(crate) fn run(
             .await
             .map(drop)
     })
+}
+
+/// Nothing is selected to read yet.
+#[derive(Debug)]
+pub(crate) struct NoSources(PathBuf);
+
+impl std::fmt::Display for NoSources {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "no selected sources to read: configure an installed source with connections template/apply, or select data in the existing workspace at {}",
+            self.0.display()
+        )
+    }
+}
+
+impl std::error::Error for NoSources {}
+
+/// How often a run with nothing to read looks for a source.
+const SOURCES_POLL: Duration = Duration::from_secs(5);
+
+/// Serve the roles' services alone until a source is set up or the run is stopped.
+fn serve_until_sources(
+    config: &Path,
+    args: &RunArgs,
+    credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    services: Vec<(String, Box<dyn crate::role::Start>)>,
+) -> anyhow::Result<()> {
+    let state = crate::state::dir(config);
+    crate::role::clear_health(&state);
+    println!("No sources yet: serving only the roles' services until one is set up.");
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .context("cannot start the async runtime")?;
+    let found = runtime.block_on(async {
+        let stop = CancellationToken::new();
+        tokio::spawn(stop_on_signal(stop.clone()));
+        for (name, service) in services {
+            crate::role::start(name, service, stop.clone(), state.clone()).await;
+        }
+        loop {
+            tokio::select! {
+                () = stop.cancelled() => return false,
+                () = tokio::time::sleep(SOURCES_POLL) => {}
+            }
+            match prepare_setup(config, args, credentials.clone()) {
+                Err(e) if e.is::<NoSources>() => {}
+                // A source, or a set-up that needs a person to look at: a full run says which.
+                _ => {
+                    stop.cancel();
+                    return true;
+                }
+            }
+        }
+    });
+    // Ended as a failure, so every service manager (systemd, the Windows host, launchd)
+    // starts the full run.
+    anyhow::ensure!(
+        !found,
+        "a source is set up; ending so the service manager starts the full run"
+    );
+    Ok(())
 }
 
 /// Pin one revision while resolving sources, names and both Kokonoe projections.
@@ -118,10 +190,7 @@ pub(crate) fn prepare_setup(
                     .is_some_and(|s| !s.is_empty())
         })
     {
-        return Err(anyhow!(
-            "no selected sources to read: configure an installed source with connections template/apply, or select data in the existing workspace at {}",
-            config.display()
-        ));
+        return Err(NoSources(config.to_path_buf()).into());
     }
     let edge = channels.edge_id(args.edge.as_deref())?;
     let names = Names::from_channels(config, &channels);

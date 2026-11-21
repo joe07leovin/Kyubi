@@ -1,0 +1,136 @@
+//! The first run end to end with the real program: `kyubi first-run start` opens the front door
+//! for the wizard and prints a code; `kyubi run` with no source yet serves the wizard alone; the
+//! wizard makes the admin, gives the recovery key once, finishes, and is gone.
+// Test-only file: a failed fixture should fail the test.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::net::TcpStream;
+use std::process::{Command, Stdio};
+
+fn kyubi() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_kyubi"))
+}
+
+/// One HTTP/1.1 request, closed after the answer: (status, body).
+fn http(address: &str, method: &str, path: &str, token: Option<&str>, body: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect(address).unwrap();
+    let auth = token
+        .map(|t| format!("Authorization: Bearer {t}\r\n"))
+        .unwrap_or_default();
+    write!(
+        stream,
+        "{method} {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\nContent-Type: application/json\r\n{auth}Content-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    let status = answer[9..12].parse().unwrap();
+    let body = answer
+        .split_once("\r\n\r\n")
+        .map(|(_, b)| b.to_owned())
+        .unwrap_or_default();
+    (status, body)
+}
+
+fn value(body: &str, key: &str) -> String {
+    let start = body.find(&format!("\"{key}\":\"")).unwrap() + key.len() + 4;
+    body[start..].split('"').next().unwrap().to_owned()
+}
+
+#[test]
+fn the_first_run_from_the_installer_s_code_to_gone() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("kyubi.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[edge]\nid = \"box-a\"\nstate_dir = {:?}\n",
+            dir.path().join("state")
+        ),
+    )
+    .unwrap();
+    let start = kyubi()
+        .args(["--config"])
+        .arg(&config)
+        .args(["first-run", "start"])
+        .output()
+        .unwrap();
+    assert!(
+        start.status.success(),
+        "{}",
+        String::from_utf8_lossy(&start.stderr)
+    );
+    let out = String::from_utf8(start.stdout).unwrap();
+    let code = out
+        .lines()
+        .find_map(|l| l.strip_prefix("One-time code: "))
+        .unwrap()
+        .to_owned();
+    assert!(out.contains("http://127.0.0.1:9470/first-run"), "{out}");
+    // A test port of its own instead of 9470.
+    let door = dir.path().join("front-door.toml");
+    let text = std::fs::read_to_string(&door)
+        .unwrap()
+        .replace("127.0.0.1:9470", "127.0.0.1:0");
+    std::fs::write(&door, text).unwrap();
+
+    let mut run = kyubi()
+        .args(["--config"])
+        .arg(&config)
+        .arg("run")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(run.stdout.take().unwrap()).lines();
+    let mut address = None;
+    for line in lines.by_ref().take(10) {
+        let line = line.unwrap();
+        if let Some(rest) = line.strip_prefix("Web front door: http://") {
+            address = Some(rest.trim_end_matches('/').to_owned());
+            break;
+        }
+    }
+    let address = address.expect("the run did not open the front door");
+    let result = std::panic::catch_unwind(|| {
+        assert_eq!(http(&address, "GET", "/v1/first-run", None, "").0, 200);
+        let body =
+            format!(r#"{{"code":"{code}","name":"Anna","password":"correct horse battery"}}"#);
+        let (status, answer) = http(&address, "POST", "/v1/first-run/admin", None, &body);
+        assert_eq!(status, 200, "{answer}");
+        let token = value(&answer, "token");
+        let (status, answer) = http(&address, "POST", "/v1/first-run/recovery", Some(&token), "");
+        assert_eq!(status, 200, "{answer}");
+        assert_eq!(value(&answer, "key").len(), 24);
+        let (status, _) = http(
+            &address,
+            "POST",
+            "/v1/first-run/finish",
+            Some(&token),
+            r#"{"stored":true}"#,
+        );
+        assert_eq!(status, 200);
+        assert_eq!(http(&address, "GET", "/v1/first-run", None, "").0, 410);
+        assert_eq!(
+            http(&address, "POST", "/v1/first-run/admin", None, &body).0,
+            410
+        );
+        // The state holds no code, password or key.
+        let state = std::fs::read_to_string(dir.path().join("state/first-run.json")).unwrap();
+        assert!(!state.contains(&code) && !state.contains("correct horse"));
+    });
+    run.kill().unwrap();
+    run.wait().unwrap();
+    result.unwrap();
+    // Set-up is over: a new code is refused.
+    let again = kyubi()
+        .args(["--config"])
+        .arg(&config)
+        .args(["first-run", "start"])
+        .output()
+        .unwrap();
+    assert!(!again.status.success());
+    assert!(String::from_utf8_lossy(&again.stderr).contains("set-up is finished"));
+}
