@@ -196,7 +196,7 @@ impl Plant {
             tags: if reads {
                 vec!["Plant".into(), "Poll".into()]
             } else {
-                vec!["Business".into(), "MQTT".into()]
+                vec!["Business".into(), "Broker".into()]
             },
         }
     }

@@ -64,3 +64,10 @@ tests; Vitest.
 | `the_wizard_makes_one_ring_shows_its_real_key_and_turns_encryption_on` | one ring across two issues; the earlier key opens nothing, the shown key restores the ring elsewhere; not stored: nothing turned on; finished: `encrypt = true`, new records encrypted, the old plaintext log reads with the new ones |
 | `a_site_with_its_own_settings_keeps_them_and_a_failed_ring_shows_no_key` | own settings kept; a ring this master key cannot open refuses the step |
 | kyubi-security, kyubi-role-screen, kyubi-front-door suites | pass (first run unchanged for the browser) |
+
+| Affected run (head c5010d3e, 1597 s) | Result |
+|---|---|
+| scope | 611 files, 88 crates (base is origin/main) |
+| fmt, clippy, architecture | ok |
+| tests | `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal); `shared_layers_have_no_adapter_knowledge`: two adapter names inherited from main's screens API (fake_plant.rs, writes/tests.rs), fixed here as on main-work/templates |
+| web | Cypress binary not downloadable here |
