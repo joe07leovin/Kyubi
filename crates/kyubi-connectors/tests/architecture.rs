@@ -1771,3 +1771,54 @@ fn the_engine_takes_its_clock_from_outside() {
         "clock reads in place in the engine (use the injected engine_ports::Clock): {found:?}"
     );
 }
+
+/// The engine opens its logs on the storage the program passes in: no engine module opens a
+/// log on the disk by itself (`log_view::open`, `open_with_policy`), and every log it builds
+/// names its storage.
+#[test]
+fn the_engine_opens_its_logs_on_the_storage_it_is_given() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let src = ws[BASE].manifest_path.parent().unwrap().join("src");
+    let mut faults = Vec::new();
+    for module in ENGINE_IN_COMMANDS {
+        let mut files = Vec::new();
+        let file = src.join(format!("{module}.rs"));
+        if file.exists() {
+            files.push(file.into_std_path_buf());
+        }
+        let folder = src.join(module);
+        if folder.exists() {
+            rust_files(folder.as_std_path(), &mut files);
+        }
+        for file in files {
+            let name = file
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default();
+            if name.contains("test") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).unwrap();
+            let code = without_test_module(&text);
+            for opener in ["log_view::open(", "log_view::open_with_policy("] {
+                if code.contains(opener) {
+                    faults.push(format!("{module}: {opener}"));
+                }
+            }
+            let mut rest = code;
+            while let Some(at) = rest.find("WalConfig::builder(") {
+                let built = &rest[at..];
+                let end = built.find(".build()").unwrap_or(built.len());
+                if !built[..end].contains(".storage(") {
+                    faults.push(format!("{module}: a log built without its storage"));
+                }
+                rest = &rest[at + 1..];
+            }
+        }
+    }
+    assert!(
+        faults.is_empty(),
+        "the engine opens logs on its own (use engine_ports::LogStorage): {faults:?}"
+    );
+}

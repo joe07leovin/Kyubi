@@ -36,9 +36,7 @@ use crate::style::{self, Stream, Tone};
 pub(crate) fn run(
     config: &Path,
     args: &RunArgs,
-    credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
-    owners: &kyubi_core::KindOwners,
-    clock: &crate::engine_ports::Clock,
+    ports: &crate::engine_ports::Ports,
     registry: &crate::role::Registry,
     build_packages: impl FnOnce(
         &Path,
@@ -46,6 +44,13 @@ pub(crate) fn run(
         kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<ReadServices>,
 ) -> anyhow::Result<()> {
+    let crate::engine_ports::Ports {
+        credentials,
+        owners,
+        clock,
+        storage,
+    } = ports;
+    let credentials = credentials.clone();
     let context = crate::role::Context {
         config: config.to_path_buf(),
         state: None,
@@ -75,7 +80,7 @@ pub(crate) fn run(
         });
     };
     let mut waiting = Some(services);
-    let setup = match prepare_setup(config, args, credentials.clone(), owners, clock) {
+    let setup = match prepare_setup(config, args, credentials.clone(), owners, clock, storage) {
         Ok(setup) => setup,
         // Nothing to read yet, but a role serves (the web front door, for the first run and the
         // set-up form): serve it, and when the set-up gains a source go on into the full run in
@@ -85,9 +90,11 @@ pub(crate) fn run(
             start_services(waiting.take().unwrap_or_default());
             let every = Duration::from_millis(reload_interval(config).get());
             let store = crate::state::store(config);
-            let mut last = crate::run_reload::Snapshot::capture(config, &store, owners).ok();
+            let mut last =
+                crate::run_reload::Snapshot::capture(config, &store, owners, storage).ok();
             let changed = || {
-                let now = crate::run_reload::Snapshot::capture(config, &store, owners).ok();
+                let now =
+                    crate::run_reload::Snapshot::capture(config, &store, owners, storage).ok();
                 let moved = now.is_some() && now != last;
                 if moved {
                     last = now;
@@ -95,7 +102,7 @@ pub(crate) fn run(
                 moved
             };
             match until_sources(&stop, every, changed, || {
-                prepare_setup(config, args, credentials.clone(), owners, clock)
+                prepare_setup(config, args, credentials.clone(), owners, clock, storage)
             }) {
                 Some(setup) => {
                     println!("A source is set up: starting collection.");
@@ -195,6 +202,7 @@ pub(crate) fn prepare_setup(
     credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     owners: &kyubi_core::KindOwners,
     clock: &crate::engine_ports::Clock,
+    storage: &crate::engine_ports::LogStorage,
 ) -> anyhow::Result<Setup> {
     let store = crate::state::store(config);
     if let Some(parent) = store.parent() {
@@ -242,6 +250,7 @@ pub(crate) fn prepare_setup(
         credentials.clone(),
         owners.clone(),
         clock.clone(),
+        storage.clone(),
     )?;
     reload.readiness_timeout = Duration::from_millis(
         args.handover_timeout_ms
@@ -307,6 +316,7 @@ pub(crate) fn prepare_setup(
     let setup = Setup {
         owners: owners.clone(),
         clock: clock.clone(),
+        storage: storage.clone(),
         settings,
         business,
         state_dir: crate::state::dir(config),
@@ -350,6 +360,8 @@ pub(crate) struct Setup {
     owners: kyubi_core::KindOwners,
     /// The wall clock, from the program.
     clock: crate::engine_ports::Clock,
+    /// Where the logs are stored, from the program.
+    storage: crate::engine_ports::LogStorage,
 }
 
 /// What a finished run counted.
@@ -462,6 +474,8 @@ async fn pipeline(
     .site(setup.site.clone())
     .policy(setup.settings.storage)
     .owners(setup.owners.clone())
+    .storage(setup.storage.clone())
+    .clock(crate::engine_ports::log_clock(&setup.clock))
     .max_batch_bytes(if setup.business.is_some() {
         runtime_policy.business_batch_bytes.get()
     } else {
@@ -2069,12 +2083,22 @@ mod hand_over_tests {
         )
         .unwrap();
         let store = crate::state::store(&config);
-        let before =
-            crate::run_reload::Snapshot::capture(&config, &store, &Default::default()).unwrap();
+        let before = crate::run_reload::Snapshot::capture(
+            &config,
+            &store,
+            &Default::default(),
+            &crate::engine_ports::disk(),
+        )
+        .unwrap();
         assert!(
             before
-                == crate::run_reload::Snapshot::capture(&config, &store, &Default::default())
-                    .unwrap()
+                == crate::run_reload::Snapshot::capture(
+                    &config,
+                    &store,
+                    &Default::default(),
+                    &crate::engine_ports::disk()
+                )
+                .unwrap()
         );
         std::fs::write(
             &config,
@@ -2086,8 +2110,13 @@ mod hand_over_tests {
         .unwrap();
         assert!(
             before
-                != crate::run_reload::Snapshot::capture(&config, &store, &Default::default())
-                    .unwrap()
+                != crate::run_reload::Snapshot::capture(
+                    &config,
+                    &store,
+                    &Default::default(),
+                    &crate::engine_ports::disk()
+                )
+                .unwrap()
         );
     }
 }

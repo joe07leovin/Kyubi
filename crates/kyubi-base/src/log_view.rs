@@ -274,10 +274,21 @@ pub fn open_with_policy(
     policy: kyubi_adapter_contract::configuration::StoragePolicy,
     owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<WalReader> {
+    open_on(dir, policy, owners, &crate::engine_ports::disk())
+}
+/// A reader over the given storage: the engine opens its logs on the storage the program
+/// passes in.
+pub fn open_on(
+    dir: &Path,
+    policy: kyubi_adapter_contract::configuration::StoragePolicy,
+    owners: &kyubi_core::KindOwners,
+    storage: &crate::engine_ports::LogStorage,
+) -> anyhow::Result<WalReader> {
     let manifest = manifest_of(dir)?;
     let config = WalConfig::builder(dir, manifest.log, manifest.mode, Arc::new(NoAlarms))
         .policy(policy)
         .owners(owners.clone())
+        .storage(storage.clone())
         .build()?;
     WalReader::open_detached(config).map_err(|e| damaged(dir, &e))
 }
