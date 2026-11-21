@@ -49,7 +49,7 @@ pub fn value(encoding: PayloadEncoding, payload: &[u8]) -> Result<Box<RawValue>,
     let value = text.as_deref().map(serde_json::from_str).transpose()?;
     let shape = Shape {
         encoding: encoding.name(),
-        hex: value.is_none().then(|| hex(payload)),
+        hex: value.is_none().then(|| kyubi_fs::hex::encode(payload)),
         value,
     };
     Ok(RawValue::from_string(serde_json::to_string(&shape)?)?)
@@ -64,7 +64,8 @@ pub fn payload(value: &RawValue) -> Result<(PayloadEncoding, Vec<u8>), Error> {
     let shape: Shape<'_> = serde_json::from_str(value.get())?;
     let encoding = E::from_name(shape.encoding).ok_or(Error::Wire("unknown sample encoding"))?;
     let bytes = match (shape.value, shape.hex) {
-        (None, Some(text)) => unhex(&text)?,
+        (None, Some(text)) => kyubi_fs::hex::decode_lower(&text)
+            .ok_or(Error::Wire("sample hex is not lower-case hex"))?,
         (Some(raw), None) => {
             let text = raw.get();
             let bad = || Error::Wire("sample value does not fit its encoding");
@@ -101,35 +102,6 @@ pub fn payload(value: &RawValue) -> Result<(PayloadEncoding, Vec<u8>), Error> {
         return Err(Error::Wire("sample is not in its exact form"));
     }
     Ok((encoding, bytes))
-}
-
-fn hex(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
-    bytes
-        .iter()
-        .flat_map(|b| [DIGITS[usize::from(b >> 4)], DIGITS[usize::from(b & 15)]])
-        .map(char::from)
-        .collect()
-}
-
-/// Exact bytes of lower-case hex text.
-/// # Errors
-/// Odd length or a character that is not lower-case hex.
-pub fn unhex(text: &str) -> Result<Vec<u8>, Error> {
-    if !text.len().is_multiple_of(2) {
-        return Err(Error::Wire("odd hex length"));
-    }
-    text.as_bytes()
-        .chunks(2)
-        .map(|pair| {
-            let digit = |c: u8| match c {
-                b'0'..=b'9' => Ok(c - b'0'),
-                b'a'..=b'f' => Ok(c - b'a' + 10),
-                _ => Err(Error::Wire("sample hex is not lower-case hex")),
-            };
-            Ok(digit(pair[0])? << 4 | digit(pair[1])?)
-        })
-        .collect()
 }
 
 #[cfg(test)]

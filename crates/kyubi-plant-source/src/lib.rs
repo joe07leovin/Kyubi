@@ -221,15 +221,6 @@ pub fn disconnected<T>(_: T) -> SourceFailure {
 pub fn json<T: serde::Serialize>(value: &T, limit: usize) -> Result<Vec<u8>, SourceFailure> {
     kyubi_process::encode_bounded(value, limit).map_err(|_| SourceFailure::Budget)
 }
-/// Exact binary rendering without numeric interpretation.
-pub fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write;
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for b in bytes {
-        let _ = write!(out, "{b:02x}");
-    }
-    out
-}
 /// One native reading event, retaining device flags and time.
 pub fn reading(
     channel: WireChannel,

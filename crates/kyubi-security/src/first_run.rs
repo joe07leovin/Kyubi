@@ -142,20 +142,6 @@ pub struct FirstRun {
     lock: Mutex<()>,
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn unhex(text: &str) -> Option<Vec<u8>> {
-    if !text.len().is_multiple_of(2) {
-        return None;
-    }
-    text.as_bytes()
-        .chunks(2)
-        .map(|p| u8::from_str_radix(std::str::from_utf8(p).ok()?, 16).ok())
-        .collect()
-}
-
 fn random(bytes: &mut [u8]) -> Result<(), FirstRunError> {
     getrandom::fill(bytes).map_err(|_| FirstRunError::Unavailable)
 }
@@ -281,8 +267,8 @@ impl FirstRun {
             let mut salt = [0_u8; SALT_BYTES];
             random(&mut salt)?;
             state.code = Some(Code {
-                salt: hex(&salt),
-                hash: hex(&code_hash(&salt, &code)),
+                salt: kyubi_fs::hex::encode(&salt),
+                hash: kyubi_fs::hex::encode(&code_hash(&salt, &code)),
                 expires_ms: now_ms.saturating_add(CODE_LIFE_MS),
             });
             state.tries = Tries::default();
@@ -316,8 +302,8 @@ impl FirstRun {
                 state.code = None;
                 return Err(FirstRunError::Expired);
             }
-            let salt = unhex(&waiting.salt).ok_or(FirstRunError::Unavailable)?;
-            let kept = unhex(&waiting.hash).ok_or(FirstRunError::Unavailable)?;
+            let salt = kyubi_fs::hex::decode(&waiting.salt).ok_or(FirstRunError::Unavailable)?;
+            let kept = kyubi_fs::hex::decode(&waiting.hash).ok_or(FirstRunError::Unavailable)?;
             let typed = code.len() <= 32 && code.chars().filter(char::is_ascii_digit).count() == 8;
             if !typed || !bool::from(code_hash(&salt, code).ct_eq(kept.as_slice())) {
                 state.tries.wrong(now_ms);
@@ -339,8 +325,8 @@ impl FirstRun {
             state.tries = Tries::default();
             state.admin = Some(Admin {
                 name: name.clone(),
-                salt: hex(&salt),
-                hash: hex(&hash),
+                salt: kyubi_fs::hex::encode(&salt),
+                hash: kyubi_fs::hex::encode(&hash),
                 rounds: self.rounds.get(),
             });
             Ok(name)
@@ -404,8 +390,8 @@ impl FirstRun {
                 return Err(FirstRunError::Locked);
             }
             let admin = state.admin.clone().ok_or(FirstRunError::NotYet)?;
-            let salt = unhex(&admin.salt).ok_or(FirstRunError::Unavailable)?;
-            let hash = unhex(&admin.hash).ok_or(FirstRunError::Unavailable)?;
+            let salt = kyubi_fs::hex::decode(&admin.salt).ok_or(FirstRunError::Unavailable)?;
+            let hash = kyubi_fs::hex::decode(&admin.hash).ok_or(FirstRunError::Unavailable)?;
             let rounds = NonZeroU32::new(admin.rounds).ok_or(FirstRunError::Unavailable)?;
             let password_ok = password.len() <= PASSWORD_BYTES
                 && ring::pbkdf2::verify(

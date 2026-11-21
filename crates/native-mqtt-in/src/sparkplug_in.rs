@@ -165,10 +165,6 @@ impl std::fmt::Debug for Host {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
 /// JSON text of a metric value; `None` for a value this host cannot represent.
 fn json(value: &V, datatype: u32) -> Option<String> {
     Some(match value {
@@ -185,7 +181,7 @@ fn json(value: &V, datatype: u32) -> Option<String> {
         V::FloatValue(_) | V::DoubleValue(_) => return None,
         V::BooleanValue(v) => v.to_string(),
         V::StringValue(v) => serde_json::to_string(v).ok()?,
-        V::BytesValue(v) => serde_json::to_string(&hex(v)).ok()?,
+        V::BytesValue(v) => serde_json::to_string(&kyubi_fs::hex::encode(v)).ok()?,
         V::TemplateValue(_) => return None,
     })
 }
