@@ -629,6 +629,32 @@
       }
     }
   ],
+  "schema_drafts": [
+    {
+      "elapsed_ms": 400,
+      "problem": null,
+      "provider": null,
+      "sentence": "Name signals for the data lake, dots, snake case",
+      "state": "drafting",
+      "text": null
+    },
+    {
+      "elapsed_ms": 3100,
+      "problem": null,
+      "provider": "claude-sonnet",
+      "sentence": "Name signals for the data lake, dots, snake case",
+      "state": "ready",
+      "text": "id = \"data-lake\"\n"
+    },
+    {
+      "elapsed_ms": 10,
+      "problem": "Not drafted",
+      "provider": null,
+      "sentence": "Open valve V-9",
+      "state": "failed",
+      "text": null
+    }
+  ],
   "schema_queries": [
     {
       "operation": "schemas"

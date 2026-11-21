@@ -532,3 +532,4 @@ export interface SchemaName { readonly name: string; readonly signal: SignalRef 
 export interface SchemaNamesView { readonly schema: SchemaSummary; readonly text: string; readonly page: Page<SchemaName> }
 export interface SignalNamesView { readonly signal: SignalRef; readonly names: readonly { readonly schema: string; readonly name: string | null }[] }
 export type SchemaChange = { readonly change: 'put'; readonly text: string } | { readonly change: 'remove' };
+export interface SchemaDraftView { readonly sentence: string; readonly state: AskState; readonly text: string | null; readonly provider: string | null; readonly elapsed_ms: number; readonly problem: string | null }

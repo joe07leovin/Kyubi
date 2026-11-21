@@ -335,6 +335,11 @@ fn samples() -> serde_json::Value {
             page: Page { items: vec![SchemaName { name: "plants.site_a.vsd_1.output_frequency".into(), signal: SignalRef { source: "plc-1".into(), address: "D:100".into() } }], next: Some(name("plants.site_a.vsd_1.output_frequency")) },
         },
         "signal_names": SignalNamesView { signal: SignalRef { source: "plc-1".into(), address: "D:100".into() }, names: vec![SignalName { schema: "data-lake".into(), name: Some("plants.site_a.vsd_1.output_frequency".into()) }, SignalName { schema: "oee".into(), name: None }] },
+        "schema_drafts": [
+            SchemaDraftView { sentence: "Name signals for the data lake, dots, snake case".into(), state: AskState::Drafting, text: None, provider: None, elapsed_ms: 400, problem: None },
+            SchemaDraftView { sentence: "Name signals for the data lake, dots, snake case".into(), state: AskState::Ready, text: Some("id = \"data-lake\"\n".into()), provider: Some("claude-sonnet".into()), elapsed_ms: 3100, problem: None },
+            SchemaDraftView { sentence: "Open valve V-9".into(), state: AskState::Failed, text: None, provider: None, elapsed_ms: 10, problem: Some("Not drafted".into()) },
+        ],
         "schema_queries": [
             LookQuery::Schemas {},
             LookQuery::Schema { id: name("data-lake"), after: None, limit: NonZeroUsize::MIN },

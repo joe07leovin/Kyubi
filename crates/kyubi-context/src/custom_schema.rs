@@ -210,8 +210,8 @@ fn slots(template: &str) -> Result<Vec<String>, String> {
     Ok(slots)
 }
 
-/// What the model knows about a signal, by field name.
-fn fields(row: &ChannelMapping) -> BTreeMap<String, String> {
+/// What the model knows about a signal, by field name: the slots a template may use.
+pub fn fields(row: &ChannelMapping) -> BTreeMap<String, String> {
     let mut fields = BTreeMap::new();
     fields.insert("device".into(), row.device.to_string());
     fields.insert("address".into(), row.address.to_string());

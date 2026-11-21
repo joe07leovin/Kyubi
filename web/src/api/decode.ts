@@ -1,6 +1,7 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
 import type {
+  SchemaDraftView,
   SchemaName,
   SchemaNamesView,
   SchemaSummary,
@@ -464,3 +465,4 @@ const schemaSummary = object<SchemaSummary>({ id: text, title: text, template: t
 export const schemasView = object<SchemasView>({ view: text, items: list(schemaSummary) });
 export const schemaNamesView = object<SchemaNamesView>({ schema: schemaSummary, text, page: page(object<SchemaName>({ name: text, signal: signalRef })) });
 export const signalNamesView = object<SignalNamesView>({ signal: signalRef, names: list(object({ schema: text, name: nullable(text) })) });
+export const schemaDraftView = object<SchemaDraftView>({ sentence: text, state: oneOf(askStates), text: nullable(text), provider: nullable(text), elapsed_ms: count, problem: nullable(text) });

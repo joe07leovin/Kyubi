@@ -51,4 +51,16 @@ describe('Schemas', () => {
     fireEvent.click(await screen.findByRole('button', { name: t.remove }));
     await waitFor(() => { expect(screen.getByText(en.refused.conflict)).toBeTruthy(); });
   });
+
+  it('drafts a schema by asking and fills the editor with the checked text, saved only by the person', async () => {
+    window.location.hash = '#/model?tab=schemas&schema=new';
+    const ready = contract.schema_drafts[1];
+    const { node, fake } = withEngine({ '/v1/schemas/ask/start': ok({ id: 'schema-draft-1' }), '/v1/schemas/ask/draft': ok(ready) });
+    render(node);
+    fireEvent.change(await screen.findByLabelText(t.ask), { target: { value: ready?.sentence } });
+    fireEvent.click(screen.getByRole('button', { name: t.draft }));
+    expect(await screen.findByText(t.drafted('claude-sonnet'))).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: t.edit })).toHaveProperty('value', ready?.text);
+    expect(fake.calls.some((c) => c.path === '/v1/schemas/review')).toBe(false);
+  });
 });

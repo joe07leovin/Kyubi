@@ -116,7 +116,7 @@ pub fn replay(
 }
 
 /// The confirmed mappings the site's outputs are named from.
-fn confirmed(config: &Path) -> Result<Vec<ChannelMapping>> {
+pub fn confirmed(config: &Path) -> Result<Vec<ChannelMapping>> {
     let channels = crate::workspace::load(config)?;
     let configured = crate::workspace::sources(&channels);
     Ok(crate::mapping_bundle::current(&crate::state::store(config))

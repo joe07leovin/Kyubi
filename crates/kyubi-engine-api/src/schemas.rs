@@ -95,3 +95,22 @@ pub struct SchemaChangeRequest {
     /// The change.
     pub change: SchemaChange,
 }
+
+/// A schema drafted from a sentence: never kept by itself; a person saves it through the
+/// schema change (put) like a typed one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SchemaDraftView {
+    /// The asked sentence.
+    pub sentence: String,
+    /// Drafting, ready (checked) or failed (`problem` says why).
+    pub state: crate::AskState,
+    /// The checked schema file's text, when ready.
+    pub text: Option<String>,
+    /// The provider that drafted it.
+    pub provider: Option<String>,
+    /// Time since the sentence was asked.
+    pub elapsed_ms: u64,
+    /// Why there is no checked draft.
+    pub problem: Option<String>,
+}

@@ -3077,6 +3077,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "clap",
+ "kyubi-ask",
  "kyubi-base",
  "kyubi-command-contract",
  "kyubi-config",

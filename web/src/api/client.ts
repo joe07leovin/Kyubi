@@ -3,6 +3,7 @@
 import * as d from './decode';
 import type {
   SchemaChange,
+  SchemaDraftView,
   SchemaNamesView,
   SchemasView,
   SignalNamesView,
@@ -193,6 +194,15 @@ export class Client {
   /** One signal's name in every schema. */
   signalNames(ref: SignalRef, signal: AbortSignal | null = null): Promise<SignalNamesView> {
     return this.look({ operation: 'signal_names', signal: ref }, d.signalNamesView, signal);
+  }
+
+  /** Draft a schema from a sentence; the draft is kept only when a person saves it. */
+  askSchemaStart(sentence: string): Promise<JobHandle> {
+    return this.call('/v1/schemas/ask/start', { sentence }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  askSchemaDraft(job: string, signal: AbortSignal | null = null): Promise<SchemaDraftView> {
+    return this.call('/v1/schemas/ask/draft', { id: job }, (v) => d.decode(d.schemaDraftView, v), signal);
   }
 
   /** Review adding, editing or removing a schema on the schemas view it was made on. */

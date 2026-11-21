@@ -48,6 +48,8 @@ pub struct Engine {
     pub move_data: Option<Arc<dyn MoveData>>,
     /// Reviewed schema changes (`/v1/schemas/*`), under the context group's rights.
     pub schemas: Option<Arc<dyn kyubi_engine_api::Schemas>>,
+    /// Drafting a schema from a sentence (`/v1/schemas/ask/*`); a draft is never kept by itself.
+    pub ask_schemas: Option<Arc<dyn kyubi_engine_api::AskSchemas>>,
     /// Reviewed rule changes (`/v1/rules/*`), under the context group's rights.
     pub rules: Option<Arc<dyn kyubi_engine_api::Rules>>,
     /// Drafting rules from a sentence (Ask); a draft never runs.
@@ -387,6 +389,9 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
             return Ok((Group::Context, Phase::Review));
         }
         ("/v1/ask/keep", &Method::POST) => return Ok((Group::Context, Phase::Apply)),
+        ("/v1/schemas/ask/start" | "/v1/schemas/ask/draft", &Method::POST) => {
+            return Ok((Group::Context, Phase::Review));
+        }
         _ => {}
     }
     let parts: Vec<_> = path.split('/').collect();
@@ -634,6 +639,21 @@ async fn dispatch(
             .await
             .map(Reply::LinkAdmin);
     }
+    if let Some(step) = path.strip_prefix("/v1/schemas/ask/") {
+        let ask = shared
+            .engine
+            .ask_schemas
+            .as_ref()
+            .ok_or(Error::Unsupported)?;
+        return match step {
+            "start" => ask.start(caller, decode(&bytes)?).await.map(Reply::Job),
+            "draft" => ask
+                .draft(caller, &decode(&bytes)?)
+                .await
+                .map(|d| Reply::SchemaDraft(Box::new(d))),
+            _ => Err(Error::NotFound),
+        };
+    }
     if let Some(step) = path.strip_prefix("/v1/ask/") {
         let ask = shared.engine.ask.as_ref().ok_or(Error::Unsupported)?;
         return match step {
@@ -877,8 +897,15 @@ mod schema_routes {
             "/v1/schemas/inspect",
             "/v1/schemas/../context/apply",
             "/v1/schemas/review/x",
+            "/v1/schemas/ask/keep",
         ] {
             assert!(route(refused, &Method::POST).is_err(), "{refused}");
+        }
+        for step in ["/v1/schemas/ask/start", "/v1/schemas/ask/draft"] {
+            assert_eq!(
+                route(step, &Method::POST),
+                Ok((Group::Context, Phase::Review))
+            );
         }
     }
 }

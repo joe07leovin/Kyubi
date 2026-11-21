@@ -80,6 +80,15 @@ change_port!(
     RuleChangeRequest,
     "Rule changes (pause, resume, send, discard, restore, offer), each on the view it was made on; the person who asked for a version cannot approve it alone."
 );
+/// Drafting a schema from a sentence; the draft is checked against the model but kept only
+/// when a person saves it through the schema change.
+#[async_trait]
+pub trait AskSchemas: Send + Sync {
+    /// Start drafting; the handle is the caller's alone.
+    async fn start(&self, caller: &Caller, sentence: AskSentence) -> Result<JobHandle, Error>;
+    /// The draft as it stands.
+    async fn draft(&self, caller: &Caller, job: &JobHandle) -> Result<SchemaDraftView, Error>;
+}
 /// Shared progress belongs to the engine, not an HTTP connection/session.
 #[async_trait]
 pub trait Jobs: Send + Sync {
