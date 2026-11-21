@@ -101,6 +101,7 @@ pub struct Pinned {
     credentials: Option<Arc<dyn CredentialProvider>>,
     metrics: Option<Arc<crate::ops_metrics::Metrics>>,
     policy: kyubi_core::configuration::PublishingPolicy,
+    owners: kyubi_core::KindOwners,
 }
 impl Pinned {
     /// Pin the destinations, channels and mappings of a configuration.
@@ -110,6 +111,7 @@ impl Pinned {
         configured: &[SourceChannel],
         edge: &EdgeId,
         path: &Path,
+        owners: &kyubi_core::KindOwners,
     ) -> Result<Self> {
         let mappings = crate::mapping_bundle::current(&crate::state::store(path))
             .and_then(|b| crate::log_view::mappings_at(&b.mapping, channels, configured))?;
@@ -124,6 +126,7 @@ impl Pinned {
             credentials: None,
             metrics: None,
             policy: Default::default(),
+            owners: owners.clone(),
         })
     }
     /// Keep delivery positions in this folder.
@@ -210,6 +213,7 @@ impl Pinned {
                 &root,
                 mappings.clone(),
                 admission.clone(),
+                &self.owners,
             )?;
             bound = bound.max(
                 Duration::from_millis(policy.ack_timeout_ms.get())
@@ -320,6 +324,7 @@ pub(crate) fn host(
     root: &Path,
     mappings: Vec<MappingRow>,
     admission: Arc<kyubi_process::Admission>,
+    owners: &kyubi_core::KindOwners,
 ) -> Result<(kyubi_sink_process::Host, DeliveryPolicy)> {
     let manifest = &launch.package.manifest;
     ensure!(
@@ -388,6 +393,7 @@ pub(crate) fn host(
         },
         &ceiling,
         admission,
+        owners,
     )?;
     Ok((host, delivery))
 }
@@ -569,6 +575,7 @@ pub(crate) fn resend_command(
     config: &Path,
     destination: &str,
     credentials: Arc<dyn CredentialProvider>,
+    owners: &kyubi_core::KindOwners,
 ) -> Result<()> {
     let channels = crate::workspace::load(config)?;
     let edge = channels.edge_id(None)?;
@@ -582,6 +589,7 @@ pub(crate) fn resend_command(
         &crate::workspace::sources(&channels),
         &edge,
         config,
+        owners,
     )?
     .with_credentials(credentials)?
     .build()?;

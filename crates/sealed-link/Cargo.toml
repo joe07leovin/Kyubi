@@ -10,6 +10,7 @@ package = true
 [dependencies]
 kyubi-core.workspace = true
 kyubi-engine-api.workspace = true
+kyubi-sink-context.workspace = true
 kyubi-sink-process.workspace = true
 kyubi-process.workspace = true
 kyubi-security.workspace = true

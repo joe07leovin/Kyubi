@@ -1,6 +1,6 @@
 //! Layout spelling is independent of confirmed context and transport identity.
 #![allow(clippy::unwrap_used)]
-use kyubi_sink_process::context_publication::Layout;
+use kyubi_sink_context::publication::Layout;
 #[test]
 fn every_asset_has_one_stable_key_and_only_confirmed_rows() {
     let layout = Layout::load("layout.toml").unwrap();

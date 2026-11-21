@@ -3,8 +3,8 @@
     reason = "Fixture construction deliberately panics on invalid test data"
 )]
 //! Independent codec vectors and malformed references for business execution.
-use kyubi_business::business::{IdentityPart, Revision};
 use kyubi_business::business_execution::*;
+use kyubi_core::submission::{IdentityPart, Revision};
 use kyubi_core::{
     ActorId, Chain, EdgeId, Envelope, Hash32, LogId, LogKind, Record, RecordRef, SeqId, TimestampMs,
 };

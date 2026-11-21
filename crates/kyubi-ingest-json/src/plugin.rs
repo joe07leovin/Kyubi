@@ -1,6 +1,6 @@
 //! Read-only versioned plugin exchange, independent of implementation language.
 pub mod read;
-use kyubi_business::business::IdentityPart;
+use kyubi_core::submission::IdentityPart;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

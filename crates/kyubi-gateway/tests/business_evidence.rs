@@ -86,7 +86,7 @@ async fn exact_durable_source_is_required_instead_of_a_caller_supplied_payload()
             .is_err()
     );
     let mut foreign = target();
-    foreign.external_id = kyubi_business::business::IdentityPart::new("other-order").unwrap();
+    foreign.external_id = kyubi_core::submission::IdentityPart::new("other-order").unwrap();
     assert!(
         BusinessEvidenceReader::new(reader.clone(), foreign, Hash32::from_bytes([0; 32]))
             .unwrap()

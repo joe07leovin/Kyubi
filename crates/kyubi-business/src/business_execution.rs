@@ -1,7 +1,7 @@
 //! Durable business execution evidence; vendor behavior stays in its adapter.
-use crate::business::{IdentityPart, Revision};
 use crate::business_action::BusinessActionObservation;
 use kyubi_command_contract::command::identity_valid;
+use kyubi_core::submission::{IdentityPart, Revision};
 use kyubi_core::{ActorId, DecodeError, Hash32, LogKind, RecordRef, TimestampMs, ValueError};
 use kyubi_core::{Decoder, Encoder};
 

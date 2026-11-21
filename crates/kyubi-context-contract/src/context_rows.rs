@@ -520,6 +520,16 @@ fn read_fields(d: &mut Decoder<'_>) -> Result<BTreeMap<String, Option<String>>, 
 
 impl kyubi_core::RecordKind for Snapshot {
     const NAMES: &'static [&'static str] = &["ContextSnapshot"];
+    /// A sink takes context snapshots only when it declares the context capability and speaks
+    /// this version; a legacy sink never sees them (they are withheld, the rest is delivered).
+    /// Its rendering depends on the package's data and settings, so the host keeps a revision.
+    const GATE: Option<kyubi_core::DeliveryGate> = Some(kyubi_core::DeliveryGate {
+        capability: "context",
+        label: LABEL,
+        version: VERSION,
+        undeclared: kyubi_core::Undeclared::Withhold,
+        revisioned: true,
+    });
     fn encode_body(&self, enc: &mut Encoder) {
         self.encode(enc);
     }

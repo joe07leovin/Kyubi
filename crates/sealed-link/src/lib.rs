@@ -129,7 +129,7 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         compatibility()?,
     )
     .map_err(Error::Document)?;
-    kyubi_sink_process::package::enable_context(&mut manifest).map_err(Error::Document)?;
+    kyubi_sink_context::enable(&mut manifest).map_err(Error::Document)?;
     Ok(manifest)
 }
 fn setting<'a>(settings: &'a SetupDraft, key: &str) -> Result<&'a str, Error> {
@@ -318,8 +318,8 @@ fn policy_material() -> Result<NonZeroUsize, Error> {
 }
 #[async_trait]
 impl Backend for Native {
-    fn context_capable(&self) -> bool {
-        true
+    fn speaks(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        kyubi_sink_context::speaks()
     }
     fn peer_versions(&self) -> Vec<PeerVersion> {
         self.peers.clone()

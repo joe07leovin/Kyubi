@@ -45,7 +45,7 @@ const FEATURE_USES: &[(&str, &str)] = &[
 ];
 
 /// Core modules that are the contract and stay (design, Groups: "core (stays)").
-const CORE_CONTRACT_MODULES: [&str; 18] = [
+const CORE_CONTRACT_MODULES: [&str; 19] = [
     "alarm",
     "chain",
     "channel",
@@ -61,6 +61,7 @@ const CORE_CONTRACT_MODULES: [&str; 18] = [
     "ports",
     "reading",
     "record",
+    "submission",
     "testing",
     "time",
     "translation",
@@ -160,6 +161,8 @@ const NAMES: &str = "kyubi-names";
 const BENCH: &str = "kyubi-context-bench";
 const SINK: &str = "kyubi-sink-process";
 const SINK_DATA: &str = "kyubi-sql-sink";
+/// The context capability for delivery packages (declaration, versions, context documents).
+const SINK_CONTEXT: &str = "kyubi-sink-context";
 const PLANT_SOURCE: &str = "kyubi-plant-source";
 const PUSH_SOURCE: &str = "kyubi-push-source";
 const COMMAND: &str = "kyubi-command";
@@ -416,6 +419,7 @@ fn workspace_has_the_expected_crates() {
             &BENCH,
             &SINK,
             &SINK_DATA,
+            &SINK_CONTEXT,
             &PLANT_SOURCE,
             &PUSH_SOURCE,
             &PROTOCOL,
@@ -518,7 +522,12 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
         }
         if adapter == "kyubi-mqtt" {
             // Broker certificate files go through the shared bounded reader.
-            allowed.extend([PROCESS.into(), SINK.into(), SECURITY.into()]);
+            allowed.extend([
+                PROCESS.into(),
+                SINK.into(),
+                SINK_CONTEXT.into(),
+                SECURITY.into(),
+            ]);
         }
         if matches!(adapter, "kyubi-fins" | "kyubi-iec104") {
             allowed.extend(["kyubi-source-process".into(), FS.into()]);
@@ -527,7 +536,7 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
             allowed.insert(SECURITY.into());
         }
         if adapter == "kyubi-kafka" {
-            allowed.insert(SINK.into());
+            allowed.extend([SINK.into(), SINK_CONTEXT.into()]);
         }
         assert!(
             deps.is_subset(&allowed),
@@ -556,6 +565,7 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             "kyubi-source-process",
             SINK,
             SINK_DATA,
+            SINK_CONTEXT,
             PLANT_SOURCE,
             PUSH_SOURCE,
             // The gateway's write port and package pipe, for write and intake packages.
@@ -1479,4 +1489,96 @@ fn no_crate_re_exports_another_workspace_crate() {
         gone.is_empty(),
         "{gone:?} no longer re-exported: remove them from KNOWN_REEXPORTS in the same commit"
     );
+}
+
+/// Infrastructure: the hosts and leaf utilities every feature runs on. They name no feature:
+/// no feature crate in their normal dependencies (test-support-only ones count as tests).
+const INFRASTRUCTURE_HOSTS: [&str; 11] = [
+    FS,
+    "kyubi-wal",
+    PROCESS,
+    CONFIG,
+    SECURITY,
+    PROTOCOL,
+    SINK,
+    "kyubi-source-process",
+    PLANT_SOURCE,
+    PUSH_SOURCE,
+    "kyubi-http-sink",
+];
+
+/// Adapter-side crates that speak a feature's contract as their output format or input: (crate,
+/// contract). Nothing else on the adapter side names a feature crate. May only shrink.
+const SPOKEN_CONTRACTS: &[(&str, &str)] = &[
+    // Outputs render sealed context and gap recovery records (reviewer: their contract).
+    ("kyubi-kafka", "kyubi-context-contract"),
+    ("kyubi-mqtt", "kyubi-context-contract"),
+    ("kyubi-mqtt", "kyubi-history-contract"),
+    ("kyubi-sql-sink", "kyubi-context-contract"),
+    ("kyubi-sink-context", "kyubi-context-contract"),
+    // The OPC UA source recovers gaps by the history contract's planning rules.
+    ("kyubi-connectors", "kyubi-history-contract"),
+    // A write package executes commands: the command contract is its input.
+    ("kyubi-opcua-write", "kyubi-command-contract"),
+    // The mapping screens show resolved context.
+    ("kyubi-tui", "kyubi-context-contract"),
+    // Business packages: the submission wire builds the business observation record through the
+    // business ingest port, and the business template declares its business presentation
+    // section. kyubi-business holds only business types and record kinds (its runtime is in
+    // kyubi-base and kyubi-command); the generic submission primitives are the core's.
+    ("kyubi-ingest-json", "kyubi-business"),
+    ("template-business", "kyubi-business"),
+];
+
+/// The adapter side: native packages, installed packages and the adapter crates.
+fn adapter_side(name: &str, package: &Package) -> bool {
+    name.starts_with("native-")
+        || installed_package(package)
+        || (ADAPTERS.contains(&name) && name != "kyubi-wal")
+        || matches!(name, SINK_DATA | SINK_CONTEXT)
+}
+
+fn feature_crates() -> BTreeSet<&'static str> {
+    CORE_FAMILY
+        .iter()
+        .filter(|(_, tier)| *tier == Tier::Feature)
+        .map(|(name, _)| *name)
+        .collect()
+}
+
+/// Adapters depend only on the core (and its contract tier), never on a feature crate, except
+/// the contracts listed as spoken; infrastructure depends on no feature crate at all.
+#[test]
+fn adapters_and_infrastructure_depend_on_no_feature_crate() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let features = feature_crates();
+    let mut faults = Vec::new();
+    for (name, package) in &ws {
+        let infrastructure = INFRASTRUCTURE_HOSTS.contains(&name.as_str());
+        if !infrastructure && !adapter_side(name, package) {
+            continue;
+        }
+        for dependency in raw_workspace_deps(package, &ws) {
+            if !features.contains(dependency.as_str()) {
+                continue;
+            }
+            let spoken = SPOKEN_CONTRACTS
+                .iter()
+                .any(|(user, contract)| user == name && *contract == dependency);
+            if infrastructure || !spoken {
+                faults.push(format!("{name} -> {dependency}"));
+            }
+        }
+    }
+    assert!(
+        faults.is_empty(),
+        "adapter or infrastructure crates depend on feature crates: {faults:?}"
+    );
+    for (user, contract) in SPOKEN_CONTRACTS {
+        assert!(
+            raw_workspace_deps(ws[*user], &ws).contains(*contract),
+            "{user} no longer depends on {contract}: remove it from SPOKEN_CONTRACTS"
+        );
+    }
 }

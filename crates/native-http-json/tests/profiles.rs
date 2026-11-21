@@ -3,7 +3,7 @@
 //! login with a returned server, POST bodies, refusals and citations.
 mod common;
 use common::{Rig, read_json};
-use kyubi_business::business::Revision;
+use kyubi_core::submission::Revision;
 use kyubi_ingest_json::traversal::TraversalError;
 use native_http_json::{Profile, RestSettings, host, simulator};
 use serde_json::{Value, json};

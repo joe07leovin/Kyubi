@@ -188,7 +188,7 @@ async fn broker_outage_keeps_the_declared_window_outstanding_until_confirmation(
 /// again on every retry while the acknowledged position stays where it was.
 #[tokio::test]
 async fn a_missing_context_topic_fails_the_batch_at_once_and_sends_nothing() {
-    let stream = kyubi_sink_process::context_publication::Layout::load("layout.toml")
+    let stream = kyubi_sink_context::publication::Layout::load("layout.toml")
         .unwrap()
         .stream;
     let cluster = MockCluster::new(1).unwrap();

@@ -19,6 +19,7 @@ kyubi-history-contract.workspace = true
 kyubi-context-contract.workspace = true
 bytes.workspace = true
 kyubi-context.workspace = true
+kyubi-sink-context.workspace = true
 kyubi-sink-process.workspace = true
 kyubi-process.workspace = true
 rusqlite.workspace = true

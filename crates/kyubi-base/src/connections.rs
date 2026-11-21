@@ -505,7 +505,7 @@ pub async fn probe(
                 if launch.connection.enabled {
                     let id=launch.connection.id.clone();
                     let root=std::path::absolute(crate::state::dir(config).join(crate::run_kokonoe::DIR))?;
-                    let (host,_)=crate::run_kokonoe::host(&edge,launch,credentials,&root,vec![],admission.clone())?;
+                    let (host,_)=crate::run_kokonoe::host(&edge,launch,credentials,&root,vec![],admission.clone(),owners)?;
                     host.validate().await?;
                     println!("Destination {id}: settings valid, not connected; no records delivered or progress changed.");
                 }

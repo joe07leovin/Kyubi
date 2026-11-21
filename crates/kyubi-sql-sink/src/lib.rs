@@ -315,7 +315,7 @@ impl Documents<'_> {
             .sql_plan()?
             .is_some_and(|p| p.context_prepare.is_some())
         {
-            kyubi_sink_process::package::enable_context(&mut manifest)?;
+            kyubi_sink_context::enable(&mut manifest)?;
         }
         Ok(manifest)
     }
@@ -378,8 +378,8 @@ impl<'a, D> Sql<'a, D> {
 }
 #[async_trait]
 impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
-    fn context_capable(&self) -> bool {
-        if let Some(plan) = &self.profile {
+    fn speaks(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        let renders_context = if let Some(plan) = &self.profile {
             plan.context_prepare.is_some()
         } else {
             self.documents
@@ -387,6 +387,11 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
                 .ok()
                 .flatten()
                 .is_some_and(|p| p.context_prepare.is_some())
+        };
+        if renders_context {
+            kyubi_sink_context::speaks()
+        } else {
+            Vec::new()
         }
     }
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {

@@ -3,40 +3,11 @@
 //! Submission hashes identify external revisions/content; canonical WAL
 //! envelopes additionally seal receipt and configuration attribution.
 use kyubi_core::Hash32;
+use kyubi_core::submission::{
+    DeliveryKey, IdentityPart, MAX_PAYLOAD_BYTES, Operation, PayloadKind, Revision,
+    SubmissionError, content_digest, frame, payload_digest,
+};
 use sha2::{Digest, Sha256};
-
-/// Maximum submitted entity size, in bytes.
-pub const MAX_PAYLOAD_BYTES: usize = 1_048_576;
-
-/// Validated, case-sensitive external identity component; never normalized.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct IdentityPart(String);
-impl IdentityPart {
-    /// Accepts 1–512 UTF-8 bytes without control characters.
-    ///
-    /// # Errors
-    /// The identity part is empty, exceeds 512 UTF-8 bytes, or contains control characters.
-    pub fn new(value: impl Into<String>) -> Result<Self, BusinessError> {
-        let value = value.into();
-        if value.is_empty() || value.len() > 512 || value.chars().any(char::is_control) {
-            return Err(BusinessError::Identity);
-        }
-        Ok(Self(value))
-    }
-    /// Exact external spelling.
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-/// Explicit source revision strategy; native and digest namespaces cannot collide.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum Revision {
-    /// Opaque vendor revision/change ID.
-    Native(IdentityPart),
-    /// Snapshot fallback: SHA-256 of exact submitted entity bytes.
-    Content(Hash32),
-}
 
 /// Scope separates datasets even when vendors reuse their IDs.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -77,61 +48,6 @@ impl ObservationIdentity {
         }
         Hash32::from_bytes(hash.finalize().into())
     }
-}
-fn frame(hash: &mut Sha256, bytes: &[u8]) {
-    hash.update((bytes.len() as u64).to_be_bytes());
-    hash.update(bytes);
-}
-
-/// Only explicit source deletion evidence can use Deleted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Operation {
-    /// Observed object representation.
-    Upsert,
-    /// Source supplied an explicit deletion/tombstone.
-    Deleted,
-}
-/// Encoding of exact submitted entity bytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PayloadKind {
-    /// UTF-8 JSON, syntax validated by the wire adapter.
-    Json,
-    /// Opaque bytes.
-    Bytes,
-}
-/// Hash exact payload bytes for snapshot revision fallback.
-///
-/// # Errors
-/// The payload exceeds the fixed representation byte limit.
-pub fn payload_digest(payload: &[u8]) -> Result<Hash32, BusinessError> {
-    if payload.len() > MAX_PAYLOAD_BYTES {
-        return Err(BusinessError::PayloadTooLarge);
-    }
-    Ok(Hash32::from_bytes(Sha256::digest(payload).into()))
-}
-/// Submission-content hash; receipt/config metadata do not create a revision.
-/// Source update time is advisory metadata and likewise excluded.
-///
-/// # Errors
-/// The payload exceeds the fixed representation byte limit.
-pub fn content_digest(
-    operation: Operation,
-    kind: PayloadKind,
-    payload: &[u8],
-) -> Result<Hash32, BusinessError> {
-    payload_digest(payload)?;
-    let mut hash = Sha256::new();
-    hash.update(b"\x73elvedge/business-content/v1\0");
-    hash.update([match operation {
-        Operation::Upsert => 0,
-        Operation::Deleted => 1,
-    }]);
-    hash.update([match kind {
-        PayloadKind::Json => 0,
-        PayloadKind::Bytes => 1,
-    }]);
-    frame(&mut hash, payload);
-    Ok(Hash32::from_bytes(hash.finalize().into()))
 }
 /// Domain decision; persistence adapters supply existing durable content only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -180,14 +96,6 @@ pub struct Capabilities {
     pub native_revisions: bool,
     /// Vendor guarantees stable ordering across this traversal.
     pub stable_order: bool,
-}
-/// Expected identity and content of one outbox submission.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct DeliveryKey {
-    /// Scoped identity digest.
-    pub identity: Hash32,
-    /// Content digest expected in the durable receipt.
-    pub content: Hash32,
 }
 /// Bounded page completion gate. A receipt is trusted only after the adapter
 /// verifies a durable ingress response; this type cannot establish durability.
@@ -272,6 +180,15 @@ pub enum BusinessError {
     /// Submitted entity exceeds admission limit.
     #[error("business payload exceeds 1048576 bytes")]
     PayloadTooLarge,
+}
+
+impl From<SubmissionError> for BusinessError {
+    fn from(error: SubmissionError) -> Self {
+        match error {
+            SubmissionError::Identity => Self::Identity,
+            SubmissionError::PayloadTooLarge => Self::PayloadTooLarge,
+        }
+    }
 }
 
 kyubi_core::record_kind!(BusinessObservation, "BusinessObservation");

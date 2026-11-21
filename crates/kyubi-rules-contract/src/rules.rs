@@ -817,6 +817,15 @@ impl kyubi_core::RecordKind for RulesRecord {
         "SettingsRevision",
         "RulesPackRevision",
     ];
+    /// A sink takes rules records only when it declares the rules capability and speaks this
+    /// version; otherwise the delivery is refused (and a rules log is not opened).
+    const GATE: Option<kyubi_core::DeliveryGate> = Some(kyubi_core::DeliveryGate {
+        capability: "rules",
+        label: LABEL,
+        version: VERSION,
+        undeclared: kyubi_core::Undeclared::Refuse,
+        revisioned: false,
+    });
     fn name(&self) -> &'static str {
         self.kind()
     }

@@ -1,8 +1,9 @@
 //! Business ingress composition: bounded requests go to the existing raw writer.
 use anyhow::{Result, anyhow, ensure};
 use kyubi_business::business::{
-    BusinessIngest, BusinessObservation, DeliveryKey, DurableIndex, DurableReceipt, IngestError,
+    BusinessIngest, BusinessObservation, DurableIndex, DurableReceipt, IngestError,
 };
+use kyubi_core::submission::DeliveryKey;
 use kyubi_core::{LogReplay, Record, SeqId};
 use kyubi_wal::{Sealing, WalWriter};
 use std::{path::Path, sync::Arc};
@@ -437,7 +438,7 @@ mod tests {
         let (ack, receipt) = oneshot::channel();
         let mut conflict = observation();
         conflict.payload = b"{}".to_vec();
-        conflict.content_digest = kyubi_business::business::content_digest(
+        conflict.content_digest = kyubi_core::submission::content_digest(
             conflict.operation,
             conflict.payload_kind,
             &conflict.payload,

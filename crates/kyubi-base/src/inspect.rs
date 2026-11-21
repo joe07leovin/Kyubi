@@ -465,7 +465,7 @@ fn preview_declared(
         && let Some(business) = &mut evidence.business
     {
         business.resource = resource.label.clone();
-        if observation.payload_kind == kyubi_business::business::PayloadKind::Json
+        if observation.payload_kind == kyubi_core::submission::PayloadKind::Json
             && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&observation.payload)
         {
             let field = |pointer: &str| {
@@ -653,7 +653,7 @@ fn preview_with_policy(
                     resource: r.identity.entity_kind.as_str().into(),
                     label: r.identity.external_id.as_str().into(),
                     status: None,
-                    deleted: r.operation == kyubi_business::business::Operation::Deleted,
+                    deleted: r.operation == kyubi_core::submission::Operation::Deleted,
                 };
                 e.summary = format!(
                     "business {}/{} {}",
@@ -661,7 +661,7 @@ fn preview_with_policy(
                     r.identity.instance.as_str(),
                     r.identity.external_id.as_str()
                 );
-                if r.payload_kind == kyubi_business::business::PayloadKind::Json
+                if r.payload_kind == kyubi_core::submission::PayloadKind::Json
                     && let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&r.payload)
                 {
                     structured_fields(&payload, policy, &mut structured);

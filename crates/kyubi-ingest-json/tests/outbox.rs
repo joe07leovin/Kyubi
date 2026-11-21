@@ -1,6 +1,6 @@
 //! Disposable native/Python recovery tests. No production database is opened.
 #![allow(clippy::unwrap_used)]
-use kyubi_business::business::DeliveryKey;
+use kyubi_core::submission::DeliveryKey;
 use kyubi_ingest_json::outbox::{Outbox, OutboxError, OutboxLimits};
 use serde_json::json;
 use std::{num::NonZeroUsize, path::Path, process::Command};

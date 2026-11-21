@@ -189,6 +189,7 @@ pub(crate) fn run_command(
         &kyubi_base::workspace::sources(&channels),
         &edge,
         config,
+        owners,
     )?
     .with_credentials(credentials)?
     .with_policy(policy.publishing)

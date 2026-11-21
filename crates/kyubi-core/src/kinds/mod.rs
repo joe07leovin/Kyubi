@@ -194,6 +194,10 @@ pub trait RecordKind: Sized {
     /// The body is malformed or its version is not readable.
     fn decode_body(name: &str, version: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError>;
 
+    /// What a delivery host needs before it hands this type's records to a sink; `None` when
+    /// every sink takes them.
+    const GATE: Option<DeliveryGate> = None;
+
     /// The kind this value is sealed as.
     ///
     /// # Errors
@@ -214,6 +218,42 @@ pub trait KindOwner: Send + Sync {
     /// # Errors
     /// `bytes` does not start with a body of `kind`.
     fn body_len(&self, kind: &Kind, bytes: &[u8]) -> Result<usize, DecodeError>;
+
+    /// What a delivery host needs before it hands these kinds to a sink, as data.
+    fn gate(&self) -> Option<DeliveryGate> {
+        None
+    }
+
+    /// The logs these kinds are listed for in the kinds table (empty when none is named).
+    fn logs(&self) -> Vec<&'static str> {
+        Vec::new()
+    }
+}
+
+/// What a delivery host needs before it hands a kind to a sink, given by the kind's owner: the
+/// host never names a feature, it reads this from the owners it is passed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeliveryGate {
+    /// The sink capability that must be declared, by its manifest name (for example "rules").
+    pub capability: &'static str,
+    /// The version label a sink declaring the capability must speak.
+    pub label: &'static str,
+    /// The version of that label this build writes.
+    pub version: &'static str,
+    /// What the host does with the record when the sink does not declare the capability.
+    pub undeclared: Undeclared,
+    /// Whether the sink's output of these records depends on its package data and settings,
+    /// so the host keeps a revision of them.
+    pub revisioned: bool,
+}
+
+/// What a delivery host does with a gated record for a sink that does not declare its capability.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Undeclared {
+    /// The delivery is refused, and a log that holds only such kinds is not opened.
+    Refuse,
+    /// The record is withheld from that sink; the records around it are delivered.
+    Withhold,
 }
 
 /// The owners a composition root passes to its log readers, built once per process.
@@ -239,6 +279,21 @@ impl<T: RecordKind> KindOwner for Owner<T> {
         let mut dec = Decoder::new(bytes);
         T::decode_body(kind.name().unwrap_or_default(), version, &mut dec)?;
         Ok(dec.position())
+    }
+
+    fn gate(&self) -> Option<DeliveryGate> {
+        T::GATE
+    }
+
+    fn logs(&self) -> Vec<&'static str> {
+        let mut logs: Vec<&'static str> = TABLE
+            .iter()
+            .filter(|row| T::NAMES.contains(&row.1))
+            .flat_map(|row| row.3.iter().copied())
+            .collect();
+        logs.sort_unstable();
+        logs.dedup();
+        logs
     }
 }
 

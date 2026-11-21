@@ -16,9 +16,10 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 /// Small destination-specific lifecycle. No command execution or WAL append exists.
 #[async_trait]
 pub trait Backend: Send {
-    /// Implemented neutral context representation; legacy backends opt out.
-    fn context_capable(&self) -> bool {
-        false
+    /// Versions of the sealed evidence this backend renders (for example context rows),
+    /// reported with the peer versions; legacy backends render none.
+    fn speaks(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        Vec::new()
     }
     /// Versions observed after successful connect, never guessed release numbers.
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
@@ -107,12 +108,7 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                 Operation::PeerVersions {} if opened => Ok(Outcome::PeerVersions {
                     versions: {
                         let mut versions = backend.peer_versions();
-                        if backend.context_capable() {
-                            versions.push(kyubi_core::adapter_versions::PeerVersion {
-                                label: kyubi_context_contract::context_rows::LABEL.into(),
-                                version: Some(kyubi_context_contract::context_rows::VERSION.into()),
-                            });
-                        }
+                        versions.extend(backend.speaks());
                         versions
                     },
                 }),

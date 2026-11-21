@@ -1,6 +1,6 @@
 //! One layout-owned keyed context document per asset, shared by broker packages.
-use crate::Error;
 use kyubi_core::{Envelope, LogId};
+use kyubi_sink_process::Error;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,7 +38,7 @@ struct Document {
 impl Layout {
     /// Read the same pinned publication document used by value publishers.
     pub fn load(key: &str) -> Result<Self, Error> {
-        let doc: Document = crate::data::toml(
+        let doc: Document = kyubi_process::data::toml(
             key,
             if key == "layout.toml" {
                 include_str!("../../../config/publication-layout.toml")

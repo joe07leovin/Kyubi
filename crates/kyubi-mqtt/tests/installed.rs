@@ -441,7 +441,7 @@ async fn both_faces_confirm_context_before_advancing_and_rebirth_never_regresses
             }
         }
         let point = kyubi_context_contract::testing::channel().id().to_string();
-        let layout = kyubi_sink_process::context_publication::Layout::load("layout.toml").unwrap();
+        let layout = kyubi_sink_context::publication::Layout::load("layout.toml").unwrap();
         let identity = &layout.keys["point_identity"];
         let joined=messages.iter().filter(|(topic,_,_)|!topic.starts_with(&layout.root)).any(|(_,body,_)|match format {
             Format::Json=>serde_json::from_slice::<serde_json::Value>(body).ok().is_some_and(|v|v.get(identity).and_then(serde_json::Value::as_str)==Some(point.as_str())),

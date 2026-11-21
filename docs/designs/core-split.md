@@ -47,13 +47,13 @@ Groups (module -> crate). Names of the new crates are the builder's, neutral, `k
 
 | Group | Modules |
 |---|---|
-| core (stays) | id, time, channel, reading, record (header only), envelope, log, event, gap, measurement, error, encoding, chain, ports, translation, testing, kinds, alarm (the minimal damage report the core's own `AlarmSink` port carries; rule alarms with states, shifts and acknowledgement belong to the rules crate, never here) |
+| core (stays) | id, time, channel, reading, record (header only), envelope, log, event, gap, measurement, error, encoding, chain, ports, translation, testing, kinds, submission (identity and delivery primitives of submitted entities, shared by business adapters and the host: identity part, revision, delivery key, payload and content digests), alarm (the minimal damage report the core's own `AlarmSink` port carries; rule alarms with states, shifts and acknowledgement belong to the rules crate, never here) |
 | adapter contract | adapter, adapter_source, adapter_sink, adapter_write, adapter_capabilities, adapter_versions, connection_setup, configuration, installed_sources, source_lifecycle, source_position, device_identity, discovery, inspect, fault_control, operations |
 | business | business, business_action, business_action_audit, business_execution, business_presentation |
 | commands | command, command_execution |
 | rules | rules |
 | context | context, context_rows, context_audit, access_audit |
-| history | backfill, gap_recovery (import stays in the core: the core's `LogImport` port and the WAL use it; kokonoe_position is the delivery bookmark the sink host and the MQTT output keep, so it goes with the adapter contract, not history) |
+| history | kyubi-history-contract: gap_recovery and the planning and dedupe rules a source follows (sources and outputs depend on this, never on the feature); kyubi-history: pending gaps of a log, their plans, planner settings from the planning policy (host side). Import stays in the core (the core's `LogImport` port and the WAL use it); kokonoe_position is the delivery bookmark the sink host and the MQTT output keep, so it goes with the adapter contract, not history; `TimeSpan` is a core time type |
 | leaves | retry, credentials, runtime_config, appearance, presentation |
 
 The builder confirms each module's group from its real uses before moving it; a module whose
@@ -114,9 +114,22 @@ hash = SHA-256( ENVELOPE_TAG ‖ id ‖ prev_hash ‖ kind ‖ body ‖ [site ex
 | adapter -> business_presentation | adapter declarations carry an optional business section and its error type | adapter declarations carry an open list of sections; business registers its section the same way kinds register; adapter does not name business |
 
 A crate above may use any number of feature crates. A feature may use another only one way and
-only when listed (today: business -> commands; adapter contract -> history, the
-`BackfillConfig` its configuration holds, after the cycle fix above). Two features that need each other mean a
-shared idea belongs lower (core or a leaf) or the joining belongs higher (the role).
+only when listed (today: business -> commands; history -> history contract). Two features that
+need each other mean a shared idea belongs lower (core or a leaf) or the joining belongs higher
+(the role).
+
+Adapters and infrastructure (reviewer, must-fix before merge): an adapter (native-*, installed
+packages, the adapter crates) depends on the core and the adapter contract, and on a feature's
+contract only where it speaks it as its own input or output (listed, may only shrink: outputs
+rendering context and gap recovery, the OPC UA source recovering gaps, the write package taking
+commands, the mapping screens showing context, the business packages speaking business). The
+infrastructure hosts (fs, wal, process, config, security, protocol, the sink and source hosts,
+the push and plant source families, the HTTP sink) depend on no feature crate. The delivery host
+learns which kinds need which sink capability and version from the owners it is passed
+(`KindOwner::gate`, data from each kind's owner); the context capability for packages
+(declaration, reported versions, context documents) is kyubi-sink-context, an output-side
+library. No crate re-exports a core-family crate; other re-exports are listed and may only
+shrink.
 
 ## Step 3: order (green at every step, one commit each)
 

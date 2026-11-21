@@ -57,6 +57,17 @@ pub fn installed_host(
             kyubi_process::Admission::new(policy.runtime.max_source_workers)
                 .map_err(|e| Error::Detail(e.to_string()))?,
         ),
+        &owners(),
+    )
+}
+/// The owners of the evidence kinds a qualified destination may be handed, as the program
+/// passes them to the host.
+pub fn owners() -> kyubi_core::KindOwners {
+    Arc::new(
+        kyubi_context_contract::owners()
+            .into_iter()
+            .chain(kyubi_rules_contract::owners())
+            .collect(),
     )
 }
 use kyubi_core::{

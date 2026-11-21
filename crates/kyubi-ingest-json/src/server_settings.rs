@@ -106,9 +106,9 @@ impl JsonIngressSettings {
             if count >= self.max_sources as usize {
                 return Err("business sources exceed configured admission");
             }
-            kyubi_business::business::IdentityPart::new(scope.to_owned())
+            kyubi_core::submission::IdentityPart::new(scope.to_owned())
                 .map_err(|_| "invalid business source")?;
-            kyubi_business::business::IdentityPart::new(instance.to_owned())
+            kyubi_core::submission::IdentityPart::new(instance.to_owned())
                 .map_err(|_| "invalid business source")?;
             count += 1;
         }

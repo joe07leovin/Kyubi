@@ -2678,6 +2678,7 @@ dependencies = [
  "futures-util",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-sink-context",
  "kyubi-sink-process",
  "rdkafka",
  "serde",
@@ -2744,6 +2745,7 @@ dependencies = [
  "kyubi-process",
  "kyubi-protocol",
  "kyubi-security",
+ "kyubi-sink-context",
  "kyubi-sink-process",
  "kyubi-sparkplug",
  "kyubi-wal",
@@ -3112,6 +3114,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-sink-context"
+version = "0.1.0"
+dependencies = [
+ "kyubi-context-contract",
+ "kyubi-core",
+ "kyubi-process",
+ "kyubi-sink-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "kyubi-sink-process"
 version = "0.1.0"
 dependencies = [
@@ -3197,6 +3212,7 @@ dependencies = [
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-sink-context",
  "kyubi-sink-process",
  "regex",
  "serde",
@@ -3606,7 +3622,6 @@ dependencies = [
 name = "native-http-json"
 version = "0.1.0"
 dependencies = [
- "kyubi-business",
  "kyubi-config",
  "kyubi-core",
  "kyubi-fs",
@@ -3633,6 +3648,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-http-sink",
  "kyubi-process",
+ "kyubi-sink-context",
  "kyubi-sink-process",
  "kyubi-sql-sink",
  "reqwest",
@@ -3701,7 +3717,6 @@ dependencies = [
  "async-trait",
  "chrono",
  "futures-util",
- "kyubi-business",
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
@@ -3829,6 +3844,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-http-sink",
  "kyubi-process",
+ "kyubi-sink-context",
  "kyubi-sink-process",
  "kyubi-sql-sink",
  "reqwest",
@@ -5096,6 +5112,7 @@ dependencies = [
  "kyubi-nexo",
  "kyubi-process",
  "kyubi-security",
+ "kyubi-sink-context",
  "kyubi-sink-process",
  "reqwest",
  "rusqlite",

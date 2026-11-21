@@ -67,7 +67,7 @@ impl Summary {
         })
     }
     fn display(self) -> anyhow::Result<String> {
-        use kyubi_business::business::IdentityPart;
+        use kyubi_core::submission::IdentityPart;
         let scope = IdentityPart::new(self.scope)?;
         let instance = IdentityPart::new(self.instance)?;
         let resource = IdentityPart::new(self.resource)?;

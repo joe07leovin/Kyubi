@@ -153,6 +153,7 @@ pub(crate) fn prepare_setup(
                     &configured,
                     &edge,
                     config,
+                    owners,
                 )?
                 .with_credentials(credentials.clone())?
                 .with_policy(settings.publishing)

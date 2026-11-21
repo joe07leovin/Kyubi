@@ -1,5 +1,5 @@
 //! Copy with its connectors folder. Only this package knows source field names.
-use kyubi_business::business::IdentityPart;
+use kyubi_core::submission::IdentityPart;
 use kyubi_core::{adapter::*, connection_setup::SetupAdapter};
 use kyubi_ingest_json::{
     business_reader::Limits,
@@ -71,7 +71,7 @@ pub fn binding(settings: &Value) -> Result<PageBinding, String> {
         scope: part("scope")?,
         instance: part("instance")?,
         entity_kind: part("entity_kind")?,
-        config_digest: kyubi_business::business::payload_digest(&digest)
+        config_digest: kyubi_core::submission::payload_digest(&digest)
             .map_err(|e| e.to_string())?,
     })
 }

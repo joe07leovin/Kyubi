@@ -71,6 +71,8 @@ mod measurement;
 mod ports;
 mod reading;
 mod record;
+/// Identity and delivery primitives of submitted entities, shared by adapters and hosts.
+pub mod submission;
 #[cfg(feature = "test-support")]
 pub mod testing;
 mod time;
@@ -92,7 +94,7 @@ pub use event::SourceEvent;
 pub use gap::{DataGap, GapCause};
 pub use id::{Hash32, Limit, SeqId};
 pub use import::{ImportPlan, ImportReceipt, plan_import};
-pub use kinds::{Kind, KindOwner, KindOwners, NamedKind, RecordKind};
+pub use kinds::{DeliveryGate, Kind, KindOwner, KindOwners, NamedKind, RecordKind, Undeclared};
 pub use kokonoe_position::{
     AckTracker, KokonoePosition, OutOfOrder, POSITION_LEN, POSITION_MAGIC, POSITION_VERSION,
     PositionError,

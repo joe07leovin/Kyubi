@@ -22,7 +22,7 @@ pub fn manifest(
     bytes: u64,
 ) -> Result<kyubi_core::adapter::AdapterManifest, String> {
     let mut manifest = DOCUMENTS.manifest(path, hash, bytes)?;
-    kyubi_sink_process::package::enable_context(&mut manifest)?;
+    kyubi_sink_context::enable(&mut manifest)?;
     Ok(manifest)
 }
 /// Owned HTTP write session. Fixed epoch requires an infinite-retention bucket.
@@ -38,8 +38,8 @@ pub struct Native {
 }
 #[async_trait]
 impl Backend for Native {
-    fn context_capable(&self) -> bool {
-        true
+    fn speaks(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        kyubi_sink_context::speaks()
     }
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
         DOCUMENTS

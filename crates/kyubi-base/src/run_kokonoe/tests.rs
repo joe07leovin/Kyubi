@@ -11,6 +11,18 @@ use kyubi_core::{
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest, Sha256};
 
+/// The owners the program passes, of the kinds this crate's tests can name.
+fn owners() -> kyubi_core::KindOwners {
+    Arc::new(
+        kyubi_business::owners()
+            .into_iter()
+            .chain(kyubi_command_contract::owners())
+            .chain(kyubi_context_contract::owners())
+            .chain(kyubi_history_contract::owners())
+            .collect(),
+    )
+}
+
 fn install(root: &Path, version: &str) -> InstalledConnection {
     let candidate = root.join(format!("candidate-{version}"));
     std::fs::create_dir(&candidate).unwrap();
@@ -137,6 +149,7 @@ fn prepare(
         &[],
         &sample_log().edge,
         &path,
+        &owners(),
     )
     .unwrap()
     .with_positions(root.join("delivery"))
@@ -424,7 +437,16 @@ fn delivery_start_up_refuses_a_stored_mapping_it_cannot_read() {
     )
     .unwrap();
     let channels = Channels::load(&path).unwrap();
-    let capture = || Pinned::capture(&vec![], &channels, &[], &sample_log().edge, &path);
+    let capture = || {
+        Pinned::capture(
+            &vec![],
+            &channels,
+            &[],
+            &sample_log().edge,
+            &path,
+            &owners(),
+        )
+    };
     // No stored mapping at all still starts, with none.
     assert!(capture().unwrap().mappings.is_empty());
     let store = crate::state::store(&path);

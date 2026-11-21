@@ -438,6 +438,7 @@ impl Watch {
                                 &configured,
                                 &edge,
                                 config,
+                                &owners,
                             )?
                             .with_credentials(credentials.clone())?
                             .with_policy(publishing),
@@ -510,6 +511,7 @@ impl Watch {
                     &configured,
                     &self.edge,
                     &self.config,
+                    &self.owners,
                 )
             })
             .transpose()?

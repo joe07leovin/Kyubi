@@ -109,7 +109,7 @@ pub fn manifest(
             .into(),
         ]);
     }
-    kyubi_sink_process::package::enable_context(&mut manifest)?;
+    kyubi_sink_context::enable(&mut manifest)?;
     kyubi_sink_process::package::enable_window(&mut manifest)?;
     Ok(manifest)
 }
@@ -146,7 +146,7 @@ pub struct Package<T: KokonoeTransport> {
     cache: Option<crate::cache::Cache>,
     cache_records: usize,
     cache_bytes: u64,
-    context_layout: Option<kyubi_sink_process::context_publication::Layout>,
+    context_layout: Option<kyubi_sink_context::publication::Layout>,
     context_channels: BTreeSet<String>,
     owned_topics: BTreeSet<String>,
     /// Publishes awaiting `PUBACK`: the package's number until the host sends its window.
@@ -203,8 +203,7 @@ impl<T: KokonoeTransport> Package<T> {
             return Ok(vec![]);
         };
         let snapshot = snapshot.map_err(|e| Error::Detail(e.to_string()))?;
-        let selected =
-            kyubi_sink_process::context_publication::admitted(&snapshot, &self.context_channels);
+        let selected = kyubi_sink_context::publication::admitted(&snapshot, &self.context_channels);
         self.context_layout
             .as_ref()
             .ok_or(Error::Protocol)?
@@ -357,8 +356,8 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         }
         std::num::NonZeroUsize::new(self.window).unwrap_or(std::num::NonZeroUsize::MIN)
     }
-    fn context_capable(&self) -> bool {
-        true
+    fn speaks(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        kyubi_sink_context::speaks()
     }
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
         // A successful CONNACK confirms the requested MQTT level, not the broker's release.

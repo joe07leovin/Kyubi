@@ -143,6 +143,7 @@ impl Installed {
             },
             &policy,
             Arc::new(kyubi_process::Admission::new(4.try_into().unwrap()).unwrap()),
+            &conformance::owners(),
         )
         .unwrap();
         let host = match kept {
