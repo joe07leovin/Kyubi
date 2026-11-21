@@ -278,6 +278,13 @@ impl KeyRing {
         self.current
     }
 
+    /// The current data key's algorithm.
+    pub fn algorithm(&self) -> Algorithm {
+        self.keys
+            .get(&self.current)
+            .map_or_else(Algorithm::preferred, |(a, _, _)| *a)
+    }
+
     /// When the current data key was made.
     pub fn current_since_ms(&self) -> i64 {
         self.keys.get(&self.current).map_or(0, |(_, at, _)| *at)

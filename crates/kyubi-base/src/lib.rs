@@ -254,8 +254,11 @@ fn run(program: role::Program) -> anyhow::Result<()> {
     if behaviour.layout && !matches!(cli.command, Some(Command::State(StateCommand::Migrate))) {
         state::refuse_old_layout(&cli.config)?;
     }
-    // Encryption at rest: the site's cipher for every log this process opens.
-    at_rest::install(&cli.config, log_view::now().get())?;
+    // Encryption at rest: the site's cipher for every log this process opens. `kyubi keys`
+    // works on the keys themselves (a restore runs before the keys open).
+    if !matches!(cli.command, Some(Command::Keys(_))) {
+        at_rest::install(&cli.config, log_view::now().get())?;
+    }
     let credentials: std::sync::Arc<dyn kyubi_credentials::CredentialProvider> =
         secrets::resolver(&cli.config);
     if let Some(role::Target::Role {
@@ -434,6 +437,9 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             demo_reset::run(&cli.config, cli.state.as_deref())
         }
         Some(Command::State(StateCommand::Migrate)) => state::migrate_command(&cli.config),
+        Some(Command::Keys(command)) => {
+            at_rest::command(&cli.config, command, &owners, &mut std::io::stdout())
+        }
         // Starting the pipeline by accident is not harmless: say what there is to do.
         None => {
             eprintln!("{}", registry.command(Cli::command()).render_help());
