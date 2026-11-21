@@ -129,15 +129,121 @@ pub fn site_cipher(config: &std::path::Path, now_ms: i64) -> anyhow::Result<Opti
     Ok(Some(SiteCipher { ring, encrypt }))
 }
 
+/// The process cipher: the site's cipher once there is one. Installed at start in every
+/// process, so a site the first-run wizard turns on encrypts new records without a restart.
+/// Until then records pass as they are, and an encrypted record is refused with what to do.
+#[derive(Debug, Default)]
+struct Live(std::sync::RwLock<Option<SiteCipher>>);
+
+impl RecordCipher for Live {
+    fn encrypt(&self, log: &LogId, record: &Record) -> Result<Record, String> {
+        match &*self
+            .0
+            .read()
+            .map_err(|_| "the site's cipher is not available".to_owned())?
+        {
+            Some(cipher) => cipher.encrypt(log, record),
+            None => Ok(record.clone()),
+        }
+    }
+
+    fn decrypt(&self, log: &LogId, record: &Record) -> Result<Record, String> {
+        match &*self.0.read().map_err(|_| "the site's cipher is not available".to_owned())? {
+            Some(cipher) => cipher.decrypt(log, record),
+            None if record
+                .open::<kyubi_security::keyring::Encrypted>()
+                .is_some() =>
+            {
+                Err("this log is encrypted and this computer has no key ring for it; restore the site's keys with `kyubi keys restore` and the recovery key".into())
+            }
+            None => Ok(record.clone()),
+        }
+    }
+}
+
+static LIVE: std::sync::OnceLock<std::sync::Arc<Live>> = std::sync::OnceLock::new();
+
 /// Install the site's cipher for this process, before any log is opened.
 ///
 /// # Errors
 /// As [`site_cipher`].
 pub fn install(config: &std::path::Path, now_ms: i64) -> anyhow::Result<()> {
-    if let Some(cipher) = site_cipher(config, now_ms)? {
-        kyubi_wal::config::install_cipher(std::sync::Arc::new(cipher));
+    let cipher = site_cipher(config, now_ms)?;
+    let live = LIVE.get_or_init(|| std::sync::Arc::new(Live::default()));
+    if let Ok(mut slot) = live.0.write() {
+        *slot = cipher;
     }
+    kyubi_wal::config::install_cipher(live.clone());
     Ok(())
+}
+
+/// The rotation the wizard writes into a new site's settings, in days.
+pub const ROTATE_DAYS: u32 = 90;
+
+/// Encryption at rest as the first-run wizard turns it on for the site of `config`: the key
+/// ring beside the state store, `encryption.toml` beside the configuration.
+pub struct Wizard {
+    config: std::path::PathBuf,
+}
+
+impl Wizard {
+    /// For the site of `config`.
+    pub fn new(config: &std::path::Path) -> Self {
+        Self {
+            config: config.to_owned(),
+        }
+    }
+
+    fn limit() -> std::num::NonZeroUsize {
+        crate::settings::bootstrap().runtime.runtime_input_max_bytes
+    }
+}
+
+impl kyubi_security::first_run::AtRest for Wizard {
+    fn keys_issued(&self) -> Result<(), String> {
+        let (path, keys) = (ring_file(&self.config), keys(&self.config));
+        let made =
+            KeyRing::open_or_create(&path, &keys, Self::limit(), crate::log_view::now().get())
+                .and_then(|_| KeyRing::refresh_recovery(&path, &keys, Self::limit()));
+        made.map_err(|e| {
+            tracing::warn!("the site's key ring could not be made: {e}");
+            e.to_string()
+        })
+    }
+
+    fn turn_on(&self) -> Result<(), String> {
+        let settings = settings_file(&self.config);
+        let written = if settings.exists() {
+            // The site's own settings are kept as they are.
+            Ok(())
+        } else {
+            crate::mapping_export::write_atomically(
+                &settings,
+                format!(
+                    "# Encryption at rest, turned on by the first-run wizard (tutorial 036).\n\
+                     encrypt = true\n\
+                     rotate_days = {ROTATE_DAYS}    # a new data key every {ROTATE_DAYS} days (0: only by hand)\n"
+                )
+                .as_bytes(),
+            )
+            .map_err(|e| e.to_string())
+        };
+        written
+            .and_then(|()| {
+                site_cipher(&self.config, crate::log_view::now().get()).map_err(|e| e.to_string())
+            })
+            .map(|cipher| {
+                if let Some(live) = LIVE.get()
+                    && let Ok(mut slot) = live.0.write()
+                {
+                    *slot = cipher;
+                }
+            })
+            .map_err(|e| {
+                tracing::warn!("encryption at rest could not be turned on: {e}");
+                e
+            })
+    }
 }
 
 /// `kyubi keys`.
