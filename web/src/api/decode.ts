@@ -38,6 +38,8 @@ import type {
   DraftConnection,
   FieldKind,
   FoundPoint,
+  DraftTest,
+  SeenReading,
   SetupChoices,
   SetupDraftView,
   SetupField,
@@ -401,7 +403,11 @@ const draftConnection = object<DraftConnection>({
     path: (value, path) => (value === undefined ? [] : list(text)(value, path)),
     details: (value, path) => (value === undefined ? {} : record(text)(value, path)),
   })),
-  test: nullable(object({ at_ms: count, ok: flag, cause: nullable(text) })),
+  test: nullable(object<DraftTest>({
+    at_ms: count, ok: flag, cause: nullable(text),
+    // Left out by the engine when the test saw nothing.
+    preview: (value, path) => (value === undefined ? [] : list(object<SeenReading>({ address: text, value: text, at_ms: count }))(value, path)),
+  })),
 });
 
 export const setupDraftView = object<SetupDraftView>({

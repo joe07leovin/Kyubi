@@ -58,6 +58,8 @@ pub(crate) struct Screens {
     pub change_file: String,
     /// Largest package card file read (its picture and tags).
     pub card_bytes: NonZeroUsize,
+    /// Readings a connection test keeps for its preview (the newest).
+    pub preview_readings: usize,
     /// Most paths in one package icon.
     pub icon_paths: NonZeroUsize,
     /// Longest path data in one icon path.

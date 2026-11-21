@@ -867,6 +867,21 @@ pub struct DraftTest {
     pub cause: Option<String>,
     /// The settings it was tested with; a later change makes the test old.
     pub settings: Digest,
+    /// The newest readings the test saw, newest first: a preview, never collected.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preview: Vec<SeenReading>,
+}
+
+/// One reading a connection test saw.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeenReading {
+    /// The channel's address.
+    pub address: String,
+    /// The value as text.
+    pub value: String,
+    /// The reading's time (Unix ms).
+    pub at_ms: i64,
 }
 
 /// A signing of the draft as reviewed.

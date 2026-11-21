@@ -314,6 +314,8 @@ export const en = {
     usePoints: 'Use the chosen points', choosePoint: (address: string) => `Read ${address}`,
     chooseAll: (group: string) => `Read all of ${group}`, chooseNone: (group: string) => `Read none of ${group}`,
     allLabel: 'All', noneLabel: 'None',
+    previewCaption: (id: string, n: number) => `The newest ${plural(n, 'reading', 'readings')} the test of ${id} read (not kept)`,
+    previewColumns: { address: 'Point', value: 'Value', at: 'Time' },
     askField: (label: string) => `Describe it (${label})`,
     askFieldHelp: 'Kyubi drafts it from what the source showed; check it, then test. Nothing is kept until you save.',
     askFieldButton: 'Draft it', askFieldDrafting: 'Drafting…',

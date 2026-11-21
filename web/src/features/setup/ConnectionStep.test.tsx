@@ -59,7 +59,7 @@ function stateful(start: SetupDraft) {
         draft = one(id, (c) => ({ ...c, points: strings(e.points) }));
         break;
       case 'test':
-        draft = one(id, (c) => ({ ...c, test: c.values.host === '127.0.0.1' ? { at_ms: AT, ok: true, cause: null } : { at_ms: AT, ok: false, cause: 'connect failed: connection refused' } }));
+        draft = one(id, (c) => ({ ...c, test: c.values.host === '127.0.0.1' ? { at_ms: AT, ok: true, cause: null, preview: [{ address: 'D:100', value: '1250', at_ms: AT }] } : { at_ms: AT, ok: false, cause: 'connect failed: connection refused', preview: [] } }));
         break;
       case 'remove':
         draft = { ...draft, sources: draft.sources.filter((c) => c.id !== id), outputs: draft.outputs.filter((c) => c.id !== id) };
@@ -167,6 +167,9 @@ describe('the sources step', () => {
     fireEvent.change(screen.getByLabelText('Address'), { target: { value: '127.0.0.1' } });
     fireEvent.click(screen.getByRole('button', { name: t.test }));
     expect(await screen.findByText(t.testOk(en.at24(AT, AT + 4_000)))).toBeTruthy();
+    // What the test read is shown, and only after a test that read something.
+    const preview = screen.getByRole('table', { name: t.previewCaption('press-1', 1) });
+    expect(within(preview).getByText('1250')).toBeTruthy();
     await waitFor(() => {
       expect(go().hasAttribute('disabled')).toBe(false);
     });
@@ -180,7 +183,7 @@ describe('the sources step', () => {
 describe('the outputs step', () => {
   it('adds an output with a sending package, checks its settings, and says it sends once signed', async () => {
     window.location.hash = '#/setup?step=outputs';
-    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null } };
+    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] } };
     const { container, } = render(engineFor(stateful({ ...base, sources: [tested] }), <SetupScreen />).node);
     expect(await screen.findByText(t.nothingLeaves)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Press reader/ })).toBeNull();
@@ -193,7 +196,7 @@ describe('the outputs step', () => {
 });
 
 describe('the tag names and sign steps', () => {
-  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null } };
+  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] } };
   const out: DraftConnection = { ...ready, id: 'corporate-uns', adapter: 'sender', version: '2.0.0', points: [], found: [] };
   const unsure = unsureView([tag('TT100_PV')]);
 

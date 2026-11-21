@@ -332,7 +332,11 @@ export interface DraftTest {
   readonly at_ms: number;
   readonly ok: boolean;
   readonly cause: string | null;
+  /** The newest readings the test saw, newest first; never collected. */
+  readonly preview: readonly SeenReading[];
 }
+
+export interface SeenReading { readonly address: string; readonly value: string; readonly at_ms: number }
 
 export interface DraftConnection {
   readonly id: string;

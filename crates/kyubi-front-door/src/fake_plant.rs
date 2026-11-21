@@ -1233,6 +1233,18 @@ impl Plant {
                             ok,
                             cause: (!ok).then(|| "connect failed: connection refused".into()),
                             settings: Self::setup_view(&state)?,
+                            preview: if ok {
+                                ["D:100", "D:101"]
+                                    .into_iter()
+                                    .map(|address| kyubi_engine_api::SeenReading {
+                                        address: address.into(),
+                                        value: "1250".into(),
+                                        at_ms: self.settings.at_ms,
+                                    })
+                                    .collect()
+                            } else {
+                                vec![]
+                            },
                         },
                     )?
                 }

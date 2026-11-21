@@ -194,6 +194,19 @@ function Connection({ connection, direction, pack, edit }: {
         </span>
         <button type="button" className="btn-2 btn-blued" disabled={!dirty || edit.busy} onClick={save}>{t.save}</button>
       </div>
+      {test === null || test.preview.length === 0 ? null : (
+        <Table
+          density="compact"
+          caption={t.previewCaption(connection.id, test.preview.length)}
+          rows={test.preview}
+          rowKey={(r) => `${r.address}@${String(r.at_ms)}`}
+          columns={[
+            { key: 'address', header: t.previewColumns.address, cell: (r) => <span className="mono">{r.address}</span> },
+            { key: 'value', header: t.previewColumns.value, align: 'end', cell: (r) => <span className="mono">{r.value}</span> },
+            { key: 'at', header: t.previewColumns.at, cell: (r) => <span className="mono">{en.at24(r.at_ms, now())}</span> },
+          ]}
+        />
+      )}
       {direction === 'in' ? <Points connection={connection} edit={edit} onBrowse={() => { run('browse'); }} /> : null}
     </section>
   );

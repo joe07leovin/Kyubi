@@ -781,6 +781,7 @@ fn signing_is_refused_until_every_part_is_there_and_a_failed_apply_is_kept_with_
         ok: true,
         cause: None,
         settings: api::Digest(kyubi_core::Hash32::from_bytes([0; 32])),
+        preview: vec![],
     });
     std::fs::write(
         kyubi_base::state::dir(&config).join("setup-draft.json"),

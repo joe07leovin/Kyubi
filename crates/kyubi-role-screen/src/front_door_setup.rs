@@ -14,6 +14,9 @@ const DRAFT_FILE: &str = "setup-draft";
 /// The one engine-owned resource name a draft edit is made on.
 const DRAFT: &str = "setup-draft";
 
+/// What a test or browse of one connection found and the readings it saw.
+type Tried = (Vec<api::FoundPoint>, Vec<api::SeenReading>);
+
 impl Ports {
     fn setup_path(&self) -> PathBuf {
         kyubi_base::state::dir(&self.config).join("setup-draft.json")
@@ -385,8 +388,9 @@ impl Ports {
         id: &str,
         browse: bool,
         limit: usize,
-    ) -> Result<Result<Vec<api::FoundPoint>, String>, api::Error> {
+    ) -> Result<Result<Tried, String>, api::Error> {
         let connection = draft.connection(id).ok_or(api::Error::NotFound)?;
+        let preview = kyubi_base::connections::Preview::new(self.screens.preview_readings);
         let attempt = || -> anyhow::Result<Vec<api::FoundPoint>> {
             let (candidate, text) = self.candidate(&[connection], browse)?;
             let credentials = kyubi_base::secrets::resolver(&self.config);
@@ -421,6 +425,7 @@ impl Ports {
                 kyubi_base::connections::ProbeContext {
                     credentials: credentials.as_ref(),
                     owners: &self.owners,
+                    preview: Some(&preview),
                 },
                 browse.then_some((connection.id.as_str(), None)),
                 &mut collect,
@@ -428,7 +433,21 @@ impl Ports {
             ))?;
             Ok(found)
         };
-        Ok(attempt().map_err(|e| {
+        let outcome = attempt();
+        let seen = preview
+            .newest()
+            .into_iter()
+            .map(|s| api::SeenReading {
+                address: s.address,
+                value: s
+                    .value
+                    .chars()
+                    .take(self.screens.cell_bytes.get())
+                    .collect(),
+                at_ms: s.at_ms,
+            })
+            .collect();
+        Ok(outcome.map(|found| (found, seen)).map_err(|e| {
             let cause: String = format!("{e:#}").replace(['\r', '\n'], " ");
             cause.chars().take(self.screens.cell_bytes.get()).collect()
         }))
@@ -591,9 +610,10 @@ impl Ports {
         }
         let now = (self.now)().get();
         let next = match worked {
-            Some((id, true, _, Ok(found))) => draft.browsed(id, found)?,
+            Some((id, true, _, Ok((found, _)))) => draft.browsed(id, found)?,
             Some((id, browse, settings, outcome)) => {
                 let cause = outcome.as_ref().err().cloned();
+                let preview = outcome.map(|(_, seen)| seen).unwrap_or_default();
                 draft.tested(
                     id,
                     api::DraftTest {
@@ -601,6 +621,7 @@ impl Ports {
                         ok: cause.is_none() && !browse,
                         cause,
                         settings,
+                        preview,
                     },
                 )?
             }
