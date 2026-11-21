@@ -7,6 +7,16 @@ Nothing new is built until the top five are FIXED.
 ## Critical gaps (owner 2026-11-18: shown in every report, never hidden)
 
 Core product:
+- [ ] macOS is a real target in every lane (owner 2026-11-21: "everything is agnostic"). Missing:
+  a .pkg (and .dmg) installer, a launchd service (the service host already covers the Windows
+  service and systemd), Keychain as the secret and master-key store, macOS paths
+  (/Library/Application Support/Kyubi, /Library/Logs/Kyubi), self-update on macOS, and Apple
+  signing and notarisation (the developer ID is the owner's). Tested on the Mac mini.
+- [ ] Install wizard (owner 2026-11-21: "we did not see the installation wizard"). Today the
+  Windows installer shows only a progress bar and Linux asks nothing. Design: small native
+  installers (Windows: welcome, role, install, finish; Linux: the role as a flag or a debconf
+  question; macOS: .pkg), then one browser first-run wizard on every platform (admin password,
+  recovery key confirmed stored, first site). Mock at docs/designs/v27/install-wizard.html.
 - [ ] Passwords typed in the set-up form (owner 2026-11-19: "like MQTT Explorer does"). Today a
   password field takes only a reference (env:NAME) and the only provider is the environment.
   Needed: a secret store behind the existing credential port (OS protected storage on Windows,
