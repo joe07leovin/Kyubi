@@ -1,5 +1,5 @@
 # Ask as one shared service
-Status: BRIEF (owner-approved 2026-11-21: tasks/known-holes.md, first item, with its speed, offline
+Status: BUILT, waiting for review and the laptop's live runs (owner-approved 2026-11-21: tasks/known-holes.md, first item, with its speed, offline
 and small-model notes; designs docs/designs/v27/ask-rules-live.html and ask-setup.html; requested
 by the reviewer on the owner's behalf, 2026-11-21)
 
@@ -71,4 +71,76 @@ is shaped for them now); LoRA fine-tuning (parked, owner).
 - Cache: a site change gives a new site block; other sites never share a site block.
 
 ## Result
-(builder fills in)
+Built on main-work/ask-service.
+
+- kyubi-ask (new crate; no role, not the base: architecture test):
+  - the Drafter port (text, usage, partial text as it streams);
+  - the cache-ordered request;
+  - `ask()`: corrections within the caller's limits, then once on the next provider;
+  - provider files as data: Messages API with effort, thinking, fallbacks, cache_ttl, stream,
+    slice; local chat with a grammar-forced schema, cache_prompt, stream, slice;
+  - the constrained-decoding copy of a schema;
+  - site examples picked by likeness.
+- Rules moved onto it:
+  - the hard-coded effort "high" and fallbacks now live in connectors/ask-claude;
+  - new connectors/ask-claude-sonnet (low effort) and a site `fallback`;
+  - slice per the provider file (site: cached per site; sentence: small model);
+  - `examples` folder.
+- Rule drafting as a role port (kyubi-base RuleAsk, provided by the rules role; profiles.toml
+  says so).
+- Engine API AskRules, `/v1/ask/start|draft|keep` (context group).
+- Screen role AskJobs: cards fill in as the answer streams; keep writes
+  state/ask/proposed/<id>.yaml, which nothing runs.
+- Web: Ask on the Rules screen, the live draft with For each / When / Only if / Do and the
+  assumptions to confirm. Cypress gate in light and dark; screenshots
+  docs/designs/v27/ask-rules-live.built-{drafting,ready}-{1280x720,1366x768}-{light,dark}.png.
+- Test set: crates/kyubi-role-rules/testdata/ask (sample site, 24 sentences, 3 to refuse, 1 with
+  an injected instruction) and the bench (rules_ask/bench.rs).
+- Tutorial: docs/tutorials/030-draft-a-rule.md (provider files, Ask on the Rules screen,
+  measuring).
+
+Decisions taken without asking (the safer option each time):
+1. Rust has no official Claude SDK, so the Messages API is raw HTTP over the existing reqwest
+   client (HTTPS only, key from a credential reference, checked before it is read, never in a
+   request body or an answer).
+2. Slice scope is per provider file. The owner asked both for "the smallest slice the sentence
+   needs" (small local model) and "the slice cached per site" (Claude); each provider gets the
+   one that suits it. A site too big for the slice limits falls back to the sentence's slice.
+3. Cache layout: the caller's fixed instructions and frozen schema (breakpoint 1), then the
+   site's slice and site schema (breakpoint 2), then the sentence, examples and correction.
+   The examples change with the sentence, so they sit after both breakpoints. `cache_ttl` is
+   "5m" in the shipped files (cheaper writes; a person drafting several rules in a row stays
+   inside it); "1h" is one word in the file.
+4. The second provider starts from the plain request, not the first one's correction, and is
+   asked once (its own corrections within `retries`). A refusal, cut-off, timeout or
+   unreachable provider hands over at once (a correction would not help).
+5. Examples come from a folder of the site's approved rules named in the Ask settings. Kyubi
+   has no approved-rules store yet (that is the rules API's, known holes); a file that is not
+   a valid rule is skipped and said once.
+6. Send for approval keeps the checked file in state/ask/proposed/. Approval itself (review,
+   sign, run) is the rules API, still a known hole; nothing in proposed/ is ever run.
+7. The live draft is polled every 400 ms while it is written (the front door is one request
+   per connection, no server push). The cards come from the partial answer as each value
+   completes, never half a value.
+8. Defaults in the shipped files are unchanged by measurement until the laptop's runs: the
+   Opus file at effort high (today's behaviour, now in the file), Sonnet at low as the
+   candidate first try with Opus as fallback. The default is chosen from the table below.
+
+Measurement (the bench; live runs need KYUBI_ASK_LIVE_TEST_KEY and a local server, so they run
+on the laptop and the Mac mini; this cloud box blocks model downloads (huggingface.co)):
+
+| Provider | Correct | First text (median) | Total (median) | Input read from cache (2nd call on) | Calls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| recorded (scoring proof, here) | 24/24 | 1 ms | 8 ms | 98% | 21 |
+| Claude Opus, effort high | laptop | | | | |
+| Claude Sonnet, effort low | laptop | | | | |
+| Sonnet low, then Opus once | laptop | | | | |
+| Local model, CPU only (llama.cpp) | laptop, Mac mini | | | | |
+
+For the laptop:
+`$env:KYUBI_ASK_BENCH="opus,sonnet,sonnet-then-opus,local"; cargo test --locked -p kyubi-role-rules ask_bench -- --nocapture`
+with KYUBI_ASK_LIVE_TEST_KEY set and `llama-server -m <model.gguf> -ngl 0 --port 8080`
+running. Paste the table here; set `provider`/`fallback` in the site settings and the shipped
+default from it.
+
+Proof (rule 16): below.

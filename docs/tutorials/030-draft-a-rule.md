@@ -48,6 +48,10 @@ environment variable. Review the profile again after any edit.
 ```toml
 [ask]
 provider = "local"
+# Asked once more when the first provider's answer still fails the check (optional).
+# fallback = "claude"
+# A folder of this site's approved rules; the few most like the sentence go with it (optional).
+# examples = "rules/approved"
 rules_pack = "../rules-packs/default/pack.json"
 # settings_file = "settings/plant-a.yaml"
 actions = []
@@ -67,6 +71,8 @@ response_bytes = 262144
 document_depth = 64
 timeout_seconds = 90
 retries = 1
+# How many approved rules go with a sentence as examples.
+examples = 3
 
 [ask.providers.local]
 file = "provider.toml"
@@ -74,8 +80,16 @@ sha256 = "<reviewed lowercase digest>"
 network = "loopback"
 ```
 
-Use `external_https` for the Claude profile. An offline model must answer on the same computer
+Use `external_https` for the Claude profiles. An offline model must answer on the same computer
 as Kyubi. Set `constrained = false` in its profile if it accepts plain JSON output only.
+
+Every knob of a provider is in its file, never in Kyubi's code:
+`connectors/ask-claude/provider.toml` (Opus, effort high), `connectors/ask-claude-sonnet/provider.toml`
+(Sonnet, effort low) and `connectors/ask-local/provider.toml` (a llama.cpp server on this
+computer, CPU only, the answer forced into the rule schema by the server's grammar). `slice =
+"site"` sends the whole site (the same every time, so it is read from the cache); `slice =
+"sentence"` sends only what the sentence needs, for a small model. Review the digest again after
+any edit.
 
 ```powershell
 kyubi rules draft "Flag tank TK-201 above 80 degrees Celsius"
@@ -84,3 +98,38 @@ kyubi rules draft "Flag tank TK-201 above 80 degrees Celsius"
 If provider selection is absent, you see `Ask is not set up here`. If a response keeps
 referencing an unavailable reading or target, you see `Could not draft a checked rule` and
 the reason. Replay depends on evaluator support.
+
+## Ask on the Rules screen
+
+With the web front door on, open Rules, then Ask. Type the sentence and choose Draft. The draft
+appears on the right while the answer is still arriving: the sentence you asked on top, then
+For each, When, Only if and Do as soon as each is known. When it passes the check, the Ask panel
+lists what to confirm, and Send for approval keeps it for approval. A draft never runs until it
+is approved. If no answer passes the check, the Ask panel says why and nothing can be sent.
+
+## Measure the providers
+
+The test set is 24 sentences on a sample site, with what each must produce, in
+`crates/kyubi-role-rules/testdata/ask`. The recorded run proves the scoring:
+
+```powershell
+cargo test --locked -p kyubi-role-rules ask_bench -- --nocapture
+```
+
+Expect a table with one row:
+
+```text
+| Provider | Correct | First text (median) | Total (median) | Input read from cache (2nd call on) | Calls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| recorded | 24/24 | 1 ms | … ms | 98% | 21 |
+```
+
+To measure real providers, set `KYUBI_ASK_LIVE_TEST_KEY` to an API key and start a local server
+(for example `llama-server -m <model.gguf> -ngl 0 --port 8080`), then:
+
+```powershell
+$env:KYUBI_ASK_BENCH = "opus,sonnet,sonnet-then-opus,local"
+cargo test --locked -p kyubi-role-rules ask_bench -- --nocapture
+```
+
+Each provider adds a row. A provider that is not set up says it was skipped.
