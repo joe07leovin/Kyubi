@@ -568,7 +568,8 @@ loops take the owners. Tests: main's new tests build command records with `Recor
 |---|---|
 | kyubi-core `shared_layers_have_no_adapter_knowledge` | fake plant card tags moved to data (kyubi-front-door src/fake_plant_tags.toml); screen-reads write test names `fixture-write`; the scan unchanged |
 Affected run (base origin/main): fmt, clippy, architecture ok; at push 2,397 passed, 1 failed (the
-storage refusal); `adapter_agnostic`, kyubi-front-door and kyubi-screen-reads pass. Final line follows.
+storage refusal); `adapter_agnostic`, kyubi-front-door and kyubi-screen-reads pass. Final: 2,484
+passed, 1 failed (the storage refusal). `AFFECTED RUN FAILED: base origin/main, 88 crates, head abb125f` for that one only.
 
 ### Next (not done yet)
 1. Night-run time before and after (measuring).
