@@ -21,7 +21,31 @@ svg.rate { width:100%; height:48px; } .rate .ln { stroke: var(--fg-1); fill:none
 .blk2 b { display:block; font-weight: 500; font-size: 12px; }
 .blk2 .h { font-family: KMono, ui-monospace, monospace; color: var(--fg-3); }
 .lnk { width: 26px; height: 1px; background: var(--edge-3); }
-.vlt { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }</style></head>
+.vlt { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  /* Chart series colours: the categorical tokens of web/src/styles/tokens.css, charts only. */
+  :root { --cat-1: #005b9c; --cat-2: #017862; --cat-3: #e26922; }
+  :root[data-theme="dark"] { --cat-1: #5fa0d6; --cat-2: #3fb39b; --cat-3: #f2884a; }
+  .tools { display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  .tools .spacer { margin-left:auto; }
+  .chip { display:inline-flex; gap:8px; align-items:center; border:1px solid var(--edge-2); background:var(--bg-2); border-radius:4px; padding:4px 8px; font-size:12px; }
+  .chip .sw { width:8px; height:8px; border-radius:2px; }
+  .chip .x { color:var(--fg-3); cursor:pointer; }
+  .slots { display:grid; grid-template-columns: minmax(0,1fr) 320px; gap:24px; min-height:352px; }
+  .slot { display:grid; grid-template-rows:auto 1fr; gap:8px; min-height:0; align-content:start; }
+  .slot.table { grid-template-rows:auto auto auto; }
+  .slot .sh { display:flex; gap:8px; align-items:baseline; }
+  .slot .sh .pk { color:var(--fg-3); font-size:11px; }
+  .slot .sh .ex { margin-left:auto; }
+  .frame { position:relative; height:320px; }
+  svg.chart { width:100%; height:100%; display:block; }
+  svg.chart .grid { stroke:var(--hair); stroke-width:1; }
+  svg.chart .tick { fill:var(--fg-3); font-size:11px; font-variant-numeric:tabular-nums; }
+  svg.chart .hover { stroke:var(--fg-3); stroke-width:1; }
+  .readout { position:absolute; top:24px; left:56px; background:var(--bg-1); border:1px solid var(--edge-2); border-radius:4px; padding:4px 8px; font-size:12px; pointer-events:none; }
+  .readout .row { display:flex; gap:8px; justify-content:space-between; font-variant-numeric:tabular-nums; }
+  .note { color:var(--fg-3); font-size:12px; }
+  .pkgnote { color:var(--fg-3); font-size:11px; margin:0 0 16px; }
+</style></head>
 <body>
 <header class="top">
   <div class="brand">K</div>
@@ -38,9 +62,47 @@ svg.rate { width:100%; height:48px; } .rate .ln { stroke: var(--fg-1); fill:none
   <span class="gap"></span>
   <a href="settings.html"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
 </nav>
-<main style="grid-template-rows:auto auto 1fr">
+<main style="grid-template-rows:auto auto auto auto auto auto; overflow-y:auto">
   <div class="head"><h1>Site A</h1><span class="live"><span class="dot"></span>live</span></div>
   <nav class="tabs"><a class="" href="site.html">Overview</a><a class="" href="site-in.html">In<span class="c num">4</span></a><a class="" href="site-out.html">Out<span class="c num">3</span></a><a class="on" href="site-kept.html">Kept</a><a class="" href="site-writes.html">Writes<span class="c num">1</span></a></nav>
+
+  <!-- Owner 2026-11-21: visualisers live in Kept, no Trends tab. -->
+  <!-- The view: signals and range, saved for this person (view settings), changed live. -->
+  <div class="tools">
+    <span class="seg" role="group" aria-label="Range">
+      <span data-range="3600">1 h</span><span data-range="28800" class="on">8 h</span><span data-range="86400">24 h</span><span data-range="604800">7 d</span><span data-range="2592000">30 d</span>
+    </span>
+    <span class="chip"><span class="sw" style="background:var(--cat-1)"></span>VSD-1 speed <span class="mono">rpm</span><span class="x" title="Remove from this view">×</span></span>
+    <span class="chip"><span class="sw" style="background:var(--cat-2)"></span>M-101 flow <span class="mono">m³/h</span><span class="x" title="Remove from this view">×</span></span>
+    <button class="btn">Add a signal</button>
+    <span class="spacer note">Saved for you · changes apply at once</span>
+  </div>
+
+  <section class="slots">
+    <!-- Slot 1: the Trend visualiser package (sandboxed iframe in the real screen). -->
+    <div class="slot">
+      <div class="sh"><span class="lbl" style="margin:0">Trend</span><span class="ex">EXAMPLE</span></div>
+      <div class="frame" id="frame">
+        <svg class="chart" id="chart" role="img" aria-label="Trend of VSD-1 speed and M-101 flow over 8 hours"></svg>
+        <div class="readout" id="readout" hidden></div>
+      </div>
+    </div>
+    <!-- Slot 2: the Table visualiser package, latest values, sortable. -->
+    <div class="slot table">
+      <div class="sh"><span class="lbl" style="margin:0">Latest</span><span class="ex">EXAMPLE</span></div>
+      <table class="tbl">
+        <thead><tr class="cap"><th>Signal ↓</th><th class="r">Value</th><th class="r">Age</th></tr></thead>
+        <tbody>
+          <tr><td>VSD-1 speed</td><td class="v num">1 482 <small>rpm</small></td><td class="r num">1 s</td></tr>
+          <tr><td>M-101 flow</td><td class="v num">312 <small>m³/h</small></td><td class="r num">1 s</td></tr>
+          <tr><td>VSD-2 speed</td><td class="v num">1 455 <small>rpm</small></td><td class="r num">1 s</td></tr>
+          <tr><td>Lab pH</td><td class="v num">7.2 <small>pH</small></td><td class="r warn num">2 h</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <p class="pkgnote">Trend and Latest are installed visualiser packages, each in its own sandbox. Settings · Packages adds or removes them.</p>
+
 <div><div class="dh"><span class="t"><span data-icon="log"></span><b>Sealed log</b><span class="hint">this box</span></span><span style="display:flex;gap:10px;align-items:center"><span class="ok">● verified 10:52</span><button class="btn">Verify now</button><button class="btn">Export…</button></span></div><section class="cols3">
   <div>
     <div class="lbl">On this box</div>
@@ -77,5 +139,67 @@ svg.rate { width:100%; height:48px; } .rate .ln { stroke: var(--fg-1); fill:none
 </section></div>
 </main>
 <script src="icons.js"></script>
+<script>
+// EXAMPLE series only: one smooth curve per signal, so the mock shows the line, the min/max
+// band per bucket, the time axis and the hover readout. The real chart draws the read side's
+// buckets (min, max, avg, last, count) from the engine API.
+(() => {
+  const svg = document.getElementById('chart'), readout = document.getElementById('readout');
+  // One axis per unit, never a hidden scale: rpm on the left, m³/h on the right.
+  const series = [
+    { name: 'VSD-1 speed', unit: 'rpm', colour: 'var(--cat-1)', base: 1450, swing: 60, noise: 25, period: 3.1, lo: 1300, hi: 1600, side: 'left' },
+    { name: 'M-101 flow', unit: 'm³/h', colour: 'var(--cat-2)', base: 300, swing: 20, noise: 9, period: 1.7, lo: 250, hi: 350, side: 'right' },
+  ];
+  const buckets = 96, hours = 8, end = Date.UTC(2026, 10, 21, 12, 0, 0);
+  const bucketOf = (s, i) => {
+    const t = i / buckets, wave = Math.sin(t * Math.PI * 2 * s.period) * s.swing;
+    const avg = s.base + wave, spread = s.noise * (0.6 + 0.4 * Math.abs(Math.sin(i * 1.7)));
+    return { avg, min: avg - spread, max: avg + spread };
+  };
+  const draw = () => {
+    const w = svg.clientWidth, h = svg.clientHeight, left = 48, right = 48, top = 24, bottom = 24;
+    const pw = w - left - right, ph = h - top - bottom;
+    const y = (s, v) => top + ph * (1 - (v - s.lo) / (s.hi - s.lo));
+    const x = i => left + pw * (i / (buckets - 1));
+    let out = '';
+    for (let k = 0; k <= 3; k++) {
+      const yy = top + ph * (1 - k / 3);
+      out += `<line class="grid" x1="${left}" x2="${w - right}" y1="${yy}" y2="${yy}"/>`;
+      for (const s of series) {
+        const v = s.lo + (s.hi - s.lo) * k / 3, xx = s.side === 'left' ? left - 8 : w - right + 8;
+        out += `<text class="tick" x="${xx}" y="${yy + 4}" text-anchor="${s.side === 'left' ? 'end' : 'start'}" style="fill:${s.colour}">${Math.round(v)}</text>`;
+      }
+    }
+    for (const s of series) {
+      const xx = s.side === 'left' ? left - 8 : w - right + 8;
+      out += `<text class="tick" x="${xx}" y="${top - 10}" text-anchor="${s.side === 'left' ? 'end' : 'start'}" style="fill:${s.colour}">${s.unit}</text>`;
+    }
+    for (let k = 0; k <= hours; k += 2) {
+      const xx = left + pw * k / hours, d = new Date(end - (hours - k) * 3600e3);
+      out += `<text class="tick" x="${xx}" y="${h - 6}" text-anchor="middle">${String(d.getUTCHours()).padStart(2, '0')}:00</text>`;
+    }
+    for (const s of series) {
+      const pts = [...Array(buckets).keys()].map(i => bucketOf(s, i));
+      const band = pts.map((p, i) => `${x(i)},${y(s, p.max)}`).join(' ') + ' ' +
+        pts.map((p, i) => `${x(i)},${y(s, p.min)}`).reverse().join(' ');
+      out += `<polygon points="${band}" fill="${s.colour}" fill-opacity="0.16"/>`;
+      out += `<polyline points="${pts.map((p, i) => `${x(i)},${y(s, p.avg)}`).join(' ')}" fill="none" stroke="${s.colour}" stroke-width="1.5"/>`;
+    }
+    out += `<line class="hover" id="hover" y1="${top}" y2="${top + ph}" x1="-10" x2="-10"/>`;
+    svg.innerHTML = out;
+    svg.onmousemove = e => {
+      const rect = svg.getBoundingClientRect(), i = Math.max(0, Math.min(buckets - 1, Math.round((e.clientX - rect.left - left) / pw * (buckets - 1))));
+      const line = document.getElementById('hover'); line.setAttribute('x1', x(i)); line.setAttribute('x2', x(i));
+      const at = new Date(end - (1 - i / (buckets - 1)) * hours * 3600e3);
+      readout.hidden = false;
+      readout.innerHTML = `<div class="row"><span>${at.toISOString().slice(11, 16)}</span><span class="note">5 min bucket</span></div>` +
+        series.map(s => { const b = bucketOf(s, i); return `<div class="row"><span>${s.name}</span><span>${Math.round(b.avg)} ${s.unit} <span class="note">${Math.round(b.min)}–${Math.round(b.max)}</span></span></div>`; }).join('');
+    };
+    svg.onmouseleave = () => { readout.hidden = true; };
+  };
+  draw();
+  addEventListener('resize', draw);
+})();
+</script>
 </body>
 </html>

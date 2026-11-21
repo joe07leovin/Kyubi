@@ -90,6 +90,8 @@ pub struct GapView {
 pub struct ReadingView {
     /// Exact source identity; never recovered by splitting display text.
     pub source: Option<String>,
+    /// The point's exact address at its source: with `source`, the signal a trend asks for.
+    pub address: Option<String>,
     /// The source's own name for the point.
     pub point: String,
     /// Its meaning from the confirmed mapping; None when not mapped.
@@ -107,6 +109,41 @@ pub struct ReadingView {
     /// The tag's name is not confirmed now: never confirmed, or confirmed and waiting for a
     /// new look. Its readings are kept and sealed all the same.
     pub unconfirmed: bool,
+}
+
+/// One signal a trend asks for: the exact source identity and the point's address there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SignalRef {
+    /// Exact source identity, as `ReadingView::source`.
+    pub source: String,
+    /// The point's address, as `ReadingView::address`.
+    pub address: String,
+}
+
+/// One bucket: `[start_ms, min, max, avg, last, count]`, kept as an array so a full answer fits
+/// the door's reply budget.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct TrendBucket(pub i64, pub f64, pub f64, pub f64, pub f64, pub u32);
+
+/// One signal's downsampled history.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TrendSeries {
+    /// The signal.
+    pub signal: SignalRef,
+    /// Bucket width used, in milliseconds.
+    pub width_ms: i64,
+    /// Buckets that hold readings, oldest first; a missing bucket is a gap, never filled in.
+    pub buckets: Vec<TrendBucket>,
+}
+
+/// Downsampled history, one series per signal asked, in the order asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TrendView {
+    /// The series.
+    pub series: Vec<TrendSeries>,
 }
 
 /// Latest readings page.

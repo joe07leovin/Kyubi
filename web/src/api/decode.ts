@@ -17,6 +17,10 @@ import type {
   PlantView,
   Progress,
   ReadingView,
+  SignalRef,
+  TrendBucket,
+  TrendSeries,
+  TrendView,
   ReadingsView,
   Review,
   ScreenSettings,
@@ -181,6 +185,7 @@ const gapView = object<GapView>({ cause: text, last_seen_ms: count });
 
 const readingView = object<ReadingView>({
   source: nullable(text),
+  address: nullable(text),
   point: text,
   meaning: nullable(text),
   value: nullable(text),
@@ -189,6 +194,23 @@ const readingView = object<ReadingView>({
   at_ms: nullable(count),
   gap: nullable(gapView),
   unconfirmed: flag,
+});
+
+const signalRef = object<SignalRef>({ source: text, address: text });
+
+/** start, min, max, average, last, count */
+const BUCKET_FIELDS = 6;
+
+const trendBucket: Decoder<TrendBucket> = (value, path) => {
+  if (!Array.isArray(value) || value.length !== BUCKET_FIELDS) {
+    throw new ShapeError(path);
+  }
+  const [start, min, max, avg, last, n] = (value as unknown[]).map((item, index) => count(item, `${path}[${String(index)}]`));
+  return [start ?? 0, min ?? 0, max ?? 0, avg ?? 0, last ?? 0, n ?? 0];
+};
+
+export const trendView = object<TrendView>({
+  series: list(object<TrendSeries>({ signal: signalRef, width_ms: count, buckets: list(trendBucket) })),
 });
 
 export const readingsView = object<ReadingsView>({

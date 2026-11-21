@@ -13,6 +13,8 @@ import type {
   PlantView,
   Progress,
   ReadingsView,
+  TrendQuery,
+  TrendView,
   Review,
   ScreenSettings,
   SetupChoices,
@@ -99,6 +101,11 @@ export class Client {
 
   readings(page: PageRequest, signal: AbortSignal | null = null, source: string | null = null): Promise<ReadingsView> {
     return this.look({ operation: 'readings', source, ...page }, d.readingsView, signal);
+  }
+
+  /** Downsampled history of named signals, from the trend read side. */
+  trend(query: TrendQuery, signal: AbortSignal | null = null): Promise<TrendView> {
+    return this.look({ operation: 'trend', ...query }, d.trendView, signal);
   }
 
   plant(parent: string | null, page: PageRequest, signal: AbortSignal | null = null): Promise<PlantView> {

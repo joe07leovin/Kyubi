@@ -143,4 +143,21 @@ with KYUBI_ASK_LIVE_TEST_KEY set and `llama-server -m <model.gguf> -ngl 0 --port
 running. Paste the table here; set `provider`/`fallback` in the site settings and the shipped
 default from it.
 
-Proof (rule 16): below.
+Proof (rule 16): `python3 tools/affected.py` at 564df7b, on the real disk, with USER,
+KYUBI_TEST_PLUGIN_PYTHON and KYUBI_PARQUET_DUCKDB_PYTHON set and debug info off:
+
+```
+== fmt: ok
+== clippy: ok
+== architecture: ok
+== tests: cargo test --locked --no-fail-fast -p kyubi-ask -p kyubi-base -p kyubi-bin … (75 crates)
+test result: FAILED. 248 passed; 1 failed; 1 ignored  (-p kyubi-base --lib)
+== web: ok
+AFFECTED RUN FAILED: base origin/main, 75 crates, head 564df7b
+```
+
+Every other test target passed (365 `test result: ok`). The one failure is the same as in the
+deploy-scripts and install-wizard lanes: `run_kokonoe::tests::collector_delivery_…acked` fakes an
+NTFS log folder, which the log refuses off Windows; it passes on the reviewer's Windows runs. After
+the run, main was merged (kyubi-role-screen/src/lib.rs keeps both `mod front_door_ask` and
+`mod front_door_trend`); the whole workspace checks and the web tests pass after it.

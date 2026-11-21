@@ -939,3 +939,20 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 @media (max-width: 63.9375em) {
   .rules-split, .diff, .rule-history { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Kept: trends drawn by installed visualisers (Trends.tsx, visualisers/Slot.tsx). */
+.trends { display: grid; gap: var(--space-3); margin-block-end: var(--space-5); }
+.trend-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.trend-signals { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.trend-signals .chip { align-items: center; gap: var(--space-2); background: var(--bg-2); border-color: var(--edge-2); }
+.trend-signals .unit { color: var(--text-muted); font-family: var(--font-data); }
+.chip-remove { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; padding: 0; }
+.chip-remove:focus-visible { outline: var(--focus) solid var(--accent-primary); }
+.trend-add { display: flex; align-items: center; gap: var(--space-2); }
+.trend-saved { margin-inline-start: auto; }
+.trend-slots { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 20rem); gap: var(--space-4); }
+.trend-main, .trend-side { display: grid; gap: var(--space-3); align-content: start; }
+.visualiser-slot iframe { width: 100%; border: 0; display: block; }
+.trend-main .visualiser-slot iframe { height: 22rem; }
+.trend-side .visualiser-slot iframe { height: 22rem; }
+.trend-note { margin: 0; }

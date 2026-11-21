@@ -177,6 +177,7 @@
           "kind": "reading",
           "measure": "oil temperature",
           "reading": {
+            "address": "D:100",
             "at_ms": 1,
             "gap": null,
             "meaning": null,
@@ -294,6 +295,7 @@
     "page": {
       "items": [
         {
+          "address": "D:100",
           "at_ms": 1,
           "gap": null,
           "meaning": "site/press/oil",
@@ -305,6 +307,7 @@
           "value": "41"
         },
         {
+          "address": "D:7",
           "at_ms": 1,
           "gap": {
             "cause": "disconnected",
@@ -719,6 +722,47 @@
         "state": "unknown"
       }
     ]
+  },
+  "trend": {
+    "series": [
+      {
+        "buckets": [
+          [
+            1800000000000,
+            -1.5,
+            41.25,
+            20.5,
+            40.0,
+            6
+          ],
+          [
+            1800000120000,
+            2.0,
+            3.0,
+            2.5,
+            3.0,
+            2
+          ]
+        ],
+        "signal": {
+          "address": "D:100",
+          "source": "press-1"
+        },
+        "width_ms": 60000
+      }
+    ]
+  },
+  "trend_query": {
+    "from_ms": 1800000000000,
+    "operation": "trend",
+    "points": 60,
+    "signals": [
+      {
+        "address": "D:100",
+        "source": "press-1"
+      }
+    ],
+    "to_ms": 1800003600000
   },
   "unknown_words": {
     "items": [

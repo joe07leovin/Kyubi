@@ -57,6 +57,8 @@ export interface GapView {
 
 export interface ReadingView {
   readonly source: string | null;
+  /** The point's exact address at its source: with `source`, the signal a trend asks for. */
+  readonly address: string | null;
   readonly point: string;
   readonly meaning: string | null;
   readonly value: string | null;
@@ -66,6 +68,33 @@ export interface ReadingView {
   readonly gap: GapView | null;
   /** The tag's name is not confirmed now; its readings are kept all the same. */
   readonly unconfirmed: boolean;
+}
+
+/** One signal a trend asks for, by exact source identity and address. */
+export interface SignalRef {
+  readonly source: string;
+  readonly address: string;
+}
+
+/** One bucket: start time, min, max, average, last and count of readings. */
+export type TrendBucket = readonly [start_ms: number, min: number, max: number, avg: number, last: number, count: number];
+
+export interface TrendSeries {
+  readonly signal: SignalRef;
+  readonly width_ms: number;
+  /** Buckets holding readings, oldest first; a missing bucket is a gap. */
+  readonly buckets: readonly TrendBucket[];
+}
+
+export interface TrendView {
+  readonly series: readonly TrendSeries[];
+}
+
+export interface TrendQuery {
+  readonly signals: readonly SignalRef[];
+  readonly from_ms: number;
+  readonly to_ms: number;
+  readonly points: number;
 }
 
 export interface ReadingsView {
@@ -215,6 +244,7 @@ export type LookQuery =
   | { readonly operation: 'setup_draft' }
   | { readonly operation: 'viewer' }
   | { readonly operation: 'setup_choices' }
+  | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
   | { readonly operation: 'rule'; readonly id: string };
 

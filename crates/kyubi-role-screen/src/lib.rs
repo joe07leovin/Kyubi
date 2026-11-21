@@ -5,6 +5,7 @@
 mod first_run;
 mod front_door;
 mod front_door_ask;
+mod front_door_trend;
 
 use std::path::PathBuf;
 use std::sync::Arc;

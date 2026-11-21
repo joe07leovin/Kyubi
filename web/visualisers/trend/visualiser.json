@@ -1,0 +1,11 @@
+{
+  "id": "trend",
+  "version": "1.0.0",
+  "title": "Trend",
+  "publisher": "Kyubi",
+  "contract": "visualiser-v1",
+  "takes": ["time_series"],
+  "settings": [{ "id": "band", "label": "Show min and max", "kind": "boolean", "default": true }],
+  "network": false,
+  "entry": "index.html"
+}

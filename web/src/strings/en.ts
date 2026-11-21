@@ -65,6 +65,9 @@ function when(at: number, now: number): string {
 
 const unknownWhy: Readonly<Record<string, string>> = { no_clue: 'Unknown: nothing to go on', stopped: 'Unknown: it has not moved', conflict: 'Unknown: the clues disagree', weak: 'Unknown: the clues are too weak', out_of_range: 'Unknown: outside every known range' };
 
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
+
 export const en = {
   shortWhen: (at: number) => shortClock.format(at),
   /** A time in a sentence: the clock alone today, with the day otherwise; 24-hour, no seconds. */
@@ -169,6 +172,16 @@ export const en = {
     sections: 'About this source', now: 'Now', plant: 'Plant side', feeds: 'Feeds', pkg: 'Package', otherSide: 'Other side', pick: (side: string) => `Pick one of the boxes ${side} to see it here.`,
     facts: { state: 'State', last: 'Last reading', received: 'Readings so far', downSince: 'Down since', nextTry: 'Next try', protocol: 'Speaks', address: 'Address', tags: 'Tags', access: 'Access', readOnly: 'read only', adapter: 'Adapter', version: 'Version', enabled: 'Started', yes: 'yes', no: 'no' },
     missing: 'Not found among this site’s sources.', back: 'Back to the site',
+    trends: {
+      title: 'Trends of kept readings', range: 'Range', signals: 'Signals in this view',
+      ranges: (ms: number) => ms >= DAY_MS ? `${String(Math.round(ms / DAY_MS))} d` : `${String(Math.round(ms / HOUR_MS))} h`,
+      removeMark: '×',
+      remove: (name: string) => `Remove ${name} from this view`, add: 'Add a signal', choose: 'Choose…',
+      saved: 'Saved for you · changes apply at once',
+      none: 'No visualiser is installed. Settings · Packages adds one.',
+      notStarted: (name: string) => `${name} did not start. The rest of the screen still works.`,
+      packages: 'Each view is an installed visualiser package in its own sandbox. Settings · Packages adds or removes them.',
+    },
     kept: { log: 'Sealed log', here: 'this box', onBox: 'On this box', size: 'Size', room: 'Disk', measured: 'Measured', unmeasured: 'Not measured yet', bytes: (n: number) => bytes(n) },
   },
   rules: {
