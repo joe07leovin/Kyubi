@@ -23,9 +23,10 @@ seconds = 7200
 keep = 744        # the last 62 days
 
 [limits]
-# Most points a query may ask for per signal, and most signals in one query.
-max_points = 2000
-max_signals_per_query = 16
+# Most points a query may ask for per signal, and most signals in one query: sized so a full
+# answer fits the door's 1 MiB reply budget.
+max_points = 1000
+max_signals_per_query = 8
 # Most signals the read side follows; readings of further signals are counted, not kept.
 max_signals = 20000
 # Longest range a query may ask for, in days.

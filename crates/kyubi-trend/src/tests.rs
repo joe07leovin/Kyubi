@@ -35,8 +35,8 @@ fn the_shipped_settings_load_and_bad_ones_are_refused() {
     for (from, to) in [
         ("seconds = 60\n", "seconds = 5\n"),     // widths no longer grow
         ("keep = 360 ", "keep = 2000000 "),      // too many buckets per signal
-        ("max_points = 2000", "max_points = 0"), // zero
-        ("max_points = 2000", "max_points = 2000\nextra = 1"), // unknown key
+        ("max_points = 1000", "max_points = 0"), // zero
+        ("max_points = 1000", "max_points = 1000\nextra = 1"), // unknown key
     ] {
         assert!(settings::SHIPPED.contains(from), "{from}");
         let changed = settings::SHIPPED.replacen(from, to, 1);
@@ -350,7 +350,7 @@ fn a_thousand_signals_over_three_days_answer_within_one_ring_each() {
             );
         }
     }
-    let signals: Vec<Signal> = (0..16)
+    let signals: Vec<Signal> = (0..8)
         .map(|s| signal("line", &format!("tag-{s}")))
         .collect();
     let started = std::time::Instant::now();
@@ -358,8 +358,8 @@ fn a_thousand_signals_over_three_days_answer_within_one_ring_each() {
         .query(&query(signals, now - 3 * DAY, now, 1000))
         .unwrap();
     let took = started.elapsed();
-    assert_eq!(answer.len(), 16);
+    assert_eq!(answer.len(), 8);
     assert!(answer.iter().all(|a| a.buckets.len() <= 744));
     assert_eq!(trends.bucket_bytes(), 1000 * 2496 * 48);
-    eprintln!("1,000 signals x 3 days: 16-signal query took {took:?}");
+    eprintln!("1,000 signals x 3 days: 8-signal query took {took:?}");
 }

@@ -90,6 +90,19 @@ hostile-query, hostile-visualiser and rebuild tests; the tutorial followed.
   later step if the rebuild time (measured in Result) matters on a site.
 - A query uses only resolutions whose ring spans the whole range, so a range is never answered
   half empty; among them the coarsest that still gives the points asked for.
+- Package kind: the package kinds (`ResourceKind`) and the manifest's validation live in
+  kyubi-core, which the core split owns and this lane must not touch, while the package store
+  (kyubi-config) only installs adapter manifests. Safer option: kyubi-core is not touched. The
+  visualiser contract, the sandboxed host and the shipped Trend and Table are built so the kind
+  slots in: each visualiser is a package-shaped bundle (manifest with id, version, contract
+  `visualiser-v1`, the data it takes, its settings schema, network wanted, files pinned by
+  SHA-256), and the screen gets the installed list from one engine place. Installing and
+  removing visualisers through the shared package store (Settings › Packages) waits for
+  `ResourceKind::Visualiser` from the core split; no second package system is built meanwhile.
+- Limits sized to the door: a trend reply must fit the door's 1 MiB reply budget, so the shipped
+  limits are 8 signals x 1,000 points per query and buckets travel as arrays.
+- Readings now carry `address`: the reading view's `point` is display text, and a trend must name
+  the signal exactly (rules: data Kyubi holds goes into the engine API, never guessed).
 
 ## Result
 (builder fills in)

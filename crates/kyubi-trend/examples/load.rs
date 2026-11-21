@@ -65,7 +65,7 @@ fn main() {
         ("1 hour, 300 points", 3_600_000, 300),
         ("1 day, 1000 points", 86_400_000, 1000),
         ("30 days, 1000 points", days * 86_400_000, 1000),
-        ("30 days, 2000 points", days * 86_400_000, 2000),
+        ("30 days, 1000 points, again", days * 86_400_000, 1000),
     ] {
         let q = Query {
             signals: wanted.clone(),
@@ -82,7 +82,7 @@ fn main() {
         }
         let buckets: usize = answer.iter().map(|a| a.buckets.len()).sum();
         println!(
-            "query 16 signals, {label}: {best:.2} ms, width {} s, {buckets} buckets",
+            "query 8 signals, {label}: {best:.2} ms, width {} s, {buckets} buckets",
             answer[0].width_ms / 1000
         );
     }
