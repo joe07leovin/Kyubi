@@ -27,7 +27,7 @@ struct Install {
 
 /// The installed profile of the running program, if an installer chose one.
 pub fn profile() -> anyhow::Result<Option<String>> {
-    read(&crate::update::program_folder()?.join(FILE))
+    read(&kyubi_host::update::program_folder()?.join(FILE))
 }
 
 /// The profile named in `path`; none when the file does not exist.

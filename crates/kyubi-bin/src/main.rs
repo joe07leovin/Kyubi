@@ -5,16 +5,14 @@
 //! the service host (src/service.rs), in every profile.
 
 mod install;
-mod service;
-mod update;
 
 fn main() -> std::process::ExitCode {
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
-    if service::requested(&args) {
-        return service::main(args);
+    if kyubi_host::service::requested(&args) {
+        return kyubi_host::service::main(args, &service_manager());
     }
-    if update::requested(&args) {
-        return update::main(args);
+    if kyubi_host::update::requested(&args) {
+        return kyubi_host::update::main(args);
     }
     let roles: Vec<Box<dyn kyubi_base::role::Role>> = vec![
         #[cfg(feature = "central")]
@@ -44,4 +42,16 @@ fn main() -> std::process::ExitCode {
         profile: env!("KYUBI_PROFILE"),
         installed,
     })
+}
+
+/// This platform's service manager: the one place it is chosen.
+#[cfg(windows)]
+fn service_manager() -> kyubi_host::service::WindowsService {
+    kyubi_host::service::WindowsService
+}
+
+/// This platform's service manager: the one place it is chosen.
+#[cfg(not(windows))]
+fn service_manager() -> kyubi_host::service::Systemd {
+    kyubi_host::service::Systemd
 }

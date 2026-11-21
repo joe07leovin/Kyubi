@@ -43,7 +43,7 @@ PROGRAM, DATA, SETTINGS, LOGS = place("program"), place("data"), place("settings
 CONFIG = SETTINGS / "kyubi.toml"
 KYUBI = PROGRAM / "kyubi.exe"
 # The service host's own log file, as service.toml names it.
-HOST_LOG = LOGS / tomllib.loads((ROOT / "crates/kyubi-bin/service.toml").read_text())["logs"]["file_name"]
+HOST_LOG = LOGS / tomllib.loads((ROOT / "crates/kyubi-host/service.toml").read_text())["logs"]["file_name"]
 
 
 def host_log():

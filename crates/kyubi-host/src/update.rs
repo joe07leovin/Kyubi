@@ -23,7 +23,7 @@ use places::{Places, Slot, State};
 use settings::{Form, Settings};
 
 /// The version of this program, as a release names it.
-pub fn running_version() -> anyhow::Result<Version> {
+pub(crate) fn running_version() -> anyhow::Result<Version> {
     Version::parse(env!("CARGO_PKG_VERSION")).map_err(anyhow::Error::new)
 }
 
@@ -133,7 +133,9 @@ pub fn main(args: Vec<OsString>) -> ExitCode {
 }
 
 fn now_ms() -> i64 {
-    kyubi_base::log_view::now().get()
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
 fn run(cli: Cli) -> anyhow::Result<ExitCode> {
@@ -349,7 +351,7 @@ fn restart(settings: &Settings) -> anyhow::Result<()> {
 }
 
 /// What an update needs from outside, so the tests can stand in for the service manager.
-pub struct Steps<'a> {
+pub(crate) struct Steps<'a> {
     pub places: &'a Places,
     pub settings: &'a Settings,
     pub restart: &'a dyn Fn() -> anyhow::Result<()>,
@@ -359,7 +361,7 @@ pub struct Steps<'a> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum Outcome {
+pub(crate) enum Outcome {
     Updated(Version),
     RolledBack { version: Version, reason: String },
 }
@@ -367,7 +369,7 @@ pub enum Outcome {
 /// Check, stage, switch on trial, restart, and keep the new version only if it answers
 /// healthy in time; otherwise switch back, restart, and keep one alarm. A refused release
 /// changes nothing.
-pub fn apply(
+pub(crate) fn apply(
     steps: &Steps<'_>,
     folder: &Path,
     running: Version,
@@ -434,7 +436,7 @@ pub fn apply(
 
 /// The program a start runs now, with the choice saved first, and an alarm raised by this
 /// choice (said once, by whoever starts it). The Windows service host and `launch` both use it.
-pub fn program_to_start(places: &Places) -> anyhow::Result<(PathBuf, Option<String>)> {
+pub(crate) fn program_to_start(places: &Places) -> anyhow::Result<(PathBuf, Option<String>)> {
     let state = places.load()?;
     let (slot, next) = places::at_start(places, &state, now_ms());
     if next != state {
@@ -449,13 +451,13 @@ pub fn program_to_start(places: &Places) -> anyhow::Result<(PathBuf, Option<Stri
 }
 
 /// The program folder of the running program (a staged version's folder is two below it).
-pub(crate) fn program_folder() -> anyhow::Result<std::path::PathBuf> {
+pub fn program_folder() -> anyhow::Result<std::path::PathBuf> {
     Ok(places::Places::of_running_program()?.root)
 }
 
 /// The program folder of the running program, for the service host.
 #[cfg_attr(not(windows), allow(dead_code))]
-pub fn places() -> anyhow::Result<Places> {
+pub(crate) fn places() -> anyhow::Result<Places> {
     Places::of_running_program()
 }
 

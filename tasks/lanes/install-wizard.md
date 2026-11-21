@@ -32,6 +32,13 @@ identities and limiter (kyubi-front-door), the web app (React + TS strict, NOMOS
 in one file, Vitest and the Cypress design gate), the existing set-up Form.
 
 ## Build
+0. (Reviewer, 2026-11-21) The service host and the self-updater move out of the composition root
+   into their own crate, kyubi-host: a move, no logic change. One `ServiceManager` trait with one
+   implementation per platform service manager (Windows service, systemd, launchd), chosen in
+   kyubi-bin's main.rs. kyubi-host depends on no role and not on kyubi-base (the one helper it
+   took from the base, the atomic file write, moves down to kyubi-fs, which the base now calls).
+   An architecture test holds both: kyubi-host's closure has no base or role; kyubi-bin calls
+   kyubi-host and holds no service or update code. launchd is then the third implementation.
 1. Role at install. One program per platform carries the roles; the role chosen at install is
    written to the settings (`[install] profile = "<key of profiles.toml>"`) and only that
    profile's roles register at start, so a command of another role answers exactly as a build

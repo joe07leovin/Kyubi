@@ -27,7 +27,7 @@ Public key for update.toml: <64 hex characters>
 Trust that key, give a new version 10 s to prove itself, and (for this scratch folder only)
 restart nothing, since no service runs here:
 ```bash
-cp <repository>/crates/kyubi-bin/update.toml program/update.toml
+cp <repository>/crates/kyubi-host/update.toml program/update.toml
 # In program/update.toml: keys = ["<the public key>"], health_seconds = 10,
 # probe_every_seconds = 1, and under [restart]: linux = ["true"]
 printf '[edge]\nid = "tutorial"\n' > kyubi.toml

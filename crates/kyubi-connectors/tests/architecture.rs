@@ -14,6 +14,8 @@ const CORE: &str = "kyubi-core";
 const BIN: &str = "kyubi-bin";
 /// The base program every profile carries; optional roles join it through its role port.
 const BASE: &str = "kyubi-base";
+/// The host around the program: the service managers and the self-updater.
+const HOST: &str = "kyubi-host";
 const FS: &str = "kyubi-fs";
 const SECURITY: &str = "kyubi-security";
 const CONFIG: &str = "kyubi-config";
@@ -242,6 +244,7 @@ fn workspace_has_the_expected_crates() {
             &CORE,
             &BIN,
             &BASE,
+            &HOST,
             &FS,
             &COMMAND,
             &SECURITY,
@@ -593,7 +596,7 @@ fn only_bin_depends_on_anyhow() {
     for package in meta.workspace_packages() {
         // The program is the base, its roles and the crate that registers them: the code the
         // one composition crate held before the roles moved out of it.
-        if matches!(package.name.as_str(), BIN | BASE | "kyubi-gateway" | BENCH)
+        if matches!(package.name.as_str(), BIN | BASE | HOST | "kyubi-gateway" | BENCH)
             || role_package(package)
         {
             continue;
@@ -844,5 +847,48 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
             !names.contains(forbidden),
             "address-only feature acquired {forbidden}"
         );
+    }
+}
+
+/// The host (service managers, self-update) knows no role and not the base; the program, the
+/// composition root, only calls it and holds no service or update code of its own.
+#[test]
+fn the_host_knows_no_role_or_base_and_the_program_stays_thin() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let host = normal_closure(&meta, &ws[HOST].id);
+    assert!(!host.contains(BASE), "{HOST} depends on {BASE}");
+    let roles: Vec<_> = ws
+        .values()
+        .filter(|p| role_package(p) && host.contains(p.name.as_str()))
+        .map(|p| p.name.to_string())
+        .collect();
+    assert!(roles.is_empty(), "{HOST} depends on role {roles:?}");
+    assert!(
+        normal_workspace_deps(ws[BIN], &ws).contains(HOST),
+        "{BIN} does not call {HOST}"
+    );
+    let source = std::path::Path::new(ws[BIN].manifest_path.as_std_path())
+        .parent()
+        .expect("the program's folder")
+        .join("src");
+    for entry in std::fs::read_dir(&source).expect("the program's sources") {
+        let path = entry.expect("a source entry").path();
+        let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or_default();
+        assert!(
+            !matches!(name, "service" | "update"),
+            "{BIN} holds service or update code: {}",
+            path.display()
+        );
+        if path.is_file() {
+            let text = std::fs::read_to_string(&path).expect("a source file");
+            for word in ["windows_service", "ServiceControl", "release::check", "systemctl"] {
+                assert!(
+                    !text.contains(word),
+                    "{BIN} holds service or update code ({word}) in {}",
+                    path.display()
+                );
+            }
+        }
     }
 }
