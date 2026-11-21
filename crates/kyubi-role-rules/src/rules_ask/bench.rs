@@ -262,7 +262,24 @@ pub(super) async fn run(name: &str, providers: &[&dyn Drafter], scope: SliceScop
                 &limits,
             ),
         };
+        let selected = if name == "Local model (CPU)" {
+            let mut limits = self::limits();
+            limits.examples =
+                std::env::var("KYUBI_ASK_BENCH_EXAMPLES").map_or(0, |s| s.parse().unwrap());
+            super::examples(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+                std::path::Path::new("testdata/ask/examples"),
+                limits.response_bytes.try_into().unwrap(),
+                &limits,
+                &pack,
+                &want.text,
+            )
+            .unwrap()
+        } else {
+            Vec::new()
+        };
         let started = std::time::Instant::now();
+        let first_text = std::sync::OnceLock::new();
         let outcome = match context {
             Ok(context) => {
                 draft(
@@ -271,8 +288,12 @@ pub(super) async fn run(name: &str, providers: &[&dyn Drafter], scope: SliceScop
                     &want.text,
                     &limits,
                     &pack,
-                    &[],
-                    &|_: &str| {},
+                    &selected,
+                    &|text: &str| {
+                        if !text.is_empty() {
+                            first_text.get_or_init(|| started.elapsed().as_millis());
+                        }
+                    },
                 )
                 .await
             }
@@ -290,6 +311,16 @@ pub(super) async fn run(name: &str, providers: &[&dyn Drafter], scope: SliceScop
             }
             Err(error) => (want.refuse, format!("refused: {error}")),
         };
+        if name == "Local model (CPU)" {
+            eprintln!(
+                "LOCAL_SENTENCE {} total_ms={} correct={} examples={} first_ms={:?}",
+                row.sentences,
+                total,
+                ok,
+                selected.len(),
+                first_text.get()
+            );
+        }
         row.total_ms.push(total);
         if ok {
             row.correct += 1;
@@ -428,14 +459,7 @@ async fn ask_bench() {
                 rows.push(run("Sonnet low, then Opus once", &[&first, &second], scope).await);
             }
             "local" => {
-                let profile = match std::env::var("KYUBI_ASK_BENCH_SETTING").as_deref() {
-                    Ok("compact") => format!("{local}\ncompact_prompt = true\n"),
-                    Ok("site") => local.replace("slice = \"sentence\"", "slice = \"site\""),
-                    Ok("nocache") => local.replace("cache_prompt = true", "cache_prompt = false"),
-                    Ok("baseline") | Err(_) => local.to_owned(),
-                    Ok(other) => panic!("unknown local benchmark setting {other}"),
-                };
-                let (p, scope) = live(&profile, "local", std::env::var("KYUBI_ASK_LOCAL_URL").ok());
+                let (p, scope) = live(local, "local", std::env::var("KYUBI_ASK_LOCAL_URL").ok());
                 rows.push(run("Local model (CPU)", &[&p], scope).await);
             }
             other => panic!("{other}: not a bench entry (opus, sonnet, sonnet-then-opus, local)"),

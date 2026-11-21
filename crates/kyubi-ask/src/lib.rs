@@ -113,6 +113,10 @@ pub type Partial<'a> = &'a (dyn Fn(&str) + Send + Sync);
 pub trait Drafter: Send + Sync {
     /// The provider's name, as the site's Ask settings call it.
     fn name(&self) -> &str;
+    /// Timeout for the next attempt.
+    fn next_timeout_seconds(&self, warm: u64) -> u64 {
+        warm
+    }
     /// One answer to `request`, reporting the text so far to `partial` as it streams.
     async fn draft(&self, request: &Request<'_>, partial: Partial<'_>) -> Result<Drafted, Failure>;
 }
@@ -209,7 +213,9 @@ pub async fn ask<T>(
                 return Err(AskError::TooLarge);
             }
             let answer = tokio::time::timeout(
-                std::time::Duration::from_secs(limits.timeout_seconds),
+                std::time::Duration::from_secs(
+                    provider.next_timeout_seconds(limits.timeout_seconds),
+                ),
                 provider.draft(&asking, partial),
             )
             .await
