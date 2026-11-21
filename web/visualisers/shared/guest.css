@@ -1,0 +1,4 @@
+/* A visualiser draws only with the tokens the screen sends (see Slot.tsx THEME_TOKENS). */
+html, body { margin: 0; height: 100%; background: var(--bg-1); color: var(--fg-1); font: 12px/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+#root { height: 100%; }
+.empty { color: var(--fg-3); padding: 8px 0; }

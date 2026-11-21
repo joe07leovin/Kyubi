@@ -2972,7 +2972,9 @@ dependencies = [
  "kyubi-engine-api",
  "kyubi-front-door",
  "kyubi-mapping-csv",
+ "kyubi-profiler",
  "kyubi-security",
+ "kyubi-trend",
  "kyubi-wal",
  "serde",
  "serde_json",
@@ -3138,6 +3140,17 @@ dependencies = [
  "serde_json",
  "sha2 0.11.0",
  "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
+name = "kyubi-trend"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-profiler",
+ "serde",
  "tokio",
  "toml",
 ]

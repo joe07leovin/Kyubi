@@ -28,6 +28,7 @@ kyubi-command = { path = "crates/kyubi-command" }
 kyubi-core = { path = "crates/kyubi-core" }
 kyubi-context = { path = "crates/kyubi-context" }
 kyubi-profiler = { path = "crates/kyubi-profiler" }
+kyubi-trend = { path = "crates/kyubi-trend" }
 kyubi-config = { path = "crates/kyubi-config" }
 kyubi-integration = { path = "crates/kyubi-integration" }
 kyubi-process = { path = "crates/kyubi-process" }

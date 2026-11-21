@@ -1,13 +1,34 @@
 // Static files only: no CDN, no external font, no runtime request outside the same origin.
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import { readdirSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const fontRoot = join(import.meta.dirname, 'src/fonts');
+// Visualisers shipped with Kyubi: each folder in visualisers/ (but shared/) is a package with a
+// visualiser.json manifest and its own page, built here like any other page.
+const visualiserRoot = join(import.meta.dirname, 'visualisers');
+const visualisers = readdirSync(visualiserRoot, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== 'shared').map((e) => e.name).sort();
 
 export default defineConfig({
   plugins: [react(), {
+    // The installed-visualisers catalogue: each manifest with the SHA-256 of its built page, which
+    // pins the content-hashed scripts and styles the page loads.
+    name: 'visualiser-catalogue',
+    writeBundle(options) {
+      const out = options.dir ?? 'dist';
+      const entries = visualisers.map((id) => {
+        const manifest: unknown = JSON.parse(readFileSync(join(visualiserRoot, id, 'visualiser.json'), 'utf8'));
+        if (typeof manifest !== 'object' || manifest === null || !('entry' in manifest) || typeof manifest.entry !== 'string') {
+          throw new Error(`visualisers/${id}/visualiser.json has no entry page`);
+        }
+        const page = readFileSync(join(out, 'visualisers', id, manifest.entry));
+        return { ...manifest, sha256: createHash('sha256').update(page).digest('hex') };
+      });
+      writeFileSync(join(out, 'visualisers', 'catalog.json'), `${JSON.stringify({ contract: 'visualiser-v1', visualisers: entries }, null, 2)}\n`);
+    },
+  }, {
     name: 'local-font-notices',
     generateBundle() {
       const notices = readdirSync(fontRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => readFileSync(join(fontRoot, entry.name, 'OFL.txt'), 'utf8'));
@@ -21,13 +42,16 @@ export default defineConfig({
     assetsInlineLimit: 0,
     modulePreload: { polyfill: false },
     sourcemap: false,
+    rollupOptions: {
+      input: Object.fromEntries<string>([['main', join(import.meta.dirname, 'index.html')], ...visualisers.map((id): [string, string] => [`visualiser-${id}`, join(visualiserRoot, id, 'index.html')])]),
+    },
   },
   test: {
     // Bound concurrent jsdom instances; the keyboard journey retains its ten-second gate.
     maxWorkers: 2,
     environment: 'jsdom',
     globals: true,
-    include: ['src/**/*.test.{ts,tsx}', 'tools/**/*.test.ts'],
+    include: ['src/**/*.test.{ts,tsx}', 'tools/**/*.test.ts', 'visualisers/**/*.test.{ts,tsx}'],
     setupFiles: ['src/test/setup.ts'],
   },
 });

@@ -91,6 +91,17 @@ describe('the engine contract', () => {
     const sent = fake.calls.map((c) => c.body.edit);
     for (const sample of contract.edits) { expect(sent).toContainEqual(sample); }
   });
+  it('decodes the trend view and sends the trend query exactly as the engine reads it', async () => {
+    const view = d.decode(d.trendView, contract.trend);
+    expect(view.series[0]?.signal).toEqual({ source: 'press-1', address: 'D:100' });
+    expect(view.series[0]?.buckets[0]).toEqual([1_800_000_000_000, -1.5, 41.25, 20.5, 40, 6]);
+    expect(d.decode(d.readingsView, contract.readings).page.items[0]?.address).toBe('D:100');
+    expect(() => d.decode(d.trendView, { series: [{ ...contract.trend.series[0], buckets: [[1, 2, 3]] }] })).toThrow(d.ShapeError);
+    const fake = fakeEngine({ 'look:trend': ok(contract.trend) });
+    const { signals, from_ms, to_ms, points } = contract.trend_query;
+    await new Client('t', fake.fetcher).trend({ signals, from_ms, to_ms, points });
+    expect(fake.calls[0]?.body).toEqual(contract.trend_query);
+  });
   it('refuses a view that lost a field', () => {
     const broken: Record<string, unknown> = { ...contract.sources };
     delete broken.not_shown;
