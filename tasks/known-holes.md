@@ -14,6 +14,11 @@ Core product:
   Plus the rule review screen from the live draft: For each / When / Only if / Do cards with the
   asked sentence and the assumptions to confirm (docs/designs/v27/ask-rules-live.html, the real
   Claude answer of 2026-11-21, 12.5 s); today's "plain words" view only rewords the YAML.
+  Speed (measured 2026-11-21, same sentence, 2 runs each): Opus high 10.6-12.4 s (today), Opus
+  low 5.6-10.6 s, Sonnet low 4.2-4.4 s, Haiku low 13.8-15.2 s with a failed check. Plan: Sonnet low
+  by default, one retry on Opus when the check fails, stream so the first card shows in 1-2 s.
+  Before switching: 20 varied sentences on each model, speed and correctness compared. Fault:
+  effort "high" is hard-coded in rules_ask/provider.rs; it belongs in the provider file.
 - [ ] macOS is a real target in every lane (owner 2026-11-21: "everything is agnostic"). Missing:
   a .pkg (and .dmg) installer, a launchd service (the service host already covers the Windows
   service and systemd), Keychain as the secret and master-key store, macOS paths
