@@ -285,7 +285,7 @@ fn install_reader(config: &Path, dir: &Path) {
 
 /// The same, carrying a card file (its picture and tags) when given.
 fn install_reader_with(config: &Path, dir: &Path, presentation: Option<&str>) {
-    use kyubi_core::{adapter::*, connection_setup::*};
+    use kyubi_adapter_contract::{adapter::*, connection_setup::*};
     let artifact = dir.join("reader.bin");
     std::fs::write(&artifact, b"metadata fixture, never executed").unwrap();
     let candidate = dir.join("reader-candidate");
@@ -311,9 +311,9 @@ fn install_reader_with(config: &Path, dir: &Path, presentation: Option<&str>) {
                 id: "fixture-reader".into(),
                 label: "Fixture reader".into(),
                 description: "Reads nothing; metadata only".into(),
-                device_identity: vec![kyubi_core::device_identity::Part {
+                device_identity: vec![kyubi_adapter_contract::device_identity::Part {
                     field: "host".into(),
-                    kind: kyubi_core::device_identity::Kind::NetworkHost,
+                    kind: kyubi_adapter_contract::device_identity::Kind::NetworkHost,
                     first_before: None,
                 }],
                 actions: vec![],

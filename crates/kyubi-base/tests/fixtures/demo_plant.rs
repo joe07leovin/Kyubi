@@ -14,7 +14,7 @@
 
 use std::collections::HashMap;
 
-use kyubi_core::discovery::{BrowseSnapshot, BrowseVariable, EngineeringProperties};
+use kyubi_adapter_contract::discovery::{BrowseSnapshot, BrowseVariable, EngineeringProperties};
 use kyubi_core::{EngineeringRange, PayloadEncoding, UnitOfMeasure};
 
 /// The id the demo plant's rows carry as their device.

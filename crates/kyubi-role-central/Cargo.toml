@@ -7,6 +7,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-adapter-contract.workspace = true
+kyubi-credentials.workspace = true
 kyubi-base = { path = "../kyubi-base" }
 kyubi-nexo = { path = "../kyubi-nexo" }
 kyubi-front-door.workspace = true

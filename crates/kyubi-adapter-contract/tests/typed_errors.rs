@@ -1,12 +1,12 @@
 //! Error categories and causal chains preserve the existing operator diagnostics.
 use std::error::Error;
 
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter_capabilities::{DiscoveryError, DiscoveryHints},
     adapter_versions::{Compatibility, PeerVersion, VersionError, VersionRule},
     fault_control::{FaultControlError, canonical_device_address},
-    source_position::{PositionTokenError, validate_token},
 };
+use kyubi_core::source_position::{PositionTokenError, validate_token};
 
 #[test]
 fn discovery_failure_retains_the_domain_cause_without_changing_the_message() {
@@ -94,7 +94,7 @@ fn unsupported_version_carries_structured_context_and_the_same_diagnostic() {
 
 #[test]
 fn settings_error_keeps_the_cause_but_debug_does_not_print_captured_input() {
-    let error = kyubi_core::connection_setup::SetupError::Failed {
+    let error = kyubi_adapter_contract::connection_setup::SetupError::Failed {
         message: "Invalid captured configuration".into(),
         source: Box::new(std::io::Error::other("private-input-canary")),
     };

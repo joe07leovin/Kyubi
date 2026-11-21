@@ -925,7 +925,7 @@ fn a_confirmed_measure_is_joined_by_tag_with_its_parent_unit_and_latest_value() 
 
 #[test]
 fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_credentials() {
-    use kyubi_core::{adapter::*, connection_setup::*, installed_sources::*};
+    use kyubi_adapter_contract::{adapter::*, connection_setup::*, installed_sources::*};
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());
     let mut channels = kyubi_base::workspace::load(&config).unwrap();
@@ -940,9 +940,9 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
                 id: "independent-fixture".into(),
                 label: "Independent transport".into(),
                 description: "Metadata only".into(),
-                device_identity: vec![kyubi_core::device_identity::Part {
+                device_identity: vec![kyubi_adapter_contract::device_identity::Part {
                     field: "endpoint".into(),
-                    kind: kyubi_core::device_identity::Kind::NetworkHost,
+                    kind: kyubi_adapter_contract::device_identity::Kind::NetworkHost,
                     first_before: None,
                 }],
                 actions: vec![],

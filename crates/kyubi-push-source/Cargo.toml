@@ -7,6 +7,8 @@ publish.workspace = true
 [features]
 test-support = ["kyubi-source-process/test-support", "dep:tempfile", "dep:kyubi-config"]
 [dependencies]
+kyubi-credentials.workspace = true
+kyubi-adapter-contract.workspace = true
 tempfile = { workspace = true, optional = true }
 kyubi-config = { workspace = true, optional = true }
 kyubi-core.workspace = true

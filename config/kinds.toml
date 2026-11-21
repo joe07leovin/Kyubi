@@ -67,7 +67,7 @@ owner = "kyubi-command-contract"
 [[kind]]
 code = 11
 name = "RuntimeConfig"
-owner = "kyubi-core"
+owner = "kyubi-adapter-contract"
 
 [[kind]]
 code = 12

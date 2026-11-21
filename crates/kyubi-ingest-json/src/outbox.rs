@@ -1,7 +1,7 @@
 //! Native recovery of the existing v1 Python SQLite outbox. No WAL writer.
 //! Blocking local I/O: callers must run this adapter outside UI/async workers.
 use crate::{Submission, receipt::AcceptedReceipt};
-use kyubi_core::submission::{DeliveryKey, IdentityPart};
+use kyubi_adapter_contract::submission::{DeliveryKey, IdentityPart};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use std::{num::NonZeroUsize, path::Path, time::Duration};
 

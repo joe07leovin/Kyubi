@@ -31,6 +31,11 @@ describe('the engine contract', () => {
     expect(contract.setup_drafts.map((v) => d.decode(d.setupDraftView, v).draft.site_name)).toEqual([null, 'Cork packaging']);
     expect(d.decode(d.setupDraftView, contract.setup_drafts[1]).draft.changed?.by).toBe('engineer');
     expect(contract.progress.map((p) => d.decode(d.progress, p).state)).toEqual(['queued', 'running', 'complete', 'failed']);
+    expect(d.decode(d.rulesView, contract.rules).items.map((r) => r.state)).toEqual(['running', 'draft']);
+    const rule = d.decode(d.ruleView, contract.rule);
+    expect(rule.sites[0]?.box).toBe('edge-1');
+    expect(rule.proposed?.after[0]?.was).toBe('temperature is above 80 °C');
+    expect(rule.when[0]?.now).toBeNull();
     const flows = d.decode(d.flowsView, contract.flows);
     expect(flows.sources[0]?.reconnects_24h).toBe(2);
     expect(flows.outputs[0]?.sends.targets[0]?.value).toBe('plant/cork');
@@ -39,11 +44,6 @@ describe('the engine contract', () => {
     const writes = d.decode(d.writesView, contract.writes);
     expect(writes.waiting[0]?.value).toBe(-5);
     expect(writes.last[0]?.outcome).toBe('manual_check');
-    expect(d.decode(d.rulesView, contract.rules).items.map((r) => r.state)).toEqual(['running', 'draft']);
-    const rule = d.decode(d.ruleView, contract.rule);
-    expect(rule.sites[0]?.box).toBe('edge-1');
-    expect(rule.proposed?.after[0]?.was).toBe('temperature is above 80 °C');
-    expect(rule.when[0]?.now).toBeNull();
   });
   it('sends requests in exactly the engine shapes', async () => {
     const fake = fakeEngine({

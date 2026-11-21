@@ -33,7 +33,7 @@ use tokio::io::{ReadHalf, WriteHalf};
 use tokio::net::TcpStream;
 use tokio_util::codec::FramedRead;
 
-use kyubi_core::retry::Backoff;
+use kyubi_retry::Backoff;
 
 /// The default OPC UA port, for a URL without one.
 const DEFAULT_PORT: u16 = 4840;

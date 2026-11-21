@@ -1,7 +1,8 @@
 //! Read-only installed-source identities and process messages (ADR 0037).
 //! Source-v3 uses one bounded UTF-8 JSON document plus LF per frame, independently
 //! of the platform's console encoding. Business-v1 framing remains unchanged.
-use crate::{ChannelAddress, Hash32, ValueError, connection_setup::SetupDraft};
+use crate::connection_setup::SetupDraft;
+use kyubi_core::{ChannelAddress, Hash32, ValueError};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -91,12 +92,12 @@ impl WireChannel {
     /// The namespace or encoding name is invalid, or the address is empty.
     pub fn source_channel(
         &self,
-        device: &crate::DeviceId,
-    ) -> Result<crate::SourceChannel, ValueError> {
+        device: &kyubi_core::DeviceId,
+    ) -> Result<kyubi_core::SourceChannel, ValueError> {
         let adapter = self.protocol.representation()?.to_owned();
-        let encoding = crate::PayloadEncoding::from_name(&self.encoding)
+        let encoding = kyubi_core::PayloadEncoding::from_name(&self.encoding)
             .ok_or(ValueError::InvalidAdapterSource)?;
-        Ok(crate::SourceChannel {
+        Ok(kyubi_core::SourceChannel {
             device: device.clone(),
             adapter,
             address: ChannelAddress::new(&self.address)?,
@@ -349,7 +350,7 @@ pub enum SourceResult {
         protocols: Vec<WireProtocol>,
         /// V2 running requirements must exactly match the reviewed manifest.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        credentials: Vec<crate::credentials::CredentialDeclaration>,
+        credentials: Vec<kyubi_credentials::CredentialDeclaration>,
     },
     /// Session admitted; actual device health and collection readiness are separate.
     Opened {

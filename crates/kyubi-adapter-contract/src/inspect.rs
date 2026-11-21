@@ -1,5 +1,5 @@
 //! Bounded, read-only evidence browsing. Storage decoding remains in the existing WAL adapter.
-use crate::{Hash32, Kind, LogId, LogKind, RecordRef, SeqId, TimestampMs};
+use kyubi_core::{Hash32, Kind, LogId, LogKind, RecordRef, SeqId, TimestampMs};
 /// Compatibility default for summaries per page; explicit policy may choose another budget.
 pub const PAGE_LIMIT: usize = crate::configuration::DEFAULT_INSPECTION_PAGE_RECORDS;
 /// Compatibility default for records scanned; explicit policy may choose another budget.

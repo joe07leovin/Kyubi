@@ -1,4 +1,9 @@
-//! Caller-injected words; quality classes remain immutable domain facts.
+//! Presentation: caller-injected words (quality classes remain immutable domain facts) and the
+//! terminal-independent appearance document.
+//! Moved from kyubi-core unchanged (core split, leaves).
+
+/// Terminal-independent appearance document shared by file and form consumers.
+pub mod appearance;
 
 /// Failure while validating presentation.
 #[derive(Debug, thiserror::Error)]
@@ -8,7 +13,7 @@ pub enum PresentationError {
     QualityWords,
 }
 
-use crate::QualityClass;
+use kyubi_core::QualityClass;
 /// One text table shared by payloads, readers and exports.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]

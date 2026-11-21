@@ -24,11 +24,12 @@ impl Default for CertificateSubject {
 impl CertificateSubject {
     /// Same declared bounds for native configuration, file review and the form.
     pub fn validate(&self) -> Result<(), String> {
-        static SCHEMA: OnceLock<Result<kyubi_core::connection_setup::SetupAdapter, String>> =
-            OnceLock::new();
+        static SCHEMA: OnceLock<
+            Result<kyubi_adapter_contract::connection_setup::SetupAdapter, String>,
+        > = OnceLock::new();
         let schema = SCHEMA
             .get_or_init(|| {
-                let declaration: kyubi_core::connection_setup::SetupDeclaration =
+                let declaration: kyubi_adapter_contract::connection_setup::SetupDeclaration =
                     kyubi_source_process::data::toml("setup.toml", super::SETUP_DECLARATION)
                         .map_err(|_| "Invalid certificate subject declaration")?;
                 declaration.validate()?;
@@ -43,7 +44,7 @@ impl CertificateSubject {
             .map_err(Clone::clone)?;
         let values = self.values();
         schema
-            .validate_draft_details(&kyubi_core::connection_setup::SetupDraft {
+            .validate_draft_details(&kyubi_adapter_contract::connection_setup::SetupDraft {
                 adapter: schema.id.clone(),
                 values: values.clone(),
             })

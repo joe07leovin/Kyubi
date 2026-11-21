@@ -15,8 +15,8 @@ use kyubi_connectors::opcua::{
     QueueSizeOrigin, Security, create_client_certificate, delivery_queue_minimum, queue_size_for,
     values_per_publish,
 };
-use kyubi_core::retry::Jitter;
 use kyubi_core::{EdgeId, PayloadEncoding, TimestampMs};
+use kyubi_retry::Jitter;
 use serde::Deserialize;
 
 /// The file around the section, as `kyubi-bin` will read it.

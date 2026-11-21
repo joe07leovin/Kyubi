@@ -1,5 +1,5 @@
 //! Discovery envelopes must decode identically across unified JSON features.
-use kyubi_core::adapter_source::{SourceReply, SourceResult};
+use kyubi_adapter_contract::adapter_source::{SourceReply, SourceResult};
 
 fn reply(range: &str) -> String {
     format!(

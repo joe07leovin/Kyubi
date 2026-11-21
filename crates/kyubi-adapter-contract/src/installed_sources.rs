@@ -5,10 +5,10 @@
 pub enum SourceConfigError {
     /// The connection identity is invalid.
     #[error("Invalid source connection ID")]
-    Identity(#[source] crate::ValueError),
+    Identity(#[source] kyubi_core::ValueError),
     /// A channel cannot be represented.
     #[error("Invalid declared channel representation")]
-    Channel(#[source] crate::ValueError),
+    Channel(#[source] kyubi_core::ValueError),
     /// The captured source catalogue lacks the required runtime.
     #[error("Source runtime is missing from its captured catalogue")]
     CapturedRuntime,
@@ -54,9 +54,9 @@ pub enum SourceConfigError {
 }
 
 use crate::{
-    DeviceId, Hash32, SourceChannel, adapter_source::WireChannel, configuration::AdmissionPolicy,
-    connection_setup::SetupDraft,
+    adapter_source::WireChannel, configuration::AdmissionPolicy, connection_setup::SetupDraft,
 };
+use kyubi_core::{DeviceId, Hash32, SourceChannel};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeSet,

@@ -1,11 +1,11 @@
 //! Gateway side: package processes behind the gateway's ports.
 use crate::{from_wire, plain};
-use kyubi_command::{NativeWrite, NotSentReason, WriteDriver, WriteOutcome};
-use kyubi_core::BoxFuture;
-use kyubi_core::adapter_write::{
+use kyubi_adapter_contract::adapter_write::{
     Declaration, Delivery, DriverOpen, DriverReply, DriverRequest, IntakeOpen, IntakeReply,
     IntakeRequest, WriteFrame,
 };
+use kyubi_command::{NativeWrite, NotSentReason, WriteDriver, WriteOutcome};
+use kyubi_core::BoxFuture;
 use kyubi_process::framing::PrivateInput;
 use kyubi_process::{Admission, ManagedChild, ProcessSpec};
 use std::num::NonZeroUsize;

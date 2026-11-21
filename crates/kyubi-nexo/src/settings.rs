@@ -42,7 +42,7 @@ pub struct Settings {
     /// Issued certificate lifetime (must also fit the issuing certificate's lifetime).
     pub certificate_ms: NonZeroU64,
     /// Existing storage verification/batch/index policy.
-    pub storage: kyubi_core::configuration::StoragePolicy,
+    pub storage: kyubi_adapter_contract::configuration::StoragePolicy,
 }
 impl Settings {
     /// Admit internally consistent limits before opening storage.

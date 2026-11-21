@@ -21,22 +21,22 @@ mod package_setup;
 
 pub(crate) fn new_setup_adapters(
     config: &Path,
-) -> anyhow::Result<Vec<kyubi_core::connection_setup::SetupAdapter>> {
+) -> anyhow::Result<Vec<kyubi_adapter_contract::connection_setup::SetupAdapter>> {
     package_setup::new_adapters(config)
 }
 
 pub(crate) fn prefill_setup(
     config: &Path,
-    package: &kyubi_core::adapter::InstalledAdapter,
-    draft: kyubi_core::connection_setup::SetupDraft,
-) -> anyhow::Result<kyubi_core::connection_setup::SetupDraft> {
+    package: &kyubi_adapter_contract::adapter::InstalledAdapter,
+    draft: kyubi_adapter_contract::connection_setup::SetupDraft,
+) -> anyhow::Result<kyubi_adapter_contract::connection_setup::SetupDraft> {
     package_setup::prefill(config, package, draft)
 }
 
 pub(crate) struct Services {
-    pub credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
-    pub browse: Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>,
-    pub setup: Arc<dyn kyubi_core::adapter_capabilities::SetupFactory>,
+    pub credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
+    pub browse: Arc<dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory>,
+    pub setup: Arc<dyn kyubi_adapter_contract::adapter_capabilities::SetupFactory>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -62,24 +62,25 @@ struct Discovery {
 
 /// Production composition; no adapter types cross into the terminal crate.
 struct Backend {
-    setup_factory: Option<Arc<dyn kyubi_core::adapter_capabilities::SetupFactory>>,
-    credentials: Option<Arc<dyn kyubi_core::credentials::CredentialProvider>>,
+    setup_factory: Option<Arc<dyn kyubi_adapter_contract::adapter_capabilities::SetupFactory>>,
+    credentials: Option<Arc<dyn kyubi_credentials::CredentialProvider>>,
     package_editing: Option<package_setup::Edit>,
     package_test_worker:
-        Option<Receiver<Result<kyubi_core::connection_setup::SetupReport, String>>>,
-    browse_factory: Option<Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>>,
+        Option<Receiver<Result<kyubi_adapter_contract::connection_setup::SetupReport, String>>>,
+    browse_factory: Option<Arc<dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory>>,
     browse_evidence: package_discovery::Evidence,
     editing_settings: Option<EditingSettings>,
-    policy: kyubi_core::configuration::ConfigurationPolicy,
+    policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     setup_declarations: Result<kyubi_config::setup::DeclarationRegistry, String>,
-    initial_setup: Option<kyubi_core::connection_setup::SetupDraft>,
+    initial_setup: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
     config: PathBuf,
     storage: kyubi_core::WorkspaceStoragePaths,
     storage_worker: Option<Receiver<Result<String, String>>>,
-    settings_worker: Option<Receiver<Result<kyubi_core::configuration::SettingsView, String>>>,
+    settings_worker:
+        Option<Receiver<Result<kyubi_adapter_contract::configuration::SettingsView, String>>>,
     connection_worker: Option<Receiver<Result<String, String>>>,
     setup_action_worker:
-        Option<Receiver<Result<kyubi_core::connection_setup::SetupReport, String>>>,
+        Option<Receiver<Result<kyubi_adapter_contract::connection_setup::SetupReport, String>>>,
     business_preview_worker: Option<Receiver<Result<crate::business_preview::Preview, String>>>,
     business_delivery_worker: Option<Receiver<Result<String, String>>>,
     business_delivery: Option<crate::business_preview::DeliveryPlan>,
@@ -103,7 +104,7 @@ pub(crate) fn open(
     owners: &kyubi_core::KindOwners,
     build: impl FnOnce(
         kyubi_core::EdgeId,
-        kyubi_core::configuration::ConfigurationPolicy,
+        kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<Services>,
 ) -> anyhow::Result<()> {
     open_with_setup(config, by, None, owners, build)
@@ -116,7 +117,7 @@ pub(crate) fn open_with_setup(
     owners: &kyubi_core::KindOwners,
     build: impl FnOnce(
         kyubi_core::EdgeId,
-        kyubi_core::configuration::ConfigurationPolicy,
+        kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<Services>,
 ) -> anyhow::Result<()> {
     let terminal = crate::role::terminal()?;
@@ -498,8 +499,8 @@ fn applied_draft_collection_at(
     let mut previous = current.clone();
     previous.component_settings = saved.collection.component_settings.clone();
     fn restore_options(
-        entries: &mut [kyubi_core::adapter_source::WireChannel],
-        old: &[kyubi_core::adapter_source::WireChannel],
+        entries: &mut [kyubi_adapter_contract::adapter_source::WireChannel],
+        old: &[kyubi_adapter_contract::adapter_source::WireChannel],
     ) {
         let options: BTreeMap<_, _> = old
             .iter()
@@ -538,7 +539,7 @@ fn applied_draft_collection_at(
 fn settings_candidate(
     config: &Path,
     editing: &EditingSettings,
-    draft: &kyubi_core::connection_setup::SetupDraft,
+    draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
 ) -> anyhow::Result<(AdditionalConnection, Channels, String)> {
     prepare_settings_candidate(config, editing, draft, retained_connection_guard)
 }
@@ -574,7 +575,13 @@ impl WorkspaceIo for Backend {
     fn edit_connection_settings(
         &mut self,
         connection: &DeviceId,
-    ) -> Result<(kyubi_core::connection_setup::SetupDraft, Vec<String>), String> {
+    ) -> Result<
+        (
+            kyubi_adapter_contract::connection_setup::SetupDraft,
+            Vec<String>,
+        ),
+        String,
+    > {
         self.reset_setup()?;
         if load_for_edit(&self.config)
             .map_err(|e| format!("{e:#}"))?
@@ -600,7 +607,7 @@ impl WorkspaceIo for Backend {
     fn edit_source_settings(
         &mut self,
         source: &SignalKey,
-    ) -> Result<kyubi_core::connection_setup::SettingsEditor, String> {
+    ) -> Result<kyubi_adapter_contract::connection_setup::SettingsEditor, String> {
         self.reset_setup()?;
         if load_for_edit(&self.config)
             .map_err(|e| format!("{e:#}"))?
@@ -617,7 +624,7 @@ impl WorkspaceIo for Backend {
                 self.policy,
             )
             .map_err(|e| format!("{e:#}"))?;
-            let editor = kyubi_core::connection_setup::SettingsEditor {
+            let editor = kyubi_adapter_contract::connection_setup::SettingsEditor {
                 adapter: edit.schema.clone(),
                 draft: edit.opening.clone(),
                 context: edit.report(),
@@ -627,7 +634,9 @@ impl WorkspaceIo for Backend {
         }
         Err("Unknown installed source".into())
     }
-    fn setup_adapters(&self) -> Result<Vec<kyubi_core::connection_setup::SetupAdapter>, String> {
+    fn setup_adapters(
+        &self,
+    ) -> Result<Vec<kyubi_adapter_contract::connection_setup::SetupAdapter>, String> {
         if let Some(edit) = &self.package_editing {
             return Ok(vec![edit.display_schema()]);
         }
@@ -638,7 +647,7 @@ impl WorkspaceIo for Backend {
     }
     fn component_settings(
         &self,
-    ) -> Result<Vec<kyubi_core::connection_setup::SetupAdapter>, String> {
+    ) -> Result<Vec<kyubi_adapter_contract::connection_setup::SetupAdapter>, String> {
         crate::adapter_settings::component_settings(&self.config)
             .and_then(|owners| {
                 owners
@@ -653,7 +662,7 @@ impl WorkspaceIo for Backend {
     fn edit_component_settings(
         &mut self,
         owner: &str,
-    ) -> Result<kyubi_core::connection_setup::SettingsEditor, String> {
+    ) -> Result<kyubi_adapter_contract::connection_setup::SettingsEditor, String> {
         self.reset_setup()?;
         if crate::state::dir(&self.config) != self.storage.state {
             return Err("Workspace location changed; reopen Kyubi".into());
@@ -663,12 +672,12 @@ impl WorkspaceIo for Backend {
         self.editing_settings = Some(editing);
         Ok(editor)
     }
-    fn take_setup_draft(&mut self) -> Option<kyubi_core::connection_setup::SetupDraft> {
+    fn take_setup_draft(&mut self) -> Option<kyubi_adapter_contract::connection_setup::SetupDraft> {
         self.initial_setup.take()
     }
     fn start_setup_test(
         &mut self,
-        draft: &kyubi_core::connection_setup::SetupDraft,
+        draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
     ) -> Result<(), String> {
         if self.editing_settings.is_none()
             && self
@@ -761,7 +770,7 @@ impl WorkspaceIo for Backend {
     }
     fn poll_setup_test(
         &mut self,
-    ) -> Option<Result<kyubi_core::connection_setup::SetupReport, String>> {
+    ) -> Option<Result<kyubi_adapter_contract::connection_setup::SetupReport, String>> {
         if self.package_test_worker.is_some() {
             let result = poll_probe(&mut self.package_test_worker)?;
             if let Some(edit) = &mut self.package_editing {
@@ -779,7 +788,7 @@ impl WorkspaceIo for Backend {
             let pending = editing.pending.take();
             editing.tested = result.is_ok().then_some(pending).flatten();
             return Some(result.map(|summary| {
-                kyubi_core::connection_setup::SetupReport {
+                kyubi_adapter_contract::connection_setup::SetupReport {
                     summary: if editing.owner.is_some() {
                         "Component settings checked"
                     } else {
@@ -802,8 +811,8 @@ impl WorkspaceIo for Backend {
     }
     fn review_setup(
         &mut self,
-        draft: &kyubi_core::connection_setup::SetupDraft,
-    ) -> Result<kyubi_core::connection_setup::SetupReview, String> {
+        draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
+    ) -> Result<kyubi_adapter_contract::connection_setup::SetupReview, String> {
         if let Some(edit) = &self.package_editing {
             if edit.tested.as_ref() != Some(draft) || self.setup_action_worker.is_some() {
                 return Err("Validate these exact settings before review".into());
@@ -816,7 +825,7 @@ impl WorkspaceIo for Backend {
                 .map_err(|e| format!("{e:#}"))?;
             let mut report = edit.report();
             report.summary = candidate.description;
-            return Ok(kyubi_core::connection_setup::SetupReview {
+            return Ok(kyubi_adapter_contract::connection_setup::SetupReview {
                 digest: candidate.digest,
                 report,
             });
@@ -833,9 +842,9 @@ impl WorkspaceIo for Backend {
                 .map_err(|e| format!("{e:#}"))?
                 .owner;
                 let (_, digest) = file.review(owner.as_ref(), draft)?;
-                return Ok(kyubi_core::connection_setup::SetupReview {
+                return Ok(kyubi_adapter_contract::connection_setup::SetupReview {
                     digest,
-                    report: kyubi_core::connection_setup::SetupReport {
+                    report: kyubi_adapter_contract::connection_setup::SetupReport {
                         summary: "Review appearance changes".into(),
                         details: vec![
                             (
@@ -851,9 +860,9 @@ impl WorkspaceIo for Backend {
             }
             let (candidate, _, summary) = settings_candidate(&self.config, editing, draft)
                 .map_err(|error| format!("{error:#}"))?;
-            return Ok(kyubi_core::connection_setup::SetupReview {
+            return Ok(kyubi_adapter_contract::connection_setup::SetupReview {
                 digest: candidate.digest,
-                report: kyubi_core::connection_setup::SetupReport {
+                report: kyubi_adapter_contract::connection_setup::SetupReport {
                     summary: if editing.owner.is_some() {
                         "Review component settings"
                     } else {
@@ -880,7 +889,7 @@ impl WorkspaceIo for Backend {
     }
     fn confirm_setup(
         &mut self,
-        draft: &kyubi_core::connection_setup::SetupDraft,
+        draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
         digest: &str,
     ) -> Result<String, String> {
         if let Some(edit) = &self.package_editing {
@@ -959,9 +968,9 @@ impl WorkspaceIo for Backend {
     }
     fn review_setup_action(
         &self,
-        draft: &kyubi_core::connection_setup::SetupDraft,
+        draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
         action: &str,
-    ) -> Result<kyubi_core::connection_setup::SetupReview, String> {
+    ) -> Result<kyubi_adapter_contract::connection_setup::SetupReview, String> {
         let fresh;
         let edit = if let Some(edit) = &self.package_editing {
             edit
@@ -995,7 +1004,7 @@ impl WorkspaceIo for Backend {
     }
     fn start_setup_action(
         &mut self,
-        draft: &kyubi_core::connection_setup::SetupDraft,
+        draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
         action: &str,
         digest: &str,
     ) -> Result<(), String> {
@@ -1040,12 +1049,12 @@ impl WorkspaceIo for Backend {
     }
     fn poll_setup_action(
         &mut self,
-    ) -> Option<Result<kyubi_core::connection_setup::SetupReport, String>> {
+    ) -> Option<Result<kyubi_adapter_contract::connection_setup::SetupReport, String>> {
         poll_probe(&mut self.setup_action_worker)
     }
     fn start_settings(
         &mut self,
-        edit: Option<kyubi_core::configuration::SettingsEdit>,
+        edit: Option<kyubi_adapter_contract::configuration::SettingsEdit>,
     ) -> Result<(), String> {
         if self.settings_worker.is_some() {
             return Err("Settings operation in progress".into());
@@ -1067,7 +1076,9 @@ impl WorkspaceIo for Backend {
         })?);
         Ok(())
     }
-    fn poll_settings(&mut self) -> Option<Result<kyubi_core::configuration::SettingsView, String>> {
+    fn poll_settings(
+        &mut self,
+    ) -> Option<Result<kyubi_adapter_contract::configuration::SettingsView, String>> {
         poll_probe(&mut self.settings_worker)
     }
     fn setup_action_busy(&self) -> bool {

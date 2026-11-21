@@ -1,5 +1,5 @@
 //! Validated configuration values and revision port. No database, file or UI I/O.
-use crate::{ActorId, Hash32, TimestampMs};
+use kyubi_core::{ActorId, Hash32, TimestampMs};
 use serde::{Deserialize, Serialize};
 use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 
@@ -453,7 +453,8 @@ impl ConfigurationPolicy {
         let planning = &self.planning;
         let worst_span =
             u128::from(planning.max_age_ms.get()) + 2 * u128::from(planning.skew_margin_ms);
-        crate::Limit::new(r.import_history_scan.get()).map_err(|_| ConfigurationError::Invalid)?;
+        kyubi_core::Limit::new(r.import_history_scan.get())
+            .map_err(|_| ConfigurationError::Invalid)?;
         if u.event_poll_ms.get() > max_input_poll_ms
             || planning.skew_margin_ms > max_timer_ms
             || planning.max_chunks.get() > max_capacity

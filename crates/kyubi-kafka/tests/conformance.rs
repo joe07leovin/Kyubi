@@ -1,7 +1,8 @@
 //! Real bundled producer qualification against its native mock broker, including outage/recovery.
 #![allow(clippy::unwrap_used)]
 use async_trait::async_trait;
-use kyubi_core::{LogId, SeqId, credentials::CredentialValues};
+use kyubi_core::{LogId, SeqId};
+use kyubi_credentials::CredentialValues;
 use kyubi_kafka::Producer;
 use kyubi_sink_process::{
     Delivery, DeliveryFactory, Error,
@@ -101,7 +102,7 @@ impl Installed {
 impl DeliveryFactory for Installed {
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
         let declaration = kyubi_kafka::declaration().unwrap();
-        let mut settings = kyubi_core::connection_setup::SetupDraft {
+        let mut settings = kyubi_adapter_contract::connection_setup::SetupDraft {
             adapter: declaration.id,
             values: declaration
                 .fields
@@ -136,7 +137,7 @@ impl Fixture for Installed {
     fn installation(&self) -> Option<&conformance::InstalledFixture> {
         Some(&self.installation)
     }
-    fn policy(&self) -> kyubi_core::adapter_sink::DeliveryPolicy {
+    fn policy(&self) -> kyubi_adapter_contract::adapter_sink::DeliveryPolicy {
         let mut policy = kyubi_kafka::policy().unwrap();
         policy.batch_records = self.batch.try_into().unwrap();
         policy.ack_timeout_ms = 5000.try_into().unwrap();

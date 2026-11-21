@@ -1,7 +1,7 @@
 //! Generic identity and delivery primitives for submitted entities: what an adapter that
 //! submits whole entities (business pages, snapshots) and the host that admits them both name.
 //! Moved from kyubi-business unchanged; the hashing domains keep their original spelling.
-use crate::Hash32;
+use kyubi_core::Hash32;
 use sha2::{Digest, Sha256};
 
 /// Maximum submitted entity size, in bytes.

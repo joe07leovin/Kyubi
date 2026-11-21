@@ -1,7 +1,7 @@
 //! The installed MQTT source through the unchanged shared source suite: real install,
 //! host resolution, sealed-through receipts and the WAL checks of the shared helper.
 #![allow(clippy::unwrap_used)]
-use kyubi_core::adapter_source::{WireChannel, WireProtocol};
+use kyubi_adapter_contract::adapter_source::{WireChannel, WireProtocol};
 use native_mqtt_in::package::DOCUMENTS;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -43,9 +43,9 @@ async fn installed_shared_source_contract() {
 /// loopback brokers; numbered readings are neither lost nor doubled.
 #[tokio::test(flavor = "multi_thread")]
 async fn live_settings_take_effect_on_the_running_package() {
-    use kyubi_core::adapter_capabilities::SourceDefinition;
-    use kyubi_core::connection_setup::SetupDraft;
-    use kyubi_core::installed_sources::{InstalledConnection, SourcePolicy};
+    use kyubi_adapter_contract::adapter_capabilities::SourceDefinition;
+    use kyubi_adapter_contract::connection_setup::SetupDraft;
+    use kyubi_adapter_contract::installed_sources::{InstalledConnection, SourcePolicy};
     use native_mqtt_in::broker::{Broker, Options};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
@@ -90,7 +90,7 @@ async fn live_settings_take_effect_on_the_running_package() {
             version: installation.package.manifest.version.clone(),
             digest: installation.package.digest.clone(),
             runtime: None,
-            resource: kyubi_core::adapter::ResourceKind::Signals,
+            resource: kyubi_adapter_contract::adapter::ResourceKind::Signals,
             enabled: true,
             settings,
             channels: vec![WireChannel {

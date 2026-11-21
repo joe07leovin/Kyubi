@@ -24,16 +24,16 @@ struct EditingSettings {
     file: Option<kyubi_config::appearance::FileEdit>,
     owner: Option<String>,
     store: PathBuf,
-    opening: kyubi_core::connection_setup::SetupDraft,
+    opening: kyubi_adapter_contract::connection_setup::SetupDraft,
     base: String,
-    pending: Option<kyubi_core::connection_setup::SetupDraft>,
-    tested: Option<kyubi_core::connection_setup::SetupDraft>,
+    pending: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
+    tested: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
 }
 
 fn prepare_settings_candidate(
     config: &Path,
     editing: &EditingSettings,
-    draft: &kyubi_core::connection_setup::SetupDraft,
+    draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
     retained_guard: impl FnOnce(&Path, &Path) -> anyhow::Result<Option<String>>,
 ) -> anyhow::Result<(AdditionalConnection, Channels, String)> {
     Channels::load(config)?;
@@ -109,7 +109,7 @@ fn prepare_settings_candidate(
 
 // Shared revision actions: UI and file workflows reuse the existing transaction.
 pub(crate) struct AdditionalConnection {
-    policy: kyubi_core::configuration::ConfigurationPolicy,
+    policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     evidence_name: &'static str,
     store: PathBuf,
     pub(crate) digest: String,
@@ -222,16 +222,16 @@ pub(crate) fn commit_connection_change(
 pub(crate) struct Collection {
     pub version: u32,
     /// Required package source configuration; native revision formats are retired.
-    pub installed: Option<kyubi_core::installed_sources::InstalledSources>,
+    pub installed: Option<kyubi_adapter_contract::installed_sources::InstalledSources>,
     /// Retained package metadata, including addresses not selected for collection.
     /// Never passed to a running source as an implicit selection.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub source_catalog: BTreeMap<String, Vec<kyubi_core::adapter_source::WireChannel>>,
+    pub source_catalog: BTreeMap<String, Vec<kyubi_adapter_contract::adapter_source::WireChannel>>,
     /// Binds non-channel adapter settings without copying credentials to a draft.
     pub config_digest: String,
     /// Credential-free requests supplied by registered configuration owners.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub component_settings: Vec<kyubi_core::connection_setup::SetupDraft>,
+    pub component_settings: Vec<kyubi_adapter_contract::connection_setup::SetupDraft>,
 }
 
 fn config_text(config: &Path) -> anyhow::Result<String> {
@@ -357,8 +357,8 @@ fn parse_collection_document(
 /// option. Only field paths are rendered; opaque values and runtime arguments
 /// remain in the exact candidate bound by the existing confirmation digest.
 fn source_configuration_changes(
-    before: &kyubi_core::installed_sources::InstalledSources,
-    after: &kyubi_core::installed_sources::InstalledSources,
+    before: &kyubi_adapter_contract::installed_sources::InstalledSources,
+    after: &kyubi_adapter_contract::installed_sources::InstalledSources,
 ) -> anyhow::Result<Vec<(String, String)>> {
     fn paths(
         prefix: &str,
@@ -599,7 +599,7 @@ pub(crate) fn export(config: &Path, out: &Path) -> anyhow::Result<()> {
 /// Shared admission for file and workspace package settings proposals; no execution.
 fn admit_packages(config: &Path, active: &Channels, collection: &Collection) -> anyhow::Result<()> {
     if !active.installed.connections.is_empty() || !active.installed.runtimes.is_empty() {
-        use kyubi_core::adapter::PackageRepository as _;
+        use kyubi_adapter_contract::adapter::PackageRepository as _;
         let policy = crate::settings::effective(config)?;
         let state = crate::state::dir(config);
         active
@@ -806,7 +806,9 @@ pub(crate) mod ui;
 /// Capture restart-bound owner policies through their declared port, not identity switches.
 pub(crate) fn restart_component_settings(
     config: &Path,
-) -> anyhow::Result<std::collections::BTreeMap<String, kyubi_core::connection_setup::SetupDraft>> {
+) -> anyhow::Result<
+    std::collections::BTreeMap<String, kyubi_adapter_contract::connection_setup::SetupDraft>,
+> {
     let store = crate::state::store(config);
     let collection = capture(config, &store)?;
     let document = toml::to_string(&connection_document(&config_text(config)?, &collection)?)?;
@@ -814,7 +816,7 @@ pub(crate) fn restart_component_settings(
         .into_iter()
         .filter(|(_, registration)| {
             registration.owner.activation()
-                == kyubi_core::connection_setup::SettingsActivation::CollectorRestart
+                == kyubi_adapter_contract::connection_setup::SettingsActivation::CollectorRestart
         })
         .map(|(id, registration)| {
             Ok((
@@ -838,7 +840,7 @@ fn component_edit(
     id: &str,
 ) -> anyhow::Result<(
     EditingSettings,
-    kyubi_core::connection_setup::SettingsEditor,
+    kyubi_adapter_contract::connection_setup::SettingsEditor,
 )> {
     Channels::load(config)?;
     let registration = crate::adapter_settings::component_owner(config, id)?;
@@ -858,7 +860,7 @@ fn component_edit(
             .owner
             .declaration()
             .map_err(anyhow::Error::msg)?;
-        let context = kyubi_core::connection_setup::SetupReport {
+        let context = kyubi_adapter_contract::connection_setup::SetupReport {
             summary: "Workspace appearance".into(),
             details: vec![
                 (
@@ -881,7 +883,7 @@ fn component_edit(
                 pending: None,
                 tested: None,
             },
-            kyubi_core::connection_setup::SettingsEditor {
+            kyubi_adapter_contract::connection_setup::SettingsEditor {
                 adapter,
                 draft: opening,
                 context,
@@ -908,7 +910,7 @@ fn component_edit(
         .validate_draft_details(&opening)
         .map_err(anyhow::Error::msg)?;
     let base = collection_head(config, &store)?;
-    let context=kyubi_core::connection_setup::SetupReport {summary:"Edit adapter operating settings".into(),details:vec![
+    let context=kyubi_adapter_contract::connection_setup::SetupReport {summary:"Edit adapter operating settings".into(),details:vec![
         ("Owner".into(),adapter.label.clone()),
         ("Scope".into(),"Requested policy only; endpoints, credentials, trust, sources and mappings stay fixed".into()),
         ("Activation".into(),registration.owner.activation().notice().into())
@@ -923,7 +925,7 @@ fn component_edit(
             pending: None,
             tested: None,
         },
-        kyubi_core::connection_setup::SettingsEditor {
+        kyubi_adapter_contract::connection_setup::SettingsEditor {
             adapter,
             draft: opening,
             context,
@@ -933,10 +935,10 @@ fn component_edit(
 
 fn component_declaration(
     config: &Path,
-    owner: &dyn kyubi_core::connection_setup::ConfigurationSettingsOwner,
+    owner: &dyn kyubi_adapter_contract::connection_setup::ConfigurationSettingsOwner,
 ) -> anyhow::Result<kyubi_config::setup::Declaration> {
-    let model = kyubi_core::connection_setup::SetupDeclaration {
-        format_version: kyubi_core::connection_setup::DECLARATION_VERSION,
+    let model = kyubi_adapter_contract::connection_setup::SetupDeclaration {
+        format_version: kyubi_adapter_contract::connection_setup::DECLARATION_VERSION,
         adapter: owner.declaration().map_err(anyhow::Error::msg)?,
     };
     Ok(kyubi_config::setup::declaration_toml(

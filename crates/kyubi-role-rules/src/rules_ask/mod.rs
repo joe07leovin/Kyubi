@@ -9,7 +9,7 @@ mod tests;
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use kyubi_context::shape::{ProjectionRule, Scope};
 use kyubi_context_contract::context_rows::Snapshot;
-use kyubi_core::credentials::CredentialProvider;
+use kyubi_credentials::CredentialProvider;
 use kyubi_rules_lang::pack::Pack;
 use serde::Deserialize;
 use std::{

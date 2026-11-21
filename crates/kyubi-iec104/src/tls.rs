@@ -1,5 +1,5 @@
 use crate::settings::Settings;
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter_source::{SourceFailure, SourceNotice},
     configuration::SecurityPolicy,
 };

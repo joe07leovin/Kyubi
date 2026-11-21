@@ -1,5 +1,5 @@
 //! Independent runtime audit encoding; existing record fixtures are unchanged.
-use kyubi_core::runtime_config::{ActivationOutcome as Outcome, RuntimeConfigChange};
+use kyubi_adapter_contract::runtime_config::{ActivationOutcome as Outcome, RuntimeConfigChange};
 use kyubi_core::{
     ActorId, Chain, EdgeId, Envelope, Hash32, LogId, Record, RecordRef, SeqId, TimestampMs,
 };
@@ -36,7 +36,7 @@ fn runtime_audit_matches_independent_spec_and_rejects_invalid_values() {
         let mut invalid = audit.clone();
         invalid.reason = "x".repeat(129);
         assert!(invalid.validate().is_err());
-        let envelope = chain.append(Record::RuntimeConfig(audit)).unwrap();
+        let envelope = chain.append(Record::of(&audit).unwrap()).unwrap();
         let fixture = |name: String| {
             fixtures
                 .lines()

@@ -2,7 +2,7 @@
 use super::{Connect, Database, Documents, Error, Row, failure};
 use crate::values::{Binder, Param};
 use async_trait::async_trait;
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter::{AdapterManifest, EntryPoint, PackageFile},
     adapter_versions::Compatibility,
     connection_setup::{SetupAdapter, SetupDraft, SetupField},
@@ -804,7 +804,7 @@ fn command_with_context(
         if context
             && !m.sink.as_ref().is_some_and(|s| {
                 s.capabilities
-                    .contains(&kyubi_core::adapter_sink::Capability::Context)
+                    .contains(&kyubi_adapter_contract::adapter_sink::Capability::Context)
             })
         {
             kyubi_sink_context::enable(&mut m)?;

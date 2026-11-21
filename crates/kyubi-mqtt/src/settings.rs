@@ -1,5 +1,5 @@
 //! Captured adapter-owned policy; no per-observation metadata/file reads.
-use kyubi_core::connection_setup::{
+use kyubi_adapter_contract::connection_setup::{
     ConfigurationSettingsOwner, SetupAdapter, SetupDeclaration, SetupDraft,
 };
 use serde::{Deserialize, Serialize};
@@ -129,7 +129,7 @@ impl MqttSettings {
                 let text = &draft.values[&field.id];
                 let value = if matches!(
                     field.kind,
-                    kyubi_core::connection_setup::SetupValueKind::Boolean
+                    kyubi_adapter_contract::connection_setup::SetupValueKind::Boolean
                 ) {
                     text.parse::<bool>()
                         .map(toml::Value::Boolean)
@@ -283,18 +283,20 @@ impl MqttSettings {
 /// Owner of the existing publisher's scalar policy, not a new adapter runtime.
 pub struct MqttSettingsOwner;
 impl ConfigurationSettingsOwner for MqttSettingsOwner {
-    fn activation(&self) -> kyubi_core::connection_setup::SettingsActivation {
-        kyubi_core::connection_setup::SettingsActivation::ReviewedWorkerReplacement
+    fn activation(&self) -> kyubi_adapter_contract::connection_setup::SettingsActivation {
+        kyubi_adapter_contract::connection_setup::SettingsActivation::ReviewedWorkerReplacement
     }
-    fn declaration(&self) -> Result<SetupAdapter, kyubi_core::connection_setup::SetupError> {
+    fn declaration(
+        &self,
+    ) -> Result<SetupAdapter, kyubi_adapter_contract::connection_setup::SetupError> {
         schema().cloned().map_err(Into::into)
     }
     fn read(
         &self,
         configuration: &str,
-    ) -> Result<SetupDraft, kyubi_core::connection_setup::SetupError> {
+    ) -> Result<SetupDraft, kyubi_adapter_contract::connection_setup::SetupError> {
         let document: toml::Value = toml::from_str(configuration).map_err(|source| {
-            kyubi_core::connection_setup::SetupError::Failed {
+            kyubi_adapter_contract::connection_setup::SetupError::Failed {
                 message: "Invalid captured configuration".into(),
                 source: Box::new(source),
             }
@@ -307,7 +309,7 @@ impl ConfigurationSettingsOwner for MqttSettingsOwner {
         &self,
         configuration: &str,
         retained: &SetupDraft,
-    ) -> Result<String, kyubi_core::connection_setup::SetupError> {
+    ) -> Result<String, kyubi_adapter_contract::connection_setup::SetupError> {
         let mut migrated = retained.clone();
         migrated
             .values
@@ -320,10 +322,10 @@ impl ConfigurationSettingsOwner for MqttSettingsOwner {
         &self,
         configuration: &str,
         requested: &SetupDraft,
-    ) -> Result<String, kyubi_core::connection_setup::SetupError> {
+    ) -> Result<String, kyubi_adapter_contract::connection_setup::SetupError> {
         let policy = MqttSettings::from_draft(requested)?;
         let mut document: toml::Value = toml::from_str(configuration).map_err(|source| {
-            kyubi_core::connection_setup::SetupError::Failed {
+            kyubi_adapter_contract::connection_setup::SetupError::Failed {
                 message: "Invalid captured configuration".into(),
                 source: Box::new(source),
             }
@@ -349,14 +351,14 @@ impl ConfigurationSettingsOwner for MqttSettingsOwner {
         section.insert(
             "tuning".into(),
             toml::Value::try_from(policy).map_err(|source| {
-                kyubi_core::connection_setup::SetupError::Failed {
+                kyubi_adapter_contract::connection_setup::SetupError::Failed {
                     message: "Invalid MQTT policy".into(),
                     source: Box::new(source),
                 }
             })?,
         );
         toml::to_string(&document).map_err(|source| {
-            kyubi_core::connection_setup::SetupError::Failed {
+            kyubi_adapter_contract::connection_setup::SetupError::Failed {
                 message: "Cannot overlay requested MQTT settings".into(),
                 source: Box::new(source),
             }

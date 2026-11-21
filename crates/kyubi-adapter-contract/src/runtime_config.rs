@@ -1,6 +1,6 @@
 //! Runtime activation audit, distinct from stored mapping revisions (ADR 0023).
-use crate::encoding::{Decoder, Encoder};
-use crate::{ActorId, DecodeError, Hash32, LogKind, RecordRef, TimestampMs, ValueError};
+use kyubi_core::{ActorId, DecodeError, Hash32, LogKind, RecordRef, TimestampMs, ValueError};
+use kyubi_core::{Decoder, Encoder};
 /// Runtime configuration transition. Stable codes are never reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
@@ -135,4 +135,4 @@ impl std::fmt::Display for RuntimeConfigChange {
     }
 }
 
-crate::record_kind!(RuntimeConfigChange, "RuntimeConfig");
+kyubi_core::record_kind!(RuntimeConfigChange, "RuntimeConfig");

@@ -2,8 +2,9 @@
 //! or runtime is interpreted here; exact wire options survive deselection.
 use super::Collection;
 use anyhow::{Result, ensure};
+use kyubi_adapter_contract::{adapter_source::WireChannel, installed_sources::InstalledSources};
 use kyubi_context::mapping_workspace::SignalKey;
-use kyubi_core::{DeviceId, adapter_source::WireChannel, installed_sources::InstalledSources};
+use kyubi_core::DeviceId;
 use std::{
     collections::{BTreeMap, BTreeSet},
     num::NonZeroUsize,
@@ -165,7 +166,7 @@ impl Collection {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 pub(super) fn fixture() -> (tempfile::TempDir, std::path::PathBuf, Collection) {
-    use kyubi_core::{
+    use kyubi_adapter_contract::{
         adapter_source::WireProtocol,
         connection_setup::SetupDraft,
         installed_sources::{InstalledConnection, SourcePolicy},
@@ -184,7 +185,7 @@ pub(super) fn fixture() -> (tempfile::TempDir, std::path::PathBuf, Collection) {
         settings: [("opaque-option".into(), format!("option-for-{address}"))].into(),
     };
     let source = InstalledConnection {
-        resource: kyubi_core::adapter::ResourceKind::Signals,
+        resource: kyubi_adapter_contract::adapter::ResourceKind::Signals,
         id: "package-source".into(),
         adapter: "catalogue-fixture".into(),
         version: "1.0.0".into(),

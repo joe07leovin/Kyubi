@@ -15,10 +15,10 @@
 //! ```
 
 use anyhow::{Context as _, Result, anyhow};
+use kyubi_adapter_contract::adapter_sink::MappingRow;
 use kyubi_context::custom_schema::{Names, Schema, Signal};
 use kyubi_context::mapping::ChannelMapping;
 use kyubi_context::schema_record::{MAX_TEXT_BYTES, SchemaDefinition};
-use kyubi_core::adapter_sink::MappingRow;
 use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
 use std::collections::BTreeMap;

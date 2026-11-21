@@ -1,4 +1,3 @@
-//! Terminal-independent appearance document shared by file and form consumers.
 use serde::{Deserialize, Serialize};
 
 /// A terminal color or an exact RGB triplet; color never conveys permission.

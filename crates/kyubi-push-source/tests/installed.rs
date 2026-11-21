@@ -1,7 +1,7 @@
 //! Fixture composition only: use the existing installer and qualify_cases unchanged.
 #![cfg(feature = "test-support")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter::AdapterManifest,
     adapter_capabilities::SourceDefinition,
     adapter_source::WireChannel,
@@ -56,7 +56,7 @@ pub async fn with_simulator(
     mut simulator: Command,
     channels: Vec<WireChannel>,
     poll_ms: std::num::NonZeroU64,
-    configure: impl FnOnce(&mut kyubi_core::connection_setup::SetupDraft, &str),
+    configure: impl FnOnce(&mut kyubi_adapter_contract::connection_setup::SetupDraft, &str),
 ) {
     let directory = tempfile::tempdir().unwrap();
     let installation =
@@ -89,7 +89,7 @@ pub async fn with_simulator(
             version: installation.package.manifest.version.clone(),
             digest: installation.package.digest.clone(),
             runtime: None,
-            resource: kyubi_core::adapter::ResourceKind::Signals,
+            resource: kyubi_adapter_contract::adapter::ResourceKind::Signals,
             enabled: true,
             settings,
             channels,
@@ -105,7 +105,7 @@ pub async fn with_simulator(
         kyubi_core::EdgeId::new("push-source-fixture").unwrap(),
         kyubi_config::bootstrap_policy().unwrap(),
     );
-    kyubi_core::adapter_capabilities::BrowseFactory::browse(&factory, &definition)
+    kyubi_adapter_contract::adapter_capabilities::BrowseFactory::browse(&factory, &definition)
         .await
         .expect("installed package must resolve, open and Browse");
     let mut cases = kyubi_source_process::conformance::case_document();

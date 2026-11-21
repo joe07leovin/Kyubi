@@ -2,7 +2,7 @@ use crate::{
     codec,
     profile::{AreaRow, TypeRow, profile},
 };
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter_source::{WireChannel, WireProtocol},
     connection_setup::SetupDraft,
 };

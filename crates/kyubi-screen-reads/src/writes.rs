@@ -2,9 +2,9 @@
 //! writes with how each ended. Read only: nothing here can request, approve or send a write.
 //! Each record touches one entry; waiting requests, remembered targets and last writes are
 //! capped (`WriteSettings`), the rest counted.
-use kyubi_command_contract::{
-    command::CommandAudit,
-    command_execution::{CommandExecutionRecord, ExecutionEvent, ExecutionResult},
+use kyubi_command_contract::command::CommandAudit;
+use kyubi_command_contract::command_execution::{
+    CommandExecutionRecord, ExecutionEvent, ExecutionResult,
 };
 use kyubi_core::Envelope;
 use kyubi_profiler::read::Feed;
@@ -135,9 +135,8 @@ impl Writes {
 
 impl Feed for Writes {
     fn feed(&mut self, envelope: &Envelope) {
-        // The gateway's records are the command contract's kinds, opened by it.
-        if let Some(Ok(audit)) = envelope.record().open::<CommandAudit>() {
-            let audit = &audit;
+        // Command records are opened by their owner, the command contract.
+        if let Some(Ok(audit)) = envelope.open::<CommandAudit>() {
             {
                 let id = audit.id().as_str().to_owned();
                 if let Some(request) = audit.request() {
@@ -179,7 +178,7 @@ impl Feed for Writes {
                     self.ended(&id, Outcome::Rejected, audit.at().get());
                 }
             }
-        } else if let Some(Ok(execution)) = envelope.record().open::<CommandExecutionRecord>() {
+        } else if let Some(Ok(execution)) = envelope.open::<CommandExecutionRecord>() {
             {
                 let at = execution.at().get();
                 match execution.event() {

@@ -170,7 +170,7 @@ pub(crate) fn visit_with_policy(
     snapshot: &Published,
     from: SeqId,
     visit: &mut dyn FnMut(Envelope) -> bool,
-    policy: kyubi_core::configuration::StoragePolicy,
+    policy: kyubi_adapter_contract::configuration::StoragePolicy,
     owners: &kyubi_core::KindOwners,
 ) -> Result<(), ReadFailure> {
     let Some(head) = snapshot.head else {
@@ -317,7 +317,7 @@ pub(crate) struct AlarmTarget {
     pub(crate) log: LogId,
     pub(crate) alarms: Arc<dyn AlarmSink>,
     pub(crate) clock: Clock,
-    pub(crate) policy: kyubi_core::configuration::StoragePolicy,
+    pub(crate) policy: kyubi_adapter_contract::configuration::StoragePolicy,
     pub(crate) owners: kyubi_core::KindOwners,
 }
 

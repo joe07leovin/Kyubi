@@ -1,5 +1,5 @@
 //! JSON pointer mapping of posted records. HTTP and source lifecycle remain in one shared crate.
-use kyubi_core::{adapter_source::*, connection_setup::SetupDraft};
+use kyubi_adapter_contract::{adapter_source::*, connection_setup::SetupDraft};
 use kyubi_push_source::{Address, Batch, Codec, Documents, Issue, Observation, Policy, config};
 use std::collections::BTreeSet;
 mod json;
@@ -15,7 +15,7 @@ pub fn manifest(
     path: String,
     hash: String,
     bytes: u64,
-) -> Result<kyubi_core::adapter::AdapterManifest, String> {
+) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     DOCUMENTS.manifest(path, hash, bytes)
 }
 /// Decode the explicit package policy.

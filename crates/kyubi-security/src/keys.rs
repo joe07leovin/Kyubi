@@ -7,7 +7,7 @@
 //! ChaCha20-Poly1305 under a key derived from the recovery key (PBKDF2-HMAC-SHA256).
 
 use crate::secret_store::SecretStore;
-use kyubi_core::credentials::CredentialProvider as _;
+use kyubi_credentials::CredentialProvider as _;
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use std::num::{NonZeroU32, NonZeroUsize};
 use subtle::ConstantTimeEq as _;

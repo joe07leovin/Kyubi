@@ -6,7 +6,7 @@ use std::{
 };
 
 use anyhow::{Context as _, ensure};
-use kyubi_core::configuration::ConfigurationPolicy;
+use kyubi_adapter_contract::configuration::ConfigurationPolicy;
 use kyubi_core::{Alarm, AlarmSink, ImportReceipt, LogImport as _, LogReplay as _, SeqId};
 use kyubi_wal::{Importing, LogMode, WalConfig, WalReader, WalWriter};
 use tokio_util::sync::CancellationToken;
@@ -167,7 +167,7 @@ pub(crate) async fn import(
 pub(crate) fn run_command(
     config: &Path,
     directory: &Path,
-    credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<()> {
     let policy = policy(config)?;

@@ -53,8 +53,6 @@ pub struct Kept {
     log: LogId,
     records: u64,
     by_code: Vec<u64>,
-    /// Each code's kind name, as the records name it.
-    names: std::collections::BTreeMap<u8, String>,
     head: Option<ChainHead>,
     from: Option<u64>,
     broken: Option<(u64, String)>,
@@ -67,7 +65,6 @@ impl Kept {
             log,
             records: 0,
             by_code: vec![0; usize::from(u8::MAX) + 1],
-            names: std::collections::BTreeMap::new(),
             head: None,
             from: None,
             broken: None,
@@ -79,12 +76,12 @@ impl Kept {
         let mut kinds: Vec<_> = (0..=u8::MAX)
             .filter_map(|code| {
                 let records = self.by_code[usize::from(code)];
-                // The record names its own kind; this read side never decodes kinds itself.
-                let kind = self.names.get(&code)?;
-                (records > 0).then(|| KindCount {
-                    kind: kind.clone(),
-                    records,
-                })
+                if records == 0 {
+                    return None;
+                }
+                // Named from the kinds table: the core's kinds and the owned ones alike.
+                let kind = kyubi_core::Kind::Code(code).name()?.to_owned();
+                Some(KindCount { kind, records })
             })
             .collect();
         kinds.sort_by(|a, b| b.records.cmp(&a.records).then_with(|| a.kind.cmp(&b.kind)));
@@ -109,12 +106,7 @@ impl Kept {
 impl Feed for Kept {
     fn feed(&mut self, envelope: &Envelope) {
         self.records += 1;
-        let kind = envelope.record().kind();
-        self.by_code[usize::from(kind.code())] += 1;
-        self.names.entry(kind.code()).or_insert_with(|| {
-            kind.name()
-                .map_or_else(|| format!("code {}", kind.code()), str::to_owned)
-        });
+        self.by_code[usize::from(envelope.record().kind().code())] += 1;
         let id = envelope.id().get();
         if self.broken.is_none() {
             let checked = match self.head {

@@ -1,9 +1,11 @@
 //! Records a destination never accepts: set aside, counted, and a stop after a limit.
 use crate::{DeliveryFactory, Error};
-use kyubi_core::{
-    Alarm, AlarmKind, AlarmSink, AlarmSite, Envelope, LogId, RecordRef, SeqId, TimestampMs,
+use kyubi_adapter_contract::{
     adapter_sink::{SetAsideError, SetAsidePolicy, SetAsideRecord, SetAsideStore},
     operations::PublishObserver,
+};
+use kyubi_core::{
+    Alarm, AlarmKind, AlarmSink, AlarmSite, Envelope, LogId, RecordRef, SeqId, TimestampMs,
 };
 use std::sync::Arc;
 

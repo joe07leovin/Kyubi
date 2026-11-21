@@ -2,8 +2,10 @@
 //! Protocol fields, local identity effects and validation belong to the package.
 use super::*;
 use anyhow::Context as _;
-use kyubi_core::adapter_capabilities::{SetupContext, SetupFactory, SourceDefinition};
-use kyubi_core::connection_setup::{SetupAdapter, SetupDraft, SetupReport, SetupReview};
+use kyubi_adapter_contract::adapter_capabilities::{SetupContext, SetupFactory, SourceDefinition};
+use kyubi_adapter_contract::connection_setup::{
+    SetupAdapter, SetupDraft, SetupReport, SetupReview,
+};
 
 #[path = "workspace_package_new.rs"]
 mod create;
@@ -26,7 +28,7 @@ pub(super) struct Edit {
     target: Target,
     base: String,
     store: PathBuf,
-    policy: kyubi_core::configuration::ConfigurationPolicy,
+    policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     actor: String,
 }
 impl Edit {
@@ -35,7 +37,7 @@ impl Edit {
         id: &DeviceId,
         target: Target,
         by: Option<&str>,
-        expected_policy: kyubi_core::configuration::ConfigurationPolicy,
+        expected_policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<Self> {
         let store = crate::state::store(config);
         let _lock = crate::mapping_export::lock_destination(&store)?;
@@ -70,7 +72,7 @@ impl Edit {
             package
                 .manifest
                 .capabilities
-                .contains(&kyubi_core::adapter::ReadCapability::Setup),
+                .contains(&kyubi_adapter_contract::adapter::ReadCapability::Setup),
             "Package does not declare Setup"
         );
         let (schema, opening) = match &target {
@@ -219,7 +221,7 @@ impl Edit {
                 "Package settings for {}. Changed fields: {}. {}",
                 self.definition.connection.id,
                 fields.join(", "),
-                kyubi_core::connection_setup::SettingsActivation::ReviewedWorkerReplacement
+                kyubi_adapter_contract::connection_setup::SettingsActivation::ReviewedWorkerReplacement
                     .notice()
             ),
         )?;
@@ -256,7 +258,7 @@ impl Edit {
             ),
             (
                 "Activation".into(),
-                kyubi_core::connection_setup::SettingsActivation::ReviewedWorkerReplacement
+                kyubi_adapter_contract::connection_setup::SettingsActivation::ReviewedWorkerReplacement
                     .notice()
                     .into(),
             ),
@@ -293,7 +295,10 @@ impl Edit {
         self.candidate(config, &draft)?;
         Ok(report)
     }
-    fn matches(&self, session: &dyn kyubi_core::adapter_capabilities::Setup) -> anyhow::Result<()> {
+    fn matches(
+        &self,
+        session: &dyn kyubi_adapter_contract::adapter_capabilities::Setup,
+    ) -> anyhow::Result<()> {
         let schema = match self.target {
             Target::Connection | Target::New(_) => Some(session.declaration()),
             Target::Channel(_) => session.channel_declaration(),

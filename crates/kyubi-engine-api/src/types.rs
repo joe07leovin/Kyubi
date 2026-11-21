@@ -1,6 +1,7 @@
 //! Plain request and reply values shared by every engine client.
 use crate::views::*;
-use kyubi_core::{Alarm, Envelope, Hash32, LogId, operations::Snapshot};
+use kyubi_adapter_contract::operations::Snapshot;
+use kyubi_core::{Alarm, Envelope, Hash32, LogId};
 use serde::{Deserialize, Serialize};
 use std::num::{NonZeroU64, NonZeroUsize};
 

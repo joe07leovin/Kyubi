@@ -1,6 +1,8 @@
 //! Borrowed HTTP views of the existing engine shapes. Encoding streams through
 //! the shared bounded serializer, without building another status cache or JSON tree.
-use kyubi_core::operations::{FaceStatus, Phase as EnginePhase, Snapshot, SourceStatus};
+use kyubi_adapter_contract::operations::{
+    FaceStatus, Phase as EnginePhase, Snapshot, SourceStatus,
+};
 use kyubi_engine_api::*;
 use serde::{
     Serialize, Serializer,
@@ -102,7 +104,7 @@ impl Serialize for Alarm<'_> {
         m.end()
     }
 }
-struct Rate<'a>(&'a kyubi_core::operations::Rate);
+struct Rate<'a>(&'a kyubi_adapter_contract::operations::Rate);
 impl Serialize for Rate<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let mut m = s.serialize_map(Some(2))?;
@@ -164,7 +166,7 @@ impl Serialize for Status<'_> {
         m.end()
     }
 }
-struct Decision<'a>(&'a kyubi_core::operations::DecisionStatus);
+struct Decision<'a>(&'a kyubi_adapter_contract::operations::DecisionStatus);
 impl Serialize for Decision<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let v = self.0;
@@ -178,7 +180,7 @@ impl Serialize for Decision<'_> {
         m.end()
     }
 }
-struct Link<'a>(&'a kyubi_core::operations::LinkSample);
+struct Link<'a>(&'a kyubi_adapter_contract::operations::LinkSample);
 impl Serialize for Link<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let mut m = s.serialize_map(Some(2))?;
@@ -275,7 +277,7 @@ impl Serialize for Face<'_> {
         m.end()
     }
 }
-struct Sizes<'a>(&'a kyubi_core::operations::DeliverySizes);
+struct Sizes<'a>(&'a kyubi_adapter_contract::operations::DeliverySizes);
 impl Serialize for Sizes<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let v = self.0;

@@ -1,8 +1,8 @@
 //! Native-to-portable discovery conversion. Address syntax and status codes
 //! are interpreted here, never in mapping/application consumers.
 use super::{BrowseReport, NodeAddress, SkipReason};
-use kyubi_core::adapter_capabilities::BrowseIssue;
-use kyubi_core::discovery::{BrowseSnapshot, BrowseVariable, EngineeringProperties};
+use kyubi_adapter_contract::adapter_capabilities::BrowseIssue;
+use kyubi_adapter_contract::discovery::{BrowseSnapshot, BrowseVariable, EngineeringProperties};
 use std::collections::HashMap;
 
 /// Project an already captured read-only discovery snapshot without I/O.
@@ -16,7 +16,7 @@ pub fn discovery_projection(
         .map(|variable| {
             let node = variable.node.to_string();
             BrowseVariable {
-                names: Some(kyubi_core::adapter_capabilities::SourceNames {
+                names: Some(kyubi_adapter_contract::adapter_capabilities::SourceNames {
                     comment: variable.comment.clone(),
                     data_type: Some(variable.data_type.clone()),
                     unit: properties

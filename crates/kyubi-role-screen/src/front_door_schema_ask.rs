@@ -81,7 +81,7 @@ enum Outcome {
 async fn draft(
     config: &Path,
     sentence: &str,
-    credentials: &dyn kyubi_core::credentials::CredentialProvider,
+    credentials: &dyn kyubi_credentials::CredentialProvider,
 ) -> Result<(String, String), String> {
     let base = config.parent().unwrap_or(Path::new("."));
     let limit = kyubi_base::settings::bootstrap()
@@ -180,7 +180,7 @@ struct Entry {
 /// The schema drafts of this front door.
 pub(crate) struct SchemaAskJobs {
     config: PathBuf,
-    credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     drafts: Arc<Mutex<BTreeMap<String, Entry>>>,
     next: AtomicU64,
     /// Drafts kept at once (the screens' job bound); the oldest goes first.
@@ -190,7 +190,7 @@ pub(crate) struct SchemaAskJobs {
 impl SchemaAskJobs {
     pub(crate) fn new(
         config: PathBuf,
-        credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+        credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
         max: usize,
     ) -> Self {
         Self {

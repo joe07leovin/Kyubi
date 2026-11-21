@@ -1,11 +1,11 @@
 //! Real child-process conformance with a disposable interpreter fixture.
 #![allow(clippy::unwrap_used)]
-use kyubi_core::{
-    DeviceId,
+use kyubi_adapter_contract::{
     adapter::InstalledAdapter,
     adapter_source::{WireChannel, WireProtocol},
     connection_setup::SetupDraft,
 };
+use kyubi_core::DeviceId;
 use kyubi_process::{Admission, ProcessSpec};
 use kyubi_source_process::{Error, Host, Limits};
 use std::{
@@ -25,7 +25,7 @@ struct FixtureTiming {
 fn fixture_timing() -> FixtureTiming {
     kyubi_config::input::parse_toml(include_str!("fixtures/timing.toml")).unwrap()
 }
-fn source_policy() -> kyubi_core::installed_sources::SourcePolicy {
+fn source_policy() -> kyubi_adapter_contract::installed_sources::SourcePolicy {
     kyubi_config::input::parse_toml(include_str!("../../../config/source-process-defaults.toml"))
         .unwrap()
 }
@@ -88,24 +88,22 @@ fn fixture_with_admission(
         package
             .manifest
             .capabilities
-            .push(kyubi_core::adapter::ReadCapability::SealedThrough);
+            .push(kyubi_adapter_contract::adapter::ReadCapability::SealedThrough);
         package.manifest.position_bytes = NonZeroUsize::new(8);
-        package
-            .manifest
-            .compatibility
-            .speaks
-            .push(kyubi_core::adapter_versions::VersionRule {
-                label: kyubi_core::adapter_source::POSITION_LABEL.into(),
-                accepted: vec![kyubi_core::adapter_source::POSITION_VERSION.into()],
+        package.manifest.compatibility.speaks.push(
+            kyubi_adapter_contract::adapter_versions::VersionRule {
+                label: kyubi_adapter_contract::adapter_source::POSITION_LABEL.into(),
+                accepted: vec![kyubi_adapter_contract::adapter_source::POSITION_VERSION.into()],
                 minimum: None,
                 maximum: None,
-            });
+            },
+        );
     }
     if mode.starts_with("capabilities-events") {
         package
             .manifest
             .capabilities
-            .push(kyubi_core::adapter::ReadCapability::Subscribe);
+            .push(kyubi_adapter_contract::adapter::ReadCapability::Subscribe);
     }
     if mode == "capabilities-qualification" {
         package.manifest.performance = Some(
@@ -114,18 +112,16 @@ fn fixture_with_admission(
     }
     if mode.starts_with("capabilities") {
         package.manifest.capabilities.extend([
-            kyubi_core::adapter::ReadCapability::History,
-            kyubi_core::adapter::ReadCapability::Setup,
+            kyubi_adapter_contract::adapter::ReadCapability::History,
+            kyubi_adapter_contract::adapter::ReadCapability::Setup,
         ]);
-        package
-            .manifest
-            .setup
-            .actions
-            .push(kyubi_core::connection_setup::SetupAction {
+        package.manifest.setup.actions.push(
+            kyubi_adapter_contract::connection_setup::SetupAction {
                 intent: None,
                 id: "prepare".into(),
                 label: "Fixture preparation".into(),
-            });
+            },
+        );
     }
     let host = Host::new(
         ProcessSpec {
@@ -163,14 +159,14 @@ fn settings() -> SetupDraft {
     }
 }
 
-fn capability_definition() -> kyubi_core::adapter_capabilities::SourceDefinition {
-    use kyubi_core::{adapter_capabilities::SourceDefinition, installed_sources::*};
+fn capability_definition() -> kyubi_adapter_contract::adapter_capabilities::SourceDefinition {
+    use kyubi_adapter_contract::{adapter_capabilities::SourceDefinition, installed_sources::*};
     let nz = |n| NonZeroUsize::new(n).unwrap();
     let ms = |n| NonZeroU64::new(n).unwrap();
     let defaults = source_policy();
     SourceDefinition {
         connection: InstalledConnection {
-            resource: kyubi_core::adapter::ResourceKind::Signals,
+            resource: kyubi_adapter_contract::adapter::ResourceKind::Signals,
             id: "independent-device".into(),
             adapter: "source-fixture".into(),
             version: "1.0.0".into(),
@@ -201,7 +197,7 @@ fn capability_definition() -> kyubi_core::adapter_capabilities::SourceDefinition
             },
         },
         runtime_profile: None,
-        security: kyubi_core::configuration::SecurityPolicy {
+        security: kyubi_adapter_contract::configuration::SecurityPolicy {
             validity_days: std::num::NonZeroU32::new(1).unwrap(),
             certificate_bytes: nz(4096),
         },
@@ -228,17 +224,17 @@ fn capability_factory_environment(
     }))
 }
 
-fn source_context() -> kyubi_core::adapter_capabilities::SourceContext {
+fn source_context() -> kyubi_adapter_contract::adapter_capabilities::SourceContext {
     struct IgnoreAlarms;
     impl kyubi_core::AlarmSink for IgnoreAlarms {
         fn raise(&self, _: kyubi_core::Alarm) {}
     }
     #[derive(Debug)]
     struct Observe;
-    impl kyubi_core::operations::LinkObserver for Observe {
-        fn link(&self, _: kyubi_core::operations::LinkState) {}
+    impl kyubi_adapter_contract::operations::LinkObserver for Observe {
+        fn link(&self, _: kyubi_adapter_contract::operations::LinkState) {}
     }
-    kyubi_core::adapter_capabilities::SourceContext {
+    kyubi_adapter_contract::adapter_capabilities::SourceContext {
         position: None,
         lifecycle: None,
         run: kyubi_core::RunId::new(7),
@@ -253,11 +249,11 @@ fn source_context() -> kyubi_core::adapter_capabilities::SourceContext {
 async fn source_diagnostics_use_host_scope_without_confusing_process_admission_with_device_health()
 {
     use futures_util::StreamExt;
-    use kyubi_core::{
-        AlarmSink, SourceEvent,
+    use kyubi_adapter_contract::{
         adapter_capabilities::SourceFactory,
         operations::{LinkObserver, LinkState},
     };
+    use kyubi_core::{AlarmSink, SourceEvent};
     use std::sync::Mutex;
     #[derive(Debug, Default)]
     struct Links(Mutex<Vec<LinkState>>);
@@ -330,7 +326,8 @@ async fn source_diagnostics_use_host_scope_without_confusing_process_admission_w
 #[tokio::test]
 async fn subscription_drains_ready_batches_without_polling_delay() {
     use futures_util::StreamExt;
-    use kyubi_core::{SourceEvent, adapter_capabilities::SourceFactory};
+    use kyubi_adapter_contract::adapter_capabilities::SourceFactory;
+    use kyubi_core::SourceEvent;
     let Some(factory) = capability_factory("capabilities-events") else {
         return;
     };
@@ -368,7 +365,8 @@ async fn subscription_drains_ready_batches_without_polling_delay() {
 #[tokio::test]
 async fn capability_subscription_preserves_gaps_and_drains_inflight_and_queued_data_on_stop() {
     use futures_util::StreamExt;
-    use kyubi_core::{SourceEvent, adapter_capabilities::SourceFactory};
+    use kyubi_adapter_contract::adapter_capabilities::SourceFactory;
+    use kyubi_core::SourceEvent;
     let directory = tempfile::tempdir().unwrap();
     let marker = directory.path().join("read-started");
     let release = directory.path().join("release-read");
@@ -431,7 +429,8 @@ async fn capability_subscription_preserves_gaps_and_drains_inflight_and_queued_d
 #[tokio::test]
 async fn capability_subscription_admits_lossless_type_change_only_on_the_selected_address() {
     use futures_util::StreamExt;
-    use kyubi_core::{SourceEvent, adapter_capabilities::SourceFactory};
+    use kyubi_adapter_contract::adapter_capabilities::SourceFactory;
+    use kyubi_core::SourceEvent;
     let Some(factory) = capability_factory("capabilities-events-type-change") else {
         return;
     };
@@ -480,7 +479,7 @@ async fn capability_subscription_admits_lossless_type_change_only_on_the_selecte
 
 #[tokio::test]
 async fn capability_factories_supply_owned_discovery_history_and_setup_sessions() {
-    use kyubi_core::adapter_capabilities::*;
+    use kyubi_adapter_contract::adapter_capabilities::*;
     let Some(factory) = capability_factory("capabilities") else {
         return;
     };
@@ -573,7 +572,7 @@ async fn capability_factories_supply_owned_discovery_history_and_setup_sessions(
 #[tokio::test]
 async fn capability_discovery_preserves_issues_and_refuses_invalid_metadata_or_combined_page_overflow()
  {
-    use kyubi_core::adapter_capabilities::BrowseFactory;
+    use kyubi_adapter_contract::adapter_capabilities::BrowseFactory;
     let Some(factory) = capability_factory("capabilities-browse-issues") else {
         return;
     };
@@ -602,7 +601,7 @@ async fn capability_discovery_preserves_issues_and_refuses_invalid_metadata_or_c
 
 #[tokio::test]
 async fn capability_history_refuses_out_of_span_data_and_discovery_refuses_foreign_names() {
-    use kyubi_core::adapter_capabilities::*;
+    use kyubi_adapter_contract::adapter_capabilities::*;
     let Some(factory) = capability_factory("capabilities-history-invalid") else {
         return;
     };
@@ -636,7 +635,7 @@ async fn capability_history_refuses_out_of_span_data_and_discovery_refuses_forei
 
 #[tokio::test]
 async fn capability_discovery_keeps_limit_evidence_and_refuses_contradictory_completion() {
-    use kyubi_core::adapter_capabilities::*;
+    use kyubi_adapter_contract::adapter_capabilities::*;
     let Some(factory) = capability_factory("capabilities-browse-limited") else {
         return;
     };
@@ -659,11 +658,12 @@ async fn capability_discovery_keeps_limit_evidence_and_refuses_contradictory_com
 #[tokio::test]
 async fn capability_history_stall_does_not_serialize_the_live_session() {
     use futures_util::StreamExt;
-    use kyubi_core::{RunId, adapter_capabilities::*};
+    use kyubi_adapter_contract::adapter_capabilities::*;
+    use kyubi_core::RunId;
     #[derive(Debug)]
     struct Observe;
-    impl kyubi_core::operations::LinkObserver for Observe {
-        fn link(&self, _: kyubi_core::operations::LinkState) {}
+    impl kyubi_adapter_contract::operations::LinkObserver for Observe {
+        fn link(&self, _: kyubi_adapter_contract::operations::LinkState) {}
     }
     let Some(factory) = capability_factory("capabilities-history-stall") else {
         return;
@@ -1081,7 +1081,7 @@ fn credential_fixture(
     marker: Option<&std::path::Path>,
     request_bytes: usize,
 ) -> Option<(Host, Arc<Admission>)> {
-    use kyubi_core::credentials::SecretValue;
+    use kyubi_credentials::SecretValue;
     let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
         .unwrap_or_else(|| panic!("set KYUBI_TEST_PLUGIN_PYTHON to the fixture Python executable"));
     let nz = |n| NonZeroUsize::new(n).unwrap();
@@ -1198,7 +1198,9 @@ async fn credentials_v2_failed_authentication_and_frame_budget_are_redacted_and_
         assert!(matches!(
             failure,
             Error::Budget
-                | Error::Rejected(kyubi_core::adapter_source::SourceFailure::Authentication)
+                | Error::Rejected(
+                    kyubi_adapter_contract::adapter_source::SourceFailure::Authentication
+                )
         ));
         assert!(!format!("{failure:?} {failure}").contains(secret));
         drop(session);
@@ -1399,9 +1401,9 @@ async fn shared_qualification_requires_a_real_process_outage_and_sealed_recovery
 #[tokio::test]
 async fn partial_recovery_restores_status_and_the_next_outage_keeps_the_missing_gap() {
     use futures_util::StreamExt;
+    use kyubi_adapter_contract::operations::{LinkObserver, LinkState};
     use kyubi_core::{
         Source, SourceEvent,
-        operations::{LinkObserver, LinkState},
         source_lifecycle::{SourceHistory, SourceLifecycle, SourceTransition},
     };
     use std::sync::Mutex;
@@ -1558,7 +1560,7 @@ async fn positioned_subscription_confirms_before_stop_and_after_final_drain_befo
 #[tokio::test]
 async fn malformed_position_is_terminal_in_the_normal_source_path() {
     use futures_util::StreamExt;
-    use kyubi_core::adapter_capabilities::SourceFactory;
+    use kyubi_adapter_contract::adapter_capabilities::SourceFactory;
     let factory =
         capability_factory("position-empty").expect("supported Python must be configured");
     let definition = capability_definition();
@@ -1586,7 +1588,7 @@ async fn malformed_position_is_terminal_in_the_normal_source_path() {
 fn controlled_factory(
     mode: &'static str,
     environment: BTreeMap<std::ffi::OsString, std::ffi::OsString>,
-    controls: kyubi_core::fault_control::FaultControls,
+    controls: kyubi_adapter_contract::fault_control::FaultControls,
 ) -> kyubi_source_process::Factory {
     let pool = Arc::new(Admission::new(NonZeroUsize::new(2).unwrap()).unwrap());
     kyubi_source_process::Factory::new(move |_, _, _| {
@@ -1596,8 +1598,8 @@ fn controlled_factory(
     })
     .with_fault_controls(controls)
 }
-fn fast_controls() -> kyubi_core::fault_control::FaultControls {
-    kyubi_core::fault_control::FaultControls {
+fn fast_controls() -> kyubi_adapter_contract::fault_control::FaultControls {
+    kyubi_adapter_contract::fault_control::FaultControls {
         min_read_interval_ms: control_ms(10),
         max_fault_wait_ms: control_ms(40),
         malformed_retry_ms: control_ms(120),
@@ -1608,7 +1610,7 @@ fn fast_controls() -> kyubi_core::fault_control::FaultControls {
 
 #[tokio::test]
 async fn host_controls_refuse_a_profile_below_the_floor_without_clamping() {
-    use kyubi_core::adapter_capabilities::SourceFactory;
+    use kyubi_adapter_contract::adapter_capabilities::SourceFactory;
     let factory = controlled_factory("repeat", BTreeMap::new(), fast_controls());
     let mut definition = capability_definition();
     assert_eq!(definition.connection.policy.interval_ms.get(), 1);
@@ -1632,7 +1634,7 @@ fn control_ms(value: u64) -> NonZeroU64 {
 #[tokio::test]
 async fn host_controls_fifty_process_connections_share_one_device_budget() {
     use futures_util::StreamExt;
-    use kyubi_core::adapter_capabilities::SourceFactory;
+    use kyubi_adapter_contract::adapter_capabilities::SourceFactory;
     let pool = Arc::new(Admission::new(NonZeroUsize::new(50).unwrap()).unwrap());
     let factory = kyubi_source_process::Factory::new(move |_, _, _| {
         fixture_with_admission("repeat", BTreeMap::new(), pool.clone())
@@ -1683,20 +1685,22 @@ fn host_controls_hostile_intervals_are_refused_without_rewriting() {
     ] {
         let mut value = serde_json::to_value(&baseline).unwrap();
         value["interval_ms"] = interval;
-        let refused = serde_json::from_value::<kyubi_core::installed_sources::SourcePolicy>(value)
-            .map(|p| {
-                p.validate(host.admission).is_err()
-                    || host.fault_controls.validate_source("hostile", &p).is_err()
-            })
-            .unwrap_or(true);
+        let refused = serde_json::from_value::<
+            kyubi_adapter_contract::installed_sources::SourcePolicy,
+        >(value)
+        .map(|p| {
+            p.validate(host.admission).is_err()
+                || host.fault_controls.validate_source("hostile", &p).is_err()
+        })
+        .unwrap_or(true);
         assert!(refused);
     }
 }
 
 #[derive(Debug, Default)]
 struct RetryStatus(std::sync::Mutex<Vec<(Option<String>, Option<kyubi_core::TimestampMs>)>>);
-impl kyubi_core::operations::LinkObserver for RetryStatus {
-    fn link(&self, _: kyubi_core::operations::LinkState) {}
+impl kyubi_adapter_contract::operations::LinkObserver for RetryStatus {
+    fn link(&self, _: kyubi_adapter_contract::operations::LinkState) {}
     fn retry(&self, cause: Option<&str>, next: Option<kyubi_core::TimestampMs>) {
         self.0
             .lock()
@@ -1711,7 +1715,8 @@ async fn host_controls_malformed_data_seals_one_failed_record_and_retries_later(
 }
 async fn terminal_fault_recovers(mode: &'static str) {
     use futures_util::StreamExt;
-    use kyubi_core::{SourceEvent, adapter_capabilities::SourceFactory, source_lifecycle::*};
+    use kyubi_adapter_contract::adapter_capabilities::SourceFactory;
+    use kyubi_core::{SourceEvent, source_lifecycle::*};
     let dir = tempfile::tempdir().unwrap();
     let factory = controlled_factory(
         mode,
@@ -1791,7 +1796,7 @@ async fn terminal_fault_recovers(mode: &'static str) {
 #[tokio::test]
 async fn host_controls_crash_loop_stops_at_the_hourly_restart_limit() {
     use futures_util::StreamExt;
-    use kyubi_core::adapter_capabilities::SourceFactory;
+    use kyubi_adapter_contract::adapter_capabilities::SourceFactory;
     let factory = controlled_factory("crash-always", BTreeMap::new(), fast_controls());
     let mut definition = capability_definition();
     definition.connection.policy.interval_ms = control_ms(10);
@@ -1841,10 +1846,11 @@ async fn host_controls_crash_loop_stops_at_the_hourly_restart_limit() {
 #[tokio::test]
 async fn host_controls_hundred_transient_failures_keep_one_outage_and_recover_all_readings() {
     use futures_util::StreamExt;
-    use kyubi_core::{SourceEvent, adapter_capabilities::SourceFactory};
+    use kyubi_adapter_contract::adapter_capabilities::SourceFactory;
+    use kyubi_core::SourceEvent;
     let dir = tempfile::tempdir().unwrap();
     let marker = dir.path().join("attempts");
-    let controls = kyubi_core::fault_control::FaultControls {
+    let controls = kyubi_adapter_contract::fault_control::FaultControls {
         min_read_interval_ms: control_ms(1),
         max_fault_wait_ms: control_ms(4),
         ..fast_controls()
@@ -1894,9 +1900,10 @@ async fn host_controls_hundred_transient_failures_keep_one_outage_and_recover_al
 async fn a_real_worker_reads_faster_while_onboarding_never_above_the_device_cap_then_at_the_normal_rate()
  {
     use futures_util::StreamExt;
-    use kyubi_core::{
-        SourceEvent, adapter_capabilities::SourceFactory, installed_sources::Onboarding,
+    use kyubi_adapter_contract::{
+        adapter_capabilities::SourceFactory, installed_sources::Onboarding,
     };
+    use kyubi_core::SourceEvent;
     let factory = controlled_factory("repeat", BTreeMap::new(), fast_controls());
     let mut definition = capability_definition();
     // Normal: a read every 600 ms. Onboarding asks for 20 ms for four reads; this device

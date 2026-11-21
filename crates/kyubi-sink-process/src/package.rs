@@ -1,12 +1,12 @@
 //! Shared artifact inventory generation; packages supply all identity and operating settings.
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter::{
         AdapterManifest, CREDENTIAL_PACKAGE_VERSION, PackageFile, ResourceKind, SourceRating,
     },
     adapter_sink::{CONTRACT, DeliveryPolicy},
     connection_setup::SetupAdapter,
-    credentials::CredentialDeclaration,
 };
+use kyubi_credentials::CredentialDeclaration;
 /// Adapter-owned artifact identity; its version is never the host crate's version.
 pub struct NativeArtifact {
     /// Exact reviewed file inventory.
@@ -22,7 +22,7 @@ pub fn manifest(
     rating: SourceRating,
     credentials: Vec<CredentialDeclaration>,
     protocols: Vec<String>,
-    compatibility: kyubi_core::adapter_versions::Compatibility,
+    compatibility: kyubi_adapter_contract::adapter_versions::Compatibility,
 ) -> Result<AdapterManifest, String> {
     let mut manifest = AdapterManifest::native(
         setup,
@@ -35,10 +35,10 @@ pub fn manifest(
     manifest.format_version = CREDENTIAL_PACKAGE_VERSION;
     manifest.compatibility = compatibility;
     manifest.protocols = protocols;
-    manifest.sink = Some(kyubi_core::adapter_sink::Declaration {
+    manifest.sink = Some(kyubi_adapter_contract::adapter_sink::Declaration {
         capabilities: [
-            kyubi_core::adapter_sink::Capability::Validate,
-            kyubi_core::adapter_sink::Capability::Deliver,
+            kyubi_adapter_contract::adapter_sink::Capability::Validate,
+            kyubi_adapter_contract::adapter_sink::Capability::Deliver,
         ]
         .into_iter()
         .collect(),
@@ -56,6 +56,6 @@ pub fn enable_window(manifest: &mut AdapterManifest) -> Result<(), String> {
         .as_mut()
         .ok_or("Missing sink declaration")?
         .capabilities
-        .insert(kyubi_core::adapter_sink::Capability::Window);
+        .insert(kyubi_adapter_contract::adapter_sink::Capability::Window);
     Ok(())
 }

@@ -167,12 +167,12 @@ mod tests {
     #[test]
     fn debug_never_shows_the_password() {
         let b = MqttKokonoeTransportBuilder::new("e").credentials(Credentials::new(
-            kyubi_core::credentials::SecretValue::new(
+            kyubi_credentials::SecretValue::new(
                 "kyubi".into(),
                 std::num::NonZeroUsize::new(64).unwrap(),
             )
             .unwrap(),
-            kyubi_core::credentials::SecretValue::new(
+            kyubi_credentials::SecretValue::new(
                 "s3cret-pw".into(),
                 std::num::NonZeroUsize::new(64).unwrap(),
             )

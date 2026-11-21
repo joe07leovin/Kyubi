@@ -7,8 +7,8 @@ use crate::mapping_prefill::{Known, Prefill, SiteRule};
 use crate::mapping_rules::{MappingStatus, RawMappingRow};
 use crate::mapping_schema::MappingSchema;
 use crate::mapping_suggest::suggest_segment;
-use kyubi_core::adapter_capabilities::BrowseIssue;
-use kyubi_core::discovery::{BrowseVariable, EngineeringProperties};
+use kyubi_adapter_contract::adapter_capabilities::BrowseIssue;
+use kyubi_adapter_contract::discovery::{BrowseVariable, EngineeringProperties};
 use std::collections::{HashMap, HashSet};
 /// The rows to write, and what was done.
 #[derive(Debug, PartialEq)]

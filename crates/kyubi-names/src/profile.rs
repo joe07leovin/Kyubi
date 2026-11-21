@@ -4,7 +4,7 @@ use crate::{
     Extracted, Limits, point,
     xml::{self, Node},
 };
-use kyubi_core::{
+use kyubi_adapter_contract::{
     adapter_capabilities::{BrowseIssue, SourceNames},
     adapter_source::SourceFailure,
 };

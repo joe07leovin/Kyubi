@@ -1,8 +1,7 @@
 //! Read-only capture of existing reviewed workspace bundles and sealed mapping evidence.
 //! No locator, repair, store, runtime activation or adapter implementation is owned here.
-use kyubi_core::{
-    EdgeId, Hash32, LogId, configuration::ConfigurationPolicy, connection_setup::SetupDraft,
-};
+use kyubi_adapter_contract::{configuration::ConfigurationPolicy, connection_setup::SetupDraft};
+use kyubi_core::{EdgeId, Hash32, LogId};
 use sha2::{Digest as _, Sha256};
 use std::{
     collections::BTreeSet,
@@ -119,7 +118,7 @@ struct CollectionEnvelope {
     #[serde(default)]
     component_settings: Vec<SetupDraft>,
     #[serde(default)]
-    installed: Option<kyubi_core::installed_sources::InstalledSources>,
+    installed: Option<kyubi_adapter_contract::installed_sources::InstalledSources>,
 }
 /// Pinned, audited component requests; not evidence that any external runtime activated them.
 pub struct VerifiedWorkspace {

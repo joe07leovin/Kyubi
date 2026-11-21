@@ -27,7 +27,7 @@ struct Entry {
 /// The drafts of this front door.
 pub(crate) struct AskJobs {
     config: PathBuf,
-    credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     drafts: Arc<Mutex<BTreeMap<String, Entry>>>,
     next: AtomicU64,
     /// The drafting port; the installed rules role's when not given.
@@ -41,7 +41,7 @@ pub(crate) struct AskJobs {
 impl AskJobs {
     pub(crate) fn new(
         config: PathBuf,
-        credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+        credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     ) -> Self {
         Self {
             config,
@@ -259,7 +259,7 @@ mod tests {
     use super::*;
     use api::AskRules as _;
     use kyubi_base::role::{BoxFuture, PartialCards, RuleAsk, RuleCards, RuleDraft};
-    use kyubi_core::credentials::{CredentialError, CredentialProvider, SecretValue};
+    use kyubi_credentials::{CredentialError, CredentialProvider, SecretValue};
 
     struct NoKeys;
     impl CredentialProvider for NoKeys {

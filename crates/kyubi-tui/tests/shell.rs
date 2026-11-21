@@ -334,7 +334,8 @@ fn model_class_link_returns_to_the_selected_equipment_and_preserves_configure() 
 
 #[test]
 fn business_groups_connections_and_keeps_the_latest_revision_per_record() {
-    use kyubi_core::{EdgeId, Hash32, Kind, LogId, RecordRef, SeqId, inspect::*};
+    use kyubi_adapter_contract::inspect::*;
+    use kyubi_core::{EdgeId, Hash32, Kind, LogId, RecordRef, SeqId};
     use kyubi_tui::inspect::{Job, Reply};
     let mut shell = Shell::new(
         Box::new(fake::Fake {
@@ -433,7 +434,7 @@ fn business_groups_connections_and_keeps_the_latest_revision_per_record() {
 
 #[test]
 fn settings_completion_is_polled_without_discovery_and_while_another_tab_is_visible() {
-    use kyubi_core::configuration::{SettingField, SettingsView};
+    use kyubi_adapter_contract::configuration::{SettingField, SettingsView};
     let state = std::sync::Arc::new(std::sync::Mutex::new(fake::State::default()));
     let mut shell = Shell::new(
         Box::new(fake::Fake {

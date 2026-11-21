@@ -88,7 +88,7 @@ pub fn drafter(
     name: &str,
     base: &Path,
     limit: NonZeroUsize,
-    credentials: &dyn kyubi_core::credentials::CredentialProvider,
+    credentials: &dyn kyubi_credentials::CredentialProvider,
     request_bytes: usize,
     response_bytes: usize,
 ) -> Result<(Box<dyn crate::Drafter>, crate::http::SliceScope)> {

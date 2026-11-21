@@ -1,7 +1,7 @@
 //! Bounded XML mechanism shared by reader adapters. Names and attributes are
 //! opaque here. No DTD, external entities, filesystem or network resolution.
 use crate::Limits;
-use kyubi_core::adapter_source::SourceFailure;
+use kyubi_adapter_contract::adapter_source::SourceFailure;
 use quick_xml::{Reader, events::Event};
 use std::collections::BTreeMap;
 /// Literal XML element, with uninterpreted attributes and original text.

@@ -17,12 +17,10 @@ use std::{
 
 use anyhow::{Context as _, anyhow};
 use async_trait::async_trait;
+use kyubi_adapter_contract::operations::{Freshness, LinkState, StatusRead as _};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context_contract::access_audit::AccessAudit;
-use kyubi_core::{
-    Envelope, LogId, LogReplay as _, LogStore as _, Record, SeqId, TimestampMs,
-    operations::{Freshness, LinkState, StatusRead as _},
-};
+use kyubi_core::{Envelope, LogId, LogReplay as _, LogStore as _, Record, SeqId, TimestampMs};
 use kyubi_engine_api as api;
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};
@@ -685,10 +683,10 @@ pub(crate) struct Ports {
     next_job: AtomicU64,
     /// One writer of the set-up draft at a time: its digest check and store are one step.
     setup_draft: Mutex<()>,
-    /// Packages' checked pictures and tags, read once per package digest.
-    presentations: crate::presentation::Cache,
     /// The site's rule book, when the rules role is installed.
     rule_book: Mutex<Option<Arc<dyn kyubi_base::role::RuleBook>>>,
+    /// Packages' checked pictures and tags, read once per package digest.
+    presentations: crate::presentation::Cache,
 }
 
 impl Ports {
@@ -773,8 +771,8 @@ impl Ports {
             owners: owners.clone(),
             next_job: AtomicU64::new(1),
             setup_draft: Mutex::new(()),
-            presentations: crate::presentation::Cache::default(),
             rule_book: Mutex::new(kyubi_base::role::rule_book().ok()),
+            presentations: crate::presentation::Cache::default(),
         });
         // Prepare the stored mapping once off the request path, so the first screen to open
         // does not pay for reading and checking every row. A request that arrives earlier
@@ -907,7 +905,7 @@ impl Ports {
     /// Every installed package's checked picture and tags, by digest.
     pub(crate) fn presentations(
         &self,
-        packages: kyubi_core::adapter::PackageLimits,
+        packages: kyubi_adapter_contract::adapter::PackageLimits,
     ) -> HashMap<String, api::Presentation> {
         let s = &self.screens;
         crate::presentation::all(
@@ -941,8 +939,8 @@ impl Ports {
         let packages =
             kyubi_base::adapter_settings::all_installed(&self.config).unwrap_or_default();
         let connections = &channels.installed.connections;
-        let is_output = |c: &&kyubi_core::installed_sources::InstalledConnection| {
-            c.resource == kyubi_core::adapter::ResourceKind::Sink
+        let is_output = |c: &&kyubi_adapter_contract::installed_sources::InstalledConnection| {
+            c.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink
         };
         let (sources, not_tracked) = self
             .reads
@@ -988,7 +986,7 @@ impl Ports {
                                 self.screens.send_fields.contains(&field.id)
                                     && !matches!(
                                         field.kind,
-                                        kyubi_core::connection_setup::SetupValueKind::Reference
+                                        kyubi_adapter_contract::connection_setup::SetupValueKind::Reference
                                     )
                             })
                             .filter_map(|field| {
@@ -1049,7 +1047,7 @@ impl Ports {
         let snapshot = snapshot.ok();
         let mut configured = BTreeMap::new();
         for connection in &channels.installed.connections {
-            if connection.resource != kyubi_core::adapter::ResourceKind::Sink {
+            if connection.resource != kyubi_adapter_contract::adapter::ResourceKind::Sink {
                 configured.insert(
                     connection.id.clone(),
                     api::SourceView {
