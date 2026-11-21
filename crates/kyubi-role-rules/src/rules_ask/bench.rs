@@ -428,7 +428,13 @@ async fn ask_bench() {
                 rows.push(run("Sonnet low, then Opus once", &[&first, &second], scope).await);
             }
             "local" => {
-                let (p, scope) = live(local, "local", std::env::var("KYUBI_ASK_LOCAL_URL").ok());
+                let profile = match std::env::var("KYUBI_ASK_BENCH_SETTING").as_deref() {
+                    Ok("site") => local.replace("slice = \"sentence\"", "slice = \"site\""),
+                    Ok("nocache") => local.replace("cache_prompt = true", "cache_prompt = false"),
+                    Ok("baseline") | Err(_) => local.to_owned(),
+                    Ok(other) => panic!("unknown local benchmark setting {other}"),
+                };
+                let (p, scope) = live(&profile, "local", std::env::var("KYUBI_ASK_LOCAL_URL").ok());
                 rows.push(run("Local model (CPU)", &[&p], scope).await);
             }
             other => panic!("{other}: not a bench entry (opus, sonnet, sonnet-then-opus, local)"),
