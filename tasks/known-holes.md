@@ -26,6 +26,12 @@ Core product:
   written tokens per call): the fixed instructions and rule schema first and cached, the site's
   model slice cached per site, only the sentence new; target: second and later calls read most
   input from cache. Results table in the lane; the default provider is chosen from it.
+  Owner 2026-11-21: a small-parameter local model is the target, customised heavily. Now (A, no
+  training, CPU only): output forced to the rule schema by the local server's grammar; a few
+  approved rules from the same site as examples, picked by similarity; the smallest model slice
+  the sentence needs; the sentence test set as the yardstick. Later, in parallel (B, parked):
+  LoRA fine-tune on a rented GPU from the sentence-to-rule pairs A collects; the tuned model
+  runs on CPU at sites. B lifts the roadmap's "not training language models" line when started.
 - [ ] macOS is a real target in every lane (owner 2026-11-21: "everything is agnostic"). Missing:
   a .pkg (and .dmg) installer, a launchd service (the service host already covers the Windows
   service and systemd), Keychain as the secret and master-key store, macOS paths
