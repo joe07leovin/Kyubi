@@ -485,13 +485,13 @@ async fn receive<C: Codec>(
             continue;
         };
         size = size.saturating_add(row.payload.len());
-        samples.push(WireSample {
-            channel: channel.clone(),
-            payload: row.payload,
-            source_time_ms: row.source_time_ms,
-            quality: row.quality,
-            status: row.status,
-        });
+        samples.push(kyubi_clr::seal::wire_sample(
+            channel.clone(),
+            row.payload,
+            row.source_time_ms,
+            row.quality,
+            row.status,
+        ));
     }
     let count = samples.len();
     let (tx, rx) = oneshot::channel();

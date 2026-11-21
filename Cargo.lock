@@ -3055,6 +3055,7 @@ dependencies = [
  "flate2",
  "form_urlencoded",
  "kyubi-adapter-contract",
+ "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
  "kyubi-credentials",
