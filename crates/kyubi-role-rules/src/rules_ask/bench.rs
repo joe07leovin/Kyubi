@@ -179,7 +179,7 @@ impl Row {
             .iter()
             .map(|u| u.input_tokens + u.cache_read_tokens + u.cache_write_tokens)
             .sum();
-        let share = if all == 0 { 0 } else { read * 100 / all };
+        let share = (read * 100).checked_div(all).unwrap_or(0);
         format!(
             "| {} | {}/{} | {} ms | {} ms | {}% | {} |",
             self.name,
