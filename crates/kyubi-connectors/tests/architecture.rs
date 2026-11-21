@@ -1635,3 +1635,100 @@ fn adapters_and_infrastructure_depend_on_no_feature_crate() {
         );
     }
 }
+
+/// R2 + R5 (tasks/lanes/refactor-r2-r5.md): one safe-save, one calendar, one hex. A new
+/// hand-written copy in any crate's source fails here; use `kyubi_fs::{save, save_private,
+/// replace}`, `kyubi_fs::calendar` and `kyubi_fs::hex` instead.
+#[test]
+fn file_saves_dates_and_hex_have_one_home() {
+    // Files whose temporary-then-rename is not a plain file save, with why.
+    const SAVE_EXCEPTIONS: [&str; 7] = [
+        // the one safe-save itself
+        "kyubi-fs/src/lib.rs",
+        // log-format code: segments, the acknowledged head and recovery go through the WAL's
+        // own fault-injectable storage
+        "kyubi-wal/src/segment.rs",
+        "kyubi-wal/src/acked.rs",
+        "kyubi-wal/src/storage.rs",
+        "kyubi-wal/src/recovery.rs",
+        // a check between write and rename, and a create_new refusal kept as recovery evidence
+        "kyubi-config/src/appearance.rs",
+        "kyubi-config/src/packages.rs",
+    ];
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut found = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if path.is_dir() {
+                // Source only: tests, fixtures and benches may hold their own helpers.
+                if !matches!(
+                    name.as_str(),
+                    "tests" | "target" | "benches" | "fixtures" | "examples"
+                ) {
+                    stack.push(path);
+                }
+                continue;
+            }
+            let relative = path
+                .strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            if !name.ends_with(".rs")
+                || !relative.contains("/src/")
+                || name == "tests.rs"
+                || name.ends_with("_tests.rs")
+                || name == "testing.rs"
+            {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            // Code before the first test module only.
+            let code = text.split("#[cfg(test)]").next().unwrap_or("");
+            if relative != "kyubi-fs/src/calendar.rs"
+                && ["719_468", "719468", "146_097", "146097"]
+                    .iter()
+                    .any(|n| code.contains(n))
+            {
+                found.push(format!(
+                    "{relative}: calendar arithmetic outside kyubi_fs::calendar"
+                ));
+            }
+            if relative != "kyubi-fs/src/hex.rs"
+                && [
+                    "fn hex(",
+                    "fn unhex(",
+                    "fn to_hex(",
+                    "fn from_hex(",
+                    "fn encode_hex(",
+                    "fn decode_hex(",
+                ]
+                .iter()
+                .any(|f| code.contains(f))
+            {
+                found.push(format!("{relative}: a hex helper outside kyubi_fs::hex"));
+            }
+            let renames_a_file = code.contains("rename(")
+                && (code.contains("sync_all")
+                    || code.contains(".tmp")
+                    || code.contains("temporary"));
+            let directory_move = relative.starts_with("kyubi-host/src/update/")
+                || relative == "kyubi-host/src/service/logs.rs"
+                || relative == "kyubi-base/src/state.rs";
+            if renames_a_file && !directory_move && !SAVE_EXCEPTIONS.contains(&relative.as_str()) {
+                found.push(format!(
+                    "{relative}: a hand-written safe-save (use kyubi_fs::save)"
+                ));
+            }
+        }
+    }
+    found.sort();
+    assert!(
+        found.is_empty(),
+        "one home each (R2, R5):\n{}",
+        found.join("\n")
+    );
+}
