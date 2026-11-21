@@ -16,3 +16,15 @@ All three use Bartowski Q4_K_M GGUF conversions. The licence below comes from th
 | Qwen2.5 1.5B Instruct | Apache 2.0 | `1adf0b11065d8ad2e8123ea110d1ec956dab4ab038eab665614adba04b6c3370` |
 
 The baseline sends both schemas in the system message and the generated constraint in the API request. The compact setting keeps the caller's instructions and site context in the system message and sends the generated constraint once in response_format. Select a comparison with KYUBI_ASK_BENCH_SETTING=baseline, compact, site or nocache and KYUBI_ASK_BENCH=local. The existing bench counts guarded refusals toward correctness and reports first-text and cache usage only for returned drafts.
+
+## Reviewer run
+
+CPU llama-bench b12606, zero GPU layers, four threads, two repetitions. Standalone pp256 and tg32 throughput, in tokens per second:
+
+| Model | Prompt | Generation |
+| --- | ---: | ---: |
+| Llama 3.2 | 211.7 | 27.8 |
+| Qwen2.5 | 155.8 | 22.2 |
+| SmolLM2 | 111.9 | 19.6 |
+
+Use a sentence slice, compact instructions and prompt caching throughout. Restart between model/example-count combinations. Give the first provider call 300 seconds and keep the server warm for subsequent sentences. Compare zero and three retrieved examples from six held-out sample rules. Score all 25 with the original checker. Report cold wall time and warm median wall time separately. The acceptance threshold is 20/25 correct and at most 30 seconds warm.
