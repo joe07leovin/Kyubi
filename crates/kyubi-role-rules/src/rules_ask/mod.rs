@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod bench;
 mod draft;
 mod slice;
 #[cfg(test)]

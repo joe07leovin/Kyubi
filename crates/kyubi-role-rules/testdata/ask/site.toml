@@ -1,0 +1,38 @@
+# The sample site of the Ask test set: sample names only, no plant's data. Each thing has a
+# kind, its names and its readings (measure and unit); a pump reaches its seal by a relation.
+
+[[thing]]
+names = ["TK-201"]
+kind = "tank"
+readings = [{ measure = "temperature", unit = "Cel" }, { measure = "level", unit = "%" }]
+
+[[thing]]
+names = ["TK-202"]
+kind = "tank"
+readings = [{ measure = "temperature", unit = "Cel" }, { measure = "level", unit = "%" }]
+
+[[thing]]
+names = ["R-103"]
+kind = "reactor"
+readings = [{ measure = "temperature", unit = "Cel" }, { measure = "pressure", unit = "bar" }]
+
+[[thing]]
+names = ["P-101"]
+kind = "pump"
+readings = [{ measure = "flow", unit = "kg/h" }]
+relations = [{ path = ["part", "Seal S-1"], to = "Seal S-1" }]
+
+[[thing]]
+names = ["Seal S-1"]
+kind = "seal"
+readings = [{ measure = "temperature", unit = "Cel" }]
+
+[[thing]]
+names = ["C-1"]
+kind = "compressor"
+readings = [{ measure = "pressure", unit = "bar" }, { measure = "temperature", unit = "Cel" }]
+
+[[thing]]
+names = ["B-1"]
+kind = "boiler"
+readings = [{ measure = "pressure", unit = "bar" }, { measure = "temperature", unit = "Cel" }]
