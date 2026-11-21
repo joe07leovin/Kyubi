@@ -596,8 +596,10 @@ fn only_bin_depends_on_anyhow() {
     for package in meta.workspace_packages() {
         // The program is the base, its roles and the crate that registers them: the code the
         // one composition crate held before the roles moved out of it.
-        if matches!(package.name.as_str(), BIN | BASE | HOST | "kyubi-gateway" | BENCH)
-            || role_package(package)
+        if matches!(
+            package.name.as_str(),
+            BIN | BASE | HOST | "kyubi-gateway" | BENCH
+        ) || role_package(package)
         {
             continue;
         }
@@ -874,7 +876,10 @@ fn the_host_knows_no_role_or_base_and_the_program_stays_thin() {
         .join("src");
     for entry in std::fs::read_dir(&source).expect("the program's sources") {
         let path = entry.expect("a source entry").path();
-        let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or_default();
+        let name = path
+            .file_stem()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
         assert!(
             !matches!(name, "service" | "update"),
             "{BIN} holds service or update code: {}",
@@ -882,7 +887,12 @@ fn the_host_knows_no_role_or_base_and_the_program_stays_thin() {
         );
         if path.is_file() {
             let text = std::fs::read_to_string(&path).expect("a source file");
-            for word in ["windows_service", "ServiceControl", "release::check", "systemctl"] {
+            for word in [
+                "windows_service",
+                "ServiceControl",
+                "release::check",
+                "systemctl",
+            ] {
                 assert!(
                     !text.contains(word),
                     "{BIN} holds service or update code ({word}) in {}",
