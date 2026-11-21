@@ -116,3 +116,22 @@ Revised step 4 (one commit each, no logic change):
 | Affected (base origin/main, 12 crates) | fmt, clippy, architecture (36) ok; 894 passed, 1 failed: the storage refusal |
 `AFFECTED RUN FAILED: base origin/main, 12 crates, head 7e2461c5` for that one only.
 
+### Step 4a-4b: the engine names no command (86ed2b44)
+| | |
+|---|---|
+| Moved out of the engine | `kyubi status` -> status.rs (with its print helpers); `kyubi run`'s orchestration (roles' services, waiting for a source, signals, `stop_on_signal`) -> launch.rs, which runs the engine `pipeline`; tests that wait for a source moved with it |
+| Engine input | `run::RunOptions { business_ingress, handover_timeout_ms, edge }` (launch builds it from `RunArgs`) |
+| Rule | `the_engine_names_no_command`: no `crate::cli`, `role`, `launch` or `status` in engine modules |
+| Kept for now (noted) | the engine still writes its status and stop lines, painted with `style` (a formatting leaf that moves with the engine); a report port for them is a follow-up, so the output stays byte-identical here |
+| Affected (base origin/main, 12 crates) | fmt, clippy, architecture (37) ok; 896 passed, 1 failed: the storage refusal |
+`AFFECTED RUN FAILED: base origin/main, 12 crates, head 86ed2b44` for that one only.
+
+### Measured for 4c: the shared readers mix commands into themselves
+Before the engine can move, ten modules it needs carry command handlers (they take the command
+line's `*Args`, two use `role`): adapter_settings, log_view (`ReadArgs`, `Since`, `VerifyArgs`),
+mapping_export (+ `role::format`), mapping_import, mapping_review (+ `role::{MappingReview,
+terminal}`), names, ontology_proposals, settings, workspace. With them, the engine's closure is
+13,700 lines, nearly all of kyubi-base. Next (4c, one module per commit, no logic change): each
+module's command handler moves to the command side; what is left is the library the engine and
+the commands share. Then 4d moves the engine and those libraries to kyubi-engine.
+
