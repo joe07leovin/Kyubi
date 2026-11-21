@@ -86,6 +86,37 @@ Revised step 4 (one commit each, no logic change):
   then the engine modules; kyubi-base depends on kyubi-engine.
 - 5 lock: ENGINE_IN_COMMANDS empty; an engine test with a test clock and a faulty storage.
 
+## Engine core: one contract every engine plugs into (owner-approved addition 2026-11-21, "like a universal serial bus")
+`kyubi-engine` is the engine core: the bus and the contract, nothing of any one engine. Every
+engine (the collector run loop, the rules runtime; later the maths, docs and diagram engines)
+plugs into it the same way and talks only through it.
+
+| Part of the contract | What it means |
+|---|---|
+| subscribe | an engine says which record kinds (by kind and owner) it reads; the bus hands it only what changed in the log since its position, in log order |
+| state | its own memory plus a checkpoint; rebuilt from the log from the checkpoint on start, never shared |
+| results | sealed only as its own record kinds (owners in kinds.toml), through the bus's sealing port |
+| answers | a read side, and Look answers through the engine API (the front door asks the bus, the bus asks the engine) |
+| limits | a declared memory and CPU budget, visible to a future health guard; the bus refuses an engine without one |
+| life | start, stop, health, like the roles' services today |
+Engines are registered at the composition root as data (a list the program builds, no closed
+enum; a future engine can come as a package). The ports of the core (clock, log storage,
+secrets, record owners) are the bus's, passed to each engine.
+
+Proof, first: move the rules runtime onto the contract (kyubi-rules-engine + kyubi-role-rules
+runtime/: 8,081 + 1,449 lines) with no behaviour change (its equivalence and replay tests
+unchanged); then the collector run loop (steps 4-5 above) plugs in the same way.
+Architecture test: an engine crate depends on the engine core and contracts, never on another
+engine crate; engines exchange nothing except through the bus (records and Look).
+
+Steps added (after 4c, before the moves; one commit each):
+- E1 the contract in kyubi-engine: `Engine` trait (subscribe, state/checkpoint, results kinds,
+  answers, limits, start/stop/health), the bus (subscription delivery from the log, sealing
+  port, Look routing), registration as data; tests with a fake engine.
+- E2 the rule: engines only through the bus (no engine crate on another; each declares limits).
+- E3 the rules runtime as the first engine (no behaviour change: its tests unchanged).
+- E4 the collector run loop as an engine (with 4d: its modules move to the library).
+
 ## Result
 ### Step 2: the rule (3c53a5c4)
 | | |
