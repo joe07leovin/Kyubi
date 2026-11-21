@@ -1,5 +1,5 @@
 # Maths engine, rows 1-3: fast checks, change detection, spectrum sweeps
-Status: BRIEF (owner-approved via reviewer 2026-11-21; the rest of the matrix comes later)
+Status: BUILT (owner-approved via reviewer 2026-11-21; the rest of the matrix comes later)
 
 Branch: main-work/maths-engine, from main. Never push to main.
 
@@ -54,4 +54,42 @@ Touch kyubi-core or the contract crates; a second CUSUM, FFT or follower; depend
 ## Check
 `python3 tools/affected.py`; crate tests; load example; tutorial.
 
+## Decisions taken as the safer option
+- Rows 2 and 3 already ran inside the profiler (CUSUM, FFT sweep on schedule or on a shift);
+  they are reused, not rewritten: this lane makes their findings results (no second CUSUM/FFT).
+- One reading adds at most `spike_deviations` to the change sums: a lone spike stays a spike
+  (row 1) instead of becoming a false change; a real step is seen from its second reading.
+  The shipped naming tests pass unchanged with it.
+- Kinds are named kinds owned by kyubi-profiler (`maths::owners()`), as kyubi-rules-contract owns
+  its kinds; no row in config/kinds.toml, no change to kyubi-core. Registering the owner at the
+  composition root and sealing the results in a log is the engine bus's (R1) step.
+- Checkpoint is the last record taken; the per-tag state is rebuilt from the log on restart, as
+  every read side here (trend, flows): no state file to trust or migrate.
+- Units: a reading carries no unit; a tag's unit is declared by its caller (from the mapping)
+  and checked against `[units]` in config/maths.toml.
+- The sweep keeps each sample's record and time (20 bytes a sample instead of 4) so a verdict
+  names its sealed window; the cost is in the memory budget.
+
 ## Result
+
+| Commit | What |
+|---|---|
+| 894aab40 | brief |
+| e63c5f2a | rows 1-3: `Profiler::observe_at` -> `Outcome` (findings, onset, sweep window); `maths::Maths` (Feed, take, look, budget, checkpoint); `MathsRecord` named kinds; config/maths.toml, `[profiler.checks]` |
+| (this) | load example, tutorial 037, Result |
+
+| Known signal (shipped settings) | Detected |
+|---|---|
+| white noise, 20,000 readings | nothing (no verdict, no onset) |
+| one spike (50 deviations) | one ReadingVerdict `SPIKE`, 1 reading, naming its record; no onset |
+| step +50 deviations | one ChangeOnset up within 2 records of the step |
+| 50 Hz tone at 1 kHz | SpectrumVerdicts at 50 Hz (within 3.9 Hz, one bin), share > 0.8, 256-record windows |
+| bad quality x3, 120 %, over declared limit, 10 s gap | one verdict each (`BAD_QUALITY` 3 readings, `OUT_OF_UNIT`, `OUT_OF_RANGE`, `OFF_RATE`) |
+| records | seal and read back as named kinds; a result without a tag is refused |
+
+| Load (release, this container) | Result |
+|---|---|
+| one slow tag, rows 1+2 | 8.1 M readings/s (124 ns each) |
+| 20,000 tags, rows 1+2 | 2.6 M readings/s (384 ns each); 493 bytes per tag |
+| one fast tag at 1 kHz, rows 1-3 | 6.6 M readings/s (153 ns each); 245 sweeps per 1 M readings; ~5.8 KB per fast tag |
+| one sweep (256 samples) | 5.1 us |

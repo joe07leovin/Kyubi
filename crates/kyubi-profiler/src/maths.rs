@@ -285,6 +285,11 @@ impl Maths {
         }
     }
 
+    /// Bytes the profiler accounts for its tags now.
+    pub fn profiler_bytes(&self) -> usize {
+        self.profiler.health().bytes
+    }
+
     /// Counters of what was not kept.
     pub fn health(&self) -> MathsHealth {
         self.health
