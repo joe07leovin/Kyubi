@@ -1,0 +1,83 @@
+# Visualisers: installable chart and table packages on a trend read side
+Status: BRIEF (owner 2026-11-20: "we need an offline minimal chart library and maybe customise the
+chart live"; owner 2026-11-21 via reviewer: visualisers are installable packages, like adapter
+packages; reviewer answers 2026-11-21 below)
+
+Branch: main-work/visualisers, from main. Never push to main.
+Prompt: `Read rules.md and tasks/lanes/visualisers.md on branch main-work/visualisers, then build it.`
+Windows, Linux and macOS equally.
+
+## Why
+Kyubi seals every reading but shows only the latest. People need to see a signal over an hour or a
+month without a cloud or a chart CDN, and sites will want their own views. A chart is one
+visualiser among many, so visualisers come as packages: a site adds, replaces or removes them like
+adapters, and none is special in code.
+
+## Covers / does not cover
+Covers: a trend read side (per-signal downsampled buckets) built from the sealed log; one engine
+API endpoint for it; the visualiser contract (versioned); a sandboxed host slot in the web
+screen; visualiser packages through the existing package system (kind "visualiser"); two shipped
+visualisers, Trend (line + min/max band) and Table (latest values, sortable), built on the same
+contract; per-user saved views; a static mock first (docs/designs/v27/trend.html).
+Not here: a package feed (parked on the roadmap), alarms or annotations on charts, writing back
+from a visualiser, editing visualiser code in the screen.
+
+## Build on
+The existing read sides and log reader (no second reader), the engine API port and front door (no
+new protocol), the adapter package manifest, review, install and signing (no second package
+system), the existing view settings (no second settings store), the NOMOS tokens
+(docs/designs/kyubi-design-system.md), v27 site screens (docs/designs/v27/site*.html).
+
+## Build
+1. Mock: docs/designs/v27/trend.html, static, offline, NOMOS tokens, where the chart sits.
+2. Trend read side, a new crate beside the existing read sides: per signal, buckets of
+   min/max/avg/last/count at the resolutions in settings (defaults in shipped config). Each new
+   record updates only its own buckets (per-record work does not grow with total state); the
+   number of buckets kept per resolution is bounded by settings. A query "signal, from, to, about
+   N points" picks the coarsest resolution that still gives N points, so its time and memory are
+   bounded whatever the range. Rebuildable from the log; a rebuild equals the incremental state.
+3. Engine API: one read endpoint for that query through the existing engine API port and front
+   door, with its limits (points, range, signals per request) from settings.
+4. Visualiser contract v1: the package declares the data it takes (time series query, table
+   query, model nodes), its settings schema, and whether it wants network (default no). The host
+   gives it data only from engine API read sides, over postMessage with a versioned message
+   schema; it never sees the log, other packages, cookies or tokens.
+5. Host: the screen puts any installed visualiser in a slot: an iframe with `sandbox="allow-scripts"`
+   (no same-origin), a strict CSP (no network: `connect-src 'none'` unless the package declares
+   network and an admin allowed it), messages validated against the schema, size and rate limits.
+   The list of visualisers comes from the installed packages, never from code.
+6. Packages: kind "visualiser" in the adapter manifest; same review, install, signing and removal
+   (Settings, Packages). Shipped Trend and Table are packages built with the same contract and
+   installed by default.
+7. Trend and Table: React + TypeScript strict, own minimal canvas/SVG chart (no chart library, no
+   network), NOMOS tokens, line + min/max band, time axis, hover readout, live append without
+   redraw cost growing; add or remove signals and change the range live, saved per user in the
+   existing view settings. Table: latest values, sorting.
+8. Tutorial (rules 12).
+
+## What breaks (rules 14)
+- Load: 10,000 signals x 30 days: build time, memory and query time measured and in Result.
+- Hostile query: an unknown or malformed signal id, a reversed, huge or non-numeric range, too
+  many points or signals: refused with a reason, never run, never a crash.
+- Hostile visualiser: cannot read other data, cannot call out, cannot break the page or other
+  slots; malformed or flooding messages are dropped; removing a visualiser leaves the screen working.
+- Rebuild: dropping the read side and rebuilding from the log gives the same buckets.
+- A month of running: buckets per signal per resolution are capped; nothing grows unbounded.
+
+## Settings, not code
+Resolutions, bucket caps, query limits, message size and rate limits, the visualisers installed by
+default: config and package data.
+
+## Don't
+Touch kyubi-core or the contract crates (the core split moves them). A second package system,
+settings store or log reader. A chart library or anything fetched from a network at run time.
+
+## Check
+`python3 tools/affected.py`; web unit tests (Vitest) and end-to-end tests (Cypress); the load,
+hostile-query, hostile-visualiser and rebuild tests; the tutorial followed.
+
+## Decisions taken as the safer option (reviewer: "pick the safer option and note it")
+(builder adds one line per decision)
+
+## Result
+(builder fills in)
