@@ -73,3 +73,21 @@ Decision (safer option): the sealed form stays the JSON sample document (bytes i
 formed only by the CLR. Option not taken: seal the typed scalar (`seal()`) as the payload; that
 changes what new readings seal (outputs read the document), so it is an owner decision.
 
+### Steps 4-5: the other sources, then lock (ce6032a..382859a)
+| Commit | Crate | Change |
+|---|---|---|
+| ce6032a | kyubi-connectors (OPC UA) | payload via `seal::model_payload` (was `sample::payload` + `Payload::from`), readings via `seal::wire_sample` (live and history) |
+| 3dab234 | kyubi-plant-source | `reading()` forms through `seal::wire_sample` (every plant-family driver) |
+| 145fa2b | kyubi-fins | reading via `seal::wire_sample` (payload already from the CLR layout) |
+| 568a2a4 | kyubi-iec104 | same |
+| be27b51 | template-source | same |
+| 525cc5a | kyubi-push-source | same (gains the kyubi-clr dependency its family rule allows) |
+| 382859a | architecture | `only_the_clr_forms_the_sealed_reading` requires none (SEALS_ITSELF removed) |
+Same bytes: each move passes the same values through (no re-encoding); every crate's existing tests
+and goldens pass unchanged; no test edited in steps 4-5.
+| Affected (base core-split, 88 crates) | fmt, clippy, architecture (34) ok; 2,489 passed, 1 failed: the storage refusal |
+`AFFECTED RUN FAILED: base origin/main-work/core-split, 88 crates, head 382859a` for that one only.
+Not done here (owner decision, see step 3): sealing typed scalars instead of the JSON sample document.
+Push-source parsers still hand the family lossless payload bytes they read; their typing is the
+family's parse, unchanged.
+
