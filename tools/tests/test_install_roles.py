@@ -4,6 +4,7 @@ is not offered is refused before anything changes."""
 
 import os
 import pty
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -148,6 +149,33 @@ class Packages(unittest.TestCase):
         done = subprocess.run(["sh", "-c", text, "preinst", "install"],
                               env={**env, "KYUBI_ROLE": "nope"}, capture_output=True, text=True)
         self.assertEqual(done.returncode, 3, done.stderr)
+
+
+
+class Windows(unittest.TestCase):
+    def test_the_role_page_lists_exactly_the_build_s_roles(self):
+        values = package_install.values_for("windows", "everything")
+        text = package_install.nsis_roles(values)
+        for choice in package_install.role_choices("everything"):
+            self.assertIn(f'StrCpy $Role "{choice['key']}"', text)
+            self.assertIn(choice["about"], text)
+        self.assertIn('!define ROLE_UNATTENDED "edge"', text)
+        edge = package_install.nsis_roles(package_install.values_for("windows", "edge"))
+        self.assertNotIn("central", edge)
+        # Only roles that carry the screen open the browser set-up.
+        opens = text.split("Function RoleOpensBrowser")[1].split("FunctionEnd")[0]
+        self.assertIn('"edge-screen"', opens)
+        self.assertNotIn('"edge"\n', opens)
+
+    @unittest.skipUnless(shutil.which("makensis"), "makensis is not installed here")
+    def test_the_installer_compiles_with_warnings_as_errors(self):
+        folder = Path(tempfile.mkdtemp())
+        (folder / "kyubi.exe").write_text("stub")
+        for profile in ("edge", "everything"):
+            done = subprocess.run([sys.executable, str(ROOT / "tools/package_install.py"), "windows",
+                                   "--folder", str(folder), "--profile", profile, "--version", "0.9.0",
+                                   "--out", str(folder / "out")], capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
 
 if __name__ == "__main__":

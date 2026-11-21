@@ -5,6 +5,7 @@
 Meant for a disposable Windows machine (a CI runner or a test VM): it installs, starts and
 uninstalls a real service. Steps, each timed, as linux_check.py does for the .deb:
 
+  refused      /S /ROLE=<not a role>: exit 3, nothing installed
   install      silent install: program, data, settings and log folders, the service registered
                to start with Windows and not started; the folders closed to everyone but the
                service's account, administrators and the system
@@ -13,6 +14,7 @@ uninstalls a real service. Steps, each timed, as linux_check.py does for the .de
   stop         `sc stop` while readings arrive: the log verifies, nothing confirmed missing
   kill         the run ended hard (taskkill /F): the service manager starts it again
   uninstall    silent uninstall: service and program gone, data, settings and logs kept
+  role         reinstall with /S /ROLE=<role>: install.toml names it; the data is the same
 """
 
 import argparse
@@ -62,6 +64,18 @@ class Machine:
         return "MISSING"
 
 
+@step("refused role (/S /ROLE=not-a-role)")
+def refused(machine, installer):
+    done = run([installer, "/S", "/ROLE=not-a-role"], check=False, timeout=600)
+    assert done.returncode == 3, done.returncode
+    assert not KYUBI.exists(), "an unknown role installed the program"
+
+
+def installed_role():
+    text = (PROGRAM / "install.toml").read_text(encoding="utf-8")
+    return tomllib.loads(text)["install"]["profile"]
+
+
 @step("install (Kyubi-Setup.exe /S)")
 def install(machine, installer):
     run([installer, "/S"], timeout=600)
@@ -72,6 +86,8 @@ def install(machine, installer):
         assert f"NT SERVICE\\{NAME}" in acl, acl
         assert "Users" not in acl and "Everyone" not in acl, acl
     assert CONFIG.is_file()
+    # Silent, no /ROLE, no earlier install: the unattended role, from places.toml.
+    assert installed_role() == PACKAGE["role_unattended"], installed_role()
     assert machine.state() == "STOPPED", machine.state()
     config = run(["sc", "qc", NAME]).stdout
     assert "AUTO_START" in config and f"NT SERVICE\\{NAME}" in config, config
@@ -129,9 +145,21 @@ def uninstall(machine):
     assert CONFIG.is_file() and any(DATA.iterdir()), "data or settings were removed"
 
 
+@step("role (/S /ROLE=<role>) after uninstall keeps the data")
+def role(machine, installer, chosen):
+    run([installer, "/S", f"/ROLE={chosen}"], timeout=600)
+    until(lambda: KYUBI.is_file(), "the program", 60)
+    assert installed_role() == chosen, installed_role()
+    assert CONFIG.is_file() and any(DATA.iterdir()), "the data did not survive"
+    run([str(PROGRAM / "Uninstall.exe"), "/S"], timeout=600)
+    until(lambda: machine.state() == "MISSING" and not KYUBI.exists(), "the service and program to go", 120)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--installer", required=True)
+    parser.add_argument("--role", default=PACKAGE["role_default"],
+                        help="a role this installer offers, for the last step")
     args = parser.parse_args()
     if os.name != "nt":
         raise SystemExit("windows_check.py installs a Windows service; run it on Windows")
@@ -139,12 +167,14 @@ def main():
     work = Path(tempfile.mkdtemp(prefix="kyubi-windows-check-"))
     producer = None
     try:
+        refused(machine, str(Path(args.installer).resolve()))
         install(machine, str(Path(args.installer).resolve()))
         producer = source(machine, work)
         start(machine)
         stop(machine)
         kill(machine)
         uninstall(machine)
+        role(machine, str(Path(args.installer).resolve()), args.role)
     finally:
         if producer:
             producer.kill()

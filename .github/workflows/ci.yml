@@ -79,6 +79,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # The Windows installer is compiled (warnings as errors) on Linux by its packaging test.
+      - name: NSIS for the installer compile test
+        run: sudo apt-get install -y -q nsis
+
       - name: Smoke runner and build setup tests
         env:
           KYUBI_TEST_CLEANUP_DOCKER: "1"

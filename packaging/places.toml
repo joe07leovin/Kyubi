@@ -20,6 +20,10 @@ restart_interval_seconds = 600
 # (no terminal, no KYUBI_ROLE): the smallest, which opens no screen to the network.
 role_default = "edge-screen"
 role_unattended = "edge"
+# Where the browser finishes set-up (the first-run wizard), on this machine; only a role that
+# carries `first_run_role` serves it, so only then do the installers offer to open it.
+first_run = "http://127.0.0.1:9470/first-run"
+first_run_role = "screen"
 
 [linux]
 # The oldest C library (glibc) the Linux release runs on: the release is linked against it
