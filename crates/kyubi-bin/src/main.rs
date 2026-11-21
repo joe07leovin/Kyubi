@@ -51,7 +51,13 @@ fn service_manager() -> kyubi_host::service::WindowsService {
 }
 
 /// This platform's service manager: the one place it is chosen.
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn service_manager() -> kyubi_host::service::Launchd {
+    kyubi_host::service::Launchd::system()
+}
+
+/// This platform's service manager: the one place it is chosen.
+#[cfg(not(any(windows, target_os = "macos")))]
 fn service_manager() -> kyubi_host::service::Systemd {
     kyubi_host::service::Systemd
 }

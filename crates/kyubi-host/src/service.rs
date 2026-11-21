@@ -14,11 +14,14 @@ use clap::{Parser, Subcommand};
 use serde::Deserialize;
 
 // The log files are written by the Windows host; their tests run everywhere.
+mod launchd;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod logs;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows;
+
+pub use launchd::{Launchctl, Launchd};
 
 /// One platform's service manager: what `kyubi service install|uninstall|status|run` does there.
 /// Paths reach it checked (absolute, bounded, no quote, control character or `..`).
@@ -96,6 +99,22 @@ pub struct Settings {
     pub service: Service,
     /// Where and how much of Kyubi's own output is kept.
     pub logs: Logs,
+    /// macOS: the LaunchDaemon's label, account and folders.
+    pub launchd: Option<LaunchdSettings>,
+}
+
+/// How launchd knows Kyubi (macOS).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LaunchdSettings {
+    /// The daemon's label, its name to launchctl.
+    pub label: String,
+    /// The account it runs as.
+    pub user: String,
+    /// The folder of daemon files.
+    pub daemons: String,
+    /// The folder of newsyslog rotation files.
+    pub newsyslog: String,
 }
 
 /// How the service is registered and stopped.
@@ -161,6 +180,21 @@ impl Settings {
             !settings.service.name.is_empty() && settings.service.stop_seconds > 0,
             "service.toml: service.name and service.stop_seconds must be set"
         );
+        if let Some(l) = &settings.launchd {
+            let plain = |t: &str| {
+                !t.is_empty()
+                    && t.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+            };
+            anyhow::ensure!(
+                plain(&l.label) && plain(&l.user),
+                "service.toml: launchd.label and launchd.user must be plain names"
+            );
+            anyhow::ensure!(
+                l.daemons.starts_with('/') && l.newsyslog.starts_with('/'),
+                "service.toml: launchd folders must be absolute"
+            );
+        }
         Ok(settings)
     }
 }

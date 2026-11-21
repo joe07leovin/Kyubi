@@ -455,6 +455,12 @@ pub fn program_folder() -> anyhow::Result<std::path::PathBuf> {
     Ok(places::Places::of_running_program()?.root)
 }
 
+/// The installed program file (not a staged version's), the one a service manager starts.
+pub fn installed_program() -> anyhow::Result<std::path::PathBuf> {
+    let places = Places::of_running_program()?;
+    Ok(places.root.join(&places.program))
+}
+
 /// The program folder of the running program, for the service host.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn places() -> anyhow::Result<Places> {
