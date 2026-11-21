@@ -49,6 +49,7 @@ impl Serialize for Look<'_> {
             LookReply::SetupChoices(value) => value.serialize(s),
             LookReply::Trend(value) => value.serialize(s),
             LookReply::Flows(value) => value.serialize(s),
+            LookReply::Kept(value) => value.serialize(s),
             LookReply::Alarms(value) => {
                 let mut m = s.serialize_map(Some(2))?;
                 m.serialize_entry("items", &Alarms(&value.items))?;

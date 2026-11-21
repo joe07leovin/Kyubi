@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useEngine, usePoll } from '../../app/engine';
 import { useUrlState } from '../../app/url';
-import type { DestinationView, FlowsView, SourceView, SourcesView } from '../../api/types';
+import type { DestinationView, FlowsView, KeptView, SourceView, SourcesView } from '../../api/types';
 import { AdapterIcon } from '../../components/AdapterIcon';
 import { Age } from '../../components/Age';
 import { DetailList } from '../../components/DetailList';
@@ -169,6 +169,8 @@ function Output({ output, end, at }: { readonly output: DestinationView; readonl
 export function Kept({ view, at }: { readonly view: SourcesView; readonly at: number }) {
   const o = view.overview;
   const k = s.kept;
+  const [polled] = usePoll((client, signal) => client.kept(signal), 'kept');
+  const account: KeptView | null = polled.kind === 'ready' ? polled.data : null;
   return <>
     <Trends />
     <div className="detail-head">
@@ -182,9 +184,33 @@ export function Kept({ view, at }: { readonly view: SourcesView; readonly at: nu
             { label: k.size, value: <span className="figure">{k.bytes(o.log_bytes)}</span> },
             ...(o.capacity_bytes === null ? [] : [{ label: k.room, value: <span className="figure">{k.bytes(o.capacity_bytes)}</span> }]),
             ...(o.storage_at_ms === null ? [] : [{ label: k.measured, value: <Age at={o.storage_at_ms} now={at} /> }]),
+            ...(account === null ? [] : [{ label: k.records, value: <span className="figure">{en.count(account.records)}</span> }]),
           ]} />
         </section>
+        {account === null ? null : <LogAccount account={account} />}
       </div>
     )}
+    {account?.check.state === 'broken' ? <p className="field-problem" role="alert">{k.broken(account.check.at, account.check.reason)}</p> : null}
+  </>;
+}
+
+/** What the sealed log holds, by kind in plant words, and its chain check and newest record. */
+function LogAccount({ account }: { readonly account: KeptView }) {
+  const k = s.kept;
+  const check = account.check;
+  return <>
+    <section aria-labelledby="kept-holds">
+      <h3 id="kept-holds" className="caption">{k.holds}</h3>
+      <DetailList rows={account.kinds.map((kind) => ({ label: k.kinds[kind.kind] ?? kind.kind, value: <span className="figure">{en.count(kind.records)}</span> }))} />
+    </section>
+    <section aria-labelledby="kept-chain">
+      <h3 id="kept-chain" className="caption">{k.chain}</h3>
+      <DetailList rows={[
+        { label: k.check, value: check.state === 'empty' ? k.empty : check.state === 'holds' ? <StatusBadge tone="ok" label={k.holdsFrom(check.from)} /> : <StatusBadge tone="fault" label={k.brokenShort(check.at)} /> },
+        ...(account.head === null ? [] : [
+          { label: k.head, value: <span className="kept-head"><span className="figure">{k.record(account.head.id)}</span><span className="mono kept-hash">{account.head.hash}</span></span> },
+        ]),
+      ]} />
+    </section>
   </>;
 }

@@ -227,6 +227,7 @@ export type LookQuery =
   | { readonly operation: 'viewer' }
   | { readonly operation: 'setup_choices' }
   | { readonly operation: 'flows' }
+  | { readonly operation: 'kept' }
   | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
   | { readonly operation: 'rule'; readonly id: string };
@@ -379,6 +380,11 @@ export interface SendTarget { readonly label: string; readonly value: string }
 export interface OutputSends { readonly shapes: readonly string[]; readonly targets: readonly SendTarget[]; readonly batch_records: number | null }
 export interface OutputFlowView { readonly output: string; readonly records_per_second: number | null; readonly acknowledged: number | null; readonly sends: OutputSends }
 export interface FlowsView { readonly at_ms: number; readonly sources: readonly SourceFlowView[]; readonly outputs: readonly OutputFlowView[]; readonly not_tracked: number }
+
+/** The sealed log's own account (log account read side). */
+export type ChainCheck = { readonly state: 'empty' } | { readonly state: 'holds'; readonly from: number } | { readonly state: 'broken'; readonly at: number; readonly reason: string };
+export interface KeptKind { readonly kind: string; readonly records: number }
+export interface KeptView { readonly records: number; readonly kinds: readonly KeptKind[]; readonly head: { readonly id: number; readonly hash: string } | null; readonly check: ChainCheck }
 
 export interface MachineView { readonly node: PlantNode; readonly place: string; readonly schema: string; readonly kind: string | null; readonly requirements: readonly string[] }
 export interface MachinesView { readonly view: string; readonly total: number; readonly places: number; readonly page: Page<MachineView> }

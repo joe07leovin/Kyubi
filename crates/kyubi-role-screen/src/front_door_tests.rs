@@ -1737,7 +1737,7 @@ fn signal_ref(i: usize) -> api::SignalRef {
 }
 
 #[test]
-fn flows_are_answered_from_the_sealed_log() {
+fn flows_and_the_log_account_are_answered_from_the_sealed_log() {
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());
     run(async {
@@ -1779,6 +1779,21 @@ fn flows_are_answered_from_the_sealed_log() {
         assert_eq!((source.reconnects_24h, source.gaps_24h), (0, 0));
         assert_eq!(view.at_ms, AT);
         assert_eq!(view.not_tracked, 0);
+        // The same follower keeps the log's own account.
+        let api::LookReply::Kept(kept) = ports.look_now(api::LookQuery::Kept {}, budget()).unwrap()
+        else {
+            panic!("not a kept reply");
+        };
+        assert_eq!(kept.records, 1200);
+        assert_eq!(
+            kept.kinds,
+            vec![api::KeptKind {
+                kind: "RawPayload".into(),
+                records: 1200
+            }]
+        );
+        assert_eq!(kept.head.map(|h| h.id), Some(1200));
+        assert_eq!(kept.check, api::ChainCheck::Holds { from: 1 });
     });
 }
 

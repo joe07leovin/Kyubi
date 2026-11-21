@@ -967,3 +967,6 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .trend-main .visualiser-slot iframe { height: 22rem; }
 .trend-side .visualiser-slot iframe { height: 22rem; }
 .trend-note { margin: 0; }
+/* The sealed log's newest record: its id, and its hash on its own line, wrapped. */
+.kept-head { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.kept-hash { overflow-wrap: anywhere; font: var(--type-caption); color: var(--text-muted); }

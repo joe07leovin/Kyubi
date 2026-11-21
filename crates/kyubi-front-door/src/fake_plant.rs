@@ -662,6 +662,28 @@ impl Plant {
             }
             LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices())),
             LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
+            LookQuery::Kept {} => Ok(LookReply::Kept(KeptView {
+                records: 48_213,
+                kinds: vec![
+                    KeptKind {
+                        kind: "RawPayload".into(),
+                        records: 48_120,
+                    },
+                    KeptKind {
+                        kind: "SourceLifecycle".into(),
+                        records: 61,
+                    },
+                    KeptKind {
+                        kind: "DataGap".into(),
+                        records: 32,
+                    },
+                ],
+                head: Some(KeptHead {
+                    id: 48_213,
+                    hash: "9f2c4e7a1b0d3c5e8f6a2b4d7c9e1f3a5b7d9c2e4f6a8b0c1d3e5f7a9b2c4d6e".into(),
+                }),
+                check: ChainCheck::Holds { from: 1 },
+            })),
             LookQuery::Trend {
                 signals,
                 from_ms,

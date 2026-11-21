@@ -219,6 +219,60 @@ pub struct SendTarget {
     pub value: String,
 }
 
+/// The sealed log's own account, from the log account read side.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptView {
+    /// Records read.
+    pub records: u64,
+    /// Records by kind, most first.
+    pub kinds: Vec<KeptKind>,
+    /// The newest record.
+    pub head: Option<KeptHead>,
+    /// The chain check.
+    pub check: ChainCheck,
+}
+
+/// Records of one kind in the sealed log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptKind {
+    /// The kind, as the log names it.
+    pub kind: String,
+    /// Records of that kind.
+    pub records: u64,
+}
+
+/// The newest sealed record: its id and hash.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptHead {
+    /// Record id.
+    pub id: u64,
+    /// Its hash, hex.
+    pub hash: String,
+}
+
+/// Where the chain check stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ChainCheck {
+    /// Nothing sealed yet.
+    Empty,
+    /// Every link from record `from` to the head holds.
+    Holds {
+        /// The first record checked.
+        from: u64,
+    },
+    /// Record `at` does not continue the chain.
+    Broken {
+        /// The record.
+        at: u64,
+        /// Why.
+        reason: String,
+    },
+}
+
 /// Latest readings page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

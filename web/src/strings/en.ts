@@ -63,6 +63,8 @@ function when(at: number, now: number): string {
   return new Date(at).toDateString() === new Date(now).toDateString() ? clock.format(at) : day.format(at);
 }
 
+/** Sealed record kinds in plant words; a kind not listed shows as the log names it. */
+const KEPT_KINDS: Readonly<Record<string, string>> = { RawPayload: 'Readings', DataGap: 'Gaps', GapRecovery: 'Gaps filled', GapRecoveryDedupe: 'Gaps filled', SourceLifecycle: 'Source starts and stops', SourcePosition: 'Source positions', RuntimeConfig: 'Settings changes', MappingChange: 'Naming changes', MappingChangeProvenance: 'Naming changes', CheckResult: 'Checks', Tombstone: 'Removals', CommandAudit: 'Write requests', CommandExecution: 'Writes', ContextSnapshot: 'Model snapshots', BusinessObservation: 'Business records', BusinessActionAudit: 'Business actions', BusinessExecution: 'Business actions' };
 const unknownWhy: Readonly<Record<string, string>> = { no_clue: 'Unknown: nothing to go on', stopped: 'Unknown: it has not moved', conflict: 'Unknown: the clues disagree', weak: 'Unknown: the clues are too weak', out_of_range: 'Unknown: outside every known range' };
 
 const HOUR_MS = 3_600_000;
@@ -184,7 +186,11 @@ export const en = {
       notStarted: (name: string) => `${name} did not start. The rest of the screen still works.`,
       packages: 'Each view is an installed visualiser package in its own sandbox. Settings · Packages adds or removes them.',
     },
-    kept: { log: 'Sealed log', here: 'this box', onBox: 'On this box', size: 'Size', room: 'Disk', measured: 'Measured', unmeasured: 'Not measured yet', bytes: (n: number) => bytes(n) },
+    kept: { log: 'Sealed log', here: 'this box', onBox: 'On this box', size: 'Size', room: 'Disk', measured: 'Measured', unmeasured: 'Not measured yet', bytes: (n: number) => bytes(n),
+      records: 'Records', holds: 'What it holds', chain: 'Chain', check: 'Check', head: 'Newest record', record: (n: number) => `record ${count(n)}`,
+      holdsFrom: (from: number) => (from === 1 ? 'every link holds' : `every link holds from record ${count(from)}`), empty: 'nothing sealed yet',
+      broken: (at: number, reason: string) => `The chain breaks at record ${count(at)}: ${reason}. Nothing has been changed; the records before it are as sealed.`, brokenShort: (at: number) => `breaks at record ${count(at)}`,
+      kinds: KEPT_KINDS },
   },
   rules: {
     title: 'Rules', newByAsking: 'New rule by asking', changeByAsking: 'Change by asking',

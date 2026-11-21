@@ -100,6 +100,30 @@ describe('Site tabs', () => {
     expect(screen.getByText(f.sealOrder)).toBeTruthy();
   });
 
+  it('shows what the sealed log holds, its chain check and newest record, and a break as a fault', async () => {
+    window.location.hash = '#/site?tab=kept';
+    const k = en.source.kept;
+    const kept = { records: 48_213, kinds: [{ kind: 'RawPayload', records: 48_120 }, { kind: 'SomethingNew', records: 93 }], head: { id: 48_213, hash: 'ab'.repeat(32) }, check: { state: 'holds', from: 1 } };
+    const { node } = engineFor({ 'look:sources': ok(site), 'look:kept': ok(kept) }, <SiteScreen />);
+    const { container } = render(node);
+    expect(await screen.findByText(k.holdsFrom(1))).toBeTruthy();
+    expect(screen.getByText(en.count(48_213))).toBeTruthy();
+    expect(screen.getByText('Readings')).toBeTruthy();
+    expect(screen.getByText('SomethingNew')).toBeTruthy();
+    expect(screen.getByText('ab'.repeat(32))).toBeTruthy();
+    expectAccessible(container);
+  });
+
+  it('says where the sealed log\'s chain breaks, and that nothing was changed', async () => {
+    window.location.hash = '#/site?tab=kept';
+    const k = en.source.kept;
+    const kept = { records: 20, kinds: [], head: null, check: { state: 'broken', at: 12, reason: 'previous hash mismatch' } };
+    const { node } = engineFor({ 'look:sources': ok(site), 'look:kept': ok(kept) }, <SiteScreen />);
+    render(node);
+    expect((await screen.findByRole('alert')).textContent).toBe(k.broken(12, 'previous hash mismatch'));
+    expect(screen.getByText(k.brokenShort(12))).toBeTruthy();
+  });
+
   it('shows an output, the sealed log, and Writes once, marked soon', async () => {
     window.location.hash = '#/site?tab=out';
     const { node } = engineFor({ 'look:sources': ok(site) }, <SiteScreen />);

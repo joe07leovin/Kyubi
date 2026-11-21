@@ -9,16 +9,18 @@ use std::time::Duration;
 use anyhow::Context as _;
 use kyubi_core::Envelope;
 use kyubi_profiler::read::{Feed, Follower};
-use kyubi_screen_reads::{FlowSettings, Flows};
+use kyubi_screen_reads::{FlowSettings, Flows, Kept};
 
 /// Every read side the follower feeds.
 pub(crate) struct Sides {
     pub flows: Flows,
+    pub kept: Kept,
 }
 
 impl Feed for Sides {
     fn feed(&mut self, envelope: &Envelope) {
         self.flows.feed(envelope);
+        self.kept.feed(envelope);
     }
 }
 
@@ -34,6 +36,7 @@ impl ScreenReads {
     /// The settings cannot be read or the thread cannot start.
     pub(crate) fn start(
         config: &Path,
+        log: kyubi_core::LogId,
         flows: FlowSettings,
         refresh: Duration,
         page: kyubi_core::Limit,
@@ -42,6 +45,7 @@ impl ScreenReads {
         let reads = Arc::new(Self {
             sides: RwLock::new(Sides {
                 flows: Flows::new(flows),
+                kept: Kept::new(log),
             }),
         });
         let policy = kyubi_base::settings::effective(config)?;

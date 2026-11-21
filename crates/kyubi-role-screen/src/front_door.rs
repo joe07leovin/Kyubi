@@ -659,6 +659,7 @@ impl Ports {
         let screens = Screens::load(config)?;
         let channels = kyubi_base::workspace::load(config)?;
         let edge = channels.edge_id(None)?;
+        let raw_log = LogId::raw(edge.clone());
         let access = AccessLog::start(
             kyubi_base::state::dir(config).join("access-log"),
             edge,
@@ -685,6 +686,7 @@ impl Ports {
         let (reads_stop, reads_stopped) = mpsc::sync_channel(1);
         let reads = crate::front_door_reads::ScreenReads::start(
             config,
+            raw_log,
             screens.flows,
             Duration::from_millis(screens.refresh_ms.get()),
             kyubi_core::Limit::new(
@@ -1224,6 +1226,34 @@ impl Ports {
                 .look(&signals, from_ms, to_ms, points)
                 .map(R::Trend),
             Q::Flows {} => self.flows().map(R::Flows),
+            Q::Kept {} => self
+                .reads
+                .with(|sides| {
+                    let account = sides.kept.account();
+                    api::KeptView {
+                        records: account.records,
+                        kinds: account
+                            .kinds
+                            .into_iter()
+                            .map(|k| api::KeptKind {
+                                kind: k.kind,
+                                records: k.records,
+                            })
+                            .collect(),
+                        head: account.head.map(|(id, hash)| api::KeptHead { id, hash }),
+                        check: match account.check {
+                            kyubi_screen_reads::Check::Empty => api::ChainCheck::Empty,
+                            kyubi_screen_reads::Check::Holds { from } => {
+                                api::ChainCheck::Holds { from }
+                            }
+                            kyubi_screen_reads::Check::Broken { at, reason } => {
+                                api::ChainCheck::Broken { at, reason }
+                            }
+                        },
+                    }
+                })
+                .map(R::Kept)
+                .ok_or(api::Error::Unavailable),
             Q::Health {} => Ok(R::Health(api::Health {
                 state: api::HealthState::Healthy,
                 at_ms: (self.now)().get(),

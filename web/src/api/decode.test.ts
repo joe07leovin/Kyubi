@@ -33,6 +33,8 @@ describe('the engine contract', () => {
     const flows = d.decode(d.flowsView, contract.flows);
     expect(flows.sources[0]?.reconnects_24h).toBe(2);
     expect(flows.outputs[0]?.sends.targets[0]?.value).toBe('plant/cork');
+    expect(contract.kept.map((k) => d.decode(d.keptView, k).check.state)).toEqual(['holds', 'broken', 'empty']);
+    expect(d.decode(d.keptView, contract.kept[0]).head?.id).toBe(3);
   });
   it('sends requests in exactly the engine shapes', async () => {
     const fake = fakeEngine({

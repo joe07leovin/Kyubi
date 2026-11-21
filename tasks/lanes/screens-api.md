@@ -115,6 +115,12 @@ design-system gate; the load, hostile and rebuild tests; the tutorial followed.
 - A gap names a channel, not its source: the flows side learns each channel's source from the
   readings it seals (up to `max_channels`); a gap on a channel never seen reading is counted
   as unplaced.
+- Kept accounts for the raw log, the one the readings are sealed in (writes and access have
+  their own logs). Its acknowledged head is each output's confirmed position, shown on Out.
+- A log whose oldest records are no longer kept is checked from its first kept record's own
+  link ("every link holds from record N"), never reported as broken.
+- Record kinds are shown in plant words (Readings, Gaps, Source starts and stops); a kind the
+  screen does not know shows as the log names it.
 - A clean stop and start (Closed, then Opened) is not a reconnect; a reopen after Failed, Read
   failed or Still down is.
 - Read sides live in the screen role beside the trend side unless one needs a crate of its own;
@@ -160,3 +166,17 @@ Step 2, flows (built):
   order. The old "Readings per second are not available in this version" line is gone.
 - Tests: kyubi-screen-reads, kyubi-role-screen, kyubi-engine-api, kyubi-front-door all pass;
   clippy -D warnings clean; Vitest 26 files, 171 passed | 4 skipped; lint and tsc clean.
+
+Step 3, Kept (built):
+- kyubi-screen-reads module kept, fed by the same follower thread as flows: records by kind
+  (a fixed counter per kind code), the newest record's id and hash, the chain checked one
+  record at a time from the last checked head (`verify_from`; the log's genesis for record 1).
+  A broken link is held with its record id and the log's reason; counting goes on, nothing is
+  rewritten. Tests: intact log, a forged record breaks at its id, a trimmed log checks from its
+  first kept record, rebuild equals the account built while following.
+- Look `kept` -> KeptView { records, kinds, head, check (empty, holds from N, broken at N) };
+  port test extended (1,200 readings: counted, head 1200, every link holds).
+- Web: Kept tab shows records, what the log holds in plant words, the chain check and the
+  newest record with its hash; a break is the page's one fault line, saying nothing was changed.
+- Tests: kyubi-screen-reads 9, role-screen, engine-api, front-door pass; Vitest 26 files, 173
+  passed | 4 skipped; lint and tsc clean.

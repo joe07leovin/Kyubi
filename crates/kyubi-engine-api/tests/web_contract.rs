@@ -217,6 +217,11 @@ fn samples() -> serde_json::Value {
         ],
         "trend": TrendView { series: vec![TrendSeries { signal: SignalRef { source: "press-1".into(), address: "D:100".into() }, width_ms: 60_000, buckets: vec![TrendBucket(1_800_000_000_000, -1.5, 41.25, 20.5, 40.0, 6), TrendBucket(1_800_000_120_000, 2.0, 3.0, 2.5, 3.0, 2)] }] },
         "flows": FlowsView { at_ms: 1_800_000_000_000, sources: vec![SourceFlowView { source: "press-1".into(), window_readings: 600, window_s: 60, reconnects_24h: 2, gaps_24h: 1, missing_ms_24h: 4_500, connected_since_ms: Some(1_799_999_000_000), last_reading_ms: Some(1_799_999_999_000) }], outputs: vec![OutputFlowView { output: "uns".into(), records_per_second: Some(120), acknowledged: Some(4_096), sends: OutputSends { shapes: vec!["kokonoe-json".into()], targets: vec![SendTarget { label: "Topic".into(), value: "plant/cork".into() }], batch_records: Some(500) } }], not_tracked: 0 },
+        "kept": [
+            KeptView { records: 3, kinds: vec![KeptKind { kind: "RawPayload".into(), records: 2 }, KeptKind { kind: "DataGap".into(), records: 1 }], head: Some(KeptHead { id: 3, hash: "ab".repeat(32) }), check: ChainCheck::Holds { from: 1 } },
+            KeptView { records: 3, kinds: vec![], head: None, check: ChainCheck::Broken { at: 2, reason: "previous hash mismatch".into() } },
+            KeptView { records: 0, kinds: vec![], head: None, check: ChainCheck::Empty },
+        ],
         "trend_query": LookQuery::Trend { signals: vec![SignalRef { source: "press-1".into(), address: "D:100".into() }], from_ms: 1_800_000_000_000, to_ms: 1_800_003_600_000, points: std::num::NonZeroUsize::new(60).unwrap() },
         "viewer": ViewerView { person: Some("engineer".into()), role: Some("operator".into()), roles: vec!["operator".into(), "viewer".into()] },
         "setup_change": SetupChange { resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },

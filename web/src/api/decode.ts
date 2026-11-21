@@ -23,7 +23,7 @@ import type {
   Review,
   ScreenSettings,
   AdapterChoice,
-  FlowsView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  FlowsView, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -320,6 +320,29 @@ export const flowsView = object<FlowsView>({
   sources: list(object<SourceFlowView>({ source: text, window_readings: count, window_s: count, reconnects_24h: count, gaps_24h: count, missing_ms_24h: count, connected_since_ms: nullable(count), last_reading_ms: nullable(count) })),
   outputs: list(object<OutputFlowView>({ output: text, records_per_second: nullable(count), acknowledged: nullable(count), sends: object<OutputSends>({ shapes: list(text), targets: list(object<SendTarget>({ label: text, value: text })), batch_records: nullable(count) }) })),
   not_tracked: count,
+});
+
+const chainCheck: Decoder<ChainCheck> = (value, path) => {
+  if (!isRecord(value)) {
+    throw new ShapeError(path);
+  }
+  switch (value.state) {
+    case 'empty':
+      return { state: 'empty' };
+    case 'holds':
+      return { state: 'holds', from: count(value.from, `${path}.from`) };
+    case 'broken':
+      return { state: 'broken', at: count(value.at, `${path}.at`), reason: text(value.reason, `${path}.reason`) };
+    default:
+      throw new ShapeError(`${path}.state`);
+  }
+};
+
+export const keptView = object<KeptView>({
+  records: count,
+  kinds: list(object<KeptKind>({ kind: text, records: count })),
+  head: nullable(object({ id: count, hash: text })),
+  check: chainCheck,
 });
 
 export const setupChoices = object<SetupChoices>({

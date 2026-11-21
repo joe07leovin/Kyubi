@@ -293,6 +293,8 @@ pub enum LookQuery {
     /// How each source and output is flowing: rates, reconnects and gaps over 24 h, connected
     /// since, what an output sends; from the flows read side and the outputs' own state.
     Flows {},
+    /// The sealed log's own account: records by kind, the head, the chain check.
+    Kept {},
 }
 impl LookQuery {
     /// The page size a query asks for, so a transport can refuse one above its budget.
@@ -310,6 +312,7 @@ impl LookQuery {
             // The trend read side applies its own points and signals limits from its settings.
             Self::Trend { .. }
             | Self::Flows {}
+            | Self::Kept {}
             | Self::Status {}
             | Self::Health {}
             | Self::Lag {}
@@ -415,6 +418,8 @@ pub enum LookReply {
     Trend(crate::views::TrendView),
     /// Sources' and outputs' flow.
     Flows(crate::views::FlowsView),
+    /// The sealed log's account.
+    Kept(crate::views::KeptView),
 }
 impl LookReply {
     /// Whether this reply answers `query`'s kind.
@@ -440,6 +445,7 @@ impl LookReply {
                 | (LookQuery::SetupChoices {}, Self::SetupChoices(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
                 | (LookQuery::Flows {}, Self::Flows(_))
+                | (LookQuery::Kept {}, Self::Kept(_))
         )
     }
     /// Items in the reply's list or page.
@@ -461,6 +467,7 @@ impl LookReply {
             Self::SetupChoices(v) => v.schemas.len(),
             Self::Trend(v) => v.series.len(),
             Self::Flows(v) => v.sources.len().max(v.outputs.len()),
+            Self::Kept(v) => v.kinds.len(),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }
     }

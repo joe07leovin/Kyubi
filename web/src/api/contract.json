@@ -124,6 +124,47 @@
   "job": {
     "id": "change-1"
   },
+  "kept": [
+    {
+      "check": {
+        "from": 1,
+        "state": "holds"
+      },
+      "head": {
+        "hash": "abababababababababababababababababababababababababababababababab",
+        "id": 3
+      },
+      "kinds": [
+        {
+          "kind": "RawPayload",
+          "records": 2
+        },
+        {
+          "kind": "DataGap",
+          "records": 1
+        }
+      ],
+      "records": 3
+    },
+    {
+      "check": {
+        "at": 2,
+        "reason": "previous hash mismatch",
+        "state": "broken"
+      },
+      "head": null,
+      "kinds": [],
+      "records": 3
+    },
+    {
+      "check": {
+        "state": "empty"
+      },
+      "head": null,
+      "kinds": [],
+      "records": 0
+    }
+  ],
   "machines": {
     "page": {
       "items": [
