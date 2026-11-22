@@ -98,6 +98,8 @@ fn unavailable(reason: impl Into<String>) -> Verdict {
     }
 }
 
+/// One clamd exchange. A failure is named by the stage it happened in (connecting, sending,
+/// the reply), never by the operating system's error kind, which differs between systems.
 fn ask(settings: &Settings, command: &[u8], body: Option<&[u8]>) -> Result<String, String> {
     let address = (settings.host.as_str(), settings.port)
         .to_socket_addrs()
@@ -105,13 +107,13 @@ fn ask(settings: &Settings, command: &[u8], body: Option<&[u8]>) -> Result<Strin
         .next()
         .ok_or("clamd's address cannot be resolved")?;
     let mut stream = TcpStream::connect_timeout(&address, settings.timeout)
-        .map_err(|e| format!("clamd is not answering ({})", e.kind()))?;
+        .map_err(|_| "clamd is not answering (no connection)")?;
     stream
         .set_read_timeout(Some(settings.timeout))
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| "clamd is not answering (no connection)")?;
     stream
         .set_write_timeout(Some(settings.timeout))
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| "clamd is not answering (no connection)")?;
     let sent = (|| -> std::io::Result<()> {
         stream.write_all(command)?;
         if let Some(body) = body {
@@ -124,12 +126,12 @@ fn ask(settings: &Settings, command: &[u8], body: Option<&[u8]>) -> Result<Strin
         }
         stream.flush()
     })();
-    sent.map_err(|e| format!("clamd stopped taking the file ({})", e.kind()))?;
+    sent.map_err(|_| "clamd stopped taking the file before it was whole")?;
     let mut reply = Vec::new();
     stream
         .take(4096)
         .read_to_end(&mut reply)
-        .map_err(|e| format!("clamd did not answer ({})", e.kind()))?;
+        .map_err(|_| "clamd took the file but did not answer")?;
     let text = String::from_utf8_lossy(&reply);
     Ok(text.trim_end_matches(['\0', '\n']).trim().to_owned())
 }

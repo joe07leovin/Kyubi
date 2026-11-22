@@ -18,6 +18,8 @@ fn clamd(answer_nonsense: bool) -> (u16, std::sync::mpsc::Receiver<usize>) {
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
+            // The whole request is read before any answer, as clamd does: answering or closing
+            // early makes some systems reset the connection instead.
             let mut command = Vec::new();
             let mut byte = [0];
             while stream.read_exact(&mut byte).is_ok() && byte[0] != 0 {
@@ -48,21 +50,28 @@ fn clamd(answer_nonsense: bool) -> (u16, std::sync::mpsc::Receiver<usize>) {
                 }
             };
             let _ = stream.write_all(&reply);
+            let _ = stream.flush();
+            let _ = stream.shutdown(std::net::Shutdown::Write);
         }
     });
     (port, rx)
 }
 
 fn scan(settings: &str, bytes: &[u8]) -> serde_json::Value {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_native-clamav-scan"))
-        .arg("--scan")
-        .env_clear()
+    let mut command = Command::new(env!("CARGO_BIN_EXE_native-clamav-scan"));
+    command.arg("--scan").env_clear();
+    // As the sandbox does: Windows sockets do not start without SystemRoot.
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        command.env("SystemRoot", root);
+    }
+    let mut child = command
         .env("KYUBI_SCAN_SETTINGS", settings)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(bytes).unwrap();
+    // Refused settings are answered before the file is read: the pipe may already be closed.
+    let _ = child.stdin.take().unwrap().write_all(bytes);
     let out = child.wait_with_output().unwrap();
     assert!(out.status.success());
     serde_json::from_slice(&out.stdout).unwrap()

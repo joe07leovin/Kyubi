@@ -98,10 +98,22 @@ pub fn run_with(
     if input.len() > limits.input_bytes {
         return Err(Error::TooLarge(limits.input_bytes));
     }
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(args)
         .env_clear()
-        .envs(env.iter().map(|(k, v)| (k, v)))
+        .envs(env.iter().map(|(k, v)| (k, v)));
+    // Windows sockets do not start without SystemRoot (Winsock fails with an uncategorized
+    // error); it names the Windows folder only, nothing of the person's.
+    #[cfg(windows)]
+    if !env
+        .iter()
+        .any(|(k, _)| k.to_string_lossy().eq_ignore_ascii_case("SystemRoot"))
+        && let Some(root) = std::env::var_os("SystemRoot")
+    {
+        command.env("SystemRoot", root);
+    }
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
