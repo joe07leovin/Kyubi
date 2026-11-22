@@ -38,6 +38,8 @@ pub(crate) struct Screens {
     pub page_items: NonZeroUsize,
     /// No reading for this long shows a source as stale.
     pub stale_after_ms: NonZeroU64,
+    /// How long a page waits for one change's job before it says the change did not finish.
+    pub change_wait_ms: NonZeroU64,
     /// Points whose latest reading is kept; more are counted as not tracked.
     pub tracked_points: NonZeroUsize,
     /// Records read back from the log's head at start for latest readings.
@@ -1819,6 +1821,7 @@ impl Ports {
                 refresh_ms: self.screens.refresh_ms,
                 page_items: self.screens.page_items.min(budget.items),
                 stale_after_ms: self.screens.stale_after_ms,
+                change_wait_ms: self.screens.change_wait_ms,
             })),
             Q::Status {} => {
                 let policy = kyubi_base::settings::effective(&self.config)

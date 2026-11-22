@@ -5,7 +5,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { AskProvider, AskSetupView } from '../../api/types';
-import { change, type Outcome } from '../../app/change';
+import { useEngineChange, type Outcome } from '../../app/change';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { useUrlState } from '../../app/url';
@@ -39,7 +39,8 @@ export function AskSetupSection() {
 }
 
 function AskSetupForm({ view }: { readonly view: AskSetupView }) {
-  const { client, settings } = useEngine();
+  const { client } = useEngine();
+  const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [chosen, setChosen] = useState<Choosable>(view.provider === 'other' ? 'off' : view.provider);
   const [key, setKey] = useState('');
@@ -52,8 +53,7 @@ function AskSetupForm({ view }: { readonly view: AskSetupView }) {
     setBusy(true);
     setSaid(null);
     const sent = chosen === 'claude' && key !== '' ? key : null;
-    const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
-    void change(client, () => client.reviewAskSetup(view.view, chosen, sent).then((review) => client.applyAskSetup(review)), wait).then(async (outcome) => {
+    void engineChange(() => client.reviewAskSetup(view.view, chosen, sent).then((review) => client.applyAskSetup(review))).then(async (outcome) => {
       setKey('');
       setBusy(false);
       setSaid(outcome);

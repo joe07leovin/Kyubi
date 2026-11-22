@@ -4,7 +4,7 @@
 // gateway, which checks every limit again, writes once, reads back and seals the outcome.
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { change, type Outcome } from '../../app/change';
+import { useEngineChange, type Outcome } from '../../app/change';
 import { useAttention } from '../../app/Faults';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
@@ -32,7 +32,8 @@ interface Decide {
 
 /** One write change: reviewed on the policy the person saw, applied, then the writes reload. */
 function useWriteChange(): Decide {
-  const { client, settings } = useEngine();
+  const { client } = useEngine();
+  const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Outcome | null>(null);
@@ -42,8 +43,7 @@ function useWriteChange(): Decide {
     run: (policy, id, c) => {
       setBusy(true);
       setSaid(null);
-      const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
-      void change(client, () => client.reviewWrite(policy, id, c).then((review) => client.applyWrite(review)), wait).then(async (outcome) => {
+      void engineChange(() => client.reviewWrite(policy, id, c).then((review) => client.applyWrite(review))).then(async (outcome) => {
         await cache.invalidateQueries({ queryKey: ['engine'] });
         setBusy(false);
         setSaid(outcome);

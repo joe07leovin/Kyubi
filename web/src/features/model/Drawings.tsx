@@ -5,7 +5,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { DocumentFindingView, DocumentView, DocumentsView } from '../../api/types';
-import { change, type Outcome } from '../../app/change';
+import { useEngineChange, type Outcome } from '../../app/change';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { EmptyState } from '../../components/EmptyState';
@@ -68,14 +68,14 @@ function Body({ view, searched, reload }: { readonly view: DocumentsView; readon
 }
 
 function Document({ document: d, reload }: { readonly document: DocumentView; readonly reload: () => void }) {
-  const { client, settings } = useEngine();
+  const { client } = useEngine();
+  const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const decide = (confirmed: boolean) => {
     setBusy(true);
-    const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
-    void change(client, () => client.reviewDocument(d.digest, d.version, confirmed).then((review) => client.apply(review)), wait).then(async (result) => {
+    void engineChange(() => client.reviewDocument(d.digest, d.version, confirmed).then((review) => client.apply(review))).then(async (result) => {
       await cache.invalidateQueries({ queryKey: ['engine'] });
       setBusy(false);
       setOutcome(result);

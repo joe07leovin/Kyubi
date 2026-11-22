@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { SetupDraftView, SetupEdit } from '../../api/types';
-import { change } from '../../app/change';
+import { useEngineChange } from '../../app/change';
 import { useEngine } from '../../app/engine';
 import { en } from '../../strings/en';
 
@@ -22,7 +22,8 @@ export interface DraftEdit {
 }
 
 export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdit {
-  const { client, settings } = useEngine();
+  const { client } = useEngine();
+  const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [running, setRunning] = useState<SetupEdit['edit'] | null>(null);
   const busy = running !== null;
@@ -33,8 +34,7 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
     }
     setRunning(edits.at(-1)?.edit ?? null);
     setProblem(null);
-    const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
-    const one = (on: string, edit: SetupEdit) => change(client, () => client.reviewSetup(on, edit).then((review) => client.applySetup(review)), wait);
+    const one = (on: string, edit: SetupEdit) => engineChange(() => client.reviewSetup(on, edit).then((review) => client.applySetup(review)));
     const all = async () => {
       let on = view.view;
       let last = await one(on, edits[0] ?? { edit: 'site_name', name: '' });

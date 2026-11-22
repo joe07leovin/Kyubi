@@ -4,7 +4,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { LearningChange, LearningPackView, LearningView, ModelVersionView } from '../api/types';
-import { change, type Outcome } from './change';
+import { useEngineChange, type Outcome } from './change';
 import { useEngine, usePoll } from './engine';
 import { en } from '../strings/en';
 
@@ -48,7 +48,8 @@ export interface LearningDecide {
 
 /** One learning change: reviewed on the view it was made on, applied, then every view reloads. */
 export function useLearningChange(): LearningDecide {
-  const { client, settings } = useEngine();
+  const { client } = useEngine();
+  const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Outcome | null>(null);
@@ -58,8 +59,7 @@ export function useLearningChange(): LearningDecide {
     run: (view, resource, id, c) => {
       setBusy(true);
       setSaid(null);
-      const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
-      void change(client, () => client.reviewLearning(view, resource, id, c).then((review) => client.applyLearning(review)), wait).then(async (outcome) => {
+      void engineChange(() => client.reviewLearning(view, resource, id, c).then((review) => client.applyLearning(review))).then(async (outcome) => {
         await cache.invalidateQueries({ queryKey: ['engine'] });
         setBusy(false);
         setSaid(outcome);

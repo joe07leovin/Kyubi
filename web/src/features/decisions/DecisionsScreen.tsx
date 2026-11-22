@@ -7,7 +7,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { EvidenceKind, MappingEdit, UnsureTag, UnsureView } from '../../api/types';
-import { change, type Outcome } from '../../app/change';
+import { useEngineChange, type Outcome } from '../../app/change';
 import { useAttention } from '../../app/Faults';
 import { useDecisionCount } from '../../app/decisions';
 import { useUnsure } from '../../app/Naming';
@@ -170,7 +170,8 @@ function Question({ pending, kinds, busy, onConfirm, onCancel }: {
 
 /** Several mapping edits in a row, each reviewed on the view the last one left. */
 function useDecide(after: () => void) {
-  const { client, settings } = useEngine();
+  const { client } = useEngine();
+  const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Outcome | null>(null);
@@ -180,14 +181,13 @@ function useDecide(after: () => void) {
     run: (view: string, edits: readonly MappingEdit[], done: () => void) => {
       setBusy(true);
       setSaid(null);
-      const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
       const all = async (): Promise<Outcome> => {
         let on = view;
         let last: Outcome = { kind: 'done' };
         for (const [at, edit] of edits.entries()) {
           if (at > 0) { on = (await client.unsure({ after: null, limit: 1 })).view; }
           const base = on;
-          last = await change(client, () => client.review(base, edit).then((review) => client.apply(review)), wait);
+          last = await engineChange(() => client.review(base, edit).then((review) => client.apply(review)));
           if (last.kind !== 'done') { break; }
         }
         return last;
