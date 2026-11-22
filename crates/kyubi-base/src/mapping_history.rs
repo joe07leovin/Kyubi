@@ -159,3 +159,39 @@ pub fn describe(change: &MappingChange) -> String {
             ))
     )
 }
+
+/// Existing CSV writer and import approval helper shared with workspace apply.
+pub(crate) fn serialize(
+    session: &kyubi_context::mapping_review::ReviewSession,
+    metadata: Option<&kyubi_context::mapping_revision::ExportMetadata>,
+) -> Result<kyubi_context::mapping_review::SerializedReview, String> {
+    let snapshot = session.snapshot();
+    let mapped: Vec<_> = snapshot
+        .rows
+        .iter()
+        .filter(|r| {
+            kyubi_context::mapping_rules::MappingStatus::parse(&r.status)
+                == Some(kyubi_context::mapping_rules::MappingStatus::Confirmed)
+        })
+        .cloned()
+        .collect();
+    let approved = approvals(&mapped, &snapshot.changes, &[]);
+    let mapping = kyubi_mapping_csv::write_mapping_with(session.schema(), &snapshot.rows)
+        .map_err(|e| e.to_string())?;
+    let draft = match metadata {
+        Some(metadata) => kyubi_mapping_csv::write_mapping_with_metadata(
+            session.schema(),
+            &snapshot.rows,
+            Some(metadata),
+        )
+        .map_err(|e| e.to_string())?,
+        None => mapping.clone(),
+    };
+    Ok(kyubi_context::mapping_review::SerializedReview {
+        mapping,
+        draft,
+        mapped: snapshot.mapped,
+        changes: snapshot.changes,
+        approved,
+    })
+}

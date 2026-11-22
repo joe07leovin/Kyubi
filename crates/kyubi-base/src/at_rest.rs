@@ -76,7 +76,8 @@ pub(crate) fn settings(config: &std::path::Path) -> anyhow::Result<Option<Settin
 /// A cipher that encrypts new records only when the settings say so, and always opens.
 #[derive(Debug)]
 pub struct SiteCipher {
-    ring: KeyRing,
+    /// The key ring it encrypts and opens with.
+    pub ring: KeyRing,
     encrypt: bool,
 }
 
@@ -285,9 +286,9 @@ pub(crate) fn open_with(ring: &KeyRing, purpose: &str, bytes: &[u8]) -> std::io:
 }
 
 /// What starts a large file encrypted at rest in chunks (an export).
-const STREAM_MAGIC: &[u8] = b"KYUBI-AT-REST-S1\n";
+pub const STREAM_MAGIC: &[u8] = b"KYUBI-AT-REST-S1\n";
 /// Plaintext bytes per chunk.
-const CHUNK: usize = 1 << 20;
+pub const CHUNK: usize = 1 << 20;
 
 /// Whether this process encrypts what it writes at rest.
 pub fn encrypts() -> bool {

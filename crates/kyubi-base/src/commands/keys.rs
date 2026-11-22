@@ -84,3 +84,7 @@ pub fn command(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "keys_tests.rs"]
+mod tests;

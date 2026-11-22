@@ -1,6 +1,8 @@
 //! The `mapping_export` command handlers (refactor R1: commands apart from the engine library).
 use crate::cli::{MappingExportArgs, MappingFormat};
+use crate::discovery::discovery_snapshot;
 use crate::files::{lock_destination, write_atomically};
+use crate::log_view::utc_text;
 use crate::mapping_export::*;
 use crate::style::{self, Stream, Tone};
 use anyhow::{Context as _, anyhow};

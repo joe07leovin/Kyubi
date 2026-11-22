@@ -1651,7 +1651,7 @@ impl Ports {
         let schema = channels.context.mapping_schema()?;
         let metadata = kyubi_context::mapping_revision::ExportMetadata {
             base_digest: p.base.clone(),
-            captured_at: kyubi_base::mapping_export::utc_text(
+            captured_at: kyubi_base::log_view::utc_text(
                 std::time::UNIX_EPOCH
                     + Duration::from_millis(u64::try_from((self.now)().get()).unwrap_or(0)),
             ),

@@ -310,7 +310,7 @@ impl Backend {
             ));
         }
         let serialized =
-            crate::mapping_review::serialize(draft.review(), Some(&draft.base().mapping))
+            crate::mapping_history::serialize(draft.review(), Some(&draft.base().mapping))
                 .map_err(anyhow::Error::msg)?;
         let store = crate::state::store(&self.config);
         mapping_commit::verify_active(&store)?;
@@ -411,7 +411,7 @@ impl Backend {
             ));
         }
         let serialized =
-            crate::mapping_review::serialize(draft.review(), Some(&draft.base().mapping))
+            crate::mapping_history::serialize(draft.review(), Some(&draft.base().mapping))
                 .map_err(anyhow::Error::msg)?;
         let saved = Saved {
             browse_evidence: self.browse_evidence.clone(),
@@ -1419,7 +1419,7 @@ impl WorkspaceIo for Backend {
                 WorkspaceBase {
                     mapping: ExportMetadata {
                         base_digest: mapping_commit::head_digest(&store)?,
-                        captured_at: crate::mapping_export::utc_text(std::time::SystemTime::now()),
+                        captured_at: crate::log_view::utc_text(std::time::SystemTime::now()),
                     },
                     collection_digest: collection_head(&self.config, &store)?,
                 },

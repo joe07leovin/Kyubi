@@ -171,7 +171,7 @@ pub(crate) async fn import(
         .values
         .insert("document".into(), serde_json::to_string(text)?);
     let snapshot =
-        crate::mapping_export::discovery_snapshot(factory, &reader, policy.admission.max_capacity)
+        crate::discovery::discovery_snapshot(factory, &reader, policy.admission.max_capacity)
             .await
             .context("Reader refused the supplied document; original evidence kept")?;
     let complete = snapshot.report.limits_reached.is_empty();
@@ -220,11 +220,11 @@ pub(crate) async fn import(
     );
     let metadata = kyubi_context::mapping_revision::ExportMetadata {
         base_digest: crate::mapping_commit::head_digest(&store)?,
-        captured_at: crate::mapping_export::utc_text(std::time::SystemTime::now()),
+        captured_at: crate::log_view::utc_text(std::time::SystemTime::now()),
     };
     let session = kyubi_context::mapping_review::ReviewSession::new(rows, existing, schema);
     let serialized =
-        crate::mapping_review::serialize(&session, Some(&metadata)).map_err(anyhow::Error::msg)?;
+        crate::mapping_history::serialize(&session, Some(&metadata)).map_err(anyhow::Error::msg)?;
     let review = format!("review-{}.csv", hash(&serde_json::to_vec(&saved.book)?));
     // Each captured revision gets its own normal review draft. Older drafts,
     // including unfinished operator edits, are never overwritten.

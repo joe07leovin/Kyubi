@@ -14,7 +14,6 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, anyhow};
 
 use crate::files::write_atomically;
-use crate::mapping_export::rules_file;
 
 /// The file in the bundles folder that names the current bundle.
 const CURRENT: &str = "current";
@@ -373,4 +372,10 @@ mod optional_file_tests {
         std::fs::create_dir(&not_a_file).unwrap();
         assert!(read_optional(&not_a_file).is_err());
     }
+}
+
+/// The stored pattern rules next to `beside` (the configuration or the mapping store): the
+/// workbook's pattern rules sheet as kept by `mapping import`. Missing file, no rules.
+pub(crate) fn rules_file(beside: &std::path::Path) -> std::path::PathBuf {
+    beside.with_file_name(kyubi_context::mapping_prefill::RULES_FILE)
 }

@@ -104,41 +104,8 @@ impl kyubi_context::ports::DraftSave for BinDraftSave {
         &self,
         session: &kyubi_context::mapping_review::ReviewSession,
     ) -> Result<kyubi_context::mapping_review::SerializedReview, String> {
-        serialize(session, self.0.as_ref())
+        crate::mapping_history::serialize(session, self.0.as_ref())
     }
-}
-
-/// Existing CSV writer and import approval helper shared with workspace apply.
-pub(crate) fn serialize(
-    session: &kyubi_context::mapping_review::ReviewSession,
-    metadata: Option<&kyubi_context::mapping_revision::ExportMetadata>,
-) -> Result<kyubi_context::mapping_review::SerializedReview, String> {
-    let snapshot = session.snapshot();
-    let mapped: Vec<_> = snapshot
-        .rows
-        .iter()
-        .filter(|r| MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed))
-        .cloned()
-        .collect();
-    let approved = crate::mapping_history::approvals(&mapped, &snapshot.changes, &[]);
-    let mapping = kyubi_mapping_csv::write_mapping_with(session.schema(), &snapshot.rows)
-        .map_err(|e| e.to_string())?;
-    let draft = match metadata {
-        Some(metadata) => kyubi_mapping_csv::write_mapping_with_metadata(
-            session.schema(),
-            &snapshot.rows,
-            Some(metadata),
-        )
-        .map_err(|e| e.to_string())?,
-        None => mapping.clone(),
-    };
-    Ok(kyubi_context::mapping_review::SerializedReview {
-        mapping,
-        draft,
-        mapped: snapshot.mapped,
-        changes: snapshot.changes,
-        approved,
-    })
 }
 
 #[cfg(test)]

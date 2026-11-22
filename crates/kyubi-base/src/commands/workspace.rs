@@ -88,7 +88,7 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
     workspace.collect_selected(true);
     let revision = workspace.prepare_context(&active.context)?;
     let prepared =
-        crate::mapping_review::serialize(workspace.review(), None).map_err(anyhow::Error::msg)?;
+        crate::mapping_history::serialize(workspace.review(), None).map_err(anyhow::Error::msg)?;
     mapping_commit::check_base(
         &schema,
         &store,

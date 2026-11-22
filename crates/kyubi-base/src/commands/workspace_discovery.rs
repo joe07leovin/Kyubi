@@ -1,6 +1,6 @@
 //! Workspace discovery over the same bounded package port as file exports.
 use super::*;
-use crate::mapping_export::DiscoverySnapshot;
+use crate::discovery::DiscoverySnapshot;
 use kyubi_adapter_contract::adapter_capabilities::{BrowseFactory, BrowseIssue};
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,12 +58,9 @@ pub(super) async fn discover(
         .connection
         .validate(policy.admission)
         .map_err(anyhow::Error::msg)?;
-    let snapshot = crate::mapping_export::discovery_snapshot(
-        factory,
-        &definition,
-        policy.admission.max_capacity,
-    )
-    .await?;
+    let snapshot =
+        crate::discovery::discovery_snapshot(factory, &definition, policy.admission.max_capacity)
+            .await?;
     merge(
         config,
         id,
@@ -156,7 +153,7 @@ fn merge(
                 WorkspaceBase {
                     mapping: ExportMetadata {
                         base_digest: mapping_commit::head_digest(&store)?,
-                        captured_at: crate::mapping_export::utc_text(std::time::SystemTime::now()),
+                        captured_at: crate::log_view::utc_text(std::time::SystemTime::now()),
                     },
                     collection_digest: head,
                 },

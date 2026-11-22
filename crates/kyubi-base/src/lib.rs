@@ -13,6 +13,8 @@ pub mod channels;
 /// Command handlers apart from the engine library (refactor R1).
 pub mod commands;
 pub mod deploy_folder;
+/// One bounded browse of a source (the names reader and the mapping export).
+pub mod discovery;
 /// What the engine takes from outside (refactor R1).
 pub mod engine_ports;
 /// Safe file writes and the destination lock, shared by the engine and the commands.

@@ -7,15 +7,20 @@
 //!
 //! New rows remain suggestions. Schema defaults come from the captured context selection.
 
+#[cfg(test)]
+use crate::log_view::utc_text;
 use kyubi_context::mapping_export::{Suggest, merge};
-use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+use std::path::Path;
+#[cfg(test)]
+use std::path::PathBuf;
 
 #[cfg(test)]
 use crate::schema_fixture;
 use anyhow::Context as _;
-use kyubi_adapter_contract::adapter_capabilities::BrowseFactory;
-use kyubi_adapter_contract::discovery::{BrowseSnapshot, BrowseVariable, EngineeringProperties};
+#[cfg(test)]
+use kyubi_adapter_contract::discovery::BrowseVariable;
+use kyubi_adapter_contract::discovery::{BrowseSnapshot, EngineeringProperties};
 use kyubi_context::mapping_prefill::{Known, SiteRule};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context::mapping_schema::MappingSchema;
@@ -24,112 +29,6 @@ use kyubi_context::mapping_workbook::RuleLine;
 #[cfg(test)]
 use kyubi_mapping_csv::read_mapping;
 use kyubi_mapping_csv::{StoredRule, read_site_rules, write_site_rules};
-
-/// Capture one bounded independent traversal, rejecting repeated identities or
-/// cursors, and always attempt to release the owned session before returning.
-pub(crate) struct DiscoverySnapshot {
-    pub raw_names: Vec<kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel>,
-    pub report: BrowseSnapshot,
-    pub properties: HashMap<String, EngineeringProperties>,
-    pub channels: Vec<kyubi_adapter_contract::adapter_source::WireChannel>,
-}
-
-pub(crate) async fn discovery_snapshot(
-    factory: &dyn BrowseFactory,
-    definition: &kyubi_adapter_contract::adapter_capabilities::SourceDefinition,
-    capacity: std::num::NonZeroUsize,
-) -> anyhow::Result<DiscoverySnapshot> {
-    let mut session = factory.browse(definition).await?;
-    let result = async {
-        let mut report = BrowseSnapshot {
-            root: definition.connection.id.clone(),
-            variables: Vec::new(),
-            nodes_found: 0,
-            limits_reached: Vec::new(),
-            skipped: Vec::new(),
-        };
-        let mut properties = HashMap::new();
-        let mut channels = Vec::new();
-        let mut raw_names = Vec::new();
-        let mut cursor = None;
-        let mut cursors = HashSet::new();
-        let mut identities = HashSet::new();
-        loop {
-            anyhow::ensure!(
-                cursors.len() < capacity.get(),
-                "Discovery exceeded the captured traversal budget; no export written"
-            );
-            let page = session.page(cursor).await?;
-            let total = report
-                .variables
-                .len()
-                .checked_add(report.skipped.len())
-                .and_then(|count| count.checked_add(page.channels.len()))
-                .and_then(|count| count.checked_add(page.issues.len()));
-            anyhow::ensure!(
-                total.is_some_and(|count| count <= capacity.get()),
-                "Discovery snapshot exceeds configured admission.max_capacity; no export written"
-            );
-            for (channel, named) in page.channels {
-                anyhow::ensure!(
-                    named.channel.source_channel(&channel.device)? == channel
-                        && channel.device.as_str() == definition.connection.id,
-                    "Discovery metadata differs from its admitted channel identity"
-                );
-                anyhow::ensure!(
-                    identities.insert(channel.id()),
-                    "Discovery repeated an address across pages; restart traversal"
-                );
-                channels.push(named.channel.clone());
-                raw_names.push(named.clone());
-                let (variable, measurement) =
-                    BrowseVariable::from_discovered(named).map_err(anyhow::Error::msg)?;
-                anyhow::ensure!(
-                    properties
-                        .insert(variable.node.clone(), measurement)
-                        .is_none(),
-                    "Discovery supplied ambiguous mapping addresses; no export written"
-                );
-                report.variables.push(variable);
-            }
-            report.skipped.extend(page.issues);
-            report.nodes_found = report.variables.len() + report.skipped.len();
-            match page.next {
-                Some(next) => {
-                    anyhow::ensure!(
-                        cursors.insert(next.clone()),
-                        "Discovery repeated its continuation; restart traversal"
-                    );
-                    cursor = Some(next);
-                }
-                None => {
-                    if !page.complete {
-                        report
-                            .limits_reached
-                            .push("Adapter did not attest complete discovery".into());
-                    }
-                    return Ok::<_, anyhow::Error>(DiscoverySnapshot {
-                        raw_names,
-                        report,
-                        properties,
-                        channels,
-                    });
-                }
-            }
-        }
-    }
-    .await;
-    let closed = session.close().await;
-    result.and_then(|snapshot| {
-        closed?;
-        Ok(snapshot)
-    })
-}
-/// The stored pattern rules next to `beside` (the configuration or the mapping store): the
-/// workbook's pattern rules sheet as kept by `mapping import`. Missing file, no rules.
-pub(crate) fn rules_file(beside: &Path) -> PathBuf {
-    beside.with_file_name(kyubi_context::mapping_prefill::RULES_FILE)
-}
 
 /// Reads the stored pattern rules at `path`; none if there is no such file.
 pub(crate) fn read_stored_rules(
@@ -174,29 +73,6 @@ pub(crate) fn reason_counts<'a>(reasons: impl Iterator<Item = &'a str>) -> Vec<(
         }
     }
     counts
-}
-/// `time` as `2026-10-31 19:01 UTC`, to the minute.
-pub fn utc_text(time: std::time::SystemTime) -> String {
-    let secs = time
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
-    let (days, rest) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
-    // Days since 1970-01-01 to a calendar date (Hinnant's civil_from_days).
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let day_of_era = z.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let mp = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{day:02} {:02}:{:02} UTC",
-        rest / 3_600,
-        rest % 3_600 / 60
-    )
 }
 
 /// Shared suggestion/merge path for a live workspace; no export file required.
