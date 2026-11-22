@@ -45,6 +45,7 @@ python tools/cloud/harness.py run --operator-cidr 203.0.113.7/32   # needs AWS k
 | 5 | Every limit, wait, size, version and type is in `tools/cloud/harness.toml` (rule 13): region default, instance types, k3s version, lifetime, outage length, waits. |
 | 6 | Terraform state is local to the run's evidence folder: one run, one state, destroyed at the end. |
 | 7 | The operator's address is required (`--operator-cidr`), never 0.0.0.0/0; Nexo's 443 is open to the two sites' addresses and the operator only. |
+| 9 | The provider is pinned exactly in `versions.tf`; no lock file is committed (one written here would hold only this machine's checksums and fail on the operator's Mac or Windows). |
 | 8 | Remote steps go through one small transport (SSH with a per-run key that Terraform registers); tests drive the same steps through a fake transport and a fake Terraform. |
 
 ## Build (one push each)
@@ -59,3 +60,4 @@ python tools/cloud/harness.py run --operator-cidr 203.0.113.7/32   # needs AWS k
 | Piece | Proof | Commit |
 | --- | --- | --- |
 | Chart `role: nexo`: `kyubi nexo --settings`, public files beside the settings, Service on 443 → container 8443 (unprivileged), TCP probe; edge unchanged with no Service; schema refuses an unknown role, nexo without settings, a privileged port, a file name with a path | helm 3.16.4 here: lint --strict, both roles rendered, 8 forbidden values refused; the same checks added to `packaging/tests/container_check.py` (helm step, laptop) | step 1 |
+| `deploy/cloud/aws`: VPC, public subnet, central (k3s pinned by version) and sites (fixed EIPs), groups (Nexo: link from the sites' /32 and the operator; sites: SSH from the operator only), per-run key, encrypted gp3, IMDSv2, each instance ends itself after `lifetime_minutes`, run-id tags | terraform 1.9.8 + aws 5.80.0 here (mirror from releases.hashicorp.com): fmt, validate, `terraform test` with a mocked provider 4/4 (lifetime and encryption, groups, 0.0.0.0/0 refused, unbounded lifetime refused); a mutation (stop instead of terminate) fails it | step 2 |
