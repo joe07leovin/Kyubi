@@ -91,6 +91,8 @@ pub(crate) struct Screens {
     pub gateway: String,
     /// The writes read side's bounds.
     pub writes: kyubi_screen_reads::WriteSettings,
+    /// Model versions the learning engine keeps per pack (older ones stay sealed).
+    pub learning_versions: NonZeroUsize,
     /// The write gateway's inbox folder (its folder intake's `folder`), beside the
     /// configuration or absolute; empty: writes cannot be asked for from the screens.
     #[serde(default)]
@@ -717,6 +719,8 @@ enum Work {
         /// The person sends a version they asked for: another person must approve it.
         approval_required: bool,
     },
+    /// A learning change (train, approve, refuse), checked again on the view it names.
+    Learning(api::LearningChangeRequest),
     /// A write command for the gateway's inbox, and the review's key (its file name part).
     Write {
         command: kyubi_adapter_contract::adapter_write::InboxCommand,
@@ -906,6 +910,7 @@ impl Ports {
             ask_field: None,
             uploads: Some(self.clone()),
             rules: Some(self.clone()),
+            learning: Some(self.clone()),
             writes: Some(self.clone()),
             ask: None,
             link: None,
@@ -953,6 +958,9 @@ impl Ports {
             api::Error::Unavailable
         })?);
         *cached = Some(fresh.clone());
+        // The learning engine reads signals by the words of the mapping just read.
+        self.reads
+            .bind(crate::front_door_learning::bindings(&fresh.rows));
         Ok(fresh)
     }
 
@@ -1867,6 +1875,7 @@ impl Ports {
                 .schema_names(id.as_str(), after.as_deref(), limit)
                 .map(|v| R::Schema(Box::new(v))),
             Q::SignalNames { signal } => self.signal_names(&signal).map(R::SignalNames),
+            Q::Learning {} => self.learning_view().map(R::Learning),
             Q::Rules {} => self
                 .book()?
                 .rules(&self.config, budget.items.get())
@@ -2571,6 +2580,8 @@ mod views;
 #[path = "front_door_setup.rs"]
 mod setup;
 
+#[path = "front_door_learning_port.rs"]
+mod learning_port;
 #[path = "front_door_rules.rs"]
 mod rules;
 #[path = "front_door_schemas.rs"]

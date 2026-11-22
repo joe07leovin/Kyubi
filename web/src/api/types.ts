@@ -262,6 +262,7 @@ export interface PageRequest {
 
 export type LookQuery =
   | { readonly operation: 'status' }
+  | { readonly operation: 'learning' }
   | { readonly operation: 'screens' }
   | { readonly operation: 'sources' }
   | ({ readonly operation: 'machines' } & PageRequest)
@@ -491,6 +492,18 @@ export interface DocumentUploaded { readonly version: string; readonly name: str
 export interface DocumentPassageView { readonly name: string; readonly version: string; readonly page: number; readonly text: string; readonly score: number }
 export interface RefusedDocument { readonly name: string; readonly reason: string }
 export interface DocumentsView { readonly documents: readonly DocumentView[]; readonly not_shown: number; readonly passages: readonly DocumentPassageView[]; readonly refused: readonly RefusedDocument[]; readonly model: string; readonly indexed: number; readonly index_bytes: number }
+/** What the learning engine learned (crates/kyubi-learning): packs, ranges, curves, model versions. */
+export interface LearnedRange { readonly input: string; readonly state: number; readonly count: number; readonly mean: number; readonly spread: number; readonly low: number; readonly high: number }
+/** x, mean y, readings */
+export type CurveBin = readonly [number, number, number];
+export interface LearnedCurve { readonly a: number; readonly b: number; readonly c: number; readonly r2: number; readonly samples: number; readonly bins: readonly CurveBin[] }
+export interface ModelDecisionView { readonly approved: boolean; readonly by: string; readonly at_ms: number }
+export interface ModelVersionView { readonly id: string; readonly version: number; readonly parameters: number; readonly held_out_fit: number; readonly held_out_loss: number; readonly held_out: number; readonly from_ms: number; readonly to_ms: number; readonly decision: ModelDecisionView | null }
+export interface TrainingRunView { readonly started_ms: number; readonly finished_ms: number; readonly samples: number; readonly epochs: number; readonly first_loss: number; readonly last_loss: number }
+export type LearningKind = 'normal-range' | 'relation-curve' | 'linear' | 'logistic' | 'tiny-net';
+export interface LearningPackView { readonly id: string; readonly label: string; readonly description: string; readonly kind: LearningKind; readonly inputs: readonly string[]; readonly state: string | null; readonly target: string | null; readonly ranges: readonly LearnedRange[]; readonly outside: number; readonly curve: LearnedCurve | null; readonly samples: number; readonly versions: readonly ModelVersionView[]; readonly last_run: TrainingRunView | null }
+export interface LearningView { readonly view: string; readonly packs: readonly LearningPackView[] }
+export type LearningChange = { readonly change: 'train' } | { readonly change: 'approve' } | { readonly change: 'refuse' };
 
 /** The sealed log's own account (log account read side). */
 export type ChainCheck = { readonly state: 'empty' } | { readonly state: 'holds'; readonly from: number } | { readonly state: 'broken'; readonly at: number; readonly reason: string };

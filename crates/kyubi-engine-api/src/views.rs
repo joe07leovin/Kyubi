@@ -2441,6 +2441,174 @@ pub struct DocumentsView {
     pub index_bytes: u64,
 }
 
+/// What the learning engine learned (docs/designs/learning.md): one entry per learning pack.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearningView {
+    /// Digest of the view: a change is made on the view it was read from.
+    pub view: Digest,
+    /// Each pack.
+    pub packs: Vec<LearningPackView>,
+}
+
+/// One learning pack and what it learned.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearningPackView {
+    /// Stable id.
+    pub id: String,
+    /// Its name.
+    pub label: String,
+    /// What it learns.
+    pub description: String,
+    /// normal_range, relation_curve, linear, logistic or tiny_net.
+    pub kind: String,
+    /// Input words.
+    pub inputs: Vec<String>,
+    /// The state word (normal ranges).
+    pub state: Option<String>,
+    /// The target word.
+    pub target: Option<String>,
+    /// Normal range per input and operating state.
+    pub ranges: Vec<LearnedRange>,
+    /// Readings outside their state's range so far.
+    pub outside: u64,
+    /// The relation curve, once there is one.
+    pub curve: Option<LearnedCurve>,
+    /// Samples in the training window.
+    pub samples: u64,
+    /// Model versions, oldest first.
+    pub versions: Vec<ModelVersionView>,
+    /// The last training run.
+    pub last_run: Option<TrainingRunView>,
+}
+
+/// The normal range of one input in one operating state.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearnedRange {
+    /// Input word.
+    pub input: String,
+    /// Operating state.
+    pub state: i64,
+    /// Readings learned from.
+    pub count: u64,
+    /// Mean.
+    pub mean: f64,
+    /// Spread (standard deviation).
+    pub spread: f64,
+    /// Lowest.
+    pub low: f64,
+    /// Highest.
+    pub high: f64,
+}
+
+/// A learned relation: y = a + b·x + c·x², with how well it fits and its bins.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearnedCurve {
+    /// Constant.
+    pub a: f64,
+    /// Slope.
+    pub b: f64,
+    /// Curvature (zero for a straight line).
+    pub c: f64,
+    /// R², 0 to 1.
+    pub r2: f64,
+    /// Samples.
+    pub samples: u64,
+    /// Binned mean: (x, mean y, samples).
+    pub bins: Vec<(f64, f64, u64)>,
+}
+
+/// One model version and its decision.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelVersionView {
+    /// Identity.
+    pub id: String,
+    /// Number within its pack.
+    pub version: u32,
+    /// Weights and biases.
+    pub parameters: u64,
+    /// R² (regression) or share answered right (logistic) on the data held back.
+    pub held_out_fit: f64,
+    /// Loss on the data held back.
+    pub held_out_loss: f64,
+    /// Samples held back.
+    pub held_out: u64,
+    /// The data window it learned from.
+    pub from_ms: i64,
+    /// End of the window.
+    pub to_ms: i64,
+    /// Its decision, if a person decided.
+    pub decision: Option<ModelDecisionView>,
+}
+
+/// A person's decision on a version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelDecisionView {
+    /// Approved for rules, or refused.
+    pub approved: bool,
+    /// Who.
+    pub by: String,
+    /// When.
+    pub at_ms: i64,
+}
+
+/// One training run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TrainingRunView {
+    /// Started.
+    pub started_ms: i64,
+    /// Finished.
+    pub finished_ms: i64,
+    /// Samples used.
+    pub samples: u64,
+    /// Passes.
+    pub epochs: u32,
+    /// Loss after the first pass.
+    pub first_loss: f64,
+    /// After the last.
+    pub last_loss: f64,
+}
+
+/// What a person changes in learning.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "change", rename_all = "snake_case", deny_unknown_fields)]
+pub enum LearningChange {
+    /// Train the pack's next version now (the candidate is the pack).
+    Train {},
+    /// Approve a version for rules (the candidate is the version).
+    Approve {},
+    /// Refuse a version (the candidate is the version).
+    Refuse {},
+}
+
+/// What a learning change is made on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LearningResource {
+    /// A learning pack.
+    Pack,
+    /// A model version.
+    Model,
+}
+
+/// A learning change, made on the view it was read from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearningChangeRequest {
+    /// A pack or a model version.
+    pub resource: LearningResource,
+    /// Its id and the learning view's digest; a stale view is refused.
+    pub candidate: crate::Artifact,
+    /// The change.
+    pub change: LearningChange,
+}
+
 /// What a person does on the Writes screen. The gateway checks every limit and seals the
 /// outcome; the screen only hands the command over.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -287,6 +287,8 @@ pub enum LookQuery {
     SetupChoices {},
     /// The site's rules, bounded by the page budget.
     Rules {},
+    /// What the learning engine learned: each pack's ranges, curve, versions and decisions.
+    Learning {},
     /// One rule as Kyubi reads it.
     Rule {
         /// The rule's identity.
@@ -367,6 +369,7 @@ impl LookQuery {
             | Self::Schemas {}
             | Self::SignalNames { .. }
             | Self::Rules {}
+            | Self::Learning {}
             | Self::Rule { .. } => None,
         }
     }
@@ -465,6 +468,8 @@ pub enum LookReply {
     SetupChoices(SetupChoices),
     /// The site's rules.
     Rules(RulesView),
+    /// What the learning engine learned.
+    Learning(crate::views::LearningView),
     /// One rule.
     Rule(Box<RuleView>),
     /// Downsampled history.
@@ -508,6 +513,7 @@ impl LookReply {
                 | (LookQuery::Viewer {}, Self::Viewer(_))
                 | (LookQuery::SetupChoices {}, Self::SetupChoices(_))
                 | (LookQuery::Rules {}, Self::Rules(_))
+                | (LookQuery::Learning {}, Self::Learning(_))
                 | (LookQuery::Rule { .. }, Self::Rule(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
                 | (LookQuery::Flows {}, Self::Flows(_))
@@ -538,6 +544,7 @@ impl LookReply {
             Self::Viewer(v) => v.roles.len(),
             Self::SetupChoices(v) => v.schemas.len(),
             Self::Rules(v) => v.items.len(),
+            Self::Learning(v) => v.packs.len(),
             Self::Rule(v) => v.versions.len().max(v.sites.len()),
             Self::Trend(v) => v.series.len(),
             Self::Flows(v) => v.sources.len().max(v.outputs.len()),

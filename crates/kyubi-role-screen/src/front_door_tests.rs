@@ -2276,6 +2276,197 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
     assert!(document.proposed.is_empty());
 }
 
+#[test]
+fn a_model_is_trained_approved_through_review_and_apply_and_used_only_then_and_kept_sealed() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let packs = config.parent().unwrap().join("learning");
+    std::fs::create_dir_all(&packs).unwrap();
+    std::fs::write(
+        packs.join("energy.toml"),
+        "id = \"energy\"\nlabel = \"Energy\"\ndescription = \"Power from speed and load\"\nkind = \"linear\"\ninputs = [\"speed\", \"load\"]\ntarget = \"power\"\n[settings]\nepochs = 80\nrate = 0.01\n",
+    )
+    .unwrap();
+    std::fs::write(
+        packs.join("range.toml"),
+        "id = \"range\"\nlabel = \"Range\"\ndescription = \"Speed range\"\nkind = \"normal-range\"\ninputs = [\"speed\"]\n",
+    )
+    .unwrap();
+    let bindings = || {
+        HashMap::from([
+            (("press-1".to_owned(), "D:1".to_owned()), "speed".to_owned()),
+            (("press-1".to_owned(), "D:2".to_owned()), "load".to_owned()),
+            (("press-1".to_owned(), "D:3".to_owned()), "power".to_owned()),
+        ])
+    };
+    let wait_for = |ports: &Ports, ready: &dyn Fn(&api::LearningView) -> bool| {
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let view = ports.learning_view().unwrap();
+            if ready(&view) {
+                return view;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the learning engine did not follow"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    let alice = person("alice");
+    let change =
+        |view: &api::LearningView, resource, id: &str, change| api::LearningChangeRequest {
+            resource,
+            candidate: api::Artifact {
+                id: api::Name::new(id).unwrap(),
+                digest: view.view,
+            },
+            change,
+        };
+    run(async {
+        let records: Vec<Record> = (0..400_u16)
+            .flat_map(|n| {
+                let speed = n % 50;
+                let load = (n * 7) % 23;
+                [
+                    reading(1, speed, None),
+                    reading(2, load, None),
+                    reading(3, 2 * speed + 3 * load + 5, None),
+                ]
+            })
+            .collect();
+        seal(&config, records).await;
+        let ports = ports(&config);
+        let _ = ports.prepared();
+        ports.reads.bind(bindings());
+        let view = wait_for(&ports, &|v| {
+            v.packs.iter().any(|p| p.id == "energy" && p.samples >= 400)
+        });
+        // A range pack is not trained; a model pack is, through review and apply.
+        let not_a_model = change(
+            &view,
+            api::LearningResource::Pack,
+            "range",
+            api::LearningChange::Train {},
+        );
+        assert_eq!(
+            api::Learning::review(&*ports, &alice, not_a_model)
+                .await
+                .unwrap_err(),
+            api::Error::InvalidRequest
+        );
+        let train = change(
+            &view,
+            api::LearningResource::Pack,
+            "energy",
+            api::LearningChange::Train {},
+        );
+        let api::ReviewResult::Ready(reviewed) =
+            api::Learning::review(&*ports, &alice, train).await.unwrap()
+        else {
+            panic!("reviews are immediate");
+        };
+        let job = api::Learning::apply(
+            &*ports,
+            &alice,
+            api::Apply {
+                digest: reviewed.digest,
+                approvals: vec![],
+            },
+        )
+        .await
+        .unwrap();
+        wait_job(&ports, &alice, &job).await;
+        let view = ports.learning_view().unwrap();
+        let version = view
+            .packs
+            .iter()
+            .find(|p| p.id == "energy")
+            .unwrap()
+            .versions[0]
+            .clone();
+        assert!(version.held_out_fit > 0.99, "{version:?}");
+        // Not usable before a person approves it.
+        let usable = |ports: &Ports| {
+            ports
+                .reads
+                .with_learning(|l| l.engine.usable(&version.id).map(|_| ()))
+                .unwrap()
+        };
+        assert_eq!(usable(&ports), Err(kyubi_learning::Refused::NotApproved));
+        let approve = change(
+            &view,
+            api::LearningResource::Model,
+            &version.id,
+            api::LearningChange::Approve {},
+        );
+        let api::ReviewResult::Ready(reviewed) =
+            api::Learning::review(&*ports, &alice, approve.clone())
+                .await
+                .unwrap()
+        else {
+            panic!("reviews are immediate");
+        };
+        let job = api::Learning::apply(
+            &*ports,
+            &alice,
+            api::Apply {
+                digest: reviewed.digest,
+                approvals: vec![],
+            },
+        )
+        .await
+        .unwrap();
+        wait_job(&ports, &alice, &job).await;
+        assert_eq!(usable(&ports), Ok(()));
+        // A change made on the older view is refused.
+        assert_eq!(
+            api::Learning::review(&*ports, &alice, approve)
+                .await
+                .unwrap_err(),
+            api::Error::Conflict
+        );
+        drop(ports);
+        // Started again: the version and its decision come back from the learning log.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let again = super::Ports::start_with(&config, pinned, true, &Default::default()).unwrap();
+        let _ = again.prepared();
+        again.reads.bind(bindings());
+        let view = wait_for(&again, &|v| {
+            v.packs
+                .iter()
+                .any(|p| p.id == "energy" && !p.versions.is_empty())
+        });
+        let kept = &view
+            .packs
+            .iter()
+            .find(|p| p.id == "energy")
+            .unwrap()
+            .versions[0];
+        assert_eq!(kept.id, version.id);
+        assert_eq!(
+            kept.decision.as_ref().map(|d| (d.approved, d.by.as_str())),
+            Some((true, "alice"))
+        );
+        assert_eq!(usable(&again), Ok(()));
+    });
+}
+
+async fn wait_job(ports: &Ports, who: &api::Caller, job: &api::JobHandle) {
+    let finished = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            match api::Jobs::progress(ports, who, job).await {
+                Ok(api::Progress::Queued | api::Progress::Running { .. }) => {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                other => return other,
+            }
+        }
+    })
+    .await
+    .expect("the change did not finish");
+    assert_eq!(finished, Ok(api::Progress::Complete { result: None }));
+}
 fn name_groups(ports: &Ports) -> api::NameGroupsView {
     match ports
         .look_now(

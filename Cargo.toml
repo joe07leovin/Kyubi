@@ -45,6 +45,7 @@ kyubi-profiler = { path = "crates/kyubi-profiler" }
 kyubi-trend = { path = "crates/kyubi-trend" }
 kyubi-ask = { path = "crates/kyubi-ask" }
 kyubi-documents = { path = "crates/kyubi-documents" }
+kyubi-learning = { path = "crates/kyubi-learning" }
 kyubi-screen-reads = { path = "crates/kyubi-screen-reads" }
 kyubi-config = { path = "crates/kyubi-config" }
 kyubi-integration = { path = "crates/kyubi-integration" }

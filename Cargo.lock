@@ -2563,6 +2563,7 @@ dependencies = [
  "flate2",
  "kyubi-ask",
  "kyubi-core",
+ "kyubi-fs",
  "kyubi-names",
  "kyubi-profiler",
  "kyubi-security",
@@ -2841,6 +2842,17 @@ dependencies = [
  "kyubi-core",
  "kyubi-names",
  "serde",
+ "toml",
+]
+
+[[package]]
+name = "kyubi-learning"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-profiler",
+ "serde",
+ "sha2 0.11.0",
  "toml",
 ]
 
@@ -3235,6 +3247,7 @@ dependencies = [
  "kyubi-engine-api",
  "kyubi-front-door",
  "kyubi-fs",
+ "kyubi-learning",
  "kyubi-mapping-csv",
  "kyubi-profiler",
  "kyubi-screen-reads",

@@ -8,10 +8,12 @@ import { ModelScreen } from '../features/model/ModelScreen';
 import { SetupScreen } from '../features/setup/SetupScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { SiteScreen } from '../features/site/SiteScreen';
+import { LearningScreen } from '../features/learning/LearningScreen';
+import { TeachScreen } from '../features/learning/TeachScreen';
 import type { Strings } from '../strings/en';
 import { icons } from './icons';
 
-export type View = 'status' | 'sources' | 'readings' | 'machines' | 'measures' | 'unsure' | 'unknown_words' | 'setup_draft' | 'setup_choices' | 'rules' | 'rule';
+export type View = 'learning' | 'status' | 'sources' | 'readings' | 'machines' | 'measures' | 'unsure' | 'unknown_words' | 'setup_draft' | 'setup_choices' | 'rules' | 'rule';
 
 export interface ScreenEntry {
   readonly id: keyof Strings['nav'];
@@ -31,7 +33,9 @@ export const screens: readonly ScreenEntry[] = [
   { id: 'site', route: '#/site', views: ['status', 'sources', 'machines', 'readings'], Screen: SiteScreen, placement: 'top' },
   { id: 'model', route: '#/model', views: ['machines', 'measures', 'unsure', 'unknown_words'], Screen: ModelScreen, placement: 'top' },
   { id: 'rules', route: '#/rules', views: ['rules', 'rule'], Screen: RulesScreen, placement: 'top' },
-  { id: 'decisions', route: '#/decisions', views: ['unsure', 'rules'], Screen: DecisionsScreen, placement: 'top' },
+  { id: 'decisions', route: '#/decisions', views: ['unsure', 'rules', 'learning'], Screen: DecisionsScreen, placement: 'top' },
+  { id: 'learning', route: '#/learning', views: ['learning'], Screen: LearningScreen, placement: 'top' },
+  { id: 'teach', route: '#/learning/teach', views: ['learning'], Screen: TeachScreen, placement: 'page', rail: 'learning' },
   { id: 'settings', route: '#/settings', views: [], Screen: SettingsScreen, placement: 'end' },
   { id: 'setup', route: '#/setup', views: ['setup_draft', 'setup_choices', 'sources'], Screen: SetupScreen, placement: 'page', rail: 'site' },
 ];
