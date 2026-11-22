@@ -1,5 +1,5 @@
 # R1: the engine is a library; the program only wires it
-Status: BRIEF (reviewer for the owner 2026-11-21: tasks/known-holes.md "Refactoring" R1; plan
+Status: BUILT (builder 2026-11-22: log opener and engine library; affected run at the freeze 2,700 passed, 1 failed: the storage refusal; not done: the collector as an engine on the bus, the in-memory engine test, 8 print sites listed). Was BRIEF (reviewer for the owner 2026-11-21: tasks/known-holes.md "Refactoring" R1; plan
 shown to the owner before any step)
 
 Branch: main-work/refactor-r1, from origin/main (after core split and CLR typed land). Never push
