@@ -4,9 +4,9 @@
 // answers come through the one engine cache, polled while it is being drafted.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import type { AskDraftView, RuleCard } from '../../api/types';
+import type { AskDraftView, AskSetupView, RuleCard, UploadView } from '../../api/types';
 import { useAttention } from '../../app/Faults';
-import { useEngine } from '../../app/engine';
+import { useEngine, usePoll } from '../../app/engine';
 import { useUrlState } from '../../app/url';
 import { en } from '../../strings/en';
 
@@ -32,12 +32,14 @@ export function useAskDraft(): { readonly job: string; readonly draft: AskDraftV
   return { job, draft: job === '' ? null : (query.data ?? null), clear: () => { setJob(''); } };
 }
 
-/** The Ask panel's part on the Rules screen: the sentence, then what to confirm. */
+/** The Ask panel's part on the Rules screen: the sentence and the files sent with it, then what to confirm. */
 export function AskRule() {
   const { client } = useEngine();
   const [, setJob] = useUrlState('ask');
   const { draft } = useAskDraft();
+  const [setup] = usePoll((c, signal) => c.askSetup(signal), 'ask-setup');
   const [sentence, setSentence] = useState('');
+  const [files, setFiles] = useState<readonly UploadView[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const start = (event: { preventDefault: () => void }) => {
@@ -45,8 +47,8 @@ export function AskRule() {
     setBusy(true);
     setProblem(null);
     client
-      .askStart(sentence.trim())
-      .then((handle) => { setJob(handle.id); setSentence(''); })
+      .askStart(sentence.trim(), files.map((f) => f.digest))
+      .then((handle) => { setJob(handle.id); setSentence(''); setFiles([]); })
       .catch(() => { setProblem(t.ask.failed); })
       .finally(() => { setBusy(false); });
   };
@@ -56,12 +58,69 @@ export function AskRule() {
         {draft === null ? null : <AskStatus draft={draft} />}
         {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
       </div>
+      {files.length === 0 ? null : (
+        <ul className="ask-files" aria-label={t.ask.attached}>
+          {files.map((f) => (
+            <li key={f.digest} className="chip">
+              {f.name}
+              <button type="button" className="chip-x" aria-label={t.ask.remove(f.name)} onClick={() => { setFiles(files.filter((x) => x.digest !== f.digest)); }}>{en.setup.removeMark}</button>
+            </li>
+          ))}
+        </ul>
+      )}
       <form className="ask-input" onSubmit={start}>
         <label htmlFor="ask-text" className="sr-only">{t.ask.label}</label>
+        {setup.kind === 'ready' ? <Attach limits={setup.data} files={files} onAttached={setFiles} onProblem={setProblem} /> : null}
         <input className="input" id="ask-text" value={sentence} placeholder={t.ask.placeholder} onChange={(e) => { setSentence(e.target.value); }} />
         <button type="submit" className="btn-2" disabled={busy || sentence.trim() === ''}>{t.ask.start}</button>
       </form>
     </>
+  );
+}
+
+/** Attach text files: each is checked against the engine's bounds, then kept by the engine. */
+function Attach({ limits, files, onAttached, onProblem }: {
+  readonly limits: AskSetupView;
+  readonly files: readonly UploadView[];
+  readonly onAttached: (files: readonly UploadView[]) => void;
+  readonly onProblem: (problem: string | null) => void;
+}) {
+  const { client } = useEngine();
+  const [busy, setBusy] = useState(false);
+  const chosen = async (picked: readonly File[]) => {
+    onProblem(null);
+    if (files.length + picked.length > limits.upload_per_question) {
+      onProblem(t.ask.tooMany(limits.upload_per_question));
+      return;
+    }
+    setBusy(true);
+    const kept = [...files];
+    for (const file of picked) {
+      const type = file.type === '' && file.name.endsWith('.md') ? 'text/markdown' : file.type;
+      if (!limits.upload_types.includes(type)) {
+        onProblem(t.ask.notText(file.name));
+        continue;
+      }
+      if (file.size > limits.upload_bytes) {
+        onProblem(t.ask.tooLarge(file.name, limits.upload_bytes));
+        continue;
+      }
+      try {
+        const view = await client.upload(file.name, type, await file.text());
+        if (!kept.some((k) => k.digest === view.digest)) { kept.push(view); }
+      } catch {
+        onProblem(t.ask.uploadFailed(file.name));
+      }
+    }
+    onAttached(kept);
+    setBusy(false);
+  };
+  // The file input is the control (keyboard and screen readers reach it); its label is drawn as a button.
+  return (
+    <label className="btn-2 ask-attach" data-disabled={busy || undefined}>
+      {t.ask.attach}
+      <input type="file" className="sr-only" disabled={busy} multiple accept={limits.upload_types.join(',')} onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; void chosen(picked); }} />
+    </label>
   );
 }
 

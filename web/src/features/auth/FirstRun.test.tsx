@@ -5,7 +5,7 @@ import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
 import type { SetupDraftView } from '../../api/types';
 import { fakeEngine, ok, refuse, settings, type Handler } from '../../test/fakeEngine';
-import { NOW, sources } from '../../test/samples';
+import { askOff, NOW, sources } from '../../test/samples';
 
 const t = en.firstRun;
 const KEY = 'K7QF-2M9X-VR4D-8HTL-PW3C';
@@ -138,6 +138,16 @@ describe('First run', () => {
     fireEvent.click(screen.getByRole('button', { name: t.site.later }));
     await screen.findByRole('navigation', { name: en.nav.label });
     expect(window.location.hash).toBe('#/');
+  });
+
+  it('step 3 links to Settings › Ask to choose who answers Ask', async () => {
+    box({ ...ready, 'look:setup_draft': ok(nothing), 'look:ask_setup': ok(askOff), 'look:viewer': ok({ person: 'Anna', role: 'admin', roles: ['admin'] }) });
+    await toStepThree();
+    expect(screen.getByText(t.site.askProvider, { exact: false })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t.site.askChoose }));
+    await screen.findByRole('navigation', { name: en.nav.label });
+    expect(window.location.hash).toBe('#/settings?section=ask');
+    expect(await screen.findByText('No Ask provider is set up')).toBeTruthy();
   });
 
   it('says why a step was refused, in plant words', async () => {
