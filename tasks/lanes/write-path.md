@@ -83,7 +83,7 @@ Check:
 ---
 
 # Part 2: the write path end to end
-Status: IN PROGRESS (owner, via the reviewer, 2026-11-22)
+Status: BUILT, waiting for review (owner, via the reviewer, 2026-11-22)
 
 Branch: main-work/write-path, from origin/main. Never push to main. Simulators only.
 
@@ -143,21 +143,21 @@ Approving sent at once; there was no refuse, no queue, no "cancelled" record, no
 | 8 | Approvals per point per second became a point setting, `writes_per_s` (default 4, today's fixed number). The gateway-wide 10 per second and 20 per person per second stay fixed for now (listed under Not moved). |
 
 ## Result
-| Piece | Where | Commit |
+| Piece | Proof | Commit |
 | --- | --- | --- |
-| Approval is not sending: `submit_one` (busy or replace), `refuse`, `dispatch` (send, wait, or cancel), `cancel_expired`, `cancel_unsent`; sealed `Cancelled` (expired, replaced, restarted, rechecked) | kyubi-command-contract, kyubi-command, kyubi-gateway runtime | 85d82d36 |
-| Gateway end to end against the simulator; expired cancellations published; `writes_per_s` per point | kyubi-gateway tests/write_path, fixture_package; kyubi-config gateway | 4ec48148 |
-| Screen to gateway: folder intake package; `Writes` change port (`/v1/writes/review|apply`, the act group's rights) request, approve, refuse; view has the policy in force, `you_request`, `you_approve`, Approved and Cancelled outcomes; the fake engine simulates it | kyubi-command-inbox, kyubi-adapter-contract (InboxCommand), kyubi-engine-api, kyubi-front-door, kyubi-role-screen front_door_writes, kyubi-screen-reads, kyubi-gateway (current policy) e03d9c15 |
-| Writes screen: Approve and write / Refuse per waiting request (approvers), Ask for a value (requesters) with the point's limits shown and checked as you type, replace on purpose; one primary action (a fault banner's comes first) | web features/site/Writes, api client/types/decode, strings, styles | step 3c |
-| Rule suggestions through the same queue | native-write-suggest (new package), kyubi-sink-process ledger (moved from native-notify) | step 3d |
-| Written and reached: Reached / NotReached sealed after the read-back, alarm when configured; outcomes on the screen | kyubi-command-contract, kyubi-command settle, kyubi-gateway, kyubi-config, screen reads, web | step 5 |
+| Approval is not sending: queue per point in approval order, refuse, busy or replace, sealed cancellation (expired, replaced, restarted, rechecked) | kyubi-command `approval_queue` (incl. 32 concurrent requests and dispatches) | 85d82d36 |
+| Gateway end to end: broker, installed Sparkplug package, the test as device; every hostile case; exactly three writes reach the device | kyubi-gateway `write_path` | 4ec48148, f228e1fc |
+| Writes screen reaches the gateway: folder intake package, writes port on the policy seen, requesters and approvers from the gateway | kyubi-command-inbox, kyubi-role-screen `writes` | e03d9c15 |
+| Writes screen: Approve and write, Refuse, Ask for a value | Vitest "Writes actions"; design-system.cy 22/22 | f228e1fc |
+| Rule suggestions through the same queue | native-write-suggest `suggest` | f228e1fc |
+| Written and reached: PV within tolerance in time, else not reached plus alarm | kyubi-command `after_the_read_back…`, `write_path` | f228e1fc |
+| Values beyond Int16 (every integer width, bool, f32, f64), exact read-back | contract `every_number_encoding_round_trips…`; driver value tests; OPC UA `simulator` (asyncua, `--ignored`) | caa421a2, this commit |
+| Tutorial | docs/tutorials/039-write-path.md | this commit |
 
-| What breaks | Test |
-| --- | --- |
-| Busy or replace; refuse is final; late approval cancelled; queue order; recheck before send; restart; 32 concurrent requests and dispatches | kyubi-command `approval_queue` |
-| Each hostile case through the real gateway process, installed Sparkplug write package and broker: written and read back; over the range; over the step; not writable; busy, replace; refuse; silent device (uncertain); approval expired while the point is busy (cancelled, never sent); approval unsent at a crash (cancelled at start); the same command after restart (same receipt); exactly two commands reached the device; the sealed log agrees | kyubi-gateway `write_path` |
-| Inbox: order kept, removed only once taken, crash hands over again, a bad, empty-actor or oversized file set aside, a half-written file ignored, a folder others can open or a relative one refused | kyubi-command-inbox |
-| Screen: approve and refuse send exactly the change seen; out-of-limit value and missing reason block Ask; replace only on purpose; engine refusal shown; gateway not running blocks approval | web SiteScreen.test "Writes actions" (Vitest); design-system.cy "asks for, approves and refuses writes" (Cypress, both themes, contrast, one primary) |
-| Rule suggestions: one request per action across redelivery and reopen; retracted, expired, unusable, other operations never handed over; no running gateway leaves the batch unconfirmed; settings refused | native-write-suggest tests/suggest |
-| Reached: before the send, out of tolerance or not Good is not reached; within tolerance is, once; none in time is not reached; through the gateway: w-1 reached, n-1 not reached with the alarm | kyubi-command `after_the_read_back…`, kyubi-gateway `write_path` |
-| Screen port: only requesters ask, only approvers approve or refuse; a changed policy; not writable; out of the type; empty reason; mismatched candidate; a review burned when used by another person; no inbox or no running gateway | kyubi-role-screen `writes` |
+Proof (rule 16): `python3 tools/affected.py --base origin/main` at caa421a2: 92 crates, 419 `test result: ok`, only the known Windows-only kyubi-base failure; its web check then found one `px` in the new styles (fixed, this commit), after which `tools/checks.py web` passes (Vitest 193, design-system 22/22). OPC UA simulator test run with asyncua: 1 passed.
+
+## Not covered (open)
+- Modbus TCP and openMAINT write profiles (later, per the brief).
+- PV pairing reads point data, not yet the model's SP→PV relation (decision 15).
+- The OPC UA simulator test needs Python with asyncua, so it is `#[ignore]`d by default.
+- The gateway runs one intake: screen inbox or MQTT, not both (decision 9).
