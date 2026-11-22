@@ -12,10 +12,13 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
 - **Motion** (app/motion.ts): the Ask panel slides in and out, dialogs rise in, over `--dur-base`
   with `--ease-ui`, transform and opacity only; reduced motion sets every duration to 0 and the
   panel then closes at once.
-- **Icons** (app/icons.tsx): Kyubi's own line set for the rail and the screens, one style: a 24
-  grid, round caps and joins, 1.25 px stroke at any size (non-scaling), 16 px inline and 20 px in
-  the rail (`--icon`, `--icon-rail`). Our own drawings, no third-party licence. Package icons stay
-  package data (AdapterIcon).
+- **Icon** (components/Icon.tsx, owner 2026-11-22): every icon on the screens, Lucide
+  (lucide-react 1.70.0, ISC, bundled) by name, 16 px (`--icon`) or 20 px in the rail
+  (`--icon-rail`), 1.5 px stroke at any size; no hand-drawn icon (tools/icons.test.ts). Package
+  icons stay package data (AdapterIcon), drawn in the same stroke.
+- **State** (components/State.tsx, owner 2026-11-22): `tone()` sets `data-tone` (fault, warn,
+  ok, selected) and app.css tints the part's ground; never a coloured border
+  (tools/states.test.ts, stylelint kyubi/edge-borders).
 - **NavRail**: the still frame (v27): 64px, icon + short label (Home, Site, Model, Rules,
   Decisions; Settings at the bottom); a count beside Decisions; the current screen marked in the
   selection tone; a screen not in this version is greyed, marked "soon" and opens nothing. Used: all.
@@ -88,8 +91,6 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   box), Settings (bundles).
 - **StepChain**: numbered boxes joined left to right (Starts when / Looks at / Does /
   Result). Used: Rules.
-- **DiscoveryStrip**: dashed strip with a found item and one action (New PLC found ...
-  Connect). Used: Sources; later Model (suggested from P&ID).
 - **StepList**: the set-up steps as one narrow list at the left of a full page, progress and
   summary in one (v27): a numbered dial mark per step, a tick (sage) and the chosen value once
   done, the current one marked (blued); done steps open to be changed. The current step alone
