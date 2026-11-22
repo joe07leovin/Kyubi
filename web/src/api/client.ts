@@ -4,6 +4,9 @@ import * as d from './decode';
 import type {
   SchemaChange,
   SchemaDraftView,
+  AskProvider,
+  AskSetupView,
+  UploadView,
   SchemaNamesView,
   SchemasView,
   SignalNamesView,
@@ -27,6 +30,9 @@ import type {
   FlowsView,
   KeptView,
   WritesView,
+  DocumentsView,
+  DocumentUpload,
+  DocumentUploaded,
   LearningView,
   LearningChange,
   WriteChange,
@@ -153,6 +159,24 @@ export class Client {
     return this.look({ operation: 'writes' }, d.writesView, signal);
   }
 
+  documents(search: string | null, limit: number, signal: AbortSignal | null = null): Promise<DocumentsView> {
+    return this.look({ operation: 'documents', search, limit }, d.documentsView, signal);
+  }
+
+  /** Confirm or decline a document version's findings, on the view they were shown on. */
+  /** The one upload flow: the file goes into the document store; filing is proposed on it. */
+  uploadDocument(upload: DocumentUpload): Promise<DocumentUploaded> {
+    return this.call('/v1/documents/upload', upload, (v) => d.decode(d.documentUploaded, v));
+  }
+
+  reviewDocument(view: string, version: string, confirmed: boolean): Promise<Review> {
+    return this.call(
+      '/v1/context/review',
+      { resource: 'model', candidate: { id: `documents.${confirmed ? 'confirm' : 'decline'}.${version}`, digest: view } },
+      (v) => d.decode(d.reviewResult, v),
+    );
+  }
+
   kept(signal: AbortSignal | null = null): Promise<KeptView> {
     return this.look({ operation: 'kept' }, d.keptView, signal);
   }
@@ -170,8 +194,9 @@ export class Client {
   }
 
   /** Ask: start drafting a rule from a sentence; the draft is this caller's job. */
-  askStart(sentence: string): Promise<JobHandle> {
-    return this.call('/v1/ask/start', { sentence }, (v) => d.decode(d.jobHandle, v));
+  askStart(sentence: string, attachments: readonly string[] = []): Promise<JobHandle> {
+    const body = attachments.length === 0 ? { sentence } : { sentence, attachments };
+    return this.call('/v1/ask/start', body, (v) => d.decode(d.jobHandle, v));
   }
 
   /** The draft as it stands: the cards so far, then checked or why not. */
@@ -212,6 +237,26 @@ export class Client {
 
   askFieldDraft(job: string, signal: AbortSignal | null = null): Promise<SchemaDraftView> {
     return this.call('/v1/set-up/ask/draft', { id: job }, (v) => d.decode(d.schemaDraftView, v), signal);
+  }
+
+  /** Which provider Ask uses, and why it cannot answer. */
+  askSetup(signal: AbortSignal | null = null): Promise<AskSetupView> {
+    return this.look({ operation: 'ask_setup' }, d.askSetupView, signal);
+  }
+
+  /** Review choosing Ask's provider on the view it was made on; a Claude key goes to the store only. */
+  reviewAskSetup(view: string, provider: AskProvider, key: string | null): Promise<Review> {
+    const body = key === null ? { view, provider } : { view, provider, key };
+    return this.call('/v1/ask/setup/review', body, (v) => d.decode(d.reviewResult, v));
+  }
+
+  applyAskSetup(review: Review): Promise<JobHandle> {
+    return this.call('/v1/ask/setup/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  /** Keep a text file for the document store; Ask can send it with a question. */
+  upload(name: string, mediaType: string, text: string): Promise<UploadView> {
+    return this.call('/v1/uploads', { name, media_type: mediaType, text }, (v) => d.decode(d.uploadView, v));
   }
 
   /** Draft a schema from a sentence; the draft is kept only when a person saves it. */

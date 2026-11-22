@@ -1,0 +1,147 @@
+//! DEXPI (Proteus XML): the structured, strongest source. Equipment with its class, instruments
+//! with what they sit on, and pipe connections from one item to another (through nozzles) become
+//! findings with the element they come from. Read with the shared bounded XML reader of the
+//! names readers (kyubi-names), never a second one.
+use crate::{Finding, Refused, Settings, Sure, refused};
+use kyubi_names::xml::Node;
+use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
+
+fn n(value: usize) -> NonZeroUsize {
+    NonZeroUsize::new(value).unwrap_or(NonZeroUsize::MIN)
+}
+
+/// The tag an item carries: `TagName` (DEXPI 1.3+), else `ComponentName`.
+fn tag(node: &Node) -> Option<&str> {
+    node.attr("TagName")
+        .or_else(|| node.attr("ComponentName"))
+        .filter(|t| !t.trim().is_empty())
+}
+
+fn finding(kind: &str, subject: &str, value: &str, place: &str) -> Finding {
+    Finding {
+        kind: kind.into(),
+        subject: subject.into(),
+        value: value.into(),
+        page: 0,
+        place: place.into(),
+        sure: Sure::High,
+        how: "dexpi".into(),
+    }
+}
+
+/// Read a DEXPI document's equipment, instruments and connections.
+///
+/// # Errors
+/// The document is not UTF-8, not well-formed XML, or beyond the XML bounds.
+pub fn read(bytes: &[u8], settings: &Settings) -> Result<Vec<Finding>, Refused> {
+    let text = std::str::from_utf8(bytes).map_err(|_| refused("a DEXPI file is UTF-8 XML"))?;
+    let limits = kyubi_names::Limits {
+        document_bytes: n(settings.document_bytes),
+        rows: n(settings.findings),
+        xml_depth: n(settings.xml_depth),
+        xml_nodes: n(settings.xml_nodes),
+        runtime_threads: NonZeroUsize::MIN,
+    };
+    let root = kyubi_names::xml::document(text, limits)
+        .map_err(|e| refused(format!("not a readable DEXPI file: {e:?}")))?;
+    if root.local() != "PlantModel" {
+        return Err(refused("a DEXPI file's root is PlantModel"));
+    }
+    // Every item with an ID, and the tagged item each ID belongs to (a nozzle is its equipment).
+    let mut owner: BTreeMap<String, String> = BTreeMap::new();
+    let mut findings = Vec::new();
+    walk(&root, None, &mut owner, &mut findings);
+    connections(&root, &owner, &mut findings);
+    Ok(findings)
+}
+
+fn walk(
+    node: &Node,
+    tagged: Option<&str>,
+    owner: &mut BTreeMap<String, String>,
+    findings: &mut Vec<Finding>,
+) {
+    let local = node.local();
+    let mut here = tagged.map(str::to_owned);
+    let is_item = matches!(
+        local,
+        "Equipment" | "ProcessInstrumentationFunction" | "PipingComponent"
+    );
+    if is_item && let Some(tag) = tag(node) {
+        let id = node.attr("ID").unwrap_or("");
+        let class = node.attr("ComponentClass").unwrap_or("").to_owned();
+        let kind = if local == "ProcessInstrumentationFunction" {
+            "instrument"
+        } else {
+            "machine"
+        };
+        findings.push(finding(kind, tag, &class, &format!("{local} {id}")));
+        if let Some(on) = tagged.filter(|_| local != "Equipment") {
+            findings.push(finding("on", tag, on, &format!("{local} {id}")));
+        }
+        here = Some(tag.to_owned());
+    }
+    if let (Some(id), Some(tag)) = (node.attr("ID"), here.as_deref()) {
+        owner.insert(id.to_owned(), tag.to_owned());
+    }
+    // An instrument names what it sits on through an Association to that item's ID.
+    if local == "Association"
+        && node
+            .attr("Type")
+            .is_some_and(|t| t.contains("located") || t.contains("measures"))
+        && let (Some(item), Some(tag)) = (node.attr("ItemID"), tagged)
+    {
+        owner
+            .entry(format!("assoc:{tag}"))
+            .or_insert_with(|| item.to_owned());
+    }
+    for child in &node.children {
+        walk(child, here.as_deref(), owner, findings);
+    }
+}
+
+fn connections(root: &Node, owner: &BTreeMap<String, String>, findings: &mut Vec<Finding>) {
+    fn each<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
+        if node.local() == "Connection" {
+            out.push(node);
+        }
+        for child in &node.children {
+            each(child, out);
+        }
+    }
+    let mut found = Vec::new();
+    each(root, &mut found);
+    for connection in found {
+        let (Some(from), Some(to)) = (
+            connection.attr("FromID").and_then(|id| owner.get(id)),
+            connection.attr("ToID").and_then(|id| owner.get(id)),
+        ) else {
+            continue;
+        };
+        if from != to {
+            let place = format!(
+                "Connection {} -> {}",
+                connection.attr("FromID").unwrap_or(""),
+                connection.attr("ToID").unwrap_or("")
+            );
+            findings.push(finding("connection", from, to, &place));
+        }
+    }
+    // Instruments associated with an item elsewhere in the file.
+    for (key, item) in owner.range("assoc:".to_owned()..) {
+        let Some(instrument) = key.strip_prefix("assoc:") else {
+            break;
+        };
+        if let Some(on) = owner.get(item)
+            && on != instrument
+        {
+            findings.push(finding(
+                "on",
+                instrument,
+                on,
+                &format!("Association {item}"),
+            ));
+        }
+    }
+}

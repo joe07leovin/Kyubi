@@ -31,7 +31,7 @@ const PACK: &[u8] = include_bytes!("../../../rules-packs/default/pack.json");
 
 /// The site's definitions log folder: beside the state store, as the mapping history is.
 pub(crate) fn dir(config: &Path) -> PathBuf {
-    kyubi_base::definitions_log::dir(config)
+    kyubi_collector::definitions_log::dir(config)
 }
 
 fn unavailable(error: impl std::fmt::Display) -> api::Error {
@@ -40,7 +40,7 @@ fn unavailable(error: impl std::fmt::Display) -> api::Error {
 }
 
 fn log(config: &Path) -> Result<(PathBuf, WalConfig), api::Error> {
-    let edge = kyubi_base::channels::Channels::load(config)
+    let edge = kyubi_collector::channels::Channels::load(config)
         .and_then(|c| c.edge_id(None))
         .map_err(unavailable)?;
     let dir = dir(config);
@@ -51,7 +51,7 @@ fn log(config: &Path) -> Result<(PathBuf, WalConfig), api::Error> {
             kind: LogKind::Definitions,
         },
         LogMode::Sealing,
-        Arc::new(kyubi_base::log_view::NoAlarms),
+        Arc::new(kyubi_collector::log_view::NoAlarms),
     )
     .build()
     .map_err(unavailable)?;
@@ -79,7 +79,7 @@ fn depth() -> usize {
 
 fn limits() -> Limits {
     Limits {
-        bytes: kyubi_base::settings::bootstrap()
+        bytes: kyubi_collector::settings::bootstrap()
             .runtime
             .runtime_input_max_bytes
             .get(),
@@ -164,7 +164,7 @@ impl Book {
     pub(crate) fn read(config: &Path) -> Result<Self, api::Error> {
         let (dir, wal) = log(config)?;
         let mut book = Self {
-            site: kyubi_base::channels::Channels::load(config)
+            site: kyubi_collector::channels::Channels::load(config)
                 .and_then(|c| c.edge_id(None))
                 .ok()
                 .and_then(|edge| crate::runtime::plans::site(edge.as_str())),
@@ -353,7 +353,7 @@ impl Book {
                 };
             }
         }
-        let site = kyubi_base::channels::Channels::load(config)
+        let site = kyubi_collector::channels::Channels::load(config)
             .and_then(|c| c.edge_id(None))
             .map(|e| e.to_string())
             .map_err(unavailable)?;
@@ -805,7 +805,7 @@ impl kyubi_base::role::RuleBook for Kept {
         change: &api::RuleChangeRequest,
         at_ms: i64,
     ) -> Result<(), api::Error> {
-        let _writing = kyubi_base::definitions_log::WRITING
+        let _writing = kyubi_collector::definitions_log::WRITING
             .lock()
             .map_err(|_| api::Error::Unavailable)?;
         let book = Book::read(config)?;
@@ -834,7 +834,7 @@ impl kyubi_base::role::RuleBook for Kept {
             .ok_or(api::Error::InvalidRequest)?
             .to_owned();
         let rule_id = RuleId::new(id.as_str()).map_err(|_| api::Error::InvalidRequest)?;
-        let _writing = kyubi_base::definitions_log::WRITING
+        let _writing = kyubi_collector::definitions_log::WRITING
             .lock()
             .map_err(|_| api::Error::Unavailable)?;
         let book = Book::read(config)?;

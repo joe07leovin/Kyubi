@@ -1,0 +1,31 @@
+[package]
+name = "kyubi-documents"
+description = "The document engine's read side: plant documents (DEXPI, datasheets and manuals as PDF text, logbooks, P&ID text layers) read into naming and model evidence with their page, as proposals a person confirms. Documents and findings are sealed under this crate's own record kinds. Pure: bytes in, findings out; bounded everywhere."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-core.workspace = true
+kyubi-ask.workspace = true
+kyubi-profiler.workspace = true
+kyubi-names.workspace = true
+kyubi-security.workspace = true
+kyubi-fs.workspace = true
+zeroize.workspace = true
+flate2.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+kyubi-core = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+async-trait.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

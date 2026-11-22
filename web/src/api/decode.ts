@@ -6,6 +6,9 @@ import type {
   NameGroupsView,
   NamePreview,
   UnknownName,
+  AskProvider,
+  AskSetupView,
+  UploadView,
   SchemaDraftView,
   SchemaName,
   SchemaNamesView,
@@ -38,7 +41,7 @@ import type {
   AdapterChoice,
   TemplateChoice,
   LearningView, LearningPackView, LearningKind, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
-  FlowsView, WritesView, WritablePoint, WaitingWrite, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  FlowsView, DocumentsView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -166,6 +169,7 @@ export const screenSettings = object<ScreenSettings>({
   refresh_ms: count,
   page_items: count,
   stale_after_ms: count,
+  change_wait_ms: count,
 });
 
 const sourceStates: readonly SourceState[] = ['up', 'stale', 'retrying', 'stopped', 'unknown'];
@@ -389,6 +393,24 @@ const chainCheck: Decoder<ChainCheck> = (value, path) => {
   }
 };
 
+export const documentUploaded = object<DocumentUploaded>({ version: text, name: text, kind: text, known: flag });
+
+export const documentsView = object<DocumentsView>({
+  documents: list(object<DocumentView>({
+    name: text, kind: text, version: text, versions: count, pages: count, bytes: count, at_ms: count, links: list(text), proposed: list(text),
+    findings: list(object<DocumentFindingView>({ kind: text, subject: text, value: text, page: count, place: text, sure: text, how: text })),
+    not_shown: count,
+    decision: nullable(object<DocumentDecisionView>({ confirmed: flag, by: text, at_ms: count })),
+    digest: text,
+  })),
+  not_shown: count,
+  passages: list(object<DocumentPassageView>({ name: text, version: text, page: count, text, score: count })),
+  refused: list(object<RefusedDocument>({ name: text, reason: text })),
+  model: text,
+  indexed: count,
+  index_bytes: count,
+});
+
 export const writesView = object<WritesView>({
   points: list(object<WritablePoint>({ alias: text, source: text, address: text, minimum: count, maximum: count, max_step: count, ttl_ms: count })),
   approvers: count,
@@ -543,3 +565,17 @@ export const schemasView = object<SchemasView>({ view: text, items: list(schemaS
 export const schemaNamesView = object<SchemaNamesView>({ schema: schemaSummary, text, page: page(object<SchemaName>({ name: text, signal: signalRef })) });
 export const signalNamesView = object<SignalNamesView>({ signal: signalRef, names: list(object({ schema: text, name: nullable(text) })) });
 export const schemaDraftView = object<SchemaDraftView>({ sentence: text, state: oneOf(askStates), text: nullable(text), provider: nullable(text), elapsed_ms: count, problem: nullable(text) });
+
+const askProviders: readonly AskProvider[] = ['off', 'claude', 'local', 'other'];
+export const askSetupView = object<AskSetupView>({
+  view: text,
+  provider: oneOf(askProviders),
+  ready: flag,
+  reason: nullable(text),
+  key_stored: flag,
+  owner_steps: list(text),
+  upload_bytes: count,
+  upload_types: list(text),
+  upload_per_question: count,
+});
+export const uploadView = object<UploadView>({ digest: text, name: text, media_type: text, bytes: count, by: text, at_ms: count });

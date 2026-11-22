@@ -21,7 +21,7 @@ spec:
         {{- include "kyubi.labels" . | nindent 8 }}
       {{- if .Values.settings }}
       annotations:
-        kyubi/settings-sha256: {{ .Values.settings | sha256sum }}
+        kyubi/settings-sha256: {{ printf "%s%v" .Values.settings .Values.settingsFiles | sha256sum }}
       {{- end }}
     spec:
       terminationGracePeriodSeconds: {{ .Values.stopSeconds }}
@@ -33,7 +33,16 @@ spec:
         - name: kyubi
           image: {{ include "kyubi.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if eq .Values.role "nexo" }}
+          # Nexo reads its own settings file; it keeps no plant settings of its own.
+          command: [{{ printf "%s/kyubi" .Values.places.program | quote }}]
+          args: ["nexo", "--settings", {{ printf "%s/kyubi.toml" .Values.places.settings | quote }}]
+          ports:
+            - name: link
+              containerPort: {{ .Values.nexo.port }}
+          {{- else }}
           args: ["run"]
+          {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -57,10 +66,16 @@ spec:
             {{- end }}
           {{- end }}
           livenessProbe: &probe
+            {{- if eq .Values.role "nexo" }}
+            # Nexo answers on its front door; `kyubi status` reads a plant log it does not have.
+            tcpSocket:
+              port: link
+            {{- else }}
             exec:
               command:
                 - {{ printf "%s/entrypoint.sh" .Values.places.program }}
                 - status
+            {{- end }}
             periodSeconds: {{ .Values.probes.periodSeconds }}
             timeoutSeconds: {{ .Values.probes.timeoutSeconds }}
             failureThreshold: {{ .Values.probes.failureThreshold }}

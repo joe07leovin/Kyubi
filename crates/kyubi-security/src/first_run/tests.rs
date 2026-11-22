@@ -217,7 +217,7 @@ fn sign_in_counts_wrong_tries_and_locks() {
 }
 
 #[test]
-fn a_recovery_key_asked_again_replaces_the_first() {
+fn a_recovery_key_asked_again_is_the_same_until_finish_and_a_restart_replaces_it() {
     let dir = tempfile::tempdir().unwrap();
     let keys = Arc::new(StoreKeys::with_rounds(
         dir.path().join("store"),
@@ -227,9 +227,51 @@ fn a_recovery_key_asked_again_replaces_the_first() {
     let code = run.new_code(NOW).unwrap();
     run.create_admin(&code, "Anna", PASSWORD, NOW).unwrap();
     let first = run.issue_recovery().unwrap();
-    let second = run.issue_recovery().unwrap();
+    // Asked again (another session, a reloaded page): the same key, still the one that opens.
+    let again = run.issue_recovery().unwrap();
+    assert_eq!(first.grouped(), again.grouped());
+    assert!(keys.check_recovery(&first.grouped()).unwrap());
+    // The key is only in memory: no file under the box's folder holds it.
+    for path in walk(dir.path()) {
+        let bytes = std::fs::read(&path).unwrap();
+        for form in [first.grouped(), first.grouped().replace('-', "")] {
+            assert!(
+                !bytes.windows(form.len()).any(|w| w == form.as_bytes()),
+                "{} holds the recovery key",
+                path.display()
+            );
+        }
+    }
+    // A restart forgets it: a new key is issued and the earlier one opens nothing.
+    drop(run);
+    let restarted = FirstRun::with_rounds(dir.path(), keys.clone(), NonZeroU32::MIN);
+    let second = restarted.issue_recovery().unwrap();
+    assert_ne!(first.grouped(), second.grouped());
     assert!(!keys.check_recovery(&first.grouped()).unwrap());
     assert!(keys.check_recovery(&second.grouped()).unwrap());
+    // Finished: none is handed out again.
+    restarted.finish(true).unwrap();
+    assert_eq!(
+        restarted.issue_recovery().unwrap_err(),
+        FirstRunError::Finished
+    );
+}
+
+/// Every file under `dir`.
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    let mut pending = vec![dir.to_owned()];
+    while let Some(next) = pending.pop() {
+        for entry in std::fs::read_dir(&next).unwrap().map(Result::unwrap) {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    found
 }
 
 #[test]
@@ -238,4 +280,67 @@ fn a_damaged_state_file_is_refused_not_read_as_new() {
     std::fs::write(dir.path().join(FILE), "{ not json").unwrap();
     assert_eq!(run.step().unwrap_err(), FirstRunError::Unavailable);
     assert_eq!(run.new_code(NOW).unwrap_err(), FirstRunError::Unavailable);
+}
+
+#[test]
+fn the_code_is_taken_with_or_without_its_dash_and_spaces() {
+    for typed in [
+        |c: &str| c.to_owned(),
+        |c: &str| c.replace('-', ""),
+        |c: &str| format!("  {} ", c.replace('-', " - ")),
+        |c: &str| c.replace('-', " "),
+    ] {
+        let (_dir, run) = first_run();
+        let code = run.new_code(NOW).unwrap();
+        run.create_admin(&typed(&code), "Anna", PASSWORD, NOW)
+            .unwrap();
+    }
+}
+
+#[test]
+fn a_wrongly_typed_code_counts_as_a_try_and_the_lock_is_unchanged() {
+    let (_dir, run) = first_run();
+    let code = run.new_code(NOW).unwrap();
+    let digits = code.replace('-', "");
+    let mut letters = digits.clone();
+    letters.replace_range(0..1, "a");
+    let wrong = [
+        format!("{digits}1"),
+        letters,
+        format!("{digits}.").replace('.', "/"),
+        "x".repeat(Policy::default().code_typed_bytes + 1),
+        if digits == "00000000" {
+            "11111111".into()
+        } else {
+            "00000000".into()
+        },
+    ];
+    for typed in &wrong {
+        assert_eq!(
+            run.create_admin(typed, "Anna", PASSWORD, NOW).unwrap_err(),
+            FirstRunError::WrongCode,
+            "{typed}"
+        );
+    }
+    // Five wrong tries: locked, as before.
+    assert_eq!(wrong.len() as u32, Policy::default().tries);
+    assert_eq!(
+        run.create_admin(&code, "Anna", PASSWORD, NOW + 1)
+            .unwrap_err(),
+        FirstRunError::Locked
+    );
+}
+
+#[test]
+fn a_code_waits_until_it_expires_or_the_admin_is_made() {
+    let (_dir, run) = first_run();
+    assert!(!run.code_waiting(NOW).unwrap());
+    let code = run.new_code(NOW).unwrap();
+    assert!(run.code_waiting(NOW).unwrap());
+    assert!(
+        !run.code_waiting(NOW + Policy::default().code_life_ms)
+            .unwrap()
+    );
+    run.create_admin(&code, "Anna", PASSWORD, NOW).unwrap();
+    assert!(!run.code_waiting(NOW).unwrap());
 }

@@ -1,0 +1,22 @@
+{{- if eq .Values.role "nexo" }}
+{{- if not .Values.settings }}
+{{- fail "role nexo needs its settings (central role, door.bind on nexo.port)" }}
+{{- end }}
+# The address the sites call. Sites only call out; Nexo never calls a site.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kyubi.name" . }}
+  labels:
+    {{- include "kyubi.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    app.kubernetes.io/name: {{ .Chart.Name }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: link
+      port: {{ .Values.service.port }}
+      targetPort: link
+      protocol: TCP
+{{- end }}

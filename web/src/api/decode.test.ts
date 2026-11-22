@@ -44,6 +44,10 @@ describe('the engine contract', () => {
     expect(flows.outputs[0]?.sends.targets[0]?.value).toBe('plant/cork');
     expect(contract.kept.map((k) => d.decode(d.keptView, k).check.state)).toEqual(['holds', 'broken', 'empty']);
     expect(d.decode(d.keptView, contract.kept[0]).head?.id).toBe(3);
+    const documents = d.decode(d.documentsView, contract.documents);
+    expect(documents.documents[0]?.findings[0]?.page).toBe(2);
+    expect(documents.passages[0]?.page).toBe(2);
+    expect(documents.documents[0]?.decision?.confirmed).toBe(true);
     const learning = d.decode(d.learningView, contract.learning);
     expect(learning.packs.map((p) => p.kind)).toEqual(['normal-range', 'relation-curve', 'linear']);
     expect(learning.packs[1]?.curve?.bins[0]).toEqual([10, 22, 40]);
@@ -58,6 +62,7 @@ describe('the engine contract', () => {
     const fake = fakeEngine({
       'look:screens': ok(contract.screens),
       'look:sources': ok(contract.sources),
+      'look:documents': ok(contract.documents),
       'look:readings': ok(contract.readings),
       'look:plant': ok(contract.plant), 'look:machines': ok(contract.machines),
       'look:unsure': ok(contract.unsure), 'look:measures': ok(contract.measures),
@@ -76,6 +81,7 @@ describe('the engine contract', () => {
     });
     const client = new Client('t', fake.fetcher);
     await client.screens();
+    expect((await client.documents('high temperature alarm', 1)).model).toBe('hashed-ngram');
     await client.sources();
     await client.readings({ after: '10', limit: 1 });
     await client.plant('n1', { after: null, limit: 1 });
@@ -107,6 +113,9 @@ describe('the engine contract', () => {
     await client.applyRule(ruled);
     expect(fake.calls[contract.queries.length + 4]?.body).toEqual(change);
     expect(fake.calls[contract.queries.length + 5]?.body).toEqual(contract.apply);
+    const decided = contract.document_change;
+    await client.reviewDocument(decided.candidate.digest, 'ab'.repeat(32), true);
+    expect(fake.calls[contract.queries.length + 6]?.body).toEqual(decided);
     const changes: RuleChange[] = [{ change: 'pause' }, { change: 'resume' }, { change: 'send', version: 2 }, { change: 'discard', version: 2 }, { change: 'restore', version: 1 }, { change: 'offer', sites: ['Dublin bottling'] }];
     expect(changes).toEqual(contract.rule_changes);
   });
@@ -177,5 +186,28 @@ describe('custom schemas in the engine contract', () => {
       await client.applySchema(review);
     }
     expect(fake.calls.slice(3).filter((c) => c.path === '/v1/schemas/review').map((c) => c.body)).toEqual(contract.schema_changes);
+  });
+});
+
+describe('Ask setup and uploads in the engine contract', () => {
+  it('decodes the setup and an upload and sends the engine own requests, never a key it was not given', async () => {
+    const setup = d.decode(d.askSetupView, contract.ask_setup);
+    expect([setup.provider, setup.ready, setup.reason]).toEqual(['off', false, 'No Ask provider is set up']);
+    expect(d.decode(d.uploadView, contract.upload).name).toBe('pumps.txt');
+    expect(() => d.decode(d.askSetupView, { ...contract.ask_setup, provider: 'gpt' })).toThrow(d.ShapeError);
+    const fake = fakeEngine({
+      'look:ask_setup': ok(contract.ask_setup),
+      '/v1/ask/setup/review': ok(contract.review),
+      '/v1/ask/setup/apply': ok(contract.job),
+      '/v1/uploads': ok(contract.upload),
+    });
+    const client = new Client('t', fake.fetcher);
+    await client.askSetup();
+    const review = await client.reviewAskSetup(setup.view, 'claude', null);
+    await client.applyAskSetup(review);
+    await client.upload('pumps.txt', 'text/plain', 'Pump 1 trips above 80 C.\n');
+    expect(fake.calls[0]?.body).toEqual({ operation: 'ask_setup' });
+    expect(fake.calls[1]?.body).toEqual(contract.ask_setup_change);
+    expect(fake.calls[3]?.body).toEqual(contract.upload_request);
   });
 });

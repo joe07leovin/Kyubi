@@ -22,6 +22,8 @@ export interface ScreenSettings {
   readonly refresh_ms: number;
   readonly page_items: number;
   readonly stale_after_ms: number;
+  /** How long a page waits for one change's job before it says the change did not finish. */
+  readonly change_wait_ms: number;
 }
 
 export type SourceState = 'up' | 'stale' | 'retrying' | 'stopped' | 'unknown';
@@ -278,12 +280,14 @@ export type LookQuery =
   | { readonly operation: 'flows' }
   | { readonly operation: 'kept' }
   | { readonly operation: 'writes' }
+  | { readonly operation: 'documents'; readonly search: string | null; readonly limit: number }
   | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
   | { readonly operation: 'rule'; readonly id: string }
   | { readonly operation: 'schemas' }
   | ({ readonly operation: 'schema'; readonly id: string } & PageRequest)
-  | { readonly operation: 'signal_names'; readonly signal: SignalRef };
+  | { readonly operation: 'signal_names'; readonly signal: SignalRef }
+  | { readonly operation: 'ask_setup' };
 
 export interface SchemaChoice {
   readonly id: string;
@@ -481,6 +485,16 @@ export type WriteChange =
   | { readonly change: 'approve'; readonly id: string }
   | { readonly change: 'refuse'; readonly id: string };
 
+/** Plant documents read into evidence (the document engine); a decision goes through Context. */
+export interface DocumentFindingView { readonly kind: string; readonly subject: string; readonly value: string; readonly page: number; readonly place: string; readonly sure: string; readonly how: string }
+export interface DocumentDecisionView { readonly confirmed: boolean; readonly by: string; readonly at_ms: number }
+export interface DocumentView { readonly name: string; readonly kind: string; readonly version: string; readonly versions: number; readonly pages: number; readonly bytes: number; readonly at_ms: number; readonly links: readonly string[]; readonly proposed: readonly string[]; readonly findings: readonly DocumentFindingView[]; readonly not_shown: number; readonly decision: DocumentDecisionView | null; readonly digest: string }
+/** One file for the one upload flow; `from` is where it was uploaded (`machine:P-101`). */
+export interface DocumentUpload { readonly name: string; readonly kind: string | null; readonly from: string | null; readonly content: string }
+export interface DocumentUploaded { readonly version: string; readonly name: string; readonly kind: string; readonly known: boolean }
+export interface DocumentPassageView { readonly name: string; readonly version: string; readonly page: number; readonly text: string; readonly score: number }
+export interface RefusedDocument { readonly name: string; readonly reason: string }
+export interface DocumentsView { readonly documents: readonly DocumentView[]; readonly not_shown: number; readonly passages: readonly DocumentPassageView[]; readonly refused: readonly RefusedDocument[]; readonly model: string; readonly indexed: number; readonly index_bytes: number }
 /** What the learning engine learned (crates/kyubi-learning): packs, ranges, curves, model versions. */
 export interface LearnedRange { readonly input: string; readonly state: number; readonly count: number; readonly mean: number; readonly spread: number; readonly low: number; readonly high: number }
 /** x, mean y, readings */
@@ -617,3 +631,29 @@ export interface SchemaNamesView { readonly schema: SchemaSummary; readonly text
 export interface SignalNamesView { readonly signal: SignalRef; readonly names: readonly { readonly schema: string; readonly name: string | null }[] }
 export type SchemaChange = { readonly change: 'put'; readonly text: string } | { readonly change: 'remove' };
 export interface SchemaDraftView { readonly sentence: string; readonly state: AskState; readonly text: string | null; readonly provider: string | null; readonly elapsed_ms: number; readonly problem: string | null }
+
+/** The provider Ask uses; `other` was set up by hand in site.toml and is shown, not changed here. */
+export type AskProvider = 'off' | 'claude' | 'local' | 'other';
+/** Ask's setup: the provider, whether Ask can be asked and why not, and the upload bounds. */
+export interface AskSetupView {
+  readonly view: string;
+  readonly provider: AskProvider;
+  readonly ready: boolean;
+  readonly reason: string | null;
+  /** A Claude key is kept in the engine's secret store; never the key. */
+  readonly key_stored: boolean;
+  /** Steps on this computer the engine does not take (starting a local model). */
+  readonly owner_steps: readonly string[];
+  readonly upload_bytes: number;
+  readonly upload_types: readonly string[];
+  readonly upload_per_question: number;
+}
+/** An upload as kept: by its SHA-256, with who sent it and when. */
+export interface UploadView {
+  readonly digest: string;
+  readonly name: string;
+  readonly media_type: string;
+  readonly bytes: number;
+  readonly by: string;
+  readonly at_ms: number;
+}

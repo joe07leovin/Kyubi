@@ -5,19 +5,23 @@
 // only the data it declared, for the signals and range the person chose.
 import { useEffect, useRef, useState } from 'react';
 import { useEngine } from '../app/engine';
+import { en } from '../strings/en';
 import type { Client } from '../api/client';
+import type { ReadingView } from '../api/types';
 import { CONTRACT, LIMITS, fromVisualiser, rateLimiter, type Manifest, type SignalLabel, type Take, type ToVisualiser } from './contract';
+import { after, every } from '../lib/timers';
 
 /** The design tokens a visualiser draws with: values from the page, never its own colours. */
 export const THEME_TOKENS = [
   '--bg-1', '--bg-2', '--bg-3', '--fg-1', '--fg-2', '--fg-3', '--edge-2', '--signal', '--gilt', '--sage', '--blued',
   '--cat-1', '--cat-2', '--cat-3', '--cat-4', '--cat-5', '--cat-6', '--cat-7',
+  // Type and space: a visualiser sets text and spacing with the screen's own tokens.
+  '--type-caption', '--type-label', '--font-data', '--weight-regular',
+  '--space-1', '--space-2', '--space-3', '--space-4', '--space-7', '--row', '--rule', '--focus', '--radius-sm',
 ] as const;
 
 /** How long a visualiser may take to say it is ready before the slot says it did not start. */
 const START_MS = 5000;
-/** Readings asked for per signal in a view, so the page holds them among other points. */
-const READINGS_PER_SIGNAL = 4;
 
 export interface View {
   readonly signals: readonly SignalLabel[];
@@ -33,14 +37,42 @@ function theme(): Record<string, string> {
 }
 
 /** The data for one take, from the engine, for this view only. */
-export async function load(client: Client, take: Take, view: View, signal: AbortSignal): Promise<unknown> {
+/** What a slot reads from the engine. */
+export type SlotReads = Pick<Client, 'readings' | 'trend'>;
+
+export async function load(client: SlotReads, take: Take, view: View, signal: AbortSignal, pageItems: number): Promise<unknown> {
   if (view.signals.length === 0) { return take === 'time_series' ? { series: [] } : { items: [] }; }
   if (take === 'time_series') {
     return client.trend({ signals: view.signals.map(({ source, address }) => ({ source, address })), from_ms: view.from_ms, to_ms: view.to_ms, points: view.points }, signal);
   }
-  const wanted = new Set(view.signals.map((s) => `${s.source}\u0000${s.address}`));
-  const readings = await client.readings({ after: null, limit: Math.max(1, view.signals.length * READINGS_PER_SIGNAL) }, signal);
-  return { items: readings.page.items.filter((r) => wanted.has(`${r.source ?? ''}\u0000${r.address ?? ''}`)) };
+  return { items: await latest(client, view.signals, pageItems, signal) };
+}
+
+/**
+ * The latest reading of each wanted signal: read per source, page by page, until every wanted
+ * address of that source is found or its pages end. A big plant's other points never crowd the
+ * wanted ones out of one site-wide page.
+ */
+async function latest(client: SlotReads, signals: readonly SignalLabel[], pageItems: number, signal: AbortSignal): Promise<ReadingView[]> {
+  const bySource = new Map<string, Set<string>>();
+  for (const { source, address } of signals) {
+    const addresses = bySource.get(source) ?? new Set<string>();
+    addresses.add(address);
+    bySource.set(source, addresses);
+  }
+  const found: ReadingView[] = [];
+  for (const [source, addresses] of bySource) {
+    const missing = new Set(addresses);
+    let after: string | null = null;
+    do {
+      const readings = await client.readings({ after, limit: Math.max(1, pageItems) }, signal, source);
+      for (const reading of readings.page.items) {
+        if (reading.source === source && reading.address !== null && missing.delete(reading.address)) { found.push(reading); }
+      }
+      after = readings.page.next;
+    } while (after !== null && missing.size > 0);
+  }
+  return found;
 }
 
 export function Slot({ manifest, view, label, unavailable }: { readonly manifest: Manifest; readonly view: View; readonly label: string; readonly unavailable: string }) {
@@ -49,11 +81,17 @@ export function Slot({ manifest, view, label, unavailable }: { readonly manifest
   const [ready, setReady] = useState<'starting' | 'ready' | 'failed'>('starting');
   const requests = useRef(new Map<number, Take>());
   const viewRef = useRef(view);
-  useEffect(() => { viewRef.current = view; }, [view]);
+  /** Aborts every load for the current view; replaced when the view changes. */
+  const viewLoads = useRef(new AbortController());
+  /** The number of the newest answer asked for, per request: an older answer is dropped. */
+  const asked = useRef(new Map<number, number>());
+  /** Requests with a load in flight: a refresh does not ask for them again. */
+  const inFlight = useRef(new Set<number>());
+  const answerRef = useRef<(request: number, take: Take) => void>(() => undefined);
 
   useEffect(() => {
     const allow = rateLimiter(LIMITS.messagesPerSecond);
-    const timer = window.setTimeout(() => { setReady((state) => state === 'starting' ? 'failed' : state); }, START_MS);
+    const stopStart = after(START_MS, () => { setReady((state) => state === 'starting' ? 'failed' : state); });
     const controller = new AbortController();
     const post = (message: ToVisualiser) => {
       // An opaque-origin frame can only be addressed with '*'; it is the frame's own window.
@@ -61,18 +99,25 @@ export function Slot({ manifest, view, label, unavailable }: { readonly manifest
     };
     const answer = (request: number, take: Take) => {
       const v = viewRef.current;
-      load(engine.client, take, v, controller.signal).then(
-        (data) => { post({ kyubi: CONTRACT, type: 'data', request, take, signals: v.signals, from_ms: take === 'time_series' ? v.from_ms : null, to_ms: take === 'time_series' ? v.to_ms : null, now_ms: engine.now(), data }); },
-        () => { if (!controller.signal.aborted) { post({ kyubi: CONTRACT, type: 'refused', request, reason: 'the engine did not answer' }); } },
-      );
+      const number = (asked.current.get(request) ?? 0) + 1;
+      asked.current.set(request, number);
+      inFlight.current.add(request);
+      const loads = viewLoads.current.signal;
+      const stopped = () => controller.signal.aborted || loads.aborted;
+      const current = () => !stopped() && asked.current.get(request) === number;
+      load(engine.client, take, v, AbortSignal.any([controller.signal, loads]), engine.settings.page_items).then(
+        (data) => { if (current()) { post({ kyubi: CONTRACT, type: 'data', request, take, signals: v.signals, from_ms: take === 'time_series' ? v.from_ms : null, to_ms: take === 'time_series' ? v.to_ms : null, now_ms: engine.now(), data }); } },
+        () => { if (current()) { post({ kyubi: CONTRACT, type: 'refused', request, reason: en.visualisers.noAnswer }); } },
+      ).finally(() => { if (asked.current.get(request) === number) { inFlight.current.delete(request); } });
     };
+    answerRef.current = answer;
     const listen = (event: MessageEvent) => {
       // Only this slot's frame, only an opaque origin, only within the rate.
       if (event.source !== frame.current?.contentWindow || event.origin !== 'null' || !allow()) { return; }
       const message = fromVisualiser(event.data, manifest);
       if (message === null) { return; }
       if (message.type === 'ready') {
-        window.clearTimeout(timer);
+        stopStart();
         setReady('ready');
         post({ kyubi: CONTRACT, type: 'init', theme: theme(), settings: Object.fromEntries(manifest.settings.map((s) => [s.id, s.default])) });
         return;
@@ -82,20 +127,19 @@ export function Slot({ manifest, view, label, unavailable }: { readonly manifest
     };
     window.addEventListener('message', listen);
     // Live: every refresh the last requests are answered again with fresh data.
-    const refresh = window.setInterval(() => { for (const [request, take] of requests.current) { answer(request, take); } }, engine.settings.refresh_ms);
-    return () => { controller.abort(); window.removeEventListener('message', listen); window.clearTimeout(timer); window.clearInterval(refresh); };
+    const stopRefresh = every(engine.settings.refresh_ms, () => { for (const [request, take] of requests.current) { if (!inFlight.current.has(request)) { answer(request, take); } } });
+    return () => { controller.abort(); window.removeEventListener('message', listen); stopStart(); stopRefresh(); };
   }, [engine, manifest]);
 
-  // A changed view (signals, range) is sent at once, not at the next refresh.
+  // A changed view (signals, range): the loads for the old view are aborted, and the new view is
+  // asked for at once, not at the next refresh.
   useEffect(() => {
-    const controller = new AbortController();
-    for (const [request, take] of requests.current) {
-      load(engine.client, take, view, controller.signal).then((data) => {
-        frame.current?.contentWindow?.postMessage({ kyubi: CONTRACT, type: 'data', request, take, signals: view.signals, from_ms: take === 'time_series' ? view.from_ms : null, to_ms: take === 'time_series' ? view.to_ms : null, now_ms: engine.now(), data } satisfies ToVisualiser, '*');
-      }, () => undefined);
-    }
-    return () => { controller.abort(); };
-  }, [engine, view]);
+    viewRef.current = view;
+    viewLoads.current.abort();
+    viewLoads.current = new AbortController();
+    inFlight.current.clear();
+    for (const [request, take] of requests.current) { answerRef.current(request, take); }
+  }, [view]);
 
   return (
     <div className="visualiser-slot" data-visualiser={manifest.id} data-state={ready}>

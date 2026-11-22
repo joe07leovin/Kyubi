@@ -53,7 +53,7 @@ fn config_in(dir: &Path) -> PathBuf {
 fn stored_prefill(dir: &Path) -> PathBuf {
     let config = config_in(dir);
     let file = dir.join("first.csv");
-    kyubi_base::mapping_export::run(
+    kyubi_base::commands::mapping_export::run(
         &config,
         &MappingExportArgs {
             device: None,
@@ -71,7 +71,7 @@ fn stored_prefill(dir: &Path) -> PathBuf {
 }
 
 fn import(config: &Path, file: &Path, by: &str) {
-    kyubi_base::mapping_import::run_with_clock(
+    kyubi_base::commands::mapping_import::run_with_clock(
         config,
         &MappingImportArgs {
             allow_unprotected: false,
@@ -189,13 +189,14 @@ fn run<F: std::future::Future>(test: F) -> F::Output {
 }
 
 fn mapping_bytes(config: &Path) -> Vec<u8> {
-    let held = kyubi_base::mapping_bundle::current(&kyubi_base::state::store(config)).unwrap();
+    let held =
+        kyubi_collector::mapping_bundle::current(&kyubi_collector::state::store(config)).unwrap();
     std::fs::read(held.mapping).unwrap()
 }
 
 fn history(config: &Path) -> Vec<Vec<u8>> {
-    let dir = kyubi_base::mapping_history::dir_beside(&kyubi_base::state::store(config));
-    let reader = kyubi_base::log_view::open(&dir, &Default::default()).unwrap();
+    let dir = kyubi_collector::mapping_history::dir_beside(&kyubi_collector::state::store(config));
+    let reader = kyubi_collector::log_view::open(&dir, &Default::default()).unwrap();
     reader
         .rows_since_blocking(None, kyubi_core::Limit::new(1000).unwrap())
         .unwrap()
@@ -218,8 +219,8 @@ fn closed_access(config: &Path, ports: Arc<Ports>) -> Vec<AccessAudit> {
 }
 
 fn access(config: &Path) -> Vec<AccessAudit> {
-    let dir = kyubi_base::state::dir(config).join("access-log");
-    let reader = kyubi_base::log_view::open(&dir, &Default::default()).unwrap();
+    let dir = kyubi_collector::state::dir(config).join("access-log");
+    let reader = kyubi_collector::log_view::open(&dir, &Default::default()).unwrap();
 
     reader
         .rows_since_blocking(None, kyubi_core::Limit::new(10_000).unwrap())
@@ -256,6 +257,7 @@ fn the_shared_contract_suite_runs_unchanged_against_the_real_engine() {
                 refresh_ms: screens.refresh_ms,
                 page_items: screens.page_items,
                 stale_after_ms: screens.stale_after_ms,
+                change_wait_ms: screens.change_wait_ms,
             }),
         },
         api::conformance::LookCase {
@@ -305,7 +307,7 @@ fn a_confirm_from_the_page_seals_the_same_bytes_as_the_same_confirm_from_the_wor
     });
 
     // The same answer typed into the exported workbook and imported under the same name.
-    let schema = kyubi_base::workspace::load(&book_config)
+    let schema = kyubi_collector::workspace::load(&book_config)
         .unwrap()
         .context
         .mapping_schema()
@@ -323,7 +325,7 @@ fn a_confirm_from_the_page_seals_the_same_bytes_as_the_same_confirm_from_the_wor
         .join(&Screens::load(&book_config).unwrap().change_file);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     let metadata = kyubi_context::mapping_revision::ExportMetadata {
-        base_digest: kyubi_base::mapping_commit::head_digest(&kyubi_base::state::store(
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
             &book_config,
         ))
         .unwrap(),
@@ -479,14 +481,14 @@ fn hostile_changes_are_refused_and_audited_and_nothing_changes() {
 }
 
 fn write_status(config: &Path, sources: serde_json::Value, at: i64) {
-    let state = kyubi_base::state::dir(config);
+    let state = kyubi_collector::state::dir(config);
     std::fs::create_dir_all(&state).unwrap();
     let snapshot = serde_json::json!({"version":1,"instance":1,"at_ms":at,"phase":"running",
         "sealed_values":0,"sealed_payload_bytes":0,"sealed_gaps":0,"values_rate":null,"payload_rate":null,
         "append_us":null,"worst_append_us":null,"append_failures":0,"storage":null,"raw_head":null,
         "decision":null,"sources":sources,"faces":[]});
     std::fs::write(
-        state.join(kyubi_base::operations::FILE),
+        state.join(kyubi_collector::operations::FILE),
         snapshot.to_string(),
     )
     .unwrap();
@@ -572,7 +574,7 @@ fn site_assignment_is_explicit_and_storage_keeps_its_own_capacity_and_observatio
     );
     std::fs::write(dir.path().join("screens.toml"), screens).unwrap();
     write_status(&config, serde_json::json!([]), AT);
-    let path = kyubi_base::state::dir(&config).join(kyubi_base::operations::FILE);
+    let path = kyubi_collector::state::dir(&config).join(kyubi_collector::operations::FILE);
     let mut status: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     status["storage"] = serde_json::json!({"at_ms":AT-1000,"wal_segment_bytes":1200,"total_bytes":1073741824,"free_bytes":1000000,"available_bytes":900000,"unavailable":null});
@@ -621,13 +623,13 @@ fn reading(i: usize, value: u16, quality: Option<QualityClass>) -> Record {
 }
 
 async fn seal(config: &Path, records: Vec<Record>) {
-    let dir = kyubi_base::log_view::log_dir(config, None);
+    let dir = kyubi_collector::log_view::log_dir(config, None);
     std::fs::create_dir_all(&dir).unwrap();
     let cfg = WalConfig::builder(
         &dir,
         LogId::raw(EdgeId::new("edge-test").unwrap()),
         LogMode::Sealing,
-        Arc::new(kyubi_base::log_view::NoAlarms),
+        Arc::new(kyubi_collector::log_view::NoAlarms),
     )
     .build()
     .unwrap();
@@ -672,7 +674,7 @@ fn latest_readings_show_value_quality_gap_and_the_meaning_once_mapped() {
     run(async {
         let ports = ports(&config);
         *ports.tracker.names.write().unwrap() =
-            Arc::new(kyubi_base::log_view::Names::with_meaning(
+            Arc::new(kyubi_collector::log_view::Names::with_meaning(
                 &channel(1),
                 "press-1/oil/temperature",
                 Some("degC"),
@@ -757,7 +759,7 @@ fn source_pages_filter_by_identity_before_applying_the_cursor() {
 fn machines_follow_the_selected_owner_level_and_parent_without_measure_leaves() {
     let dir = TempDir::new().unwrap();
     let config = config_in(dir.path());
-    let mut channels = kyubi_base::workspace::load(&config).unwrap();
+    let mut channels = kyubi_collector::workspace::load(&config).unwrap();
     channels.context.pack.owner_level = Some("company-owner".into());
     let parent = api::PlantNode {
         id: api::Name::new("place").unwrap(),
@@ -928,7 +930,7 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
     use kyubi_adapter_contract::{adapter::*, connection_setup::*, installed_sources::*};
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());
-    let mut channels = kyubi_base::workspace::load(&config).unwrap();
+    let mut channels = kyubi_collector::workspace::load(&config).unwrap();
     let artifact = dir.path().join("fixture.bin");
     std::fs::write(&artifact, b"metadata fixture, never executed").unwrap();
     let candidate = dir.path().join("candidate");
@@ -993,7 +995,7 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
     )
     .unwrap();
     let installed = kyubi_config::packages::qualification::install_candidate(
-        &kyubi_base::state::dir(&config),
+        &kyubi_collector::state::dir(&config),
         &candidate,
     )
     .unwrap();
@@ -1019,7 +1021,7 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
     let profiles = views::profiles(
         &config,
         &channels,
-        kyubi_base::settings::bootstrap().packages,
+        kyubi_collector::settings::bootstrap().packages,
         &HashMap::new(),
     )
     .unwrap();
@@ -1046,7 +1048,7 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
             views::profiles(
                 &config,
                 &channels,
-                kyubi_base::settings::bootstrap().packages,
+                kyubi_collector::settings::bootstrap().packages,
                 &HashMap::new()
             )
             .unwrap()["source-a"]
@@ -1076,7 +1078,7 @@ fn twenty_thousand_points_and_two_thousand_unsure_tags_stay_bounded_and_fast() {
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());
     // 2,000 unsure tags in the stored mapping.
-    let schema = kyubi_base::workspace::load(&config)
+    let schema = kyubi_collector::workspace::load(&config)
         .unwrap()
         .context
         .mapping_schema()
@@ -1092,8 +1094,10 @@ fn twenty_thousand_points_and_two_thousand_unsure_tags_stay_bounded_and_fast() {
     }
     let file = dir.path().join("many.csv");
     let metadata = kyubi_context::mapping_revision::ExportMetadata {
-        base_digest: kyubi_base::mapping_commit::head_digest(&kyubi_base::state::store(&config))
-            .unwrap(),
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
         captured_at: "2025-11-17T00:00:00Z".into(),
     };
     std::fs::write(
@@ -1481,7 +1485,8 @@ fn behaviour_names_tags_on_the_page_and_a_confirmation_carries_its_evidence() {
         )
         .unwrap();
         let mut out = Vec::new();
-        kyubi_base::behaviour::report(&config, Some(&key), &mut out, &Default::default()).unwrap();
+        kyubi_collector::behaviour::report(&config, Some(&key), &mut out, &Default::default())
+            .unwrap();
         let out = String::from_utf8(out).unwrap();
         assert!(out.contains("1600 sealed records read"), "{out}");
         assert!(out.contains("right 1, wrong 0, unknown 2"), "{out}");
@@ -1559,7 +1564,7 @@ fn with_no_pack_behaviour_says_nothing_and_everything_else_works_as_before() {
         assert!(spare.questions.is_empty());
         assert!(!spare.guess.iter().any(|c| c.column == "Measures"));
         let mut out = Vec::new();
-        kyubi_base::behaviour::report(&config, None, &mut out, &Default::default()).unwrap();
+        kyubi_collector::behaviour::report(&config, None, &mut out, &Default::default()).unwrap();
         let out = String::from_utf8(out).unwrap();
         assert!(out.contains("unknown (no_clue)"), "{out}");
     });
@@ -1665,8 +1670,8 @@ fn a_name_sent_back_for_a_new_look_keeps_sealing_its_readings_flagged_and_none_i
 
         // Nothing dropped, doubled or reordered across the three states: the sealed log holds
         // every reading once, in order, and still verifies.
-        let log = kyubi_base::log_view::log_dir(&config, None);
-        let sealed: Vec<i64> = kyubi_base::log_view::open(&log, &Default::default())
+        let log = kyubi_collector::log_view::log_dir(&config, None);
+        let sealed: Vec<i64> = kyubi_collector::log_view::open(&log, &Default::default())
             .unwrap()
             .rows_since_blocking(None, kyubi_core::Limit::new(1000).unwrap())
             .unwrap()
@@ -1680,10 +1685,16 @@ fn a_name_sent_back_for_a_new_look_keeps_sealing_its_readings_flagged_and_none_i
             .collect();
         assert_eq!(sealed, (0..300).map(at).collect::<Vec<_>>());
         let mut verified = Vec::new();
-        kyubi_base::log_view::verify_to(&log, &mut verified, &Default::default()).unwrap();
+        kyubi_collector::log_view::verify_to(
+            &log,
+            &mut verified,
+            &kyubi_collector::engine_ports::Quiet,
+            &Default::default(),
+        )
+        .unwrap();
         // And the value profiler read all of them too.
         let mut out = Vec::new();
-        kyubi_base::behaviour::report(&config, None, &mut out, &Default::default()).unwrap();
+        kyubi_collector::behaviour::report(&config, None, &mut out, &Default::default()).unwrap();
         assert!(
             String::from_utf8(out)
                 .unwrap()
@@ -1795,7 +1806,7 @@ fn writes_are_answered_from_the_gateway_settings_and_its_write_log_read_only() {
             &write_dir,
             LogId::write(EdgeId::new("edge-test").unwrap()),
             LogMode::Sealing,
-            Arc::new(kyubi_base::log_view::NoAlarms),
+            Arc::new(kyubi_collector::log_view::NoAlarms),
         )
         .build()
         .unwrap();
@@ -1998,10 +2009,285 @@ fn trend_history_is_answered_from_the_sealed_log_and_hostile_queries_are_refused
     });
 }
 
+#[path = "front_door_ask_setup_tests.rs"]
+mod ask_setup_tests;
 #[path = "front_door_rules_tests.rs"]
 mod rules;
 #[path = "front_door_schemas_tests.rs"]
 mod schemas;
+
+fn documents(ports: &Ports, search: Option<&str>) -> api::DocumentsView {
+    match ports
+        .look_now(
+            api::LookQuery::Documents {
+                search: search.map(str::to_owned),
+                limit: NonZeroUsize::new(50).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::Documents(view) => view,
+        _ => panic!("not a documents reply"),
+    }
+}
+
+fn documents_kept(ports: &Ports, count: usize) -> api::DocumentsView {
+    for _ in 0..600 {
+        let view = documents(ports, None);
+        if view.documents.len() >= count {
+            return view;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("the documents were not kept");
+}
+
+#[test]
+fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the_context_port() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/documents");
+    // Without data keys nothing is kept: documents are kept only encrypted.
+    let folder = dir.path().join("documents");
+    std::fs::create_dir_all(folder.join("dexpi")).unwrap();
+    std::fs::create_dir_all(folder.join("datasheets")).unwrap();
+    std::fs::copy(
+        fixtures.join("pumping-a1.dexpi.xml"),
+        folder.join("dexpi/pumping-a1.dexpi.xml"),
+    )
+    .unwrap();
+    {
+        let ports = ports(&config);
+        let mut view = documents(&ports, None);
+        for _ in 0..600 {
+            if !view.refused.is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+            view = documents(&ports, None);
+        }
+        assert!(view.documents.is_empty());
+        assert!(
+            view.refused[0].reason.contains("data keys"),
+            "{:?}",
+            view.refused
+        );
+    }
+    let keys = kyubi_collector::at_rest::keys(&config);
+    kyubi_security::keys::KeyProvider::issue_recovery(&keys).unwrap();
+    kyubi_security::keyring::KeyRing::open_or_create(
+        &kyubi_collector::at_rest::ring_file(&config),
+        &keys,
+        NonZeroUsize::new(1 << 20).unwrap(),
+        AT,
+    )
+    .unwrap();
+    std::fs::copy(
+        fixtures.join("p101-datasheet.pdf"),
+        folder.join("datasheets/p101-datasheet.pdf"),
+    )
+    .unwrap();
+    // The same bytes under another name are one version.
+    std::fs::copy(
+        fixtures.join("p101-datasheet.pdf"),
+        folder.join("datasheets/copy.pdf"),
+    )
+    .unwrap();
+    let version;
+    {
+        let ports = ports(&config);
+        let view = documents_kept(&ports, 2);
+        assert_eq!(view.documents.len(), 2, "{:?}", view.documents);
+        let sheet = view
+            .documents
+            .iter()
+            .find(|d| d.kind == "datasheet")
+            .unwrap();
+        version = sheet.version.clone();
+        assert!(
+            sheet
+                .findings
+                .iter()
+                .any(|f| f.kind == "alarm" && f.page == 2)
+        );
+        assert!(sheet.decision.is_none());
+        // Kept encrypted: the stored file does not hold the text.
+        let stored = std::fs::read(
+            dir.path()
+                .join("state/documents")
+                .join(format!("{version}.kyd")),
+        )
+        .unwrap();
+        assert!(!String::from_utf8_lossy(&stored).contains("Centrifugal"));
+        // Search through the Look names the page.
+        let found = documents(&ports, Some("when do alarms sound for high temperatures"));
+        assert_eq!(
+            (found.passages[0].version.as_str(), found.passages[0].page),
+            (version.as_str(), 2)
+        );
+        // Confirm through review and apply; a stale view is refused.
+        let who = person("engineer");
+        let change = |digest| api::ContextChange {
+            resource: api::ContextResource::Model,
+            candidate: api::Artifact {
+                id: api::Name::new(format!("documents.confirm.{version}")).unwrap(),
+                digest,
+            },
+            edit: None,
+        };
+        run(async {
+            let reviewed = review(&ports, &who, change(sheet.digest)).await.unwrap();
+            assert!(matches!(
+                apply(&ports, &who, reviewed).await,
+                Ok(api::Progress::Complete { .. })
+            ));
+            assert_eq!(
+                review(&ports, &who, change(sheet.digest)).await,
+                Err(api::Error::Conflict)
+            );
+        });
+        let decided = documents(&ports, None);
+        let sheet = decided
+            .documents
+            .iter()
+            .find(|d| d.version == version)
+            .unwrap();
+        assert_eq!(
+            sheet
+                .decision
+                .as_ref()
+                .map(|d| (d.confirmed, d.by.as_str())),
+            Some((true, "engineer"))
+        );
+    }
+    // A restart rebuilds the read side from the documents log and the index from the store.
+    let ports = ports(&config);
+    let view = documents(&ports, Some("when do alarms sound for high temperatures"));
+    assert_eq!(view.documents.len(), 2);
+    let sheet = view
+        .documents
+        .iter()
+        .find(|d| d.version == version)
+        .unwrap();
+    assert!(
+        sheet.decision.as_ref().is_some_and(|d| d.confirmed),
+        "{sheet:?}"
+    );
+    assert_eq!(view.passages[0].page, 2);
+}
+
+#[test]
+fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachments() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    let keys = kyubi_collector::at_rest::keys(&config);
+    kyubi_security::keys::KeyProvider::issue_recovery(&keys).unwrap();
+    kyubi_security::keyring::KeyRing::open_or_create(
+        &kyubi_collector::at_rest::ring_file(&config),
+        &keys,
+        NonZeroUsize::new(1 << 20).unwrap(),
+        AT,
+    )
+    .unwrap();
+    // The ask-setup lane's attachments: content-addressed by SHA-256 with an index of names;
+    // one is damaged (its bytes do not hash to its name).
+    let uploads = dir.path().join("state/uploads");
+    std::fs::create_dir_all(&uploads).unwrap();
+    let log = b"2026-11-21 06:10 P-101 tripped on high temperature\n".to_vec();
+    let digest = kyubi_documents::version(&log);
+    std::fs::write(uploads.join(&digest), &log).unwrap();
+    std::fs::write(uploads.join("ab".repeat(32)), b"not what its name says").unwrap();
+    std::fs::write(
+        uploads.join("index.jsonl"),
+        format!("{{\"digest\":\"{digest}\",\"name\":\"night shift.txt\",\"size\":51}}\n"),
+    )
+    .unwrap();
+    let ports = ports(&config);
+    let sheet = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/documents/p101-datasheet.pdf"),
+    )
+    .unwrap();
+    let upload = |name: &str, bytes: &[u8]| api::DocumentUpload {
+        name: name.into(),
+        kind: None,
+        from: None,
+        content: base64::engine::general_purpose::STANDARD.encode(bytes),
+    };
+    let who = person("engineer");
+    let taken = run(async {
+        // A name with a folder, or a file no reader takes, is refused; nothing is kept.
+        assert_eq!(
+            ports.upload(&who, upload("../escape.pdf", &sheet)).await,
+            Err(api::Error::InvalidRequest)
+        );
+        assert_eq!(
+            ports
+                .upload(&who, upload("photo.jpg", b"\xff\xd8\xff"))
+                .await,
+            Err(api::Error::InvalidRequest)
+        );
+        ports
+            .upload(&who, upload("pump p101.pdf", &sheet))
+            .await
+            .unwrap()
+    });
+    assert_eq!((taken.kind.as_str(), taken.known), ("datasheet", false));
+    let view = documents_kept(&ports, 2);
+    // The attachment is adopted by its digest under its indexed name; the damaged one is not.
+    let adopted = view.documents.iter().find(|d| d.version == digest).unwrap();
+    assert_eq!(
+        (adopted.name.as_str(), adopted.kind.as_str()),
+        ("night shift.txt", "logbook")
+    );
+    assert!(
+        view.refused
+            .iter()
+            .any(|r| r.reason.contains("do not match"))
+    );
+    // The same bytes again are known, not stored twice.
+    let again = run(async {
+        ports
+            .upload(&who, upload("again.pdf", &sheet))
+            .await
+            .unwrap()
+    });
+    assert!(again.known);
+    // Filing is proposed, and sealed only when a person confirms.
+    let document = view
+        .documents
+        .iter()
+        .find(|d| d.version == taken.version)
+        .unwrap();
+    assert!(document.proposed.contains(&"kind:datasheet".to_owned()));
+    assert!(document.links.is_empty());
+    let change = api::ContextChange {
+        resource: api::ContextResource::Model,
+        candidate: api::Artifact {
+            id: api::Name::new(format!("documents.confirm.{}", taken.version)).unwrap(),
+            digest: document.digest,
+        },
+        edit: None,
+    };
+    run(async {
+        let reviewed = review(&ports, &who, change).await.unwrap();
+        let applied = apply(&ports, &who, reviewed).await;
+        assert!(
+            matches!(applied, Ok(api::Progress::Complete { .. })),
+            "{applied:?}"
+        );
+    });
+    let filed = documents(&ports, None);
+    let document = filed
+        .documents
+        .iter()
+        .find(|d| d.version == taken.version)
+        .unwrap();
+    assert!(document.links.contains(&"kind:datasheet".to_owned()));
+    assert!(document.proposed.is_empty());
+}
 
 #[test]
 fn a_model_is_trained_approved_through_review_and_apply_and_used_only_then_and_kept_sealed() {
@@ -2306,9 +2592,10 @@ fn sure_names_are_accepted_together_exactly_as_shown_and_unknown_ones_wait_bigge
         );
         // Which tags it covered, sealed first; then the one mapping change that stores them.
         assert_eq!(history(&config).len(), before.len() + 2);
-        let dir = kyubi_base::mapping_history::dir_beside(&kyubi_base::state::store(&config));
+        let dir =
+            kyubi_collector::mapping_history::dir_beside(&kyubi_collector::state::store(&config));
         let owners: kyubi_core::KindOwners = std::sync::Arc::new(kyubi_context::owners());
-        let reader = kyubi_base::log_view::open(&dir, &owners).unwrap();
+        let reader = kyubi_collector::log_view::open(&dir, &owners).unwrap();
         let sealed = reader
             .rows_since_blocking(None, kyubi_core::Limit::new(1000).unwrap())
             .unwrap();

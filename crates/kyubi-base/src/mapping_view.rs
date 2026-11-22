@@ -31,8 +31,8 @@ impl Stored {
 
 /// The current stored mapping of this edge (its state folder); empty if none was imported.
 pub fn load(config: &Path) -> anyhow::Result<Stored> {
-    let store = crate::state::store(config);
-    let held = crate::mapping_bundle::current(&store)?;
+    let store = kyubi_collector::state::store(config);
+    let held = kyubi_collector::mapping_bundle::current(&store)?;
     let bytes = match std::fs::read(&held.mapping) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -40,7 +40,7 @@ pub fn load(config: &Path) -> anyhow::Result<Stored> {
         }
         Err(e) => return Err(e).with_context(|| format!("cannot read {}", held.mapping.display())),
     };
-    let schema = crate::workspace::load_for_edit(config)?
+    let schema = kyubi_collector::workspace::load_for_edit(config)?
         .context
         .mapping_schema()?;
     decode(&held.mapping, &schema, &bytes)

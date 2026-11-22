@@ -49,6 +49,24 @@
   "ask_sentence": {
     "sentence": "For each pump, flag seal temperature above 80 degrees Celsius"
   },
+  "ask_setup": {
+    "key_stored": false,
+    "owner_steps": [],
+    "provider": "off",
+    "ready": false,
+    "reason": "No Ask provider is set up",
+    "upload_bytes": 32768,
+    "upload_per_question": 4,
+    "upload_types": [
+      "text/plain",
+      "text/csv"
+    ],
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
+  "ask_setup_change": {
+    "provider": "claude",
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
   "change": {
     "candidate": {
       "digest": "abababababababababababababababababababababababababababababababab",
@@ -62,6 +80,82 @@
       }
     },
     "resource": "mapping"
+  },
+  "document_change": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "documents.confirm.abababababababababababababababababababababababababababababababab"
+    },
+    "resource": "model"
+  },
+  "document_upload": {
+    "content": "JVBERi0xLjc=",
+    "from": "machine:P-101",
+    "kind": null,
+    "name": "P-101 datasheet.pdf"
+  },
+  "document_uploaded": {
+    "kind": "datasheet",
+    "known": false,
+    "name": "P-101 datasheet.pdf",
+    "version": "abababababababababababababababababababababababababababababababab"
+  },
+  "documents": {
+    "documents": [
+      {
+        "at_ms": 1800000000000,
+        "bytes": 2048,
+        "decision": {
+          "at_ms": 1800000001000,
+          "by": "engineer",
+          "confirmed": true
+        },
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "findings": [
+          {
+            "how": "rules",
+            "kind": "alarm",
+            "page": 2,
+            "place": "line 5",
+            "subject": "P-101",
+            "sure": "medium",
+            "value": "high temperature 80 °C"
+          }
+        ],
+        "kind": "datasheet",
+        "links": [
+          "machine:P-101"
+        ],
+        "name": "p101-datasheet.pdf",
+        "not_shown": 0,
+        "pages": 2,
+        "proposed": [
+          "kind:datasheet",
+          "area:Pumping station"
+        ],
+        "version": "abababababababababababababababababababababababababababababababab",
+        "versions": 2
+      }
+    ],
+    "index_bytes": 26880,
+    "indexed": 14,
+    "model": "hashed-ngram",
+    "not_shown": 0,
+    "passages": [
+      {
+        "name": "p101-datasheet.pdf",
+        "page": 2,
+        "score": 412,
+        "text": "High temperature alarm at 80 °C",
+        "version": "abababababababababababababababababababababababababababababababab"
+      }
+    ],
+    "refused": [
+      {
+        "name": "scan.pdf",
+        "reason": "the PDF has no text layer (a scan); not read"
+      }
+    ]
   },
   "edits": [
     {
@@ -521,6 +615,11 @@
       "operation": "screens"
     },
     {
+      "limit": 1,
+      "operation": "documents",
+      "search": "high temperature alarm"
+    },
+    {
       "operation": "sources"
     },
     {
@@ -893,6 +992,7 @@
     "view": "abababababababababababababababababababababababababababababababab"
   },
   "screens": {
+    "change_wait_ms": 600000,
     "page_items": 100,
     "refresh_ms": 2000,
     "stale_after_ms": 15000
@@ -1536,6 +1636,19 @@
     },
     "total": 1,
     "view": "abababababababababababababababababababababababababababababababab"
+  },
+  "upload": {
+    "at_ms": 1800000000000,
+    "by": "anna",
+    "bytes": 25,
+    "digest": "abababababababababababababababababababababababababababababababab",
+    "media_type": "text/plain",
+    "name": "pumps.txt"
+  },
+  "upload_request": {
+    "media_type": "text/plain",
+    "name": "pumps.txt",
+    "text": "Pump 1 trips above 80 C.\n"
   },
   "viewer": {
     "person": "engineer",

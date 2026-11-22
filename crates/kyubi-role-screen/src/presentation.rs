@@ -32,6 +32,12 @@ struct File {
     icon: Vec<String>,
     #[serde(default)]
     tags: Vec<String>,
+    /// One plain line about the package (the first run's cards).
+    #[serde(default)]
+    description: Option<String>,
+    /// The install profiles (packaging roles) the first run ticks it for.
+    #[serde(default)]
+    suggested_for: Vec<String>,
     /// How the release packages the connector (tools/package_adapters.py); not shown.
     #[serde(default, rename = "packages")]
     _packages: Option<toml::Value>,
@@ -78,6 +84,8 @@ pub(crate) fn checked(
     let file = File {
         icon,
         tags,
+        description: None,
+        suggested_for: Vec::new(),
         _packages: None,
         _profile: None,
     };
@@ -105,6 +113,78 @@ pub(crate) fn checked(
         icon: file.icon,
         tags: file.tags,
     })
+}
+
+/// What the first run shows of a package that came with the program: its checked picture and
+/// tags, its one-line description and the profiles it is ticked for.
+pub(crate) struct Offer {
+    pub presentation: api::Presentation,
+    pub description: String,
+    pub suggested_for: Vec<String>,
+}
+
+/// One plain line: no control characters, at most `chars`.
+fn safe_line(text: &str, chars: usize) -> bool {
+    text.chars().count() <= chars && !text.chars().any(char::is_control)
+}
+
+/// Check a card file's text for the first run's offer; `Err` names why it is dropped.
+pub(crate) fn offer(
+    text: &str,
+    limits: Limits,
+    description_chars: NonZeroUsize,
+) -> Result<Offer, &'static str> {
+    if text.len() > limits.bytes.get() {
+        return Err("larger than card_bytes");
+    }
+    let file: File = toml::from_str(text).map_err(|_| "not a card file")?;
+    let description = file.description.unwrap_or_default();
+    if !safe_line(&description, description_chars.get()) {
+        return Err("the description is not one plain line within description_chars");
+    }
+    if file.suggested_for.iter().any(|p| {
+        p.is_empty()
+            || !p
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    }) {
+        return Err("suggested_for names something that is not a profile");
+    }
+    let suggested_for = file.suggested_for;
+    Ok(Offer {
+        presentation: checked(file.icon, file.tags, limits)?,
+        description,
+        suggested_for,
+    })
+}
+
+/// The card of a package folder that came with the program (not installed yet), read through
+/// its pinned inventory entry like an installed one.
+pub(crate) fn offer_in_folder(
+    package: &InstalledAdapter,
+    folder: &Path,
+    limits: Limits,
+    description_chars: NonZeroUsize,
+) -> Option<Offer> {
+    let path = package.manifest.data.get(KEY)?;
+    let file = package.manifest.files.iter().find(|f| &f.path == path)?;
+    let bytes = usize::try_from(file.bytes).ok()?;
+    let read = if bytes > limits.bytes.get() {
+        Err("larger than card_bytes")
+    } else {
+        kyubi_fs::PinnedText {
+            path: folder.join(path),
+            sha256: file.sha256.clone(),
+            bytes: NonZeroUsize::new(bytes)?,
+        }
+        .read()
+        .map_err(|_| "cannot be read as shipped")
+        .and_then(|text| offer(&text, limits, description_chars))
+    };
+    read.map_err(|why| {
+        tracing::warn!(package = %package.manifest.id, "the package's card is not shown: {why}");
+    })
+    .ok()
 }
 
 /// The package folder: the entry artifact's path without its own relative path.
@@ -179,7 +259,7 @@ pub(crate) fn all(
     limits: Limits,
 ) -> HashMap<String, api::Presentation> {
     let listed = kyubi_config::packages::DirectoryPackages::in_state(
-        &kyubi_base::state::dir(config),
+        &kyubi_collector::state::dir(config),
         packages,
     )
     .and_then(|repository| repository.artifacts());

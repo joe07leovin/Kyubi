@@ -40,7 +40,7 @@ Expect (your code differs):
 ```
 Front door settings written: try-box/front-door.toml
 Finish set-up in a browser on this computer:
-  http://127.0.0.1:9470/first-run
+  http://127.0.0.1:9470/#/first-run
 One-time code: 2222-3477
 ```
 
@@ -57,7 +57,7 @@ No sources yet: serving only the roles' services until one is set up.
 Web front door: http://127.0.0.1:9470/
 ```
 
-Open http://127.0.0.1:9470/first-run in a browser.
+Open http://127.0.0.1:9470/#/first-run in a browser.
 
 Every step has Kyubi's logo, the fox, and its name at the top. While Next is closed, the line beside it says
 what is still missing ("Still needs the one-time code, your name, ...").
