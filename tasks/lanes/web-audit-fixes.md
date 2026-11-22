@@ -30,16 +30,18 @@ Not here: engine changes beyond what an item needs; kyubi-core and the contract 
 `cd web && npx tsc --noEmit -p . && npm run -s lint && npx vitest run`; `python3 tools/affected.py`.
 
 ## Decisions taken as the safer option
-- Item 1: the key is issued on an explicit click, not by the engine handing back a pending key:
-  the engine would otherwise keep a recovery key's plain text in memory until the first run ends.
-  A reload of the whole page loses the key on screen; the next click makes a new key and the page
-  says the earlier one opens nothing (the engine already makes an earlier key useless).
+- Item 1 (reviewer's restated spec, overriding the click-only choice): the engine issues the key
+  once and hands out the same key until finish (another session, a reloaded page). Its plain text
+  is only in memory (zeroized), never written; dropped at finish and on restart, where a new key
+  is issued and the earlier one revoked. The page still asks on a click (no change from an
+  effect), and says the key stays the same until set-up ends.
 
 ## Result
 
 | Item | Commit | What |
 |---|---|---|
 | 1 | 0b9ea6c4 | recovery key made on a click, held by the first run; StrictMode test: one key, kept |
+| 1 (spec) | 83c61cb5 | engine: same key until finish, memory only, new key after restart; tests: second POST same key (also another session), 410 after finish, key in no file |
 | 2-3 | 4cebabd1 | latest readings per source, page by page; one load per request, stale dropped, aborted on view change |
 | 4 | d68ce910 | measures kept as typed, split on Done; stable row ids |
 | 5 | c3ea0fc1 | one useEngineChange (abort on close, deadline `change_wait_ms` = 600000 in screens.toml); timers.ts |
@@ -49,4 +51,5 @@ Not here: engine changes beyond what an item needs; kyubi-core and the contract 
 | 10 | 5162d004 | switch named by its rule, drag entries counted, typed query keys, writes wording |
 | 11 | 3c93238c | lint: no change sent from an effect, timers only via timers.ts, userEvent.type (13 older test files listed) |
 | Affected (13 crates, 401 s) | 3c93238c | fmt, clippy, architecture ok; tests: only `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked`; web: vitest 237 passed, only Cypress (cannot download here) |
+| Merge | 0425142d | origin/main-work/first-run-plugins-job (eda00ab8) merged; its missing connect words added, its poll pause through src/lib/timers.ts |
 | Not covered | | Cypress specs run on the laptop only; index keys stay on `react/no-array-index-key` (keys built from an index variable are not caught); 13 older test files still set values |
