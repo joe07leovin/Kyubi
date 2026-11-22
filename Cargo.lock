@@ -2594,6 +2594,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-formula"
+version = "0.1.0"
+dependencies = [
+ "kyubi-adapter-contract",
+ "kyubi-business",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-profiler",
+ "kyubi-rules-contract",
+ "kyubi-rules-engine",
+ "kyubi-rules-lang",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-front-door"
 version = "0.1.0"
 dependencies = [

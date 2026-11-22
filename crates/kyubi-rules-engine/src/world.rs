@@ -6,9 +6,9 @@ use crate::{
     plan::Plan,
 };
 use kyubi_context_contract::context_rows::Snapshot;
-use kyubi_core::{Envelope, LogId, Record, RecordRef, ScalarValue};
+use kyubi_core::{Envelope, LogId, Record, RecordRef};
 use kyubi_rules_contract::rules::{
-    AsOf, Finite, InputLineage, RulesRecord, TimeSource, Value, lineage_digest,
+    AsOf, InputLineage, RulesRecord, TimeSource, Value, lineage_digest,
 };
 use kyubi_rules_lang::pack::{Pack, Unit};
 use std::collections::{BTreeMap, BTreeSet};
@@ -137,20 +137,7 @@ impl World {
         };
         match envelope.record() {
             Record::RawPayload(raw) => {
-                let value = match raw.channel.encoding.decode_scalar(raw.payload.as_bytes()) {
-                    Some(ScalarValue::Signed(v)) => Value::Integer(v, String::new()),
-                    Some(ScalarValue::Unsigned(v)) => i64::try_from(v)
-                        .map(|v| Value::Integer(v, String::new()))
-                        .unwrap_or(Value::Unknown),
-                    Some(ScalarValue::Float32(v)) => Finite::new(f64::from(v))
-                        .map(|v| Value::Quantity(v, String::new()))
-                        .unwrap_or(Value::Unknown),
-                    Some(ScalarValue::Float64(v)) => Finite::new(v)
-                        .map(|v| Value::Quantity(v, String::new()))
-                        .unwrap_or(Value::Unknown),
-                    Some(ScalarValue::Boolean(v)) => Value::Bool(v),
-                    None => Value::Unknown,
-                };
+                let value = crate::history::project(raw);
                 let channel = raw.channel.id().to_string();
                 self.histories.entry(&channel).push(
                     log,

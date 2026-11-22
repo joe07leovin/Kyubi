@@ -38,6 +38,26 @@ pub struct Gap {
     /// Gap's clock bounds used only for backfill timestamp admission.
     pub clock_bounds: (i64, i64),
 }
+/// A raw reading's value as the evaluator sees it: integers exact, floats finite, flags as
+/// flags, no unit (the caller's binding gives it one); anything else is unknown.
+pub fn project(raw: &kyubi_core::RawReading) -> Value {
+    use kyubi_core::ScalarValue;
+    use kyubi_rules_contract::rules::Finite;
+    match raw.channel.encoding.decode_scalar(raw.payload.as_bytes()) {
+        Some(ScalarValue::Signed(v)) => Value::Integer(v, String::new()),
+        Some(ScalarValue::Unsigned(v)) => i64::try_from(v)
+            .map(|v| Value::Integer(v, String::new()))
+            .unwrap_or(Value::Unknown),
+        Some(ScalarValue::Float32(v)) => Finite::new(f64::from(v))
+            .map(|v| Value::Quantity(v, String::new()))
+            .unwrap_or(Value::Unknown),
+        Some(ScalarValue::Float64(v)) => Finite::new(v)
+            .map(|v| Value::Quantity(v, String::new()))
+            .unwrap_or(Value::Unknown),
+        Some(ScalarValue::Boolean(v)) => Value::Bool(v),
+        None => Value::Unknown,
+    }
+}
 /// One channel's history. Retention and capacity come from admission policy.
 #[derive(Debug, Clone, Default)]
 pub struct History {
@@ -123,14 +143,7 @@ impl History {
                         Quality::Good
                     },
                 };
-                if !backfill {
-                    for gap in &mut self.gaps {
-                        if gap.end.is_none() {
-                            gap.end = Some(at);
-                        }
-                    }
-                }
-                self.readings.push(Reading {
+                self.admit(Reading {
                     reference,
                     hash: *envelope.hash(),
                     at,
@@ -160,6 +173,18 @@ impl History {
             _ => return Err(Error::Kind),
         }
         Ok(())
+    }
+    /// Admit a reading projected from any sealed record (a business record's field as well as a
+    /// raw reading); an ordinary reading ends the open gaps. Capacity is the caller's check.
+    pub fn admit(&mut self, reading: Reading) {
+        if !reading.backfill {
+            for gap in &mut self.gaps {
+                if gap.end.is_none() {
+                    gap.end = Some(reading.at);
+                }
+            }
+        }
+        self.readings.push(reading);
     }
     /// Last reading by event time, with ties resolved by merged order. Holds never cross gaps.
     pub fn value(&self, at: i64, hold: i64, uncertain: bool) -> Evaluated {

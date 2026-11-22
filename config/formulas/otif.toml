@@ -1,0 +1,16 @@
+# Example KPI pack: deliveries on time and in full, per day, from business records. Bind
+# on_time and in_full to the yes/no fields of the delivery records (a JSON pointer each).
+edition = "otif-example-1"
+
+[inputs.on_time]
+title = "The delivery arrived on time (yes = 1)"
+
+[inputs.in_full]
+title = "The delivery was complete (yes = 1)"
+
+[[formula]]
+id = "otif"
+title = "On time in full: deliveries both on time and complete, over all deliveries"
+unit = "%"
+window = "1d"
+expression = "sum(on_time * in_full, window) / count(on_time, window)"
