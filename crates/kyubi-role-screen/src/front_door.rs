@@ -718,6 +718,8 @@ enum Work {
         id: String,
         put: Option<String>,
     },
+    /// Packages that came with the program, chosen on the packages view with this digest.
+    Packages { view: api::Digest, ids: Vec<String> },
     /// Ask's provider, chosen on the site settings with this digest; the key is held only until
     /// the change is applied or expires.
     AskSetup {
@@ -802,6 +804,8 @@ pub(crate) struct Ports {
     presentations: crate::presentation::Cache,
     /// One writer of the uploads folder at a time.
     uploads: Mutex<()>,
+    /// The packages that came with the program and the last install of some.
+    packages: packages_port::Packages,
 }
 
 impl Ports {
@@ -899,6 +903,7 @@ impl Ports {
             rule_book: Mutex::new(kyubi_base::role::rule_book().ok()),
             presentations: crate::presentation::Cache::default(),
             uploads: Mutex::new(()),
+            packages: packages_port::Packages::default(),
         });
         // Prepare the stored mapping once off the request path, so the first screen to open
         // does not pay for reading and checking every row. A request that arrives earlier
@@ -928,6 +933,7 @@ impl Ports {
             move_data: None,
             schemas: Some(self.clone()),
             ask_setup: Some(self.clone()),
+            packages: Some(self.clone()),
             ask_uploads: Some(self.clone()),
             ask_schemas: None,
             ask_field: None,
@@ -1897,6 +1903,7 @@ impl Ports {
                 .map(|(view, draft)| R::SetupDraft(api::SetupDraftView { view, draft })),
             Q::SetupChoices {} => self.setup_choices(budget).map(R::SetupChoices),
             Q::AskSetup {} => self.ask_setup_view().map(R::AskSetup),
+            Q::Packages {} => self.packages_view().map(R::Packages),
             Q::Schemas {} => self.schemas_view().map(R::Schemas),
             Q::Schema { id, after, limit } => self
                 .schema_names(id.as_str(), after.as_deref(), limit)
@@ -2621,6 +2628,8 @@ mod setup;
 mod ask_setup_port;
 #[path = "front_door_learning_port.rs"]
 mod learning_port;
+#[path = "front_door_packages.rs"]
+mod packages_port;
 #[path = "front_door_rules.rs"]
 mod rules;
 #[path = "front_door_schemas.rs"]

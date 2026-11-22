@@ -189,6 +189,26 @@ describe('custom schemas in the engine contract', () => {
   });
 });
 
+describe('Packages that came with Kyubi in the engine contract', () => {
+  it('decodes the cards and each result, and sends the install on the view it was chosen on', async () => {
+    const view = d.decode(d.packagesView, contract.packages);
+    expect(view.bundled.map((b) => [b.id, b.group, b.suggested, b.installed])).toEqual([['native-mqtt-in', 'plant', true, false]]);
+    expect(view.last).toEqual([{ id: 'native-opcua-in', result: 'failed', reason: 'does not match its pin' }]);
+    expect(() => d.decode(d.packagesView, { ...contract.packages, last: [{ id: 'x', result: 'maybe', reason: null }] })).toThrow(d.ShapeError);
+    const fake = fakeEngine({
+      'look:packages': ok(contract.packages),
+      '/v1/packages/review': ok(contract.review),
+      '/v1/packages/apply': ok(contract.job),
+    });
+    const client = new Client('t', fake.fetcher);
+    await client.packages();
+    const review = await client.reviewPackages(view.view, ['native-mqtt-in']);
+    await client.applyPackages(review);
+    expect(fake.calls[0]?.body).toEqual({ operation: 'packages' });
+    expect(fake.calls[1]?.body).toEqual(contract.packages_change);
+  });
+});
+
 describe('Ask setup and uploads in the engine contract', () => {
   it('decodes the setup and an upload and sends the engine own requests, never a key it was not given', async () => {
     const setup = d.decode(d.askSetupView, contract.ask_setup);

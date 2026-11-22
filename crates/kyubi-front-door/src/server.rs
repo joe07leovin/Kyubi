@@ -50,6 +50,9 @@ pub struct Engine {
     pub schemas: Option<Arc<dyn kyubi_engine_api::Schemas>>,
     /// Choosing Ask's provider (`/v1/ask/setup/*`), under the set-up group's rights.
     pub ask_setup: Option<Arc<dyn kyubi_engine_api::AskSetup>>,
+    /// Installing packages that came with the program (`/v1/packages/*`), under the set-up
+    /// group's rights.
+    pub packages: Option<Arc<dyn kyubi_engine_api::Packages>>,
     /// Bounded text uploads (`/v1/uploads`), kept for the document store; under the context
     /// group's rights.
     pub ask_uploads: Option<Arc<dyn kyubi_engine_api::AskUploads>>,
@@ -420,6 +423,8 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     match (path, method) {
         ("/v1/ask/setup/review", &Method::POST) => return Ok((Group::SetUp, Phase::Review)),
         ("/v1/ask/setup/apply", &Method::POST) => return Ok((Group::SetUp, Phase::Apply)),
+        ("/v1/packages/review", &Method::POST) => return Ok((Group::SetUp, Phase::Review)),
+        ("/v1/packages/apply", &Method::POST) => return Ok((Group::SetUp, Phase::Apply)),
         ("/v1/uploads", &Method::POST) => return Ok((Group::Context, Phase::Apply)),
         ("/v1/ask/start" | "/v1/ask/draft", &Method::POST) => {
             return Ok((Group::Context, Phase::Review));
@@ -842,6 +847,12 @@ async fn dispatch(
             .await
             .map(Reply::Upload);
     }
+    if path.starts_with("/v1/packages/") {
+        return change!(
+            shared.engine.packages,
+            decode::<kyubi_engine_api::PackagesChange>(&bytes)?
+        );
+    }
     if path.starts_with("/v1/ask/setup/") {
         return change!(
             shared.engine.ask_setup,
@@ -1007,6 +1018,21 @@ mod schema_routes {
             );
         }
         assert!(route("/v1/set-up/ask/keep", &Method::POST).is_err());
+    }
+
+    #[test]
+    fn installing_packages_is_set_up_review_then_apply() {
+        for (path, phase) in [
+            ("/v1/packages/review", Phase::Review),
+            ("/v1/packages/apply", Phase::Apply),
+        ] {
+            assert_eq!(route(path, &Method::POST), Ok((Group::SetUp, phase)));
+            assert_eq!(route(path, &Method::GET), Err(Error::NotFound));
+        }
+        assert_eq!(
+            route("/v1/packages/inspect", &Method::POST),
+            Err(Error::NotFound)
+        );
     }
 
     #[test]
