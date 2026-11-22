@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { after } from './timers';
+import { after } from '../lib/timers';
 
 const MS_PER_S = 1000;
 

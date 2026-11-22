@@ -582,6 +582,10 @@ export const en = {
       loading: 'Reading the connectors…',
       go: 'Install and go on',
       goNone: 'Go on without installing',
+      notAll: 'Not every connector was installed. Each one says why below; add it later in Settings.',
+      results: 'What was installed',
+      outcome: { waiting: 'waiting', installed: 'installed', already_installed: 'already installed', refused: 'refused', failed: 'failed' },
+      goAnyway: 'Go on',
     },
     site: {
       title: 'Set up your first site',

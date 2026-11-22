@@ -190,6 +190,7 @@ describe('First run', () => {
     type(en.password.name, 'Anna');
     type(en.password.password, 'correct horse battery');
     fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
+    fireEvent.click(await screen.findByRole('button', { name: t.recovery.make }));
     await screen.findByText(KEY);
     fireEvent.click(screen.getByLabelText(t.recovery.stored));
     fireEvent.click(screen.getByRole('button', { name: t.next }));

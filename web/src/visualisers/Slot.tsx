@@ -9,7 +9,7 @@ import { en } from '../strings/en';
 import type { Client } from '../api/client';
 import type { ReadingView } from '../api/types';
 import { CONTRACT, LIMITS, fromVisualiser, rateLimiter, type Manifest, type SignalLabel, type Take, type ToVisualiser } from './contract';
-import { after, every } from '../app/timers';
+import { after, every } from '../lib/timers';
 
 /** The design tokens a visualiser draws with: values from the page, never its own colours. */
 export const THEME_TOKENS = [

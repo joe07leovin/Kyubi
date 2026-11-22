@@ -7,7 +7,7 @@ import { useUrlState } from './url';
 import { Refused, Unreachable, type Client } from '../api/client';
 import type { ErrorCode, ScreenSettings } from '../api/types';
 import { queryKeys } from '../api/queryKeys';
-import { after } from './timers';
+import { after } from '../lib/timers';
 
 export interface Engine {
   readonly client: Client;

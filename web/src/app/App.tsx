@@ -24,7 +24,7 @@ import { siteName, useSite } from './site';
 import { useDecisionCount } from './decisions';
 import { useLeaving } from './motion';
 import { icon, screenFor, screens } from './registry';
-import { after } from './timers';
+import { after } from '../lib/timers';
 
 const TOKEN_KEY = 'kyubi.front-door';
 

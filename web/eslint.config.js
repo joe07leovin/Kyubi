@@ -20,8 +20,8 @@ const always = [
     message: 'No POST from an effect: send a change from a person\'s action (an effect runs again on a remount).',
   },
 ];
-// Timers start in one module (src/app/timers.ts), where every wait can be stopped.
-const timersHere = { selector: "CallExpression[callee.name=/^set(Timeout|Interval)$/], CallExpression[callee.property.name=/^set(Timeout|Interval)$/]", message: 'Start timers through src/app/timers.ts (after, every, sleep).' };
+// Timers start in one module (src/lib/timers.ts), where every wait can be stopped.
+const timersHere = { selector: "CallExpression[callee.name=/^set(Timeout|Interval)$/], CallExpression[callee.property.name=/^set(Timeout|Interval)$/]", message: 'Start timers through src/lib/timers.ts (after, every, sleep).' };
 // Tests type as a person does (userEvent.type), not by setting the value. These files predate
 // the rule and are converted as they are next changed.
 const typedByValue = ['src/app/App.test.tsx', 'src/app/NameGroups.test.tsx', 'src/features/auth/FirstRun.test.tsx', 'src/features/decisions/DecisionsScreen.test.tsx', 'src/features/model/Drawings.test.tsx', 'src/features/model/ModelScreen.test.tsx', 'src/features/model/Schemas.test.tsx', 'src/features/rules/AskRule.test.tsx', 'src/features/settings/SettingsScreen.test.tsx', 'src/features/setup/ConnectionStep.test.tsx', 'src/features/setup/SetupScreen.test.tsx', 'src/features/site/SiteScreen.test.tsx', 'src/features/site/Trends.test.tsx'];
@@ -90,7 +90,7 @@ export default tseslint.config(
     rules: { 'no-restricted-syntax': ['error', ...always] },
   },
   {
-    files: ['src/app/timers.ts', '*.config.ts'],
+    files: ['src/lib/timers.ts', '*.config.ts'],
     rules: { 'no-restricted-syntax': ['error', ...always] },
   },
   {

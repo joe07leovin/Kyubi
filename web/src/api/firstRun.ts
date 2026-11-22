@@ -1,6 +1,7 @@
 // The first run of a box and password sign-in: the only calls made before a session exists.
 // Same origin; the browser keeps the session token only in this tab.
 import { Unreachable, type Fetch } from './client';
+import { after } from '../lib/timers';
 
 /** Where the first run is: a step of the wizard, finished, or not offered on this box. */
 /** Where the box is: in the wizard (admin, recovery), set up by it (finished), never set up by
@@ -185,7 +186,7 @@ function installJob(value: unknown): InstallJob {
 const JOB_POLL_MS = 500;
 const JOB_POLLS = 1200;
 
-const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+const pause = (ms: number) => new Promise<void>((resolve) => { after(ms, resolve); });
 
 /**
  * Install the ticked packages (only those). The front door answers at once with a job; it is

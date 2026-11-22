@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
 import { Refused, Unreachable, type Client } from '../api/client';
 import type { ErrorCode, JobHandle } from '../api/types';
 import { useEngine } from './engine';
-import { sleep } from './timers';
+import { sleep } from '../lib/timers';
 
 export type Outcome = { readonly kind: 'done' } | { readonly kind: 'refused'; readonly code: ErrorCode } | { readonly kind: 'unreachable' };
 

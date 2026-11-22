@@ -6,7 +6,7 @@ import type { JobHandle, SchemaDraftView } from '../api/types';
 import type { TextDraft } from '../components/InlineAsk';
 import { en } from '../strings/en';
 import { useEngine } from './engine';
-import { after } from './timers';
+import { after } from '../lib/timers';
 
 export interface DraftCalls {
   readonly start: (client: Client, sentence: string) => Promise<JobHandle>;
