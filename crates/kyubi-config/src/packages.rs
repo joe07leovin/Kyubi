@@ -45,6 +45,25 @@ struct Registry {
     packages: Vec<InstalledAdapter>,
 }
 
+/// Whether this box may install a package: the one place the installation key will decide.
+/// In 0.3 every bundled package is free ([`AllFree`]).
+pub trait Entitlement {
+    /// `Ok` when `package` (a manifest id) may be installed, else why not.
+    ///
+    /// # Errors
+    /// The package is not covered by this box's entitlement.
+    fn allows(&self, package: &str) -> Result<(), String>;
+}
+
+/// Every bundled package is free (release 0.3; no installation key yet).
+pub struct AllFree;
+
+impl Entitlement for AllFree {
+    fn allows(&self, _package: &str) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 /// Filesystem implementation of the package port. Budgets are captured by its owner.
 pub struct DirectoryPackages {
     root: PathBuf,
@@ -156,6 +175,26 @@ impl DirectoryPackages {
             each(id, result);
         }
         Ok(())
+    }
+
+    /// Unregister the installed package `id` (every version of it). Its stored object is kept,
+    /// so installing it again reconciles the same bytes; nothing is executed or deleted.
+    ///
+    /// # Errors
+    /// The registry cannot be read or written, or `id` is not installed.
+    pub fn unregister(&mut self, id: &str) -> Result<(), String> {
+        ensure_directory(&self.root)?;
+        let registry_path = self.root.join(REGISTRY);
+        let _lease = io(kyubi_fs::FileLease::acquire(&registry_path))?;
+        let (mut registry, _) = self.registry()?;
+        let before = registry.packages.len();
+        registry.packages.retain(|p| p.manifest.id != id);
+        if registry.packages.len() == before {
+            return Err(format!("{id} is not installed"));
+        }
+        let encoded = toml::to_string(&registry).map_err(|_| "Cannot encode package registry")?;
+        kyubi_fs::save_private(&registry_path, encoded.as_bytes())
+            .map_err(|e| format!("Cannot write package registry: {e}"))
     }
 
     /// The whole bundled catalogue admitted (every pin matches its package) before anything is
@@ -892,6 +931,16 @@ mod tests {
         assert_eq!(installed.len(), 1);
         assert_eq!(installed[0].manifest.id, first);
         assert_eq!(repository.installed().unwrap().len(), 1);
+        // Unticked again (the installer's Modify): unregistered, its object kept; installing it
+        // once more reconciles the same bytes. An id not installed is refused.
+        assert!(AllFree.allows(&first).is_ok());
+        repository.unregister(&first).unwrap();
+        assert!(repository.installed().unwrap().is_empty());
+        assert!(repository.unregister(&first).is_err());
+        let again = repository
+            .install_bundled_chosen(&catalog, &chosen)
+            .unwrap();
+        assert_eq!(again[0].digest, installed[0].digest);
     }
 
     #[test]
