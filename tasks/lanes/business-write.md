@@ -34,3 +34,17 @@ instances). No business write package, no pipe for one, no gateway or screen wir
 | openMAINT answers an error | rejected, with its status |
 | No answer after sending | uncertain; never resent |
 | The same request after a restart | the same receipt |
+
+## Reviewer's conditions (2026-11-22)
+Reuse the write path's queue, limits, two-person approval, expiry, exactly-once and read-back
+(no second approval system); one generic business write contract with vendors as data profiles
+(openMAINT first; Maximo, eMaint later as profiles, no vendor code path); "reached" for a work
+order = the system reports it created and the id is read back.
+
+## Design (decisions, the safer option)
+| # | Decision |
+| --- | --- |
+| 1 | A business write is a command like any other, on the same coordinator, queue and approval: its target is a business point (device = the business system, address = the profile's action, e.g. `open-work-order`, encoding JSON) and it carries its parameters (a bounded JSON object) sealed with the request. The existing `BusinessCoordinator` is not used (it would be a second approval system). |
+| 2 | Limits for a business point are data in the profile: which parameter fields an action takes, each field's kind and length; range and step do not apply. No device reading is needed before sending; the approval is checked against the parameters shown. |
+| 3 | The package answers "created" with the far side's id; the gateway seals it with the result. Read-back: the business reader's next record with that id seals `Reached` ("created, id read back"); none before the settle time seals `NotReached`. |
+| 4 | The business write package is the generic `native-http-json` (actions as data: method, path, body from the parameters, where the id is in the answer); openMAINT is its first profile; nothing names a vendor in code. |
