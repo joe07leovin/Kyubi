@@ -95,7 +95,7 @@ function AdminStep({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefined
   return (
     <Page step={1} title={t.admin.title} explain={t.admin.explain}>
       <form onSubmit={submit}>
-        <TextField id="first-run-code" label={t.admin.code} value={code} onChange={setCode} autoComplete="one-time-code" required />
+        <TextField id="first-run-code" label={t.admin.code} type="text" placeholder={t.admin.codeFormat} value={code} onChange={setCode} autoComplete="one-time-code" required />
         <p className="help">{t.admin.codeHelp}</p>
         <TextField id="first-run-name" label={t.admin.name} value={name} onChange={setName} autoComplete="username" required />
         <TextField id="first-run-password" label={t.admin.password} type="password" value={password} onChange={setPassword} autoComplete="new-password" error={short ? t.admin.passwordHelp : null} required />

@@ -19,6 +19,8 @@ use subtle::ConstantTimeEq as _;
 
 const FILE: &str = "first-run.json";
 const CODE_DIGITS: u32 = 8;
+/// Longest typed code taken (the printed form with spaces around it); longer is refused unread.
+const CODE_TYPED_BYTES: usize = 32;
 const CODE_LIFE_MS: i64 = 24 * 60 * 60 * 1000;
 const TRIES: u32 = 5;
 const TRY_WINDOW_MS: i64 = 10 * 60 * 1000;
@@ -178,6 +180,16 @@ fn random(bytes: &mut [u8]) -> Result<(), FirstRunError> {
     getrandom::fill(bytes).map_err(|_| FirstRunError::Unavailable)
 }
 
+/// A typed code without its spaces and dashes, if what is left is exactly the code's digits.
+fn normal_code(typed: &str) -> Option<String> {
+    if typed.len() > CODE_TYPED_BYTES {
+        return None;
+    }
+    let digits: String = typed.chars().filter(|c| !matches!(c, ' ' | '-')).collect();
+    (digits.len() == CODE_DIGITS as usize && digits.bytes().all(|b| b.is_ascii_digit()))
+        .then_some(digits)
+}
+
 fn code_hash(salt: &[u8], code: &str) -> [u8; 32] {
     let digits: String = code.chars().filter(char::is_ascii_digit).collect();
     let mut hash = Sha256::new();
@@ -298,6 +310,17 @@ impl FirstRun {
         })
     }
 
+    /// Whether a one-time code is waiting and has not expired (the first admin not yet made).
+    ///
+    /// # Errors
+    /// The state cannot be read.
+    pub fn code_waiting(&self, now_ms: i64) -> Result<bool, FirstRunError> {
+        let state = self.load()?;
+        Ok(!state.finished
+            && state.admin.is_none()
+            && state.code.is_some_and(|code| now_ms < code.expires_ms))
+    }
+
     /// A new one-time code (`4821-7736`), replacing any earlier one; the wrong tries start again.
     ///
     /// # Errors
@@ -354,8 +377,13 @@ impl FirstRun {
             }
             let salt = unhex(&waiting.salt).ok_or(FirstRunError::Unavailable)?;
             let kept = unhex(&waiting.hash).ok_or(FirstRunError::Unavailable)?;
-            let typed = code.len() <= 32 && code.chars().filter(char::is_ascii_digit).count() == 8;
-            if !typed || !bool::from(code_hash(&salt, code).ct_eq(kept.as_slice())) {
+            // Typed as printed (`4821-7736`), or without the dash, or with spaces: the same code.
+            let code = normal_code(code);
+            if code.is_none()
+                || !bool::from(
+                    code_hash(&salt, code.as_deref().unwrap_or("")).ct_eq(kept.as_slice()),
+                )
+            {
                 state.tries.wrong(now_ms);
                 return Err(FirstRunError::WrongCode);
             }

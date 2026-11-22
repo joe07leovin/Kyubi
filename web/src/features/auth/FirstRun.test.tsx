@@ -183,6 +183,34 @@ describe('First run', () => {
     expect(fake.calls.at(-1)?.token).toBe(`Bearer ${TOKEN}`);
   });
 
+  it('takes the one-time code in a plain visible field, with its printed format', async () => {
+    box({ '/v1/first-run': ok({ step: 'admin', code_required: true }) });
+    const field = await screen.findByLabelText(t.admin.code);
+    expect(field.getAttribute('type')).toBe('text');
+    expect(field.getAttribute('autocomplete')).toBe('one-time-code');
+    expect(field.getAttribute('placeholder')).toBe(t.admin.codeFormat);
+  });
+
+  it('while the service starts it says so and asks again, never offering the token login', async () => {
+    let answers = 0;
+    box({
+      '/v1/first-run': () => {
+        answers += 1;
+        return answers < 2 ? { status: 503, body: { error: 'unavailable', message: '' } } : { status: 200, body: { step: 'admin', code_required: true } };
+      },
+    });
+    expect(await screen.findByRole('heading', { name: t.starting })).toBeTruthy();
+    expect(screen.queryByLabelText(en.login.token)).toBeNull();
+    expect(await screen.findByRole('heading', { name: t.admin.title }, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByLabelText(en.login.token)).toBeNull();
+  });
+
+  it('no answer at all is a starting box too, not the token login', async () => {
+    box({ '/v1/first-run': () => 'unreachable' });
+    expect(await screen.findByRole('heading', { name: t.starting })).toBeTruthy();
+    expect(screen.queryByLabelText(en.login.token)).toBeNull();
+  });
+
   it('offers the token login when the box was not set up in the browser', async () => {
     box({});
     expect(await screen.findByLabelText(en.login.token)).toBeTruthy();

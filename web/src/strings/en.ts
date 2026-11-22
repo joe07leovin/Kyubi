@@ -418,12 +418,15 @@ export const en = {
     logout: 'Log out',
   },
   firstRun: {
+    starting: 'Kyubi is starting',
+    startingExplain: 'This page goes on by itself as soon as Kyubi answers.',
     of: (step: number) => `${String(step)} of 3`,
     admin: {
       title: 'Make the first admin',
       explain: 'You can add more people later in Settings.',
       code: 'One-time code',
-      codeHelp: 'Printed when Kyubi was installed. A new one: kyubi first-run start.',
+      codeHelp: 'Printed when Kyubi was installed, as on the installer\'s last page. With or without the dash. A new one: kyubi first-run start.',
+      codeFormat: '1234-5678',
       name: 'Your name',
       password: 'Password',
       passwordHelp: 'At least 12 characters.',

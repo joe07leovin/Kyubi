@@ -78,6 +78,13 @@ impl Start for Prepared {
                 .admin_role
                 .is_some()
                 .then(|| Arc::new(first_run::first_run(&self.config)));
+            // The service makes the one-time code itself, under its own account, so the state
+            // it serves is always its own; the installers read it from the code file.
+            if let Some(wizard) = &wizard
+                && let Err(e) = first_run::offer_code(&self.config, wizard, self.settings.bind)
+            {
+                tracing::error!("the browser set-up has no one-time code: {e:#}");
+            }
             // Ask: rule drafts through the rules role's port, when this build carries it.
             let mut engine = ports.engine();
             engine.ask = Some(Arc::new(front_door_ask::AskJobs::new(

@@ -3,7 +3,9 @@
 import { Unreachable, type Fetch } from './client';
 
 /** Where the first run is: a step of the wizard, finished, or not offered on this box. */
-export type FirstRunState = 'admin' | 'recovery' | 'finished' | 'none';
+/** Where the box is: in the wizard (admin, recovery), set up by it (finished), never set up by
+ * it (none: this door serves no wizard), or not answering yet (starting: ask again). */
+export type FirstRunState = 'admin' | 'recovery' | 'finished' | 'none' | 'starting';
 
 /** What the front door said no to, as its fixed word (wrong_code, locked, bad_name, …). */
 export class FirstRunRefused extends Error {
@@ -20,6 +22,8 @@ export interface Signed {
 
 const OK = 200;
 const GONE = 410;
+const NOT_HERE = 404;
+const NOT_KNOWN = 501;
 
 const defaultFetch: Fetch = (input, init) => fetch(input, init);
 
@@ -68,12 +72,22 @@ async function ok(fetcher: Fetch, path: string, body: unknown, token: string | n
 }
 
 export async function firstRunState(fetcher: Fetch = defaultFetch): Promise<FirstRunState> {
-  const answer = await send(fetcher, 'GET', '/v1/first-run', null, null);
+  let answer;
+  try {
+    answer = await send(fetcher, 'GET', '/v1/first-run', null, null);
+  } catch {
+    // No answer at all: the service is still starting (or stopped); never the token login.
+    return 'starting';
+  }
   if (answer.status === GONE) {
     return 'finished';
   }
-  if (answer.status !== OK) {
+  // No wizard on this door (it does not serve the route, or does not know it): the token login.
+  if (answer.status === NOT_HERE || answer.status === NOT_KNOWN) {
     return 'none';
+  }
+  if (answer.status !== OK) {
+    return 'starting';
   }
   const step = field(answer.value, 'step');
   return step === 'recovery' ? 'recovery' : 'admin';

@@ -1,3 +1,4 @@
+import { Brand } from '../components/Brand';
 import { useEffect, useMemo, useState } from 'react';
 import { Client, type Fetch } from '../api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -43,6 +44,9 @@ function remember(token: string | null) {
   }
 }
 
+/** How often a starting box is asked again whether it answers (milliseconds). */
+const STARTING_RETRY_MS = 2000;
+
 const systemClock = () => Date.now();
 
 
@@ -61,10 +65,20 @@ export function App({ fetcher, now = systemClock }: AppProps) {
 
   useEffect(() => {
     let live = true;
-    firstRunState(fetcher)
-      .then((state) => { if (live) { setFirstRun(state); } })
-      .catch(() => { if (live) { setFirstRun('none'); } });
-    return () => { live = false; };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // While the service starts (no answer, or "unavailable"), ask again: a box in first run never
+    // falls back to the token login.
+    const ask = () => {
+      firstRunState(fetcher)
+        .then((state) => {
+          if (!live) { return; }
+          setFirstRun(state);
+          if (state === 'starting') { timer = setTimeout(ask, STARTING_RETRY_MS); }
+        })
+        .catch(() => { if (live) { setFirstRun('starting'); timer = setTimeout(ask, STARTING_RETRY_MS); } });
+    };
+    ask();
+    return () => { live = false; clearTimeout(timer); };
   }, [fetcher]);
 
 
@@ -101,6 +115,17 @@ export function App({ fetcher, now = systemClock }: AppProps) {
 
   if (engine === null && firstRun === 'checking') {
     return null;
+  }
+  if (engine === null && firstRun === 'starting') {
+    return (
+      <main className="login first-run">
+        <p className="brand-head"><Brand named /></p>
+        <section className="panel" aria-labelledby="starting-title">
+          <div className="panel-head"><h1 id="starting-title" className="h3">{en.firstRun.starting}</h1></div>
+          <div className="panel-body"><p className="help" role="status">{en.firstRun.startingExplain}</p></div>
+        </section>
+      </main>
+    );
   }
   if (engine === null && (firstRun === 'admin' || firstRun === 'recovery')) {
     return (
