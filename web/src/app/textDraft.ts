@@ -6,6 +6,7 @@ import type { JobHandle, SchemaDraftView } from '../api/types';
 import type { TextDraft } from '../components/InlineAsk';
 import { en } from '../strings/en';
 import { useEngine } from './engine';
+import { after } from '../lib/timers';
 
 export interface DraftCalls {
   readonly start: (client: Client, sentence: string) => Promise<JobHandle>;
@@ -23,7 +24,7 @@ export function useTextDraft(calls: DraftCalls, fill: (text: string) => void, wo
     run: (sentence) => {
       setBusy(true);
       setSaid(words.drafting);
-      const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
+      const wait = () => new Promise<void>((resolve) => { after(settings.refresh_ms, resolve); });
       void (async () => {
         try {
           const job = await calls.start(client, sentence);

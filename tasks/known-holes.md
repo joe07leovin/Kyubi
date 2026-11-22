@@ -29,8 +29,12 @@ proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 
 | 13 | Maths engine rows 4–5: AR poles, conservation | ⏳ |
 | 14 | Learning engine (normal range, curves, weights and biases) + Learning/Teach tabs | 🔄 merge pending |
 | 15 | Formula engine: any KPI as a data formula (OEE, OTIF… as packs) | 🔄 built, review pending |
+| 15b | Schema-formula link (owner 2026-11-22): schema computed fields pointing at formula results (per work unit / work centre / site); formula roll-up rules (from parts, never averaging percentages; by model groups; OTIF by order attributes); groups as a model feature; formula design screen (live values, why-breakdown, replay) | todo |
+| 15c | FUXA as the free greenfield SCADA pack (generator export + starter stack), Ignition for paying sites; generator under Model > Exports, approve-first publishing (owner 2026-11-22) | todo |
+| 15d | User-facing files in strict YAML (owner 2026-11-22): rules, schemas, formulas, grammars, packs as shown in Git and the SDK; one strict YAML subset (no anchors/aliases/tags); internal settings may stay TOML | todo |
 | 16 | Corrections reaching outputs; group confirm | ✅ |
 | 17 | Ask the data in plain words (SQL over read sides) | ⏳ |
+| 17b | Syntax engine: naming grammars as packs (ISA-5.1 first), FSM parser, infer from examples AND from standard documents, check/build/suggest; autocomplete (trie read side) in Ask, Rules and Set-up first, then all text fields; live diagnostics like an editor (red: invalid or not in the model, with "did you mean" quick fixes from the trie; amber: valid but not existing yet, kept only as a placeholder that waits and wakes when it appears; blue: units/style), the same checker for typed and Ask-drafted rules; ISA-88 switched on by batch evidence | ⏳ after R1, with item 11 |
 
 ## 4. Run safely and comply
 | # | Item | Status |
@@ -47,4 +51,5 @@ proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 
 | 23 | More write adapters (Modbus, openMAINT work orders) | ⏳ with item 5 |
 | 24 | Real-system tests: Ignition (Mac mini), Tulip (needs account), MySQL/SQL Server | ⏳ |
 | 25 | Kyubi OS desktop shell; LoRA for the small Ask model | 🅿 after the pilot |
+| 25b | Plugin SDK (owner 2026-11-22: "must"): one SDK for every plugin kind (adapters in/out/write, actions, visualisers, formula/grammar/model/learning/generator packs, document readers, Ask providers, scanners, later engines): `kyubi new <kind>` templates, docs, a contract test suite per kind, signing, sandbox limits; package feed/marketplace after. Ship a small core set; the rest installs from the feed | ⏳ after the pilot |
 | 26 | Licensing: signed offline licence file (per site/box; tiers; tag and adapter limits; premium adapters and packs as entitlements; yearly expiry, grace, never stops reading); Nexo/marketplace billing | ⏳ after the pilot |

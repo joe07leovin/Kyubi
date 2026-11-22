@@ -4,7 +4,7 @@
 //! on when reviewed and again when its job writes it, after its access record is sealed.
 use super::{Ports, Work};
 use async_trait::async_trait;
-use kyubi_base::output_schemas::{self, ChangeRefused};
+use kyubi_collector::output_schemas::{self, ChangeRefused};
 use kyubi_context::custom_schema::Signal;
 use kyubi_engine_api as api;
 use sha2::{Digest as _, Sha256};

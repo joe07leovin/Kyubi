@@ -360,9 +360,10 @@ pub fn package_path(value: &str) -> bool {
 }
 
 impl ResourceKind {
-    /// Kinds that read nothing, so declare no read capability.
+    /// Kinds that read no plant source, so declare no read capability: a destination, the
+    /// write side, and a scanner (it is handed a file's bytes).
     pub fn delivers_without_reading(self) -> bool {
-        matches!(self, Self::Sink | Self::Write | Self::Intake)
+        matches!(self, Self::Sink | Self::Write | Self::Intake | Self::Scan)
     }
 }
 

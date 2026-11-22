@@ -7,8 +7,8 @@ use std::path::Path;
 
 use anyhow::{Context as _, anyhow};
 
-use crate::channels::Channels;
-use crate::state::{MOVED, STORE};
+use kyubi_collector::channels::Channels;
+use kyubi_collector::state::{MOVED, STORE};
 
 /// What an export or import leaves in a state folder besides [`MOVED`]: the lock sidecar.
 fn known(name: &str) -> bool {

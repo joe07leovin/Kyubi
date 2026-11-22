@@ -41,8 +41,9 @@ function draw(canvas: HTMLCanvasElement, panel: Panel, from: number, to: number,
   const ph = height - PAD.top - PAD.bottom;
   const x = (t: number) => PAD.left + ((t - from) / (to - from)) * pw;
   const y = (v: number) => PAD.top + (1 - (v - lo) / (hi - lo)) * ph;
-  g.font = '11px system-ui, sans-serif';
-  g.fillStyle = token('--fg-3');
+  // The screen's caption type and secondary text colour (tokens the screen sent).
+  g.font = token('--type-caption') || g.font;
+  g.fillStyle = token('--fg-2');
   g.strokeStyle = token('--edge-2');
   g.lineWidth = 1;
   g.textAlign = 'right';
@@ -99,7 +100,7 @@ function PanelChart({ panel, from, to }: { readonly panel: Panel; readonly from:
   }, [panel, from, to, hover]);
   const readout = hover === null ? [] : panel.lines.map((line) => ({ line, bucket: nearest(line.buckets, hover) }));
   return (
-    <figure className="panel" aria-label={`${panel.lines.map((l) => l.label).join(', ')} from ${time(from, to - from)} to ${time(to, to - from)}`}>
+    <figure className="panel" aria-label={words.chart(panel.lines.map((l) => l.label).join(', '), time(from, to - from), time(to, to - from))}>
       <canvas
         ref={canvas}
         aria-hidden="true"
@@ -124,7 +125,7 @@ function PanelChart({ panel, from, to }: { readonly panel: Panel; readonly from:
   );
 }
 
-function Trend() {
+export function Trend() {
   const [data, setData] = useState<Data | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   useEffect(() => { connect(['time_series'], (d) => { setData(d); setRefused(null); }, setRefused); }, []);

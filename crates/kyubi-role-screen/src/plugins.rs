@@ -9,7 +9,7 @@ use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
 use kyubi_adapter_contract::adapter::ResourceKind;
-use kyubi_front_door::{PluginCard, Plugins};
+use kyubi_front_door::{Outcome, PluginCard, PluginResult, Plugins};
 
 use crate::presentation;
 
@@ -97,9 +97,10 @@ impl Bundled {
     }
 
     fn repository(&self) -> Result<kyubi_config::packages::DirectoryPackages, String> {
-        let policy = kyubi_base::settings::effective(&self.config).map_err(|e| format!("{e:#}"))?;
+        let policy =
+            kyubi_collector::settings::effective(&self.config).map_err(|e| format!("{e:#}"))?;
         kyubi_config::packages::DirectoryPackages::in_state(
-            &kyubi_base::state::dir(&self.config),
+            &kyubi_collector::state::dir(&self.config),
             policy.packages,
         )
     }
@@ -151,28 +152,69 @@ impl Plugins for Bundled {
             .collect())
     }
 
-    fn install(&self, ids: &[String]) -> Result<Vec<String>, String> {
-        // Only what is offered; one already installed is not installed again.
-        let offered = self.offer()?;
-        let chosen: BTreeSet<String> = ids.iter().cloned().collect();
-        if chosen.len() != ids.len() || !chosen.iter().all(|id| offered.iter().any(|o| &o.id == id))
-        {
-            return Err("a chosen package is not offered".into());
+    fn install(&self, ids: &[String], each: &mut dyn FnMut(PluginResult)) {
+        let result = |id: &str, result: Outcome, reason: Option<String>| PluginResult {
+            id: id.to_owned(),
+            result,
+            reason,
+        };
+        // Only what is offered, once each; one already installed is not installed again.
+        let offered = match self.offer() {
+            Ok(offered) => offered,
+            Err(e) => {
+                for id in ids {
+                    each(result(
+                        id,
+                        Outcome::Failed,
+                        Some(format!(
+                            "the packages that came with the program cannot be read: {e}"
+                        )),
+                    ));
+                }
+                return;
+            }
+        };
+        let mut new = Vec::new();
+        let mut seen = BTreeSet::new();
+        for id in ids {
+            match offered.iter().find(|o| &o.id == id) {
+                _ if !seen.insert(id.clone()) => {
+                    each(result(id, Outcome::Refused, Some("chosen twice".into())));
+                }
+                None => each(result(
+                    id,
+                    Outcome::Refused,
+                    Some("not one of the packages offered".into()),
+                )),
+                Some(card) if card.installed => each(result(id, Outcome::AlreadyInstalled, None)),
+                Some(_) => new.push(id.clone()),
+            }
         }
-        let new: BTreeSet<String> = offered
-            .iter()
-            .filter(|o| chosen.contains(&o.id) && !o.installed)
-            .map(|o| o.id.clone())
-            .collect();
         if new.is_empty() {
-            return Ok(Vec::new());
+            return;
         }
-        let installed = self
-            .repository()?
-            .install_bundled_chosen(&self.catalog, &new)
-            .inspect_err(|e| tracing::warn!("the chosen packages were not installed: {e}"))?;
-        tracing::info!(packages = ?new, "installed in the first run");
-        Ok(installed.into_iter().map(|p| p.manifest.id).collect())
+        let mut answered = BTreeSet::new();
+        let ran = self.repository().and_then(|mut repository| {
+            repository.install_bundled_each(&self.catalog, &new, &mut |id, installed| {
+                answered.insert(id.to_owned());
+                match installed {
+                    Ok(_) => {
+                        tracing::info!(package = id, "installed in the first run");
+                        each(result(id, Outcome::Installed, None));
+                    }
+                    Err(e) => {
+                        tracing::warn!(package = id, "not installed in the first run: {e}");
+                        each(result(id, Outcome::Failed, Some(e)));
+                    }
+                }
+            })
+        });
+        if let Err(e) = ran {
+            tracing::warn!("the chosen packages were not installed: {e}");
+            for id in new.iter().filter(|id| !answered.contains(*id)) {
+                each(result(id, Outcome::Failed, Some(e.clone())));
+            }
+        }
     }
 }
 
@@ -196,18 +238,38 @@ mod tests {
 
     /// A distribution folder beside a program: one reader package with its card, pinned.
     fn distribution(dir: &Path) -> PathBuf {
-        use kyubi_adapter_contract::{adapter::*, connection_setup::*};
+        distribution_of(dir, &["fixture-reader"])
+    }
+
+    /// A distribution folder with one native (program file) package per id, each with its card,
+    /// all pinned in one catalogue.
+    fn distribution_of(dir: &Path, ids: &[&str]) -> PathBuf {
         let adapters = dir.join("adapters");
         std::fs::create_dir_all(&adapters).unwrap();
-        let artifact = dir.join("reader.bin");
-        std::fs::write(&artifact, b"metadata fixture, never executed").unwrap();
-        let candidate = adapters.join("fixture-reader");
+        let mut catalog_text = String::from("version = 1\n");
+        for id in ids {
+            let digest = native_package(dir, &adapters, id);
+            catalog_text.push_str(&format!(
+                "\n[[packages]]\ndirectory = \"{id}\"\ndigest = \"{digest}\"\n"
+            ));
+        }
+        let catalog = adapters.join("catalog.toml");
+        std::fs::write(&catalog, catalog_text).unwrap();
+        catalog
+    }
+
+    /// One native package `id` in `adapters`; its pin.
+    fn native_package(dir: &Path, adapters: &Path, id: &str) -> String {
+        use kyubi_adapter_contract::{adapter::*, connection_setup::*};
+        let artifact = dir.join(format!("{id}.bin"));
+        std::fs::write(&artifact, format!("{id}: metadata fixture, never executed")).unwrap();
+        let candidate = adapters.join(id);
         kyubi_config::packages::qualification::native_candidate_with_data(
             &candidate,
             &artifact,
             |path, sha256, bytes| {
                 let setup = SetupAdapter {
-                    id: "fixture-reader".into(),
+                    id: id.to_owned(),
                     label: "Fixture reader".into(),
                     description: "Reads nothing".into(),
                     device_identity: vec![kyubi_adapter_contract::device_identity::Part {
@@ -255,18 +317,21 @@ mod tests {
             &[(presentation::KEY, CARD)],
         )
         .unwrap();
-        let digest: String =
-            sha2::Sha256::digest(std::fs::read(candidate.join("adapter.toml")).unwrap())
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect();
-        let catalog = adapters.join("catalog.toml");
-        std::fs::write(
-            &catalog,
-            format!("version = 1\n\n[[packages]]\ndirectory = \"fixture-reader\"\ndigest = \"{digest}\"\n"),
-        )
-        .unwrap();
-        catalog
+        kyubi_fs::hex::encode(&sha2::Sha256::digest(
+            std::fs::read(candidate.join("adapter.toml")).unwrap(),
+        ))
+    }
+
+    /// Every result `install` gives, in order.
+    fn results(bundled: &Bundled, ids: &[&str]) -> Vec<PluginResult> {
+        let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
+        let mut out = Vec::new();
+        bundled.install(&ids, &mut |r| out.push(r));
+        out
+    }
+
+    fn outcomes(results: &[PluginResult]) -> Vec<(&str, Outcome)> {
+        results.iter().map(|r| (r.id.as_str(), r.result)).collect()
     }
 
     fn config(dir: &Path) -> PathBuf {
@@ -318,32 +383,28 @@ mod tests {
             chars,
         );
         assert!(bundled.offer().unwrap()[0].ticked);
-        // Not offered: refused, nothing installed.
-        assert!(
-            bundled
-                .install(&["fixture-reader".into(), "other".into()])
-                .is_err()
-        );
-        assert!(
-            kyubi_base::adapter_settings::all_installed(&config)
-                .unwrap()
-                .is_empty()
+        // Not offered: refused with its reason; the offered one is still installed.
+        let first = results(&bundled, &["other", "fixture-reader"]);
+        assert_eq!(
+            outcomes(&first),
+            [
+                ("other", Outcome::Refused),
+                ("fixture-reader", Outcome::Installed)
+            ]
         );
         assert_eq!(
-            bundled.install(&["fixture-reader".into()]).unwrap(),
-            ["fixture-reader"]
+            first[0].reason.as_deref(),
+            Some("not one of the packages offered")
         );
         let after = bundled.offer().unwrap();
         assert!(after[0].installed && after[0].ticked);
         // Already installed: not installed again.
-        assert!(
-            bundled
-                .install(&["fixture-reader".into()])
-                .unwrap()
-                .is_empty()
+        assert_eq!(
+            outcomes(&results(&bundled, &["fixture-reader"])),
+            [("fixture-reader", Outcome::AlreadyInstalled)]
         );
         assert_eq!(
-            kyubi_base::adapter_settings::all_installed(&config)
+            kyubi_collector::adapter_settings::all_installed(&config)
                 .unwrap()
                 .len(),
             1
@@ -384,5 +445,44 @@ mod tests {
         }
         // A few, not all.
         assert!((1..=4).contains(&ticked), "{ticked}");
+    }
+
+    /// The reviewer's choice on the Windows installer: five packages, the program-file (native)
+    /// kind among them, plus one that is not offered; every one gets a result and the five are
+    /// installed, one by one, through the same pinned path.
+    #[test]
+    fn five_bundled_native_packages_are_installed_one_by_one_each_with_its_result() {
+        let dir = tempfile::tempdir().unwrap();
+        let five = [
+            "kyubi-mqtt-sparkplug",
+            "kyubi-opcua-native",
+            "native-timescaledb",
+            "native-postgres",
+            "native-http-json",
+        ];
+        let catalog = distribution_of(dir.path(), &five);
+        let config = config(dir.path());
+        let bundled = Bundled::at(
+            &config,
+            catalog,
+            Some("edge-screen".into()),
+            limits(),
+            NonZeroUsize::new(120).unwrap(),
+        );
+        let mut chosen = five.to_vec();
+        chosen.insert(2, "not-shipped");
+        let got = results(&bundled, &chosen);
+        assert_eq!(got.len(), 6, "one result each: {got:?}");
+        for r in &got {
+            if r.id == "not-shipped" {
+                assert_eq!(r.result, Outcome::Refused);
+                assert!(r.reason.is_some());
+            } else {
+                assert_eq!(r.result, Outcome::Installed, "{r:?}");
+            }
+        }
+        let installed = kyubi_collector::adapter_settings::all_installed(&config).unwrap();
+        assert_eq!(installed.len(), 5);
+        assert!(bundled.offer().unwrap().iter().all(|c| c.installed));
     }
 }

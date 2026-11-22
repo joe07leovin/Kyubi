@@ -155,6 +155,32 @@ pub fn spinner(
     bar
 }
 
+/// The engine's report on the terminal: styled when standard output is a terminal.
+pub struct Terminal;
+
+impl kyubi_collector::engine_ports::Report for Terminal {
+    fn paint(&self, tone: kyubi_collector::engine_ports::Tone, text: &str) -> String {
+        use kyubi_collector::engine_ports::Tone as T;
+        let tone = match tone {
+            T::Ok => Tone::Ok,
+            T::Warn => Tone::Warn,
+            T::Bad => Tone::Bad,
+            T::Bold => Tone::Bold,
+            T::Dim => Tone::Dim,
+        };
+        paint(Stream::Out, tone, text)
+    }
+    fn ok(&self, text: &str) -> String {
+        ok(Stream::Out, text)
+    }
+    fn line(&self, text: &str) {
+        use std::io::Write as _;
+        let mut out = std::io::stdout().lock();
+        // A closed terminal stops nothing: the engine keeps sealing.
+        let _ = writeln!(out, "{text}").and_then(|()| out.flush());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
