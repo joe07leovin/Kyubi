@@ -1,0 +1,91 @@
+# Maths engine, rows 4-5: AR poles, conservation balances
+Status: BRIEF
+
+Branch: main-work/maths-rows-4-5, from main. Never push to main.
+
+## Why
+Rows 1-3 (maths-engine.md) say what each reading and each window looks like. Two questions stay
+open (known-holes item 13; caas-invention-notes T09 names both as candidates needing agreed
+applicability): is a loop or machine losing its damping (a pole drifting toward the unit
+circle: oscillation onset, loss of stability), and do the plant's own balances hold (what flows
+in leaves or is stored)? Both must be sealed results that rules, screens and the engine bus can
+cite, with the sealed range they read.
+
+## Covers / does not cover
+Covers, CPU only, constant memory per tag or balance, limits in settings:
+4. AR poles: for each tag declared for it (the caller declares, as units and limits), a windowed
+   AR fit (least squares, order from settings) over `window` evenly spaced readings; the poles,
+   and from the dominant one its damping ratio and natural frequency; a `PoleVerdict` naming the
+   window's first and last record when the dominant pole is near (`near_radius`) or on or past
+   the unit circle, and once when it is back inside.
+5. Conservation: balances declared as data (`in`, `out` and `store` terms over tags, each with a
+   scale and the tag's unit), per time window (`window_ms`), aligned by reading time with a
+   settle time for late sources: residual = in - out - rate of store; a `BalanceVerdict` naming
+   the balance, its tags, the window and its records when the residual is past the tolerance or
+   an input is missing (a gap with its reason), and once when it holds again.
+Shaped for the engine bus as rows 1-3: fed by `Feed`, results queued for `take`, a Look per tag
+or balance, a declared budget; no dependency on R1.
+Not here: Laplace-domain identification beyond the AR poles; model relations read from the
+context engine (balances are declared as data now; the context engine on the bus proposes them
+later, item 11); sealing the results in a log (the bus, R1).
+
+## Build on
+`maths::Maths` and its `Feed`, `MathsRecord` named kinds and `owners()`, `MathsSettings` from
+config/maths.toml, the profiler's CUSUM onsets (a window with a change in it is not fitted).
+
+## Build (each step pushed)
+1. This brief.
+2. Row 4: `maths/poles.rs`: a ring of `window` readings per declared tag (at most `max_tags`);
+   mean removed; least-squares AR(order) by the normal equations (pivoted elimination); roots of
+   the AR polynomial (Durand-Kerner, `root_iterations`); dominant pole radius, damping ratio and
+   natural frequency from s = ln(z) / dt. Windows are not fitted, and are counted, when flat,
+   unevenly spaced (`max_interval_ratio`), cut by a change onset, or singular.
+   `PoleVerdict` named kind.
+3. Row 5: `maths/balance.rs`: `Balances::parse` (validated: names, terms, scales, tolerances,
+   units; refused, never a crash); windows by reading time, at most `max_open_windows` per
+   balance, closed `settle_ms` after their end; late readings counted, never change a sealed
+   verdict; a term without a reading (a store needs two) is a gap naming it; a tag whose mapped
+   unit differs from its term's is a gap naming both units. `BalanceVerdict` named kind.
+4. Proof: AR(2) with known poles recovered (radius and angle); white noise never flags; a
+   damped oscillation whose damping falls to zero flags near then outside; a tank balance holds,
+   a leak flags with the right residual, a missing flow is a gap, a late reading is counted;
+   load per tag and per balance in release (example), in Result. Tutorial.
+
+## What breaks (rules 14)
+- AR assumes the signal is stationary within the window: a step or ramp inside it gives
+  meaningless poles. A window cut by a CUSUM onset is not fitted; a slow drift is not caught
+  and can pull a pole toward 1 (a near flag on a drifting tag is a drift, not an oscillation).
+- AR needs even sampling: a report-by-exception source (deadband, on change) is not evenly
+  sampled; windows with an interval past `max_interval_ratio` times the mean are not fitted.
+- A quantised or flat signal makes the equations singular: not fitted, counted.
+- Conservation needs consistent units and aligned clocks: a term's declared unit must match the
+  tag's mapped unit (else a gap); source clocks that disagree by more than the window make the
+  residual wrong; scales are the declarer's.
+- Meters have their own error: the tolerance (absolute and relative) is the declarer's statement
+  of it; a residual inside it is "holds", not "proved".
+- Flood: one reading costs a ring write (poles) or an accumulator update (balances); a fit costs
+  O(window x order + order^3) once per window; memory per tag and balance is fixed.
+- Hostile balance file: refused at validation with its reason.
+
+## Settings, not code
+`[poles]` and `[balances]` in config/maths.toml: order, window, caps, near radius, interval
+ratio, root iterations; balance caps, open windows, settle time. Balances themselves: data
+(config/maths-balances.toml, empty with a commented example).
+
+## Don't
+Touch kyubi-core or the contract crates; a second CUSUM or follower; depend on R1.
+
+## Check
+`python3 tools/affected.py`; crate tests; load example; tutorial.
+
+## Decisions taken as the safer option
+- Least squares (covariance method), not Burg or Yule-Walker: those two always return poles
+  inside the unit circle, so they cannot show a loop going unstable.
+- Report by exception, as rows 1-3: a verdict when the dominant pole is near or outside, and
+  once when back inside; the Look shows the last fit of every declared tag.
+- Only declared tags are fitted (as units and limits): fitting every tag costs memory without a
+  question behind it.
+- Balance windows are by reading time, not arrival; a reading for a closed window is counted as
+  late and never reopens a sealed verdict.
+
+## Result
