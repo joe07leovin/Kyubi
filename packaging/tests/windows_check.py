@@ -185,29 +185,37 @@ def door_call(door, method, path, body=None, token=None):
         return e.code, json.loads(e.read() or b"{}")
 
 
-def wizard(door, code):
-    """The first run as a person walks it: the admin, then two connectors ticked and installed as
-    a job, then the set-up's own list of installed packages holds exactly what was ticked."""
+def expected_adapters(chosen):
+    """The packages the installer ticks for a role: every adapter it ships for "everything",
+    else the role's cards (tools/package_install.py, from the cards)."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import package_install  # noqa: E402
+    keys = list(tomllib.loads((ROOT / "crates/kyubi-bin/profiles.toml").read_text())["profiles"])
+    choices = package_install.adapter_choices(PROGRAM / "adapters/catalog.toml", keys)
+    return sorted({p for c in choices if chosen in c["roles"] for p in c["packages"]})
+
+
+def installed_adapters(machine):
+    """The adapters `kyubi adapters bundled` says are installed (the data folder's registry)."""
+    rows = json.loads(machine.kyubi("adapters", "bundled", "--json").stdout)
+    return sorted(r["id"] for r in rows if r["installed"])
+
+
+def wizard(door, code, chosen):
+    """The first run as a person walks it (Code, Admin, Recovery key, Done; no adapter step):
+    the set-up's own list of adapters is exactly what the installer ticked for the role."""
     status, body = door_call(door, "POST", "/v1/first-run/admin",
                              {"code": code, "name": "check", "password": "check-" + "x" * 16})
     assert status == 200, (status, body)
     token = body["token"]
-    status, body = door_call(door, "GET", "/v1/first-run/plugins", token=token)
-    assert status == 200 and body["plugins"], (status, body)
-    ticked = [p["id"] for p in body["plugins"] if not p["installed"]][:2]
-    status, job = door_call(door, "POST", "/v1/first-run/plugins", {"install": ticked}, token)
-    assert status == 202, (status, job)
-    until(lambda: door_call(door, "GET", "/v1/first-run/plugins/job", token=token)[1].get("done"),
-          "the plugin install job", 300)
-    _, job = door_call(door, "GET", "/v1/first-run/plugins/job", token=token)
-    assert all(r["result"] == "installed" for r in job["results"]), job
     status, choices = door_call(door, "POST", "/v1/look", {"operation": "setup_choices"}, token)
     assert status == 200, (status, choices)
-    installed = sorted({a["id"] for a in choices["adapters"]})
-    assert installed == sorted(ticked), f"set-up lists {installed}, the first run ticked {ticked}"
+    listed = sorted({a["id"] for a in choices["adapters"]})
+    expected = expected_adapters(chosen)
+    assert listed == expected, f"set-up lists {listed}, the installer ticked {expected}"
     # The packages are in the data folder, never elsewhere.
     assert (DATA / "adapter-packages").is_dir(), "no adapter-packages in the data folder"
-    print(f"    first run installed {ticked}; the set-up lists the same")
+    print(f"    /ROLE={chosen}: the set-up lists the {len(listed)} adapters the installer ticked")
     return token
 
 
@@ -248,7 +256,7 @@ def role(machine, installer, chosen, walk=False):
         print(f"    /v1/first-run 200 step admin; code {code.group(1)[:2]}..-.... on the last page")
         # Set up, then installed again over the kept data: running, and "already set up".
         if walk:
-            token = wizard(door, code.group(1))
+            token = wizard(door, code.group(1), chosen)
         else:
             status, body = first_run_post(door, "/v1/first-run/admin", {"code": code.group(1), "name": "check", "password": "check-password-" + "x" * 8})
             assert status == 200, (status, body)
@@ -285,14 +293,35 @@ def reset(machine, installer, chosen):
           "the data, settings and logs to be deleted", 120)
 
 
+@step("adapters (/S /ADAPTERS=a,b), then Modify unticks one")
+def adapters(machine, installer):
+    shipped = expected_adapters("everything")
+    assert len(shipped) >= 2, f"this installer ships {shipped}"
+    two = shipped[:2]
+    run([installer, "/S", "/ROLE=edge", f"/ADAPTERS={','.join(two)}"], timeout=600)
+    until(lambda: KYUBI.is_file(), "the program", 60)
+    assert installed_adapters(machine) == sorted(two), installed_adapters(machine)
+    # Modify (the installer kept beside the program, as Apps & features runs it): one unticked.
+    assert (PROGRAM / "Kyubi-Setup.exe").is_file(), "no installer kept for Modify"
+    run([str(PROGRAM / "Kyubi-Setup.exe"), "/S", f"/ADAPTERS={two[0]}"], timeout=600)
+    assert installed_adapters(machine) == [two[0]], installed_adapters(machine)
+    # An adapter this installer does not carry: refused (exit 3) before anything changes.
+    done = run([installer, "/S", "/ADAPTERS=not-an-adapter"], check=False, timeout=600)
+    assert done.returncode == 3, done.returncode
+    assert installed_adapters(machine) == [two[0]], installed_adapters(machine)
+    print(f"    /ADAPTERS installed {two}; Modify left {two[0]}; an unknown one refused")
+    run([str(PROGRAM / "Uninstall.exe"), "/S", "/DELETEDATA"], timeout=600)
+    until(lambda: machine.state() == "MISSING" and not KYUBI.exists(), "the service and program to go", 120)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--installer", required=True)
     parser.add_argument("--role", default=PACKAGE["role_default"],
                         help="a role this installer offers, for the last step")
     parser.add_argument("--wizard", action="store_true",
-                        help="walk the first run (uses the code): admin, two connectors installed, "
-                             "the set-up lists the same")
+                        help="walk the first run (uses the code): admin, and the set-up lists the "
+                             "adapters the installer ticked for the role")
     args = parser.parse_args()
     if os.name != "nt":
         raise SystemExit("windows_check.py installs a Windows service; run it on Windows")
@@ -309,6 +338,7 @@ def main():
         uninstall(machine)
         role(machine, str(Path(args.installer).resolve()), args.role, args.wizard)
         reset(machine, str(Path(args.installer).resolve()), args.role)
+        adapters(machine, str(Path(args.installer).resolve()))
     finally:
         if producer:
             producer.kill()
