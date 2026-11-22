@@ -178,7 +178,7 @@ function Workspace() {
   const [site] = useSite();
   const entry = screenFor(hash);
   const waiting = useDecisionCount();
-  const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready', soon: en.site.soon, countDescription: s.id === 'decisions' && waiting !== undefined ? en.shell.decisions(waiting) : undefined, count: s.id === 'decisions' ? waiting : undefined });
+  const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready', soon: en.site.soon, countDescription: s.id === 'decisions' && waiting !== undefined ? en.shell.decisions(waiting) : undefined });
   const Screen = entry.Screen;
   const siteLabel = site.kind === 'ready' ? siteName(site.data) : null;
   const crumb: Crumb[] = entry.id === 'home' ? [{ label: en.r2.allSites }] : [

@@ -103,7 +103,7 @@ describe('Nav', () => {
     const icon = <svg data-testid="icon" />;
     const { container } = render(<Nav label="Places" current="home" end={[]} items={[
       { id: 'home', label: 'Home', href: '#/', icon, state: 'ready' },
-      { id: 'decisions', label: 'Decisions', href: '#/decisions', icon, state: 'ready', count: 12, countDescription: '12 waiting' },
+      { id: 'decisions', label: 'Decisions', href: '#/decisions', icon, state: 'ready', countDescription: '12 waiting' },
     ]} />);
     expect(container.querySelector('.nav-count')).toBeNull();
     for (const link of container.querySelectorAll('.rail a, .rail .rail-later')) {
@@ -113,7 +113,9 @@ describe('Nav', () => {
         expect(child.textContent).not.toMatch(/\d/);
       }
     }
-    expect(container.querySelector('.rail-label .nav-note')?.textContent).toBe('12');
+    // No number shown in the rail at all; the count is said to screen readers.
+    for (const label of container.querySelectorAll('.rail-label')) expect(label.textContent).not.toMatch(/\d/u);
+    expect(container.querySelector('#count-decisions')?.textContent).toBe('12 waiting');
   });
 });
 
