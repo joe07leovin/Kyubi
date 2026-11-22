@@ -1,0 +1,10 @@
+# A logistic model: how likely a drive trips soon, from temperature and current.
+id = "trip-ahead"
+label = "Trip ahead"
+description = "Chance that a drive trips, from its temperature and current."
+kind = "logistic"
+inputs = ["temperature", "current"]
+target = "state"
+
+[settings]
+on_above = 0.5

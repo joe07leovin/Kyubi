@@ -2839,6 +2839,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-learning"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-profiler",
+ "serde",
+ "sha2 0.11.0",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-mapping-csv"
 version = "0.1.0"
 dependencies = [
@@ -3228,6 +3239,7 @@ dependencies = [
  "kyubi-engine-api",
  "kyubi-front-door",
  "kyubi-fs",
+ "kyubi-learning",
  "kyubi-mapping-csv",
  "kyubi-profiler",
  "kyubi-screen-reads",

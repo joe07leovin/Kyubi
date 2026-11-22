@@ -1,0 +1,179 @@
+// Learning (v27 learning.html): what Kyubi learns on this box at the left, with its state; the
+// picked one at the right: what it learns from, what it found (ranges per state, the relation),
+// its versions and the last training, and what it produces. Models are trained here and wait
+// for approval in Decisions; ranges and curves learn as readings arrive.
+import type { LearningPackView, LearningView } from '../../api/types';
+import { useAttention } from '../../app/Faults';
+import { isModel, packState, Said, useLearning, useLearningChange, type PackState } from '../../app/learning';
+import { useEngine } from '../../app/engine';
+import { Show } from '../../app/Polled';
+import { useUrlState } from '../../app/url';
+import { DetailList } from '../../components/DetailList';
+import { EmptyState } from '../../components/EmptyState';
+import { RelationChart } from '../../components/RelationChart';
+import { ScreenHeader } from '../../components/ScreenHeader';
+import { Table } from '../../components/Table';
+import { Unavailable } from '../../components/Unavailable';
+import { ViewTabs, type Tab } from '../../components/ViewTabs';
+import { en } from '../../strings/en';
+
+const t = en.learning;
+type Filter = 'all' | PackState;
+const FILTERS: readonly Filter[] = ['all', 'use', 'waiting', 'learning'];
+const marks = { use: 'ok', waiting: 'none', learning: 'none' } as const;
+
+export function LearningScreen() {
+  const [state] = useLearning();
+  const [filter, setFilter] = useUrlState('filter', 'all');
+  const [picked, setPicked] = useUrlState('pack');
+  const attention = useAttention();
+  return <>
+    <ScreenHeader title={t.title} actions={<a className={attention.visible ? 'btn-2' : 'btn'} data-primary={attention.visible ? undefined : true} href="#/learning/teach">{t.teach}</a>} />
+    <Show state={state}>
+      {(view) => {
+        if (view.packs.length === 0) {
+          return <EmptyState text={t.none} />;
+        }
+        const count = (f: Filter) => view.packs.filter((p) => f === 'all' || packState(p) === f).length;
+        const chosenFilter = FILTERS.find((f) => f === filter) ?? 'all';
+        const shown = view.packs.filter((p) => chosenFilter === 'all' || packState(p) === chosenFilter);
+        const chosen = shown.find((p) => p.id === picked) ?? shown[0] ?? null;
+        const tabs: Tab<Filter>[] = [
+          { id: 'all', label: t.all, count: count('all') },
+          { id: 'use', label: t.inUse, count: count('use') },
+          { id: 'learning', label: t.learningNow, count: count('learning') },
+          { id: 'waiting', label: t.waiting, count: count('waiting') },
+        ];
+        return <>
+          <ViewTabs label={t.filters} tabs={tabs.filter((x) => x.id === 'all' || (x.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter} />
+          <div className="rules-split">
+            <ul className="plain rule-list" aria-label={t.list}>
+              {shown.map((pack) => (
+                <li key={pack.id}>
+                  <button type="button" className="rule-row" aria-pressed={chosen?.id === pack.id} onClick={() => { setPicked(pack.id); }}>
+                    <strong>{pack.label}</strong>
+                    <StateWord state={packState(pack)} />
+                    <span className="help">{t.rowLine(t.kinds[pack.kind], pack.inputs)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {chosen === null ? null : <Pack key={chosen.id} view={view} pack={chosen} />}
+          </div>
+        </>;
+      }}
+    </Show>
+  </>;
+}
+
+function StateWord({ state }: { readonly state: PackState }) {
+  return <span className="state"><span className={`mark mark-${marks[state]}`} aria-hidden="true" />{t.states[state]}</span>;
+}
+
+/** One learned item in full. */
+function Pack({ view, pack }: { readonly view: LearningView; readonly pack: LearningPackView }) {
+  const decide = useLearningChange();
+  const model = isModel(pack);
+  return (
+    <section className="rule-detail learning-detail" aria-label={pack.label}>
+      <div className="detail-head">
+        <div>
+          <p className="caption">{t.head(t.kinds[pack.kind])}</p>
+          <h2 className="detail-name">{pack.label}</h2>
+        </div>
+        {model ? <div className="acts"><button type="button" className="btn-2" disabled={decide.busy} onClick={() => { decide.run(view.view, 'pack', pack.id, { change: 'train' }); }}>{t.train}</button></div> : null}
+      </div>
+      <Said decide={decide} done={t.trained} />
+      <p className="help">{pack.description}</p>
+      <div className="cols2">
+        <section aria-label={t.learnsFrom}>
+          <h3 className="caption">{t.learnsFrom}</h3>
+          <DetailList rows={[
+            { label: t.signals, value: pack.inputs.join(', ') },
+            { label: t.target, value: pack.target },
+            { label: t.state, value: pack.state },
+            { label: t.readings, value: <span className="num">{t.readingsOf(pack.samples)}</span> },
+          ]} />
+          {pack.kind === 'normal-range' ? <>
+            <h3 className="caption">{t.checked}</h3>
+            <DetailList rows={[{ label: t.outside, value: <span className="num">{t.outsideOf(pack.outside)}</span> }]} />
+          </> : null}
+          {pack.kind === 'relation-curve' ? <Curve pack={pack} /> : null}
+        </section>
+        <section aria-label={model ? t.versions : t.produces}>
+          {model ? <Versions pack={pack} /> : null}
+          <h3 className="caption">{t.produces}</h3>
+          <Unavailable />
+        </section>
+      </div>
+      {pack.kind === 'normal-range' ? <Ranges pack={pack} /> : null}
+    </section>
+  );
+}
+
+function Ranges({ pack }: { readonly pack: LearningPackView }) {
+  return <>
+    <h3 className="caption">{t.ranges}</h3>
+    {pack.ranges.length === 0 ? <EmptyState text={t.noRanges} /> : (
+      <Table
+        density="compact"
+        caption={<span className="sr-only">{t.ranges}</span>}
+        rows={pack.ranges}
+        rowKey={(r) => `${r.input}:${String(r.state)}`}
+        columns={[
+          { key: 'input', header: t.rangeColumns.input, cell: (r) => r.input },
+          { key: 'state', header: t.rangeColumns.state, cell: (r) => t.stateWord(r.state) },
+          { key: 'mean', header: t.rangeColumns.mean, cell: (r) => t.meanSpread(r.mean, r.spread), align: 'end' },
+          { key: 'band', header: t.rangeColumns.band, cell: (r) => t.band(r.low, r.high), align: 'end' },
+          { key: 'n', header: t.rangeColumns.readings, cell: (r) => en.count(r.count), align: 'end' },
+        ]}
+      />
+    )}
+  </>;
+}
+
+function Curve({ pack }: { readonly pack: LearningPackView }) {
+  const curve = pack.curve;
+  const x = pack.inputs[0] ?? '';
+  const y = pack.target ?? '';
+  if (curve === null || curve.bins.length === 0) {
+    return <><h3 className="caption">{t.curve}</h3><EmptyState text={t.noCurve} /></>;
+  }
+  return <>
+    <h3 className="caption">{t.curve}</h3>
+    <DetailList rows={[
+      { label: t.fit, value: <span className="num">{t.fitLine(curve.a, curve.b, curve.c, x, y)}</span> },
+      { label: t.explains, value: <span className="num">{t.explainsOf(curve.r2)}</span> },
+    ]} />
+    <RelationChart label={t.chart(x, y)} bins={curve.bins} at={(v) => curve.a + curve.b * v + curve.c * v * v} scale={(xl, xh, yl, yh) => t.scale(x, y, xl, xh, yl, yh)} />
+  </>;
+}
+
+function Versions({ pack }: { readonly pack: LearningPackView }) {
+  const { now } = useEngine();
+  const run = pack.last_run;
+  return <>
+    <h3 className="caption">{t.versions}</h3>
+    {pack.versions.length === 0 ? <EmptyState text={t.noVersions} /> : (
+      <ul className="plain facts-list">
+        {pack.versions.map((v) => (
+          <li key={v.id} className="version-row">
+            <span><strong>{t.versionWord(v.version)}</strong> {t.versionState(v.decision === null ? null : v.decision.approved)}</span>
+            <span className="help">
+              {v.decision === null
+                ? <>{en.list([t.score(v.held_out_fit, v.held_out), ''])}<a className="more" href="#/decisions?filter=learning">{t.inDecisions}</a></>
+                : t.decided(v.decision.approved, v.decision.by, en.at24(v.decision.at_ms, now()))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    )}
+    {run === null ? null : <>
+      <h3 className="caption">{t.lastRun}</h3>
+      <DetailList rows={[
+        { label: en.at24(run.finished_ms, now()), value: <span className="num">{t.ran(run.samples, run.epochs, run.finished_ms - run.started_ms)}</span> },
+        { label: t.fit, value: <span className="num">{t.loss(run.first_loss, run.last_loss)}</span> },
+      ]} />
+    </>}
+  </>;
+}

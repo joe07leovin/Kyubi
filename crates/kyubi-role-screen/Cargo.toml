@@ -23,6 +23,7 @@ kyubi-trend.workspace = true
 # Ask the data: the views, the checker and the runner.
 kyubi-data-sql.workspace = true
 kyubi-screen-reads.workspace = true
+kyubi-learning.workspace = true
 kyubi-wal.workspace = true
 # Pinned reads of package documents (a package's card file).
 kyubi-fs.workspace = true

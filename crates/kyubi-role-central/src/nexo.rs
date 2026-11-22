@@ -123,6 +123,7 @@ pub(crate) fn run(
             data: None,
             ask_data: None,
             rules: None,
+            learning: None,
             writes: None,
             ask: None,
         };

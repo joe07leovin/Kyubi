@@ -43,6 +43,7 @@ kyubi-context = { path = "crates/kyubi-context" }
 kyubi-profiler = { path = "crates/kyubi-profiler" }
 kyubi-trend = { path = "crates/kyubi-trend" }
 kyubi-data-sql = { path = "crates/kyubi-data-sql" }
+kyubi-learning = { path = "crates/kyubi-learning" }
 kyubi-screen-reads = { path = "crates/kyubi-screen-reads" }
 kyubi-config = { path = "crates/kyubi-config" }
 kyubi-integration = { path = "crates/kyubi-integration" }
