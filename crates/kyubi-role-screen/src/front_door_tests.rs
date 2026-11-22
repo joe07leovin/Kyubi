@@ -2158,3 +2158,118 @@ fn sure_names_are_accepted_together_exactly_as_shown_and_unknown_ones_wait_bigge
 }
 #[path = "front_door_writes_tests.rs"]
 mod writes;
+
+/// Ask the data on this engine: the query is on record (who, the digest of its exact text) and
+/// its text kept before it runs; it reads this engine's own read sides with the caller's rights.
+#[test]
+fn a_query_over_the_data_is_sealed_and_kept_before_it_runs() {
+    use api::{AskData as _, DataQuery as _};
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let limits =
+        kyubi_data_sql::Limits::parse(include_str!("../../../config/data-query.toml")).unwrap();
+    let views =
+        kyubi_data_sql::Views::parse(include_str!("../../../config/data-views.toml"), &limits)
+            .unwrap();
+    let data = crate::front_door_data::DataJobs::new(
+        ports.clone(),
+        views,
+        limits,
+        Arc::new(crate::credential_tests::provider()),
+        8,
+    );
+    let sql = "SELECT count(*) AS points FROM readings";
+    let answer = run(async {
+        let job = data
+            .run(
+                &person("tester"),
+                api::DataQueryRequest { sql: sql.into() },
+                budget(),
+            )
+            .await
+            .unwrap();
+        // Another person's answer is not theirs to see.
+        assert_eq!(
+            data.answer(&person("other"), &job).await.unwrap_err(),
+            api::Error::NotFound
+        );
+        loop {
+            let answer = data.answer(&person("tester"), &job).await.unwrap();
+            if answer.state != api::DataQueryState::Running {
+                break answer;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    assert_eq!(answer.state, api::DataQueryState::Ready, "{answer:?}");
+    assert_eq!(answer.columns, vec!["points"]);
+    // No reading is sealed in this fixture yet: the count is a real 0, and the view was read.
+    assert_eq!(answer.rows, vec![vec![api::DataValue::Integer(0)]]);
+    assert_eq!(answer.views[0].view, "readings");
+    // A hostile one is on record too, and refused, never run.
+    let refused = run(async {
+        let job = data
+            .run(
+                &person("tester"),
+                api::DataQueryRequest {
+                    sql: "DELETE FROM readings".into(),
+                },
+                budget(),
+            )
+            .await
+            .unwrap();
+        loop {
+            let answer = data.answer(&person("tester"), &job).await.unwrap();
+            if answer.state != api::DataQueryState::Running {
+                break answer;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    assert_eq!(refused.state, api::DataQueryState::Refused);
+    assert!(refused.refused.unwrap().contains("only a SELECT"));
+    // With no Ask set up, drafting says so.
+    let draft = run(async {
+        let job = data
+            .start(
+                &person("tester"),
+                api::AskSentence {
+                    sentence: "How many points?".into(),
+                },
+            )
+            .await
+            .unwrap();
+        loop {
+            let draft = data.draft(&person("tester"), &job).await.unwrap();
+            if draft.state != api::AskState::Drafting {
+                break draft;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    assert_eq!(draft.state, api::AskState::Failed);
+    assert!(draft.problem.unwrap().contains("not set up"));
+    let digest = answer.digest.0.to_string();
+    let kept = kyubi_base::state::dir(&config)
+        .join("data-queries")
+        .join(format!("{digest}.sql"));
+    assert_eq!(std::fs::read_to_string(kept).unwrap(), sql);
+    drop(data);
+    let sealed = closed_access(&config, ports);
+    assert!(
+        sealed
+            .iter()
+            .any(|a| a.outcome == format!("data_query.{digest}")
+                && a.person.as_deref() == Some("tester")
+                && a.phase == "read"),
+        "{sealed:?}"
+    );
+    assert_eq!(
+        sealed
+            .iter()
+            .filter(|a| a.outcome.starts_with("data_query."))
+            .count(),
+        2
+    );
+}

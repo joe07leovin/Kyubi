@@ -3223,6 +3223,7 @@ dependencies = [
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-data-sql",
  "kyubi-engine-api",
  "kyubi-front-door",
  "kyubi-fs",
