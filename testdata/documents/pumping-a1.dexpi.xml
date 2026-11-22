@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- EXAMPLE: a small DEXPI (Proteus) model of a pumping station, written for Kyubi's tests. -->
+<PlantModel>
+  <PlantInformation SchemaVersion="4.1.1" OriginatingSystem="EXAMPLE" Units="Metre"/>
+  <Equipment ID="EQ-T100" ComponentClass="Tank" TagName="T-100">
+    <Nozzle ID="N-T100-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-P101" ComponentClass="CentrifugalPump" TagName="P-101">
+    <Nozzle ID="N-P101-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-P101-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-VSD1" ComponentClass="VariableSpeedDrive" TagName="VSD-1"/>
+  <Equipment ID="EQ-V12" ComponentClass="GlobeValve" TagName="V-12">
+    <Nozzle ID="N-V12-IN" ComponentClass="Nozzle"/>
+  </Equipment>
+  <PipingNetworkSystem ID="PNS-1">
+    <PipingNetworkSegment ID="SEG-1">
+      <Connection FromID="N-T100-OUT" ToID="N-P101-IN"/>
+    </PipingNetworkSegment>
+    <PipingNetworkSegment ID="SEG-2">
+      <Connection FromID="N-P101-OUT" ToID="N-V12-IN"/>
+    </PipingNetworkSegment>
+  </PipingNetworkSystem>
+  <ProcessInstrumentationFunction ID="PIF-FT7" ComponentClass="FlowMeasurement" TagName="FT-7">
+    <Association Type="is located in" ItemID="SEG-2"/>
+  </ProcessInstrumentationFunction>
+  <ProcessInstrumentationFunction ID="PIF-PT4" ComponentClass="PressureMeasurement" TagName="PT-4">
+    <Association Type="is located in" ItemID="EQ-P101"/>
+  </ProcessInstrumentationFunction>
+</PlantModel>

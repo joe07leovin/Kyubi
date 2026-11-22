@@ -1,0 +1,263 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::*;
+use kyubi_core::{Chain, EdgeId, LogId, Record};
+use std::path::Path;
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/documents")
+            .join(name),
+    )
+    .unwrap()
+}
+
+fn settings() -> Settings {
+    Settings::shipped().unwrap()
+}
+
+fn has(findings: &[Finding], kind: &str, subject: &str, value: &str) -> bool {
+    findings
+        .iter()
+        .any(|f| f.kind == kind && f.subject == subject && f.value == value)
+}
+
+#[test]
+fn dexpi_equipment_instruments_and_connections_become_strong_proposals() {
+    let read = read(Kind::Dexpi, &fixture("pumping-a1.dexpi.xml"), &settings()).unwrap();
+    let f = &read.findings;
+    assert!(has(f, "machine", "P-101", "CentrifugalPump"));
+    assert!(has(f, "machine", "T-100", "Tank"));
+    assert!(has(f, "instrument", "FT-7", "FlowMeasurement"));
+    // Pipes connect equipment through their nozzles.
+    assert!(has(f, "connection", "T-100", "P-101"));
+    assert!(has(f, "connection", "P-101", "V-12"));
+    // An instrument associated with the pump sits on it.
+    assert!(has(f, "on", "PT-4", "P-101"));
+    assert!(f.iter().all(|x| x.sure == Sure::High && x.how == "dexpi"));
+    let place = &f
+        .iter()
+        .find(|x| x.kind == "machine" && x.subject == "P-101")
+        .unwrap()
+        .place;
+    assert_eq!(place, "Equipment EQ-P101");
+}
+
+#[test]
+fn hostile_dexpi_is_refused_with_a_reason() {
+    let deep = format!(
+        "<PlantModel>{}{}</PlantModel>",
+        "<a>".repeat(200),
+        "</a>".repeat(200)
+    );
+    for (bytes, why) in [
+        (b"<NotDexpi/>".to_vec(), "root"),
+        (b"<PlantModel><Equipment></PlantModel>".to_vec(), "readable"),
+        (vec![0xff, 0xfe, 0x00], "UTF-8"),
+        (deep.into_bytes(), "readable"),
+    ] {
+        let refused = read(Kind::Dexpi, &bytes, &settings()).unwrap_err();
+        assert!(refused.0.contains(why), "{refused}");
+    }
+}
+
+#[test]
+fn a_datasheet_pdf_gives_type_ranges_units_and_alarms_with_their_pages() {
+    let pages = pdf::pages(&fixture("p101-datasheet.pdf"), &settings()).unwrap();
+    assert_eq!(pages.len(), 2);
+    assert!(pages[0].text.contains("Tag: P-101"));
+    let f = datasheet::rules(&pages);
+    let on = |kind: &str, value: &str| {
+        f.iter()
+            .find(|x| x.kind == kind && x.value == value)
+            .map(|x| x.page)
+    };
+    assert_eq!(on("type", "Centrifugal pump, end suction"), Some(1));
+    assert_eq!(on("range", "flow 0 to 120 m3/h"), Some(1));
+    assert_eq!(on("range", "speed 740 to 1480 rpm"), Some(2));
+    assert_eq!(on("range", "temperature 0 to 90 °C"), Some(2));
+    assert_eq!(on("alarm", "high temperature 80 °C"), Some(2));
+    assert_eq!(on("alarm", "low flow 12 m3/h"), Some(2));
+    assert!(f.iter().all(|x| x.subject == "P-101"));
+}
+
+struct Recorded(&'static str);
+
+#[async_trait::async_trait]
+impl kyubi_ask::Drafter for Recorded {
+    fn name(&self) -> &str {
+        "recorded"
+    }
+    async fn draft(
+        &self,
+        request: &kyubi_ask::Request<'_>,
+        _: kyubi_ask::Partial<'_>,
+    ) -> Result<kyubi_ask::Drafted, kyubi_ask::Failure> {
+        // A recorded answer per page: page 1 states the type, page 2 an alarm; each also
+        // carries one invented value that is not on the page.
+        let text = if request.sentence.contains("Tag: P-101") {
+            r#"{"findings":[{"kind":"type","value":"Centrifugal pump","quote":"Type: Centrifugal pump, end suction"},{"kind":"range","value":"flow 0 to 999 m3/h","quote":"Rated flow 0 to 999 m3/h"}]}"#
+        } else {
+            r#"{"findings":[{"kind":"alarm","value":"high temperature 80 °C","quote":"High temperature alarm at 80 °C"},{"kind":"alarm","value":"high vibration 7 mm/s","quote":"High vibration alarm at 7 mm/s"}]}"#
+        };
+        let _ = self.0;
+        Ok(kyubi_ask::Drafted {
+            text: text.into(),
+            usage: kyubi_ask::Usage::default(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn ask_findings_are_kept_only_where_the_cited_page_says_them() {
+    let pages = pdf::pages(&fixture("p101-datasheet.pdf"), &settings()).unwrap();
+    let recorded = Recorded("datasheet");
+    let limits = kyubi_ask::Limits {
+        request_bytes: 65536,
+        response_bytes: 65536,
+        timeout_seconds: 5,
+        retries: 0,
+    };
+    let f = datasheet::ask(&pages, &[&recorded], &limits).await.unwrap();
+    assert!(has(&f, "type", "P-101", "Centrifugal pump"));
+    assert!(has(&f, "alarm", "P-101", "high temperature 80 °C"));
+    // Invented values are not on the page: dropped.
+    assert!(
+        !f.iter()
+            .any(|x| x.value.contains("999") || x.value.contains("vibration"))
+    );
+    assert!(f.iter().all(|x| x.how == "ask" && x.sure == Sure::Medium));
+    assert_eq!(f.iter().find(|x| x.kind == "alarm").unwrap().page, 2);
+}
+
+#[test]
+fn logbook_lines_become_events_per_machine_with_their_line() {
+    let f = read(Kind::Logbook, &fixture("logbook-a1.txt"), &settings())
+        .unwrap()
+        .findings;
+    let events = |tag: &str| {
+        f.iter()
+            .filter(|x| x.kind == "event" && x.subject == tag)
+            .count()
+    };
+    assert_eq!(events("P-101"), 4);
+    assert_eq!(events("V-12"), 1);
+    assert_eq!(events("VSD-1"), 1);
+    let seal = f
+        .iter()
+        .find(|x| x.subject == "P-101" && x.value.contains("seal leaking"))
+        .unwrap();
+    assert_eq!(
+        (seal.page, seal.place.as_str(), seal.sure),
+        (3, "dated 2026-11-02 08:14", Sure::Medium)
+    );
+    let undated = f.iter().find(|x| x.subject == "FT-7").unwrap();
+    assert_eq!(
+        (undated.sure, undated.place.as_str()),
+        (Sure::Low, "undated")
+    );
+    // A line without a tag is not an event.
+    assert!(!f.iter().any(|x| x.value.contains("spare filters")));
+}
+
+#[test]
+fn pid_text_layer_gives_tag_labels_with_page_and_position() {
+    let f = read(Kind::Pid, &fixture("pid-210a.pdf"), &settings())
+        .unwrap()
+        .findings;
+    let tags: Vec<&str> = f.iter().map(|x| x.subject.as_str()).collect();
+    for tag in ["T-100", "P-101", "V-12", "FT-7", "VSD-1", "PT-4"] {
+        assert!(tags.contains(&tag), "{tag} missing from {tags:?}");
+    }
+    let pump = f.iter().find(|x| x.subject == "P-101").unwrap();
+    assert_eq!(
+        (pump.page, pump.place.as_str(), pump.sure),
+        (1, "x 280, y 610", Sure::Low)
+    );
+}
+
+#[test]
+fn hostile_pdfs_are_refused_with_a_reason() {
+    let mut s = settings();
+    assert!(pdf::pages(b"not a pdf", &s).unwrap_err().0.contains("%PDF"));
+    // A compression bomb: 50 MB of zeros in a tiny stream.
+    let bomb = {
+        use std::io::Write as _;
+        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+        z.write_all(&vec![0u8; 50 << 20]).unwrap();
+        let data = z.finish().unwrap();
+        let mut pdf = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj\n4 0 obj\n<< /Length 9 /Filter /FlateDecode >>\nstream\n".to_vec();
+        pdf.extend(data);
+        pdf.extend(b"\nendstream\nendobj\n%%EOF\n");
+        pdf
+    };
+    assert!(pdf::pages(&bomb, &s).unwrap_err().0.contains("inflates"));
+    s.pages = 1;
+    assert!(
+        pdf::pages(&fixture("p101-datasheet.pdf"), &s)
+            .unwrap_err()
+            .0
+            .contains("pages")
+    );
+    s.document_bytes = 10;
+    assert!(
+        read(Kind::Pid, &fixture("pid-210a.pdf"), &s)
+            .unwrap_err()
+            .0
+            .contains("document_bytes")
+    );
+}
+
+#[test]
+fn a_document_is_kept_once_sealed_and_read_back_and_confirmed() {
+    let s = settings();
+    let mut side = Documents::new(&s);
+    let bytes = fixture("pumping-a1.dexpi.xml");
+    let records = side
+        .keep("pumping-a1.dexpi.xml", Kind::Dexpi, &bytes, &s, 1_000)
+        .unwrap();
+    assert!(records.len() > 5);
+    let mut chain = Chain::new(LogId::derived(EdgeId::new("edge-a").unwrap()));
+    for record in &records {
+        record.check_record();
+        let sealed = chain.append(Record::of(record).unwrap()).unwrap();
+        let back = kyubi_core::Envelope::decode(&sealed.to_bytes()).unwrap();
+        assert!(owners()[0].owns(&back.record().kind()));
+        assert_eq!(&back.open::<DocumentRecord>().unwrap().unwrap(), record);
+        kyubi_profiler::read::Feed::feed(&mut side, &back);
+    }
+    // The same bytes again: nothing more to seal.
+    assert!(
+        side.keep("renamed.xml", Kind::Dexpi, &bytes, &s, 2_000)
+            .unwrap()
+            .is_empty()
+    );
+    let version = version(&bytes);
+    assert!(
+        side.evidence().is_empty(),
+        "nothing is evidence before a person confirms"
+    );
+    side.take(DocumentRecord::DocumentDecision {
+        version: version.clone(),
+        confirmed: true,
+        by: "engineer".into(),
+        at_ms: 3_000,
+        findings: 0,
+    });
+    let look = side.look();
+    assert_eq!(look.documents.len(), 1);
+    assert_eq!(
+        look.documents[0].decision,
+        Some((true, "engineer".into(), 3_000))
+    );
+    assert_eq!(side.evidence().len(), look.documents[0].findings.len());
+}
+
+trait CheckRecord {
+    fn check_record(&self);
+}
+impl CheckRecord for DocumentRecord {
+    fn check_record(&self) {
+        kyubi_core::RecordKind::check(self).unwrap();
+    }
+}

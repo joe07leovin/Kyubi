@@ -1,0 +1,14 @@
+# The document engine (crates/kyubi-documents): bounds on what one document may hold, and how a
+# plant tag is spelled. Beyond a bound a document is refused with its reason.
+document_bytes = 16777216
+pages = 400
+page_chars = 200000
+xml_nodes = 200000
+xml_depth = 64
+inflate_ratio = 100
+stream_bytes = 33554432
+findings = 20000
+lines = 100000
+# ISA-style tags: P-101, FT-7, VSD-1, TIC-204A.
+tag_pattern = '\b[A-Z]{1,4}-[0-9]{1,4}[A-Z]?\b'
+documents = 1000
