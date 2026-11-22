@@ -1312,6 +1312,11 @@ python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.tes
 python_modules = ["tools.tests.test_checks", "tools.tests.test_line_endings"]
 
 [[expected_python]]
+name = "tools.tests.test_package_adapters.PackageAdapters.test_every_packaged_manifest_is_accepted_by_install_bundled"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
 name = "tools.tests.test_cloud_harness.Checks.test_a_site_counts_as_resumed_only_when_its_head_moved"
 status = "ok"
 suites = ["tools", "tools-local"]

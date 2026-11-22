@@ -28,6 +28,9 @@ proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 
 | 12 | Document engine: store + vector index, DEXPI, manuals, notes, P&IDs, annotations, filing | 🔄 merge pending |
 | 13 | Maths engine rows 4–5: AR poles, conservation | ⏳ |
 | 14 | Learning engine (normal range, curves, weights and biases) + Learning/Teach tabs | 🔄 merge pending |
+| 15b | Schema-formula link (owner 2026-11-22): schema computed fields pointing at formula results (per work unit / work centre / site); formula roll-up rules (from parts, never averaging percentages; by model groups; OTIF by order attributes); groups as a model feature; formula design screen (live values, why-breakdown, replay) | todo |
+| 15c | FUXA as the free greenfield SCADA pack (generator export + starter stack), Ignition for paying sites; generator under Model > Exports, approve-first publishing (owner 2026-11-22) | todo |
+| 15d | User-facing files in strict YAML (owner 2026-11-22): rules, schemas, formulas, grammars, packs as shown in Git and the SDK; one strict YAML subset (no anchors/aliases/tags); internal settings may stay TOML | todo |
 | 15 | Formula engine: any KPI as a data formula (OEE, OTIF… as packs) | ⏳ |
 | 16 | Corrections reaching outputs; group confirm | ✅ |
 | 17 | Ask the data in plain words (SQL over read sides) | ⏳ |

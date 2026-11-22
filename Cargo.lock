@@ -3941,8 +3941,10 @@ name = "native-clamav-scan"
 version = "0.1.0"
 dependencies = [
  "kyubi-adapter-contract",
+ "kyubi-config",
  "serde",
  "serde_json",
+ "tempfile",
  "toml",
 ]
 
