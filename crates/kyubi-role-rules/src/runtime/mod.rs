@@ -3,6 +3,7 @@ mod host;
 pub(crate) mod live;
 mod model;
 pub(crate) mod plans;
+pub(crate) mod standby;
 
 pub(crate) use host::Host;
 

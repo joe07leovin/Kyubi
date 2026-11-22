@@ -57,11 +57,29 @@ and the sealed events say `memory short`, `shed paused maths`, `shed resumed mat
 In a running box the guard sits on the rules runtime's bus. Its events are in the log
 `rules/health` beside the rules log.
 
-## The warm standby (logic only in this version)
+## The warm standby
 
-A second box can stand by with a verified copy of the site's log. It takes over only when the
-primary's lease is stale **and** it can fence the primary: every source package and the write
-gateway then take commands only from the higher fencing number, so the old primary, if it is
-still alive, can no longer write. If it cannot fence, it does not take over: it raises an alarm
-and waits for a person. That rule and its tests (`kyubi-health` `fence`) are built; the standby
-role itself is the next step.
+A second box can stand by with a verified copy of the primary's health log, kept current with
+`kyubi replica import`. The primary's guard seals a lease (`LeaseRenewed`: its fencing number)
+every `lease_ms`.
+
+```text
+kyubi replica import --from <primary>/rules/health --to standby/health-copy
+kyubi standby status --copy standby/health-copy --fence-file standby/fence
+kyubi standby take-over --copy standby/health-copy --fence-file standby/fence --by "night shift"
+```
+
+`status` says which box holds the site and with which number. `take-over` is a person's
+hand-over: it takes one number above any it has seen, seals it in this box's own health log,
+then writes it to the fence file. Point the write gateway at that file (`fence_file` in its
+settings) and restart it: every write then carries the number, and a write package keeps the
+highest number it has seen in its state folder and refuses a lower one, so the old primary, if
+it is still alive, can no longer write through it. A package from before fencing is sent
+nothing once the box holds a number: safer refused than written by two boxes.
+
+Nothing takes over by itself in this version: a stale lease is something a person decides on.
+
+```text
+cargo test -p kyubi-role-rules standby
+cargo test -p kyubi-write-process --test pipe
+```

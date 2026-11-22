@@ -3642,6 +3642,7 @@ dependencies = [
  "kyubi-command",
  "kyubi-command-contract",
  "kyubi-core",
+ "kyubi-fs",
  "kyubi-process",
  "serde",
  "serde_json",

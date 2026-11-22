@@ -101,6 +101,7 @@ where
     let Some(DriverRequest::Open(request)) = receive(&mut input).await? else {
         return Err(ServeError::Contract);
     };
+    let mut gate = FenceGate::open(std::path::Path::new(&request.state));
     let (channel, mut driver) = match target(adapter, &request) {
         Ok(channel) => match open(channel.clone(), request).await {
             Ok((driver, settings)) => {
@@ -121,6 +122,16 @@ where
         let DriverRequest::Write(frame) = request else {
             return Err(ServeError::Contract);
         };
+        if let Err(reason) = gate.admit(frame.fence) {
+            eprintln!("write refused: {reason}");
+            send(
+                &mut output,
+                &DriverReply::Outcome(WireOutcome::NotSent(WireNotSent::Fenced)),
+                frame_bytes,
+            )
+            .await?;
+            continue;
+        }
         let outcome = match (
             CommandId::new(frame.id),
             WriteTimeout::from_millis(frame.timeout_ms),
@@ -135,6 +146,46 @@ where
         send(&mut output, &DriverReply::Outcome(outcome), frame_bytes).await?;
     }
     Ok(())
+}
+
+/// The fencing rule on the package side: writes only from the highest fencing number seen, the
+/// number kept in the package's state folder (`fence`) so a restart does not forget a takeover.
+/// A number that cannot be kept refuses the write: never two writers.
+struct FenceGate {
+    file: Option<std::path::PathBuf>,
+    highest: u64,
+}
+
+impl FenceGate {
+    const FILE: &'static str = "fence";
+
+    fn open(state: &std::path::Path) -> Self {
+        let file = (!state.as_os_str().is_empty()).then(|| state.join(Self::FILE));
+        let highest = file
+            .as_ref()
+            .and_then(|f| std::fs::read_to_string(f).ok())
+            .and_then(|text| text.trim().parse().ok())
+            .unwrap_or(0);
+        Self { file, highest }
+    }
+
+    fn admit(&mut self, fence: u64) -> Result<(), String> {
+        if fence < self.highest {
+            return Err(format!(
+                "fencing number {fence} is below {}: another box took over",
+                self.highest
+            ));
+        }
+        if fence > self.highest {
+            let Some(file) = &self.file else {
+                return Err("no state folder to keep the fencing number in".into());
+            };
+            kyubi_fs::save(file, fence.to_string().as_bytes())
+                .map_err(|e| format!("the fencing number cannot be kept: {e}"))?;
+            self.highest = fence;
+        }
+        Ok(())
+    }
 }
 
 /// A package's command transport.

@@ -130,12 +130,15 @@ balancing load between sites (Nexo).
 | Tutorial `045-health-guard.md` (what is watched, levels and holds, classes and shedding, the standby rule) | its three commands run here: health 13, engine 11, role-rules host tests ok | step 9 (part) |
 | Standby, step 1: the primary's guard seals `LeaseRenewed` (fence, holder) every `lease_ms`; a standby `Watcher` reads a copy of that log, ages leases by arrival here, and decides with the fencing rule (takeover only when fenced, else alarm) | kyubi-health 15 ok (a primary seals its lease on time; leases arriving keep the standby waiting, silence plus fencing takes over, unfenced alarms) | step 7 (part) |
 | Engine API `guard` look (front door, fake, role-screen) read from the guard's sealed log: each watch's latest level, measured value and since when; what was paused or slowed, newest first, older counted. The web screen waits for release-0.3 (reviewer: no web changes until then) | role-screen `the_view_shows_each_watchs_latest_level_and_the_newest_actions`; front door 39, contract, clippy ok; affected.py Rust ok but the known collector two and an update_cli "text file busy" (6 ok on rerun) | step 8 (backend) |
+| Standby, step 2: the fencing number on the write pipe (`fence` in each write frame, absent before a takeover so older packages keep working; `fencing` declared by the three write drivers, a package without it is sent nothing once the box is numbered; the package keeps the highest number in its state folder and refuses a lower one, also after a restart; a number it cannot keep refuses); the gateway's `fence_file` (missing: 0; not a number: it does not start); `kyubi standby status` / `take-over --by` (one above any number seen in the copy or here, sealed in this box's health log as its first lease, then written to the fence file) | write-process pipe (fencing cases: new primary writes, old primary refused twice across restarts, old package refused, no state folder refused); adapter-contract frame round trip; gateway fence file; role-rules `a_hand_over_takes_one_number_above_any_seen_seals_it_then_puts_it_in_force`; clippy ok; affected.py: all ok but the two known collector failures | step 7 (part) |
 
 ## Not covered yet
-- The standby role still needs: the health log carried to the standby by the link, the fencing
-  number in the source and write package contracts (old packages refuse a fenced takeover),
-  `kyubi standby watch` / `take-over` / hand-back commands. Lease sealing, the watcher and the
-  decision rule are built and tested.
+- Standby: no automatic takeover yet (the safer option: a person hands over); the copy is kept by
+  running `kyubi replica import` (no loop on the link yet); the gateway reads its fence file at
+  start (restart after a hand-over); source packages do not carry the number (they only read).
+  A package's gate fences the boxes that share its state, i.e. the device side: two boxes with
+  separate package folders are told apart only by the device, so a site that needs more puts the
+  write package where both boxes reach it.
 - Site › Health in the web (after release-0.3), the standby's state there, the one-banner rule.
 - Memory and CPU on Windows and macOS (said as not measured).
 - The collector's own lag (it is not on the bus yet).

@@ -94,6 +94,9 @@ pub enum NotSentReason {
     InvalidValue,
     /// No operation was sent before its deadline expired.
     DeadlineExpired,
+    /// The package took a higher fencing number from another box (a standby took over): this
+    /// box no longer writes.
+    Fenced,
 }
 /// One native attempt's result, never a read-back confirmation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
