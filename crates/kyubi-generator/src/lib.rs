@@ -13,6 +13,7 @@
 //! Limits (file and set size, file count, depth, identifier length, items) are settings
 //! ([`Limits`], `generate/limits.toml`).
 pub mod diagram;
+pub mod import;
 pub mod record;
 pub mod views;
 
@@ -53,6 +54,10 @@ pub struct Limits {
     pub files: usize,
     /// Most machines or signals in a view.
     pub items: usize,
+    /// Deepest folder nesting an imported export may have.
+    pub import_depth: usize,
+    /// Most items read from an imported export.
+    pub import_items: usize,
 }
 
 impl Limits {
@@ -94,6 +99,9 @@ struct PackFile {
     /// The grid a pack that reads the `diagram` view draws on.
     #[serde(default)]
     grid: Option<diagram::Grid>,
+    /// How an export in the pack's format is read back as evidence.
+    #[serde(default)]
+    import: Option<import::Spec>,
 }
 
 /// A table from a model value to the target's word, applied to every item of a view.
@@ -137,6 +145,7 @@ pub struct Pack {
     maps: Vec<MapSpec>,
     values: BTreeMap<String, String>,
     grid: Option<diagram::Grid>,
+    import: Option<import::Spec>,
     files: Vec<(String, kyubi_templates::Template)>,
 }
 
@@ -210,6 +219,18 @@ impl Pack {
             }
             _ => {}
         }
+        if let Some(spec) = &declared.import {
+            for field in &spec.fields {
+                if let Some(unmap) = &field.unmap
+                    && !declared.maps.iter().any(|m| &m.name == unmap)
+                {
+                    return Err(fail!(
+                        "import field {} reverses map {unmap}, which the pack does not have",
+                        field.kind
+                    ));
+                }
+            }
+        }
         for map in &declared.maps {
             if !kyubi_templates::is_identifier(&map.name, limits.name_chars)
                 || map.name.contains('-')
@@ -263,6 +284,7 @@ impl Pack {
             maps: declared.maps,
             values: declared.values,
             grid: declared.grid,
+            import: declared.import,
             files,
         })
     }
@@ -317,6 +339,35 @@ impl Pack {
             }
         }
         Ok(Value::Object(context))
+    }
+
+    /// Read an export in this pack's format back as evidence (names, addresses, units,
+    /// ranges, types with their place in the file), for a person to confirm; never a change
+    /// to the model by itself.
+    ///
+    /// # Errors
+    /// The pack declares no import, or the export is refused by its reader.
+    pub fn import(&self, bytes: &[u8], limits: Limits) -> Result<Vec<import::Evidence>, Error> {
+        let spec = self
+            .import
+            .as_ref()
+            .ok_or_else(|| fail!("pack {} reads nothing back", self.name))?;
+        // A word two Kyubi values share (Int2 for i16be and u8) gives no evidence: never a guess.
+        let unmaps: BTreeMap<String, BTreeMap<String, Option<String>>> = self
+            .maps
+            .iter()
+            .map(|m| {
+                let mut reverse: BTreeMap<String, Option<String>> = BTreeMap::new();
+                for (value, word) in &m.table {
+                    reverse
+                        .entry(word.clone())
+                        .and_modify(|v| *v = None)
+                        .or_insert_with(|| Some(value.clone()));
+                }
+                (m.name.clone(), reverse)
+            })
+            .collect();
+        import::read(spec, &unmaps, bytes, limits)
     }
 
     /// Generate this pack's set from `model` at `position` (the log position the model was read

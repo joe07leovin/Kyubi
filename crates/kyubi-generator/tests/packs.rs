@@ -466,3 +466,88 @@ fn the_plant_graph_is_laid_out_the_same_every_time_with_each_machine_once() {
     assert!(svg.starts_with("<svg ") && svg.trim_end().ends_with("</svg>"));
     assert_eq!(svg.matches("<rect ").count(), 5);
 }
+
+#[test]
+fn an_ignition_export_reads_back_as_evidence_and_never_as_a_guess() {
+    let ignition = pack("ignition-tags");
+    let (_, files) = ignition.generate(&demo(), 1, limits()).unwrap();
+    let evidence = ignition.import(&files[0].1, limits()).unwrap();
+    let about = |subject: &str| -> Vec<(String, String)> {
+        evidence
+            .iter()
+            .filter(|e| e.subject == subject)
+            .map(|e| (e.kind.clone(), e.value.clone()))
+            .collect()
+    };
+    let speed = about("press-shop_line-1_press-3/speed");
+    for expected in [
+        ("tag", "speed"),
+        ("address", "ns=2;s=Press3.Speed"),
+        ("unit", "rpm"),
+        ("low", "0.0"),
+        ("high", "120.0"),
+        ("encoding", "f32be"),
+    ] {
+        assert!(
+            speed.contains(&(expected.0.to_owned(), expected.1.to_owned())),
+            "{expected:?} in {speed:?}"
+        );
+    }
+    // Int2 stands for both i16be and u8: no encoding evidence rather than a guess.
+    let temperature = about("press-shop_line-1_oven-1/temperature");
+    assert!(
+        temperature.iter().all(|(kind, _)| kind != "encoding"),
+        "{temperature:?}"
+    );
+    assert!(evidence.iter().all(|e| e.place.starts_with("/tags/")));
+    // Hostile or broken exports are refused, never half read.
+    for bad in [
+        &b"not json"[..],
+        br#"{"name":"s","tagType":"Folder","tags":[{"tagType":"AtomicTag"}]}"#,
+        br#"{"name":"s","tagType":"Folder","tags":[{"name":"a/b","tagType":"AtomicTag"}]}"#,
+        br#"{"name":"s","tagType":"Folder","tags":"x"}"#,
+        br#"{"name":"s","tagType":"Folder","tags":[7]}"#,
+    ] {
+        assert!(
+            ignition.import(bad, limits()).is_err(),
+            "{}",
+            String::from_utf8_lossy(bad)
+        );
+    }
+    let deep = (0..40).fold(
+        r#"{"name":"t","tagType":"AtomicTag"}"#.to_owned(),
+        |inner, i| format!(r#"{{"name":"f{i}","tagType":"Folder","tags":[{inner}]}}"#),
+    );
+    assert!(
+        ignition
+            .import(deep.as_bytes(), limits())
+            .unwrap_err()
+            .to_string()
+            .contains("deeper")
+    );
+    let many = Limits {
+        import_items: 3,
+        ..limits()
+    };
+    assert!(
+        ignition
+            .import(&files[0].1, many)
+            .unwrap_err()
+            .to_string()
+            .contains("more than")
+    );
+    // A pack that reads nothing back says so.
+    assert!(pack("tag-list").import(b"{}", limits()).is_err());
+}
+
+#[test]
+fn hostile_bytes_never_crash_the_import_reader() {
+    let ignition = pack("ignition-tags");
+    let (_, files) = ignition.generate(&demo(), 1, limits()).unwrap();
+    kyubi_clr::proof::hostile_bytes(&[files[0].1.clone()], |bytes| {
+        // Read whole or refused with a reason: both are answers; only a panic is not.
+        let _ = ignition.import(bytes, limits());
+        true
+    })
+    .unwrap();
+}

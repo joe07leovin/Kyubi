@@ -8,3 +8,6 @@ set_bytes = 33554432
 files = 256
 # Most machines and signals a model view may hold.
 items = 200000
+# Deepest folder nesting an imported export may have, and most items read from it.
+import_depth = 32
+import_items = 200000

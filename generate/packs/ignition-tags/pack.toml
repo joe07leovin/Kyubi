@@ -38,3 +38,26 @@ utf8 = "String"
 [[file]]
 template = "tags.json"
 out = "ignition-tags.json"
+
+# The reverse: an Ignition tag export read back as naming evidence (a person confirms each).
+[import]
+children = "tags"
+name = "name"
+folder = { key = "tagType", equals = "Folder" }
+[[import.field]]
+kind = "address"
+key = "opcItemPath"
+[[import.field]]
+kind = "unit"
+key = "engUnit"
+[[import.field]]
+kind = "low"
+key = "engLow"
+[[import.field]]
+kind = "high"
+key = "engHigh"
+[[import.field]]
+kind = "encoding"
+key = "dataType"
+# Ignition's data type back to Kyubi's encoding, through the export's own table.
+unmap = "ignition_type"
