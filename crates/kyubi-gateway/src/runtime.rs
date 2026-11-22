@@ -341,10 +341,24 @@ async fn intake(
                     .await;
             }
         };
-        let target = point.target(shared.config.adapter())?;
-        let Some(value) =
-            kyubi_command_contract::command::value::from_number(target.encoding, input.value)
-        else {
+        let target = point.target(shared.config.adapter_of(point))?;
+        let value = match (point.is_business(), input.value, &input.parameters) {
+            (false, Some(value), None) => {
+                kyubi_command_contract::command::value::from_number(target.encoding, value)
+            }
+            (true, None, Some(_)) => Some(0),
+            _ => {
+                return shared
+                    .refused(
+                        actor,
+                        &delivery,
+                        Some(id),
+                        "a device point takes a value, a business point its fields",
+                    )
+                    .await;
+            }
+        };
+        let Some(value) = value else {
             return shared
                 .refused(
                     actor,
@@ -366,7 +380,17 @@ async fn intake(
                 reason: input.reason,
                 policy,
             },
-        );
+        )
+        .and_then(|r| match &input.parameters {
+            Some(fields) => r.with_parameters(
+                serde_json::to_vec(fields).unwrap_or_default(),
+                shared
+                    .config
+                    .business_limits
+                    .map_or(0, |l| l.parameters_bytes.get()),
+            ),
+            None => Ok(r),
+        });
         let request = match request {
             Ok(r) => r,
             Err(_) => {
@@ -435,7 +459,7 @@ async fn intake(
                 .await;
         };
         let Some(point) = shared.config.points.iter().find(|p| {
-            p.target(shared.config.adapter())
+            p.target(shared.config.adapter_of(p))
                 .is_ok_and(|t| &t == request.target())
         }) else {
             return shared
@@ -601,6 +625,18 @@ async fn worker(
                     let outcome = tokio::time::timeout(budget.duration(), driver.write(&operation))
                         .await
                         .unwrap_or(WriteOutcome::Uncertain);
+                    // An id longer than the setting cannot be read back: uncertain, never claimed.
+                    let outcome = match outcome {
+                        WriteOutcome::Created(id)
+                            if shared
+                                .config
+                                .business_limits
+                                .is_none_or(|l| id.len() > l.external_id_bytes.get()) =>
+                        {
+                            WriteOutcome::Uncertain
+                        }
+                        other => other,
+                    };
                     let receipt = shared
                         .coordinator
                         .lock()
@@ -608,7 +644,11 @@ async fn worker(
                         .finish(
                             &job.id,
                             outcome,
-                            "one native attempt; source read-back required",
+                            if point.is_business() {
+                                "one attempt; the created record's id is read back next"
+                            } else {
+                                "one native attempt; source read-back required"
+                            },
                             actor.clone(),
                             now(),
                         )
@@ -655,14 +695,14 @@ async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> 
                 receipt.latest
             );
         }
-        let latest = {
+        let (latest, created) = {
             let mut observations = shared.observations.lock().await;
             if observations.refresh(&shared.config).is_err() {
                 observations.latest.clear();
             }
-            observations.latest.clone()
+            (observations.latest.clone(), observations.created.clone())
         };
-        settle(&shared, &latest, &actor).await?;
+        settle(&shared, &latest, &created, &actor).await?;
         let active = shared.coordinator.lock().await.active();
         for (id, state, started) in active {
             if state == CommandState::Executing {
@@ -676,7 +716,7 @@ async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> 
                 .cloned()
                 .ok_or_else(|| anyhow!("lost active request"))?;
             let Some(point) = shared.config.points.iter().find(|p| {
-                p.target(shared.config.adapter())
+                p.target(shared.config.adapter_of(p))
                     .is_ok_and(|t| &t == request.target())
             }) else {
                 continue;
@@ -741,19 +781,68 @@ async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> 
 async fn settle(
     shared: &Shared,
     latest: &HashMap<kyubi_core::ChannelId, kyubi_command_contract::command::CommandObservation>,
+    created: &HashMap<(String, String), kyubi_core::RecordRef>,
     actor: &ActorId,
 ) -> Result<()> {
     let settling = shared.coordinator.lock().await.settling();
+    let awaiting: HashMap<_, _> = shared
+        .coordinator
+        .lock()
+        .await
+        .awaiting_record()
+        .into_iter()
+        .map(|(id, external, _)| (id, external))
+        .collect();
     for (id, channel, _) in settling {
-        let adapter = shared.config.adapter();
-        let Some(point) = shared
-            .config
-            .points
-            .iter()
-            .find(|p| p.target(adapter).is_ok_and(|t| t.id() == channel))
-        else {
+        let Some(point) = shared.config.points.iter().find(|p| {
+            p.target(shared.config.adapter_of(p))
+                .is_ok_and(|t| t.id() == channel)
+        }) else {
             continue;
         };
+        // A business point: reached when the reader recorded the id the system gave.
+        if point.is_business() {
+            let found = awaiting.get(&id).and_then(|external| {
+                Some((
+                    external,
+                    created.get(&(point.alias.clone(), external.clone()))?,
+                ))
+            });
+            let receipt = match found {
+                Some((external, record)) => {
+                    shared
+                        .coordinator
+                        .lock()
+                        .await
+                        .found(&id, record.clone(), external, actor.clone(), now())
+                        .await?
+                }
+                None => {
+                    shared
+                        .coordinator
+                        .lock()
+                        .await
+                        .settle(&id, None, 0.0, point.settle_ms, actor.clone(), now())
+                        .await?
+                }
+            };
+            if let Some(receipt) = receipt {
+                if receipt.state == CommandState::NotReached && point.alarm_not_reached {
+                    eprintln!(
+                        "write alarm: {} on {}: the business system named a record the reader did not record within {} ms",
+                        id.as_str(),
+                        point.alias,
+                        point.settle_ms
+                    );
+                }
+                let by = shared.coordinator.lock().await.request_of(&receipt);
+                if let Some((by, id)) = by {
+                    shared.publish(&by, &id, Some(receipt), None).await;
+                }
+            }
+            continue;
+        }
+        let adapter = shared.config.adapter_of(point);
         let Some(Ok(pv)) = point.pv_target(adapter) else {
             continue;
         };

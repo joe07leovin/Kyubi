@@ -398,6 +398,7 @@ impl Look for FakeEngine {
             | LookQuery::Trend { .. }
             | LookQuery::Flows {}
             | LookQuery::Kept {}
+            | LookQuery::Guard {}
             | LookQuery::Writes {}
             | LookQuery::Documents { .. }
             | LookQuery::Learning {} => self.plant.look(&query, budget),

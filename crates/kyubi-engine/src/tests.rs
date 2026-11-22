@@ -24,6 +24,9 @@ struct Counter {
     position: Option<SeqId>,
     checkpoint: Option<SeqId>,
     seal_foreign: bool,
+    class: Class,
+    /// What it asks when it is the governor.
+    asks: Vec<Directive>,
 }
 impl Counter {
     fn new(name: &'static str) -> Self {
@@ -33,6 +36,8 @@ impl Counter {
             position: None,
             checkpoint: None,
             seal_foreign: false,
+            class: Class::Deferrable,
+            asks: Vec::new(),
         }
     }
 }
@@ -52,6 +57,7 @@ impl Engine for Counter {
     }
     fn limits(&self) -> Limits {
         Limits {
+            class: self.class,
             memory_bytes: NonZeroU64::new(1 << 20).unwrap(),
             cpu_ms_per_s: NonZeroU32::new(10).unwrap(),
             pools: Vec::new(),
@@ -112,6 +118,9 @@ impl Engine for Counter {
     fn held_bytes(&self) -> u64 {
         // Its state is a count and a position: bounded, whatever it has read.
         16
+    }
+    fn directives(&mut self, _engines: &[EngineState]) -> Vec<Directive> {
+        std::mem::take(&mut self.asks)
     }
 }
 
@@ -275,6 +284,7 @@ impl Engine for Hoarder {
     }
     fn limits(&self) -> Limits {
         Limits {
+            class: Class::Deferrable,
             memory_bytes: NonZeroU64::new(1_000).unwrap(),
             cpu_ms_per_s: NonZeroU32::new(10).unwrap(),
             pools: vec![Pool {
@@ -461,4 +471,89 @@ async fn a_soak_fails_on_an_engine_whose_memory_keeps_growing() {
         grows(hoarder),
         "a leaking engine fails the soak: {hoarder:?}"
     );
+}
+
+#[tokio::test]
+async fn a_paused_engine_is_not_stepped_and_catches_up_from_the_log_when_resumed() {
+    let mut bus = Bus::new();
+    let (log, sealed) = out();
+    bus.register(Box::new(Counter::new("counter")), log)
+        .unwrap();
+    bus.step(now(), &raw(3).await).await.unwrap();
+    bus.apply(&Directive::Pause("counter".into())).unwrap();
+    assert_eq!(
+        bus.step(now(), &raw(5).await).await.unwrap(),
+        vec![("counter".into(), 0)]
+    );
+    assert_eq!(
+        bus.look("counter", "seen").unwrap(),
+        Some(serde_json::json!(3))
+    );
+    bus.apply(&Directive::Resume("counter".into())).unwrap();
+    // Nothing lost while paused: it reads on from its own position.
+    assert_eq!(
+        bus.step(now(), &raw(7).await).await.unwrap(),
+        vec![("counter".into(), 1)]
+    );
+    assert_eq!(
+        bus.look("counter", "seen").unwrap(),
+        Some(serde_json::json!(7))
+    );
+    assert_eq!(sealed.lock().unwrap().len(), 2);
+    bus.stop().await.unwrap();
+}
+
+#[tokio::test]
+async fn keep_is_never_shed_essential_is_only_slowed_and_a_slowed_engine_steps_every_nth_time() {
+    let mut bus = Bus::new();
+    let mut keep = Counter::new("collector");
+    keep.class = Class::Keep;
+    let mut essential = Counter::new("rules");
+    essential.class = Class::Essential;
+    bus.register(Box::new(keep), out().0).unwrap();
+    bus.register(Box::new(essential), out().0).unwrap();
+    for refused in [
+        Directive::Pause("collector".into()),
+        Directive::Slow("collector".into(), 2),
+        Directive::Pause("rules".into()),
+        Directive::Slow("rules".into(), 0),
+        Directive::Pause("nobody".into()),
+    ] {
+        assert!(bus.apply(&refused).is_err(), "{refused:?}");
+    }
+    bus.apply(&Directive::Slow("rules".into(), 3)).unwrap();
+    let mut stepped = Vec::new();
+    for n in 1..=6 {
+        let step = bus.step(now(), &raw(n).await).await.unwrap();
+        stepped.push(step.iter().find(|(e, _)| e == "rules").unwrap().1 > 0);
+    }
+    assert_eq!(stepped, vec![false, false, true, false, false, true]);
+    bus.stop().await.unwrap();
+}
+
+#[tokio::test]
+async fn only_the_governor_is_asked_and_its_directives_are_applied_after_the_step() {
+    let mut bus = Bus::new();
+    let mut guard = Counter::new("guard");
+    guard.class = Class::Keep;
+    guard.asks = vec![
+        Directive::Pause("maths".into()),
+        Directive::Pause("guard".into()),
+    ];
+    let mut other = Counter::new("maths");
+    other.asks = vec![Directive::Pause("guard".into())];
+    bus.register(Box::new(guard), out().0).unwrap();
+    bus.register(Box::new(other), out().0).unwrap();
+    // A governor must be keep; an engine that is not is refused.
+    assert!(bus.govern("maths").is_err());
+    assert!(bus.govern("nobody").is_err());
+    bus.govern("guard").unwrap();
+    bus.step(now(), &raw(2).await).await.unwrap();
+    let states = bus.states();
+    let of = |name: &str| states.iter().find(|s| s.name == name).unwrap().clone();
+    // The governor's directive applied; its own pause refused (keep); maths was never asked.
+    assert!(of("maths").paused);
+    assert!(!of("guard").paused);
+    assert_eq!(of("guard").class, Class::Keep);
+    bus.stop().await.unwrap();
 }

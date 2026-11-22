@@ -63,6 +63,8 @@ pub(crate) struct Entry {
     pub(crate) started_at: Option<TimestampMs>,
     /// When the read-back confirmed the write.
     pub(crate) confirmed_at: Option<TimestampMs>,
+    /// The id a business system gave the record it created.
+    pub(crate) created: Option<String>,
 }
 pub(crate) struct Ledger {
     pub(crate) log: LogId,
@@ -136,6 +138,7 @@ impl Ledger {
                     baseline: None,
                     started_at: None,
                     confirmed_at: None,
+                    created: None,
                 },
             );
         } else {
@@ -174,7 +177,9 @@ impl Ledger {
             seq: envelope.id(),
         };
         let (id, previous) = match audit.event() {
-            ExecutionEvent::Attempt { id, approval, .. } => (id, approval),
+            ExecutionEvent::Attempt { id, approval, .. }
+            | ExecutionEvent::Sending { id, approval } => (id, approval),
+            ExecutionEvent::Found { id, previous, .. } => (id, previous),
             ExecutionEvent::ManualCheckRequired { id, previous }
             | ExecutionEvent::Cancelled { id, previous, .. }
             | ExecutionEvent::Reached { id, previous, .. }
@@ -245,6 +250,19 @@ impl Ledger {
                     return Err(CoordinatorError::InvalidHistory("invalid execution result"));
                 }
                 entry.state = match outcome {
+                    // A business system created the record and named it: written. The
+                    // target is free; the id is read back next (Found).
+                    ExecutionResult::Created(external) => {
+                        if !entry.request.is_business() {
+                            return Err(CoordinatorError::InvalidHistory(
+                                "only a business write creates a record",
+                            ));
+                        }
+                        entry.created = Some(external.clone());
+                        entry.confirmed_at = Some(audit.at());
+                        self.active.remove(&channel);
+                        CommandState::Confirmed
+                    }
                     ExecutionResult::Accepted(_) => CommandState::AwaitingReadback,
                     ExecutionResult::Uncertain => CommandState::Uncertain,
                     ExecutionResult::Rejected(_) | ExecutionResult::NotSent => {
@@ -252,6 +270,32 @@ impl Ledger {
                         CommandState::Failed
                     }
                 };
+            }
+            ExecutionEvent::Sending { .. } => {
+                if entry.state != CommandState::Approved
+                    || !entry.request.is_business()
+                    || self.active.contains_key(&channel)
+                {
+                    return Err(CoordinatorError::InvalidHistory("invalid business send"));
+                }
+                entry.state = CommandState::Executing;
+                entry.started_at = Some(audit.at());
+                self.active.insert(channel, id.clone());
+            }
+            ExecutionEvent::Found {
+                record,
+                external_id,
+                ..
+            } => {
+                if entry.state != CommandState::Confirmed
+                    || entry.created.as_deref() != Some(external_id.as_str())
+                    || record.log.edge != self.log.edge
+                {
+                    return Err(CoordinatorError::InvalidHistory(
+                        "invalid business read-back",
+                    ));
+                }
+                entry.state = CommandState::Reached;
             }
             ExecutionEvent::Confirmed { observation, .. } => {
                 let base = entry
@@ -308,16 +352,21 @@ impl Ledger {
 }
 fn validate_review(audit: &CommandAudit, request: &CommandRequest) -> Result<(), CoordinatorError> {
     if audit.is_approved() {
-        let observation = audit.observation().ok_or(CoordinatorError::InvalidHistory(
-            "approval lacks observation",
-        ))?;
+        // A device approval names the reading it was judged on; a business approval has none.
+        let evidence_ok = match (audit.observation(), request.is_business()) {
+            (Some(observation), false) => {
+                observation.channel == request.target().id()
+                    && observation.quality == Some(QualityClass::Good)
+            }
+            (None, true) => true,
+            _ => false,
+        };
         if audit.actor() == &request.context().by
             || audit.policy_digest() != Some(request.context().policy)
             || audit.at() < request.context().received_at
             || audit.at() < request.context().issued_at
             || audit.at() >= request.context().expires_at
-            || observation.channel != request.target().id()
-            || observation.quality != Some(QualityClass::Good)
+            || !evidence_ok
         {
             return Err(CoordinatorError::InvalidHistory(
                 "approval contradicts requested identity/policy/evidence",

@@ -10,6 +10,9 @@ pub(crate) struct Observations {
     cursor: Option<SeqId>,
     rows: std::num::NonZeroU32,
     pub latest: HashMap<ChannelId, CommandObservation>,
+    /// Business records the reader recorded for a business point: (point alias, the record's
+    /// id) to where it is sealed. Bounded by the `business_limits.created_ids` setting.
+    pub created: HashMap<(String, String), RecordRef>,
     // Private catch-up state is never used for command authorization.
     retained: HashMap<ChannelId, CommandObservation>,
     epochs: HashMap<kyubi_core::DeviceId, kyubi_core::RunId>,
@@ -49,6 +52,7 @@ impl Observations {
             cursor: None,
             rows: policy.observation_rows,
             latest: HashMap::new(),
+            created: HashMap::new(),
             retained: HashMap::new(),
             epochs: HashMap::new(),
         })
@@ -77,7 +81,7 @@ impl Observations {
                     self.retained.retain(|channel, _| {
                         !config.points.iter().any(|p| {
                             p.device == event.device.as_str()
-                                && p.watches(config.adapter(), channel)
+                                && p.watches(config.adapter_of(p), channel)
                         })
                     });
                     match &event.transition {
@@ -89,7 +93,8 @@ impl Observations {
                             self.epochs.remove(&event.device);
                             if config.points.iter().any(|p| {
                                 p.device == event.device.as_str()
-                                    && source_origin(config.adapter(), &p.endpoint) == event.origin
+                                    && source_origin(config.adapter_of(p), &p.endpoint)
+                                        == event.origin
                             }) {
                                 self.epochs.insert(
                                     event.device.clone(),
@@ -118,12 +123,44 @@ impl Observations {
             if let Record::DataGap(gap) = row.record() {
                 self.retained.remove(&gap.channel);
             }
+            if let Some(Ok(business)) = row.open::<kyubi_business::business::BusinessObservation>()
+                && business.operation == kyubi_adapter_contract::submission::Operation::Upsert
+                && business.validate().is_ok()
+            {
+                let identity = &business.identity;
+                for point in &config.points {
+                    if point.record.as_ref().is_some_and(|b| {
+                        b.scope == identity.scope.as_str()
+                            && b.instance == identity.instance.as_str()
+                            && b.entity_kind == identity.entity_kind.as_str()
+                    }) {
+                        let capacity = config.business_limits.map_or(0, |l| l.created_ids.get());
+                        if self.created.len() >= capacity
+                            && let Some(oldest) = self.created.keys().next().cloned()
+                        {
+                            // Only ids awaited within a settle time matter; one lost here ends
+                            // as not reached, never as reached.
+                            self.created.remove(&oldest);
+                        }
+                        self.created.insert(
+                            (
+                                point.alias.clone(),
+                                identity.external_id.as_str().to_owned(),
+                            ),
+                            RecordRef {
+                                log: self.reader.log().clone(),
+                                seq: row.id(),
+                            },
+                        );
+                    }
+                }
+            }
             if let Record::RawPayload(r) = row.record() {
                 let channel = r.channel.id();
                 if config
                     .points
                     .iter()
-                    .any(|p| p.watches(config.adapter(), &channel))
+                    .any(|p| p.watches(config.adapter_of(p), &channel))
                 {
                     // The reading's value in its own encoding, the same value model a command
                     // seals: a read-back matches only the exact value.
@@ -190,6 +227,7 @@ mod tests {
             adapter: Some("opcua".into()),
             frame_bytes: std::num::NonZeroUsize::MIN,
             open_ms: std::num::NonZeroU64::MIN,
+            fencing: false,
         };
         let launch = crate::config::Launch {
             owner: "driver".into(),
@@ -201,12 +239,17 @@ mod tests {
             declaration,
         };
         let config = Config {
+            fence_file: None,
             resolved_operating: None,
             launches: Some(crate::config::Launches {
                 driver: launch.clone(),
                 intake: launch,
+                business: None,
             }),
+            business_driver: None,
+            business_limits: None,
             driver: crate::config::DriverPin {
+                credentials: Vec::new(),
                 adapter: "driver".into(),
                 version: "1".into(),
                 digest: "d".into(),
@@ -249,6 +292,7 @@ mod tests {
                 tolerance: 0.0,
                 settle_ms: 0,
                 alarm_not_reached: false,
+                record: None,
             }],
         };
         let log = LogId::raw(EdgeId::new(&config.edge).unwrap());

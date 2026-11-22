@@ -29,15 +29,38 @@ pub(crate) struct Config {
     pub password: String,
     pub requesters: Vec<String>,
     pub approvers: Vec<String>,
-    /// The installed write-driver package every target is written through.
+    /// The installed write-driver package every device target is written through.
     pub driver: DriverPin,
+    /// The installed business write package every business point (`datatype = "json"`) is
+    /// written through; its settings document names the system's write profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub business_driver: Option<DriverPin>,
+    /// Bounds of business writes; required with a business point.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub business_limits: Option<BusinessLimits>,
     /// The installed command-intake package requests and results travel through.
     pub intake: IntakePin,
     pub points: Vec<Point>,
+    /// Warm standby: the file holding this box's fencing number (written by
+    /// `kyubi standby take-over`), sent with every write; absent or missing file: 0, no takeover
+    /// yet. A file that cannot be read stops the gateway: never a guess at the number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fence_file: Option<PathBuf>,
     #[serde(skip)]
     pub resolved_operating: Option<ResolvedOperating>,
     #[serde(skip)]
     pub launches: Option<Launches>,
+}
+/// Bounds of business writes (settings, rules.md 13).
+#[derive(Deserialize, Serialize, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BusinessLimits {
+    /// Most bytes a request's fields (a JSON object) may have.
+    pub parameters_bytes: std::num::NonZeroUsize,
+    /// Longest id a business system may give a created record; a longer one is uncertain.
+    pub external_id_bytes: std::num::NonZeroUsize,
+    /// Most created ids held for read-back at once; one dropped ends as not reached.
+    pub created_ids: std::num::NonZeroUsize,
 }
 /// An exact installed package: id, version and digest as review printed them.
 #[derive(Deserialize, Serialize, Clone)]
@@ -49,6 +72,10 @@ pub(crate) struct DriverPin {
     /// The driver's own settings document (TOML), when no workspace is selected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<PathBuf>,
+    /// Credential references (`env:NAME`) the gateway resolves and hands the package when it
+    /// opens (a package runs with an empty environment).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub credentials: Vec<String>,
 }
 #[derive(Deserialize, Serialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -65,6 +92,7 @@ pub(crate) struct IntakePin {
 pub(crate) struct Launches {
     pub driver: Launch,
     pub intake: Launch,
+    pub business: Option<Launch>,
 }
 #[derive(Clone)]
 pub(crate) struct Launch {
@@ -104,6 +132,8 @@ pub(crate) struct DriverDocument {
 pub(crate) use kyubi_config::gateway::WritePoint as Point;
 /// The gateway's rules on a declared point.
 pub(crate) trait PointRules {
+    /// Whether the point creates business records rather than writing a device value.
+    fn is_business(&self) -> bool;
     fn target(&self, adapter: &str) -> Result<SourceChannel>;
     /// The paired process value's channel, when the point names one.
     fn pv_target(&self, adapter: &str) -> Option<Result<SourceChannel>>;
@@ -123,6 +153,9 @@ pub(crate) trait PointRules {
     ) -> kyubi_adapter_contract::adapter_write::DriverOpen;
 }
 impl PointRules for Point {
+    fn is_business(&self) -> bool {
+        PayloadEncoding::from_name(&self.datatype) == Some(PayloadEncoding::Json)
+    }
     fn target(&self, adapter: &str) -> Result<SourceChannel> {
         Ok(SourceChannel {
             device: DeviceId::new(&self.device)?,
@@ -144,7 +177,7 @@ impl PointRules for Point {
     }
     fn policy(&self, config: &Config, digest: Hash32) -> Result<CommandPolicy> {
         Ok(CommandPolicy::new(
-            self.target(config.adapter())?,
+            self.target(config.adapter_of(self))?,
             CommandLimits {
                 minimum: self.minimum,
                 maximum: self.maximum,
@@ -179,14 +212,18 @@ impl PointRules for Point {
             document: document.text.clone(),
             saved: document.saved.clone(),
             encoding: PayloadEncoding::from_name(&self.datatype).map(|e| e.name().to_owned()),
+            secrets: Default::default(),
         }
     }
 }
-/// A point's datatype: a payload encoding a command can write (a number or a boolean).
+/// A point's datatype: a payload encoding a command can write (a number or a boolean), or
+/// `json` for a business point.
 fn datatype(name: &str) -> Result<PayloadEncoding> {
     PayloadEncoding::from_name(name)
-        .filter(|e| kyubi_command_contract::command::value::writable(*e))
-        .ok_or_else(|| anyhow!("datatype {name:?} is not a number or boolean encoding"))
+        .filter(|e| {
+            kyubi_command_contract::command::value::writable(*e) || *e == PayloadEncoding::Json
+        })
+        .ok_or_else(|| anyhow!("datatype {name:?} is not a number, boolean or json encoding"))
 }
 pub(crate) fn topic_name(s: &str) -> bool {
     (1..=64).contains(&s.len())
@@ -231,6 +268,18 @@ impl Config {
     /// The adapter id of the channels the pinned driver writes.
     pub fn adapter(&self) -> &str {
         self.launches.as_ref().map_or("", Launches::adapter)
+    }
+    /// The adapter id of a point's channel: the business package's for a business point.
+    pub fn adapter_of(&self, point: &Point) -> &str {
+        if point.is_business() {
+            self.launches
+                .as_ref()
+                .and_then(|l| l.business.as_ref())
+                .and_then(|l| l.declaration.adapter.as_deref())
+                .unwrap_or_default()
+        } else {
+            self.adapter()
+        }
     }
     pub fn launches(&self) -> Result<&Launches> {
         self.launches
@@ -303,7 +352,10 @@ impl Config {
             ]
             .iter()
             .all(|p| p.is_absolute())
-                && c.driver.settings.as_ref().is_none_or(|p| p.is_absolute()),
+                && c.driver.settings.as_ref().is_none_or(|p| p.is_absolute())
+                && c.business_driver
+                    .as_ref()
+                    .is_none_or(|b| b.settings.as_ref().is_some_and(|p| p.is_absolute())),
             "absolute state paths required"
         );
         ensure!(
@@ -323,6 +375,18 @@ impl Config {
                 ResourceKind::Intake,
                 policy,
             )?,
+            business: c
+                .business_driver
+                .as_ref()
+                .map(|b| {
+                    launch(
+                        &c,
+                        (&b.adapter, &b.version, &b.digest),
+                        ResourceKind::Write,
+                        policy,
+                    )
+                })
+                .transpose()?,
         });
         let mut aliases = std::collections::HashSet::new();
         let mut targets = std::collections::HashSet::new();
@@ -337,12 +401,28 @@ impl Config {
             ensure!(
                 topic_name(&p.alias)
                     && aliases.insert(p.alias.clone())
-                    && targets.insert(p.target(c.adapter())?.id()),
+                    && targets.insert(p.target(c.adapter_of(p))?.id()),
                 "duplicate or invalid target"
             );
-            if let Some(pv) = p.pv_target(c.adapter()) {
+            // A business point needs its package, and says where its records are read back.
+            if p.is_business() {
                 ensure!(
-                    pv?.id() != p.target(c.adapter())?.id() && p.settle_ms > 0,
+                    p.record.is_some()
+                        && c.business_driver.is_some()
+                        && c.business_limits.is_some()
+                        && p.pv.is_none()
+                        && p.settle_ms > 0,
+                    "a business point (json) needs the business package, business_limits, its record binding and a settle time, and no process value"
+                );
+            } else {
+                ensure!(
+                    p.record.is_none(),
+                    "only a business point reads back records"
+                );
+            }
+            if let Some(pv) = p.pv_target(c.adapter_of(p)) {
+                ensure!(
+                    pv?.id() != p.target(c.adapter_of(p))?.id() && p.settle_ms > 0,
                     "a point's process value is another address, with a settle time"
                 );
             }
@@ -435,29 +515,87 @@ impl Config {
     pub async fn open_drivers(
         &mut self,
         document: &DriverDocument,
+        provider: &dyn kyubi_credentials::CredentialProvider,
+        limit: std::num::NonZeroUsize,
     ) -> Result<Vec<(String, kyubi_write_process::host::PackageDriver)>> {
+        // The business package's credentials, resolved here and handed over at open only.
+        let mut secrets = kyubi_adapter_contract::adapter_write::HostSecrets::default();
+        for reference in self.business_driver.iter().flat_map(|b| &b.credentials) {
+            provider.validate(reference)?;
+            let value = provider.resolve(reference, limit)?;
+            secrets
+                .0
+                .insert(reference.clone(), value.expose().to_owned());
+        }
         let launch = self.launches()?.driver.clone();
+        let fence = self.fence()?;
+        let business = self.launches()?.business.clone();
+        // A business point's settings are the business package's own document.
+        let business_document = match self
+            .business_driver
+            .as_ref()
+            .and_then(|b| b.settings.as_ref())
+        {
+            Some(path) => Some(DriverDocument {
+                text: Some(
+                    String::from_utf8(std::fs::read(path)?)
+                        .map_err(|_| anyhow!("business driver settings must be UTF-8"))?,
+                ),
+                saved: None,
+                bundle: None,
+                revision: None,
+            }),
+            None => None,
+        };
         let mut drivers = Vec::new();
         let mut settings = BTreeMap::new();
         for point in &self.points {
+            let (launch, document) = match (point.is_business(), &business, &business_document) {
+                (false, _, _) => (&launch, document),
+                (true, Some(launch), Some(document)) => (launch, document),
+                (true, ..) => return Err(anyhow!("target {}: no business package", point.alias)),
+            };
             let (driver, canonical) = kyubi_write_process::host::PackageDriver::open(
                 launch.spec.clone(),
                 launch.declaration.clone(),
-                point.open(self, document),
+                {
+                    let mut open = point.open(self, document);
+                    if point.is_business() {
+                        open.secrets = secrets.clone();
+                    }
+                    open
+                },
             )
             .await
             .map_err(|error| anyhow!("target {}: {error}", point.alias))?;
+            let mut driver = driver;
+            driver.set_fence(fence);
             let value: serde_json::Value = serde_json::from_str(&canonical)
                 .map_err(|_| anyhow!("target {}: driver settings are not JSON", point.alias))?;
             settings.insert(point.alias.clone(), value);
             drivers.push((point.alias.clone(), driver));
         }
-        self.resolved_operating = document.text.is_some().then(|| ResolvedOperating {
-            settings,
-            bundle: document.bundle.clone(),
-            revision: document.revision.clone(),
-        });
+        self.resolved_operating =
+            (document.text.is_some() || business_document.is_some()).then(|| ResolvedOperating {
+                settings,
+                bundle: document.bundle.clone(),
+                revision: document.revision.clone(),
+            });
         Ok(drivers)
+    }
+    /// This box's fencing number: 0 without a fence file or before a takeover wrote it.
+    pub fn fence(&self) -> Result<u64> {
+        let Some(file) = &self.fence_file else {
+            return Ok(0);
+        };
+        match std::fs::read_to_string(file) {
+            Ok(text) => text
+                .trim()
+                .parse()
+                .map_err(|_| anyhow!("fence file {} does not hold a number", file.display())),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(0),
+            Err(error) => Err(anyhow!("fence file {}: {error}", file.display())),
+        }
     }
     fn policy_bytes(&self) -> Result<Vec<u8>> {
         #[derive(Serialize)]
@@ -541,7 +679,10 @@ mod tests {
             password: "env:TEST_PASSWORD_REF".into(),
             requesters: vec!["requester".into()],
             approvers: vec!["approver".into()],
+            business_driver: None,
+            business_limits: None,
             driver: DriverPin {
+                credentials: Vec::new(),
                 adapter: "driver".into(),
                 version: "1".into(),
                 digest: "d".into(),
@@ -554,9 +695,18 @@ mod tests {
                 settings: toml::Table::new(),
             },
             points: vec![],
+            fence_file: None,
             resolved_operating: None,
             launches: None,
         };
+        assert_eq!(config.fence().unwrap(), 0);
+        let mut fenced = config.clone();
+        fenced.fence_file = Some(root.path().join("fence"));
+        assert_eq!(fenced.fence().unwrap(), 0, "no takeover yet");
+        std::fs::write(root.path().join("fence"), "7\n").unwrap();
+        assert_eq!(fenced.fence().unwrap(), 7);
+        std::fs::write(root.path().join("fence"), "seven").unwrap();
+        assert!(fenced.fence().is_err(), "never a guess at the number");
         let mut fixture = config.clone();
         fixture.username = "test:username".into();
         fixture.password = "test:password".into();

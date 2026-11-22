@@ -60,6 +60,7 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         adapter: Some(policy.adapter),
         frame_bytes: policy.frame_bytes,
         open_ms: policy.open_ms,
+        fencing: true,
     });
     Ok(manifest)
 }
