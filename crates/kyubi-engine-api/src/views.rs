@@ -506,6 +506,87 @@ pub struct EvidenceView {
     pub needs_shift: bool,
 }
 
+/// How a group of names was formed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GroupBy {
+    /// Every proposal at or above the site's Sure mark.
+    Sure,
+    /// Tags whose names share a pattern and whose proposals agree ("VSD*_SPEED").
+    Pattern,
+    /// The other proposals of one machine.
+    Machine,
+}
+
+/// One tag in a group's preview: its name and what Kyubi proposes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamePreview {
+    /// The tag.
+    pub tag: TagRef,
+    /// Its name in the source.
+    pub name: String,
+    /// What Kyubi proposes, as the name it would get.
+    pub proposed: String,
+}
+
+/// Tags confirmed in one step. `key`, `count` and `digest` are given back with the
+/// confirmation: a group that changed since it was shown is refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NameGroup {
+    /// Stable identity of the group on this view.
+    pub key: String,
+    /// How it was formed.
+    pub by: GroupBy,
+    /// The pattern ("VSD*_SPEED") or the machine; empty for Sure.
+    pub label: String,
+    /// The proposal every member shares, in pattern form ("drive speed"); empty when they differ.
+    pub proposed: String,
+    /// Tags in it.
+    pub count: u64,
+    /// The first few, as a preview.
+    pub preview: Vec<NamePreview>,
+    /// Digest of exactly the tags it holds.
+    pub digest: Digest,
+}
+
+/// A tag with no proposal, to be named one at a time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnknownName {
+    /// The tag.
+    pub tag: TagRef,
+    /// Its name in the source.
+    pub name: String,
+    /// Its machine, when known.
+    pub machine: String,
+    /// Tags of that machine still to name (biggest machine first).
+    pub machine_tags: u64,
+    /// Why there is no proposal.
+    pub reason: String,
+}
+
+/// Every tag still to name, grouped.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NameGroupsView {
+    /// The mapping this was read from; a confirmation is reviewed on it.
+    pub view: Digest,
+    /// The site's Sure mark, in percent of the evidence.
+    pub sure_at_percent: u8,
+    /// The Sure group; `count` 0 when there is none.
+    pub sure: NameGroup,
+    /// Likely groups, largest first.
+    pub likely: Vec<NameGroup>,
+    /// Likely groups not returned (over the limit).
+    pub likely_not_shown: u64,
+    /// Tags with no proposal, biggest machine first.
+    pub unknown: Vec<UnknownName>,
+    /// Unknown tags in all.
+    pub unknown_total: u64,
+}
+
 /// Unsure tags page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -565,6 +646,22 @@ pub enum MappingEdit {
         /// Evidence kind, from the view's list; empty when the view lists none.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         evidence: String,
+    },
+    /// Confirm every tag of one group exactly as the view showed it; with `fix_past_from`, every
+    /// output also gets a correction from that time.
+    ConfirmGroup {
+        /// The group's key, count and digest from the view.
+        key: String,
+        /// Tags it held.
+        count: u64,
+        /// Digest of exactly those tags.
+        digest: Digest,
+        /// Evidence kind, from the view's list; empty when the view lists none.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        evidence: String,
+        /// Fix the past too: outputs get a correction from this time (Unix ms).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fix_past_from: Option<i64>,
     },
     /// Turn a proposal down; the reason is kept with the tag.
     Reject {

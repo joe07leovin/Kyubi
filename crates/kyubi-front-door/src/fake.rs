@@ -381,6 +381,7 @@ impl Look for FakeEngine {
             | LookQuery::Machines { .. }
             | LookQuery::Plant { .. }
             | LookQuery::Unsure { .. }
+            | LookQuery::NameGroups { .. }
             | LookQuery::UnknownWords { .. }
             | LookQuery::SetupDraft {}
             | LookQuery::SetupChoices {}

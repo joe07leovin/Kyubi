@@ -82,6 +82,167 @@ struct State {
     next_job: u64,
 }
 
+/// The simulated tags still to name, grouped as the engine groups them: Sure, Likely (by name
+/// pattern when two or more agree, else by machine), Unknown (biggest machine first).
+struct FakeGroups {
+    sure: Vec<usize>,
+    likely: Vec<(String, GroupBy, String, String, Vec<usize>)>,
+    unknown: Vec<usize>,
+}
+
+fn star(name: &str) -> String {
+    let mut out = String::new();
+    let mut digits = false;
+    for c in name.chars() {
+        if c.is_ascii_digit() {
+            if !digits {
+                out.push('*');
+            }
+            digits = true;
+        } else {
+            out.push(c);
+            digits = false;
+        }
+    }
+    out
+}
+
+fn fake_groups(state: &State) -> FakeGroups {
+    let open: Vec<usize> = (0..state.tags.len())
+        .filter(|i| !state.tags[*i].confirmed)
+        .collect();
+    let named = |i: &usize| {
+        let t = &state.tags[*i];
+        t.rejected.is_none() && t.problems().is_empty()
+    };
+    let sure: Vec<usize> = open
+        .iter()
+        .copied()
+        .filter(|i| named(i) && state.tags[*i].sure)
+        .collect();
+    let mut by_pattern: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+    for i in open
+        .iter()
+        .copied()
+        .filter(|i| named(i) && !state.tags[*i].sure)
+    {
+        let t = &state.tags[i];
+        let signal = t.cells.get("signal").cloned().unwrap_or_default();
+        by_pattern
+            .entry((star(&t.name), star(&signal)))
+            .or_default()
+            .push(i);
+    }
+    let mut likely = vec![];
+    let mut by_machine: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for ((name, signal), rows) in by_pattern {
+        if rows.len() > 1 {
+            likely.push((
+                format!("p:{name}\u{2192}{signal}"),
+                GroupBy::Pattern,
+                name,
+                signal,
+                rows,
+            ));
+        } else {
+            for i in rows {
+                let machine = state.tags[i]
+                    .cells
+                    .get("equipment")
+                    .cloned()
+                    .unwrap_or_default();
+                by_machine.entry(machine).or_default().push(i);
+            }
+        }
+    }
+    for (machine, rows) in by_machine {
+        likely.push((
+            format!("m:{machine}"),
+            GroupBy::Machine,
+            machine,
+            String::new(),
+            rows,
+        ));
+    }
+    likely.sort_by(|a, b| b.4.len().cmp(&a.4.len()).then_with(|| a.0.cmp(&b.0)));
+    let mut unknown: Vec<usize> = open.into_iter().filter(|i| !named(i)).collect();
+    let machine = |i: &usize| {
+        state.tags[*i]
+            .cells
+            .get("equipment")
+            .cloned()
+            .unwrap_or_default()
+    };
+    let size = |i: &usize| unknown_size(state, &machine(i));
+    unknown.sort_by(|a, b| {
+        size(b)
+            .cmp(&size(a))
+            .then_with(|| state.tags[*a].name.cmp(&state.tags[*b].name))
+    });
+    FakeGroups {
+        sure,
+        likely,
+        unknown,
+    }
+}
+
+fn unknown_size(state: &State, machine: &str) -> u64 {
+    state
+        .tags
+        .iter()
+        .filter(|t| {
+            !t.confirmed
+                && (t.rejected.is_some() || !t.problems().is_empty())
+                && t.cells.get("equipment").map_or("", String::as_str) == machine
+        })
+        .count() as u64
+}
+
+fn group_digest(state: &State, rows: &[usize]) -> Digest {
+    let mut tags: Vec<String> = rows
+        .iter()
+        .map(|&i| {
+            format!(
+                "{}\t{}",
+                state.tags[i].tag.device, state.tags[i].tag.address
+            )
+        })
+        .collect();
+    tags.sort();
+    digest(tags.join("\n").as_bytes())
+}
+
+fn name_group(
+    state: &State,
+    key: String,
+    by: GroupBy,
+    label: String,
+    proposed: String,
+    rows: &[usize],
+) -> NameGroup {
+    NameGroup {
+        key,
+        by,
+        label,
+        proposed,
+        count: rows.len() as u64,
+        preview: rows
+            .iter()
+            .take(5)
+            .map(|&i| NamePreview {
+                tag: state.tags[i].tag.clone(),
+                name: state.tags[i].name.clone(),
+                proposed: state.tags[i]
+                    .cells
+                    .get("signal")
+                    .cloned()
+                    .unwrap_or_default(),
+            })
+            .collect(),
+        digest: group_digest(state, rows),
+    }
+}
+
 pub(crate) struct Plant {
     settings: PlantSettings,
     state: Mutex<State>,
@@ -504,6 +665,57 @@ impl Plant {
                     page: page(&tags, after.as_ref(), *limit)?,
                 }))
             }
+            LookQuery::NameGroups { limit } => {
+                let g = fake_groups(&state);
+                Ok(LookReply::NameGroups(NameGroupsView {
+                    view: Self::view(&state),
+                    sure_at_percent: 80,
+                    sure: name_group(
+                        &state,
+                        "sure".into(),
+                        GroupBy::Sure,
+                        String::new(),
+                        String::new(),
+                        &g.sure,
+                    ),
+                    likely: g
+                        .likely
+                        .iter()
+                        .take(limit.get())
+                        .map(|(key, by, label, proposed, rows)| {
+                            name_group(
+                                &state,
+                                key.clone(),
+                                *by,
+                                label.clone(),
+                                proposed.clone(),
+                                rows,
+                            )
+                        })
+                        .collect(),
+                    likely_not_shown: g.likely.len().saturating_sub(limit.get()) as u64,
+                    unknown: g
+                        .unknown
+                        .iter()
+                        .take(limit.get())
+                        .map(|&i| {
+                            let t = &state.tags[i];
+                            let machine = t.cells.get("equipment").cloned().unwrap_or_default();
+                            UnknownName {
+                                tag: t.tag.clone(),
+                                name: t.name.clone(),
+                                machine_tags: unknown_size(&state, &machine),
+                                machine,
+                                reason: t
+                                    .rejected
+                                    .clone()
+                                    .unwrap_or_else(|| t.problems().join("; ")),
+                            }
+                        })
+                        .collect(),
+                    unknown_total: g.unknown.len() as u64,
+                }))
+            }
             LookQuery::Machines { after, limit } => {
                 let confirmed = state.tags.iter().filter(|tag| tag.confirmed).count();
                 let machines = if confirmed == 0 {
@@ -875,6 +1087,35 @@ impl Plant {
                     return Err(Error::NotFound);
                 }
                 Ok(all)
+            }
+            MappingEdit::ConfirmGroup {
+                key,
+                count,
+                digest: shown,
+                evidence: kind,
+                fix_past_from,
+            } => {
+                evidence(kind, None)?;
+                if fix_past_from.is_some_and(|from| from > self.settings.at_ms) {
+                    return Err(Error::InvalidRequest);
+                }
+                let g = fake_groups(state);
+                let rows = if key == "sure" {
+                    g.sure
+                } else {
+                    g.likely
+                        .into_iter()
+                        .find(|l| &l.0 == key)
+                        .map(|l| l.4)
+                        .ok_or(Error::Conflict)?
+                };
+                if rows.is_empty()
+                    || rows.len() as u64 != *count
+                    || &group_digest(state, &rows) != shown
+                {
+                    return Err(Error::Conflict);
+                }
+                Ok(rows)
             }
             MappingEdit::Reject { tag, reason } => {
                 if reason.trim().is_empty() || reason.chars().any(char::is_control) {

@@ -224,7 +224,36 @@ export type MappingEdit =
   | { readonly edit: 'confirm_look_alikes'; readonly tag: TagRef; readonly evidence?: string }
   | { readonly edit: 'confirm_sure'; readonly machine: string; readonly evidence?: string }
   | { readonly edit: 'reject'; readonly tag: TagRef; readonly reason: string }
-  | { readonly edit: 'maintenance'; readonly machine: string };
+  | { readonly edit: 'maintenance'; readonly machine: string }
+  /** Every tag of one group exactly as the view showed it; with fix_past_from, outputs are corrected from then. */
+  | { readonly edit: 'confirm_group'; readonly key: string; readonly count: number; readonly digest: string; readonly evidence?: string; readonly fix_past_from?: number };
+
+export type GroupBy = 'sure' | 'pattern' | 'machine';
+
+export interface NamePreview { readonly tag: TagRef; readonly name: string; readonly proposed: string }
+
+/** Tags confirmed in one step; key, count and digest go back with the confirmation. */
+export interface NameGroup {
+  readonly key: string;
+  readonly by: GroupBy;
+  readonly label: string;
+  readonly proposed: string;
+  readonly count: number;
+  readonly preview: readonly NamePreview[];
+  readonly digest: string;
+}
+
+export interface UnknownName { readonly tag: TagRef; readonly name: string; readonly machine: string; readonly machine_tags: number; readonly reason: string }
+
+export interface NameGroupsView {
+  readonly view: string;
+  readonly sure_at_percent: number;
+  readonly sure: NameGroup;
+  readonly likely: readonly NameGroup[];
+  readonly likely_not_shown: number;
+  readonly unknown: readonly UnknownName[];
+  readonly unknown_total: number;
+}
 
 export interface PageRequest {
   readonly after: string | null;
@@ -240,6 +269,7 @@ export type LookQuery =
   | ({ readonly operation: 'readings'; readonly source: string | null } & PageRequest)
   | ({ readonly operation: 'plant'; readonly parent: string | null } & PageRequest)
   | ({ readonly operation: 'unsure' } & PageRequest)
+  | { readonly operation: 'name_groups'; readonly limit: number }
   | ({ readonly operation: 'unknown_words' } & PageRequest)
   | { readonly operation: 'setup_draft' }
   | { readonly operation: 'viewer' }

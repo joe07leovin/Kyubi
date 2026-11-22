@@ -34,6 +34,7 @@ import type {
   UnknownWord,
   Page,
   UnsureView,
+  NameGroupsView,
   RuleChange,
   RulesView,
   RuleView,
@@ -126,6 +127,11 @@ export class Client {
   }
   measures(parent: string, page: PageRequest, signal: AbortSignal | null = null): Promise<MeasuresView> {
     return this.look({ operation: 'measures', parent, ...page }, d.measuresView, signal);
+  }
+
+  /** Every tag still to name, grouped: Sure, Likely groups, Unknown (biggest machine first). */
+  nameGroups(limit: number, signal: AbortSignal | null = null): Promise<NameGroupsView> {
+    return this.look({ operation: 'name_groups', limit }, d.nameGroupsView, signal);
   }
 
   unsure(page: PageRequest, signal: AbortSignal | null = null): Promise<UnsureView> {
