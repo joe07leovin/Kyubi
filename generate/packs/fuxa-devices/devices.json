@@ -1,0 +1,26 @@
+[{{#each devices as d}}
+  {
+    "id": "d_{{id site.id}}_{{id d.key}}",
+    "name": {{ d.id }},
+    "type": {{ values.device_type }},
+    "enabled": true,
+    "polling": 1000,
+    "property": {
+      "address": "",
+      "port": ""
+    },
+    "tags": { {{#each d.signals as s}}
+      "t_{{id site.id}}_{{id s.key}}": {
+        "id": "t_{{id site.id}}_{{id s.key}}",
+        "name": {{ s.name }},
+        "label": {{ s.leaf }},
+        "type": {{ s.fuxa_type }},
+        "address": {{ s.address }},
+        "memaddress": "",
+        "divisor": 1,
+        "init": ""{{#if s.unit}},
+        "description": {{ s.unit }}{{/if}}
+      }{{#if s_more}},{{/if}}{{/each}}
+    }
+  }{{#if d_more}},{{/if}}{{/each}}
+]

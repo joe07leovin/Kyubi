@@ -15,6 +15,7 @@ pub const VERSIONS: &[(&str, u32)] = &[
     ("schemas", 1),
     ("relations", 1),
     ("diagram", 1),
+    ("devices", 1),
 ];
 
 /// The site.
@@ -55,6 +56,21 @@ pub struct Signal {
     pub range: bool,
     /// An identifier unique in the set (`S1`, `S2`… in name order), for formats that need IDs.
     pub xid: String,
+    /// The same, lower case (`s1`), to build an id inside a template's text (`{{id s.key}}`).
+    pub key: String,
+}
+
+/// A source device: the signals read from it, for targets that group tags by connection.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Device {
+    /// Its id (the source device's).
+    pub id: String,
+    /// An identifier unique in the set (`D1`, `D2`… in id order), for formats that need IDs.
+    pub xid: String,
+    /// The same, lower case (`d1`), to build an id inside a template's text.
+    pub key: String,
+    /// Its signals, by name.
+    pub signals: Vec<Signal>,
 }
 
 /// A machine: a path with signals under it.
@@ -124,6 +140,8 @@ pub struct Views {
     pub schemas: Vec<Schema>,
     /// Relations between its machines, by `from`, `to`, `kind`.
     pub relations: Vec<Relation>,
+    /// Its source devices, by id, each with its signals.
+    pub devices: Vec<Device>,
 }
 
 impl Views {
@@ -134,6 +152,7 @@ impl Views {
         for (at, signal) in signals.iter_mut().enumerate() {
             signal.range = signal.low.is_some() && signal.high.is_some();
             signal.xid = format!("S{}", at + 1);
+            signal.key = signal.xid.to_lowercase();
         }
         for schema in &mut schemas {
             schema.fields.sort_by(|a, b| a.name.cmp(&b.name));
@@ -160,12 +179,30 @@ impl Views {
                 }
             })
             .collect::<Vec<Machine>>();
+        let mut devices: BTreeMap<String, Vec<Signal>> = BTreeMap::new();
+        for signal in &signals {
+            devices
+                .entry(signal.device.clone())
+                .or_default()
+                .push(signal.clone());
+        }
+        let devices = devices
+            .into_iter()
+            .enumerate()
+            .map(|(at, (id, signals))| Device {
+                id,
+                xid: format!("D{}", at + 1),
+                key: format!("d{}", at + 1),
+                signals,
+            })
+            .collect();
         let mut views = Self {
             site,
             machines,
             signals,
             schemas,
             relations: Vec::new(),
+            devices,
         };
         for (at, machine) in views.machines.iter_mut().enumerate() {
             machine.xid = format!("M{}", at + 1);

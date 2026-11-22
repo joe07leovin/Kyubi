@@ -141,6 +141,7 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
                 measure: m.measure.clone(),
                 range: false,
                 xid: String::new(),
+                key: String::new(),
             }
         })
         .collect();

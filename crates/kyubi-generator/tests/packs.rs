@@ -41,6 +41,7 @@ fn signal(
         measure: None,
         range: false,
         xid: String::new(),
+        key: String::new(),
     }
 }
 
@@ -129,13 +130,14 @@ fn demo() -> Views {
     ])
 }
 
-const PACKS: [&str; 6] = [
+const PACKS: [&str; 7] = [
     "tag-list",
     "site-handbook",
     "data-dictionary",
     "ignition-tags",
     "plant-graph",
     "dexpi-model",
+    "fuxa-devices",
 ];
 
 #[test]
@@ -204,6 +206,51 @@ fn the_ignition_export_is_one_folder_per_machine_with_typed_opc_tags() {
 }
 
 #[test]
+fn the_fuxa_import_is_one_device_per_source_with_typed_tags_keyed_by_id() {
+    let (_, files) = pack("fuxa-devices").generate(&demo(), 1, limits()).unwrap();
+    // FUXA's importDevices takes a JSON array of devices, each with an id and a name, and its
+    // tags as an object keyed by tag id.
+    let devices: serde_json::Value = serde_json::from_slice(&files[0].1).unwrap();
+    let devices = devices.as_array().unwrap();
+    assert_eq!(devices.len(), 1);
+    let plc = &devices[0];
+    assert_eq!(
+        (plc["id"].as_str(), plc["name"].as_str()),
+        (Some("d_press-shop_d1"), Some("opc-plc"))
+    );
+    assert_eq!(
+        (
+            plc["type"].as_str(),
+            plc["enabled"].as_bool(),
+            plc["polling"].as_u64()
+        ),
+        (Some("OPCUA"), Some(true), Some(1000))
+    );
+    let tags = plc["tags"].as_object().unwrap();
+    for (key, tag) in tags {
+        assert_eq!(tag["id"].as_str(), Some(key.as_str()));
+        assert!(key.starts_with("t_press-shop_s"), "{key}");
+    }
+    let speed = tags
+        .values()
+        .find(|t| t["name"] == "press-shop/line-1/press-3/speed")
+        .unwrap();
+    assert_eq!(
+        (speed["label"].as_str(), speed["type"].as_str()),
+        (Some("speed"), Some("Float"))
+    );
+    assert_eq!(speed["address"], "ns=2;s=Press3.Speed");
+    assert_eq!(speed["description"], "rpm");
+    let running = tags.values().find(|t| t["label"] == "running").unwrap();
+    assert_eq!(running["type"], "Boolean");
+    // A channel not named yet is still on its device, under its address.
+    assert!(
+        tags.values()
+            .any(|t| t["name"].as_str().is_some_and(|n| n.contains("Spare.7")))
+    );
+}
+
+#[test]
 fn hostile_model_values_stay_inert_in_every_format() {
     let hostile = "x\",\"evil\":1}\n=cmd|' /C calc'!A0 {{ site.id }} </t><x> | # *";
     let views = Views::new(
@@ -240,7 +287,7 @@ fn hostile_model_values_stay_inert_in_every_format() {
             "{name}"
         );
         match name {
-            "ignition-tags" => {
+            "ignition-tags" | "fuxa-devices" => {
                 let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
                 assert!(parsed.get("evil").is_none());
             }

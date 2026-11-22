@@ -327,13 +327,15 @@ impl Pack {
                 Some(Value::Array(items)) => items.iter_mut().try_for_each(apply)?,
                 _ => return Err(fail!("map {}: view {} is not a list", map.name, map.view)),
             }
-            // A machine carries its own signals: they get the same words.
-            if map.view == "signals"
-                && let Some(Value::Array(machines)) = context.get_mut("machines")
-            {
-                for machine in machines {
-                    if let Some(Value::Array(signals)) = machine.get_mut("signals") {
-                        signals.iter_mut().try_for_each(apply)?;
+            // A machine and a device carry their own signals: they get the same words.
+            if map.view == "signals" {
+                for group in ["machines", "devices"] {
+                    if let Some(Value::Array(owners)) = context.get_mut(group) {
+                        for owner in owners {
+                            if let Some(Value::Array(signals)) = owner.get_mut("signals") {
+                                signals.iter_mut().try_for_each(apply)?;
+                            }
+                        }
                     }
                 }
             }
