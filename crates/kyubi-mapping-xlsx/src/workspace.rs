@@ -1,10 +1,9 @@
 //! Collection choices are independent of mapping answers; legacy books omit these sheets.
 use crate::{MappingXlsxError, cell_text};
-use calamine::{Data, Reader, Xlsx};
+use calamine::Data;
 use kyubi_context::mapping_rules::RawMappingRow;
 use rust_xlsxwriter::{Color, DataValidation, Format, Workbook};
 use std::collections::BTreeSet;
-use std::io::{Read, Seek};
 const COLLECTION: &str = "Collection";
 const CONTEXT: &str = "Workspace context";
 pub use kyubi_context::mapping_workbook::{CollectionChoice, WorkspaceBook};
@@ -100,11 +99,11 @@ pub(crate) fn write(
     }
     Ok(())
 }
-pub(crate) fn read<R: Read + Seek>(
-    workbook: &mut Xlsx<R>,
+pub(crate) fn read(
+    workbook: &mut impl crate::sheets::SheetSource,
     rows: &[RawMappingRow],
 ) -> Result<Option<WorkspaceBook>, MappingXlsxError> {
-    let names = workbook.sheet_names();
+    let names = workbook.names();
     let c = names
         .iter()
         .find(|n| n.eq_ignore_ascii_case(COLLECTION))
@@ -118,7 +117,7 @@ pub(crate) fn read<R: Read + Seek>(
         (Some(c), Some(m)) => (c, m),
         _ => return Err(error("workspace sheets are incomplete")),
     };
-    let range = workbook.worksheet_range(&m)?;
+    let range = workbook.range(&m)?;
     let meta = range.rows().collect::<Vec<_>>();
     let field = |r: usize, key: &str| -> Result<String, MappingXlsxError> {
         let row = meta
@@ -146,7 +145,7 @@ pub(crate) fn read<R: Read + Seek>(
                 .unwrap_or_default(),
         );
     }
-    let range = workbook.worksheet_range(&c)?;
+    let range = workbook.range(&c)?;
     let mut records = range.rows();
     let header = records
         .next()
@@ -244,7 +243,7 @@ mod tests {
                 }
             }
             let bytes = workbook.save_to_buffer().unwrap();
-            let mut reader: Xlsx<_> =
+            let mut reader: calamine::Xlsx<_> =
                 calamine::open_workbook_from_rs(std::io::Cursor::new(bytes)).unwrap();
             assert!(read(&mut reader, &rows).is_err(), "case {kind}");
         }

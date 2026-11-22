@@ -1207,3 +1207,24 @@ fn a_hostile_workbook_is_refused_never_a_panic() {
     })
     .unwrap();
 }
+
+#[test]
+fn sheets_read_apart_from_the_file_give_the_same_workbook() {
+    use kyubi_mapping_xlsx::{read_workbook_sheets, sheets::Sheets};
+    let bytes = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
+    let direct = read_workbook(&schema_fixture::schema(), &bytes).unwrap();
+    // Opened in one place, carried as bytes, read by the schema in another.
+    let carried = Sheets::from_bytes(&Sheets::open(&bytes).unwrap().to_bytes()).unwrap();
+    assert_eq!(
+        read_workbook_sheets(&schema_fixture::schema(), carried).unwrap(),
+        direct
+    );
+    // Carried bytes that are not sheets are refused.
+    for bad in [
+        &b"not json"[..],
+        b"[{\"name\":1}]",
+        b"[{\"name\":\"a\",\"rows\":[[{\"x\":1}]]}]",
+    ] {
+        assert!(Sheets::from_bytes(bad).is_err());
+    }
+}
