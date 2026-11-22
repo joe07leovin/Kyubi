@@ -98,15 +98,20 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
               suggested: s.recommended ? 0 : null,
             }))}
             detail={() => pack === null ? null : (
+              // The tree and the output sample side by side, so the whole message is in view.
               <div className="schema-preview">
-                <h3 className="caption">{t.structure}</h3>
-                <Show state={preview}>
-                  {(shownPreview) => <SchemaTree levels={shownPreview.tree.levels} types={edited === null ? shownPreview.tree.machine_types : types.map((m) => m.name)} />}
-                </Show>
-                <h3 className="caption">{t.publishedAs}</h3>
-                <Show state={preview}>
-                  {(shownPreview) => <Published topic={shownPreview.sample.topic} payload={shownPreview.sample.payload} />}
-                </Show>
+                <div>
+                  <h3 className="caption">{t.structure}</h3>
+                  <Show state={preview}>
+                    {(shownPreview) => <SchemaTree levels={shownPreview.tree.levels} types={edited === null ? shownPreview.tree.machine_types : types.map((m) => m.name)} />}
+                  </Show>
+                </div>
+                <div>
+                  <h3 className="caption">{t.publishedAs}</h3>
+                  <Show state={preview}>
+                    {(shownPreview) => <Published topic={shownPreview.sample.topic} payload={shownPreview.sample.payload} />}
+                  </Show>
+                </div>
               </div>
             )}
             below={pack === null ? null : <>

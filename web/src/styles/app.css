@@ -1110,7 +1110,8 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 
 /* Set-up, Schema (owner 2026-11-22): the chosen schema's structure and how a name reads, side by
    side; editing waits under Customise. */
-.schema-preview { display: flex; flex-direction: column; gap: var(--space-2); }
+.schema-preview { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+.schema-preview h3 { margin: 0 0 var(--space-1); }
 /* The schema tree: one column, a small step in per level with a connector (tokens), never a
    deep indent. */
 .schema-tree { list-style: none; margin: 0; padding: 0; font: var(--type-body-sm); }
@@ -1150,9 +1151,10 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .catalogue-row[aria-selected='true'] { background: var(--sel-bg); color: var(--sel-fg); }
 .catalogue-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .catalogue-detail { padding: var(--space-3); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-sm); min-width: 0; }
-.catalogue-detail .schema-preview { grid-template-columns: minmax(0, 1fr); }
 .catalogue-card { display: flex; flex-direction: column; gap: var(--space-2); align-items: start; }
 
+/* With a picked item the details take the larger share (a schema's tree and message side by side). */
+.catalogue[data-detail='true'] { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 /* A catalogue without a picked item: the list has the full width (no empty details panel). */
 .catalogue[data-detail='false'] { grid-template-columns: minmax(0, 1fr); }
 /* Ticked to install (the first run's choose step only): a square that holds a tick when on. */
