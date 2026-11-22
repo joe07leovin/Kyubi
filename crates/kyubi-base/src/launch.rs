@@ -61,11 +61,26 @@ pub(crate) fn run(
         .context("cannot start the async runtime")?;
     let stop = CancellationToken::new();
     runtime.spawn(stop_on_signal(stop.clone()));
-    // In this process: no second program to start, and they stop with the run.
+    // In this process: no second program to start, and they stop with the run (joined below).
+    let serving = std::cell::RefCell::new(Vec::new());
     let start_services = |services: Vec<(String, Box<dyn crate::role::Start>)>| {
         runtime.block_on(async {
             for (name, service) in services {
-                crate::role::start(name, service, stop.clone(), state.clone()).await;
+                if let Some(task) =
+                    crate::role::start(name, service, stop.clone(), state.clone()).await
+                {
+                    serving.borrow_mut().push(task);
+                }
+            }
+        });
+    };
+    // The services end with the run: stopped, then joined, whichever way the run ends.
+    let join_services = || {
+        stop.cancel();
+        let tasks = std::mem::take(&mut *serving.borrow_mut());
+        runtime.block_on(async {
+            for task in tasks {
+                let _ = task.await;
             }
         });
     };
@@ -99,22 +114,33 @@ pub(crate) fn run(
                     println!("A source is set up: starting collection.");
                     setup
                 }
-                None => return Ok(()),
+                None => {
+                    join_services();
+                    return Ok(());
+                }
             }
         }
         Err(e) => return Err(e),
     };
-    let packages = build_packages(config, setup.edge(), setup.settings())?;
+    let packages = match build_packages(config, setup.edge(), setup.settings()) {
+        Ok(packages) => packages,
+        Err(e) => {
+            join_services();
+            return Err(e);
+        }
+    };
     let status_every = Duration::from_millis(setup.settings().runtime.status_interval_ms.get());
     if let Some(services) = waiting.take() {
         start_services(services);
     }
-    runtime.block_on(async {
+    let ran = runtime.block_on(async {
         let report: kyubi_collector::engine_ports::Reporter = Arc::new(style::Terminal);
-        pipeline(setup, stop, status_every, report, packages)
+        pipeline(setup, stop.clone(), status_every, report, packages)
             .await
             .map(drop)
-    })
+    });
+    join_services();
+    ran
 }
 
 /// How often the set-up is looked at for a change: the collector's own reload interval.

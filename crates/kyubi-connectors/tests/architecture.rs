@@ -2457,7 +2457,7 @@ fn process_wide_state_only_shrinks() {
 
 /// Files with a `for _ in 0..N` loop that sleeps (a retry by waiting). May only shrink: wait on
 /// the event itself (a join, a channel, a notify), never a count of sleeps.
-const SLEEP_LOOPS: [&str; 1] = ["kyubi-role-screen/src/front_door_documents.rs"];
+const SLEEP_LOOPS: [&str; 0] = [];
 
 /// No retry by counted sleeps beyond the shrinking list.
 #[test]
@@ -2552,15 +2552,13 @@ fn no_file_is_mostly_a_copy_of_another() {
 
 /// Detached tasks and threads in the roles, the engine and the base: a spawn whose handle is
 /// dropped (nobody joins it, so it can outlive its owner). Per file, may only shrink.
-const DETACHED_SPAWNS: [(&str, usize); 10] = [
+const DETACHED_SPAWNS: [(&str, usize); 8] = [
     ("kyubi-base/src/commands/workspace_ui.rs", 2),
-    ("kyubi-base/src/role.rs", 1),
     ("kyubi-collector/src/operations/storage.rs", 1),
     ("kyubi-collector/src/run.rs", 1),
     ("kyubi-role-screen/src/ask_drafts.rs", 1),
     ("kyubi-role-screen/src/front_door.rs", 3),
     ("kyubi-role-screen/src/front_door_ask.rs", 1),
-    ("kyubi-role-screen/src/front_door_documents.rs", 1),
     ("kyubi-role-screen/src/front_door_reads.rs", 1),
     ("kyubi-role-screen/src/front_door_trend.rs", 1),
 ];

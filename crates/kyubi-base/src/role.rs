@@ -834,8 +834,14 @@ pub fn stopped(state: &Path) -> BTreeMap<String, String> {
 
 /// Start one prepared service on the current runtime. A start that fails or panics, or a
 /// service that later fails or panics, is said once, recorded for `status`, and stops only that
-/// service: collection carries on.
-pub async fn start(name: String, service: Box<dyn Start>, stop: CancellationToken, state: PathBuf) {
+/// service: collection carries on. The serving service's task is returned: the caller joins it
+/// once `stop` is cancelled, so no service outlives the run.
+pub async fn start(
+    name: String,
+    service: Box<dyn Start>,
+    stop: CancellationToken,
+    state: PathBuf,
+) -> Option<tokio::task::JoinHandle<()>> {
     let fail = move |reason: String| {
         eprintln!("{name} stopped: {reason}; collection continues");
         record_stopped(&state, &name, &reason);
@@ -843,16 +849,22 @@ pub async fn start(name: String, service: Box<dyn Start>, stop: CancellationToke
     let started = tokio::spawn(service.start(stop)).await;
     let serving = match started {
         Ok(Ok(serving)) => serving,
-        Ok(Err(error)) => return fail(format!("{error:#}")),
-        Err(error) => return fail(join_text(error)),
+        Ok(Err(error)) => {
+            fail(format!("{error:#}"));
+            return None;
+        }
+        Err(error) => {
+            fail(join_text(error));
+            return None;
+        }
     };
-    tokio::spawn(async move {
+    Some(tokio::spawn(async move {
         match tokio::spawn(serving).await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => fail(format!("{error:#}")),
             Err(error) => fail(join_text(error)),
         }
-    });
+    }))
 }
 
 fn join_text(error: tokio::task::JoinError) -> String {
