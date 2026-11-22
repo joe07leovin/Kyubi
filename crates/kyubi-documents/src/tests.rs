@@ -261,3 +261,115 @@ impl CheckRecord for DocumentRecord {
         kyubi_core::RecordKind::check(self).unwrap();
     }
 }
+
+/// A one-page PDF (uncompressed content) with the given annotation objects on its page.
+fn annotated(annots: &[&str]) -> Vec<u8> {
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+    ];
+    let refs: Vec<String> = (0..annots.len())
+        .map(|i| format!("{} 0 R", i + 5))
+        .collect();
+    objects.push(format!(
+        "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Annots [{}] >>",
+        refs.join(" ")
+    ));
+    let content = "BT /F1 11 Tf 56 780 Td (Pump P-101 datasheet) Tj ET";
+    objects.push(format!(
+        "<< /Length {} >>\nstream\n{content}\nendstream",
+        content.len()
+    ));
+    objects.extend(annots.iter().map(|a| (*a).to_owned()));
+    let mut out = String::from("%PDF-1.4\n");
+    for (i, body) in objects.iter().enumerate() {
+        out.push_str(&format!("{} 0 obj\n{body}\nendobj\n", i + 1));
+    }
+    out.push_str("%%EOF\n");
+    out.into_bytes()
+}
+
+#[test]
+fn a_persons_notes_on_a_pdf_are_findings_with_page_and_place_and_are_searchable() {
+    // "Seal replaced 2026" as UTF-16BE with its byte order mark.
+    let wide: String = "FEFF"
+        .chars()
+        .chain(
+            "Seal replaced 2026"
+                .encode_utf16()
+                .flat_map(|u| format!("{u:04X}").chars().collect::<Vec<_>>()),
+        )
+        .collect();
+    let bytes = annotated(&[
+        "<< /Type /Annot /Subtype /Text /Rect [400 700 420 720] /Contents (Check P-101 alarm   limit) >>",
+        &format!("<< /Type /Annot /Subtype /FreeText /Rect [100 90 300 60] /Contents <{wide}> >>"),
+        "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Contents (not a note) >>",
+        "<< /Type /Annot /Subtype /Popup /Rect [0 0 10 10] /Contents (a pop-up repeats its parent) >>",
+        "<< /Type /Annot /Subtype /Widget /Contents (a form field) >>",
+        "<< /Type /Annot /Subtype /TextField /Contents (not a /Text) >>",
+    ]);
+    let read = read(Kind::Datasheet, &bytes, &settings()).unwrap();
+    let notes: Vec<&Finding> = read
+        .findings
+        .iter()
+        .filter(|f| f.kind == "annotation")
+        .collect();
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(has(
+        &read.findings,
+        "annotation",
+        "P-101",
+        "Check P-101 alarm limit"
+    ));
+    assert!(has(
+        &read.findings,
+        "annotation",
+        "page 1",
+        "Seal replaced 2026"
+    ));
+    let first = notes.iter().find(|f| f.subject == "P-101").unwrap();
+    assert_eq!(
+        (
+            first.page,
+            first.place.as_str(),
+            first.sure,
+            first.how.as_str()
+        ),
+        (1, "note at x 400, y 700", Sure::Low, "annotation")
+    );
+    let second = notes.iter().find(|f| f.subject == "page 1").unwrap();
+    assert_eq!(second.place, "note at x 100, y 60");
+    // Searched with the page's text.
+    let passages = index::passages(Kind::Datasheet, &bytes, &settings()).unwrap();
+    assert!(
+        passages
+            .iter()
+            .any(|(page, text)| *page == 1 && text.contains("Seal replaced 2026"))
+    );
+    // A P&ID's notes are read the same way; a page's character budget bounds them.
+    let pid = read_pid(&bytes);
+    assert!(has(&pid, "annotation", "P-101", "Check P-101 alarm limit"));
+    let tight = Settings {
+        page_chars: 30,
+        ..settings()
+    };
+    let bounded = super::read(Kind::Datasheet, &bytes, &tight).unwrap();
+    assert!(
+        bounded
+            .findings
+            .iter()
+            .all(|f| f.kind != "annotation" || f.value.len() <= 30)
+    );
+    assert!(
+        bounded
+            .findings
+            .iter()
+            .filter(|f| f.kind == "annotation")
+            .count()
+            < 2
+    );
+}
+
+fn read_pid(bytes: &[u8]) -> Vec<Finding> {
+    super::read(Kind::Pid, bytes, &settings()).unwrap().findings
+}

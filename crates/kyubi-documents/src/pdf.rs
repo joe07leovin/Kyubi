@@ -3,7 +3,8 @@
 //! in file order), content streams inflated (Flate) within a size and ratio bound, and the text
 //! operators (Tj, TJ, ', ") read with their position (Tm, Td, TD, T*). Simple fonts only: a font
 //! with its own glyph mapping (CID fonts) and scans without a text layer give no text, which is a
-//! known hole, not an error.
+//! known hole, not an error. A page's annotations (notes, comments, highlights a person added) are
+//! read too: their written contents and where they sit; links, form fields and pop-ups are not.
 use crate::{Refused, Settings, refused};
 use std::collections::BTreeMap;
 use std::io::Read as _;
@@ -26,6 +27,101 @@ pub struct Page {
     pub runs: Vec<Run>,
     /// The page's text, one line per row of runs.
     pub text: String,
+    /// Annotations a person added (their contents, at the lower left of their rectangle).
+    pub notes: Vec<Run>,
+}
+
+/// Annotation subtypes that carry a person's words; links, widgets and pop-ups do not.
+const MARKUP: [&[u8]; 9] = [
+    b"/Text",
+    b"/FreeText",
+    b"/Highlight",
+    b"/Underline",
+    b"/StrikeOut",
+    b"/Squiggly",
+    b"/Square",
+    b"/Circle",
+    b"/Stamp",
+];
+
+/// The written contents of a page's annotations, within what is left of the page's characters.
+fn notes(page: &[u8], objects: &BTreeMap<u32, Object<'_>>, mut left: usize) -> Vec<Run> {
+    let mut found = Vec::new();
+    for number in references(page, b"/Annots") {
+        let Some(annot) = objects.get(&number) else {
+            continue;
+        };
+        let dict = annot.dict;
+        let subtype = find(dict, b"/Subtype", 0).map(|at| dict[at + 8..].trim_ascii_start());
+        if !subtype.is_some_and(|s| {
+            MARKUP.iter().any(|m| {
+                s.starts_with(m) && !s[m.len()..].first().is_some_and(u8::is_ascii_alphanumeric)
+            })
+        }) {
+            continue;
+        }
+        let Some(at) = find(dict, b"/Contents", 0) else {
+            continue;
+        };
+        let rest = dict[at + 9..].trim_ascii_start();
+        let start = dict.len() - rest.len();
+        let bytes = match rest.first() {
+            Some(b'(') => literal(dict, start).0,
+            Some(b'<') if rest.get(1) != Some(&b'<') => hex_string(dict, start).0,
+            _ => continue,
+        };
+        let text = text_string(&bytes);
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if text.is_empty() || text.len() > left {
+            continue;
+        }
+        left -= text.len();
+        let (x, y) = rect(dict);
+        found.push(Run { x, y, text });
+    }
+    found
+}
+
+/// A PDF text string: UTF-16BE when it starts with its byte order mark, else Latin-1.
+fn text_string(bytes: &[u8]) -> String {
+    match bytes.strip_prefix(&[0xFE, 0xFF]) {
+        Some(wide) => {
+            let units: Vec<u16> = wide
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|p| u16::from_be_bytes(*p))
+                .collect();
+            String::from_utf16_lossy(&units)
+                .chars()
+                .filter(|c| !c.is_control() || *c == '\n')
+                .collect()
+        }
+        None => decode(bytes),
+    }
+}
+
+/// The lower left of an annotation's `/Rect`, or the origin when it has none.
+fn rect(dict: &[u8]) -> (f64, f64) {
+    let Some(at) = find(dict, b"/Rect", 0) else {
+        return (0.0, 0.0);
+    };
+    let rest = dict[at + 5..].trim_ascii_start();
+    let Some(close) = rest
+        .strip_prefix(b"[")
+        .and_then(|r| find(r, b"]", 0).map(|c| &r[..c]))
+    else {
+        return (0.0, 0.0);
+    };
+    let numbers: Vec<f64> = std::str::from_utf8(close)
+        .unwrap_or("")
+        .split_whitespace()
+        .filter_map(|w| w.parse().ok())
+        .collect();
+    match numbers.as_slice() {
+        [x0, y0, x1, y1, ..] => (x0.min(*x1), y0.min(*y1)),
+        _ => (0.0, 0.0),
+    }
 }
 
 struct Object<'a> {
@@ -208,7 +304,14 @@ pub fn pages(bytes: &[u8], settings: &Settings) -> Result<Vec<Page>, Refused> {
                 stream.push(b'\n');
             }
         }
-        pages.push(text(&stream, settings.page_chars));
+        let mut read = text(&stream, settings.page_chars);
+        let used: usize = read.runs.iter().map(|r| r.text.len()).sum();
+        read.notes = notes(
+            page.dict,
+            &objects,
+            settings.page_chars.saturating_sub(used),
+        );
+        pages.push(read);
     }
     Ok(pages)
 }

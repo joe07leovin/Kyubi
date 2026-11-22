@@ -13,6 +13,7 @@ through the same review and apply as every other context change and is sealed.
 | `documents/datasheets` | PDF with a text layer | machine type, ranges with units, alarm limits, each with page and line; optionally by Ask, kept only where the quote is on the cited page | medium |
 | `documents/logbooks` | text | dated lines naming a tag, as events with their line | medium (dated), low |
 | `documents/pids` | PDF with a text layer | tag labels matching the site's tag pattern, with page and position | low |
+| any PDF above | annotations a person added (notes, comments, highlights, stamps) | the note's words, about the first tag they name (else its page), with page and position; searched with the page | low |
 
 Every document is kept once per version (the SHA-256 of its bytes): the same file under another
 name is the same version, a changed file is a new version of its name, and both versions stay.
@@ -77,6 +78,6 @@ index (model, dimensions, passage size, passages kept).
 
 ## Not read (yet)
 
-Scans without a text layer (no OCR), drawing lines and symbols on a P&ID (graphics), PDFs with
+Scans without a text layer (no OCR), annotations written inline in a page rather than as their own objects, links, form fields and pop-ups (not a person's note), drawing lines and symbols on a P&ID (graphics), PDFs with
 composite (CID) fonts, and DEXPI elements beyond equipment, instruments, nozzles, piping
 connections and associations. These are listed in tasks/known-holes.md.

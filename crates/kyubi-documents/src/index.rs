@@ -114,7 +114,15 @@ pub fn passages(
         Kind::Datasheet | Kind::Pid => crate::pdf::pages(bytes, settings)?
             .into_iter()
             .enumerate()
-            .map(|(i, p)| (u32::try_from(i + 1).unwrap_or(u32::MAX), p.text))
+            .map(|(i, p)| {
+                // A page's annotations are searched with its text: a person's note is evidence too.
+                let mut text = p.text;
+                for note in p.notes {
+                    text.push('\n');
+                    text.push_str(&note.text);
+                }
+                (u32::try_from(i + 1).unwrap_or(u32::MAX), text)
+            })
             .collect(),
         Kind::Logbook => {
             let text = std::str::from_utf8(bytes)

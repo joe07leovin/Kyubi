@@ -7,6 +7,7 @@
 //! Readers, strongest first: DEXPI XML ([`dexpi`]), datasheets and manuals as PDF text
 //! ([`pdf`], [`datasheet`]), logbooks ([`logbook`]), P&ID text layers ([`pid`]).
 
+pub mod annotation;
 pub mod answer;
 pub mod datasheet;
 pub mod dexpi;
@@ -101,7 +102,7 @@ impl Sure {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Finding {
     /// What it is: `machine`, `instrument`, `connection`, `type`, `range`, `alarm`, `unit`,
-    /// `event`, `tag`.
+    /// `event`, `tag`, `annotation`.
     pub kind: String,
     /// What it is about (a tag such as P-101).
     pub subject: String,
@@ -113,7 +114,7 @@ pub struct Finding {
     pub place: String,
     /// How sure.
     pub sure: Sure,
-    /// Which reader found it: `dexpi`, `rules`, `ask`, `logbook`, `pid`.
+    /// Which reader found it: `dexpi`, `rules`, `ask`, `logbook`, `pid`, `annotation`.
     pub how: String,
 }
 
@@ -368,12 +369,16 @@ pub fn read(kind: Kind, bytes: &[u8], settings: &Settings) -> Result<Read, Refus
         Kind::Dexpi => (1, dexpi::read(bytes, settings)?),
         Kind::Datasheet => {
             let pages = pdf::pages(bytes, settings)?;
-            (pages.len(), datasheet::rules(&pages))
+            let mut findings = datasheet::rules(&pages);
+            findings.extend(annotation::read(&pages, settings)?);
+            (pages.len(), findings)
         }
         Kind::Logbook => (1, logbook::read(bytes, settings)?),
         Kind::Pid => {
             let pages = pdf::pages(bytes, settings)?;
-            (pages.len(), pid::read(&pages, settings)?)
+            let mut findings = pid::read(&pages, settings)?;
+            findings.extend(annotation::read(&pages, settings)?);
+            (pages.len(), findings)
         }
     };
     findings.sort();

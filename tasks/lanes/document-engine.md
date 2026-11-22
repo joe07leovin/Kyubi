@@ -56,6 +56,9 @@ already in Cargo.lock, the screens' tokens and components.
 5. Engine shape: a read side rebuilt from its log (checkpoint = log position), a declared
    budget, Look `documents`; documents folder beside the configuration; Context review/apply
    seals a decision; screen From drawings; tutorial.
+6. Annotations (reviewer 2026-11-22: "manuals, notes, P&IDs, annotations"): the notes, comments
+   and highlights a person added to any PDF → findings with page and position, about the first
+   tag they name; searched with the page.
 
 ## What breaks (rules 14)
 Hostile documents: oversized, deep XML, broken PDF streams, compressed bombs (bounded inflate),
@@ -88,35 +91,17 @@ changes.
 | The place an upload came from (`from`) kept in memory only, as a hint; proposals also come from findings and the name | No new sealed kind; a restart loses only the hint, never the filing |
 | Proposed links sealed only on a person's confirm (DocumentLinked `to` widened to `<level or kind>:<label>`, bounded) | No silent filing; links still validated |
 | ask-setup attachments adopted only when SHA-256 equals the file name | A damaged or renamed file is refused, not filed |
+| Annotations: only annotation objects with a person's words (markup subtypes), low sure, within the page's character budget; inline ones are a known hole | No new parser path; a note never outweighs the document |
 | Pictures made with Playwright against the same fake engine; Cypress gate step added | download.cypress.io is blocked here (proxy 403); the gate step runs on the laptop |
 
 ## Result
-| Step | Commit | Proves (tests) |
+| Step | Commit | Proves |
 |---|---|---|
-| Brief | 8fb63f03 | — |
-| 1-4 readers | 1fb0ff2a | DEXPI → machines/instruments/connections (high); datasheet rules → type/ranges/units/alarms with page and line; Ask keeps only on-page findings (recorded answers, no key); logbook events; P&ID labels with position; hostile XML/PDF (bomb, pages, size) refused; same bytes = one version |
-| 0 foundation | 69da08fe | store: same bytes stored once, encrypted, a changed or moved file does not open; history of a name in order; folders as views over sealed links; rebuild from store = incremental; search finds a differently worded passage and names page 2; Ask answer quotes the page, a made-up quote refused |
-| 5 engine + screen | see branch log | folder → kept encrypted → Look `documents` → search names the page → confirm via Context review/apply sealed → stale view refused → restart rebuilds read side and index from log and store; no data keys → refused with reason; Vitest (3) + contract; pictures 1280x720 / 1366x768 light and dark |
-
-| Measured | Value |
-|---|---|
-| Passage index memory, 1,000 pages (2,000 passages, 256 dims) | 3.8 MB (3,813,780 bytes) |
-| kyubi-documents tests | 14 pass, clippy -D warnings clean |
-| kyubi-role-screen tests | 49 pass |
-| web: tsc, eslint, stylelint, Vitest (model + api) | pass (40) |
-
-### 0b one upload flow
-| Part | What | Proof |
-|---|---|---|
-| Endpoint | `POST /v1/documents/upload` (Context apply group), body limit `limits.upload_bytes` (8 MiB) | front-door builds; contract samples `document_upload`/`document_uploaded` |
-| Filing | writes into `documents/<kind>/<name>` (temp, fsync, rename), same bytes = `known`; proposes `kind:`, `from`, and machine/area/site names found in findings or name | `one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachments`; filing unit tests (2) |
-| Confirm | Context review/apply `documents.confirm.<version>` seals DocumentDecision + one DocumentLinked per proposed place | same test: link sealed after confirm |
-| ask-setup takeover | scan adopts `<state>/uploads/<64-hex>` when SHA-256 = name, names from `index.jsonl`; same digest = same store version; damaged digest refused | same test |
-| Web | one `Upload` part (From drawings, machine page, Ask panel) + `DropAnywhere` around every screen; "Files to: …" on From drawings | Vitest Upload (3) + all (189) pass; tsc, eslint clean |
-
-
-| affected.py (base origin/main, 91 crates, head a403c989) | Outcome |
-|---|---|
-| fmt, clippy, architecture | ok |
-| tests | only expected `run_kokonoe::...collector_delivery_follows_synced_appends...` (storage refusal) after rerun; kyubi-bin update_cli (6) and opcua expired-certificate failed with "No space left on device" in the run, pass on rerun after freeing disk (update_cli 5 of 6 reruns clean; untouched by this lane) |
-| web | tsc, eslint, Vitest pass; Cypress gate cannot run here (binary not downloadable) — run it on the laptop |
+| Brief | 8fb63f03, ada5c1cb | — |
+| 0 store + index | 69da08fe | same bytes once, encrypted, history in order, folders = sealed links, rebuild = incremental, paraphrase found on page 2, Ask quotes the page; 1,000 pages = 3.8 MB index |
+| 1-4 DEXPI, manuals/datasheets, notes/logbooks, P&IDs | 1fb0ff2a | machines/instruments/connections; type/ranges/alarms with page+line; Ask kept only on-page; dated events; tag labels with position; hostile XML/PDF refused |
+| 5 engine + screen | 479be958 | Look `documents` + search; confirm/decline via Context review/apply sealed; stale refused; restart rebuilds; no keys → refused with reason |
+| 0b one upload flow | a403c989 | one endpoint (8 MiB `upload_bytes`) from From drawings, machine page, Ask, drop anywhere; filed by kind; proposes kind/place/named machines; confirm seals links; ask-setup `<state>/uploads/<sha256>` adopted when digest = name |
+| 6 annotations | (this commit) | Text/FreeText/markup notes (Latin-1 and UTF-16) → findings with page, position, tag; links/pop-ups/widgets ignored; page budget bounds them; searchable |
+| Tests | — | kyubi-documents 17, kyubi-role-screen 50, Vitest 189, clippy -D warnings clean |
+| affected.py | 9a350a72 | fmt/clippy/architecture ok; only expected `run_kokonoe` refusal (+ disk-full failures, pass on rerun); Cypress gate runs on the laptop |

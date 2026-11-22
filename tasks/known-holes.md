@@ -23,11 +23,10 @@ Core product:
   the sealed log directly). Ask turns the question into SQL over the read sides, shows the query,
   runs it read-only with limits; the same SQL face on REST/GraphQL. No new query language.
 - [ ] Document engine, READ, what is left (lane document-engine built the store, the index, DEXPI,
-  datasheets, logbooks, P&ID text layers and Model › From drawings): scans without a text layer
+  datasheets, logbooks, P&ID text layers, PDF annotations and Model › From drawings): scans without a text layer
   (no CPU OCR crate checked yet), P&ID lines and symbols (graphics), PDFs with composite (CID)
-  fonts, a learned local embedding model as a pack (the shipped one is a deterministic hashed
-  n-gram embedding), linking documents to machines from the screen (links are sealed records; the
-  screen does not make them yet), and the confirmed evidence feeding the naming and model
+  fonts, PDF annotations written inline in the page (only annotation objects are read), a learned local embedding model as a pack (the shipped one is a deterministic hashed
+  n-gram embedding), and the confirmed evidence feeding the naming and model
   approvals (today it is sealed and shown, not yet read by them).
 - [x] Document engine, READ (owner 2026-11-21: "docs and diagrams means manuals, DEXPI, P&IDs,
   notes"): an engine on the bus that reads plant documents into context. DEXPI XML (structured:
