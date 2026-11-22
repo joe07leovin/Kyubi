@@ -1,0 +1,61 @@
+# Cloud harness: Nexo and two sites on AWS, end to end, in one command
+Status: IN PROGRESS (owner via the reviewer 2026-11-22; R1 not landed, so this before health guard)
+
+Branch: main-work/cloud-harness. Never push to main. Nothing is run against AWS until the owner
+gives keys: until then every step is built and checked offline (Terraform validated against
+the pinned provider, the chart rendered and linted, the harness driven by fakes).
+
+## Brief
+One command stands up Nexo on Kubernetes and two plant boxes in AWS, links them, proves the
+cross-site view, survives outages, updates and rolls back Nexo, and tears everything down:
+
+```text
+python tools/cloud/harness.py plan                     # offline: validate, render, list the steps
+python tools/cloud/harness.py run --operator-cidr 203.0.113.7/32   # needs AWS keys
+```
+
+| Step | What it proves |
+| --- | --- |
+| up | Terraform: one VPC, one public subnet, three instances (central: k3s; site-a, site-b: plain Linux), security groups, tagged with the run id |
+| central | k3s ready; the Kyubi image imported; Nexo installed with the Helm chart (`role: nexo`), its keys as Kubernetes Secrets, reachable on 443 |
+| sites | each box runs Kyubi as the Linux package's service with the simulated source; enrolled through Nexo's public address, approved by the human token, the link installed |
+| cross-site | Nexo's sites view lists both sites; each head advances; each copy verifies (`kyubi verify` in the pod) and matches the box's own log |
+| outage | (a) site-a cannot reach Nexo for a while (firewall): it keeps collecting and catches up, nothing lost or doubled; (b) the Nexo pod is deleted: Kubernetes restarts it on its volume, both sites resume |
+| update | `helm upgrade` to a second image tag: the pod is replaced on the same volume; copies still verify; both sites resume |
+| rollback | `helm rollback`: the same checks again |
+| teardown | `terraform destroy`, always, also after a failure (`--keep` only on request); then nothing tagged with the run id is left |
+
+## What breaks (rule 14)
+| Case | Expected |
+| --- | --- |
+| No AWS keys, or `plan` | nothing touches AWS; `run` says which keys are missing and stops |
+| A step fails | the harness says which step and why, keeps the evidence folder, and still tears down |
+| The harness itself is killed | every instance terminates by itself after `lifetime_minutes` (shutdown behaviour terminate); the run id tags show what to delete |
+| A site's head does not advance in time, or a copy does not verify | that step fails (never a pass on a second try) |
+| Nexo's address from outside the two sites and the operator | refused by the security group |
+| An inbound connection to a site | refused: a site only calls out |
+
+## Design (decisions, the safer option)
+| # | Decision |
+| --- | --- |
+| 1 | Three small instances, not EKS: k3s on one is real Kubernetes with Helm, starts in a minute and costs a fraction; the chart is the same one a customer uses. |
+| 2 | No container registry: the harness builds the image (`tools/package_install.py image`) and imports it into k3s over SSH (`k3s ctr images import`); the second tag for update/rollback is the same build re-tagged, which exercises the upgrade and rollback path and the volume, not new code. |
+| 3 | The chart gets a `role` (`edge`, the default and unchanged, or `nexo`): Nexo runs `kyubi nexo --settings`, its settings a ConfigMap, its keys Secrets (`secretRefs`), and a Service on 443 (k3s exposes a LoadBalancer Service on the node). |
+| 4 | The PKI is made per run on the operator's machine (as the local rehearsal does), with Nexo's public IP in the server certificate; private keys never leave the evidence folder except as Kubernetes Secrets and the boxes' environment. |
+| 5 | Every limit, wait, size, version and type is in `tools/cloud/harness.toml` (rule 13): region default, instance types, k3s version, lifetime, outage length, waits. |
+| 6 | Terraform state is local to the run's evidence folder: one run, one state, destroyed at the end. |
+| 7 | The operator's address is required (`--operator-cidr`), never 0.0.0.0/0; Nexo's 443 is open to the two sites' addresses and the operator only. |
+| 8 | Remote steps go through one small transport (SSH with a per-run key that Terraform registers); tests drive the same steps through a fake transport and a fake Terraform. |
+
+## Build (one push each)
+| Step | What |
+| --- | --- |
+| 1 | Chart `role: nexo`: Service, ConfigMap, args; rendered and linted for both roles in a test |
+| 2 | `deploy/cloud/aws` Terraform: network, groups, instances, key, lifetime guard, outputs; `fmt` and `validate` in a test against the pinned provider |
+| 3 | `tools/cloud/harness.py` + `harness.toml`: plan, run, steps above, teardown on failure; tests with fakes |
+| 4 | Tutorial, Result, proof |
+
+## Result
+| Piece | Proof | Commit |
+| --- | --- | --- |
+| Chart `role: nexo`: `kyubi nexo --settings`, public files beside the settings, Service on 443 → container 8443 (unprivileged), TCP probe; edge unchanged with no Service; schema refuses an unknown role, nexo without settings, a privileged port, a file name with a path | helm 3.16.4 here: lint --strict, both roles rendered, 8 forbidden values refused; the same checks added to `packaging/tests/container_check.py` (helm step, laptop) | step 1 |
