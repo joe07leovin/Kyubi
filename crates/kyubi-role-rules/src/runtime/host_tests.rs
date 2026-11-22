@@ -41,6 +41,7 @@ fn owners() -> kyubi_core::KindOwners {
         kyubi_rules_contract::owners()
             .into_iter()
             .chain(kyubi_context_contract::owners())
+            .chain(kyubi_health::record::owners())
             .collect(),
     )
 }
@@ -197,6 +198,15 @@ fn an_approved_rule_runs_on_the_sealed_readings_until_it_is_paused() {
         let mut host = Running::open(&config, &owners(), Settings::shipped())
             .await
             .unwrap();
+        // The health guard is on the bus as its governor, a keep engine.
+        let levels = host.bus.look("health", "levels").unwrap().unwrap();
+        assert!(levels.get("memory").is_some(), "{levels}");
+        assert!(
+            host.bus
+                .states()
+                .iter()
+                .any(|s| s.name == "health" && s.class == kyubi_engine::Class::Keep)
+        );
         let mut sealed = 0;
         for second in 2..6 {
             sealed += host.step(T0 + second * 1_000).await.unwrap();
@@ -303,8 +313,10 @@ fn a_soak_shows_the_rules_engine_holds_bounded_memory() {
             second += 1;
             runtime.block_on(host.step(T0 + second * 1_000)).unwrap();
             let now = host.held();
-            assert_eq!(now.len(), 1, "{now:?}");
-            held = held.max(now[0].1);
+            // The rules engine, and the health guard beside it (bounded: its unsealed events).
+            assert_eq!(now.len(), 2, "{now:?}");
+            let rules = now.iter().find(|(name, _)| name == "rules").unwrap().1;
+            held = held.max(rules);
         }
         most.push(held);
     }

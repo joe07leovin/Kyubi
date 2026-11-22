@@ -41,6 +41,7 @@ fn maths() -> Maths {
         Profiler::new(file.profiler, Arc::new(patterns)).unwrap(),
         settings,
     )
+    .unwrap()
 }
 
 fn envelopes(tags: usize, per_tag: usize, step_ms: i64, wave: bool) -> Vec<kyubi_core::Envelope> {
@@ -79,9 +80,52 @@ fn envelopes(tags: usize, per_tag: usize, step_ms: i64, wave: bool) -> Vec<kyubi
     out
 }
 
+/// What the engine follows beyond rows 1-3 in a run.
+#[derive(Clone, Copy, PartialEq)]
+enum Rows {
+    OneToThree,
+    /// Every tag declared for poles (row 4).
+    Poles,
+    /// One balance per three tags (row 5): T-3k in, T-3k+1 out, T-3k+2 store.
+    Balances,
+}
+
+fn balances(tags: usize) -> String {
+    (0..tags / 3)
+        .map(|b| {
+            let term = |role: &str, tag: usize| {
+                format!(
+                    "[[balance.term]]\nrole = \"{role}\"\ndevice = \"line-1\"\naddress = \"T-{tag}\"\nunit = \"x\"\n"
+                )
+            };
+            format!(
+                "[[balance]]\nname = \"b{b}\"\nunit = \"x\"\nwindow_ms = 60000\ntolerance = 1000\n{}{}{}",
+                term("in", 3 * b),
+                term("out", 3 * b + 1),
+                term("store", 3 * b + 2)
+            )
+        })
+        .collect()
+}
+
 fn run(label: &str, tags: usize, per_tag: usize, step_ms: i64, wave: bool) {
+    run_rows(label, tags, per_tag, step_ms, wave, Rows::OneToThree);
+}
+
+fn run_rows(label: &str, tags: usize, per_tag: usize, step_ms: i64, wave: bool, rows: Rows) {
     let input = envelopes(tags, per_tag, step_ms, wave);
     let mut engine = maths();
+    match rows {
+        Rows::OneToThree => {}
+        Rows::Poles => {
+            for tag in 0..tags {
+                assert!(engine.declare_poles("line-1", &format!("T-{tag}")));
+            }
+        }
+        Rows::Balances => {
+            engine.declare_balances(&balances(tags)).unwrap();
+        }
+    }
     let start = Instant::now();
     let mut results = 0;
     for envelope in &input {
@@ -101,6 +145,20 @@ fn run(label: &str, tags: usize, per_tag: usize, step_ms: i64, wave: bool) {
         budget.memory_bytes,
         budget.sweep_samples,
     );
+    match rows {
+        Rows::OneToThree => {}
+        Rows::Poles => println!(
+            "  poles: {} bytes per declared tag, {} windows not fitted",
+            budget.pole_tag_bytes,
+            engine.health().windows_not_fitted
+        ),
+        Rows::Balances => println!(
+            "  balances: {} bytes for {} balances ({} each)",
+            budget.balance_bytes,
+            tags / 3,
+            budget.balance_bytes / (tags / 3).max(1)
+        ),
+    }
 }
 
 fn main() {
@@ -112,6 +170,22 @@ fn main() {
         1_000_000,
         1,
         true,
+    );
+    run_rows(
+        "rows 1-4, 1,000 tags declared for poles (shipped window and order)",
+        1_000,
+        2_560,
+        100,
+        false,
+        Rows::Poles,
+    );
+    run_rows(
+        "rows 1-3 + 5, 600 tags in 200 balances",
+        600,
+        1_200,
+        1000,
+        false,
+        Rows::Balances,
     );
     // One sweep alone: the transform of the shipped window.
     let n = 256;

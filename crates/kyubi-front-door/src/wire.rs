@@ -76,6 +76,7 @@ impl Serialize for Look<'_> {
             LookReply::SignalNames(value) => value.serialize(s),
             LookReply::Flows(value) => value.serialize(s),
             LookReply::Kept(value) => value.serialize(s),
+            LookReply::Guard(value) => value.serialize(s),
             LookReply::Writes(value) => value.serialize(s),
             LookReply::Documents(value) => value.serialize(s),
             LookReply::Alarms(value) => {

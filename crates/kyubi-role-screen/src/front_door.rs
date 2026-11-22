@@ -1012,6 +1012,7 @@ impl Ports {
                             maximum: p.maximum.into(),
                             max_step: p.max_step.into(),
                             ttl_ms: u64::from(p.ttl_ms),
+                            business: p.datatype == "json",
                         })
                         .collect()
                 })
@@ -1028,6 +1029,11 @@ impl Ports {
                     at_ms: w.at_ms,
                     expires_ms: w.expires_ms,
                     reason: w.reason,
+                    fields: w
+                        .fields
+                        .into_iter()
+                        .map(|(name, value)| api::WriteField { name, value })
+                        .collect(),
                 })
                 .collect(),
             last: last
@@ -1053,6 +1059,7 @@ impl Ports {
                             O::ManualCheck => api::WriteOutcome::ManualCheck,
                             O::Approved => api::WriteOutcome::Approved,
                             O::Cancelled => api::WriteOutcome::Cancelled,
+                            O::Created => api::WriteOutcome::Created,
                             O::Reached => api::WriteOutcome::Reached,
                             O::NotReached => api::WriteOutcome::NotReached,
                         },
@@ -1777,6 +1784,13 @@ impl Ports {
             return Err(api::Error::Budget);
         }
         match query {
+            Q::Guard {} => crate::front_door_guard::view(
+                &self.config,
+                &self.owners,
+                self.screens.scan_records.get(),
+                self.screens.page_items.get(),
+            )
+            .map(R::Guard),
             Q::Trend {
                 signals,
                 from_ms,

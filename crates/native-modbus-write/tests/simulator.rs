@@ -105,6 +105,7 @@ fn driver(
             document: Some(document.into()),
             saved: None,
             encoding: None,
+            secrets: Default::default(),
         },
     )
     .unwrap()
@@ -200,6 +201,7 @@ fn what_cannot_be_written_is_refused_at_open() {
                 document: None,
                 saved: None,
                 encoding: None,
+                secrets: Default::default(),
             },
         )
         .map(|_| ())
