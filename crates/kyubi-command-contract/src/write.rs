@@ -1,5 +1,5 @@
 //! Gateway driver boundary: native writes only, without policy or WAL ownership.
-use kyubi_command_contract::command::{CommandId, CommandRequest};
+use crate::command::{CommandId, CommandRequest};
 use kyubi_core::{BoxFuture, SourceChannel};
 use std::time::Duration;
 
@@ -63,7 +63,7 @@ impl NativeWrite {
     /// The typed value the target's encoding gives it; `None` when it does not fit (a driver
     /// answers `NotSent(InvalidValue)`).
     pub fn scalar(&self) -> Option<kyubi_core::ScalarValue> {
-        kyubi_command_contract::command::value::scalar(self.target.encoding, self.value)
+        crate::command::value::scalar(self.target.encoding, self.value)
     }
     /// Deadline budget for this one attempt.
     pub fn timeout(&self) -> WriteTimeout {

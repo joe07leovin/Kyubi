@@ -13,7 +13,6 @@ kyubi-command-contract.workspace = true
 futures-core.workspace = true
 async-opcua = { workspace = true, features = ["client"] }
 kyubi-core.workspace = true
-kyubi-command.workspace = true
 kyubi-opcua-common = { workspace = true, features = ["native-sdk"] }
 kyubi-write-process.workspace = true
 serde.workspace = true

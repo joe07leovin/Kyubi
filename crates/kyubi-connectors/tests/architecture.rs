@@ -556,8 +556,9 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             PUSH_SOURCE,
             // The shared package runtime: start-up, manifest output, exit (leaf, no feature).
             PACKAGE,
-            // The gateway's write port and package pipe, for write and intake packages.
-            COMMAND,
+            // The gateway's package pipe, for write and intake packages; the write port they
+            // implement is the command contract's.
+            "kyubi-command-contract",
             WRITE_PROCESS,
         ]
         .map(str::to_owned),
@@ -966,13 +967,12 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-inbox"], &ws),
-        BTreeSet::from([CORE.into(), WRITE_PROCESS.into()])
+        BTreeSet::from([CORE.into(), WRITE_PROCESS.into(), PACKAGE.into()])
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-opcua-write"], &ws),
         BTreeSet::from([
             CORE.into(),
-            COMMAND.into(),
             "kyubi-opcua-common".into(),
             WRITE_PROCESS.into(),
             PACKAGE.into()
@@ -1584,6 +1584,8 @@ const SPOKEN_CONTRACTS: &[(&str, &str)] = &[
     ("kyubi-connectors", "kyubi-history-contract"),
     // A write package executes commands: the command contract is its input.
     ("kyubi-opcua-write", "kyubi-command-contract"),
+    ("kyubi-sparkplug-write", "kyubi-command-contract"),
+    ("native-modbus-write", "kyubi-command-contract"),
     // The mapping screens show resolved context.
     ("kyubi-tui", "kyubi-context-contract"),
     // The notify output sends a rule's sealed action requests: the rules records are its input.
@@ -1611,6 +1613,8 @@ fn feature_crates() -> BTreeSet<&'static str> {
         .iter()
         .filter(|(_, tier)| *tier == Tier::Feature)
         .map(|(name, _)| *name)
+        // The command runtime is a feature too: adapters speak its contract, never the runtime.
+        .chain([COMMAND])
         .collect()
 }
 

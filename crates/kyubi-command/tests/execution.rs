@@ -4,6 +4,7 @@ use kyubi_command::*;
 use kyubi_command_contract::command::{CommandRefusal, CommandRequest};
 use kyubi_command_contract::command_execution::ExecutionEvent;
 use kyubi_command_contract::testing as f;
+use kyubi_command_contract::write::*;
 use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms};
 use kyubi_core::{ActorId, LogReplay, SeqId, TimestampMs, verify};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};

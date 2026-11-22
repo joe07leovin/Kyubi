@@ -370,8 +370,8 @@ async fn inconsistent_durable_head_cannot_create_a_receipt_in_either_coordinator
     ));
 }
 
-fn timeout() -> kyubi_command::WriteTimeout {
-    kyubi_command::WriteTimeout::from_millis(500).unwrap()
+fn timeout() -> kyubi_command_contract::write::WriteTimeout {
+    kyubi_command_contract::write::WriteTimeout::from_millis(500).unwrap()
 }
 fn now() -> TimestampMs {
     TimestampMs::new(f::ISSUED + 30)
@@ -622,7 +622,7 @@ async fn definite_refusal_releases_and_uncertainty_keeps_ownership() {
     use kyubi_command::business::BusinessWriteOutcome as Outcome;
     for (outcome, expected) in [
         (
-            Outcome::NotSent(kyubi_command::NotSentReason::NotConnected),
+            Outcome::NotSent(kyubi_command_contract::write::NotSentReason::NotConnected),
             CommandState::Failed,
         ),
         (Outcome::PreconditionFailed, CommandState::Failed),
@@ -1044,7 +1044,7 @@ async fn uncertain_business_timeout_releases_once_and_never_redispatches_on_repl
             Some(&policy()),
             &state(),
             gateway(),
-            kyubi_command::WriteTimeout::from_millis(50).unwrap()
+            kyubi_command_contract::write::WriteTimeout::from_millis(50).unwrap()
         )
         .await
         .unwrap()
@@ -1058,7 +1058,7 @@ async fn uncertain_business_timeout_releases_once_and_never_redispatches_on_repl
             Some(&policy()),
             &state(),
             gateway(),
-            kyubi_command::WriteTimeout::from_millis(50).unwrap()
+            kyubi_command_contract::write::WriteTimeout::from_millis(50).unwrap()
         )
         .await
         .unwrap()

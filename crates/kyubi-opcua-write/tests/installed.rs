@@ -2,8 +2,10 @@
 //! reviewed install, the pinned resolver, the write-v1 pipe.
 #![allow(clippy::unwrap_used)]
 use kyubi_adapter_contract::adapter_write::DriverOpen;
-use kyubi_command::{NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout};
 use kyubi_command_contract::command::{CommandId, CommandRequest};
+use kyubi_command_contract::write::{
+    NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout,
+};
 use kyubi_write_process::host::{OpenError, PackageDriver};
 
 const ADDRESS: &str = "nsu=http://microsoft.com/Opc/OpcPlc/ReferenceTest;s=Scalar_Static_Int16";

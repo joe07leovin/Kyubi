@@ -1,7 +1,7 @@
 //! Driver contract substitution: faults and native state stay per instance.
 #![allow(clippy::unwrap_used)]
-use kyubi_command::*;
 use kyubi_command_contract::testing as f;
+use kyubi_command_contract::write::*;
 use kyubi_core::{BoxFuture, DeviceId};
 struct FakeDriver {
     device: DeviceId,

@@ -2,8 +2,10 @@
 //! attempt per command, each outcome from what the far side did.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use kyubi_command::{NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout};
 use kyubi_command_contract::command::{CommandId, CommandRequest};
+use kyubi_command_contract::write::{
+    NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout,
+};
 use kyubi_sparkplug::{CommandTarget, DataType, MessageType, SparkplugId, proto, topic::Topic};
 use kyubi_sparkplug_write::{ConfigError, Connection, SparkplugWriteDriver};
 use native_mqtt_in::broker::{Broker, Options};

@@ -7,10 +7,10 @@
 use kyubi_adapter_contract::adapter_write::{
     Declaration, Delivery, DriverOpen, IntakeOpen, IntakeReply,
 };
-use kyubi_command::{
+use kyubi_command_contract::command::{CommandId, CommandRequest};
+use kyubi_command_contract::write::{
     NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout,
 };
-use kyubi_command_contract::command::{CommandId, CommandRequest};
 use kyubi_core::BoxFuture;
 use kyubi_process::ProcessSpec;
 use kyubi_write_process::host::{IntakeEvent, OpenError, PackageDriver, PackageIntake};

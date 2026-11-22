@@ -1,11 +1,11 @@
 //! Business mutation boundary. Review, durable intent and retries belong to
 //! the coordinator; vendor addressing and parameter schemas belong to adapters.
-use crate::{NotSentReason, WriteTimeout};
 use kyubi_adapter_contract::submission::{IdentityPart, Revision, payload_digest};
 use kyubi_business::business::BusinessError;
 use kyubi_business::business_action::BusinessActionRequest;
 use kyubi_business::business_action::BusinessTarget;
 use kyubi_command_contract::command::CommandId;
+use kyubi_command_contract::write::{NotSentReason, WriteTimeout};
 use kyubi_core::BoxFuture;
 
 /// Bounded data for one business mutation attempt, never an execution permit.

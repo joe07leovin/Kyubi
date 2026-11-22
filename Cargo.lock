@@ -2382,6 +2382,7 @@ version = "0.1.0"
 dependencies = [
  "kyubi-adapter-contract",
  "kyubi-core",
+ "kyubi-package",
  "kyubi-write-process",
  "serde",
  "serde_json",
@@ -2966,7 +2967,6 @@ dependencies = [
  "async-opcua",
  "futures-core",
  "kyubi-adapter-contract",
- "kyubi-command",
  "kyubi-command-contract",
  "kyubi-config",
  "kyubi-core",
@@ -3409,7 +3409,6 @@ name = "kyubi-sparkplug-write"
 version = "0.1.0"
 dependencies = [
  "kyubi-adapter-contract",
- "kyubi-command",
  "kyubi-command-contract",
  "kyubi-config",
  "kyubi-core",
@@ -3508,7 +3507,6 @@ name = "kyubi-write-process"
 version = "0.1.0"
 dependencies = [
  "kyubi-adapter-contract",
- "kyubi-command",
  "kyubi-command-contract",
  "kyubi-core",
  "kyubi-process",
@@ -3945,9 +3943,9 @@ name = "native-modbus-write"
 version = "0.1.0"
 dependencies = [
  "kyubi-adapter-contract",
- "kyubi-command",
  "kyubi-command-contract",
  "kyubi-core",
+ "kyubi-package",
  "kyubi-write-process",
  "serde",
  "serde_json",
@@ -4210,6 +4208,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-credentials",
  "kyubi-fs",
+ "kyubi-package",
  "kyubi-process",
  "kyubi-rules-contract",
  "kyubi-sink-process",

@@ -11,7 +11,9 @@
 use kyubi_adapter_contract::adapter::{AdapterManifest, PackageFile, ResourceKind};
 use kyubi_adapter_contract::adapter_write::{Declaration, DriverOpen, WRITE_CONTRACT};
 use kyubi_adapter_contract::connection_setup::{SetupAdapter, SetupDraft};
-use kyubi_command::{NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome};
+use kyubi_command_contract::write::{
+    NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome,
+};
 use kyubi_core::{BoxFuture, PayloadEncoding, ScalarValue, SourceChannel};
 use std::collections::BTreeMap;
 use std::num::{NonZeroU64, NonZeroUsize};
