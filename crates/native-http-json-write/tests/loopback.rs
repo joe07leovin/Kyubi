@@ -98,6 +98,7 @@ fn frame(endpoint: String, profile: &str, consent: bool) -> DriverOpen {
         )),
         saved: None,
         encoding: Some("json".into()),
+        secrets: Default::default(),
     }
 }
 

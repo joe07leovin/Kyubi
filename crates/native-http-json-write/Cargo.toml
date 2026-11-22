@@ -10,9 +10,7 @@ package = true
 kyubi-adapter-contract.workspace = true
 kyubi-command.workspace = true
 kyubi-core.workspace = true
-kyubi-credentials.workspace = true
 kyubi-fs.workspace = true
-kyubi-security.workspace = true
 kyubi-write-process.workspace = true
 reqwest = { workspace = true, features = ["rustls"] }
 serde.workspace = true

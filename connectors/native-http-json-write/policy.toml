@@ -11,5 +11,3 @@ open_ms = 10000
 profile_bytes = 262144
 # Largest answer it reads from the business system.
 answer_bytes = 1048576
-# Largest credential value.
-secret_bytes = 8192

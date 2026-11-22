@@ -80,6 +80,30 @@ pub struct DriverOpen {
     /// when absent (packages and hosts from before typed writes).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub encoding: Option<String>,
+    /// Credentials the host resolved for the references its pin names (a package runs with an
+    /// empty environment and resolves nothing itself); absent when none are named.
+    #[serde(default, skip_serializing_if = "HostSecrets::is_empty")]
+    pub secrets: HostSecrets,
+}
+
+/// Credential values by their reference (`env:NAME`); shown by reference only, never by value.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct HostSecrets(pub std::collections::BTreeMap<String, String>);
+impl HostSecrets {
+    /// Whether none are given.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    /// The value for a reference.
+    pub fn get(&self, reference: &str) -> Option<&str> {
+        self.0.get(reference).map(String::as_str)
+    }
+}
+impl std::fmt::Debug for HostSecrets {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.0.keys()).finish()
+    }
 }
 
 /// One command attempt.

@@ -44,8 +44,6 @@ pub struct Policy {
     pub profile_bytes: NonZeroUsize,
     /// Largest answer read.
     pub answer_bytes: NonZeroUsize,
-    /// Largest credential value.
-    pub secret_bytes: NonZeroUsize,
 }
 
 /// The package policy.
@@ -561,17 +559,4 @@ impl WriteDriver for HttpJsonWriteDriver {
     fn write<'a>(&'a mut self, command: &'a NativeWrite) -> BoxFuture<'a, WriteOutcome> {
         Box::pin(self.send(command))
     }
-}
-
-/// Resolve a credential reference from the environment, bounded.
-///
-/// # Errors
-/// The reference is not set or too long.
-pub fn environment_secret(reference: &str) -> Result<String, String> {
-    use kyubi_credentials::CredentialProvider as _;
-    let limit = policy()?.secret_bytes;
-    kyubi_security::credentials::Resolver::environment()
-        .resolve(reference, limit)
-        .map(|s| s.expose().to_owned())
-        .map_err(|e| e.to_string())
 }

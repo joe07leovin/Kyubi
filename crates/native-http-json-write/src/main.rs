@@ -27,11 +27,13 @@ fn main() -> std::process::ExitCode {
                 &policy.adapter,
                 policy.frame_bytes,
                 |channel, open| async move {
-                    native_http_json_write::open(
-                        &channel,
-                        &open,
-                        &mut native_http_json_write::environment_secret,
-                    )
+                    let secrets = open.secrets.clone();
+                    native_http_json_write::open(&channel, &open, &mut |reference| {
+                        secrets
+                            .get(reference)
+                            .map(str::to_owned)
+                            .ok_or_else(|| "the gateway named no such credential".to_owned())
+                    })
                 },
             ))
             .map_err(|e| e.to_string())
