@@ -464,3 +464,25 @@ fn large_float_quantities_keep_roundtrippable_canonical_text() {
         assert_eq!(bytes, repeated);
     }
 }
+
+#[test]
+fn a_hostile_rule_document_is_refused_never_a_panic() {
+    // A rule arrives as text from a person, Ask or another site: damaged, cut short, padded
+    // or deeply nested, it is refused with a reason.
+    let p = pack();
+    let seeds = vec![
+        rule().into_bytes(),
+        include_str!("fixtures/binding.yaml").as_bytes().to_vec(),
+        format!("{}{}", "[".repeat(512), "]".repeat(512)).into_bytes(),
+    ];
+    kyubi_clr::proof::hostile_bytes(&seeds, |bytes| {
+        if let Ok(text) = std::str::from_utf8(bytes) {
+            for kind in [Kind::Rule, Kind::Binding] {
+                let _ = Document::parse(kind, text, limits(), &p);
+                let _ = Document::from_json(kind, text, limits(), &p);
+            }
+        }
+        true
+    })
+    .expect("no hostile rule document panics");
+}

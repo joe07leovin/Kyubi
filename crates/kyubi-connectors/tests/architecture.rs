@@ -175,13 +175,14 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 13] = [
+const NEW: [&str; 14] = [
     "kyubi-profiler",
     "kyubi-trend",
     "kyubi-screen-reads",
     "kyubi-opcua-common",
     "kyubi-opcua-write",
     "kyubi-command-mqtt",
+    "kyubi-sandbox",
     "kyubi-command-inbox",
     "kyubi-gateway",
     "kyubi-engine-api",
@@ -964,6 +965,11 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-mqtt"], &ws),
         BTreeSet::from([CORE.into(), WRITE_PROCESS.into(), PACKAGE.into()])
+    );
+    // The sandbox is infrastructure: it parses nothing itself and knows no document format.
+    assert_eq!(
+        normal_workspace_deps(ws["kyubi-sandbox"], &ws),
+        BTreeSet::from([PROCESS.into()])
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-inbox"], &ws),

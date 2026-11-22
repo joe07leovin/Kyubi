@@ -1,0 +1,19 @@
+[package]
+name = "native-clamav-scan"
+description = "Malware scan package (scan-v1): hands one file to a local ClamAV daemon (clamd INSTREAM) and answers clean, flagged or unavailable. Standard library TCP only."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+[package.metadata.kyubi]
+package = true
+[[bin]]
+name = "native-clamav-scan"
+path = "src/main.rs"
+[dependencies]
+kyubi-adapter-contract.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+[lints]
+workspace = true
