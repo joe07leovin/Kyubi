@@ -119,7 +119,7 @@ fn gateway_declared(
         return None;
     }
     let path = beside(config, &screens.gateway);
-    let limit = kyubi_base::settings::effective(config)
+    let limit = kyubi_collector::settings::effective(config)
         .ok()?
         .runtime
         .runtime_input_max_bytes;
@@ -321,7 +321,7 @@ struct Prepared {
     /// What the engine already knows about measures on machine types, for weighing behaviour.
     weights: kyubi_context::mapping_evidence::EvidenceWeights,
     /// The schema's names for the cells behaviour speaks about.
-    naming: kyubi_base::behaviour::Columns,
+    naming: kyubi_collector::behaviour::Columns,
     /// The context engine and configured channels the import's check uses.
     context: kyubi_context::schema_pack::Engine,
     configured: Vec<kyubi_core::SourceChannel>,
@@ -330,7 +330,7 @@ struct Prepared {
 /// A row a person still has to look at: not answered yet, or confirmed and waiting for a new
 /// look. Its readings are kept and sealed either way.
 fn is_unsure(row: &RawMappingRow) -> bool {
-    kyubi_base::behaviour::doubted(row)
+    kyubi_collector::behaviour::doubted(row)
         || !matches!(
             MappingStatus::parse(&row.status),
             Some(MappingStatus::Confirmed | MappingStatus::Ignore)
@@ -384,16 +384,16 @@ fn flatten(
 }
 
 fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
-    let channels = kyubi_base::workspace::load(config)?;
+    let channels = kyubi_collector::workspace::load(config)?;
     let schema = channels.context.mapping_schema()?;
-    let store = kyubi_base::state::store(config);
-    let held = kyubi_base::mapping_bundle::current(&store)?;
+    let store = kyubi_collector::state::store(config);
+    let held = kyubi_collector::mapping_bundle::current(&store)?;
     let bytes = match std::fs::read(&held.mapping) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         Err(e) => return Err(e).context("cannot read the stored mapping"),
     };
-    let base = kyubi_base::mapping_commit::head_digest(&store)?;
+    let base = kyubi_collector::mapping_commit::head_digest(&store)?;
     let rows = if bytes.is_empty() {
         Vec::new()
     } else {
@@ -451,7 +451,7 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
         }
     }
     let machines = views::machine_inventory(&nodes, &channels, &bindings, &rows);
-    let ontology = kyubi_base::ontology::selected(channels.ontology.as_ref());
+    let ontology = kyubi_collector::ontology::selected(channels.ontology.as_ref());
     let check = kyubi_context::mapping_ontology::check_ontology(&ontology, &rows);
     let words = check
         .proposals
@@ -461,7 +461,7 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
             word: word.clone(),
         })
         .collect();
-    let (naming, weights) = kyubi_base::behaviour::context(&channels, &schema, &rows);
+    let (naming, weights) = kyubi_collector::behaviour::context(&channels, &schema, &rows);
     Ok(Prepared {
         context: channels.context.clone(),
         configured: configured.clone(),
@@ -500,7 +500,7 @@ impl AccessLog {
             &dir,
             LogId::access(edge),
             LogMode::Sealing,
-            Arc::new(kyubi_base::log_view::NoAlarms),
+            Arc::new(kyubi_collector::log_view::NoAlarms),
         )
         .build()
         .map_err(|e| anyhow!("{e}"))?;
@@ -574,39 +574,39 @@ impl AccessLog {
 struct Tracker {
     points: RwLock<BTreeMap<String, Envelope>>,
     not_tracked: AtomicU64,
-    names: RwLock<Arc<kyubi_base::log_view::Names>>,
+    names: RwLock<Arc<kyubi_collector::log_view::Names>>,
 }
 
 impl Tracker {
     fn start(
         config: PathBuf,
         screens: &Screens,
-        behaviour: Arc<kyubi_base::behaviour::Behaviour>,
+        behaviour: Arc<kyubi_collector::behaviour::Behaviour>,
         demo: bool,
         stop: mpsc::Receiver<()>,
         owners: kyubi_core::KindOwners,
     ) -> anyhow::Result<Arc<Self>> {
         // The built-in demo plant's tags count as configured here too, as they do for the
         // mapping the same door prepares; otherwise their confirmed names never reach a reading.
-        let load_names = move |config: &Path| match kyubi_base::workspace::load(config) {
+        let load_names = move |config: &Path| match kyubi_collector::workspace::load(config) {
             Ok(mut channels) if demo => {
                 if let Ok(catalog) =
                     kyubi_base::mapping_import::configured_channels(&channels, true)
                 {
                     channels.mapping_catalog = Some(catalog);
                 }
-                kyubi_base::log_view::Names::from_channels(config, &channels)
+                kyubi_collector::log_view::Names::from_channels(config, &channels)
             }
-            _ => kyubi_base::log_view::Names::load(config),
+            _ => kyubi_collector::log_view::Names::load(config),
         };
         let tracker = Arc::new(Self {
             points: RwLock::new(BTreeMap::new()),
             not_tracked: AtomicU64::new(0),
             names: RwLock::new(Arc::new(load_names(&config))),
         });
-        let policy = kyubi_base::settings::effective(&config)?;
-        let dir = kyubi_base::log_view::log_dir(&config, None);
-        let store = kyubi_base::state::store(&config);
+        let policy = kyubi_collector::settings::effective(&config)?;
+        let dir = kyubi_collector::log_view::log_dir(&config, None);
+        let store = kyubi_collector::state::store(&config);
         let (refresh, scan, step, tracked) = (
             Duration::from_millis(screens.refresh_ms.get()),
             screens.scan_records.get(),
@@ -621,14 +621,17 @@ impl Tracker {
             .spawn(move || {
                 let mut reader = None;
                 let mut after: Option<Option<SeqId>> = None;
-                let mut digest = kyubi_base::mapping_commit::head_digest(&store).ok();
+                let mut digest = kyubi_collector::mapping_commit::head_digest(&store).ok();
                 loop {
                     if reader.is_none() {
-                        reader =
-                            kyubi_base::log_view::open_with_policy(&dir, policy.storage, &owners)
-                                .ok();
+                        reader = kyubi_collector::log_view::open_with_policy(
+                            &dir,
+                            policy.storage,
+                            &owners,
+                        )
+                        .ok();
                     }
-                    let now_digest = kyubi_base::mapping_commit::head_digest(&store).ok();
+                    let now_digest = kyubi_collector::mapping_commit::head_digest(&store).ok();
                     if now_digest != digest {
                         digest = now_digest;
                         let names = Arc::new(load_names(&config));
@@ -778,7 +781,7 @@ pub(crate) struct Ports {
     /// The document engine: documents read into evidence, the passage index.
     documents: Arc<crate::front_door_documents::DocumentSide>,
     _reads_stop: mpsc::SyncSender<()>,
-    behaviour: Arc<kyubi_base::behaviour::Behaviour>,
+    behaviour: Arc<kyubi_collector::behaviour::Behaviour>,
     /// Confirmed rows whose behaviour asks for a new look, found at most once per stale
     /// period: mapping view, pack generation, when, rows.
     doubts: Mutex<Option<Doubts>>,
@@ -823,7 +826,7 @@ impl Ports {
         owners: &kyubi_core::KindOwners,
     ) -> anyhow::Result<Arc<Self>> {
         let screens = Screens::load(config)?;
-        let channels = kyubi_base::workspace::load(config)?;
+        let channels = kyubi_collector::workspace::load(config)?;
         let edge = channels.edge_id(None)?;
         let raw_log = LogId::raw(edge.clone());
         let documents = crate::front_door_documents::DocumentSide::start(
@@ -836,12 +839,12 @@ impl Ports {
             now,
         )?;
         let access = AccessLog::start(
-            kyubi_base::state::dir(config).join("access-log"),
+            kyubi_collector::state::dir(config).join("access-log"),
             edge,
             screens.audit_queue.get(),
         )?;
         let (stop, stopped) = mpsc::sync_channel(1);
-        let behaviour = kyubi_base::behaviour::Behaviour::load(config)?;
+        let behaviour = kyubi_collector::behaviour::Behaviour::load(config)?;
         let tracker = Tracker::start(
             config.to_owned(),
             &screens,
@@ -958,9 +961,9 @@ impl Ports {
     }
 
     fn prepared(&self) -> Result<Arc<Prepared>, api::Error> {
-        let store = kyubi_base::state::store(&self.config);
-        let held =
-            kyubi_base::mapping_bundle::current(&store).map_err(|_| api::Error::Unavailable)?;
+        let store = kyubi_collector::state::store(&self.config);
+        let held = kyubi_collector::mapping_bundle::current(&store)
+            .map_err(|_| api::Error::Unavailable)?;
         let bytes = match std::fs::read(&held.mapping) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
@@ -1105,19 +1108,19 @@ impl Ports {
     /// Each configured source's flow from the read side, each output's from its own state and
     /// its package's declaration.
     fn flows(&self) -> Result<api::FlowsView, api::Error> {
-        let policy =
-            kyubi_base::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let policy = kyubi_collector::settings::effective(&self.config)
+            .map_err(|_| api::Error::Unavailable)?;
         let now = (self.now)().get();
         let channels =
-            kyubi_base::workspace::load(&self.config).map_err(|_| api::Error::Unavailable)?;
-        let snapshot = kyubi_base::operations::Backend {
-            state: kyubi_base::state::dir(&self.config),
+            kyubi_collector::workspace::load(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let snapshot = kyubi_collector::operations::Backend {
+            state: kyubi_collector::state::dir(&self.config),
             max_bytes: policy.runtime.operations_max_bytes.get(),
         }
         .snapshot()
         .ok();
         let packages =
-            kyubi_base::adapter_settings::all_installed(&self.config).unwrap_or_default();
+            kyubi_collector::adapter_settings::all_installed(&self.config).unwrap_or_default();
         let connections = &channels.installed.connections;
         let is_output = |c: &&kyubi_adapter_contract::installed_sources::InstalledConnection| {
             c.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink
@@ -1211,16 +1214,16 @@ impl Ports {
     }
 
     fn sources(&self, budget: api::ReadBudget) -> Result<api::SourcesView, api::Error> {
-        let policy =
-            kyubi_base::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let policy = kyubi_collector::settings::effective(&self.config)
+            .map_err(|_| api::Error::Unavailable)?;
         let now = (self.now)();
-        let snapshot = kyubi_base::operations::Backend {
-            state: kyubi_base::state::dir(&self.config),
+        let snapshot = kyubi_collector::operations::Backend {
+            state: kyubi_collector::state::dir(&self.config),
             max_bytes: policy.runtime.operations_max_bytes.get(),
         }
         .snapshot();
         let channels =
-            kyubi_base::workspace::load(&self.config).map_err(|_| api::Error::Unavailable)?;
+            kyubi_collector::workspace::load(&self.config).map_err(|_| api::Error::Unavailable)?;
         let shown = self.presentations(policy.packages);
         let profiles = views::profiles(&self.config, &channels, policy.packages, &shown)?;
         let overview = self.overview(snapshot.as_ref().ok(), &channels, &profiles, budget)?;
@@ -1315,8 +1318,8 @@ impl Ports {
         after: Option<&api::Name>,
         limit: NonZeroUsize,
     ) -> Result<api::ReadingsView, api::Error> {
-        let policy =
-            kyubi_base::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let policy = kyubi_collector::settings::effective(&self.config)
+            .map_err(|_| api::Error::Unavailable)?;
         let names = self
             .tracker
             .names
@@ -1396,7 +1399,9 @@ impl Ports {
                 let row = &p.rows[*i];
                 !is_unsure(row)
                     && MappingStatus::parse(&row.status) == Some(MappingStatus::Confirmed)
-                    && !row.cell(kyubi_base::behaviour::cell::BASELINE).is_empty()
+                    && !row
+                        .cell(kyubi_collector::behaviour::cell::BASELINE)
+                        .is_empty()
             })
             .collect();
         let mut found = Vec::new();
@@ -1451,7 +1456,7 @@ impl Ports {
                     held => held.to_owned(),
                 };
                 out.machine.insert(i, machine);
-                let shown = kyubi_base::behaviour::shown(row, answer, &conflict);
+                let shown = kyubi_collector::behaviour::shown(row, answer, &conflict);
                 let high = kyubi_context::mapping_confidence::Confidence::High.as_str();
                 let medium = kyubi_context::mapping_confidence::Confidence::Medium.as_str();
                 // What the row would become, and whether that is Sure: behaviour's proposal by
@@ -1666,7 +1671,7 @@ impl Ports {
         limit: NonZeroUsize,
     ) -> Result<api::UnsureView, api::Error> {
         let p = self.prepared()?;
-        let schema = kyubi_base::workspace::load(&self.config)
+        let schema = kyubi_collector::workspace::load(&self.config)
             .and_then(|c| Ok(c.context.mapping_schema()?))
             .map_err(|_| api::Error::Unavailable)?;
         let listed = self.to_look_at(&p);
@@ -1688,7 +1693,7 @@ impl Ports {
                     .get(&(shape(row.source_name()), columns.clone()));
                 let alikes = group.map_or(0, |v| v.len().saturating_sub(1));
                 let representative = group.and_then(|v| v.first()).map_or(row, |i| &p.rows[*i]);
-                let shown = kyubi_base::behaviour::shown(row, tagged, &conflict);
+                let shown = kyubi_collector::behaviour::shown(row, tagged, &conflict);
                 let proposed = match &tagged.proposal.answer {
                     kyubi_context::behaviour::weigh::Answer::Proposed { name, .. }
                         if !tagged.cells.is_empty() && tagged.clash.is_none() =>
@@ -1821,10 +1826,10 @@ impl Ports {
                 stale_after_ms: self.screens.stale_after_ms,
             })),
             Q::Status {} => {
-                let policy = kyubi_base::settings::effective(&self.config)
+                let policy = kyubi_collector::settings::effective(&self.config)
                     .map_err(|_| api::Error::Unavailable)?;
-                let mut snapshot = kyubi_base::operations::Backend {
-                    state: kyubi_base::state::dir(&self.config),
+                let mut snapshot = kyubi_collector::operations::Backend {
+                    state: kyubi_collector::state::dir(&self.config),
                     max_bytes: policy.runtime.operations_max_bytes.get(),
                 }
                 .snapshot()
@@ -2010,7 +2015,8 @@ impl Ports {
                             "" => answer.cells.get(&p.naming.object).map(String::as_str),
                             held => Some(held),
                         } == Some(machine.as_str());
-                        let sure = kyubi_base::behaviour::shown(row, answer, &conflict).confidence
+                        let sure = kyubi_collector::behaviour::shown(row, answer, &conflict)
+                            .confidence
                             == high
                             && answer.name.state
                                 == kyubi_context::behaviour::name_state::NameState::Proposed;
@@ -2089,7 +2095,7 @@ impl Ports {
                 for row in rows.iter_mut().filter(|r| {
                     r.cell(&p.naming.object) == machine
                         && MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed)
-                        && !kyubi_base::behaviour::doubted(r)
+                        && !kyubi_collector::behaviour::doubted(r)
                 }) {
                     self.behaviour.doubt(row, &reason);
                     touched += 1;
@@ -2108,11 +2114,11 @@ impl Ports {
         rows: &[RawMappingRow],
         key: &[u8; 32],
     ) -> anyhow::Result<PathBuf> {
-        let channels = kyubi_base::workspace::load(&self.config)?;
+        let channels = kyubi_collector::workspace::load(&self.config)?;
         let schema = channels.context.mapping_schema()?;
         let metadata = kyubi_context::mapping_revision::ExportMetadata {
             base_digest: p.base.clone(),
-            captured_at: kyubi_base::mapping_export::utc_text(
+            captured_at: kyubi_collector::log_view::utc_text(
                 std::time::UNIX_EPOCH
                     + Duration::from_millis(u64::try_from((self.now)().get()).unwrap_or(0)),
             ),
@@ -2123,12 +2129,12 @@ impl Ports {
             use std::fmt::Write as _;
             let _ = write!(folder, "{byte:02x}");
         }
-        let dir = kyubi_base::state::dir(&self.config)
+        let dir = kyubi_collector::state::dir(&self.config)
             .join("front-door-drafts")
             .join(folder);
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(&self.screens.change_file);
-        kyubi_base::mapping_export::write_atomically(&path, &bytes)?;
+        kyubi_collector::files::write_atomically(&path, &bytes)?;
         Ok(path)
     }
 
@@ -2189,7 +2195,7 @@ impl Ports {
         })?;
         // The same checks `mapping check` makes; a failing edit is refused at review.
         let mut problems = Vec::new();
-        let checked = kyubi_base::mapping_import::check_with(
+        let checked = kyubi_base::commands::mapping_import::check_with(
             &self.config,
             &kyubi_base::cli::MappingCheckArgs {
                 file: draft.clone(),
@@ -2414,14 +2420,16 @@ impl Ports {
         .map(kyubi_core::Record::of)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| fail(anyhow!("{e}")))?;
-        let channels = kyubi_base::workspace::load(&self.config).map_err(fail)?;
+        let channels = kyubi_collector::workspace::load(&self.config).map_err(fail)?;
         let edge = channels.edge_id(None).map_err(fail)?;
-        let dir = kyubi_base::mapping_history::dir_beside(&kyubi_base::state::store(&self.config));
-        kyubi_base::mapping_history::append_records(&dir, &edge, records).map_err(fail)
+        let dir = kyubi_collector::mapping_history::dir_beside(&kyubi_collector::state::store(
+            &self.config,
+        ));
+        kyubi_collector::mapping_history::append_records(&dir, &edge, records).map_err(fail)
     }
 
     fn store(&self, caller: &api::Caller, draft: &Path) -> Result<(), api::Error> {
-        let result = kyubi_base::mapping_import::run_with_clock(
+        let result = kyubi_base::commands::mapping_import::run_with_clock(
             &self.config,
             &kyubi_base::cli::MappingImportArgs {
                 allow_unprotected: false,

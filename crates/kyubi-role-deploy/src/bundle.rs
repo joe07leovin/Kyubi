@@ -145,7 +145,7 @@ pub fn plan_bundle(request: &Request, out: &Path) -> anyhow::Result<usize> {
 /// port their settings name, secrets as references. Machine kinds come from a saved plan
 /// (`--model`) until the model's view reaches this role.
 pub fn plan_from_config(config: &Path) -> anyhow::Result<Plan> {
-    let channels = kyubi_base::workspace::load(config)?;
+    let channels = kyubi_collector::workspace::load(config)?;
     let edge = channels.edge_id(None)?.to_string();
     let mut sources = Vec::new();
     let mut outputs = Vec::new();

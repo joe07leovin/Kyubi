@@ -21,8 +21,8 @@ pub fn run(
         std::sync::Arc<dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory>,
     >,
 ) -> anyhow::Result<()> {
-    let channels = crate::workspace::load_for_edit(config)?;
-    let policy = crate::settings::effective(config)?;
+    let channels = kyubi_collector::workspace::load_for_edit(config)?;
+    let policy = kyubi_collector::settings::effective(config)?;
     let edge = channels.edge_id(args.edge.as_deref())?;
     let definitions = channels
         .installed

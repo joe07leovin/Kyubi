@@ -88,11 +88,11 @@ impl Summary {
 
 fn read_settings(config: &Path) -> anyhow::Result<(Settings, String)> {
     let path = config.with_file_name(CONFIG);
-    crate::channels::Channels::load(config)?;
-    let budget = crate::settings::effective(config)?
+    kyubi_collector::channels::Channels::load(config)?;
+    let budget = kyubi_collector::settings::effective(config)?
         .runtime
         .runtime_input_max_bytes;
-    let bytes = crate::adapter_settings::read(&path, budget).with_context(|| {
+    let bytes = kyubi_collector::adapter_settings::read(&path, budget).with_context(|| {
         format!(
             "Cannot read business preview settings at {}",
             path.display()
@@ -110,7 +110,10 @@ fn read_settings(config: &Path) -> anyhow::Result<(Settings, String)> {
     {
         bail!("Delivery requires an absolute outbox path and a loopback ingress");
     }
-    Ok((settings, crate::mapping_commit::digest_of(text.as_bytes())))
+    Ok((
+        settings,
+        kyubi_collector::mapping_commit::digest_of(text.as_bytes()),
+    ))
 }
 
 pub(crate) fn preview(config: &Path) -> anyhow::Result<Preview> {
@@ -187,11 +190,11 @@ fn adapter_command(
     delivery: bool,
     profile_digest: Option<&str>,
 ) -> anyhow::Result<(tokio::process::Command, String)> {
-    let channels = crate::workspace::load(config)?;
-    let policy = crate::settings::effective(config)?;
+    let channels = kyubi_collector::workspace::load(config)?;
+    let policy = kyubi_collector::settings::effective(config)?;
     use kyubi_adapter_contract::adapter::PackageRepository;
     let repository = kyubi_config::packages::DirectoryPackages::in_state(
-        &crate::state::dir(config),
+        &kyubi_collector::state::dir(config),
         policy.packages,
     )
     .map_err(anyhow::Error::msg)?;
@@ -234,7 +237,7 @@ fn adapter_command(
     );
     let instance = definition.instance();
     let launch = kyubi_config::installed_sources::resolve_instance(
-        &crate::state::dir(config),
+        &kyubi_collector::state::dir(config),
         &instance,
         policy.packages,
         policy.packages.executable_bytes,

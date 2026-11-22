@@ -97,9 +97,10 @@ impl Bundled {
     }
 
     fn repository(&self) -> Result<kyubi_config::packages::DirectoryPackages, String> {
-        let policy = kyubi_base::settings::effective(&self.config).map_err(|e| format!("{e:#}"))?;
+        let policy =
+            kyubi_collector::settings::effective(&self.config).map_err(|e| format!("{e:#}"))?;
         kyubi_config::packages::DirectoryPackages::in_state(
-            &kyubi_base::state::dir(&self.config),
+            &kyubi_collector::state::dir(&self.config),
             policy.packages,
         )
     }
@@ -325,7 +326,7 @@ mod tests {
                 .is_err()
         );
         assert!(
-            kyubi_base::adapter_settings::all_installed(&config)
+            kyubi_collector::adapter_settings::all_installed(&config)
                 .unwrap()
                 .is_empty()
         );
@@ -343,7 +344,7 @@ mod tests {
                 .is_empty()
         );
         assert_eq!(
-            kyubi_base::adapter_settings::all_installed(&config)
+            kyubi_collector::adapter_settings::all_installed(&config)
                 .unwrap()
                 .len(),
             1

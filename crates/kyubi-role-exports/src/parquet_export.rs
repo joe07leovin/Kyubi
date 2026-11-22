@@ -16,11 +16,11 @@ pub(crate) fn export(
 ) -> anyhow::Result<()> {
     let mut layout = kyubi_parquet::Layout::default();
     if config.try_exists()? {
-        let policy = kyubi_base::settings::effective(config)?;
-        let channels = kyubi_base::workspace::load(config)?;
+        let policy = kyubi_collector::settings::effective(config)?;
+        let channels = kyubi_collector::workspace::load(config)?;
         let document = |key: &str| {
             kyubi_config::installed_sources::selected_document(
-                &kyubi_base::state::dir(config),
+                &kyubi_collector::state::dir(config),
                 &channels.installed,
                 policy.packages,
                 key,
@@ -35,7 +35,7 @@ pub(crate) fn export(
         }
     }
     layout.validate().map_err(anyhow::Error::msg)?;
-    let reader = kyubi_base::log_view::open(log, owners)?;
+    let reader = kyubi_collector::log_view::open(log, owners)?;
     let Some(range) = reader
         .sealed_ranges()?
         .into_iter()
@@ -49,7 +49,7 @@ pub(crate) fn export(
             destination.display()
         );
     }
-    let (temporary, mut output) = kyubi_base::mapping_export::create_temporary(destination)
+    let (temporary, mut output) = kyubi_collector::files::create_temporary(destination)
         .with_context(|| format!("cannot stage {}", destination.display()))?;
     let result = (|| {
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -57,8 +57,8 @@ pub(crate) fn export(
             .build()?;
         // An export at rest: encrypted in chunks as it is written when the site encrypts
         // (`kyubi keys open-file` gives a person a readable copy); nothing plain touches disk.
-        if kyubi_base::at_rest::encrypts() {
-            let mut sealing = kyubi_base::at_rest::SealingWriter::new(EXPORT, &mut output)?;
+        if kyubi_collector::at_rest::encrypts() {
+            let mut sealing = kyubi_collector::at_rest::SealingWriter::new(EXPORT, &mut output)?;
             runtime.block_on(kyubi_parquet::write_range_with_layout(
                 &reader,
                 range,

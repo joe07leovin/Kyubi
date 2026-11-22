@@ -33,8 +33,8 @@ pub(super) fn installed_fixture() -> (tempfile::TempDir, PathBuf) {
 pub(super) fn installed_fixture_mode(mode: &str) -> (tempfile::TempDir, PathBuf) {
     use kyubi_adapter_contract::adapter::PackageRepository as _;
     use sha2::Digest as _;
-    let (temporary, config, _) = super::super::catalog::fixture();
-    let policy = crate::settings::effective(&config).unwrap();
+    let (temporary, config, _) = kyubi_collector::workspace::catalog::fixture();
+    let policy = kyubi_collector::settings::effective(&config).unwrap();
     let package = temporary.path().join("package");
     std::fs::create_dir(&package).unwrap();
     let artifact = include_bytes!("../../../kyubi-source-process/tests/fixtures/source.py");
@@ -59,7 +59,7 @@ pub(super) fn installed_fixture_mode(mode: &str) -> (tempfile::TempDir, PathBuf)
     )
     .unwrap();
     let mut repository = kyubi_config::packages::DirectoryPackages::in_state(
-        &crate::state::dir(&config),
+        &kyubi_collector::state::dir(&config),
         policy.packages,
     )
     .unwrap();
@@ -173,7 +173,7 @@ required_for=[]
         .unwrap(),
     );
     let id = DeviceId::new("package-source").unwrap();
-    let opening = collection_head(&config, &crate::state::store(&config)).unwrap();
+    let opening = collection_head(&config, &kyubi_collector::state::store(&config)).unwrap();
     backend.browse(&id, None).unwrap();
     let mut result = loaded(&mut backend).unwrap();
     assert_eq!(result.workspace.base().collection_digest, opening);
@@ -234,7 +234,7 @@ required_for=[]
         2
     );
     assert!(
-        mapping_bundle::current_name(&crate::state::store(&config))
+        mapping_bundle::current_name(&kyubi_collector::state::store(&config))
             .unwrap()
             .is_none()
     );
@@ -340,7 +340,7 @@ fn controlled(backend: &mut Backend, fault: Fault) -> Arc<Controlled> {
 #[test]
 fn package_workspace_browse_cancellation_and_stale_results_leave_retained_draft_unchanged() {
     for change in ["cancel", "config", "policy", "head"] {
-        let (_temporary, config, _) = super::super::catalog::fixture();
+        let (_temporary, config, _) = kyubi_collector::workspace::catalog::fixture();
         let mut backend = Backend::new(&config, None).unwrap();
         let control = controlled(&mut backend, Fault::None);
         // A retained marker is not read in this path; failed work must not replace it.
@@ -357,8 +357,8 @@ fn package_workspace_browse_cancellation_and_stale_results_leave_retained_draft_
                 std::fs::write(&config, text + "\n# changed during browse\n").unwrap();
             }
             "policy" => {
-                let current = crate::settings::load(&config).unwrap();
-                crate::settings::update(
+                let current = kyubi_collector::settings::load(&config).unwrap();
+                kyubi_collector::settings::update(
                     &config,
                     current.revision,
                     "security.validity_days",
@@ -369,7 +369,7 @@ fn package_workspace_browse_cancellation_and_stale_results_leave_retained_draft_
             }
             "head" => {
                 std::fs::write(
-                    crate::state::store(&config),
+                    kyubi_collector::state::store(&config),
                     b"changed mapping while browsing",
                 )
                 .unwrap();
@@ -396,7 +396,7 @@ fn package_workspace_browse_keeps_reviewed_read_options_and_reports_capability_f
         Fault::Close,
         Fault::Unsupported,
     ] {
-        let (_temporary, config, _) = super::super::catalog::fixture();
+        let (_temporary, config, _) = kyubi_collector::workspace::catalog::fixture();
         let mut backend = Backend::new(&config, None).unwrap();
         let original = backend.collection.source_catalog.clone();
         let control = controlled(&mut backend, fault);
@@ -425,9 +425,9 @@ fn package_workspace_browse_keeps_reviewed_read_options_and_reports_capability_f
 
 #[test]
 fn package_workspace_browse_timeout_releases_its_owned_session_and_unknown_sources_do_not_open() {
-    let (_temporary, config, _) = super::super::catalog::fixture();
-    let current = crate::settings::load(&config).unwrap();
-    crate::settings::update(
+    let (_temporary, config, _) = kyubi_collector::workspace::catalog::fixture();
+    let current = kyubi_collector::settings::load(&config).unwrap();
+    kyubi_collector::settings::update(
         &config,
         current.revision,
         "runtime.browse_timeout_ms",
