@@ -25,6 +25,7 @@ mod demo_reset;
 mod equipment_templates;
 mod inspect;
 mod kokonoe_config;
+pub mod learning_log;
 pub mod log_view;
 pub mod mapping_bundle;
 pub mod mapping_commit;

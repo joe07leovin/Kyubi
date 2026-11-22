@@ -12,6 +12,12 @@ const HOUR_S = 3600;
 const DAY_S = 86_400;
 
 const count = (n: number) => counted.format(n);
+// Learned figures (means, spreads, fits) to four significant digits.
+const learned = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 4 });
+// Below this a learned figure is rounding noise and is written as 0.
+const TINY = 1e-9;
+const figure = (n: number) => learned.format(Math.abs(n) < TINY ? 0 : n);
+const PERCENT = 100;
 // Times people read in a sentence: 24-hour, no seconds (owner 2026-11-19). Evidence times
 // (readings, gaps) keep their seconds through `when`.
 const shortClock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -140,6 +146,8 @@ export const en = {
     model: 'Model',
     rules: 'Rules',
     decisions: 'Decisions',
+    learning: 'Learning',
+    teach: 'Teach something new',
     settings: 'Settings',
     setup: 'Set up a site',
   },
@@ -285,10 +293,51 @@ export const en = {
     offer: (n: number) => `Offer to ${plural(n, 'site', 'sites')}`, offerHint: 'Each site’s admin approves before it runs.', pickSite: (site: string) => `Offer to ${site}`, thisSite: 'this site',
     done: 'Sent. It waits for approval in Decisions.',
   },
+  learning: {
+    title: 'Learning', teach: 'Teach something new', list: 'What Kyubi learns', filters: 'Which to show',
+    all: 'All', inUse: 'In use', waiting: 'Waiting for approval', learningNow: 'Learning',
+    none: 'Nothing to learn yet. A learning pack in config/learning names the signals to learn from.',
+    kinds: { 'normal-range': 'normal range', 'relation-curve': 'relation curve', linear: 'straight-line model', logistic: 'yes-or-no model', 'tiny-net': 'small network' },
+    states: { use: 'in use', waiting: 'waiting for approval', learning: 'learning' },
+    rowLine: (kind: string, inputs: readonly string[]) => `${kind} · ${inputs.join(', ')}`,
+    head: (kind: string) => `Learned · ${kind} · on this box`,
+    learnsFrom: 'Learns from', signals: 'Signals', target: 'Predicts', state: 'Operating state from', readings: 'Readings seen',
+    readingsOf: (n: number) => count(n),
+    checked: 'Checked against', outside: 'Outside their band', outsideOf: (n: number) => plural(n, 'reading', 'readings'),
+    ranges: 'Normal range per state', rangeColumns: { input: 'Signal', state: 'State', mean: 'Mean ± spread', band: 'Lowest to highest', readings: 'Readings' },
+    stateWord: (n: number) => (n === 0 ? 'stopped (0)' : `running (${count(n)})`),
+    meanSpread: (mean: number, spread: number) => `${figure(mean)} ± ${figure(spread)}`,
+    band: (low: number, high: number) => `${figure(low)} to ${figure(high)}`,
+    noRanges: 'No range yet: each state needs its warm-up readings first.',
+    curve: 'Relation', fit: 'Fit', fitLine: (a: number, b: number, c: number, x: string, y: string) => `${y} = ${[figure(a), ...(b === 0 ? [] : [`${figure(b)} × ${x}`]), ...(c === 0 ? [] : [`${figure(c)} × ${x}²`])].join(' + ')}`,
+    explains: 'Explains', explainsOf: (r2: number) => `${figure(r2 * PERCENT)} % of the spread (R²)`,
+    noCurve: 'No curve yet: it needs readings that vary.',
+    scale: (x: string, y: string, xLow: number, xHigh: number, yLow: number, yHigh: number) => [`${x} ${figure(xLow)}`, `${y} ${figure(yLow)} to ${figure(yHigh)}`, `${x} ${figure(xHigh)}`] as const,
+    chart: (x: string, y: string) => `${y} against ${x}: the mean of each band of ${x} and the fitted line`,
+    versions: 'Versions', noVersions: 'No version yet. Train one when enough readings are kept.',
+    versionWord: (n: number) => `v${count(n)}`,
+    versionState: (approved: boolean | null) => (approved === null ? 'waiting for approval' : approved ? 'in use' : 'refused'),
+    decided: (approved: boolean, by: string, at: string) => `${approved ? 'approved' : 'refused'} by ${by} · ${at}`,
+    score: (fit: number, n: number) => `explains ${figure(fit * PERCENT)} % on ${plural(n, 'held-out reading', 'held-out readings')}`,
+    inDecisions: 'waits in Decisions',
+    lastRun: 'Last training', ran: (samples: number, epochs: number, ms: number) => `${plural(samples, 'reading', 'readings')} · ${plural(epochs, 'pass', 'passes')} · ${count(ms)} ms`,
+    loss: (first: number, last: number) => `error ${figure(first)} → ${figure(last)}`,
+    train: 'Train now', trained: 'Trained. The new version waits for approval in Decisions.',
+    produces: 'Produces', producesNone: 'Rules cannot use a learned item in this version.',
+  },
+  teach: {
+    title: 'Teach something new', ask: 'Ask · Kyubi proposes the set-up', templates: 'Templates', packs: (n: number) => `Learning packs · ${count(n)}`, own: 'Bring your own',
+    packList: 'Learning packs on this box', installed: (kind: string) => `${kind} · installed`,
+    noPacks: 'No learning pack on this box. Put one in config/learning beside your settings.',
+  },
   decisions: {
     filters: 'What to decide', all: 'All', kinds: { names: 'Names', rules: 'Rules', ontology: 'Ontology', writes: 'Writes', learning: 'Learning' },
     columns: { what: 'What', proposes: 'Kyubi proposes', sure: 'Sure', action: 'Your answer' },
     names: 'Names', noMachine: 'No machine yet', notSure: 'not sure',
+    learningKind: 'Learning', learningWaiting: (n: number) => `${plural(n, 'model version', 'model versions')} waiting for approval`,
+    version: (label: string, version: string) => `${label} · ${version}`, approve: 'Approve', refuse: 'Refuse',
+    approveOf: (what: string) => `Approve ${what}`, refuseOf: (what: string) => `Refuse ${what}`,
+    learningDone: 'Recorded with your name and the time.',
     sureWord: (confidence: string) => confidence.toLowerCase(),
     change: 'Change', answer: 'Answer', changeOf: (tag: string) => `Change ${tag}`, answerOf: (tag: string) => `Answer ${tag}`,
     waiting: (n: number) => `${count(n)} waiting`, confirm: (n: number) => `Confirm ${count(n)}`,
@@ -556,6 +605,7 @@ export const en = {
     audit_unavailable: 'Kyubi could not record the change, so it did not make it.',
   } satisfies Record<ErrorCode, string>,
   count,
+  figure,
   list: (items: readonly string[]) => items.join(' · '),
   cell: (column: string, value: string) => `${column}: ${value}`,
   when,

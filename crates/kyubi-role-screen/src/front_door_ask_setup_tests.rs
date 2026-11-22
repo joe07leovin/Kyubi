@@ -57,8 +57,10 @@ async fn apply(
     }
 }
 
-/// Every file under `dir`, with its bytes.
-fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+/// Every file under `dir`, with its bytes. While the engine runs, Windows refuses reads of the
+/// files it holds open (its logs); `open` skips those, and the test reads every file again,
+/// none skipped, once the engine has closed.
+fn files_while(dir: &Path, open: bool) -> Vec<(PathBuf, Vec<u8>)> {
     let mut found = Vec::new();
     let mut pending = vec![dir.to_owned()];
     while let Some(next) = pending.pop() {
@@ -67,11 +69,20 @@ fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
             if path.is_dir() {
                 pending.push(path);
             } else {
-                found.push((path.clone(), std::fs::read(&path).unwrap()));
+                match std::fs::read(&path) {
+                    Ok(bytes) => found.push((path, bytes)),
+                    Err(_) if open => {}
+                    Err(e) => panic!("{}: {e}", path.display()),
+                }
             }
         }
     }
     found
+}
+
+/// Every file under `dir`, each read (the engine has closed).
+fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    files_while(dir, false)
 }
 
 fn site_table(config: &Path) -> toml::Table {
@@ -133,7 +144,7 @@ fn ask_says_why_it_is_off_then_claude_keeps_its_key_in_the_store_only() {
         .unwrap();
     assert_eq!(resolved.expose(), KEY);
     // ...and in no file as text: not the site settings, not a provider file, not a log.
-    for (path, bytes) in files(dir.path()) {
+    for (path, bytes) in files_while(dir.path(), true) {
         assert!(
             !bytes.windows(KEY.len()).any(|w| w == KEY.as_bytes()),
             "{} holds the key",
@@ -239,6 +250,14 @@ fn ask_says_why_it_is_off_then_claude_keeps_its_key_in_the_store_only() {
         3,
         "{sealed:?}"
     );
+    // The engine has closed: every file read, the key in none.
+    for (path, bytes) in files(dir.path()) {
+        assert!(
+            !bytes.windows(KEY.len()).any(|w| w == KEY.as_bytes()),
+            "{} holds the key",
+            path.display()
+        );
+    }
 }
 
 #[test]

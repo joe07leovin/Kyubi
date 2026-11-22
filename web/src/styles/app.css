@@ -1061,3 +1061,20 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .flow-heading-stats { color: var(--text-secondary); }
 .screen-head .sub, .help, .sub, .panel-foot { font: var(--type-body-sm); color: var(--text-secondary); }
 .caption:not(h3), .nav-note, small { font: var(--type-caption); color: var(--text-secondary); }
+
+/* Learning (v27 learning.html): two columns of facts beside the list; the relation as one line. */
+.cols2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); align-items: start; margin-top: var(--space-2); }
+.cols2 section { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.cols2 .facts { grid-template-columns: max-content minmax(0, 1fr); }
+.cols2 .facts + .caption, .cols2 table + .caption, .cols2 .relation + .caption, .cols2 .empty + .caption { margin-top: var(--space-3); }
+.learning-detail > .caption { margin-top: var(--space-3); }
+.relation { margin: 0; }
+.relation-plot { display: block; width: 100%; height: auto; }
+.relation-axis { stroke: var(--border-subtle); stroke-width: var(--rule); vector-effect: non-scaling-stroke; }
+.relation-fit { fill: none; stroke: var(--text-primary); stroke-width: var(--rule); vector-effect: non-scaling-stroke; }
+.relation-bin { fill: var(--text-muted); }
+.relation-scale { display: flex; justify-content: space-between; gap: var(--space-2); font: var(--type-caption); font-family: var(--font-data); color: var(--text-muted); }
+.version-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+@media (max-width: 63.9375em) { .cols2 { grid-template-columns: minmax(0, 1fr); } }
+.facts-list { display: flex; flex-direction: column; gap: var(--space-1); }
+.teach { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-4); }

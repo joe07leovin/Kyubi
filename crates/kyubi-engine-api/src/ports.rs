@@ -86,6 +86,11 @@ change_port!(
     "Rule changes (pause, resume, send, discard, restore, offer), each on the view it was made on; the person who asked for a version cannot approve it alone."
 );
 change_port!(
+    Learning,
+    LearningChangeRequest,
+    "Learning changes (train a pack, approve or refuse a model version), each on the learning view it was made on; a model is used by rules only once approved."
+);
+change_port!(
     AskSetup,
     AskSetupChange,
     "Choosing Ask's provider, on the setup view it was made on; a key goes to the secret store only."

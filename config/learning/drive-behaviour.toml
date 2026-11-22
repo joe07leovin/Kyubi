@@ -1,0 +1,13 @@
+# A learning pack (data): what to learn, in ontology words. Normal range of a drive's signals
+# per operating state (running or stopped), learnt from the machine's own history.
+id = "drive-behaviour"
+label = "Drive behaviour"
+description = "Normal or not, per operating state: frequency and current of each drive."
+kind = "normal-range"
+inputs = ["frequency", "current"]
+state = "state"
+
+[settings]
+state_above = 0.5
+band_spreads = 4.0
+warm_up = 200

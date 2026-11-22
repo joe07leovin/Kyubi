@@ -1,0 +1,11 @@
+# A tiny net: the flow a meter would read, from pressure and speed, learnt where a meter exists.
+id = "soft-flow"
+label = "Soft flow meter"
+description = "The flow a meter would read, from pressure and speed."
+kind = "tiny-net"
+inputs = ["pressure", "speed"]
+target = "flow"
+
+[settings]
+hidden = 8
+epochs = 400

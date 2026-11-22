@@ -328,6 +328,7 @@ impl Installed {
                     uploads: None,
                     ask_field: None,
                     rules: None,
+                    learning: None,
                     writes: None,
                     ask: None,
                 };
