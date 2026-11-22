@@ -62,11 +62,14 @@ try {
         if ($LASTEXITCODE) { throw 'Extracted distribution could not install its default package catalogue' }
         $registered = kyubi adapters list --json
         if ($LASTEXITCODE) { throw 'Extracted default packages failed integrity verification' }
-        $packages = @($registered | ConvertFrom-Json)
-        if ($packages.Count -eq 0) { throw 'Release distribution must ship its default adapter packages' }
+        # Windows PowerShell 5.1 returns a JSON array as one object: enumerate it, as 7 does.
+        # Not $packages: PowerShell names are case-insensitive, so that is the [string] parameter
+        # $Packages, and assigning the list to it turns 24 packages into one string.
+        $installed = @((($registered | Out-String) | ConvertFrom-Json) | ForEach-Object { $_ })
+        if ($installed.Count -eq 0) { throw 'Release distribution must ship its default adapter packages' }
         # Every package of the catalogue (tools/package_adapters.py) is installed, none missing.
         $pinned = @(Select-String -LiteralPath (Join-Path $packages_root 'catalog.toml') -Pattern '^\[\[packages\]\]').Count
-        if ($packages.Count -ne $pinned) { throw "Installed $($packages.Count) of the catalogue's $pinned adapter packages" }
+        if ($installed.Count -ne $pinned) { throw "Installed $($installed.Count) of the catalogue's $pinned adapter packages" }
         kyubi workspace use $workspace
         if ($LASTEXITCODE) { throw 'Default package registration is not idempotent' }
         if (@(Get-ChildItem -LiteralPath $wal -Force).Count -ne 0) { throw 'Package installation unexpectedly wrote to the WAL' }

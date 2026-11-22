@@ -21,6 +21,9 @@ describe('the engine contract', () => {
     expect(d.decode(d.machinesView, contract.machines).page.items[0]?.place).toBe('Packaging');
     expect(d.decode(d.measuresView, contract.measures).page.items[0]?.reading?.value).toBe('41');
     expect(d.decode(d.unsureView, contract.unsure).page.items[0]?.problems).toEqual(contract.unsure.page.items[0]?.problems);
+    const groups = d.decode(d.nameGroupsView, contract.name_groups);
+    expect(groups.likely[0]?.by).toBe('pattern');
+    expect(groups.unknown[0]?.machine_tags).toBe(4);
     const named = d.decode(d.unsureView, contract.unsure);
     expect(named.evidence).toEqual(contract.unsure.evidence);
     expect(named.page.items[0]).toEqual(contract.unsure.page.items[0]);
@@ -46,7 +49,7 @@ describe('the engine contract', () => {
     expect(documents.passages[0]?.page).toBe(2);
     expect(documents.documents[0]?.decision?.confirmed).toBe(true);
     const writes = d.decode(d.writesView, contract.writes);
-    expect(writes.waiting[0]?.value).toBe(-5);
+    expect(writes.waiting[0]?.value).toBe(-5.5);
     expect(writes.last[0]?.outcome).toBe('manual_check');
   });
   it('sends requests in exactly the engine shapes', async () => {

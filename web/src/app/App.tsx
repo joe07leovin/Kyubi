@@ -21,6 +21,7 @@ import { en } from '../strings/en';
 import { EngineContext, type Engine } from './engine';
 import { siteName, useSite } from './site';
 import { useDecisionCount } from './decisions';
+import { useLeaving } from './motion';
 import { icon, screenFor, screens } from './registry';
 
 const TOKEN_KEY = 'kyubi.front-door';
@@ -144,6 +145,7 @@ function Workspace() {
   const preferences = usePreferences();
   const { askOpen, setAskOpen } = preferences;
   const { client } = useEngine();
+  const askLeaving = useLeaving(askOpen);
   const hash = useLocationHash();
   const [site] = useSite();
   const entry = screenFor(hash);
@@ -156,7 +158,7 @@ function Workspace() {
     { label: entry.id === 'site' ? (siteLabel ?? en.nav.site) : en.nav[entry.id] },
   ];
   return (
-    <div className={`shell shell-ask-${askOpen ? 'open' : 'closed'}`}>
+    <div className={`shell shell-ask-${askOpen || askLeaving ? 'open' : 'closed'}`}>
       <TopBar crumb={crumb} box={site.kind === 'ready' ? site.data.overview.collector : null} askOpen={askOpen} onAsk={() => { setAskOpen(!askOpen); }} />
       <Nav
         label={en.nav.label}
@@ -179,7 +181,7 @@ function Workspace() {
         )}
         </DropAnywhere>
       </main>
-      {!askOpen ? null : <AskPanel screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }} upload={<Upload client={client} />}>{entry.id === 'rules' ? <AskRule /> : undefined}</AskPanel>}
+      {!askOpen && !askLeaving ? null : <AskPanel leaving={askLeaving} upload={<Upload client={client} />} screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : undefined}</AskPanel>}
     </div>
   );
 }

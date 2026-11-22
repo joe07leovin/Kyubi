@@ -59,6 +59,19 @@ jobs:
           "CARGO_BUILD_COMMAND=zigbuild" >> $env:GITHUB_ENV
           "BUILD_TARGET=$target" >> $env:GITHUB_ENV
           "BUILT=target/$($target -replace '\.[0-9.]+$', '')/release" >> $env:GITHUB_ENV
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the web screens the executable embeds (web/dist)
+        # The front door embeds web/dist when it is compiled; without this step a release carries
+        # no screens, or whatever stale build the runner holds (owner 2026-11-22: Segoe, not Jost).
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          if ($LASTEXITCODE) { throw 'Could not install the web build tools' }
+          npm --prefix web run build
+          if ($LASTEXITCODE) { throw 'Could not build the web screens' }
+          npm --prefix web exec -- vitest run tools/built.test.ts
+          if ($LASTEXITCODE) { throw 'The built web screens lack their fonts or reach outside Kyubi' }
       - name: Build release executable for the install profile
         run: |
           $build = if ($env:CARGO_BUILD_COMMAND) { $env:CARGO_BUILD_COMMAND } else { 'build' }
@@ -77,20 +90,23 @@ jobs:
           python tools/package_adapters.py --out ./target/release/packages --built "./$env:BUILT"
           if ($LASTEXITCODE) { throw 'Could not package the shipped adapters' }
       - name: Package and test the extracted executable
-        run: ./tools/package-release.ps1 -Executable "./$env:BUILT/$env:EXECUTABLE" -Packages ./target/release/packages -Platform $env:PLATFORM -Profile $env:PROFILE -Output ./dist
-      - name: Software bill of materials
+        # On Windows under Windows PowerShell 5.1 as well, the shell most machines run it with.
         run: |
-          cargo install --locked cargo-cyclonedx --version 0.5.10
-          if ($LASTEXITCODE) { throw 'Could not install cargo-cyclonedx' }
-          $features = python tools/profile.py features $env:PROFILE
-          $arguments = @('cyclonedx', '--manifest-path', 'crates/kyubi-bin/Cargo.toml', '--no-default-features', '--format', 'json', '--override-filename', "kyubi-$env:PROFILE-$env:PLATFORM.cdx")
-          if ($features) { $arguments += @('--features', $features) }
-          cargo @arguments
-          if ($LASTEXITCODE) { throw 'Could not write the SBOM' }
+          ./tools/package-release.ps1 -Executable "./$env:BUILT/$env:EXECUTABLE" -Packages ./target/release/packages -Platform $env:PLATFORM -Profile $env:PROFILE -Output ./dist
+          if ($IsWindows) {
+            powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/package-release.ps1 -Executable "./$env:BUILT/$env:EXECUTABLE" -Packages ./target/release/packages -Platform $env:PLATFORM -Profile $env:PROFILE -Output ./dist-ps51
+            if ($LASTEXITCODE) { throw 'The release check failed under Windows PowerShell 5.1' }
+          }
+      - name: Software bill of materials
+        # Everything shipped: the program with this profile, every packaged adapter and, when the
+        # screens ship, their npm parts; then verified against the lockfiles (tools/sbom.py).
+        run: |
           $sbom = "dist/kyubi-$env:PROFILE-$env:PLATFORM.cdx.json"
-          Move-Item "crates/kyubi-bin/kyubi-$env:PROFILE-$env:PLATFORM.cdx.json" $sbom
-          $hash = (Get-FileHash -LiteralPath $sbom -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $(Split-Path $sbom -Leaf)" | Set-Content -LiteralPath "$sbom.sha256" -Encoding ascii
+          $target = if ($env:BUILD_TARGET) { @('--target', ($env:BUILD_TARGET -replace '\.[0-9.]+$', '')) } else { @() }
+          python tools/sbom.py write --profile $env:PROFILE --out $sbom @target
+          if ($LASTEXITCODE) { throw 'Could not write the SBOM' }
+          python tools/sbom.py verify $sbom --profile $env:PROFILE @target
+          if ($LASTEXITCODE) { throw 'The SBOM does not match what ships' }
       - name: Linux packages (.deb, .rpm)
         if: runner.os == 'Linux'
         run: |

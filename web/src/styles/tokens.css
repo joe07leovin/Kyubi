@@ -11,6 +11,7 @@
   --bg-1: #f6f6f4;
   --bg-2: #ebeceb;
   --bg-3: #dfe1e2;
+  --edge-1: #e4e6e5;
   --fg-1: #111213;
   --fg-2: #46494c;
   --fg-3: #8a8e92;
@@ -37,6 +38,7 @@
   --bg-1: #0e1a2b;
   --bg-2: #142338;
   --bg-3: #1c2f4a;
+  --edge-1: #1a2a40;
   --fg-1: #eeeae0;
   --fg-2: #b9bcc2;
   --fg-3: #7d8796;
@@ -62,6 +64,7 @@
     --bg-1: #0e1a2b;
     --bg-2: #142338;
     --bg-3: #1c2f4a;
+    --edge-1: #1a2a40;
     --fg-1: #eeeae0;
     --fg-2: #b9bcc2;
     --fg-3: #7d8796;
@@ -106,6 +109,18 @@
   --status-warning: var(--gilt);
   --status-pending: var(--blued);
   --scrim-opacity: 0.4;
+  /* Depth (owner 2026-11-22): three layers, back to front, each with the edge of its own tone. */
+  --layer-page: var(--bg-1);
+  --layer-panel: var(--bg-2);
+  --layer-inset: var(--bg-3);
+  --edge-page: var(--edge-1);
+  --edge-panel: var(--edge-2);
+  --edge-inset: var(--edge-3);
+  /* Actions in three roles: primary filled (one per screen), secondary outlined, tertiary a quiet link. */
+  --action-primary: var(--blued);
+  --action-secondary-edge: var(--fg-2);
+  --action-secondary-ink: var(--fg-1);
+  --action-tertiary: var(--blued);
 }
 
 :root {
@@ -122,6 +137,7 @@
   --size-h4: 14px;
   --size-h3: 16px;
   --size-h2: 20px;
+  --size-h1: 24px;
   --lh-body: 1.5;
   --lh-heading: 1.2;
   --weight-light: 300;
@@ -134,8 +150,13 @@
   --type-h4: var(--weight-strong) var(--size-h4) / var(--lh-heading) var(--font-heading);
   --type-h3: var(--weight-regular) var(--size-h3) / var(--lh-heading) var(--font-heading);
   --type-h2: var(--weight-light) var(--size-h2) / var(--lh-heading) var(--font-heading);
+  /* The five steps every screen uses (owner 2026-11-22), each by size and weight, not colour alone:
+     page title 24 regular, section 16 medium, label 12 medium, body 14 regular, caption 12 regular. */
+  --type-title: var(--weight-regular) var(--size-h1) / var(--lh-heading) var(--font-heading);
+  --type-section: var(--weight-strong) var(--size-h3) / var(--lh-heading) var(--font-heading);
   --figures: tabular-nums;
   --measure: 70ch;
+  --search-min: 256px; /* a search field never narrower than this */
 
   /* ---------- Spacing: 8-point grid only ---------- */
   --space-1: 4px;
@@ -162,6 +183,8 @@
   --rail-item: 52px;
   --header-height: 44px;
   --icon: 16px;
+  /* The rail's icons, one step larger than inline icons. */
+  --icon-rail: 20px;
   --icon-stroke: 1.25;
   --mark: 6px;
   --rule: 1px;
@@ -189,6 +212,10 @@
   --site-wire: 76px;
   --site-detail: 300px;
   --site-box: 36px;
+  /* Site fit names and the trend page's side column and frame height (were rem, outside the scale). */
+  --fit-name: 192px;
+  --trend-side: 320px;
+  --trend-frame: 352px;
   --adapter-icon: 22px;
   --pkg-columns: 3;
   --field-columns: 3;
@@ -207,6 +234,8 @@
   --dur-fast: 120ms;
   --dur-base: 180ms;
   --dur-slow: 250ms;
+  --slide-offset: 16px; /* how far a slide-out travels while it fades */
+  --rise-offset: 8px; /* how far a dialog rises while it fades in */
   --press-scale: 0.98;
 }
 @media (prefers-reduced-motion: reduce) {

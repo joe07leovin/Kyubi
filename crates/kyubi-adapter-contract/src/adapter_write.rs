@@ -76,6 +76,10 @@ pub struct DriverOpen {
     /// The retained settings draft for this package, when the workspace holds one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved: Option<SetupDraft>,
+    /// What the target holds: a payload encoding's name (`i16be`, `f32be`, `bool`…); `i16be`
+    /// when absent (packages and hosts from before typed writes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<String>,
 }
 
 /// One command attempt.
@@ -85,7 +89,7 @@ pub struct WriteFrame {
     /// Command id, for correlation only (never a retry instruction).
     pub id: String,
     /// Native value.
-    pub value: i16,
+    pub value: i64,
     /// The attempt's budget, ms.
     pub timeout_ms: u32,
 }
@@ -216,6 +220,32 @@ pub struct Delivery {
     pub retained: bool,
     /// Raw bounded body; parsing is the host's.
     pub payload: Vec<u8>,
+}
+
+/// One command left in a gateway's inbox folder by a screen or a rule: who asks, what (`request`,
+/// `approve`, `refuse`) and the action's JSON body. The writer (the front door, the rules runtime)
+/// has authenticated the person; the inbox folder is readable and writable by Kyubi only.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InboxCommand {
+    /// The signed-in person (or `rule:<id>` for a rule's suggestion).
+    pub actor: String,
+    /// `request`, `approve` or `refuse`.
+    pub action: String,
+    /// The action's body, as the gateway reads it.
+    pub body: serde_json::Value,
+}
+impl InboxCommand {
+    /// The file name an inbox command is written under: ordered by the time it was left, then
+    /// a writer-chosen distinct part. Readers take only names ending `.json`, in name order.
+    pub fn file_name(at_ms: u64, distinct: &str) -> String {
+        let distinct: String = distinct
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .take(32)
+            .collect();
+        format!("{at_ms:015}-{distinct}.json")
+    }
 }
 
 #[cfg(test)]

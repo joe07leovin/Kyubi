@@ -30,6 +30,7 @@ import type {
   DocumentsView,
   DocumentUpload,
   DocumentUploaded,
+  WriteChange,
   SetupDraftView,
   SetupEdit,
   SourcesView,
@@ -37,6 +38,7 @@ import type {
   UnknownWord,
   Page,
   UnsureView,
+  NameGroupsView,
   RuleChange,
   RulesView,
   RuleView,
@@ -129,6 +131,11 @@ export class Client {
   }
   measures(parent: string, page: PageRequest, signal: AbortSignal | null = null): Promise<MeasuresView> {
     return this.look({ operation: 'measures', parent, ...page }, d.measuresView, signal);
+  }
+
+  /** Every tag still to name, grouped: Sure, Likely groups, Unknown (biggest machine first). */
+  nameGroups(limit: number, signal: AbortSignal | null = null): Promise<NameGroupsView> {
+    return this.look({ operation: 'name_groups', limit }, d.nameGroupsView, signal);
   }
 
   unsure(page: PageRequest, signal: AbortSignal | null = null): Promise<UnsureView> {
@@ -245,6 +252,15 @@ export class Client {
   }
 
   /** Review a change to one rule on the view it was made on; applied like every other change. */
+  /** A write asked for, approved or refused, on the gateway policy the person saw. */
+  reviewWrite(policy: string, id: string, change: WriteChange): Promise<Review> {
+    return this.call('/v1/writes/review', { resource: 'write', candidate: { id, digest: policy }, change }, (v) => d.decode(d.reviewResult, v));
+  }
+
+  applyWrite(review: Review): Promise<JobHandle> {
+    return this.call('/v1/writes/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
+  }
+
   reviewRule(view: string, id: string, change: RuleChange): Promise<Review> {
     return this.call('/v1/rules/review', { resource: 'rule', candidate: { id, digest: view }, change }, (v) => d.decode(d.reviewResult, v));
   }

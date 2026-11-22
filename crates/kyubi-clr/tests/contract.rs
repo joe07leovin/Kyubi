@@ -803,3 +803,78 @@ fn unresolved_schema_slots_are_gaps_and_schema_identity_participates_in_digest()
     let second = compile(&[binding], &pack(), b"mapping-and-schema-v2");
     assert_ne!(first.digest(), second.digest());
 }
+
+/// A language that trusts its input: it indexes by a length byte it never checks.
+#[derive(Debug)]
+struct Trusting;
+impl Language for Trusting {
+    fn digest(&self) -> kyubi_core::Hash32 {
+        digest(b"fixture-trusting-v1")
+    }
+    fn capability(&self) -> kyubi_clr::profile::Capability {
+        kyubi_clr::profile::Capability::Both
+    }
+    fn fidelity(&self) -> &'static str {
+        "fixture"
+    }
+    fn decode(&self, wire: &Wire) -> Result<kyubi_clr::profile::Model, Error> {
+        Binary.decode(wire)
+    }
+    fn decode_all(&self, wire: &Wire) -> Result<Vec<kyubi_clr::profile::Model>, Error> {
+        let length = usize::from(*wire.bytes.first().ok_or(Error::Wire("empty"))?);
+        // The bug: a length byte read as the truth.
+        let _ = wire.bytes[length];
+        Ok(vec![])
+    }
+    fn encode(&self, value: &kyubi_clr::profile::Model) -> Result<Wire, Error> {
+        Binary.encode(value)
+    }
+}
+
+/// A language that answers one record per bit: without bound.
+#[derive(Debug)]
+struct Unbounded;
+impl Language for Unbounded {
+    fn digest(&self) -> kyubi_core::Hash32 {
+        digest(b"fixture-unbounded-v1")
+    }
+    fn capability(&self) -> kyubi_clr::profile::Capability {
+        kyubi_clr::profile::Capability::Both
+    }
+    fn fidelity(&self) -> &'static str {
+        "fixture"
+    }
+    fn decode(&self, wire: &Wire) -> Result<kyubi_clr::profile::Model, Error> {
+        Binary.decode(wire)
+    }
+    fn decode_all(&self, wire: &Wire) -> Result<Vec<kyubi_clr::profile::Model>, Error> {
+        let one = Binary.decode(&Wire {
+            path: "x".into(),
+            bytes: vec![0, 1],
+        })?;
+        Ok(vec![one; wire.bytes.len() * 8 + 2])
+    }
+    fn encode(&self, value: &kyubi_clr::profile::Model) -> Result<Wire, Error> {
+        Binary.encode(value)
+    }
+}
+
+#[test]
+fn the_hostile_pass_finds_a_language_that_trusts_its_input_or_answers_without_bound() {
+    let samples = vec![Wire {
+        path: "a".into(),
+        bytes: vec![1, 0x2A],
+    }];
+    assert!(matches!(
+        kyubi_clr::proof::hostile(&Trusting, &samples),
+        Err(Error::Wire("a hostile input made the language panic"))
+    ));
+    assert!(matches!(
+        kyubi_clr::proof::hostile(&Unbounded, &samples),
+        Err(Error::Wire(
+            "a hostile input decoded into more records than bytes"
+        ))
+    ));
+    // A careful language passes.
+    kyubi_clr::proof::hostile(&Binary, &samples).unwrap();
+}

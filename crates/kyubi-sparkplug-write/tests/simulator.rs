@@ -63,7 +63,7 @@ fn command(id: &str, address: &str, adapter: &str, value: i16, ms: u32) -> Nativ
     let request = CommandRequest::new(
         CommandId::new(id).unwrap(),
         channel,
-        value,
+        i64::from(value),
         fixture.context().clone(),
     )
     .unwrap();
@@ -324,6 +324,7 @@ async fn the_installed_package_writes_through_the_gateway_pipe() {
         acknowledge_insecure: consent,
         document: Some(document.into()),
         saved: None,
+        encoding: None,
     };
     let endpoint = format!("127.0.0.1:{port}");
     let (mut driver, settings) = PackageDriver::open(

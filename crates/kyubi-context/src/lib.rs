@@ -29,12 +29,17 @@ pub mod schema_pack;
 pub mod context_mapping;
 
 pub mod custom_schema;
+/// A group of tag names confirmed in one step, as a sealed record.
+pub mod names_confirmed;
 /// Custom schema versions as sealed records.
 pub mod schema_record;
 
 /// The owners of this crate's record kinds, for a reader built by the composition root.
 pub fn owners() -> Vec<Box<dyn kyubi_core::KindOwner>> {
-    vec![kyubi_core::kinds::owner::<schema_record::SchemaDefinition>()]
+    vec![
+        kyubi_core::kinds::owner::<schema_record::SchemaDefinition>(),
+        kyubi_core::kinds::owner::<names_confirmed::NamesConfirmed>(),
+    ]
 }
 
 pub mod mapping_export;

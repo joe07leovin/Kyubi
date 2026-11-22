@@ -1,0 +1,35 @@
+id = "native-write-suggest"
+label = "Rule write suggestions"
+description = "Hands an approved rule's suggest_write actions to the write gateway as requests; a person approves each one"
+actions = []
+
+[[fields]]
+id = "inbox"
+label = "Gateway inbox folder"
+help = "The write gateway's inbox folder (its Writes screen intake's folder)"
+required = true
+max_bytes = 1024
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "policy_file"
+label = "Gateway policy file"
+help = "The file naming the gateway's policy in force: its write folder's .policies/current"
+required = true
+max_bytes = 1024
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "lifetime_ms"
+label = "Request lifetime"
+help = "How long a suggested write waits for approval, at most the point's own limit"
+required = false
+max_bytes = 9
+default = "600000"
+[fields.kind]
+type = "unsigned"
+min = 1000
+max = 86400000
+unit = "ms"

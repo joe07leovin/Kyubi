@@ -51,6 +51,7 @@ impl Serialize for Look<'_> {
             LookReply::Machines(value) => value.serialize(s),
             LookReply::Measures(value) => value.serialize(s),
             LookReply::Unsure(value) => value.serialize(s),
+            LookReply::NameGroups(value) => value.serialize(s),
             LookReply::UnknownWords(value) => value.serialize(s),
             LookReply::SetupDraft(value) => value.serialize(s),
             LookReply::Viewer(value) => value.serialize(s),

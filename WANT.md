@@ -514,10 +514,10 @@ reading the value back.
    documents; writes only proposals into Approvals (tag names, ontology types, schema changes,
    rule drafts, P&ID/DEXPI context). Uses an existing model with signed names as examples;
    no training. Validated against already-signed tags
-7. Web app to the design in docs/designs/kyubi-ui.html (Home, In, Approvals, Rulebook,
+7. Web app to the design in docs/designs/v27 (Home, In, Approvals, Rulebook,
    Model, Out, Settings). Shows only real engine state; unbuilt parts are visibly absent
 
-UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 7.
+UI: the design is my mockup (docs/designs/v27). Build UI only in item 7.
 
 ## Ships with (the basics, all installed packages; ✅ = works today)
 - In, devices: OPC UA ✅ · Modbus TCP ✅ (PLC4X) · Siemens S7 (PLC4X driver) ·

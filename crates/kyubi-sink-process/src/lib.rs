@@ -13,6 +13,8 @@ async fn wait(sleep: tokio::time::Sleep) {
 }
 
 pub use adapt::MemoryBudget;
+/// A sent-ledger for outputs that act once per record (rule notifications, write suggestions).
+pub mod ledger;
 pub mod package;
 mod position;
 pub mod server;

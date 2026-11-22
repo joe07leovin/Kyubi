@@ -54,6 +54,8 @@ pub struct Engine {
     pub ask_field: Option<Arc<dyn kyubi_engine_api::AskField>>,
     /// Reviewed rule changes (`/v1/rules/*`), under the context group's rights.
     pub rules: Option<Arc<dyn kyubi_engine_api::Rules>>,
+    /// Writes asked for, approved or refused (`/v1/writes/*`), under the act group's rights.
+    pub writes: Option<Arc<dyn kyubi_engine_api::Writes>>,
     /// Drafting rules from a sentence (Ask); a draft never runs.
     pub ask: Option<Arc<dyn AskRules>>,
     /// The one document upload flow (`/v1/documents/upload`), under the context group's rights.
@@ -420,7 +422,8 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
         "set-up" => Group::SetUp,
         // Rules and schemas are part of the site's model: the context group's rights.
         "context" | "rules" | "schemas" => Group::Context,
-        "act" => Group::Act,
+        // Asking for and approving writes is acting on the plant: the act group's rights.
+        "act" | "writes" => Group::Act,
         "move-data" => Group::MoveData,
         _ => return Err(Error::NotFound),
     };
@@ -812,6 +815,12 @@ async fn dispatch(
             decode::<kyubi_engine_api::SchemaChangeRequest>(&bytes)?
         );
     }
+    if path.starts_with("/v1/writes/") {
+        return change!(
+            shared.engine.writes,
+            decode::<kyubi_engine_api::WriteChangeRequest>(&bytes)?
+        );
+    }
     if path.starts_with("/v1/rules/") {
         return change!(
             shared.engine.rules,
@@ -881,7 +890,7 @@ fn command(
             address: ChannelAddress::new(v.address).map_err(|_| Error::InvalidRequest)?,
             encoding: PayloadEncoding::I16Be,
         },
-        v.value,
+        i64::from(v.value),
         CommandContext {
             by: ActorId::new(person.as_str()).map_err(|_| Error::InvalidRequest)?,
             issued_at: TimestampMs::new(v.issued_at_ms),

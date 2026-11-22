@@ -9,7 +9,7 @@ Owner's decision, 2026-11-18. Binds every web screen, component and design docum
 
 ## The designs are the idea, not the spec
 
-docs/designs/kyubi-ui-v26.html and docs/designs/home-export show what the owner wants a screen
+docs/designs/v27 (index: docs/designs/v27/README.md) shows what the owner wants a screen
 to do and roughly how it feels. They are not pixel specs. Question them: if a screen in the
 design has two jobs, a decorative element, a number without a decision behind it, or a word an
 operator would not use, say so in the task's Result with the alternative you built and why.
@@ -17,7 +17,7 @@ Silently copying a weak idea is as wrong as silently ignoring a good one.
 
 ## Layout rule: v26's layout, real data, regions kept (owner, 2026-11-18)
 
-Build each screen in v26's layout (docs/designs/kyubi-ui-v26.html; open it in a browser with
+Build each screen in v27's layout (docs/designs/v27; open it in a browser with
 #home, #sources, #model, #rules, #approvals, #outputs, #settings). Put real data where Kyubi
 has it. Where a region needs a feature Kyubi does not have yet, keep the region in its place
 with a plain "not available in this version" state. Never rearrange a screen around the

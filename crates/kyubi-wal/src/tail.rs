@@ -24,6 +24,21 @@ pub fn last_record<T: RecordKind>(
     storage: StoragePolicy,
     owners: &KindOwners,
 ) -> io::Result<Option<(LogId, T)>> {
+    last_record_within::<T>(dir, kind, storage, owners, 1)
+}
+
+/// The last record of kind `T` among the log's last `within` records: other kinds sealed after
+/// it (at most `within - 1`) are passed over; anything else there is refused.
+///
+/// # Errors
+/// As [`last_record`]; also when none of the last `within` records is a `T`.
+pub fn last_record_within<T: RecordKind>(
+    dir: &Path,
+    kind: LogKind,
+    storage: StoragePolicy,
+    owners: &KindOwners,
+    within: usize,
+) -> io::Result<Option<(LogId, T)>> {
     if !dir.try_exists()? {
         return Ok(None);
     }
@@ -48,15 +63,18 @@ pub fn last_record<T: RecordKind>(
     else {
         return Ok(None);
     };
-    let since = if head.id().get() > 1 {
-        Some(SeqId::new(head.id().get() - 1).map_err(|_| invalid("Invalid log sequence"))?)
+    let within = within.max(1);
+    let back = u64::try_from(within).unwrap_or(u64::MAX);
+    let since = if head.id().get() > back {
+        Some(SeqId::new(head.id().get() - back).map_err(|_| invalid("Invalid log sequence"))?)
     } else {
         None
     };
     let rows = reader
         .rows_since_blocking(
             since,
-            Limit::new(1).map_err(|_| invalid("Invalid audit-tail selection"))?,
+            Limit::new(u32::try_from(within).unwrap_or(u32::MAX))
+                .map_err(|_| invalid("Invalid audit-tail selection"))?,
         )
         .map_err(|_| invalid("Log acknowledged record cannot be verified"))?;
     let row = rows
@@ -67,8 +85,12 @@ pub fn last_record<T: RecordKind>(
             "Log changed while capturing its audit; retry capture",
         ));
     }
-    match row.open::<T>() {
-        Some(Ok(value)) => Ok(Some((log, value))),
-        _ => Err(invalid("Log contains an unexpected record")),
+    for row in rows.iter().rev() {
+        if let Some(found) = row.open::<T>() {
+            return found
+                .map(|value| Some((log.clone(), value)))
+                .map_err(|_| invalid("Log contains an unexpected record"));
+        }
     }
+    Err(invalid("Log contains an unexpected record"))
 }

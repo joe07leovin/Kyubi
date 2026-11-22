@@ -224,7 +224,36 @@ export type MappingEdit =
   | { readonly edit: 'confirm_look_alikes'; readonly tag: TagRef; readonly evidence?: string }
   | { readonly edit: 'confirm_sure'; readonly machine: string; readonly evidence?: string }
   | { readonly edit: 'reject'; readonly tag: TagRef; readonly reason: string }
-  | { readonly edit: 'maintenance'; readonly machine: string };
+  | { readonly edit: 'maintenance'; readonly machine: string }
+  /** Every tag of one group exactly as the view showed it; with fix_past_from, outputs are corrected from then. */
+  | { readonly edit: 'confirm_group'; readonly key: string; readonly count: number; readonly digest: string; readonly evidence?: string; readonly fix_past_from?: number };
+
+export type GroupBy = 'sure' | 'pattern' | 'machine';
+
+export interface NamePreview { readonly tag: TagRef; readonly name: string; readonly proposed: string }
+
+/** Tags confirmed in one step; key, count and digest go back with the confirmation. */
+export interface NameGroup {
+  readonly key: string;
+  readonly by: GroupBy;
+  readonly label: string;
+  readonly proposed: string;
+  readonly count: number;
+  readonly preview: readonly NamePreview[];
+  readonly digest: string;
+}
+
+export interface UnknownName { readonly tag: TagRef; readonly name: string; readonly machine: string; readonly machine_tags: number; readonly reason: string }
+
+export interface NameGroupsView {
+  readonly view: string;
+  readonly sure_at_percent: number;
+  readonly sure: NameGroup;
+  readonly likely: readonly NameGroup[];
+  readonly likely_not_shown: number;
+  readonly unknown: readonly UnknownName[];
+  readonly unknown_total: number;
+}
 
 export interface PageRequest {
   readonly after: string | null;
@@ -240,6 +269,7 @@ export type LookQuery =
   | ({ readonly operation: 'readings'; readonly source: string | null } & PageRequest)
   | ({ readonly operation: 'plant'; readonly parent: string | null } & PageRequest)
   | ({ readonly operation: 'unsure' } & PageRequest)
+  | { readonly operation: 'name_groups'; readonly limit: number }
   | ({ readonly operation: 'unknown_words' } & PageRequest)
   | { readonly operation: 'setup_draft' }
   | { readonly operation: 'viewer' }
@@ -438,12 +468,18 @@ export interface OutputSends { readonly shapes: readonly string[]; readonly targ
 export interface OutputFlowView { readonly output: string; readonly records_per_second: number | null; readonly acknowledged: number | null; readonly sends: OutputSends }
 export interface FlowsView { readonly at_ms: number; readonly sources: readonly SourceFlowView[]; readonly outputs: readonly OutputFlowView[]; readonly not_tracked: number }
 
-/** Writes on this box (write gateway settings and its sealed write log); read only. */
+/** Writes on this box: the write gateway's points and its sealed write log; asking, approving
+ * and refusing go through `WriteChange`, which the gateway checks and seals. */
 export interface WritablePoint { readonly alias: string; readonly source: string; readonly address: string; readonly minimum: number; readonly maximum: number; readonly max_step: number; readonly ttl_ms: number }
 export interface WaitingWrite { readonly id: string; readonly source: string; readonly address: string; readonly value: number; readonly by: string; readonly at_ms: number; readonly expires_ms: number; readonly reason: string }
-export type WriteOutcome = 'rejected' | 'sent' | 'refused' | 'not_sent' | 'uncertain' | 'confirmed' | 'manual_check';
+export type WriteOutcome = 'rejected' | 'sent' | 'refused' | 'not_sent' | 'uncertain' | 'confirmed' | 'manual_check' | 'approved' | 'cancelled' | 'reached' | 'not_reached';
 export interface LastWrite { readonly id: string; readonly source: string | null; readonly address: string | null; readonly value: number | null; readonly outcome: WriteOutcome; readonly at_ms: number }
-export interface WritesView { readonly points: readonly WritablePoint[]; readonly approvers: number; readonly waiting: readonly WaitingWrite[]; readonly last: readonly LastWrite[]; readonly not_kept: number }
+export interface WritesView { readonly points: readonly WritablePoint[]; readonly approvers: number; readonly waiting: readonly WaitingWrite[]; readonly last: readonly LastWrite[]; readonly not_kept: number; readonly policy: string | null; readonly you_request: boolean; readonly you_approve: boolean }
+/** What a person does on the Writes screen; `candidate` is the point (a request) or the request's id. */
+export type WriteChange =
+  | { readonly change: 'request'; readonly point: string; readonly value: number; readonly reason: string; readonly replace: boolean }
+  | { readonly change: 'approve'; readonly id: string }
+  | { readonly change: 'refuse'; readonly id: string };
 
 /** Plant documents read into evidence (the document engine); a decision goes through Context. */
 export interface DocumentFindingView { readonly kind: string; readonly subject: string; readonly value: string; readonly page: number; readonly place: string; readonly sure: string; readonly how: string }

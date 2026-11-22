@@ -2257,6 +2257,7 @@ dependencies = [
  "kyubi-process",
  "kyubi-profiler",
  "kyubi-rules-contract",
+ "kyubi-sandbox",
  "kyubi-security",
  "kyubi-sink-process",
  "kyubi-source-process",
@@ -2374,6 +2375,20 @@ dependencies = [
  "kyubi-command-contract",
  "kyubi-core",
  "thiserror",
+]
+
+[[package]]
+name = "kyubi-command-inbox"
+version = "0.1.0"
+dependencies = [
+ "kyubi-adapter-contract",
+ "kyubi-core",
+ "kyubi-write-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
 ]
 
 [[package]]
@@ -2662,9 +2677,13 @@ dependencies = [
  "kyubi-opcua-write",
  "kyubi-process",
  "kyubi-security",
+ "kyubi-sparkplug",
+ "kyubi-sparkplug-write",
  "kyubi-wal",
  "kyubi-write-process",
+ "native-mqtt-in",
  "proptest",
+ "rumqttc",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -2844,11 +2863,13 @@ version = "0.1.0"
 dependencies = [
  "calamine",
  "kyubi-adapter-contract",
+ "kyubi-clr",
  "kyubi-connectors",
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
  "rust_xlsxwriter",
+ "serde_json",
  "thiserror",
  "toml",
  "zip",
@@ -3242,9 +3263,11 @@ dependencies = [
 name = "kyubi-role-workbook"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-base",
  "kyubi-context",
  "kyubi-mapping-xlsx",
+ "kyubi-sandbox",
 ]
 
 [[package]]
@@ -3280,6 +3303,7 @@ name = "kyubi-rules-lang"
 version = "0.1.0"
 dependencies = [
  "jsonschema",
+ "kyubi-clr",
  "kyubi-core",
  "kyubi-rules-contract",
  "serde",
@@ -3287,6 +3311,18 @@ dependencies = [
  "serde_json",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "kyubi-sandbox"
+version = "0.1.0"
+dependencies = [
+ "kyubi-process",
+ "libc",
+ "rustix 1.1.6",
+ "seccompiler",
+ "serde",
+ "thiserror",
 ]
 
 [[package]]
@@ -3390,6 +3426,7 @@ dependencies = [
 name = "kyubi-sparkplug"
 version = "0.1.0"
 dependencies = [
+ "kyubi-clr",
  "kyubi-core",
  "prost",
  "thiserror",
@@ -3815,6 +3852,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-clamav-scan"
+version = "0.1.0"
+dependencies = [
+ "kyubi-adapter-contract",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "native-dnp3"
 version = "0.1.0"
 dependencies = [
@@ -3922,6 +3969,21 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-modbus-write"
+version = "0.1.0"
+dependencies = [
+ "kyubi-adapter-contract",
+ "kyubi-command",
+ "kyubi-command-contract",
+ "kyubi-core",
+ "kyubi-write-process",
+ "serde",
+ "serde_json",
+ "tokio",
  "toml",
 ]
 
@@ -4164,6 +4226,26 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-write-suggest"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-adapter-contract",
+ "kyubi-core",
+ "kyubi-credentials",
+ "kyubi-fs",
+ "kyubi-process",
+ "kyubi-rules-contract",
+ "kyubi-sink-process",
+ "kyubi-sql-sink",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
  "toml",
 ]
 
@@ -5436,6 +5518,15 @@ dependencies = [
  "tokio",
  "toml",
  "zeroize",
+]
+
+[[package]]
+name = "seccompiler"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4ae55de56877481d112a559bbc12667635fdaf5e005712fd4e2b2fa50ffc884"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

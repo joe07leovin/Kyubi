@@ -1,0 +1,53 @@
+id = "native-clamav-scan"
+label = "ClamAV scan"
+description = "Checks each file from outside with the ClamAV daemon on this computer before Kyubi reads it"
+actions = []
+
+[[fields]]
+id = "clamd_host"
+label = "ClamAV daemon host"
+help = "The clamd on this computer (loopback only)"
+required = false
+max_bytes = 253
+default = "127.0.0.1"
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "clamd_port"
+label = "ClamAV daemon port"
+help = "clamd's TCP port (TCPSocket in clamd.conf)"
+required = false
+max_bytes = 5
+default = "3310"
+[fields.kind]
+type = "unsigned"
+min = 1
+max = 65535
+unit = "port"
+
+[[fields]]
+id = "timeout_ms"
+label = "Wait for an answer"
+help = "How long a scan may take before the file waits for a later check"
+required = false
+max_bytes = 9
+default = "60000"
+[fields.kind]
+type = "unsigned"
+min = 100
+max = 600000
+unit = "ms"
+
+[[fields]]
+id = "chunk_bytes"
+label = "Chunk size"
+help = "Bytes sent to clamd in one piece (below its StreamMaxLength)"
+required = false
+max_bytes = 9
+default = "65536"
+[fields.kind]
+type = "unsigned"
+min = 1024
+max = 16777216
+unit = "bytes"
