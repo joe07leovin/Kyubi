@@ -9,21 +9,33 @@ learned models and other systems — in whatever schema each of them speaks.
 
 ## How it fits together
 
-```
- Plant & business systems      Documents (manuals, DEXPI, P&IDs, notes)
-        │ wire bytes                     │ files
-        ▼                                ▼
- Adapters (own processes) ──► CLR: the only converter      Document engine
-        │                        wire ⇄ typed reading             │ evidence
-        ▼                                                        ▼
- ══════════════  SEALED LOG — the only write side (chained, encrypted)  ══════════════
-        │ only what changes
-        ▼
- ENGINE BUS: rules · maths · naming · context (ontology hub) · learning · generator
-        │
- Read sides (trend, names, schemas, rule book, kept…) ──► Engine API (Look / Change)
-        │
- Screens · Ask · REST/GraphQL/gRPC · outputs (SQL, MQTT, Kafka, webhook, alerts) · cloud (Nexo)
+```mermaid
+flowchart TB
+  subgraph Sources["Plant, business systems and documents"]
+    PLC["PLCs / SCADA<br/>OPC UA · Sparkplug · Modbus …"]
+    BIZ["Business systems<br/>openMAINT · Tulip · SAP · any SQL"]
+    DOC["Documents<br/>manuals · DEXPI · P&IDs · notes"]
+  end
+  PLC --> AD["Adapters (plugins, own processes)"]
+  BIZ --> AD
+  AD --> CLR["CLR — the only converter<br/>wire ⇄ typed reading"]
+  DOC --> DE["Document engine"]
+  CLR --> LOG[("Sealed log<br/>the only write side · chained · encrypted")]
+  DE --> LOG
+  LOG --> BUS["Engine bus"]
+  subgraph Engines["Engines (plug into the bus)"]
+    R["Rules"] --- M["Maths"] --- N["Naming"]
+    C["Context<br/>(ontology hub)"] --- L["Learning"] --- F["Formulas / KPIs"] --- G["Generator"]
+  end
+  BUS --- Engines
+  Engines --> LOG
+  LOG --> RS["Read sides<br/>trend · names · schemas · rule book · kept"]
+  RS --> API["Engine API<br/>Look / Change"]
+  API --> UI["Screens · Ask"]
+  API --> FACE["REST · GraphQL · gRPC"]
+  LOG --> OUT["Outputs (plugins)<br/>SQL · MQTT · Kafka · webhook · alerts"]
+  LOG --> NEXO["Nexo cloud<br/>many sites · cross-site rules · vault"]
+  UI -. "changes need approval" .-> LOG
 ```
 
 - **One model, many schemas.** ISA-95, a data lake layout, your own — each output picks one; rename a
