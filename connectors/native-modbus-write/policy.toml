@@ -1,0 +1,10 @@
+# Package-owned bounds of the Modbus TCP write driver.
+# The adapter id of the channels it writes: the namespace the Modbus reader (PLC4X) records them
+# under, so a write is read back on the same channel.
+adapter = "modbus-tcp"
+protocols = ["modbus-tcp"]
+runtime_threads = 1
+# Largest frame on the gateway pipe, newline included.
+frame_bytes = 16384
+# Longest wait for the package to take its settings.
+open_ms = 10000

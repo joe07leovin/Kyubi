@@ -1,0 +1,27 @@
+[package]
+name = "native-modbus-write"
+description = "Modbus TCP write driver for the gateway's WriteDriver port: one write (FC05 coil, FC06 or FC16 holding registers) per command, in the reader's (PLC4X) address grammar. Standard library TCP; no policy, approval, audit or read-back."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[package.metadata.kyubi]
+package = true
+
+[dependencies]
+kyubi-adapter-contract.workspace = true
+kyubi-core.workspace = true
+kyubi-command.workspace = true
+kyubi-write-process.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time", "io-std", "io-util", "net"] }
+
+[dev-dependencies]
+kyubi-command-contract = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time", "io-util"] }
+
+[lints]
+workspace = true

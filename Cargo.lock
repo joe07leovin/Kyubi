@@ -3921,6 +3921,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-modbus-write"
+version = "0.1.0"
+dependencies = [
+ "kyubi-adapter-contract",
+ "kyubi-command",
+ "kyubi-command-contract",
+ "kyubi-core",
+ "kyubi-write-process",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "native-mqtt-in"
 version = "0.1.0"
 dependencies = [

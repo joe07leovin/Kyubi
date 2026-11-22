@@ -140,6 +140,7 @@ Approving sent at once; there was no refuse, no queue, no "cancelled" record, no
 | 16 | After a restart, a written command not yet settled is settled from what the gateway reads from then on: with no reading of the process value it is sealed not reached once its settle time is over (the safer report). |
 | 17 | Values beyond Int16 without a new record version: the sealed command value stays one signed 64-bit number, its meaning set by the target's payload encoding (the CLR's value model: integers of every width, U64 as its bits, bool 0/1, F32/F64 as exact IEEE bits). A point names its `datatype` (default `i16be`, today's); limits, step and tolerance are numbers. A read-back matches only the very same value. Integers beyond 2^53 cannot be asked for as a number (refused). Text, JSON and bytes are not writable. |
 | 18 | The screen does not check whether a number fits the point's datatype (it does not know it): the gateway refuses one that does not fit, sealed as refused input. |
+| 19 | The Modbus TCP write driver speaks the reader's address grammar (PLC4X, namespace `modbus-tcp`: `4x00001`, `holding-register:1`, `0x00001`, `coil:1`, 1-based), so a write is read back on the very channel it wrote. Coils by FC05, one register by FC06, more by FC16; 32/64-bit word order is a setting. Loopback only (simulators only, like the OPC UA write demo), with explicit consent: Modbus has no security. |
 | 8 | Approvals per point per second became a point setting, `writes_per_s` (default 4, today's fixed number). The gateway-wide 10 per second and 20 per person per second stay fixed for now (listed under Not moved). |
 
 ## Result
@@ -152,12 +153,13 @@ Approving sent at once; there was no refuse, no queue, no "cancelled" record, no
 | Rule suggestions through the same queue | native-write-suggest `suggest` | f228e1fc |
 | Written and reached: PV within tolerance in time, else not reached plus alarm | kyubi-command `after_the_read_back…`, `write_path` | f228e1fc |
 | Values beyond Int16 (every integer width, bool, f32, f64), exact read-back | contract `every_number_encoding_round_trips…`; driver value tests; OPC UA `simulator` (asyncua, `--ignored`) | caa421a2, this commit |
-| Tutorial | docs/tutorials/039-write-path.md | this commit |
+| Tutorial | docs/tutorials/039-write-path.md | 2dc6075b |
+| (c) Modbus TCP write driver: coils, registers, 32/64-bit words, exceptions, uncertain on silence | native-modbus-write `simulator` (a Modbus TCP device in the test) | this commit |
 
 Proof (rule 16): `python3 tools/affected.py --base origin/main` at caa421a2: 92 crates, 419 `test result: ok`, only the known Windows-only kyubi-base failure; its web check then found one `px` in the new styles (fixed, this commit), after which `tools/checks.py web` passes (Vitest 193, design-system 22/22). OPC UA simulator test run with asyncua: 1 passed.
 
 ## Not covered (open)
-- Modbus TCP and openMAINT write profiles (later, per the brief).
+- openMAINT work-order write (business write) is still to come; Modbus TCP is built.
 - PV pairing reads point data, not yet the model's SP→PV relation (decision 15).
 - The OPC UA simulator test needs Python with asyncua, so it is `#[ignore]`d by default.
 - The gateway runs one intake: screen inbox or MQTT, not both (decision 9).
