@@ -13,6 +13,7 @@ mod server;
 pub mod settings;
 mod web;
 mod wire;
+pub use first_run::{PluginCard, Plugins};
 pub use limiter::Clock;
 pub use server::{Application, Engine, Server, Usage};
 

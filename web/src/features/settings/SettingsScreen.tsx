@@ -14,6 +14,7 @@ export function SettingsScreen() {
   const { logout } = useEngine();
   const { theme, setTheme } = usePreferences();
   const [viewer] = usePoll((client, signal) => client.viewer(signal), 'viewer');
+  const [choices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
   return <>
     <ScreenHeader title={t.title} />
     <div className="settings">
@@ -30,6 +31,16 @@ export function SettingsScreen() {
             </div>
           )}
         </Show>
+      </Panel>
+      <Panel title={t.packages}>
+        <div className="panel-body">
+          <Show state={choices}>
+            {(c) => c.adapters.length === 0 ? <p className="help">{t.noInstalled}</p> : (
+              <DetailList rows={c.adapters.map((a) => ({ label: a.id, value: t.packageLine(a.version, a.direction) }))} />
+            )}
+          </Show>
+          <p className="help">{t.installRemove}</p>
+        </div>
       </Panel>
       <Panel title={t.theme}>
         <div className="panel-body">

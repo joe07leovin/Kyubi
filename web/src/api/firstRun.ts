@@ -102,6 +102,53 @@ export async function recoveryKey(token: string, fetcher: Fetch = defaultFetch):
   return field(await ok(fetcher, '/v1/first-run/recovery', null, token), 'key');
 }
 
+/** A package that came with the program, as the first run offers it (its card is data). */
+export interface PluginCard {
+  readonly id: string;
+  readonly version: string;
+  /** What it connects: plant, business or out. */
+  readonly group: 'plant' | 'business' | 'out';
+  readonly description: string;
+  readonly icon: readonly string[];
+  readonly tags: readonly string[];
+  /** Ticked to start with: suggested for this box's role, or already installed. */
+  readonly ticked: boolean;
+  readonly installed: boolean;
+}
+
+function cards(value: unknown): readonly PluginCard[] {
+  const list: unknown = typeof value === 'object' && value !== null ? Reflect.get(value, 'plugins') : null;
+  if (!Array.isArray(list)) {
+    throw new FirstRunRefused('unavailable');
+  }
+  return list.filter((c): c is PluginCard => typeof c === 'object' && c !== null && typeof Reflect.get(c, 'id') === 'string');
+}
+
+/** The packages offered; null when this box offers none (the step is left out). */
+export async function plugins(token: string, fetcher: Fetch = defaultFetch): Promise<readonly PluginCard[] | null> {
+  const answer = await send(fetcher, 'GET', '/v1/first-run/plugins', null, token);
+  if (answer.status === NOT_HERE || answer.status === NOT_KNOWN) {
+    return null;
+  }
+  if (answer.status !== OK) {
+    let word = 'unavailable';
+    try {
+      word = field(answer.value, 'error');
+    } catch {
+      // As "not available".
+    }
+    throw new FirstRunRefused(word);
+  }
+  return cards(answer.value);
+}
+
+/** Install the ticked packages (only those); the ids installed now. */
+export async function installPlugins(token: string, ids: readonly string[], fetcher: Fetch = defaultFetch): Promise<readonly string[]> {
+  const value = await ok(fetcher, '/v1/first-run/plugins', { install: ids }, token);
+  const list: unknown = typeof value === 'object' && value !== null ? Reflect.get(value, 'installed') : null;
+  return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
+}
+
 export async function finishFirstRun(token: string, fetcher: Fetch = defaultFetch): Promise<void> {
   await ok(fetcher, '/v1/first-run/finish', { stored: true }, token);
 }

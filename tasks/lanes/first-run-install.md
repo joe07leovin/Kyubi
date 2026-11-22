@@ -43,6 +43,7 @@ administrators, system and the service account only).
 | brief | 139d0fd7 | cause and plan |
 | 1-3 | 02e44196 | service makes the code; installers prepare, start, wait, show; dash-free code; "Kyubi is starting"; /#/first-run |
 | 4 | 5cfd9390 | data folders shipped from one list; shipped schema packs offered; Schema step blocks with its reason |
+| 5 | branch head | first run step 3 "Choose what to connect": bundled packages as cards (icon, tags, one line, `suggested_for` profiles, all in each `connectors/*/card.toml`), search and kind filter, only ticked ones installed (`/v1/first-run/plugins`, admin only, before the end, 410 after); first run ends after it; Settings lists installed packages |
 
 | Check | Result |
 |---|---|
@@ -52,6 +53,9 @@ administrators, system and the service account only).
 | Release shape away from the repository | `first-run schemas` lists isa51, isa88, isa95, isa95-isa88 from `program/context/schema` (also through a link) |
 | test_data_folders, test_install_roles | 21 passed; NSIS compiles with warnings as errors (both profiles) |
 | Vitest | auth, app, setup: 77 passed |
+| Step 5 unit/security | kyubi-config: only chosen installed, unknown id installs nothing; kyubi-role-screen: 3 plugins tests (role ticks, unsafe card refused, every shipped card names real profiles); kyubi-front-door: admin only, >offered/not-a-list/unknown refused, 410 after finish; Vitest auth/app/components 83, settings/setup 21 passed |
+| affected.py (step 5) | fmt ok, clippy ok, architecture ok; tests FAILED, not valid: the disk filled mid-run (130 "No space left", 30M free); re-run on the laptop |
+| web Cypress | review-layout.cy.ts:120 and check_web.py still name kyubi-ui-v26.html, deleted on main in a175335a (not this lane) |
 
 Windows, for the laptop (cannot run here):
 - `python packaging/tests/windows_check.py --installer Kyubi-Setup-everything-<v>.exe --role everything`:

@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Client, Unreachable, type Fetch } from '../../api/client';
-import { createAdmin, finishFirstRun, FirstRunRefused, recoveryKey, signIn, type Signed } from '../../api/firstRun';
+import { createAdmin, finishFirstRun, FirstRunRefused, installPlugins, plugins, recoveryKey, signIn, type PluginCard, type Signed } from '../../api/firstRun';
 import type { DraftConnection } from '../../api/types';
+import { AdapterCards } from '../../components/AdapterCards';
 import { Brand } from '../../components/Brand';
 import { ChoiceCards } from '../../components/ChoiceCards';
 import { TextField } from '../../components/TextField';
@@ -27,12 +28,13 @@ function Why({ id, missing }: { readonly id: string; readonly missing: readonly 
   return missing.length === 0 ? <span /> : <p id={id} className="help step-why">{t.why.needs(missing)}</p>;
 }
 
-type Stage = { readonly kind: 'admin' } | { readonly kind: 'sign-in' } | { readonly kind: 'recovery'; readonly signed: Signed } | { readonly kind: 'site'; readonly signed: Signed };
+type Stage = { readonly kind: 'admin' } | { readonly kind: 'sign-in' } | { readonly kind: 'recovery'; readonly signed: Signed } | { readonly kind: 'connect'; readonly signed: Signed } | { readonly kind: 'site'; readonly signed: Signed };
 
 /**
  * The browser set-up of a new box, the same on every system: (1) the first admin, with the
- * installer's one-time code; (2) the recovery key, shown once, stored before going on; (3) the
- * hand-over to the set-up form. `start` is where the box is (a browser that closed after step 1
+ * installer's one-time code; (2) the recovery key, shown once, stored before going on; (3) what
+ * to connect: the packages that came with Kyubi, only the ticked ones installed, then the end of
+ * the first run; (4) the hand-over to the set-up form. `start` is where the box is (a browser that closed after step 1
  * signs in and goes on at step 2).
  */
 export function FirstRun({ start, fetcher, onDone }: {
@@ -48,7 +50,9 @@ export function FirstRun({ start, fetcher, onDone }: {
     case 'sign-in':
       return <SignInStep fetcher={fetcher} onSigned={(signed) => { setStage({ kind: 'recovery', signed }); }} />;
     case 'recovery':
-      return <RecoveryStep signed={stage.signed} fetcher={fetcher} onStored={() => { setStage({ kind: 'site', signed: stage.signed }); }} />;
+      return <RecoveryStep signed={stage.signed} onStored={() => { setStage({ kind: 'connect', signed: stage.signed }); }} fetcher={fetcher} />;
+    case 'connect':
+      return <ConnectStep signed={stage.signed} fetcher={fetcher} onDone={() => { setStage({ kind: 'site', signed: stage.signed }); }} />;
     case 'site':
       return <SiteStep signed={stage.signed} fetcher={fetcher} onChoose={(chosen) => { onDone(stage.signed, chosen); }} />;
   }
@@ -149,7 +153,6 @@ export function PasswordForm({ fetcher, onSigned }: { readonly fetcher?: Fetch |
 function RecoveryStep({ signed, fetcher, onStored }: { readonly signed: Signed; readonly fetcher?: Fetch | undefined; readonly onStored: () => void }) {
   const [key, setKey] = useState<string | null>(null);
   const [stored, setStored] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -167,13 +170,10 @@ function RecoveryStep({ signed, fetcher, onStored }: { readonly signed: Signed; 
     link.click();
     URL.revokeObjectURL(link.href);
   };
+  // The first run ends after step 3 (what to connect), so a package can still be installed.
   const finish = (event: { preventDefault: () => void }) => {
     event.preventDefault();
-    setBusy(true);
-    setProblem(null);
-    finishFirstRun(signed.token, fetcher)
-      .then(onStored)
-      .catch((error: unknown) => { setProblem(said(error)); setBusy(false); });
+    onStored();
   };
   return (
     <Page step={2} title={t.recovery.title} explain={t.recovery.explain}>
@@ -193,9 +193,96 @@ function RecoveryStep({ signed, fetcher, onStored }: { readonly signed: Signed; 
         {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
         <div className="step-foot">
           <Why id="recovery-why" missing={missing} />
-          <button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'recovery-why'} disabled={busy || missing.length > 0}>{busy ? t.checking : t.next}</button>
+          <button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'recovery-why'} disabled={missing.length > 0}>{t.next}</button>
         </div>
       </form>
+    </Page>
+  );
+}
+
+type Group = 'all' | PluginCard['group'];
+const GROUPS: readonly Group[] = ['all', 'plant', 'business', 'out'];
+
+/**
+ * Step 3: what to connect. The packages that came with Kyubi as cards (picture, tags, one line,
+ * all from each package's card file); searchable, shown by what they connect; some ticked for
+ * this box's role. Only the ticked ones are installed, then the first run ends. A box that offers
+ * none ends the first run and goes on.
+ */
+function ConnectStep({ signed, fetcher, onDone }: { readonly signed: Signed; readonly fetcher?: Fetch | undefined; readonly onDone: () => void }) {
+  const [offered, setOffered] = useState<readonly PluginCard[] | null>(null);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [query, setQuery] = useState('');
+  const [group, setGroup] = useState<Group>('all');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const end = (install: readonly string[]) => {
+    setBusy(true);
+    setProblem(null);
+    (install.length === 0 ? Promise.resolve([]) : installPlugins(signed.token, install, fetcher))
+      .then(() => finishFirstRun(signed.token, fetcher))
+      .then(onDone)
+      .catch((error: unknown) => { setProblem(said(error)); setBusy(false); });
+  };
+  useEffect(() => {
+    let live = true;
+    plugins(signed.token, fetcher)
+      .then((cards) => {
+        if (!live) {
+          return;
+        }
+        if (cards === null || cards.length === 0) {
+          end([]);
+          return;
+        }
+        setOffered(cards);
+        setTicked(new Set(cards.filter((c) => c.ticked).map((c) => c.id)));
+      })
+      .catch((error: unknown) => { if (live) { setProblem(said(error)); } });
+    return () => { live = false; };
+    // Once per session: `end` is the same work each time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signed.token, fetcher]);
+  const words = query.trim().toLowerCase();
+  const shown = (offered ?? []).filter((c) => (group === 'all' || c.group === group)
+    && (words === '' || [c.id, c.description, ...c.tags].some((w) => w.toLowerCase().includes(words))));
+  const install = (offered ?? []).filter((c) => ticked.has(c.id) && !c.installed).map((c) => c.id);
+  const flip = (id: string) => {
+    const next = new Set(ticked);
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+    setTicked(next);
+  };
+  return (
+    <Page step={3} title={t.connect.title} explain={t.connect.explain}>
+      {offered === null ? <p className="help">{problem === null ? t.connect.loading : null}</p> : <>
+        <TextField id="connect-search" label={t.connect.search} value={query} onChange={setQuery} />
+        <ChoiceCards
+          label={t.connect.filter}
+          name="connect-group"
+          selected={group}
+          onSelect={(id) => { setGroup(GROUPS.find((g) => g === id) ?? 'all'); }}
+          choices={GROUPS.map((g) => ({ id: g, title: t.connect.groups[g], detail: null }))}
+        />
+        <p className="caption" role="status">{t.connect.ticked(ticked.size)}</p>
+        {shown.length === 0 ? <p className="help">{t.connect.none}</p> : (
+          <AdapterCards
+            label={t.connect.list}
+            cards={shown.map((c) => ({ id: c.id, title: c.id, version: c.installed ? `${c.version} · ${t.connect.installed}` : c.version, description: c.description, icon: c.icon, tags: c.tags }))}
+            selected={null}
+            chosen={ticked}
+            onPick={flip}
+          />
+        )}
+      </>}
+      {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
+      <div className="step-foot">
+        <span />
+        <button type="button" className="btn" data-primary disabled={busy || offered === null} onClick={() => { end(install); }}>{busy ? t.checking : install.length === 0 ? t.connect.goNone : t.connect.go}</button>
+      </div>
     </Page>
   );
 }
@@ -228,7 +315,7 @@ function SiteStep({ signed, fetcher, onChoose }: { readonly signed: Signed; read
       ? <><span>{t.site.nothingFound}</span><small>{t.site.networkLater}</small></>
       : found.map((c) => <span key={c.id}>{t.site.foundSource(c.id, c.found.length)}</span>);
   return (
-    <Page step={3} title={t.site.title} explain={t.site.explain}>
+    <Page step={4} title={t.site.title} explain={t.site.explain}>
       <ChoiceCards
         label={t.site.starts}
         name="first-site-start"

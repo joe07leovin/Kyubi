@@ -151,6 +151,9 @@ export const en = {
   settings: {
     title: 'Settings', viewer: 'Viewing as', person: 'Person', role: 'Role', otherRoles: 'Other roles', otherRolesNote: 'Each role comes with its own login.',
     theme: 'Theme', light: 'Light', dark: 'Dark', session: 'This browser', logout: 'Log out', rest: 'Everything else',
+    packages: 'Packages', installed: 'Installed', noInstalled: 'No package is installed yet.',
+    packageLine: (version: string, side: 'in' | 'out') => `${version} · ${side === 'in' ? 'reads' : 'sends'}`,
+    installRemove: 'Install or remove: not available in this version. The first run installs the connectors that came with Kyubi; kyubi adapters install adds one from the command line.',
   },
   site: {
     tabs: { overview: 'Overview', in: 'In', out: 'Out', kept: 'Kept', writes: 'Writes' }, sections: 'Parts of the site', soon: 'soon',
@@ -287,6 +290,7 @@ export const en = {
     connectionExample: (direction: 'in' | 'out') => (direction === 'in' ? 'e.g. press-1' : 'e.g. corporate-uns'),
     nameRule: 'Lower-case letters, digits and hyphens; this is how it is named in the log.',
     readWith: 'Read with', sendWith: 'Send with',
+    installAnother: 'Install another: not available in this version. The connectors that came with Kyubi are installed in the first run; kyubi adapters install adds one from the command line.',
     noPackages: (direction: 'in' | 'out') => (direction === 'in' ? 'No installed package can read a source. Install one with kyubi adapters install, then come back.' : 'No installed package can send to an output. Install one with kyubi adapters install, then come back.'),
     library: 'Adding a package from the library or uploading your own is not available in this version.',
     add: 'Add', adding: 'Adding…',
@@ -421,7 +425,7 @@ export const en = {
   firstRun: {
     starting: 'Kyubi is starting',
     startingExplain: 'This page goes on by itself as soon as Kyubi answers.',
-    of: (step: number) => `${String(step)} of 3`,
+    of: (step: number) => `${String(step)} of 4`,
     admin: {
       title: 'Make the first admin',
       explain: 'You can add more people later in Settings.',
@@ -442,6 +446,20 @@ export const en = {
       fileName: 'kyubi-recovery-key.txt',
       sheet: (key: string, box: string) => `Kyubi recovery key\n\nBox: ${box}\nKey: ${key}\n\nThis key opens the box's data on a new box. Keep it away from the box.\n`,
       loading: 'Making the key…',
+    },
+    connect: {
+      title: 'Choose what to connect',
+      explain: 'The connectors that came with Kyubi. Only the ticked ones are installed; add others later in Settings.',
+      search: 'Search connectors',
+      groups: { all: 'All', plant: 'Plant', business: 'Business', out: 'Out' },
+      filter: 'Show',
+      list: 'Connectors',
+      installed: 'installed',
+      ticked: (n: number) => n === 1 ? '1 ticked' : `${String(n)} ticked`,
+      none: 'No connector matches.',
+      loading: 'Reading the connectors…',
+      go: 'Install and go on',
+      goNone: 'Go on without installing',
     },
     site: {
       title: 'Set up your first site',

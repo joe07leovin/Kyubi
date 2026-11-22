@@ -95,6 +95,9 @@ pub(crate) struct Screens {
     pub tags: NonZeroUsize,
     /// Longest tag, in characters.
     pub tag_chars: NonZeroUsize,
+    /// Longest card description, in characters (the first run's package cards).
+    #[serde(default = "description_chars")]
+    pub description_chars: NonZeroUsize,
     /// Optional explicit site assignment, independent of schema level names.
     #[serde(default)]
     pub site: Option<api::SiteView>,
@@ -126,6 +129,9 @@ fn gateway_declared(
 /// Today's defaults of the Ask settings in screens.toml (a site's older copy may not name them).
 fn sentence_bytes() -> usize {
     1024
+}
+fn description_chars() -> NonZeroUsize {
+    NonZeroUsize::MIN.saturating_add(119)
 }
 fn drafts() -> usize {
     16

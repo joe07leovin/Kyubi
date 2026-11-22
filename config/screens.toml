@@ -26,6 +26,8 @@ icon_paths = 8
 icon_path_bytes = 1024
 tags = 6
 tag_chars = 24
+# The one-line description a card may carry (the first run's "Choose what to connect").
+description_chars = 120
 # What an output sends: its package fields that name where each message goes.
 send_fields = ["topic", "table", "bucket", "measurement", "stream", "index", "path"]
 

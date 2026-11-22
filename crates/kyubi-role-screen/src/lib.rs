@@ -10,6 +10,7 @@ mod front_door_field_ask;
 mod front_door_reads;
 mod front_door_schema_ask;
 mod front_door_trend;
+mod plugins;
 mod presentation;
 
 use std::path::PathBuf;
@@ -104,6 +105,7 @@ impl Start for Prepared {
                 ports.clone(),
                 front_door::Screens::load(&self.config)?.jobs.get(),
             )));
+            let first_run_open = wizard.is_some();
             let server = kyubi_front_door::Server::bind_with(
                 self.settings,
                 engine,
@@ -112,6 +114,23 @@ impl Start for Prepared {
             )
             .await
             .map_err(|e| anyhow!("cannot start: {e}"))?;
+            // The first run's "Choose what to connect": the packages beside the program.
+            if first_run_open {
+                let screens = front_door::Screens::load(&self.config)?;
+                if let Some(bundled) = plugins::Bundled::beside_program(
+                    &self.config,
+                    presentation::Limits {
+                        bytes: screens.card_bytes,
+                        paths: screens.icon_paths,
+                        path_bytes: screens.icon_path_bytes,
+                        tags: screens.tags,
+                        tag_chars: screens.tag_chars,
+                    },
+                    screens.description_chars,
+                ) {
+                    server.offer_plugins(Arc::new(bundled));
+                }
+            }
             let address = server
                 .local_addr()
                 .map_err(|e| anyhow!("cannot start: {e}"))?;
