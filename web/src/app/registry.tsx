@@ -6,7 +6,6 @@ import { HomeScreen } from '../features/home/HomeScreen';
 import { RulesScreen } from '../features/rules/RulesScreen';
 import { ModelScreen } from '../features/model/ModelScreen';
 import { SetupScreen } from '../features/setup/SetupScreen';
-import { TagNames } from '../features/model/TagNames';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { SiteScreen } from '../features/site/SiteScreen';
 import { LearningScreen } from '../features/learning/LearningScreen';
@@ -33,7 +32,6 @@ export const screens: readonly ScreenEntry[] = [
   { id: 'home', route: '#/', views: ['status', 'sources', 'unsure'], Screen: HomeScreen, placement: 'top' },
   { id: 'site', route: '#/site', views: ['status', 'sources', 'machines', 'readings'], Screen: SiteScreen, placement: 'top' },
   { id: 'model', route: '#/model', views: ['machines', 'measures', 'unsure', 'unknown_words'], Screen: ModelScreen, placement: 'top' },
-  { id: 'model', route: '#/setup/tag-names', views: ['unsure'], Screen: TagNames, placement: 'page' },
   { id: 'rules', route: '#/rules', views: ['rules', 'rule'], Screen: RulesScreen, placement: 'top' },
   { id: 'decisions', route: '#/decisions', views: ['unsure', 'rules', 'learning'], Screen: DecisionsScreen, placement: 'top' },
   { id: 'learning', route: '#/learning', views: ['learning'], Screen: LearningScreen, placement: 'top' },

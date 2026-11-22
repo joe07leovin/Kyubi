@@ -49,7 +49,31 @@ struct File {
     patterns: Selection,
     #[serde(default)]
     units: Selection,
+    #[serde(default)]
+    confirm: Confirm,
 }
+
+/// How the Tag names screen groups proposals (`[confirm]`).
+#[derive(serde::Deserialize, Default, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+struct Confirm {
+    /// A proposal's share of the evidence at or above this is Sure (Accept all); absent: the
+    /// pattern pack's high mark.
+    #[serde(default)]
+    sure_at: Option<f64>,
+    /// Tags in one sealed part; absent: the shipped file's.
+    #[serde(default)]
+    tags_per_part: Option<usize>,
+    /// Parts of one confirmation; absent: the shipped file's.
+    #[serde(default)]
+    max_parts: Option<usize>,
+    /// Longest device, address or label; absent: the shipped file's.
+    #[serde(default)]
+    text_bytes: Option<usize>,
+}
+
+/// The shipped naming-evidence file: the defaults of what a site's file leaves out.
+const SHIPPED: &str = include_str!("../../../config/naming-evidence.toml");
 
 type Signature = Vec<(PathBuf, Option<SystemTime>, u64)>;
 
@@ -95,6 +119,7 @@ pub struct Tagged {
 pub struct Behaviour {
     patterns: Selection,
     units: Selection,
+    confirm: Confirm,
     minimum: Minimum,
     budget: std::num::NonZeroUsize,
     state: Mutex<State>,
@@ -200,9 +225,7 @@ impl Behaviour {
         let path = base.join("naming-evidence.toml");
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                include_str!("../../../config/naming-evidence.toml").to_owned()
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => SHIPPED.to_owned(),
             Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
         };
         let file: File =
@@ -226,6 +249,26 @@ impl Behaviour {
                 path.display()
             );
         }
+        let mut file = file;
+        let shipped: File = toml::from_str(SHIPPED).context("the shipped naming-evidence.toml")?;
+        let c = &mut file.confirm;
+        c.tags_per_part = c.tags_per_part.or(shipped.confirm.tags_per_part);
+        c.max_parts = c.max_parts.or(shipped.confirm.max_parts);
+        c.text_bytes = c.text_bytes.or(shipped.confirm.text_bytes);
+        anyhow::ensure!(
+            [c.tags_per_part, c.max_parts, c.text_bytes]
+                .iter()
+                .all(|v| v.is_some_and(|v| v > 0)),
+            "{}: [confirm] tags_per_part, max_parts and text_bytes are whole numbers above 0",
+            path.display()
+        );
+        if let Some(at) = file.confirm.sure_at {
+            anyhow::ensure!(
+                at > 0.0 && at <= 1.0,
+                "{}: [confirm] sure_at is a share of the evidence, above 0 and at most 1",
+                path.display()
+            );
+        }
         let profiler = Profiler::new(file.profiler, patterns.clone())
             .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         Ok(Arc::new(Self {
@@ -240,6 +283,7 @@ impl Behaviour {
             }),
             patterns: pattern_selection,
             units: unit_selection,
+            confirm: file.confirm,
             minimum: file.minimum_evidence,
             budget,
         }))
@@ -670,6 +714,27 @@ pub fn shown(row: &RawMappingRow, tagged: &Tagged, patterns_conflict: &str) -> S
 }
 
 impl Behaviour {
+    /// How one confirmation is sealed (`[confirm]` tags_per_part, max_parts, text_bytes).
+    pub fn part_limits(&self) -> kyubi_context::names_confirmed::PartLimits {
+        let c = self.confirm;
+        kyubi_context::names_confirmed::PartLimits {
+            tags_per_part: c.tags_per_part.unwrap_or(1),
+            max_parts: c.max_parts.unwrap_or(1),
+            text_bytes: c.text_bytes.unwrap_or(1),
+        }
+    }
+
+    /// The share of the evidence at or above which a proposal is Sure: the site's `[confirm]
+    /// sure_at`, else the pattern pack's high mark.
+    pub fn sure_at(&self) -> f64 {
+        self.confirm.sure_at.unwrap_or_else(|| {
+            self.state
+                .lock()
+                .map(|s| s.patterns.data().thresholds.high_at)
+                .unwrap_or(1.0)
+        })
+    }
+
     /// The pack's words for clues that disagree.
     pub fn conflict_words(&self) -> String {
         self.state().patterns.data().wording.conflict.clone()

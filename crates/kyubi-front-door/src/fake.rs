@@ -209,6 +209,7 @@ impl FakeEngine {
             ask_field: None,
             rules: None,
             learning: None,
+            writes: Some(self.clone()),
             ask: None,
         }
     }
@@ -382,6 +383,7 @@ impl Look for FakeEngine {
             | LookQuery::Machines { .. }
             | LookQuery::Plant { .. }
             | LookQuery::Unsure { .. }
+            | LookQuery::NameGroups { .. }
             | LookQuery::UnknownWords { .. }
             | LookQuery::SetupDraft {}
             | LookQuery::SetupChoices {}
@@ -500,6 +502,21 @@ impl Context for FakeEngine {
     async fn apply(&self, caller: &Caller, reviewed: Apply) -> Result<JobHandle, Error> {
         increment(&self.review_calls);
         self.plant.apply(caller, &reviewed)
+    }
+}
+#[async_trait]
+impl kyubi_engine_api::Writes for FakeEngine {
+    async fn review(
+        &self,
+        caller: &Caller,
+        change: kyubi_engine_api::WriteChangeRequest,
+    ) -> Result<ReviewResult, Error> {
+        increment(&self.review_calls);
+        self.plant.write_review(caller, &change)
+    }
+    async fn apply(&self, caller: &Caller, reviewed: Apply) -> Result<JobHandle, Error> {
+        increment(&self.review_calls);
+        self.plant.write_apply(caller, &reviewed)
     }
 }
 #[async_trait]

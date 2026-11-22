@@ -122,6 +122,7 @@ pub(crate) fn run(
             ask_field: None,
             rules: None,
             learning: None,
+            writes: None,
             ask: None,
         };
         let server = kyubi_front_door::Server::bind(settings.door, engine, credentials).await?;

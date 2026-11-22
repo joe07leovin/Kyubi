@@ -219,6 +219,22 @@ pub struct SendTarget {
     pub value: String,
 }
 
+/// A plain JSON number (a point's value, limit or step). Equal when its bits are equal.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Number(pub f64);
+impl PartialEq for Number {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.to_bits() == other.0.to_bits()
+    }
+}
+impl Eq for Number {}
+impl From<f64> for Number {
+    fn from(n: f64) -> Self {
+        Self(n)
+    }
+}
+
 /// Writes on this box: what may be written within which limits, what waits for approval, and
 /// the last writes with how each ended. Read only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,6 +250,16 @@ pub struct WritesView {
     pub last: Vec<LastWrite>,
     /// Waiting requests beyond the read side's cap, not listed.
     pub not_kept: u64,
+    /// The gateway's policy in force (its digest), which a request or approval names; none
+    /// when the gateway has not started yet.
+    #[serde(default)]
+    pub policy: Option<String>,
+    /// Whether the person looking may ask for a write.
+    #[serde(default)]
+    pub you_request: bool,
+    /// Whether the person looking may approve or refuse one.
+    #[serde(default)]
+    pub you_approve: bool,
 }
 
 /// One point that may be written, with its limits.
@@ -247,11 +273,11 @@ pub struct WritablePoint {
     /// Its address there.
     pub address: String,
     /// Smallest value a write may set.
-    pub minimum: i64,
+    pub minimum: Number,
     /// Largest value a write may set.
-    pub maximum: i64,
+    pub maximum: Number,
     /// Largest change from the value read just before.
-    pub max_step: u64,
+    pub max_step: Number,
     /// How long a request stays valid.
     pub ttl_ms: u64,
 }
@@ -267,7 +293,7 @@ pub struct WaitingWrite {
     /// Address there.
     pub address: String,
     /// Value asked for.
-    pub value: i64,
+    pub value: Number,
     /// Who asked.
     pub by: String,
     /// When it arrived.
@@ -296,6 +322,15 @@ pub enum WriteOutcome {
     Confirmed,
     /// A person must check the device.
     ManualCheck,
+    /// Written, and the paired process value followed within its tolerance.
+    Reached,
+    /// Written, but the paired process value did not follow in time.
+    NotReached,
+    /// Approved; waits to be sent when the point is free.
+    Approved,
+    /// Never sent, and never will be (expired, replaced, the gateway restarted, or a check
+    /// failed just before sending).
+    Cancelled,
 }
 
 /// One write and how it ended.
@@ -309,7 +344,7 @@ pub struct LastWrite {
     /// Its address there.
     pub address: Option<String>,
     /// The value asked for.
-    pub value: Option<i64>,
+    pub value: Option<Number>,
     /// How it ended.
     pub outcome: WriteOutcome,
     /// When.
@@ -506,6 +541,87 @@ pub struct EvidenceView {
     pub needs_shift: bool,
 }
 
+/// How a group of names was formed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GroupBy {
+    /// Every proposal at or above the site's Sure mark.
+    Sure,
+    /// Tags whose names share a pattern and whose proposals agree ("VSD*_SPEED").
+    Pattern,
+    /// The other proposals of one machine.
+    Machine,
+}
+
+/// One tag in a group's preview: its name and what Kyubi proposes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamePreview {
+    /// The tag.
+    pub tag: TagRef,
+    /// Its name in the source.
+    pub name: String,
+    /// What Kyubi proposes, as the name it would get.
+    pub proposed: String,
+}
+
+/// Tags confirmed in one step. `key`, `count` and `digest` are given back with the
+/// confirmation: a group that changed since it was shown is refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NameGroup {
+    /// Stable identity of the group on this view.
+    pub key: String,
+    /// How it was formed.
+    pub by: GroupBy,
+    /// The pattern ("VSD*_SPEED") or the machine; empty for Sure.
+    pub label: String,
+    /// The proposal every member shares, in pattern form ("drive speed"); empty when they differ.
+    pub proposed: String,
+    /// Tags in it.
+    pub count: u64,
+    /// The first few, as a preview.
+    pub preview: Vec<NamePreview>,
+    /// Digest of exactly the tags it holds.
+    pub digest: Digest,
+}
+
+/// A tag with no proposal, to be named one at a time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnknownName {
+    /// The tag.
+    pub tag: TagRef,
+    /// Its name in the source.
+    pub name: String,
+    /// Its machine, when known.
+    pub machine: String,
+    /// Tags of that machine still to name (biggest machine first).
+    pub machine_tags: u64,
+    /// Why there is no proposal.
+    pub reason: String,
+}
+
+/// Every tag still to name, grouped.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NameGroupsView {
+    /// The mapping this was read from; a confirmation is reviewed on it.
+    pub view: Digest,
+    /// The site's Sure mark, in percent of the evidence.
+    pub sure_at_percent: u8,
+    /// The Sure group; `count` 0 when there is none.
+    pub sure: NameGroup,
+    /// Likely groups, largest first.
+    pub likely: Vec<NameGroup>,
+    /// Likely groups not returned (over the limit).
+    pub likely_not_shown: u64,
+    /// Tags with no proposal, biggest machine first.
+    pub unknown: Vec<UnknownName>,
+    /// Unknown tags in all.
+    pub unknown_total: u64,
+}
+
 /// Unsure tags page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -565,6 +681,22 @@ pub enum MappingEdit {
         /// Evidence kind, from the view's list; empty when the view lists none.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         evidence: String,
+    },
+    /// Confirm every tag of one group exactly as the view showed it; with `fix_past_from`, every
+    /// output also gets a correction from that time.
+    ConfirmGroup {
+        /// The group's key, count and digest from the view.
+        key: String,
+        /// Tags it held.
+        count: u64,
+        /// Digest of exactly those tags.
+        digest: Digest,
+        /// Evidence kind, from the view's list; empty when the view lists none.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        evidence: String,
+        /// Fix the past too: outputs get a correction from this time (Unix ms).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fix_past_from: Option<i64>,
     },
     /// Turn a proposal down; the reason is kept with the tag.
     Reject {
@@ -2329,4 +2461,54 @@ pub struct LearningChangeRequest {
     pub candidate: crate::Artifact,
     /// The change.
     pub change: LearningChange,
+}
+
+/// What a person does on the Writes screen. The gateway checks every limit and seals the
+/// outcome; the screen only hands the command over.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "change", rename_all = "snake_case", deny_unknown_fields)]
+pub enum WriteChange {
+    /// Ask for a value on a writable point.
+    Request {
+        /// The point, by the name requests use.
+        point: String,
+        /// The value asked for, in the point's own value (its encoding decides what it may be).
+        value: Number,
+        /// Why, in the asker's words.
+        reason: String,
+        /// Replace the request already waiting on this point (it needs a fresh approval).
+        #[serde(default)]
+        replace: bool,
+    },
+    /// Approve a waiting request.
+    Approve {
+        /// Its id.
+        id: String,
+    },
+    /// Refuse a waiting request.
+    Refuse {
+        /// Its id.
+        id: String,
+    },
+}
+
+/// The only resource the writes change takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WriteResource {
+    /// One write.
+    Write,
+}
+
+/// A write change, made on the gateway policy the person saw (`candidate.digest`); a changed
+/// policy is refused. `candidate.id` is the point (a request) or the request's id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WriteChangeRequest {
+    /// Always a write.
+    pub resource: WriteResource,
+    /// The point or request, and the policy digest seen.
+    pub candidate: crate::Artifact,
+    /// The change.
+    pub change: WriteChange,
 }

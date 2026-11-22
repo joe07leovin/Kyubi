@@ -20,7 +20,7 @@ describe('2,000 unsure tags', () => {
     );
     const first = performance.now();
     render(node);
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     await screen.findByText('TT0000');
     const turns = [performance.now() - first];
     for (let page = 1; page < TAGS / PAGE; page += 1) {

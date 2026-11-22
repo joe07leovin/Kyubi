@@ -135,12 +135,9 @@ pub struct TrainingRun {
 pub enum NotTrained {
     /// The pack is not a model pack.
     NotAModel,
-    /// Too few samples to train and score (at least 20).
+    /// Too few samples to train and score (fewer than the pack's `min_samples`).
     TooFewSamples(usize),
 }
-
-/// The fewest samples a version is trained on.
-pub const MIN_SAMPLES: usize = 20;
 
 struct Rng(u64);
 impl Rng {
@@ -239,7 +236,7 @@ pub fn train(
     if !matches!(pack.kind, Kind::Linear | Kind::Logistic | Kind::TinyNet) {
         return Err(NotTrained::NotAModel);
     }
-    if window.len() < MIN_SAMPLES {
+    if window.len() < s.min_samples {
         return Err(NotTrained::TooFewSamples(window.len()));
     }
     let data: Vec<&Sample> = window.samples.iter().collect();

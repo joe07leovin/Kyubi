@@ -48,6 +48,8 @@ pub struct Settings {
     pub held_out_percent: u8,
     /// Samples kept in the training window (newest kept).
     pub max_samples: usize,
+    /// The fewest samples a version is trained on.
+    pub min_samples: usize,
     /// Most weights and biases one model may have.
     pub max_parameters: usize,
     /// The target value above which a logistic model's answer is "on".
@@ -71,6 +73,7 @@ impl Default for Settings {
             hidden: 8,
             held_out_percent: 20,
             max_samples: 5_000,
+            min_samples: 20,
             max_parameters: 4_096,
             on_above: 0.5,
             seed: 1,
@@ -153,6 +156,8 @@ impl Pack {
             && s.bins > 0
             && s.max_states > 0
             && s.max_samples >= 10
+            && s.min_samples >= 2
+            && s.min_samples <= s.max_samples
             && s.held_out_percent > 0
             && s.held_out_percent < 100
             && s.pair_ms > 0;

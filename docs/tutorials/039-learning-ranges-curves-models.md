@@ -89,7 +89,7 @@ On the cloud builder each shipped pack took about 6 million readings per second 
 
 - In each pack's `[settings]`: `band_spreads`, `warm_up`, `state_above`, `max_states` (ranges);
   `bins`, `quadratic_gain`, `pair_ms` (curves); `epochs`, `rate`, `hidden`, `held_out_percent`,
-  `max_samples`, `max_parameters`, `on_above`, `seed` (models).
+  `max_samples`, `min_samples`, `max_parameters`, `on_above`, `seed` (models).
 - In `config/screens.toml` (or your copy): `learning_versions`, the versions kept on screen per
   pack. Older ones stay sealed in the learning log.
 

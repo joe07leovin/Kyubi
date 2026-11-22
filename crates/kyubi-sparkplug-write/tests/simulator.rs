@@ -63,7 +63,7 @@ fn command(id: &str, address: &str, adapter: &str, value: i16, ms: u32) -> Nativ
     let request = CommandRequest::new(
         CommandId::new(id).unwrap(),
         channel,
-        value,
+        i64::from(value),
         fixture.context().clone(),
     )
     .unwrap();
