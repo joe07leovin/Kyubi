@@ -27,6 +27,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("shrinkage_gamma", "DEFAULT_SHRINKAGE_GAMMA"),
         ("tversky_min_score", "DEFAULT_TVERSKY_MIN_SCORE"),
         ("minimum_gamma", "MIN_GAMMA"),
+        ("missing_weight", "MISSING_WEIGHT"),
+        ("unexpected_weight", "UNEXPECTED_WEIGHT"),
+        ("expected_share", "EXPECTED_SHARE"),
+        ("common_share", "COMMON_SHARE"),
+        ("rare_share", "RARE_SHARE"),
     ] {
         let value = policy[field].as_float().ok_or("Invalid evidence default")?;
         defaults.push_str(&format!(

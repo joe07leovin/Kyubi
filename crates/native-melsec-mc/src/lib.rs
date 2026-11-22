@@ -256,10 +256,10 @@ mod tests {
         let mut out = String::new();
         for (address, h, data) in cases {
             let result = match decode(address, &h, &data) {
-                Ok(payload) => format!("ok {}", kyubi_plant_source::hex(&payload)),
+                Ok(payload) => format!("ok {}", kyubi_fs::hex::encode(&payload)),
                 Err(e) => format!("refused {e:?}"),
             };
-            out += &format!("{address} {} -> {result}\n", kyubi_plant_source::hex(&data));
+            out += &format!("{address} {} -> {result}\n", kyubi_fs::hex::encode(&data));
         }
         let draft = |points: &str| {
             let mut s = DOCUMENTS.declaration().unwrap().initial_draft().unwrap();
