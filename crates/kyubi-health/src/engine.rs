@@ -4,7 +4,7 @@
 //! its next step, through its own sealing port.
 use crate::guard::{Guard, Measured};
 use crate::probe::{Probe, cpu_percent};
-use crate::record::HealthEvent;
+use crate::record::{HealthEvent, LeaseRenewed};
 use crate::settings::Settings;
 use kyubi_core::{LogStore, Record, TimestampMs};
 use kyubi_engine::{
@@ -32,7 +32,17 @@ pub struct HealthEngine {
     /// The last CPU reading and when.
     cpu_last: Option<(u64, u64)>,
     /// What it saw or did since its last step, to seal.
-    pending: Vec<HealthEvent>,
+    pending: Vec<Record>,
+    /// As the site's primary: its fencing number, its name, how often it renews, when it last
+    /// did (elapsed).
+    lease: Option<Lease>,
+}
+
+struct Lease {
+    fence: u64,
+    holder: String,
+    every_ms: u64,
+    last: Option<u64>,
 }
 
 impl HealthEngine {
@@ -60,7 +70,21 @@ impl HealthEngine {
             },
             cpu_last: None,
             pending: Vec::new(),
+            lease: None,
         }
+    }
+
+    /// This box is the site's primary, holding fencing number `fence`: it seals a lease every
+    /// `every_ms` (the settings' `standby.lease_ms`) for a standby to read.
+    #[must_use]
+    pub fn primary(mut self, fence: u64, holder: &str, every_ms: u64) -> Self {
+        self.lease = Some(Lease {
+            fence,
+            holder: holder.to_owned(),
+            every_ms,
+            last: None,
+        });
+        self
     }
 
     fn measure(&mut self) -> Measured {
@@ -95,7 +119,7 @@ impl Engine for HealthEngine {
         Subscription::default()
     }
     fn results(&self) -> BTreeSet<String> {
-        BTreeSet::from(["HealthEvent".to_owned()])
+        BTreeSet::from(["HealthEvent".to_owned(), "LeaseRenewed".to_owned()])
     }
     fn limits(&self) -> Limits {
         self.limits.clone()
@@ -117,12 +141,7 @@ impl Engine for HealthEngine {
             if self.pending.is_empty() {
                 return Ok(0);
             }
-            let records = self
-                .pending
-                .iter()
-                .map(Record::of)
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|e| e.to_string())?;
+            let records = std::mem::take(&mut self.pending);
             let sealed = out.append(records).await.map_err(|e| e.to_string())?;
             self.pending.clear();
             Ok(sealed.len())
@@ -146,18 +165,36 @@ impl Engine for HealthEngine {
     }
     fn held_bytes(&self) -> u64 {
         // Its watches and the events not yet sealed: small and bounded by the engines' count.
-        (self.pending.len() * 256) as u64
+        self.pending.iter().map(|r| r.encoded_len() as u64).sum()
     }
     fn directives(&mut self, engines: &[EngineState]) -> Vec<Directive> {
         let measured = self.measure();
         let (seen, directives) = self.guard.tick(&measured, engines);
         let at_ms = (self.wall)();
-        self.pending.extend(seen.into_iter().map(|s| HealthEvent {
-            watch: s.watch,
-            said: s.said,
-            measured: s.measured,
-            at_ms,
-        }));
+        for s in seen {
+            if let Ok(record) = Record::of(&HealthEvent {
+                watch: s.watch,
+                said: s.said,
+                measured: s.measured,
+                at_ms,
+            }) {
+                self.pending.push(record);
+            }
+        }
+        if let Some(lease) = &mut self.lease
+            && lease
+                .last
+                .is_none_or(|last| measured.elapsed_ms.saturating_sub(last) >= lease.every_ms)
+        {
+            lease.last = Some(measured.elapsed_ms);
+            if let Ok(record) = Record::of(&LeaseRenewed {
+                fence: lease.fence,
+                holder: lease.holder.clone(),
+                at_ms,
+            }) {
+                self.pending.push(record);
+            }
+        }
         directives
     }
 }
@@ -346,5 +383,39 @@ mod tests {
             "ok"
         );
         bus.stop().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_primary_seals_its_lease_every_lease_ms() {
+        let elapsed = Arc::new(AtomicU64::new(0));
+        let clock = elapsed.clone();
+        let guard = HealthEngine::new(
+            Settings::shipped().unwrap(),
+            Box::new(Fake(Arc::new(AtomicU64::new(1)))),
+            PathBuf::from("."),
+            Box::new(move || clock.load(Ordering::SeqCst)),
+            Box::new(|| 0),
+            NonZeroU64::new(1 << 20).unwrap(),
+            NonZeroU32::new(10).unwrap(),
+        )
+        .primary(7, "box-a", 1_000);
+        let mut bus = Bus::new();
+        let (log, sealed) = out();
+        bus.register(Box::new(guard), log).unwrap();
+        bus.govern("health").unwrap();
+        for _ in 0..10 {
+            elapsed.fetch_add(500, Ordering::SeqCst);
+            bus.step(TimestampMs::new(0), &Logs::new()).await.unwrap();
+        }
+        bus.stop().await.unwrap();
+        let leases: Vec<LeaseRenewed> = sealed
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| e.open::<LeaseRenewed>().and_then(Result::ok))
+            .collect();
+        // Every 1,000 ms over 5,000 ms (each sealed on the step after it was due).
+        assert!((4..=5).contains(&leases.len()), "{}", leases.len());
+        assert!(leases.iter().all(|l| l.fence == 7 && l.holder == "box-a"));
     }
 }

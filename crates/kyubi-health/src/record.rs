@@ -51,7 +51,45 @@ impl kyubi_core::RecordKind for HealthEvent {
     }
 }
 
+/// The primary's lease, renewed every `lease_ms`: its fencing number and who holds it. A standby
+/// reading a copy of this log judges its age by when it saw it arrive, never by `at_ms`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeaseRenewed {
+    /// The fencing number the primary holds.
+    pub fence: u64,
+    /// The box holding it.
+    pub holder: String,
+    /// When, the primary's wall time, ms (shown, never compared).
+    pub at_ms: i64,
+}
+
+impl kyubi_core::RecordKind for LeaseRenewed {
+    const NAMES: &'static [&'static str] = &["LeaseRenewed"];
+    fn name(&self) -> &'static str {
+        "LeaseRenewed"
+    }
+    fn encode_body(&self, enc: &mut Encoder) {
+        enc.u64(self.fence).text(&self.holder).i64(self.at_ms);
+    }
+    fn decode_body(_: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        Ok(Self {
+            fence: dec.u64()?,
+            holder: dec.text()?.to_owned(),
+            at_ms: dec.i64()?,
+        })
+    }
+    fn check(&self) -> Result<(), String> {
+        if self.holder.is_empty() || self.fence == 0 {
+            return Err("a lease names its holder and a fencing number above 0".into());
+        }
+        Ok(())
+    }
+}
+
 /// The owners of this crate's kinds, for a reader built by the composition root.
 pub fn owners() -> Vec<Box<dyn kyubi_core::KindOwner>> {
-    vec![kyubi_core::kinds::owner::<HealthEvent>()]
+    vec![
+        kyubi_core::kinds::owner::<HealthEvent>(),
+        kyubi_core::kinds::owner::<LeaseRenewed>(),
+    ]
 }

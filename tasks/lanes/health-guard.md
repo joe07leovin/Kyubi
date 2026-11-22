@@ -128,12 +128,13 @@ balancing load between sites (Nexo).
 | The bus learns to shed (kyubi-engine): each engine declares its class (`keep`, `essential`, `deferrable`; the rules engine is essential); the bus pauses a deferrable engine (not stepped, its position kept, it catches up when resumed), slows an essential or deferrable one (stepped every n-th time), never sheds a keep one; one governor (a keep engine named at the composition root) is asked for directives after each step; an engine may say how far behind it is | kyubi-engine 11 ok (paused then resumed catches up with nothing lost, keep never shed and essential only slowed, slowed steps every third time, only the governor is asked and only a keep engine may govern); role-rules tests, clippy ok | step 5 (bus side) |
 | The guard on the bus (`HealthEngine`, a keep engine and the governor): measures memory, CPU and the log volume, moves the watches, sheds one engine per tick in the settings' order and restores in reverse, seals `HealthEvent` (what it saw and did); registered in the rules runtime with `health.toml` beside the configuration (else shipped); owners in the program | kyubi-health 13 ok (one shed per tick in order, keep never shed, undone in reverse after the hold, unmeasurable sheds nothing, an engine falling behind watched by its own lag, on a real bus: maths paused while memory is short, not stepped, resumed, and the events sealed); role-rules 38 ok (the guard on the runtime's bus, the soak still bounded); kyubi-bin, engine, rules-engine, architecture, clippy ok | steps 4, 5, 6 (on today's bus) |
 | Tutorial `045-health-guard.md` (what is watched, levels and holds, classes and shedding, the standby rule) | its three commands run here: health 13, engine 11, role-rules host tests ok | step 9 (part) |
+| Standby, step 1: the primary's guard seals `LeaseRenewed` (fence, holder) every `lease_ms`; a standby `Watcher` reads a copy of that log, ages leases by arrival here, and decides with the fencing rule (takeover only when fenced, else alarm) | kyubi-health 15 ok (a primary seals its lease on time; leases arriving keep the standby waiting, silence plus fencing takes over, unfenced alarms) | step 7 (part) |
 
 ## Not covered yet
-- The standby role: replica kept current over the link, `LeaseRenewed` sealed by the primary,
-  the fencing number in the source and write package contracts (old packages refuse a fenced
-  takeover), `kyubi standby take-over` and hand-back. The decision rule and the gate are built
-  and tested (`fence`); none of it is wired.
+- The standby role still needs: the health log carried to the standby by the link, the fencing
+  number in the source and write package contracts (old packages refuse a fenced takeover),
+  `kyubi standby watch` / `take-over` / hand-back commands. Lease sealing, the watcher and the
+  decision rule are built and tested.
 - The screen (Site › Health: each watch, what was shed and why, the standby's state) and the
   one-banner rule for a short watch.
 - Memory and CPU on Windows and macOS (said as not measured).

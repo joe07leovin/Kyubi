@@ -16,4 +16,5 @@ pub mod guard;
 pub mod probe;
 pub mod record;
 pub mod settings;
+pub mod standby;
 pub mod watch;
