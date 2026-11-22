@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
+use kyubi_core::MINUTE_MS;
 use kyubi_core::{
     ChannelAddress, DeviceId, EdgeId, Limit, LogId, LogKind, LogStore, MonoNs, PayloadEncoding,
     QualityClass, RawReading, Record, RunId, SourceChannel, SourceQuality, TimestampMs,
@@ -7,7 +8,6 @@ use kyubi_core::{
 };
 use kyubi_profiler::read::Follower;
 
-const MIN: i64 = 60_000;
 const HOUR: i64 = 3_600_000;
 const DAY: i64 = 86_400_000;
 
@@ -79,14 +79,14 @@ fn a_query_uses_the_coarsest_resolution_that_still_gives_the_points_asked() {
     let mut trends = shipped();
     let now = 100 * DAY;
     for minute in 0..(7 * 24 * 60) {
-        trends.observe("line-1", "speed", now - minute * MIN, minute as f64);
+        trends.observe("line-1", "speed", now - minute * MINUTE_MS, minute as f64);
     }
     let s = signal("line-1", "speed");
     // An hour at about 60 points: 60 s buckets; at 300 points: 10 s buckets.
     let hour = trends
         .query(&query(vec![s.clone()], now - HOUR, now, 60))
         .unwrap();
-    assert_eq!(hour[0].width_ms, MIN);
+    assert_eq!(hour[0].width_ms, MINUTE_MS);
     let fine = trends
         .query(&query(vec![s.clone()], now - HOUR, now, 300))
         .unwrap();
@@ -95,14 +95,14 @@ fn a_query_uses_the_coarsest_resolution_that_still_gives_the_points_asked() {
     let week = trends
         .query(&query(vec![s.clone()], now - 7 * DAY, now, 500))
         .unwrap();
-    assert_eq!(week[0].width_ms, 15 * MIN);
+    assert_eq!(week[0].width_ms, 15 * MINUTE_MS);
     assert!(week[0].buckets.len() <= 672, "{}", week[0].buckets.len());
     // A day at about 1000 points: the 1 min ring keeps only 12 hours, so 15 min buckets answer
     // the whole day rather than half of it.
     let day = trends
         .query(&query(vec![s.clone()], now - DAY, now, 1000))
         .unwrap();
-    assert_eq!(day[0].width_ms, 15 * MIN);
+    assert_eq!(day[0].width_ms, 15 * MINUTE_MS);
     assert_eq!(day[0].buckets.len(), 96, "the whole day, in 15 min buckets");
     // Nothing kept spans a range past every ring: the widest ring answers what it holds.
     let year = trends
@@ -120,7 +120,7 @@ fn a_query_uses_the_coarsest_resolution_that_still_gives_the_points_asked() {
         week[0]
             .buckets
             .iter()
-            .all(|b| b.start_ms >= now - 7 * DAY - 15 * MIN && b.start_ms < now)
+            .all(|b| b.start_ms >= now - 7 * DAY - 15 * MINUTE_MS && b.start_ms < now)
     );
 }
 
@@ -129,11 +129,16 @@ fn missing_readings_are_gaps_never_filled_in() {
     let mut trends = shipped();
     let base = 50 * DAY;
     trends.observe("a", "p", base, 1.0);
-    trends.observe("a", "p", base + 10 * MIN, 2.0);
+    trends.observe("a", "p", base + 10 * MINUTE_MS, 2.0);
     let answer = trends
-        .query(&query(vec![signal("a", "p")], base, base + 11 * MIN, 11))
+        .query(&query(
+            vec![signal("a", "p")],
+            base,
+            base + 11 * MINUTE_MS,
+            11,
+        ))
         .unwrap();
-    assert_eq!(answer[0].width_ms, MIN);
+    assert_eq!(answer[0].width_ms, MINUTE_MS);
     assert_eq!(answer[0].buckets.len(), 2, "nine empty minutes stay empty");
 }
 
@@ -145,7 +150,7 @@ fn memory_per_signal_is_fixed_by_the_settings_however_long_it_runs() {
         trends.bucket_bytes()
     };
     for minute in 0..(90 * 24 * 60) {
-        trends.observe("a", "p", minute * MIN, 1.0);
+        trends.observe("a", "p", minute * MINUTE_MS, 1.0);
     }
     assert_eq!(
         trends.bucket_bytes(),
@@ -345,7 +350,7 @@ fn a_thousand_signals_over_three_days_answer_within_one_ring_each() {
             trends.observe(
                 "line",
                 &format!("tag-{s}"),
-                now - minute * MIN,
+                now - minute * MINUTE_MS,
                 (s + minute as usize) as f64,
             );
         }

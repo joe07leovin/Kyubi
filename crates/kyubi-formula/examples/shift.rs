@@ -2,6 +2,7 @@
 //! `cargo run -q -p kyubi-formula --example shift [packs-folder]`. Two machines and their line;
 //! prints every result the engine hands out to be sealed.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::print_stdout)]
+use kyubi_core::HOUR_MS;
 use kyubi_core::{
     Chain, ChannelAddress, DeviceId, EdgeId, LogId, MonoNs, PayloadEncoding, RawReading, Record,
     RunId, SourceChannel, TimestampMs,
@@ -10,8 +11,7 @@ use kyubi_formula::{Catalogue, FormulaRecord, Formulas, Instance, Outcome, Setti
 use kyubi_profiler::read::Feed;
 use std::{path::PathBuf, sync::Arc};
 
-const H: i64 = 3_600_000;
-const SHIFT: i64 = 19_700 * 24 * H + 6 * H;
+const SHIFT: i64 = 19_700 * 24 * HOUR_MS + 6 * HOUR_MS;
 
 fn repo(path: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -88,13 +88,13 @@ fn main() {
         engine.feed(&envelope);
     };
     // press-1 runs, has a 30-minute fault and a planned hour off; press-2 stays idle.
-    let end = SHIFT + 8 * H - 60_000;
+    let end = SHIFT + 8 * HOUR_MS - 60_000;
     for (at, value) in [
         (SHIFT, 1.0),
-        (SHIFT + 4 * H, 4.0),
-        (SHIFT + 4 * H + H / 2, 1.0),
-        (SHIFT + 6 * H, 3.0),
-        (SHIFT + 7 * H, 1.0),
+        (SHIFT + 4 * HOUR_MS, 4.0),
+        (SHIFT + 4 * HOUR_MS + HOUR_MS / 2, 1.0),
+        (SHIFT + 6 * HOUR_MS, 3.0),
+        (SHIFT + 7 * HOUR_MS, 1.0),
     ] {
         read(&mut engine, "press-1", "state", at, value);
     }
@@ -116,7 +116,7 @@ fn main() {
         &mut engine,
         "press-1",
         "state",
-        SHIFT + 8 * H + 5 * 60_000,
+        SHIFT + 8 * HOUR_MS + 5 * 60_000,
         1.0,
     );
     for FormulaRecord::Result(r) in engine.take() {

@@ -8,15 +8,14 @@ use kyubi_core::{
     Chain, ChannelAddress, DataGap, DeviceId, EdgeId, GapCause, Hash32, LogId, MonoNs,
     PayloadEncoding, RawReading, Record, RunId, SourceChannel, TimestampMs,
 };
+use kyubi_core::{HOUR_MS, MINUTE_MS};
 use kyubi_profiler::read::Feed;
 use kyubi_rules_lang::pack::Pack as Units;
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
-const H: i64 = 3_600_000;
-const MIN: i64 = 60_000;
 /// Midnight UTC of one day; the shift runs 06:00 to 14:00.
-const DAY: i64 = 19_700 * 24 * H;
-const SHIFT: i64 = DAY + 6 * H;
+const DAY: i64 = 19_700 * 24 * HOUR_MS;
+const SHIFT: i64 = DAY + 6 * HOUR_MS;
 
 fn repo(path: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -119,18 +118,18 @@ impl Plant {
         self.read(name, "total", s, 1000.0);
         self.read(name, "good", s, 900.0);
         self.read(name, "energy", s, 500.0);
-        self.read(name, "state", s + 4 * H, 4.0);
-        self.read(name, "state", s + 4 * H + 30 * MIN, 1.0);
-        self.read(name, "state", s + 6 * H, 3.0);
-        self.read(name, "state", s + 7 * H, 1.0);
-        self.read(name, "total", s + 8 * H - MIN, 1000.0 + made);
-        self.read(name, "good", s + 8 * H - MIN, 900.0 + good);
-        self.read(name, "energy", s + 8 * H - MIN, 500.0 + kwh);
+        self.read(name, "state", s + 4 * HOUR_MS, 4.0);
+        self.read(name, "state", s + 4 * HOUR_MS + 30 * MINUTE_MS, 1.0);
+        self.read(name, "state", s + 6 * HOUR_MS, 3.0);
+        self.read(name, "state", s + 7 * HOUR_MS, 1.0);
+        self.read(name, "total", s + 8 * HOUR_MS - MINUTE_MS, 1000.0 + made);
+        self.read(name, "good", s + 8 * HOUR_MS - MINUTE_MS, 900.0 + good);
+        self.read(name, "energy", s + 8 * HOUR_MS - MINUTE_MS, 500.0 + kwh);
     }
 
     /// Event time moves past the shift's end and its settle time.
     fn next_shift(&mut self, name: &str) {
-        self.read(name, "state", SHIFT + 8 * H + 5 * MIN, 1.0);
+        self.read(name, "state", SHIFT + 8 * HOUR_MS + 5 * MINUTE_MS, 1.0);
     }
 
     fn value(&self, formula: &str, instance: &str) -> f64 {
@@ -173,8 +172,8 @@ fn shipped_packs_load_in_dependency_order() {
     assert!(at("oee_quality") < at("oee") && at("oee") < at("line_oee"));
     assert_eq!(order.len(), 8);
     let oee = catalogue.formula("oee").unwrap();
-    assert_eq!(oee.window_start(SHIFT + 3 * H), SHIFT);
-    assert_eq!(oee.window_start(SHIFT - 1), SHIFT - 8 * H);
+    assert_eq!(oee.window_start(SHIFT + 3 * HOUR_MS), SHIFT);
+    assert_eq!(oee.window_start(SHIFT - 1), SHIFT - 8 * HOUR_MS);
     assert!(catalogue.formula("line_oee").unwrap().over_members);
     // An empty pack set works.
     let empty = Catalogue::load(&[], &units(), &settings()).unwrap();
@@ -281,7 +280,7 @@ fn oee_per_machine_and_line_from_readings() {
     let oee = plant.result("oee", "m1");
     assert_eq!(
         (oee.from_ms, oee.to_ms, oee.revision),
-        (SHIFT, SHIFT + 8 * H, 0)
+        (SHIFT, SHIFT + 8 * HOUR_MS, 0)
     );
     assert_eq!(
         oee.digest,
@@ -320,16 +319,16 @@ fn a_figure_that_cannot_be_computed_is_a_gap_with_its_reason() {
     // Idle all shift: performance divides by zero running time.
     plant.read("idle", "state", SHIFT, 2.0);
     plant.read("idle", "total", SHIFT, 10.0);
-    plant.read("idle", "total", SHIFT + H, 10.0);
+    plant.read("idle", "total", SHIFT + HOUR_MS, 10.0);
     // A sealed gap in the state channel.
     plant.shift("gapped", 100.0, 90.0, 1.0);
     plant.seal(Record::DataGap(DataGap {
         channel: channel("gapped", "state").id(),
         cause: GapCause::Disconnected,
-        last_seen: TimestampMs::new(SHIFT + 7 * H),
-        detected_at: TimestampMs::new(SHIFT + 7 * H + MIN),
+        last_seen: TimestampMs::new(SHIFT + 7 * HOUR_MS),
+        detected_at: TimestampMs::new(SHIFT + 7 * HOUR_MS + MINUTE_MS),
     }));
-    plant.read("gapped", "state", SHIFT + 7 * H + 20 * MIN, 1.0);
+    plant.read("gapped", "state", SHIFT + 7 * HOUR_MS + 20 * MINUTE_MS, 1.0);
     // A state value outside the state list.
     let odd = plant.read("odd", "state", SHIFT, 9.0);
     plant.next_shift("idle");
@@ -371,8 +370,14 @@ fn late_data_reopens_only_what_it_touches_and_seals_a_revision() {
     let quality = plant.value("oee_quality", "m1");
     close(quality, 0.95);
     // A good-count reading from 13:59:30 arrives after the shift was sealed (origin trusted).
-    let wall = SHIFT + 8 * H + 4 * MIN;
-    plant.late("m1", "good", SHIFT + 8 * H - 30_000, wall, 900.0 + 960.0);
+    let wall = SHIFT + 8 * HOUR_MS + 4 * MINUTE_MS;
+    plant.late(
+        "m1",
+        "good",
+        SHIFT + 8 * HOUR_MS - 30_000,
+        wall,
+        900.0 + 960.0,
+    );
     let new = &plant.results[before..];
     let names = new.iter().map(|r| r.formula.as_str()).collect::<Vec<_>>();
     assert_eq!(
@@ -387,7 +392,7 @@ fn late_data_reopens_only_what_it_touches_and_seals_a_revision() {
     plant.late(
         "m1",
         "good",
-        SHIFT + 8 * H - 20_000,
+        SHIFT + 8 * HOUR_MS - 20_000,
         wall + 1000,
         900.0 + 960.0,
     );
@@ -400,7 +405,13 @@ fn late_data_reopens_only_what_it_touches_and_seals_a_revision() {
     plant.shift("m1", 1000.0, 950.0, 250.0);
     plant.next_shift("m1");
     let count = plant.results.len();
-    plant.late("m1", "good", SHIFT + 8 * H - 30_000, wall, 900.0 + 960.0);
+    plant.late(
+        "m1",
+        "good",
+        SHIFT + 8 * HOUR_MS - 30_000,
+        wall,
+        900.0 + 960.0,
+    );
     assert_eq!(plant.results.len(), count);
     assert_eq!(plant.engine.health().too_late, 1);
 }
@@ -455,27 +466,31 @@ fn otif_from_business_records() {
     {
         plant.seal(delivery(
             &format!("d{i}"),
-            DAY + (8 + i as i64) * H,
+            DAY + (8 + i as i64) * HOUR_MS,
             &format!("{{\"on_time\": {on_time}, \"in_full\": {in_full}}}"),
         ));
     }
     plant.seal(delivery(
         "next",
-        DAY + 24 * H + 2 * H,
+        DAY + 24 * HOUR_MS + 2 * HOUR_MS,
         "{\"on_time\": true, \"in_full\": true}",
     ));
     close(plant.value("otif", "site-a"), 50.0);
     let otif = plant.result("otif", "site-a");
     assert_eq!(
         (otif.from_ms, otif.to_ms, otif.readings),
-        (DAY, DAY + 24 * H, 8)
+        (DAY, DAY + 24 * HOUR_MS, 8)
     );
     // A record without the field makes its day a gap, with the reason.
-    plant.seal(delivery("d9", DAY + 24 * H + 3 * H, "{\"on_time\": true}"));
-    plant.seal(delivery("d10", DAY + 48 * H + H, "not json"));
+    plant.seal(delivery(
+        "d9",
+        DAY + 24 * HOUR_MS + 3 * HOUR_MS,
+        "{\"on_time\": true}",
+    ));
+    plant.seal(delivery("d10", DAY + 48 * HOUR_MS + HOUR_MS, "not json"));
     plant.seal(delivery(
         "d11",
-        DAY + 48 * H + 2 * H,
+        DAY + 48 * HOUR_MS + 2 * HOUR_MS,
         "{\"on_time\": true, \"in_full\": true}",
     ));
     assert!(
@@ -490,13 +505,13 @@ fn otif_from_business_records() {
 fn mtbf_per_week() {
     let mut plant = Plant::new(settings());
     plant.machine("m1");
-    let week = DAY.div_euclid(7 * 24 * H) * 7 * 24 * H;
+    let week = DAY.div_euclid(7 * 24 * HOUR_MS) * 7 * 24 * HOUR_MS;
     plant.read("m1", "state", week, 1.0);
-    for start in [week + 24 * H, week + 72 * H] {
+    for start in [week + 24 * HOUR_MS, week + 72 * HOUR_MS] {
         plant.read("m1", "state", start, 4.0);
-        plant.read("m1", "state", start + H, 1.0);
+        plant.read("m1", "state", start + HOUR_MS, 1.0);
     }
-    plant.read("m1", "state", week + 7 * 24 * H + 2 * MIN, 1.0);
+    plant.read("m1", "state", week + 7 * 24 * HOUR_MS + 2 * MINUTE_MS, 1.0);
     // 168 h less 2 h of faults, over 2 faults.
     close(plant.value("mtbf", "m1"), 83.0);
 }
@@ -508,10 +523,10 @@ fn an_input_with_more_readings_than_kept_makes_its_window_a_gap() {
     let mut plant = Plant::new(small);
     plant.machine("m1");
     for i in 0..10 {
-        plant.read("m1", "total", SHIFT + i * MIN, 1000.0 + i as f64);
+        plant.read("m1", "total", SHIFT + i * MINUTE_MS, 1000.0 + i as f64);
     }
     plant.read("m1", "good", SHIFT, 1.0);
-    plant.read("m1", "good", SHIFT + H, 2.0);
+    plant.read("m1", "good", SHIFT + HOUR_MS, 2.0);
     plant.next_shift("m1");
     assert_eq!(
         plant.gap("oee_quality", "m1"),
@@ -588,15 +603,15 @@ fn the_look_budget_and_checkpoint_answer() {
     let mut plant = Plant::new(settings());
     plant.machine("m1");
     plant.read("m1", "state", SHIFT, 1.0);
-    plant.read("m1", "state", SHIFT + 2 * H, 4.0);
-    let last = plant.read("m1", "state", SHIFT + 4 * H, 1.0);
+    plant.read("m1", "state", SHIFT + 2 * HOUR_MS, 4.0);
+    let last = plant.read("m1", "state", SHIFT + 4 * HOUR_MS, 1.0);
     let look = plant.engine.look("oee_availability", "m1").unwrap();
     assert!(look.sealed.is_none());
     let (from, to, outcome) = look.open.unwrap();
-    assert_eq!((from, to), (SHIFT, SHIFT + 4 * H));
+    assert_eq!((from, to), (SHIFT, SHIFT + 4 * HOUR_MS));
     assert!(matches!(outcome, Outcome::Value { value, .. } if (value - 0.5).abs() < 1e-9));
     assert_eq!(plant.engine.checkpoint(), Some(last));
-    assert_eq!(plant.engine.now(), Some(SHIFT + 4 * H));
+    assert_eq!(plant.engine.now(), Some(SHIFT + 4 * HOUR_MS));
     assert_eq!(plant.engine.budget().windows_kept, settings().windows_kept);
     assert!(plant.engine.look("nothing", "m1").is_none());
 }
