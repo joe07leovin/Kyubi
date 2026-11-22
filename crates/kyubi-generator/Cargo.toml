@@ -1,0 +1,24 @@
+[package]
+name = "kyubi-generator"
+description = "Generator engine (GENERATE): the site model and template packs into documents, diagrams and SCADA files, each set sealed with its digests. Packs are data; no vendor or file format in code."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-core.workspace = true
+kyubi-fs.workspace = true
+kyubi-templates.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+kyubi-core = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

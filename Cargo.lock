@@ -2694,6 +2694,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-generator"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-templates",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-history"
 version = "0.1.0"
 dependencies = [

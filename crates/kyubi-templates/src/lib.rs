@@ -7,6 +7,11 @@
 //! - `{{ id path }}` writes a checked identifier bare (lower-case letters, digits, - and _), for
 //!   keys, file names and resource names; anything else is refused.
 //! - `{{ num path }}` writes a number bare; `{{ json path }}` writes any value as JSON.
+//! - `{{ csv path }}` writes a value as one CSV field (always quoted, quotes doubled, and a
+//!   leading `=`, `+`, `-`, `@`, tab or carriage return made inert with a `'`, so a spreadsheet
+//!   never runs it as a formula); `{{ md path }}` as Markdown text (one line, table bars and
+//!   markup characters escaped); `{{ xml path }}` as XML text or attribute (`& < > " '`
+//!   escaped, control characters refused).
 //! - `{{#each path as name}} … {{/each}}` repeats for each item of a list;
 //!   `{{#if path}} … {{/if}}` keeps its body when the value is set (true, non-empty, non-zero);
 //!   inside a list, `name_more` is set on every item but the last (for separators).
@@ -75,6 +80,9 @@ enum Put {
     Id,
     Num,
     Json,
+    Csv,
+    Markdown,
+    Xml,
 }
 
 /// A parsed template, ready to render many times.
@@ -192,6 +200,9 @@ fn block(
             ["id", value] => nodes.push(Node::Put(Put::Id, path(value)?)),
             ["num", value] => nodes.push(Node::Put(Put::Num, path(value)?)),
             ["json", value] => nodes.push(Node::Put(Put::Json, path(value)?)),
+            ["csv", value] => nodes.push(Node::Put(Put::Csv, path(value)?)),
+            ["md", value] => nodes.push(Node::Put(Put::Markdown, path(value)?)),
+            ["xml", value] => nodes.push(Node::Put(Put::Xml, path(value)?)),
             [value] => nodes.push(Node::Put(Put::Quoted, path(value)?)),
             _ => bail!("`{{{{{tag}}}}}` is not a placeholder, list or condition"),
         }
@@ -219,6 +230,60 @@ fn lookup<'a>(path: &[String], root: &'a Value, scope: &'a [(String, Value)]) ->
             .ok_or_else(|| fail!("unknown placeholder `{}`", path.join(".")))?;
     }
     Ok(value)
+}
+
+/// A scalar as text; null as empty.
+fn scalar(value: &Value) -> String {
+    match value {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// One CSV field (RFC 4180), with spreadsheet formulas made inert.
+fn csv(text: &str) -> String {
+    let inert = if text.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        "'"
+    } else {
+        ""
+    };
+    format!("\"{inert}{}\"", text.replace('"', "\"\""))
+}
+
+/// Markdown text on one line: no table bar, no markup, no line break.
+fn markdown(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' | '\r' | '\t' => out.push(' '),
+            c if c.is_control() => {}
+            '\\' | '`' | '*' | '_' | '[' | ']' | '<' | '>' | '|' | '#' | '!' => {
+                out.push('\\');
+                out.push(c);
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// XML text or attribute value; `None` for a character XML 1.0 cannot carry.
+fn xml(text: &str) -> Option<String> {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            '\t' | '\n' | '\r' => out.push(c),
+            c if c.is_control() => return None,
+            c => out.push(c),
+        }
+    }
+    Some(out)
 }
 
 fn truthy(value: &Value) -> bool {
@@ -258,6 +323,15 @@ fn write(
                     (Put::Id, _) => bail!("`{name}` is not an identifier: {value}"),
                     (Put::Num, _) => bail!("`{name}` is not a number"),
                     (Put::Json, v) => out.push_str(&json(v)?),
+                    (Put::Csv | Put::Markdown | Put::Xml, Value::Array(_) | Value::Object(_)) => {
+                        bail!("`{name}` is a list or a table; use `#each`")
+                    }
+                    (Put::Csv, v) => out.push_str(&csv(&scalar(v))),
+                    (Put::Markdown, v) => out.push_str(&markdown(&scalar(v))),
+                    (Put::Xml, v) => out.push_str(
+                        &xml(&scalar(v))
+                            .ok_or_else(|| fail!("`{name}` holds a character XML cannot carry"))?,
+                    ),
                     (Put::Quoted, _) => {
                         bail!("`{name}` is a list or a table; use `json` or `#each`")
                     }
@@ -319,6 +393,31 @@ mod tests {
         );
         // The quoted value stays one string.
         assert_eq!(out.lines().count(), 4);
+    }
+
+    #[test]
+    fn csv_markdown_and_xml_values_stay_one_field_and_inert() {
+        let c = json!({"v": "a\",b\nc", "f": "=HYPERLINK(\"x\")", "n": 2.5, "x": "<a & 'b'>", "bad": "\u{1}"});
+        assert_eq!(
+            render("{{ csv v }},{{ csv n }}", &c).unwrap(),
+            "\"a\"\",b\nc\",\"2.5\""
+        );
+        assert_eq!(
+            render("{{ csv f }}", &c).unwrap(),
+            "\"'=HYPERLINK(\"\"x\"\")\""
+        );
+        assert_eq!(render("{{ md v }}", &c).unwrap(), "a\",b c");
+        assert_eq!(render("{{ md x }}", &c).unwrap(), "\\<a & 'b'\\>");
+        assert_eq!(
+            render(
+                "<t n={{ lbrace }}{{ rbrace }}{{ xml x }}/>",
+                &json!({"x": "<a & 'b'>"})
+            )
+            .unwrap(),
+            "<t n={{}}&lt;a &amp; &apos;b&apos;&gt;/>"
+        );
+        assert!(render("{{ xml bad }}", &c).is_err());
+        assert!(render("{{ csv l }}", &json!({"l": [1]})).is_err());
     }
 
     #[test]

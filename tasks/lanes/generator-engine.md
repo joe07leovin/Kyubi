@@ -108,6 +108,10 @@ Generated from the model, they stay current, and each version says what changed.
 | 3 | Generated files are outputs, never inputs: nothing reads them back into the model except through the import-as-evidence path a person confirms. |
 | 4 | SVG diagrams are laid out by the engine deterministically (same model, same picture), so they diff and seal; no browser, no outside layout service. |
 | 5 | Packs are data with a licence and version, like deploy packs; vendor formats live only in packs. |
+| 6 | The shared template language gains three output encodings, each a format rule, not a vendor: `csv` (RFC 4180, formulas made inert), `md` (one line, markup escaped), `xml` (escaped; a control character refused). JSON quoting stays the default. |
+| 7 | A pack carries its own words (`[values]`, e.g. Ignition's OPC connection name) and tables from model values to the target's words (`[[map]]`, e.g. Kyubi encoding → Ignition data type, with a declared default or a refusal). |
+| 8 | The model views are built by the caller from the log (step 6 wires it); the engine crate reads no log and no file but its packs. Views: site, machines (with their signals and a `flat` name for targets that cannot hold `/`), signals (with `range` when both ends are known), schemas. |
+| 9 | Ignition first (owner via the reviewer): the tag export follows Inductive Automation's 8.1 documentation (cited in its pack); not yet imported into a running Ignition here (the owner's Mac mini, when available). A signal with no machine is not exported. |
 
 ## Not in this lane
 Editing artifacts in Kyubi; live SCADA connections (those are adapters); drawing P&ID graphics
@@ -117,3 +121,4 @@ from scratch beyond DEXPI and the model's own diagrams; the formula engine's KPI
 | Piece | Proof | Commit |
 | --- | --- | --- |
 | The template language moved to `kyubi-templates` (no Kyubi dependency, its own error type: libraries carry no anyhow); bounds (block depth, identifier length) are the caller's settings; deploy plan unchanged | templates 5 ok (hostile values stay quoted, identifiers, lists, conditions, broken templates, bounds); deploy role tests unchanged and passing; architecture 36 ok | step 2 |
+| `kyubi-generator`: packs (views and versions, maps, values, files), output paths kept inside the set, `GeneratedSet` record (open kind, round trip); shared language gains `csv`/`md`/`xml`; first packs: tag list (CSV), site handbook and data dictionary (Markdown), Ignition tag export (JSON) | packs 5 ok (golden for each pack, same set twice, Ignition structure and types, hostile values inert in all four formats, refusals: unknown view version, paths leaving the set, duplicate outputs, unclosed block, map without a word, set and item limits); templates 6 ok; architecture and numeric-constant scan ok | step 3 |

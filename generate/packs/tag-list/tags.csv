@@ -1,0 +1,3 @@
+name,machine,signal,device,address,encoding,unit,ucum,low,high,measure
+{{#each signals as s}}{{ csv s.name }},{{ csv s.machine }},{{ csv s.leaf }},{{ csv s.device }},{{ csv s.address }},{{ csv s.encoding }},{{ csv s.unit }},{{ csv s.ucum }},{{ csv s.low }},{{ csv s.high }},{{ csv s.measure }}
+{{/each}}

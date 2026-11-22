@@ -1,0 +1,40 @@
+name = "ignition-tags"
+version = "1.0.0"
+licence = "Apache-2.0"
+description = "An Ignition 8.1 tag export (JSON): one folder per machine, one OPC tag per signal, with type, unit and range; import it in the Designer's Tag Browser."
+cites = [
+  "https://docs.inductiveautomation.com/docs/8.1/platform/tags/exporting-and-importing-tags (tag export/import, JSON)",
+  "https://docs.inductiveautomation.com/docs/8.1/platform/tags/tag-properties (tagType, valueSource, opcServer, opcItemPath, dataType, engUnit, engLow, engHigh, documentation)",
+]
+
+[views]
+site = 1
+machines = 1
+signals = 1
+
+[values]
+# The OPC connection's name in the Ignition Gateway.
+opc_server = "Ignition OPC UA Server"
+
+# Kyubi's encoding to Ignition's data type; an encoding not listed becomes a String tag.
+[[map]]
+name = "ignition_type"
+view = "signals"
+from = "encoding"
+default = "String"
+[map.table]
+bool = "Boolean"
+i8 = "Int1"
+u8 = "Int2"
+i16be = "Int2"
+u16be = "Int4"
+i32be = "Int4"
+u32be = "Int8"
+i64be = "Int8"
+f32be = "Float4"
+f64be = "Float8"
+utf8 = "String"
+
+[[file]]
+template = "tags.json"
+out = "ignition-tags.json"
