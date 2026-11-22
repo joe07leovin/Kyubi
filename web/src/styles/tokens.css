@@ -162,6 +162,8 @@
   --rail-item: 52px;
   --header-height: 44px;
   --icon: 16px;
+  /* The rail's icons, one step larger than inline icons. */
+  --icon-rail: 20px;
   --icon-stroke: 1.25;
   --mark: 6px;
   --rule: 1px;

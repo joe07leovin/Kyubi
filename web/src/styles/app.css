@@ -986,3 +986,8 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 /* The optional stack a template offers: a plain group, no box. */
 .stack-choices { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .stack-choices legend { padding: 0; margin-bottom: var(--space-1); }
+/* Kyubi's line icons (app/icons.tsx): drawn on a 24 grid, the stroke stays 1.25 px at any size. */
+.k-icon { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.k-icon * { vector-effect: non-scaling-stroke; stroke-width: var(--icon-stroke); }
+.rail a .k-icon, .rail .rail-later .k-icon { width: var(--icon-rail); height: var(--icon-rail); }
+
