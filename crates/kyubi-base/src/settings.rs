@@ -136,10 +136,6 @@ pub(crate) fn read_document(
     ))
 }
 
-#[cfg(test)]
-#[path = "../tests/support/settings.rs"]
-mod tests;
-
 /// Capture read-only presentation settings; an absent legacy store uses owned defaults.
 /// An existing invalid store always fails, never falls back.
 pub(crate) fn presentation(

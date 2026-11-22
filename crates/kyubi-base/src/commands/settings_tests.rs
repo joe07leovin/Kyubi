@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used)]
-use super::*;
 use crate::cli::SettingsCommand;
 use crate::commands::settings::command;
+use crate::settings::*;
+use kyubi_adapter_contract::configuration::ConfigurationRepository as _;
 
 #[test]
 fn loading_refuses_a_readiness_deadline_below_a_connection_exchange() {

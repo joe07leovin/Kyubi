@@ -115,3 +115,7 @@ pub(crate) fn command(config: &Path, args: &crate::cli::SettingsCommand) -> anyh
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "settings_tests.rs"]
+mod tests;
