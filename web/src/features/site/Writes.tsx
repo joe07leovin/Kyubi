@@ -62,6 +62,7 @@ function WritesBody({ view }: { readonly view: WritesView }) {
   const ttl = Math.max(0, ...view.points.map((p) => p.ttl_ms));
   const policy = view.policy;
   const approves = view.you_approve && policy !== null;
+  const asking: WritesView = { ...view, points: view.points.filter((p) => !p.business) };
   return <>
     <p className="writes-policy">
       <span>{w.policy(view.points.length)}</span>
@@ -73,8 +74,9 @@ function WritesBody({ view }: { readonly view: WritesView }) {
     <div className="cols3">
       <section aria-labelledby="writes-points">
         <h3 id="writes-points" className="caption">{w.points}</h3>
-        <DetailList rows={view.points.map((p) => ({ label: p.alias, value: <span><span className="mono">{p.source} {p.address}</span><span className="help writes-limits">{w.limits(p.minimum, p.maximum, p.max_step)}</span></span> }))} />
-        {view.you_request && policy !== null && view.points.length > 0 ? <Ask view={view} policy={policy} decide={decide} /> : null}
+        <DetailList rows={view.points.map((p) => ({ label: p.alias, value: <span><span className="mono">{p.source} {p.address}</span><span className="help writes-limits">{p.business ? w.business : w.limits(p.minimum, p.maximum, p.max_step)}</span></span> }))} />
+        {/* A business point is asked for by a rule or a requester's system, with its fields. */}
+        {view.you_request && policy !== null && asking.points.length > 0 ? <Ask view={asking} policy={policy} decide={decide} /> : null}
       </section>
       <section aria-labelledby="writes-waiting">
         <h3 id="writes-waiting" className="caption">{w.waiting}</h3>
@@ -82,7 +84,8 @@ function WritesBody({ view }: { readonly view: WritesView }) {
           <ul className="plain writes-list">
             {view.waiting.map((r, i) => (
               <li key={r.id}>
-                <strong>{w.set(`${r.source} ${r.address}`, r.value)}</strong>
+                <strong>{r.fields.length > 0 ? w.create(r.source, r.address) : w.set(`${r.source} ${r.address}`, r.value)}</strong>
+                {r.fields.length > 0 ? <span className="mono">{w.fields(r.fields)}</span> : null}
                 <span className="help">{w.asked(r.by, en.shortWhen(r.at_ms), en.shortWhen(r.expires_ms))}</span>
                 <span>{w.because(r.reason)}</span>
                 {approves ? (

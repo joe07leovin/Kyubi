@@ -269,3 +269,45 @@ fn the_manifest_declares_the_rules_capability() {
             .contains(&kyubi_adapter_contract::adapter_sink::Capability::Rules)
     );
 }
+
+#[tokio::test]
+async fn a_work_order_suggestion_is_one_request_with_its_fields_and_no_value() {
+    let b = gateway_box();
+    let mut native = opened(&b).await;
+    let order = |id: u8, parameters: serde_json::Value| {
+        action(
+            id,
+            native_write_suggest::WORK_ORDER,
+            parameters,
+            NOW + 60_000,
+        )
+    };
+    native
+        .deliver(sealed(vec![
+            order(
+                6,
+                serde_json::json!({"point": "work-order", "reason": "vibration high",
+                    "fields": {"asset": 101, "description": "inspect bearing"}}),
+            ),
+            // No fields, a value instead, or fields that are not an object: unusable.
+            order(7, serde_json::json!({"point": "work-order"})),
+            order(
+                8,
+                serde_json::json!({"point": "work-order", "value": 1, "fields": {}}),
+            ),
+            order(9, serde_json::json!({"point": "work-order", "fields": [1]})),
+        ]))
+        .await
+        .unwrap();
+    let commands = left(&b.inbox);
+    assert_eq!(commands.len(), 1);
+    let c = &commands[0];
+    assert_eq!(c.body["target"], "work-order");
+    assert_eq!(
+        c.body["parameters"],
+        serde_json::json!({"asset": 101, "description": "inspect bearing"})
+    );
+    assert!(c.body.get("value").is_none());
+    assert_eq!(c.body["reason"], "vibration high");
+    assert_eq!(c.actor, "rule-main-low");
+}

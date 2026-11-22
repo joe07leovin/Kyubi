@@ -280,6 +280,20 @@ pub struct WritablePoint {
     pub max_step: Number,
     /// How long a request stays valid.
     pub ttl_ms: u64,
+    /// A business point: it creates a record (a work order) from fields, not a value; its
+    /// limits do not apply.
+    #[serde(default)]
+    pub business: bool,
+}
+
+/// One field of a business request, as asked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WriteField {
+    /// The field's name in the point's profile.
+    pub name: String,
+    /// Its value, as text.
+    pub value: String,
 }
 
 /// A request waiting for approval.
@@ -302,6 +316,9 @@ pub struct WaitingWrite {
     pub expires_ms: i64,
     /// Why, in the asker's words.
     pub reason: String,
+    /// A business request's fields (the record it would create); empty for a device write.
+    #[serde(default)]
+    pub fields: Vec<WriteField>,
 }
 
 /// How a write ended.

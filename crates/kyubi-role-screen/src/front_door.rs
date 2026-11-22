@@ -919,6 +919,7 @@ impl Ports {
                             maximum: p.maximum.into(),
                             max_step: p.max_step.into(),
                             ttl_ms: u64::from(p.ttl_ms),
+                            business: p.datatype == "json",
                         })
                         .collect()
                 })
@@ -935,6 +936,11 @@ impl Ports {
                     at_ms: w.at_ms,
                     expires_ms: w.expires_ms,
                     reason: w.reason,
+                    fields: w
+                        .fields
+                        .into_iter()
+                        .map(|(name, value)| api::WriteField { name, value })
+                        .collect(),
                 })
                 .collect(),
             last: last
