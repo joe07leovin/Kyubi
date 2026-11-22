@@ -129,12 +129,16 @@ Approving sent at once; there was no refuse, no queue, no "cancelled" record, no
 | 4 | Just before sending, every check runs again with fresh evidence (kill switch, reading age, range, step). A failure cancels the command with that reason rather than holding it: holding would make a late send possible. |
 | 5 | The approval queue has no setting of its own: it holds sealed ids only and is bounded by the ledger's capacity (`ledger_capacity`). |
 | 6 | Refuse is an approver's action (MQTT action `refuse`, the same body as `approve`); it seals a refusal with code 20, "refused by approver". |
+| 7 | The end-to-end test uses the in-repo loopback broker, which speaks MQTT 3.1.1; the product command intake speaks MQTT 5. The test's fixture package serves a small 3.1.1 intake behind the same intake pipe (the gateway cannot tell), and the MQTT 5 intake keeps its own tests. No outside broker is needed. |
+| 8 | Approvals per point per second became a point setting, `writes_per_s` (default 4, today's fixed number). The gateway-wide 10 per second and 20 per person per second stay fixed for now (listed under Not moved). |
 
 ## Result
 | Piece | Where | Commit |
 | --- | --- | --- |
-| Approval is not sending: `submit_one` (busy or replace), `refuse`, `dispatch` (send, wait, or cancel), `cancel_expired`, `cancel_unsent`; sealed `Cancelled` (expired, replaced, restarted, rechecked) | kyubi-command-contract, kyubi-command, kyubi-gateway runtime | step 1 |
+| Approval is not sending: `submit_one` (busy or replace), `refuse`, `dispatch` (send, wait, or cancel), `cancel_expired`, `cancel_unsent`; sealed `Cancelled` (expired, replaced, restarted, rechecked) | kyubi-command-contract, kyubi-command, kyubi-gateway runtime | 85d82d36 |
+| Gateway end to end against the simulator; expired cancellations published; `writes_per_s` per point | kyubi-gateway tests/write_path, fixture_package; kyubi-config gateway | step 2 |
 
 | What breaks | Test |
 | --- | --- |
 | Busy or replace; refuse is final; late approval cancelled; queue order; recheck before send; restart; 32 concurrent requests and dispatches | kyubi-command `approval_queue` |
+| Each hostile case through the real gateway process, installed Sparkplug write package and broker: written and read back; over the range; over the step; not writable; busy, replace; refuse; silent device (uncertain); approval expired while the point is busy (cancelled, never sent); approval unsent at a crash (cancelled at start); the same command after restart (same receipt); exactly two commands reached the device; the sealed log agrees | kyubi-gateway `write_path` |

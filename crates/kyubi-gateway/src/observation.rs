@@ -235,6 +235,7 @@ mod tests {
                 observation_age_ms: 1000,
                 write_timeout_ms: 1000,
                 confirmation_timeout_ms: 1000,
+                writes_per_s: 4,
             }],
         };
         let log = LogId::raw(EdgeId::new(&config.edge).unwrap());

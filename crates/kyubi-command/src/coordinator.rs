@@ -420,6 +420,20 @@ impl<L: LogStore> CommandCoordinator<L> {
         )
         .await
     }
+    /// Who asked for the command a receipt belongs to, and its id.
+    pub fn request_of(&self, receipt: &Receipt) -> Option<(String, String)> {
+        self.journal
+            .state
+            .entries
+            .iter()
+            .find(|(_, e)| e.root == receipt.request)
+            .map(|(id, e)| {
+                (
+                    e.request.context().by.as_str().to_owned(),
+                    id.as_str().to_owned(),
+                )
+            })
+    }
     /// Approved commands not yet sent, oldest approval first.
     pub fn approved(&self) -> Vec<CommandId> {
         let mut ids: Vec<_> = self

@@ -32,6 +32,12 @@ pub struct WritePoint {
     pub write_timeout_ms: u32,
     /// How long the read-back confirmation may take.
     pub confirmation_timeout_ms: u32,
+    /// Approvals this point takes per second, at most (`4` when not given).
+    #[serde(default = "default_writes_per_s")]
+    pub writes_per_s: u32,
+}
+fn default_writes_per_s() -> u32 {
+    4
 }
 
 /// What a screen reads of a gateway's settings: its points and where it seals its writes.

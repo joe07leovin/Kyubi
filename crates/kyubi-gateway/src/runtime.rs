@@ -439,7 +439,11 @@ async fn intake(
             .is_some_and(|r| r.state == CommandState::Pending)
         {
             state.rate_limit_ok = admit(rates, "gateway-dispatch", 10)
-                && admit(rates, &format!("target:{}", point.alias), 4);
+                && admit(
+                    rates,
+                    &format!("target:{}", point.alias),
+                    point.writes_per_s,
+                );
         }
         let policy = point.policy(&shared.config, shared.digest)?;
         let receipt = shared
@@ -625,6 +629,10 @@ async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> 
             .await?;
         for receipt in expired {
             eprintln!("{}: not sent before it expired; cancelled", receipt.latest);
+            let found = shared.coordinator.lock().await.request_of(&receipt);
+            if let Some((by, id)) = found {
+                shared.publish(&by, &id, Some(receipt), None).await;
+            }
         }
         for receipt in released {
             // The durable manual-check record carries the reason; result publication
