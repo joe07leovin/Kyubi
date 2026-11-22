@@ -563,7 +563,9 @@ h3, .node-select strong { font-family: var(--font-heading); }
 .view-tabs button { padding: var(--space-2) var(--space-3); border: 0; border-right: var(--border); min-height: var(--control); }
 .view-tabs button:last-child { border-right: 0; }
 .view-tabs button[aria-pressed='true'] { background: var(--bg-selected); box-shadow: inset 0 calc(-1 * var(--focus)) 0 var(--accent-primary); }
-.nav-count { position: absolute; inset-block-start: var(--space-2); inset-inline-end: var(--space-2); padding: 0 var(--space-1); border-radius: var(--radius-sm); color: var(--accent-primary); background: var(--bg-selected); font-family: var(--font-data); }
+/* A rail count: quiet text after the label (owner 2026-11-22: no numbers on icons). */
+.rail-label { display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 var(--space-1); }
+.nav-note { font: var(--type-caption); font-family: var(--font-data); font-variant-numeric: var(--figures); color: var(--text-muted); }
 .rail a { position: relative; }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--control); height: var(--control); padding: var(--space-2); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); cursor: pointer; }
 .icon-button svg { width: var(--icon); height: var(--icon); stroke: currentColor; stroke-width: var(--icon-stroke); fill: none; }
