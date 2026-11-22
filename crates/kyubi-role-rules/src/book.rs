@@ -70,20 +70,15 @@ fn pack() -> Result<Pack, api::Error> {
     Pack::parse(PACK, PACK.len()).map_err(unavailable)
 }
 
-/// The deepest rule document read back: the engine's expression depth from the shipped
-/// rules runtime settings.
-fn depth() -> usize {
-    static DEPTH: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    *DEPTH.get_or_init(|| crate::runtime::Settings::shipped().policy.expression_depth)
-}
-
-fn limits() -> Limits {
+/// The bounds of a rule document read back: the site's own expression depth (its rules
+/// runtime settings, else the shipped ones), the same the engine runs with.
+fn limits(config: &Path) -> Limits {
     Limits {
         bytes: kyubi_base::settings::bootstrap()
             .runtime
             .runtime_input_max_bytes
             .get(),
-        depth: depth(),
+        depth: crate::runtime::settings(config).policy.expression_depth,
     }
 }
 
@@ -149,8 +144,10 @@ impl Entry {
 }
 
 /// The book as replayed from the log.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Book {
+    /// The site's bounds on rule documents, read once with the book.
+    limits: Limits,
     /// The log's last record hash; zero for an empty log.
     head: [u8; 32],
     /// This site in the engine's spelling; None when the edge id cannot be spelled so.
@@ -164,11 +161,13 @@ impl Book {
     pub(crate) fn read(config: &Path) -> Result<Self, api::Error> {
         let (dir, wal) = log(config)?;
         let mut book = Self {
+            limits: limits(config),
+            head: [0; 32],
             site: kyubi_base::channels::Channels::load(config)
                 .and_then(|c| c.edge_id(None))
                 .ok()
                 .and_then(|edge| crate::runtime::plans::site(edge.as_str())),
-            ..Self::default()
+            rules: BTreeMap::new(),
         };
         if !dir.exists() {
             return Ok(book);
@@ -275,7 +274,9 @@ impl Book {
         pack: &Pack,
         live: Option<&crate::runtime::live::Live>,
     ) -> api::RuleSummary {
-        let read = entry.shown().and_then(|(_, v)| read(&v.canonical, pack));
+        let read = entry
+            .shown()
+            .and_then(|(_, v)| read(&v.canonical, pack, self.limits));
         // Firing only while it runs here: the runtime's latest results for it say so.
         let firing = entry.state() == api::RuleState::Running && live.is_some_and(|l| l.firing());
         api::RuleSummary {
@@ -295,9 +296,9 @@ impl Book {
             } else {
                 entry.since_ms
             },
-            summary: read
-                .as_ref()
-                .map_or_else(unreadable, |r| crate::rules_ask::summary(r, pack, depth())),
+            summary: read.as_ref().map_or_else(unreadable, |r| {
+                crate::rules_ask::summary(r, pack, self.limits.depth)
+            }),
             cross_site: false,
             waiting: entry.running.is_some() && entry.waiting().is_some(),
         }
@@ -321,10 +322,10 @@ impl Book {
         let entry = self.rules.get(id).ok_or(api::Error::NotFound)?;
         let pack = pack()?;
         let (number, shown) = entry.shown().ok_or(api::Error::NotFound)?;
-        let document = read(&shown.canonical, &pack);
+        let document = read(&shown.canonical, &pack, self.limits);
         let mut shown_cards = document
             .as_ref()
-            .map(|r| cards(r, depth()))
+            .map(|r| cards(r, self.limits.depth))
             .unwrap_or_default();
         let lives = crate::runtime::live::read(config);
         let live = lives
@@ -361,8 +362,8 @@ impl Book {
             let waiting = entry.waiting()?;
             let new = entry.versions.get(&waiting)?;
             let before = shown_cards.clone();
-            let after = read(&new.canonical, &pack)
-                .map(|r| cards(&r, depth()))
+            let after = read(&new.canonical, &pack, self.limits)
+                .map(|r| cards(&r, self.limits.depth))
                 .unwrap_or_default();
             let (before, after) = diff(&before, &after);
             Some(api::RuleProposed {
@@ -429,8 +430,8 @@ impl Book {
                 .rev()
                 .map(|(n, v)| api::RuleVersion {
                     version: *n,
-                    summary: read(&v.canonical, &pack).map_or_else(unreadable, |r| {
-                        crate::rules_ask::summary(&r, &pack, depth())
+                    summary: read(&v.canonical, &pack, self.limits).map_or_else(unreadable, |r| {
+                        crate::rules_ask::summary(&r, &pack, self.limits.depth)
                     }),
                     asked_by: v.asked.as_ref().map(|a| a.by.clone()),
                     approved_by: v.approved_by.clone(),
@@ -571,7 +572,7 @@ impl Book {
             if !entry.bound {
                 let site = self.site.clone().ok_or(api::Error::InvalidRequest)?;
                 let text = crate::runtime::plans::binding(id, 1, &site);
-                let canonical = Document::parse(Kind::Binding, &text, limits(), &pack()?)
+                let canonical = Document::parse(Kind::Binding, &text, self.limits, &pack()?)
                     .and_then(|d| d.canonical_yaml())
                     .map_err(|_| api::Error::InvalidRequest)?;
                 out.push(RulesRecord::BindingDefinition(BindingDefinition {
@@ -625,9 +626,9 @@ fn unreadable() -> String {
 }
 
 /// A version's document, or None when it does not read back with the shipped pack.
-fn read(canonical: &[u8], pack: &Pack) -> Option<Value> {
+fn read(canonical: &[u8], pack: &Pack, limits: Limits) -> Option<Value> {
     let text = std::str::from_utf8(canonical).ok()?;
-    Document::parse(Kind::Rule, text, limits(), pack)
+    Document::parse(Kind::Rule, text, limits, pack)
         .ok()
         .map(|d| d.value().clone())
 }
@@ -827,7 +828,7 @@ impl kyubi_base::role::RuleBook for Kept {
             return Err(api::Error::InvalidRequest);
         }
         let text = std::str::from_utf8(file).map_err(|_| api::Error::InvalidRequest)?;
-        let document = Document::parse(Kind::Rule, text, limits(), &pack()?)
+        let document = Document::parse(Kind::Rule, text, limits(config), &pack()?)
             .map_err(|_| api::Error::InvalidRequest)?;
         let id = document.value()["id"]
             .as_str()
@@ -851,7 +852,9 @@ impl kyubi_base::role::RuleBook for Kept {
         value["version"] = serde_json::json!(version);
         let canonical = serde_json::to_string(&value)
             .ok()
-            .and_then(|json| Document::from_json(Kind::Rule, &json, limits(), &pack().ok()?).ok())
+            .and_then(|json| {
+                Document::from_json(Kind::Rule, &json, book.limits, &pack().ok()?).ok()
+            })
             .and_then(|d| d.canonical_yaml().ok())
             .ok_or(api::Error::InvalidRequest)?;
         seal(

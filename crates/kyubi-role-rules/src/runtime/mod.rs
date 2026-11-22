@@ -46,11 +46,21 @@ impl Reads {
     }
 }
 
-/// The site's settings, else the shipped ones, for a reader that must not fail on them.
+/// The site's settings, else the shipped ones, for a reader that must not fail on them. A site
+/// file that cannot be used is said once per run (not on every read), with why.
+pub(crate) fn settings(config: &Path) -> Settings {
+    Settings::load(config).unwrap_or_else(|error| {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| {
+            eprintln!("rules runtime settings: {error:#}; the shipped settings are used");
+        });
+        Settings::shipped()
+    })
+}
+
+/// The read bounds of [`settings`].
 pub(crate) fn reads(config: &Path) -> Reads {
-    Settings::load(config)
-        .unwrap_or_else(|_| Settings::shipped())
-        .reads
+    settings(config).reads
 }
 
 const SHIPPED: &str = include_str!("../../rules-runtime.toml");

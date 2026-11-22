@@ -302,3 +302,19 @@ fn a_record_of_another_kind_never_enters_the_definitions_log() {
         });
     assert!(Kept.rules(&config, 10).unwrap().items.is_empty());
 }
+
+#[test]
+fn the_book_reads_rules_with_the_sites_own_expression_depth() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    // No site file: the shipped depth.
+    let shipped = crate::runtime::Settings::shipped().policy.expression_depth;
+    assert_eq!(Book::read(&config).unwrap().limits.depth, shipped);
+    // The site's own settings, as the engine runs with them.
+    let text = crate::runtime::Settings::shipped()
+        .text
+        .replace(&format!("expression_depth = {shipped}"), "expression_depth = 12");
+    assert!(text.contains("expression_depth = 12"));
+    std::fs::write(config.with_file_name("rules-runtime.toml"), text).unwrap();
+    assert_eq!(Book::read(&config).unwrap().limits.depth, 12);
+}

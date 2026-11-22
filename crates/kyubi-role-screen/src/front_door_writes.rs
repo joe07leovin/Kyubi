@@ -105,20 +105,30 @@ impl Ports {
     }
 }
 
-/// The time a command is left under: never earlier than, nor equal to, the one before, so an
-/// approval left in the same millisecond as its request is still read after it.
-fn left_at(now_ms: u64) -> u64 {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static LAST: AtomicU64 = AtomicU64::new(0);
-    let mut last = LAST.load(Ordering::SeqCst);
-    loop {
-        let at = now_ms.max(last.saturating_add(1));
-        match LAST.compare_exchange(last, at, Ordering::SeqCst, Ordering::SeqCst) {
-            Ok(_) => return at,
-            Err(seen) => last = seen,
-        }
-    }
+/// The time a command is left under: after every command still waiting in the inbox (read
+/// from the inbox itself, so it holds across a restart of this program and a step back of the
+/// clock), and never before `now_ms`. An approval is therefore always read after the request it
+/// names when both wait; once the gateway took a request, the order no longer matters.
+fn left_at(inbox: &std::path::Path, now_ms: u64) -> u64 {
+    let latest = std::fs::read_dir(inbox)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let name = name.to_str()?;
+            name.strip_suffix(".json")?
+                .split_once('-')?
+                .0
+                .parse::<u64>()
+                .ok()
+        })
+        .max();
+    latest.map_or(now_ms, |at| now_ms.max(at.saturating_add(1)))
 }
+
+/// One command left at a time, so two left together cannot take the same time.
+static LEAVING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[async_trait]
 impl api::Writes for Ports {
@@ -145,7 +155,11 @@ impl api::Writes for Ports {
         };
         let inbox = self.inbox()?;
         self.submit(caller, api::Group::Act, move |me| {
-            let at = left_at(u64::try_from((me.now)().get()).map_err(|_| api::Error::Unavailable)?);
+            let _one = LEAVING.lock().map_err(|_| api::Error::Unavailable)?;
+            let at = left_at(
+                &inbox,
+                u64::try_from((me.now)().get()).map_err(|_| api::Error::Unavailable)?,
+            );
             let bytes = serde_json::to_vec(&command).map_err(|_| api::Error::InvalidRequest)?;
             kyubi_fs::save(
                 &inbox.join(InboxCommand::file_name(
@@ -157,5 +171,34 @@ impl api::Writes for Ports {
             .map_err(|_| api::Error::Unavailable)
         })
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn a_command_is_left_after_every_waiting_one_even_after_a_restart_or_a_clock_step() {
+        let dir = tempfile::tempdir().unwrap();
+        // An empty inbox: the clock.
+        assert_eq!(left_at(dir.path(), 1_000), 1_000);
+        // A request waits, left at 5_000; the clock has since stepped back (or this program
+        // restarted with nothing remembered): the approval still goes after it.
+        std::fs::write(
+            dir.path().join(InboxCommand::file_name(5_000, "req")),
+            b"{}",
+        )
+        .unwrap();
+        assert_eq!(left_at(dir.path(), 1_000), 5_001);
+        // The clock ahead of the inbox: the clock.
+        assert_eq!(left_at(dir.path(), 9_000), 9_000);
+        // Other files are not commands and do not count.
+        std::fs::write(dir.path().join("notes.txt"), b"x").unwrap();
+        std::fs::create_dir(dir.path().join("refused")).unwrap();
+        assert_eq!(left_at(dir.path(), 1_000), 5_001);
+        // A missing inbox: the clock.
+        assert_eq!(left_at(&dir.path().join("gone"), 7), 7);
     }
 }
