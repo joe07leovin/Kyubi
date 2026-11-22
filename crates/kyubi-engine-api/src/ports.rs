@@ -66,6 +66,11 @@ change_port!(
     "Commands only through the existing command coordinator/gateway. Review is NOT approval. Apply MUST verify the existing signed policy or independent signers, current state, expiry, limits and readback rules; uncertain commands are never resent. No native driver is exposed."
 );
 change_port!(
+    Writes,
+    WriteChangeRequest,
+    "Ask for, approve or refuse a write. The change hands the command to the write gateway, which checks every limit, seals the outcome and sends at most once."
+);
+change_port!(
     MoveData,
     MoveChange,
     "Reviewed export/import/verify jobs; existing logs stay engine-owned."

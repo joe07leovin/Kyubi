@@ -2377,6 +2377,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-command-inbox"
+version = "0.1.0"
+dependencies = [
+ "kyubi-adapter-contract",
+ "kyubi-core",
+ "kyubi-write-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-command-mqtt"
 version = "0.1.0"
 dependencies = [
@@ -2641,9 +2655,13 @@ dependencies = [
  "kyubi-opcua-write",
  "kyubi-process",
  "kyubi-security",
+ "kyubi-sparkplug",
+ "kyubi-sparkplug-write",
  "kyubi-wal",
  "kyubi-write-process",
+ "native-mqtt-in",
  "proptest",
+ "rumqttc",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -4141,6 +4159,26 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-write-suggest"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-adapter-contract",
+ "kyubi-core",
+ "kyubi-credentials",
+ "kyubi-fs",
+ "kyubi-process",
+ "kyubi-rules-contract",
+ "kyubi-sink-process",
+ "kyubi-sql-sink",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
  "toml",
 ]
 

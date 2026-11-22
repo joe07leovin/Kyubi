@@ -25,7 +25,7 @@ impl WriteTimeout {
 pub struct NativeWrite {
     id: CommandId,
     target: SourceChannel,
-    value: i16,
+    value: i64,
     timeout: WriteTimeout,
 }
 impl NativeWrite {
@@ -39,7 +39,7 @@ impl NativeWrite {
         }
     }
     /// Rebuilds the same data on the far side of a package pipe.
-    pub fn new(id: CommandId, target: SourceChannel, value: i16, timeout: WriteTimeout) -> Self {
+    pub fn new(id: CommandId, target: SourceChannel, value: i64, timeout: WriteTimeout) -> Self {
         Self {
             id,
             target,
@@ -55,9 +55,15 @@ impl NativeWrite {
     pub fn target(&self) -> &SourceChannel {
         &self.target
     }
-    /// Native Int16 value, without implicit engineering-unit conversions.
-    pub fn value(&self) -> i16 {
+    /// The value as sealed: a number in the target's encoding (see the command contract's
+    /// `value`), without implicit engineering-unit conversions.
+    pub fn value(&self) -> i64 {
         self.value
+    }
+    /// The typed value the target's encoding gives it; `None` when it does not fit (a driver
+    /// answers `NotSent(InvalidValue)`).
+    pub fn scalar(&self) -> Option<kyubi_core::ScalarValue> {
+        kyubi_command_contract::command::value::scalar(self.target.encoding, self.value)
     }
     /// Deadline budget for this one attempt.
     pub fn timeout(&self) -> WriteTimeout {

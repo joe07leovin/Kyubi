@@ -55,9 +55,9 @@ pub fn policy() -> CommandPolicy {
     CommandPolicy::new(
         target(),
         CommandLimits {
-            minimum: -32_768,
-            maximum: 32_767,
-            max_step: 100,
+            minimum: -32_768.0,
+            maximum: 32_767.0,
+            max_step: 100.0,
             max_ttl_ms: 30_000,
             max_observation_age_ms: 5_000,
         },

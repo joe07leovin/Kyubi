@@ -40,9 +40,9 @@ impl WriteDriver for Fake {
                 }
                 (_, 9) => std::process::exit(3),
                 (_, 10) => WriteOutcome::Rejected(NativeStatus::new(0x8000_0000)),
-                _ => WriteOutcome::Accepted(NativeStatus::new(u32::from(
-                    command.value().unsigned_abs(),
-                ))),
+                _ => WriteOutcome::Accepted(NativeStatus::new(
+                    u32::try_from(command.value().unsigned_abs()).unwrap_or(u32::MAX),
+                )),
             }
         })
     }
@@ -179,7 +179,7 @@ fn command(id: &str, value: i16, adapter: &str) -> NativeWrite {
     let request = CommandRequest::new(
         CommandId::new(id).unwrap(),
         target,
-        value,
+        i64::from(value),
         fixture.context().clone(),
     )
     .unwrap();

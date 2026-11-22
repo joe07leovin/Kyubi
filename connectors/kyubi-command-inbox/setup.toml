@@ -1,0 +1,27 @@
+# Folder command intake for the write gateway: the Writes screen and rules leave one file per
+# request, approval or refusal in a folder only Kyubi can read and write. Settings are the
+# gateway's [intake.settings] table: folder, optional poll_ms.
+id = "kyubi-command-inbox"
+label = "Writes screen intake"
+description = "Takes requests, approvals and refusals left by the Writes screen and by rules in Kyubi's own folder; holds no policy, approval or audit"
+actions = []
+
+[[fields]]
+id = "folder"
+label = "Inbox folder"
+help = "The folder the front door's write_inbox setting names; only Kyubi may read and write it"
+required = true
+max_bytes = 1024
+
+[[fields]]
+id = "poll_ms"
+label = "Look again after"
+help = "Wait before looking at an empty folder again"
+required = false
+max_bytes = 9
+default = "200"
+[fields.kind]
+type = "unsigned"
+min = 10
+max = 600000
+unit = "ms"
