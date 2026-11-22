@@ -1,5 +1,5 @@
 # Maths engine, rows 4-5: AR poles, conservation balances
-Status: BRIEF
+Status: BUILT
 
 Branch: main-work/maths-rows-4-5, from main. Never push to main.
 
@@ -94,3 +94,15 @@ Touch kyubi-core or the contract crates; a second CUSUM or follower; depend on R
   late and never reopens a sealed verdict.
 
 ## Result
+
+| Commit | What |
+|---|---|
+| da612da0, e3acdadf, 1f490017 | brief; row 4 `PoleVerdict` (least-squares AR, Durand-Kerner roots, damping and natural frequency); row 5 `BalanceVerdict` (balances as data, settle time, gaps with reasons) |
+| f16ff8b3 | load example, tutorial 043 |
+
+| Check | Result |
+|---|---|
+| kyubi-profiler tests | 23 + 13 passed: AR(2) radius 0.9 recovered within 0.03, angle within 0.05; white noise 40 windows, no flag; radius 0.995 near, 1.006 outside (damping < 0), one inside after; flat, uneven and step windows not fitted; tank holds, 3.6 m3/h leak off with residual 0.001 m3/s, missing flow a gap naming it, late reading counted, unit mismatch a gap; hostile balance files refused; both kinds sealed and read back |
+| Load (release, this container) | 1,000 pole tags: 363 ns a reading, 2,184 bytes a tag; 200 balances (600 tags): 332 ns a reading, 984 bytes a balance |
+| Affected run (head f16ff8b3, 236 s, 12 crates) | fmt, clippy, architecture ok; tests: only `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal) |
+| Not covered | balances proposed from model relations (context engine on the bus, item 11); sealing in a log (R1 bus); a drift slower than `level_shift` can show as a near pole |
