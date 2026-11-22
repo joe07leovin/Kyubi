@@ -37,7 +37,11 @@ sleeps, copied files and detached spawns.
 - (5) WRITING: a definitions-log and learning-log handle owning the lock (`seal_if(check)`),
   built once and passed to the rules book, the schema screen and the learning port (the
   `RuleBook` role port takes it).
-- (2) one gap-recovery worker for run_recovery and OPC UA backfill through the history
-  contract, woken by a Notify instead of polling.
+- (2) one gap-recovery worker: the two `BackfillWorker`s are the same generic code (OPC UA's has
+  one more type parameter), but no crate both may reach can hold it: kyubi-connectors (an
+  adapter) may depend only on kyubi-history-contract, kyubi-source-process (infrastructure) on no
+  feature crate. Options: (a) the worker in kyubi-history-contract (it becomes async, no longer
+  pure rules); (b) a new adapter-tier crate for the history worker both use. Reviewer to choose;
+  the Notify wake (instead of polling `pause_poll`) comes with it.
 - the remaining detached spawns (11), statics (26 + 3), copied files (4 pairs) shrink with
   these.
